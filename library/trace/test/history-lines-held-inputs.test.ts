@@ -27,29 +27,12 @@ import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { HistoryLinesWindow } from "../src/index.js";
 import { historyLinesRoutes } from "../src/routes.js";
+import { fakeScopeNodes, sessionRow } from "./route-app.js";
 import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
 
 const P = "project-h";
 const A = "agent-h";
 const S = "session-2026-07-22-10-00-00-aabb0201";
-
-/** An index row for `sessionId`; the scenario overrides what it depends on. */
-function sessionRow(sessionId: string, fields: Partial<SessionRow> = {}): SessionRow {
-  const now = new Date().toISOString();
-  return {
-    sessionId,
-    projectId: "default_project",
-    agentId: "default_agent",
-    provider: "custom",
-    modelId: "m1",
-    workspace: "/tmp/w",
-    approvalMode: "allow-all",
-    title: null,
-    createdAt: now,
-    lastActiveAt: now,
-    ...fields,
-  };
-}
 
 describe("a running Task's held inputs on the machine leg", () => {
   let root: string;
@@ -90,7 +73,7 @@ describe("a running Task's held inputs on the machine leg", () => {
   });
 
   it("offers only the held inputs the window does not hold; the image rides as a stub", async () => {
-    const row = sessionRow(S, { projectId: P, agentId: A });
+    const row = sessionRow(S, { scopeId: 1, agentId: A });
     const app = new Hono<AppEnv>();
     app.use("*", async (c, next) => {
       c.set("user", { userId: "u" } as never);
@@ -99,6 +82,7 @@ describe("a running Task's held inputs on the machine leg", () => {
     app.route(
       "/api/sessions",
       historyLinesRoutes({
+        scopeNodes: fakeScopeNodes(P),
         traces: harness.service,
         sessions: { findById: (id) => (id === S ? row : null) },
         access: { requireProjectAccess: () => ({}) as never },

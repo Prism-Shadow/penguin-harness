@@ -96,7 +96,9 @@ describe("ProjectModelRequests plugin capability wiring", () => {
       expect(await res.json()).toEqual({ text: "echo: hi" });
 
       const rows = t.deps.db
-        .prepare("SELECT session_id, purpose, output, status FROM usage_records WHERE purpose = ?")
+        .prepare(
+          "SELECT session_id, purpose, output, status FROM scope_usage_records WHERE purpose = ?",
+        )
         .all("@acme/tools:t2t") as Array<{
         session_id: string;
         purpose: string;

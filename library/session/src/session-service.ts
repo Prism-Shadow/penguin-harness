@@ -15,6 +15,7 @@
  * Project's default reference, 400 if there is none); the new Session is
  * added to session-manager's active table (state idle).
  */
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { SessionCategory, SessionCategoryCounts } from "./contract.js";
 import type { TraceIndex, TraceIndexStore } from "@prismshadow/penguin-library-trace";
 import type { SessionSource } from "@prismshadow/amsp";
@@ -41,15 +42,16 @@ import {
   modelCredentialMissing,
 } from "@prismshadow/penguin-library-http/errors";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
-import type {
-  ApprovalMode,
-  MessagingChannel,
-  SessionIndex,
-  SessionInfo,
-  SessionOrigins,
-  SessionSandbox,
-  SessionSandboxPreset,
-  UnavailableSandboxBackend,
+import {
+  type ApprovalMode,
+  type MessagingChannel,
+  sessionProjectId,
+  type SessionIndex,
+  type SessionInfo,
+  type SessionOrigins,
+  type SessionSandbox,
+  type SessionSandboxPreset,
+  type UnavailableSandboxBackend,
 } from "./session.js";
 import type { SessionRuntimes, SessionDefaultModel, SessionServiceEvent } from "./ports.js";
 import type { SessionRow } from "./repos/sessions.js";
@@ -236,8 +238,8 @@ export interface SessionServiceDeps {
   sources: SessionOrigins;
   /** Trace-file index: discovery / adoption / stats serve from it (mtime-gated reconciler; no per-request walks). */
   traceIndex: TraceIndex;
-  /** The index rows themselves (files and sessions), for the reads the service does directly. */
   traceStore: TraceIndexStore;
+  scopeNodes: Pick<ScopeNodes, "ensure" | "path">;
   /**
    * Admin proxy-settings threading (same getter the session loader passes, see
    * createCoreSessionLoader): the runtime created here is adopted by the manager and
@@ -407,9 +409,10 @@ export class SessionService {
     const orgId = orgIds ? orgIds.get(row.sessionId) : this.deps.orgIdOfSession?.(row.sessionId);
     const backgroundTasks = this.deps.manager.backgroundTasksOf(row.sessionId);
     const pendingModel = this.deps.manager.pendingModel(row.sessionId);
+    const projectId = sessionProjectId(this.deps.scopeNodes, row) ?? "";
     return {
       sessionId: row.sessionId,
-      projectId: row.projectId,
+      projectId,
       agentId: row.agentId,
       provider: row.provider,
       modelId: row.modelId,
@@ -469,7 +472,9 @@ export class SessionService {
 
   /** Whether this Session already has a Trace record (a Task has been run): answered by the index (reconciled first). */
   async hasTrace(row: SessionRow): Promise<boolean> {
-    return (await this.discoverTraces(row.projectId, row.agentId)).has(row.sessionId);
+    const projectId = sessionProjectId(this.deps.scopeNodes, row);
+    if (projectId === undefined) return false;
+    return (await this.discoverTraces(projectId, row.agentId)).has(row.sessionId);
   }
 
   /**
@@ -724,8 +729,9 @@ export class SessionService {
     orgIds: ReadonlyMap<string, string>;
     traces: ReadonlySet<string> | undefined;
   }> {
+    const scopeId = this.deps.scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
     const rows = new Map(
-      this.deps.sessions.listByAgent(projectId, agentId).map((r) => [r.sessionId, r]),
+      this.deps.sessions.listByAgent(scopeId, agentId).map((r) => [r.sessionId, r]),
     );
     // One query for the whole Project's organization-owned sessions, looked up per row
     // below: the company caches are small, and a lookup per row would put a statement
@@ -778,12 +784,13 @@ export class SessionService {
     // Trace activity from the index (one mtime-gated reconcile, then a pure DB read —
     // this used to walk the Agent's ENTIRE trace history on every agents-list request):
     // the date is the shard's date directory (local yyyy-mm-dd, core's writing convention).
-    await this.deps.traceIndex.reconcileAgent(projectId, agentId);
-    for (const f of this.deps.traceStore.listFilesByAgent(projectId, agentId)) {
+    const scopeId = this.deps.scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
+    await this.deps.traceIndex.reconcileAgent(scopeId, agentId);
+    for (const f of this.deps.traceStore.listFilesByAgent(scopeId, agentId)) {
       mark(f.date, f.sessionId);
     }
     // DB index: the creation day also counts as active (a Session that hasn't run a Task yet produces no Trace).
-    for (const row of this.deps.sessions.listByAgent(projectId, agentId)) {
+    for (const row of this.deps.sessions.listByAgent(scopeId, agentId)) {
       const created = new Date(row.createdAt);
       if (Number.isNaN(created.getTime())) all.add(row.sessionId);
       else mark(localDate(created), row.sessionId);
@@ -909,9 +916,10 @@ export class SessionService {
     );
     this.deps.sources.set(session.sessionId, source);
     const createdAt = new Date().toISOString();
+    const scopeId = this.deps.scopeNodes.ensure([{ kind: "project", id: args.projectId }]).id;
     const row: SessionRow = {
       sessionId: session.sessionId,
-      projectId: args.projectId,
+      scopeId,
       agentId: args.agentId,
       provider: session.provider,
       modelId: session.modelId,
@@ -967,16 +975,16 @@ export class SessionService {
    * source history itself when it needs it.
    */
   async latestTracePath(row: SessionRow): Promise<string | undefined> {
-    await this.deps.traceIndex.reconcileAgent(row.projectId, row.agentId);
-    let files = this.deps.traceStore.listFilesBySession(row.projectId, row.agentId, row.sessionId);
+    const projectId = sessionProjectId(this.deps.scopeNodes, row);
+    if (projectId === undefined) return undefined;
+    await this.deps.traceIndex.reconcileAgent(row.scopeId, row.agentId);
+    let files = this.deps.traceStore.listFilesBySession(row.scopeId, row.agentId, row.sessionId);
     if (files.length === 0) {
-      // Index miss with disk possibly ahead: one forced diff, then retry (the consumers'
-      // rule — a stale index costs one extra scan, never a missing resume shard).
-      await this.deps.traceIndex.reconcileAgent(row.projectId, row.agentId, { force: true });
-      files = this.deps.traceStore.listFilesBySession(row.projectId, row.agentId, row.sessionId);
+      await this.deps.traceIndex.reconcileAgent(row.scopeId, row.agentId, { force: true });
+      files = this.deps.traceStore.listFilesBySession(row.scopeId, row.agentId, row.sessionId);
     }
     const latest = files.at(-1);
-    return latest === undefined ? undefined : traceFilePath(this.deps.root, latest);
+    return latest === undefined ? undefined : traceFilePath(this.deps.root, projectId, latest);
   }
 
   /**
@@ -986,9 +994,10 @@ export class SessionService {
    * row (`counts=1`) costs one directory walk total instead of one per Session.
    */
   private async discoverTraces(projectId: string, agentId: string): Promise<Set<string>> {
-    await this.deps.traceIndex.reconcileAgent(projectId, agentId);
+    const scopeId = this.deps.scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
+    await this.deps.traceIndex.reconcileAgent(scopeId, agentId);
     const out = new Set<string>();
-    for (const f of this.deps.traceStore.listFilesByAgent(projectId, agentId)) {
+    for (const f of this.deps.traceStore.listFilesByAgent(scopeId, agentId)) {
       out.add(f.sessionId);
     }
     return out;
@@ -1012,8 +1021,9 @@ export class SessionService {
       for (const agentId of agentIds) {
         // A dot-directory (`.deleting/`, where a deleted Agent's files wait) is never an Agent.
         if (agentId.startsWith(".")) continue;
+        const scopeId = this.deps.scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
         const known = new Set(
-          this.deps.sessions.listByAgent(projectId, agentId).map((r) => r.sessionId),
+          this.deps.sessions.listByAgent(scopeId, agentId).map((r) => r.sessionId),
         );
         for (const sessionId of await this.discoverTraces(projectId, agentId)) {
           if (known.has(sessionId)) continue;
@@ -1045,9 +1055,10 @@ export class SessionService {
     // row's client); record it in the registry (single source of truth).
     this.deps.sources.set(sessionId, facts.source);
     const createdAt = sessionIdCreatedAt(sessionId) ?? facts.firstTs ?? new Date().toISOString();
+    const scopeId = this.deps.scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
     const row: SessionRow = {
       sessionId,
-      projectId,
+      scopeId,
       agentId,
       provider: facts.provider,
       modelId: facts.modelId,

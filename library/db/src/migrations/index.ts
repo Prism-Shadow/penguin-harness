@@ -72,6 +72,8 @@ import { usageRecordsPurpose } from "./steps/2026-11-19-usage-records-purpose.js
 import { pluginModuleRequests } from "./steps/2026-11-19-plugin-module-requests.js";
 import { pluginModulePreinstalls } from "./steps/2026-11-19-plugin-module-preinstalls.js";
 import { projectDataMigrations } from "./steps/2026-11-26-project-data-migrations.js";
+import { scopeVfs } from "./steps/2026-12-03-scope-vfs.js";
+import { scopeTables } from "./steps/2026-12-03-scope-tables.js";
 
 export type { Migration } from "./migration.js";
 export { IrreversibleMigrationError, UnknownMigrationError, appliedMigrations } from "./runner.js";
@@ -109,6 +111,8 @@ export const MIGRATIONS: readonly Migration[] = [
   pluginModuleRequests,
   pluginModulePreinstalls,
   projectDataMigrations,
+  scopeVfs,
+  scopeTables,
 ];
 
 /**

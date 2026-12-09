@@ -81,7 +81,7 @@ import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/w
 import { eventReader, windowRecords } from "./fixtures/history-stream.js";
 import { appApi, fakeMachinesNode } from "./fixtures/machines.js";
 import type { StreamEvent } from "./fixtures/history-stream.js";
-import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import { sessionRow, uniqueSessionId, insertSession } from "./fixtures/session.js";
 import {
   createTestApp,
   loginAdmin,
@@ -263,7 +263,7 @@ async function machineSession(
   agentId = AGENT,
 ): Promise<string> {
   if (machine.deps.sessionsRepo.findById(sid) === null) {
-    machine.deps.sessionsRepo.insert(sessionRow(sid, { agentId }));
+    insertSession(machine.deps, sid, { agentId });
   }
   return writeTraceFile(machine.root, PROJECT, agentId, "2026-10-29", sid, 1, records);
 }
@@ -595,7 +595,7 @@ describe("a machine Session's history through the hub's copy", () => {
 
   it("keeps the rest of the Session's copy when one folded value is fetched from the machine", async () => {
     const sid = uniqueSessionId();
-    machine.deps.sessionsRepo.insert(sessionRow(sid));
+    insertSession(machine.deps, sid);
     const rotated = await writeTraceFile(machine.root, PROJECT, AGENT, "2026-10-29", sid, 1, [
       meta(sid),
       ...tasks(4),
@@ -811,7 +811,7 @@ describe("a machine Session's history through the hub's copy", () => {
 
   it("reads a window again from the machine when its copy does not read back, keeping the rest of the copy", async () => {
     const sid = uniqueSessionId();
-    machine.deps.sessionsRepo.insert(sessionRow(sid));
+    insertSession(machine.deps, sid);
     const rotated = await writeTraceFile(machine.root, PROJECT, AGENT, "2026-10-29", sid, 1, [
       meta(sid),
       ...tasks(3),
@@ -879,7 +879,7 @@ describe("a machine Session's history through the hub's copy", () => {
 
   it("resumes a fill cut inside a file's first line held, before anything of the file was whole", async () => {
     const sid = uniqueSessionId();
-    machine.deps.sessionsRepo.insert(sessionRow(sid));
+    insertSession(machine.deps, sid);
     const first = await writeTraceFile(machine.root, PROJECT, AGENT, "2026-10-29", sid, 1, [
       meta(sid),
       ...tasks(2),

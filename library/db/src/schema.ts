@@ -1,3 +1,4 @@
+import { SCOPE_TABLES_DDL, SCOPE_VFS_DDL } from "./schema-scope.js";
 /**
  * SQLite table-creation SQL.
  *
@@ -377,4 +378,6 @@ CREATE TABLE IF NOT EXISTS org_desk_notices (   -- DERIVED CACHE (company mode):
   at         TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_org_desk_notices_agent ON org_desk_notices(project_id, org_id, agent_id);
+${SCOPE_VFS_DDL}
+${SCOPE_TABLES_DDL}
 `;

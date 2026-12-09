@@ -39,6 +39,8 @@ import type { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-
 import type { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
 import type { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import type { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
+import { ScopeNodesRepo } from "../src/services/scope-nodes.js";
 import type { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-bindings";
 import type { MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
 import type { QQScanTransport } from "@prismshadow/penguin-library-messaging/qq-scan";
@@ -246,6 +248,8 @@ export interface TestDeps {
   sessionSources: SessionSources;
   errors: ErrorRecorder;
   machines: MachinesService;
+  scopeNodes: ScopeNodes;
+  scopeId(projectId: string): number;
 }
 
 export function flattenForTests(boot: ServerBoot): TestDeps {
@@ -261,7 +265,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     desktop: boot.desktop,
     shellFrames: boot.shellFrames,
     tree,
-    sessionsRepo: api("SessionRuntimeModule", "SessionIndex"),
+    sessionsRepo: api("SessionStoreModule", "SessionIndex"),
     prefsRepo: api("SettingsModule", "UiPrefsStore"),
     serverSettingsRepo: api("SettingsModule", "Settings"),
     authService: api("IdentityModule", "Auth"),
@@ -269,7 +273,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     projectService: api("ProjectsModule", "ProjectLifecycle"),
     access: api("ProjectsModule", "Access"),
     projectConfigService: api("ProjectsModule", "ProjectConfigStore"),
-    modelOAuth: api("ProjectsModule", "ModelOAuth"),
+    modelOAuth: api("ModelAuthModule", "ModelOAuth"),
     agentService: api("AgentsModule", "AgentLifecycle"),
     agentConfigService: api("AgentsModule", "AgentConfig"),
     memoryService: api("AgentsModule", "Memory"),
@@ -281,17 +285,21 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     workspaceFiles: api("WorkspaceModule", "WorkspaceFiles"),
     previewTokens: api("WorkspaceModule", "PreviewTokens"),
     snapshots: api("AgentsModule", "Snapshots"),
-    schedulesRepo: api("SessionRuntimeModule", "Schedules"),
+    schedulesRepo: api("SessionStoreModule", "Schedules"),
     errorsRepo: api("ObservabilityModule", "ErrorLog"),
-    messagingRepo: api("MessagingHubModule", "MessagingBindings"),
+    messagingRepo: api("MessagingStoreModule", "MessagingBindings"),
     messaging: api("MessagingHubModule", "Messaging"),
     scheduler: api("SessionRuntimeModule", "Scheduling"),
     orgService: api("CompanyModule", "OrgService"),
-    orgCacheRepo: api("CompanyModule", "OrgCache"),
+    orgCacheRepo: api("OrgStoreModule", "OrgCache"),
     manager: api("SessionRuntimeModule", "Sessions"),
-    sessionSources: api("SessionRuntimeModule", "SessionOrigins"),
+    sessionSources: api("SessionStoreModule", "SessionOrigins"),
     errors: api("ObservabilityModule", "Errors"),
     machines: api("MachinesModule", "machines"),
+    scopeNodes: api<ScopeNodes>("ScopeStoreModule", "ScopeNodes"),
+    scopeId: (projectId: string) =>
+      api<ScopeNodes>("ScopeStoreModule", "ScopeNodes").ensure([{ kind: "project", id: projectId }])
+        .id,
   };
 }
 
@@ -745,6 +753,7 @@ export function makeTraceHarness(
     lookupPricing?: PricingLookup;
   } = {},
 ): {
+  scopeNodes: ScopeNodesRepo;
   traceIndex: TraceIndexService;
   service: TraceService;
   sources: SessionSources;
@@ -754,19 +763,21 @@ export function makeTraceHarness(
 } {
   const db = openDatabase(":memory:");
   const sources = opts.sources ?? new SessionSources();
+  const scopeNodes = wire(ScopeNodesRepo, { db });
   const repo = wire(TraceIndexRepo, { db });
-  const traceIndex = wire(TraceIndexService, { paths: { root }, repo, sources });
+  const traceIndex = wire(TraceIndexService, { paths: { root }, repo, scopeNodes, sources });
   const shardReads: string[] = [];
   const service = wire(TraceService, {
     paths: { root },
     index: traceIndex,
     store: repo,
+    scopeNodes,
     ...(opts.sessions !== undefined ? { sessions: opts.sessions } : {}),
     ...(opts.lookupPricing !== undefined ? { lookupPricing: opts.lookupPricing } : {}),
     sources,
     observeShardRead: (p: string) => shardReads.push(p),
   });
-  return { traceIndex, service, sources, shardReads, close: () => db.close() };
+  return { scopeNodes, traceIndex, service, sources, shardReads, close: () => db.close() };
 }
 
 /** Writes a Trace JSONL file directly (for building historical / discovery scenarios). */

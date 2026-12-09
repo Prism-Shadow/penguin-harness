@@ -7,6 +7,7 @@
       "@prismshadow/penguin-library-http/mask": ["../http/src/mask.ts"],
       "@prismshadow/penguin-library-agent-api": ["../agent-api/src/index.ts"],
       "@prismshadow/penguin-library-agent-api/agent-api": ["../agent-api/src/agent-api.ts"],
+      "@prismshadow/penguin-library-scope": ["../scope/src/index.ts"],
       "@prismshadow/penguin-library-agent-api/agent-api-repo": [
         "../agent-api/src/agent-api-repo.ts"
       ],

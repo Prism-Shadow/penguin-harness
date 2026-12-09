@@ -259,17 +259,21 @@ export class OrganizationService {
    * The Agent id comes first because it is the narrower fact — the session may be a desk that
    * spawned the command, while `PENGUIN_AGENT_ID` names exactly who ran it.
    */
+  private scopeIdOf(projectId: string): number {
+    return this.deps.scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
+  }
+
   private actorPrincipal(org: LoadedOrg, actor: Actor): string {
     if (actor.agentId !== undefined && org.byId.has(actor.agentId)) {
       return agentPrincipal(actor.agentId);
     }
     if (actor.sessionId !== undefined) {
       const owner = this.deps.cache.ownerOfSession(actor.sessionId);
-      if (owner && owner.projectId === org.projectId && owner.orgId === org.orgId) {
+      if (owner && owner.scopeId === this.scopeIdOf(org.projectId) && owner.orgId === org.orgId) {
         return agentPrincipal(owner.agentId);
       }
       const row = this.deps.sessions.findById(actor.sessionId);
-      if (row && row.projectId === org.projectId && org.byId.has(row.agentId))
+      if (row && row.scopeId === this.scopeIdOf(org.projectId) && org.byId.has(row.agentId))
         return agentPrincipal(row.agentId);
     }
     return userPrincipal(actor.userId);
@@ -382,7 +386,7 @@ export class OrganizationService {
   private employeeRunning(org: LoadedOrg, agentId: string): boolean {
     const desk = org.desks[agentId];
     if (desk && this.deps.runner.statusOf(desk.sessionId) !== "idle") return true;
-    for (const row of this.deps.cache.ticketSessions(org.projectId, org.orgId)) {
+    for (const row of this.deps.cache.ticketSessions(this.scopeIdOf(org.projectId), org.orgId)) {
       if (row.agentId === agentId && this.deps.runner.statusOf(row.sessionId) !== "idle")
         return true;
     }
@@ -538,7 +542,7 @@ export class OrganizationService {
 
   private alerts(org: LoadedOrg, period: string): OrganizationDetail["alerts"] {
     return this.deps.cache
-      .listBudgetStates(org.projectId, org.orgId, period)
+      .listBudgetStates(this.scopeIdOf(org.projectId), org.orgId, period)
       .filter((s) => s.warnedAt !== null || s.pausedAt !== null)
       .map((s) => ({
         agentId: s.agentId,
@@ -700,7 +704,7 @@ export class OrganizationService {
     await this.requireOrg(projectId, orgId);
     await this.scheduler.withLock(projectId, orgId, async () => {
       await this.deps.store.trash(projectId, orgId, new Date(this.now()).toISOString());
-      this.deps.cache.deleteOrg(projectId, orgId);
+      this.deps.cache.deleteOrg(this.scopeIdOf(projectId), orgId);
     });
     this.deps.log?.(`[organization] ${projectId}/${orgId} deleted (moved to the trash)`);
   }
@@ -1120,7 +1124,11 @@ export class OrganizationService {
   ): Promise<void> {
     const owner = this.deps.cache.ownerOfSession(sessionId);
     if (owner === null || owner.kind !== "desk") return;
-    const { projectId, orgId, agentId } = owner;
+    const projectId = this.deps.scopeNodes
+      .path(owner.scopeId)
+      ?.find((c) => c.kind === "project")?.id;
+    if (projectId === undefined) return;
+    const { orgId, agentId } = owner;
     await this.scheduler.withLock(projectId, orgId, async () => {
       const org = await loadOrg(this.deps, projectId, orgId);
       // An organization that needs repair is repaired by editing its files, not from here.
@@ -1157,7 +1165,7 @@ export class OrganizationService {
         await this.deps.store.writeDesks(org.dir, org.desks);
       }
       // Nothing will sweep for this employee again, so its queued ticket changes go with it.
-      this.deps.cache.deleteDeskNotices(projectId, orgId, agentId);
+      this.deps.cache.deleteDeskNotices(this.scopeIdOf(projectId), orgId, agentId);
       for (const f of await this.deps.store.listCalendar(org.dir)) {
         if (f.agentId === agentId)
           await this.deps.store.deleteCalendarEvent(org.dir, agentId, f.name);
@@ -1282,7 +1290,12 @@ export class OrganizationService {
         invalidFiles.push({ agentId: f.agentId, name: f.name, error: "belongs to no employee" });
         continue;
       }
-      const state = this.deps.cache.findCalendar(org.projectId, org.orgId, f.agentId, f.name);
+      const state = this.deps.cache.findCalendar(
+        this.scopeIdOf(org.projectId),
+        org.orgId,
+        f.agentId,
+        f.name,
+      );
       const def = f.parsed.value;
       const held = org.config.status === "paused" || paused.has(f.agentId);
       const next = calendarNextFireAt(def, state, nowMs);
@@ -1384,7 +1397,7 @@ export class OrganizationService {
           "calendar_event_not_found",
           `Calendar event does not exist: ${agentId}/${name}`,
         );
-      this.deps.cache.deleteCalendar(projectId, orgId, agentId, name);
+      this.deps.cache.deleteCalendar(this.scopeIdOf(projectId), orgId, agentId, name);
     });
   }
 
@@ -1587,7 +1600,7 @@ export class OrganizationService {
   ): void {
     if (booked === null) return;
     this.deps.cache.addTicketSession(
-      org.projectId,
+      this.scopeIdOf(org.projectId),
       org.orgId,
       ticketId,
       booked.sessionId,
@@ -1693,7 +1706,7 @@ export class OrganizationService {
       if (owner !== by) this.recordHistory(doc, by, "assigned", owner);
       // Baseline the notice state with no owner, so the owner is noticed as an assignment.
       this.deps.cache.upsertTicketState({
-        projectId,
+        scopeId: this.scopeIdOf(projectId),
         orgId,
         ticketId: id,
         status: "proposed",
@@ -1989,7 +2002,7 @@ export class OrganizationService {
       const org = await this.requireValidOrg(projectId, orgId);
       const t = await this.requireTicket(org, ticketId);
       const row = this.deps.sessions.findById(sessionId);
-      if (!row || row.projectId !== projectId)
+      if (!row || row.scopeId !== this.scopeIdOf(projectId))
         throw new HttpError(404, "session_not_found", `Session does not exist: ${sessionId}`);
       // Spend is summed along the reporting line, so a session of an Agent nobody employs
       // would land on the ticket's total and in no employee's cumulative — invisible to the
@@ -2006,7 +2019,13 @@ export class OrganizationService {
         t.doc.sessions = [...t.doc.sessions, sessionId];
         this.recordHistory(t.doc, this.actorPrincipal(org, actor), "session_attached", sessionId);
         await this.deps.store.writeTicket(org.dir, ticketId, t.column, t.doc);
-        this.deps.cache.addTicketSession(projectId, orgId, ticketId, sessionId, row.agentId);
+        this.deps.cache.addTicketSession(
+          this.scopeIdOf(projectId),
+          orgId,
+          ticketId,
+          sessionId,
+          row.agentId,
+        );
         this.deps.notifyProject(projectId, {
           type: "org_ticket",
           projectId,
@@ -2083,7 +2102,12 @@ export class OrganizationService {
     }
     // Read cursors belong to people; an employee reads its channel through its trigger.
     if (userId === null) return { unread: 0, mentionsMe: 0, lastMessageAt };
-    const lastReadId = this.deps.cache.readCursor(org.projectId, org.orgId, channelId, userId);
+    const lastReadId = this.deps.cache.readCursor(
+      this.scopeIdOf(org.projectId),
+      org.orgId,
+      channelId,
+      userId,
+    );
     const counts = await this.countUnread(org, channelId, days, userPrincipal(userId), lastReadId);
     return { ...counts, lastMessageAt };
   }
@@ -2444,7 +2468,7 @@ export class OrganizationService {
     const lastReadId =
       caller.userId === null
         ? null
-        : this.deps.cache.readCursor(projectId, orgId, channelId, caller.userId);
+        : this.deps.cache.readCursor(this.scopeIdOf(projectId), orgId, channelId, caller.userId);
     const me = caller.userId === null ? null : userPrincipal(caller.userId);
     const { unread, mentionsMe } =
       me === null
@@ -2513,12 +2537,12 @@ export class OrganizationService {
       let hop = 0;
       if (req.sessionId !== undefined) {
         const owner = this.deps.cache.ownerOfSession(req.sessionId);
-        if (owner && owner.projectId === projectId && owner.orgId === orgId) {
+        if (owner && owner.scopeId === this.scopeIdOf(projectId) && owner.orgId === orgId) {
           sender = agentPrincipal(owner.agentId);
           hop = owner.triggerHop + 1;
         } else {
           const row = this.deps.sessions.findById(req.sessionId);
-          if (row && row.projectId === projectId && org.byId.has(row.agentId)) {
+          if (row && row.scopeId === this.scopeIdOf(projectId) && org.byId.has(row.agentId)) {
             sender = agentPrincipal(row.agentId);
             hop = 1;
           }
@@ -2558,9 +2582,10 @@ export class OrganizationService {
   ): Promise<void> {
     const org = await this.requireOrg(projectId, orgId);
     await this.requireChannel(org, channelId);
-    const current = this.deps.cache.readCursor(projectId, orgId, channelId, userId);
+    const sid = this.scopeIdOf(projectId);
+    const current = this.deps.cache.readCursor(sid, orgId, channelId, userId);
     if (current === null || upTo > current)
-      this.deps.cache.setReadCursor(projectId, orgId, channelId, userId, upTo);
+      this.deps.cache.setReadCursor(sid, orgId, channelId, userId, upTo);
   }
 
   // ---------------------------------------------------------------------------
@@ -2572,7 +2597,9 @@ export class OrganizationService {
     const { tickets } = await listTickets(this.deps, org);
     const spend = await computeSpend(this.deps, org, tickets, period);
     const marks = new Map(
-      this.deps.cache.listBudgetStates(projectId, orgId, spend.period).map((s) => [s.agentId, s]),
+      this.deps.cache
+        .listBudgetStates(this.scopeIdOf(projectId), orgId, spend.period)
+        .map((s) => [s.agentId, s]),
     );
     const employees: OrgFinanceResponse["employees"] = [];
     const names = await orgEmployeeNames(this.deps, org);

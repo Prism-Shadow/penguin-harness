@@ -17,7 +17,13 @@
  * `Access` (who may see or own a Project) is the host's own interface, and `AgentSkills` (the
  * Skills installed on an Agent, services/agent-skills.ts) a host node of its own, exported beside these.
  */
-import { Interface } from "@prismshadow/penguin-core/kernel";
+import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
+import {
+  scopeIdOfProject,
+  sessionProjectId,
+  type SessionIndex,
+} from "@prismshadow/penguin-library-session";
 import type { ModelsResponse } from "@prismshadow/penguin-library-model";
 import type { MachineApi } from "@prismshadow/penguin-library-machine/machine-api";
 import type { ProxyTarget } from "@prismshadow/penguin-library-machine/proxy";
@@ -37,6 +43,31 @@ export abstract class ProjectMachines {
   abstract projectApis(
     projectId: string,
   ): Promise<Array<{ machineId: string; alias: string; api: MachineApi | null }>>;
+}
+
+@Interface()
+export abstract class SessionLookup {
+  abstract findById(sessionId: string): { projectId: string } | null;
+  abstract listByProject(projectId: string): { sessionId: string }[];
+}
+
+/** Structural SessionLookup view for plugins that resolve a Session to its Project. */
+@Component()
+export class ProjectSessionLookup implements SessionLookup {
+  @Use() private readonly sessions!: SessionIndex;
+  @Use() private readonly scopeNodes!: ScopeNodes;
+
+  findById(sessionId: string): { projectId: string } | null {
+    const row = this.sessions.findById(sessionId);
+    if (row === null) return null;
+    const projectId = sessionProjectId(this.scopeNodes, row);
+    return projectId === undefined ? null : { projectId };
+  }
+
+  listByProject(projectId: string): { sessionId: string }[] {
+    const sid = scopeIdOfProject(this.scopeNodes, projectId);
+    return sid === undefined ? [] : this.sessions.listByScope(sid);
+  }
 }
 
 @Interface()

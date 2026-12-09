@@ -15,6 +15,7 @@ import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { Schedules, SessionIndex } from "@prismshadow/penguin-library-session";
 import type { ErrorLog } from "@prismshadow/penguin-library-observability";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { OrgService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace/trace";
 import { organizationRoutes } from "@prismshadow/penguin-library-organization/routes";
@@ -49,6 +50,7 @@ export class OrgRoutes {
   @Use() private readonly schedulesRepo!: Schedules;
   @Use() private readonly errorsRepo!: ErrorLog;
   @Use() private readonly agentApi!: AgentApi;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Bind("OrgRoutes.routes") routes!: Hono<AppEnv>;
   setup() {
     // The Agent machinery the delete runs through (services/agent-deletion): its deps stay
@@ -61,10 +63,23 @@ export class OrgRoutes {
       workbenches: this.workbenches,
       drafts: this.drafts,
       sessionsRepo: this.sessionsRepo,
-      traceIndex: this.traceIndex,
-      schedulesRepo: this.schedulesRepo,
-      errorsRepo: this.errorsRepo,
-      agentApi: this.agentApi,
+      scopeNodes: this.scopeNodes,
+      removeAgentTraces: (p, a) => {
+        const id = this.scopeNodes.walk([{ kind: "project", id: p }])?.id;
+        if (id !== undefined) this.traceIndex.removeAgent(id, a);
+      },
+      deleteAgentSchedules: (p, a) => {
+        const id = this.scopeNodes.walk([{ kind: "project", id: p }])?.id;
+        if (id !== undefined) this.schedulesRepo.deleteByAgent(id, a);
+      },
+      deleteAgentErrors: (p, a) => {
+        const id = this.scopeNodes.walk([{ kind: "project", id: p }])?.id;
+        if (id !== undefined) this.errorsRepo.deleteByAgent(id, a);
+      },
+      deleteAgentApi: (p, a) => {
+        const id = this.scopeNodes.walk([{ kind: "project", id: p }])?.id;
+        if (id !== undefined) this.agentApi.deleteByAgent(id, a);
+      },
     };
     this.routes = organizationRoutes({
       orgService: this.orgService,

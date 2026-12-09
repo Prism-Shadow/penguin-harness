@@ -53,7 +53,7 @@ import { amspSessionStream } from "./session-stream.js";
 export interface AmspRouteDeps
   extends
     Omit<AmspGateDeps, "settings" | "agentConfig">,
-    Omit<RunStreamDeps, "settings" | "manager"> {
+    Omit<RunStreamDeps, "settings" | "manager" | "scopeNodes"> {
   settings: Pick<Settings, "getAgentApiEnabled" | "getAttachmentLimitsMb">;
   agentConfig: Pick<AgentConfig, "exists" | "readCardMeta">;
   traceService: SessionHistoryDeps["traceService"];
@@ -131,7 +131,7 @@ export function amspRoutes(deps: AmspRouteDeps): Hono<AppEnv> {
   // Admission is the runs route's (409 when busy, never queued; 429 at the Agent's limit), and
   // it takes the same `input`. A goal is not offered here.
   app.post("/sessions/:sessionId/tasks", async (c) => {
-    const { projectId, agentId, keyId, session } = c.var.amsp;
+    const { scopeId, projectId, agentId, keyId, session } = c.var.amsp;
     const sessionId = session!.sessionId;
     const body = await readJson(c);
     const input = parseRunInput(
@@ -139,7 +139,7 @@ export function amspRoutes(deps: AmspRouteDeps): Hono<AppEnv> {
       toAttachmentLimits(deps.settings.getAttachmentLimitsMb()).totalBytes,
     );
     const limit =
-      deps.agentApi.get(projectId, agentId)?.maxConcurrentRuns ?? DEFAULT_API_CONCURRENT_RUNS;
+      deps.agentApi.get(scopeId, agentId)?.maxConcurrentRuns ?? DEFAULT_API_CONCURRENT_RUNS;
     const slot = reserveStart(deps, projectId, agentId, sessionId, limit);
     try {
       if (keyId !== null) deps.agentApi.touchKey(keyId, deps.now().toISOString());

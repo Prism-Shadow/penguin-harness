@@ -24,6 +24,7 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
+import { ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
@@ -47,7 +48,10 @@ import { ProjectConfigService } from "@prismshadow/penguin-library-project/proje
 import { SEMANTIC_ID_RULES } from "@prismshadow/penguin-library-project/semantic-id";
 import { suggestSemanticId } from "@prismshadow/penguin-library-project/semantic-id-suggest";
 import { isNewSemanticId } from "@prismshadow/penguin-library-http/ids";
-import type { ServerEvent, UtilityCompletion } from "@prismshadow/penguin-library-project";
+import type {
+  ProjectEvent as ServerEvent,
+  UtilityCompletion,
+} from "@prismshadow/penguin-library-project";
 import { makeTempRoot } from "./org-harness.js";
 
 const P = "p1";
@@ -84,6 +88,8 @@ describe("organization runtime", () => {
   let db: ReturnType<typeof openDatabase>;
   let sessions: SessionsRepo;
   let cache: OrgCacheRepo;
+  let scopeId: number;
+  let scopeNodes: ScopeNodesRepo;
   let store: OrgStore;
   let nowMs: number;
   let busy: Set<string>;
@@ -150,6 +156,8 @@ describe("organization runtime", () => {
     const projects = wire(ProjectsRepo, { db });
     projects.insert({ projectId: P, ownerUserId: "alice", createdAt: "2026-08-01T00:00:00Z" });
     sessions = wire(SessionsRepo, { db });
+    scopeNodes = wire(ScopeNodesRepo, { db });
+    scopeId = scopeNodes.ensure([{ kind: "project", id: P }]).id;
     cache = wire(OrgCacheRepo, { db });
     store = new OrgStore(root);
     nowMs = T0;
@@ -177,6 +185,7 @@ describe("organization runtime", () => {
       root,
       store,
       cache,
+      scopeNodes,
       projects,
       members: wire(MembersRepo, { db }),
       sessions,
@@ -207,7 +216,7 @@ describe("organization runtime", () => {
           const createdAt = new Date(nowMs).toISOString();
           sessions.insert({
             sessionId,
-            projectId: args.projectId,
+            scopeId: scopeNodes.ensure([{ kind: "project", id: args.projectId }]).id,
             agentId: args.agentId,
             provider: args.provider ?? "custom",
             modelId: args.modelId ?? "m-bench",
@@ -266,7 +275,7 @@ describe("organization runtime", () => {
       },
       messagingChannel: () => null,
       errors: { record: (e) => void errors.push(e) },
-      notifyProject: (_p, event) => void events.push(event),
+      notifyProject: (_p, event) => void events.push(event as ServerEvent),
       companyModeEnabled: () => companyMode,
       now: () => nowMs,
       log: (line: string) => logs.push(line),
@@ -1069,7 +1078,10 @@ describe("organization runtime", () => {
 
       // What an organization that predates the marker looks like: its files still name the
       // sessions, so the next reconcile pass stamps them.
-      db.prepare("UPDATE sessions SET client = NULL WHERE session_id IN (?, ?)").run(ceoDesk, work);
+      db.prepare("UPDATE scope_sessions SET client = NULL WHERE session_id IN (?, ?)").run(
+        ceoDesk,
+        work,
+      );
       expect(sessions.findById(ceoDesk)?.client).toBeNull();
       await scheduler.reconcile(P, ORG);
       expect(sessions.findById(ceoDesk)?.client).toBe("org");
@@ -1295,7 +1307,7 @@ describe("organization runtime", () => {
       const filed = await service.ticket(P, ORG, t.ticketId);
       expect(filed.sessions).toEqual([]);
       expect(filed.history.some((h) => h.action === "session_started")).toBe(false);
-      expect(cache.ticketSessions(P, ORG)).toEqual([]);
+      expect(cache.ticketSessions(scopeId, ORG)).toEqual([]);
       // So the retry is the ticket's first session, not its second.
       startFails = false;
       const retry = await service.startTicket(
@@ -1818,7 +1830,7 @@ describe("organization runtime", () => {
         { userId: "alice" },
       );
       await service.leave(P, ORG, HR);
-      expect(cache.takeDeskNotices(P, ORG, HR)).toEqual([]);
+      expect(cache.takeDeskNotices(scopeId, ORG, HR)).toEqual([]);
       expect(t.owner).toBe(`agent:${HR}`);
     });
 
@@ -1845,7 +1857,7 @@ describe("organization runtime", () => {
       // a run, and no line is written into the all-hands channel — the board is read from
       // the board.
       expect(started).toHaveLength(0);
-      expect(cache.takeDeskNotices(P, ORG, CEO).map((n) => [n.ticketId, n.change])).toEqual([
+      expect(cache.takeDeskNotices(scopeId, ORG, CEO).map((n) => [n.ticketId, n.change])).toEqual([
         [t.ticketId, "done"],
       ]);
       const allHands = await service.channelMessages(
@@ -1894,7 +1906,7 @@ describe("organization runtime", () => {
       await service.progressTicket(P, ORG, t.ticketId, "footer replaced", fromDesk);
       const after = await service.updateTicket(P, ORG, t.ticketId, { priority: "P1" }, fromDesk);
       expect(after.sessions).toEqual([desk.sessionId]);
-      expect(cache.ticketSessions(P, ORG).map((r) => [r.ticketId, r.sessionId])).toEqual([
+      expect(cache.ticketSessions(scopeId, ORG).map((r) => [r.ticketId, r.sessionId])).toEqual([
         [t.ticketId, desk.sessionId],
       ]);
       // The desk's cost is now the ticket's cost too — that is what the booking is for.
@@ -1915,7 +1927,7 @@ describe("organization runtime", () => {
       const at = new Date(nowMs).toISOString();
       sessions.insert({
         sessionId: stranger,
-        projectId: P,
+        scopeId,
         agentId: "outsider",
         provider: "custom",
         modelId: "m-bench",
@@ -2138,7 +2150,7 @@ describe("organization runtime", () => {
       );
       started.length = 0;
       // The assignment is already queued for HR; clear it so the later lines stand alone.
-      expect(cache.takeDeskNotices(P, ORG, HR).map((n) => n.change)).toEqual(["assigned"]);
+      expect(cache.takeDeskNotices(scopeId, ORG, HR).map((n) => n.change)).toEqual(["assigned"]);
       await service.blockTicket(P, ORG, t.ticketId, "Waiting for the domain", blocker.ticketId, {
         userId: "alice",
       });
@@ -2147,13 +2159,13 @@ describe("organization runtime", () => {
       expect(detail.blockedBy).toBe(blocker.ticketId);
       // HR's manager is the CEO; the block waits in its queue rather than interrupting it.
       expect(started).toHaveLength(0);
-      expect(cache.takeDeskNotices(P, ORG, CEO).map((n) => [n.ticketId, n.change])).toEqual([
+      expect(cache.takeDeskNotices(scopeId, ORG, CEO).map((n) => [n.ticketId, n.change])).toEqual([
         [t.ticketId, "blocked"],
       ]);
       await service.moveTicket(P, ORG, blocker.ticketId, "done", undefined, { userId: "alice" });
       expect(started).toHaveLength(0);
       // The owner of the waiting ticket learns the blocker closed, in its own next sweep.
-      expect(cache.takeDeskNotices(P, ORG, HR).map((n) => [n.ticketId, n.change])).toEqual([
+      expect(cache.takeDeskNotices(scopeId, ORG, HR).map((n) => [n.ticketId, n.change])).toEqual([
         [t.ticketId, "blocker_closed"],
       ]);
       await service.unblockTicket(P, ORG, t.ticketId, { userId: "alice" });
@@ -2563,7 +2575,10 @@ describe("organization runtime", () => {
       expect(parsed?.rest).toContain("kickoff");
       expect(
         events.some(
-          (e) => e.type === "org_channel" && e.channelId === "site" && e.message.id === msg.id,
+          (e) =>
+            e.type === "org_channel" &&
+            e.channelId === "site" &&
+            (e.message as { id: string }).id === msg.id,
         ),
       ).toBe(true);
 
@@ -2725,9 +2740,9 @@ describe("organization runtime", () => {
 
       costs.set(desk.sessionId, 9);
       await scheduler.tickOnce();
-      expect(
-        events.filter((e) => e.type === "org_budget").map((e) => (e as { state: string }).state),
-      ).toEqual(["warned"]);
+      expect(events.filter((e) => e.type === "org_budget").map((e) => e.state as string)).toEqual([
+        "warned",
+      ]);
       await scheduler.tickOnce();
       expect(events.filter((e) => e.type === "org_budget")).toHaveLength(1);
       const finance = await service.finance(P, ORG);
@@ -2739,9 +2754,10 @@ describe("organization runtime", () => {
       costs.set(desk.sessionId, 11);
       nowMs = T0 + DAY + 1;
       await scheduler.tickOnce();
-      expect(
-        events.filter((e) => e.type === "org_budget").map((e) => (e as { state: string }).state),
-      ).toEqual(["warned", "paused"]);
+      expect(events.filter((e) => e.type === "org_budget").map((e) => e.state as string)).toEqual([
+        "warned",
+        "paused",
+      ]);
       expect(started).toHaveLength(0);
       expect((await service.calendar(P, ORG)).events[0]).toMatchObject({
         lastOutcome: "paused",
@@ -2782,9 +2798,11 @@ describe("organization runtime", () => {
       );
 
       await service.patchEmployee(P, ORG, HR, { budget: 100 });
-      expect(
-        events.filter((e) => e.type === "org_budget").map((e) => (e as { state: string }).state),
-      ).toEqual(["warned", "paused", "resumed"]);
+      expect(events.filter((e) => e.type === "org_budget").map((e) => e.state as string)).toEqual([
+        "warned",
+        "paused",
+        "resumed",
+      ]);
       nowMs = T0 + 2 * DAY + 1;
       await scheduler.tickOnce();
       expect(started).toHaveLength(1);
@@ -2805,9 +2823,10 @@ describe("organization runtime", () => {
       // Nothing was spent and the budget is already over: zero is a real budget, not a request
       // to be unbounded, and it reads the 100% `budgetLine` reports for it. The pause is
       // decided before the warning, and neither repeats on the next pass.
-      expect(
-        events.filter((e) => e.type === "org_budget").map((e) => (e as { state: string }).state),
-      ).toEqual(["paused", "warned"]);
+      expect(events.filter((e) => e.type === "org_budget").map((e) => e.state as string)).toEqual([
+        "paused",
+        "warned",
+      ]);
       expect((await service.chart(P, ORG)).employees.find((e) => e.agentId === HR)!.state).toBe(
         "paused",
       );
@@ -2846,7 +2865,7 @@ describe("organization runtime", () => {
       // meter the row carries have to agree: a `ratio` missing beside warned and paused is a
       // paused employee the finance page cannot explain.
       const at = new Date(nowMs).toISOString();
-      cache.markBudget(P, ORG, HR, "2026-09", { warnedAt: at, pausedAt: at });
+      cache.markBudget(scopeId, ORG, HR, "2026-09", { warnedAt: at, pausedAt: at });
       expect((await service.finance(P, ORG)).employees.find((e) => e.agentId === HR)).toMatchObject(
         { budget: 0, ratio: 1, warned: true, paused: true },
       );
@@ -2875,14 +2894,14 @@ describe("organization runtime", () => {
       const second = await service.desk(P, ORG, CEO, {});
       expect(second.sessionId).not.toBe(first.sessionId);
       expect(second.workspace).toBe(path.join(orgDir(), "workspace", "hq"));
-      const rows = cache.deskSessions(P, ORG);
+      const rows = cache.deskSessions(scopeId, ORG);
       expect(rows.map((r) => [r.sessionId, r.current])).toEqual([
         [second.sessionId, true],
         [first.sessionId, false],
       ]);
       const renewed = await service.desk(P, ORG, CEO, { renew: true });
       expect(renewed.created).toBe(true);
-      expect(cache.deskSessions(P, ORG)).toHaveLength(3);
+      expect(cache.deskSessions(scopeId, ORG)).toHaveLength(3);
       const list = await service.sessions(P, ORG);
       expect(list.desks.map((d) => d.sessionId)).toEqual([renewed.sessionId]);
     });
@@ -2934,7 +2953,7 @@ describe("organization runtime", () => {
         { userId: "alice" },
       );
       const { sessionId } = await service.startTicket(P, ORG, t.ticketId, {}, { userId: "alice" });
-      cache.deleteOrg(P, ORG);
+      cache.deleteOrg(scopeId, ORG);
       expect(cache.ownerOfSession(desk.sessionId)).toBeNull();
       await scheduler.tickOnce();
       expect(cache.ownerOfSession(desk.sessionId)).toMatchObject({ kind: "desk", agentId: CEO });
@@ -2960,11 +2979,11 @@ describe("organization runtime", () => {
       );
       // What the session list stamps as SessionInfo.orgId: one map for the whole Project
       // instead of a query per row.
-      const ids = cache.orgIdsOfProject(P);
+      const ids = cache.orgIdsOfScope(scopeId);
       expect(ids.get(desk.sessionId)).toBe(ORG);
       expect(ids.get(work)).toBe(ORG);
       expect(ids.has("session-2026-09-01-00-00-00-0000ffff")).toBe(false);
-      expect(cache.orgIdsOfProject("other_project").size).toBe(0);
+      expect(cache.orgIdsOfScope(9999).size).toBe(0);
     });
 
     it("calls an employee what the chart calls it, tells two of a name apart, and delivers @name", async () => {
@@ -3147,7 +3166,7 @@ describe("organization runtime", () => {
       // is what sent a click into somebody else's conversation, and what a messaging binding
       // answered "Session does not exist" for. The pass opens a fresh one.
       const gone = hired.desk!.sessionId;
-      sessions.deleteByAgent(P, HR);
+      sessions.deleteByAgent(scopeId, HR);
       expect(sessions.findById(gone)).toBeNull();
       expect((await service.sessions(P, ORG)).desks.map((d) => d.agentId)).not.toContain(HR);
       const stale = (await service.chart(P, ORG)).employees.find((e) => e.agentId === HR);
@@ -3211,7 +3230,7 @@ describe("organization runtime", () => {
       await service.hire(P, ORG, { newAgent: { agentId: HR }, title: "HR", reportsTo: CEO });
       // Deleted the way the Agent route deletes one: the Agent, and every Session row it had.
       existingAgents.delete(HR);
-      sessions.deleteByAgent(P, HR);
+      sessions.deleteByAgent(scopeId, HR);
 
       const chart = await service.chart(P, ORG);
       const orphan = chart.employees.find((e) => e.agentId === HR);

@@ -38,6 +38,10 @@
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
     },
+    "./scope-provider": {
+      "types": "./dist/scope-provider.d.ts",
+      "import": "./dist/scope-provider.js"
+    },
     "./projects-routes": {
       "types": "./dist/projects-routes.d.ts",
       "import": "./dist/projects-routes.js"
@@ -137,7 +141,6 @@
     "build": "tsup"
   },
   "dependencies": {
-    "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-agent": "workspace:*",
     "@prismshadow/penguin-library-agent-api": "workspace:*",
@@ -146,8 +149,8 @@
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-machine": "workspace:*",
+    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
-    "@prismshadow/penguin-library-organization": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",

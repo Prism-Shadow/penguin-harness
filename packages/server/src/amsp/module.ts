@@ -16,7 +16,8 @@ import type { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { AgentApiRepo } from "@prismshadow/penguin-library-agent-api/agent-api-repo";
 import type { Channels, Clock, Log } from "../hmr/capabilities.js";
-import { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import { AgentApi, AgentApiScopeParticipant } from "@prismshadow/penguin-library-agent-api";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Errors } from "@prismshadow/penguin-library-observability";
@@ -53,6 +54,7 @@ import { agentApiTryRoutes } from "./try-route.js";
 export class AmspRoutes {
   @Use() private readonly settings!: Settings;
   @Use() private readonly agentApi!: AgentApi;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly sessions!: SessionIndex;
   @Use() private readonly manager!: Sessions;
   @Use() private readonly sessionService!: SessionServiceIface;
@@ -71,6 +73,7 @@ export class AmspRoutes {
     const deps = {
       settings: this.settings,
       agentApi: this.agentApi,
+      scopeNodes: this.scopeNodes,
       sessions: this.sessions,
       manager: this.manager as SessionManager,
       sessionService: this.sessionService as SessionService,
@@ -88,7 +91,7 @@ export class AmspRoutes {
 
 /** The Agent API: per-Agent settings and keys in web.db, and the public AMSP routes. */
 @Module({
-  children: [AgentApiRepo, AmspRoutes],
+  children: [AgentApiRepo, AgentApiScopeParticipant],
   exports: [AgentApi],
 })
 export class AgentApiModule {}

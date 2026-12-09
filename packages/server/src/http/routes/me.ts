@@ -14,6 +14,8 @@
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
+import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import { Config, Desktop } from "../../hmr/capabilities.js";
 import {
   INLINE_IMAGE_MAX_MB,
@@ -80,6 +82,8 @@ export class MeRoutes {
   @Use() private readonly auth!: Auth;
   @Use() private readonly prefs!: UiPrefsStore;
   @Use() private readonly drafts!: UserDraftsStore;
+  @Use() private readonly scopeNodes!: ScopeNodes;
+  @Use() private readonly sessions!: SessionIndex;
   @Use() private readonly backgroundImages!: BackgroundImageStore;
   @Use() private readonly settings!: Settings;
   @Use() private readonly users!: Users;
@@ -101,7 +105,15 @@ export class MeRoutes {
       ownedPrefs,
       validateDraftShortcuts,
       validateKeybindings,
-      parseDraftsPatch,
+      parseDraftsPatch: (body) =>
+        parseDraftsPatch(body).map(({ projectId, ...w }) => {
+          const scopeId = projectId
+            ? (this.scopeNodes.walk([{ kind: "project", id: projectId }])?.id ?? null)
+            : w.sessionId
+              ? (this.sessions.findById(w.sessionId)?.scopeId ?? null)
+              : null;
+          return { ...w, scopeId };
+        }),
       draftsMaxCount: DRAFTS_MAX_COUNT,
       draftsMaxTotalChars: DRAFTS_MAX_TOTAL_CHARS,
       fixedUploadLimits: {

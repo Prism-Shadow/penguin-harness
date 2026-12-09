@@ -53,6 +53,7 @@
  */
 import { isHttpError } from "@prismshadow/penguin-library-http/errors";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { Clock } from "@prismshadow/penguin-library-http/host-ports";
 import {
   MESSAGE_MAX,
@@ -92,6 +93,7 @@ export class ErrorRecorder implements Errors {
   private readonly lastSeen = new Map<string, number>();
 
   @Use() private readonly errors!: ErrorLog;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly clock!: Clock;
 
   /** Record an error (synchronous, fails silently; same-window duplicates are dropped outright, see file header). */
@@ -101,13 +103,17 @@ export class ErrorRecorder implements Errors {
       const http = isHttpError(args.err) ? args.err : null;
       const now = this.clock.now();
       const projectId = args.ctx?.projectId ?? null;
+      const scopeId =
+        projectId !== null
+          ? (this.scopeNodes.walk([{ kind: "project", id: projectId }])?.id ?? null)
+          : null;
       const code = args.code ?? http?.code ?? "internal";
-      // Short-window dedup: coarse-grained to "same kind of error for the same Project"; repeats within the window aren't persisted.
+      // Short-window dedup: coarse-grained to "same kind of error for the same Scope"; repeats within the window aren't persisted.
       if (this.deduped(`${args.source}\0${code}\0${projectId ?? ""}`, now.getTime())) return;
       this.errors.insert({
         ts: now.toISOString(),
         date: formatLocalDate(now),
-        projectId,
+        scopeId,
         agentId: args.ctx?.agentId ?? null,
         sessionId: args.ctx?.sessionId ?? null,
         source: args.source,

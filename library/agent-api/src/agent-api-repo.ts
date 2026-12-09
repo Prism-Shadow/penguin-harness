@@ -1,20 +1,15 @@
-/**
- * agent_api / agent_api_keys tables repo: each Agent's public API settings (the switch, keyless
- * access, the approval mode its API Sessions are created with) and its keys, stored as sha256
- * hashes — the caller alone holds a key. Neither table is rebuildable from files: dropping them
- * turns every exposed Agent off and invalidates every key.
- */
+/** Scope-native Agent API repo backed by scope_agent_api / scope_agent_api_keys (INTEGER scope_id). */
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ApprovalMode } from "@prismshadow/penguin-library-session";
-import { DEFAULT_API_CONCURRENT_RUNS } from "./agent-api.js";
 import type { Db } from "@prismshadow/penguin-library-db";
+import { DEFAULT_API_CONCURRENT_RUNS } from "./agent-api.js";
 import type { AgentApi, AgentApiKeyRow, AgentApiPatch, AgentApiRow } from "./agent-api.js";
 
 type Row = Record<string, unknown>;
 
 function settingsOf(r: Row): AgentApiRow {
   return {
-    projectId: r.project_id as string,
+    scopeId: Number(r.scope_id),
     agentId: r.agent_id as string,
     enabled: Number(r.enabled) === 1,
     open: Number(r.open) === 1,
@@ -33,7 +28,7 @@ function settingsOf(r: Row): AgentApiRow {
 function keyOf(r: Row): AgentApiKeyRow {
   return {
     keyId: r.key_id as string,
-    projectId: r.project_id as string,
+    scopeId: Number(r.scope_id),
     agentId: r.agent_id as string,
     prefix: r.prefix as string,
     name: r.name as string,
@@ -47,34 +42,34 @@ function keyOf(r: Row): AgentApiKeyRow {
 export class AgentApiRepo implements AgentApi {
   @Use() private readonly db!: Db;
 
-  get(projectId: string, agentId: string): AgentApiRow | null {
+  get(scopeId: number, agentId: string): AgentApiRow | null {
     const r = this.db
-      .prepare("SELECT * FROM agent_api WHERE project_id = ? AND agent_id = ?")
-      .get(projectId, agentId);
+      .prepare("SELECT * FROM scope_agent_api WHERE scope_id = ? AND agent_id = ?")
+      .get(scopeId, agentId);
     return r ? settingsOf(r as Row) : null;
   }
 
-  set(projectId: string, agentId: string, patch: AgentApiPatch, at: string): AgentApiRow {
-    const current = this.get(projectId, agentId);
+  set(scopeId: number, agentId: string, patch: AgentApiPatch, at: string): AgentApiRow {
+    const cur = this.get(scopeId, agentId);
     const next: AgentApiRow = {
-      projectId,
+      scopeId,
       agentId,
-      enabled: patch.enabled ?? current?.enabled ?? false,
-      open: patch.open ?? current?.open ?? false,
-      approvalMode: patch.approvalMode ?? current?.approvalMode ?? "allow-all",
-      model: patch.model === undefined ? (current?.model ?? null) : patch.model,
+      enabled: patch.enabled ?? cur?.enabled ?? false,
+      open: patch.open ?? cur?.open ?? false,
+      approvalMode: patch.approvalMode ?? cur?.approvalMode ?? "allow-all",
+      model: patch.model === undefined ? (cur?.model ?? null) : patch.model,
       thinkingLevel:
-        patch.thinkingLevel === undefined ? (current?.thinkingLevel ?? null) : patch.thinkingLevel,
-      workspace: patch.workspace === undefined ? (current?.workspace ?? null) : patch.workspace,
+        patch.thinkingLevel === undefined ? (cur?.thinkingLevel ?? null) : patch.thinkingLevel,
+      workspace: patch.workspace === undefined ? (cur?.workspace ?? null) : patch.workspace,
       maxConcurrentRuns:
-        patch.maxConcurrentRuns ?? current?.maxConcurrentRuns ?? DEFAULT_API_CONCURRENT_RUNS,
+        patch.maxConcurrentRuns ?? cur?.maxConcurrentRuns ?? DEFAULT_API_CONCURRENT_RUNS,
       updatedAt: at,
     };
     this.db
       .prepare(
-        `INSERT INTO agent_api (project_id, agent_id, enabled, open, approval_mode, provider, model_id, thinking_level, workspace, max_concurrent_runs, updated_at)
+        `INSERT INTO scope_agent_api (scope_id, agent_id, enabled, open, approval_mode, provider, model_id, thinking_level, workspace, max_concurrent_runs, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(project_id, agent_id) DO UPDATE SET
+         ON CONFLICT(scope_id, agent_id) DO UPDATE SET
            enabled = excluded.enabled, open = excluded.open,
            approval_mode = excluded.approval_mode, provider = excluded.provider,
            model_id = excluded.model_id, thinking_level = excluded.thinking_level,
@@ -82,7 +77,7 @@ export class AgentApiRepo implements AgentApi {
            updated_at = excluded.updated_at`,
       )
       .run(
-        projectId,
+        scopeId,
         agentId,
         next.enabled ? 1 : 0,
         next.open ? 1 : 0,
@@ -97,33 +92,32 @@ export class AgentApiRepo implements AgentApi {
     return next;
   }
 
-  enabledAgents(projectId: string): string[] {
+  enabledAgents(scopeId: number): string[] {
     const rows = this.db
-      .prepare("SELECT agent_id FROM agent_api WHERE project_id = ? AND enabled = 1")
-      .all(projectId) as Row[];
+      .prepare("SELECT agent_id FROM scope_agent_api WHERE scope_id = ? AND enabled = 1")
+      .all(scopeId) as Row[];
     return rows.map((r) => r.agent_id as string);
   }
 
-  listKeys(projectId: string, agentId: string): AgentApiKeyRow[] {
+  listKeys(scopeId: number, agentId: string): AgentApiKeyRow[] {
     const rows = this.db
       .prepare(
-        `SELECT * FROM agent_api_keys WHERE project_id = ? AND agent_id = ?
-         ORDER BY created_at, key_id`,
+        "SELECT * FROM scope_agent_api_keys WHERE scope_id = ? AND agent_id = ? ORDER BY created_at, key_id",
       )
-      .all(projectId, agentId) as Row[];
+      .all(scopeId, agentId) as Row[];
     return rows.map(keyOf);
   }
 
   insertKey(row: AgentApiKeyRow & { tokenHash: string }): void {
     this.db
       .prepare(
-        `INSERT INTO agent_api_keys
-           (key_id, project_id, agent_id, token_hash, prefix, name, created_by, created_at, last_used_at)
+        `INSERT INTO scope_agent_api_keys
+           (key_id, scope_id, agent_id, token_hash, prefix, name, created_by, created_at, last_used_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         row.keyId,
-        row.projectId,
+        row.scopeId,
         row.agentId,
         row.tokenHash,
         row.prefix,
@@ -135,32 +129,45 @@ export class AgentApiRepo implements AgentApi {
   }
 
   findKeyByHash(tokenHash: string): AgentApiKeyRow | null {
-    const r = this.db.prepare("SELECT * FROM agent_api_keys WHERE token_hash = ?").get(tokenHash);
+    // Only keys whose scope still has a live VFS dentry authenticate (unlinking auto-revokes keys).
+    const r = this.db
+      .prepare(
+        `SELECT k.* FROM scope_agent_api_keys k
+         WHERE k.token_hash = ?
+           AND EXISTS (SELECT 1 FROM scope_dentries d WHERE d.target_id = k.scope_id)`,
+      )
+      .get(tokenHash);
     return r ? keyOf(r as Row) : null;
   }
 
   touchKey(keyId: string, at: string): void {
-    this.db.prepare("UPDATE agent_api_keys SET last_used_at = ? WHERE key_id = ?").run(at, keyId);
-  }
-
-  deleteKey(projectId: string, agentId: string, keyId: string): boolean {
-    const result = this.db
-      .prepare("DELETE FROM agent_api_keys WHERE key_id = ? AND project_id = ? AND agent_id = ?")
-      .run(keyId, projectId, agentId);
-    return Number(result.changes) > 0;
-  }
-
-  deleteByAgent(projectId: string, agentId: string): void {
     this.db
-      .prepare("DELETE FROM agent_api_keys WHERE project_id = ? AND agent_id = ?")
-      .run(projectId, agentId);
-    this.db
-      .prepare("DELETE FROM agent_api WHERE project_id = ? AND agent_id = ?")
-      .run(projectId, agentId);
+      .prepare("UPDATE scope_agent_api_keys SET last_used_at = ? WHERE key_id = ?")
+      .run(at, keyId);
   }
 
-  deleteByProject(projectId: string): void {
-    this.db.prepare("DELETE FROM agent_api_keys WHERE project_id = ?").run(projectId);
-    this.db.prepare("DELETE FROM agent_api WHERE project_id = ?").run(projectId);
+  deleteKey(scopeId: number, agentId: string, keyId: string): boolean {
+    const res = this.db
+      .prepare(
+        "DELETE FROM scope_agent_api_keys WHERE key_id = ? AND scope_id = ? AND agent_id = ?",
+      )
+      .run(keyId, scopeId, agentId);
+    return Number(res.changes) > 0;
+  }
+
+  deleteByAgent(scopeId: number, agentId: string): void {
+    this.db
+      .prepare("DELETE FROM scope_agent_api_keys WHERE scope_id = ? AND agent_id = ?")
+      .run(scopeId, agentId);
+    this.db
+      .prepare("DELETE FROM scope_agent_api WHERE scope_id = ? AND agent_id = ?")
+      .run(scopeId, agentId);
+  }
+
+  deleteByScopeIds(scopeIds: readonly number[]): void {
+    if (scopeIds.length === 0) return;
+    const ph = scopeIds.map(() => "?").join(", ");
+    this.db.prepare(`DELETE FROM scope_agent_api_keys WHERE scope_id IN (${ph})`).run(...scopeIds);
+    this.db.prepare(`DELETE FROM scope_agent_api WHERE scope_id IN (${ph})`).run(...scopeIds);
   }
 }

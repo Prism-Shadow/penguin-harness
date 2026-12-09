@@ -30,7 +30,13 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { MAX_ATTACHMENT_COUNT } from "@prismshadow/penguin-library-setting/attachment-limits";
-import { adoptSession, fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import {
+  adoptSession,
+  fakeSession,
+  sessionRow,
+  uniqueSessionId,
+  insertSession,
+} from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -453,7 +459,7 @@ describe("task attachments are removed when the Task never starts", () => {
     });
     const { cookie } = await provisionUser(t.app, "failer");
     api = apiClient(t.app, cookie);
-    t.deps.sessionsRepo.insert(sessionRow(FAIL_SID, { projectId: PID }));
+    insertSession(t.deps, FAIL_SID, { projectId: PID });
     dir = path.join(scratchpadDir(t.root, PID, "default_agent"), FAIL_SID);
   });
   afterEach(async () => {

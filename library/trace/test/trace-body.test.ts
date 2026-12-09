@@ -82,7 +82,7 @@ describe("trace-body", () => {
       }),
     ]);
     // The outsider's own Session, which spawned `child`, and a Session it never spawned.
-    t.sessions.insert(sessionRow(own, { projectId: OUTSIDER_PROJECT }));
+    t.insertSession(own, { projectId: OUTSIDER_PROJECT });
     await writeTraceFile(t.root, OUTSIDER_PROJECT, AGENT, DATE, own, 1, [
       meta(own),
       userText("q"),
@@ -144,7 +144,7 @@ describe("trace-body", () => {
     );
     expect(res.status).toBe(404);
     expect(await res.text()).not.toContain("owner-only");
-    expect(t.traceIndex.repo.listFilesByAgent(OUTSIDER_PROJECT, traversal)).toEqual([]);
+    expect(t.traceIndex.repo.listFilesByAgent(t.scopeId(OUTSIDER_PROJECT), traversal)).toEqual([]);
     expect(
       t.traceIndex.seenKeys().filter((k) => !seenBefore.includes(k) && k.includes("..")),
     ).toEqual([]);

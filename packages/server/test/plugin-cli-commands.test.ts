@@ -990,7 +990,7 @@ describe("a session-driver command and the local API token", () => {
     const child = heldSession();
     await send(mia, root);
     const state = t.deps.tree.api<{ childRoots: Map<string, string> }>(
-      "SessionRuntimeModule",
+      "SessionStoreModule",
       "AgentState",
     );
     state.childRoots.set(child, root);

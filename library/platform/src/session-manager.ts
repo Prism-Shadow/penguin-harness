@@ -34,30 +34,32 @@
  * `SessionLoader`: production uses the core SDK (createCoreSessionLoader), tests inject
  * a fake Session (issuing no real LLM requests).
  */
-import type {
-  PendingFollowUpInfo,
-  PendingSteeringInfo,
-  SessionStatus,
-  AgentState,
-  SessionIndex,
-  SessionOrigins,
-  PendingSteeringEntry,
-  QueuedFollowUp,
-  RecallStore,
-  RecallableFile,
-  RunOpts,
-  RuntimeEntry,
-  RuntimeSession,
-  SessionBackgroundTasks,
-  SwitchModelOpts,
-  SessionSandbox,
-  ApprovalMode,
-  SessionInfo,
+import {
+  type PendingFollowUpInfo,
+  type PendingSteeringInfo,
+  type SessionStatus,
+  type AgentState,
+  scopeIdOfProject,
+  sessionProjectId,
+  type SessionIndex,
+  type SessionOrigins,
+  type PendingSteeringEntry,
+  type QueuedFollowUp,
+  type RecallStore,
+  type RecallableFile,
+  type RunOpts,
+  type RuntimeEntry,
+  type RuntimeSession,
+  type SessionBackgroundTasks,
+  type SwitchModelOpts,
+  type SessionSandbox,
+  type ApprovalMode,
+  type SessionInfo,
 } from "@prismshadow/penguin-library-session";
 import type {
   Access,
-  ServerEvent,
   ProjectConfigStore,
+  ProjectEvent as ServerEvent,
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
 import type {
@@ -147,7 +149,13 @@ import {
   type ClassCtx,
   type Json,
   type Opaque,
+  Bind,
 } from "@prismshadow/penguin-core/kernel";
+import {
+  type ScopeLifecycleParticipant,
+  scopeContainerOf,
+  type ScopeNodes,
+} from "@prismshadow/penguin-library-scope";
 import { Sandbox } from "@prismshadow/penguin-library-sandbox/service";
 import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
 import { agentWritableRoots } from "@prismshadow/penguin-library-workbench/data-dirs";
@@ -330,14 +338,18 @@ export function createCoreSessionLoader(
     pathPrepend?: () => string[];
     confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
     assembly?: AgentAssembly;
+    scopeNodes?: Pick<ScopeNodes, "path">;
   } = {},
 ): SessionLoader {
   return {
     async load(row: SessionRow, loadOpts = {}): Promise<RuntimeSession> {
       const { switchTo } = loadOpts;
+      const projectId = opts.scopeNodes ? sessionProjectId(opts.scopeNodes, row) : undefined;
+      if (projectId === undefined)
+        throw new Error(`Unknown scope ${row.scopeId} for session ${row.sessionId}`);
       const agent = await createAgent({
         root,
-        projectId: row.projectId,
+        projectId,
         agentId: row.agentId,
         ...(opts.proxyEnv ? { proxyEnv: opts.proxyEnv } : {}),
         ...(opts.controlEnv ? { controlEnv: opts.controlEnv } : {}),
@@ -346,7 +358,7 @@ export function createCoreSessionLoader(
         ...(opts.assembly ? { assembly: opts.assembly } : {}),
       });
       const located = await findLatestTraceFile(
-        tracesDir(root, row.projectId, row.agentId),
+        tracesDir(root, projectId, row.agentId),
         row.sessionId,
       );
       if (located) {
@@ -458,6 +470,7 @@ export interface SessionManagerDeps {
   /** The in-memory state this manager works on (see agent-state.ts). Optional: a manager built without one — unit tests — gets an empty state of its own. */
   state?: AgentStateStore;
   sessions: SessionIndex;
+  scopeNodes: Pick<ScopeNodes, "walk" | "path" | "ensure">;
   channels: ChannelHub;
   loader: SessionLoader;
   /** Session-origin registry (session_meta is the single source of truth; subagent registration records the forwarded meta's source here). */
@@ -954,7 +967,7 @@ export class SessionManager {
     if (managed && this.entryStatusOf(childSessionId) === "idle")
       return (await managed.sendToBackgroundSubagent?.(childSessionId, messages)) ?? "gone";
     if (parent && this.entries.has(childSessionId)) {
-      const owned = await this.deps.traces?.ownedSubagents(parent);
+      const owned = await this.deps.traces?.ownedSubagents(this.coordsOf(parent));
       if (owned?.some((child) => child.sessionId === childSessionId)) {
         const delivered = await this.startTask(childSessionId, messages, { steerIfBusy: true });
         return delivered.steered ? "steered" : "started";
@@ -964,7 +977,7 @@ export class SessionManager {
       parent &&
       !entry.session.listBackgroundSubagents?.().some((child) => child.sessionId === childSessionId)
     ) {
-      const owned = await this.deps.traces?.ownedSubagents(parent);
+      const owned = await this.deps.traces?.ownedSubagents(this.coordsOf(parent));
       const child = owned?.find((row) => row.sessionId === childSessionId);
       if (child?.agentId)
         resume = { agentId: child.agentId, ...(child.alias ? { subagentId: child.alias } : {}) };
@@ -1010,7 +1023,7 @@ export class SessionManager {
     const parent = this.deps.sessions.findById(sessionId);
     if (
       !parent ||
-      !(await this.deps.traces?.ownedSubagents(parent))?.some(
+      !(await this.deps.traces?.ownedSubagents(this.coordsOf(parent)))?.some(
         (child) => child.sessionId === childSessionId,
       )
     )
@@ -1115,19 +1128,29 @@ export class SessionManager {
         return true;
       }
     }
+    const scopeId = scopeIdOfProject(this.deps.scopeNodes, projectId);
     for (const [child, root] of this.childRoots) {
       if (child === root || !this.sessionInUse(child)) continue;
       const row = this.deps.sessions.findById(child);
-      if (row !== null && row.projectId === projectId && row.agentId === agentId) return true;
+      if (
+        row !== null &&
+        scopeId !== undefined &&
+        row.scopeId === scopeId &&
+        row.agentId === agentId
+      )
+        return true;
     }
     return false;
   }
 
   /** Add a newly created Session to the active table (status idle), avoiding a redundant load on the next Task. */
   adopt(row: SessionRow, session: RuntimeSession): void {
+    const projectId = sessionProjectId(this.deps.scopeNodes, row);
+    if (projectId === undefined)
+      throw new Error(`Unknown scope ${row.scopeId} for session ${row.sessionId}`);
     const entry: RuntimeEntry = {
       sessionId: row.sessionId,
-      projectId: row.projectId,
+      projectId,
       agentId: row.agentId,
       provider: row.provider,
       modelId: row.modelId,
@@ -1136,7 +1159,7 @@ export class SessionManager {
       approvals: new ApprovalRegistry(() => this.publishApprovals(entry)),
       abort: null,
       running: null,
-      generation: this.generationOf(row.projectId, row.agentId),
+      generation: this.generationOf(projectId, row.agentId),
       followUps: [],
       pendingInputs: [],
       pendingBootstrap: [],
@@ -1208,12 +1231,13 @@ export class SessionManager {
     const caller = this.deps.sessions.findById(callerId);
     if (!caller) throw new Error("The calling Session is no longer available.");
     const driver = this.entries.get(callerId)?.runDriver;
-    const allowed = () => Boolean(driver && this.deps.access?.canAccess(driver, caller.projectId));
+    const allowed = () =>
+      Boolean(driver && this.deps.access?.canAccess(driver, this.projectIdOfRow(caller)));
     if (driver && this.deps.access && !allowed()) throw new Error("Session access is unavailable.");
     const suffix = address.replace(/^subagent-/, "");
     // A non-user drive has no Project-wide authority. It can continue its own verified children.
     if (!allowed() || address.startsWith("subagent-")) {
-      const own = (await this.deps.traces?.ownedSubagents(caller)) ?? [];
+      const own = (await this.deps.traces?.ownedSubagents(this.coordsOf(caller))) ?? [];
       const matching = own.filter((child) =>
         address.startsWith("subagent-")
           ? child.alias === address
@@ -1232,11 +1256,11 @@ export class SessionManager {
     }
     const direct = this.deps.sessions.findById(suffix);
     const rows = direct
-      ? direct.projectId === caller.projectId
+      ? direct.scopeId === caller.scopeId
         ? [direct]
         : []
       : suffix.length >= 8
-        ? this.deps.sessions.findBySuffix(caller.projectId, suffix)
+        ? this.deps.sessions.findBySuffix(caller.scopeId, suffix)
         : [];
     const targets: SessionRow[] = [];
     for (const row of rows) {
@@ -1257,7 +1281,7 @@ export class SessionManager {
     const local = callerEntry && this.childOwner(callerEntry, target.sessionId);
     const own =
       !local &&
-      (await this.deps.traces?.ownedSubagents(caller))?.some(
+      (await this.deps.traces?.ownedSubagents(this.coordsOf(caller)))?.some(
         (child) => child.sessionId === target.sessionId,
       );
     const result = {
@@ -1293,8 +1317,9 @@ export class SessionManager {
     this.assertSessionNotDeleting(id);
     let ownerId: string | undefined;
     let managed: RuntimeSession | undefined;
+    const targetProjectId = this.projectIdOfRow(target);
     for (const entry of this.entries.values()) {
-      if (entry.projectId !== target.projectId) continue;
+      if (entry.projectId !== targetProjectId) continue;
       managed = this.childOwner(entry, id);
       if (managed) {
         ownerId = entry.sessionId;
@@ -1350,13 +1375,10 @@ export class SessionManager {
     let text: string | undefined;
     do {
       if (options.signal?.aborted) break;
-      if (
-        !this.deps.access?.canAccess(driver, target.projectId) ||
-        !this.deps.sessions.findById(id)
-      )
+      if (!this.deps.access?.canAccess(driver, targetProjectId) || !this.deps.sessions.findById(id))
         throw new Error("The subagent Session is unavailable.");
       const page: MessagesPageResult | undefined = await this.deps.traces?.readMessagesPage?.(
-        target.projectId,
+        targetProjectId,
         target.agentId,
         id,
         cursor ? { kind: "before", cursor, limit: 4 } : { kind: "tail", limit: 1 },
@@ -1963,7 +1985,8 @@ export class SessionManager {
       await this.withLock(sessionId, async () => {
         if (this.closed || this.deletingSessions.has(sessionId)) return;
         const row = this.deps.sessions.findById(sessionId);
-        if (row && this.deletingAgents.has(agentKey(row.projectId, row.agentId))) return;
+        const pid = row ? sessionProjectId(this.deps.scopeNodes, row) : undefined;
+        if (row && pid !== undefined && this.deletingAgents.has(agentKey(pid, row.agentId))) return;
         const entry = this.entries.get(sessionId);
         if (!entry || entry.status !== "idle") return;
         const waiting = entry.queuedModel;
@@ -2868,7 +2891,9 @@ export class SessionManager {
     await this.withLock(sessionId, async () => {
       if (this.closed || this.deletingSessions.has(sessionId)) return;
       const row = this.deps.sessions.findById(sessionId);
-      if (!row || this.deletingAgents.has(agentKey(row.projectId, row.agentId))) return;
+      const pid = row ? sessionProjectId(this.deps.scopeNodes, row) : undefined;
+      if (!row || (pid !== undefined && this.deletingAgents.has(agentKey(pid, row.agentId))))
+        return;
       try {
         await this.ensureEntry(sessionId);
       } catch (err) {
@@ -2899,7 +2924,8 @@ export class SessionManager {
   /** The Agent owning this Session is being deleted → 409 (guards against directory recreation inside the deletion race window). */
   private assertAgentNotDeleting(sessionId: string): void {
     const row = this.deps.sessions.findById(sessionId);
-    if (row && this.deletingAgents.has(agentKey(row.projectId, row.agentId))) {
+    const pid = row ? sessionProjectId(this.deps.scopeNodes, row) : undefined;
+    if (row && pid !== undefined && this.deletingAgents.has(agentKey(pid, row.agentId))) {
       throw new HttpError(
         409,
         "agent_deleting",
@@ -2932,6 +2958,27 @@ export class SessionManager {
     }
   }
 
+  private projectIdOfRow(row: SessionRow): string {
+    const pid = sessionProjectId(this.deps.scopeNodes, row);
+    if (pid === undefined)
+      throw new Error(`Unknown scope ${row.scopeId} for session ${row.sessionId}`);
+    return pid;
+  }
+
+  private coordsOf(row: SessionRow): {
+    projectId: string;
+    agentId: string;
+    sessionId: string;
+    createdAt: string;
+  } {
+    return {
+      projectId: this.projectIdOfRow(row),
+      agentId: row.agentId,
+      sessionId: row.sessionId,
+      createdAt: row.createdAt,
+    };
+  }
+
   private generationOf(projectId: string, agentId: string): number {
     return this.agentGenerations.get(agentKey(projectId, agentId)) ?? 0;
   }
@@ -2957,7 +3004,9 @@ export class SessionManager {
     if (root === undefined) return;
     const row = this.deps.sessions.findById(sessionId);
     if (row === null) return;
-    if (!(await hasGoalHookPackage(root, row.projectId, row.agentId))) {
+    const pid = sessionProjectId(this.deps.scopeNodes, row);
+    if (pid === undefined) return;
+    if (!(await hasGoalHookPackage(root, pid, row.agentId))) {
       throw goalPluginNotInstalled();
     }
   }
@@ -2993,10 +3042,15 @@ export class SessionManager {
       new HttpError(404, "session_not_found", "Session does not exist or you do not have access.");
     const row = this.deps.sessions.findById(sessionId);
     if (!row) throw notFound();
-    await this.refreshProviderCredentialIfNeeded(row);
+    const entryProjectId = this.projectIdOfRow(row);
+    await this.refreshProviderCredentialIfNeeded({
+      projectId: entryProjectId,
+      agentId: row.agentId,
+      provider: row.provider,
+    });
     // Captured before the (awaited) load: an invalidation racing with the load leaves
     // this entry stale, so the access after next rebuilds it with the new values.
-    const generation = this.generationOf(row.projectId, row.agentId);
+    const generation = this.generationOf(entryProjectId, row.agentId);
     // A switch first loads the Session the ordinary way; only a Session the ordinary load
     // refuses is loaded for the switch alone, and stays stranded on its model until it moves.
     const switchTo = loadOpts?.switchTo;
@@ -3033,7 +3087,7 @@ export class SessionManager {
     const entry: RuntimeEntry = {
       sessionId: currentId,
       ...(retired.size ? { retired } : {}),
-      projectId: row.projectId,
+      projectId: entryProjectId,
       agentId: row.agentId,
       provider: row.provider,
       modelId: row.modelId,
@@ -3084,7 +3138,8 @@ export class SessionManager {
       await this.withLock(sessionId, async () => {
         if (this.closed || this.deletingSessions.has(sessionId)) return;
         const row = this.deps.sessions.findById(sessionId);
-        if (row && this.deletingAgents.has(agentKey(row.projectId, row.agentId))) return;
+        const pid = row ? sessionProjectId(this.deps.scopeNodes, row) : undefined;
+        if (row && pid !== undefined && this.deletingAgents.has(agentKey(pid, row.agentId))) return;
         const entry = this.entries.get(sessionId);
         if (!entry) {
           // The runtime entry left the active table between the signal and this lock —
@@ -3428,7 +3483,7 @@ export class SessionManager {
     const parentClient = this.deps.sessions.findById(entry.sessionId)?.client;
     this.deps.sessions.insertOrIgnore({
       sessionId: childSid,
-      projectId: entry.projectId,
+      scopeId: this.deps.scopeNodes.ensure([{ kind: "project", id: entry.projectId }]).id,
       agentId,
       provider: p.provider,
       modelId: p.model_id,
@@ -4478,6 +4533,7 @@ export class SessionsModule {
   @Use() private readonly traceIndex!: TraceIndex;
   @Use() private readonly traces!: Traces;
   @Use() private readonly traceStore!: TraceIndexStore;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly access!: Access;
   @Use(SandboxModule) private readonly sandbox!: Sandbox;
   /** The Sandbox card's presets live in the sandbox's settings group. */
@@ -4594,11 +4650,12 @@ export class SessionsModule {
       sessions: sessionsRepo,
       traces: this.traces,
       access: this.access,
+      scopeNodes: this.scopeNodes,
       recordedChild: async (row) => {
-        await this.traceIndex.reconcileAgent(row.projectId, row.agentId);
+        await this.traceIndex.reconcileAgent(row.scopeId, row.agentId);
         const trace = this.traceStore.getSession(row.sessionId);
         return (
-          trace?.projectId === row.projectId &&
+          trace?.scopeId === row.scopeId &&
           trace.agentId === row.agentId &&
           trace.metaRead &&
           trace.source === "subagent"
@@ -4612,6 +4669,7 @@ export class SessionsModule {
         pathPrepend: env.pathPrepend,
         confineSpawn: env.confineSpawn,
         assembly,
+        scopeNodes: this.scopeNodes,
       }),
       sources,
       recorder,
@@ -4637,6 +4695,7 @@ export class SessionsModule {
       sources,
       traceIndex: this.traceIndex,
       traceStore: this.traceStore,
+      scopeNodes: this.scopeNodes,
       proxyEnv: env.proxyEnv,
       controlEnv: env.controlEnv,
       notifyProjectUsers,
@@ -4647,7 +4706,10 @@ export class SessionsModule {
       // has not been projected yet reads as an ordinary Session for one pass — never as the
       // wrong organization.
       orgIdOfSession: (sessionId) => orgCache.ownerOfSession(sessionId)?.orgId,
-      orgIdsOfProject: (projectId) => orgCache.orgIdsOfProject(projectId),
+      orgIdsOfProject: (projectId) => {
+        const sid = this.scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
+        return sid === undefined ? new Map() : orgCache.orgIdsOfScope(sid);
+      },
       pathPrepend: env.pathPrepend,
       confineSpawn: env.confineSpawn,
       assembly,
@@ -4721,5 +4783,36 @@ export abstract class TitleGenerators {
 export class DefaultTitleGenerators implements TitleGenerators {
   create(deps: ConstructorParameters<typeof TitleGenerator>[0]): TitleNotifier {
     return new TitleGenerator(deps);
+  }
+}
+
+const ABORT_PROJECT_SETTLE_TIMEOUT_MS = 5_000;
+
+/** Aborts active runs for a scope before any deleting-phase storage cleanup runs. */
+@Component({
+  name: "SessionRunsScopeParticipant",
+  contributes: {
+    "ScopeModule.lifecycle": [{ id: "session.runs", label: "session runs", order: 10 }],
+  },
+})
+export class SessionRunsScopeParticipant {
+  @Use() private readonly sessions!: Sessions;
+  @Bind("session.runs") participant!: ScopeLifecycleParticipant;
+
+  setup() {
+    this.participant = {
+      onScopeDeleting: async (scope) => {
+        const projectId = scopeContainerOf(scope, "project")?.id;
+        if (projectId === undefined) return;
+        const runnings = this.sessions.abortProject(projectId);
+        if (runnings.length === 0) return;
+        await Promise.race([
+          Promise.allSettled(runnings).then(() => undefined),
+          new Promise<void>((resolve) =>
+            setTimeout(resolve, ABORT_PROJECT_SETTLE_TIMEOUT_MS).unref?.(),
+          ),
+        ]);
+      },
+    };
   }
 }

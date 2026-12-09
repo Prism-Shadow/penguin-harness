@@ -13,6 +13,7 @@ import { ensureWorkbenchLinkTarget } from "@prismshadow/penguin-library-workbenc
 import { mintAgentApiKey } from "../amsp/keys.js";
 import { APPROVAL_MODES } from "../http/routes/sessions.js";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type {
   AgentConfig,
   AgentLifecycle,
@@ -85,6 +86,7 @@ export class AgentRoutes {
   @Use() private readonly snapshots!: Snapshots;
   @Use() private readonly traces!: Traces;
   @Use() private readonly agentApi!: AgentApi;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly clock!: Clock;
   @Use() private readonly settings!: Settings;
@@ -114,6 +116,7 @@ export class AgentRoutes {
     const clock = this.clock;
     this.apiRoutes = agentApiRoutes({
       agentApi: this.agentApi,
+      scopeNodes: this.scopeNodes,
       projectConfig: this.projectConfig,
       agentConfigService,
       access,
@@ -137,6 +140,7 @@ export class AgentRoutes {
       workbenches: this.workbenches,
       traceIndex: this.traceIndex,
       traceStore: this.traceStore,
+      scopeNodes: this.scopeNodes,
       sessions: this.sessions,
       now: () => clock.now(),
       migrateWorkbenches,

@@ -27,7 +27,7 @@ import {
 } from "@prismshadow/penguin-library-http/socket-line-frames";
 import { apiSocketPath } from "../src/api/types.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
-import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import { sessionRow, uniqueSessionId, insertSession } from "./fixtures/session.js";
 import { createTestApp, loginAdmin, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -63,7 +63,7 @@ afterAll(async () => {
 describe("history-lines over a credit socket", () => {
   it("echoes credit, keeps every event within a frame and the window, and delivers the files whole", async () => {
     const sid = uniqueSessionId();
-    t.deps.sessionsRepo.insert(sessionRow(sid, { projectId: PROJECT, agentId: AGENT }));
+    insertSession(t.deps, sid, { projectId: PROJECT, agentId: AGENT });
     const path = await writeTraceFile(t.root, PROJECT, AGENT, "2026-09-01", sid, 1, [
       sessionMeta({
         session_id: sid,

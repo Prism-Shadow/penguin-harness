@@ -89,8 +89,9 @@ describe("usage-recorder", () => {
   let repo: UsageRepo;
   /** The Projects the recorder finds (its one read of them). */
   let existing: Set<string>;
-  const projects = {
-    findById: (projectId: string) => (existing.has(projectId) ? { projectId } : null),
+  const scopeNodes = {
+    walk: (c: readonly { kind: string; id: string }[]) =>
+      existing.has(c[0]!.id) ? { id: 1 } : null,
   };
 
   beforeEach(() => {
@@ -103,20 +104,20 @@ describe("usage-recorder", () => {
   it("a request that outlives its Project's deletion records nothing, its usage nor its failure", async () => {
     // The deletion waits a bounded time for the Project's runs and then drops its rows: what
     // lands later would outlive the Project, and count for a new one given the same id.
-    const rec = wire(UsageRecorder, { usage: repo, projects, clock: { now: () => new Date() } });
+    const rec = wire(UsageRecorder, { usage: repo, scopeNodes, clock: { now: () => new Date() } });
     await rec.record(CTX, requestBegin());
     existing.delete(CTX.projectId);
     await rec.record(CTX, tokenUsage(counts(12), counts(12)));
     await rec.record(CTX, requestEnd("completed"));
     await rec.record(CTX, requestBegin());
     await rec.record(CTX, requestEnd("retryable", { errorCode: "network" }));
-    expect(db.prepare("SELECT * FROM usage_records").all()).toEqual([]);
+    expect(db.prepare("SELECT * FROM scope_usage_records").all()).toEqual([]);
   });
 
   it("token_usage → one row (the request bucket; only Tokens persisted, never cost)", async () => {
-    const rec = wire(UsageRecorder, { usage: repo, projects, clock: { now: () => new Date() } });
+    const rec = wire(UsageRecorder, { usage: repo, scopeNodes, clock: { now: () => new Date() } });
     await rec.record(CTX, tokenUsage(counts(1000), counts(115)));
-    const rows = db.prepare("SELECT * FROM usage_records").all();
+    const rows = db.prepare("SELECT * FROM scope_usage_records").all();
     expect(rows).toHaveLength(1);
     const row = rows[0]!;
     expect(row.session_id).toBe("session-main");
@@ -127,7 +128,7 @@ describe("usage-recorder", () => {
   });
 
   it("a request cut off at its output cap is metered by its token_usage and adds no failure row; a failed one adds a 0-token row", async () => {
-    const rec = wire(UsageRecorder, { usage: repo, projects, clock: { now: () => new Date() } });
+    const rec = wire(UsageRecorder, { usage: repo, scopeNodes, clock: { now: () => new Date() } });
     await rec.record(CTX, tokenUsage(counts(500), counts(500)));
     await rec.record(
       CTX,
@@ -138,7 +139,7 @@ describe("usage-recorder", () => {
       }),
     );
     await rec.record(CTX, requestEnd("retryable", { errorCode: "network", retryInMs: 2000 }));
-    const rows = db.prepare("SELECT status, total FROM usage_records ORDER BY rowid").all();
+    const rows = db.prepare("SELECT status, total FROM scope_usage_records ORDER BY rowid").all();
     expect(rows).toEqual([
       { status: "completed", total: 500 },
       { status: "retryable", total: 0 },
@@ -146,29 +147,31 @@ describe("usage-recorder", () => {
   });
 
   it("a sub-session's session_meta registers the origin→model mapping; token_usage is attributed via it", async () => {
-    const rec = wire(UsageRecorder, { usage: repo, projects, clock: { now: () => new Date() } });
+    const rec = wire(UsageRecorder, { usage: repo, scopeNodes, clock: { now: () => new Date() } });
     const childMeta = withOrigin(
       sessionMeta(meta("session-child", "child-model")),
       "session-child",
     );
     await rec.record(CTX, childMeta);
     await rec.record(CTX, withOrigin(tokenUsage(counts(50), counts(50)), "session-child"));
-    const row = db.prepare("SELECT * FROM usage_records").get()!;
+    const row = db.prepare("SELECT * FROM scope_usage_records").get()!;
     expect(row.session_id).toBe("session-main"); // attributed to its owning main Session
     expect(row.origin_session_id).toBe("session-child");
     expect(row.model_id).toBe("child-model");
   });
 
   it("counts a billed abnormal finish once and records its unbilled retry separately", async () => {
-    const rec = wire(UsageRecorder, { usage: repo, projects, clock: { now: () => new Date() } });
+    const rec = wire(UsageRecorder, { usage: repo, scopeNodes, clock: { now: () => new Date() } });
     await rec.record(CTX, requestBegin());
     await rec.record(CTX, tokenUsage(counts(115), counts(115)));
     // GenerativeModel reports usage even when an unknown finish reason returns malformed.
     await rec.record(CTX, requestEnd("retryable", { errorCode: "malformed", retryInMs: 2000 }));
     await rec.record(CTX, requestBegin());
     await rec.record(CTX, requestEnd("retryable", { errorCode: "network" }));
-    expect(repo.bucketByModel(CTX.projectId)[0]).toMatchObject({ requests: 2, total: 115 });
-    expect(db.prepare("SELECT status, total FROM usage_records ORDER BY rowid").all()).toEqual([
+    expect(repo.bucketByModel(1)[0]).toMatchObject({ requests: 2, total: 115 });
+    expect(
+      db.prepare("SELECT status, total FROM scope_usage_records ORDER BY rowid").all(),
+    ).toEqual([
       { status: "completed", total: 115 },
       { status: "retryable", total: 0 },
     ]);
@@ -177,7 +180,11 @@ describe("usage-recorder", () => {
   it.each(["another session", "child session"])(
     "keeps metering separate from an interleaved %s",
     async (kind) => {
-      const rec = wire(UsageRecorder, { usage: repo, projects, clock: { now: () => new Date() } });
+      const rec = wire(UsageRecorder, {
+        usage: repo,
+        scopeNodes,
+        clock: { now: () => new Date() },
+      });
       const otherCtx = kind === "another session" ? { ...CTX, sessionId: "session-other" } : CTX;
       const other = (msg: Parameters<UsageRecorder["record"]>[1]) =>
         kind === "child session" ? withOrigin(msg, "session-child") : msg;
@@ -186,7 +193,9 @@ describe("usage-recorder", () => {
       await rec.record(CTX, tokenUsage(counts(115), counts(115)));
       await rec.record(otherCtx, other(requestEnd("retryable", { errorCode: "network" })));
       await rec.record(CTX, requestEnd("retryable", { errorCode: "malformed" }));
-      expect(db.prepare("SELECT status, total FROM usage_records ORDER BY rowid").all()).toEqual([
+      expect(
+        db.prepare("SELECT status, total FROM scope_usage_records ORDER BY rowid").all(),
+      ).toEqual([
         { status: "completed", total: 115 },
         { status: "retryable", total: 0 },
       ]);
@@ -194,19 +203,21 @@ describe("usage-recorder", () => {
   );
 
   it("keeps a failure after compaction usage without streamed request boundaries", async () => {
-    const rec = wire(UsageRecorder, { usage: repo, projects, clock: { now: () => new Date() } });
+    const rec = wire(UsageRecorder, { usage: repo, scopeNodes, clock: { now: () => new Date() } });
     // Compaction streams token_usage, but its request_begin/request_end stay in the Trace.
     await rec.record(CTX, tokenUsage(counts(115), counts(115)));
     await rec.record(CTX, requestBegin());
     await rec.record(CTX, requestEnd("fatal", { errorCode: "auth" }));
-    expect(db.prepare("SELECT status, total FROM usage_records ORDER BY rowid").all()).toEqual([
+    expect(
+      db.prepare("SELECT status, total FROM scope_usage_records ORDER BY rowid").all(),
+    ).toEqual([
       { status: "completed", total: 115 },
       { status: "fatal", total: 0 },
     ]);
   });
 
   it("bills a compaction's requests by their usage alone, and records the request after its span as ever", async () => {
-    const rec = wire(UsageRecorder, { usage: repo, projects, clock: { now: () => new Date() } });
+    const rec = wire(UsageRecorder, { usage: repo, scopeNodes, clock: { now: () => new Date() } });
     for (const msg of [
       compactionBegin({ reason: "manual", mode: "summarize", context: 900, turns: 2 }),
       // A tool round's request, then a summary attempt the transport dropped, then the summary.
@@ -224,7 +235,9 @@ describe("usage-recorder", () => {
     ]) {
       await rec.record(CTX, msg);
     }
-    expect(db.prepare("SELECT status, total FROM usage_records ORDER BY rowid").all()).toEqual([
+    expect(
+      db.prepare("SELECT status, total FROM scope_usage_records ORDER BY rowid").all(),
+    ).toEqual([
       { status: "completed", total: 100 },
       { status: "completed", total: 120 },
       { status: "fatal", total: 0 },
@@ -232,27 +245,27 @@ describe("usage-recorder", () => {
   });
 
   it("falls back to the main Session's Model when the origin mapping is missing", async () => {
-    const rec = wire(UsageRecorder, { usage: repo, projects, clock: { now: () => new Date() } });
+    const rec = wire(UsageRecorder, { usage: repo, scopeNodes, clock: { now: () => new Date() } });
     await rec.record(CTX, withOrigin(tokenUsage(counts(5), counts(5)), "session-unknown"));
-    const row = db.prepare("SELECT model_id FROM usage_records").get()!;
+    const row = db.prepare("SELECT model_id FROM scope_usage_records").get()!;
     expect(row.model_id).toBe("main-model");
   });
 
   it("non-token_usage messages are a no-op", async () => {
-    const rec = wire(UsageRecorder, { usage: repo, projects, clock: { now: () => new Date() } });
+    const rec = wire(UsageRecorder, { usage: repo, scopeNodes, clock: { now: () => new Date() } });
     await rec.record(CTX, sessionMeta(meta("session-main", "main-model")));
-    expect(db.prepare("SELECT COUNT(*) AS n FROM usage_records").get()!.n).toBe(0);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM scope_usage_records").get()!.n).toBe(0);
   });
 
   it("the origin mapping is capped: past the limit the earliest entry is evicted and falls back to the main Session's Model", async () => {
-    const rec = wire(UsageRecorder, { usage: repo, projects, clock: { now: () => new Date() } });
+    const rec = wire(UsageRecorder, { usage: repo, scopeNodes, clock: { now: () => new Date() } });
     for (let i = 0; i <= ORIGIN_MODELS_MAX; i++) {
       // ORIGIN_MODELS_MAX + 1 entries total: the earliest, sub-0, gets evicted.
       await rec.record(CTX, withOrigin(sessionMeta(meta(`sub-${i}`, "sub-model")), `sub-${i}`));
     }
     await rec.record(CTX, withOrigin(tokenUsage(counts(5), counts(5)), "sub-0"));
     await rec.record(CTX, withOrigin(tokenUsage(counts(5), counts(5)), `sub-${ORIGIN_MODELS_MAX}`));
-    const rows = db.prepare("SELECT model_id FROM usage_records ORDER BY id").all();
+    const rows = db.prepare("SELECT model_id FROM scope_usage_records ORDER BY id").all();
     expect(rows[0]!.model_id).toBe("main-model"); // evicted → falls back
     expect(rows[1]!.model_id).toBe("sub-model"); // still mapped
   });
@@ -268,7 +281,7 @@ describe("usage-service (cost computed on the fly)", () => {
   // The pricing lookup callback takes three params (projectId, provider, modelId): locates the
   // price via the paired reference. These fixtures use models with no schedule, so both tiers
   // are the one rate — a scheduled model's two tiers are exercised in the peak-split test below.
-  const lookup = async (_p: string, _provider: string, modelId: string) => {
+  const lookup = async (_p: number, _provider: string, modelId: string) => {
     const rates = pricing[modelId];
     return rates === undefined ? undefined : { peak: rates, offPeak: rates };
   };
@@ -278,7 +291,12 @@ describe("usage-service (cost computed on the fly)", () => {
     repo = wire(UsageRepo, { db: db });
     const errors = wire(ErrorsRepo, { db: db });
     service = (now: Date) =>
-      wire(UsageService, { usage: repo, errors, lookupPricing: lookup, clock: { now: () => now } });
+      wire(UsageService, {
+        usage: repo,
+        errors,
+        lookupPricing: lookup,
+        clock: { now: () => now },
+      });
     pricing = { m1: { cacheRead: 0.3, cacheWrite: 3.75, output: 15 } };
   });
   afterEach(() => db.close());
@@ -290,7 +308,7 @@ describe("usage-service (cost computed on the fly)", () => {
     repo.insert({
       ts: `${date}T00:00:00.000Z`,
       date,
-      projectId: "p1",
+      scopeId: 1,
       agentId: "a1",
       sessionId: "s1",
       originSessionId: null,
@@ -329,7 +347,7 @@ describe("usage-service (cost computed on the fly)", () => {
         lookupPricing: tiered,
         clock: { now: () => new Date(at) },
       });
-      const res = await svc.query("p1", { groupBy: "date", from: "2026-08-31", to: "2026-08-31" });
+      const res = await svc.query(1, { groupBy: "date", from: "2026-08-31", to: "2026-08-31" });
       expect(res.summary.total.cost, at).toBeCloseTo(expected, 10);
     }
   });
@@ -353,7 +371,7 @@ describe("usage-service (cost computed on the fly)", () => {
       }),
       clock: { now: () => new Date("2026-09-05T12:00:00Z") },
     });
-    const res = await svc.query("p1", { groupBy: "model", from: "2026-09-05", to: "2026-09-05" });
+    const res = await svc.query(1, { groupBy: "model", from: "2026-09-05", to: "2026-09-05" });
     const costOf = (ref: { provider: string; modelId: string }) =>
       res.groups.find((g) => g.provider === ref.provider && g.key === ref.modelId)?.cost;
     const peakCost = (10 * 1 + 1 * 2 + 5 * 4) / 1e6;
@@ -368,7 +386,7 @@ describe("usage-service (cost computed on the fly)", () => {
     insert("2026-07-03"); // within the last 7 days
     insert("2026-06-01", { modelId: "m-unpriced" }); // only in the cumulative total; this Model has no pricing
     const svc = service(now);
-    const res = await svc.query("p1", { groupBy: "date" });
+    const res = await svc.query(1, { groupBy: "date" });
     expect(res.summary.today.total).toBe(100);
     expect(res.summary.today.requests).toBe(1);
     expect(res.summary.last7d.total).toBe(200);
@@ -383,12 +401,12 @@ describe("usage-service (cost computed on the fly)", () => {
     insert("2026-07-06", { modelId: "m-late" });
     const svc = service(now);
 
-    const before = await svc.query("p1", { groupBy: "date" });
+    const before = await svc.query(1, { groupBy: "date" });
     expect(before.summary.total.cost).toBeNull();
     expect(before.summary.total.hasUncosted).toBe(true);
 
     pricing["m-late"] = { cacheRead: 1, cacheWrite: 1, output: 1 };
-    const after = await svc.query("p1", { groupBy: "date" });
+    const after = await svc.query(1, { groupBy: "date" });
     expect(after.summary.total.cost).toBeCloseTo((10 + 1 + 5) / 1e6, 12);
     expect(after.summary.total.hasUncosted).toBe(false);
   });
@@ -401,21 +419,21 @@ describe("usage-service (cost computed on the fly)", () => {
     insert("2026-07-06", { agentId: "a2", sessionId: "s3", modelId: "m1" });
     const svc = service(now);
 
-    const byDate = await svc.query("p1", { groupBy: "date" });
+    const byDate = await svc.query(1, { groupBy: "date" });
     expect(byDate.groups.map((g) => g.key)).toEqual(["2026-07-06", "2026-07-05"]);
     expect(byDate.groups[0]!.total).toBe(400);
     expect(byDate.groups[0]!.requests).toBe(2);
     // Same date, folded across Models: one m2 row + one m1 row.
     expect(byDate.groups[0]!.cost).toBeCloseTo((10 + 1 + 5) / 1e6 + ROW_COST, 12);
 
-    const byAgent = await svc.query("p1", { groupBy: "agent" });
+    const byAgent = await svc.query(1, { groupBy: "agent" });
     expect(byAgent.groups[0]!.key).toBe("a2"); // sorted by Token count descending
 
-    const bySession = await svc.query("p1", { groupBy: "session", agentId: "a2" });
+    const bySession = await svc.query(1, { groupBy: "session", agentId: "a2" });
     expect(bySession.groups.map((g) => g.key).sort()).toEqual(["s2", "s3"]);
 
     // Not visible from another Project.
-    const other = await svc.query("p-other", { groupBy: "date" });
+    const other = await svc.query(99, { groupBy: "date" });
     expect(other.groups).toEqual([]);
   });
 
@@ -430,13 +448,13 @@ describe("usage-service (cost computed on the fly)", () => {
     const svc = wire(UsageService, {
       usage: repo,
       errors: wire(ErrorsRepo, { db: db }),
-      lookupPricing: async (p: string, provider: string, modelId: string) => {
+      lookupPricing: async (p: number, provider: string, modelId: string) => {
         asked.push(modelId);
         return lookup(p, provider, modelId);
       },
       clock: { now: () => now },
     });
-    const res = await svc.query("p1", { groupBy: "date", from: "2026-07-06", to: "2026-07-06" });
+    const res = await svc.query(1, { groupBy: "date", from: "2026-07-06", to: "2026-07-06" });
     expect(asked).toEqual(["m1"]);
     expect(res.summary.total.cost).toBeCloseTo(ROW_COST, 12);
     expect(res.summary.today.cost).toBeCloseTo(ROW_COST, 12);
@@ -450,7 +468,7 @@ describe("usage-service (cost computed on the fly)", () => {
     insert("2026-06-20");
     insert("2026-05-01");
     const svc = service(now);
-    const res = await svc.query("p1", {
+    const res = await svc.query(1, {
       groupBy: "date",
       from: "2026-07-01",
       to: "2026-07-31",
@@ -467,7 +485,7 @@ describe("usage-service (cost computed on the fly)", () => {
     insert("2026-07-06", { status: "failed", total: 0 });
     insert("2026-07-06", { status: "timeout", total: 0 });
     insert("2026-07-06", { status: "malformed", total: 0 });
-    const res = await service(now).query("p1", {
+    const res = await service(now).query(1, {
       groupBy: "date",
       from: "2026-07-06",
       to: "2026-07-06",
@@ -488,7 +506,7 @@ describe("usage-service (cost computed on the fly)", () => {
     insert("2026-07-06", { status: "aborted", total: 0 });
     insert("2026-07-06", { status: "aborted", total: 0 });
     const range = { groupBy: "date", from: "2026-07-06", to: "2026-07-06" } as const;
-    const res = await service(now).query("p1", range);
+    const res = await service(now).query(1, range);
 
     const bucket = res.series[0]!;
     expect(bucket.completed).toBe(8);
@@ -500,7 +518,7 @@ describe("usage-service (cost computed on the fly)", () => {
 
     // A real failure still counts: add one more failed → 8/9.
     insert("2026-07-06", { status: "failed", total: 0 });
-    const after = await service(now).query("p1", range);
+    const after = await service(now).query(1, range);
     expect(after.series[0]!.denominator).toBe(9);
   });
 
@@ -513,12 +531,12 @@ describe("usage-service (cost computed on the fly)", () => {
 
     // Filtering by m1: the by-Model chart still draws m2 (for comparison), while
     // every filter-scoped aggregate — the main series included — narrows to m1.
-    const filtered = await svc.query("p1", { ...range, modelId: "m1", provider: "custom" });
+    const filtered = await svc.query(1, { ...range, modelId: "m1", provider: "custom" });
     expect(filtered.byModelSeries.map((s) => s.modelId).sort()).toEqual(["m1", "m2"]);
     expect(filtered.series[0]!.requests).toBe(1);
 
     // Filtering by a1: m2's requests belong to a2, so they leave both.
-    const byAgent = await svc.query("p1", { ...range, agentId: "a1" });
+    const byAgent = await svc.query(1, { ...range, agentId: "a1" });
     expect(byAgent.byModelSeries.map((s) => s.modelId)).toEqual(["m1"]);
     expect(byAgent.series[0]!.requests).toBe(1);
   });
@@ -539,7 +557,7 @@ describe("usage-service: tool requests in the Cost Center", () => {
     svc = wire(UsageService, {
       usage: repo,
       errors: wire(ErrorsRepo, { db: db }),
-      lookupPricing: async (_p: string, _provider: string, modelId: string) => {
+      lookupPricing: async (_p: number, _provider: string, modelId: string) => {
         const rates = pricing[modelId];
         return rates === undefined ? undefined : { peak: rates, offPeak: rates };
       },
@@ -552,7 +570,7 @@ describe("usage-service: tool requests in the Cost Center", () => {
     repo.insert({
       ts: `${DAY}T08:00:00.000Z`,
       date: DAY,
-      projectId: "p1",
+      scopeId: 1,
       agentId: "a1",
       sessionId: "s1",
       originSessionId: null,
@@ -596,7 +614,7 @@ describe("usage-service: tool requests in the Cost Center", () => {
     image();
     image();
     search();
-    const res = await svc.query("p1", day);
+    const res = await svc.query(1, day);
     expect(res.summary.today).toMatchObject({
       total: 115,
       requests: 4,
@@ -620,7 +638,7 @@ describe("usage-service: tool requests in the Cost Center", () => {
 
   it("a range with no tool requests has none to list", async () => {
     insert();
-    const res = await svc.query("p1", day);
+    const res = await svc.query(1, day);
     expect(res.tools).toEqual([]);
     expect(res.summary.today).toMatchObject({ toolRequests: 0, toolCost: null });
   });
@@ -629,20 +647,20 @@ describe("usage-service: tool requests in the Cost Center", () => {
     insert();
     image();
     image({ agentId: "", sessionId: "" });
-    const res = await svc.query("p1", day);
+    const res = await svc.query(1, day);
     expect(res.summary.today.toolRequests).toBe(2);
     expect(res.summary.today.cost).toBeCloseTo(chatCost + 2 * imageCost, 12);
     expect(res.tools[0]).toMatchObject({ purpose: "@acme/tools:t2i", requests: 2 });
 
-    const bySession = await svc.query("p1", { ...day, groupBy: "session" });
+    const bySession = await svc.query(1, { ...day, groupBy: "session" });
     expect(bySession.groups.map((g) => g.key)).toEqual(["s1"]);
     expect(bySession.groups[0]!.cost).toBeCloseTo(chatCost + imageCost, 12);
-    const byAgent = await svc.query("p1", { ...day, groupBy: "agent" });
+    const byAgent = await svc.query(1, { ...day, groupBy: "agent" });
     expect(byAgent.groups.map((g) => [g.key, g.requests])).toEqual([["a1", 2]]);
     expect(res.byAgentSeries.map((s) => [s.agentId, s.requests])).toEqual([["a1", [2]]]);
     expect(res.agentIds).toEqual(["a1"]);
     const sessions = await svc.costBySession(
-      "p1",
+      1,
       ["s1"],
       "2000-01-01T00:00:00.000Z",
       "2100-01-01T00:00:00.000Z",
@@ -656,7 +674,7 @@ describe("usage-service: tool requests in the Cost Center", () => {
     image();
     image({ status: "fatal", cacheWrite: 0, output: 0, total: 0 });
     image({ status: "aborted", cacheWrite: 0, output: 0, total: 0 });
-    const res = await svc.query("p1", day);
+    const res = await svc.query(1, day);
     expect(res.summary.today.toolCost).toBeCloseTo(imageCost, 12);
     expect(res.series[0]).toMatchObject({ requests: 3, completed: 1, denominator: 2 });
     expect(res.byModelSeries[0]).toMatchObject({ completed: [1], denominator: [2] });
@@ -665,7 +683,7 @@ describe("usage-service: tool requests in the Cost Center", () => {
 
   it("a tool request on an unpriced model is counted and flagged, not priced", async () => {
     insert({ modelId: "unpriced", purpose: "@acme/tools:t2s" });
-    const res = await svc.query("p1", day);
+    const res = await svc.query(1, day);
     expect(res.tools).toEqual([
       { purpose: "@acme/tools:t2s", requests: 1, cost: null, hasUncosted: true },
     ]);
@@ -675,7 +693,7 @@ describe("usage-service: tool requests in the Cost Center", () => {
   it("a model serving both chat and a tool is one entry in the model totals", () => {
     insert();
     insert({ purpose: "@acme/tools:t2t" });
-    expect(svc.modelTotals("p1").totals).toEqual([
+    expect(svc.modelTotals(1).totals).toEqual([
       { provider: "custom", modelId: "chat", tokens: 230, requests: 2 },
     ]);
   });
@@ -702,7 +720,7 @@ describe("usage-service model totals (unfiltered, for the models page)", () => {
     repo.insert({
       ts: `${date}T00:00:00.000Z`,
       date,
-      projectId: "p1",
+      scopeId: 1,
       agentId: "a1",
       sessionId: "s1",
       originSessionId: null,
@@ -721,22 +739,22 @@ describe("usage-service model totals (unfiltered, for the models page)", () => {
     insert("2026-07-06");
     // A different Agent, and a date far outside any range the cost center offers: both count.
     insert("2020-03-02", { agentId: "a2" });
-    const totals = service.modelTotals("p1").totals;
+    const totals = service.modelTotals(1).totals;
     expect(totals).toEqual([{ provider: "custom", modelId: "m1", tokens: 300, requests: 3 }]);
   });
 
   it("keys by the paired reference, so one id under two providers stays two entries", () => {
     insert("2026-07-06");
     insert("2026-07-06", { provider: "gateway" });
-    const totals = service.modelTotals("p1").totals;
+    const totals = service.modelTotals(1).totals;
     expect(totals).toHaveLength(2);
     expect(totals.map((t) => t.provider).sort()).toEqual(["custom", "gateway"]);
   });
 
   it("is scoped to the Project, and a Model that never ran is absent rather than zero", () => {
     insert("2026-07-06");
-    insert("2026-07-06", { projectId: "p2", modelId: "m-elsewhere" });
-    const totals = service.modelTotals("p1").totals;
+    insert("2026-07-06", { scopeId: 2, modelId: "m-elsewhere" });
+    const totals = service.modelTotals(1).totals;
     expect(totals.map((t) => t.modelId)).toEqual(["m1"]);
   });
 });
@@ -746,7 +764,7 @@ describe("usage-service series (zero-filled time-series buckets)", () => {
   let repo: UsageRepo;
   let service: (now: Date) => UsageService;
   let pricing: Record<string, PricingRates | undefined>;
-  const lookup = async (_p: string, _provider: string, modelId: string) => {
+  const lookup = async (_p: number, _provider: string, modelId: string) => {
     const rates = pricing[modelId];
     return rates === undefined ? undefined : { peak: rates, offPeak: rates };
   };
@@ -756,7 +774,12 @@ describe("usage-service series (zero-filled time-series buckets)", () => {
     repo = wire(UsageRepo, { db: db });
     const errors = wire(ErrorsRepo, { db: db });
     service = (now: Date) =>
-      wire(UsageService, { usage: repo, errors, lookupPricing: lookup, clock: { now: () => now } });
+      wire(UsageService, {
+        usage: repo,
+        errors,
+        lookupPricing: lookup,
+        clock: { now: () => now },
+      });
     pricing = { m1: { cacheRead: 0.3, cacheWrite: 3.75, output: 15 } };
   });
   afterEach(() => db.close());
@@ -767,7 +790,7 @@ describe("usage-service series (zero-filled time-series buckets)", () => {
     repo.insert({
       ts: `${date}T00:00:00.000Z`,
       date,
-      projectId: "p1",
+      scopeId: 1,
       agentId: "a1",
       sessionId: "s1",
       originSessionId: null,
@@ -787,7 +810,7 @@ describe("usage-service series (zero-filled time-series buckets)", () => {
     insert("2026-07-02", { status: "failed", total: 0, cacheRead: 0, cacheWrite: 0, output: 0 });
     insert("2026-07-02", { status: "aborted", total: 0, cacheRead: 0, cacheWrite: 0, output: 0 });
     insert("2026-07-04");
-    const res = await service(now).query("p1", {
+    const res = await service(now).query(1, {
       groupBy: "date",
       from: "2026-07-01",
       to: "2026-07-05",
@@ -818,7 +841,7 @@ describe("usage-service series (zero-filled time-series buckets)", () => {
     insert("2026-07-07"); // Tuesday → week of Monday 2026-07-06
     insert("2026-07-12"); // Sunday  → same week
     insert("2026-07-13"); // Monday  → next week
-    const weekly = await service(now).query("p1", {
+    const weekly = await service(now).query(1, {
       groupBy: "date",
       from: "2026-07-06",
       to: "2026-07-19",
@@ -829,7 +852,7 @@ describe("usage-service series (zero-filled time-series buckets)", () => {
     expect(weekly.series[0]!.requests).toBe(2);
     expect(weekly.series[1]!.requests).toBe(1);
 
-    const monthly = await service(now).query("p1", {
+    const monthly = await service(now).query(1, {
       groupBy: "date",
       from: "2026-06-15",
       to: "2026-07-19",
@@ -846,7 +869,7 @@ describe("usage-service series (zero-filled time-series buckets)", () => {
     insert(dateStr, { ts: at(9, 15).toISOString() });
     insert(dateStr, { ts: at(9, 45).toISOString() });
     insert(dateStr, { ts: at(11, 5).toISOString() });
-    const res = await service(at(12, 0)).query("p1", {
+    const res = await service(at(12, 0)).query(1, {
       groupBy: "date",
       from: dateStr,
       to: dateStr,
@@ -864,7 +887,7 @@ describe("usage-service series (zero-filled time-series buckets)", () => {
     insert("2026-07-01", { agentId: "small" });
     insert("2026-07-02", { agentId: "big" });
     insert("2026-07-02", { agentId: "big", status: "failed", total: 0 });
-    const res = await service(now).query("p1", {
+    const res = await service(now).query(1, {
       groupBy: "date",
       from: "2026-07-01",
       to: "2026-07-03",
@@ -886,7 +909,7 @@ describe("usage-service series (zero-filled time-series buckets)", () => {
     insert("2026-07-02", { modelId: "m2", agentId: "a1" });
     insert("2026-07-02", { modelId: "m2", agentId: "a1", status: "aborted", total: 0 });
     insert("2026-07-02", { modelId: "m2", agentId: "other" });
-    const res = await service(now).query("p1", {
+    const res = await service(now).query(1, {
       groupBy: "date",
       from: "2026-07-01",
       to: "2026-07-03",
@@ -911,7 +934,7 @@ describe("usage-service series (zero-filled time-series buckets)", () => {
     insert(dateStr, { ts: at(9, 58, 30).toISOString() }); // inside the window
     insert(dateStr, { ts: at(10, 20, 0).toISOString() }); // inside
     insert(dateStr, { ts: at(8, 30, 0).toISOString() }); // before the window: excluded
-    const res = await service(at(10, 30)).query("p1", {
+    const res = await service(at(10, 30)).query(1, {
       groupBy: "date",
       from: dateStr,
       to: dateStr,
@@ -945,15 +968,15 @@ describe("usage-service series (zero-filled time-series buckets)", () => {
 
   it("minute granularity without a timestamp window is rejected", async () => {
     const now = new Date("2026-07-06T10:00:00");
-    await expect(
-      service(now).query("p1", { groupBy: "date", granularity: "minute" }),
-    ).rejects.toThrow(/fromTs/);
+    await expect(service(now).query(1, { groupBy: "date", granularity: "minute" })).rejects.toThrow(
+      /fromTs/,
+    );
   });
 
   it("defaults: no from/to serves the last 30 days; no granularity means day", async () => {
     const now = new Date("2026-07-06T10:00:00");
     insert("2026-07-06");
-    const res = await service(now).query("p1", { groupBy: "date" });
+    const res = await service(now).query(1, { groupBy: "date" });
     expect(res.granularity).toBe("day");
     expect(res.series).toHaveLength(30);
     expect(res.series[0]!.bucket).toBe("2026-06-07");
@@ -963,7 +986,7 @@ describe("usage-service series (zero-filled time-series buckets)", () => {
   it("rejects a range × precision that would materialize an oversized series", async () => {
     const now = new Date("2026-07-06T10:00:00");
     await expect(
-      service(now).query("p1", {
+      service(now).query(1, {
         groupBy: "date",
         from: "2025-07-01",
         to: "2026-07-01",
@@ -1033,7 +1056,7 @@ describe("usage-service.queryErrors (error table paging)", () => {
       errors.insert({
         ts: `2026-07-27T00:00:${String(i).padStart(2, "0")}.000Z`,
         date: "2026-07-27",
-        projectId: "p1",
+        scopeId: 1,
         agentId: "a1",
         sessionId: "s1",
         source: "http",
@@ -1052,7 +1075,7 @@ describe("usage-service.queryErrors (error table paging)", () => {
       errors.insert({
         ts: `2026-07-27T01:00:${String(i).padStart(2, "0")}.000Z`,
         date: "2026-07-27",
-        projectId: "p1",
+        scopeId: 1,
         agentId: "a1",
         sessionId: "s1",
         source: "messaging",
@@ -1062,11 +1085,11 @@ describe("usage-service.queryErrors (error table paging)", () => {
         message: "gateway stopped acknowledging heartbeats",
       });
     }
-    const first = service.queryErrors("p1", { offset: 0, limit: 20 });
+    const first = service.queryErrors(1, { offset: 0, limit: 20 });
     expect(first.total).toBe(35);
     expect(first.rows).toBe(26);
     expect(first.items[0]).toMatchObject({ code: "messaging_connect_failed", count: 10 });
-    expect(service.queryErrors("p1", { offset: 20, limit: 20 }).items).toHaveLength(6);
+    expect(service.queryErrors(1, { offset: 20, limit: 20 }).items).toHaveLength(6);
   });
 
   it("filters before it offsets, so a later page never slides onto rows the summary excluded", () => {
@@ -1078,7 +1101,7 @@ describe("usage-service.queryErrors (error table paging)", () => {
       errors.insert({
         ts: `2026-07-28T00:00:0${i}.000Z`,
         date: "2026-07-28",
-        projectId: "p1",
+        scopeId: 1,
         agentId: "other",
         sessionId: "s2",
         source: "http",
@@ -1089,11 +1112,11 @@ describe("usage-service.queryErrors (error table paging)", () => {
       });
     }
     const scoped = { offset: 0, limit: 20, agentId: "a1" };
-    const first = service.queryErrors("p1", scoped);
+    const first = service.queryErrors(1, scoped);
     expect(first.total).toBe(25); // the other Agent's five are outside the count, not just the page
     expect(first.items[0]!.code).toBe("code_24");
     expect(first.items.at(-1)!.code).toBe("code_5");
-    const second = service.queryErrors("p1", { ...scoped, offset: 20 });
+    const second = service.queryErrors(1, { ...scoped, offset: 20 });
     expect(second.items.map((e) => e.code)).toEqual([
       "code_4",
       "code_3",
@@ -1102,7 +1125,7 @@ describe("usage-service.queryErrors (error table paging)", () => {
       "code_0",
     ]);
     // Unfiltered, the same offset lands on entirely different rows — the filter is doing work.
-    const unscoped = service.queryErrors("p1", { offset: 20, limit: 20 });
+    const unscoped = service.queryErrors(1, { offset: 20, limit: 20 });
     expect(unscoped.total).toBe(30);
     expect(unscoped.items.map((e) => e.code)).toEqual([
       "code_9",

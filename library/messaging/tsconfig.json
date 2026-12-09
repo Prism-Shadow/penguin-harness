@@ -12,6 +12,13 @@
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
       "@prismshadow/penguin-library-observability": ["../observability/src/index.ts"],
       "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
+      "@prismshadow/penguin-library-project/access": ["../project/src/access.ts"],
+      "@prismshadow/penguin-library-project/project-config-service": [
+        "../project/src/project-config-service.ts"
+      ],
+      "@prismshadow/penguin-library-project/repos/members": ["../project/src/repos/members.ts"],
+      "@prismshadow/penguin-library-project/repos/projects": ["../project/src/repos/projects.ts"],
+      "@prismshadow/penguin-library-scope": ["../scope/src/index.ts"],
       "@prismshadow/penguin-library-session": ["../session/src/index.ts"],
       "@prismshadow/penguin-library-session/repos/sessions": ["../session/src/repos/sessions.ts"],
       "@prismshadow/penguin-library-session/listing": ["../session/src/listing.ts"],

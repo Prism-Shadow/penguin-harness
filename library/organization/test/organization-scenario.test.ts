@@ -380,10 +380,11 @@ describe("scenario: the DeepSeek Harness plugin Marketplace company", () => {
     // Closing it starts no run either: the CEO (on `Notify`) and the owner of the ticket
     // that was waiting are queued, each for its own next sweep.
     expect(h.started).toHaveLength(0);
-    expect(h.cache.takeDeskNotices(P, ORG, CEO).map((n) => [n.ticketId, n.change])).toEqual([
+    const sid = h.scopeNodes.ensure([{ kind: "project", id: P }]).id;
+    expect(h.cache.takeDeskNotices(sid, ORG, CEO).map((n) => [n.ticketId, n.change])).toEqual([
       [site.ticketId, "done"],
     ]);
-    expect(h.cache.takeDeskNotices(P, ORG, MKT).map((n) => [n.ticketId, n.change])).toEqual([
+    expect(h.cache.takeDeskNotices(sid, ORG, MKT).map((n) => [n.ticketId, n.change])).toEqual([
       [seo.ticketId, "blocker_closed"],
     ]);
     await service.unblockTicket(P, ORG, seo.ticketId, { userId: "alice", sessionId: mktDesk });

@@ -857,6 +857,10 @@
       "@prismshadow/penguin-library-project/vision-detect": [
         "../../library/project/src/vision-detect.ts"
       ],
+      "@prismshadow/penguin-library-project/scope-provider": [
+        "../../library/project/src/scope-provider.ts"
+      ],
+      "@prismshadow/penguin-library-scope": ["../../library/scope/src/index.ts"],
       "@prismshadow/penguin-library-sandbox": ["../../library/sandbox/src/service.ts"],
       "@prismshadow/penguin-library-sandbox/ceiling": ["../../library/sandbox/src/ceiling.ts"],
       "@prismshadow/penguin-library-sandbox/contract": ["../../library/sandbox/src/contract.ts"],

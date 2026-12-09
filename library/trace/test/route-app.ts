@@ -12,6 +12,7 @@ import { Hono } from "hono";
 import type { Context } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
 import { handleError, HttpError } from "@prismshadow/penguin-library-http/errors";
+import type { ScopeInode, ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
 import { agentTracesRoutes, historyLinesRoutes, historyRoutes } from "../src/routes.js";
@@ -53,10 +54,8 @@ export class InMemorySessions {
     return this.rows.get(sessionId) ?? null;
   }
 
-  listByAgent(projectId: string, agentId: string): SessionRow[] {
-    return [...this.rows.values()].filter(
-      (r) => r.projectId === projectId && r.agentId === agentId,
-    );
+  listByAgent(scopeId: number, agentId: string): SessionRow[] {
+    return [...this.rows.values()].filter((r) => r.scopeId === scopeId && r.agentId === agentId);
   }
 
   /** Registers an imported Trace's Session (the import path's uniqueness check reads this too). */
@@ -139,6 +138,9 @@ export interface TraceApp {
   sessions: InMemorySessions;
   access: StubAccess;
   agents: StubAgentConfig;
+  scopeNodes: ScopeNodes;
+  scopeId: (projectId: string) => number;
+  insertSession: (sid: string, fields?: Partial<SessionRow> & { projectId?: string }) => SessionRow;
   /** The TraceService's index internals, as the scenarios assert on them. */
   traceIndex: ReturnType<typeof makeTraceHarness>["traceIndex"];
   removeRoot: () => Promise<void>;
@@ -161,7 +163,20 @@ export async function makeTraceApp(opts: {
   const manager = stubHistorySessions();
   const channels = stubChannels();
   const root = await makeTempRoot();
-  const { traceIndex, service, close } = makeTraceHarness(root, { sessions });
+  const { traceIndex, service, scopeNodes, close } = makeTraceHarness(root, { sessions });
+  const scopeId = (projectId: string) => scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
+  const insertSession = (
+    sid: string,
+    fields: Partial<SessionRow> & { projectId?: string } = {},
+  ): SessionRow => {
+    const { projectId, scopeId: explicitScopeId, ...rest } = fields;
+    const row = sessionRow(sid, {
+      ...rest,
+      scopeId: explicitScopeId ?? scopeId(projectId ?? "default_project"),
+    });
+    sessions.insert(row);
+    return row;
+  };
 
   const app = new Hono<AppEnv>();
   app.use("*", async (c, next) => {
@@ -175,10 +190,15 @@ export async function makeTraceApp(opts: {
     await next();
   });
 
-  const historyDeps = { traces: service, manager, channels };
+  const historyDeps = { traces: service, manager, channels, scopeNodes };
   const resolveSession = (c: Context<AppEnv>): SessionRow =>
-    readableSession(sessions.findById(c.req.param("sessionId") ?? ""), c.var.user, access);
-  const sessionDeps: SessionHistoryDeps = { traceService: service, manager, channels };
+    readableSession(
+      sessions.findById(c.req.param("sessionId") ?? ""),
+      c.var.user,
+      access,
+      scopeNodes,
+    );
+  const sessionDeps: SessionHistoryDeps = { traceService: service, manager, channels, scopeNodes };
 
   app.route("/api/sessions", historyRoutes({ ...historyDeps, sessions, access }));
   app.route("/api/sessions", historyLinesRoutes({ ...historyDeps, sessions, access }));
@@ -199,6 +219,9 @@ export async function makeTraceApp(opts: {
     sessions,
     access,
     agents,
+    scopeNodes,
+    scopeId,
+    insertSession,
     traceIndex,
     removeRoot: async () => {
       close();
@@ -215,12 +238,55 @@ export function uniqueSessionId(): string {
   return `session-2026-09-01-10-00-00-${sequence.toString(16).padStart(8, "0")}`;
 }
 
+export function fakeScopeNodes(
+  ...projectIds: string[]
+): Pick<ScopeNodes, "path" | "walk" | "ensure"> {
+  const seeds = projectIds.length > 0 ? projectIds : ["default_project"];
+  const byProject = new Map<string, number>(seeds.map((id, i) => [id, i + 1]));
+  const byId = new Map<number, string>(seeds.map((id, i) => [i + 1, id]));
+  let nextId = seeds.length + 1;
+  const inode = (id: number, projectId: string): ScopeInode => ({
+    id,
+    uid: `proj_${projectId}`,
+    kind: "project",
+    vers: 0,
+    nlink: 1,
+    createdAt: "",
+    deletedAt: null,
+  });
+  return {
+    path: (scopeId) => {
+      const id = byId.get(scopeId);
+      return id === undefined ? null : [{ kind: "project", id }];
+    },
+    walk: (scope) => {
+      if (scope.length === 1 && scope[0]?.kind === "project") {
+        const id = byProject.get(scope[0].id);
+        return id === undefined ? null : inode(id, scope[0].id);
+      }
+      return null;
+    },
+    ensure: (scope) => {
+      if (scope.length === 1 && scope[0]?.kind === "project") {
+        let id = byProject.get(scope[0].id);
+        if (id === undefined) {
+          id = nextId++;
+          byProject.set(scope[0].id, id);
+          byId.set(id, scope[0].id);
+        }
+        return inode(id, scope[0].id);
+      }
+      throw new Error("fakeScopeNodes only supports single-segment project scopes");
+    },
+  };
+}
+
 /** An index row for `sessionId`; the scenario overrides what it depends on (its Project, its approval mode). */
 export function sessionRow(sessionId: string, fields: Partial<SessionRow> = {}): SessionRow {
   const now = new Date().toISOString();
   return {
     sessionId,
-    projectId: "default_project",
+    scopeId: 1,
     agentId: "default_agent",
     provider: "custom",
     modelId: "m1",

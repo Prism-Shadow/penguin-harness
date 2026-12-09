@@ -76,7 +76,7 @@ describe("the shipped multimodal tools plugin", () => {
   const usage = (): UsageRow[] =>
     t.deps.db
       .prepare(
-        "SELECT session_id, purpose, cache_write, output FROM usage_records WHERE purpose IS NOT NULL ORDER BY id",
+        "SELECT session_id, purpose, cache_write, output FROM scope_usage_records WHERE purpose IS NOT NULL ORDER BY id",
       )
       .all() as unknown as UsageRow[];
   const run = async (client: ReturnType<typeof apiClient>, args: string[], session?: string) => {

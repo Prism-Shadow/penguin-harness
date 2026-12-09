@@ -15,7 +15,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { userText } from "@prismshadow/penguin-core";
 import type { ProjectCreateResponse, VaultResponse } from "../src/api/types.js";
-import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import { fakeSession, sessionRow, uniqueSessionId, insertSession } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -137,7 +137,7 @@ describe("vault api", () => {
 
   it("PUT leaves the Agent's cached Session runtimes alone: the vault reaches a running Session at its next compaction, not by a rebuild", async () => {
     const sid = uniqueSessionId();
-    t.deps.sessionsRepo.insert(sessionRow(sid, { projectId, workspace: t.root }));
+    insertSession(t.deps, sid, { projectId, workspace: t.root });
     const idle = () => t.deps.manager.statusOf(sid) === "idle";
 
     // First Task builds the runtime (load #1); the second reuses the active-table entry.

@@ -11,7 +11,10 @@
  * convenience, and a browser that saves one must never be refused because older ones piled up.
  */
 import { badRequest } from "@prismshadow/penguin-library-http";
-import type { DraftWrite } from "@prismshadow/penguin-library-auth";
+export interface ParsedDraftWrite extends DraftOwner {
+  key: string;
+  valueJson: string | null;
+}
 import {
   DRAFT_KINDS,
   DRAFT_VALUE_MAX_CHARS,
@@ -60,7 +63,7 @@ export function draftOwnerOf(key: string): DraftOwner | null {
  * value that is not JSON-serializable or is too large, or too many entries reject the patch with
  * nothing written.
  */
-export function parseDraftsPatch(body: Record<string, unknown>): DraftWrite[] {
+export function parseDraftsPatch(body: Record<string, unknown>): ParsedDraftWrite[] {
   const drafts = body.drafts;
   if (typeof drafts !== "object" || drafts === null || Array.isArray(drafts)) {
     throw badRequest("drafts must be an object of draft key to value (null removes it).");

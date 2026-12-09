@@ -20,6 +20,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { Hono } from "hono";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
@@ -154,6 +155,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
     options.durableDatabase === true ? path.join(root, "web.db") : ":memory:",
   );
 
+  const scopeNodes = wire(ScopeNodesRepo, { db });
   const users = wire(UsersRepo, { db });
   const authSessions = wire(AuthSessionsRepo, { db });
   const prefsRepo = wire(UiPrefsRepo, { db });
@@ -235,7 +237,11 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
       usersRepo: users,
       validateDraftShortcuts,
       validateKeybindings,
-      parseDraftsPatch,
+      parseDraftsPatch: (body) =>
+        parseDraftsPatch(body).map(({ projectId, ...w }) => ({
+          ...w,
+          scopeId: projectId ? scopeNodes.ensure([{ kind: "project", id: projectId }]).id : null,
+        })),
       draftsMaxCount: DRAFTS_MAX_COUNT,
       draftsMaxTotalChars: DRAFTS_MAX_TOTAL_CHARS,
       fixedUploadLimits: {

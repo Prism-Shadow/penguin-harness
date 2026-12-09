@@ -13,8 +13,49 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import type { ScopeInode, ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { AgentDeletionInfo } from "../src/types.js";
 import { removeAgents } from "../src/agent-deletion.js";
+
+function fakeScopeNodes(...projectIds: string[]): Pick<ScopeNodes, "path" | "walk" | "ensure"> {
+  const byProject = new Map<string, number>(projectIds.map((id, i) => [id, i + 1]));
+  const byId = new Map<number, string>(projectIds.map((id, i) => [i + 1, id]));
+  let nextId = projectIds.length + 1;
+  const inode = (id: number, projectId: string): ScopeInode => ({
+    id,
+    uid: `proj_${projectId}`,
+    kind: "project",
+    vers: 0,
+    nlink: 1,
+    createdAt: "",
+    deletedAt: null,
+  });
+  return {
+    path: (scopeId) => {
+      const id = byId.get(scopeId);
+      return id === undefined ? null : [{ kind: "project", id }];
+    },
+    walk: (scope) => {
+      if (scope.length === 1 && scope[0]?.kind === "project") {
+        const id = byProject.get(scope[0].id);
+        return id === undefined ? null : inode(id, scope[0].id);
+      }
+      return null;
+    },
+    ensure: (scope) => {
+      if (scope.length === 1 && scope[0]?.kind === "project") {
+        let id = byProject.get(scope[0].id);
+        if (id === undefined) {
+          id = nextId++;
+          byProject.set(scope[0].id, id);
+          byId.set(id, scope[0].id);
+        }
+        return inode(id, scope[0].id);
+      }
+      throw new Error("fakeScopeNodes only supports single-segment project scopes");
+    },
+  };
+}
 
 const PROJECT = "olivia-default_project";
 /** The one wait the module gives aborted runs, at most (its own constant is not exported). */
@@ -49,17 +90,18 @@ function world(opts: { runEndsAfterMs?: number; busy?: string[] } = {}) {
       return { deletionId: `${agentId}-1`, agentId, phase: "counting", total: 0, removed: 0 };
     },
   };
-  const rows = { deleteByAgent: () => {} };
+  const rows = { deleteByAgent: () => {}, deleteBySessions: () => {}, listByAgent: () => [] };
   const deps = {
     manager,
     agentService,
     workbenches: { releaseAgent: async () => {} },
+    scopeNodes: fakeScopeNodes(PROJECT),
     drafts: rows,
     sessionsRepo: rows,
-    traceIndex: { removeAgent: () => {} },
-    schedulesRepo: rows,
-    errorsRepo: rows,
-    agentApi: rows,
+    removeAgentTraces: () => {},
+    deleteAgentSchedules: () => rows.deleteByAgent(),
+    deleteAgentErrors: () => rows.deleteByAgent(),
+    deleteAgentApi: () => rows.deleteByAgent(),
   };
   return { deps, moved, deleting };
 }

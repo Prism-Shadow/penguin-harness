@@ -485,6 +485,7 @@
       "@prismshadow/penguin-library-sandbox/settings-status": ["../sandbox/src/settings-status.ts"],
       "@prismshadow/penguin-library-sandbox/settings-store": ["../sandbox/src/settings-store.ts"],
       "@prismshadow/penguin-library-sandbox/status": ["../sandbox/src/status.ts"],
+      "@prismshadow/penguin-library-scope": ["../scope/src/index.ts"],
       "@prismshadow/penguin-library-session": ["../session/src/index.ts"],
       "@prismshadow/penguin-library-session/access": ["../session/src/access.ts"],
       "@prismshadow/penguin-library-session/archived-sessions-service": [

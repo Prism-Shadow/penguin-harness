@@ -14,6 +14,7 @@
 import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Traces } from "@prismshadow/penguin-library-trace";
@@ -38,6 +39,7 @@ import type { Channels, Log } from "../../hmr/capabilities.js";
 export class HistoryLinesRoutes {
   @Use() private readonly traces!: Traces;
   @Use() private readonly sessionsRepo!: SessionIndex;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly access!: Access;
   @Use() private readonly manager!: Sessions;
   @Use() private readonly channels!: Channels;
@@ -47,6 +49,7 @@ export class HistoryLinesRoutes {
     this.routes = historyLinesRoutes({
       traces: this.traces,
       sessions: this.sessionsRepo,
+      scopeNodes: this.scopeNodes,
       access: this.access,
       manager: this.manager,
       channels: this.channels,

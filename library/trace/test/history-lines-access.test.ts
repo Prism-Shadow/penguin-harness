@@ -32,7 +32,7 @@ describe("refusals on a Session's routes", () => {
     });
     const project = "keeper-hist";
     t.access.grant("keeper", project);
-    t.sessions.insert(sessionRow(sid, { projectId: project }));
+    t.insertSession(sid, { projectId: project });
     await writeTraceFile(t.root, project, AGENT, "2026-09-01", sid, 1, [
       sessionMeta({
         session_id: sid,

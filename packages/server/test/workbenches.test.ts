@@ -606,7 +606,7 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
       opened: unknown;
     };
     expect(system.opened).toBe("The system Agent owns the system apps and runs no Sessions.");
-    expect(t.deps.sessionsRepo.listByAgent(PROJECT, "system_agent")).toEqual([]);
+    expect(t.deps.sessionsRepo.listByAgent(t.deps.scopeId(PROJECT), "system_agent")).toEqual([]);
     const own = (await (await owner.get(`${BASE}/demo/api/open`)).json()) as {
       opened: { sessionId: string };
       pageId: string;

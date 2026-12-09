@@ -48,7 +48,7 @@ describe("requests to a Project model outside a chat turn", () => {
   const rows = (): UsageRow[] =>
     t.db
       .prepare(
-        "SELECT session_id, agent_id, purpose, cache_read, cache_write, output, status FROM usage_records WHERE purpose IS NOT NULL ORDER BY id",
+        "SELECT session_id, agent_id, purpose, cache_read, cache_write, output, status FROM scope_usage_records WHERE purpose IS NOT NULL ORDER BY id",
       )
       .all() as unknown as UsageRow[];
   const lastRow = (): UsageRow | undefined => rows().at(-1);
@@ -133,7 +133,7 @@ describe("requests to a Project model outside a chat turn", () => {
     sessionId = `session-2026-09-01-10-00-00-${Math.random().toString(16).slice(2, 10)}`;
     t.sessions.insert({
       sessionId,
-      projectId: PROJECT,
+      scopeId: t.scopeId(PROJECT),
       agentId: "default_agent",
       provider: "custom",
       modelId: "tool-model",
@@ -169,7 +169,7 @@ describe("requests to a Project model outside a chat turn", () => {
       },
     ]);
     const cost = await t.usageService.costBySession(
-      PROJECT,
+      t.scopeId(PROJECT),
       [sessionId],
       "2000-01-01T00:00:00.000Z",
       "2100-01-01T00:00:00.000Z",

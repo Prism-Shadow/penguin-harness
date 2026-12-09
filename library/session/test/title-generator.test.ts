@@ -24,7 +24,7 @@ import { wire } from "@prismshadow/penguin-core/kernel";
 
 const ROW: SessionRow = {
   sessionId: "session-t1",
-  projectId: "p1",
+  scopeId: 1,
   agentId: "a1",
   modelId: "m1",
   provider: "custom",

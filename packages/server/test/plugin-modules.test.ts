@@ -32,9 +32,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { assistantText, toolCall, usePushedPluginLibrary } from "@prismshadow/penguin-core";
-import type { ServerEvent } from "@prismshadow/penguin-library-project";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type {
+  ServerEvent,
   AgentPluginsInstallResponse,
   InstalledPluginsResponse,
   PluginModuleAskResponse,
@@ -160,7 +160,7 @@ describe("a plugin's server module, installed with the plugin on an Agent", () =
     const at = new Date().toISOString();
     return {
       sessionId: SID,
-      projectId: "default_project",
+      scopeId: t.deps.scopeId("default_project"),
       agentId: "default_agent",
       provider: "custom",
       modelId: "m1",

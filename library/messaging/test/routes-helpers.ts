@@ -14,6 +14,7 @@ import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import { ProjectConfigService } from "@prismshadow/penguin-library-project/project-config-service";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
+import { ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { MessagingRouteDeps } from "../src/routes.js";
@@ -26,11 +27,15 @@ export interface TestUser {
 }
 
 /** One stored Session row, the shape the suite seeds (`fields` overrides what it depends on). */
-export function sessionRow(sessionId: string, fields: Partial<SessionRow> = {}): SessionRow {
+export function sessionRow(
+  sessionId: string,
+  fields: Partial<SessionRow> & { projectId?: string } = {},
+): SessionRow {
+  const { projectId: _projectId, ...rest } = fields;
   const now = new Date().toISOString();
   return {
     sessionId,
-    projectId: "default_project",
+    scopeId: 1,
     agentId: "default_agent",
     provider: "custom",
     modelId: "m1",
@@ -39,7 +44,7 @@ export function sessionRow(sessionId: string, fields: Partial<SessionRow> = {}):
     title: null,
     createdAt: now,
     lastActiveAt: now,
-    ...fields,
+    ...rest,
   };
 }
 
@@ -57,6 +62,7 @@ export function stubBridge(): MessagingRouteDeps["messaging"] {
 /** The repos and the access decision one suite shares, on one in-memory database. */
 export function makeStores() {
   const db = openDatabase(":memory:");
+  const scopeNodes = wire(ScopeNodesRepo, { db });
   const sessionsRepo = wire(SessionsRepo, { db });
   const messagingRepo = wire(MessagingBindingsRepo, { db });
   const projects = wire(ProjectsRepo, { db });
@@ -66,7 +72,31 @@ export function makeStores() {
     paths: { root: "/nonexistent-messaging-test-root" },
   });
   const access = wire(ProjectAccess, { projects, members, projectConfig });
-  return { db, sessionsRepo, messagingRepo, projects, members, access, close: () => db.close() };
+  const scopeId = (projectId: string) => scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
+  const insertSession = (
+    sid: string,
+    fields: Partial<SessionRow> & { projectId?: string } = {},
+  ) => {
+    const { projectId, scopeId: explicitScopeId, ...rest } = fields;
+    const row = sessionRow(sid, {
+      ...rest,
+      scopeId: explicitScopeId ?? scopeId(projectId ?? "default_project"),
+    });
+    sessionsRepo.insert(row);
+    return row;
+  };
+  return {
+    db,
+    scopeNodes,
+    scopeId,
+    insertSession,
+    sessionsRepo,
+    messagingRepo,
+    projects,
+    members,
+    access,
+    close: () => db.close(),
+  };
 }
 
 /**

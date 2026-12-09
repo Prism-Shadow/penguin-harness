@@ -29,6 +29,7 @@ import {
   requireValidId,
 } from "@prismshadow/penguin-library-http/validate";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { Schedules, Scheduling } from "./session.js";
 import type { ScheduleStateRow } from "./repos/schedules.js";
 import {
@@ -154,6 +155,7 @@ export interface SchedulesRouteDeps {
   access: SchedulesAccess;
   scheduler: Scheduling;
   schedulesRepo: Schedules;
+  scopeNodes: ScopeNodes;
 }
 
 /** Validate and shape the POST/PUT request body into file fields (semantic validation is left to parseScheduleFile). */
@@ -284,8 +286,9 @@ async function upsert(
   await writeScheduleFile(deps.config.root, projectId, agentId, name, raw);
   // Creator attribution: the person who saved it with their own sign-in; none for the local API
   // token (an Agent's shell), whose saves — like an Agent's edits of the file — vouch for nobody.
+  const scopeId = deps.scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
   deps.schedulesRepo.registerOrSync({
-    projectId,
+    scopeId,
     agentId,
     name,
     startAtMs: parsed.def.startAtMs,

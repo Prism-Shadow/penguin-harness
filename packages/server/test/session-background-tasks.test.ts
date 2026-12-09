@@ -16,7 +16,13 @@ import type { BackgroundCommandInfo, BackgroundSubagentInfo } from "@prismshadow
 import type { ServerEvent, SessionResponse, SessionsResponse } from "../src/api/types.js";
 import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
-import { adoptSession, fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import {
+  adoptSession,
+  fakeSession,
+  sessionRow,
+  uniqueSessionId,
+  insertSession,
+} from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -106,7 +112,7 @@ describe("SessionInfo.backgroundTasks", () => {
       sub("session-child-0000000000000003", "subagent-00000003", false),
     ];
     adoptSession(t.deps, backgroundFakeSession(SID, procs, subs, hook), { projectId: PROJECT });
-    t.deps.sessionsRepo.insert(sessionRow(SID_UNLOADED, { projectId: PROJECT }));
+    insertSession(t.deps, SID_UNLOADED, { projectId: PROJECT });
   });
 
   it("counts running processes and promoted, mid-round subagents on the single GET and on list rows", async () => {

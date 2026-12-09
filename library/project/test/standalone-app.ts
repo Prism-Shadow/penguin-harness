@@ -15,6 +15,8 @@ import { Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-http/app-env";
 import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { ScopeNodesRepo, type Scope } from "@prismshadow/penguin-library-scope";
+import { scopeIdOfProject } from "@prismshadow/penguin-library-session";
 import { createAgent } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { UsersRepo, type UserRow } from "@prismshadow/penguin-library-auth/repos/users";
@@ -71,6 +73,8 @@ export interface ProjectHarness {
   members: MembersRepo;
   agents: AgentsRepo;
   sessions: SessionsRepo;
+  scopeNodes: ScopeNodesRepo;
+  scopeId(projectId: string): number;
   errorsRepo: ErrorsRepo;
   usageRepo: UsageRepo;
   serverSettings: ServerSettingsRepo;
@@ -111,10 +115,12 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
   const members = wire(MembersRepo, { db });
   const agents = wire(AgentsRepo, { db });
   const sessions = wire(SessionsRepo, { db });
+  const scopeNodes = wire(ScopeNodesRepo, { db });
+  const scopeId = (projectId: string) => scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
   const errorsRepo = wire(ErrorsRepo, { db });
   const usageRepo = wire(UsageRepo, { db });
   const serverSettings = wire(ServerSettingsRepo, { db });
-  const errorRecorder = wire(ErrorRecorder, { errors: errorsRepo, clock });
+  const errorRecorder = wire(ErrorRecorder, { errors: errorsRepo, clock, scopeNodes });
 
   const projectConfigService = wire(ProjectConfigService, {
     paths: { root },
@@ -128,31 +134,49 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     users,
     projects,
     members,
-    agents,
-    sessions,
-    usage: usageRepo,
-    errors: errorsRepo,
-    schedules: { deleteByProject: () => undefined },
-    orgCache: { deleteProject: () => undefined },
     projectConfig: projectConfigService,
-    manager: { abortProject: () => [] as Promise<void>[] },
-    traceIndex: { removeProject: () => undefined },
-    agentApi: { deleteByProject: () => undefined },
-    drafts: { deleteByProject: () => undefined },
-    dataMigrations: { recordMigrated: () => undefined },
-    pluginModules: { preinstall: async () => undefined },
-    appSeeds: { seedProject: async () => undefined },
-    provisionAgents: async ({ root: r, projectId }: { root: string; projectId: string }) => {
-      await createAgent({ root: r, projectId, agentId: "default_agent" });
-      return ["default_agent"];
+    scopeNodes,
+    scopeRegistry: {
+      rootScope: () => ({ serverId: "111111111", containers: [] }),
+      layout: () => {
+        throw new Error("unused");
+      },
+      providerOf: () => undefined,
+      providerFor: () => {
+        throw new Error("unused");
+      },
+      hasProvider: () => false,
+      kinds: () => [],
     },
+    scopeLifecycle: {
+      notifyCreated: async (scope: Scope) => {
+        const projectId = scope.containers[0]?.id;
+        if (!projectId) return;
+        await createAgent({ root, projectId, agentId: "default_agent" });
+        agents.insertOrIgnore({
+          projectId,
+          agentId: "default_agent",
+          createdAt: new Date().toISOString(),
+        });
+      },
+      deleteScope: async () => ({}),
+    },
+    dataMigrations: { recordMigrated: () => undefined },
+    appSeeds: { seedProject: async () => undefined },
   });
 
-  const usageRecorder = wire(UsageRecorder, { usage: usageRepo, clock, projects });
+  const usageRecorder = wire(UsageRecorder, { usage: usageRepo, clock, scopeNodes });
   const usageService = wire(UsageService, {
     usage: usageRepo,
     errors: errorsRepo,
-    projectConfig: projectConfigService,
+    projectConfig: {
+      getPricing: (sid: number, provider: string, modelId: string) => {
+        const p = scopeNodes.path(sid)?.[0]?.id;
+        return p
+          ? projectConfigService.getPricing(p, provider, modelId)
+          : Promise.resolve(undefined);
+      },
+    },
     clock,
   });
 
@@ -181,6 +205,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     projectConfig: projectConfigService,
     usage: usageRecorder,
     sessions,
+    scopeNodes,
   });
 
   const orgService: import("../src/ports.js").IdSuggestOrgService = {
@@ -219,7 +244,12 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
         manager: { invalidateProjectRuntimes: () => undefined },
         projectConfigService,
         access,
-        sessionsRepo: sessions,
+        sessionsRepo: {
+          listByProject: (projectId: string) => {
+            const sid = scopeIdOfProject(scopeNodes, projectId);
+            return sid === undefined ? [] : sessions.listByScope(sid);
+          },
+        },
       }),
     ],
     [
@@ -230,6 +260,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
       "/api/projects/:projectId/agents",
       agentsRoutes({
         agentApi: { enabledAgents: () => [], deleteByAgent: () => undefined },
+        scopeNodes,
         agentConfigService,
         agentService,
         errorsRepo,
@@ -251,7 +282,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
         sessionsRepo: sessions,
         traceIndex: { removeAgent: () => undefined },
         workbenches: { releaseAgent: async () => undefined },
-        drafts: { deleteByAgent: () => undefined },
+        drafts: { deleteBySessions: () => undefined },
       } satisfies AgentsRouteDeps),
     ],
     ["/api/projects/:projectId/agents/:agentId/vault", vaultRoutes({ agentConfigService, access })],
@@ -276,7 +307,7 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
         },
       }),
     ],
-    ["/api/projects/:projectId/usage", usageRoutes({ access, usageService })],
+    ["/api/projects/:projectId/usage", usageRoutes({ access, usageService, scopeNodes })],
   ];
 
   const harness: ProjectHarness = {
@@ -287,6 +318,8 @@ export async function makeProjectHarness(): Promise<ProjectHarness> {
     members,
     agents,
     sessions,
+    scopeNodes,
+    scopeId,
     errorsRepo,
     usageRepo,
     serverSettings,

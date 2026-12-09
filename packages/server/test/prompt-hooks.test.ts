@@ -33,7 +33,7 @@ import {
   createCoreSessionLoader,
 } from "@prismshadow/penguin-library-platform/session-manager";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
-import { adoptSession, fakeSession, uniqueSessionId } from "./fixtures/session.js";
+import { adoptSession, fakeSession, uniqueSessionId, fakeScopeNodes } from "./fixtures/session.js";
 import { apiClient, createTestApp, makeTempRoot, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { MOCK_MODEL_ID, startMockLLM } from "./live-session.js";
@@ -190,11 +190,13 @@ it(
     const db = openDatabase(":memory:");
     const sessions = wire(SessionsRepo, { db });
     const channels = new ChannelHub();
+    const scopeNodes = fakeScopeNodes("test_project");
     const manager = new SessionManager({
+      scopeNodes,
       sessions,
       channels,
       sources: new SessionSources(),
-      loader: createCoreSessionLoader(root),
+      loader: createCoreSessionLoader(root, undefined, { scopeNodes }),
       recorder: { record: async () => {} },
       log: () => {},
     });
@@ -216,7 +218,7 @@ it(
       const now = new Date().toISOString();
       const row = {
         sessionId: id,
-        projectId: p,
+        scopeId: 1,
         agentId: a,
         modelId: MOCK_MODEL_ID,
         provider: "custom",

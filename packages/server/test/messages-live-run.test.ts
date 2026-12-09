@@ -41,7 +41,13 @@ import { LiveTailTracker } from "@prismshadow/penguin-library-session/runtime/li
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { sessionMessages } from "@prismshadow/penguin-library-trace/session-history";
 import type { SessionHistoryDeps } from "@prismshadow/penguin-library-trace/session-history";
-import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import {
+  fakeSession,
+  sessionRow,
+  uniqueSessionId,
+  scopedSessionRow,
+  fakeScopeNodes,
+} from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -89,7 +95,7 @@ describe("messages run form", () => {
   });
   beforeEach(() => {
     SID = uniqueSessionId();
-    row = sessionRow(SID, { projectId: PROJECT, approvalMode: "always-ask" });
+    row = scopedSessionRow(t.deps, SID, { projectId: PROJECT, approvalMode: "always-ask" });
     t.deps.sessionsRepo.insert(row);
   });
 
@@ -100,7 +106,7 @@ describe("messages run form", () => {
   };
   /** The Session's Trace as core leaves it: written before each record is yielded. */
   const writeTrace = (records: AmspRecord[]) =>
-    writeTraceFile(t.root, row.projectId, row.agentId, "2026-11-07", SID, 1, records);
+    writeTraceFile(t.root, PROJECT, row.agentId, "2026-11-07", SID, 1, records);
   const adopt = (run: RuntimeSession["run"]) =>
     t.deps.manager.adopt(row, fakeSession(SID, { run }));
   const finish = async (toolCallId: string) => {
@@ -311,6 +317,7 @@ describe("messages run form: a run that begins during the read", () => {
     const before = earlier();
     const runRecords = [taskBegin(), userText("next")];
     const deps: SessionHistoryDeps = {
+      scopeNodes: fakeScopeNodes(),
       manager: {
         statusOf: () => status,
         liveFragments: (id) => tail.fragments(id),

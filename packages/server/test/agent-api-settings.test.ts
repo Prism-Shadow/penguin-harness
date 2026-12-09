@@ -291,9 +291,11 @@ describe("Agent API settings", () => {
     expect((await admin.delete("/api/admin/users/api_doomed")).status).toBe(204);
     expect(
       t.deps.db
-        .prepare("SELECT COUNT(*) AS n FROM agent_api_keys WHERE project_id = ?")
-        .get("api_doomed-default_project"),
-    ).toEqual({ n: 0 });
+        .prepare("SELECT COUNT(*) AS n FROM scope_agent_api_keys WHERE created_by = 'api_doomed'")
+        .get(),
+    ).toEqual({
+      n: 0,
+    });
   });
 
   it("the API tab tells an owner who is no admin that the admin has the API off", async () => {
@@ -362,13 +364,16 @@ describe("Agent API settings", () => {
       }),
       { projectId: "default_project", agentId: "default_agent", client: "api" },
     );
-    const sessions = t.deps.sessionsRepo.listByAgent("default_project", "default_agent").length;
+    const sessions = t.deps.sessionsRepo.listByAgent(
+      t.deps.scopeId("default_project"),
+      "default_agent",
+    ).length;
     await humanRequired(await token.post(`${mine}/try`, { input: "hi" }));
     await humanRequired(await token.post(`${mine}/try`, { session_id: sessionId, input: "hi" }));
     expect(runs).toBe(0);
-    expect(t.deps.sessionsRepo.listByAgent("default_project", "default_agent")).toHaveLength(
-      sessions,
-    );
+    expect(
+      t.deps.sessionsRepo.listByAgent(t.deps.scopeId("default_project"), "default_agent"),
+    ).toHaveLength(sessions);
     const tried = await admin.post(`${mine}/try`, { session_id: sessionId, input: "hi" });
     expect(tried.status).toBe(200);
     await tried.text();

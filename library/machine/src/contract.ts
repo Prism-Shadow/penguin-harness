@@ -5,7 +5,6 @@
  * socket's address. The server re-exports these unchanged (api/types.ts); this package owns
  * the words so its services and routes speak the same shapes.
  */
-import type { ServerEvent } from "@prismshadow/penguin-library-project";
 
 export type {
   DirEntryInfo,
@@ -71,9 +70,9 @@ export interface MachineSocketFact {
  * machine it came from — one stream carries many machines, and the tag is what keeps their
  * events apart (docs: /docs/server-api § "One event stream per machine").
  */
-export interface MachineEvent {
+export interface MachineEvent<E = { readonly type: string } & Record<string, unknown>> {
   machineId: string;
-  event: ServerEvent;
+  event: E;
 }
 
 /** One `Host` entry of the server's `~/.ssh/config`, as the Machines page lists it.

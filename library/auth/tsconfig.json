@@ -21,6 +21,7 @@
       "@prismshadow/penguin-library-http/ids": ["../http/src/ids.ts"],
       "@prismshadow/penguin-library-http/media-type": ["../http/src/media-type.ts"],
       "@prismshadow/penguin-library-http/public-origin": ["../http/src/public-origin.ts"],
+      "@prismshadow/penguin-library-http/event-stream": ["../http/src/event-stream.ts"],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
       "@prismshadow/penguin-library-machine": ["../machine/src/index.ts"],
       "@prismshadow/penguin-library-model": ["../model/src/index.ts"],
@@ -29,6 +30,7 @@
       ],
       "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
       "@prismshadow/penguin-library-project/repos/projects": ["../project/src/repos/projects.ts"],
+      "@prismshadow/penguin-library-scope": ["../scope/src/index.ts"],
       "@prismshadow/penguin-library-setting": ["../setting/src/index.ts"],
       "@prismshadow/penguin-library-setting/attachment-limits": [
         "../setting/src/attachment-limits.ts"

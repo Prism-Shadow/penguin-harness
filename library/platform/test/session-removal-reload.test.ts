@@ -10,7 +10,7 @@ import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/session
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { SessionManager } from "../src/session-manager.js";
-import { fakeSession, sessionRow } from "./fixtures/session.js";
+import { fakeSession, sessionRow, fakeScopeNodes } from "./fixtures/session.js";
 
 const gate = () => {
   let resolve!: () => void;
@@ -57,6 +57,7 @@ it.each(["session", "agent", "project", "shutdown", "task", "reload-failure"] as
       },
     });
     const manager = new SessionManager({
+      scopeNodes: fakeScopeNodes(),
       sessions,
       channels,
       sources: new SessionSources(),
@@ -88,12 +89,12 @@ it.each(["session", "agent", "project", "shutdown", "task", "reload-failure"] as
       }))
         void msg;
       await started.promise;
-      manager.invalidateProjectRuntimes(row.projectId);
+      manager.invalidateProjectRuntimes("default_project");
       if (scope === "reload-failure")
         await expect(manager.preload(row.sessionId)).rejects.toThrow("reload failed");
       else {
         await manager.preload(row.sessionId);
-        manager.invalidateProjectRuntimes(row.projectId);
+        manager.invalidateProjectRuntimes("default_project");
         await manager.preload(row.sessionId);
       }
       expect(childSignal?.aborted).toBe(false);
@@ -103,9 +104,9 @@ it.each(["session", "agent", "project", "shutdown", "task", "reload-failure"] as
       else
         await Promise.allSettled(
           scope === "project"
-            ? manager.abortProject(row.projectId)
+            ? manager.abortProject("default_project")
             : scope === "agent"
-              ? manager.beginAgentDeletion(row.projectId, row.agentId)
+              ? manager.beginAgentDeletion("default_project", row.agentId)
               : manager.beginSessionDeletion(row.sessionId),
         );
       expect(childSignal?.aborted).toBe(scope !== "task");
@@ -130,6 +131,7 @@ it("waits for a retired runtime that finished its child and is already being cle
   let running = true;
   let cleanups = 0;
   const manager = new SessionManager({
+    scopeNodes: fakeScopeNodes(),
     sessions,
     channels,
     sources: new SessionSources(),
@@ -149,7 +151,7 @@ it("waits for a retired runtime that finished its child and is already being cle
     }),
   );
   try {
-    manager.invalidateProjectRuntimes(row.projectId);
+    manager.invalidateProjectRuntimes("default_project");
     await manager.preload(row.sessionId);
     running = false;
     manager.sweepIdle();
@@ -223,6 +225,7 @@ it.each([false, true])(
       },
     };
     const manager = new SessionManager({
+      scopeNodes: fakeScopeNodes(),
       sessions,
       channels,
       sources: new SessionSources(),
@@ -257,7 +260,7 @@ it.each([false, true])(
       const message = manager.sendToSubagent(row.sessionId, childId, [userText("resume original")]);
       await entered.promise;
       if (reload) {
-        manager.invalidateProjectRuntimes(row.projectId);
+        manager.invalidateProjectRuntimes("default_project");
         await manager.preload(row.sessionId);
       }
       await manager.startTask(row.sessionId, [userText("another parent task")]);

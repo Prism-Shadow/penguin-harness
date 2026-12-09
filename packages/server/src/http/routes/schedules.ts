@@ -10,6 +10,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Config } from "../../hmr/capabilities.js";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { Schedules, Scheduling } from "@prismshadow/penguin-library-session";
 import {
   projectScheduleRoutes,
@@ -42,6 +43,7 @@ export class SchedulerRoutes {
   @Use() private readonly access!: Access;
   @Use() private readonly scheduler!: Scheduling;
   @Use() private readonly schedulesRepo!: Schedules;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Bind("SchedulerRoutes.routes") routes!: Hono<AppEnv>;
   @Bind("SchedulerRoutes.projectRoutes") projectRoutes!: Hono<AppEnv>;
   setup() {
@@ -52,6 +54,7 @@ export class SchedulerRoutes {
       access: this.access,
       scheduler: this.scheduler,
       schedulesRepo: this.schedulesRepo,
+      scopeNodes: this.scopeNodes,
     };
     this.routes = scheduleRoutes(deps);
     this.projectRoutes = projectScheduleRoutes(deps);

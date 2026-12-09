@@ -17,8 +17,15 @@
  * (`cutBeforeRun`).
  */
 import type { Context } from "hono";
+import { HttpError } from "@prismshadow/penguin-library-http";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import type { SessionStatus, LiveRun, RunStart } from "@prismshadow/penguin-library-session";
+import {
+  sessionProjectId,
+  type LiveRun,
+  type RunStart,
+  type ScopePathLookup,
+  type SessionStatus,
+} from "@prismshadow/penguin-library-session";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { badRequest, parseNonNegativeInt } from "@prismshadow/penguin-library-http/validate";
 import type {
@@ -55,6 +62,7 @@ export interface HistoryChannels {
 }
 
 export interface SessionHistoryDeps {
+  scopeNodes: Pick<ScopePathLookup, "path">;
   traceService: Pick<Traces, "readMessages" | "readMessagesPage" | "readTraceImage">;
   manager: HistorySessions;
   channels: HistoryChannels;
@@ -363,6 +371,9 @@ export async function sessionMessages(
   row: SessionRow,
   imageBase: string,
 ): Promise<Response> {
+  const projectId = sessionProjectId(deps.scopeNodes, row);
+  if (projectId === undefined)
+    throw new HttpError(404, "session_not_found", "Session does not exist.");
   const page = messagesPageQuery((name) => c.req.query(name));
   const form: LiveTailForm = c.req.query("live") === "run" ? "run" : "fragments";
   const envelope = captureHistoryEnvelope(deps, row.sessionId, page?.kind ?? "full", form);
@@ -373,7 +384,7 @@ export async function sessionMessages(
       : messages;
   if (page !== null) {
     const { messages, ...result } = await deps.traceService.readMessagesPage(
-      row.projectId,
+      projectId,
       row.agentId,
       row.sessionId,
       page,
@@ -387,7 +398,7 @@ export async function sessionMessages(
       ) satisfies MessagesResponse,
     );
   }
-  const messages = await deps.traceService.readMessages(row.projectId, row.agentId, row.sessionId);
+  const messages = await deps.traceService.readMessages(projectId, row.agentId, row.sessionId);
   return c.json(
     historyResponse(
       { messages: cut(messages) },
@@ -409,6 +420,9 @@ export async function sessionTraceImage(
   deps: SessionHistoryDeps,
   row: SessionRow,
 ): Promise<Response> {
+  const projectId = sessionProjectId(deps.scopeNodes, row);
+  if (projectId === undefined)
+    throw new HttpError(404, "session_not_found", "Session does not exist.");
   const intQuery = (name: string, min: number): number | undefined => {
     const raw = c.req.query(name);
     if (raw === undefined) return undefined;
@@ -424,7 +438,7 @@ export async function sessionTraceImage(
     throw badRequest("file and ordinal are required.");
   }
   const image = await deps.traceService.readTraceImage(
-    row.projectId,
+    projectId,
     row.agentId,
     row.sessionId,
     fileIndex,

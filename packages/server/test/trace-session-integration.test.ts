@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { requestBegin, requestEnd, sessionMeta, userText } from "@prismshadow/penguin-core";
 import type { AmspRecord, SessionMetaPayload } from "@prismshadow/penguin-core";
 import type { ProjectCreateResponse, SessionsResponse } from "../src/api/types.js";
-import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import { insertSession, uniqueSessionId } from "./fixtures/session.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser, writeTraceFile } from "./helpers.js";
 
 function toJsonl(records: AmspRecord[]): string {
@@ -69,9 +69,10 @@ describe("assembled Session + Trace integration", () => {
         await owner.post("/api/projects", { projectId: "keeper_si-hist", name: "keeper_si-hist" })
       ).json()) as ProjectCreateResponse;
       const sid = uniqueSessionId();
-      t.deps.sessionsRepo.insert(
-        sessionRow(sid, { projectId: created.project.projectId, agentId: "default_agent" }),
-      );
+      insertSession(t.deps, sid, {
+        projectId: created.project.projectId,
+        agentId: "default_agent",
+      });
 
       const res = await admin.get(`/api/sessions/${sid}`);
       expect(res.status).toBe(403);

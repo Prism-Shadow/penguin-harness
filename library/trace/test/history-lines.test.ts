@@ -193,7 +193,7 @@ describe("history-lines, the machine leg", () => {
   /** A Session over two shards: Tasks 1–2, then (rotated) Tasks 3–5, Task 4 heavy. */
   async function seed(): Promise<{ sid: string; paths: string[]; keys: string[] }> {
     const sid = uniqueSessionId();
-    t.sessions.insert(sessionRow(sid, { projectId: PROJECT, agentId: AGENT }));
+    t.insertSession(sid, { projectId: PROJECT, agentId: AGENT });
     const one = await writeTraceFile(t.root, PROJECT, AGENT, DATE, sid, 1, [
       meta(sid),
       ...task(1),
@@ -377,7 +377,7 @@ describe("history-lines, the machine leg", () => {
     // a live Task whose prompt is longer than a frame (text is never folded: a light line that
     // still goes as parts).
     const sid = uniqueSessionId();
-    t.sessions.insert(sessionRow(sid, { projectId: PROJECT, agentId: AGENT }));
+    t.insertSession(sid, { projectId: PROJECT, agentId: AGENT });
     const path = await writeTraceFile(t.root, PROJECT, AGENT, DATE, sid, 1, [
       meta(sid),
       ...heavyTask(1, 100_000),
@@ -460,7 +460,7 @@ describe("history-lines, the machine leg", () => {
 
   it("every event fits a frame: a window of two hundred stubs arrives in window-parts", async () => {
     const sid = uniqueSessionId();
-    t.sessions.insert(sessionRow(sid, { projectId: PROJECT, agentId: AGENT }));
+    t.insertSession(sid, { projectId: PROJECT, agentId: AGENT });
     const many: AmspRecord[] = [userText("q"), requestBegin()];
     for (let i = 0; i < 200; i++) {
       many.push(toolCall({ name: "read_file", arguments: '{"path":"/x"}', toolCallId: `c${i}` }));
@@ -483,7 +483,7 @@ describe("history-lines, the machine leg", () => {
 
   it("a budget counts the subagent records a Task expands to", async () => {
     const sid = uniqueSessionId();
-    t.sessions.insert(sessionRow(sid, { projectId: PROJECT, agentId: AGENT }));
+    t.insertSession(sid, { projectId: PROJECT, agentId: AGENT });
     const records: AmspRecord[] = [meta(sid)];
     for (let n = 1; n <= 4; n++) {
       const child = uniqueSessionId();
@@ -514,7 +514,7 @@ describe("history-lines, the machine leg", () => {
     async (shape) => {
       const parent = uniqueSessionId();
       const child = uniqueSessionId();
-      t.sessions.insert(sessionRow(parent, { projectId: PROJECT, agentId: AGENT }));
+      t.insertSession(parent, { projectId: PROJECT, agentId: AGENT });
       const heavy = toolCallOutput({
         output: "c".repeat(40_000),
         toolCallId: "ct",
@@ -683,7 +683,7 @@ describe("history-lines, the machine leg", () => {
 
   it("a budget holds the newest whole Tasks whose folded records fit, and before windows continue", async () => {
     const sid = uniqueSessionId();
-    t.sessions.insert(sessionRow(sid, { projectId: PROJECT, agentId: AGENT }));
+    t.insertSession(sid, { projectId: PROJECT, agentId: AGENT });
     await writeTraceFile(t.root, PROJECT, AGENT, DATE, sid, 1, [
       meta(sid),
       ...Array.from({ length: 8 }, (_, i) => heavyTask(i + 1)).flat(),

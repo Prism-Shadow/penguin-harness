@@ -256,10 +256,10 @@ describe("Agent API: the gate", () => {
   });
 
   it("a run without a key on a keyed Agent is refused 401 before the body is read", async () => {
-    const before = t.deps.sessionsRepo.listByAgent(P, A).length;
+    const before = t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), A).length;
     const res = await amsp(t, `/agents/${P}/${A}/runs`, { raw: "{not json" });
     expect(await errorOf(res)).toMatchObject({ status: 401, code: "unauthorized" });
-    expect(t.deps.sessionsRepo.listByAgent(P, A)).toHaveLength(before);
+    expect(t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), A)).toHaveLength(before);
   });
 
   it("a wrong key is 401, and a deleted key is 401 from the next request on", async () => {
@@ -526,10 +526,10 @@ describe("Agent API: runs", () => {
       expect((await session(tried)).workspace).not.toBe(workspace);
       await admin.put(tab, { thinkingLevel: null, workspace, maxConcurrentRuns: 1 });
       await fs.rm(workspace, { recursive: true });
-      const count = t.deps.sessionsRepo.listByAgent(P, A).length;
+      const count = t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), A).length;
       const refused = await amsp(t, `/agents/${P}/${A}/runs`, { key, body: { input: "four" } });
       expect(await errorOf(refused)).toMatchObject({ status: 400, code: "workspace_not_found" });
-      expect(t.deps.sessionsRepo.listByAgent(P, A)).toHaveLength(count);
+      expect(t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), A)).toHaveLength(count);
       await admin.put(tab, { workspace: null });
       await firstId(await admin.post(`${tab}/try`, { input: "after failed creation" }));
     } finally {
@@ -666,13 +666,13 @@ describe("Agent API: runs", () => {
     }
     const idle = uniqueSessionId();
     adoptSession(t.deps, fakeSession(idle), { projectId: P, agentId: "busy_agent", client: "api" });
-    const before = t.deps.sessionsRepo.listByAgent(P, "busy_agent").length;
+    const before = t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), "busy_agent").length;
     for (const body of [{ input: "fifth" }, { session_id: idle, input: "fifth" }]) {
       const res = await amsp(t, `/agents/${P}/busy_agent/runs`, { key: busyKey, body });
       expect(res.headers.get("retry-after")).toBe("2");
       expect(await errorOf(res)).toMatchObject({ status: 429, code: "too_many_runs" });
     }
-    expect(t.deps.sessionsRepo.listByAgent(P, "busy_agent")).toHaveLength(before);
+    expect(t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), "busy_agent")).toHaveLength(before);
     for (const r of running) r.release();
     for (const s of streams) await s.rest();
   });
@@ -715,12 +715,12 @@ describe("Agent API: runs", () => {
       await third.until("partial_text");
       await admin.put(tab, { maxConcurrentRuns: 1 });
       expect(t.deps.manager.activeCountForAgent(P, agent)).toBe(3);
-      const before = t.deps.sessionsRepo.listByAgent(P, agent).length;
+      const before = t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), agent).length;
       expect(await errorOf(await admin.post(`${tab}/try`, { input: "over limit" }))).toMatchObject({
         status: 429,
         code: "too_many_runs",
       });
-      expect(t.deps.sessionsRepo.listByAgent(P, agent)).toHaveLength(before);
+      expect(t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), agent)).toHaveLength(before);
     } finally {
       for (const r of running) r.release();
       for (const events of streams) await events.rest();
@@ -760,7 +760,7 @@ describe("Agent API: runs", () => {
     const racingKey = await expose(admin, agent);
     const tab = `/api/projects/${P}/agents/${agent}/api`;
     await admin.put(tab, { maxConcurrentRuns: 1 });
-    const before = t.deps.sessionsRepo.listByAgent(P, agent).length;
+    const before = t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), agent).length;
     const responses = await Promise.all([
       amsp(t, `/agents/${P}/${agent}/runs`, { key: racingKey, body: { input: "public" } }),
       admin.post(`${tab}/try`, { input: "try" }),
@@ -774,7 +774,7 @@ describe("Agent API: runs", () => {
         expect(await errorOf(response)).toMatchObject({ code: "too_many_runs" });
       }
     }
-    expect(t.deps.sessionsRepo.listByAgent(P, agent)).toHaveLength(before + 1);
+    expect(t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), agent)).toHaveLength(before + 1);
   });
 
   it("the Web App's approval route answers the same request, and the caller's answer then finds nothing", async () => {
@@ -884,7 +884,7 @@ describe("Agent API: runs", () => {
     ],
     ["an unknown item type", { input: [{ type: "audio" }] }, "input[0].type"],
   ])("%s is 400 bad_request naming the field, and creates nothing", async (_case, body, field) => {
-    const before = t.deps.sessionsRepo.listByAgent(P, A).length;
+    const before = t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), A).length;
     const res = await amsp(t, `/agents/${P}/${A}/runs`, {
       key,
       ...(typeof body === "string" ? { raw: body } : { body }),
@@ -893,7 +893,7 @@ describe("Agent API: runs", () => {
     expect(res.status).toBe(400);
     expect(error.error.code).toBe("bad_request");
     expect(error.error.message).toContain(field);
-    expect(t.deps.sessionsRepo.listByAgent(P, A)).toHaveLength(before);
+    expect(t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), A)).toHaveLength(before);
   });
 
   it("images over the per-message total are 400 bad_request", async () => {
@@ -1032,7 +1032,7 @@ describe("Agent API: the try route", () => {
   });
 
   it("a member who is not the owner is refused 403 owner_required, a non-member 404, a signed-out request 401, and nothing is created", async () => {
-    const before = t.deps.sessionsRepo.listByAgent(P, A).length;
+    const before = t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), A).length;
     const body = { input: "What time is it now?" };
     expect(await errorOf(await member.post(tryPath(), body))).toMatchObject({
       status: 403,
@@ -1045,7 +1045,7 @@ describe("Agent API: the try route", () => {
       body: JSON.stringify(body),
     });
     expect(signedOut.status).toBe(401);
-    expect(t.deps.sessionsRepo.listByAgent(P, A)).toHaveLength(before);
+    expect(t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), A)).toHaveLength(before);
   });
 
   it("an Agent whose switch is off, or no such Agent, is 404 agent_not_found; the admin's switch off is 403 agent_api_disabled", async () => {
@@ -1104,7 +1104,7 @@ describe("Agent API: the try route", () => {
       await s.until("partial_text");
       streams.push(s);
     }
-    const before = t.deps.sessionsRepo.listByAgent(P, "busy_try_agent").length;
+    const before = t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), "busy_try_agent").length;
     const viaTry = await admin.post(tryPath("busy_try_agent"), { input: "fifth" });
     const viaKey = await amsp(t, `/agents/${P}/busy_try_agent/runs`, {
       key: busyKey,
@@ -1114,7 +1114,9 @@ describe("Agent API: the try route", () => {
       expect(res.headers.get("retry-after")).toBe("2");
       expect(await errorOf(res)).toMatchObject({ status: 429, code: "too_many_runs" });
     }
-    expect(t.deps.sessionsRepo.listByAgent(P, "busy_try_agent")).toHaveLength(before);
+    expect(t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), "busy_try_agent")).toHaveLength(
+      before,
+    );
     for (const r of running) r.release();
     for (const s of streams) await s.rest();
   });

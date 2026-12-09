@@ -98,6 +98,10 @@ export function dropBrowserExtensions(db: DatabaseSync): void {
   db.exec("DROP TABLE IF EXISTS plugin_module_preinstalls;");
   // 2026-11-26-project-data-migrations later still.
   db.exec("DROP TABLE IF EXISTS project_data_migrations;");
+  // 2026-12-03-scope-vfs and 2026-12-03-scope-tables later still.
+  db.exec(
+    "DROP TABLE IF EXISTS scope_org_desk_notices; DROP TABLE IF EXISTS scope_org_budget_state; DROP TABLE IF EXISTS scope_org_channel_reads; DROP TABLE IF EXISTS scope_org_channel_state; DROP TABLE IF EXISTS scope_org_ticket_state; DROP TABLE IF EXISTS scope_org_calendar_state; DROP TABLE IF EXISTS scope_org_ticket_sessions; DROP TABLE IF EXISTS scope_org_sessions; DROP TABLE IF EXISTS scope_sessions; DROP TABLE IF EXISTS scope_trace_sessions; DROP TABLE IF EXISTS scope_trace_files; DROP TABLE IF EXISTS scope_schedule_state; DROP TABLE IF EXISTS scope_error_records; DROP TABLE IF EXISTS scope_usage_records; DROP TABLE IF EXISTS scope_user_drafts; DROP TABLE IF EXISTS scope_agent_api_keys; DROP TABLE IF EXISTS scope_agent_api; DROP TABLE IF EXISTS scope_dentries; DROP TABLE IF EXISTS scope_inodes;",
+  );
 }
 
 /** Takes 2026-09-14-user-profile's two columns off a database built from the current declaration. */
@@ -302,6 +306,12 @@ export function contents(db: DatabaseSync): string {
       .all() as { name: string }[]
   ).map((t) => t.name);
   return JSON.stringify(
-    tables.map((t) => [t, db.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all()]),
+    tables.map((t) => {
+      try {
+        return [t, db.prepare(`SELECT * FROM ${t} ORDER BY rowid`).all()];
+      } catch {
+        return [t, db.prepare(`SELECT * FROM ${t}`).all()];
+      }
+    }),
   );
 }

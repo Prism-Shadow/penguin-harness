@@ -126,9 +126,10 @@ function ownedSessions(
   org: LoadedOrg,
   tickets: readonly LoadedTicket[],
 ): { desks: SessionRow[]; tickets: Array<{ ticketId: string; row: SessionRow }> } {
+  const scopeId = scopeIdOf(deps, org.projectId);
   const rowOf = (sessionId: string): SessionRow | null => {
     const row = deps.sessions.findById(sessionId);
-    return row !== null && row.projectId === org.projectId ? row : null;
+    return row !== null && row.scopeId === scopeId ? row : null;
   };
   const desks: SessionRow[] = [];
   for (const desk of Object.values(org.desks)) {
@@ -156,11 +157,14 @@ function ownedSessions(
  * sessions of organizations that already existed before the marker did — one pass marks them
  * all. Sessions of organizations deleted before then are never seen again and stay unmarked.
  */
+const scopeIdOf = (deps: OrgDeps, projectId: string): number =>
+  deps.scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
+
 export function syncCaches(deps: OrgDeps, org: LoadedOrg, tickets: readonly LoadedTicket[]): void {
   syncDeskCache(deps, org);
   const owned = ownedSessions(deps, org, tickets);
   deps.cache.syncTicketSessions(
-    org.projectId,
+    scopeIdOf(deps, org.projectId),
     org.orgId,
     owned.tickets.map(({ ticketId, row }) => ({
       ticketId,
@@ -315,9 +319,10 @@ async function reconcileCalendar(
       );
       continue;
     }
+    const scopeId = scopeIdOf(deps, org.projectId);
     const def = file.parsed.value;
     const key = {
-      projectId: org.projectId,
+      scopeId,
       orgId: org.orgId,
       agentId: file.agentId,
       name: file.name,
@@ -329,13 +334,12 @@ async function reconcileCalendar(
     });
     let state = row;
     if (fresh) {
-      // No backfill: a due time already in the past at registration is consumed, not fired.
       const slot = latestSlotAt(def, nowMs);
       if (slot !== null) {
         if (def.periodMs === undefined)
-          deps.cache.markCalendarMissed(key.projectId, key.orgId, key.agentId, key.name);
-        else deps.cache.markCalendarSlot(key.projectId, key.orgId, key.agentId, key.name, slot);
-        state = deps.cache.findCalendar(key.projectId, key.orgId, key.agentId, key.name) ?? row;
+          deps.cache.markCalendarMissed(key.scopeId, key.orgId, key.agentId, key.name);
+        else deps.cache.markCalendarSlot(key.scopeId, key.orgId, key.agentId, key.name, slot);
+        state = deps.cache.findCalendar(key.scopeId, key.orgId, key.agentId, key.name) ?? row;
       }
     }
     if (!def.enabled || state.invalidReason !== null) continue;
@@ -343,18 +347,15 @@ async function reconcileCalendar(
     const slot = latestSlotAt(def, nowMs);
     if (slot === null || !slotInWindow(def, slot)) continue;
     if (state.lastSlotMs !== null && slot <= state.lastSlotMs) continue;
-    // Consume the slot first: whatever happens next, it is never retried (the twin of no-backfill).
-    deps.cache.markCalendarSlot(key.projectId, key.orgId, key.agentId, key.name, slot);
+    deps.cache.markCalendarSlot(key.scopeId, key.orgId, key.agentId, key.name, slot);
     const mark = (outcome: OrgCalendarOutcome): void =>
-      deps.cache.markCalendarOutcome(key.projectId, key.orgId, key.agentId, key.name, outcome);
+      deps.cache.markCalendarOutcome(key.scopeId, key.orgId, key.agentId, key.name, outcome);
     if (!triggers || org.config.status === "paused" || paused.has(file.agentId)) {
       mark("paused");
       continue;
     }
     const firedAt = new Date(nowMs).toISOString();
-    // The sweep is where ticket changes are delivered: taken here, at the last moment before
-    // the run that carries them, so a slot held for a paused employee keeps its queue.
-    const notices = deps.cache.takeDeskNotices(org.projectId, org.orgId, file.agentId);
+    const notices = deps.cache.takeDeskNotices(scopeId, org.orgId, file.agentId);
     const digest = deskDigest(notices, tickets);
     const outcome = await dispatchToDesk(
       deps,
@@ -365,19 +366,11 @@ async function reconcileCalendar(
       { hop: 0, budget: budgetLine(org, spend, file.agentId) },
     );
     if (outcome === "skipped") {
-      // The run never started (no desk, or the Task could not be queued): the changes go
-      // back on the queue in their order, so the slot that does fire still carries them.
       for (const row of notices) deps.cache.queueDeskNotice(row);
       mark("error");
-      // A one-shot event unwinds its consumed slot, or the failure would be the last word:
-      // this dispatch is the only thing that drains the desk notices just re-queued, and a
-      // consumed one-shot slot never comes again. Retrying is safe — the run never started —
-      // and a persistent failure keeps surfacing as mark("error") every pass instead of
-      // stranding the notices with nothing on the errors panel. A periodic event needs no
-      // unwind: its next slot fires regardless.
       if (def.periodMs === undefined) {
         deps.cache.markCalendarSlot(
-          key.projectId,
+          key.scopeId,
           key.orgId,
           key.agentId,
           key.name,
@@ -387,7 +380,7 @@ async function reconcileCalendar(
       continue;
     }
     deps.cache.markCalendarFired(
-      key.projectId,
+      key.scopeId,
       key.orgId,
       key.agentId,
       key.name,
@@ -396,7 +389,7 @@ async function reconcileCalendar(
     );
     mark(outcome === "queued" ? "queued" : "fired");
   }
-  deps.cache.deleteMissingCalendar(org.projectId, org.orgId, present);
+  deps.cache.deleteMissingCalendar(scopeIdOf(deps, org.projectId), org.orgId, present);
 }
 
 // ---------------------------------------------------------------------------
@@ -420,10 +413,11 @@ function notifyTicket(
   agentIds: Iterable<string>,
 ): void {
   const at = new Date(nowOf(deps)).toISOString();
+  const scopeId = scopeIdOf(deps, org.projectId);
   for (const agentId of new Set(agentIds)) {
     if (!org.byId.has(agentId)) continue;
     deps.cache.queueDeskNotice({
-      projectId: org.projectId,
+      scopeId,
       orgId: org.orgId,
       agentId,
       ticketId: t.ticketId,
@@ -438,9 +432,10 @@ async function reconcileTickets(
   org: LoadedOrg,
   tickets: readonly LoadedTicket[],
 ): Promise<void> {
+  const scopeId = scopeIdOf(deps, org.projectId);
   for (const t of tickets) {
     const cur = {
-      projectId: org.projectId,
+      scopeId,
       orgId: org.orgId,
       ticketId: t.ticketId,
       status: t.doc.status,
@@ -448,7 +443,7 @@ async function reconcileTickets(
       blocked: t.doc.blocked ?? "",
       blockedBy: t.doc.blockedBy ?? "",
     };
-    const prev = deps.cache.findTicketState(org.projectId, org.orgId, t.ticketId);
+    const prev = deps.cache.findTicketState(scopeId, org.orgId, t.ticketId);
     if (!prev) {
       // First sight: remember the ticket as it is, notify nothing (the same no-backfill rule as a calendar slot).
       deps.cache.upsertTicketState(cur);
@@ -509,7 +504,7 @@ async function reconcileTickets(
     }
   }
   deps.cache.deleteMissingTicketState(
-    org.projectId,
+    scopeId,
     org.orgId,
     tickets.map((t) => t.ticketId),
   );
@@ -635,7 +630,12 @@ export async function scanChannels(
     const channelId = file.channelId;
     const days = (await deps.store.listMessageDays(org.dir, channelId)).slice(0, 3);
     for (const date of days.reverse()) {
-      const offset = deps.cache.channelOffset(org.projectId, org.orgId, channelId, date);
+      const offset = deps.cache.channelOffset(
+        scopeIdOf(deps, org.projectId),
+        org.orgId,
+        channelId,
+        date,
+      );
       const { lines, nextOffset } = await deps.store.readMessagesFrom(
         org.dir,
         channelId,
@@ -644,7 +644,13 @@ export async function scanChannels(
       );
       if (lines.length === 0) {
         if (nextOffset !== offset)
-          deps.cache.setChannelOffset(org.projectId, org.orgId, channelId, date, nextOffset);
+          deps.cache.setChannelOffset(
+            scopeIdOf(deps, org.projectId),
+            org.orgId,
+            channelId,
+            date,
+            nextOffset,
+          );
         continue;
       }
       const all = (await deps.store.readMessageDay(org.dir, channelId, date)).messages;
@@ -698,7 +704,13 @@ export async function scanChannels(
           );
         }
       }
-      deps.cache.setChannelOffset(org.projectId, org.orgId, channelId, date, nextOffset);
+      deps.cache.setChannelOffset(
+        scopeIdOf(deps, org.projectId),
+        org.orgId,
+        channelId,
+        date,
+        nextOffset,
+      );
     }
   }
 }
@@ -715,7 +727,8 @@ async function reconcileBudgets(deps: OrgDeps, org: LoadedOrg, spend: OrgSpend):
     // A zero budget is spent the moment it is written — everything is already over it — so it
     // reads 100% whatever the cost, the figure `budgetLine` already puts in the trigger block.
     const ratio = e.budget > 0 ? cost / e.budget : 1;
-    const state = deps.cache.budgetState(org.projectId, org.orgId, e.agentId, spend.period);
+    const scopeId = scopeIdOf(deps, org.projectId);
+    const state = deps.cache.budgetState(scopeId, org.orgId, e.agentId, spend.period);
     const notify = (state: "warned" | "paused" | "resumed"): void =>
       deps.notifyProject(org.projectId, {
         type: "org_budget",
@@ -728,7 +741,7 @@ async function reconcileBudgets(deps: OrgDeps, org: LoadedOrg, spend: OrgSpend):
     const pct = Math.round(ratio * 100);
     if (ratio >= org.config.budgetPauseRatio) {
       if (state?.pausedAt === undefined || state.pausedAt === null) {
-        deps.cache.markBudget(org.projectId, org.orgId, e.agentId, spend.period, {
+        deps.cache.markBudget(scopeId, org.orgId, e.agentId, spend.period, {
           pausedAt: nowIso,
         });
         await appendSystemMessage(
@@ -747,14 +760,14 @@ async function reconcileBudgets(deps: OrgDeps, org: LoadedOrg, spend: OrgSpend):
         notify("paused");
       }
     } else if (state?.pausedAt !== undefined && state.pausedAt !== null) {
-      deps.cache.markBudget(org.projectId, org.orgId, e.agentId, spend.period, { pausedAt: null });
+      deps.cache.markBudget(scopeId, org.orgId, e.agentId, spend.period, { pausedAt: null });
       notify("resumed");
     }
     if (
       ratio >= org.config.budgetWarnRatio &&
       (state?.warnedAt === undefined || state.warnedAt === null)
     ) {
-      deps.cache.markBudget(org.projectId, org.orgId, e.agentId, spend.period, {
+      deps.cache.markBudget(scopeId, org.orgId, e.agentId, spend.period, {
         warnedAt: nowIso,
       });
       await appendSystemMessage(

@@ -124,7 +124,7 @@ describe("session fork", () => {
 
     const row: SessionRow = {
       sessionId: SID,
-      projectId,
+      scopeId: t.deps.scopeId(projectId),
       agentId: "default_agent",
       provider: "custom",
       modelId: "fork-model",
@@ -409,7 +409,7 @@ describe("session fork", () => {
 
   it("uses a readable numbered fallback when the source has no title", async () => {
     await seedSource();
-    t.deps.db.prepare("UPDATE sessions SET title = NULL WHERE session_id = ?").run(SID);
+    t.deps.db.prepare("UPDATE scope_sessions SET title = NULL WHERE session_id = ?").run(SID);
 
     const response = await api.post(`/api/sessions/${SID}/fork`, {
       position: { fileIndex: 1, ordinal: 4 },
@@ -531,7 +531,7 @@ describe("session fork", () => {
     const seedRow = (sessionId: string, createdAt: string) =>
       t.deps.sessionsRepo.insert({
         sessionId,
-        projectId,
+        scopeId: t.deps.scopeId(projectId),
         agentId: "default_agent",
         provider: "custom",
         modelId: "fork-model",

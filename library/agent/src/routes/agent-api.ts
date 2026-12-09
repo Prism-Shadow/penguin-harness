@@ -48,6 +48,7 @@ import type { ApprovalMode } from "@prismshadow/penguin-library-session";
 import type { AgentApiKeyRow } from "@prismshadow/penguin-library-agent-api/agent-api";
 import type { AgentConfig } from "../contract.js";
 import type { ProjectConfigStore, Access } from "@prismshadow/penguin-library-project";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 
 /** A fresh key as the server's amsp/keys.ts mints it: the secret (handed to the caller once), its hash and the prefix the list shows. */
@@ -61,6 +62,7 @@ export interface AgentApiKeyMint {
 /** What this route group reaches — bound by its module (services/agent-routes.ts). */
 export interface AgentApiRouteDeps {
   agentApi: AgentApi;
+  scopeNodes: ScopeNodes;
   projectConfig: Pick<ProjectConfigStore, "loadConfig">;
   agentConfigService: Pick<AgentConfig, "requireExists" | "isSystemAgent">;
   access: Pick<Access, "requireProjectAccess" | "requireProjectOwner">;
@@ -88,8 +90,12 @@ export function agentApiRoutes(deps: AgentApiRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
   /** The Agent's settings as the tab reads them; a never-configured Agent reads as off, keyed, allow-all. */
+  const scopeIdOf = (projectId: string): number =>
+    deps.scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
+
   const settings = (projectId: string, agentId: string): AgentApiResponse => {
-    const row = deps.agentApi.get(projectId, agentId);
+    const scopeId = scopeIdOf(projectId);
+    const row = deps.agentApi.get(scopeId, agentId);
     return {
       api: {
         enabled: row?.enabled ?? false,
@@ -99,7 +105,7 @@ export function agentApiRoutes(deps: AgentApiRouteDeps): Hono<AppEnv> {
         thinkingLevel: row?.thinkingLevel ?? null,
         workspace: row?.workspace ?? null,
         maxConcurrentRuns: row?.maxConcurrentRuns ?? DEFAULT_API_CONCURRENT_RUNS,
-        keys: deps.agentApi.listKeys(projectId, agentId).map(keyInfo),
+        keys: deps.agentApi.listKeys(scopeId, agentId).map(keyInfo),
       },
       // The tab says when the admin has the whole API off: only an admin can read that setting.
       serverEnabled: deps.settings.getAgentApiEnabled(),
@@ -169,7 +175,7 @@ export function agentApiRoutes(deps: AgentApiRouteDeps): Hono<AppEnv> {
         : optionalString(body, "workspace", { minLen: 1, maxLen: 4096 });
     if (workspace != null) workspace = await assertWorkspaceAllowed({ workspace });
     deps.agentApi.set(
-      projectId,
+      scopeIdOf(projectId),
       agentId,
       {
         ...(enabled !== undefined ? { enabled } : {}),
@@ -194,7 +200,7 @@ export function agentApiRoutes(deps: AgentApiRouteDeps): Hono<AppEnv> {
     const minted = deps.mint();
     const row: AgentApiKeyRow = {
       keyId: minted.keyId,
-      projectId,
+      scopeId: scopeIdOf(projectId),
       agentId,
       prefix: minted.prefix,
       name,
@@ -212,7 +218,7 @@ export function agentApiRoutes(deps: AgentApiRouteDeps): Hono<AppEnv> {
   app.delete("/keys/:keyId", async (c) => {
     requireHuman(c);
     const { projectId, agentId } = await agentOf(c, true);
-    if (!deps.agentApi.deleteKey(projectId, agentId, c.req.param("keyId"))) {
+    if (!deps.agentApi.deleteKey(scopeIdOf(projectId), agentId, c.req.param("keyId"))) {
       throw new HttpError(404, "key_not_found", "This Agent has no key with that id.");
     }
     return c.body(null, 204);

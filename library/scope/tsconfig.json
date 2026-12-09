@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@prismshadow/penguin-library-db": ["../db/src/index.ts"]
+    }
+  },
+  "include": ["src", "test"]
+}

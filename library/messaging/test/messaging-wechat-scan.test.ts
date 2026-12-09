@@ -390,7 +390,7 @@ describe("wechat scan routes", () => {
       ownerUserId: owner.userId,
       createdAt: new Date().toISOString(),
     });
-    sessionsRepo.insert(sessionRow(SID, { projectId: PROJECT }));
+    stores.insertSession(SID, { projectId: PROJECT });
     const identities = new TestIdentities();
     const app = new Hono<AppEnv>();
     app.onError(handleError);
@@ -401,6 +401,7 @@ describe("wechat scan routes", () => {
         messaging: stubBridge(),
         messagingRepo,
         access: stores.access,
+        scopeNodes: stores.scopeNodes,
         sessionsRepo,
         scanFlows: [
           { channel: "wechat", accountIdField: "botId", flow: new WeChatScanService(transport) },

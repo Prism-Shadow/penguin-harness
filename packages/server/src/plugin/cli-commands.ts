@@ -16,6 +16,7 @@ import { effectivePluginTable } from "@prismshadow/penguin-core";
 import type { DatabaseSync } from "node:sqlite";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { SessionDrivers, SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Users } from "@prismshadow/penguin-library-auth";
 import type { Hono } from "hono";
@@ -53,6 +54,7 @@ export class PluginCliCommandsProvider {
   @Use() private readonly hmr!: Hmr;
   @Use() private readonly access!: Access;
   @Use() private readonly sessions!: SessionIndex;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly users!: Users;
   @Use() private readonly drivers!: SessionDrivers;
   @Use() private readonly projectConfig!: ProjectConfigStore;
@@ -113,6 +115,7 @@ export class PluginCliCommandsProvider {
       commands: pluginCliCommands,
       access: this.access,
       sessions: this.sessions,
+      scopeNodes: this.scopeNodes,
       users: this.users,
       drivers: this.drivers,
     });

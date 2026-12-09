@@ -22,7 +22,9 @@ import { Hono } from "hono";
 import type { MessagingAccountHoldersResponse, MessagingAccountsResponse } from "./vocabulary.js";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
 import type { MessagingBindings } from "./messaging.js";
-import type { Access } from "@prismshadow/penguin-library-project";
+export interface MessagingAccountAccess {
+  requireProjectAccess(userId: string, projectId: string): unknown;
+}
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import { enabledAccounts, findAccountHolders, holdsAccount } from "./account-holders.js";
 import { MESSAGING_CHANNELS, isMessagingChannel } from "./enabled-channel.js";
@@ -40,7 +42,7 @@ export interface MessagingAccountsRouteDeps {
       projectId: string,
     ): Promise<Array<{ machineId: string; alias: string; api: MessagingMachineApi | null }>>;
   };
-  access: Pick<Access, "requireProjectAccess">;
+  access: MessagingAccountAccess;
 }
 
 /** `/api/messaging`: this server's own enabled accounts. */

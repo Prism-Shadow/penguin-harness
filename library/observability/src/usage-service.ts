@@ -70,8 +70,17 @@ import {
   type TieredRates,
 } from "@prismshadow/penguin-library-trace/cost";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
-import { Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
+
+/** Structural pricing lookup satisfied by ProjectConfigStore. */
+@Interface()
+export abstract class UsagePricing {
+  abstract getPricing(
+    scopeId: number,
+    provider: string,
+    modelId: string,
+  ): Promise<TieredRates | undefined>;
+}
 
 /**
  * Number of most-recent rows kept in the error detail table. Also the page size the whole
@@ -123,10 +132,10 @@ function refKey(provider: string, modelId: string): string {
 export class UsageService implements UsageQueries {
   @Use() private readonly usage!: UsageStore;
   @Use() private readonly errors!: ErrorLog;
-  @Use() private readonly projectConfig!: ProjectConfigStore;
+  @Use() private readonly projectConfig!: UsagePricing;
   @Use() private readonly clock!: UsageClock;
-  private lookupPricing: PricingLookup = (projectId, provider, modelId) =>
-    this.projectConfig.getPricing(projectId, provider, modelId);
+  private lookupPricing = (scopeId: number, provider: string, modelId: string) =>
+    this.projectConfig.getPricing(scopeId, provider, modelId);
 
   /**
    * The catalog's time-based schedules, as the aggregations want them.
@@ -152,7 +161,7 @@ export class UsageService implements UsageQueries {
    * are a lower bound.
    */
   async costBySession(
-    projectId: string,
+    scopeId: number,
     sessionIds: readonly string[],
     fromTs: string,
     toTs: string,
@@ -160,7 +169,7 @@ export class UsageService implements UsageQueries {
     const bySession = new Map<string, number>();
     if (sessionIds.length === 0) return { bySession, unpriced: false };
     const rows = this.usage.groupsByModel(
-      projectId,
+      scopeId,
       "session",
       { sessionIds, fromTs, toTs },
       this.tiers(),
@@ -170,7 +179,7 @@ export class UsageService implements UsageQueries {
     for (const r of rows) {
       const key = refKey(r.provider, r.modelId);
       if (!rates.has(key)) {
-        rates.set(key, await this.lookupPricing(projectId, r.provider, r.modelId));
+        rates.set(key, await this.lookupPricing(scopeId, r.provider, r.modelId));
       }
       const rate = rates.get(key);
       if (!rate) {
@@ -184,14 +193,14 @@ export class UsageService implements UsageQueries {
 
   /** Daily cost of a set of sessions over a window (the organization finance trend). */
   async dailyCostForSessions(
-    projectId: string,
+    scopeId: number,
     sessionIds: readonly string[],
     fromTs: string,
     toTs: string,
   ): Promise<Array<{ date: string; cost: number }>> {
     if (sessionIds.length === 0) return [];
     const rows = this.usage.seriesByModel(
-      projectId,
+      scopeId,
       "day",
       { sessionIds, fromTs, toTs },
       this.tiers(),
@@ -201,7 +210,7 @@ export class UsageService implements UsageQueries {
     for (const r of rows) {
       const key = refKey(r.provider, r.modelId);
       if (!rates.has(key)) {
-        rates.set(key, await this.lookupPricing(projectId, r.provider, r.modelId));
+        rates.set(key, await this.lookupPricing(scopeId, r.provider, r.modelId));
       }
       const rate = rates.get(key);
       if (!rate) continue;
@@ -212,7 +221,7 @@ export class UsageService implements UsageQueries {
       .map(([date, cost]) => ({ date, cost }));
   }
 
-  async query(projectId: string, q: UsageQuery): Promise<UsageResponse> {
+  async query(scopeId: number, q: UsageQuery): Promise<UsageResponse> {
     const today = formatLocalDate(this.clock.now());
     // Top-level filter: agent + model (the cost center switches views by agent/model; the model filter is always sent as a pair).
     const base: UsageFilter = {};
@@ -234,23 +243,23 @@ export class UsageService implements UsageQueries {
       ...(q.toTs !== undefined ? { toTs: q.toTs } : {}),
     };
     const tiers = this.tiers();
-    const todayRows = this.usage.bucketByModel(projectId, win(today, today), tiers);
+    const todayRows = this.usage.bucketByModel(scopeId, win(today, today), tiers);
     const last7dRows = this.usage.bucketByModel(
-      projectId,
+      scopeId,
       win(localDateMinusDays(this.clock.now(), 6)),
       tiers,
     );
-    const totalRows = this.usage.bucketByModel(projectId, { ...win(q.from, q.to), ...ts }, tiers);
+    const totalRows = this.usage.bucketByModel(scopeId, { ...win(q.from, q.to), ...ts }, tiers);
     // An Agent or a Session row is that Agent's or Session's: a tool request with no Session
     // counts toward the Project's totals alone.
     const perSession = q.groupBy === "agent" || q.groupBy === "session";
     const groupRows = this.usage.groupsByModel(
-      projectId,
+      scopeId,
       q.groupBy,
       { ...win(q.from, q.to), ...ts, ...(perSession ? { withSession: true } : {}) },
       tiers,
     );
-    const toolRows = this.usage.toolsByModel(projectId, { ...win(q.from, q.to), ...ts }, tiers);
+    const toolRows = this.usage.toolsByModel(scopeId, { ...win(q.from, q.to), ...ts }, tiers);
     // Time series at the requested precision, zero-filled over the requested
     // range, defaulting to the last 30 days when no range is given.
     const granularity = q.granularity ?? "day";
@@ -279,7 +288,7 @@ export class UsageService implements UsageQueries {
       );
     }
     const seriesRows = this.usage.seriesByModel(
-      projectId,
+      scopeId,
       granularity,
       { ...win(seriesFrom, seriesTo), ...ts },
       tiers,
@@ -294,7 +303,7 @@ export class UsageService implements UsageQueries {
       ...(q.to !== undefined ? { to: q.to } : {}),
       ...ts,
     };
-    const agentBucketRows = this.usage.agentSeries(projectId, granularity, {
+    const agentBucketRows = this.usage.agentSeries(scopeId, granularity, {
       ...agentFree,
       from: seriesFrom,
       to: seriesTo,
@@ -305,7 +314,7 @@ export class UsageService implements UsageQueries {
     // heaviest query on this route (bucket x model) a second time.
     const modelFiltered = q.provider !== undefined || q.modelId !== undefined;
     const modelBucketRows = modelFiltered
-      ? this.usage.seriesByModel(projectId, granularity, {
+      ? this.usage.seriesByModel(scopeId, granularity, {
           ...(q.agentId !== undefined ? { agentId: q.agentId } : {}),
           from: seriesFrom,
           to: seriesTo,
@@ -337,7 +346,7 @@ export class UsageService implements UsageQueries {
       allRefs.set(refKey(r.provider, r.modelId), { provider: r.provider, modelId: r.modelId });
     }
     for (const [key, ref] of allRefs) {
-      rates.set(key, await this.lookupPricing(projectId, ref.provider, ref.modelId));
+      rates.set(key, await this.lookupPricing(scopeId, ref.provider, ref.modelId));
     }
 
     return {
@@ -353,9 +362,9 @@ export class UsageService implements UsageQueries {
       byAgentSeries: foldAgentSeries(bucketKeys, agentBucketRows),
       byModelSeries: foldModelSeries(bucketKeys, modelBucketRows),
       tools: this.foldTools(toolRows, rates),
-      errors: this.foldErrors(projectId, errorFilter, q.utcOffsetMinutes),
-      agentIds: this.usage.distinctAgentIds(projectId),
-      models: this.usage.distinctModels(projectId),
+      errors: this.foldErrors(scopeId, errorFilter, q.utcOffsetMinutes),
+      agentIds: this.usage.distinctAgentIds(scopeId),
+      models: this.usage.distinctModels(scopeId),
     };
   }
 
@@ -375,7 +384,7 @@ export class UsageService implements UsageQueries {
    * be walked exhaustively, and keying off the newest row's id would cost a cursor the caller
    * has no other use for.
    */
-  queryErrors(projectId: string, q: UsageErrorsQuery): UsageErrorsPage {
+  queryErrors(scopeId: number, q: UsageErrorsQuery): UsageErrorsPage {
     const f: ErrorFilter = {
       ...(q.agentId !== undefined ? { agentId: q.agentId } : {}),
       ...(q.from !== undefined ? { from: q.from } : {}),
@@ -386,9 +395,9 @@ export class UsageService implements UsageQueries {
       ...(q.includeGlobalErrors === true ? { includeGlobal: true } : {}),
     };
     return {
-      items: this.errors.recent(projectId, f, q.limit, q.offset, q.utcOffsetMinutes),
-      total: this.errors.summary(projectId, f).total,
-      rows: this.errors.rowCount(projectId, f, q.utcOffsetMinutes),
+      items: this.errors.recent(scopeId, f, q.limit, q.offset, q.utcOffsetMinutes),
+      total: this.errors.summary(scopeId, f).total,
+      rows: this.errors.rowCount(scopeId, f, q.utcOffsetMinutes),
     };
   }
 
@@ -402,8 +411,8 @@ export class UsageService implements UsageQueries {
    * that said "clear", and an admin whose panel showed unattributed rows is not left holding
    * them after clearing it (see ErrorsRepo.deleteFiltered).
    */
-  clearErrors(projectId: string, q: UsageErrorsClearQuery): number {
-    return this.errors.deleteFiltered(projectId, {
+  clearErrors(scopeId: number, q: UsageErrorsClearQuery): number {
+    return this.errors.deleteFiltered(scopeId, {
       ...(q.agentId !== undefined ? { agentId: q.agentId } : {}),
       ...(q.from !== undefined ? { from: q.from } : {}),
       ...(q.to !== undefined ? { to: q.to } : {}),
@@ -414,14 +423,14 @@ export class UsageService implements UsageQueries {
   }
 
   /** Error statistics: summary info (total / unexpected / most common error code) + the table's first N rows and its row count, all filtered by the selected range. */
-  private foldErrors(projectId: string, f: ErrorFilter, utcOffsetMinutes?: number): UsageErrors {
-    const { total, unexpected } = this.errors.summary(projectId, f);
+  private foldErrors(scopeId: number, f: ErrorFilter, utcOffsetMinutes?: number): UsageErrors {
+    const { total, unexpected } = this.errors.summary(scopeId, f);
     return {
       total,
       unexpected,
-      topCode: this.errors.topCode(projectId, f),
-      recent: this.errors.recent(projectId, f, ERROR_RECENT_N, 0, utcOffsetMinutes),
-      rows: this.errors.rowCount(projectId, f, utcOffsetMinutes),
+      topCode: this.errors.topCode(scopeId, f),
+      recent: this.errors.recent(scopeId, f, ERROR_RECENT_N, 0, utcOffsetMinutes),
+      rows: this.errors.rowCount(scopeId, f, utcOffsetMinutes),
     };
   }
 
@@ -431,11 +440,11 @@ export class UsageService implements UsageQueries {
    * scoped to a range the way the cost center's is; a model with no records is simply absent,
    * so the caller renders nothing rather than a zero.
    */
-  modelTotals(projectId: string): UsageModelTotals {
+  modelTotals(scopeId: number): UsageModelTotals {
     // A model's chat turns and its tool requests (a chat model also serves text tools) come back
     // as two sums: one entry per model.
     const byRef = new Map<string, UsageModelTotals["totals"][number]>();
-    for (const r of this.usage.bucketByModel(projectId)) {
+    for (const r of this.usage.bucketByModel(scopeId)) {
       const key = refKey(r.provider, r.modelId);
       const acc = byRef.get(key) ?? {
         provider: r.provider,

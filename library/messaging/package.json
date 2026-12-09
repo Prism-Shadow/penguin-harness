@@ -197,7 +197,6 @@
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-library-observability": "workspace:*",
-    "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "@prismshadow/a2ui": "workspace:*",
     "hono": "4.13.13",
@@ -208,6 +207,8 @@
     "@larksuiteoapi/node-sdk": "^1.73.0"
   },
   "devDependencies": {
+    "@prismshadow/penguin-library-project": "workspace:*",
+    "@prismshadow/penguin-library-scope": "workspace:*",
     "@types/mdast": "^4.0.4",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",

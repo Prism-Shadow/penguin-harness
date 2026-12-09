@@ -62,6 +62,7 @@ import {
 } from "@prismshadow/penguin-library-project/model-requests";
 import {
   CoreSessionLoaders,
+  SessionRunsScopeParticipant,
   DefaultTitleGenerators,
   SessionsModule,
   SessionEnv,
@@ -84,6 +85,7 @@ import { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs
 import { UserDraftsRepo } from "@prismshadow/penguin-library-auth/repos/user-drafts";
 import { BackgroundImagesRepo } from "@prismshadow/penguin-library-auth/repos/background-images";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
+import { ProjectSessionLookup, SessionLookup } from "./plugin/views.js";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { ModelPromotionsRepo } from "@prismshadow/penguin-library-model/repos/model-promotions";
 import { ModelProviderAuthTokensRepo } from "@prismshadow/penguin-library-model/repos/model-provider-auth-tokens";
@@ -112,7 +114,7 @@ import { WorkspaceFilesService } from "@prismshadow/penguin-library-workspace/wo
 import { RevealService } from "./services/reveal-path.js";
 import { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import { ProjectNotifierProvider } from "./services/project-events.js";
-import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
+import { ProjectServiceProvider } from "./services/project-service.js";
 import { AuthServiceProvider, InitialProjectProvisioner } from "./auth/service.js";
 import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
 import {
@@ -123,7 +125,7 @@ import {
 import { AgentConfigServiceProvider } from "./services/agent-config-service.js";
 import { SnapshotServiceProvider } from "./services/snapshot-service.js";
 import { AgentRoutes } from "./services/agent-routes.js";
-import { AgentServiceProvider } from "./services/agent-service.js";
+import { AgentScopeParticipant, AgentServiceProvider } from "./services/agent-service.js";
 import { DeletingFoldersService } from "./services/deleting-folders.js";
 import { RootDataLayout } from "./services/data-layout.js";
 import { DataLayout } from "./mechanisms/data-layout.js";
@@ -182,7 +184,10 @@ import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/r
 import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
 import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
 import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
-import { PluginModulesServiceProvider } from "./services/plugin-modules.js";
+import {
+  PluginModulesScopeParticipant,
+  PluginModulesServiceProvider,
+} from "./services/plugin-modules.js";
 import { PluginModuleRoutes } from "@prismshadow/penguin-library-plugin/routes/plugin-modules";
 import { SuggestIdRoutes } from "@prismshadow/penguin-library-project/suggest-id";
 import { PluginMarketRoutes } from "./http/routes/plugin-market.js";
@@ -205,7 +210,16 @@ import {
   ProjectLifecycle,
   Projects,
 } from "@prismshadow/penguin-library-project";
-import { ModelOAuth, ModelProviderAuthTokens } from "@prismshadow/penguin-library-model";
+import { ProjectScopeProviderBinding } from "@prismshadow/penguin-library-project/scope-provider";
+import { ScopeNodesRepo } from "./services/scope-nodes.js";
+import { AgentRunDirsScopeParticipant } from "@prismshadow/penguin-library-agent";
+import { ScopeModule, ScopeNodes, ServerIdentity } from "@prismshadow/penguin-library-scope";
+import { ServerIdentityProvider } from "./services/server-identity.js";
+import {
+  ModelOAuth,
+  ModelPromotions,
+  ModelProviderAuthTokens,
+} from "@prismshadow/penguin-library-model";
 import {
   AgentState,
   Schedules,
@@ -213,6 +227,7 @@ import {
   SessionDrivers,
   SessionIndex,
   SessionOrigins,
+  SessionsScopeParticipant,
 } from "@prismshadow/penguin-library-session";
 import { Workbenches } from "@prismshadow/penguin-library-workbench";
 import { WorkbenchService } from "@prismshadow/penguin-library-workbench/service";
@@ -225,8 +240,14 @@ import {
   UsageQueries,
   UsageRecording,
   UsageStore,
+  ObservabilityScopeParticipant,
 } from "@prismshadow/penguin-library-observability";
-import { TraceIndex, TraceIndexStore, Traces } from "@prismshadow/penguin-library-trace";
+import {
+  TraceIndex,
+  TraceIndexScopeParticipant,
+  TraceIndexStore,
+  Traces,
+} from "@prismshadow/penguin-library-trace";
 import {
   AgentConfig,
   AgentLifecycle,
@@ -242,13 +263,14 @@ import {
   Users,
   BackgroundImageStore,
   UserDraftsStore,
+  DraftsScopeParticipant,
 } from "@prismshadow/penguin-library-auth";
 import { MessagingBindings } from "@prismshadow/penguin-library-messaging";
-import { OrgCache } from "@prismshadow/penguin-library-organization";
+import { OrgCache, OrgCacheScopeParticipant } from "@prismshadow/penguin-library-organization";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule } from "./http/app.js";
 import { WebModule, WebShell } from "./http/routes/contributions.js";
-import { AgentApiModule } from "./amsp/module.js";
+import { AgentApiModule, AmspRoutes } from "./amsp/module.js";
 
 /**
  * The platform's module tree: the root module and its children, in one place.
@@ -342,6 +364,7 @@ export class Startup {
     SystemClock,
     ConfigPaths,
     RootDataLayout,
+    ServerIdentityProvider,
   ],
   exports: [
     Config,
@@ -358,6 +381,7 @@ export class Startup {
     Clock,
     Paths,
     DataLayout,
+    ServerIdentity,
   ],
 })
 export class RuntimeModule {}
@@ -384,10 +408,7 @@ export class IdentityModule {}
 @Module({
   children: [
     ProjectsRepo,
-    ModelPromotionsRepo,
-    ModelProviderAuthTokensRepo,
     MembersRepo,
-    AgentsRepo,
     ProjectAccess,
     ProjectNotifierProvider,
     SystemAgentAppData,
@@ -395,23 +416,14 @@ export class IdentityModule {}
     ProjectDataMigrationsRepo,
     ProjectServiceProvider,
     ProjectConfigServiceProvider,
-    ModelOAuthProvider,
-    PlatformAuthProvider,
-    ModelScopeAuthProvider,
-    ProjectsRoutes,
-    ProjectAdminRoutes,
+    ProjectScopeProviderBinding,
   ],
   exports: [
     Projects,
     Members,
-    AgentIndex,
     Access,
     ProjectLifecycle,
     ProjectConfigStore,
-    ModelProviderAuthTokens,
-    ModelOAuth,
-    PlatformAuth,
-    ModelScopeAuth,
     InitialProjectProvisioner,
     ProjectEvents,
     AppData,
@@ -422,27 +434,41 @@ export class ProjectsModule {}
 
 /** Session lifecycle, driver registry, agent state store, schedules, title generation, and session/scheduler HTTP routes. */
 @Module({
+  children: [ModelPromotionsRepo, ModelProviderAuthTokensRepo],
+  exports: [ModelPromotions, ModelProviderAuthTokens],
+})
+export class ModelStoreModule {}
+
+@Module({
+  children: [ModelOAuthProvider, PlatformAuthProvider, ModelScopeAuthProvider],
+  exports: [ModelOAuth, PlatformAuth, ModelScopeAuth],
+})
+export class ModelAuthModule {}
+
+@Module({
   children: [
     SessionsRepo,
+    ProjectSessionLookup,
     SessionSources,
     SessionDriverRegistry,
     AgentStateStore,
     SchedulesRepo,
+    SessionsScopeParticipant,
+  ],
+  exports: [SessionIndex, SessionLookup, SessionOrigins, SessionDrivers, AgentState, Schedules],
+})
+export class SessionStoreModule {}
+
+@Module({
+  children: [
     Scheduler,
     CoreSessionLoaders,
     DefaultTitleGenerators,
     SessionsModule,
-    SessionApiRoutes,
-    SchedulerRoutes,
-    EventsRoutes,
     HostAgentTasksProvider,
+    SessionRunsScopeParticipant,
   ],
   exports: [
-    SessionIndex,
-    SessionOrigins,
-    SessionDrivers,
-    AgentState,
-    Schedules,
     Scheduling,
     Sessions,
     SessionServiceIface,
@@ -453,13 +479,18 @@ export class ProjectsModule {}
     MessagingTaskRunner,
     OrgRuns,
     OrgSessions,
-    ProjectRuns,
     AgentTasks,
   ],
 })
 export class SessionRuntimeModule {}
 
 /** Server-wide settings and per-user UI preferences repositories. */
+@Module({
+  children: [ScopeNodesRepo],
+  exports: [ScopeNodes],
+})
+export class ScopeStoreModule {}
+
 @Module({
   children: [ServerSettingsRepo, UiPrefsRepo],
   exports: [Settings, UiPrefsStore],
@@ -472,7 +503,7 @@ export class SettingsModule {}
  * for the settings store does not have to stand in for these too.
  */
 @Module({
-  children: [UserDraftsRepo, BackgroundImagesRepo],
+  children: [UserDraftsRepo, BackgroundImagesRepo, DraftsScopeParticipant],
   exports: [UserDraftsStore, BackgroundImageStore],
 })
 export class AccountDataModule {}
@@ -523,14 +554,26 @@ export class SandboxSettingsModule {}
 
 /** Error logging and token/cost usage recording and query services. */
 @Module({
-  children: [ErrorsRepo, ErrorRecorder, UsageRepo, UsageRecorder, UsageServiceProvider],
+  children: [
+    ErrorsRepo,
+    ErrorRecorder,
+    UsageRepo,
+    UsageRecorder,
+    UsageServiceProvider,
+    ObservabilityScopeParticipant,
+  ],
   exports: [ErrorLog, Errors, UsageStore, UsageRecording, UsageQueries],
 })
 export class ObservabilityModule {}
 
 /** Session trace indexing and trace history read services. */
 @Module({
-  children: [TraceIndexRepo, TraceIndexServiceProvider, TraceServiceProvider],
+  children: [
+    TraceIndexRepo,
+    TraceIndexServiceProvider,
+    TraceServiceProvider,
+    TraceIndexScopeParticipant,
+  ],
   exports: [TraceIndexStore, TraceIndex, Traces],
 })
 export class TracesModule {}
@@ -540,13 +583,23 @@ export class TracesModule {}
   children: [
     AgentConfigServiceProvider,
     SnapshotServiceProvider,
+    AgentsRepo,
     AgentServiceProvider,
     DeletingFoldersService,
     MemoryServiceProvider,
     InstalledAgentSkillsProvider,
-    AgentRoutes,
+    AgentScopeParticipant,
+    AgentRunDirsScopeParticipant,
   ],
-  exports: [AgentConfig, Snapshots, AgentLifecycle, Memory, DeletingFolders, AgentSkills],
+  exports: [
+    AgentIndex,
+    AgentConfig,
+    Snapshots,
+    AgentLifecycle,
+    Memory,
+    DeletingFolders,
+    AgentSkills,
+  ],
 })
 export class AgentsModule {}
 
@@ -559,6 +612,12 @@ export class WorkspaceModule {}
 
 /** External messaging connectors (Feishu, Telegram, QQ, WeChat), account stores, and message routing. */
 @Module({
+  children: [MessagingBindingsRepo],
+  exports: [MessagingBindings],
+})
+export class MessagingStoreModule {}
+
+@Module({
   children: [
     FeishuSdkProvider,
     TelegramTransportProvider,
@@ -567,12 +626,11 @@ export class WorkspaceModule {}
     WeChatTransportProvider,
     WeChatScanTransportProvider,
     DefaultMessagingTuning,
-    MessagingBindingsRepo,
     MessagingConversationsRepo,
     MessagingModule,
     MessagingAccountsModule,
   ],
-  exports: [Messaging, MessagingBindings],
+  exports: [Messaging],
 })
 export class MessagingHubModule {}
 
@@ -582,8 +640,14 @@ export class MessagingHubModule {}
  * Project deletion reach for leave the group, as OrgCache.
  */
 @Module({
-  children: [OrgCacheRepo, OrganizationModule, OrgRoutes],
-  exports: [OrgCache, OrgService, OrgScheduler],
+  children: [OrgCacheRepo, OrgCacheScopeParticipant],
+  exports: [OrgCache],
+})
+export class OrgStoreModule {}
+
+@Module({
+  children: [OrganizationModule],
+  exports: [OrgService, OrgScheduler],
 })
 export class CompanyModule {}
 
@@ -629,12 +693,7 @@ export class ApiModule {}
  */
 /** Agent-owned Workbenches runtime, Agent State history engines, and workbench HTTP routes. */
 @Module({
-  children: [
-    AgentStateHistoryModule,
-    WorkbenchPlatformTableProvider,
-    WorkbenchService,
-    WorkbenchRoutes,
-  ],
+  children: [AgentStateHistoryModule, WorkbenchPlatformTableProvider, WorkbenchService],
   exports: [Workbenches],
 })
 export class WorkbenchesModule {}
@@ -672,6 +731,7 @@ export class ThemesModule {}
     PluginModuleRequestsRepo,
     PluginModulePreinstallsRepo,
     PluginModulesServiceProvider,
+    PluginModulesScopeParticipant,
     PluginModuleRoutes,
     SystemAppModule,
   ],
@@ -683,13 +743,20 @@ export class PluginModulesModule {}
 @Module({
   children: [
     RuntimeModule,
+    ScopeStoreModule,
+    ScopeModule,
     SettingsModule,
     AccountDataModule,
     PluginConfigModule,
     PluginSourceSettingsModule,
     PluginIndexModule,
     IdentityModule,
+    ModelStoreModule,
     ProjectsModule,
+    ModelAuthModule,
+    SessionStoreModule,
+    MessagingStoreModule,
+    OrgStoreModule,
     SessionRuntimeModule,
     ObservabilityModule,
     TracesModule,
@@ -707,6 +774,15 @@ export class PluginModulesModule {}
     MachinesModule,
     TerminalRelay,
     SessionForwardRoutes,
+    ProjectsRoutes,
+    ProjectAdminRoutes,
+    SessionApiRoutes,
+    SchedulerRoutes,
+    EventsRoutes,
+    AgentRoutes,
+    OrgRoutes,
+    WorkbenchRoutes,
+    AmspRoutes,
     HistoryRoutes,
     HistoryLinesRoutes,
     WorkbenchesModule,

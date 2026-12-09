@@ -30,7 +30,7 @@ import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import type { MessagesResponse } from "../src/api/types.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
-import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import { fakeSession, sessionRow, uniqueSessionId, scopedSessionRow } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -84,7 +84,10 @@ describe("messages live tail", () => {
   });
   beforeEach(() => {
     SID = uniqueSessionId();
-    row = sessionRow(SID, { projectId: "livetailer-default_project", approvalMode: "always-ask" });
+    row = scopedSessionRow(t.deps, SID, {
+      projectId: "livetailer-default_project",
+      approvalMode: "always-ask",
+    });
     t.deps.sessionsRepo.insert(row);
   });
 
@@ -105,7 +108,7 @@ describe("messages live tail", () => {
 
   it("tail and older pages preserve the recorded memory directory without adding metadata to their messages", async () => {
     const agentState = "/recorded/agents/memory-agent/agent_state";
-    await writeTraceFile(t.root, row.projectId, row.agentId, "2026-10-14", SID, 1, [
+    await writeTraceFile(t.root, "livetailer-default_project", row.agentId, "2026-10-14", SID, 1, [
       sessionMeta({
         session_id: SID,
         provider: "custom",
@@ -214,7 +217,11 @@ describe("messages live tail", () => {
     expect(Object.keys(body)).toEqual(["messages"]);
     // Exactly the legacy serialization: the full transcript and nothing else.
     const expected = JSON.stringify({
-      messages: await t.deps.traceService.readMessages(row.projectId, row.agentId, row.sessionId),
+      messages: await t.deps.traceService.readMessages(
+        "livetailer-default_project",
+        row.agentId,
+        row.sessionId,
+      ),
     });
     expect(raw).toBe(expected);
     // Windowed-param validation stays loud rather than guessy.

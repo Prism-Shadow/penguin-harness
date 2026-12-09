@@ -15,7 +15,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { BackgroundCommandInfo, ToolDetachResult } from "@prismshadow/penguin-core";
 import type { SessionProcessesResponse } from "../src/api/types.js";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
-import { adoptSession, fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import {
+  adoptSession,
+  fakeSession,
+  sessionRow,
+  uniqueSessionId,
+  insertSession,
+} from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -109,7 +115,7 @@ describe("session processes routes", () => {
       approvalMode: "always-ask",
     });
     // A second session with no runtime entry: truthfully reports no processes.
-    t.deps.sessionsRepo.insert(sessionRow(SID_UNLOADED, { projectId: PROJECT }));
+    insertSession(t.deps, SID_UNLOADED, { projectId: PROJECT });
   });
 
   it("GET lists the runtime's processes with ISO start times; an unloaded session reports none", async () => {

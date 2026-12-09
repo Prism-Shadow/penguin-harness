@@ -12,16 +12,17 @@ import type {
   TraceIndexStore,
   Traces,
 } from "@prismshadow/penguin-library-trace";
-import type {
-  ApprovalMode,
-  SessionSandbox,
-  Schedules,
-  SessionDrivers,
-  SessionIndex,
-  SessionOrigins,
+import {
+  type ApprovalMode,
+  type SessionSandbox,
+  type Schedules,
+  type SessionDrivers,
+  scopeIdOfProject,
+  sessionProjectId,
+  type SessionIndex,
+  type SessionOrigins,
 } from "@prismshadow/penguin-library-session";
 import type {
-  ServerEvent,
   Access,
   ProjectConfigStore,
   ProjectEvents,
@@ -57,6 +58,7 @@ import type {
   SessionsBatchResponse,
   SubagentMessageResponse,
   RetryNowResponse,
+  ServerEvent,
   TaskCreateResponse,
 } from "../../api/types.js";
 import { compactionThresholdFor } from "@prismshadow/penguin-library-trace/context-breakdown";
@@ -128,6 +130,7 @@ export interface SessionsRouteDeps {
   sessionService: SessionService;
   sessionSources: SessionOrigins;
   sessionsRepo: SessionIndex;
+  scopeNodes: ScopeNodes;
   traceService: Traces;
   workspaceFiles: WorkspaceFiles;
   /** Whether this server was spawned by the desktop shell — half of the reveal route's gate. */
@@ -199,6 +202,7 @@ import type { AgentConfig, AgentLifecycle } from "@prismshadow/penguin-library-a
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { Workbenches } from "@prismshadow/penguin-library-workbench";
 import type { OrgService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type { ToolModelBindings } from "../../services/tool-model-bindings.js";
@@ -255,9 +259,11 @@ async function sessionCompactionThreshold(
   row: SessionRow,
 ): Promise<number | null> {
   try {
+    const projectId = sessionProjectId(deps.scopeNodes, row);
+    if (projectId === undefined) return null;
     const [agent, project] = await Promise.all([
-      deps.agentConfigService.getConfig(row.projectId, row.agentId),
-      deps.projectConfigService.loadConfig(row.projectId),
+      deps.agentConfigService.getConfig(projectId, row.agentId),
+      deps.projectConfigService.loadConfig(projectId),
     ]);
     const entry = (project.models ?? []).find(
       (m) => m.provider === row.provider && m.model_id === row.modelId,
@@ -522,6 +528,7 @@ export function sessionDeletionDeps(
     | "manager"
     | "traceService"
     | "sessionsRepo"
+    | "scopeNodes"
     | "messaging"
     | "sessionSources"
     | "drafts"
@@ -532,6 +539,7 @@ export function sessionDeletionDeps(
     manager: deps.manager,
     traces: deps.traceService,
     sessions: deps.sessionsRepo,
+    scopeNodes: deps.scopeNodes,
     unbindMessaging: (sessionId) => deps.messaging.unbindSession(sessionId),
     sources: deps.sessionSources,
     drafts: deps.drafts,
@@ -703,6 +711,7 @@ export function sessionsArchiveRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const done = await archiveWorkspaceGroup(
       {
         sessions: deps.sessionsRepo,
+        scopeNodes: deps.scopeNodes,
         activeRows: (p, agentId, view) => deps.sessionService.activeRows(p, agentId, view),
         notifyProjectUsers: (p, event) => deps.projectEvents.notifyProjectUsers(p, event),
       },
@@ -841,10 +850,22 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
   /** Look up ownership and check access (http/session-access.ts: 404, or 403 to a refused admin). */
+  const projectIdOf = (row: SessionRow): string => {
+    const pid = sessionProjectId(deps.scopeNodes, row);
+    if (pid === undefined) {
+      throw new HttpError(
+        404,
+        "session_not_found",
+        "Session does not exist or you do not have access.",
+      );
+    }
+    return pid;
+  };
+
   const resolveSession = (c: Context<AppEnv>): SessionRow => {
     const sessionId = c.req.param("sessionId");
     const row = sessionId ? deps.sessionsRepo.findById(sessionId) : null;
-    return readableSession(row, c.var.user, deps.access);
+    return readableSession(row, c.var.user, deps.access, deps.scopeNodes);
   };
 
   app.get("/:sessionId", async (c) => {
@@ -920,7 +941,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       // The list learns of a rename it did not make — the CLI's `--title`, another tab —
       // the same way it learns of a generated one: the generator publishes this exact
       // event, and the row handler is already listening for it.
-      deps.projectEvents.notifyProjectUsers(row.projectId, {
+      deps.projectEvents.notifyProjectUsers(projectIdOf(row), {
         type: "session_title",
         sessionId: row.sessionId,
         title,
@@ -954,10 +975,10 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         archivedAt: archived ? at : null,
         keptAt: archived ? null : at,
       };
-      deps.projectEvents.notifyProjectUsers(row.projectId, {
+      deps.projectEvents.notifyProjectUsers(projectIdOf(row), {
         type: "session_archived",
         sessionId: row.sessionId,
-        projectId: row.projectId,
+        projectId: projectIdOf(row),
         agentId: row.agentId,
         archived,
       });
@@ -997,14 +1018,15 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     }
 
     const fork = await deps.manager.atIdleBoundary(row.sessionId, () =>
-      deps.traceService.forkSessionTrace(row.projectId, row.agentId, row.sessionId, {
+      deps.traceService.forkSessionTrace(projectIdOf(row), row.agentId, row.sessionId, {
         fileIndex: fileIndex as number,
         ordinal: ordinal as number,
       }),
     );
+    const projectId = projectIdOf(row);
     const forkRow: SessionRow = {
       sessionId: fork.sessionId,
-      projectId: row.projectId,
+      scopeId: row.scopeId,
       agentId: row.agentId,
       // The model of the shard the fork was cut in (its session_meta) — the source row's pair
       // is only the model the source runs on NOW, which a switch may have moved since.
@@ -1036,9 +1058,9 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       // resolving SessionInfo), remove that committed row along with the cloned files so
       // the index cannot retain a Session whose Trace was rolled back.
       deps.sessionsRepo.deleteById(fork.sessionId);
-      await deps.traceService.deleteSessionTraces(row.projectId, row.agentId, fork.sessionId);
+      await deps.traceService.deleteSessionTraces(projectIdOf(row), row.agentId, fork.sessionId);
       await fs.rm(
-        path.join(scratchpadDir(deps.config.root, row.projectId, row.agentId), fork.sessionId),
+        path.join(scratchpadDir(deps.config.root, projectIdOf(row), row.agentId), fork.sessionId),
         { recursive: true, force: true },
       );
       throw err;
@@ -1052,10 +1074,10 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     // subagent children with their parent. Each deleted Session is announced to the Project's
     // users, so every list and every open page drops it.
     await deleteSessionTree(sessionDeletionDeps(deps), row, (sessionId) =>
-      deps.projectEvents.notifyProjectUsers(row.projectId, {
+      deps.projectEvents.notifyProjectUsers(projectIdOf(row), {
         type: "session_deleted",
         sessionId,
-        projectId: row.projectId,
+        projectId: projectIdOf(row),
       }),
     );
     return c.body(null, 204);
@@ -1071,7 +1093,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const row = resolveSession(c);
     const fileName = c.req.param("fileName") ?? "";
     const filePath = resolveScratchpadFile(
-      path.join(scratchpadDir(deps.config.root, row.projectId, row.agentId), row.sessionId),
+      path.join(scratchpadDir(deps.config.root, projectIdOf(row), row.agentId), row.sessionId),
       fileName,
     );
     if (!filePath) throw new HttpError(404, "file_not_found", "File does not exist.");
@@ -1262,7 +1284,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const { input, written } = await attachFilesToInput(
       parsed.messages,
       parsed.attachments,
-      scratchpadDir(deps.config.root, row.projectId, row.agentId),
+      scratchpadDir(deps.config.root, projectIdOf(row), row.agentId),
       row.sessionId,
     );
     try {
@@ -1326,7 +1348,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const { input, written } = await attachFilesToInput(
       [...(text ? [userText(text)] : []), ...images.map((url) => imageUrlMessage(url))],
       files,
-      scratchpadDir(deps.config.root, row.projectId, row.agentId),
+      scratchpadDir(deps.config.root, projectIdOf(row), row.agentId),
       row.sessionId,
     );
     try {
@@ -1363,7 +1385,14 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const before = c.req.query("before");
     if (before !== undefined && !/^\d+\.\d+$/.test(before))
       throw badRequest("Invalid subagent cursor.");
-    const all = (await deps.traceService.ownedSubagents(row)).reverse();
+    const all = (
+      await deps.traceService.ownedSubagents({
+        projectId: projectIdOf(row),
+        agentId: row.agentId,
+        sessionId: row.sessionId,
+        createdAt: row.createdAt,
+      })
+    ).reverse();
     const [beforeFile, beforeOrdinal] = (before ?? "").split(".").map(Number);
     const candidates =
       before === undefined
@@ -1475,7 +1504,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   app.get("/:sessionId/goal", async (c) => {
     const row = resolveSession(c);
     const file = path.join(
-      sessionScratchpadDir(deps.config.root, row.projectId, row.agentId, row.sessionId),
+      sessionScratchpadDir(deps.config.root, projectIdOf(row), row.agentId, row.sessionId),
       "GOAL.json",
     );
     let g: Record<string, unknown>;
@@ -1770,7 +1799,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   app.get("/:sessionId/context", async (c) => {
     const row = resolveSession(c);
     const parts = await deps.traceService.contextBreakdown(
-      row.projectId,
+      projectIdOf(row),
       row.agentId,
       row.sessionId,
     );
@@ -1782,7 +1811,11 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 
   app.get("/:sessionId/traces", async (c) => {
     const row = resolveSession(c);
-    const files = await deps.traceService.listTraceFiles(row.projectId, row.agentId, row.sessionId);
+    const files = await deps.traceService.listTraceFiles(
+      projectIdOf(row),
+      row.agentId,
+      row.sessionId,
+    );
     return c.json({ files });
   });
 
@@ -1792,7 +1825,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const { offset, limit } = paginationQuery(c);
     return c.json(
       await deps.traceService.readEvents(
-        row.projectId,
+        projectIdOf(row),
         row.agentId,
         row.sessionId,
         index,
@@ -1806,7 +1839,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const row = resolveSession(c);
     const index = positiveIntParam(c, "index");
     return c.json(
-      await deps.traceService.analyze(row.projectId, row.agentId, row.sessionId, index),
+      await deps.traceService.analyze(projectIdOf(row), row.agentId, row.sessionId, index),
     );
   });
 
@@ -1965,6 +1998,7 @@ export class SessionApiRoutes {
   @Use() private readonly auth!: Auth;
   @Use() private readonly drivers!: SessionDrivers;
   @Use() private readonly agentApi!: AgentApi;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly orgService!: OrgService;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly drafts!: UserDraftsStore;
@@ -2010,6 +2044,7 @@ export class SessionApiRoutes {
       sessionService,
       sessionSources: this.sources,
       sessionsRepo,
+      scopeNodes: this.scopeNodes,
       traceService: this.traces,
       workspaceFiles: this.workspaceFiles,
       // Read once per generation, as the desktop routes read it: the shell either spawned
@@ -2021,6 +2056,12 @@ export class SessionApiRoutes {
       drivers: this.drivers,
       drafts: this.drafts,
     };
+    const modelSessionsRepo = {
+      listByProject: (projectId: string) => {
+        const sid = scopeIdOfProject(this.scopeNodes, projectId);
+        return sid === undefined ? [] : sessionsRepo.listByScope(sid);
+      },
+    };
     const modelOAuthDeps = {
       config: this.config,
       manager,
@@ -2029,7 +2070,7 @@ export class SessionApiRoutes {
       channels,
       machines: this.machines,
       projectConfigService,
-      sessionsRepo,
+      sessionsRepo: modelSessionsRepo,
     };
     const modelDeps = {
       channels,
@@ -2037,7 +2078,7 @@ export class SessionApiRoutes {
       machines: this.machines,
       projectConfigService,
       access,
-      sessionsRepo,
+      sessionsRepo: modelSessionsRepo,
     };
     this.modelOauthCallbackRoutes = modelOAuthCallbackRoutes(modelOAuthDeps);
     this.modelsRoutes = modelsRoutes({
@@ -2067,6 +2108,7 @@ export class SessionApiRoutes {
     });
     this.agentsRoutes = agentsRoutes({
       agentApi: this.agentApi,
+      scopeNodes: this.scopeNodes,
       agentConfigService,
       agentService: this.agents,
       errorsRepo: this.errorsRepo,
@@ -2091,7 +2133,11 @@ export class SessionApiRoutes {
     this.agentSessionsRoutes = agentSessionsRoutes(sessionsDeps);
     this.sessionsBatchRoutes = sessionsBatchRoutes(sessionsDeps);
     this.sessionsArchiveRoutes = sessionsArchiveRoutes(sessionsDeps);
-    this.usageRoutes = usageRoutes({ access, usageService: this.usage });
+    this.usageRoutes = usageRoutes({
+      access,
+      usageService: this.usage,
+      scopeNodes: this.scopeNodes,
+    });
     this.workspaceFilesRoutes = workspaceFilesRoutes({
       access,
       workspaceFiles: this.workspaceFiles,
@@ -2114,14 +2160,18 @@ export class SessionApiRoutes {
           listingOf: (row, view) => sessionService.listingOf(row, view),
         },
         traceStore: this.traceStore,
+        scopeNodes: this.scopeNodes,
         deleteSession: (row) =>
-          deleteSessionTree(deletion, row, (sessionId) =>
-            projectEvents.notifyProjectUsers(row.projectId, {
-              type: "session_deleted",
-              sessionId,
-              projectId: row.projectId,
-            }),
-          ),
+          deleteSessionTree(deletion, row, (sessionId) => {
+            const projectId = sessionProjectId(this.scopeNodes, row);
+            if (projectId !== undefined) {
+              projectEvents.notifyProjectUsers(projectId, {
+                type: "session_deleted",
+                sessionId,
+                projectId,
+              });
+            }
+          }),
         statusOf: (sessionId) => manager.statusOf(sessionId),
         notifyProjectUsers: (projectId, event) =>
           projectEvents.notifyProjectUsers(projectId, event),

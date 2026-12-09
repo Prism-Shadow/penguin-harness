@@ -27,7 +27,12 @@
  */
 export type { Channels, Clock, Config, Db, Desktop, Log, Paths } from "../hmr/capabilities.js";
 export type { Users } from "@prismshadow/penguin-library-auth";
-export type { SessionDrivers, SessionIndex } from "@prismshadow/penguin-library-session";
+export type {
+  ScopePathLookup,
+  SessionDrivers,
+  SessionIndex,
+} from "@prismshadow/penguin-library-session";
+export { scopeIdOfProject, sessionProjectId } from "@prismshadow/penguin-library-session";
 export type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 export type { Access, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 export type {
@@ -75,6 +80,7 @@ export type { PendingApproval } from "@prismshadow/penguin-library-session/runti
 // A plugin that shows what an Agent's apps run reads the Workbench listing for each page's id
 // (`WorkbenchInfo.pageId`), and the usage rows and priced totals for what a page's Sessions cost.
 export type { Workbenches } from "@prismshadow/penguin-library-workbench";
+export type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 export type { UsageStore, UsageQueries } from "@prismshadow/penguin-library-observability";
 export type { AgentService } from "../services/agent-service.js";
 export type { AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";

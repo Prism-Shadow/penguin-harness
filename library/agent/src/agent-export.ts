@@ -20,6 +20,7 @@ import {
 } from "@prismshadow/penguin-core";
 import type { AgentArchiveQuery } from "./types.js";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { TraceIndex, TraceIndexStore } from "@prismshadow/penguin-library-trace";
 import { collectAppData } from "./agent-app-data.js";
@@ -30,6 +31,7 @@ export interface AgentExportDeps {
   root: string;
   traceIndex: Pick<TraceIndex, "reconcileAgent">;
   traceStore: Pick<TraceIndexStore, "listFilesByAgent" | "listSessionsByAgent">;
+  scopeNodes: Pick<ScopeNodes, "walk">;
   sessions: Pick<SessionIndex, "listByAgent">;
 }
 
@@ -99,9 +101,11 @@ async function picked(
   if (!(count >= 1 && count <= 500) && !(range && range[1]! <= range[2]!)) {
     throw badRequest("traces must be none, last:<1-500> or <yyyy-mm-dd>..<yyyy-mm-dd>.");
   }
-  await deps.traceIndex.reconcileAgent(projectId, agentId);
-  const rows = new Map(deps.sessions.listByAgent(projectId, agentId).map((r) => [r.sessionId, r]));
-  for (const f of deps.traceStore.listFilesByAgent(projectId, agentId)) {
+  const scopeId = deps.scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
+  if (scopeId === undefined) return { chosen: [], all };
+  await deps.traceIndex.reconcileAgent(scopeId, agentId);
+  const rows = new Map(deps.sessions.listByAgent(scopeId, agentId).map((r) => [r.sessionId, r]));
+  for (const f of deps.traceStore.listFilesByAgent(scopeId, agentId)) {
     const s = all.get(f.sessionId) ?? {
       sessionId: f.sessionId,
       lastActive: rows.get(f.sessionId)?.lastActiveAt ?? "",
@@ -113,7 +117,7 @@ async function picked(
   }
   const subagents = new Set(
     deps.traceStore
-      .listSessionsByAgent(projectId, agentId)
+      .listSessionsByAgent(scopeId, agentId)
       .filter((f) => f.source === "subagent")
       .map((f) => f.sessionId),
   );

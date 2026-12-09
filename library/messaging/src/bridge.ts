@@ -97,7 +97,13 @@ import {
   type AttachedFiles,
   type TaskAttachment,
 } from "./task-attachments.js";
-import type { ChannelEvent, RecallStore, SessionIndex } from "@prismshadow/penguin-library-session";
+import {
+  sessionProjectId,
+  type ChannelEvent,
+  type RecallStore,
+  type ScopePathLookup,
+  type SessionIndex,
+} from "@prismshadow/penguin-library-session";
 import type { MessagingChannels } from "./ports.js";
 import {
   MESSAGE_MAX,
@@ -996,7 +1002,7 @@ export interface MessagingTaskRunnerShape {
  * and the one field an outbound file needs — the Workspace a mentioned path resolves against.
  */
 export interface MessagingSessionIndex {
-  findById(sessionId: string): { projectId: string; agentId: string; workspace: string } | null;
+  findById(sessionId: string): { scopeId: number; agentId: string; workspace: string } | null;
 }
 
 /**
@@ -1027,6 +1033,7 @@ export interface MessagingWorkspaceFiles {
 export interface MessagingBridgeDeps {
   repo: MessagingBindings;
   sessions: MessagingSessionIndex;
+  scopeNodes: Pick<ScopePathLookup, "path">;
   files: MessagingWorkspaceFiles;
   /**
    * The data root, so an inbound file can be written into the Session scratchpad the web
@@ -1502,6 +1509,7 @@ export class MessagingBridge {
    */
   private recordError(sessionId: string, err: unknown, code: string): void {
     const row = this.deps.sessions.findById(sessionId);
+    const projectId = row === null ? undefined : sessionProjectId(this.deps.scopeNodes, row);
     this.deps.errors.record({
       source: "messaging",
       err,
@@ -1516,7 +1524,7 @@ export class MessagingBridge {
       kind: messagingErrorKind(err, code),
       ctx: {
         sessionId,
-        ...(row !== null ? { projectId: row.projectId, agentId: row.agentId } : {}),
+        ...(row !== null && projectId !== undefined ? { projectId, agentId: row.agentId } : {}),
       },
     });
   }
@@ -1790,11 +1798,13 @@ export class MessagingBridge {
   ): Promise<AttachedFiles> {
     if (attachments.length === 0) return { input, written: [] };
     const row = this.deps.sessions.findById(entry.sessionId);
-    if (row === null) throw new Error(`session ${entry.sessionId} no longer exists`);
+    const projectId = row === null ? undefined : sessionProjectId(this.deps.scopeNodes, row);
+    if (row === null || projectId === undefined)
+      throw new Error(`session ${entry.sessionId} no longer exists`);
     return attachFilesToInput(
       input,
       [...attachments],
-      scratchpadDir(this.deps.root, row.projectId, row.agentId),
+      scratchpadDir(this.deps.root, projectId, row.agentId),
       entry.sessionId,
     );
   }

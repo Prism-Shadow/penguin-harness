@@ -125,6 +125,7 @@
         "../organization/src/runtime/service.ts"
       ],
       "@prismshadow/penguin-library-project": ["./src/index.ts"],
+      "@prismshadow/penguin-library-scope": ["../scope/src/index.ts"],
       "@prismshadow/penguin-library-session": ["../session/src/index.ts"],
       "@prismshadow/penguin-library-session/cli": ["../session/src/cli/index.ts"],
       "@prismshadow/penguin-library-session/mtime-gate": ["../session/src/mtime-gate.ts"],

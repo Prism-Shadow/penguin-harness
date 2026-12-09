@@ -683,7 +683,7 @@ async function createInner(
   // when a successor cannot take the state over, and at process exit.
   if (business !== null && manager !== null) {
     const envelope: HandedAgentState = {
-      state: business.api<object>("SessionRuntimeModule", "AgentState"),
+      state: business.api<object>("SessionStoreModule", "AgentState"),
       shape: agentStateShape,
     };
     ctx.resources.register(AGENT_STATE_RESOURCE_ID, envelope, () => {

@@ -34,7 +34,7 @@ import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/
 import { FLOW_TTL_MS } from "../src/services/model-oauth-service.js";
 import { jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import type { FetchFake } from "./fixtures/fetch.js";
-import { sessionRow } from "./fixtures/session.js";
+import { sessionRow, insertSession } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -131,7 +131,7 @@ describe("model-oauth routes", () => {
     ).json()) as ModelOAuthStartResponse;
 
     // A subscribed tab of this Project must be told the credentials changed.
-    t.deps.sessionsRepo.insert(sessionRow("td-live", { projectId, workspace: t.root }));
+    insertSession(t.deps, "td-live", { projectId, workspace: t.root });
     const events: ChannelEvent[] = [];
     t.deps.channels.get("td-live").subscribe((e) => events.push(e));
 

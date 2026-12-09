@@ -27,6 +27,7 @@ import {
   createCoreSessionLoader,
 } from "@prismshadow/penguin-library-platform/session-manager";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
+import { fakeScopeNodes } from "./fixtures/session.js";
 import { makeTempRoot, removeTempRoot, waitFor } from "./helpers.js";
 import {
   MOCK_MODEL_ID,
@@ -108,9 +109,10 @@ for (const { installed, legacy } of [
         const session = await agent.createSession({ workspaceDir: workspace });
         sessionId = session.sessionId;
         const now = new Date().toISOString();
+        const scopeNodes = fakeScopeNodes(PROJECT);
         const row: SessionRow = {
           sessionId,
-          projectId: PROJECT,
+          scopeId: 1,
           agentId: AGENT,
           modelId: MOCK_MODEL_ID,
           provider: "custom",
@@ -125,10 +127,11 @@ for (const { installed, legacy } of [
         sessions.insert(row);
         channels = new ChannelHub();
         manager = new SessionManager({
+          scopeNodes,
           sessions,
           channels,
           sources: new SessionSources(),
-          loader: createCoreSessionLoader(root),
+          loader: createCoreSessionLoader(root, undefined, { scopeNodes }),
           recorder: { record: async () => {} },
           log: () => {},
         });

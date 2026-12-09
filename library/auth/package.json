@@ -134,11 +134,10 @@
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
-    "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/penguin-library-trace": "workspace:*",
+    "@prismshadow/penguin-library-scope": "workspace:*",
     "hono": "^4.13.11"
   },
   "devDependencies": {

@@ -24,7 +24,6 @@
  * `elsewhere` rather than hidden: adopting it costs a row, while re-installing costs a
  * 30 MB transfer to reach the same place.
  */
-import type { Projects } from "@prismshadow/penguin-library-project";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";

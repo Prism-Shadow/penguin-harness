@@ -43,6 +43,7 @@
       "@prismshadow/penguin-library-model/model-catalog/catalog": [
         "../model/src/model-catalog/catalog.ts"
       ],
+      "@prismshadow/penguin-library-scope": ["../scope/src/index.ts"],
       "@prismshadow/penguin-library-session": ["../session/src/index.ts"],
       "@prismshadow/penguin-library-session/listing": ["../session/src/listing.ts"],
       "@prismshadow/penguin-library-session/mtime-gate": ["../session/src/mtime-gate.ts"],

@@ -64,7 +64,8 @@ import type {
 } from "@prismshadow/penguin-library-http/host-ports";
 import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Traces } from "@prismshadow/penguin-library-trace";
-import type { SessionIndex } from "@prismshadow/penguin-library-session";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
+import { scopeIdOfProject, type SessionIndex } from "@prismshadow/penguin-library-session";
 import { workbenchResult } from "./result.js";
 import type {
   WorkbenchApprovalMode,
@@ -377,6 +378,7 @@ export class WorkbenchService implements Workbenches {
   @Use() private readonly hmr!: WorkbenchHmr;
   @Use() private readonly agents!: WorkbenchAgentIndex;
   @Use() private readonly agentConfig!: AgentConfig;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly sessionIndex!: SessionIndex;
   @Use() private readonly traces!: Traces;
   @Use() private readonly runner!: WorkbenchTaskRunner;
@@ -1539,7 +1541,10 @@ export class WorkbenchService implements Workbenches {
 
   /** A workbench reaches the Sessions of its own Project and no others. */
   private ownSession(projectId: string, sessionId: string, call: string): void {
-    if (this.sessionIndex.findById(sessionId)?.projectId !== projectId) {
+    if (
+      this.sessionIndex.findById(sessionId)?.scopeId !==
+      scopeIdOfProject(this.scopeNodes, projectId)
+    ) {
       throw new Error(`${call}: this Project has no Session '${sessionId}'`);
     }
   }

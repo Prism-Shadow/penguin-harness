@@ -33,6 +33,7 @@ import {
   messagingAccountHoldersRoutes,
 } from "@prismshadow/penguin-library-messaging/account-routes";
 import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { WorkspaceFiles } from "@prismshadow/penguin-library-workspace";
 import type { Settings } from "@prismshadow/penguin-library-setting";
@@ -70,6 +71,7 @@ export class MessagingModule {
   @Use() private readonly log!: Log;
   @Use() private readonly messagingRepo!: MessagingBindings;
   @Use() private readonly sessionsRepo!: SessionIndex;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly workspaceFiles!: WorkspaceFiles;
   @Use() private readonly settings!: Settings;
   @Use() private readonly runner!: MessagingTaskRunner;
@@ -85,6 +87,7 @@ export class MessagingModule {
     const messaging = new MessagingBridge({
       repo: messagingRepo,
       sessions: sessionsRepo,
+      scopeNodes: this.scopeNodes,
       files: this.workspaceFiles,
       root: this.paths.root,
       attachmentLimits: () => toAttachmentLimits(this.settings.getAttachmentLimitsMb()),
@@ -119,6 +122,7 @@ export class MessagingModule {
       access: this.access,
       scanFlows,
       sessionsRepo,
+      scopeNodes: this.scopeNodes,
     });
   }
 }

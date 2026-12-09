@@ -85,8 +85,13 @@ export function projectsRoutes(deps: ProjectsRouteDeps): Hono<AppEnv> {
   });
 
   app.delete("/:projectId", async (c) => {
+    const mode = c.req.query("purge") === "true" ? "purge" : "soft";
     // Defensive id validation: deleteProject constructs the project directory path and recursively deletes it.
-    await deps.projectService.deleteProject(c.var.user.userId, requireValidId(c, "projectId"));
+    await deps.projectService.deleteProject(
+      c.var.user.userId,
+      requireValidId(c, "projectId"),
+      mode,
+    );
     return c.body(null, 204);
   });
 

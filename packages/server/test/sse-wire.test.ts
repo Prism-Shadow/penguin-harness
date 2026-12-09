@@ -12,7 +12,7 @@ import net from "node:net";
 import { serve } from "@hono/node-server";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { userText } from "@prismshadow/penguin-core";
-import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import { sessionRow, uniqueSessionId, insertSession } from "./fixtures/session.js";
 import { createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -49,7 +49,7 @@ it("a subscriber that stopped reading is cut off once its socket goes idle, and 
     return setSocketTimeout.call(this, ms > 0 ? 300 : 0, callback);
   });
   const sessionId = uniqueSessionId();
-  t.deps.sessionsRepo.insert(sessionRow(sessionId, { projectId: "wire-default_project" }));
+  insertSession(t.deps, sessionId, { projectId: "wire-default_project" });
   const channel = t.deps.channels.get(sessionId);
   const accepted = new Promise<net.Socket>((resolve) => server.once("connection", resolve));
   const res = await new Promise<http.IncomingMessage>((resolve, reject) => {

@@ -6,8 +6,17 @@
  * workbenches and directory-skills ports to the server's own mechanisms, provides the
  * AgentLifecycle mechanism, and re-exports the moved shapes for the server's own import paths.
  */
-import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import { createAgent, installPlugin, McpServerNameTakenError } from "@prismshadow/penguin-core";
+import { Bind, Component, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
+import {
+  createAgent,
+  installPlugin,
+  McpServerNameTakenError,
+  provisionProjectAgents,
+} from "@prismshadow/penguin-core";
+import {
+  type ScopeLifecycleParticipant,
+  scopeContainerOf,
+} from "@prismshadow/penguin-library-scope";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Paths } from "../hmr/capabilities.js";
@@ -119,5 +128,42 @@ export class AgentServiceProvider {
     // The service's own setup ran on its node before the move; its dispose effect (ending the
     // generation's removals) rides this node's context now.
     await this.AgentService.setup(ctx);
+  }
+}
+
+/** Seeds built-in Agents when a Project scope is created and removes Agent index rows on delete. */
+@Component({
+  name: "AgentScopeParticipant",
+  contributes: {
+    "ScopeModule.lifecycle": [{ id: "agent.defaults", label: "project agents", order: 10 }],
+  },
+})
+export class AgentScopeParticipant {
+  @Use() private readonly paths!: Paths;
+  @Use() private readonly agents!: AgentIndex;
+  @Bind("agent.defaults") participant!: ScopeLifecycleParticipant;
+
+  setup() {
+    this.participant = {
+      onScopeCreated: async (scope) => {
+        const projectId = scopeContainerOf(scope, "project")?.id;
+        if (projectId === undefined) return;
+        const agentIds = await provisionProjectAgents({ root: this.paths.root, projectId });
+        const base = Date.now();
+        agentIds.forEach((agentId, i) => {
+          this.agents.insertOrIgnore({
+            projectId,
+            agentId,
+            createdAt: new Date(base + i).toISOString(),
+          });
+        });
+      },
+      onScopeDeleting: (scope, ctx) => {
+        if (ctx.mode !== "purge") return;
+        const projectId = scopeContainerOf(scope, "project")?.id;
+        if (projectId === undefined) return;
+        this.agents.deleteByProject(projectId);
+      },
+    };
   }
 }

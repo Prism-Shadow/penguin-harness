@@ -6,27 +6,20 @@
  * and ports by hand and re-exports the moved shapes for the server's own import paths.
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import { provisionProjectAgents } from "@prismshadow/penguin-core";
 import type { Paths } from "../hmr/capabilities.js";
-import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { AppSeeds } from "./app-seeds.js";
 import { recordMigrated } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import type {
   Access,
-  AgentIndex,
   Members,
   ProjectConfigStore,
   ProjectLifecycle,
   Projects,
 } from "@prismshadow/penguin-library-project";
-import type { Users, UserDraftsStore } from "@prismshadow/penguin-library-auth";
-import type { SessionIndex, Schedules } from "@prismshadow/penguin-library-session";
+import type { ScopeLifecycle, ScopeNodes, ScopeRegistry } from "@prismshadow/penguin-library-scope";
+import type { Users } from "@prismshadow/penguin-library-auth";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
-import type { ErrorLog, UsageStore } from "@prismshadow/penguin-library-observability";
-import type { TraceIndex } from "@prismshadow/penguin-library-trace";
-import type { OrgCache } from "@prismshadow/penguin-library-organization";
-import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
-import { ProjectRuns, ProjectService } from "@prismshadow/penguin-library-project/project-service";
+import { ProjectService } from "@prismshadow/penguin-library-project/project-service";
 
 export * from "@prismshadow/penguin-library-project/project-service";
 
@@ -38,26 +31,13 @@ export class ProjectServiceProvider {
   @Use() private readonly users!: Users;
   @Use() private readonly projects!: Projects;
   @Use() private readonly members!: Members;
-  @Use() private readonly agents!: AgentIndex;
-  @Use() private readonly sessions!: SessionIndex;
-  @Use() private readonly usage!: UsageStore;
-  @Use() private readonly errors!: ErrorLog;
-  @Use() private readonly schedules!: Schedules;
-  /** Company-mode caches: a destroyed Project takes its organization projections with it. */
-  @Use() private readonly orgCache!: OrgCache;
   @Use() private readonly projectConfig!: ProjectConfigStore;
-  /** What destroying a Project needs of the session runtime — declared at the consumer. */
-  @Use() private readonly manager!: ProjectRuns;
-  /** Trace-index cleanup on Project destruction (rows describe files removed with the Project dir). */
-  @Use() private readonly traceIndex!: TraceIndex;
-  /** The Project's Agents' API settings and keys (web.db): a destroyed Project exposes nothing. */
-  @Use() private readonly agentApi!: AgentApi;
-  /** Users' unsent drafts of the Project and of its Sessions: nowhere left to send them. */
-  @Use() private readonly drafts!: UserDraftsStore;
+  /** The scope domain: the cascade driver and the root-scope answerer (PRFC-0029). */
+  @Use() private readonly scopeLifecycle!: ScopeLifecycle;
+  @Use() private readonly scopeRegistry!: ScopeRegistry;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   /** The one-time migrations of a Project's files: a Project created here has nothing to migrate. */
   @Use() private readonly dataMigrations!: ProjectDataMigrations;
-  /** The preinstalled built-in modules a new Project lists (PRFC-0030). */
-  @Use() private readonly pluginModules!: PluginModules;
   /** The seeds built-in plugins ship for their system apps' data, written once at creation. */
   @Use() private readonly appSeeds!: AppSeeds;
   @Provide() ProjectLifecycle!: ProjectLifecycle;
@@ -70,24 +50,15 @@ export class ProjectServiceProvider {
       users: this.users,
       projects: this.projects,
       members: this.members,
-      agents: this.agents,
-      sessions: this.sessions,
-      usage: this.usage,
-      errors: this.errors,
-      schedules: this.schedules,
-      orgCache: this.orgCache,
       projectConfig: this.projectConfig,
-      manager: this.manager,
-      traceIndex: this.traceIndex,
-      agentApi: this.agentApi,
-      drafts: this.drafts,
+      scopeLifecycle: this.scopeLifecycle,
+      scopeRegistry: this.scopeRegistry,
+      scopeNodes: this.scopeNodes,
       dataMigrations: {
         recordMigrated: (projectId: string, at: string): void =>
           recordMigrated(this.dataMigrations, projectId, at),
       },
-      pluginModules: this.pluginModules,
       appSeeds: this.appSeeds,
-      provisionAgents: provisionProjectAgents,
     });
     this.ProjectLifecycle = this.ProjectService;
   }

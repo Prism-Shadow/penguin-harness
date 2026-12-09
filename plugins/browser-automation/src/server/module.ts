@@ -39,7 +39,12 @@ import type {
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
 import { readResourceLimit } from "@prismshadow/penguin-library-setting/resource-limits";
 import { BROWSER_EXTENSIONS_KEY } from "@prismshadow/penguin-library-setting/repos/server-settings";
-import { ensureInstallId, shellPortOf, userChannelKey } from "@prismshadow/penguin-server/plugin";
+import {
+  ensureInstallId,
+  sessionProjectId,
+  shellPortOf,
+  userChannelKey,
+} from "@prismshadow/penguin-server/plugin";
 import type {
   Access,
   AppEnv,
@@ -52,6 +57,7 @@ import type {
   MachineDial,
   Paths,
   ProjectMachines,
+  ScopeNodes,
   SessionDrivers,
   SessionIndex,
   Settings,
@@ -194,6 +200,7 @@ export class BuiltinBrowserRoutes {
   @Use() private readonly prefs!: UiPrefsStore;
   @Use() private readonly drivers!: SessionDrivers;
   @Use() private readonly sessions!: SessionIndex;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly access!: Access;
   @Use() private readonly config!: Config;
   @Use() private readonly machineDial!: MachineDial;
@@ -232,7 +239,10 @@ export class BuiltinBrowserRoutes {
       port,
       root: this.paths.root,
       maxOpen: () => readResourceLimit(settings, "browserMaxOpen"),
-      projectOf: (sessionId) => this.sessions.findById(sessionId)?.projectId ?? null,
+      projectOf: (sessionId) => {
+        const row = this.sessions.findById(sessionId);
+        return row === null ? null : (sessionProjectId(this.scopeNodes, row) ?? null);
+      },
       publish: (event) => {
         try {
           for (const user of users.list()) if (user.isAdmin) publishTo(user.userId, event);
@@ -289,7 +299,7 @@ export class BuiltinBrowserRoutes {
         });
     relays?.start();
     this.routes = builtinBrowserRoutes(browser, {
-      resourceAccess: { access: this.access, sessions: this.sessions },
+      resourceAccess: { access: this.access, sessions: this.sessions, scopeNodes: this.scopeNodes },
       // A conversation on a machine is the machine's to vouch for (its panel opens pages here).
       sessionMachine: (projectId, sessionId, named) =>
         machineHolding((id) => projectMachines.projectApis(id), projectId, sessionId, named),

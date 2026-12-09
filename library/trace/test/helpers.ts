@@ -9,6 +9,7 @@ import path from "node:path";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
+import { ScopeNodesRepo } from "@prismshadow/penguin-library-scope";
 import type { SessionOrigins } from "@prismshadow/penguin-library-session";
 import type { PricingLookup } from "../src/cost.js";
 import type { RecordedSource } from "../src/listing.js";
@@ -85,25 +86,28 @@ export function makeTraceHarness(
   traceIndex: TraceIndexService;
   service: TraceService;
   sources: SessionSources;
+  scopeNodes: ScopeNodesRepo;
   /** Paths of every Trace shard the service read from disk (windowed-read IO assertions); reset freely between calls. */
   shardReads: string[];
   close: () => void;
 } {
   const db = openDatabase(":memory:");
   const sources = opts.sources ?? new SessionSources();
+  const scopeNodes = wire(ScopeNodesRepo, { db });
   const repo = wire(TraceIndexRepo, { db });
-  const traceIndex = wire(TraceIndexService, { paths: { root }, repo, sources });
+  const traceIndex = wire(TraceIndexService, { paths: { root }, repo, sources, scopeNodes });
   const shardReads: string[] = [];
   const service = wire(TraceService, {
     paths: { root },
     index: traceIndex,
     store: repo,
+    scopeNodes,
     ...(opts.sessions !== undefined ? { sessions: opts.sessions } : {}),
     ...(opts.lookupPricing !== undefined ? { lookupPricing: opts.lookupPricing } : {}),
     sources,
     observeShardRead: (p: string) => shardReads.push(p),
   });
-  return { traceIndex, service, sources, shardReads, close: () => db.close() };
+  return { traceIndex, service, sources, scopeNodes, shardReads, close: () => db.close() };
 }
 
 /** Writes a Trace JSONL file directly (for building historical / discovery scenarios). */

@@ -4,7 +4,7 @@
  * the pricing/balance types. Declared apart from what implements them — the server's
  * ProjectConfigStore and model services implement the reads and writes these name.
  */
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { ModelRefDto } from "@prismshadow/penguin-core/interfaces";
 
 // ---------------------------------------------------------------------------
 // Pricing (per-model list price and its promotion fractions)

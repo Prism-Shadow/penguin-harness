@@ -26,6 +26,7 @@
       "@prismshadow/penguin-library-http/ids": ["../http/src/ids.ts"],
       "@prismshadow/penguin-library-http/plugin-ports": ["../http/src/plugin-ports.ts"],
       "@prismshadow/penguin-library-http/settle": ["../http/src/settle.ts"],
+      "@prismshadow/penguin-library-scope": ["../scope/src/index.ts"],
       "@prismshadow/penguin-library-http/skill-import-limits": [
         "../http/src/skill-import-limits.ts"
       ],

@@ -23,11 +23,11 @@ import type { TestApp } from "./helpers.js";
 
 const SID = "session-2026-09-21-10-00-00-aabb0001";
 
-function rowFor(projectId: string): SessionRow {
+function rowFor(scopeId: number): SessionRow {
   const at = new Date().toISOString();
   return {
     sessionId: SID,
-    projectId,
+    scopeId,
     agentId: "default_agent",
     provider: "custom",
     modelId: "m1",
@@ -84,8 +84,8 @@ describe("the Agent state across a swap", () => {
     const held = new Promise<void>((resolve) => (release = resolve));
     t = await createTestApp();
     const before = t.deps.manager;
-    before.adopt(rowFor("default_project"), heldSession(runs, held));
-    t.deps.sessionsRepo.insert(rowFor("default_project"));
+    before.adopt(rowFor(t.deps.scopeId("default_project")), heldSession(runs, held));
+    t.deps.sessionsRepo.insert(rowFor(t.deps.scopeId("default_project")));
     await before.startTask(SID, [assistantText("first")]);
     await waitFor(() => runs.length === 1);
 
@@ -114,7 +114,7 @@ describe("the Agent state across a swap", () => {
     // The successor has no state to find the Session in, so it loads it — from here.
     t = await createTestApp({ loader: { load: async () => session } });
     const before = t.deps.manager;
-    t.deps.sessionsRepo.insert(rowFor("default_project"));
+    t.deps.sessionsRepo.insert(rowFor(t.deps.scopeId("default_project")));
     await before.startTask(SID, [assistantText("first")]);
     await waitFor(() => runs.length === 1);
     // The predecessor "was another build": its state's recorded shape is not this one's.

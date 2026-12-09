@@ -12,7 +12,7 @@ import type { AgentApiKeyCreateResponse } from "../src/api/types.js";
 import { HEARTBEAT_MS } from "../src/http/sse.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
-import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import { sessionRow, uniqueSessionId, insertSession } from "./fixtures/session.js";
 import {
   carryStreamAnswer,
   StreamAnswer,
@@ -56,7 +56,7 @@ describe("an open Session stream after its reader loses access", () => {
     });
     expect(added.status).toBe(201);
     const sid = uniqueSessionId();
-    t.deps.sessionsRepo.insert(sessionRow(sid, { projectId }));
+    insertSession(t.deps, sid, { projectId });
     return sid;
   }
 
@@ -125,7 +125,7 @@ describe("an open Session stream after its reader loses access", () => {
     expect(minted.status).toBe(201);
     const key = (await minted.json()) as AgentApiKeyCreateResponse;
     const sid = uniqueSessionId();
-    t.deps.sessionsRepo.insert(sessionRow(sid, { client: "api" }));
+    insertSession(t.deps, sid, { client: "api" });
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     const response = await t.app.request(`/api/amsp/v1/sessions/${sid}/stream`, {
       headers: { authorization: `Bearer ${key.secret}` },

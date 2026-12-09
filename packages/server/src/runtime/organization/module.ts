@@ -22,6 +22,7 @@ import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Errors, UsageQueries } from "@prismshadow/penguin-library-observability";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import { OrgStore } from "@prismshadow/penguin-library-organization/store";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
 import { SEMANTIC_ID_RULES } from "@prismshadow/penguin-library-project/semantic-id";
@@ -63,6 +64,7 @@ export class OrganizationModule {
   @Use() private readonly agentsRepo!: AgentIndex;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly usage!: UsageQueries;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly errors!: Errors;
   @Use() private readonly settings!: Settings;
   @Use() private readonly messagingRepo!: MessagingBindings;
@@ -81,6 +83,7 @@ export class OrganizationModule {
       root: this.config.root,
       store: new OrgStore(this.config.root),
       cache: this.cache,
+      scopeNodes: this.scopeNodes,
       projects: this.projects,
       members: this.members,
       sessions: this.sessionsRepo,
@@ -132,7 +135,20 @@ export class OrganizationModule {
           }),
         acceptsNew: isNewSemanticId,
       },
-      usage: this.usage,
+      usage: {
+        costBySession: (projectId, sessionIds, fromTs, toTs) => {
+          const sid = this.scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
+          return sid === undefined
+            ? Promise.resolve({ bySession: new Map(), unpriced: false })
+            : this.usage.costBySession(sid, sessionIds, fromTs, toTs);
+        },
+        dailyCostForSessions: (projectId, sessionIds, fromTs, toTs) => {
+          const sid = this.scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
+          return sid === undefined
+            ? Promise.resolve([])
+            : this.usage.dailyCostForSessions(sid, sessionIds, fromTs, toTs);
+        },
+      },
       messagingChannel: (sessionId) => enabledMessagingChannel(this.messagingRepo, sessionId),
       errors: this.errors,
       notifyProject: (projectId, event) => {

@@ -31,7 +31,13 @@ import type {
 import { ApprovalRegistry } from "@prismshadow/penguin-library-session/runtime/approvals";
 import type { ServerEvent, SubagentMessageResponse } from "../src/api/types.js";
 import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
-import { adoptSession, fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import {
+  adoptSession,
+  fakeSession,
+  sessionRow,
+  uniqueSessionId,
+  insertSession,
+} from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -150,7 +156,7 @@ describe("session subagent routes and liveness", () => {
     );
     // A released child with its own session row: the message route resolves its owning agent
     // from this row and asks core to revive it.
-    t.deps.sessionsRepo.insert(sessionRow(CHILD_RELEASED, { projectId: PROJECT }));
+    insertSession(t.deps, CHILD_RELEASED, { projectId: PROJECT });
     await writeTraceFile(t.root, PROJECT, parent.agentId, "2026-02-01", SID, 1, [
       sessionMeta({
         session_id: SID,
@@ -210,7 +216,7 @@ describe("session subagent routes and liveness", () => {
 
   it("does not revive a different parent's child merely because its row is in the same Project", async () => {
     const unrelated = uniqueSessionId();
-    t.deps.sessionsRepo.insert(sessionRow(unrelated, { projectId: PROJECT }));
+    insertSession(t.deps, unrelated, { projectId: PROJECT });
     const res = await api.post(`/api/sessions/${SID}/subagents/${unrelated}/message`, {
       text: "Hello",
     });
@@ -348,9 +354,7 @@ describe("session subagent routes and liveness", () => {
   it("jumping to a running subagent session reports running status, streams live child records/approvals, and converges to idle", async () => {
     const childId = uniqueSessionId();
     children[0] = { sessionId: childId, subagentId: "subagent-jump01", running: true };
-    t.deps.sessionsRepo.insert(
-      sessionRow(childId, { projectId: PROJECT, approvalMode: "always-ask" }),
-    );
+    insertSession(t.deps, childId, { projectId: PROJECT, approvalMode: "always-ask" });
     stateListeners[0]!();
 
     // 1. Direct GET /api/sessions/:childId reports status "running" while hosted by parent.

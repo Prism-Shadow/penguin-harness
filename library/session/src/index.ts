@@ -17,6 +17,9 @@
  * - `./repos` (and per-file) - the storing components.
  */
 export {
+  scopeIdOfProject,
+  sessionProjectId,
+  type ScopePathLookup,
   SessionIndex,
   SessionDrivers,
   SessionOrigins,
@@ -64,3 +67,4 @@ export type {
   SessionBackgroundEvent,
   SessionApprovalsEvent,
 } from "./ports.js";
+export { SessionsScopeParticipant } from "./scope-participant.js";

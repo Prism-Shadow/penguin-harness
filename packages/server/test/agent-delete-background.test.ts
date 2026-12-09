@@ -136,7 +136,7 @@ describe("deleting a large Agent", () => {
       const sessionId = "session-2026-10-26-09-00-00-0abc0001";
       t.deps.sessionsRepo.insert({
         sessionId,
-        projectId: PROJECT,
+        scopeId: t.deps.scopeId(PROJECT),
         agentId: "pinned_one",
         provider: "custom",
         modelId: "m-dev",

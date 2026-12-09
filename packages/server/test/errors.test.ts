@@ -82,12 +82,22 @@ import { StreamErrorWatcher } from "@prismshadow/penguin-library-session/runtime
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
+import { fakeScopeNodes } from "./fixtures/session.js";
 
+const stubScopes = fakeScopeNodes(
+  "p1",
+  "p2",
+  "p-other",
+  "p-gone",
+  "p-empty",
+  "p-routine",
+  "p-fault",
+);
 function row(date: string, o: Partial<ErrorRecordInsert> = {}): ErrorRecordInsert {
   return {
     ts: `${date}T10:00:00.000Z`,
     date,
-    projectId: "p1",
+    scopeId: 1,
     agentId: null,
     sessionId: null,
     source: "http",
@@ -113,7 +123,7 @@ describe("errors-repo", () => {
     repo.insert(row("2026-07-06"));
     repo.insert(row("2026-07-06", { kind: "expected", code: "not_found", status: 404 }));
     repo.insert(row("2026-07-06", { kind: "expected", code: "bad_request", status: 400 }));
-    expect(repo.summary("p1")).toEqual({ total: 3, unexpected: 1 });
+    expect(repo.summary(1)).toEqual({ total: 3, unexpected: 1 });
   });
 
   it("top error code: grouped by source+code+kind, takes the highest count", () => {
@@ -122,15 +132,15 @@ describe("errors-repo", () => {
     repo.insert(row("2026-07-06", { kind: "expected", code: "not_found", status: 404 }));
     repo.insert(row("2026-07-06", { kind: "expected", code: "not_found", status: 404 }));
 
-    expect(repo.topCode("p1")).toEqual({
+    expect(repo.topCode(1)).toEqual({
       source: "http",
       code: "internal",
       kind: "unexpected",
       count: 3,
     });
     // No errors / no errors in range -> null (the frontend uses this to hide the metric).
-    expect(repo.topCode("p-empty")).toBeNull();
-    expect(repo.topCode("p1", { from: "2026-07-07" })).toBeNull();
+    expect(repo.topCode(5)).toBeNull();
+    expect(repo.topCode(1, { from: "2026-07-07" })).toBeNull();
   });
 
   it("date range and agent filters (HTTP / process errors have no agent_id)", () => {
@@ -138,11 +148,11 @@ describe("errors-repo", () => {
     repo.insert(row("2026-07-06", { kind: "expected" }));
     repo.insert(row("2026-07-06", { agentId: "a1", source: "session" }));
 
-    expect(repo.summary("p1")).toEqual({ total: 3, unexpected: 2 });
-    expect(repo.summary("p1", { from: "2026-07-06" })).toEqual({ total: 2, unexpected: 1 });
-    expect(repo.summary("p1", { agentId: "a1" })).toEqual({ total: 1, unexpected: 1 });
-    expect(repo.topCode("p1", { agentId: "a1" })).toMatchObject({ source: "session", count: 1 });
-    expect(repo.recent("p1", { agentId: "a1" })).toHaveLength(1);
+    expect(repo.summary(1)).toEqual({ total: 3, unexpected: 2 });
+    expect(repo.summary(1, { from: "2026-07-06" })).toEqual({ total: 2, unexpected: 1 });
+    expect(repo.summary(1, { agentId: "a1" })).toEqual({ total: 1, unexpected: 1 });
+    expect(repo.topCode(1, { agentId: "a1" })).toMatchObject({ source: "session", count: 1 });
+    expect(repo.recent(1, { agentId: "a1" })).toHaveLength(1);
   });
 
   it("recent folds a day's repeats into one row, with how many and the first and last time", () => {
@@ -165,7 +175,7 @@ describe("errors-repo", () => {
     at("2026-07-07T08:00:00.000Z");
 
     const rows = repo
-      .recent("p1")
+      .recent(1)
       .map(({ ts, firstTs, count, kind, message }) => ({ ts, firstTs, count, kind, message }));
     expect(rows).toEqual([
       {
@@ -199,16 +209,16 @@ describe("errors-repo", () => {
       },
     ]);
     // A page is rows, and the pager counts rows; the summary still counts the records.
-    expect(repo.recent("p1", {}, 2, 2).map((r) => r.ts)).toEqual([
+    expect(repo.recent(1, {}, 2, 2).map((r) => r.ts)).toEqual([
       "2026-07-06T17:45:00.000Z",
       "2026-07-06T13:00:00.000Z",
     ]);
-    expect(repo.rowCount("p1")).toBe(4);
-    expect(repo.summary("p1")).toEqual({ total: 6, unexpected: 1 });
-    expect(repo.topCode("p1")).toMatchObject({ code: "messaging_connect_failed", count: 5 });
+    expect(repo.rowCount(1)).toBe(4);
+    expect(repo.summary(1)).toEqual({ total: 6, unexpected: 1 });
+    expect(repo.topCode(1)).toMatchObject({ code: "messaging_connect_failed", count: 5 });
     // Filters narrow the records before they fold.
-    expect(repo.rowCount("p1", { kind: "unexpected" })).toBe(1);
-    expect(repo.recent("p1", { from: "2026-07-06", to: "2026-07-06" })).toHaveLength(3);
+    expect(repo.rowCount(1, { kind: "unexpected" })).toBe(1);
+    expect(repo.recent(1, { from: "2026-07-06", to: "2026-07-06" })).toHaveLength(3);
   });
 
   it("the day a row folds by is the viewer's, from the offset the read carries", () => {
@@ -219,34 +229,34 @@ describe("errors-repo", () => {
     repo.insert(row("2026-07-06", late));
     repo.insert(row("2026-07-07", early));
 
-    expect(repo.recent("p1").map((r) => r.count)).toEqual([1, 1]);
-    expect(repo.rowCount("p1")).toBe(2);
+    expect(repo.recent(1).map((r) => r.count)).toEqual([1, 1]);
+    expect(repo.rowCount(1)).toBe(2);
     // UTC+8 and UTC-5: both land on one local day, so one row says twice.
     for (const offset of [480, -300]) {
-      expect(repo.recent("p1", {}, 20, 0, offset).map((r) => r.count)).toEqual([2]);
-      expect(repo.rowCount("p1", {}, offset)).toBe(1);
+      expect(repo.recent(1, {}, 20, 0, offset).map((r) => r.count)).toEqual([2]);
+      expect(repo.rowCount(1, {}, offset)).toBe(1);
     }
     // UTC itself splits them again.
-    expect(repo.rowCount("p1", {}, 0)).toBe(2);
+    expect(repo.rowCount(1, {}, 0)).toBe(2);
   });
 
   it("deleteFiltered follows the caller's includeGlobal: a member's clear leaves unattributed rows, an admin's takes them", () => {
     // Unattributed rows appear in every Project's admin view and in no member's. The clear
     // reaches exactly what the caller's read reaches, so only a read that includes them
     // deletes them; another Project's rows are out of reach either way.
-    repo.insert(row("2026-07-06", { projectId: null, source: "process", message: "crash" }));
-    repo.insert(row("2026-07-06", { projectId: "p-other", message: "other tenant" }));
+    repo.insert(row("2026-07-06", { scopeId: null, source: "process", message: "crash" }));
+    repo.insert(row("2026-07-06", { scopeId: 3, message: "other tenant" }));
     repo.insert(row("2026-07-06", { message: "mine" }));
     const remaining = () =>
       db
-        .prepare("SELECT message FROM error_records ORDER BY id")
+        .prepare("SELECT message FROM scope_error_records ORDER BY id")
         .all()
         .map((r) => r.message);
 
-    expect(repo.deleteFiltered("p1")).toBe(1);
+    expect(repo.deleteFiltered(1)).toBe(1);
     expect(remaining()).toEqual(["crash", "other tenant"]);
 
-    expect(repo.deleteFiltered("p1", { includeGlobal: true })).toBe(1);
+    expect(repo.deleteFiltered(1, { includeGlobal: true })).toBe(1);
     expect(remaining()).toEqual(["other tenant"]);
   });
 
@@ -254,7 +264,7 @@ describe("errors-repo", () => {
 
   const messages = () =>
     db
-      .prepare("SELECT message FROM error_records ORDER BY id")
+      .prepare("SELECT message FROM scope_error_records ORDER BY id")
       .all()
       .map((r) => r.message as string);
 
@@ -269,8 +279,8 @@ describe("errors-repo", () => {
     const capped = wire(ErrorsRepo, { db: db, maxRows: 3, pruneEvery: 1 });
     capped.insert(row("2026-07-06", { message: "keep-1" })); // id 1
     capped.insert(row("2026-07-06", { message: "keep-2" })); // id 2
-    capped.insert(row("2026-07-06", { projectId: "p-gone", message: "gone" })); // id 3
-    capped.deleteByProject("p-gone"); // id 3 becomes a gap: MAX(id) is now decoupled from the actual row count
+    capped.insert(row("2026-07-06", { scopeId: 4, message: "gone" })); // id 3
+    capped.deleteByScopeIds([4]); // id 3 becomes a gap: MAX(id) is now decoupled from the actual row count
 
     // 3 rows in the table = exactly at the cap; none should be deleted. An approximation (id <= MAX(id) - 3) would wrongly delete keep-1.
     capped.insert(row("2026-07-06", { message: "keep-3" })); // id 4
@@ -294,17 +304,17 @@ describe("error-recorder", () => {
   afterEach(() => db.close());
 
   it("a non-HTTP failure is unexpected, with no status and the attribution it was given", () => {
-    wire(ErrorRecorder, { errors: repo, clock: { now: now } }).record({
+    wire(ErrorRecorder, { errors: repo, scopeNodes: stubScopes, clock: { now: now } }).record({
       source: "session",
       err: new Error("drive crashed"),
       ctx: { projectId: "p1", agentId: "a1", sessionId: "s1" },
       code: "session_run_failed",
     });
-    expect(db.prepare("SELECT * FROM error_records").get()).toMatchObject({
+    expect(db.prepare("SELECT * FROM scope_error_records").get()).toMatchObject({
       kind: "unexpected",
       code: "session_run_failed",
       status: null,
-      project_id: "p1",
+      scope_id: 1,
       agent_id: "a1",
       session_id: "s1",
       date: "2026-07-06",
@@ -312,10 +322,10 @@ describe("error-recorder", () => {
   });
 
   it("non-Error throwables and overlong messages: stringified and truncated to the cap", () => {
-    const rec = wire(ErrorRecorder, { errors: repo, clock: { now: now } });
+    const rec = wire(ErrorRecorder, { errors: repo, scopeNodes: stubScopes, clock: { now: now } });
     rec.record({ source: "process", err: "a string error", code: "unhandled_rejection" });
     rec.record({ source: "usage", err: new Error("x".repeat(MESSAGE_MAX + 100)) });
-    const rows = db.prepare("SELECT message FROM error_records ORDER BY id").all();
+    const rows = db.prepare("SELECT message FROM scope_error_records ORDER BY id").all();
     expect(rows[0]!.message).toBe("a string error");
     expect((rows[1]!.message as string).length).toBe(MESSAGE_MAX);
   });
@@ -327,7 +337,11 @@ describe("error-recorder", () => {
       },
     } as unknown as ErrorsRepo;
     expect(() =>
-      wire(ErrorRecorder, { errors: broken, clock: { now: () => new Date() } }).record({
+      wire(ErrorRecorder, {
+        errors: broken,
+        scopeNodes: stubScopes,
+        clock: { now: () => new Date() },
+      }).record({
         source: "http",
         err: new Error("x"),
       }),
@@ -335,10 +349,12 @@ describe("error-recorder", () => {
   });
 
   it("explicit kind wins over HttpError inference (sources self-report human need)", () => {
-    const rec = wire(ErrorRecorder, { errors: repo, clock: { now: now } });
+    const rec = wire(ErrorRecorder, { errors: repo, scopeNodes: stubScopes, clock: { now: now } });
     rec.record({ source: "llm", err: "timed out", code: "llm_timeout", kind: "expected" });
     rec.record({ source: "llm", err: "auth failed", code: "llm_failed", kind: "unexpected" });
-    const rows = db.prepare("SELECT kind, source, status FROM error_records ORDER BY id").all();
+    const rows = db
+      .prepare("SELECT kind, source, status FROM scope_error_records ORDER BY id")
+      .all();
     expect(rows[0]).toMatchObject({ kind: "expected", source: "llm", status: null });
     expect(rows[1]).toMatchObject({ kind: "unexpected", source: "llm", status: null });
   });
@@ -348,7 +364,7 @@ describe("error-recorder", () => {
     // close, classified by messagingErrorKind, persisted under `messaging_connect_failed`.
     // Both rows land — the log keeps everything — but only the one a person has to act on
     // reaches the unexpected count the cost center highlights.
-    const rec = wire(ErrorRecorder, { errors: repo, clock: { now: now } });
+    const rec = wire(ErrorRecorder, { errors: repo, scopeNodes: stubScopes, clock: { now: now } });
     const closed = (message: string, code: number, recovers: boolean) =>
       new MessagingConnectionClosedError(message, code, recovers);
     for (const err of [
@@ -364,21 +380,27 @@ describe("error-recorder", () => {
         ctx: { projectId: err.recovers ? "p-routine" : "p-fault" },
       });
     }
-    const rows = db.prepare("SELECT kind, code, message FROM error_records ORDER BY id").all();
+    const rows = db
+      .prepare("SELECT kind, code, message FROM scope_error_records ORDER BY id")
+      .all();
     expect(rows[0]).toMatchObject({ kind: "expected", code: "messaging_connect_failed" });
     expect(rows[1]).toMatchObject({ kind: "unexpected", code: "messaging_connect_failed" });
-    expect(repo.summary("p-routine")).toEqual({ total: 1, unexpected: 0 });
-    expect(repo.summary("p-fault")).toEqual({ total: 1, unexpected: 1 });
+    expect(repo.summary(6)).toEqual({ total: 1, unexpected: 0 });
+    expect(repo.summary(7)).toEqual({ total: 1, unexpected: 1 });
   });
 
   // —— Short-window dedup (the first line of defense against error storms) ——
 
   const count = () =>
-    db.prepare("SELECT COUNT(*) AS n FROM error_records").get()!.n as unknown as number;
+    db.prepare("SELECT COUNT(*) AS n FROM scope_error_records").get()!.n as unknown as number;
 
   it("short-window dedup: same-kind errors persist once per window, then resume", () => {
     let t = Date.parse("2026-07-06T10:00:00Z");
-    const rec = wire(ErrorRecorder, { errors: repo, clock: { now: () => new Date(t) } });
+    const rec = wire(ErrorRecorder, {
+      errors: repo,
+      scopeNodes: stubScopes,
+      clock: { now: () => new Date(t) },
+    });
     const boom = () =>
       rec.record({
         source: "http",
@@ -400,7 +422,7 @@ describe("error-recorder", () => {
   });
 
   it("dedup never crosses source / code / Project (kinds don't suppress each other)", () => {
-    const rec = wire(ErrorRecorder, { errors: repo, clock: { now: now } }); // time frozen: everything lands in the same window
+    const rec = wire(ErrorRecorder, { errors: repo, scopeNodes: stubScopes, clock: { now: now } }); // time frozen: everything lands in the same window
     const err = new Error("boom");
     rec.record({ source: "http", err, ctx: { projectId: "p1" }, code: "c1" });
     rec.record({ source: "http", err, ctx: { projectId: "p1" }, code: "c1" }); // same kind: discarded
@@ -416,7 +438,11 @@ describe("error-recorder", () => {
     // when none has expired. Either way no distinct error may be lost and a burst of one error
     // must still collapse to one row.
     let t = Date.parse("2026-07-06T10:00:00Z");
-    const rec = wire(ErrorRecorder, { errors: repo, clock: { now: () => new Date(t) } });
+    const rec = wire(ErrorRecorder, {
+      errors: repo,
+      scopeNodes: stubScopes,
+      clock: { now: () => new Date(t) },
+    });
     const boom = (code: string) =>
       rec.record({ source: "http", err: "boom", ctx: { projectId: "p1" }, code });
 
@@ -450,9 +476,14 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
   afterEach(() => db.close());
 
   const watcher = () =>
-    new StreamErrorWatcher(wire(ErrorRecorder, { errors: repo, clock: { now: now } }), CTX);
+    new StreamErrorWatcher(
+      wire(ErrorRecorder, { errors: repo, scopeNodes: stubScopes, clock: { now: now } }),
+      CTX,
+    );
   const rows = () =>
-    db.prepare("SELECT * FROM error_records ORDER BY id").all() as Array<Record<string, unknown>>;
+    db.prepare("SELECT * FROM scope_error_records ORDER BY id").all() as Array<
+      Record<string, unknown>
+    >;
 
   /** A legacy stream's abort: prose reason only (cores from before the unified error pair). */
   function legacyAbort(reason: string): AmspRecord {
@@ -506,7 +537,7 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
       kind: "unexpected",
       code: "llm_failed",
       message: "llm request failed after 5 retries: 400 unknown parameter",
-      project_id: "p1",
+      scope_id: 1,
       agent_id: "a1",
       session_id: "s1",
       status: null,
@@ -781,7 +812,7 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
       source: "environment",
       kind: "expected", // error fed back to the model; the Agent adjusts on its own — no human needed
       code: "tool_fatal:write_file",
-      project_id: "p1",
+      scope_id: 1,
       agent_id: "a1",
       session_id: "s1",
     });
@@ -876,7 +907,7 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
       message: "llm request error: 401 invalid api key",
       agent_id: "agent-child", // derived from the agent_state path; not the parent's a1
       session_id: "session-child",
-      project_id: "p1", // projectId always takes the parent's (a sub-session is always in the same Project)
+      scope_id: 1, // projectId always takes the parent's (a sub-session is always in the same Project)
     });
   });
 
@@ -896,7 +927,7 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
       message: "child boom",
       agent_id: "agent-child",
       session_id: "session-child",
-      project_id: "p1",
+      scope_id: 1,
     });
   });
 
@@ -970,7 +1001,7 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
       code: "context_refused",
       message:
         "the provider refused a request on this context: prompt is too long; it was handed off to a new context from its Trace. Too little room was left under the model's window: check the model's context_window or lower compaction.max_context_length.",
-      project_id: "p1",
+      scope_id: 1,
       agent_id: "a1",
       session_id: "s1",
     });
@@ -1095,7 +1126,7 @@ describe("stream-error-watcher (LLM / Environment errors)", () => {
       code: "compaction_failed",
       message:
         "summarize compaction failed after 5 attempts: the response contained no usable summary; trigger context, original context kept.",
-      project_id: "p1",
+      scope_id: 1,
       agent_id: "a1",
       session_id: "s1",
     });
@@ -1213,7 +1244,7 @@ describe("HTTP onError persistence (integration)", () => {
   });
 
   const errorRows = () =>
-    t.deps.db.prepare("SELECT * FROM error_records ORDER BY id").all() as Array<
+    t.deps.db.prepare("SELECT * FROM scope_error_records ORDER BY id").all() as Array<
       Record<string, unknown>
     >;
 
@@ -1228,7 +1259,7 @@ describe("HTTP onError persistence (integration)", () => {
     expect(rows[0]!.code).toBe("agent_not_found");
     expect(rows[0]!.status).toBe(404);
     // Taken from the route params, but only when the requester actually has access — see the "HTTP error attribution" test group below.
-    expect(rows[0]!.project_id).toBe(projectId);
+    expect(rows[0]!.scope_id).toBe(t.deps.scopeId(projectId));
   });
 
   it("unexpected error (service layer throws a plain Error) → unexpected + 500", async () => {
@@ -1247,7 +1278,7 @@ describe("HTTP onError persistence (integration)", () => {
     expect(rows[0]!.code).toBe("internal");
     expect(rows[0]!.status).toBe(500);
     expect(rows[0]!.message).toBe("query blew up");
-    expect(rows[0]!.project_id).toBe(projectId);
+    expect(rows[0]!.scope_id).toBe(t.deps.scopeId(projectId));
   });
 
   it("errors exposed via the usage endpoint: summary / top code / recent", async () => {
@@ -1280,7 +1311,7 @@ describe("HTTP onError persistence (integration)", () => {
       body: JSON.stringify({ userId: "err_user", password: "wrong-password" }),
     });
     expect(bad.status).toBe(401);
-    expect(errorRows().filter((r) => r.project_id === null)).toHaveLength(1);
+    expect(errorRows().filter((r) => r.scope_id === null)).toHaveLength(1);
 
     // A regular member in their own Project: sees none of it.
     const plain = await provisionUser(t.app, "plain_user");
@@ -1314,7 +1345,7 @@ describe("HTTP onError persistence (integration)", () => {
       repo.insert({
         ts: "2026-07-27T00:00:00.000Z",
         date: "2026-07-27",
-        projectId: owner,
+        scopeId: owner === null ? null : t.deps.scopeId(owner),
         agentId: "a1",
         sessionId: "s1",
         source: "http",
@@ -1376,7 +1407,7 @@ describe("HTTP onError persistence (integration)", () => {
       repo.insert({
         ts,
         date: ts.slice(0, 10),
-        projectId,
+        scopeId: t.deps.scopeId(projectId),
         agentId: "a1",
         sessionId: "s1",
         source: "http",
@@ -1420,7 +1451,7 @@ describe("HTTP onError persistence (integration)", () => {
       repo.insert({
         ts,
         date: ts.slice(0, 10),
-        projectId,
+        scopeId: t.deps.scopeId(projectId),
         agentId: "a1",
         sessionId: "s1",
         source: "messaging",
@@ -1475,7 +1506,7 @@ describe("HTTP onError persistence (integration)", () => {
   const seedRow = (o: Partial<ErrorRecordInsert> & { date: string; code: string }) =>
     wire(ErrorsRepo, { db: t.deps.db }).insert({
       ts: `${o.date}T00:00:00.000Z`,
-      projectId,
+      scopeId: t.deps.scopeId(projectId),
       agentId: null,
       sessionId: null,
       source: "http",
@@ -1551,7 +1582,7 @@ describe("HTTP onError persistence (integration)", () => {
 
   it("a member cannot clear the log, so it is no route to the unattributed rows", async () => {
     seedRow({ date: "2026-07-06", code: "project_row" });
-    seedRow({ date: "2026-07-06", code: "unattributed_row", projectId: null, source: "process" });
+    seedRow({ date: "2026-07-06", code: "unattributed_row", scopeId: null, source: "process" });
 
     // The refusals below are recorded by app.onError like any other, so the seeded rows are
     // read back by code rather than by counting the table.
@@ -1592,7 +1623,7 @@ describe("HTTP onError persistence (integration)", () => {
     wire(ErrorsRepo, { db: t.deps.db }).insert({
       ts: "2026-07-06T00:00:00.000Z",
       date: "2026-07-06",
-      projectId: null,
+      scopeId: null,
       agentId: null,
       sessionId: null,
       source: "process",
@@ -1611,12 +1642,13 @@ describe("HTTP onError persistence (integration)", () => {
       `/api/projects/default_project/usage/errors?from=2026-07-06&to=2026-07-06`,
     );
     expect(await cleared.json()).toEqual({ deleted: 1 });
-    expect(errorRows().filter((r) => r.project_id === null)).toHaveLength(0);
+    expect(errorRows().filter((r) => r.scope_id === null)).toHaveLength(0);
   });
 
-  it("deleting a Project deletes its error records and nobody else's", async () => {
+  it("soft-deleting a Project retains its error records, while ?purge=true deletes only that Project's rows", async () => {
+    const sid = t.deps.scopeId(projectId);
     await api.get(`/api/projects/${projectId}/agents/agent-nope/sessions`);
-    expect(errorRows().filter((r) => r.project_id === projectId)).toHaveLength(1);
+    expect(errorRows().filter((r) => r.scope_id === sid)).toHaveLength(1);
     // An unattributed row (a failed login) belongs to no Project and must outlive this one.
     await t.app.request("/api/auth/login", {
       method: "POST",
@@ -1624,9 +1656,12 @@ describe("HTTP onError persistence (integration)", () => {
       body: JSON.stringify({ userId: "err_user", password: "wrong-password" }),
     });
 
-    const del = await api.delete(`/api/projects/${projectId}`);
-    expect(del.status).toBe(204);
-    expect(errorRows().map((r) => r.project_id)).toEqual([null]);
+    const soft = await api.delete(`/api/projects/${projectId}`);
+    expect(soft.status).toBe(204);
+    expect(errorRows().filter((r) => r.scope_id === sid)).toHaveLength(1);
+
+    await t.deps.projectService.destroyProject(projectId, "user_delete", "purge");
+    expect(errorRows().map((r) => r.scope_id)).toEqual([null]);
   });
 });
 
@@ -1663,7 +1698,7 @@ describe("HTTP error attribution (only when the requester actually has Project a
   });
 
   const errorRows = () =>
-    t.deps.db.prepare("SELECT * FROM error_records ORDER BY id").all() as Array<
+    t.deps.db.prepare("SELECT * FROM scope_error_records ORDER BY id").all() as Array<
       Record<string, unknown>
     >;
   /** The victim Project's stats center (owner's view: only this Project's errors). */
@@ -1694,7 +1729,7 @@ describe("HTTP error attribution (only when the requester actually has Project a
     const rows = errorRows();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ source: "http", code: "unauthorized", status: 401 });
-    expect(rows[0]!.project_id).toBeNull();
+    expect(rows[0]!.scope_id).toBeNull();
 
     // The owner's stats center gains nothing; the trace of the unauthorized probe lands in the admin's view — right where it belongs.
     expect(await ownerErrors()).toMatchObject({ total: 0, unexpected: 0, topCode: null });
@@ -1713,7 +1748,7 @@ describe("HTTP error attribution (only when the requester actually has Project a
     const rows = errorRows();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ source: "http", code: "project_not_found", status: 404 });
-    expect(rows[0]!.project_id).toBeNull();
+    expect(rows[0]!.scope_id).toBeNull();
 
     expect(await ownerErrors()).toMatchObject({ total: 0, unexpected: 0, topCode: null });
     expect((await adminErrors()).recent[0]).toMatchObject({ code: "project_not_found" });
@@ -1734,9 +1769,10 @@ describe("HTTP error attribution (only when the requester actually has Project a
     );
     expect(missing.status).toBe(404);
 
-    expect(errorRows().map((r) => [r.code, r.project_id])).toEqual([
-      ["bad_request", projectId],
-      ["agent_not_found", projectId],
+    const sid = t.deps.scopeId(projectId);
+    expect(errorRows().map((r) => [r.code, r.scope_id])).toEqual([
+      ["bad_request", sid],
+      ["agent_not_found", sid],
     ]);
     expect(await ownerErrors()).toMatchObject({ total: 2, unexpected: 0 });
   });
@@ -1752,6 +1788,6 @@ describe("HTTP error attribution (only when the requester actually has Project a
     const rows = errorRows();
     expect(rows).toHaveLength(1);
     expect(rows[0]!.code).toBe("bad_request");
-    expect(rows[0]!.project_id).toBeNull(); // a failed determination always falls back to unattributed
+    expect(rows[0]!.scope_id).toBeNull(); // a failed determination always falls back to unattributed
   });
 });

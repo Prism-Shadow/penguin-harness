@@ -6,8 +6,8 @@
  * opened it (`sessionId`, null for none), which only its own user can change, through PATCH:
  * that label is what keeps one conversation's terminals out of another's dock.
  */
-import { sessionRow } from "./fixtures/session.js";
-import { describe, expect, it, vi } from "vitest";
+import { sessionRow, insertSession } from "./fixtures/session.js";
+import { describe, expect, it, vi, afterEach } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createTestApp, loginAdmin, apiClient, provisionUser } from "./helpers.js";
@@ -95,8 +95,8 @@ describePty("terminal API", () => {
       const project = "default_project";
       const parent = "test-resource-parent";
       const child = "test-resource-child";
-      t.deps.sessionsRepo.insert(sessionRow(parent));
-      t.deps.sessionsRepo.insert(sessionRow(child));
+      insertSession(t.deps, parent);
+      insertSession(t.deps, child);
       t.deps.sessionsRepo.setListing([child], "archived", new Date().toISOString());
       t.deps.sessionSources.set(child, "subagent");
       const path = `/api/terminals/projects/${project}/session-resources`;
@@ -138,7 +138,7 @@ describePty("terminal API", () => {
       const projectId = "pty_owner-shared";
       expect((await owner.post("/api/projects", { projectId, name: "Shared" })).status).toBe(201);
       const sessionId = "shared-shell-room";
-      t.deps.sessionsRepo.insert(sessionRow(sessionId, { projectId }));
+      insertSession(t.deps, sessionId, { projectId });
       const path = `/api/terminals/projects/${projectId}/session-resources`;
       const options = { sessionId, cwd: t.root };
       expect((await owner.post("/api/terminals", options)).status).toBe(201);
@@ -165,7 +165,7 @@ describePty("terminal API", () => {
       const api = apiClient(t.app, (await loginAdmin(t.app)).cookie);
       const project = "/api/terminals/projects/default_project/session-resources";
       for (const id of ["first-room", "second-room"]) {
-        t.deps.sessionsRepo.insert(sessionRow(id, { workspace: t.root }));
+        insertSession(t.deps, id, { workspace: t.root });
       }
       expect((await api.put("/api/admin/settings", { terminalMaxOpen: 1 })).status).toBe(200);
       expect(await (await api.get(project)).json()).toEqual({ counts: {} });
@@ -233,7 +233,7 @@ describePty("terminal API", () => {
       const admin = await loginAdmin(t.app);
       const api = apiClient(t.app, admin.cookie);
       type Info = { id: string; sessionId: string | null };
-      for (const id of ["session-a", "session-b"]) t.deps.sessionsRepo.insert(sessionRow(id));
+      for (const id of ["session-a", "session-b"]) insertSession(t.deps, id);
       expect((await api.post("/api/terminals", { sessionId: "missing" })).status).toBe(404);
 
       const owned = (await (

@@ -9,7 +9,16 @@
  */
 import type { Context } from "hono";
 import { streamSSE } from "hono/streaming";
+import { Interface } from "@prismshadow/penguin-core/kernel";
 import { answerOf } from "./socket-stream-answer.js";
+
+/** Live HTTP/SSE streams held against a user's sign-in, so revocation can end them immediately. */
+@Interface("@prismshadow/penguin-server#LiveStreams")
+export abstract class LiveStreams {
+  abstract add(userId: string, end: () => void): () => void;
+  abstract endForUser(userId: string): number;
+  abstract countFor(userId: string): number;
+}
 
 /** Where a computing stream route sends its events. */
 export interface EventSink {

@@ -43,12 +43,7 @@ import {
 } from "@prismshadow/penguin-core";
 import type { Users } from "@prismshadow/penguin-library-auth";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
-import type {
-  Members,
-  ProjectConfigStore,
-  Projects,
-  ServerEvent,
-} from "@prismshadow/penguin-library-project";
+import type { Members, ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import type {
   PluginModulePreinstalls,
   PluginModuleRequestRow,
@@ -97,7 +92,7 @@ interface Running {
 /** The requester of a row no person was behind (company mode's reconcile). */
 const NOBODY = "";
 
-const CHANGED: ServerEvent = { type: "plugin_modules_changed" };
+const CHANGED = { type: "plugin_modules_changed" } as const;
 
 /** Why an enable that re-assembled did not take: the platform logs the boot error itself. */
 const BOOT_FAILED =

@@ -79,6 +79,7 @@ import { apiClient, createTestApp, makeTempRoot, provisionUser, waitFor } from "
 import type { TestApp } from "./helpers.js";
 import { MOCK_MODEL_ID, requestText, startMockLLM, userTexts } from "./live-session.js";
 import type { MockLLM, MockReply } from "./live-session.js";
+import { fakeScopeNodes } from "./fixtures/session.js";
 
 const PROJECT = "p1";
 const AGENT = "handoff_agent";
@@ -131,9 +132,10 @@ describe("a compaction that hands files to the next context", { timeout: 30_000 
     const session = await agent.createSession({ workspaceDir: workspace });
     sessionId = session.sessionId;
     const now = new Date().toISOString();
+    const scopeNodes = fakeScopeNodes(PROJECT);
     const row: SessionRow = {
       sessionId,
-      projectId: PROJECT,
+      scopeId: 1,
       agentId: AGENT,
       modelId: MOCK_MODEL_ID,
       provider: "custom",
@@ -148,10 +150,11 @@ describe("a compaction that hands files to the next context", { timeout: 30_000 
     sessions.insert(row);
     channels = new ChannelHub();
     manager = new SessionManager({
+      scopeNodes,
       sessions,
       channels,
       sources: new SessionSources(),
-      loader: createCoreSessionLoader(root),
+      loader: createCoreSessionLoader(root, undefined, { scopeNodes }),
       recorder: { record: async () => {} },
       log: () => {},
     });
@@ -398,13 +401,15 @@ describe("a compaction's outcome on the whole app", { timeout: 30_000 }, () => {
   /** The model each billed request was attributed to, in billing order. */
   const billed = (): string[] =>
     (
-      t.deps.db.prepare("SELECT model_id FROM usage_records ORDER BY id").all() as {
+      t.deps.db.prepare("SELECT model_id FROM scope_usage_records ORDER BY id").all() as {
         model_id: string;
       }[]
     ).map((r) => r.model_id);
   /** The Project's errors panel: each row's source, code, kind and how many records it stands for. */
   const errorRows = () =>
-    t.deps.errorsRepo.recent(projectId).map((r) => [r.source, r.code, r.kind, r.count]);
+    t.deps.errorsRepo
+      .recent(t.deps.scopeId(projectId))
+      .map((r) => [r.source, r.code, r.kind, r.count]);
   /** Asks for a switch to the target; it streams (202), and the Session is idle once it ends. */
   async function switchToTarget(sessionId: string): Promise<void> {
     const res = await api.post(`/api/sessions/${sessionId}/switch-model`, TARGET);

@@ -45,12 +45,14 @@ import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/
 import { SessionManager } from "../src/session-manager.js";
 import type { RuntimeSession } from "../src/session-manager.js";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
-import { fakeSession } from "./fixtures/session.js";
+import { fakeSession, fakeScopeNodes } from "./fixtures/session.js";
 import { makeTempRoot, removeTempRoot, waitFor } from "./helpers.js";
+
+const SCOPE_NODES = fakeScopeNodes("p1");
 
 const ROW: SessionRow = {
   sessionId: "session-1",
-  projectId: "p1",
+  scopeId: 1,
   agentId: "a1",
   modelId: "m1",
   provider: "custom",
@@ -146,6 +148,7 @@ describe("SessionManager.startGoal", () => {
     opts: { root?: string; loads?: { count: number } } = {},
   ): SessionManager {
     return new SessionManager({
+      scopeNodes: SCOPE_NODES,
       sessions,
       channels,
       sources: new SessionSources(),
@@ -334,7 +337,7 @@ describe("SessionManager.startGoal", () => {
   it("409s goal_plugin_not_installed when the package is there but its Session has no goal user_prompt hook", async () => {
     const root = await makeTempRoot();
     try {
-      const goalDir = path.join(hooksDir(root, ROW.projectId, ROW.agentId), "goal");
+      const goalDir = path.join(hooksDir(root, "p1", ROW.agentId), "goal");
       await fs.mkdir(goalDir, { recursive: true });
       await fs.writeFile(path.join(goalDir, "hooks.json"), "{}\n");
       const session = goalFakeSession(() => []);

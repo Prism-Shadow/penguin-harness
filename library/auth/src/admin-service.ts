@@ -123,7 +123,7 @@ export class AdminService implements Admin {
       throw new HttpError(409, "cannot_delete_admin", "The built-in admin cannot be deleted.");
     }
     for (const project of this.projects.listByOwner(userId)) {
-      await this.projectService.destroyProject(project.projectId);
+      await this.projectService.destroyProject(project.projectId, "admin_destroy", "purge");
     }
     this.users.delete(userId); // project_members / ui_prefs cascade-deleted
     // The session rows went with the user row (ON DELETE CASCADE), so this is about the

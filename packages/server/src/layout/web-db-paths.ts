@@ -32,16 +32,20 @@ function rewriteColumn(
   table: string,
   column: string,
   moves: readonly PathMove[],
+  pkCols: readonly string[] = ["rowid"],
 ): void {
   if (!hasColumn(db, table, column)) return;
-  const update = db.prepare(`UPDATE ${table} SET ${column} = ? WHERE rowid = ?`);
+  const wherePk = pkCols.map((c) => `${c} = ?`).join(" AND ");
+  const update = db.prepare(`UPDATE ${table} SET ${column} = ? WHERE ${wherePk}`);
   const rows = db
-    .prepare(`SELECT rowid AS id, ${column} AS value FROM ${table} WHERE ${column} IS NOT NULL`)
-    .all() as { id: number; value: unknown }[];
+    .prepare(
+      `SELECT ${pkCols.join(", ")}, ${column} AS value FROM ${table} WHERE ${column} IS NOT NULL`,
+    )
+    .all() as Record<string, unknown>[];
   for (const row of rows) {
     if (typeof row.value !== "string") continue;
     const next = movedPath(row.value, moves);
-    if (next !== null) update.run(next, row.id);
+    if (next !== null) update.run(next, ...(pkCols.map((c) => row[c]) as (string | number)[]));
   }
 }
 
@@ -52,12 +56,14 @@ function rewriteJsonColumn(
   column: string,
   where: string,
   edit: (doc: Record<string, unknown>) => Record<string, unknown> | null,
+  pkCols: readonly string[] = ["rowid"],
 ): void {
   if (!hasColumn(db, table, column)) return;
-  const update = db.prepare(`UPDATE ${table} SET ${column} = ? WHERE rowid = ?`);
+  const wherePk = pkCols.map((c) => `${c} = ?`).join(" AND ");
+  const update = db.prepare(`UPDATE ${table} SET ${column} = ? WHERE ${wherePk}`);
   const rows = db
-    .prepare(`SELECT rowid AS id, ${column} AS value FROM ${table} WHERE ${where}`)
-    .all() as { id: number; value: unknown }[];
+    .prepare(`SELECT ${pkCols.join(", ")}, ${column} AS value FROM ${table} WHERE ${where}`)
+    .all() as Record<string, unknown>[];
   for (const row of rows) {
     if (typeof row.value !== "string") continue;
     let doc: unknown;
@@ -68,7 +74,9 @@ function rewriteJsonColumn(
     }
     if (doc === null || typeof doc !== "object" || Array.isArray(doc)) continue;
     const next = edit(doc as Record<string, unknown>);
-    if (next !== null) update.run(JSON.stringify(next), row.id);
+    if (next !== null) {
+      update.run(JSON.stringify(next), ...(pkCols.map((c) => row[c]) as (string | number)[]));
+    }
   }
 }
 
@@ -102,9 +110,19 @@ export function rewriteWebDbPaths(db: DatabaseSync, moves: readonly PathMove[]):
   db.exec("BEGIN IMMEDIATE");
   try {
     rewriteColumn(db, "sessions", "workspace", moves);
+    rewriteColumn(db, "scope_sessions", "workspace", moves, ["session_id"]);
     rewriteColumn(db, "agent_api", "workspace", moves);
+    rewriteColumn(db, "scope_agent_api", "workspace", moves, ["scope_id", "agent_id"]);
     rewriteColumn(db, "trace_sessions", "workspace", moves);
+    rewriteColumn(db, "scope_trace_sessions", "workspace", moves, [
+      "scope_id",
+      "agent_id",
+      "session_id",
+    ]);
     rewriteJsonColumn(db, "sessions", "sandbox", "sandbox IS NOT NULL", movedMasks(moves));
+    rewriteJsonColumn(db, "scope_sessions", "sandbox", "sandbox IS NOT NULL", movedMasks(moves), [
+      "session_id",
+    ]);
     rewriteJsonColumn(
       db,
       "server_settings",
@@ -113,6 +131,10 @@ export function rewriteWebDbPaths(db: DatabaseSync, moves: readonly PathMove[]):
       movedMasks(moves),
     );
     rewriteJsonColumn(db, "user_drafts", "value_json", "1 = 1", movedWorkspace(moves));
+    rewriteJsonColumn(db, "scope_user_drafts", "value_json", "1 = 1", movedWorkspace(moves), [
+      "user_id",
+      "draft_key",
+    ]);
     db.exec("COMMIT");
   } catch (err) {
     db.exec("ROLLBACK");

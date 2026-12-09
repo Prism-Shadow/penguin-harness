@@ -11,6 +11,7 @@
  * tests still import): same shapes, with the two TestDeps members it touches restated here so
  * the fixture carries no server imports.
  */
+import type { ScopeInode, ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { RuntimeSession, SessionManager } from "../../src/session-manager.js";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
@@ -46,12 +47,56 @@ export function uniqueSessionId(): string {
   return `session-2026-09-01-10-00-00-${sequence.toString(16).padStart(8, "0")}`;
 }
 
+/** A standalone scope lookup for unit tests that construct SessionManager without a full TestApp. */
+export function fakeScopeNodes(
+  ...projectIds: string[]
+): Pick<ScopeNodes, "path" | "walk" | "ensure"> {
+  const seeds = projectIds.length > 0 ? projectIds : ["default_project"];
+  const byProject = new Map<string, number>(seeds.map((id, i) => [id, i + 1]));
+  const byId = new Map<number, string>(seeds.map((id, i) => [i + 1, id]));
+  let nextId = seeds.length + 1;
+  const inode = (id: number, projectId: string): ScopeInode => ({
+    id,
+    uid: `proj_${projectId}`,
+    kind: "project",
+    vers: 0,
+    nlink: 1,
+    createdAt: "",
+    deletedAt: null,
+  });
+  return {
+    path: (scopeId) => {
+      const id = byId.get(scopeId);
+      return id === undefined ? null : [{ kind: "project", id }];
+    },
+    walk: (scope) => {
+      if (scope.length === 1 && scope[0]?.kind === "project") {
+        const id = byProject.get(scope[0].id);
+        return id === undefined ? null : inode(id, scope[0].id);
+      }
+      return null;
+    },
+    ensure: (scope) => {
+      if (scope.length === 1 && scope[0]?.kind === "project") {
+        let id = byProject.get(scope[0].id);
+        if (id === undefined) {
+          id = nextId++;
+          byProject.set(scope[0].id, id);
+          byId.set(id, scope[0].id);
+        }
+        return inode(id, scope[0].id);
+      }
+      throw new Error("fakeScopeNodes only supports single-segment project scopes");
+    },
+  };
+}
+
 /** An index row for `sessionId`; the scenario overrides what it depends on (its Project, its approval mode). */
 export function sessionRow(sessionId: string, fields: Partial<SessionRow> = {}): SessionRow {
   const now = new Date().toISOString();
   return {
     sessionId,
-    projectId: "default_project",
+    scopeId: 1,
     agentId: "default_agent",
     provider: "custom",
     modelId: "m1",

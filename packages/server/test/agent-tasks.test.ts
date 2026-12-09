@@ -148,7 +148,7 @@ describe("AgentTasks", { timeout: 30_000 }, () => {
       sender: "user",
       text: buildSkillsMessage(["benchmark-design"], "Evaluate the report."),
     });
-    const drivers = t.boot.tree.api<SessionDrivers>("SessionRuntimeModule", "SessionDrivers");
+    const drivers = t.boot.tree.api<SessionDrivers>("SessionStoreModule", "SessionDrivers");
     expect(drivers.driverOf(first.sessionId)).toBe(userId);
   });
 
@@ -160,7 +160,7 @@ describe("AgentTasks", { timeout: 30_000 }, () => {
   });
 
   it("refuses a stranger, a missing Agent, the system Agent and a bad mode, leaving no Session", async () => {
-    const before = t.deps.sessionsRepo.listByProject(projectId).length;
+    const before = t.deps.sessionsRepo.listByScope(t.deps.scopeId(projectId)).length;
     await expect(tasks().start(task({ userId: strangerId }))).rejects.toMatchObject({
       status: 404,
       code: "project_not_found",
@@ -176,7 +176,7 @@ describe("AgentTasks", { timeout: 30_000 }, () => {
     await expect(
       tasks().start(task({ approvalMode: "sometimes" as AgentTaskStart["approvalMode"] })),
     ).rejects.toMatchObject({ status: 400 });
-    expect(t.deps.sessionsRepo.listByProject(projectId)).toHaveLength(before);
+    expect(t.deps.sessionsRepo.listByScope(t.deps.scopeId(projectId))).toHaveLength(before);
   });
 
   it("reads running while the model answers and completed once it has", async () => {

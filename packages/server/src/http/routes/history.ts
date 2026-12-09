@@ -14,6 +14,7 @@ import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import type { Access } from "@prismshadow/penguin-library-project";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { Sessions as ManagerIface } from "@prismshadow/penguin-library-platform/session-manager";
@@ -37,6 +38,7 @@ import { streamRevocation } from "../sse.js";
 })
 export class HistoryRoutes {
   @Use() private readonly sessionsRepo!: SessionIndex;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly access!: Access;
   @Use() private readonly traces!: Traces;
   @Use() private readonly manager!: ManagerIface;
@@ -47,6 +49,7 @@ export class HistoryRoutes {
   setup() {
     this.routes = historyRoutes({
       sessions: this.sessionsRepo,
+      scopeNodes: this.scopeNodes,
       access: this.access,
       traces: this.traces,
       manager: this.manager,

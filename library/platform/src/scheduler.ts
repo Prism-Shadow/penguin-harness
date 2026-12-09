@@ -25,11 +25,16 @@
  * so an unchanged tree ticks with zero readdir/readFile — manual edits are still
  * picked up next tick because every edit variant moves an mtime the gate stats.
  */
-import type {
-  ScheduleServerEvent,
-  ProjectConfigStore,
-  Projects,
-} from "@prismshadow/penguin-library-project";
+export type ScheduleServerEvent =
+  | { type: "schedule_fired"; projectId: string; agentId: string; name: string; sessionId: string }
+  | {
+      type: "schedule_queued";
+      projectId: string;
+      agentId: string;
+      name: string;
+      sessionId: string;
+    };
+import type { ProjectConfigStore, Projects } from "@prismshadow/penguin-library-project";
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import { agentsDir, buildScheduledMessage, userText } from "@prismshadow/penguin-core";
@@ -61,6 +66,7 @@ import type {
   SessionDrivers,
   SessionIndex,
 } from "@prismshadow/penguin-library-session";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 
 // The display status of a registered task lives in the session library (schedules restack);
@@ -172,6 +178,7 @@ export class Scheduler implements Scheduling {
     return this.paths.root;
   }
   @Use() private readonly repo!: Schedules;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly projects!: Projects;
   @Use() private readonly sessions!: SessionIndex;
   @Use() private readonly runner!: ScheduleTaskRunner;
@@ -185,6 +192,9 @@ export class Scheduler implements Scheduling {
   @Use() private readonly drivers?: SessionDrivers;
   private now(): number {
     return this.clock.now().getTime();
+  }
+  private scopeIdOf(projectId: string): number {
+    return this.scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
   }
 
   setup({ effect }: ClassCtx): void {
@@ -314,7 +324,8 @@ export class Scheduler implements Scheduling {
   /** For routes: state cleanup after a task is deleted (the unlink moved the dir mtime, but invalidate for immediate effect anyway). */
   dropEntry(projectId: string, agentId: string, name: string): void {
     this.pending.delete(this.keyOf(projectId, agentId, name));
-    this.repo.delete(projectId, agentId, name);
+    const sid = this.scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
+    if (sid !== undefined) this.repo.delete(sid, agentId, name);
     this.files.invalidate(projectId, agentId);
   }
 
@@ -414,8 +425,9 @@ export class Scheduler implements Scheduling {
     const defHash = createHash("sha1").update(raw).digest("hex");
     // A file found on disk attests to nobody: it registers, or re-registers once it changed,
     // with no creator. Only the schedules route, for a person's own sign-in, names one.
+    const scopeId = this.scopeIdOf(projectId);
     const { row, fresh } = this.repo.registerOrSync({
-      projectId,
+      scopeId,
       agentId,
       name: def.name,
       startAtMs: def.startAtMs,
@@ -428,11 +440,11 @@ export class Scheduler implements Scheduling {
     const slot = latestSlotAt(def, this.now());
     if (slot === null) return row;
     if (def.periodMs === undefined) {
-      this.repo.markMissed(projectId, agentId, def.name);
+      this.repo.markMissed(scopeId, agentId, def.name);
     } else {
-      this.repo.markSlot(projectId, agentId, def.name, slot);
+      this.repo.markSlot(scopeId, agentId, def.name, slot);
     }
-    return this.repo.find(projectId, agentId, def.name) ?? row;
+    return this.repo.find(scopeId, agentId, def.name) ?? row;
   }
 
   /**
@@ -447,7 +459,8 @@ export class Scheduler implements Scheduling {
     agentId: string,
     def: ScheduleDefinition,
   ): Promise<boolean> {
-    const state = this.repo.find(projectId, agentId, def.name);
+    const scopeId = this.scopeIdOf(projectId);
+    const state = this.repo.find(scopeId, agentId, def.name);
     if (!state) return true;
     if (!isSettledStatus(scheduleStatus(def, state, this.now()))) return false;
     if (this.pending.has(this.keyOf(projectId, agentId, def.name))) return false;
@@ -463,14 +476,15 @@ export class Scheduler implements Scheduling {
       });
       return false;
     }
-    this.repo.delete(projectId, agentId, def.name);
+    this.repo.delete(scopeId, agentId, def.name);
     this.files.invalidate(projectId, agentId);
     return true;
   }
 
   /** Clean up run state and queue entries for deleted files (deleting a file removes the task). */
   private cleanupMissing(projectId: string, agentId: string, presentNames: string[]): void {
-    const removed = this.repo.deleteMissing(projectId, agentId, presentNames);
+    const sid = this.scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
+    const removed = sid === undefined ? [] : this.repo.deleteMissing(sid, agentId, presentNames);
     for (const name of removed) this.pending.delete(this.keyOf(projectId, agentId, name));
   }
 
@@ -488,7 +502,7 @@ export class Scheduler implements Scheduling {
     if (slot === null || !slotInWindow(def, slot)) return;
     if (state.lastSlotMs !== null && slot <= state.lastSlotMs) return;
     // Consume this slot: never retry the same slot whether the send then succeeds, queues, or fails (the twin rule of no-backfill).
-    this.repo.markSlot(projectId, agentId, def.name, slot);
+    this.repo.markSlot(state.scopeId, agentId, def.name, slot);
     await this.dispatch(projectId, agentId, def, state);
   }
 
@@ -502,7 +516,7 @@ export class Scheduler implements Scheduling {
     const key = this.keyOf(projectId, agentId, def.name);
     if (def.sessionId !== undefined) {
       const row = this.sessions.findById(def.sessionId);
-      if (!row || row.projectId !== projectId || row.agentId !== agentId) {
+      if (!row || row.scopeId !== state.scopeId || row.agentId !== agentId) {
         this.errors.record({
           source: "schedule",
           err: new Error(
@@ -511,14 +525,13 @@ export class Scheduler implements Scheduling {
           code: "schedule_session_missing",
           ctx: { projectId, agentId, sessionId: def.sessionId },
         });
-        this.repo.markInvalid(projectId, agentId, def.name, "session_missing");
+        this.repo.markInvalid(state.scopeId, agentId, def.name, "session_missing");
         return;
       }
       if (this.runner.statusOf(def.sessionId) !== "idle") {
-        // Queue when busy: at most one per task; new slots during the wait are consumed but don't stack.
         if (!this.pending.has(key)) {
           this.pending.set(key, { projectId, agentId, name: def.name, sessionId: def.sessionId });
-          this.notifyFor(state, {
+          this.notifyFor(projectId, state, {
             type: "schedule_queued",
             projectId,
             agentId,
@@ -585,12 +598,9 @@ export class Scheduler implements Scheduling {
       });
       return;
     }
-    this.repo.markFired(projectId, agentId, def.name, firedAt, def.periodMs === undefined);
-    // A one-shot is settled the moment it fires (as is a periodic task whose last fire went out
-    // after end_at): archive it before the event, or the refetch the event triggers would still
-    // list it as done.
+    this.repo.markFired(state.scopeId, agentId, def.name, firedAt, def.periodMs === undefined);
     await this.archiveIfSettled(projectId, agentId, def);
-    this.notifyFor(state, {
+    this.notifyFor(projectId, state, {
       type: "schedule_fired",
       projectId,
       agentId,
@@ -602,7 +612,8 @@ export class Scheduler implements Scheduling {
   /** Drain the queue: send once the target Session is idle; drop if the task is disabled/deleted/invalid. */
   private async drainQueue(): Promise<void> {
     for (const [key, fire] of [...this.pending]) {
-      const state = this.repo.find(fire.projectId, fire.agentId, fire.name);
+      const sid = this.scopeNodes.walk([{ kind: "project", id: fire.projectId }])?.id;
+      const state = sid === undefined ? null : this.repo.find(sid, fire.agentId, fire.name);
       if (!state || state.invalidReason !== null) {
         this.pending.delete(key);
         continue;
@@ -615,7 +626,7 @@ export class Scheduler implements Scheduling {
       const row = this.sessions.findById(fire.sessionId);
       if (!row) {
         this.pending.delete(key);
-        this.repo.markInvalid(fire.projectId, fire.agentId, fire.name, "session_missing");
+        this.repo.markInvalid(state.scopeId, fire.agentId, fire.name, "session_missing");
         continue;
       }
       if (this.runner.statusOf(fire.sessionId) !== "idle") continue;
@@ -624,9 +635,8 @@ export class Scheduler implements Scheduling {
     }
   }
 
-  /** Notify the creator, else the Project's owner (a schedule with no creator); silent if neither. */
-  private notifyFor(state: ScheduleStateRow, event: ScheduleServerEvent): void {
-    const userId = state.creatorUserId ?? this.projects.findById(state.projectId)?.ownerUserId;
+  private notifyFor(projectId: string, state: ScheduleStateRow, event: ScheduleServerEvent): void {
+    const userId = state.creatorUserId ?? this.projects.findById(projectId)?.ownerUserId;
     if (userId) this.notify(userId, event);
   }
 }

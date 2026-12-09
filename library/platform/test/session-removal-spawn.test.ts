@@ -11,7 +11,7 @@ import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/session
 import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { SessionManager } from "../src/session-manager.js";
-import { fakeSession, sessionRow } from "./fixtures/session.js";
+import { fakeSession, sessionRow, fakeScopeNodes } from "./fixtures/session.js";
 
 const gate = () => {
   let resolve!: () => void;
@@ -57,6 +57,7 @@ it("does not launch a child whose spawn finishes after session removal begins", 
     },
   });
   const manager = new SessionManager({
+    scopeNodes: fakeScopeNodes(),
     sessions,
     channels,
     sources: new SessionSources(),

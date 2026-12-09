@@ -901,59 +901,49 @@ export interface AgentTraceFileRef {
 export abstract class TraceIndexStore {
   abstract upsertFile(row: TraceFileRow): void;
   abstract updateFileSize(
-    projectId: string,
+    scopeId: number,
     agentId: string,
     sessionId: string,
     fileIndex: number,
     sizeBytes: number,
   ): void;
   abstract getPageStats(
-    projectId: string,
+    scopeId: number,
     agentId: string,
     sessionId: string,
     fileIndex: number,
   ): string | null;
   abstract setPageStats(
-    projectId: string,
+    scopeId: number,
     agentId: string,
     sessionId: string,
     fileIndex: number,
     sizeBytes: number,
     pageStats: string,
   ): void;
-  abstract deleteFile(
-    projectId: string,
-    agentId: string,
-    sessionId: string,
-    fileIndex: number,
-  ): void;
-  abstract listFilesByAgent(projectId: string, agentId: string): TraceFileRow[];
-  abstract listFilesBySession(
-    projectId: string,
-    agentId: string,
-    sessionId: string,
-  ): TraceFileRow[];
-  abstract findAgentBySession(projectId: string, sessionId: string): string | null;
+  abstract deleteFile(scopeId: number, agentId: string, sessionId: string, fileIndex: number): void;
+  abstract listFilesByAgent(scopeId: number, agentId: string): TraceFileRow[];
+  abstract listFilesBySession(scopeId: number, agentId: string, sessionId: string): TraceFileRow[];
+  abstract findAgentBySession(scopeId: number, sessionId: string): string | null;
   abstract upsertSession(row: TraceSessionRow): void;
   abstract getSession(sessionId: string): TraceSessionRow | null;
-  abstract listSessionsByAgent(projectId: string, agentId: string): TraceSessionRow[];
+  abstract listSessionsByAgent(scopeId: number, agentId: string): TraceSessionRow[];
   abstract deleteBySession(sessionId: string): void;
-  abstract deleteByAgent(projectId: string, agentId: string): void;
-  abstract deleteByProject(projectId: string): void;
+  abstract deleteByAgent(scopeId: number, agentId: string): void;
+  abstract deleteByScopeIds(scopeIds: readonly number[]): void;
 }
 
-/** TraceIndex: the mechanism TraceIndexService implements. */
 @Interface()
 export abstract class TraceIndex {
   abstract readonly counters: { gateStats: number; dirScans: number; headReads: number };
   abstract reconcileAgent(
-    projectId: string,
+    scopeId: number,
     agentId: string,
     opts?: { force?: boolean },
   ): Promise<void>;
-  abstract reconcileProject(projectId: string, opts?: { force?: boolean }): Promise<void>;
+  abstract reconcileScope(scopeId: number, opts?: { force?: boolean }): Promise<void>;
   abstract registerImportedFile(args: {
-    projectId: string;
+    scopeId: number;
     agentId: string;
     sessionId: string;
     fileIndex: number;
@@ -961,9 +951,9 @@ export abstract class TraceIndex {
     sizeBytes: number;
     records: AmspRecord[];
   }): void;
-  abstract removeSession(projectId: string, agentId: string, sessionId: string): void;
-  abstract removeAgent(projectId: string, agentId: string): void;
-  abstract removeProject(projectId: string): void;
+  abstract removeSession(scopeId: number, agentId: string, sessionId: string): void;
+  abstract removeAgent(scopeId: number, agentId: string): void;
+  abstract removeScopeIds(scopeIds: readonly number[]): void;
 }
 
 export interface OwnedSubagent {
@@ -1086,4 +1076,8 @@ export abstract class Traces {
     agentId: string,
     sessions: readonly ImportedSession[],
   ): Promise<{ imported: number; skipped: string[] }>;
+}
+
+export interface SessionTracesResponse {
+  files: TraceFileInfo[];
 }

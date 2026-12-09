@@ -59,7 +59,7 @@ describe("images by reference", () => {
       access: new StubAccess([{ userId: "imager", projectId: PROJECT }]),
     });
     SID = uniqueSessionId();
-    t.sessions.insert(sessionRow(SID, { projectId: PROJECT }));
+    t.insertSession(SID, { projectId: PROJECT });
     await writeTraceFile(t.root, PROJECT, "default_agent", "2026-09-01", SID, 1, [
       sessionMeta({
         session_id: SID,

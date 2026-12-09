@@ -121,7 +121,13 @@ import {
 import { FILE_BYTES, FakeFeishuSdk, IMAGE_BYTES, oneChunk } from "./fixtures/feishu.js";
 import type { SentMedia } from "./fixtures/feishu.js";
 import { forwardingTo } from "./fixtures/forwarding.js";
-import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import {
+  fakeSession,
+  sessionRow,
+  uniqueSessionId,
+  insertSession,
+  scopedSessionRow,
+} from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp, TestAppOptions } from "./helpers.js";
 
@@ -254,6 +260,7 @@ describe("messaging binding routes and bridge", () => {
   const restartBridge = (runner: MessagingTaskRunner = t.deps.manager) =>
     new MessagingBridge({
       repo: t.deps.messagingRepo,
+      scopeNodes: t.deps.scopeNodes,
       sessions: t.deps.sessionsRepo,
       files: t.deps.workspaceFiles,
       root: t.root,
@@ -279,7 +286,7 @@ describe("messaging binding routes and bridge", () => {
     });
     SID = uniqueSessionId();
     SID2 = uniqueSessionId();
-    const row = sessionRow(SID, { projectId });
+    const row = scopedSessionRow(t.deps, SID, { projectId });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, echoFakeSession(SID, runs));
   };
@@ -309,7 +316,7 @@ describe("messaging binding routes and bridge", () => {
     for (const row of shared.deps.messagingRepo.listAll()) {
       shared.deps.messaging.unbindSession(row.sessionId);
     }
-    shared.deps.db.prepare("DELETE FROM error_records").run();
+    shared.deps.db.prepare("DELETE FROM scope_error_records").run();
   });
 
   it("GET reports unbound + disconnected before any PUT", async () => {
@@ -426,7 +433,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("enabling is the binding: two Sessions may save one app, only one may have it enabled", async () => {
-    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId }));
+    insertSession(t.deps, SID2, { projectId });
     // Saving the same app on a second Session is not a conflict at all — each keeps its own
     // stored config, and neither of them is connected by a save.
     expect((await api.put(BASE(SID), PUT_BODY)).status).toBe(200);
@@ -467,7 +474,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("a save cannot re-point an ENABLED binding at an app another Session has enabled", async () => {
-    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId }));
+    insertSession(t.deps, SID2, { projectId });
     // Two Sessions, each connected to its own app. Exclusivity holds so far.
     await bindEnabled(SID);
     await bindEnabled(SID2, { appId: "cli_app_second", appSecret: PUT_BODY.appSecret });
@@ -500,7 +507,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("an enabled binding whose Session is gone releases its app to the next enable", async () => {
-    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId }));
+    insertSession(t.deps, SID2, { projectId });
     await bindEnabled(SID);
     // Deleting a Project or an Agent removes its Sessions without sweeping their bindings,
     // so the row stays behind holding the app. Until boot reconciles it, the refusal it
@@ -652,7 +659,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("relays every completed assistant message on its own, as it completes, never joined", async () => {
-    const row2 = sessionRow(SID2, { projectId });
+    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     let release = () => {};
     const gate = new Promise<void>((r) => {
@@ -688,7 +695,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("in a group only the run's first message threads onto the inbound one", async () => {
-    const row2 = sessionRow(SID2, { projectId });
+    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, multiMessageFakeSession(SID2, ["first", "second", "third"]));
     await bindEnabled(SID2, { ...PUT_BODY, appId: "cli_grouped" });
@@ -713,7 +720,7 @@ describe("messaging binding routes and bridge", () => {
     // A reply long enough to chunk, so the first chunk (which threads onto the inbound
     // message) and the rest (plain sends to the stored chat) can disagree at all.
     const long = `${"a".repeat(3000)}\n${"b".repeat(3000)}`;
-    const row2 = sessionRow(SID2, { projectId });
+    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, echoFakeSession(SID2, [], long));
     await bindEnabled(SID2, { ...PUT_BODY, appId: "cli_snapshot" });
@@ -770,7 +777,7 @@ describe("messaging binding routes and bridge", () => {
    * between the two options has its own case below.
    */
   const bindReplying = async (text: string, put: Record<string, unknown>) => {
-    const row2 = sessionRow(SID2, { projectId });
+    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, multiMessageFakeSession(SID2, [text]));
     await bindEnabled(SID2, { ...PUT_BODY, renderMarkdown: false, ...put });
@@ -848,7 +855,7 @@ describe("messaging binding routes and bridge", () => {
     // The loss is recorded rather than swallowed (one row: the recorder dedupes a repeat of
     // the same code within its window).
     const errors = t.deps.db
-      .prepare("SELECT code FROM error_records WHERE source = 'messaging'")
+      .prepare("SELECT code FROM scope_error_records WHERE source = 'messaging'")
       .all() as Array<{ code: string }>;
     expect(errors).toEqual([{ code: "messaging_send_failed" }]);
   });
@@ -867,7 +874,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("the approval notice waits behind the reply rather than landing between its lines", async () => {
-    const row2 = sessionRow(SID2, { projectId });
+    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
     row2.approvalMode = "always-ask";
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, replyThenApprovalFakeSession(SID2, SPOKEN));
@@ -968,7 +975,7 @@ describe("messaging binding routes and bridge", () => {
 
   /** SID2 running one multi-message run, bound and connected. `gate` holds its LAST message. */
   const bindThinkingAloud = async (put: Record<string, unknown>, gate?: Promise<void>) => {
-    const row2 = sessionRow(SID2, { projectId });
+    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, multiMessageFakeSession(SID2, THINKING_ALOUD, gate));
     await bindEnabled(SID2, { ...PUT_BODY, ...put });
@@ -1035,7 +1042,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("with linePerMessage too, the final reply is the one split per line", async () => {
-    const row2 = sessionRow(SID2, { projectId });
+    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, multiMessageFakeSession(SID2, ["a note held back", SPOKEN]));
     await bindEnabled(SID2, {
@@ -1060,7 +1067,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("the approval notice is not an assistant message: it arrives while the run is held", async () => {
-    const row2 = sessionRow(SID2, { projectId });
+    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
     row2.approvalMode = "always-ask";
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, replyThenApprovalFakeSession(SID2, "the answer"));
@@ -1134,7 +1141,7 @@ describe("messaging binding routes and bridge", () => {
     expect(fake.allSends()).toEqual([{ kind: "send", target: "oc_md_reject", text: RICH }]);
     // And it is a delivery, not a failure: nothing is recorded against the binding.
     expect(
-      t.deps.db.prepare("SELECT code FROM error_records WHERE source = 'messaging'").all(),
+      t.deps.db.prepare("SELECT code FROM scope_error_records WHERE source = 'messaging'").all(),
     ).toEqual([]);
   });
 
@@ -1148,7 +1155,9 @@ describe("messaging binding routes and bridge", () => {
     await waitFor(
       () =>
         (
-          t.deps.db.prepare("SELECT code FROM error_records WHERE source = 'messaging'").all() as {
+          t.deps.db
+            .prepare("SELECT code FROM scope_error_records WHERE source = 'messaging'")
+            .all() as {
             code: string;
           }[]
         ).length > 0,
@@ -1212,7 +1221,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("the streamed compaction summary is not a reply and never reaches the chat", async () => {
-    const row2 = sessionRow(SID2, { projectId });
+    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, compactingFakeSession(SID2));
     await bindEnabled(SID2, { ...PUT_BODY, appId: "cli_compactor" });
@@ -1713,7 +1722,7 @@ describe("messaging binding routes and bridge", () => {
   });
 
   it("an approval_request sends the waiting-for-approval notice", async () => {
-    const row2 = sessionRow(SID2, { projectId });
+    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
     row2.approvalMode = "always-ask";
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, parkingFakeSession(SID2));
@@ -1755,7 +1764,7 @@ describe("messaging binding routes and bridge", () => {
     });
     t.deps.messagingRepo.setEnabled(SID, "feishu", true);
     // A saved-but-disabled binding keeps its credentials and stays dark across restarts.
-    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId }));
+    insertSession(t.deps, SID2, { projectId });
     t.deps.messagingRepo.upsert({
       sessionId: SID2,
       channel: "feishu",
@@ -1909,7 +1918,7 @@ describe("messaging binding routes and bridge", () => {
     const live = t.deps.messaging.statusOf(SID, "feishu");
     expect(live.state).toBe("connected");
     expect(live.lastConnectionError).toBeUndefined();
-    expect(t.deps.errorsRepo.recent(projectId).map((r) => r.code)).not.toContain(
+    expect(t.deps.errorsRepo.recent(t.deps.scopeId(projectId)).map((r) => r.code)).not.toContain(
       "messaging_connect_failed",
     );
   });
@@ -1943,7 +1952,7 @@ describe("messaging binding routes and bridge", () => {
 
     // And the error record is attributed, which is what makes it reachable at all: the
     // project errors query serves unattributed records to admins only.
-    const recorded = t.deps.errorsRepo.recent(projectId);
+    const recorded = t.deps.errorsRepo.recent(t.deps.scopeId(projectId));
     expect(recorded.map((r) => r.code)).toContain("messaging_send_failed");
     // UNEXPECTED, even though the same refusal on the image download is expected: there the
     // chat is handed the scope names and the console link, here it is handed nothing — the
@@ -2190,7 +2199,7 @@ describe("messaging binding routes and bridge", () => {
     reply: string,
     appId: string,
   ): Promise<void> => {
-    const row = sessionRow(SID2, { projectId });
+    const row = scopedSessionRow(t.deps, SID2, { projectId });
     row.workspace = workspace;
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, echoFakeSession(SID2, runs, reply));
@@ -2204,21 +2213,23 @@ describe("messaging binding routes and bridge", () => {
    */
   const imageFetchErrors = (): string[] =>
     t.deps.db
-      .prepare("SELECT message FROM error_records WHERE code = 'messaging_image_fetch_failed'")
+      .prepare(
+        "SELECT message FROM scope_error_records WHERE code = 'messaging_image_fetch_failed'",
+      )
       .all()
       .map((r) => r.message as string);
 
   /** The same, for the file-download failures (a distinct code, so the two are separable). */
   const fileFetchErrors = (): string[] =>
     t.deps.db
-      .prepare("SELECT message FROM error_records WHERE code = 'messaging_file_fetch_failed'")
+      .prepare("SELECT message FROM scope_error_records WHERE code = 'messaging_file_fetch_failed'")
       .all()
       .map((r) => r.message as string);
 
   /** How the messaging failures recorded so far were classified, newest last (see error-kind.ts). */
   const messagingErrorKinds = (): Array<{ code: string; kind: string }> =>
     t.deps.db
-      .prepare("SELECT code, kind FROM error_records WHERE source = 'messaging' ORDER BY id")
+      .prepare("SELECT code, kind FROM scope_error_records WHERE source = 'messaging' ORDER BY id")
       .all() as Array<{ code: string; kind: string }>;
 
   /** One messaging error record in full, attribution included. */
@@ -2235,9 +2246,11 @@ describe("messaging binding routes and bridge", () => {
   const messagingErrorRecords = (): FiledError[] =>
     t.deps.db
       .prepare(
-        `SELECT code, kind, message, project_id AS projectId, agent_id AS agentId,
-                session_id AS sessionId
-         FROM error_records WHERE source = 'messaging' ORDER BY id`,
+        `SELECT e.code, e.kind, e.message, d.slug AS projectId, e.agent_id AS agentId,
+                e.session_id AS sessionId
+         FROM scope_error_records e
+         LEFT JOIN scope_dentries d ON d.target_id = e.scope_id AND d.kind = 'project'
+         WHERE e.source = 'messaging' ORDER BY e.id`,
       )
       .all() as FiledError[];
 
@@ -2666,7 +2679,7 @@ describe("messaging binding routes and bridge", () => {
     const ws = await makeWorkspace();
     await fs.writeFile(path.join(ws, "draft.md"), "wip");
     await fs.writeFile(path.join(ws, "final.md"), "done");
-    const row = sessionRow(SID2, { projectId });
+    const row = scopedSessionRow(t.deps, SID2, { projectId });
     row.workspace = ws;
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(
@@ -3022,7 +3035,7 @@ describe("the session list's messaging mark", () => {
   });
   beforeEach(() => {
     SID = uniqueSessionId();
-    t.deps.sessionsRepo.insert(sessionRow(SID, { projectId }));
+    insertSession(t.deps, SID, { projectId });
   });
 
   /** The Session's row as the development list serves it. */
@@ -3077,7 +3090,7 @@ describe("an inbound message whose Task cannot start", () => {
     });
     const { cookie } = await provisionUser(t.app, "birder");
     api = apiClient(t.app, cookie);
-    t.deps.sessionsRepo.insert(sessionRow(SID, { projectId: "birder-default_project" }));
+    insertSession(t.deps, SID, { projectId: "birder-default_project" });
   });
   afterEach(async () => {
     await t.cleanup();
@@ -3104,9 +3117,9 @@ describe("an inbound message whose Task cannot start", () => {
     // Nothing was said in the chat — which is exactly why the status has to say it.
     expect(fake.allSends()).toHaveLength(0);
     // Filed under the Project, so the errors table can serve it to an ordinary member.
-    expect(t.deps.errorsRepo.recent("birder-default_project").map((r) => r.code)).toContain(
-      "messaging_inbound_failed",
-    );
+    expect(
+      t.deps.errorsRepo.recent(t.deps.scopeId("birder-default_project")).map((r) => r.code),
+    ).toContain("messaging_inbound_failed");
   });
 });
 
@@ -3131,7 +3144,7 @@ describe("a redelivered inbound message", () => {
     const { cookie } = await provisionUser(t.app, "birder");
     api = apiClient(t.app, cookie);
     runs = [];
-    const row = sessionRow(SID, { projectId: "birder-default_project" });
+    const row = scopedSessionRow(t.deps, SID, { projectId: "birder-default_project" });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, echoFakeSession(SID, runs));
     expect((await api.put(BASE(SID), PUT_BODY)).status).toBe(200);
@@ -3272,7 +3285,7 @@ describe("a message carrying several files", () => {
     release = null;
     runs = [];
     SID = uniqueSessionId();
-    const row = sessionRow(SID, { projectId: "birder-default_project" });
+    const row = scopedSessionRow(t.deps, SID, { projectId: "birder-default_project" });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, heldEchoSession());
     expect((await api.put(BASE(SID), PUT_BODY)).status).toBe(200);
@@ -3282,6 +3295,7 @@ describe("a message carrying several files", () => {
     t.deps.messaging.stop();
     bridge = new MessagingBridge({
       repo: t.deps.messagingRepo,
+      scopeNodes: t.deps.scopeNodes,
       sessions: t.deps.sessionsRepo,
       files: t.deps.workspaceFiles,
       root: t.root,

@@ -95,7 +95,7 @@ describe("suggest-id routes", () => {
       source: "model",
     });
     expect(completion.prompts[1]).toContain("Answer with the identifier only");
-    expect(t.errorsRepo.recent(project)).toEqual([]);
+    expect(t.errorsRepo.recent(t.scopeId(project))).toEqual([]);
 
     completion.answers = [failed("401 invalid api key")];
     expect(await suggest(owner, { name: "Report Writer", kind: "agent" })).toEqual({
@@ -104,7 +104,7 @@ describe("suggest-id routes", () => {
     });
     // A request that failed outright is not repeated.
     expect(completion.prompts).toHaveLength(3);
-    const recorded = t.errorsRepo.recent(project);
+    const recorded = t.errorsRepo.recent(t.scopeId(project));
     expect(recorded).toHaveLength(1);
     expect(recorded[0]).toMatchObject({ source: "id_suggest", code: "id_suggest_failed" });
     expect(recorded[0]?.message).toContain('agent id for "Report Writer": 401 invalid api key');
@@ -230,7 +230,7 @@ describe("suggest-id routes", () => {
       source: "placeholder",
       reason: "model_failed",
     });
-    expect(t.errorsRepo.recent(project)[0]).toMatchObject({
+    expect(t.errorsRepo.recent(t.scopeId(project))[0]).toMatchObject({
       source: "organization",
       code: "id_suggest_failed",
       kind: "expected",

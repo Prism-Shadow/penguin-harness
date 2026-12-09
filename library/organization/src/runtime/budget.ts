@@ -50,7 +50,8 @@ export function orgSessionOwners(
     for (const sessionId of t.doc.sessions) {
       if (owners.has(sessionId)) continue;
       const row = deps.sessions.findById(sessionId);
-      if (row && row.projectId === org.projectId) owners.set(sessionId, row.agentId);
+      const scopeId = deps.scopeNodes.ensure([{ kind: "project", id: org.projectId }]).id;
+      if (row && row.scopeId === scopeId) owners.set(sessionId, row.agentId);
     }
   }
   return owners;
@@ -155,7 +156,11 @@ export function budgetLine(org: LoadedOrg, spend: OrgSpend, agentId: string): st
 export function pausedEmployees(deps: OrgDeps, org: LoadedOrg, period: string): Set<string> {
   const pausedSelf = new Set(
     deps.cache
-      .listBudgetStates(org.projectId, org.orgId, period)
+      .listBudgetStates(
+        deps.scopeNodes.ensure([{ kind: "project", id: org.projectId }]).id,
+        org.orgId,
+        period,
+      )
       .filter((s) => s.pausedAt !== null)
       .map((s) => s.agentId),
   );

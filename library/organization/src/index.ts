@@ -19,3 +19,4 @@ export type {
   OrgTriggerKind,
 } from "./organization.js";
 export { OrgCacheRepo } from "./organizations.js";
+export { OrgCacheScopeParticipant } from "./scope-participant.js";

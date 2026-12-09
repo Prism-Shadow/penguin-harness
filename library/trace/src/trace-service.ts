@@ -106,8 +106,13 @@ import { fileIdentityOf } from "./history-wire.js";
 import { traceRecordImage, withImagesByReference } from "./trace-images.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { TracePricing, TracePaths } from "./ports.js";
-import type { SessionIndex, SessionOrigins } from "@prismshadow/penguin-library-session";
+import {
+  scopeIdOfProject,
+  type SessionIndex,
+  type SessionOrigins,
+} from "@prismshadow/penguin-library-session";
 
 const TRACE_FILE_RE = /^(.+)_(\d{3})\.jsonl$/;
 
@@ -333,7 +338,7 @@ export function toolExecutionInterval(span: TraceToolSpan): [number, number] | n
  * the Agent.
  */
 export interface TraceSessionIndex {
-  listByAgent(projectId: string, agentId: string): SessionRow[];
+  listByAgent(scopeId: number, agentId: string): SessionRow[];
   /** One row by id, from anywhere in the install — the import path's uniqueness check (see importTraceFile). Optional, like the index itself: narrow tests stub only what they read. */
   findById?(sessionId: string): SessionRow | null;
   /** Registers an imported Trace as a Session of the receiving Agent (see importTraceFile); optional for the same reason. */
@@ -357,6 +362,10 @@ export class TraceService implements Traces {
   }
   @Use() private readonly index!: TraceIndex;
   @Use() private readonly store!: TraceIndexStore;
+  @Use() private readonly scopeNodes!: ScopeNodes;
+  private scopeIdOf(projectId: string): number {
+    return this.scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
+  }
   /** DB rows supplying titles / archived / workspace / client (narrow tests may omit). */
   @Use() private readonly sessions?: SessionIndex;
   /** The shared in-process Session-origin registry, single source of truth for `source` (narrow tests may omit). */
@@ -421,17 +430,18 @@ export class TraceService implements Traces {
     sessionId: string,
     reconciled: Set<string>,
   ): Promise<LocatedFile[]> {
+    const scopeId = this.scopeIdOf(projectId);
     if (!reconciled.has(agentId)) {
-      await this.index.reconcileAgent(projectId, agentId);
+      await this.index.reconcileAgent(scopeId, agentId);
       reconciled.add(agentId);
     }
-    let rows = this.store.listFilesBySession(projectId, agentId, sessionId);
+    let rows = this.store.listFilesBySession(scopeId, agentId, sessionId);
     if (rows.length === 0) {
-      await this.index.reconcileAgent(projectId, agentId, { force: true });
-      rows = this.store.listFilesBySession(projectId, agentId, sessionId);
+      await this.index.reconcileAgent(scopeId, agentId, { force: true });
+      rows = this.store.listFilesBySession(scopeId, agentId, sessionId);
     }
     return rows.map((r) => ({
-      path: traceFilePath(this.root, r),
+      path: traceFilePath(this.root, projectId, r),
       date: r.date,
       index: r.fileIndex,
       sizeBytes: r.sizeBytes,
@@ -521,7 +531,8 @@ export class TraceService implements Traces {
         // A fork copies the source pointers verbatim. An equal/invalid timestamp alone cannot prove ownership.
         if (!(Date.parse(pointer.timestamp) > Date.parse(parent.createdAt))) continue;
         const row = this.sessions?.findById(pointer.sessionId);
-        if (row && row.projectId !== projectId) continue;
+        const targetScopeId = scopeIdOfProject(this.scopeNodes, projectId);
+        if (row && targetScopeId !== undefined && row.scopeId !== targetScopeId) continue;
         const position = file.index + "." + pointer.ordinal;
         if (!turnKey) turnKey = position;
         const agent =
@@ -575,7 +586,7 @@ export class TraceService implements Traces {
     for (const file of files) {
       await fs.rm(file.path, { force: true });
     }
-    this.index.removeSession(projectId, agentId, sessionId);
+    this.index.removeSession(this.scopeIdOf(projectId), agentId, sessionId);
   }
 
   /**
@@ -641,11 +652,12 @@ export class TraceService implements Traces {
     childSid: string,
     ctx: { projectScanned: boolean },
   ): Promise<string | null> {
-    const hit = this.store.findAgentBySession(projectId, childSid);
+    const scopeId = this.scopeIdOf(projectId);
+    const hit = this.store.findAgentBySession(scopeId, childSid);
     if (hit !== null || ctx.projectScanned) return hit;
     ctx.projectScanned = true;
-    await this.index.reconcileProject(projectId, { force: true });
-    return this.store.findAgentBySession(projectId, childSid);
+    await this.index.reconcileScope(scopeId, { force: true });
+    return this.store.findAgentBySession(scopeId, childSid);
   }
 
   /** A child session's concatenated raw shard messages, memoized per request; null = no Trace located. */
@@ -791,8 +803,9 @@ export class TraceService implements Traces {
     const states: ScanState[] = [];
     for (let j = 0; j <= upto; j++) {
       const file = files[j]!;
+      const scopeId = this.scopeIdOf(projectId);
       const cached = deserializePrefix(
-        this.store.getPageStats(projectId, agentId, sessionId, file.index),
+        this.store.getPageStats(scopeId, agentId, sessionId, file.index),
       );
       if (cached !== null) {
         states.push(cached);
@@ -807,7 +820,7 @@ export class TraceService implements Traces {
         (sid) => this.aggregateChild(projectId, sid, ctx),
       );
       this.store.setPageStats(
-        projectId,
+        scopeId,
         agentId,
         sessionId,
         file.index,
@@ -1307,7 +1320,7 @@ export class TraceService implements Traces {
         await fs.writeFile(file, body, { encoding: "utf8", flag: "wx" });
         written.push(file);
         this.index.registerImportedFile({
-          projectId,
+          scopeId: this.scopeIdOf(projectId),
           agentId,
           sessionId: newSessionId,
           fileIndex: sourceFile.index,
@@ -1320,7 +1333,7 @@ export class TraceService implements Traces {
     } catch (err) {
       await Promise.all(written.map((file) => fs.rm(file, { force: true }).catch(() => undefined)));
       await fs.rm(forkScratchpad, { recursive: true, force: true }).catch(() => undefined);
-      this.index.removeSession(projectId, agentId, newSessionId);
+      this.index.removeSession(this.scopeIdOf(projectId), agentId, newSessionId);
       throw err;
     }
   }
@@ -2073,8 +2086,9 @@ export class TraceService implements Traces {
     paging?: { offset: number; limit: number } | null,
     opts: { category?: SessionCategory } = {},
   ): Promise<AgentTracesResponse> {
-    await this.index.reconcileAgent(projectId, agentId);
-    const files = this.store.listFilesByAgent(projectId, agentId);
+    const scopeId = this.scopeIdOf(projectId);
+    await this.index.reconcileAgent(scopeId, agentId);
+    const files = this.store.listFilesByAgent(scopeId, agentId);
     if (paging) return this.agentTracesPage(projectId, agentId, files, paging, opts);
     const byDate = new Map<string, Map<string, { index: number; sizeBytes: number }[]>>();
     for (const f of files) {
@@ -2142,10 +2156,14 @@ export class TraceService implements Traces {
     // One indexed query per source: the Agent's DB rows (title / archived / workspace /
     // client) and the registration-time facts.
     const rows = new Map(
-      (this.sessions?.listByAgent(projectId, agentId) ?? []).map((r) => [r.sessionId, r]),
+      (() => {
+        const sid = scopeIdOfProject(this.scopeNodes, projectId);
+        return sid === undefined ? [] : (this.sessions?.listByAgent(sid, agentId) ?? []);
+      })().map((r) => [r.sessionId, r]),
     );
+    const scopeId = this.scopeIdOf(projectId);
     const factsBySession = new Map(
-      this.store.listSessionsByAgent(projectId, agentId).map((r) => [r.sessionId, r]),
+      this.store.listSessionsByAgent(scopeId, agentId).map((r) => [r.sessionId, r]),
     );
     const ids = [...bySession.keys()].sort((a, b) => b.localeCompare(a));
     // Classify every group once; the same result drives the category filter, the
@@ -2179,9 +2197,9 @@ export class TraceService implements Traces {
         shard.map(async (f) => {
           let sizeBytes = f.sizeBytes;
           try {
-            sizeBytes = (await fs.stat(traceFilePath(this.root, f))).size;
+            sizeBytes = (await fs.stat(traceFilePath(this.root, projectId, f))).size;
             if (sizeBytes !== f.sizeBytes) {
-              this.store.updateFileSize(projectId, agentId, sessionId, f.fileIndex, sizeBytes);
+              this.store.updateFileSize(scopeId, agentId, sessionId, f.fileIndex, sizeBytes);
             }
           } catch {
             /* Vanished mid-request: serve the last observed size; the next reconcile settles the rows. */
@@ -2309,21 +2327,20 @@ export class TraceService implements Traces {
     sessions: readonly ImportedSession[],
   ): Promise<{ imported: number; skipped: string[] }> {
     // One forced pass for the whole set: the index is never the authority for absence.
-    await this.index.reconcileAgent(projectId, agentId, { force: true });
+    const scopeId = this.scopeIdOf(projectId);
+    await this.index.reconcileAgent(scopeId, agentId, { force: true });
     const skipped: string[] = [];
     for (const { sessionId, files } of sessions) {
       const taken =
-        this.store.listFilesBySession(projectId, agentId, sessionId).length > 0 ||
+        this.store.listFilesBySession(scopeId, agentId, sessionId).length > 0 ||
         this.sessions?.findById?.(sessionId);
       if (taken || !(await this.writeShards(projectId, agentId, sessionId, files))) {
         skipped.push(sessionId);
         continue;
       }
-      // Write-time registration, from the bytes in hand (no re-read). The earliest shard goes
-      // last: the Session's facts are the ones its head names.
       for (const file of [...files].sort((a, b) => b.index - a.index)) {
         this.index.registerImportedFile({
-          projectId,
+          scopeId,
           agentId,
           sessionId,
           fileIndex: file.index,
@@ -2383,9 +2400,10 @@ export class TraceService implements Traces {
     if (!facts?.metaRead || facts.provider === null || facts.modelId === null) return;
     this.sources?.set(sessionId, facts.source);
     const createdAt = sessionIdCreatedAt(sessionId) ?? facts.firstTs ?? new Date().toISOString();
+    const scopeId = this.scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
     sessions.insertOrIgnore?.({
       sessionId,
-      projectId,
+      scopeId,
       agentId,
       provider: facts.provider,
       modelId: facts.modelId,

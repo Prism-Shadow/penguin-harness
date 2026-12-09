@@ -177,3 +177,9 @@ export interface CommandPolicyConfig {
   /** The rule list; absent = the factory set (a stored empty list means no rules). A `deny` hit outranks an `ask` hit; within one action the first match in list order names the rule. */
   rules?: CommandPolicyRule[];
 }
+
+/** A complete (provider, modelId) model reference DTO shared across model, session, project, and agent-api. */
+export interface ModelRefDto {
+  provider: string;
+  modelId: string;
+}
