@@ -6,7 +6,8 @@ import { Button } from "@prismshadow/penguin-kit"
 import { DocsToc } from "../site/docs-toc"
 import { mdxComponents } from "../site/mdx-components"
 import { usePrefs } from "../site/prefs"
-import { components, hasZhPage, loadComponentPage, loadDocPage, type PageModule } from "../site/registry"
+import { PageActions } from "../site/page-actions"
+import { components, docs, hasZhPage, loadComponentPage, loadDocPage, type PageModule } from "../site/registry"
 import { strings } from "../site/strings"
 
 function usePage(kind: "component" | "doc", slug: string, lang: "en" | "zh") {
@@ -45,17 +46,26 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
 
   const Content = page.default
   const fm = page.frontmatter ?? {}
-  const i = kind === "component" ? components.findIndex((c) => c.slug === slug) : -1
-  const prev = i > 0 ? components[i - 1] : undefined
-  const next = i >= 0 && i < components.length - 1 ? components[i + 1] : undefined
+  // Prev / next walk the sidebar: the docs pages, then the components (as on ui.shadcn.com).
+  const sequence = [
+    ...docs.map((d) => ({ to: d.slug === "index" ? "/docs" : `/docs/${d.slug}`, title: lang === "zh" ? (d.titleZh ?? d.title) : d.title })),
+    ...components.map((c) => ({ to: `/docs/components/${c.slug}`, title: c.title })),
+  ]
+  const route = kind === "component" ? `/docs/components/${slug}` : slug === "index" ? "/docs" : `/docs/${slug}`
+  const i = sequence.findIndex((p) => p.to === route)
+  const prev = i > 0 ? sequence[i - 1] : undefined
+  const next = i >= 0 && i < sequence.length - 1 ? sequence[i + 1] : undefined
 
   return (
     <div className="flex min-w-0 flex-1 gap-10">
       <article className="kit-prose min-w-0 flex-1 py-8 lg:py-10" data-page={slug}>
         <header className="mb-8">
-          <h1 className="font-heading text-3xl font-semibold tracking-tight">
-            {lang === "zh" && fm.titleZh ? fm.titleZh : fm.title}
-          </h1>
+          <div className="flex items-start justify-between gap-4">
+            <h1 className="font-heading min-w-0 text-3xl font-semibold tracking-tight">
+              {lang === "zh" && fm.titleZh ? fm.titleZh : fm.title}
+            </h1>
+            <PageActions route={route} zh={kind === "doc" && hasZhPage("doc", slug)} prev={prev} next={next} />
+          </div>
           {fm.description ? (
             <p lang={english ? "en" : undefined} className="text-muted-foreground mt-2 text-base">
               {fm.description}
@@ -72,7 +82,7 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
         {prev || next ? (
           <nav aria-label={t.pager} className="mt-16 flex items-center justify-between border-t pt-6">
             {prev ? (
-              <Button variant="ghost" nativeButton={false} render={<Link to={`/docs/components/${prev.slug}`} />}>
+              <Button variant="ghost" nativeButton={false} render={<Link to={prev.to} />}>
                 <ChevronLeftIcon />
                 {prev.title}
               </Button>
@@ -80,7 +90,7 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
               <span />
             )}
             {next ? (
-              <Button variant="ghost" nativeButton={false} render={<Link to={`/docs/components/${next.slug}`} />}>
+              <Button variant="ghost" nativeButton={false} render={<Link to={next.to} />}>
                 {next.title}
                 <ChevronRightIcon />
               </Button>
