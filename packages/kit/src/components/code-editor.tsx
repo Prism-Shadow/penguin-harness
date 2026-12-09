@@ -195,7 +195,9 @@ function CodeEditor({
               EditorView.theme({
                 "&": { height: "100%", backgroundColor: "transparent", color: "var(--code-foreground)" },
                 "&.cm-focused": { outline: "none" },
-                ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.6", overflow: "auto" },
+                // A fixed line height: with a unitless one, a line whose CJK falls back to another font
+                // grows taller than its gutter row, and the line numbers drift.
+                ".cm-scroller": { fontFamily: "var(--font-mono)", lineHeight: "1.375rem", overflow: "auto" },
                 ".cm-content": { padding: "10px 0", caretColor: "var(--foreground)" },
                 ".cm-line": { padding: "0 12px" },
                 ".cm-gutters": { backgroundColor: "transparent", border: "none", color: "var(--code-number)" },
