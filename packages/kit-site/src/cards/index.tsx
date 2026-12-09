@@ -131,6 +131,19 @@ function Sessions() {
   )
 }
 
+/** Copy with its paths and commands (between backticks) set in the code face (DESIGN.md §Typography). */
+function withCode(text: string) {
+  return text.split("`").map((part, i) =>
+    i % 2 ? (
+      <code key={i} className="text-foreground font-mono text-[0.92em]">
+        {part}
+      </code>
+    ) : (
+      part
+    )
+  )
+}
+
 function Approval() {
   const c = useContent()
   return (
@@ -147,7 +160,7 @@ function Approval() {
         <pre className="bg-code text-code-foreground rounded-md border px-3 py-2.5 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap wrap-anywhere">
           <code>{c.approval.command}</code>
         </pre>
-        <p className="text-muted-foreground text-sm">{c.approval.reason}</p>
+        <p className="text-muted-foreground text-sm">{withCode(c.approval.reason)}</p>
       </CardContent>
       <CardFooter className="gap-2">
         <Button variant="outline" className="flex-1">
@@ -491,7 +504,16 @@ function Budget() {
         <CardTitle>{c.title}</CardTitle>
         <CardDescription>{c.description}</CardDescription>
       </CardHeader>
-      <CardContent>
+      <CardContent className="flex flex-col gap-4">
+        {/* The legend names the segments every bar is split into, in the bars' own colors. */}
+        <ul className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 text-xs" aria-hidden>
+          {c.agents.map((a, i) => (
+            <li key={a} className="flex items-center gap-1.5">
+              <span className="size-2 shrink-0 rounded-[2px]" style={{ background: `var(--chart-${i + 1})` }} />
+              {a}
+            </li>
+          ))}
+        </ul>
         <ul className="flex flex-col gap-3">
           {c.projects.map((p) => {
             const total = p.parts.reduce((a, b) => a + b, 0)
