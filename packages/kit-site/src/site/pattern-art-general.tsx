@@ -69,7 +69,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { dialogSurface, floating, Line, Pin, Rows, scrim, StaticToast, useT } from "./pattern-art"
-import { Composer as AgentComposer } from "./pattern-art-agent/common"
+import { Composer as AgentComposer, UserSays } from "./pattern-art-agent/common"
 
 /**
  * The pictures of the General pattern pages written after the first three (forms, empty states,
@@ -340,7 +340,10 @@ const formsArt: Record<string, () => React.ReactNode> = {
       <Panel bodyClassName="p-3">
         <Field>
           <FieldLabel>{t("Agent ID", "Agent ID")}</FieldLabel>
-          <Input defaultValue="review-bot" tabIndex={-1} readOnly lang="en" />
+          {/* The rule left with the first key, so the person typed a name it rejects, and only
+              learns the rule from the error. */}
+          <Input aria-invalid defaultValue="Review Bot" tabIndex={-1} readOnly lang="en" />
+          <FieldError className="break-keep">{t("Use lowercase letters, digits or dashes.", "只能用小写字母、数字或连字符。")}</FieldError>
         </Field>
       </Panel>
     )
@@ -966,11 +969,18 @@ const disabledArt: Record<string, () => React.ReactNode> = {
       <ModelRow />
     </Panel>
   ),
-  "disabled-no-reason": () => (
-    <Panel bodyClassName="p-3">
-      <ModelRow reason={false} />
-    </Panel>
-  ),
+  // What a grey control with no reason leads to: the person has to stop and ask.
+  "disabled-no-reason": function DisabledNoReason() {
+    const t = useT()
+    return (
+      <div className="flex w-full flex-col gap-3 text-sm">
+        <Panel bodyClassName="p-3">
+          <ModelRow reason={false} />
+        </Panel>
+        <UserSays>{t("Why can’t I change the model?", "为什么换不了模型？")}</UserSays>
+      </div>
+    )
+  },
   "readonly-text": function ReadonlyText() {
     const t = useT()
     return (

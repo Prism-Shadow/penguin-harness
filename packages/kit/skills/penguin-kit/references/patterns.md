@@ -337,7 +337,7 @@ Connect machine is greyed out, and nothing says why.
 The rule stays above the field while typing.
 **Don’t**
 
-The rule was only a placeholder, so with a value typed it is gone.
+The rule was only a placeholder; it went at the first key, and the person typed a name the field rejects.
 
 ### Related
 
@@ -768,7 +768,7 @@ Group: General. Say why a control is off, and show what can’t change as text.
 The line under it says how to change the model.
 **Don’t**
 
-The control is grey, and nothing says why.
+The control is grey and nothing says why, so the person has to ask.
 **Do**
 
 The ID reads at full contrast.
@@ -1543,7 +1543,7 @@ The agent’s reply looks like the person’s own message.
 The person sees which files they changed, which the agent did, and which both did.
 **Don’t**
 
-The person’s edit and the agent’s look the same.
+Nothing marks whose edit is whose, so undoing the agent also undid the person’s `config.ts`.
 **Do**
 
 The history names the agent beside the person who committed.
@@ -3421,7 +3421,7 @@ A dialog stops the person to tell them a number.
 The person sees Bash costs more than reading files.
 **Don’t**
 
-A total alone gives the person nothing to cut.
+With only a total, the person guessed and cut file reads, not Bash.
 
 ### Related
 
