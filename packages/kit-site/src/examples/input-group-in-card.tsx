@@ -41,12 +41,12 @@ export function InputGroupInCard() {
             </InputGroup>
           </Field>
           <Field>
-            <FieldLabel htmlFor="website-input">Website URL</FieldLabel>
+            <FieldLabel htmlFor="website-input">Session link (optional)</FieldLabel>
             <InputGroup>
               <InputGroupAddon>
                 <InputGroupText>https://</InputGroupText>
               </InputGroupAddon>
-              <InputGroupInput id="website-input" placeholder="example.com" />
+              <InputGroupInput id="website-input" placeholder="penguin.local/s/482" />
               <InputGroupAddon align="inline-end">
                 <ExternalLinkIcon />
               </InputGroupAddon>
@@ -54,7 +54,7 @@ export function InputGroupInCard() {
           </Field>
           <Field>
             <FieldLabel htmlFor="feedback-textarea">
-              Feedback & comments
+              What happened?
             </FieldLabel>
             <InputGroup>
               <InputGroupTextarea
