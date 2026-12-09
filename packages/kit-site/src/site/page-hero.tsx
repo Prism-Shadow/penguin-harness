@@ -13,7 +13,8 @@ const announcement = {
  * The hero ui.shadcn.com opens its home, /blocks, /charts and /colors with: an announcement pill, a
  * centred title, an optional lead, and the page's two actions (36px, `size="lg"`). The title is
  * 48px from md on a 1.1 line, tracked −0.05em (DESIGN.md, Display; 0 under :lang(zh)); the lead is
- * ink, up to 56rem wide. A Chinese title is set at 500: at 48px PingFang's 600 reads a step heavier
+ * ink, up to 42rem wide, so a one-sentence lead wraps to two balanced lines instead of one
+ * 135-character line. A Chinese title is set at 500: at 48px PingFang's 600 reads a step heavier
  * than Geist's.
  */
 export function PageHero({ title, lead, actions }: { title: React.ReactNode; lead?: React.ReactNode; actions?: React.ReactNode }) {
@@ -26,7 +27,7 @@ export function PageHero({ title, lead, actions }: { title: React.ReactNode; lea
       <h1 className="font-heading max-w-3xl text-3xl leading-[1.15] font-semibold tracking-tight text-balance [word-break:keep-all] sm:text-4xl md:text-5xl md:leading-[1.1] md:tracking-tighter [&:lang(zh)]:font-medium">
         {title}
       </h1>
-      {lead ? <p className="text-foreground max-w-4xl text-base text-balance sm:text-lg">{lead}</p> : null}
+      {lead ? <p className="text-foreground max-w-2xl text-base text-balance sm:text-lg">{lead}</p> : null}
       {actions ? <div className={cn("flex flex-wrap justify-center gap-2", lead ? "pt-2" : "pt-4")}>{actions}</div> : null}
     </section>
   )

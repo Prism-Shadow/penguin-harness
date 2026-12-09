@@ -13,7 +13,10 @@ export const families: { id: string; title: L; note?: L; tokens: string[] }[] = 
   {
     id: "ice",
     title: { en: "Neutrals", zh: "中性色" },
-    note: { en: "Canvas, surfaces and quiet fills: shadcn/ui's neutral scale, chroma 0.", zh: "画布、表面和安静的填充：shadcn/ui 的中性色阶，彩度为 0。" },
+    note: {
+      en: "Canvas, surfaces and quiet fills: shadcn/ui's neutral scale, chroma 0. Tokens with the same value share a swatch.",
+      zh: "画布、表面和安静的填充：shadcn/ui 的中性色阶，彩度为 0。取值相同的变量共用一个色块。",
+    },
     tokens: ["card", "background", "surface", "sidebar", "muted", "secondary", "accent", "sidebar-accent", "highlight"],
   },
   {
@@ -43,7 +46,7 @@ export const families: { id: string; title: L; note?: L; tokens: string[] }[] = 
   {
     id: "chart",
     title: { en: "Chart", zh: "图表" },
-    note: { en: "Series colors: a calm neutral ramp from primary.", zh: "数据系列的颜色：从主色出发的平和中性色阶。" },
+    note: { en: "Series colors: one glacier-blue ramp, strong and pale steps alternating.", zh: "数据系列的颜色：一组冰川蓝色阶，深浅交替。" },
     tokens: ["chart-1", "chart-2", "chart-3", "chart-4", "chart-5"],
   },
   {

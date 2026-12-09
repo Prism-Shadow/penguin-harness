@@ -41,7 +41,10 @@ export function CodeView({
   const numbered = lang !== "text" && rows.length > 2
 
   return (
-    <div className={cn("group/code relative", title && "kit-code-titled", className)}>
+    <div
+      className={cn("group/code relative", title && "kit-code-titled", className)}
+      data-single-line={(!title && rows.length === 1) || undefined}
+    >
       {title ? (
         <div className="kit-code-title" lang="en">
           <FileIcon name={title} aria-hidden />

@@ -73,7 +73,7 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
           {fm.description ? (
             <p
               lang={english && !fm.descriptionZh ? "en" : undefined}
-              className="text-muted-foreground mt-2 text-base text-pretty sm:text-balance md:max-w-[80%]"
+              className="text-muted-foreground mt-2 text-base text-pretty md:max-w-[80%]"
             >
               {lang === "zh" ? (fm.descriptionZh ?? fm.description) : fm.description}
             </p>

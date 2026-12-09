@@ -44,7 +44,7 @@ const zh: Strings = {
   footer: (github: string): readonly [string, string, string] => ["由 PenguinHarness 团队用 Penguin Kit 构建。源代码在 ", github, " 上。"],
   search: "搜索文档…",
   searchEmpty: "没有结果。",
-  getStarted: "开始",
+  getStarted: "入门",
   componentsGroup: "组件",
   pagesGroup: "页面",
   onThisPage: "本页内容",

@@ -40,7 +40,15 @@ const copy = {
     categories: "Block categories",
   },
   zh: {
-    title: "为 Agent 工具准备的整屏区块",
+    // The hero sets keep-all, so Chinese breaks only at spaces; the <wbr> gives a phone two even
+    // lines ("为 Agent 工具 / 打造的整屏区块") instead of stranding "为 Agent" on its own line.
+    title: (
+      <>
+        为 Agent 工具
+        <wbr />
+        打造的整屏区块
+      </>
+    ),
     lead: "用组件库拼好的完整界面：设置、检查、清理确认、文件浏览、控制台和登录。打开一个，读它的源码，复制到你的应用里。",
     browse: "浏览区块",
     components: "查看组件",

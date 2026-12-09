@@ -194,7 +194,7 @@ function PreviewCode({ source }: { source: string | null }) {
         ref={region}
         id={id}
         inert={!open}
-        className={cn(!open && "max-h-28 overflow-hidden [mask-image:linear-gradient(to_bottom,black,transparent)]")}
+        className={cn(!open && "max-h-[5.75rem] overflow-hidden [mask-image:linear-gradient(to_bottom,black,transparent)]")}
       >
         <CodeView code={open ? source : peekSource(source)} />
       </div>
