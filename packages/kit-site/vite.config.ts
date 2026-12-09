@@ -9,7 +9,10 @@ import react from "@vitejs/plugin-react";
 import remarkFrontmatter from "remark-frontmatter";
 import remarkGfm from "remark-gfm";
 import remarkMdxFrontmatter from "remark-mdx-frontmatter";
-import { defineConfig, type Plugin } from "vite";
+import fs from "node:fs";
+import path from "node:path";
+
+import { defineConfig, type Connect, type Plugin } from "vite";
 
 import { agentFiles } from "./scripts/lib/agent-docs.mjs";
 
@@ -52,24 +55,51 @@ function rehypeHeadingIds() {
 
 /**
  * The machine-readable docs (scripts/lib/agent-docs.mjs): /llms.txt, /llms-full.txt, a `.md` variant
- * of every docs page, and the kit skill at /skills.md. The dev server builds a file when it is asked
+ * of every docs page, the kit skill at /skills.md (its folder at /skills/), and a 404 for any other
+ * .md / .txt path. The dev server builds a file when it is asked
  * for, so an MDX edit shows at once; the build emits them all next to index.html. SITE_URL makes
  * their links absolute (an agent that fetched llms.txt from elsewhere can follow them).
  */
 function agentDocs(): Plugin {
   const origin = (process.env.SITE_URL ?? "").replace(/\/$/, "") + (process.env.BASE_PATH ?? "/").replace(/\/$/, "");
   const types: Record<string, string> = { md: "text/markdown; charset=utf-8", txt: "text/plain; charset=utf-8" };
+  let publicDir = "";
+  let outDir = "";
+  /**
+   * Serves the agent files, and answers 404 for any other `.md` / `.txt` path that is not a file:
+   * without this the SPA fallback answers 200 with index.html, and an agent following a wrong link
+   * reads HTML as if it were the Markdown it asked for.
+   */
+  const serve =
+    (base: string, live: boolean): Connect.NextHandleFunction =>
+    async (req, res, next) => {
+      const url = decodeURIComponent((req.url ?? "").split("?")[0]).replace(base, "/");
+      if (!/\.(md|txt)$/.test(url)) return next();
+      if (live) {
+        const body = (await agentFiles({ origin })).get(url.slice(1));
+        if (body !== undefined) {
+          res.setHeader("Content-Type", types[url.split(".").pop()!]);
+          res.end(body);
+          return;
+        }
+      }
+      const dirs = live ? [publicDir] : [outDir];
+      if (dirs.some((d) => d && fs.existsSync(path.join(d, url)))) return next();
+      res.statusCode = 404;
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      res.end(`Not found: ${url}\n`);
+    };
   return {
     name: "kit-agent-docs",
+    configResolved(config) {
+      publicDir = config.publicDir;
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
     configureServer(server) {
-      server.middlewares.use(async (req, res, next) => {
-        const url = decodeURIComponent((req.url ?? "").split("?")[0]).replace(server.config.base, "/");
-        if (!/\.(md|txt)$/.test(url)) return next();
-        const body = (await agentFiles({ origin })).get(url.slice(1));
-        if (body === undefined) return next();
-        res.setHeader("Content-Type", types[url.split(".").pop()!]);
-        res.end(body);
-      });
+      server.middlewares.use(serve(server.config.base, true));
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(serve(server.config.base, false));
     },
     async generateBundle() {
       for (const [fileName, source] of await agentFiles({ origin })) this.emitFile({ type: "asset", fileName, source });

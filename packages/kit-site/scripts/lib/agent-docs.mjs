@@ -342,9 +342,14 @@ export async function agentFiles({ origin = "" } = {}) {
   }
   files.set("docs/components.md", componentsIndexMarkdown(site, { origin }))
   // The kit's agent skill, served as ui.lobehub.com serves its own: /skills.md and its references.
+  // The skill folder is served as is under /skills/ (SKILL.md links `references/x.md`, which
+  // resolves there). /skills.md is the same file one level up, so its relative links are rewritten
+  // to `skills/references/x.md`: followed from /skills.md they reach /skills/references/x.md.
   const skillDir = path.join(kitDir, "skills/penguin-kit")
   if (fs.existsSync(path.join(skillDir, "SKILL.md"))) {
-    files.set("skills.md", fs.readFileSync(path.join(skillDir, "SKILL.md"), "utf8"))
+    const skill = fs.readFileSync(path.join(skillDir, "SKILL.md"), "utf8")
+    files.set("skills/SKILL.md", skill)
+    files.set("skills.md", skill.replace(/\]\((?!#|[a-z][a-z0-9+.-]*:|\/)([^)\s]+)\)/gi, "](skills/$1)"))
     const refs = path.join(skillDir, "references")
     if (fs.existsSync(refs))
       for (const f of fs.readdirSync(refs).filter((f) => f.endsWith(".md")))

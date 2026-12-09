@@ -10,13 +10,13 @@ description: 以 Markdown 提供的全部文档页，供编程 Agent 和 LLM 工
 | [/llms.txt](/llms.txt) | 索引：每一页的说明和大纲，按侧边栏分组 |
 | [/llms-full.txt](/llms-full.txt) | 全部页面合成一个文件 |
 | `/docs/components/<slug>.md` | 单页的 Markdown，预览处换成示例源码 |
-| [/skills.md](/skills.md) | Agent 技能（[Agent 技能](/docs/skills)） |
+| [/skills.md](/skills.md) | Agent 技能（[Agent 技能](/docs/skills)）；参考文件在 `/skills/references/` 下，`/skills/SKILL.md` 是技能目录里的同一个文件 |
 
 每页标题旁还有**复制本页**，复制的就是这份 Markdown；它的菜单可以直接查看，或在 ChatGPT、Claude 中打开。
 
 ## 如何生成 \{#how-it-is-made\}
 
-这些文件在构建时由 MDX 生成，新页面无需登记就会出现。有中文版的页面另有 `<route>.zh.md`。
+这些文件在构建时由 MDX 生成，新页面无需登记就会出现。有中文版的页面另有 `<route>.zh.md`。其他 `.md` 或 `.txt` 地址一律返回 404，不会返回网站的 HTML。
 
 ## 使用方式 \{#use-it\}
 

@@ -437,7 +437,7 @@ export function ExampleCombobox() {
 
 #### Simple
 
-A single-line input and a flat list (see [Basic](#basic)).
+A single-line input and a flat list (see Basic).
 
 ```text
 Combobox
@@ -451,7 +451,7 @@ Combobox
 
 #### With chips
 
-Multi-select with `multiple`, chips, and a chips input (see [Multiple](#multiple)).
+Multi-select with `multiple`, chips, and a chips input (see Multiple).
 
 ```text
 Combobox
@@ -468,7 +468,7 @@ Combobox
 
 #### With groups and collection
 
-Nested items per group using `ComboboxCollection` inside each `ComboboxGroup`, with a separator between groups (see [Groups](#groups)).
+Nested items per group using `ComboboxCollection` inside each `ComboboxGroup`, with a separator between groups (see Groups).
 
 ```text
 Combobox
@@ -759,7 +759,7 @@ See the [React DayPicker](https://react-day-picker.js.org) documentation for mor
 
 ### Composition
 
-A date picker is built from `Popover` and `Calendar`. shadcn/ui has no `DatePicker` component, only this composition; the kit adds one for the common fields (see [DatePicker field](#datepicker-field)), built from the same parts:
+A date picker is built from `Popover` and `Calendar`. shadcn/ui has no `DatePicker` component, only this composition; the kit adds one for the common fields (see DatePicker field), built from the same parts:
 
 ```text
 Popover

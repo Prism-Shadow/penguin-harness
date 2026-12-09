@@ -12,13 +12,13 @@ The site serves its docs to machines as well as people, as [llmstxt.org](https:/
 | [/llms.txt](/llms.txt) | The index: every page with its description and outline, grouped like the sidebar |
 | [/llms-full.txt](/llms-full.txt) | Every page in one file |
 | `/docs/components/<slug>.md` | One page as Markdown, with each example's source where the page shows its preview |
-| [/skills.md](/skills.md) | The agent skill ([Skills](/docs/skills)) |
+| [/skills.md](/skills.md) | The agent skill ([Skills](/docs/skills)); its reference files are under `/skills/references/`, and `/skills/SKILL.md` is the same file as the folder holds it |
 
 Every page also has **Copy Page** beside its title, which copies the same Markdown, and a menu to view it or open it in ChatGPT or Claude.
 
 ## How it is made
 
-The files are built from the MDX at build time, so a new page appears in them without being registered. A page with a Chinese version also has `<route>.zh.md`.
+The files are built from the MDX at build time, so a new page appears in them without being registered. A page with a Chinese version also has `<route>.zh.md`. Any other `.md` or `.txt` path answers 404, never the site's HTML.
 
 ## Use it
 
