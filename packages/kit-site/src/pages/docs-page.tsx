@@ -66,7 +66,7 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
         {/* A component page opens on its preview, before any h2: name that section so a demo's own
             headings (AccordionHeader is an h3) do not skip a level. */}
         {kind === "component" ? <h2 className="sr-only">{t.preview}</h2> : null}
-        <div lang={english ? "en" : undefined}>
+        <div lang={english ? "en" : undefined} className="kit-prose-body">
           <Content components={mdxComponents} />
         </div>
         {prev || next ? (

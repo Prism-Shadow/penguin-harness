@@ -13,15 +13,15 @@
   .kit-prose {
     @apply text-[15px] leading-7;
   }
-  .kit-prose > p,
-  .kit-prose > ul,
-  .kit-prose > ol {
+  .kit-prose-body > p,
+  .kit-prose-body > ul,
+  .kit-prose-body > ol {
     @apply my-4;
   }
-  .kit-prose > ul {
+  .kit-prose-body > ul {
     @apply list-disc pl-6;
   }
-  .kit-prose > ol {
+  .kit-prose-body > ol {
     @apply list-decimal pl-6;
   }
   .kit-prose code:not(pre code) {
