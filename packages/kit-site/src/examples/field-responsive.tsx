@@ -25,7 +25,7 @@ export function FieldResponsive() {
                   Provide your full name for identification
                 </FieldDescription>
               </FieldContent>
-              <Input id="name" placeholder="Evil Rabbit" required />
+              <Input id="name" placeholder="Mira Chen" required />
             </Field>
             <Field orientation="responsive">
               <Button type="submit">Submit</Button>

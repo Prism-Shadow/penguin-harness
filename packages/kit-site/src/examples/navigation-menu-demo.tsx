@@ -64,13 +64,13 @@ export default function NavigationMenuDemo() {
           <NavigationMenuContent>
             <ul className="w-96">
               <ListItem href="/docs" title="Introduction">
-                Re-usable components built with Tailwind CSS.
+                Base UI components with the shadcn/ui API.
               </ListItem>
               <ListItem href="/docs/installation" title="Installation">
                 How to install dependencies and structure your app.
               </ListItem>
-              <ListItem href="/docs/primitives/typography" title="Typography">
-                Styles for headings, paragraphs, lists...etc
+              <ListItem href="/docs/components/typography" title="Typography">
+                Styles for headings, paragraphs and lists.
               </ListItem>
             </ul>
           </NavigationMenuContent>

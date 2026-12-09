@@ -29,7 +29,7 @@ export function InputForm() {
           <Input
             id="form-name"
             type="text"
-            placeholder="Evil Rabbit"
+            placeholder="Mira Chen"
             required
           />
         </Field>

@@ -11,7 +11,6 @@ links:
   name="data-table-demo"
   align="start"
   previewClassName="items-start h-auto px-4 md:px-8"
-  hideCode
 />
 
 ## Introduction
@@ -22,13 +21,9 @@ links:
 
 </Callout>
 
-Every data table or datagrid I've created has been unique. They all behave differently, have specific sorting and filtering requirements, and work with different data sources.
+Data tables differ from one product to the next: each has its own columns, sorting and filtering rules and data source. A single data-table component would have to cover all of them and would give up the flexibility of a [headless](https://tanstack.com/table/latest/docs/overview#what-is-headless-ui) table library.
 
-It doesn't make sense to combine all of these variations into a single component. If we do that, we'll lose the flexibility that [headless UI](https://tanstack.com/table/latest/docs/overview#what-is-headless-ui) provides.
-
-So instead of a data-table component, I thought it would be more helpful to provide a guide on how to build your own.
-
-We'll start with the basic `<Table />` component and build a complex data table from scratch.
+So the kit has no data-table component. This guide builds one from the `Table` parts, starting with a plain table and adding sorting, filtering, pagination and row selection step by step.
 
 <Callout className="mt-4">
 
@@ -103,7 +98,7 @@ app
     └── page.tsx
 ```
 
-I'm using a Next.js example here but this works for any other React framework.
+The example is a Next.js page, but the same code works in any React framework.
 
 - `columns.tsx` (client component) will contain our column definitions.
 - `data-table-features.ts` will contain the shared `features` object that tells TanStack Table which behavior to enable.

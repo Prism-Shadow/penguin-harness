@@ -5,27 +5,17 @@ base: base
 component: true
 ---
 
-<Callout className="mt-4">
-
-**Updated:** The `chart` component now uses Recharts v3. If you're upgrading existing chart code, see [Updating to Recharts v3](#updating-to-recharts-v3).
-
-</Callout>
-
 <ComponentPreview
   name="chart-demo"
   className="theme-blue [&_.preview]:h-auto [&_.preview]:p-0 [&_.preview]:lg:min-h-[404px] [&_.preview>div]:w-full [&_.preview>div]:border-none [&_.preview>div]:shadow-none"
   hideCode
 />
 
-Introducing **Charts**: chart components built on Recharts, styled by the kit.
-
-Charts are designed to look great out of the box. They work well with the other components and are fully customizable to fit your project.
+Chart parts for [Recharts](https://recharts.org/) v3, styled by the kit: a container that maps each series to a `chart-*` token, a tooltip and a legend.
 
 ## Component
 
-We use [Recharts](https://recharts.org/) under the hood.
-
-We designed the `chart` component with composition in mind. **You build your charts using Recharts components and only bring in custom components, such as `ChartTooltip`, when and where you need it**.
+You build a chart from Recharts' own components and add the kit's parts, such as `ChartTooltip`, only where you need them.
 
 ```tsx showLineNumbers /ChartContainer/ /ChartTooltipContent/
 import { Bar, BarChart } from "recharts"
@@ -58,13 +48,11 @@ export function MyChart() {
 }
 ```
 
-We do not wrap Recharts. This means you're not locked into an abstraction. When a new Recharts version is released, you can follow the official upgrade path to upgrade your charts.
+The kit does not wrap Recharts, so everything Recharts documents still applies, and a Recharts upgrade follows Recharts' own guide.
 
-**The components are yours**.
+## Coming from Recharts v2
 
-## Updating to Recharts v3
-
-If you're updating older chart code to Recharts v3:
+Chart code written for Recharts v2 (older shadcn/ui charts) needs these changes:
 
 - Use `var(--chart-1)` instead of `hsl(var(--chart-1))` when you reference chart tokens from your CSS variables.
 - Use `ChartTooltip.defaultIndex` for initial tooltip state only. Keep persistent active shapes in your own chart state.
