@@ -71,7 +71,7 @@ function ProgressIndicator({
       className={cn(
         "pk-progress-indicator h-full",
         !render &&
-          "w-full shrink-0 transition-[translate] duration-(--duration-enter) ease-out ltr:-translate-x-(--progress-offset) rtl:translate-x-(--progress-offset)",
+          "w-full shrink-0 transition-[translate] duration-(--duration-spring-spatial-default) ease-(--ease-spring-spatial-default) ltr:-translate-x-(--progress-offset) rtl:translate-x-(--progress-offset)",
         className
       )}
       render={render ?? renderSlidingIndicator}
