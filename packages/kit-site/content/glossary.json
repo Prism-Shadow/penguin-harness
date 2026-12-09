@@ -182,7 +182,7 @@
         "允许"
       ],
       "forbidden": [],
-      "notes": "Scope words: 仅本次 (this time), 本会话内 (this session), 始终 (always). Not 总是允许 / 永久允许.",
+      "notes": "Scope words: 仅本次 (this time), 本会话内 (this session), 始终 (always). Not 总是允许 / 永久允许. The resolved state of an allow is 已允许 (已在本会话内允许); 已批准 is the resolved state of 批准.",
       "status": "approved",
       "original": {
         "agrees": "yes",
@@ -987,6 +987,24 @@
       },
       "decision": "D2",
       "notes": "总是询问 keeps 总是: it is a mode name, not a scope button (始终允许). The original's mode names are \"Approve everything\" / \"Approve read-only\" (packages/web/src/lib/strings-en.ts approvalModeNames); a batch button \"Approve all\" is a decision, 全部批准."
+    },
+    {
+      "id": "toast",
+      "en": "toast",
+      "zh": "Toast",
+      "context": "noun: the transient notice (toast(), Toast); keep English, capital T",
+      "enPattern": "\\btoasts?\\b",
+      "accept": [
+        "Toast"
+      ],
+      "forbidden": [],
+      "notes": "No Chinese term is settled (吐司 / 轻提示 / 消息提示 all appear in other systems), so the English stays, spaced from Chinese.",
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "The Web App and the kit say Toast in Chinese UI and docs.",
+        "example": "packages/kit-site/src/content/components/toast.mdx"
+      }
     }
   ],
   "typography": [

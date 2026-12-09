@@ -5,14 +5,9 @@
  */
 export const patternGroups: { id: string; title: { en: string; zh: string }; description: { en: string; zh: string } }[] = [
   {
-    id: "basics",
-    title: { en: "Basics", zh: "基础" },
-    description: { en: "The choices every flow starts from.", zh: "每个流程都要先做的选择。" },
-  },
-  {
     id: "general",
     title: { en: "General", zh: "通用" },
-    description: { en: "Flows every product has: messages, forms, loading, errors.", zh: "每个产品都有的流程：消息、表单、加载、错误。" },
+    description: { en: "Choices every product makes: where content opens, how it tells people things.", zh: "每个产品都要做的选择：内容在哪打开、消息怎么告知。" },
   },
   {
     id: "agent",

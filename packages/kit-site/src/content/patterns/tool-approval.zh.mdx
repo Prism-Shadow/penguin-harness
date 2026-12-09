@@ -1,8 +1,8 @@
 ---
 title: Tool approval
 titleZh: 工具审批
-description: Ask before an agent runs a tool, show the exact command, and start at the narrowest scope.
-descriptionZh: Agent 运行工具前先问：给出原样的命令，范围从最窄开始。
+description: An agent's tool call waits until the person allows or denies it.
+descriptionZh: Agent 的工具调用会一直等，直到用户允许或拒绝。
 covers: Command, scope, saved rules
 coversZh: 命令、范围、已保存的规则
 group: agent
@@ -11,13 +11,13 @@ order: 1
 
 <Hero name="tool-approval" />
 
-<Anatomy>
+<Anatomy title="等待审批时：">
 
-1. 原样的命令，和实际运行的一字不差。
-2. 范围从“仅本次”开始。
-3. 更大的范围写明会保存哪条规则、匹配什么。
-4. Y 允许，N 拒绝，按键标在按钮上。
-5. 还有几个调用在等。按 J 跳到下一个。
+1. 命令
+2. 范围
+3. 将保存的规则
+4. 快捷键：Y 允许，N 拒绝
+5. 队列：按 J 打开下一个
 
 </Anatomy>
 
@@ -25,7 +25,7 @@ order: 1
 
 <Guidelines>
 
-- 展示 Agent 要运行的命令本身，而不是它的概括。
+- 展示 Agent 要运行的完整命令，而不是它的概括。
 - 范围从最窄开始，由用户自己放宽。
 - 某个范围会保存规则时，列出这条规则匹配什么。
 - 命中拒绝规则时，直接拦截、不再询问，并写明是哪条规则。
@@ -47,17 +47,17 @@ order: 1
 </Dont>
 <Do example="pattern-approval-rule-preview">
 
-规则和它匹配的命令都摆在眼前。
+用户看得到 `git push` 不在范围内。
 
 </Do>
 <Dont example="pattern-approval-blanket">
 
-“始终允许 git”连 `git push` 也一并允许了。
+「始终允许 git」连 `git push` 也一并允许了。
 
 </Dont>
 <Do example="pattern-approval-deny-rule">
 
-拒绝规则直接拦截，并说明原因。
+用户不会被要求推翻自己定的规则。
 
 </Do>
 <Dont example="pattern-approval-prompt-despite-deny">
@@ -69,9 +69,9 @@ order: 1
 
 ## 相关 \{#related\}
 
-- [Confirmation](/docs/components/confirmation)
-- [Permission Rule](/docs/components/permission-rule)
-- [Tool](/docs/components/tool)
+- [确认 Confirmation](/docs/components/confirmation)
+- [权限规则 Permission Rule](/docs/components/permission-rule)
+- [工具调用 Tool](/docs/components/tool)
 - [通知](/patterns/notification-hierarchy)
 
 ## 代码 \{#code\}

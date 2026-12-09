@@ -1,22 +1,22 @@
 ---
 title: Notifications
 titleZh: 通知
-description: Banner, callout, inline, toast or dialog. Interrupt only as much as the message is worth.
-descriptionZh: 横幅、提示块、内联提示、Toast 或对话框，打扰程度要和消息的分量相当。
+description: Interrupt only as much as the message is worth.
+descriptionZh: 消息有多重要，就打扰多少。
 covers: Banner, callout, inline, toast, dialog
 coversZh: 横幅、提示块、内联提示、Toast、对话框
 group: general
-order: 1
+order: 2
 ---
 
 <Hero name="notification-hierarchy" />
 
 <Anatomy>
 
-1. 横幅：一直成立、直到解除的状态。
-2. 提示块：在这个页面上始终成立的说明。
-3. 内联提示：错误写在出错的字段下面。
-4. Toast：已完成的操作，附“撤销”。
+1. 横幅
+2. 提示块
+3. 内联错误
+4. 带撤销的 Toast
 
 </Anatomy>
 
@@ -24,11 +24,11 @@ order: 1
 
 <Guidelines>
 
-- 一直成立的状态（比如离线）用横幅，直到状态解除。
+- 持续存在的状态（比如离线）用横幅显示，直到状态解除。
+- 对整个页面都适用的说明，放在提示块里。
 - 字段的错误写在字段下面，并说明怎么改。
-- Toast 只用于在视线之外完成、或可以撤销的操作。
+- 操作在视线之外完成，或可以撤销时，用 Toast 告知。
 - 不要为了说一声成功就用对话框打断页面。
-- 说清发生了什么、下一步做什么；状态色只用在图标上。
 
 </Guidelines>
 
@@ -47,7 +47,7 @@ Toast 关了，用户却还离线。
 </Dont>
 <Do art="notify-field-inline">
 
-错误就在字段下面，并写明怎么改。
+不用去别处找，就地改好密钥。
 
 </Do>
 <Dont art="notify-field-toast">
@@ -69,10 +69,10 @@ Toast 既没说哪个字段，也没说怎么改。
 
 ## 相关 \{#related\}
 
-- [Alert](/docs/components/alert)
+- [提示 Alert](/docs/components/alert)
 - [Toast](/docs/components/toast)
-- [Field](/docs/components/field)
-- [Alert Dialog](/docs/components/alert-dialog)
+- [字段 Field](/docs/components/field)
+- [警示对话框 Alert Dialog](/docs/components/alert-dialog)
 - [承载界面](/patterns/choosing-a-surface)
 
 ## 代码 \{#code\}

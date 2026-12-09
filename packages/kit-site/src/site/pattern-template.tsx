@@ -44,9 +44,15 @@ export function Hero({ name }: { name: string }) {
   )
 }
 
-/** The legend of the hero's numbered pins: a numbered list. */
-export function Anatomy({ children }: { children?: React.ReactNode }) {
-  return <div className="kit-anatomy -mt-2 mb-10">{children}</div>
+/** The legend of the hero's numbered pins: a numbered list, under an optional title naming the
+ *  state the pins are drawn in (a hero with a state switcher). */
+export function Anatomy({ title, children }: { title?: string; children?: React.ReactNode }) {
+  return (
+    <div className="kit-anatomy -mt-2 mb-10">
+      {title ? <p className="text-muted-foreground mb-2 text-sm">{title}</p> : null}
+      {children}
+    </div>
+  )
 }
 
 /** The page's rules: at most five, one sentence each. */
@@ -76,6 +82,10 @@ function Example({
   const Icon = kind === "do" ? CircleCheckIcon : CircleXIcon
   return (
     <figure className="kit-dodont-item flex min-w-0 flex-col" data-kind={kind}>
+      <div className="mb-2 flex items-center gap-1.5 text-sm font-medium">
+        <Icon aria-hidden className={cn("size-4 shrink-0", kind === "do" ? "text-success" : "text-destructive")} />
+        {kind === "do" ? t.patternDo : t.patternDont}
+      </div>
       <div
         lang={htmlLang(lang)}
         // A picture, not a control: nothing in it takes the focus or a click.
@@ -84,13 +94,7 @@ function Example({
       >
         {art && hasArt(art) ? <ExampleArt name={art} /> : example ? <ExampleView name={example} /> : null}
       </div>
-      <figcaption className="mt-3 flex gap-2 text-sm text-pretty">
-        <Icon aria-hidden className={cn("mt-0.5 size-4 shrink-0", kind === "do" ? "text-success" : "text-destructive")} />
-        <span className="kit-dodont-caption min-w-0">
-          <span className="sr-only">{kind === "do" ? t.patternDo : t.patternDont}: </span>
-          {children}
-        </span>
-      </figcaption>
+      <figcaption className="kit-dodont-caption mt-2.5 text-sm text-pretty">{children}</figcaption>
     </figure>
   )
 }

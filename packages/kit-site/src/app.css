@@ -215,6 +215,9 @@
   .kit-guidelines > ul {
     @apply flex list-disc flex-col gap-2 pl-5;
   }
+  .kit-guidelines > ul > li {
+    @apply text-pretty;
+  }
   /* Do / Don't: the caption is one short sentence; a paragraph inside keeps no margin. */
   .kit-dodont-caption > p {
     @apply inline;

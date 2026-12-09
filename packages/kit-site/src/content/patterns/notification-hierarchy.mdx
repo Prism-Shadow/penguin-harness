@@ -1,22 +1,22 @@
 ---
 title: Notifications
 titleZh: 通知
-description: Banner, callout, inline, toast or dialog. Interrupt only as much as the message is worth.
-descriptionZh: 横幅、提示块、内联提示、Toast 或对话框，打扰程度要和消息的分量相当。
+description: Interrupt only as much as the message is worth.
+descriptionZh: 消息有多重要，就打扰多少。
 covers: Banner, callout, inline, toast, dialog
 coversZh: 横幅、提示块、内联提示、Toast、对话框
 group: general
-order: 1
+order: 2
 ---
 
 <Hero name="notification-hierarchy" />
 
 <Anatomy>
 
-1. Banner: a state that stays true until it clears.
-2. Callout: a note that is always true on this page.
-3. Inline: an error, under the field it is about.
-4. Toast: an action that finished, with Undo.
+1. Banner
+2. Callout
+3. Inline error
+4. Toast with Undo
 
 </Anatomy>
 
@@ -24,11 +24,11 @@ order: 1
 
 <Guidelines>
 
-- Put a state that stays true, like being offline, in a banner until it clears.
+- Put a state that lasts, like being offline, in a banner until it clears.
+- Put a fact that holds for the whole page in a callout.
 - Show a field's error under the field, with how to fix it.
 - Use a toast for an action that finished out of view or can be undone.
 - Never stop the page with a dialog to say something worked.
-- Say what happened and what to do next; color goes on the icon only.
 
 </Guidelines>
 
@@ -47,7 +47,7 @@ The toast closes, and the person is still offline.
 </Dont>
 <Do art="notify-field-inline">
 
-The error sits under the field and says how to fix it.
+The person fixes the key without looking elsewhere.
 
 </Do>
 <Dont art="notify-field-toast">

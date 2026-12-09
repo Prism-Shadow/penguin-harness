@@ -1,12 +1,12 @@
 ---
 title: Surfaces
 titleZh: 承载界面
-description: Inline, popover, sheet, dialog or page. Pick the least disruptive one that fits.
-descriptionZh: 内联、弹出层、侧边面板、对话框或页面，选能装下内容、打扰最少的那个。
+description: The more of the page a surface covers, the more it costs the person.
+descriptionZh: 盖住的页面越多，打扰就越大。
 covers: Inline, popover, sheet, dialog, page
 coversZh: 内联、弹出层、侧边面板、对话框、页面
-group: basics
-order: 2
+group: general
+order: 1
 ---
 
 <Hero name="choosing-a-surface" />
@@ -15,10 +15,10 @@ order: 2
 
 <Guidelines>
 
-- Pick the least disruptive surface that holds the content without losing any of it.
 - Put a few controls that apply at once in a popover, not a dialog.
+- Use a sheet for a side task that needs the page in view, like editing one row.
 - Confirm a destructive action in an alert dialog that says what is lost.
-- Show more detail about something on screen inline, right under it.
+- Show more detail right under the thing it explains.
 
 </Guidelines>
 
@@ -37,17 +37,17 @@ A dialog hides the list the filter is for.
 </Dont>
 <Do art="surface-delete-alert">
 
-The alert dialog says what is lost.
+The person knows 48 messages go with it.
 
 </Do>
 <Dont art="surface-delete-popover">
 
-A click outside closes it without a word.
+The popover doesn't say 48 messages will be lost.
 
 </Dont>
 <Do art="surface-details-inline">
 
-The log opens under the error it explains.
+The error stays in view while the log is open.
 
 </Do>
 <Dont art="surface-details-dialog">

@@ -1,8 +1,8 @@
 ---
 title: Tool approval
 titleZh: 工具审批
-description: Ask before an agent runs a tool, show the exact command, and start at the narrowest scope.
-descriptionZh: Agent 运行工具前先问：给出原样的命令，范围从最窄开始。
+description: An agent's tool call waits until the person allows or denies it.
+descriptionZh: Agent 的工具调用会一直等，直到用户允许或拒绝。
 covers: Command, scope, saved rules
 coversZh: 命令、范围、已保存的规则
 group: agent
@@ -11,13 +11,13 @@ order: 1
 
 <Hero name="tool-approval" />
 
-<Anatomy>
+<Anatomy title="While it waits:">
 
-1. The exact command, as it will run.
-2. The scope starts at "Only this time".
-3. A wider scope names the rule it saves and what it matches.
-4. Y allows and N denies, shown on the buttons.
-5. How many calls still wait. J goes to the next.
+1. Command
+2. Scope
+3. The rule it saves
+4. Shortcuts: Y allows, N denies
+5. Queue: J opens the next
 
 </Anatomy>
 
@@ -47,7 +47,7 @@ The person approves a sentence, not the command.
 </Dont>
 <Do example="pattern-approval-rule-preview">
 
-The rule and what it matches are in view.
+The person sees `git push` isn't covered.
 
 </Do>
 <Dont example="pattern-approval-blanket">
@@ -57,7 +57,7 @@ The rule and what it matches are in view.
 </Dont>
 <Do example="pattern-approval-deny-rule">
 
-A deny rule blocks the call and says so.
+The person is never asked to override their own rule.
 
 </Do>
 <Dont example="pattern-approval-prompt-despite-deny">

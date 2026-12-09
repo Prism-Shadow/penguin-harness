@@ -374,17 +374,14 @@ Reference: [references/app-shell.md](references/app-shell.md)
 When to use which component and how a flow behaves (which surface, which notification, how an approval asks), as numbered decision rules with states and en/zh copy. Before building a flow, check whether a pattern covers it, and apply its behaviour rules. The full pages are in [references/patterns.md](references/patterns.md).
 
 <!-- generated:patterns -->
-### Basics
-
-- **Surfaces** ([choosing-a-surface](references/patterns.md#surfaces)): Inline, popover, sheet, dialog or page. Pick the least disruptive one that fits.
-
 ### General
 
-- **Notifications** ([notification-hierarchy](references/patterns.md#notifications)): Banner, callout, inline, toast or dialog. Interrupt only as much as the message is worth.
+- **Surfaces** ([choosing-a-surface](references/patterns.md#surfaces)): The more of the page a surface covers, the more it costs the person.
+- **Notifications** ([notification-hierarchy](references/patterns.md#notifications)): Interrupt only as much as the message is worth.
 
 ### Agent
 
-- **Tool approval** ([tool-approval](references/patterns.md#tool-approval)): Ask before an agent runs a tool, show the exact command, and start at the narrowest scope.
+- **Tool approval** ([tool-approval](references/patterns.md#tool-approval)): An agent's tool call waits until the person allows or denies it.
 <!-- /generated:patterns -->
 
 ## References

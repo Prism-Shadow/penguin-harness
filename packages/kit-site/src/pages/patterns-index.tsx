@@ -43,8 +43,9 @@ export function PatternsIndex() {
             )
           })}
         </ul>
-        <p className="text-muted-foreground mt-10 text-sm">
-          {t.patternsAgents}{" "}
+        <p className="text-muted-foreground mt-10 text-sm text-pretty">
+          {t.patternsAgents}
+          {lang === "en" ? " " : null}
           <a href="/patterns.md" className="text-foreground font-mono underline underline-offset-4">
             patterns.md
           </a>

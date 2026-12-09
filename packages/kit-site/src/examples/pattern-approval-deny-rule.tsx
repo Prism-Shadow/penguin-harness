@@ -35,7 +35,9 @@ export function PatternApprovalDenyRule() {
       </Tool>
       <p className="text-muted-foreground flex items-center gap-2 text-sm">
         <CircleSlashIcon aria-hidden="true" className="size-4 shrink-0" />
-        Blocked by Bash(git push --force *). Nothing was asked.
+        <span>
+          Blocked by <code className="font-mono">Bash(git push --force *)</code>. You weren’t asked.
+        </span>
       </p>
     </div>
   )

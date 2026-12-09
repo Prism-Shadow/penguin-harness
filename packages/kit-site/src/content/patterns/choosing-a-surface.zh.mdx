@@ -1,12 +1,12 @@
 ---
 title: Surfaces
 titleZh: 承载界面
-description: Inline, popover, sheet, dialog or page. Pick the least disruptive one that fits.
-descriptionZh: 内联、弹出层、侧边面板、对话框或页面，选能装下内容、打扰最少的那个。
+description: The more of the page a surface covers, the more it costs the person.
+descriptionZh: 盖住的页面越多，打扰就越大。
 covers: Inline, popover, sheet, dialog, page
 coversZh: 内联、弹出层、侧边面板、对话框、页面
-group: basics
-order: 2
+group: general
+order: 1
 ---
 
 <Hero name="choosing-a-surface" />
@@ -15,10 +15,10 @@ order: 2
 
 <Guidelines>
 
-- 选能完整装下内容、打扰最少的那一种。
 - 几个即改即生效的控件放进弹出层，不要用对话框。
+- 需要对照页面完成的旁支任务（比如编辑某一行）用侧边面板。
 - 破坏性操作用警示对话框确认，并写明会失去什么。
-- 屏幕上某样东西的更多细节，就地展开在它下面。
+- 某项内容的详情，直接在它下方展开。
 
 </Guidelines>
 
@@ -37,33 +37,33 @@ order: 2
 </Dont>
 <Do art="surface-delete-alert">
 
-警示对话框写明会失去什么。
+用户知道 48 条消息会一起删掉。
 
 </Do>
 <Dont art="surface-delete-popover">
 
-在外面点一下，它就悄无声息地关了。
+弹出层没说会丢掉 48 条消息。
 
 </Dont>
 <Do art="surface-details-inline">
 
-日志展开在它所解释的错误下面。
+看日志时，错误还在眼前。
 
 </Do>
 <Dont art="surface-details-dialog">
 
-对话框盖住了日志所属的错误。
+对话框盖住了日志对应的错误。
 
 </Dont>
 </DoDont>
 
 ## 相关 \{#related\}
 
-- [Popover](/docs/components/popover)
-- [Sheet](/docs/components/sheet)
-- [Dialog](/docs/components/dialog)
-- [Alert Dialog](/docs/components/alert-dialog)
-- [Collapsible](/docs/components/collapsible)
+- [弹出层 Popover](/docs/components/popover)
+- [侧边面板 Sheet](/docs/components/sheet)
+- [对话框 Dialog](/docs/components/dialog)
+- [警示对话框 Alert Dialog](/docs/components/alert-dialog)
+- [折叠面板 Collapsible](/docs/components/collapsible)
 - [通知](/patterns/notification-hierarchy)
 
 ## 代码 \{#code\}

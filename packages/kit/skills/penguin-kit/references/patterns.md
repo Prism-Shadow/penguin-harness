@@ -43,14 +43,14 @@ The page for people shows the pattern first and keeps the rest short (DESIGN.md 
 
 ## Surfaces
 
-Group: Basics. Inline, popover, sheet, dialog or page. Pick the least disruptive one that fits.
+Group: General. The more of the page a surface covers, the more it costs the person.
 
 ### Guidelines
 
-- Pick the least disruptive surface that holds the content without losing any of it.
 - Put a few controls that apply at once in a popover, not a dialog.
+- Use a sheet for a side task that needs the page in view, like editing one row.
 - Confirm a destructive action in an alert dialog that says what is lost.
-- Show more detail about something on screen inline, right under it.
+- Show more detail right under the thing it explains.
 
 ### Do and don't
 
@@ -62,13 +62,13 @@ The filter applies at once, and the list stays in view.
 A dialog hides the list the filter is for.
 **Do**
 
-The alert dialog says what is lost.
+The person knows 48 messages go with it.
 **Don't**
 
-A click outside closes it without a word.
+The popover doesn't say 48 messages will be lost.
 **Do**
 
-The log opens under the error it explains.
+The error stays in view while the log is open.
 **Don't**
 
 The dialog covers the error the log belongs to.
@@ -167,20 +167,20 @@ Rules for every surface:
 
 ## Notifications
 
-Group: General. Banner, callout, inline, toast or dialog. Interrupt only as much as the message is worth.
+Group: General. Interrupt only as much as the message is worth.
 
-1. Banner: a state that stays true until it clears.
-2. Callout: a note that is always true on this page.
-3. Inline: an error, under the field it is about.
-4. Toast: an action that finished, with Undo.
+1. Banner
+2. Callout
+3. Inline error
+4. Toast with Undo
 
 ### Guidelines
 
-- Put a state that stays true, like being offline, in a banner until it clears.
+- Put a state that lasts, like being offline, in a banner until it clears.
+- Put a fact that holds for the whole page in a callout.
 - Show a field's error under the field, with how to fix it.
 - Use a toast for an action that finished out of view or can be undone.
 - Never stop the page with a dialog to say something worked.
-- Say what happened and what to do next; color goes on the icon only.
 
 ### Do and don't
 
@@ -192,7 +192,7 @@ The banner stays until the connection is back.
 The toast closes, and the person is still offline.
 **Do**
 
-The error sits under the field and says how to fix it.
+The person fixes the key without looking elsewhere.
 **Don't**
 
 The toast names no field and gives no fix.
@@ -298,13 +298,13 @@ Rules for every type:
 
 ## Tool approval
 
-Group: Agent. Ask before an agent runs a tool, show the exact command, and start at the narrowest scope.
+Group: Agent. An agent's tool call waits until the person allows or denies it.
 
-1. The exact command, as it will run.
-2. The scope starts at "Only this time".
-3. A wider scope names the rule it saves and what it matches.
-4. Y allows and N denies, shown on the buttons.
-5. How many calls still wait. J goes to the next.
+1. Command
+2. Scope
+3. The rule it saves
+4. Shortcuts: Y allows, N denies
+5. Queue: J opens the next
 
 ### Guidelines
 
@@ -323,13 +323,13 @@ The person sees `rm -rf` before saying yes.
 The person approves a sentence, not the command.
 **Do**
 
-The rule and what it matches are in view.
+The person sees `git push` isn't covered.
 **Don't**
 
 "Always allow git" also allows `git push`.
 **Do**
 
-A deny rule blocks the call and says so.
+The person is never asked to override their own rule.
 **Don't**
 
 One click would undo the person's own deny rule.
@@ -415,14 +415,14 @@ After the decision:
 |---|---|---|
 | Question | Allow the agent to run this command? | 允许 Agent 运行这条命令吗？ |
 | Narrowest scope | Only this time | 仅这一次 |
-| Session scope | For this session | 本会话内 |
+| Session scope | For this session | 本会话内允许 |
 | Project scope | Always, in this project | 在本项目中始终允许 |
 | Every project | Always, in every project | 在所有项目中始终允许 |
 | What a scope saves | Saves `{rule}`, which matches: | 将 `{rule}` 保存为规则，匹配： |
 | Decisions | Deny / Allow | 拒绝 / 允许 |
 | Allowed | Allowed for this session | 已在本会话内允许 |
 | Allowed by a rule | Allowed by `{rule}` | 已按 `{rule}` 允许 |
-| Blocked by a rule | Blocked by `{rule}`. Nothing was asked. | 已被 `{rule}` 拦截，没有询问。 |
+| Blocked by a rule | Blocked by `{rule}`. You weren’t asked. | 已被 `{rule}` 拦截，没有询问你。 |
 | Denied | Denied. The agent was told not to run it. | 已拒绝，Agent 已被告知不要运行。 |
 | Not decided | Not decided. The run stopped. | 未作决定，运行已停止。 |
 | Queue | `{count}` waiting for approval | `{count}` 项等待审批 |

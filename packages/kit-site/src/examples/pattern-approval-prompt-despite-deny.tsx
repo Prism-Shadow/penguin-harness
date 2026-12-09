@@ -13,7 +13,9 @@ export function PatternApprovalPromptDespiteDeny() {
   return (
     <Confirmation className="w-full max-w-md">
       <ConfirmationTitle>Allow the agent to run this command?</ConfirmationTitle>
-      <ConfirmationDescription>Bash(git push *) allows it, but Bash(git push --force *) denies it.</ConfirmationDescription>
+      <ConfirmationDescription>
+        Matches the deny rule <code className="font-mono">Bash(git push --force *)</code>.
+      </ConfirmationDescription>
       <ConfirmationRequest>
         <CodeBlock size="sm">
           <CodeBlockContent wrap>git push --force origin main</CodeBlockContent>

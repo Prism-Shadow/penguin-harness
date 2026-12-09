@@ -36,7 +36,7 @@ Status:
 | sub-agent | **子 Agent** | noun | 子智能体 (anywhere); 子代理 (anywhere) | Follows agent. | approved (D1) |
 | workspace | **工作区** | noun | 工作空间 (anywhere) | Kit and app UI say 工作区. The penguin.ooo docs prose keeps its own rule (Workspace in English). | approved (D8) |
 | approve | **批准** | verb, button, resolved state (已批准) | 审批 on a button; 通过 / 同意 / 采纳 | The decision on a request or a plan: the 批准 button, 已批准. The button never says 审批. A call let through without a decision is 放行 (see auto-approve). | approved (D2) |
-| allow (scope) | **允许** | button with a scope: 仅本次允许 / 本会话内允许 / 始终允许 | — | Scope words: 仅本次 (this time), 本会话内 (this session), 始终 (always). Not 总是允许 / 永久允许. | approved (D2) |
+| allow (scope) | **允许** | button with a scope: 仅本次允许 / 本会话内允许 / 始终允许 | — | Scope words: 仅本次 (this time), 本会话内 (this session), 始终 (always). Not 总是允许 / 永久允许. The resolved state of an allow is 已允许 (已在本会话内允许); 已批准 is the resolved state of 批准. | approved (D2) |
 | always allow | **始终允许** | button | 总是 / 永久 / 永远 / 一律允许 (anywhere) |  | approved (D2) |
 | approval | **审批** | noun: the request or the process (审批请求, 待审批, 审批模式) | 授权请求 |  | approved |
 | deny / reject | **拒绝** | verb, button, resolved state (已拒绝) | 驳回 / 否决 |  | approved |
@@ -72,6 +72,7 @@ Status:
 | server (PenguinHarness) | **服务端** | noun: the PenguinHarness server process. A machine that serves is 服务器 | — | 服务端 is PenguinHarness's server; 服务器 only for a machine that serves. | approved (P1) |
 | memory | **记忆** | noun (agent memory; RAM is 内存) | — |  | approved (P1) |
 | allow-all / read-only / deny-all / always-ask | **全部放行 / 放行只读 / 全部拒绝 / 总是询问** | names of the four approval modes | — | 总是询问 keeps 总是: it is a mode name, not a scope button (始终允许). The original's mode names are "Approve everything" / "Approve read-only" (packages/web/src/lib/strings-en.ts approvalModeNames); a batch button "Approve all" is a decision, 全部批准. | approved (D2) |
+| toast | **Toast** | noun: the transient notice (toast(), Toast); keep English, capital T | — | No Chinese term is settled (吐司 / 轻提示 / 消息提示 all appear in other systems), so the English stays, spaced from Chinese. | proposed |
 <!-- /glossary:terms -->
 
 ## Typography
@@ -208,6 +209,7 @@ compare the same English string's Chinese.
 | server (PenguinHarness) | 服务端 | — | Web App pairs for “server”: 服务端 133, 服务器 47 of 230. |  |
 | memory | 记忆 | Agrees | Web App pairs: 记忆 42 of 48. |  |
 | allow-all / read-only / deny-all / always-ask | 全部放行 / 放行只读 / 全部拒绝 / 总是询问 | Agrees | 放行 is the original's word for an approval mode letting calls through: Web App, docs (chat, agents, concepts, agent-api) and four blog posts. | `packages/web/src/lib/strings.ts:4601 全部放行` |
+| toast | Toast | Agrees | The Web App and the kit say Toast in Chinese UI and docs. | `packages/kit-site/src/content/components/toast.mdx` |
 <!-- /glossary:original -->
 
 Other checks of the original:
