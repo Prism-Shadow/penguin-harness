@@ -247,31 +247,15 @@
   --showcase-text-xs: 0.75rem;
   --showcase-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --showcase-dur: var(--site-dur-fast);
-  --showcase-hue-blue: #2f6bd8;
-  --showcase-hue-violet: #6d4fd8;
-  --showcase-hue-pink: #c2417f;
-  --showcase-hue-red: #c8453c;
-  --showcase-hue-orange: #c2601f;
-  --showcase-hue-amber: #a87400;
-  --showcase-hue-green: #2f8552;
-  --showcase-hue-teal: #1f857c;
-  --showcase-hue-slate: #5f6b78;
-  --showcase-field-mix: 12%;
+  /* The covers' one calm field: a pale grey-blue, the same behind every plugin. */
+  --showcase-cover-field: #f1f4f8;
 }
 :root.dark .site-ui .showcase,
 :root.dark .site-ui.showcase {
   --showcase-surface-muted: #242424;
+  --showcase-cover-field: #222427;
+  --showcase-cover-tile: #2c2e32;
   --showcase-line-strong: var(--site-gray-600);
-  --showcase-hue-blue: #8fb0ec;
-  --showcase-hue-violet: #b49ae9;
-  --showcase-hue-pink: #ee8fbc;
-  --showcase-hue-red: #ff8a7a;
-  --showcase-hue-orange: #ef9a6a;
-  --showcase-hue-amber: #e3ad4f;
-  --showcase-hue-green: #7fc193;
-  --showcase-hue-teal: #6cc5b8;
-  --showcase-hue-slate: #a7b2bf;
-  --showcase-field-mix: 20%;
 }
 
 /* Public chrome keeps the same appearance while the gallery changes application themes.

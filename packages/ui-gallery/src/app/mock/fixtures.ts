@@ -126,22 +126,17 @@ interface MarketDocument {
   plugins: Record<
     string,
     {
-      cover?: { src: string; thumb?: string; tone?: string };
       icon?: string;
       screenshots?: Array<{ src: string; thumb?: string; caption?: string; captionZh?: string }>;
+      coverShot?: string;
     }
   >;
 }
 
-/** The covers this build ships beside its curation (library/plugin/src/market-covers/<dir>/). */
-const BUNDLED_PICTURES = import.meta.glob<string>(
-  "../../../../../library/plugin/src/market-covers/**/*.{webp,png,jpg}",
-  { eager: true, query: "?url", import: "default" },
-);
 /**
  * A local copy of the community repository's `assets/plugins/` (packages/ui-gallery/market-assets/,
- * never committed): the screenshots and anything else the build does not ship, for whoever wants
- * the gallery's market with every picture.
+ * never committed): the screenshots and icons, for whoever wants the gallery's market with every
+ * picture. The build ships none.
  */
 const LOCAL_PICTURES = import.meta.glob<string>("../../../market-assets/**/*.{webp,png,jpg}", {
   eager: true,
@@ -151,25 +146,19 @@ const LOCAL_PICTURES = import.meta.glob<string>("../../../market-assets/**/*.{we
 
 /** A path of the document as a URL the gallery serves, or undefined when it has no such picture. */
 function pictureUrl(path: string): string | undefined {
-  return (
-    BUNDLED_PICTURES[`../../../../../library/plugin/src/market-covers/${path}`] ??
-    LOCAL_PICTURES[`../../../market-assets/${path}`]
-  );
+  return LOCAL_PICTURES[`../../../market-assets/${path}`];
 }
 
 /**
  * GET /api/plugins/market as the server answers from the document this build embeds, with its
  * popularity figures (placeholders, as the document's are for now). The server serves each
- * picture from its own route; the gallery has none, so a picture is the cover this build ships,
- * else the local copy of the community assets, and a picture it has neither of is left out — a
- * cover then falls back to the generated one, as on a server that could not fetch it.
+ * picture from its own route; the gallery has none, so a picture is the local copy of the
+ * community assets, and one it lacks is left out, as on a server that could not fetch it.
  */
 function marketFixture(): PluginMarketResponse {
   const doc = builtinMarket as MarketDocument;
   const art: Record<string, PluginArt> = {};
   for (const [name, entry] of Object.entries(doc.plugins)) {
-    const cover = entry.cover === undefined ? undefined : pictureUrl(entry.cover.src);
-    const thumb = entry.cover?.thumb === undefined ? undefined : pictureUrl(entry.cover.thumb);
     const icon = entry.icon === undefined ? undefined : pictureUrl(entry.icon);
     const screenshots = (entry.screenshots ?? []).flatMap((shot) => {
       const url = pictureUrl(shot.src);
@@ -184,13 +173,15 @@ function marketFixture(): PluginMarketResponse {
         },
       ];
     });
+    const shot = entry.screenshots?.find((s) => s.src === entry.coverShot);
+    const coverUrl = shot === undefined ? undefined : pictureUrl(shot.src);
+    const coverThumb = shot?.thumb === undefined ? undefined : pictureUrl(shot.thumb);
     art[name] = {
-      ...(cover !== undefined
+      ...(coverUrl !== undefined
         ? {
-            cover: {
-              url: cover,
-              ...(thumb !== undefined ? { thumbUrl: thumb } : {}),
-              ...(entry.cover?.tone !== undefined ? { tone: entry.cover.tone } : {}),
+            coverShot: {
+              url: coverUrl,
+              ...(coverThumb !== undefined ? { thumbUrl: coverThumb } : {}),
             },
           }
         : {}),

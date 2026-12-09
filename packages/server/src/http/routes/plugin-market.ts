@@ -1,8 +1,8 @@
 /**
  * The plugin market's routes moved to the plugin library package
  * (@prismshadow/penguin-library-plugin/routes/plugin-market): the factory takes its document
- * source, picture cache and the folder of bundled covers as parameters. This file keeps the
- * component that binds those to the platform's config, log and hot-update assets — and the
+ * source and picture cache as parameters. This file keeps the
+ * component that binds those to the platform's config and log — and the
  * parked document, which rides a hot push the way the plugin index's does — and re-exports
  * the moved factory so the server's own import paths keep working.
  */
@@ -10,7 +10,7 @@ import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Json } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { Config, Hmr, Log } from "../../hmr/capabilities.js";
+import type { Config, Log } from "../../hmr/capabilities.js";
 import {
   marketSource,
   parseMarketDocument,
@@ -21,7 +21,6 @@ import {
   marketPictureDir,
   marketPictures,
 } from "@prismshadow/penguin-library-plugin/market-pictures";
-import { bundledCoversDir } from "@prismshadow/penguin-library-plugin/market-covers";
 import { indexMirrorRules } from "@prismshadow/penguin-library-plugin/mirror-settings";
 import { pluginMarketRoutes } from "@prismshadow/penguin-library-plugin/routes/plugin-market";
 
@@ -58,7 +57,6 @@ function reseed(parked: unknown): MarketSnapshot | null {
 export class PluginMarketRoutes {
   @Use() private readonly config!: Config;
   @Use() private readonly log!: Log;
-  @Use() private readonly hmr!: Hmr;
   @Bind("PluginMarketRoutes.routes") routes!: Hono<AppEnv>;
   private source: MarketSource | null = null;
 
@@ -78,14 +76,9 @@ export class PluginMarketRoutes {
       seed: reseed((context as { market?: unknown } | null)?.market),
       onFailure: (message) => log(`[plugin-market] ${message}`),
     });
-    // Found once per App, on the first picture asked for: a push brings a new App with its own
-    // assets, and looking may unpack them.
-    let covers: string | null | undefined;
     this.routes = pluginMarketRoutes({
       source: this.source,
       pictures: marketPictures({ dir: marketPictureDir(this.config.root), proxy, log }),
-      bundled: () =>
-        covers === undefined ? (covers = bundledCoversDir(this.hmr.assetsDir())) : covers,
     });
   }
 
