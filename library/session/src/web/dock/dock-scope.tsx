@@ -51,6 +51,8 @@ export function DockScope() {
   const appId = pair ? pair.app.id : null;
   const existingPanel = pair ? existingDockPanel(pair.app) : null;
   const previousScope = useRef<string | null>(null);
+  const paired = useRef({ workspace, session: pair ? pair.session : undefined });
+  paired.current = { workspace, session: pair ? pair.session : undefined };
   const { currentProject } = useProject();
   useLayoutEffect(() => {
     const projectId = currentProject?.projectId ?? null;
@@ -66,7 +68,11 @@ export function DockScope() {
     if (!appId || !scope) return;
     const key = dockPageKey(appId);
     detachDockPage(key, owner!);
-    attachDockPage(key, existingPanel, sameScope);
+    if (attachDockPage(key, existingPanel, sameScope)) return;
+    // The tool stays in a dock the user put away, so its pane is out of sight: the conversation
+    // keeps the focus, and with it the floating button that opens the dock again.
+    const { workspace: shell, session } = paired.current;
+    if (shell && session && shell.layout.focus !== session.id) shell.focus(session);
   }, [appId, existingPanel, scope, windowKey]);
   useLayoutEffect(() => {
     if (!appId || location.state?.fullScreenSessionTool !== appId) return;

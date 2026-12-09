@@ -802,7 +802,7 @@ describe("a dock the user put away", () => {
     const owner = putAwayWithFiles();
     dock.setDockScope(`put-away-elsewhere-${scopeSeq}`);
     dock.setDockScope(owner);
-    dock.attachDockPage(files, null, false); // the tool re-pairs with its Session
+    expect(dock.attachDockPage(files, null, false)).toBe(false); // the tool re-pairs, out of sight
     expect(dock.isDockVisible("right")).toBe(false);
     expect(dock.dockActiveKey("right")).toBe(files);
   });

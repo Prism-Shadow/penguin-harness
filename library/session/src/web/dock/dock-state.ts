@@ -270,8 +270,9 @@ export function revealDockPage(key: string): void {
  * opens in the right dock, an existing tab is shown. A dock the user put away stays away when
  * the page only comes back with its Session (switching back, a reload) or its definition arrives:
  * a missing tab is added as the dock's shown tab, for the next open, and an existing one stays.
+ * False when the page stays out of sight that way.
  */
-export function attachDockPage(key: string, nativeId: string | null, sameScope: boolean): void {
+export function attachDockPage(key: string, nativeId: string | null, sameScope: boolean): boolean {
   const requested = revealing === key;
   if (requested) revealing = null;
   const home = panelDock(key);
@@ -279,10 +280,11 @@ export function attachDockPage(key: string, nativeId: string | null, sameScope: 
     standIn(key, nativeId);
     if (home === null) insertTab({ kind: "panel", panel: key }, "right", false);
     commit();
-    return;
+    return false;
   }
   if (home === null || sameScope) openDockPage(key, nativeId);
   else activateTab(key);
+  return true;
 }
 
 function storedArea(area: DockAreaState) {
