@@ -6,12 +6,12 @@ base: base
 component: true
 ---
 
-{/* en: sha256:1cfd13d6294d */}
+{/* en: sha256:56894cb55d9a */}
 
 <ComponentPreview
   name="message-scroller-demo"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue bg-surface dark:bg-background p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
 `MessageScroller` 负责对话的滚动：
@@ -133,7 +133,7 @@ export function Transcript({ messages }: { messages: ChatMessage[] }) {
 <ComponentPreview
   name="message-scroller-anchoring"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue bg-surface dark:bg-background p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
 ### 群聊 \{#group-chat\}
@@ -151,7 +151,7 @@ export function Transcript({ messages }: { messages: ChatMessage[] }) {
 <ComponentPreview
   name="message-scroller-group-chat"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue bg-surface dark:bg-background p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
 ### 保留上文 \{#keeping-context-visible\}
@@ -170,7 +170,7 @@ export function Transcript({ messages }: { messages: ChatMessage[] }) {
 <ComponentPreview
   name="message-scroller-previous-context"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue bg-surface dark:bg-background p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
 ### 跟随最新内容 \{#following-the-live-edge\}
@@ -188,7 +188,7 @@ export function Transcript({ messages }: { messages: ChatMessage[] }) {
 <ComponentPreview
   name="message-scroller-streaming"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue bg-surface dark:bg-background p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
 `scrollToEnd` 和 `MessageScrollerButton` 会回到底部；开启 `autoScroll` 时还会恢复跟随。滚动进行期间，根元素和视口带有 `data-autoscrolling`。
@@ -206,7 +206,7 @@ export function Transcript({ messages }: { messages: ChatMessage[] }) {
 <ComponentPreview
   name="message-scroller-opening-position"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue bg-surface dark:bg-background p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
   hideCode
 />
 
@@ -246,7 +246,7 @@ const scrollToEndScript = `(function () {
 <ComponentPreview
   name="message-scroller-load-history"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue bg-surface dark:bg-background p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
 给每行一个稳定的 `messageId`，滚动器才知道要固定哪一行。
@@ -264,7 +264,7 @@ const MotionMessageScrollerItem = motion.create(MessageScrollerItem)
 <ComponentPreview
   name="message-scroller-animation"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue bg-surface dark:bg-background p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
 只给 transform 和 opacity 加动画；height、margin 或 padding 会和滚动器冲突。开启「减少动态效果」时跳过入场动画。
@@ -284,7 +284,7 @@ const { scrollToMessage, scrollToEnd, scrollToStart } = useMessageScroller()
 <ComponentPreview
   name="message-scroller-commands"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue bg-surface dark:bg-background p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
   hideCode
 />
 
@@ -305,7 +305,7 @@ const { currentAnchorId, visibleMessageIds } = useMessageScrollerVisibility()
 <ComponentPreview
   name="message-scroller-visibility"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue bg-surface dark:bg-background p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
   hideCode
 />
 
@@ -326,7 +326,7 @@ const { start, end } = useMessageScrollerScrollable()
 <ComponentPreview
   name="message-scroller-scrollable"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue bg-surface dark:bg-background p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
 `!end` 表示读者在底部，`!start` 表示在顶部。provider 内的任何组件都能读取它。

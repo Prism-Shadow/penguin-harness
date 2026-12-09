@@ -8,7 +8,7 @@ links:
   doc: https://input-otp.rodz.dev
 ---
 
-{/* en: sha256:6bdd6040ad05 */}
+{/* en: sha256:5a793ec342e6 */}
 
 <ComponentPreview name="input-otp-demo" />
 
@@ -74,10 +74,10 @@ InputOTP
 
 用 `pattern` 属性为验证码输入框自定义模式。
 
-```tsx showLineNumbers {1,5}
+```tsx showLineNumbers {1,3}
 import { REGEXP_ONLY_DIGITS_AND_CHARS } from "input-otp"
 
-;<InputOTP maxLength={6} pattern={REGEXP_ONLY_DIGITS_AND_CHARS}>
+<InputOTP maxLength={6} pattern={REGEXP_ONLY_DIGITS_AND_CHARS}>
   ...
 </InputOTP>
 ```

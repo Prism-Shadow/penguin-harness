@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:5f313b04def5 */}
+{/* en: sha256:0625381979ce */}
 
 <ComponentPreview name="floating-ball-demo" />
 
@@ -48,9 +48,9 @@ FloatingBall
 
 | 属性 | 类型 | 默认值 |
 | --------------- | ------------------------------------ | ----------------------------------------- |
-| `value`         | `FloatingBallValue`                  |                                           |
+| `value`         | `FloatingBallValue`                  | -                                         |
 | `defaultValue`  | `FloatingBallValue`                  | `{ side: "right", y: 0.75, tucked: false }` |
-| `onValueChange` | `(value: FloatingBallValue) => void` |                                           |
+| `onValueChange` | `(value: FloatingBallValue) => void` | -                                         |
 
 `FloatingBallValue` 是 `{ side: "left" | "right"; y: number; tucked: boolean }`，`y` 从 0（顶部）到 1（底部）。保存 `onValueChange` 给出的值，悬浮球就会留在用户放下的位置。
 

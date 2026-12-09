@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:c5aba048da72 */}
+{/* en: sha256:b97fb82cc20d */}
 
 import { InfoIcon as IconInfoCircle } from "lucide-react"
 
@@ -34,7 +34,7 @@ import {
 
 ```tsx showLineNumbers
 <InputGroup>
-  <InputGroupInput placeholder="Search..." />
+  <InputGroupInput placeholder="Search sessions…" />
   <InputGroupAddon>
     <SearchIcon />
   </InputGroupAddon>
@@ -165,7 +165,7 @@ InputGroup
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 ```tsx
 <InputGroup>
@@ -185,7 +185,7 @@ InputGroup
 | 属性 | 类型 | 默认值 |
 | ----------- | ---------------------------------------------------------------- | ---------------- |
 | `align`     | `"inline-start" \| "inline-end" \| "block-start" \| "block-end"` | `"inline-start"` |
-| `className` | `string`                                                         |                  |
+| `className` | `string`                                                         | -                |
 
 ```tsx
 <InputGroupAddon align="inline-end">
@@ -212,7 +212,7 @@ InputGroup
 | ----------- | ----------------------------------------------------------------------------- | --------- |
 | `size`      | `"xs" \| "icon-xs" \| "sm" \| "icon-sm"`                                      | `"xs"`    |
 | `variant`   | `"default" \| "destructive" \| "outline" \| "secondary" \| "ghost" \| "link"` | `"ghost"` |
-| `className` | `string`                                                                      |           |
+| `className` | `string`                                                                      | -         |
 
 ```tsx
 <InputGroupButton>Button</InputGroupButton>
@@ -227,13 +227,13 @@ InputGroup
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 其余属性都会传给底层的 `<Input />`。
 
 ```tsx
 <InputGroup>
-  <InputGroupInput placeholder="Enter text..." />
+  <InputGroupInput placeholder="Search sessions…" />
   <InputGroupAddon>
     <SearchIcon />
   </InputGroupAddon>
@@ -246,13 +246,13 @@ InputGroup
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 其余属性都会传给底层的 `<Textarea />`。
 
 ```tsx
 <InputGroup>
-  <InputGroupTextarea placeholder="Enter message..." />
+  <InputGroupTextarea placeholder="Ask a follow-up…" />
   <InputGroupAddon align="block-end">
     <InputGroupButton>Send</InputGroupButton>
   </InputGroupAddon>
