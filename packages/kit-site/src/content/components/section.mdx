@@ -1,0 +1,83 @@
+---
+title: Section
+description: A titled run of content on a page, ruled off under its title instead of drawn as a box.
+base: base
+component: true
+---
+
+<ComponentPreview name="section-demo" />
+
+A page of sections reads as one column rather than a grid of cards. Use a [Card](/docs/components/card) when the content is a thing of its own; use a `Section` when it is a part of the page. The title is a plain heading in sentence case, never an all-caps eyebrow.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Section,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Section>
+  <SectionHeader>
+    <SectionTitle>Machines</SectionTitle>
+  </SectionHeader>
+  <SectionContent>…</SectionContent>
+</Section>
+```
+
+## Composition
+
+```text
+Section
+├── SectionHeader
+│   ├── SectionTitle
+│   ├── SectionDescription
+│   └── SectionAction
+└── SectionContent
+```
+
+## Examples
+
+### Description, count and action
+
+A count goes inside the title after the text. `SectionAction` sits at the other end of the rule, beside the title and the description, like [CardAction](/docs/components/card).
+
+<ComponentPreview name="section-action" />
+
+## API Reference
+
+### Section
+
+Takes the props of a `section`.
+
+### SectionHeader
+
+The title row and the rule under it.
+
+### SectionTitle
+
+| Prop     | Type                 | Default  |
+| -------- | -------------------- | -------- |
+| `render` | `React.ReactElement` | `<h2 />` |
+
+Use `render={<h3 />}` for a section inside a dialog or a card.
+
+### SectionDescription
+
+A muted line under the title.
+
+### SectionAction
+
+Controls at the other end of the rule: a "View all" link, a filter, an add button.
+
+### SectionContent
+
+The section's content.

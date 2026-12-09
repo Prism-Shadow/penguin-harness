@@ -2144,4 +2144,25 @@
   .pk-page-header-actions {
     @apply gap-2;
   }
+
+  /* MARK: Section */
+  .pk-section {
+    @apply gap-3;
+  }
+
+  .pk-section-header {
+    @apply gap-x-3 gap-y-0.5 border-b pb-2;
+  }
+
+  .pk-section-title {
+    @apply text-pretty wrap-anywhere gap-x-2 gap-y-1 text-[0.9375rem] leading-snug font-semibold;
+  }
+
+  .pk-section-description {
+    @apply wrap-break-word text-muted-foreground text-sm;
+  }
+
+  .pk-section-action {
+    @apply gap-1.5;
+  }
 }
