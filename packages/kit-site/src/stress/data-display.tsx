@@ -5,6 +5,7 @@ import {
   DescriptionListDetails,
   DescriptionListItem,
   DescriptionListTerm,
+  Icon,
   MetaLine,
   MetaLineItem,
   type RunStatus,
@@ -17,7 +18,7 @@ import { Row, Section, type StressMeta, StressPage, useFormat, useStress } from 
 
 export const meta: StressMeta = {
   title: { en: "Data display", zh: "数据展示" },
-  covers: ["description-list", "meta-line", "status"],
+  covers: ["description-list", "meta-line", "status", "icon"],
 }
 
 const LONG_MACHINE = "gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4"
@@ -195,12 +196,51 @@ function StatusSection() {
   )
 }
 
+/* MARK: Icon */
+
+const icCopy = {
+  normal: {
+    en: { title: "Icon", items: ["Search", "Settings", "Charts plugin", "Missing icon"] },
+    zh: { title: "图标", items: ["搜索", "设置", "图表插件", "缺失的图标"] },
+  },
+  worst: {
+    en: { title: "Icon", items: ["S", LONG_MACHINE, "Charts plugin with a very long display name that wraps", ""] },
+    zh: { title: "图标", items: ["搜", LONG_MACHINE, "名字非常非常长、一定会换行的图表插件名字非常非常长", ""] },
+  },
+}
+
+function IconSection() {
+  const { pick } = useStress()
+  const c = pick(icCopy.normal, icCopy.worst)
+  const base = import.meta.env.BASE_URL
+  return (
+    <Section id="icon" title={c.title}>
+      <ul className="grid grid-cols-1 gap-2 text-sm md:grid-cols-2">
+        {[
+          <Icon key="0" name="search" />,
+          <Icon key="1" name="settings" />,
+          <Icon key="2" src={`${base}images/plugin-mark.svg`} variant="mask" />,
+          <Icon key="3" src={`${base}images/missing.svg`} variant="mask">
+            <PuzzleIcon />
+          </Icon>,
+        ].map((icon, i) => (
+          <li key={i} className="flex min-w-0 items-center gap-2">
+            {icon}
+            <span className="min-w-0 wrap-anywhere">{c.items[i] || "-"}</span>
+          </li>
+        ))}
+      </ul>
+    </Section>
+  )
+}
+
 export default function DataDisplayStress() {
   return (
     <StressPage name="data-display" meta={meta}>
       <DescriptionListSection />
       <MetaLineSection />
       <StatusSection />
+      <IconSection />
     </StressPage>
   )
 }

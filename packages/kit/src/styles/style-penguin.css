@@ -2074,4 +2074,25 @@
   .pk-status .pk-status-icon {
     @apply size-3.5;
   }
+
+  /* MARK: Icon */
+  /* 16px in controls, 14px in dense rows (DESIGN.md §Iconography). A caller's size-* wins, and so
+     does a parent's `[&_svg]:size-*` (a button's), which is more specific. */
+  .pk-icon:where(:not([class*=' size-']):not([class^='size-'])) {
+    @apply size-4 data-[size=xs]:size-3 data-[size=sm]:size-3.5 data-[size=lg]:size-5;
+  }
+
+  .pk-icon-variant-default {
+    stroke-width: 1.75;
+  }
+
+  .pk-icon-variant-mask {
+    mask-size: contain;
+    mask-repeat: no-repeat;
+    mask-position: center;
+  }
+
+  .pk-icon > svg {
+    @apply size-full;
+  }
 }
