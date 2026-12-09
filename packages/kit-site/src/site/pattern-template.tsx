@@ -90,7 +90,7 @@ function Example({
         lang={htmlLang(lang)}
         // A picture, not a control: nothing in it takes the focus or a click.
         inert
-        className="bg-muted/40 flex min-h-48 flex-1 items-center justify-center rounded-xl border p-4 sm:p-5"
+        className="bg-muted/40 flex min-h-48 flex-1 items-start justify-center rounded-xl border p-4 sm:p-5"
       >
         {art && hasArt(art) ? <ExampleArt name={art} /> : example ? <ExampleView name={example} /> : null}
       </div>
@@ -118,10 +118,12 @@ export function PatternCode({ example, label }: { example: string; label?: strin
   }, [example])
   return (
     <Collapsible className="my-4">
-      <CollapsibleTrigger render={<Button variant="outline" size="sm" className="group" />}>
+      <CollapsibleTrigger render={<Button variant="outline" size="sm" className="group max-w-full" />}>
         <ChevronDownIcon data-icon="inline-start" className="group-data-[panel-open]:rotate-180" />
-        {label ? <span>{label}</span> : null}
-        <span className={cn("font-mono", label && "text-muted-foreground")}>{example}.tsx</span>
+        {label ? <span className="shrink-0">{label}</span> : null}
+        <span className={cn("min-w-0 truncate font-mono", label && "text-muted-foreground")} title={`${example}.tsx`}>
+          {example}.tsx
+        </span>
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="mt-3" lang="en">

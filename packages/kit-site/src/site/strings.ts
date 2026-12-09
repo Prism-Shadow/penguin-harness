@@ -35,7 +35,7 @@ const en = {
   patternsOverview: "Overview",
   patternsAgents: "Each page has a Markdown version with the full rules, for agents:",
   patternDo: "Do",
-  patternDont: "Don't",
+  patternDont: "Don’t",
   heroTitle: "The interface kit for agent tools",
   heroPrimary: "Get started",
   heroSecondary: "Browse components",

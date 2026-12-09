@@ -1029,6 +1029,29 @@
         "example": "packages/kit-site/src/content/patterns/tool-approval.mdx"
       },
       "enExclude": "^Blocked by$"
+    },
+    {
+      "id": "api-key",
+      "en": "API key",
+      "zh": "API 密钥",
+      "context": "noun: a provider's secret key",
+      "enPattern": "\\bAPI keys?\\b",
+      "accept": [
+        "API 密钥",
+        "密钥"
+      ],
+      "forbidden": [
+        {
+          "pattern": "API ?令牌|API ?Key",
+          "label": "API 令牌 / API Key for a key (令牌 stays for tokens)"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "The Web App's provider settings say API 密钥.",
+        "example": "packages/kit-site/src/site/pattern-art.tsx"
+      }
     }
   ],
   "typography": [

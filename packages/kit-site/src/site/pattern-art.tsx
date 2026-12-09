@@ -78,7 +78,7 @@ function Line({ className }: { className?: string }) {
 /** A small app window for wireframe pictures: a header strip and a body. */
 function MiniWindow({ children, className }: { children?: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("bg-background relative flex aspect-[4/3] flex-col overflow-hidden rounded-lg border", className)}>
+    <div className={cn("bg-card relative flex aspect-[4/3] flex-col overflow-hidden rounded-lg border", className)}>
       <div className="flex h-4 shrink-0 items-center gap-1 border-b px-2">
         <Line className="w-8" />
       </div>
@@ -113,7 +113,7 @@ const scrim = "bg-overlay dark:bg-black/55 absolute inset-0"
 const surfaces = [
   { id: "inline", en: "Inline", zh: "内联", forEn: "Detail in place", forZh: "就地展开细节" },
   { id: "popover", en: "Popover", zh: "弹出层", forEn: "A few quick settings", forZh: "几个即时设置" },
-  { id: "sheet", en: "Sheet", zh: "侧边面板", forEn: "A side task", forZh: "旁支任务" },
+  { id: "sheet", en: "Sheet", zh: "侧边面板", forEn: "A side task, with the page in view", forZh: "旁支任务，页面仍在眼前" },
   { id: "dialog", en: "Dialog", zh: "对话框", forEn: "A decision that blocks", forZh: "必须先做的决定" },
   { id: "page", en: "Page", zh: "页面", forEn: "A task of its own", forZh: "独立的任务" },
 ] as const
@@ -196,37 +196,90 @@ function surfaceWire(id: (typeof surfaces)[number]["id"]) {
   }
 }
 
-/** The five surfaces, from least to most disruptive. */
+/** The five surfaces, from least to most disruptive: one list, opened five ways. */
 function SurfacesHero() {
   const t = useT()
-  return (
-    <div className="flex w-full flex-col gap-4">
-      <ol className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-5">
-        {surfaces.map((s) => (
-          <li key={s.id} className="flex items-center gap-4 sm:flex-col sm:items-stretch sm:gap-2">
-            <SurfaceWire id={s.id} className="w-28 shrink-0 sm:w-auto" />
-            <span className="flex min-w-0 flex-col gap-0.5">
-              <span className="text-sm font-medium">{t(s.en, s.zh)}</span>
-              <span className="text-muted-foreground text-xs text-pretty">{t(s.forEn, s.forZh)}</span>
+  const [id, setId] = React.useState<(typeof surfaces)[number]["id"]>("inline")
+  const scenes: Record<(typeof surfaces)[number]["id"], React.ReactNode> = {
+    inline: (
+      <SessionList
+        detail={
+          <div className="bg-muted/50 text-muted-foreground flex flex-col gap-1 border-b px-3 py-2">
+            <span className="flex items-center gap-1.5">
+              <OctagonXIcon aria-hidden="true" className="text-destructive size-3" />
+              {t("2 tests failed in the last run", "上次运行有 2 个测试失败")}
             </span>
-          </li>
+            <span className="font-mono text-[11px]">src/auth.test.ts</span>
+          </div>
+        }
+      />
+    ),
+    popover: <ExampleArt name="surface-filter-popover" />,
+    sheet: <ExampleArt name="surface-edit-sheet" />,
+    dialog: <ExampleArt name="surface-delete-alert" />,
+    page: (
+      <div className="bg-card flex min-h-56 w-full flex-col gap-3 rounded-lg border p-3 text-xs">
+        <span className="text-muted-foreground flex items-center gap-1">
+          <ArrowLeftIcon aria-hidden="true" className="size-3" />
+          {t("Sessions", "会话")}
+        </span>
+        <span className="font-heading text-sm font-semibold">{t("Fix flaky tests", "修复不稳定的测试")}</span>
+        <Rows n={4} />
+      </div>
+    ),
+  }
+  const current = surfaces.find((s) => s.id === id)!
+  return (
+    <div className="flex w-full flex-col items-center gap-4 self-start">
+      <Segmented size="sm" value={id} onValueChange={(v) => setId(v as typeof id)} aria-label={t("Surface", "承载界面")}>
+        {surfaces.map((s) => (
+          <SegmentedItem key={s.id} value={s.id}>
+            {t(s.en, s.zh)}
+          </SegmentedItem>
         ))}
-      </ol>
-      <div className="text-muted-foreground hidden items-center gap-2 text-xs sm:flex" aria-hidden="true">
+      </Segmented>
+      <div className="text-muted-foreground flex w-full max-w-md items-center gap-2 text-xs" aria-hidden="true">
         <span>{t("Keeps the page", "页面照常可用")}</span>
         <span className="bg-border h-px flex-1" />
         <span>{t("Takes over the page", "完全占据页面")}</span>
       </div>
+      {/* Every scene sits in one grid cell, so switching moves nothing on the page. */}
+      <div className="grid w-full max-w-md">
+        {surfaces.map((s) => (
+          <div
+            key={s.id}
+            className={cn("col-start-1 row-start-1 flex items-start", s.id !== id && "invisible")}
+            inert={s.id !== id}
+            aria-hidden={s.id !== id || undefined}
+          >
+            {scenes[s.id]}
+          </div>
+        ))}
+      </div>
+      <p className="text-sm">
+        <span className="font-medium">{t(current.en, current.zh)}</span>
+        <span className="text-muted-foreground px-1.5">·</span>
+        <span className="text-muted-foreground">{t(current.forEn, current.forZh)}</span>
+      </p>
     </div>
   )
 }
 
 /** A list of sessions behind a surface, in the do and don't pictures. */
-function SessionList({ dim = false, children }: { dim?: boolean; children?: React.ReactNode }) {
+function SessionList({
+  dim = false,
+  detail,
+  children,
+}: {
+  dim?: boolean
+  /** Shown in place under the second row. */
+  detail?: React.ReactNode
+  children?: React.ReactNode
+}) {
   const t = useT()
   const rows = [t("Refactor auth", "重构认证"), t("Fix flaky tests", "修复不稳定的测试"), t("Release notes", "发布说明")]
   return (
-    <div className={cn("bg-background relative w-full overflow-hidden rounded-lg border text-xs", dim && "min-h-56")}>
+    <div className={cn("bg-card relative w-full overflow-hidden rounded-lg border text-xs", dim && "min-h-56")}>
       <div className="flex items-center justify-between border-b px-3 py-2">
         <span className="font-medium">{t("Sessions", "会话")}</span>
         <Button size="xs" variant="outline" tabIndex={-1}>
@@ -235,10 +288,14 @@ function SessionList({ dim = false, children }: { dim?: boolean; children?: Reac
         </Button>
       </div>
       <ul className="flex flex-col">
-        {rows.map((r) => (
-          <li key={r} className="border-b px-3 py-2 last:border-b-0">
-            {r}
-          </li>
+        {rows.map((r, i) => (
+          <React.Fragment key={r}>
+            <li className={cn("border-b px-3 py-2 last:border-b-0", detail && i === 1 && "flex items-center justify-between")}>
+              {r}
+              {detail && i === 1 ? <ChevronDownIcon aria-hidden="true" className="text-muted-foreground size-3" /> : null}
+            </li>
+            {detail && i === 1 ? <li>{detail}</li> : null}
+          </React.Fragment>
         ))}
       </ul>
       {dim ? <span className={scrim} /> : null}
@@ -327,7 +384,7 @@ const art: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <SessionList>
-        <div className={cn(floating, "absolute inset-y-0 right-0 flex w-[55%] flex-col gap-2 rounded-none rounded-r-lg p-3")}>
+        <div className={cn(floating, "absolute inset-y-0 right-0 flex w-[55%] flex-col gap-2 rounded-none rounded-r-lg p-3 shadow-[-12px_0_24px_-8px] shadow-black/20")}>
           <span className="flex items-center justify-between text-sm font-medium">
             {t("Edit session", "编辑会话")}
             <XIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
@@ -364,7 +421,7 @@ const art: Record<string, () => React.ReactNode> = {
   "surface-details-inline": function DetailsInline() {
     const t = useT()
     return (
-      <div className="bg-background flex w-full flex-col gap-2 rounded-lg border p-3 text-xs">
+      <div className="bg-card flex w-full flex-col gap-2 rounded-lg border p-3 text-xs">
         <Alert variant="destructive">
           <OctagonXIcon />
           <AlertTitle>{t("The run failed", "运行失败")}</AlertTitle>
@@ -383,15 +440,14 @@ const art: Record<string, () => React.ReactNode> = {
   "surface-details-dialog": function DetailsDialog() {
     const t = useT()
     return (
-      <div className="bg-background relative flex w-full flex-col gap-2 overflow-hidden rounded-lg border p-3 text-xs">
+      <div className="bg-card relative flex min-h-36 w-full flex-col justify-center overflow-hidden rounded-lg border p-3 text-xs">
         <Alert variant="destructive">
           <OctagonXIcon />
           <AlertTitle>{t("The run failed", "运行失败")}</AlertTitle>
           <AlertDescription>{t("npm test exited with code 1.", "npm test 以退出码 1 结束。")}</AlertDescription>
         </Alert>
-        <span className="h-14" />
         <span className={scrim} />
-        <div className={cn(floating, "absolute inset-x-5 top-2 flex flex-col gap-1.5 rounded-xl p-3")}>
+        <div className={cn(floating, "absolute inset-x-1.5 top-1/2 flex -translate-y-1/2 flex-col gap-1.5 rounded-xl p-3")}>
           <span className="flex items-center justify-between text-sm font-medium">
             {t("Log", "日志")}
             <XIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
@@ -411,10 +467,10 @@ const art: Record<string, () => React.ReactNode> = {
   "notify-banner": function NotifyBanner() {
     const t = useT()
     return (
-      <div className="bg-background w-full overflow-hidden rounded-lg border text-xs">
+      <div className="bg-card w-full overflow-hidden rounded-lg border text-xs">
         <AlertBanner variant="warning">
           <WifiOffIcon />
-          <AlertDescription>{t("You're offline. New messages wait until you reconnect.", "你已离线，新消息会等到重新连接后发出。")}</AlertDescription>
+          <AlertDescription>{t("You’re offline. New messages wait until you reconnect.", "你已离线，新消息会等到重新连接后发出。")}</AlertDescription>
           <AlertAction>
             <Button size="xs" variant="outline" tabIndex={-1}>
               {t("Retry", "重试")}
@@ -430,18 +486,18 @@ const art: Record<string, () => React.ReactNode> = {
   "notify-toast-offline": function NotifyToastOffline() {
     const t = useT()
     return (
-      <div className="bg-background relative w-full overflow-hidden rounded-lg border text-xs">
+      <div className="bg-card relative w-full overflow-hidden rounded-lg border text-xs">
         <div className="flex flex-col gap-2 p-3 pb-16">
           <Rows n={3} />
         </div>
-        <StaticToast className="absolute right-2 bottom-2 left-8" icon={<WifiOffIcon />} title={t("You're offline", "你已离线")} timer />
+        <StaticToast className="absolute right-2 bottom-2 left-8" icon={<WifiOffIcon />} title={t("You’re offline", "你已离线")} timer />
       </div>
     )
   },
   "notify-field-inline": function NotifyFieldInline() {
     const t = useT()
     return (
-      <div className="bg-background flex w-full flex-col gap-3 rounded-lg border p-3 text-xs">
+      <div className="bg-card flex w-full flex-col gap-3 rounded-lg border p-3 text-xs">
         <Field>
           <FieldLabel>{t("API key", "API 密钥")}</FieldLabel>
           <Input aria-invalid defaultValue="sk-or-v1-8f2c…" tabIndex={-1} readOnly />
@@ -458,7 +514,7 @@ const art: Record<string, () => React.ReactNode> = {
   "notify-field-toast": function NotifyFieldToast() {
     const t = useT()
     return (
-      <div className="bg-background relative flex w-full flex-col gap-3 rounded-lg border p-3 pb-16 text-xs">
+      <div className="bg-card relative flex w-full flex-col gap-3 rounded-lg border p-3 pb-16 text-xs">
         <Field>
           <FieldLabel>{t("API key", "API 密钥")}</FieldLabel>
           <Input defaultValue="sk-or-v1-8f2c…" tabIndex={-1} readOnly />
@@ -470,7 +526,7 @@ const art: Record<string, () => React.ReactNode> = {
   "notify-toast-undo": function NotifyToastUndo() {
     const t = useT()
     return (
-      <div className="bg-background relative w-full overflow-hidden rounded-lg border text-xs">
+      <div className="bg-card relative w-full overflow-hidden rounded-lg border text-xs">
         <div className="flex flex-col gap-2 p-3 pb-16">
           <Rows n={2} />
           <span className="border-muted-foreground/30 h-4 rounded-sm border border-dashed" />
@@ -482,7 +538,7 @@ const art: Record<string, () => React.ReactNode> = {
   "notify-dialog-success": function NotifyDialogSuccess() {
     const t = useT()
     return (
-      <div className="bg-background relative w-full overflow-hidden rounded-lg border text-xs">
+      <div className="bg-card relative w-full overflow-hidden rounded-lg border text-xs">
         <div className="flex flex-col gap-2 p-3 pb-16">
           <Rows n={4} />
         </div>
@@ -541,11 +597,11 @@ function NotificationsHero() {
   const t = useT()
   return (
     <div className="relative ml-8 w-[calc(100%-2rem)] max-w-xl text-sm sm:ml-0 sm:w-full">
-      <div className="bg-background rounded-xl border shadow-sm">
+      <div className="bg-card rounded-xl border shadow-sm">
         <div className="relative">
           <AlertBanner variant="warning" className="rounded-t-xl">
             <WifiOffIcon />
-            <AlertDescription>{t("You're offline. New messages wait until you reconnect.", "你已离线，新消息会等到重新连接后发出。")}</AlertDescription>
+            <AlertDescription>{t("You’re offline. New messages wait until you reconnect.", "你已离线，新消息会等到重新连接后发出。")}</AlertDescription>
             <AlertAction>
               <Button size="xs" variant="outline" tabIndex={-1}>
                 {t("Retry", "重试")}
@@ -602,9 +658,18 @@ function ApprovalHero() {
     { id: "blocked", label: t("Blocked", "已拦截") },
     { id: "rules", label: t("Rules", "规则") },
   ]
+  const stage = (id: ApprovalState, node: React.ReactNode) => (
+    <div
+      key={id}
+      className={cn("col-start-1 row-start-1 flex flex-col gap-3", id !== state && "invisible")}
+      inert={id !== state}
+      aria-hidden={id !== state || undefined}
+    >
+      {node}
+    </div>
+  )
   return (
-    // The stage keeps the height of its tallest state, so switching moves nothing under the pointer.
-    <div className="flex min-h-[26rem] w-full flex-col items-center justify-start gap-6 self-start">
+    <div className="flex w-full flex-col items-center gap-6 self-start">
       <Segmented size="sm" value={state} onValueChange={(v) => setState(v as ApprovalState)} aria-label={t("State", "状态")}>
         {states.map((s) => (
           <SegmentedItem key={s.id} value={s.id}>
@@ -612,8 +677,10 @@ function ApprovalHero() {
           </SegmentedItem>
         ))}
       </Segmented>
-      <div className="flex w-full max-w-md flex-1 flex-col justify-center gap-3 pl-8 sm:pl-0">
-        {state === "waiting" ? (
+      {/* Every state sits in one grid cell, so the stage is always as tall as the tallest one and
+          switching moves nothing on the page. */}
+      <div className="grid w-full max-w-md pl-8 sm:pl-0">
+        {stage("waiting", (
           <>
             <Tool state="approval-requested">
               <ToolHeader>
@@ -654,25 +721,26 @@ function ApprovalHero() {
                 </ConfirmationScopeItem>
                 <Pin n={2} className="top-0 -left-10" />
               </ConfirmationScope>
-              <ConfirmationActions className="relative">
+              <ConfirmationActions className="items-center">
+                <Pin n={4} className="static" />
                 <ConfirmationAction decision="deny" onClick={() => setState("blocked")}>
                   {t("Deny", "拒绝")}
                 </ConfirmationAction>
                 <ConfirmationAction decision="allow" onClick={() => setState("allowed")}>
                   {t("Allow", "允许")}
                 </ConfirmationAction>
-                <Pin n={4} className="top-1/2 -left-10 -translate-y-1/2" />
               </ConfirmationActions>
             </Confirmation>
-            <div className="relative flex justify-end">
+            <div className="flex items-center justify-end gap-2">
+              <Pin n={5} className="static" />
               <Button size="sm" variant="secondary" tabIndex={-1}>
                 {t("2 waiting for approval", "2 项等待审批")}
                 <Kbd aria-hidden="true">J</Kbd>
               </Button>
-              <Pin n={5} className="top-1/2 -left-7 -translate-y-1/2" />
             </div>
           </>
-        ) : state === "allowed" ? (
+        ))}
+        {stage("allowed", (
           <>
             <Tool state="output-available">
               <ToolHeader>
@@ -684,9 +752,9 @@ function ApprovalHero() {
             <Confirmation state="output-available" approval={{ approved: true }}>
               <ConfirmationAccepted>
                 {scope === "once" ? (
-                  t("Allowed this time only.", "仅本次已允许。")
+                  t("Allowed only this time", "已允许（仅本次）")
                 ) : scope === "session" ? (
-                  t("Allowed for this session.", "已在本会话内允许。")
+                  t("Allowed for this session", "已在本会话内允许")
                 ) : (
                   <>
                     {t("Allowed in this project, and saved", "已在本项目中允许，并保存了")} <code className="font-mono">{rule}</code>
@@ -695,7 +763,8 @@ function ApprovalHero() {
               </ConfirmationAccepted>
             </Confirmation>
           </>
-        ) : state === "blocked" ? (
+        ))}
+        {stage("blocked", (
           <>
             <PermissionRuleList>
               <PermissionRule effect="deny">
@@ -712,13 +781,12 @@ function ApprovalHero() {
               <CircleSlashIcon aria-hidden="true" className="size-4 shrink-0" />
               <span>
                 {t("Blocked by", "已被")} <code className="font-mono">Bash(git push --force *)</code>
-                {t(". You weren’t asked.", " 拦截，没有询问你。")}
+                {t(". You weren’t asked.", " 拦截，未询问你。")}
               </span>
             </p>
           </>
-        ) : (
-          <SavedRules />
-        )}
+        ))}
+        {stage("rules", <SavedRules />)}
       </div>
     </div>
   )
@@ -784,17 +852,13 @@ function ApprovalThumb() {
 
 function SurfacesThumb() {
   return (
-    <div className="grid w-[88%] grid-cols-3 gap-2">
-      {(["popover", "sheet", "dialog"] as const).map((id) => (
-        <SurfaceWire key={id} id={id} />
-      ))}
-    </div>
+    <SurfaceWire id="sheet" className="w-44" />
   )
 }
 
 function NotificationsThumb() {
   return (
-    <div className="bg-background relative flex aspect-[4/3] w-44 flex-col overflow-hidden rounded-lg border">
+    <div className="bg-card relative flex aspect-[4/3] w-44 flex-col overflow-hidden rounded-lg border">
       <span className="bg-muted flex h-4 items-center gap-1 border-b px-2">
         <WifiOffIcon aria-hidden="true" className="text-warning size-2.5" />
         <Line className="w-1/2" />

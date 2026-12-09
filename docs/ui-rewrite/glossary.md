@@ -74,6 +74,7 @@ Status:
 | allow-all / read-only / deny-all / always-ask | **全部放行 / 放行只读 / 全部拒绝 / 总是询问** | names of the four approval modes | — | 总是询问 keeps 总是: it is a mode name, not a scope button (始终允许). The original's mode names are "Approve everything" / "Approve read-only" (packages/web/src/lib/strings-en.ts approvalModeNames); a batch button "Approve all" is a decision, 全部批准. | approved (D2) |
 | toast | **Toast** | noun: the transient notice (toast(), Toast); keep English, capital T | — | No Chinese term is settled (吐司 / 轻提示 / 消息提示 all appear in other systems), so the English stays, spaced from Chinese. | proposed |
 | blocked (by a deny rule) | **已拦截** | resolved state when a deny rule matches and nobody is asked; 已拒绝 is a person's deny | 自动拒绝 for a call a rule blocked | Blocked by `{rule}` → 已被 `{rule}` 拦截. A bare "Blocked by" is the first half of a sentence split around a code span; its zh half carries 拦截. | proposed |
+| API key | **API 密钥** | noun: a provider's secret key | API 令牌 / API Key for a key (令牌 stays for tokens) |  | proposed |
 <!-- /glossary:terms -->
 
 ## Typography
@@ -212,6 +213,7 @@ compare the same English string's Chinese.
 | allow-all / read-only / deny-all / always-ask | 全部放行 / 放行只读 / 全部拒绝 / 总是询问 | Agrees | 放行 is the original's word for an approval mode letting calls through: Web App, docs (chat, agents, concepts, agent-api) and four blog posts. | `packages/web/src/lib/strings.ts:4601 全部放行` |
 | toast | Toast | Agrees | The Web App and the kit say Toast in Chinese UI and docs. | `packages/kit-site/src/content/components/toast.mdx` |
 | blocked (by a deny rule) | 已拦截 | Agrees | New with the tool approval pattern. | `packages/kit-site/src/content/patterns/tool-approval.mdx` |
+| API key | API 密钥 | Agrees | The Web App's provider settings say API 密钥. | `packages/kit-site/src/site/pattern-art.tsx` |
 <!-- /glossary:original -->
 
 Other checks of the original:

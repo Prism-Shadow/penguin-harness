@@ -11,7 +11,7 @@ order: 1
 
 <Hero name="tool-approval" />
 
-<Anatomy title="While it waits:">
+<Anatomy>
 
 1. Command
 2. Scope
@@ -32,7 +32,7 @@ order: 1
 
 </Guidelines>
 
-## Do and don't
+## Do and don’t \{#do-and-dont\}
 
 <DoDont>
 <Do example="pattern-approval-exact">
@@ -47,12 +47,12 @@ The person approves a sentence, not the command.
 </Dont>
 <Do example="pattern-approval-rule-preview">
 
-The person sees `git push` isn't covered.
+The person sees `git push` isn’t covered.
 
 </Do>
 <Dont example="pattern-approval-blanket">
 
-"Always allow git" also allows `git push`.
+“Always allow git” also allows `git push`.
 
 </Dont>
 <Do example="pattern-approval-deny-rule">
@@ -62,7 +62,7 @@ The person is never asked to override their own rule.
 </Do>
 <Dont example="pattern-approval-prompt-despite-deny">
 
-One click would undo the person's own deny rule.
+One click would undo the person’s own deny rule.
 
 </Dont>
 </DoDont>
@@ -76,4 +76,4 @@ One click would undo the person's own deny rule.
 
 ## Code
 
-<PatternCode example="pattern-approval-flow" />
+<PatternCode example="pattern-approval-flow" label="The full flow" />
