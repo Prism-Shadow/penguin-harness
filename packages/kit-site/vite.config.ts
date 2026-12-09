@@ -92,6 +92,8 @@ function agentDocs(): Plugin {
     async (req, res, next) => {
       const url = decodeURIComponent((req.url ?? "").split("?")[0]).replace(base, "/");
       if (!/\.(md|txt)$/.test(url)) return next();
+      // A module import of a Markdown file (DESIGN.md?raw, for the Design pages' "Copy for agents").
+      if (/^\/@(fs|id)\//.test(url) || /[?&](raw|import)\b/.test(req.url ?? "")) return next();
       if (live) {
         const body = (await agentFiles({ origin })).get(url.slice(1));
         if (body !== undefined) {

@@ -379,7 +379,7 @@ export function collectUnits() {
   }
 
   // docs: descriptionZh in front matter, and *.zh.mdx bodies
-  for (const sub of ["components", "docs"]) {
+  for (const sub of ["components", "docs", "design"]) {
     const dir = path.join(contentDir, sub)
     for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".mdx")).sort()) {
       const file = path.join(dir, f)

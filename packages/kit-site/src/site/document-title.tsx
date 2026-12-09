@@ -2,6 +2,7 @@ import * as React from "react"
 import { useLocation } from "react-router"
 
 import { usePrefs } from "./prefs"
+import { designPages } from "./design-pages"
 import { components, docs } from "./registry"
 import { strings } from "./strings"
 
@@ -26,6 +27,11 @@ export function pageTitle(pathname: string, lang: "en" | "zh"): string | null {
       return components.find((c) => c.slug === third)?.title ?? fromSlug(third)
     }
     return doc(second) ?? fromSlug(second)
+  }
+  if (first === "design") {
+    const page = designPages.find((p) => p.slug === (second ?? "index"))
+    if (!second) return t.nav.design
+    return `${page ? page.title[lang] : fromSlug(second)} – ${t.nav.design}`
   }
   const nav = t.nav as Record<string, string>
   if (first in nav) return second ? `${fromSlug(second)} – ${nav[first]}` : nav[first]

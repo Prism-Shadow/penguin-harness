@@ -21,6 +21,8 @@ import {
 
 import { blocks } from "./blocks"
 import { DocsNav } from "./docs-sidebar"
+import { designPages, designRoute } from "./design-pages"
+import { DesignNav } from "./design-sidebar"
 import { usePrefs } from "./prefs"
 import { components, docs } from "./registry"
 import { strings } from "./strings"
@@ -83,9 +85,16 @@ function SearchCommand() {
               </CommandItem>
             ))}
           </CommandGroup>
+          <CommandGroup heading={t.designGroup}>
+            {designPages.map((p) => (
+              <CommandItem key={p.slug} value={`design ${p.title.en} ${p.title.zh}`} onSelect={() => go(designRoute(p.slug))}>
+                {p.title[lang]}
+              </CommandItem>
+            ))}
+          </CommandGroup>
           <CommandGroup heading={t.pagesGroup}>
             {mainNav(lang)
-              .filter((n) => !n.to.startsWith("/docs"))
+              .filter((n) => !n.to.startsWith("/docs") && n.to !== "/design")
               .map((n) => (
                 <CommandItem key={n.to} value={`page ${n.label} ${n.to}`} onSelect={() => go(n.to)}>
                   {n.label}
@@ -116,7 +125,10 @@ function SearchCommand() {
 
 export const GITHUB_URL = "https://github.com/mizorewww/penguin-harness"
 
-/** The header's links, in ui.shadcn.com's order, with the kit's own pages after them. */
+/**
+ * The header's links, in ui.shadcn.com's order, with the kit's Design section last. Patterns, when
+ * it lands, goes between Components and Blocks. Colors, tokens and motion are pages of Design.
+ */
 export function mainNav(lang: "en" | "zh") {
   const t = strings[lang]
   return [
@@ -124,9 +136,7 @@ export function mainNav(lang: "en" | "zh") {
     { to: "/docs/components", label: t.nav.components },
     { to: "/blocks", label: t.nav.blocks },
     { to: "/charts", label: t.nav.charts },
-    { to: "/colors", label: t.nav.colors },
-    { to: "/tokens", label: t.nav.tokens },
-    { to: "/motion", label: t.nav.motion },
+    { to: "/design", label: t.nav.design },
   ]
 }
 
@@ -173,7 +183,7 @@ export function SiteHeader() {
                 </Link>
               ))}
             </nav>
-            <DocsNav />
+            {pathname === "/design" || pathname.startsWith("/design/") ? <DesignNav /> : <DocsNav />}
           </SheetContent>
         </Sheet>
         <Link to="/" className="mr-2 flex items-center gap-2">

@@ -121,7 +121,7 @@ export function ColorsPage() {
             <a href="#colors" className={buttonVariants({ size: "lg" })}>
               {t.browse}
             </a>
-            <Link to="/tokens" className={buttonVariants({ variant: "secondary", size: "lg" })}>
+            <Link to="/design/tokens" className={buttonVariants({ variant: "secondary", size: "lg" })}>
               {t.tokens}
             </Link>
           </>

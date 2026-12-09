@@ -29,6 +29,8 @@ const docFrontmatter = import.meta.glob<PageModule["frontmatter"]>("../content/d
   import: "frontmatter",
 })
 
+const designPageModules = import.meta.glob<PageModule>("../content/design/*.mdx")
+
 const base = (p: string) => p.replace(/^.*\//, "").replace(/\.(tsx|mdx)$/, "")
 
 export const exampleNames = new Set(Object.keys(exampleModules).map(base))
@@ -93,4 +95,15 @@ export function loadDocPage(slug: string, lang: "en" | "zh" = "en") {
 export function hasZhPage(kind: "component" | "doc", slug: string) {
   const dir = kind === "component" ? "components" : "docs"
   return `../content/${dir}/${slug}.zh.mdx` in (kind === "component" ? componentPages : docPages)
+}
+
+/** A Design page in the reader's language (src/content/design, mostly generated from DESIGN.md). */
+export function loadDesignPage(slug: string, lang: "en" | "zh" = "en") {
+  const zh = lang === "zh" ? designPageModules[`../content/design/${slug}.zh.mdx`] : undefined
+  return (zh ?? designPageModules[`../content/design/${slug}.mdx`])?.() ?? null
+}
+
+/** Whether a Design page has a Chinese version. */
+export function hasZhDesignPage(slug: string) {
+  return `../content/design/${slug}.zh.mdx` in designPageModules
 }

@@ -3,6 +3,7 @@ import { Link } from "react-router"
 import { Alert, AlertDescription, AlertTitle, Kbd, KbdGroup, cn, kitStrings, type KitStrings } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "./code"
+import { DesignIndex } from "./design-index"
 import { ComponentPreview } from "./component-preview"
 import { useScrollFocusable } from "./scroll-focus"
 import { slugText } from "./slug"
@@ -151,6 +152,7 @@ function KitStringsTable() {
 
 export const mdxComponents = {
   KitStringsTable,
+  DesignIndex,
   h2: heading(2),
   h3: heading(3),
   pre: Pre,

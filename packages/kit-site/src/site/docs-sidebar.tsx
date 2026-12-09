@@ -5,7 +5,7 @@ import { usePrefs } from "./prefs"
 import { components, docs } from "./registry"
 import { strings } from "./strings"
 
-function Item({ to, children }: { to: string; children: React.ReactNode }) {
+export function Item({ to, children }: { to: string; children: React.ReactNode }) {
   return (
     <NavLink
       to={to}

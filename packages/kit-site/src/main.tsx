@@ -2,18 +2,19 @@ import "./app.css"
 
 import * as React from "react"
 import { createRoot } from "react-dom/client"
-import { BrowserRouter, Outlet, Route, Routes, useParams } from "react-router"
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router"
 import { TooltipProvider } from "@prismshadow/penguin-kit"
 
 import { BlocksPage, BlockView } from "./pages/blocks"
 import { ChartsPage } from "./pages/charts"
 import { ColorsPage } from "./pages/colors"
 import { ComponentsIndex } from "./pages/components-index"
+import { DesignPage } from "./pages/design-page"
 import { DocsPage } from "./pages/docs-page"
 import { HomePage } from "./pages/home"
 import { MotionPage } from "./pages/motion"
-import { TokensPage } from "./pages/tokens"
 import { ExampleView, isBlockExample, SiteToaster } from "./site/component-preview"
+import { DesignSidebar } from "./site/design-sidebar"
 import { DocsSidebar } from "./site/docs-sidebar"
 import { DocumentTitle } from "./site/document-title"
 import { PrefsKitProvider, PrefsProvider } from "./site/prefs"
@@ -44,6 +45,25 @@ function DocsLayout() {
       </div>
     </div>
   )
+}
+
+/** The Design section: the docs layout with the Design tree in the sidebar. */
+function DesignLayout() {
+  return (
+    <div className="flex flex-1 flex-col px-2">
+      <div className="flex w-full flex-1 items-start lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
+        <DesignSidebar />
+        <Outlet />
+      </div>
+    </div>
+  )
+}
+
+/** An old top-level page that moved into Design: keeps the query (?mode, ?lang) and the #hash. */
+function Moved({ to }: { to: string }) {
+  const { search, hash } = useLocation()
+  const [path, toHash] = to.split("#")
+  return <Navigate replace to={{ pathname: path, search, hash: hash || (toHash ? `#${toHash}` : "") }} />
 }
 
 function ViewPage() {
@@ -82,13 +102,17 @@ function App() {
             <Route path="/stress/:name" element={<StressRoute />} />
             <Route element={<SiteLayout />}>
               <Route index element={<HomePage />} />
-              <Route path="/tokens" element={<TokensPage />} />
+              <Route path="/tokens" element={<Moved to="/design/tokens" />} />
               <Route path="/motion" element={<MotionPage />} />
               <Route path="/blocks" element={<BlocksPage />} />
               <Route path="/blocks/:category" element={<BlocksPage />} />
               <Route path="/colors" element={<ColorsPage />} />
               <Route path="/charts" element={<ChartsPage />} />
               <Route path="/charts/:type" element={<ChartsPage />} />
+              <Route element={<DesignLayout />}>
+                <Route path="/design" element={<DesignPage />} />
+                <Route path="/design/:slug" element={<DesignPage />} />
+              </Route>
               <Route element={<DocsLayout />}>
                 <Route path="/docs" element={<DocsPage kind="doc" />} />
                 <Route path="/docs/components" element={<ComponentsIndex />} />

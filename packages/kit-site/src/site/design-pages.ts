@@ -1,0 +1,53 @@
+/**
+ * The Design section (/design): the pages people read for the rules agents follow. Most pages are
+ * generated from packages/kit/DESIGN.md by scripts/gen-design.mjs, one page per group of `##`
+ * sections named in `sections`; the English page renders DESIGN.md and the Chinese one DESIGN.zh.md.
+ * A page with no `sections` is written by hand (`mdx`) or is a React page (`custom`).
+ *
+ * Data only, no imports: scripts/gen-design.mjs and scripts/lib/agent-docs.mjs read this file by
+ * transpiling it.
+ */
+export type DesignPage = {
+  slug: string
+  title: { en: string; zh: string }
+  description: { en: string; zh: string }
+  /** The DESIGN.md `##` headings this page renders, in order. `(intro)` is the text before the first. */
+  sections?: string[]
+  /** Hand-written MDX at src/content/design/<slug>.mdx (and .zh.mdx). */
+  mdx?: true
+  /** A React page (src/pages/design-page.tsx picks it by slug), laid out wide with no TOC. */
+  custom?: true
+}
+
+export const designGroups: { id: string; title: { en: string; zh: string }; slugs: string[] }[] = [
+  { id: "design", title: { en: "Design", zh: "设计" }, slugs: ["index"] },
+  { id: "foundations", title: { en: "Foundations", zh: "基础" }, slugs: ["tokens"] },
+]
+
+export const designPages: DesignPage[] = [
+  {
+    slug: "index",
+    title: { en: "Overview", zh: "概览" },
+    description: {
+      en: "The design language of PenguinHarness: the rules agents follow when they build with the kit, with live examples.",
+      zh: "PenguinHarness 的设计语言：Agent 用组件库构建界面时遵循的规则，附实时示例。",
+    },
+    mdx: true,
+  },
+  {
+    slug: "tokens",
+    title: { en: "Tokens", zh: "设计令牌" },
+    description: {
+      en: "Every color, type, radius and elevation token, live in the current mode.",
+      zh: "每个颜色、字体、圆角和层级令牌，按当前明暗模式实时显示。",
+    },
+    custom: true,
+  },
+]
+
+/** The URL of a design page. */
+export const designRoute = (slug: string) => (slug === "index" ? "/design" : `/design/${slug}`)
+
+/** The pages in sidebar order (prev / next walk this). */
+export const designSequence = (): DesignPage[] =>
+  designGroups.flatMap((g) => g.slugs.map((s) => designPages.find((p) => p.slug === s)!).filter(Boolean))

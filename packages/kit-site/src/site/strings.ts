@@ -2,7 +2,7 @@ import type { Lang } from "./prefs"
 
 const en = {
   siteName: "Penguin Kit",
-  nav: { home: "Home", docs: "Docs", components: "Components", blocks: "Blocks", charts: "Charts", colors: "Colors", tokens: "Tokens", motion: "Motion" },
+  nav: { home: "Home", docs: "Docs", components: "Components", blocks: "Blocks", charts: "Charts", design: "Design" },
   footer: (github: string): readonly [string, string, string] => ["Built with Penguin Kit by the PenguinHarness team. The source code is available on ", github, "."],
   search: "Search docs…",
   searchEmpty: "No results.",
@@ -31,6 +31,11 @@ const en = {
   mainNav: "Main",
   docsNav: "Docs",
   docsAside: "Documentation",
+  designNav: "Design",
+  designAside: "Design guidelines",
+  designGroup: "Design",
+  copyForAgents: "Copy for agents",
+  copyForAgentsHint: "Copies this page's section of DESIGN.md, the text agents read",
   heroTitle: "The interface kit for agent tools",
   heroPrimary: "Get started",
   heroSecondary: "Browse components",
@@ -40,7 +45,7 @@ export type Strings = typeof en
 
 const zh: Strings = {
   siteName: "Penguin Kit",
-  nav: { home: "首页", docs: "文档", components: "组件", blocks: "区块", charts: "图表", colors: "颜色", tokens: "设计变量", motion: "动效" },
+  nav: { home: "首页", docs: "文档", components: "组件", blocks: "区块", charts: "图表", design: "设计" },
   footer: (github: string): readonly [string, string, string] => ["由 PenguinHarness 团队用 Penguin Kit 构建。源代码在 ", github, " 上。"],
   search: "搜索文档…",
   searchEmpty: "没有结果。",
@@ -69,6 +74,11 @@ const zh: Strings = {
   mainNav: "主导航",
   docsNav: "文档导航",
   docsAside: "文档",
+  designNav: "设计导航",
+  designAside: "设计规范",
+  designGroup: "设计",
+  copyForAgents: "复制给 Agent",
+  copyForAgentsHint: "复制本页对应的 DESIGN.md 英文原文，即 Agent 读到的文本",
   // keep-all on the hero only breaks at spaces and the zero-width space, so 打造 stays whole.
   heroTitle: "为 Agent 工具\u200b打造的界面组件库",
   heroPrimary: "开始使用",

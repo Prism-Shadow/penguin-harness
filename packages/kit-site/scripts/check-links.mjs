@@ -31,6 +31,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { designPages } from "../src/site/design-pages.ts";
 import { createSlugger } from "../src/site/slug.ts";
 import { agentFiles } from "./lib/agent-docs.mjs";
 
@@ -47,6 +48,8 @@ const names = (dir, ext) =>
 const collections = {
   "/docs/components/:name": names(path.join(src, "content/components"), ".mdx").filter((n) => !n.endsWith(".zh")),
   "/docs/:slug": names(path.join(src, "content/docs"), ".mdx").filter((n) => n !== "index" && !n.endsWith(".zh")),
+  // The Design pages (src/site/design-pages.ts): generated, hand-written MDX and React pages alike.
+  "/design/:slug": designPages.map((p) => p.slug).filter((s) => s !== "index"),
   "/stress/:name": names(path.join(src, "stress"), ".tsx"),
   "/blocks/:category": ["dashboard", "settings", "lists", "files", "chat", "auth"],
   "/view/blocks/:name": names(path.join(src, "blocks"), ".tsx"),
@@ -100,6 +103,7 @@ const contentDir = path.join(src, "content");
 function pageUrl(file) {
   const rel = path.relative(contentDir, file).split(path.sep).join("/").replace(/(\.zh)?\.mdx$/, "");
   if (rel.startsWith("components/")) return `/docs/components/${rel.slice("components/".length)}`;
+  if (rel === "design/index") return "/design";
   return rel === "docs/index" ? "/docs" : `/${rel}`;
 }
 /** The heading text as the rendered page has it: inline code kept, link targets and emphasis dropped. */

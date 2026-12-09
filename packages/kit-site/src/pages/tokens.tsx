@@ -149,16 +149,16 @@ export function TokensPage() {
   const { lang } = usePrefs()
   const zh = lang === "zh"
   return (
-    <div className="mx-auto w-full max-w-[1400px] px-4 py-10 md:px-6" data-page="tokens">
-      <h1 className="font-heading text-3xl font-semibold tracking-tight">{zh ? "设计变量" : "Design tokens"}</h1>
-      <p className="text-muted-foreground mt-2 max-w-2xl">
+    // A page of the Design section (src/pages/design-page.tsx gives it its title and actions).
+    <div data-page="tokens">
+      <p className="text-muted-foreground max-w-2xl text-sm">
         {zh
           ? "名字与 shadcn/ui 完全一致，另加品牌色、状态色和阴影。切换明暗模式即可看到两套取值。"
           : "Names match shadcn/ui exactly, plus brand, status and elevation. Toggle the color mode to see both sets."}
       </p>
 
       {COLOR_GROUPS.map((g) => (
-        <section key={g.title.en} className="mt-10">
+        <section key={g.title.en} className="mt-10 first-of-type:mt-8">
           <h2 className="font-heading text-lg font-semibold">{g.title[lang]}</h2>
           {g.note ? <p className="text-muted-foreground mt-1 max-w-2xl text-sm">{g.note[lang]}</p> : null}
           <div className="mt-4 grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">

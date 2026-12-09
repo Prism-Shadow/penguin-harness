@@ -10,12 +10,13 @@
  *
  * check-links.mjs checks the same links statically; this one checks what a server really sends.
  */
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { createServer } from "vite";
 
-import { agentFiles } from "./lib/agent-docs.mjs";
+import { agentFiles, designZhPath, loadDesign } from "./lib/agent-docs.mjs";
 
 const site = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const server = await createServer({ root: site, configFile: path.join(site, "vite.config.ts"), logLevel: "error", server: { port: 0, strictPort: false } });
@@ -35,6 +36,17 @@ for (const [file, body] of files) {
     const p = new URL(m[1], `${base}/${file}`).pathname;
     if (/\.(md|txt)$/.test(p) && !targets.has(p)) targets.set(p, `${file}: ${m[1]}`);
   }
+}
+
+// Every Design page has its Markdown variant (and a Chinese one where the page has Chinese), listed
+// in llms.txt, like the docs pages.
+const llms = files.get("llms.txt") ?? "";
+for (const page of (await loadDesign()).pages) {
+  const md = `${page.route}.md`;
+  if (!files.has(md.slice(1))) problems.push(`${md}: a Design page with no Markdown variant`);
+  else if (!llms.includes(`(${md})`)) problems.push(`${md}: not listed in llms.txt`);
+  const zhExpected = page.sections ? fs.existsSync(designZhPath) : page.zhSrc !== null && page.zhSrc !== undefined;
+  if (zhExpected) targets.set(`${page.route}.zh.md`, `${page.route} (Design page in Chinese)`);
 }
 
 try {
