@@ -16,7 +16,8 @@
  * - `open-tab` must name a Project that uses the machine; the page is the Session's, in that
  *   Project's partition;
  * - raw CDP goes through the user's-Chrome refusal list whatever the backend (the machine sees no
- *   cookie or store of the person's), and a navigation only to a web page; CDP events of the
+ *   cookie or store of the person's) and the methods that leave a trace the page can see, and a
+ *   navigation only to a web page; CDP events of the
  *   network and of the refused domains are not relayed;
  * - cookie, data and throttle commands are not relayed (`unknown_op`).
  *
@@ -35,7 +36,7 @@ import type {
   DesktopBrowserEvent,
 } from "@prismshadow/penguin-server/api";
 import { isHttpError } from "@prismshadow/penguin-server/plugin";
-import { refusedOutsideOwnStore } from "./backend-runtime.js";
+import { refusedOutsideOwnStore, telltaleCdpMethod } from "./backend-runtime.js";
 import type { BrowserBackendRuntime } from "./backend-runtime.js";
 import { HUB_WS_PATH } from "./hub-ws.js";
 import { BrowserLinkError, BrowserUnavailableError } from "./link.js";
@@ -391,7 +392,8 @@ class MachineChannel {
       }
       case "cdp": {
         this.page(command.tabId);
-        if (refusedOutsideOwnStore(command.method)) {
+        // A machine's own server refuses these too; one built before it did is held to them here.
+        if (refusedOutsideOwnStore(command.method) || telltaleCdpMethod(command.method)) {
           throw new BrowserLinkError("refused", "cdp_refused");
         }
         if (command.method === "Page.navigate") {

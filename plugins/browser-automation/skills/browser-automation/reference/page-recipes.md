@@ -9,9 +9,9 @@ React, Vue and similar frameworks keep their own copy of an input's value. Setti
 ```js
 const el = document.querySelector('input[name="q"]');
 const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement : HTMLInputElement;
-Object.getOwnPropertyDescriptor(proto.prototype, 'value').set.call(el, 'usb c hub');
-el.dispatchEvent(new Event('input', { bubbles: true }));
-el.dispatchEvent(new Event('change', { bubbles: true }));
+Object.getOwnPropertyDescriptor(proto.prototype, "value").set.call(el, "usb c hub");
+el.dispatchEvent(new Event("input", { bubbles: true }));
+el.dispatchEvent(new Event("change", { bubbles: true }));
 return el.value;
 ```
 
@@ -22,9 +22,9 @@ When that still does not register, type for real: `penguin browser type 'usb c h
 A native `<select>`:
 
 ```js
-const select = document.querySelector('select#sort');
-select.value = [...select.options].find((o) => o.text.includes('Newest')).value;
-select.dispatchEvent(new Event('change', { bubbles: true }));
+const select = document.querySelector("select#sort");
+select.value = [...select.options].find((o) => o.text.includes("Newest")).value;
+select.dispatchEvent(new Event("change", { bubbles: true }));
 return select.value;
 ```
 
@@ -35,11 +35,11 @@ A custom dropdown (a button that opens a list) needs trusted clicks, in two call
 ```js
 const deadline = Date.now() + 10000;
 while (Date.now() < deadline) {
-  const rows = document.querySelectorAll('.result');
+  const rows = document.querySelectorAll(".result");
   if (rows.length > 0) return rows.length;
   await new Promise((r) => setTimeout(r, 250));
 }
-return 'still empty after 10s';
+return "still empty after 10s";
 ```
 
 Give the exec a longer `--timeout` than the loop's own deadline.
@@ -49,7 +49,7 @@ Give the exec a longer `--timeout` than the loop's own deadline.
 ```js
 let last = -1;
 for (let i = 0; i < 20; i++) {
-  const count = document.querySelectorAll('.feed-item').length;
+  const count = document.querySelectorAll(".feed-item").length;
   if (count === last) break;
   last = count;
   window.scrollTo(0, document.body.scrollHeight);
@@ -63,9 +63,9 @@ Then extract the items in a second exec, with `--save` when they are many.
 ## A table as JSON
 
 ```js
-const table = document.querySelector('table');
-const head = [...table.querySelectorAll('thead th')].map((th) => th.innerText.trim());
-const rows = [...table.querySelectorAll('tbody tr')].map((tr) =>
+const table = document.querySelector("table");
+const head = [...table.querySelectorAll("thead th")].map((th) => th.innerText.trim());
+const rows = [...table.querySelectorAll("tbody tr")].map((tr) =>
   Object.fromEntries([...tr.cells].map((td, i) => [head[i] ?? `col${i}`, td.innerText.trim()])),
 );
 return JSON.stringify(rows);
@@ -76,13 +76,13 @@ return JSON.stringify(rows);
 A file input only accepts files from a real file picker or from `DataTransfer`. For content you have in hand:
 
 ```js
-const input = document.querySelector('input[type=file]');
-const file = new File(['name,qty\nhub,1\n'], 'order.csv', { type: 'text/csv' });
+const input = document.querySelector("input[type=file]");
+const file = new File(["name,qty\nhub,1\n"], "order.csv", { type: "text/csv" });
 const transfer = new DataTransfer();
 transfer.items.add(file);
 input.files = transfer.files;
-input.dispatchEvent(new Event('input', { bubbles: true }));
-input.dispatchEvent(new Event('change', { bubbles: true }));
+input.dispatchEvent(new Event("input", { bubbles: true }));
+input.dispatchEvent(new Event("change", { bubbles: true }));
 return input.files.length;
 ```
 
@@ -103,9 +103,9 @@ This works in the built-in browser only. In the user's own Chrome (`backend: chr
 A PDF that opens in the browser instead of downloading can be fetched from the page and saved through a link (same origin, or a server that allows it):
 
 ```js
-const response = await fetch('https://example.com/invoice.pdf');
+const response = await fetch("https://example.com/invoice.pdf");
 const url = URL.createObjectURL(await response.blob());
-const a = Object.assign(document.createElement('a'), { href: url, download: 'invoice.pdf' });
+const a = Object.assign(document.createElement("a"), { href: url, download: "invoice.pdf" });
 a.click();
 return response.status;
 ```
@@ -122,6 +122,8 @@ penguin browser cdp Page.createIsolatedWorld --params '{"frameId":"<frame id who
 penguin browser cdp Runtime.evaluate --params '{"contextId":7,"expression":"document.title","returnByValue":true}'
 ```
 
+`contextId` is the `executionContextId` that `Page.createIsolatedWorld` printed; the world shares the frame's DOM but not its JavaScript globals. `Runtime.enable`, `Console.enable` and `Log.enable` are refused: while they are on, the page can tell it is being automated.
+
 An open shadow root is `host.shadowRoot`. A closed one is only visible to the protocol: `DOM.getDocument` with `{"depth":-1,"pierce":true}` walks through it, and `DOM.getBoxModel` gives the coordinates for a `click --at`.
 
 ## Images, canvases and captchas
@@ -135,7 +137,7 @@ An open shadow root is `host.shadowRoot`. A closed one is only visible to the pr
 `click --at x,y` takes CSS pixels in the viewport, the numbers `getBoundingClientRect()` returns:
 
 ```js
-const r = document.querySelector('#target').getBoundingClientRect();
+const r = document.querySelector("#target").getBoundingClientRect();
 return `${Math.round(r.x + r.width / 2)},${Math.round(r.y + r.height / 2)}`;
 ```
 

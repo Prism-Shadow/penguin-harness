@@ -154,7 +154,7 @@ export class BrowserActions {
     for (let attempt = 0; ; attempt++) {
       let outcome: EvaluateOutcome;
       try {
-        outcome = await this.driver.evaluate(tabId, script, {
+        outcome = await this.driver.evaluateLibrary(tabId, script, {
           timeoutMs: this.timing.scanTimeoutMs,
         });
       } catch (err) {
@@ -209,7 +209,7 @@ export class BrowserActions {
 
   /**
    * Runs one exec, click or type on a tab once the one before it has ended. Their measuring
-   * keeps its state in the page's window (the transient monitor, the diff's baseline), so two
+   * keeps its state in the tab's isolated world (the transient monitor, the diff's baseline), so two
    * at once on one tab would overwrite each other's; and a type must not lose its focus to a
    * click in between.
    */
@@ -240,7 +240,7 @@ export class BrowserActions {
     return this.observed(tabId, observe, async () => {
       let outcome: EvaluateOutcome;
       try {
-        outcome = await this.driver.evaluate(tabId, `return ${execExpression(script)};`, {
+        outcome = await this.driver.evaluateMain(tabId, `return ${execExpression(script)};`, {
           timeoutMs,
         });
       } catch (err) {
@@ -335,7 +335,7 @@ export class BrowserActions {
         if (opts.text !== "") {
           await this.driver.cdp(tabId, "Input.insertText", { text: opts.text });
         }
-        await this.driver.evaluate(tabId, DISPATCH_INPUT_EVENTS_SCRIPT, {
+        await this.driver.evaluateLibrary(tabId, DISPATCH_INPUT_EVENTS_SCRIPT, {
           timeoutMs: this.timing.helperTimeoutMs,
         });
         if (opts.submit === true) {
@@ -438,7 +438,7 @@ export class BrowserActions {
   private async helper(tabId: number, script: string): Promise<unknown> {
     let outcome: EvaluateOutcome;
     try {
-      outcome = await this.driver.evaluate(tabId, script, {
+      outcome = await this.driver.evaluateLibrary(tabId, script, {
         timeoutMs: this.timing.helperTimeoutMs,
       });
     } catch (err) {
@@ -529,7 +529,7 @@ export class BrowserActions {
     let monitoring = false;
     if (!noMonitor) {
       try {
-        const begin = await this.driver.evaluate(tabId, MONITOR_BEGIN_SCRIPT, {
+        const begin = await this.driver.evaluateLibrary(tabId, MONITOR_BEGIN_SCRIPT, {
           timeoutMs: this.timing.helperTimeoutMs,
         });
         monitoring = "value" in begin;
@@ -563,7 +563,7 @@ export class BrowserActions {
     if (monitoring && !reloaded) {
       let end: EvaluateOutcome | null = null;
       try {
-        end = await this.driver.evaluate(tabId, MONITOR_END_SCRIPT, {
+        end = await this.driver.evaluateLibrary(tabId, MONITOR_END_SCRIPT, {
           timeoutMs: this.timing.helperTimeoutMs,
         });
       } catch {
@@ -594,7 +594,7 @@ export class BrowserActions {
   /** Stops a monitor that will not be read (best effort: the page may be gone). */
   private stopMonitor(tabId: number): void {
     void this.driver
-      .evaluate(tabId, MONITOR_STOP_SCRIPT, { timeoutMs: this.timing.helperTimeoutMs })
+      .evaluateLibrary(tabId, MONITOR_STOP_SCRIPT, { timeoutMs: this.timing.helperTimeoutMs })
       .catch(() => undefined);
   }
 
