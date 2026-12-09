@@ -1,0 +1,67 @@
+---
+title: "Tool results"
+titleZh: "工具结果"
+description: "Show each call as one line, and draw a card only when the person acts on it."
+descriptionZh: "每次调用只占一行，只有需要用户操作时才画成卡片。"
+covers: "Call lines, output, result cards"
+coversZh: "调用行、输出、结果卡片"
+group: agent
+order: 12
+---
+
+<Hero name="tool-results" />
+
+<Anatomy>
+
+1. Calls of one kind fold into one line
+2. A failed call stays open, with its output
+3. A card, only for a result the person acts on
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Show each call as one line: what ran and how it ended.
+- Fold a run of reads or searches into one line, like “Read 6 files”.
+- Keep a failed call open, with its output exactly as the tool printed it.
+- Draw a card only for a result the person acts on, with at most two actions.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="tool-reads-folded">
+
+The answer stays in view.
+
+</Do>
+<Dont art="tool-reads-expanded">
+
+File contents push the answer out of view.
+
+</Dont>
+<Do art="tool-failure-open">
+
+The person sees why the test failed without a click.
+
+</Do>
+<Dont art="tool-failure-closed">
+
+The person has to open it to see why it failed.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Tool](/docs/components/tool)
+- [Trace](/docs/components/trace)
+- [Changes](/docs/components/changes)
+- [Tool approval](/patterns/tool-approval)
+
+## Code
+
+<PatternCode example="pattern-tool-results" label="The call lines and the result card" />
