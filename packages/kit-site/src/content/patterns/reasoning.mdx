@@ -1,0 +1,58 @@
+---
+title: "Reasoning"
+titleZh: "思考过程"
+description: "Show the thinking as one quiet line, folded once the answer starts."
+descriptionZh: "思考过程只占安静的一行，开始回答后自动收起。"
+covers: "Streaming, folded, hidden thinking"
+coversZh: "流式显示、收起、不公开的思考"
+group: agent
+order: 13
+---
+
+<Hero name="reasoning" />
+
+## Guidelines
+
+<Guidelines>
+
+- Stream the thinking in muted text under a live “Thinking” line.
+- Fold it when the answer starts, to “Thought for 12s”.
+- Keep the thinking muted and indented, never in the answer’s style.
+- When the model doesn’t share its thinking, say so instead of opening to nothing.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="reasoning-folded">
+
+The answer is the first thing the person reads.
+
+</Do>
+<Dont art="reasoning-wall">
+
+The answer sits under a wall of thinking.
+
+</Dont>
+<Do art="reasoning-hidden-said">
+
+The person learns why there is nothing to read.
+
+</Do>
+<Dont art="reasoning-hidden-empty">
+
+The line opens to nothing.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Reasoning](/docs/components/reasoning)
+- [Trace](/docs/components/trace)
+- [Tool results](/patterns/tool-results)
+
+## Code
+
+<PatternCode example="pattern-reasoning-fold" label="Thinking that folds when the answer starts" />
