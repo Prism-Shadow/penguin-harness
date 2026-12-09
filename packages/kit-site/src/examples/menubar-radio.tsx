@@ -25,7 +25,7 @@ export function MenubarRadio() {
           <MenubarRadioGroup value={model} onValueChange={setModel}>
             <MenubarRadioItem value="opus">Claude Opus 5.5</MenubarRadioItem>
             <MenubarRadioItem value="sonnet">Claude Sonnet 5.5</MenubarRadioItem>
-            <MenubarRadioItem value="haiku">Claude Haiku 4.5</MenubarRadioItem>
+            <MenubarRadioItem value="haiku">Claude Haiku 5.5</MenubarRadioItem>
           </MenubarRadioGroup>
           <MenubarSeparator />
           <MenubarItem inset>Manage models…</MenubarItem>
