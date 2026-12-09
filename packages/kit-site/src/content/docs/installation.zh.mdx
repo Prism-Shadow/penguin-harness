@@ -32,14 +32,14 @@ description: "在使用 Tailwind CSS v4 的 React 应用中接入组件库。"
 pnpm add @prismshadow/penguin-kit@file:../penguin-harness/packages/kit lucide-react
 ```
 
-<Callout title="pnpm 11 会要求两次批准">
+<Callout title="pnpm 会请你批准组件库">
 
-如果 pnpm 11 报 `ERR_PNPM_IGNORED_BUILDS` 退出，其实依赖已经装好了。它是在请你允许 `esbuild` 的构建脚本和组件库自带的 [Agent 技能](/docs/skills)。批准一次，之后的安装就不会再报。
+pnpm 会把 `@prismshadow/penguin-kit` 列为待批准的包，因为它自带一个 [Agent Skill](/docs/skills)。不批准也不影响组件安装；批准后 Skill 也会装上。
 
 </Callout>
 
 ```bash
-pnpm approve esbuild @prismshadow/penguin-kit
+pnpm approve @prismshadow/penguin-kit
 ```
 
 ### 需要自己安装的包 \{#packages-you-import-yourself\}

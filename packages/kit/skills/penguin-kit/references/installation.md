@@ -29,12 +29,12 @@ Outside the repository, point a `file:` dependency at `packages/kit` in your che
 pnpm add @prismshadow/penguin-kit@file:../penguin-harness/packages/kit lucide-react
 ```
 
-> **pnpm 11 asks for two approvals**
+> **pnpm asks to approve the kit**
 >
-> If pnpm 11 exits with `ERR_PNPM_IGNORED_BUILDS`, the install still worked. pnpm is asking you to allow `esbuild`'s build script and the kit's [agent skill](/docs/skills.md). Approve both once, and later installs pass.
+> pnpm lists `@prismshadow/penguin-kit` under packages awaiting approval because it ships an [agent skill](/docs/skills.md). The components are installed either way. Approve it to install the skill too.
 
 ```bash
-pnpm approve esbuild @prismshadow/penguin-kit
+pnpm approve @prismshadow/penguin-kit
 ```
 
 ### Packages you import yourself
