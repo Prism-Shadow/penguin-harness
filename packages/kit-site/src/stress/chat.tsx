@@ -82,6 +82,8 @@ import {
   type PlanStepStatus,
 } from "@prismshadow/penguin-kit"
 
+import { brandMark } from "../site/brand-mark"
+
 import { Row, Section, type StressMeta, StressPage, useStress } from "../site/stress"
 
 export const meta: StressMeta = {
@@ -434,7 +436,7 @@ function Composer({ c, recording }: { c: Copy; recording?: boolean }) {
               </PromptInputActionMenu>
               <ModelSelector>
                 <ModelSelectorTrigger>
-                  <ModelSelectorLogo provider={c.models[0].provider} />
+                  <ModelSelectorLogo provider={c.models[0].provider}>{brandMark(c.models[0].provider)}</ModelSelectorLogo>
                   <ModelSelectorName>{c.model}</ModelSelectorName>
                 </ModelSelectorTrigger>
               </ModelSelector>
@@ -469,7 +471,7 @@ export default function ChatStress() {
       <Section id="models" title={c.sections.models} frame height={460}>
         <ModelSelector defaultOpen defaultValue={`${c.models[0].provider}-0`}>
           <ModelSelectorTrigger variant="outline">
-            <ModelSelectorLogo provider={c.models[0].provider} />
+            <ModelSelectorLogo provider={c.models[0].provider}>{brandMark(c.models[0].provider)}</ModelSelectorLogo>
             <ModelSelectorName>{c.model}</ModelSelectorName>
           </ModelSelectorTrigger>
           <ModelSelectorContent side="bottom">
@@ -480,7 +482,7 @@ export default function ChatStress() {
                 <ModelSelectorGroup key={group.provider} heading={group.provider}>
                   {group.names.map((name, i) => (
                     <ModelSelectorItem key={name} value={`${group.provider}-${i}`} keywords={[name]}>
-                      <ModelSelectorLogo provider={group.provider} />
+                      <ModelSelectorLogo provider={group.provider}>{brandMark(group.provider)}</ModelSelectorLogo>
                       <ModelSelectorName>{name}</ModelSelectorName>
                     </ModelSelectorItem>
                   ))}
