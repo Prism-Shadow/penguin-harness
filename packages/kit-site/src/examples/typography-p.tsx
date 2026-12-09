@@ -1,8 +1,8 @@
 export function TypographyP() {
   return (
     <p className="leading-7 [&:not(:first-child)]:mt-6">
-      The king, seeing how much happier his subjects were, realized the error of
-      his ways and repealed the joke tax.
+      An agent now says what a command will touch before it asks to run it, and
+      the approval card shows the exact command it will run.
     </p>
   )
 }
