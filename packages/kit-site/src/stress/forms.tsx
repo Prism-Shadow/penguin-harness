@@ -302,8 +302,8 @@ export default function FormsStress() {
                 <PaperclipIcon />
                 {c.composer.attach}
               </InputGroupButton>
-              <InputGroupText className="ml-auto">{c.composer.hint}</InputGroupText>
-              <InputGroupButton variant="default" size="icon-sm" aria-label={c.composer.send}>
+              <InputGroupText className="ml-auto max-sm:hidden">{c.composer.hint}</InputGroupText>
+              <InputGroupButton variant="default" size="icon-sm" className="max-sm:ml-auto" aria-label={c.composer.send}>
                 <ArrowUpIcon />
               </InputGroupButton>
             </InputGroupAddon>

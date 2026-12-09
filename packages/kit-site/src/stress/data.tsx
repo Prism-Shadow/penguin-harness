@@ -242,7 +242,7 @@ export default function DataStress() {
 
       <Section id="items" title={c.sections.items}>
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <ItemGroup className="rounded-xl border">
+          <ItemGroup className="self-start rounded-xl border">
             {c.machines.map((m, i) => (
               <React.Fragment key={i}>
                 {i ? <ItemSeparator /> : null}
@@ -268,7 +268,9 @@ export default function DataStress() {
                 <ItemContent>
                   <ItemTitle>{r.title}</ItemTitle>
                   <ItemDescription>
-                    {r.model}, {r.machine}
+                    {r.model}
+                    {lang === "zh" ? "，" : ", "}
+                    {r.machine}
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions>
@@ -326,8 +328,10 @@ export default function DataStress() {
         <Table>
           <TableHeader>
             <TableRow>
-              {c.columns.map((col) => (
-                <TableHead key={col}>{col}</TableHead>
+              {c.columns.map((col, i) => (
+                <TableHead key={col} className={i >= 4 ? "text-right" : undefined}>
+                  {col}
+                </TableHead>
               ))}
             </TableRow>
           </TableHeader>

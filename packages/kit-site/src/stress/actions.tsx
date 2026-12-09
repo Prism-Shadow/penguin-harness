@@ -252,7 +252,7 @@ export default function ActionsStress() {
           </Row>
           <Row>
             {c.counts.map((n, i) => (
-              <Badge key={i} variant="secondary" className="tabular-nums">
+              <Badge key={i} variant="secondary">
                 {fmt(n)}
               </Badge>
             ))}
