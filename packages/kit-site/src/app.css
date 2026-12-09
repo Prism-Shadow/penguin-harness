@@ -174,13 +174,17 @@
   .kit-code-titled .kit-code-plain {
     @apply rounded-t-none;
   }
-  .kit-code-titled .kit-code-copy {
-    @apply top-1.5;
-  }
-  /* The copy button sits over long lines, so it carries the well's own fill; a collapsed preview
+  /* The copy button sits over long lines, so it carries the well's own fill and fades 12px of it
+     out to its left, so glyphs running under it are not cut against the icon; a collapsed preview
      peek is inert, so it shows none. */
   .kit-code-copy {
-    @apply bg-code;
+    @apply bg-code shadow-[-12px_0_12px_var(--code)]!;
+  }
+  /* On a one-line block the button centres on the line (the 52.5px well, the 28px button), not on
+     the block's top 8px. A top offset, not a translate, so the button's own press transform stays.
+     Important: the button's own top-2 is a utility, which outranks this layer. */
+  [data-single-line] > .kit-code-copy {
+    @apply top-[calc(50%-0.875rem)]!;
   }
   .kit-preview-code:not([data-open]) .kit-code-copy {
     @apply hidden!;
