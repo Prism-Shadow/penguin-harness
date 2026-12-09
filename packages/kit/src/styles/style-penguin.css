@@ -2051,11 +2051,12 @@
   }
 
   .pk-tag-input-item {
-    @apply bg-muted text-foreground h-[calc(--spacing(5.25))] gap-1 rounded-sm px-1.5 text-xs font-medium whitespace-nowrap has-data-[slot=tag-input-item-remove]:pr-0 [&>svg:not([class*='size-'])]:size-3.5;
+    @apply bg-muted text-foreground h-[calc(--spacing(5.25))] gap-1 rounded-sm px-1.5 text-xs font-medium whitespace-nowrap has-data-[slot=tag-input-item-remove]:pr-0 has-[[data-slot=tag-input-item-remove]:focus-visible]:ring-2 has-[[data-slot=tag-input-item-remove]:focus-visible]:ring-ring [&>svg:not([class*='size-'])]:size-3.5;
   }
 
+  /* Focused from the keyboard, the whole tag is ringed (the × alone is too small to see it on). */
   .pk-tag-input-item-remove {
-    @apply -ml-1 size-5 opacity-50 hover:opacity-100 [&_svg:not([class*='size-'])]:size-3;
+    @apply -ml-1 size-5 opacity-50 hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-0 [&_svg:not([class*='size-'])]:size-3;
   }
 
   .pk-tag-input-input {

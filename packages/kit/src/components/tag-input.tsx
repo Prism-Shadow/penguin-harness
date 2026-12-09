@@ -65,7 +65,10 @@ function TagInputItem({
 /**
  * A text box that turns what is typed into tags: Enter, a comma or Tab (with text) adds the text
  * as a tag, Backspace in an empty box removes the last tag, and pasting a list splits it on commas
- * and new lines. Duplicates and text `validate` rejects are not added (the text stays, so it can
+ * and new lines. ArrowLeft at the start of the box moves onto the tags' remove buttons (one tab
+ * stop: arrows move between them, Backspace, Delete or Enter removes the focused tag and focus
+ * moves to its neighbour, ArrowRight past the last returns to the box). Each add and removal is
+ * announced. Duplicates and text `validate` rejects are not added (the text stays, so it can
  * be fixed). The value is the list of tags.
  *
  * `id`, `aria-*`, `placeholder` and `name` reach the text box, so a `FieldLabel htmlFor` labels it.
@@ -99,12 +102,37 @@ function TagInput({
   const [inner, setInner] = React.useState<string[]>(defaultValue ?? [])
   const tags = value ?? inner
   const [text, setText] = React.useState("")
+  const [announcement, setAnnouncement] = React.useState("")
   const input = React.useRef<HTMLInputElement>(null)
+  const root = React.useRef<HTMLDivElement>(null)
+  /** The tag whose remove button should take focus after the next render (-1: the text box). */
+  const pendingFocus = React.useRef<number | null>(null)
   const full = max !== undefined && tags.length >= max
+
+  const removeButtons = () =>
+    Array.from(root.current?.querySelectorAll<HTMLButtonElement>("[data-slot=tag-input-item-remove]") ?? [])
+  const focusTag = (index: number) => {
+    const buttons = removeButtons()
+    if (index < 0 || index >= buttons.length) input.current?.focus()
+    else buttons[index].focus()
+  }
+
+  React.useLayoutEffect(() => {
+    if (pendingFocus.current === null) return
+    focusTag(pendingFocus.current)
+    pendingFocus.current = null
+  })
 
   const commit = (next: string[]) => {
     if (value === undefined) setInner(next)
     onValueChange?.(next)
+    const added = next.filter((tag) => !tags.includes(tag))
+    const removed = tags.filter((tag) => !next.includes(tag))
+    const parts = [
+      ...added.map((tag) => t.tagAdded.replace("{tag}", tag)),
+      ...removed.map((tag) => t.tagRemoved.replace("{tag}", tag)),
+    ]
+    if (parts.length > 0) setAnnouncement(parts.join(", "))
   }
   /** Adds what can be added from `items`; returns the ones that were refused. */
   const add = (items: string[]) => {
@@ -122,13 +150,16 @@ function TagInput({
     if (next.length !== tags.length) commit(next)
     return refused
   }
-  const remove = (index: number) => {
+  /** Removes a tag; focus goes to `focusAfter` (a tag index, re-counted after the removal) or the box. */
+  const remove = (index: number, focusAfter = -1) => {
     commit(tags.filter((_, i) => i !== index))
-    input.current?.focus()
+    pendingFocus.current = focusAfter
+    if (focusAfter < 0) input.current?.focus()
   }
 
   return (
     <div
+      ref={root}
       data-slot="tag-input"
       data-disabled={disabled || undefined}
       className={cn(
@@ -144,10 +175,38 @@ function TagInput({
       }}
     >
       {tags.map((tag, index) => (
-        <TagInputItem key={tag} disabled={disabled} onRemove={() => remove(index)}>
+        <TagInputItem
+          key={tag}
+          disabled={disabled}
+          onRemove={() => remove(index)}
+          onKeyDown={(event) => {
+            if ((event.target as HTMLElement).dataset.slot !== "tag-input-item-remove") return
+            if (event.key === "ArrowLeft") {
+              event.preventDefault()
+              if (index > 0) focusTag(index - 1)
+            } else if (event.key === "ArrowRight") {
+              event.preventDefault()
+              focusTag(index + 1)
+            } else if (event.key === "Home") {
+              event.preventDefault()
+              focusTag(0)
+            } else if (event.key === "End") {
+              event.preventDefault()
+              input.current?.focus()
+            } else if (["Backspace", "Delete", "Enter", " "].includes(event.key)) {
+              event.preventDefault()
+              // Backspace moves back like it does in text; Delete, Enter and Space keep the place.
+              const next = event.key === "Backspace" ? index - 1 : index < tags.length - 1 ? index : index - 1
+              remove(index, next < 0 && tags.length > 1 ? 0 : next)
+            }
+          }}
+        >
           {tag}
         </TagInputItem>
       ))}
+      <span role="status" aria-live="polite" className="sr-only">
+        {announcement}
+      </span>
       {name ? tags.map((tag) => <input key={tag} type="hidden" name={name} value={tag} />) : null}
       <input
         ref={input}
@@ -175,6 +234,16 @@ function TagInput({
           if (event.key === "Backspace" && text === "" && tags.length > 0) {
             event.preventDefault()
             remove(tags.length - 1)
+            return
+          }
+          if (
+            event.key === "ArrowLeft" &&
+            tags.length > 0 &&
+            event.currentTarget.selectionStart === 0 &&
+            event.currentTarget.selectionEnd === 0
+          ) {
+            event.preventDefault()
+            focusTag(tags.length - 1)
           }
         }}
         onPaste={(event) => {

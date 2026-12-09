@@ -94,6 +94,9 @@ interface KitStrings {
   endDate: string
   /** TagInput's placeholder. */
   addTag: string
+  /** TagInput's announcements; `{tag}` is replaced. */
+  tagAdded: string
+  tagRemoved: string
   // chat & agent build-out
   /** PromptInputSubmit while there is something to send. */
   send: string
@@ -306,6 +309,8 @@ const en: KitStrings = {
   startDate: "Start date",
   endDate: "End date",
   addTag: "Add…",
+  tagAdded: "Added {tag}",
+  tagRemoved: "Removed {tag}",
   // chat & agent build-out
   send: "Send",
   stop: "Stop",
@@ -468,6 +473,8 @@ const zh: KitStrings = {
   startDate: "开始日期",
   endDate: "结束日期",
   addTag: "添加…",
+  tagAdded: "已添加 {tag}",
+  tagRemoved: "已移除 {tag}",
   // chat & agent build-out
   send: "发送",
   stop: "停止",
