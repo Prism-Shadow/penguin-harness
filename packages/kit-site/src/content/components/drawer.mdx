@@ -33,6 +33,7 @@ import {
   DrawerHeader,
   DrawerTitle,
   DrawerTrigger,
+  Button,
 } from "@prismshadow/penguin-kit"
 ```
 
@@ -175,7 +176,7 @@ nothing to install; code written for the Vaul drawer needs these API changes.
 Use `down` instead of `bottom`, and `up` instead of `top`. `left` and `right`
 stay the same.
 
-```diff
+```diff fragment
 - <Drawer direction="bottom">
 + <Drawer swipeDirection="down">
 ```
@@ -184,7 +185,7 @@ stay the same.
 
 For `DrawerTrigger`, pass the trigger element to the `render` prop.
 
-```diff
+```diff fragment
 - <DrawerTrigger asChild>
 -   <Button variant="outline">Open</Button>
 - </DrawerTrigger>
@@ -195,7 +196,7 @@ For `DrawerTrigger`, pass the trigger element to the `render` prop.
 
 For `DrawerClose`, pass the close element to the `render` prop.
 
-```diff
+```diff fragment
 - <DrawerClose asChild>
 -   <Button variant="outline">Cancel</Button>
 - </DrawerClose>
@@ -209,7 +210,7 @@ For `DrawerClose`, pass the close element to the `render` prop.
 If you use snap points, rename the controlled snap point props and the sequential
 snap point prop.
 
-```diff
+```diff fragment
   <Drawer
     snapPoints={[0.25, 0.5, 1]}
 -   activeSnapPoint={snapPoint}
@@ -223,12 +224,12 @@ snap point prop.
 
 <Step>Update animation and focus props.</Step>
 
-```diff
+```diff fragment
 - <Drawer onAnimationEnd={(open) => setDone(open)}>
 + <Drawer onOpenChangeComplete={(open) => setDone(open)}>
 ```
 
-```diff
+```diff fragment
 - <DrawerContent onOpenAutoFocus={(event) => event.preventDefault()}>
 + <DrawerContent initialFocus={false}>
 ```
@@ -240,12 +241,12 @@ Vaul props like `handleOnly`, `repositionInputs`, and
 API. Use Base UI props such as `disablePointerDismissal`, `modal`, `snapPoints`,
 or controlled `open` state for the behavior you need.
 
-```diff
+```diff fragment
 - <Drawer handleOnly repositionInputs={false} shouldScaleBackground>
 + <Drawer>
 ```
 
-```diff
+```diff fragment
 - <Drawer dismissible={false}>
 + <Drawer disablePointerDismissal>
 ```
@@ -255,7 +256,7 @@ or controlled `open` state for the behavior you need.
 Replace Vaul's `data-vaul-drawer-direction` selectors with Base UI's
 `data-swipe-direction` selectors.
 
-```diff
+```diff fragment
 - <DrawerContent className="data-[vaul-drawer-direction=bottom]:max-h-[50vh]">
 + <DrawerContent className="data-[swipe-direction=down]:max-h-[50vh]">
 ```

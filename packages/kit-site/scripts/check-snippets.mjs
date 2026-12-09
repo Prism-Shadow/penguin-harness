@@ -1,14 +1,17 @@
 /**
- * Typechecks every ```tsx block in the docs MDX against the kit, so docs can't show API that
- * doesn't compile (docs/ui-rewrite/review-loop.md, deterministic gates).
+ * Typechecks every ```tsx, ```ts, ```jsx, ```js and ```diff block in the docs MDX against the kit,
+ * so docs can't show API that doesn't compile (docs/ui-rewrite/review-loop.md, deterministic gates).
  *
- *   node packages/kit-site/scripts/check-snippets.mjs
+ *   node packages/kit-site/scripts/check-snippets.mjs [--content <dir>]
  *
  * Each block is tried as a module, as JSX, as statements followed by JSX, and as statements, and
- * the first form that parses is kept. Imports from the kit, react and lucide-react are replaced by
- * one shared import; other imports are kept. A block fenced ```tsx fragment is a deliberate excerpt
- * (a tutorial step building on an earlier block, or code needing a package the kit doesn't ship)
- * and is skipped. Exits 1 when any block fails to typecheck, printing `page.mdx block N: error`.
+ * the first form that parses is kept. A diff is checked as its post-image (context and + lines).
+ * Every name a block imports from the kit must be a kit export, and a page's blocks see only the kit
+ * names some block on the page imports (fragments included), so a part used without an import fails. Imports from
+ * react and lucide-react are merged per page; other imports are kept. A block fenced ```tsx fragment
+ * (or ```diff fragment) is a deliberate excerpt (a tutorial step building on an earlier block, or
+ * code needing a package the kit doesn't ship) and is not typechecked, though its kit imports are. Exits 1 on any problem, printing
+ * `page.mdx block N (line L): error`, where N is the Nth fence on the page and L the MDX line.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -43,34 +46,86 @@ const at = process.argv.indexOf("--content");
 const content = at > 0 ? path.resolve(process.argv[at + 1]) : path.join(site, "src/content");
 const dirs = ["components", "docs"].map((d) => path.join(content, d)).filter((d) => fs.existsSync(d));
 const files = [];
-const lineMap = new Map(); // generated file → [{ start, page, block }]
-const unparsed = [];
+const lineMap = new Map(); // generated file → [{ start, page, block, line }]
+const errors = [];
+const CHECKED = new Set(["tsx", "ts", "jsx", "js", "diff"]);
+const importRe = /^import\s+([\s\S]*?)\s+from\s+["']([^"']+)["'];?\s*$/gm;
+
+/** The names an import clause binds: `{ A, type B, C as D }`, `* as R`, `Def`. */
+function importedNames(clause) {
+  const names = [];
+  const braces = clause.match(/\{([\s\S]*)\}/);
+  if (braces)
+    for (const part of braces[1].split(",")) {
+      const m = part.trim().replace(/^type\s+/, "").match(/^(\w+)(?:\s+as\s+(\w+))?$/);
+      if (m) names.push({ name: m[1], local: m[2] ?? m[1] });
+    }
+  const rest = clause.replace(/\{[\s\S]*\}/, "").replace(/^type\s+/, "");
+  const ns = rest.match(/\*\s+as\s+(\w+)/);
+  if (ns) names.push({ name: "*", local: ns[1] });
+  const def = rest.replace(/\*\s+as\s+\w+/, "").replace(/,/g, " ").trim();
+  if (def) names.push({ name: "default", local: def });
+  return names;
+}
+
 for (const dir of dirs) {
   for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".mdx"))) {
     const src = fs.readFileSync(path.join(dir, f), "utf8");
-    const blocks = [...src.matchAll(/```tsx([^\n]*)\n([\s\S]*?)```/g)]
-      .filter((m) => !/\bfragment\b/.test(m[1]))
-      .map((m) => m[2]);
     const page = `${path.basename(dir)}/${f}`;
+    // Every fence counts toward the block number, so "block N" is the Nth fence on the page.
+    const fences = [...src.matchAll(/^```(\w*)([^\n]*)\n([\s\S]*?)^```/gm)].map((m, i) => ({
+      n: i + 1,
+      lang: m[1],
+      meta: m[2],
+      body: m[3],
+      line: src.slice(0, m.index).split("\n").length,
+    }));
+    const kitImported = new Set();
+    const reactImported = new Set();
     const lucide = new Set();
     const other = [];
     const parts = [];
-    blocks.forEach((raw, idx) => {
+    for (const fence of fences) {
+      if (!CHECKED.has(fence.lang)) continue;
+      const fragment = /\bfragment\b/.test(fence.meta);
+      const where = `${page} block ${fence.n} (line ${fence.line})`;
+      // A diff is checked as its post-image: context and added lines.
+      const raw =
+        fence.lang === "diff"
+          ? fence.body
+              .split("\n")
+              .filter((l) => !l.startsWith("-"))
+              .map((l) => (l.startsWith("+") || l.startsWith(" ") ? l.slice(1) : l))
+              .join("\n")
+          : fence.body;
       let b = raw
-        .replace(/^import[\s\S]*?from\s+["']([^"']+)["'];?\s*$/gm, (m, from) => {
+        .replace(importRe, (m, clause, from) => {
+          const names = importedNames(clause);
           if (from === "lucide-react") {
-            for (const x of m.match(/\b\w+Icon\b/g) ?? []) lucide.add(x);
+            for (const x of names) lucide.add(x.local);
             return "";
           }
-          if (from === "@prismshadow/penguin-kit" || from === "react") return "";
-          other.push(m);
+          if (from === "@prismshadow/penguin-kit") {
+            for (const x of names) {
+              if (!kitNames.has(x.name)) errors.push(`${where}: imports ${x.name}, which @prismshadow/penguin-kit does not export`);
+              else kitImported.add(x.name);
+            }
+            return "";
+          }
+          if (from === "react") {
+            for (const x of names) if (x.name !== "*" && x.name !== "default") reactImported.add(x.name);
+            return "";
+          }
+          if (!fragment) other.push(m);
           return "";
         })
         .replace(/^"use client"\s*$/m, "");
+      // A fragment is not typechecked, but its kit imports are still checked and still count.
+      if (fragment) continue;
       for (const x of b.match(/<(\w+Icon)\b/g) ?? []) if (!kitNames.has(x.slice(1))) lucide.add(x.slice(1));
       const t = b.trim();
-      if (!t) return;
-      const n = idx + 1;
+      if (!t) continue;
+      const n = fence.n;
       const k = t.search(/^</m);
       const forms = [
         `namespace B${n} {\n${t.replace(/^export default /gm, "export ")}\n}`,
@@ -79,20 +134,25 @@ for (const dir of dirs) {
         `export function Block${n}() {\n${t}\nreturn null }`,
       ];
       const form = forms.find(parses);
-      if (!form) unparsed.push(`${page} block ${n}`);
-      else parts.push({ block: n, code: form });
-    });
+      if (!form) errors.push(`${where}: does not parse as a module, JSX or statements`);
+      else parts.push({ block: n, line: fence.line, code: form });
+    }
     if (!parts.length) continue;
+    // Only the kit names the page imports are in scope, so a block that uses a part no block on
+    // the page imports fails with "Cannot find name".
+    const kv = values.filter((v) => kitImported.has(v));
+    const kt = types.filter((v) => kitImported.has(v));
     const name = `${path.basename(dir)}_${f.replace(".mdx", "").replace(/-/g, "_")}.tsx`;
     let body =
       `import * as React from "react"\n` +
-      `import { ${values.join(", ")} } from "@prismshadow/penguin-kit"\n` +
-      `import type { ${types.join(", ")} } from "@prismshadow/penguin-kit"\n` +
+      (reactImported.size ? `import { ${[...reactImported].join(", ")} } from "react"\n` : "") +
+      (kv.length ? `import { ${kv.join(", ")} } from "@prismshadow/penguin-kit"\n` : "") +
+      (kt.length ? `import type { ${kt.join(", ")} } from "@prismshadow/penguin-kit"\n` : "") +
       (lucide.size ? `import { ${[...lucide].join(", ")} } from "lucide-react"\n` : "") +
       `${[...new Set(other)].join("\n")}\nvoid React\n`;
     const map = [];
     for (const p of parts) {
-      map.push({ start: body.split("\n").length, page, block: p.block });
+      map.push({ start: body.split("\n").length, page, block: p.block, line: p.line });
       body += `\n${p.code}\n`;
     }
     fs.writeFileSync(path.join(out, name), body);
@@ -125,15 +185,12 @@ const program = ts.createProgram(files, {
     "*": [path.join(nm, "*"), path.join(nm, "@types/*")],
   },
 });
-const errors = ts
-  .getPreEmitDiagnostics(program)
-  .filter((d) => d.file && files.includes(d.file.fileName))
-  .map((d) => {
-    const line = d.file.getLineAndCharacterOfPosition(d.start ?? 0).line + 1;
-    const hit = [...lineMap.get(d.file.fileName)].reverse().find((m) => m.start <= line);
-    return `${hit?.page ?? d.file.fileName} block ${hit?.block ?? "?"}: ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`;
-  });
-for (const u of unparsed) errors.push(`${u}: does not parse as a module, JSX or statements`);
+for (const d of ts.getPreEmitDiagnostics(program).filter((d) => d.file && files.includes(d.file.fileName))) {
+  const line = d.file.getLineAndCharacterOfPosition(d.start ?? 0).line + 1;
+  const hit = [...lineMap.get(d.file.fileName)].reverse().find((m) => m.start <= line);
+  const at = hit ? `${hit.page} block ${hit.block} (line ${hit.line})` : d.file.fileName;
+  errors.push(`${at}: ${ts.flattenDiagnosticMessageText(d.messageText, " ")}`);
+}
 for (const e of errors) console.error(e);
 console.log(`${files.length} pages checked, ${errors.length} problems`);
 process.exitCode = errors.length ? 1 : 0;
