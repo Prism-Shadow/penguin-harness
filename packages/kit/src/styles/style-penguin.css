@@ -2095,4 +2095,39 @@
   .pk-icon > svg {
     @apply size-full;
   }
+
+  /* MARK: Stat */
+  .pk-stat {
+    @apply gap-1;
+  }
+
+  .pk-stat-variant-outline {
+    @apply bg-card text-card-foreground rounded-xl border p-3 shadow-xs;
+  }
+
+  .pk-stat-group {
+    @apply gap-4;
+  }
+
+  .pk-stat-label {
+    @apply text-muted-foreground gap-1.5 text-xs [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
+  /* A single reading keeps proportional figures (DESIGN.md §Typography). */
+  .pk-stat-value {
+    @apply font-heading gap-x-1 text-2xl leading-tight font-semibold;
+  }
+
+  .pk-stat-unit {
+    @apply text-muted-foreground font-sans text-sm font-normal;
+  }
+
+  .pk-stat-description {
+    @apply text-muted-foreground text-xs leading-snug;
+  }
+
+  /* Chips update while a run streams: tabular figures keep a row of them from jittering. */
+  .pk-stat-chip {
+    @apply text-muted-foreground gap-1 text-xs tabular-nums [&_svg:not([class*='size-'])]:size-3.5;
+  }
 }

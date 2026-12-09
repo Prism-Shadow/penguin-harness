@@ -1,0 +1,18 @@
+import { Stat, StatLabel, StatUnit, StatValue } from "@prismshadow/penguin-kit"
+
+export function StatPlain() {
+  return (
+    <div className="flex flex-wrap gap-10">
+      <Stat>
+        <StatLabel>Input tokens</StatLabel>
+        <StatValue>1.84M</StatValue>
+      </Stat>
+      <Stat>
+        <StatLabel>Cache hit rate</StatLabel>
+        <StatValue>
+          92<StatUnit>%</StatUnit>
+        </StatValue>
+      </Stat>
+    </div>
+  )
+}

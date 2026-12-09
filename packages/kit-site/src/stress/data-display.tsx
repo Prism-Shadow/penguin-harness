@@ -1,14 +1,24 @@
 import * as React from "react"
-import { CheckCircle2Icon, PuzzleIcon } from "lucide-react"
+import { ArrowUpIcon, CheckCircle2Icon, CoinsIcon, MessageSquareIcon, PuzzleIcon } from "lucide-react"
 import {
+  AnimatedNumber,
+  Countdown,
   DescriptionList,
   DescriptionListDetails,
   DescriptionListItem,
   DescriptionListTerm,
+  ElapsedTime,
   Icon,
   MetaLine,
   MetaLineItem,
   type RunStatus,
+  Stat,
+  StatChip,
+  StatDescription,
+  StatGroup,
+  StatLabel,
+  StatUnit,
+  StatValue,
   Status,
   StatusDot,
   StatusIcon,
@@ -18,7 +28,7 @@ import { Row, Section, type StressMeta, StressPage, useFormat, useStress } from 
 
 export const meta: StressMeta = {
   title: { en: "Data display", zh: "数据展示" },
-  covers: ["description-list", "meta-line", "status", "icon"],
+  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time"],
 }
 
 const LONG_MACHINE = "gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4"
@@ -234,6 +244,70 @@ function IconSection() {
   )
 }
 
+/* MARK: Stat, animated number, elapsed time */
+
+const statCopy = {
+  normal: {
+    en: { title: "Stat, animated number and elapsed time", sessions: "Sessions", spend: "Spend", of: "of $50", detail: "12 more than last week", tokens: 48210, input: "Input tokens", running: "Running tests for", retry: "Retrying in" },
+    zh: { title: "统计数值、动画数字与耗时", sessions: "会话", spend: "花费", of: "共 $50", detail: "比上周多 12 个", tokens: 48210, input: "输入 Token", running: "测试已运行", retry: "重试倒计时" },
+  },
+  worst: {
+    en: { title: "Stat, animated number and elapsed time", sessions: "Sessions started by every agent in every workspace of Northwind Industries", spend: "S", of: `of $1,234,567,890.12 budgeted for ${LONG_MACHINE}`, detail: `Requested by ${EMAIL}`, tokens: 1234567890123, input: "I", running: "R", retry: "Retrying the connection to the machine in" },
+    zh: { title: "统计数值、动画数字与耗时", sessions: "Northwind Industries 所有工作区里每个智能体启动的会话", spend: "花", of: `共 $1,234,567,890.12，预算给 ${LONG_MACHINE}`, detail: `由 ${EMAIL} 发起`, tokens: 1234567890123, input: "入", running: "跑", retry: "重新连接这台机器的倒计时" },
+  },
+}
+
+function StatSection() {
+  const { pick } = useStress()
+  const fmt = useFormat()
+  const c = pick(statCopy.normal, statCopy.worst)
+  const [start] = React.useState(() => Date.now() - 3_725_000)
+  const [retryAt] = React.useState(() => Date.now() + 600_000)
+  return (
+    <Section id="stat" title={c.title}>
+      <div className="flex flex-col gap-6">
+        <StatGroup>
+          <Stat variant="outline">
+            <StatLabel>
+              <MessageSquareIcon />
+              {c.sessions}
+            </StatLabel>
+            <StatValue>{fmt(c.tokens)}</StatValue>
+            <StatDescription>{c.detail}</StatDescription>
+          </Stat>
+          <Stat variant="outline">
+            <StatLabel>
+              <CoinsIcon />
+              {c.spend}
+            </StatLabel>
+            <StatValue>
+              $42.10<StatUnit>{c.of}</StatUnit>
+            </StatValue>
+          </Stat>
+          <Stat>
+            <StatLabel>{c.input}</StatLabel>
+            <StatValue>
+              <AnimatedNumber value={c.tokens} />
+            </StatValue>
+          </Stat>
+        </StatGroup>
+        <Row>
+          <StatChip label={c.input}>
+            <ArrowUpIcon />
+            {fmt(c.tokens)}
+          </StatChip>
+          <span className="text-sm">
+            {c.running} <ElapsedTime startTime={start} className="text-muted-foreground" />
+          </span>
+          <span className="text-sm">
+            {c.retry} <Countdown to={retryAt} />
+          </span>
+        </Row>
+      </div>
+    </Section>
+  )
+}
+
 export default function DataDisplayStress() {
   return (
     <StressPage name="data-display" meta={meta}>
@@ -241,6 +315,7 @@ export default function DataDisplayStress() {
       <MetaLineSection />
       <StatusSection />
       <IconSection />
+      <StatSection />
     </StressPage>
   )
 }

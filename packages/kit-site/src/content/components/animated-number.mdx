@@ -1,0 +1,46 @@
+---
+title: Animated Number
+titleZh: 动画数字
+description: A number that counts to its new value when it changes.
+base: base
+component: true
+---
+
+<ComponentPreview name="animated-number-demo" />
+
+`AnimatedNumber` counts from its old value to its new one when `value` changes, on the kit's ease-out curve. Nothing animates on page load: the first value appears at once. Under reduced motion every change is instant.
+
+Screen readers get only the settled value; the moving digits are hidden from them. The digits are tabular, so the number does not change width while it counts.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import { AnimatedNumber } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<AnimatedNumber value={48210} />
+```
+
+## Format
+
+`format` takes `Intl.NumberFormat` options, in the `KitProvider` locale unless you pass `locales`. While it counts, the number carries no more decimals than its target. For anything else, pass `formatter`, a function of the in-flight value.
+
+<ComponentPreview name="animated-number-format" />
+
+## API Reference
+
+### AnimatedNumber
+
+| Prop        | Type                          | Default          | Description                                                  |
+| ----------- | ----------------------------- | ---------------- | ------------------------------------------------------------ |
+| `value`     | `number`                      | -                | The number to show.                                          |
+| `duration`  | `number`                      | `500`            | Length of one count, in milliseconds.                        |
+| `format`    | `Intl.NumberFormatOptions`    | -                | How to format the number.                                    |
+| `locales`   | `Intl.LocalesArgument`        | the kit locale   | The locale of the digits.                                    |
+| `formatter` | `(value: number) => string`   | -                | Formats the in-flight value yourself. Wins over `format`.    |
+| `className` | `string`                      | -                | Additional classes to apply to the number.                   |

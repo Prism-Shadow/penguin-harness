@@ -1,0 +1,110 @@
+---
+title: Stat
+titleZh: 统计数值
+description: One reading, such as a count, a spend or a duration, with its label and a line of detail.
+base: base
+component: true
+---
+
+<ComponentPreview name="stat-demo" />
+
+`Stat` shows one reading: a label, the value under it and an optional line of detail. A reading is not a control, so the stat is plain elements; to open more detail, put a link or a button in its description.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Stat,
+  StatDescription,
+  StatLabel,
+  StatUnit,
+  StatValue,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Stat>
+  <StatLabel>Spend</StatLabel>
+  <StatValue>
+    $42.10<StatUnit>of $50</StatUnit>
+  </StatValue>
+  <StatDescription>Resets Monday at 00:00</StatDescription>
+</Stat>
+```
+
+## Composition
+
+```text
+StatGroup
+└── Stat
+    ├── StatLabel
+    ├── StatValue
+    │   └── StatUnit
+    └── StatDescription
+```
+
+`StatGroup` lays stats out in as many columns as fit, each at least 12rem wide; set `--stat-min` to change that.
+
+## Plain
+
+Without a variant, a stat has no box of its own, for a row of readings inside a card or a header.
+
+<ComponentPreview name="stat-plain" />
+
+## In a card
+
+A value that is a judgement, such as runs that failed, can take a status color. Say it in words too: the description carries the meaning, the color only points at it.
+
+<ComponentPreview name="stat-card" />
+
+## Stat chip
+
+`StatChip` is a reading in a row of readings, such as a turn's tokens, speed and cost: an icon and a value. The icon alone does not say which reading it is, so `label` names the chip, as its tooltip and its accessible name. Chips use tabular figures, so a row of them does not jitter as the values stream in.
+
+<ComponentPreview name="stat-chip" />
+
+## Animated values
+
+To count a value to its new reading, put an [Animated Number](/docs/components/animated-number) in `StatValue`.
+
+## API Reference
+
+### Stat
+
+| Prop        | Type                     | Default     | Description                                  |
+| ----------- | ------------------------ | ----------- | -------------------------------------------- |
+| `variant`   | `"default" \| "outline"` | `"default"` | `outline` sets the stat in its own tile.     |
+| `className` | `string`                 | -           | Additional classes to apply to the stat.     |
+
+### StatGroup
+
+| Prop        | Type     | Default | Description                               |
+| ----------- | -------- | ------- | ----------------------------------------- |
+| `className` | `string` | -       | Additional classes to apply to the group. |
+
+### StatLabel
+
+What the reading is. An icon before the text names it at a glance. The text truncates, with its full text as a tooltip.
+
+### StatValue
+
+The value, in the heading face. A long value breaks instead of widening the stat.
+
+### StatUnit
+
+A unit or a suffix after the number, smaller and muted.
+
+### StatDescription
+
+One quiet line under the value.
+
+### StatChip
+
+| Prop        | Type     | Default | Description                                               |
+| ----------- | -------- | ------- | --------------------------------------------------------- |
+| `label`     | `string` | -       | What the reading is: the tooltip and the accessible name. |
+| `className` | `string` | -       | Additional classes to apply to the chip.                  |
