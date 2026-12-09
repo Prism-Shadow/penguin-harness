@@ -58,10 +58,6 @@ Context
     └── ContextContentFooter
 ```
 
-## Coming from AI SDK Elements
-
-The props match, so `usage={message.metadata?.usage}` works as is. It shows no cost and ignores `modelId`. Put a cost in `ContextContentFooter`.
-
 ## Not Measured
 
 Pass `usedTokens={undefined}` when nothing has been measured yet, such as after a compaction. The percentage reads "–".
@@ -129,3 +125,7 @@ A breakdown row of your own, such as messages or tool results.
 ### ContextContent, ContextContentBody, ContextContentFooter
 
 The popup and its two sections.
+
+## Coming from AI SDK Elements
+
+The props match, so `usage={message.metadata?.usage}` works as is. It shows no cost and ignores `modelId`. Put a cost in `ContextContentFooter`.
