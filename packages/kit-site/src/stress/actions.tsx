@@ -258,8 +258,8 @@ export default function ActionsStress() {
             ))}
           </Row>
           <div className="flex w-64 items-center gap-2 rounded-lg border p-3">
-            <span className="min-w-0 flex-1 truncate text-sm" title={c.people[0].name}>{c.people[0].name}</span>
-            <Badge variant={c.statuses[1].variant as BadgeVariant}>{c.statuses[1].label}</Badge>
+            <span className="min-w-16 flex-1 truncate text-sm" title={c.people[0].name}>{c.people[0].name}</span>
+            <Badge variant={c.statuses[1].variant as BadgeVariant} className="min-w-0 shrink">{c.statuses[1].label}</Badge>
           </div>
         </div>
       </Section>
