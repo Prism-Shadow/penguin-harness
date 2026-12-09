@@ -1,0 +1,118 @@
+"use client"
+
+import * as React from "react"
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useRender } from "@base-ui/react/use-render"
+import { CircleXIcon, Loader2Icon } from "lucide-react"
+import { useComposedRefs, useOverflowTitle } from "../lib/text"
+import { cn } from "../lib/utils"
+
+import { useKitStrings } from "./kit-provider"
+
+type SubagentChipStatus = "running" | "waiting" | "done" | "error"
+
+/**
+ * What a spawned subagent leaves in the parent's transcript: one full-width row with the
+ * agent's avatar, its name, a short id telling two runs apart, and its status. Pressing it
+ * opens the child (a button by default; `render={<a href="…" />}` for a link). While an
+ * approval waits anywhere under the child, `status="waiting"` puts a warning dot on the row, so
+ * the approval stays findable with the child closed.
+ */
+function SubagentChip({
+  status = "done",
+  className,
+  children,
+  render,
+  ...props
+}: useRender.ComponentProps<"button"> & { status?: SubagentChipStatus }) {
+  const t = useKitStrings()
+  const label =
+    status === "running" ? t.toolRunning : status === "waiting" ? t.toolAwaitingApproval : status === "error" ? t.toolError : undefined
+  return useRender({
+    defaultTagName: "button",
+    render,
+    props: mergeProps<"button">(
+      {
+        type: render ? undefined : "button",
+        className: cn(
+          "pk-subagent-chip group/subagent-chip flex w-full min-w-0 items-center text-left outline-none",
+          className
+        ),
+        children: (
+          <>
+            {children}
+            <span className="min-w-0 flex-1" />
+            {status === "running" && (
+              <Loader2Icon aria-hidden="true" className="pk-subagent-chip-status animate-spin" />
+            )}
+            {status === "error" && <CircleXIcon aria-hidden="true" className="pk-subagent-chip-status text-destructive" />}
+            {status === "waiting" && <span aria-hidden="true" className="pk-subagent-chip-dot" />}
+            {label && <span className="sr-only">{label}</span>}
+          </>
+        ),
+      },
+      props
+    ),
+    state: { slot: "subagent-chip", status },
+  })
+}
+
+/** The agent's mark: an Avatar, an emoji or an icon. Decorative; the name carries it. */
+function SubagentChipAvatar({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="subagent-chip-avatar"
+      aria-hidden="true"
+      className={cn("pk-subagent-chip-avatar flex shrink-0 items-center justify-center overflow-hidden", className)}
+      {...props}
+    />
+  )
+}
+
+/** The agent's name: one line, cut with an ellipsis and a title when it does not fit. */
+function SubagentChipName({ className, ref, ...props }: React.ComponentProps<"span">) {
+  const titleRef = useOverflowTitle<HTMLSpanElement>({ title: props.title })
+  const composedRef = useComposedRefs(titleRef, ref)
+  return (
+    <span
+      ref={composedRef}
+      data-slot="subagent-chip-name"
+      className={cn("pk-subagent-chip-name min-w-0 truncate", className)}
+      {...props}
+    />
+  )
+}
+
+/** A short id after the name (the child session's), in the code face. */
+function SubagentChipTag({ className, ...props }: React.ComponentProps<"span">) {
+  return (
+    <span
+      data-slot="subagent-chip-tag"
+      className={cn("pk-subagent-chip-tag shrink-0 font-mono", className)}
+      {...props}
+    />
+  )
+}
+
+/** A short line of what the child is doing now, muted and cut to the row. */
+function SubagentChipDescription({ className, ref, ...props }: React.ComponentProps<"span">) {
+  const titleRef = useOverflowTitle<HTMLSpanElement>({ title: props.title })
+  const composedRef = useComposedRefs(titleRef, ref)
+  return (
+    <span
+      ref={composedRef}
+      data-slot="subagent-chip-description"
+      className={cn("pk-subagent-chip-description min-w-0 truncate", className)}
+      {...props}
+    />
+  )
+}
+
+export {
+  SubagentChip,
+  SubagentChipAvatar,
+  SubagentChipName,
+  SubagentChipTag,
+  SubagentChipDescription,
+  type SubagentChipStatus,
+}

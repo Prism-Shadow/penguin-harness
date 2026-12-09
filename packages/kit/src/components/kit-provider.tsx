@@ -94,6 +94,56 @@ interface KitStrings {
   endDate: string
   /** TagInput's placeholder. */
   addTag: string
+  // chat & agent build-out
+  /** PromptInputSubmit while there is something to send. */
+  send: string
+  /** PromptInputSubmit while a reply streams and can be stopped. */
+  stop: string
+  /** PromptInputActionAddAttachments and the attach button's name. */
+  addAttachments: string
+  /** PromptInputRecordButton at rest. */
+  dictate: string
+  /** PromptInputRecordButton while it records: a press finishes. */
+  finishRecording: string
+  /** PromptInputRecordButton while the microphone opens or the recording is transcribed. */
+  transcribing: string
+  /** PromptInputMicrophoneMeter's name. */
+  microphoneLevel: string
+  /** The meter's value text while the latest reading is silence. */
+  quiet: string
+  /** The meter's value text while it is not. */
+  soundDetected: string
+  /** Shown instead of the meter when no level can be read. */
+  recording: string
+  /** ReasoningTrigger while the model thinks. */
+  thinking: string
+  /** ReasoningTrigger once done, with a duration; `{duration}` is replaced. */
+  thoughtFor: string
+  /** ReasoningTrigger once done, with no duration. */
+  thought: string
+  /** Tool states, the status icon's name. */
+  toolPending: string
+  toolRunning: string
+  toolAwaitingApproval: string
+  toolApproved: string
+  toolCompleted: string
+  toolError: string
+  toolDenied: string
+  /** ToolInput's heading. */
+  toolParameters: string
+  /** ToolOutput's heading. */
+  toolResult: string
+  /** ContextUsageTrigger's name; `{percent}`, `{used}` and `{max}` are replaced. */
+  contextUsage: string
+  /** ModelSelectorInput's placeholder. */
+  searchModels: string
+  /** ModelSelectorEmpty's text. */
+  noModelsFound: string
+  /** A folded list's toggle; `{count}` is replaced. */
+  showMore: string
+  showLess: string
+  /** PlanTrigger's progress; `{done}` and `{total}` are replaced. */
+  planProgress: string
 }
 
 type KitLocale = "en" | "zh"
@@ -162,6 +212,35 @@ const en: KitStrings = {
   startDate: "Start date",
   endDate: "End date",
   addTag: "Add…",
+  // chat & agent build-out
+  send: "Send",
+  stop: "Stop",
+  addAttachments: "Add photos or files",
+  dictate: "Dictate",
+  finishRecording: "Finish recording",
+  transcribing: "Transcribing",
+  microphoneLevel: "Microphone level",
+  quiet: "Quiet",
+  soundDetected: "Sound detected",
+  recording: "Recording",
+  thinking: "Thinking",
+  thoughtFor: "Thought for {duration}",
+  thought: "Thought",
+  toolPending: "Pending",
+  toolRunning: "Running",
+  toolAwaitingApproval: "Awaiting approval",
+  toolApproved: "Approved",
+  toolCompleted: "Completed",
+  toolError: "Error",
+  toolDenied: "Denied",
+  toolParameters: "Parameters",
+  toolResult: "Result",
+  contextUsage: "Context {percent} used, {used} of {max} tokens",
+  searchModels: "Search models",
+  noModelsFound: "No models found.",
+  showMore: "Show {count} more",
+  showLess: "Show less",
+  planProgress: "{done} of {total} done",
 }
 
 const zh: KitStrings = {
@@ -228,6 +307,35 @@ const zh: KitStrings = {
   startDate: "开始日期",
   endDate: "结束日期",
   addTag: "添加…",
+  // chat & agent build-out
+  send: "发送",
+  stop: "停止",
+  addAttachments: "添加图片或文件",
+  dictate: "听写",
+  finishRecording: "完成录音",
+  transcribing: "正在转写",
+  microphoneLevel: "麦克风音量",
+  quiet: "安静",
+  soundDetected: "有声音",
+  recording: "录音中",
+  thinking: "思考中",
+  thoughtFor: "思考了 {duration}",
+  thought: "已思考",
+  toolPending: "等待中",
+  toolRunning: "运行中",
+  toolAwaitingApproval: "等待批准",
+  toolApproved: "已批准",
+  toolCompleted: "已完成",
+  toolError: "出错",
+  toolDenied: "已拒绝",
+  toolParameters: "参数",
+  toolResult: "结果",
+  contextUsage: "上下文已用 {percent}，{used} / {max} Token",
+  searchModels: "搜索模型",
+  noModelsFound: "没有找到模型。",
+  showMore: "再显示 {count} 项",
+  showLess: "收起",
+  planProgress: "已完成 {done}/{total}",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */

@@ -67,6 +67,6 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
   {
     id: "chat",
     title: { en: "Chat and agent", zh: "对话与智能体" },
-    slugs: ["message-scroller", "message", "bubble", "attachment", "trace", "questionnaire", "marker"],
+    slugs: ["message-scroller", "message", "bubble", "prompt-input", "attachment", "reasoning", "tool", "confirmation", "trace", "plan", "questionnaire", "marker", "suggestions", "context-usage", "model-selector", "subagent-chip", "changes", "chat-header"],
   },
 ]

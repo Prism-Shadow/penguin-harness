@@ -135,6 +135,22 @@ Place message-level actions in `MessageFooter`, such as copy, retry, or feedback
   previewClassName="h-auto theme-blue"
 />
 
+## Editing
+
+Let a person edit a message they sent and resend it. Swap the bubble for a [Textarea](/docs/components/textarea) in place, with Escape to cancel:
+
+<ComponentPreview
+  name="message-editable"
+  previewClassName="h-auto"
+/>
+
+Or edit a long message in a [Dialog](/docs/components/dialog):
+
+<ComponentPreview
+  name="message-edit-dialog"
+  previewClassName="h-auto"
+/>
+
 ## Accessibility
 
 `Message` is a presentational layout wrapper. Accessibility comes from the content you place inside it.

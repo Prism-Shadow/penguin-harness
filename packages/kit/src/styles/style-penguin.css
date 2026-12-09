@@ -2308,4 +2308,332 @@
   .pk-link-external-icon {
     @apply text-muted-foreground ml-0.5 inline-block size-[0.9em] align-[-0.1em];
   }
+
+  /* chat & agent build-out */
+
+  /* MARK: Prompt Input */
+  .pk-prompt-input-group {
+    @apply rounded-xl bg-card dark:bg-input-fill/30 in-data-dragging:border-dashed in-data-dragging:border-ring;
+  }
+
+  /* A greyed send button is not a disabled composer: the group dims only when its text body is
+     disabled, not whenever any control inside it is (InputGroup's rule). */
+  .pk-prompt-input-group:not(:has(textarea:disabled)) {
+    @apply bg-card! dark:bg-input-fill/30! border-input! in-data-dragging:border-ring!;
+  }
+
+  .pk-prompt-input-group:not(:has(textarea:disabled)) > .pk-input-group-addon {
+    @apply opacity-100!;
+  }
+
+  .pk-prompt-input-header {
+    @apply px-2 pt-2 gap-2;
+  }
+
+  .pk-prompt-input-textarea {
+    @apply min-h-14 max-h-44 overflow-y-auto px-3 pt-3 pb-1 leading-relaxed;
+  }
+
+  .pk-prompt-input-footer {
+    @apply gap-2 px-2 pb-2 cursor-default;
+  }
+
+  .pk-prompt-input-tools {
+    @apply gap-1;
+  }
+
+  .pk-prompt-input-button {
+    @apply text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground;
+  }
+
+  .pk-prompt-input-submit {
+    @apply disabled:opacity-100 disabled:bg-input-fill disabled:text-muted-foreground;
+  }
+
+  .pk-prompt-input-record-button {
+    @apply text-muted-foreground hover:text-foreground data-[status=recording]:text-foreground data-[status=waiting]:cursor-wait;
+  }
+
+  .pk-prompt-input-microphone-meter {
+    @apply h-8 gap-2 px-1 text-xs text-muted-foreground;
+  }
+
+  .pk-prompt-input-microphone-meter-bars {
+    @apply h-5 w-14 gap-0.5 text-brand-ink motion-reduce:w-auto;
+  }
+
+  .pk-prompt-input-microphone-meter-bar {
+    @apply w-[3px] shrink-0 rounded-full bg-current transition-[height] duration-100;
+  }
+
+  .pk-prompt-input-microphone-meter-text {
+    @apply text-xs text-muted-foreground;
+  }
+
+  /* MARK: Model Selector */
+  .pk-model-selector-trigger {
+    @apply max-w-48 gap-1.5 text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground;
+  }
+
+  .pk-model-selector-caret {
+    @apply size-3.5! opacity-70;
+  }
+
+  .pk-model-selector-content {
+    @apply w-72 max-w-[calc(100vw-2rem)] overflow-hidden;
+  }
+
+  .pk-model-selector-list {
+    @apply max-h-72 scroll-hint-b;
+  }
+
+  .pk-model-selector-logo {
+    @apply size-4 rounded-sm bg-muted text-[10px] font-semibold leading-none text-foreground [&_svg]:size-full;
+  }
+
+  .pk-model-selector-name {
+    @apply min-w-0;
+  }
+
+  .pk-model-selector-item > [data-slot=model-selector-shortcut] {
+    @apply tracking-normal;
+  }
+
+  /* MARK: Context Usage */
+  .pk-context-usage-trigger {
+    @apply gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground aria-expanded:bg-muted;
+  }
+
+  .pk-context-usage-trigger-percent {
+    @apply font-normal;
+  }
+
+  .pk-context-usage-ring {
+    @apply size-4 shrink-0 text-foreground/70 data-[tone=warning]:text-warning data-[tone=destructive]:text-destructive;
+  }
+
+  .pk-context-usage-ring-track {
+    @apply stroke-current opacity-20;
+  }
+
+  .pk-context-usage-ring-value {
+    @apply stroke-current transition-[stroke-dasharray] duration-200;
+  }
+
+  .pk-context-usage-content {
+    @apply gap-0;
+  }
+
+  .pk-context-usage-header {
+    @apply gap-2 p-3;
+  }
+
+  .pk-context-usage-percent {
+    @apply text-sm font-medium;
+  }
+
+  .pk-context-usage-figures {
+    @apply text-xs text-muted-foreground;
+  }
+
+  .pk-context-usage-progress {
+    @apply data-[tone=warning]:**:data-[slot=progress-indicator]:bg-warning data-[tone=destructive]:**:data-[slot=progress-indicator]:bg-destructive;
+  }
+
+  .pk-context-usage-body {
+    @apply gap-1.5 border-t px-3 py-2.5 text-xs text-muted-foreground;
+  }
+
+  .pk-context-usage-item-value {
+    @apply text-foreground;
+  }
+
+  .pk-context-usage-footer {
+    @apply border-t bg-muted/50 px-3 py-2 text-xs text-muted-foreground;
+  }
+
+  /* MARK: Reasoning */
+  .pk-reasoning-content {
+    @apply text-sm;
+  }
+
+  /* MARK: Tool */
+  .pk-tool-status-icon {
+    @apply data-[state=approval-requested]:text-warning;
+  }
+
+  .pk-tool-content {
+    @apply gap-3;
+  }
+
+  .pk-tool-section {
+    @apply gap-1.5;
+  }
+
+  .pk-tool-section-label {
+    @apply text-xs font-medium text-muted-foreground;
+  }
+
+  /* MARK: Confirmation */
+  .pk-confirmation {
+    /* Status on a thin bar only (DESIGN.md §Color): the block keeps the card surface and ink
+       text, and a 2px warning bar on the leading edge marks it as waiting on the person. */
+    @apply gap-3 rounded-xl border bg-card p-3 text-sm text-card-foreground data-requested:shadow-[inset_2px_0_0_0_var(--warning)] rtl:data-requested:shadow-[inset_-2px_0_0_0_var(--warning)];
+  }
+
+  .pk-confirmation:not([data-requested]) {
+    @apply border-transparent bg-transparent p-0;
+  }
+
+  .pk-confirmation-title {
+    @apply gap-2 font-medium;
+  }
+
+  .pk-confirmation-icon {
+    @apply mt-0.5 size-4 shrink-0 text-warning;
+  }
+
+  .pk-confirmation-description {
+    @apply -mt-1.5 text-xs text-muted-foreground;
+  }
+
+  .pk-confirmation-outcome {
+    @apply gap-2 text-muted-foreground [&>svg]:size-4 [&>svg]:shrink-0;
+  }
+
+  .pk-confirmation-actions {
+    @apply gap-2;
+  }
+
+  /* MARK: Plan */
+  .pk-plan-content {
+    @apply gap-3;
+  }
+
+  .pk-plan-description {
+    @apply text-sm;
+  }
+
+  .pk-plan-step {
+    @apply data-[step-status=done]:*:data-[slot=trace-title]:text-muted-foreground;
+  }
+
+  /* MARK: Suggestions */
+  .pk-suggestions {
+    @apply gap-2 py-0.5;
+  }
+  .pk-suggestion {
+    @apply max-w-80 whitespace-nowrap;
+  }
+
+  /* MARK: Subagent Chip */
+  .pk-subagent-chip {
+    @apply gap-2 rounded-lg border bg-card px-3 py-2 text-sm transition-colors [button,a]:hover:bg-muted [button,a]:focus-visible:ring-2 [button,a]:focus-visible:ring-ring [button,a]:focus-visible:ring-offset-2 [button,a]:focus-visible:ring-offset-background;
+  }
+
+  .pk-subagent-chip-avatar {
+    @apply size-5 rounded-full bg-muted text-xs [&_svg:not([class*='size-'])]:size-3.5 *:data-[slot=avatar]:size-5;
+  }
+
+  .pk-subagent-chip-name {
+    @apply font-medium;
+  }
+
+  .pk-subagent-chip-tag {
+    @apply text-xs text-muted-foreground;
+  }
+
+  .pk-subagent-chip-description {
+    @apply shrink-[4] text-muted-foreground;
+  }
+
+  .pk-subagent-chip-status {
+    @apply size-4 shrink-0 text-muted-foreground;
+  }
+
+  .pk-subagent-chip-dot {
+    @apply size-2 shrink-0 rounded-full bg-warning;
+  }
+
+  /* MARK: Changes */
+  .pk-changes {
+    @apply rounded-xl border bg-card text-card-foreground text-sm shadow-sm;
+  }
+
+  .pk-changes-header {
+    @apply gap-2 border-b bg-muted/50 px-3 py-2 [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground;
+  }
+
+  .pk-changes-title {
+    @apply font-medium;
+  }
+
+  .pk-changes-action {
+    @apply -my-1 -me-1.5 gap-1;
+  }
+
+  .pk-changes-list {
+    @apply divide-y [&>[data-slot=collapsible]]:border-t-0 [&_.pk-changes-fold>div>*]:border-t;
+  }
+
+  .pk-changes-item {
+    @apply gap-2 px-3 py-2 transition-colors [button,a]:hover:bg-muted/60 [button,a]:focus-visible:ring-2 [button,a]:focus-visible:ring-inset [button,a]:focus-visible:ring-ring;
+  }
+
+  .pk-changes-item-icon {
+    @apply text-muted-foreground [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-changes-path {
+    @apply text-[0.8125rem];
+  }
+
+  .pk-changes-path-dir {
+    @apply text-muted-foreground;
+  }
+
+  .pk-changes-path-name {
+    @apply font-medium text-foreground;
+  }
+
+  .pk-changes-stat {
+    @apply gap-1.5 text-xs;
+  }
+
+  .pk-changes-stat-added {
+    @apply text-[color-mix(in_oklch,var(--success)_70%,var(--foreground))];
+  }
+
+  .pk-changes-stat-removed {
+    @apply text-[color-mix(in_oklch,var(--destructive)_70%,var(--foreground))];
+  }
+
+  .pk-changes-item-hint {
+    @apply text-xs text-muted-foreground transition-colors group-hover/changes-item:text-foreground;
+  }
+
+  .pk-changes-toggle {
+    @apply border-t gap-1.5 px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&>svg]:size-3.5;
+  }
+
+  /* MARK: Chat Header */
+  .pk-chat-header {
+    @apply h-14 gap-3 border-b bg-background px-4;
+  }
+
+  .pk-chat-header-content {
+    @apply gap-0.5;
+  }
+
+  .pk-chat-header-title {
+    @apply font-heading text-sm font-semibold leading-tight;
+  }
+
+  .pk-chat-header-description {
+    @apply text-xs text-muted-foreground leading-tight;
+  }
+
+  .pk-chat-header-actions {
+    @apply gap-1;
+  }
 }

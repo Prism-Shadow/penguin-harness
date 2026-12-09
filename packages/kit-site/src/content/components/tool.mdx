@@ -1,0 +1,121 @@
+---
+title: Tool
+description: A tool call the agent makes, from its input to its output, including errors and calls that wait for approval.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="tool-demo"
+  previewClassName="h-auto"
+/>
+
+`Tool` is one call the agent makes, such as running a command or reading a file. It is a [Trace](/docs/components/trace) line whose mark follows the call's `state`, the AI SDK's tool-part states: a spinner while it runs, a shield while it waits on a person, a check, a cross or a slash once settled. The line expands to the parameters and the result.
+
+The mark carries the state for screen readers too, from the kit strings `toolRunning`, `toolCompleted` and the rest. An error also turns the title to ink, so a failure never rests on colour alone.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Tool,
+  ToolContent,
+  ToolDescription,
+  ToolHeader,
+  ToolInput,
+  ToolOutput,
+  ToolTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Tool state="output-available">
+  <ToolHeader>
+    <ToolTitle>Ran git status --short</ToolTitle>
+    <ToolDescription>0.4s</ToolDescription>
+  </ToolHeader>
+  <ToolContent>
+    <ToolInput input={{ command: "git status --short" }} />
+    <ToolOutput output=" M app/api/chat/route.ts" />
+  </ToolContent>
+</Tool>
+```
+
+## Composition
+
+```text
+Tool
+├── ToolHeader
+│   ├── ToolStatusIcon (rendered for you)
+│   ├── ToolTitle
+│   └── ToolDescription
+└── ToolContent
+    ├── ToolInput
+    └── ToolOutput
+```
+
+## Examples
+
+### Approval
+
+A call in `approval-requested` waits on a person. Put a [Confirmation](/docs/components/confirmation) under it, outside the collapsible part, so the decision is on screen whether the line is open or not.
+
+<ComponentPreview
+  name="tool-approval"
+  previewClassName="h-auto"
+/>
+
+### Built from Trace
+
+The same call written with [Trace](/docs/components/trace) and [Code Block](/docs/components/code-block) directly, as shadcn/ui's AI Elements page shows it.
+
+<ComponentPreview
+  name="tool-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="tool-states"
+  previewClassName="h-auto"
+/>
+
+## API Reference
+
+### Tool
+
+A `TraceCollapsible`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `state` | `"input-streaming" \| "input-available" \| "approval-requested" \| "approval-responded" \| "output-available" \| "output-error" \| "output-denied"` | `"output-available"` | Where the call is. |
+
+### ToolHeader
+
+A `TraceCollapsibleTrigger` holding a `TraceLine` that starts with `ToolStatusIcon`. Running states shimmer the title.
+
+### ToolTitle, ToolDescription
+
+`TraceTitle` and `TraceDescription`.
+
+### ToolInput
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `input` | `unknown` | - | The parameters, shown as JSON. Children replace the code block. |
+
+### ToolOutput
+
+Renders nothing without `output`, `errorText` or children.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `output` | `unknown` | - | The result; a string as is, anything else as JSON. Children render it your way. |
+| `errorText` | `string` | - | The error, in a destructive code block. |
+
+### ToolStatusIcon
+
+The state's mark and its screen-reader label, for a header of your own. `useToolState()` returns the state.
