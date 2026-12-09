@@ -2092,6 +2092,27 @@
     @apply border-input -mx-1.5 rounded-md border bg-card px-[calc(--spacing(1.5)-1px)] py-[calc(--spacing(0.5)-1px)] shadow-xs ring-2 ring-ring ring-offset-2 ring-offset-background dark:bg-input-fill/30;
   }
 
+  /* MARK: Rating */
+  .pk-rating {
+    @apply gap-0.5 data-disabled:opacity-50;
+  }
+
+  .pk-rating-item {
+    @apply text-input-fill rounded-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-filled:text-foreground [&_svg]:fill-current [&_svg]:stroke-[1.5];
+  }
+
+  .pk-rating-size-default .pk-rating-item {
+    @apply [&_svg:not([class*='size-'])]:size-5;
+  }
+
+  .pk-rating-size-sm .pk-rating-item {
+    @apply [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-rating-size-lg .pk-rating-item {
+    @apply [&_svg:not([class*='size-'])]:size-6;
+  }
+
   /* MARK: Link */
   .pk-link {
     @apply text-foreground decoration-foreground/40 rounded-xs font-medium underline-offset-4 transition-colors outline-none hover:decoration-foreground;

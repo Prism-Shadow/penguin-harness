@@ -64,6 +64,8 @@ interface KitStrings {
   pressKeys: string
   /** EditableText's button that starts editing. */
   edit: string
+  /** Name of one Rating step; `{value}` and `{max}` are replaced. */
+  ratingLabel: string
   /** TagInput's placeholder. */
   addTag: string
 }
@@ -111,6 +113,7 @@ const en: KitStrings = {
   recordHotkey: "Record a shortcut",
   pressKeys: "Press keys…",
   edit: "Edit",
+  ratingLabel: "{value} of {max}",
   addTag: "Add…",
 }
 
@@ -155,6 +158,7 @@ const zh: KitStrings = {
   recordHotkey: "录制快捷键",
   pressKeys: "请按下按键…",
   edit: "编辑",
+  ratingLabel: "{value} 分，满分 {max}",
   addTag: "添加…",
 }
 
