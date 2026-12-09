@@ -55,9 +55,15 @@
  * - Given a machine kept connected that does not come back, five failures in a row stop the
  *   automatic attempts, and an ssh refusal no retry mends stops them at the first, with no check;
  *   the look-over then tries nothing. A person's Retry runs one attempt at once: a stopped streak
- *   counts from the first again, a waiting one keeps its count, one running is left alone, and a
- *   host that answers again ends the streak connected. A machine not kept connected, one a job is
- *   working on and an unknown host are refused before anything runs; a connected one is left alone.
+ *   counts from the first again, a waiting one keeps its count, one running is left alone — unless
+ *   it has run past what an attempt takes: then it is cut, uncounted, and a fresh one runs — and a
+ *   host that answers again ends the streak connected. An attempt that hangs with nothing said is
+ *   cut at its own deadline and counted. An attempt that comes due while this server's own settle
+ *   for a stream holds the machine cuts that settle and runs, and one that was not yet due when a
+ *   look found the machine held still runs at its moment; a read of the list after the process's
+ *   timers fell behind the clock runs the attempt whose moment passed. A machine not kept
+ *   connected, one a job is working on and an unknown host are refused before anything runs; a
+ *   connected one is left alone.
  * - Given a person's Stop retrying, a waiting streak stops at once and nothing runs after it
  *   until a Retry, which counts from the first again; an attempt already under way is cut and not
  *   counted, a job pressed then starts at once, and a Retry runs a new attempt at once.
@@ -3064,9 +3070,10 @@ describe("machines API", () => {
      * attempt or connect; the connection check asks through `runOn`, never the probe. A probe
      * whose work is cut answers at once, as the transport's own cut does.
      */
-    const host = async (now: () => Date) => {
+    const host = async (now: () => Date, over: Partial<MachinesEffects> = {}) => {
       const far = { said: REFUSED as string | null, probes: 0, hold: null as Promise<void> | null };
       await boot({
+        ...over,
         now,
         probe: async (target) => {
           far.probes += 1;
@@ -3164,6 +3171,112 @@ describe("machines API", () => {
         attempts: 4,
         nextAt: at(clock.now.getTime() + 240_000),
       });
+    });
+
+    it("an attempt that hangs without a word is cut at its own deadline and counted, and the next wait follows", async () => {
+      const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
+      const far = await host(() => clock.now, { reconnectQuietMs: 50 });
+      await lookOver(clock, 1);
+      // The link now drops everything: the probe never answers on its own.
+      far.hold = new Promise(() => {});
+      clock.now = new Date(clock.now.getTime() + 30_000);
+      await t.deps.machines.autoConnect();
+      expect(far.probes).toBe(2);
+      expect(nas()?.reconnect).toMatchObject({
+        attempts: 2,
+        nextAt: at(clock.now.getTime() + 60_000),
+        lastError: expect.stringMatching(/stopped answering/),
+      });
+    });
+
+    it("Retry while an attempt has run past what one takes cuts it uncounted and runs a fresh one; a young attempt is left alone", async () => {
+      const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
+      const far = await host(() => clock.now);
+      await lookOver(clock, 1);
+      far.hold = new Promise(() => {});
+      clock.now = new Date(clock.now.getTime() + 30_000);
+      const running = t.deps.machines.autoConnect();
+      await waitFor(() => far.probes === 2);
+      // Pressed as it starts: it is the attempt the press asks for.
+      expect((await admin.post(RECONNECT)).status).toBe(200);
+      expect(far.probes).toBe(2);
+      // Forty seconds on, it still runs: a press now starts a fresh one at once.
+      far.hold = null;
+      clock.now = new Date(clock.now.getTime() + 40_000);
+      const pressed = await admin.post(RECONNECT);
+      const answered = ((await pressed.json()) as MachinesResponse).machines.find(
+        (m) => m.id === "ssh:nas",
+      )?.reconnect;
+      expect(answered).toMatchObject({ attempts: 1, nextAt: null });
+      await running;
+      await waitFor(() => far.probes === 3 && typeof nas()?.reconnect?.nextAt === "string");
+      // The cut attempt was not counted; the fresh one was.
+      expect(nas()?.reconnect).toMatchObject({
+        attempts: 2,
+        nextAt: at(clock.now.getTime() + 60_000),
+      });
+    });
+
+    it("an attempt that comes due while a stream's settle holds the machine cuts the settle and runs", async () => {
+      const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
+      const far = await host(() => clock.now);
+      await lookOver(clock, 1);
+      // A stream that found no socket asks for a settle, which asks a machine that does not answer.
+      far.hold = new Promise(() => {});
+      expect(t.deps.machines.settleForStream("NASmachineID0000")?.kind).toBe("upgrading");
+      await waitFor(() => far.probes === 2);
+      far.hold = null;
+      clock.now = new Date(clock.now.getTime() + 30_000);
+      await t.deps.machines.autoConnect();
+      expect(far.probes).toBe(3);
+      expect(nas()?.reconnect).toMatchObject({
+        attempts: 2,
+        nextAt: at(clock.now.getTime() + 60_000),
+      });
+    });
+
+    it("a look that finds the machine held before its attempt is due leaves that attempt's moment armed: it runs then, with no look-over", async () => {
+      // The attempts' timers are real, so this clock runs with real time, `shift` ahead of it.
+      let shift = 0;
+      const far = await host(() => new Date(Date.now() + shift));
+      await t.deps.machines.autoConnect();
+      expect(nas()?.reconnect?.attempts).toBe(1);
+      // A stream's settle holds the machine while the look-over passes, six seconds before the
+      // attempt is due.
+      let release!: () => void;
+      far.hold = new Promise((resolve) => {
+        release = resolve;
+      });
+      t.deps.machines.settleForStream("NASmachineID0000");
+      await waitFor(() => far.probes === 2);
+      shift += 24_000;
+      await t.deps.machines.autoConnect();
+      far.hold = null;
+      release();
+      // Nothing else looks at it: the attempt runs at its moment all the same.
+      await waitFor(() => far.probes === 3 && typeof nas()?.reconnect?.nextAt === "string", 10_000);
+      expect(nas()?.reconnect?.attempts).toBe(2);
+    }, 15_000);
+
+    it("a read of the list after this process's timers fell behind the clock runs the attempt whose moment passed", async () => {
+      const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
+      const far = await host(() => clock.now);
+      await t.deps.machines.start();
+      expect(far.probes).toBeGreaterThan(0);
+      const before = far.probes;
+      const next = nas()?.reconnect?.nextAt;
+      expect(next).toEqual(at(clock.now.getTime() + 30_000));
+      // The laptop slept through the wait: the clock moved on, the attempt's timer did not fire.
+      clock.now = new Date(clock.now.getTime() + 10 * 60_000);
+      const read = await admin.get("/api/projects/default_project/machines");
+      const answered = ((await read.json()) as MachinesResponse).machines.find(
+        (m) => m.id === "ssh:nas",
+      )?.reconnect;
+      expect(answered).toMatchObject({ attempts: 1, nextAt: null });
+      await waitFor(
+        () => far.probes === before + 1 && typeof nas()?.reconnect?.nextAt === "string",
+      );
+      expect(nas()?.reconnect?.attempts).toBe(2);
     });
 
     const STOP = "/api/projects/default_project/machines/ssh:nas/stop-reconnecting";
