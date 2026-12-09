@@ -24,7 +24,10 @@ import { ClampedText, ClampedTextContent, ClampedTextTrigger } from "@prismshado
 
 ```tsx showLineNumbers
 <ClampedText lines={3}>
-  <ClampedTextContent render={<p />}>{description}</ClampedTextContent>
+  <ClampedTextContent render={<p />}>
+    This agent reviews pull requests in the repositories you choose, runs the tests the change
+    touches, and leaves comments where it finds a bug.
+  </ClampedTextContent>
   <ClampedTextTrigger />
 </ClampedText>
 ```

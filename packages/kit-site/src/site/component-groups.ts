@@ -28,9 +28,9 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
   {
     id: "data-display",
     title: { en: "Data display", zh: "数据展示" },
-    slugs: ["card", "item", "table", "data-table", "badge", "avatar", "typography", "empty", "skeleton", "chart"],
+    slugs: ["card", "item", "table", "data-table", "badge", "avatar", "typography", "empty", "skeleton", "chart", "description-list", "meta-line", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "icon", "timeline", "entity-card", "image", "clamped-text"],
   },
-  { id: "feedback", title: { en: "Feedback", zh: "反馈" }, slugs: ["alert", "progress", "spinner", "toast"] },
+  { id: "feedback", title: { en: "Feedback", zh: "反馈" }, slugs: ["alert", "progress", "spinner", "toast", "status", "staged-progress"] },
   {
     id: "overlays",
     title: { en: "Overlays", zh: "浮层" },
@@ -53,9 +53,12 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "aspect-ratio",
       "carousel",
       "direction",
+      "stepper",
+      "toc",
+      "sortable-list",
     ],
   },
-  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block"] },
+  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block", "citation"] },
   {
     id: "chat",
     title: { en: "Chat and agent", zh: "对话与智能体" },

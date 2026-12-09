@@ -19,6 +19,7 @@ This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy.
 ## Usage
 
 ```tsx showLineNumbers
+import * as React from "react"
 import {
   SortableItem,
   SortableItemHandle,
@@ -28,16 +29,21 @@ import {
 ```
 
 ```tsx showLineNumbers
-const [order, setOrder] = React.useState(["opus", "sonnet", "haiku"])
+const names: Record<string, string> = { opus: "Claude Opus", sonnet: "Claude Sonnet" }
 
-<SortableList value={order} onValueChange={setOrder} aria-label="Fallback order">
-  {order.map((id) => (
-    <SortableItem key={id} value={id}>
-      <SortableItemHandle />
-      <SortableItemLabel>{names[id]}</SortableItemLabel>
-    </SortableItem>
-  ))}
-</SortableList>
+export function FallbackOrder() {
+  const [order, setOrder] = React.useState(["opus", "sonnet"])
+  return (
+    <SortableList value={order} onValueChange={setOrder} aria-label="Fallback order">
+      {order.map((id) => (
+        <SortableItem key={id} value={id}>
+          <SortableItemHandle />
+          <SortableItemLabel>{names[id]}</SortableItemLabel>
+        </SortableItem>
+      ))}
+    </SortableList>
+  )
+}
 ```
 
 `SortableItemLabel` names the item when a move is announced and when the handle is read out, such as "Drag to reorder: Claude Opus".
