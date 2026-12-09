@@ -27,6 +27,7 @@ export function ComponentsIndex() {
           ? `共 ${components.length} 个组件，API 与 shadcn/ui 的 Base UI 版本一致。`
           : `${components.length} components, with the API of shadcn/ui on Base UI.`}
       </p>
+      {t.descriptionsEnglish ? <p className="text-muted-foreground mt-3 text-sm">{t.descriptionsEnglish}</p> : null}
       {groups.map((g) => (
         <section key={g.id} aria-labelledby={`group-${g.id}`} className="mt-10">
           <h2 id={`group-${g.id}`} className="font-heading text-base font-semibold">
