@@ -738,6 +738,44 @@
       "decision": "P1"
     },
     {
+      "id": "tooltip",
+      "en": "tooltip",
+      "zh": "工具提示",
+      "context": "noun (the hover or focus label on a control)",
+      "enPattern": "\\btooltips?\\b",
+      "enExclude": "\\bTooltip(Trigger|Content|Provider)\\b|\\bthe Tooltip component\\b",
+      "accept": [
+        "工具提示"
+      ],
+      "forbidden": [
+        {
+          "pattern": "悬浮提示|悬停提示",
+          "label": "悬浮提示 / 悬停提示",
+          "replace": "工具提示"
+        }
+      ],
+      "notes": "Bare 提示 is a hint (see prompt), so say 工具提示 in full.",
+      "status": "approved"
+    },
+    {
+      "id": "toast",
+      "en": "toast",
+      "zh": "Toast",
+      "context": "noun: the transient notice (toast(), Toast); keep English, capital T",
+      "enPattern": "\\btoasts?\\b",
+      "accept": [
+        "Toast"
+      ],
+      "forbidden": [],
+      "notes": "No Chinese term is settled (吐司 / 轻提示 / 消息提示 all appear in other systems), so the English stays, spaced from Chinese.",
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "The Web App and the kit say Toast in Chinese UI and docs.",
+        "example": "packages/kit-site/src/content/components/toast.mdx"
+      }
+    },
+    {
       "id": "harness",
       "en": "harness",
       "zh": "Harness",
@@ -1184,6 +1222,74 @@
         "agrees": "yes",
         "summary": "Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13).",
         "example": "packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx"
+      }
+    },
+    {
+      "id": "compaction",
+      "en": "compaction",
+      "zh": "压缩",
+      "context": "noun and verb: replacing the context with a summary (压缩上下文, 已压缩上下文); the Compaction component",
+      "enPattern": "\\bcompact(ion|ions|ed|ing)\\b|\\bcompacts at\\b",
+      "accept": [
+        "压缩",
+        "Compaction"
+      ],
+      "forbidden": [
+        {
+          "pattern": "压实|紧缩|精简上下文",
+          "label": "压实|紧缩|精简上下文 for compaction"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the agent Patterns pages (context window, sub-agents, reasoning, citations).",
+        "example": "packages/kit-site/src/content/patterns/context-window.zh.mdx"
+      }
+    },
+    {
+      "id": "pin-context",
+      "en": "pin (to the context)",
+      "zh": "固定",
+      "context": "verb: keep a file or instruction word for word through every compaction (固定到上下文, 已固定)",
+      "enPattern": "\\b(un)?pin(ned)? to (the )?context\\b",
+      "accept": [
+        "固定"
+      ],
+      "forbidden": [
+        {
+          "pattern": "置顶|钉住",
+          "label": "置顶|钉住 for pinning context"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the agent Patterns pages (context window, sub-agents, reasoning, citations).",
+        "example": "packages/kit-site/src/content/patterns/context-window.zh.mdx"
+      }
+    },
+    {
+      "id": "citation",
+      "en": "citation",
+      "zh": "引用",
+      "context": "noun: a numbered marker tying a claim to its source; the Citation component. The source itself is 来源",
+      "enPattern": "\\bcitations?\\b",
+      "accept": [
+        "引用",
+        "Citation"
+      ],
+      "forbidden": [
+        {
+          "pattern": "引文|脚注",
+          "label": "引文|脚注 for citation"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the agent Patterns pages (context window, sub-agents, reasoning, citations).",
+        "example": "packages/kit-site/src/content/patterns/citations.zh.mdx"
       }
     },
     {

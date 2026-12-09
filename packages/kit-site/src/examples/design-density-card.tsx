@@ -1,0 +1,70 @@
+"use client"
+
+import { Button, cn } from "@prismshadow/penguin-kit"
+
+const rows = [
+  { title: "Fix the flaky upload test", meta: "4 min" },
+  { title: "Migrate the docs site", meta: "12 min" },
+  { title: "Nightly dependency audit", meta: "12:40" },
+]
+
+/** A redline band: a hatch in the focus-ring hue, with no solid fill, so it reads as a mark, not a surface. */
+const band = cn(
+  "pointer-events-none absolute bg-[repeating-linear-gradient(135deg,color-mix(in_oklab,var(--ring)_45%,transparent)_0_1px,transparent_1px_5px)]"
+)
+/** A measurement, on the canvas beside its bracket. */
+const mark = cn("text-foreground text-[10px] leading-none font-medium tabular-nums")
+
+/**
+ * A card at the kit's density, redlined: the hatched bands are its 16px padding, and every
+ * measurement sits outside the card on the canvas, a bracket beside what it measures: the top and
+ * left padding, one 36px row (left of the card, under the top bracket), and the 8px gap between the buttons.
+ */
+export function DesignDensityCard() {
+  return (
+    <div className="w-full max-w-[27rem] px-6 pb-8">
+      <div className="bg-card relative flex flex-col gap-2 rounded-xl p-4 ring-1 ring-foreground/10">
+        <span aria-hidden className={`${band} inset-x-0 top-0 h-4 rounded-t-xl`} />
+        <span aria-hidden className={`${band} inset-x-0 bottom-0 h-4 rounded-b-xl`} />
+        <span aria-hidden className={`${band} inset-y-4 left-0 w-4`} />
+        <span aria-hidden className={`${band} inset-y-4 right-0 w-4`} />
+        {/* Top padding: a bracket left of the card, over the band's 16px. */}
+        <span aria-hidden className="absolute top-0 right-[calc(100%+0.375rem)] flex h-4 items-center gap-1">
+          <span className={mark}>16</span>
+          <span className="border-ring h-full w-1.5 border-y border-l" />
+        </span>
+        {/* Left padding: a bracket under the card, across the band's 16px. */}
+        <span aria-hidden className="absolute top-[calc(100%+0.375rem)] left-0 flex w-4 flex-col items-center gap-1">
+          <span className="border-ring h-1.5 w-full border-x border-b" />
+          <span className={mark}>16</span>
+        </span>
+        <ul className="divide-y">
+          {rows.map((r, i) => (
+            <li key={r.title} className="relative flex h-9 items-center justify-between gap-3 text-sm">
+              <span className="truncate">{r.title}</span>
+              <span className="text-muted-foreground shrink-0 text-xs tabular-nums">{r.meta}</span>
+              {i === 0 ? (
+                <span aria-hidden className="absolute inset-y-0 right-[calc(100%+1.375rem)] flex items-center gap-1">
+                  <span className={mark}>36</span>
+                  <span className="border-ring h-full w-1.5 border-y border-l" />
+                </span>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+        <div className="flex justify-end gap-2">
+          <Button variant="outline">Archive all</Button>
+          <span className="relative flex">
+            <span aria-hidden className={`${band} inset-y-0 right-full w-2`} />
+            {/* The gap: a bracket under the card, across the 8px between the buttons. */}
+            <span aria-hidden className="absolute top-[calc(100%+1rem+0.375rem)] right-full flex w-2 flex-col items-center gap-1">
+              <span className="border-ring h-1.5 w-full border-x border-b" />
+              <span className={mark}>8</span>
+            </span>
+            <Button className="whitespace-nowrap">New session</Button>
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}

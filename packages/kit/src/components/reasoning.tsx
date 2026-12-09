@@ -146,7 +146,10 @@ function ReasoningTrigger({
         </TraceIcon>
         <TraceTitle>{children ?? title}</TraceTitle>
         {isStreaming && elapsed !== undefined && (
-          <TraceDescription>{formatDuration(Math.floor(elapsed / 1000) * 1000, locale)}</TraceDescription>
+          <TraceDescription>
+            {/* A live clock counts whole seconds from 0s; it never shows "0ms" before its first tick. */}
+            {elapsed < 1000 ? (locale === "zh" ? "0 秒" : "0s") : formatDuration(Math.floor(elapsed / 1000) * 1000, locale)}
+          </TraceDescription>
         )}
       </TraceLine>
     </TraceCollapsibleTrigger>

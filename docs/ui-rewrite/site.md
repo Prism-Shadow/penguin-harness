@@ -20,8 +20,7 @@ The stack is Vite + React 19 + React Router + MDX, like the rest of the repo's s
 | `/blocks` | `/blocks` | Whole-screen blocks: settings, console, chat, session list, auth, landing sections |
 | `/charts` | `/charts` | Chart types, each with variants |
 | `/themes` | `/create` theme customizer | Live theme and style switcher, token export |
-| `/colors` | `/colors` | The generated color scales, copyable |
-| `/tokens` | ui.lobehub.com design tokens | Every token, light and dark, live |
+| `/design`, `/design/<page>` | primer.style and Carbon's foundations | The design language for people: one short page per area of `packages/kit/DESIGN.md`, with live do/don't examples, the palette, every token and the terminology; each page's `.md` carries its DESIGN.md sections in full (DESIGN.zh.md in Chinese, kept in step by `scripts/check-design-zh.mjs`). `/colors`, `/tokens` and `/motion` redirect here |
 | `/llms.txt`, `/skills.md`, `/docs/**.md` | ui.lobehub.com, ui.shadcn.com | Machine-readable docs: every page is also served as Markdown |
 
 ## Chrome

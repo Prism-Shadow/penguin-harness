@@ -83,3 +83,48 @@ The review loop stopped at its cap of four rounds. No P0 or P1 is left. Shots ar
 - **Outside these pages:**
   - zh.json maps “Writing” to 写作, but the streaming table uses 正在写入.
   - `tool-approval.zh.mdx` still pairs Tool as 工具调用 Tool.
+
+## Agent pattern pages (branch `patterns/agent-b`)
+
+Context window, Sub-agents, Tool results, Reasoning, Citations, Verification, Asking the user, Feedback. Four review rounds (two fresh reviewers each); each round still found P2s, each a different one, so the loop stopped at round 4 as the brief asks. The round-4 P2s (four descriptions repeating guidelines, hand-made reason chips) are fixed in the last commit without a fifth round. Findings: `.review/patterns-b/r1/` … `r4/` (`findings-visual.json`, `findings-norms.json`). Final shots: `.review/patterns-b/r5/<slug>/`.
+
+### P2, kept
+
+- **Caption length shifts the frames** (R4-visual-001). In a pair where one caption wraps to two lines and the other doesn't, the frames end about 20px apart, because each figure is a flex column whose frame is `flex-1`. Fix in `pattern-template.tsx` (`DoDont`: figures as `grid-rows-subgrid row-span-2`); it touches every pattern page, so it waits for the template owner. Shots: `.review/patterns-b/r5/subagents/light-en-1440.png` (pair 1), `.review/patterns-b/r5/asking-the-user/light-en-1440.png` (pair 2).
+- **Changes card: paths in the UI face, border plus `shadow-sm`** (R3-norms-001). This is the kit's Changes component, used as-is in the Tool results hero; §Typography wants paths in the code face and §Elevation a 10% ring for a card. Fix in `.pk-changes` / `ChangesPath`, or write the exception into DESIGN.md. Shot: `.review/patterns-b/r5/tool-results/light-zh-1440.png`.
+- **Glossary 思考中… against a live clock** (R3-norms-004, R2-visual-006). The kit renders 「思考中」 followed by the clock (「思考中 3 秒」), and the pages quote it that way; the approved glossary entry says 思考中…. The user rules on whether the ellipsis drops when a clock follows.
+
+### P3, kept
+
+- **Citation chip before punctuation.** The marker is a 16px chip, so “minutes¹,” reads with a gap before the comma; the markers and their punctuation no longer wrap apart. Shot: `.review/patterns-b/r5/citations/light-en-1440.png`.
+- **“Ran `npm test`: 24 passed”.** The code chip's padding reads as a space before the colon. Shot: `.review/patterns-b/r5/verification/light-en-1440.png`.
+- **Verification legend repeats the group headings** (Verified / Assumed / Skipped). Kept: the pins name the parts.
+- **Sub-agents copy: “Awaiting approval” (read-out, kit string) vs “Waiting for approval” (chip).**
+- **zh 测试执行者** in the shared demo string “Test runner” (zh.json, used by other demos); the pattern pictures say 测试运行者.
+- **Feedback Related has no pattern link;** zh Related pairs 「上下文 Context」 and 「思考 Reasoning」 where the pages say 用量指示 and 思考过程.
+- **Agent notes:** straight apostrophes in prose (the reference notes do the same); some References labels point at a site root; the asking-the-user notes could name the AG-UI `resume` entries (`status: "resolved"` / `"cancelled"`) and the sub-agents notes `Interrupt.subagentRunId`.
+- **Glossary entries for the agent pages' recurring words:** 评价, 重试, 分支, 版本, 审查, 标注, 来源, 已验证 / 假设 / 已跳过, 主 Agent, 用量指示.
+
+## Design section
+
+These are left after the Design review loop (rounds 1–7, branch `design/guidelines`). The loop was capped at round 7 and its fixes are in. None of these items is P0 or P1. Shots are under `.review/guidelines/rv8/` unless a line says otherwise; `rvN/compare/` holds the side-by-side sheets against M3, Carbon and Primer.
+
+### P3
+
+- **Footer is off centre on Tokens.** On the wide Tokens page the site footer centres on the viewport, not on the content column, so it sits left of the content (D7-14). Shot: `design_tokens/light-en-1440.png`.
+- **No Primer principles capture.** The Primer principles page renders blank in headless capture, so Principles was compared only with M3, Carbon and the Primer text.
+- **Iconography has no size comparison.** The page never shows the same icons at 16px and 14px side by side, so the size step and the 1.75 stroke are hard to see (D7-15). Shot: `design_iconography/light-en-1440.png`.
+
+### Settled in review (don't reopen)
+
+- **Motion curves.** Each curve is drawn over its own spring's settle time, as m3e.kyralabs.dev does, not on a shared time axis (D2-8).
+- **Motion pattern demos.** "Where it moves" keeps one demo per pattern. Merging them into one list demo was rejected (D3-10).
+- **Dark elevation.** In dark mode the elevation levels look alike, because DESIGN.md §Elevation says dark elevation is mostly the ring (D1-20).
+- **Radius labels on Shape.** They are plain mono text in the right margin, with a leader line to each corner. Reviewers swung between chips in the demo, no leaders and leaders before this was settled (D3-8, D4-18, D5-5).
+- **Focus rows.** The order is Hover, Rest, Selected, Disabled. Hover and Selected share a fill by norm; the pointer glyph and the medium weight tell them apart (D4-5, D5-7).
+- **外环 for the card ring in zh.** 描边 and 细边 were both rejected, because they read as a border and the norm says cards have none (D4-19, D6-22).
+
+### Proposed DESIGN.md edits (not made)
+
+- **§Voice is missing two Chinese rules.** It should carry 你, never 您, and no 。 at the end of a label, button or short status. Today these rules live only in the glossary typography section, so `writing.md` (which is §Voice verbatim) doesn't have them.
+- **`--duration-toast` and `--duration-drawer-enter`.** These two are still defined in `tokens.css` and listed in DESIGN.md §Motion, but after the motion rework no overlay uses them. The Tokens page and `tokens.md` skip them. Remove them, or say what they are still for.

@@ -25,6 +25,8 @@ import path from "node:path"
 import { createRequire } from "node:module"
 import { fileURLToPath } from "node:url"
 
+import { rawSections, splitSections, stripSourceMarkers } from "./design-sections.mjs"
+
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const siteDir = path.resolve(here, "../..")
 export const kitDir = path.resolve(siteDir, "../kit")
@@ -184,7 +186,136 @@ export async function loadSite() {
   const grouped = new Set(groups.flatMap((g) => g.pages.map((p) => p.slug)))
   const other = components.filter((c) => !grouped.has(c.slug))
   if (other.length) groups.push({ id: "other", title: "Other", pages: other })
-  return { docs, components, groups, patterns, patternSections, patternGroupIds: patternGroups.map((g) => g.id) }
+  return { docs, components, groups, patterns, patternSections, patternGroupIds: patternGroups.map((g) => g.id), design: await loadDesign() }
+}
+
+/** The Design pages (src/site/design-pages.ts), in sidebar order, with what their Markdown is made of. */
+export async function loadDesign() {
+  const { designPages, designGroups } = await importTs(path.join(siteDir, "src/site/design-pages.ts"))
+  const dir = path.join(siteDir, "src/content/design")
+  const read = (f) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f), "utf8") : null)
+  const pages = designGroups.flatMap((g) =>
+    g.slugs
+      .map((slug) => designPages.find((p) => p.slug === slug))
+      .filter(Boolean)
+      .map((p) => ({
+        ...p,
+        group: g.title?.en ?? "",
+        kind: "design",
+        route: p.slug === "index" ? "/design" : `/design/${p.slug}`,
+        src: p.custom ? null : read(`${p.slug}.mdx`),
+        zhSrc: p.custom ? null : read(`${p.slug}.zh.mdx`),
+      }))
+  )
+  return { pages, groups: designGroups }
+}
+
+export const designMdPath = path.join(kitDir, "DESIGN.md")
+export const designZhPath = path.join(kitDir, "DESIGN.zh.md")
+
+/** The overview's page list (`<DesignIndex />`) as Markdown links. */
+function designIndexMarkdown(design, lang, origin) {
+  return design.groups
+    .map((g) => {
+      const rows = g.slugs
+        .filter((s) => s !== "index")
+        .map((s) => design.pages.find((p) => p.slug === s))
+        .filter(Boolean)
+        .map((p) => `- [${p.title[lang]}](${origin}${mdRoute(p.route)}): ${p.description[lang]}`)
+      if (!rows.length) return ""
+      return g.title ? `### ${g.title[lang]}\n\n${rows.join("\n")}` : rows.join("\n")
+    })
+    .filter(Boolean)
+    .join("\n\n")
+}
+
+/**
+ * A Design page as Markdown. A page generated from DESIGN.md is its sections verbatim (English), or
+ * their DESIGN.zh.md translation (`lang: "zh"`); a hand-written page is its MDX; tokens is a table.
+ * Returns null when the page has no Markdown in that language.
+ */
+export async function designMarkdown(page, design, { origin = "", lang = "en", kitStrings } = {}) {
+  const title = page.title[lang]
+  const head = `# ${title}\n\n${page.description[lang]}\n\n`
+  if (page.sections) {
+    if (lang === "en") {
+      const raw = rawSections(fs.readFileSync(designMdPath, "utf8"), page.sections)
+      const from = page.sections.map((s) => (s === "(intro)" ? "its introduction" : `§${s}`)).join(", ")
+      return `${head}Verbatim from \`packages/kit/DESIGN.md\` (${from}), the file agents read.\n\n${raw}\n${await designExtra(page, { origin })}`
+    }
+    if (!fs.existsSync(designZhPath)) return null
+    const zh = splitSections(fs.readFileSync(designZhPath, "utf8"))
+    const parts = page.sections.map((h) => zh.find((s) => (s.raw.match(/<!--\s*en:\s*"([^"]*)"/) ?? [])[1] === h))
+    if (parts.some((p) => !p)) return null
+    const body = stripSourceMarkers(parts.map((p) => p.raw).join("\n\n")).trim()
+    return `${head}译自 \`packages/kit/DESIGN.md\`，给人阅读。Agent 读英文原文：[${page.route}.md](${origin}${mdRoute(page.route)})。\n\n${body}\n`
+  }
+  if (page.custom && page.slug === "tokens") return lang === "en" ? `${head}${await tokensMarkdownBody()}` : null
+  const src = lang === "zh" ? page.zhSrc : page.src
+  if (!src) return null
+  const withIndex = src
+    .replace(/<DesignIndex\s*\/>/g, () => designIndexMarkdown(design, lang, origin))
+    // The page shows the terms alone; agents also get the Chinese typography rules with their checks.
+    .replace(/<Glossary\s*\/>/g, () => `${glossaryMarkdown(lang)}\n\n## ${lang === "zh" ? "中文排版" : "Chinese typography"}\n\n${glossaryTypographyMarkdown()}`)
+  return pageMarkdown({ src: withIndex, zhSrc: withIndex }, { origin, lang, kitStrings }).replace(/^# .*\n\n(.*\n\n)?/, head)
+}
+
+const md = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ")
+
+/** The Terminology page's terms (`<Glossary />`) as a table, from content/glossary.json. */
+function glossaryMarkdown(lang) {
+  const g = JSON.parse(fs.readFileSync(path.join(siteDir, "content/glossary.json"), "utf8"))
+  const head =
+    lang === "zh"
+      ? "| English | 中文 | 含义 | 不用 | 状态 |\n| --- | --- | --- | --- | --- |"
+      : "| English | Chinese | Meaning | Not | Status |\n| --- | --- | --- | --- | --- |"
+  const rows = g.terms.map((t) => {
+    const not = (t.forbidden ?? []).map((f) => f.label + (f.anywhere ? (lang === "zh" ? "（任何位置）" : " (anywhere)") : "")).join("; ")
+    const status = t.status + (t.pendingId ? ` ${t.pendingId}` : "")
+    const meaning = [t.context, t.notes].filter(Boolean).join(". ")
+    return `| ${md(t.en)} | ${md(t.zh)} | ${md(meaning)} | ${md(not)} | ${status} |`
+  })
+  return `${head}\n${rows.join("\n")}`
+}
+
+/** The glossary's Chinese typography rules, each with its check (in the Terminology page's `.md`). */
+function glossaryTypographyMarkdown() {
+  const g = JSON.parse(fs.readFileSync(path.join(siteDir, "content/glossary.json"), "utf8"))
+  return g.typography.map((r) => `- ${r.rule} (${r.check})`).join("\n")
+}
+
+/** What a generated page's Markdown adds after its DESIGN.md text: the Color page's palette. */
+async function designExtra(page) {
+  if (page.slug !== "color") return ""
+  const palette = (await colorsMarkdown()).replace(/^# Colors\n\n/, "").replace(/^## /gm, "### ")
+  return `\n## Palette\n\n${palette}`
+}
+
+/** `/design/tokens.md`: the color tokens, then radius, shadow and timing tokens from tokens.css. */
+async function tokensMarkdownBody() {
+  const colors = (await colorsMarkdown()).replace(/^# Colors\n\n/, "").replace(/^## /gm, "### ")
+  const css = fs.readFileSync(path.join(kitDir, "src/styles/tokens.css"), "utf8")
+  const rows = []
+  for (const m of css.matchAll(/^\s*--((?:radius|shadow|duration|ease)[\w-]*):\s*([^;]+);/gm)) {
+    if (m[1].startsWith("ease-spring-")) continue
+    // No component uses these; they are on their way out of tokens.css.
+    if (m[1] === "duration-toast" || m[1] === "duration-drawer-enter") continue
+    rows.push(`| \`--${m[1]}\` | \`${m[2].trim().replace(/\|/g, "\\|")}\` |`)
+  }
+  return [
+    "## Color",
+    "",
+    colors.trim(),
+    "",
+    "## Radius, shadow and timing",
+    "",
+    "The spring easings (`--ease-spring-<family>-<speed>`, a CSS `linear()` each) are left out: they are generated into `tokens.css` with their `--duration-spring-*` settle times.",
+    "",
+    "| Token | Value |",
+    "|---|---|",
+    ...rows,
+    "",
+  ].join("\n")
 }
 
 /** The URL of a page's Markdown variant: `/docs.md` for the docs index, else `<route>.md`. */
@@ -373,7 +504,6 @@ const tsxFiles = (dir) =>
 export const SITE_PAGES = [
   { route: "/charts", title: "Charts", description: "Every chart recipe (area, bar, line, pie, donut, radar, radial, scatter, sparkline, tooltips), each with its full source." },
   { route: "/blocks", title: "Blocks", description: "Whole screens built from the kit (chat, dashboard, settings, files, login…), each with its full source." },
-  { route: "/colors", title: "Colors", description: "Every color token by family, with its role and its light and dark values." },
 ]
 
 /** `/charts.md`: every chart recipe under src/charts, by type, with its source. */
@@ -467,6 +597,12 @@ export function llmsTxt(site, { origin = "" } = {}) {
     "## Components",
     "",
     ...site.groups.flatMap((g) => [`### ${g.title}`, "", ...g.pages.map(entry), ""]),
+    "## Design",
+    "",
+    "The design language agents follow (the skill ships it as references/design.md), one page per area of `packages/kit/DESIGN.md`.",
+    "",
+    ...site.design.pages.map((p) => `- [${p.title.en}](${origin}${mdRoute(p.route)}): ${p.description.en}`),
+    "",
     ...(site.patternSections.length
       ? [
           "## Patterns",
@@ -485,7 +621,7 @@ export function llmsTxt(site, { origin = "" } = {}) {
     .concat("\n")
 }
 
-/** `/llms-full.txt`: every page's Markdown, in llms.txt order, then the site pages (charts, blocks, colors). */
+/** `/llms-full.txt`: every page's Markdown, in llms.txt order, then the site pages (charts, blocks) and Design. */
 export function llmsFullTxt(site, { origin = "", kitStrings, extra = [] } = {}) {
   const pages = [...site.docs, ...site.groups.flatMap((g) => g.pages), ...site.patternSections.flatMap((g) => g.pages)]
   return [
@@ -506,11 +642,21 @@ export async function agentFiles({ origin = "" } = {}) {
   const extra = [
     ["/charts", chartsMarkdown({ origin })],
     ["/blocks", blocksMarkdown()],
-    ["/colors", await colorsMarkdown()],
   ]
+  for (const p of site.design.pages) {
+    const en = await designMarkdown(p, site.design, { origin, kitStrings })
+    if (en) {
+      files.set(mdRoute(p.route).slice(1), en)
+      extra.push([p.route, en])
+    }
+    const zh = await designMarkdown(p, site.design, { origin, lang: "zh", kitStrings })
+    if (zh) files.set(`${p.route.slice(1)}.zh.md`, zh)
+  }
   files.set("llms.txt", llmsTxt(site, { origin }))
   files.set("llms-full.txt", llmsFullTxt(site, { origin, kitStrings, extra }))
   for (const [route, md] of extra) files.set(`${route.slice(1)}.md`, md)
+  // /colors moved to /design/color (its palette); the old Markdown URL keeps answering.
+  files.set("colors.md", await colorsMarkdown())
   for (const p of [...site.docs, ...site.components, ...site.patterns]) {
     files.set(mdRoute(p.route).slice(1), pageMarkdown(p, { origin, kitStrings }))
     if (p.zhSrc) files.set(`${p.route.slice(1)}.zh.md`, pageMarkdown(p, { origin, lang: "zh", kitStrings }))

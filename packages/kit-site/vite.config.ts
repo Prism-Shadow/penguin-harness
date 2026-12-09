@@ -55,6 +55,60 @@ function rehypeHeadingIds() {
   };
 }
 
+/**
+ * Keeps a quoted label (「归档」) on one line: a line break inside the corner brackets splits the
+ * name the reader is looking for. Code is left alone.
+ */
+function rehypeKeepQuotes() {
+  return (tree: HastNode) => {
+    const walk = (n: HastNode) => {
+      if (n.type === "element" && (n.tagName === "code" || n.tagName === "pre")) return;
+      if (!n.children) return;
+      n.children = n.children.flatMap((c): HastNode[] => {
+        if (c.type !== "text" || !c.value?.includes("「")) {
+          walk(c);
+          return [c];
+        }
+        return c.value
+          .split(/(「[^」\n]{1,16}」)/)
+          .filter(Boolean)
+          .map((part) =>
+            /^「.*」$/.test(part)
+              ? { type: "element", tagName: "span", properties: { className: ["whitespace-nowrap"] }, children: [{ type: "text", value: part }] }
+              : { type: "text", value: part }
+          );
+      });
+    };
+    walk(tree);
+  };
+}
+
+/**
+ * Full-width punctuation right after an inline code chip (`--ease-out`。) would sit a chip's padding
+ * plus the glyph's side bearing away from it, a visible gap in Chinese text. The punctuation goes
+ * in a span that app.css pulls back against the chip.
+ */
+function rehypePunctAfterCode() {
+  return (tree: HastNode) => {
+    const walk = (n: HastNode) => {
+      if (!n.children) return;
+      const out: HastNode[] = [];
+      n.children.forEach((c, i) => {
+        const prev = n.children![i - 1];
+        if (c.type === "text" && prev?.type === "element" && prev.tagName === "code" && /^[。，；：！？、」）]/.test(c.value ?? "")) {
+          out.push({ type: "element", tagName: "span", properties: { className: ["kit-punct-after-code"] }, children: [{ type: "text", value: c.value![0] }] });
+          if (c.value!.length > 1) out.push({ type: "text", value: c.value!.slice(1) });
+        } else {
+          walk(c);
+          out.push(c);
+        }
+      });
+      n.children = out;
+    };
+    walk(tree);
+  };
+}
+
 /** Keeps a code fence's `title="…"` (```json title="package.json") as data-title on its <pre>. */
 function rehypeFenceTitle() {
   return (tree: HastNode) => {
@@ -63,6 +117,8 @@ function rehypeFenceTitle() {
         const code = n.children?.find((c) => c.type === "element" && c.tagName === "code") as (HastNode & { data?: { meta?: string } }) | undefined;
         const title = code?.data?.meta?.match(/title="([^"]*)"/)?.[1];
         if (title) n.properties = { ...n.properties, dataTitle: title };
+        // ```css nonumbers: a short snippet whose lines need the gutter's width.
+        if (/(^|\s)nonumbers(\s|$)/.test(code?.data?.meta ?? "")) n.properties = { ...n.properties, dataNumbers: "off" };
       }
       n.children?.forEach(walk);
     };
@@ -92,6 +148,8 @@ function agentDocs(): Plugin {
     async (req, res, next) => {
       const url = decodeURIComponent((req.url ?? "").split("?")[0]).replace(base, "/");
       if (!/\.(md|txt)$/.test(url)) return next();
+      // A module import of a Markdown file (DESIGN.md?raw, for the Design pages' "Copy for agents").
+      if (/^\/@(fs|id)\//.test(url) || /[?&](raw|import)\b/.test(req.url ?? "")) return next();
       if (live) {
         const body = (await agentFiles({ origin })).get(url.slice(1));
         if (body !== undefined) {
@@ -158,8 +216,10 @@ export default defineConfig({
     {
       enforce: "pre",
       ...mdx({
+        // Only .mdx is a page: a .md file (DESIGN.md?raw) is imported as text.
+        include: /\.mdx$/,
         remarkPlugins: [remarkGfm, remarkFrontmatter, [remarkMdxFrontmatter, { name: "frontmatter" }]],
-        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle],
+        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle, rehypeKeepQuotes, rehypePunctAfterCode],
         providerImportSource: undefined,
       }),
     },

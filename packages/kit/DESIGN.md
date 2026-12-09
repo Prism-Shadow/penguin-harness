@@ -99,7 +99,7 @@ Rules:
 | Do/don’t frame on a docs page | `radius-xl` |
 | Code well (CodeBlock; the docs site's code) | `radius-2xl` (18px); `radius-xl` nested in a tool or an approval |
 | Badge, avatar, switch, slider thumb | full (pill) |
-| Chips and actions inside a conversation: suggestion, approval, replay; the composer toolbar's controls | full (pill), 14px/500, padded 0 12px |
+| Chips and actions inside a conversation: suggestion, approval, replay, a question's Skip and Continue; the composer toolbar's controls | full (pill), 14px/500, padded 0 12px |
 
 A group of joined controls (ButtonGroup, a spacing-0 ToggleGroup) takes one radius at both ends, the radius of its controls.
 
@@ -206,7 +206,7 @@ Why both: a spring released from rest starts at zero speed (2.5% of the way afte
 
 Overlays take springs too. An overlay mounts in the frame after the click, and on a slow machine that frame is long. A keyframe starts counting before it, so the entrance was lost; a transition starts after it, so the whole entrance plays.
 
-Other fixed timings, each a token: `--duration-drawer-exit` on `--ease-drawer` (a drawer released by a swipe), and the loops `--duration-caret-blink` (1s) and `--duration-loading-dots` (1.2s). `--duration-toast` and `--duration-drawer-enter` are unused; they stay while the Motion page lists them.
+Other fixed timings, each a token: `--duration-drawer-exit` on `--ease-drawer` (a drawer released by a swipe), and the loops `--duration-caret-blink` (1s) and `--duration-loading-dots` (1.2s).
 
 ### CSS or `motion`
 

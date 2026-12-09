@@ -8,7 +8,7 @@
  *
  * Writes PNGs to .review/<round>/<page-slug>/<mode>-<lang>-<width>[-worst][-<state>].png at the repo
  * root and prints one line per file. `--pages components` expands to every component page;
- * `--pages all` adds the home, tokens and docs pages; `--pages stress` expands to the stress index and
+ * `--pages all` adds the home, Design and docs pages; `--pages design` is the Design section; `--pages stress` expands to the stress index and
  * every stress page (src/stress, CJK and worst-case data for each component family); `home` is an alias of `/`. `--states` also
  * captures, for the page's first demo (or the home card wall), the keyboard focus ring on its first
  * enabled focusable control (`-focus`) and its first trigger that is not already active opened
@@ -48,6 +48,13 @@ function componentSlugs() {
     .sort();
 }
 
+/** The Design section's pages (src/site/design-pages.ts), read without importing TS. */
+function designSlugs() {
+  const src = fs.readFileSync(path.join(here, "../src/site/design-pages.ts"), "utf8");
+  const slugs = [...src.matchAll(/^\s+(?:\{ \.\.\.)?page\("([^"]+)"/gm)].map((m) => m[1]);
+  return slugs.map((s) => (s === "index" ? "/design" : `/design/${s}`));
+}
+
 function stressSlugs() {
   return [
     "/stress",
@@ -62,7 +69,8 @@ function stressSlugs() {
 let pages = (args.pages ?? "/").split(",").map((p) => (p === "home" ? "/" : p));
 if (pages.includes("components")) pages = [...pages.filter((p) => p !== "components"), ...componentSlugs()];
 if (pages.includes("stress")) pages = [...pages.filter((p) => p !== "stress"), ...stressSlugs()];
-if (pages.includes("all")) pages = ["/", "/tokens", "/motion", "/blocks", "/charts", "/colors", "/docs", "/docs/components", ...componentSlugs()];
+if (pages.includes("design")) pages = [...pages.filter((p) => p !== "design"), ...designSlugs()];
+if (pages.includes("all")) pages = ["/", ...designSlugs(), "/blocks", "/charts", "/docs", "/docs/components", ...componentSlugs()];
 
 /** Waits until every finite CSS animation and transition has finished (spinners loop forever). */
 async function settle(page) {

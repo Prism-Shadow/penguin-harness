@@ -288,6 +288,17 @@ interface KitStrings {
   /** Markdown: a task list item's state, read before its text. */
   taskDone: string
   taskToDo: string
+  /** Compaction: the line a compaction leaves, its figures ({before}, {after}) and its groups. */
+  compacting: string
+  compacted: string
+  compactionFailed: string
+  compactionFigures: string
+  compactionPinned: string
+  compactionKept: string
+  compactionSummarized: string
+  compactionDropped: string
+  /** SubagentTree: the tree's default name. */
+  subagents: string
 }
 
 type KitLocale = "en" | "zh"
@@ -482,6 +493,15 @@ const en: KitStrings = {
   noChanges: "No changes",
   taskDone: "Done:",
   taskToDo: "To do:",
+  compacting: "Compacting the context",
+  compacted: "Compacted the context",
+  compactionFailed: "Couldn’t compact the context",
+  compactionFigures: "{before} → {after} tokens",
+  compactionPinned: "Pinned",
+  compactionKept: "Kept",
+  compactionSummarized: "Summarized",
+  compactionDropped: "Dropped",
+  subagents: "Sub-agents",
 }
 
 const zh: KitStrings = {
@@ -674,6 +694,15 @@ const zh: KitStrings = {
   noChanges: "没有改动",
   taskDone: "已完成：",
   taskToDo: "待办：",
+  compacting: "正在压缩上下文",
+  compacted: "已压缩上下文",
+  compactionFailed: "上下文压缩失败",
+  compactionFigures: "{before} → {after} Token",
+  compactionPinned: "已固定",
+  compactionKept: "原样保留",
+  compactionSummarized: "已概括",
+  compactionDropped: "已丢弃",
+  subagents: "子 Agent",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */

@@ -14,9 +14,10 @@ import {
   type PlanStepStatus,
 } from "@prismshadow/penguin-kit"
 
+// "build‑01" is written with a non-breaking hyphen (U+2011): a machine name never splits.
 const initial = [
   { id: "read", title: "Read the failing test", status: "done" },
-  { id: "repro", title: "Reproduce it on build-01", status: "running" },
+  { id: "repro", title: "Reproduce it on build‑01", status: "running" },
   { id: "fix", title: "Pass the backoff to the uploader", status: "pending" },
 ] satisfies { id: string; title: string; status: PlanStepStatus }[]
 
@@ -31,7 +32,7 @@ export function MotionPlan() {
     )
   const reorder = () => setSteps((s) => [...s.slice(0, 1), ...s.slice(1).reverse()])
   return (
-    <div className="flex h-72 w-full max-w-md flex-col gap-3">
+    <div className="flex w-full max-w-md flex-col gap-3">
       <div className="flex gap-2">
         <Button variant="outline" size="sm" onClick={insert} data-motion-action="insert">
           Revise the plan

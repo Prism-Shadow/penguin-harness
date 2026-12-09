@@ -934,7 +934,7 @@ const thumbs: Record<string, () => React.ReactNode> = {
 }
 
 export const hasHero = (name: string) => name in heroes
-export const hasArt = (name: string) => name in art
+export const hasArt = (name: string) => name in art || name in agentArt
 
 export function HeroArt({ name }: { name: string }) {
   const Comp = heroes[name]
@@ -947,7 +947,7 @@ export function ThumbArt({ name }: { name: string }) {
 }
 
 export function ExampleArt({ name }: { name: string }) {
-  const Comp = art[name]
+  const Comp = art[name] ?? agentArt[name]
   return Comp ? <Comp /> : null
 }
 
