@@ -53,6 +53,7 @@ import type {
 import type { BrowserExtensionStore } from "@prismshadow/penguin-library-machine/browser-extensions";
 import { HttpError } from "@prismshadow/penguin-server/plugin";
 import { BrowserBackendRuntime } from "./backend-runtime.js";
+import type { ScanOptions } from "./actions.js";
 import type { ViewportRequest } from "./viewport.js";
 import type { BrowserTiming } from "./backend-runtime.js";
 import { ExtensionHub } from "./extension-hub.js";
@@ -564,7 +565,7 @@ export class BuiltinBrowser {
   scan(
     actor: Actor,
     tab: string,
-    opts: { textOnly?: boolean; maxChars?: number; instruction?: string },
+    opts: ScanOptions,
     sessionId?: string,
   ): Promise<BuiltinBrowserScanResult> {
     return this.runtime(actor).scan(tab, opts, sessionId);

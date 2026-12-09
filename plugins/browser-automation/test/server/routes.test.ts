@@ -531,7 +531,7 @@ describe("agent actions", () => {
       truncated: true,
     });
     expect(expression).toContain(
-      '__penguinScan({"textOnly":false,"maxChars":1000,"instruction":"Order"})',
+      '__penguinScan({"textOnly":false,"maxChars":1000,"instruction":"Order"',
     );
   });
 
@@ -545,8 +545,60 @@ describe("agent actions", () => {
     };
     await h.call("POST", "/tabs/5/scan", { textOnly: true });
     await h.call("POST", "/tabs/5/scan", { textOnly: true, maxChars: 5000 });
-    expect(seen[0]).toContain('"maxChars":11666');
+    await h.call("POST", "/tabs/5/scan", { textOnly: true, full: true });
+    // The viewport's budget is 12000, the whole page's 35000.
+    expect(seen[0]).toContain('"maxChars":4000');
     expect(seen[1]).toContain('"maxChars":1666');
+    expect(seen[2]).toContain('"maxChars":11666');
+  });
+
+  it("reads the viewport by default and says how many interactive elements lie beyond it", async () => {
+    const h = mount();
+    h.shell.show(tab(5));
+    h.shell.cdp = () =>
+      evaluated({
+        content: "<main>[@1]hi</main>",
+        truncated: false,
+        offscreen: { above: 2, below: 40 },
+        lastRef: 1,
+      });
+    const scan = await json<BuiltinBrowserScanResult>(await h.call("POST", "/tabs/5/scan", {}));
+    expect(scan.content).toBe("<main>[@1]hi</main>");
+    expect(scan.offscreen).toEqual({ above: 2, below: 40 });
+  });
+
+  it("continues each scan's refs above the highest one given before, so a ref is never reused", async () => {
+    const h = mount();
+    h.shell.show(tab(5));
+    h.shell.show(tab(6));
+    const seen: string[] = [];
+    let lastRef = 0;
+    h.shell.cdp = (_t, _m, params) => {
+      seen.push(expressionOf(params));
+      lastRef += 7;
+      return evaluated({ content: "x", truncated: false, lastRef });
+    };
+    await h.call("POST", "/tabs/5/scan", {});
+    await h.call("POST", "/tabs/6/scan", {});
+    expect(seen[0]).toContain('"refFloor":0');
+    expect(seen[1]).toContain('"refFloor":7');
+  });
+
+  it("narrows a scan to an element, and fails it as a click would when the element is gone", async () => {
+    const h = mount();
+    h.shell.show(tab(5));
+    const seen: string[] = [];
+    h.shell.cdp = (_t, _m, params) => {
+      seen.push(expressionOf(params));
+      return evaluated({
+        error: "ref_stale",
+        message: "@12 no longer names an element on this page.",
+      });
+    };
+    const res = await h.call("POST", "/tabs/5/scan", { within: "@12" });
+    expect(res.status).toBe(422);
+    expect((await errorOf(res)).error.code).toBe("ref_stale");
+    expect(seen[0]).toContain('"within":{"ref":"12"}');
   });
 
   it("answers exec with the value, the transients and the diff", async () => {
@@ -891,20 +943,26 @@ describe("agent actions", () => {
     expect(bad.status).toBe(400);
   });
 
-  it("refuses an element ref until refs are available, before touching the page", async () => {
+  it("fails a click on a ref whose element is gone as ref_stale, and presses nothing", async () => {
     const h = mount();
     h.shell.show(tab(2));
     const methods: string[] = [];
-    h.shell.cdp = page((_t, method) => {
+    const scripts: string[] = [];
+    h.shell.cdp = page((_t, method, params) => {
       methods.push(method);
-      return {};
+      if (method === "Runtime.evaluate") scripts.push(expressionOf(params));
+      return evaluated({
+        error: "ref_stale",
+        message: "@12 no longer names an element on this page.",
+      });
     });
     for (const body of [{ selector: "@12" }, { ref: "12" }]) {
       const res = await h.call("POST", "/tabs/2/click", body);
       expect(res.status).toBe(422);
-      expect((await errorOf(res)).error.code).toBe("ref_unsupported");
+      expect((await errorOf(res)).error.code).toBe("ref_stale");
     }
-    expect(methods.filter((m) => m === "Runtime.evaluate" || m.startsWith("Input."))).toEqual([]);
+    expect(scripts.some((s) => s.includes('{"ref":"12"}'))).toBe(true);
+    expect(methods.filter((m) => m.startsWith("Input."))).toEqual([]);
   });
 
   it("types short plain text key by key, reads the field back, and submits with Enter", async () => {
@@ -1125,6 +1183,37 @@ describe("agent actions", () => {
     });
     expect(web.status).toBe(200);
     expect(sent).toEqual(["Page.navigate"]);
+  });
+
+  it("refuses raw CDP that would show the page it is automated", async () => {
+    const h = mount();
+    h.shell.show(tab(2));
+    const sent: string[] = [];
+    h.shell.cdp = (_t, method) => {
+      sent.push(method);
+      return {};
+    };
+    for (const method of [
+      "Runtime.enable",
+      "Runtime.addBinding",
+      "Console.enable",
+      "Log.enable",
+      "Debugger.enable",
+    ]) {
+      const res = await h.call("POST", "/tabs/2/cdp", { method, params: { name: "x" } });
+      expect(res.status).toBe(403);
+      const { error } = await errorOf(res);
+      expect(error.code).toBe("cdp_refused");
+      expect(error.message).toContain("the page can tell it is being automated");
+    }
+    expect(sent).toEqual([]);
+    // Evaluating without the domain on is how a script reads the page, and goes through.
+    const evaluated = await h.call("POST", "/tabs/2/cdp", {
+      method: "Runtime.evaluate",
+      params: { expression: "1" },
+    });
+    expect(evaluated.status).toBe(200);
+    expect(sent).toEqual(["Runtime.evaluate"]);
   });
 
   it("drops a tab the shell no longer has", async () => {

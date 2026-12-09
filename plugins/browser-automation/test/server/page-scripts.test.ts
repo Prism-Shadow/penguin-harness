@@ -11,7 +11,14 @@
  *   truncates to the budget and never makes the page load a shortened address; scripts run
  *   GenericAgent's way; a script's change and a toast that came and went are reported; typing
  *   and a trusted click land; dialogs are answered; a navigation is a reload; a page that
- *   enforces Trusted Types and forbids eval still works; screenshots are taken.
+ *   enforces Trusted Types and forbids eval still works; screenshots are taken; and none of it
+ *   leaves a trace the page could see — no global of ours, no attribute written, no console
+ *   serialization, no user activation from a read.
+ * - Element refs: a scan marks interactive elements `[@N]`; a ref stays with its element across
+ *   re-renders, goes stale when the element leaves the page (and its number is never reused, not
+ *   even by the next document), reaches into open shadow roots and same-origin frames, and drives
+ *   click, type and wait. The default scan reads the viewport and counts what lies beyond it; a
+ *   scan can be narrowed to one element; a closed menu stays as one `hidden` line.
  */
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -58,6 +65,8 @@ describe("page scripts parse", () => {
     for (const code of [
       scanScript({ textOnly: false, maxChars: 35_000, instruction: 'say "hi"\n' }),
       scanScript({ textOnly: true, maxChars: 11_666 }),
+      scanScript({ textOnly: false, maxChars: 12_000, full: true, refFloor: 40 }),
+      scanScript({ textOnly: false, maxChars: 12_000, within: { ref: "12" } }),
       MONITOR_BEGIN_SCRIPT,
       MONITOR_END_SCRIPT,
       MONITOR_STOP_SCRIPT,
@@ -341,6 +350,41 @@ const DIALOGS = `<!doctype html><html><head><title>Dialogs</title></head><body>
 <div id="answer"></div>
 </body></html>`;
 
+/**
+ * A page that watches for automation: the globals it started with, any attribute written into
+ * its DOM, and a console message whose serialization calls a getter one time more than usual —
+ * which happens only while a DevTools client has the Runtime domain on. The list has no id, so the scan
+ * has to name it some other way than by writing one.
+ */
+const FOOTPRINT = `<!doctype html><html><head><title>Footprint</title></head><body>
+<h1>Footprint</h1>
+<input id="field" name="field">
+<button id="press" onclick="document.getElementById('out').textContent = 'Pressed with ' + document.getElementById('field').value">Press</button>
+<div id="out"></div>
+<section><ul>
+${Array.from(
+  { length: 12 },
+  (_, i) =>
+    `  <li class="row"><b>Row ${i}</b> <span>${"some words to make the row long enough to fold ".repeat(5)}</span></li>`,
+).join("\n")}
+</ul></section>
+<script>
+  window.__footprint = { baseline: Object.getOwnPropertyNames(window), trapped: [], written: [] };
+  // Blink reads a logged error's name once to word the console message; a DevTools client with
+  // the Runtime domain on has it read again to describe the error to the client.
+  setInterval(() => {
+    let reads = 0;
+    const error = new Error('probe');
+    Object.defineProperty(error, 'name', { configurable: true, get() { reads++; return 'Error'; } });
+    console.debug(error);
+    if (reads > 1) __footprint.trapped.push(reads);
+  }, 20);
+  new MutationObserver((records) => {
+    for (const r of records) __footprint.written.push(r.target.localName + '[' + r.attributeName + ']');
+  }).observe(document.documentElement, { attributes: true, subtree: true });
+</script>
+</body></html>`;
+
 /** Images whose addresses the scan shortens: a long file name, and a data: URL. */
 const IMAGES = `<!doctype html><html><head><title>Images</title></head><body><main>
 <h1>Pictures</h1>
@@ -439,6 +483,35 @@ const LATE = `<!doctype html><html><head><title>Late</title></head><body>
 </script>
 </body></html>`;
 
+/**
+ * A page for element refs: a nav with a closed menu its button opens, two buttons that count
+ * clicks, a field, and more far below the viewport.
+ */
+const REFS = `<!doctype html><html><head><title>Refs</title><style>
+body { margin: 0; font: 16px sans-serif; }
+#menu { display: none; }
+#menu.open { display: block; }
+.spacer { height: 2000px; }
+</style></head><body>
+<nav id="top"><a href="/a">Alpha</a> <a href="/b">Beta</a> <button id="opener" aria-haspopup="menu">Account</button>
+<ul id="menu" role="menu"><li><a role="menuitem" href="/profile">Profile</a></li><li><a role="menuitem" href="/settings">Settings</a></li><li><button role="menuitem">Sign out</button></li></ul></nav>
+<main>
+<div id="list"><button class="item" id="b1">One</button> <button class="item" id="b2">Two</button></div>
+<div id="count">0</div>
+<input id="name" placeholder="Name">
+<div class="spacer"></div>
+<div id="bottom"><button id="far">Far below</button> <a href="/c">Gamma</a></div>
+</main>
+<script>
+  document.getElementById('opener').addEventListener('click', () => document.getElementById('menu').classList.add('open'));
+  document.getElementById('list').addEventListener('click', (e) => {
+    if (!e.isTrusted || !e.target.classList.contains('item')) return;
+    const count = document.getElementById('count');
+    count.textContent = String(Number(count.textContent) + 1) + ' ' + e.target.textContent;
+  });
+</script>
+</body></html>`;
+
 describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
   let browserProcess: ChildProcess | undefined;
   let profileDir = "";
@@ -461,6 +534,8 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
       if (req.url === "/actionable") return res.end(ACTIONABLE);
       if (req.url === "/deep") return res.end(DEEP);
       if (req.url === "/late") return res.end(LATE);
+      if (req.url === "/footprint") return res.end(FOOTPRINT);
+      if (req.url === "/refs") return res.end(REFS);
       if (req.url === "/strict") {
         // No script of its own, no eval, and Trusted Types enforced with no policy allowed.
         res.setHeader(
@@ -482,11 +557,12 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
         "--no-sandbox",
         "--disable-gpu",
         "--no-first-run",
-        // A fresh profile otherwise asks the desktop keyring for its cookie key, and where the
-        // keyring does not answer (a headless Linux box), every network request waits on it.
-        "--password-store=basic",
         "--window-size=1280,800",
         "--remote-debugging-port=0",
+        // Cookies are encrypted with a key from the desktop's keyring, asked for over D-Bus on
+        // the first HTTP request: on a machine whose session bus has no keyring that answers
+        // (a server, a CI runner), the request — and every command behind it — waits forever.
+        "--password-store=basic",
         `--user-data-dir=${profileDir}`,
         "about:blank",
       ],
@@ -549,9 +625,9 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
     await actions.navigate(TAB, `${origin}/`);
   };
 
-  it("scans the visible page, folds the long list and drops what is hidden", async () => {
+  it("scans the whole page, folds the long list and drops what is hidden", async () => {
     await load();
-    const { content, truncated } = await actions.scan(TAB, {});
+    const { content, truncated } = await actions.scan(TAB, { full: true });
     expect(truncated).toBe(false);
     expect(content).toContain("Your Orders");
     expect(content).toContain("Welcome back.");
@@ -596,21 +672,21 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
 
   it("keeps the items that match the instruction when it folds the list", async () => {
     await load();
-    const { content } = await actions.scan(TAB, { instruction: "Order #1020" });
+    const { content } = await actions.scan(TAB, { full: true, instruction: "Order #1020" });
     expect(content).toContain("Order #1020");
     expect(content).toMatch(new RegExp(`\\[FAKE ELEMENT\\] ${ORDER_COUNT - 1} more items hidden`));
   }, 60_000);
 
   it("truncates to the budget, and reads as text with fields marked", async () => {
     await load();
-    const small = await actions.scan(TAB, { maxChars: 800 });
+    const small = await actions.scan(TAB, { full: true, maxChars: 800 });
     expect(small.truncated).toBe(true);
     expect(small.content.length).toBeLessThanOrEqual(1_600);
     expect(small.content.length).toBeGreaterThan(0);
 
-    const text = await actions.scan(TAB, { textOnly: true });
+    const text = await actions.scan(TAB, { textOnly: true, full: true });
     expect(text.content).toContain("Your Orders");
-    expect(text.content).toContain('[INPUT #q name=q type=text "Search orders"]');
+    expect(text.content).toMatch(/\[@\d+\] \[INPUT #q name=q type=text "Search orders"\]/);
     expect(text.content).not.toContain("must never reach the reader");
     expect(text.content).not.toContain("<");
   }, 60_000);
@@ -732,9 +808,12 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
 
   it("works on a page that enforces Trusted Types and forbids eval", async () => {
     await actions.navigate(TAB, `${origin}/strict`);
-    const scan = await actions.scan(TAB, {});
+    const scan = await actions.scan(TAB, { full: true });
     expect(scan.content).toContain("Strict page");
     expect(scan.content).toMatch(/\[FAKE ELEMENT\] 27 more items hidden, selector: "#items > /);
+    const viewport = await actions.scan(TAB, {});
+    expect(viewport.content).toMatch(/<a href="\/i\/0">\[@\d+\]more<\/a>/);
+    expect(viewport.offscreen!.below).toBeGreaterThan(0);
     const small = await actions.scan(TAB, { maxChars: 700 });
     expect(small.truncated).toBe(true);
     expect(small.content.length).toBeLessThanOrEqual(1_400);
@@ -746,6 +825,68 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
       "document.getElementById('out').textContent = 'Changed on the strict page'; return 1",
     );
     expect(changed.diff?.topChange).toContain("Changed on the strict page");
+  }, 60_000);
+
+  it("leaves no trace the page can see: no globals, no attributes, no console serialization", async () => {
+    await actions.navigate(TAB, `${origin}/footprint`);
+    // Read without a user gesture, so the reading itself activates nothing.
+    const seen = async () => {
+      const outcome = await driver.evaluateMain(
+        TAB,
+        `const f = window.__footprint;
+const before = new Set(f.baseline);
+return JSON.stringify({
+  added: Object.getOwnPropertyNames(window).filter((n) => !before.has(n) && n !== '__footprint'),
+  trapped: f.trapped.length,
+  written: f.written,
+  activated: navigator.userActivation.hasBeenActive,
+  out: document.getElementById('out').textContent,
+});`,
+        { userGesture: false },
+      );
+      expect("value" in outcome).toBe(true);
+      return JSON.parse((outcome as { value: string }).value) as {
+        added: string[];
+        trapped: number;
+        written: string[];
+        activated: boolean;
+        out: string;
+      };
+    };
+
+    // Reading the page: twice over (the second scan runs in the world the first one made).
+    const scan = await actions.scan(TAB, { full: true });
+    expect(scan.content).toMatch(/\[FAKE ELEMENT\] 9 more items hidden, selector: "([^"]+)"/);
+    const selector = /selector: "([^"]+)"/.exec(scan.content)![1]!;
+    await actions.scan(TAB, { textOnly: true });
+    expect(await seen()).toEqual({ added: [], trapped: 0, written: [], activated: false, out: "" });
+
+    // Acting on it: trusted typing and a click, each measured by the monitor.
+    expect(
+      (await actions.type(TAB, { text: "quietly", target: { selector: "#field" } })).status,
+    ).toBe("success");
+    const pressed = await actions.click(TAB, { selector: "#press" });
+    expect(pressed.diff?.topChange).toContain("Pressed with quietly");
+    // The agent's own script: its declarations stay inside it, and the list's selector, named
+    // without touching the page, finds every row.
+    const exec = await actions.exec(
+      TAB,
+      `var leaked = 1;\nfunction leakedFn() {}\ndocument.querySelectorAll(${JSON.stringify(selector)}).length`,
+    );
+    expect(exec.value).toBe(12);
+    const after = await seen();
+    expect(after).toMatchObject({
+      added: [],
+      trapped: 0,
+      written: [],
+      out: "Pressed with quietly",
+    });
+
+    // The trap is live: an enabled Runtime domain springs it.
+    await driver.cdp(TAB, "Runtime.enable");
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    await driver.cdp(TAB, "Runtime.disable");
+    expect((await seen()).trapped).toBeGreaterThan(0);
   }, 60_000);
 
   it("takes screenshots", async () => {
@@ -880,5 +1021,148 @@ describe.skipIf(CHROMIUM === null)("page scripts in a real Chromium", () => {
     );
     const never = await actions.wait(TAB, { kind: "visible", target: { selector: "#never" } }, 300);
     expect(never).toMatchObject({ status: "failed", error: "#never did not appear within 0.3s." });
+  }, 60_000);
+  /** The ref the scan wrote just before `after` (an element's own text, or its markup). */
+  const refBefore = (content: string, after: string): string => {
+    const escaped = after.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const match = new RegExp(`\\[@(\\d+)\\](?:<[^>]*>)*${escaped}`).exec(content);
+    if (match === null) throw new Error(`no ref before ${after} in:\n${content}`);
+    return match[1]!;
+  };
+  const refsIn = (content: string) => [...content.matchAll(/\[@(\d+)\]/g)].map((m) => Number(m[1]));
+
+  it("marks interactive elements with refs that stay with their element across re-renders", async () => {
+    await actions.navigate(TAB, `${origin}/refs`);
+    const first = (await actions.scan(TAB, {})).content;
+    const one = refBefore(first, "One");
+    const two = refBefore(first, "Two");
+    const name = refBefore(first, '<input id="name"');
+    expect(new Set([one, two, name]).size).toBe(3);
+
+    // The page re-renders around the buttons: a new one ahead of them, and the two swapped.
+    await read(`const list = document.getElementById('list');
+const fresh = document.createElement('button');
+fresh.className = 'item';
+fresh.textContent = 'Zero';
+list.prepend(fresh);
+list.insertBefore(document.getElementById('b2'), document.getElementById('b1'));
+return true`);
+    const second = (await actions.scan(TAB, {})).content;
+    expect(refBefore(second, "One")).toBe(one);
+    expect(refBefore(second, "Two")).toBe(two);
+    expect(Number(refBefore(second, "Zero"))).toBeGreaterThan(Math.max(...refsIn(first)));
+
+    const clicked = await actions.click(TAB, { ref: two });
+    expect(clicked.clicked).toMatchObject({ tag: "button", text: "Two" });
+    expect(await read("return document.getElementById('count').textContent")).toBe("1 Two");
+    const typed = await actions.type(TAB, { text: "Ada", target: { ref: name } });
+    expect(typed.typed).toEqual({ match: "exact", value: "Ada" });
+    expect(await actions.wait(TAB, { kind: "visible", target: { ref: one } }, 1_000)).toMatchObject(
+      {
+        status: "success",
+        matched: { tag: "button", text: "One" },
+      },
+    );
+  }, 60_000);
+
+  it("fails a ref whose element left the page as stale, and never gives its number to another", async () => {
+    await actions.navigate(TAB, `${origin}/refs`);
+    const before = (await actions.scan(TAB, {})).content;
+    const one = refBefore(before, "One");
+    const two = refBefore(before, "Two");
+    // Replaced by a copy of itself: the same markup, another node.
+    await read(
+      "const b = document.getElementById('b1'); b.replaceWith(b.cloneNode(true)); return true",
+    );
+    const stale = await failure(actions.click(TAB, { ref: one }));
+    expect(stale.code).toBe("ref_stale");
+    expect(stale.message).toContain("Scan again");
+    expect((await actions.wait(TAB, { kind: "gone", target: { ref: one } }, 1_000)).status).toBe(
+      "success",
+    );
+    const after = (await actions.scan(TAB, {})).content;
+    expect(refBefore(after, "One")).not.toBe(one);
+    expect(refBefore(after, "Two")).toBe(two);
+
+    // A new document: the old page's refs are stale, and the new page's continue above them.
+    await actions.navigate(TAB, `${origin}/refs`);
+    expect((await failure(actions.click(TAB, { ref: two }))).code).toBe("ref_stale");
+    const fresh = refsIn((await actions.scan(TAB, {})).content);
+    expect(Math.min(...fresh)).toBeGreaterThan(Math.max(...refsIn(after)));
+  }, 60_000);
+
+  it("keeps a closed menu as one hidden line, and reads its items once it opens", async () => {
+    await actions.navigate(TAB, `${origin}/refs`);
+    const closed = (await actions.scan(TAB, {})).content;
+    const menu =
+      /<ul id="menu" role="menu" hidden="">\[@(\d+)\]Profile \| Settings \| Sign out<\/ul>/.exec(
+        closed,
+      );
+    expect(menu).not.toBeNull();
+    expect(closed).toContain('aria-haspopup="menu"');
+    await actions.click(TAB, { ref: refBefore(closed, "Account") });
+    expect(
+      (await actions.wait(TAB, { kind: "visible", target: { ref: menu![1]! } }, 2_000)).status,
+    ).toBe("success");
+    const open = (await actions.scan(TAB, {})).content;
+    expect(open).not.toContain("hidden=");
+    expect(refBefore(open, "Settings")).toMatch(/^\d+$/);
+    expect(refBefore(open, "Profile")).toMatch(/^\d+$/);
+  }, 60_000);
+
+  it("reads the viewport by default, counts the interactive elements beyond it, and all of it with full", async () => {
+    await actions.navigate(TAB, `${origin}/refs`);
+    const top = await actions.scan(TAB, {});
+    expect(top.content).toContain("One");
+    expect(top.content).not.toContain("Far below");
+    expect(top.offscreen).toEqual({ above: 0, below: 2 });
+
+    await read("window.scrollTo(0, document.body.scrollHeight); return window.scrollY");
+    const bottom = await actions.scan(TAB, {});
+    expect(bottom.content).toContain("Far below");
+    expect(bottom.content).not.toContain("Alpha");
+    // Alpha, Beta, Account, One, Two and the field.
+    expect(bottom.offscreen).toEqual({ above: 6, below: 0 });
+
+    const text = await actions.scan(TAB, { textOnly: true });
+    expect(text.content).toMatch(/\[@\d+\]Far below/);
+    expect(text.content).not.toContain("Alpha");
+
+    const whole = await actions.scan(TAB, { full: true });
+    expect(whole.content).toContain("Alpha");
+    expect(whole.content).toContain("Far below");
+    expect(whole.offscreen).toBeUndefined();
+  }, 60_000);
+
+  it("narrows a scan to one element, named by a selector or by its ref", async () => {
+    await actions.navigate(TAB, `${origin}/refs`);
+    const list = (await actions.scan(TAB, { within: { selector: "#list" } })).content;
+    expect(list).toContain("One");
+    expect(list).not.toContain("Alpha");
+    const nav = refBefore((await actions.scan(TAB, {})).content, '<a href="/a">');
+    const scoped = (await actions.scan(TAB, { within: { ref: nav } })).content;
+    expect(scoped).toContain("Alpha");
+    expect(scoped).toContain("Account");
+    expect(scoped).not.toContain("One");
+    expect((await failure(actions.scan(TAB, { within: { selector: "#nope" } }))).code).toBe(
+      "target_missing",
+    );
+  }, 60_000);
+
+  it("gives refs to elements in an open shadow root and a same-origin frame, and clicks them", async () => {
+    await actions.navigate(TAB, `${origin}/deep`);
+    const content = (await actions.scan(TAB, {})).content;
+    const shadow = refBefore(content, "In the shadow");
+    const framed = refBefore(content, "In the frame");
+    expect((await actions.click(TAB, { ref: shadow })).clicked).toMatchObject({
+      text: "In the shadow",
+    });
+    expect(await read("return document.body.dataset.shadow")).toBe("true");
+    expect((await actions.click(TAB, { ref: framed })).clicked).toMatchObject({
+      text: "In the frame",
+    });
+    expect(
+      await read("return document.getElementById('frame').contentDocument.body.dataset.clicked"),
+    ).toBe("true");
   }, 60_000);
 });

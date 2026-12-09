@@ -6,8 +6,8 @@
  * - A CSS selector with an index: the matches in the top document first, in document order, then
  *   the matches inside open shadow roots and same-origin frames, in the order a walk of the tree
  *   meets them. A page without shadow roots or frames gets exactly `querySelectorAll(sel)[index]`.
- * - An element ref (`@12`): looked up by `__penguinResolveRef`, which the scan's ref registry
- *   defines; until it does, a ref resolves to the `ref_unsupported` error.
+ * - An element ref (`@12`): looked up in the scan's ref registry (refs.ts); a ref whose element
+ *   is gone resolves to the `ref_stale` error.
  * - A viewport point: the element under it, through same-origin frames and open shadow roots.
  *
  * A resolution answers `{ el, doc }` or `{ error, message }`, never throws, so the server can tell
@@ -16,6 +16,7 @@
  *
  * JavaScript SOURCE STRINGS, for the reason simplify.ts gives; values travel as JSON.
  */
+import { REF_RESOLVER } from "./refs.js";
 
 /** The text an element is reported by: what a person would read on it, short. */
 export const LABEL_OF = String.raw`function __penguinLabelOf(el) {
@@ -32,14 +33,6 @@ const DESCRIBE = String.raw`function __penguinDescribe(el) {
   const classes = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2) : [];
   const text = __penguinLabelOf(el).slice(0, 40);
   return tag + id + (classes.length ? '.' + classes.join('.') : '') + (text ? ' "' + text + '"' : '');
-}`;
-
-/**
- * The element refs' lookup: `{ el }`, or `{ error, message }`. The scan's ref registry replaces
- * this definition (refs.ts); this one answers that refs are not available yet.
- */
-export const REF_RESOLVER_PLACEHOLDER = String.raw`function __penguinResolveRef(ref) {
-  return { error: 'ref_unsupported', message: 'Element refs (@' + ref + ') are not available in this version; use a CSS selector or --at x,y.' };
 }`;
 
 const RESOLVE = String.raw`function __penguinSubDocument(el) {
@@ -141,11 +134,11 @@ function __penguinResolveTarget(target) {
 
 /**
  * The resolution library: `__penguinResolveTarget(target)`, `__penguinDeepHit(x, y)`,
- * `__penguinFrameOffset(doc)`, `__penguinLabelOf(el)`, `__penguinDescribe(el)`. `refResolver`
- * is the source of `__penguinResolveRef`; the placeholder by default.
+ * `__penguinFrameOffset(doc)`, `__penguinLabelOf(el)`, `__penguinDescribe(el)`, and the ref
+ * lookup `__penguinResolveRef(ref)` (refs.ts).
  */
-export function targetLibrary(refResolver: string = REF_RESOLVER_PLACEHOLDER): string {
-  return [LABEL_OF, DESCRIBE, refResolver, RESOLVE].join("\n");
+export function targetLibrary(): string {
+  return [LABEL_OF, DESCRIBE, REF_RESOLVER, RESOLVE].join("\n");
 }
 
 /** The JSON form of a target the page scripts take. */

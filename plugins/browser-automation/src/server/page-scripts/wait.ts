@@ -45,8 +45,9 @@ export type WaitCondition =
  * Checks the condition now and on every DOM change (at most every 100 ms, and every 250 ms
  * regardless), for up to `timeoutMs`: `{ met: true, tag?, text? }`, `{ met: false }` when the time
  * ran out, or `{ error, message }` when the target can never resolve (a selector that is not
- * CSS, an element ref that is not available). An element counts as visible when it has a size and
- * is not hidden by `display` or `visibility`; it is gone when it is missing or not visible.
+ * CSS, an element ref whose element left the page). An element counts as visible when it has a
+ * size and is not hidden by `display` or `visibility`; it is gone when it is missing or not
+ * visible, or when its ref no longer names an element.
  */
 export function waitScript(condition: WaitCondition, timeoutMs: number): string {
   return `${targetLibrary()}
@@ -65,6 +66,8 @@ const check = () => {
     return body && String(body.innerText || '').includes(condition.text) ? { met: true } : null;
   }
   const found = __penguinResolveTarget(condition.target);
+  // A ref whose element left the page is gone for good: what --gone waits for, and an error otherwise.
+  if (found.error === 'ref_stale' && condition.kind === 'gone') return { met: true };
   if (found.error && found.error !== 'target_missing') return found;
   const visible = !found.error && shown(found.el);
   if (condition.kind === 'gone') return visible ? null : { met: true };

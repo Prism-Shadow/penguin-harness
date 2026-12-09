@@ -26,7 +26,7 @@ import {
 import { landingFractions } from "./pointer-path.js";
 import type { Box, Point, Rng } from "./pointer-path.js";
 import type { TabPointers } from "./pointer.js";
-import { checkTarget, describeTarget, pageTargetError, targetError } from "./target.js";
+import { describeTarget, pageTargetError, targetError } from "./target.js";
 import type { BrowserTarget } from "./target.js";
 
 export interface ActionabilityTiming {
@@ -70,7 +70,6 @@ export class Actionability {
    * throws the 422 that says why it cannot (see the module doc).
    */
   async locate(tabId: number, target: BrowserTarget): Promise<Located> {
-    checkTarget(target);
     const { u, v } = landingFractions(this.deps.rng);
     const deadline = this.deps.now() + this.deps.timing.actionTimeoutMs;
     let wheelRounds = 0;
@@ -177,7 +176,6 @@ export class Actionability {
    * held and whether it is a password field.
    */
   async focus(tabId: number, target: BrowserTarget): Promise<{ before: string; secret: boolean }> {
-    checkTarget(target);
     const wait = this.deps.timing.actionTimeoutMs;
     const answer = await this.run(
       tabId,
@@ -202,7 +200,7 @@ export class Actionability {
   private async run(tabId: number, script: string, waitMs: number): Promise<Answer> {
     let outcome: EvaluateOutcome;
     try {
-      outcome = await this.deps.driver.evaluate(tabId, script, {
+      outcome = await this.deps.driver.evaluateLibrary(tabId, script, {
         timeoutMs: waitMs + this.deps.timing.helperTimeoutMs,
       });
     } catch (err) {

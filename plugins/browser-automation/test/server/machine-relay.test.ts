@@ -15,7 +15,8 @@
  * - The admin switching to their Chrome re-dials the channel; with no Chrome paired the machine's
  *   agents hear exactly that.
  * - A machine that asks for more than its own pages — another page, a Project it does not serve,
- *   the person's cookies, a cookie command — is refused, and the shell never hears it. A frame
+ *   the person's cookies, a cookie command, a CDP domain that shows the page it is automated —
+ *   is refused, and the shell never hears it. A frame
  *   that is not an envelope is dropped, and the channel answers on.
  */
 import { createHash } from "node:crypto";
@@ -546,6 +547,7 @@ describe("what the hub refuses a machine", () => {
       ask({ op: "close-tab", tabId: local }),
       ask({ op: "cdp", tabId: mineId, method: "Network.getAllCookies" }),
       ask({ op: "cdp", tabId: mineId, method: "Storage.getCookies" }),
+      ask({ op: "cdp", tabId: mineId, method: "Runtime.enable" }),
       ask({
         op: "cdp",
         tabId: mineId,
@@ -565,6 +567,7 @@ describe("what the hub refuses a machine", () => {
     expect(refusals.map((reply) => reply.error)).toEqual([
       "no_such_tab",
       "no_such_tab",
+      "cdp_refused",
       "cdp_refused",
       "cdp_refused",
       "bad_url",

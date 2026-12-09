@@ -9,31 +9,36 @@
  *   still told apart by their first 20 characters, as upstream, but reported with up to 80
  *   (upstream reports the 20, which rarely says which item a toast was about).
  * - The change diff: a baseline of the simplified page is kept in the page itself
- *   (`window.__penguinSnap`) before the action, and compared with the page after it —
+ *   (`__penguinWorld.snap`) before the action, and compared with the page after it —
  *   find_changed_elements, on the simplified trees themselves instead of BeautifulSoup's parse
  *   of their HTML (parsing is a Trusted Types sink, see simplify.ts). It reports how many
  *   elements changed and the largest changed subtree (at most 2000 characters).
  *
- * Both live in the page's window, so a navigation takes them with it: the end script then
- * answers `{ lost: true }`, which the action reports as a reload. JavaScript SOURCE STRINGS,
- * for the reason simplify.ts gives.
+ * Both keep their state on `globalThis.__penguinWorld` of the isolated world the driver runs our
+ * scripts in (`evaluateLibrary`), never in the page's own window: the page cannot see it, and a
+ * navigation takes it with the world, so the end script then answers `{ lost: true }`, which the
+ * action reports as a reload. JavaScript SOURCE STRINGS, for the reason simplify.ts gives.
  */
 import { SIMPLIFY_LIBRARY } from "./simplify.js";
 
+/** The isolated world's own state, kept between one call and the next. */
+const WORLD_STATE = "const __penguinWorld = (globalThis.__penguinWorld ??= {});";
+
 const STR_MONITOR = String.raw`function startStrMonitor(interval) {
-  if (window.__penguinTm && window.__penguinTm.id) clearInterval(window.__penguinTm.id);
-  window.__penguinTm = {extract: () => {
+  if (__penguinWorld.tm && __penguinWorld.tm.id) clearInterval(__penguinWorld.tm.id);
+  const tm = {extract: () => {
     const texts = new Map(), walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT);
     let node, t, s; while (node = walker.nextNode())
       ((t = node.textContent.trim()) && t.length > 10 && !(s = t.substring(0, 20)).includes('_')) && !texts.has(s) && texts.set(s, t.substring(0, 80));
     return texts;
   }};
-  window.__penguinTm.init = window.__penguinTm.extract();
-  window.__penguinTm.all = new Map();
-  window.__penguinTm.id = setInterval(() => window.__penguinTm.extract().forEach((text, key) => window.__penguinTm.all.has(key) || window.__penguinTm.all.set(key, text)), interval);
+  tm.init = tm.extract();
+  tm.all = new Map();
+  tm.id = setInterval(() => tm.extract().forEach((text, key) => tm.all.has(key) || tm.all.set(key, text)), interval);
+  __penguinWorld.tm = tm;
 }
 function stopStrMonitor() {
-  const tm = window.__penguinTm;
+  const tm = __penguinWorld.tm;
   if (!tm) return null;
   clearInterval(tm.id);
   const final = tm.extract();
@@ -46,7 +51,7 @@ function stopStrMonitor() {
   } else {
     result = newlySeen.filter(([key]) => !final.has(key));
   }
-  delete window.__penguinTm;
+  delete __penguinWorld.tm;
   return result.map(([, text]) => text);
 }`;
 
@@ -97,10 +102,11 @@ const FIND_CHANGED = String.raw`function findChangedElements(before, after) {
  * be taken; the end then reports transients without a diff.
  */
 export const MONITOR_BEGIN_SCRIPT = [
+  WORLD_STATE,
   SIMPLIFY_LIBRARY,
   STR_MONITOR,
   "startStrMonitor(450);",
-  "try { window.__penguinSnap = __penguinSimplified(); } catch (e) { window.__penguinSnap = null; }",
+  "try { __penguinWorld.snap = __penguinSimplified(); } catch (e) { __penguinWorld.snap = null; }",
   "return true;",
 ].join("\n");
 
@@ -109,11 +115,12 @@ export const MONITOR_BEGIN_SCRIPT = [
  * monitor started in is gone.
  */
 export const MONITOR_END_SCRIPT = [
+  WORLD_STATE,
   SIMPLIFY_LIBRARY,
   STR_MONITOR,
   FIND_CHANGED,
-  String.raw`const snap = window.__penguinSnap;
-delete window.__penguinSnap;
+  String.raw`const snap = __penguinWorld.snap;
+delete __penguinWorld.snap;
 const transients = stopStrMonitor();
 if (transients === null) return { lost: true };
 const out = { transients };
@@ -132,8 +139,9 @@ return out;`,
 
 /** Stops a monitor an action started but could not finish (its target was never clicked). */
 export const MONITOR_STOP_SCRIPT = [
+  WORLD_STATE,
   STR_MONITOR,
   "stopStrMonitor();",
-  "delete window.__penguinSnap;",
+  "delete __penguinWorld.snap;",
   "return true;",
 ].join("\n");

@@ -1,8 +1,8 @@
 /**
  * What an action names on the page, and the one place it is resolved. A target is a CSS selector
  * (with the index of the match, from 0), an element ref from the scan (`@12`), or a viewport
- * point. `resolveTarget` is the server's entry: it rejects what cannot be resolved here, runs the
- * page's resolution (page-scripts/target.ts) and maps its failures to the errors the routes speak.
+ * point. `resolveTarget` is the server's entry: it runs the page's resolution
+ * (page-scripts/target.ts) and maps its failures to the errors the routes speak.
  * The actions' finer checks (actionability.ts, the wait command) run the same page library, so a
  * target means the same element in every command.
  */
@@ -24,7 +24,6 @@ export type TargetErrorCode =
   | "target_unstable"
   | "target_not_editable"
   | "invalid_selector"
-  | "ref_unsupported"
   | "ref_stale";
 
 const TARGET_CODES: ReadonlySet<string> = new Set<TargetErrorCode>([
@@ -35,7 +34,6 @@ const TARGET_CODES: ReadonlySet<string> = new Set<TargetErrorCode>([
   "target_unstable",
   "target_not_editable",
   "invalid_selector",
-  "ref_unsupported",
   "ref_stale",
 ]);
 
@@ -90,19 +88,6 @@ export function describeTarget(target: BrowserTarget): string {
   return `the point ${Math.round(target.x)},${Math.round(target.y)}`;
 }
 
-/**
- * Refuses a target this server cannot resolve before anything reaches the page: element refs
- * arrive with the scan's ref registry.
- */
-export function checkTarget(target: BrowserTarget): void {
-  if ("ref" in target) {
-    throw targetError(
-      "ref_unsupported",
-      `Element refs (@${target.ref}) are not available in this version; use a CSS selector or --at x,y.`,
-    );
-  }
-}
-
 /** The element a target names, as the page reports it. */
 export interface ResolvedTarget {
   tag: string;
@@ -127,7 +112,7 @@ return { tag: el.tagName.toLowerCase(), text: __penguinLabelOf(el), connected: e
 
 /**
  * Resolves a target once, now: the element it names, or the 422 error saying why there is none
- * (`target_missing`, `invalid_selector`, `ref_unsupported`, `ref_stale`). A page that navigated
+ * (`target_missing`, `invalid_selector`, `ref_stale`). A page that navigated
  * meanwhile is a `script_error` asking to try again.
  */
 export async function resolveTarget(
@@ -136,10 +121,9 @@ export async function resolveTarget(
   target: BrowserTarget,
   opts: { timeoutMs?: number } = {},
 ): Promise<ResolvedTarget> {
-  checkTarget(target);
   let outcome: EvaluateOutcome;
   try {
-    outcome = await driver.evaluate(tabId, resolveTargetScript(target), {
+    outcome = await driver.evaluateLibrary(tabId, resolveTargetScript(target), {
       ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
     });
   } catch (err) {

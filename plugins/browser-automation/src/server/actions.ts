@@ -36,6 +36,7 @@ import type { Rng } from "./pointer-path.js";
 import { TabPointers } from "./pointer.js";
 import type { PointerGesture } from "./pointer.js";
 import { NAVIGATION_EVENTS, NavigationWatch, waitQuiet } from "./quiet-wait.js";
+import { pageTargetError } from "./target.js";
 import type { BrowserTarget } from "./target.js";
 import { waitFor } from "./wait.js";
 import type { WaitCondition } from "./wait.js";
@@ -46,8 +47,13 @@ import {
 } from "./page-scripts/monitor.js";
 import { scanScript } from "./page-scripts/simplify.js";
 
-/** web_scan's content budget. The text form gets a third of it, as GenericAgent's does. */
+/**
+ * web_scan's content budget for the whole page (`full`) or a subtree (`within`). The text form
+ * gets a third of it, as GenericAgent's does.
+ */
 export const DEFAULT_SCAN_MAX_CHARS = 35_000;
+/** The budget of the default scan, the viewport: a viewport's worth rarely comes near it. */
+export const DEFAULT_VIEWPORT_SCAN_MAX_CHARS = 12_000;
 export const DEFAULT_EXEC_TIMEOUT_MS = 15_000;
 
 export interface ActionTiming {
@@ -145,6 +151,23 @@ function scriptError(err: unknown): Error {
     : (err as Error);
 }
 
+export interface ScanOptions {
+  textOnly?: boolean;
+  maxChars?: number;
+  instruction?: string;
+  /** The whole page instead of the viewport. */
+  full?: boolean;
+  /** Only this element's subtree, whole. */
+  within?: BrowserTarget;
+}
+
+export interface ScanOutcome {
+  content: string;
+  truncated: boolean;
+  /** The viewport scan's count of the interactive elements it left out above and below. */
+  offscreen?: { above: number; below: number };
+}
+
 export interface ActionDeps {
   driver: BrowserDriver;
   tabs: TabRegistry;
@@ -170,6 +193,12 @@ export class BrowserActions {
   private readonly inputClock: Clock;
   private readonly pointers: TabPointers;
   private readonly actionability: Actionability;
+  /**
+   * The highest element ref any scan has given: the next scan's refs continue above it, so a ref
+   * from a page that has since been replaced (its registry gone with its world) never names an
+   * element of the new one — in this tab or another (refs.ts).
+   */
+  private refFloor = 0;
 
   constructor(deps: ActionDeps) {
     this.driver = deps.driver;
@@ -202,35 +231,55 @@ export class BrowserActions {
     });
   }
 
-  /** web_scan: the simplified page (HTML, or text with `textOnly`). */
-  async scan(
-    tabId: number,
-    opts: { textOnly?: boolean; maxChars?: number; instruction?: string },
-  ): Promise<{ content: string; truncated: boolean }> {
+  /**
+   * web_scan: the simplified page (HTML, or text with `textOnly`), its interactive and landmark
+   * elements marked with refs. The viewport by default, with a count of the interactive elements
+   * above and below it (`offscreen`); the whole page with `full`; one element's subtree with
+   * `within` (whose target failing is the 422 it names, as for a click).
+   */
+  async scan(tabId: number, opts: ScanOptions): Promise<ScanOutcome> {
     const textOnly = opts.textOnly === true;
+    const viewport = opts.within === undefined && opts.full !== true;
     // GenericAgent's web_scan gives the text form a third of the budget, whichever it is.
-    const budget = opts.maxChars ?? DEFAULT_SCAN_MAX_CHARS;
+    const budget =
+      opts.maxChars ?? (viewport ? DEFAULT_VIEWPORT_SCAN_MAX_CHARS : DEFAULT_SCAN_MAX_CHARS);
     const maxChars = textOnly ? Math.floor(budget / 3) : budget;
     const script = scanScript({
       textOnly,
       maxChars,
       ...(opts.instruction !== undefined ? { instruction: opts.instruction } : {}),
+      ...(opts.full === true ? { full: true } : {}),
+      ...(opts.within !== undefined ? { within: opts.within } : {}),
+      refFloor: this.refFloor,
     });
     // A page caught between documents is scanned again once it has loaded.
     for (let attempt = 0; ; attempt++) {
       let outcome: EvaluateOutcome;
       try {
-        outcome = await this.driver.evaluate(tabId, script, {
+        outcome = await this.driver.evaluateLibrary(tabId, script, {
           timeoutMs: this.timing.scanTimeoutMs,
         });
       } catch (err) {
         throw scriptError(err);
       }
       if ("value" in outcome) {
-        const value = (outcome.value ?? {}) as { content?: unknown; truncated?: unknown };
+        const value = (outcome.value ?? {}) as Record<string, unknown>;
+        if (value.error !== undefined) throw pageTargetError(value);
+        if (typeof value.lastRef === "number" && value.lastRef > this.refFloor) {
+          this.refFloor = value.lastRef;
+        }
+        const offscreen = value.offscreen as { above?: unknown; below?: unknown } | undefined;
         return {
           content: typeof value.content === "string" ? value.content : "",
           truncated: value.truncated === true,
+          ...(offscreen !== undefined
+            ? {
+                offscreen: {
+                  above: typeof offscreen.above === "number" ? offscreen.above : 0,
+                  below: typeof offscreen.below === "number" ? offscreen.below : 0,
+                },
+              }
+            : {}),
         };
       }
       if (attempt > 0) {
@@ -284,7 +333,7 @@ export class BrowserActions {
 
   /**
    * Runs one exec, click or type on a tab once the one before it has ended. Their measuring
-   * keeps its state in the page's window (the transient monitor, the diff's baseline), so two
+   * keeps its state in the tab's isolated world (the transient monitor, the diff's baseline), so two
    * at once on one tab would overwrite each other's; and a type must not lose its focus to a
    * click in between.
    */
@@ -315,7 +364,7 @@ export class BrowserActions {
     return this.observed(tabId, observe, async () => {
       let outcome: EvaluateOutcome;
       try {
-        outcome = await this.driver.evaluate(tabId, `return ${execExpression(script)};`, {
+        outcome = await this.driver.evaluateMain(tabId, `return ${execExpression(script)};`, {
           timeoutMs,
         });
       } catch (err) {
@@ -410,7 +459,7 @@ export class BrowserActions {
           if (opts.text !== "") {
             await this.driver.cdp(tabId, "Input.insertText", { text: opts.text });
           }
-          await this.driver.evaluate(tabId, DISPATCH_INPUT_EVENTS_SCRIPT, {
+          await this.driver.evaluateLibrary(tabId, DISPATCH_INPUT_EVENTS_SCRIPT, {
             timeoutMs: this.timing.helperTimeoutMs,
           });
         }
@@ -467,7 +516,7 @@ export class BrowserActions {
     target: BrowserTarget | undefined,
   ): Promise<{ before: string; secret: boolean } | undefined> {
     try {
-      const outcome = await this.driver.evaluate(tabId, fieldValueScript(target), {
+      const outcome = await this.driver.evaluateLibrary(tabId, fieldValueScript(target), {
         timeoutMs: this.timing.helperTimeoutMs,
       });
       if (!("value" in outcome)) return undefined;
@@ -554,7 +603,7 @@ export class BrowserActions {
   private async helper(tabId: number, script: string): Promise<unknown> {
     let outcome: EvaluateOutcome;
     try {
-      outcome = await this.driver.evaluate(tabId, script, {
+      outcome = await this.driver.evaluateLibrary(tabId, script, {
         timeoutMs: this.timing.helperTimeoutMs,
       });
     } catch (err) {
@@ -657,7 +706,7 @@ export class BrowserActions {
     let monitoring = false;
     if (!noMonitor) {
       try {
-        const begin = await this.driver.evaluate(tabId, MONITOR_BEGIN_SCRIPT, {
+        const begin = await this.driver.evaluateLibrary(tabId, MONITOR_BEGIN_SCRIPT, {
           timeoutMs: this.timing.helperTimeoutMs,
         });
         monitoring = "value" in begin;
@@ -699,7 +748,7 @@ export class BrowserActions {
     if (monitoring && !reloaded) {
       let end: EvaluateOutcome | null = null;
       try {
-        end = await this.driver.evaluate(tabId, MONITOR_END_SCRIPT, {
+        end = await this.driver.evaluateLibrary(tabId, MONITOR_END_SCRIPT, {
           timeoutMs: this.timing.helperTimeoutMs,
         });
       } catch {
@@ -730,7 +779,7 @@ export class BrowserActions {
   /** Stops a monitor that will not be read (best effort: the page may be gone). */
   private stopMonitor(tabId: number): void {
     void this.driver
-      .evaluate(tabId, MONITOR_STOP_SCRIPT, { timeoutMs: this.timing.helperTimeoutMs })
+      .evaluateLibrary(tabId, MONITOR_STOP_SCRIPT, { timeoutMs: this.timing.helperTimeoutMs })
       .catch(() => undefined);
   }
 

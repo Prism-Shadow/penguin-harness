@@ -144,12 +144,20 @@ export function renderTabs(res: BuiltinBrowserTabsResponse, t: BrowserMessages):
   );
 }
 
+/**
+ * A scan: the tab header, the tab list, a rule, the page, and under a viewport scan with more
+ * beyond it, one line counting the interactive elements above and below.
+ */
 export function renderScan(res: BuiltinBrowserScanResult, t: BrowserMessages): string {
+  const more = res.offscreen;
   return lines([
     tabHead(res.tab, t),
     tabList(res.tabs, res.activeTabId, t),
     "---",
     ...(res.content ? [res.content.replace(/\n+$/, "")] : []),
+    ...(more !== undefined && more.above + more.below > 0
+      ? [t.browser.offscreen(more.above, more.below)]
+      : []),
   ]);
 }
 
