@@ -54,6 +54,8 @@ export type Session = {
   status: SessionStatus
   when: { ago: number } | { yesterday: string } | { day: Record<Lang, string> }
   tokensK?: number
+  /** For a waiting session, the command it asks to run and why, the same on every screen. */
+  waitingFor?: { command: string; reason: Record<Lang, string> }
   unread?: boolean
   scheduled?: boolean
   channel?: boolean
@@ -67,6 +69,13 @@ const sessionData = {
   fixFlaky: {
     title: { en: "Fix flaky e2e in session list", zh: "修复会话列表里不稳定的 e2e" },
     project: "penguin-harness", model: "sonnet", machine: "local", status: "waiting", when: { ago: 8 }, tokensK: 188,
+    waitingFor: {
+      command: "git push origin fix/session-list",
+      reason: {
+        en: "Pushes the fixed test to `fix/session-list` on origin. Nothing is merged.",
+        zh: "把修好的测试推到 origin 的 `fix/session-list`，不会合并任何改动。",
+      },
+    },
   },
   uploadTest: {
     title: { en: "Fix the flaky upload test", zh: "修复不稳定的上传测试" },
@@ -186,14 +195,22 @@ export function machineName(m: { name: string | Record<Lang, string> }, lang: La
   return typeof m.name === "string" ? m.name : m.name[lang]
 }
 
+/**
+ * Joins Chinese text around a name, with one space wherever Han meets Latin or a digit:
+ * zhSpaced("在", "这台 Mac", "上") is 「在这台 Mac 上」, and build-box-02 gives 「在 build-box-02 上」.
+ * AutoCorrect checks the literal strings in the source, so it cannot see a gap made by `${}`.
+ */
+export function zhSpaced(...parts: string[]) {
+  return parts.reduce((a, b) => {
+    const gap = (/\p{Script=Han}$/u.test(a) && /^[A-Za-z0-9]/.test(b)) || (/[A-Za-z0-9]$/.test(a) && /^\p{Script=Han}/u.test(b))
+    return a + (gap ? " " : "") + b
+  })
+}
+
 /** The status-dot value for a machine: green when online, grey when not. */
 export function machineStatus(online: boolean) {
   return online ? ("success" as const) : ("stopped" as const)
 }
-
-/** The weekly budget: $19.00 of $50 spent, 38%. */
-export const weeklyBudget = { spent: 19, limit: 50 }
-export const weeklyBudgetPercent = Math.round((weeklyBudget.spent / weeklyBudget.limit) * 100)
 
 /**
  * Tokens over the last 30 days by model, in millions: 18.4M in all. `cost` is those tokens at the
@@ -206,20 +223,30 @@ export const tokensByModel = [models.opus, models.sonnet, models.haiku, models.g
 export const tokensTotalM = Math.round(tokensByModel.reduce((a, b) => a + b.tokens, 0) * 10) / 10
 
 /**
- * Thirty days of tokens, in thousands: a steady climb with a weekday rhythm (weekends run lighter),
- * computed rather than random, and scaled so the thirty days add up to `tokensTotalM`.
+ * Thirty days of tokens, in thousands, and of sessions: a steady climb in tokens and a slow fall in
+ * sessions (fewer, longer runs), with a weekday rhythm (weekends run lighter), computed rather than
+ * random. The tokens are scaled so the thirty days add up to `tokensTotalM`, the sessions to about
+ * 1,284. Day 1 is Monday, June 1; day 30 is today, Tuesday, June 30.
  */
 const shape = Array.from({ length: 30 }, (_, i) => {
   const weekday = Math.cos(((i - 2) / 7) * 2 * Math.PI)
   const input = 480 + i * 16 + weekday * 70
-  return { input, output: input * 0.38 + weekday * 12 }
+  return { input, output: input * 0.38 + weekday * 12, sessions: 46 - i * 0.25 + weekday * 13 }
 })
 const shapeTotal = shape.reduce((a, d) => a + d.input + d.output, 0)
 const scale = (tokensTotalM * 1000) / shapeTotal
-export const dailyTokensK = shape.map((d, i) => ({ day: i + 1, input: Math.round(d.input * scale), output: Math.round(d.output * scale) }))
+const sessionScale = 1284 / shape.reduce((a, d) => a + d.sessions, 0)
+export const dailyTokensK = shape.map((d, i) => ({
+  day: i + 1,
+  input: Math.round(d.input * scale),
+  output: Math.round(d.output * scale),
+  sessions: Math.round(d.sessions * sessionScale),
+}))
+type Day = (typeof dailyTokensK)[number]
 
-/** The last seven days of that series, in tokens: what the home card calls "this week". */
-export const weekTokens = dailyTokensK.slice(-7).reduce((a, d) => a + d.input + d.output, 0) * 1000
+const weekdays = { en: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"], zh: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"] }
+/** A day of the series as a weekday: day 24 is Wed / 周三, day 30 (today) is Tue / 周二. */
+export const weekday = (day: number, lang: Lang) => weekdays[lang][(day - 1) % 7]
 
 /** Spend this month by project, in dollars, split by agent (Coder, Reviewer, Planner). */
 export const spendByProject: { name: string; parts: number[] }[] = [
@@ -229,27 +256,47 @@ export const spendByProject: { name: string; parts: number[] }[] = [
 ]
 /** The month's cost: the same spend, summed ($104.40). */
 export const monthCost = cents(spendByProject.reduce((a, p) => a + p.parts.reduce((x, y) => x + y, 0), 0))
-/** Sessions in the last 30 days. */
-export const monthSessions = 1284
 
-const sumK = (days: typeof dailyTokensK) => days.reduce((a, d) => a + d.input + d.output, 0)
+/** The thirty days before the series, which it does not reach: the month's trends compare with these. */
+const previousMonth = { tokens: 16_400_000, cost: 96.6, sessions: 1340 }
+
+const sumK = (days: Day[]) => days.reduce((a, d) => a + d.input + d.output, 0)
+const sumSessions = (days: Day[]) => days.reduce((a, d) => a + d.sessions, 0)
+const costOf = (days: Day[]) => cents((monthCost * sumK(days)) / sumK(dailyTokensK))
 
 /**
- * One period of the dashboard: the last 7 or 30 days of the series, its tokens, and the month's cost
- * and sessions scaled by the period's share of the month's tokens. A week also has the week before
- * it, for the trend; the series does not reach back past the month.
+ * One period of the dashboard: the last 7 or 30 days of the series, with its tokens, cost and
+ * sessions. A period's cost is the month's cost by its share of the month's tokens. `previous` is the
+ * period before it, for the trends: the week before, from the series, or the month before.
  */
 export function usagePeriod(days: 7 | 30) {
   const slice = dailyTokensK.slice(-days)
-  const share = sumK(slice) / sumK(dailyTokensK)
+  const before = dailyTokensK.slice(-14, -7)
   return {
+    days,
     daily: slice,
     tokens: sumK(slice) * 1000,
-    previousTokens: days === 7 ? sumK(dailyTokensK.slice(-14, -7)) * 1000 : null,
-    cost: cents(monthCost * share),
-    byModel: tokensByModel.map((m) => ({ model: m.model, tokens: Math.round(m.tokens * share * 100) / 100 })),
-    sessions: Math.round(monthSessions * share),
+    cost: costOf(slice),
+    byModel: tokensByModel.map((m) => ({ model: m.model, tokens: Math.round(((m.tokens * sumK(slice)) / sumK(dailyTokensK)) * 100) / 100 })),
+    sessions: sumSessions(slice),
+    previous: days === 7 ? { tokens: sumK(before) * 1000, cost: costOf(before), sessions: sumSessions(before) } : previousMonth,
   }
+}
+export type UsagePeriod = ReturnType<typeof usagePeriod>
+
+/** The last seven days, ending today: the dashboard's 7 days and every "last 7 days" card. */
+export const week = usagePeriod(7)
+/** The last seven days of tokens: what the home Model usage card counts. */
+export const weekTokens = week.tokens
+
+/** The weekly budget: the last seven days' cost against $50 ($30.62, 61%). */
+export const weeklyBudget = { spent: week.cost, limit: 50 }
+export const weeklyBudgetPercent = Math.round((weeklyBudget.spent / weeklyBudget.limit) * 100)
+
+/** A change against the period before, as a signed percent with a true minus: +14.3%, −4.1%. */
+export function percentChange(now: number, before: number, digits = 1) {
+  const p = ((now - before) / before) * 100
+  return `${p < 0 ? "\u2212" : "+"}${Math.abs(p).toFixed(digits)}%`
 }
 
 /** "$104.40" */

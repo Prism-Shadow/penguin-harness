@@ -19,7 +19,10 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
-import { machineName, machines, machineStatus, usd, weeklyBudget, weeklyBudgetPercent } from "./demo-data"
+import { machineName, machines, machineStatus, usd, waitingSessions, weeklyBudget, weeklyBudgetPercent } from "./demo-data"
+
+// The one waiting approval, the same command the home card and the dashboard count.
+const waitingCommand = waitingSessions[0].waitingFor?.command ?? ""
 
 export const meta = {
   description: {
@@ -35,14 +38,14 @@ const copy = {
   en: {
     heading: "Everything an agent run needs, on one screen",
     approve: { title: "Approve from anywhere", text: "A command waits for you on your desk and on your phone. Allow it or deny it from either." },
-    command: "git push origin fix/session-list",
+    command: waitingCommand,
     allow: "Allow once",
     deny: "Deny",
     machines: { title: "Every machine in one list", text: "See which machine is free before you start a run." },
     sessions: (n: number) => (n === 1 ? "1 session" : `${n} sessions`),
     offline: "Offline",
     spend: { title: "Spend you can see", text: "Tokens and cost per session, with a budget that stops a run before it surprises you." },
-    budget: "This week",
+    budget: "Last 7 days",
     of: `of ${usd(weeklyBudget.limit).replace(".00", "")}`,
     review: { title: "Review before you merge", text: "Every file an agent touched, with its diff." },
     keys: { title: "Keyboard first", text: "Every action has a key. Press it, don’t hunt for it." },
@@ -55,14 +58,14 @@ const copy = {
   zh: {
     heading: "一次 Agent 运行需要的一切，都在一屏里",
     approve: { title: "随时随地批准", text: "命令会同时在电脑和手机上等你处理，在哪边都能允许或拒绝。" },
-    command: "git push origin fix/session-list",
+    command: waitingCommand,
     allow: "仅本次允许",
     deny: "拒绝",
     machines: { title: "所有机器，一张列表", text: "开始运行前，先看哪台机器空闲。" },
     sessions: (n: number) => `${n} 个会话`,
     offline: "离线",
     spend: { title: "花费一目了然", text: "每个会话的 Token 和费用，超出预算前自动停止。" },
-    budget: "本周",
+    budget: "近 7 天",
     of: `/ ${usd(weeklyBudget.limit).replace(".00", "")}`,
     review: { title: "合并前先审查", text: "Agent 动过的每个文件，连同它的差异。" },
     keys: { title: "键盘优先", text: "每个操作都有快捷键，按下即可，不必四处找。" },
