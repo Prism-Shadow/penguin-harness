@@ -122,7 +122,7 @@ export function penguinKitScript(from: string = fileURLToPath(import.meta.url)):
   for (const name of ["penguin-kit.js", "penguin-kit.mjs"]) {
     if (fs.existsSync(path.join(here, name))) return path.join(here, name);
   }
-  for (let dir = here; ; ) {
+  for (let dir = here; ;) {
     const bin = path.join(
       dir,
       "node_modules",
