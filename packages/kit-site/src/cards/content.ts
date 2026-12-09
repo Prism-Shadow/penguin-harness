@@ -1,7 +1,10 @@
 import type { Lang } from "../site/prefs"
 import {
   machines as m,
+  models,
+  sessionAge,
   sessionModels,
+  sessions as allSessions,
   spendByProject,
   tokensLabel,
   weekTokens,
@@ -9,22 +12,26 @@ import {
 } from "../blocks/demo-data"
 
 // The machines, models, tokens and budget are the blocks' own (src/blocks/demo-data.ts), so the
-// home cards and the blocks tell one story.
+// home cards and the blocks tell one story. So are the sessions: their titles, models and ages.
 const modelNames = sessionModels.map((x) => x.name)
 
 type State = "running" | "waiting" | "done"
+
+function recentSessions(lang: Lang) {
+  return [allSessions.migrate, allSessions.fixFlaky, allSessions.releaseNotes, allSessions.auditImporter].map((s) => ({
+    title: s.title[lang],
+    meta: `${s.project} · ${models[s.model].short}`,
+    time: sessionAge(s, lang),
+    state: s.status as State,
+  }))
+}
 
 const en = {
   sessions: {
     title: "Sessions",
     active: "Active",
     all: "All",
-    items: [
-      { title: "Migrate settings forms to Field", meta: "penguin-harness · Opus", time: "2m", state: "running" as State },
-      { title: "Fix flaky e2e in session list", meta: "penguin-harness · Sonnet", time: "8m", state: "waiting" as State },
-      { title: "Draft release notes for 0.3", meta: "docs · Haiku", time: "1h", state: "done" as State },
-      { title: "Audit theme-pack importer", meta: "theme-pack · Opus", time: "3h", state: "done" as State },
-    ],
+    items: recentSessions("en"),
   },
   approval: {
     title: "Run a shell command?",
@@ -130,12 +137,7 @@ const zh: CardContent = {
     title: "会话",
     active: "进行中",
     all: "全部",
-    items: [
-      { title: "把设置页表单迁移到 Field 组件", meta: "penguin-harness · Opus", time: "2 分钟", state: "running" },
-      { title: "修复会话列表里不稳定的 e2e", meta: "penguin-harness · Sonnet", time: "8 分钟", state: "waiting" },
-      { title: "起草 0.3 版本的发布说明", meta: "docs · Haiku", time: "1 小时", state: "done" },
-      { title: "审查主题包导入逻辑", meta: "theme-pack · Opus", time: "3 小时", state: "done" },
-    ],
+    items: recentSessions("zh"),
   },
   approval: {
     title: "允许运行这条命令吗？",

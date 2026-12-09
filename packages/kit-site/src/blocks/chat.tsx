@@ -70,7 +70,7 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
-import { sessionModels } from "./demo-data"
+import { machineName, machines, models as allModels, sessionAge, sessionModels, sessions, type Lang, type SessionId } from "./demo-data"
 
 import type { BlockMeta } from "../site/blocks"
 
@@ -87,6 +87,22 @@ export const meta: BlockMeta = {
 
 type Session = { title: string; meta: string; running?: boolean; active?: boolean }
 
+// The sessions in the sidebar, from the shared list (demo-data.ts): the open one first.
+const chatSession = sessions.uploadTest
+const todayIds: SessionId[] = ["uploadTest", "migrate", "releaseNotes", "auditImporter"]
+const earlierIds: SessionId[] = ["bumpBaseUi", "dockBlank"]
+function listed(ids: SessionId[], lang: Lang): Session[] {
+  return ids.map((id) => {
+    const s = sessions[id]
+    return {
+      title: s.title[lang],
+      meta: `${allModels[s.model].short} · ${sessionAge(s, lang)}`,
+      running: s.status === "running",
+      active: s === chatSession,
+    }
+  })
+}
+
 const copy = {
   en: {
     newSession: "New session",
@@ -94,18 +110,10 @@ const copy = {
     today: "Today",
     earlier: "Earlier",
     running: "Running",
-    todayItems: [
-      { title: "Fix the flaky upload test", meta: "Opus · now", running: true, active: true },
-      { title: "Migrate settings forms to Field", meta: "Sonnet · 12m" },
-      { title: "Draft release notes for 0.3", meta: "Haiku · 1h" },
-    ] as Session[],
-    earlierItems: [
-      { title: "Audit theme-pack importer", meta: "Opus · Mon" },
-      { title: "Bump Base UI to 1.6", meta: "Sonnet · Sun" },
-      { title: "Why is the dock blank on Linux?", meta: "Opus · Jun 2" },
-    ] as Session[],
-    title: "Fix the flaky upload test",
-    where: "penguin-harness · This Mac",
+    todayItems: listed(todayIds, "en"),
+    earlierItems: listed(earlierIds, "en"),
+    title: chatSession.title.en,
+    where: `${chatSession.project} · ${machineName(machines[chatSession.machine], "en")}`,
     ask: "The upload e2e test fails about one run in five. Find out why and fix it.",
     read: "Read `e2e/upload.spec.ts`",
     ran: "Ran `pnpm test:e2e upload --repeat-each 10`",
@@ -127,18 +135,10 @@ const copy = {
     today: "今天",
     earlier: "更早",
     running: "运行中",
-    todayItems: [
-      { title: "修复不稳定的上传测试", meta: "Opus · 刚刚", running: true, active: true },
-      { title: "把设置表单迁移到 Field", meta: "Sonnet · 12 分钟前" },
-      { title: "起草 0.3 的发布说明", meta: "Haiku · 1 小时前" },
-    ] as Session[],
-    earlierItems: [
-      { title: "审查主题包导入器", meta: "Opus · 周一" },
-      { title: "把 Base UI 升到 1.6", meta: "Sonnet · 周日" },
-      { title: "为什么 Linux 上的 Dock 是空的？", meta: "Opus · 6 月 2 日" },
-    ] as Session[],
-    title: "修复不稳定的上传测试",
-    where: "penguin-harness · 这台 Mac",
+    todayItems: listed(todayIds, "zh"),
+    earlierItems: listed(earlierIds, "zh"),
+    title: chatSession.title.zh,
+    where: `${chatSession.project} · ${machineName(machines[chatSession.machine], "zh")}`,
     ask: "上传的 e2e 测试大约 5 次失败 1 次。找出原因并修好它。",
     read: "读取了 `e2e/upload.spec.ts`",
     ran: "运行了 `pnpm test:e2e upload --repeat-each 10`",

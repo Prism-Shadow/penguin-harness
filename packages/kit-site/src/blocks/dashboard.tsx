@@ -83,15 +83,21 @@ import {
 
 import type { BlockMeta } from "../site/blocks"
 import {
-  dailyTokensK,
+  activeSessions,
   machineName,
   machines as allMachines,
   models as allModels,
-  monthCost,
-  monthSessions,
   person,
-  tokensByModel,
+  projects,
+  sessionAge,
+  sessionCost,
+  sessions as allSessions,
+  tokensLabel,
+  usagePeriod,
   usd,
+  waitingSessions,
+  type Lang,
+  type Session,
 } from "./demo-data"
 
 export const meta: BlockMeta = {
@@ -105,16 +111,24 @@ export const meta: BlockMeta = {
   replaces: "LobeHub dashboard: ConsoleShell, FilterSidebar, FilterStrip, ChartGrid",
 }
 
-type RunState = "running" | "waiting" | "done" | "failed"
+type RunState = Session["status"]
+type Period = "7d" | "30d"
+
+/** What a period's stats are built from (demo-data.ts): its tokens, cost and sessions. */
+type Usage = ReturnType<typeof usagePeriod>
+
+// The one session waiting for an approval, and where it waits.
+const waiting = waitingSessions[0]
 
 const copy = {
   en: {
-    project: "Project",
+    scope: "All projects",
+    projectCount: (n: number) => `${n} projects`,
     console: "Console",
     nav: ["Overview", "Sessions", "Machines", "Models", "Usage"],
     title: "Usage",
     period: "Period",
-    periods: { "7d": "7 days", "30d": "30 days", "90d": "90 days" },
+    periods: { "7d": "7 days", "30d": "30 days" } as Record<Period, string>,
     model: "Model",
     allModels: "All models",
     filters: "Filters",
@@ -122,11 +136,11 @@ const copy = {
     status: "Status",
     apply: "Apply filters",
     reset: "Reset",
-    stats: [
-      { label: "Tokens", value: "18.4M", trend: "+12.5%", up: true, headline: "Up 2M on last period", note: "Input and output, all models" },
-      { label: "Cost", value: usd(monthCost), trend: "+8.1%", up: true, headline: "Most of it on Opus", trendHeadline: false, note: `${usd(monthCost / monthSessions)} per session on average` },
-      { label: "Sessions", value: "1,284", trend: "-4.2%", up: false, headline: "Fewer, longer sessions", note: "Median run 6.4 min" },
-      { label: "Approvals waiting", value: "3", queue: "2 new", headline: "Oldest waiting 14 min", note: "On build-box-02 and this Mac" },
+    stats: (u: Usage) => [
+      { label: "Tokens", value: tokensLabel(u.tokens, "en"), trend: tokensTrend(u), up: true, headline: `Up ${tokensUp(u, "en")} on last period`, note: "Input and output, all models" },
+      { label: "Cost", value: usd(u.cost), trend: "+8.1%", up: true, headline: "Most of it on Opus", trendHeadline: false, note: `${usd(u.cost / u.sessions)} per session on average` },
+      { label: "Sessions", value: u.sessions.toLocaleString("en"), trend: "-4.2%", up: false, headline: "Fewer, longer sessions", note: "Median run 6.4 min" },
+      { label: "Approvals waiting", value: String(waitingSessions.length), queue: `${waitingSessions.length} new`, headline: `Waiting ${sessionAge(waiting, "en", true)}`, note: `On ${machineName(allMachines[waiting.machine], "en").replace("This", "this")}` },
     ],
     daily: "Tokens per day",
     dailyLead: "Thousands of tokens",
@@ -139,21 +153,15 @@ const copy = {
     recent: "Top sessions this period",
     cols: { session: "Session", model: "Model", status: "Status", tokens: "Tokens", cost: "Cost" },
     states: { running: "Running", waiting: "Waiting", done: "Done", failed: "Failed" } as Record<RunState, string>,
-    sessions: [
-      "Migrate settings forms to Field",
-      "Fix flaky e2e in session list",
-      "Draft release notes for 0.3",
-      "Audit theme-pack importer",
-      "Bump Base UI to 1.6",
-    ],
   },
   zh: {
-    project: "Project",
+    scope: "全部 Project",
+    projectCount: (n: number) => `${n} 个 Project`,
     console: "控制台",
     nav: ["概览", "会话", "机器", "模型", "用量"],
     title: "用量",
     period: "时间范围",
-    periods: { "7d": "7 天", "30d": "30 天", "90d": "90 天" },
+    periods: { "7d": "7 天", "30d": "30 天" } as Record<Period, string>,
     model: "模型",
     allModels: "全部模型",
     filters: "筛选",
@@ -161,11 +169,11 @@ const copy = {
     status: "状态",
     apply: "应用筛选",
     reset: "重置",
-    stats: [
-      { label: "Token", value: "1840 万", trend: "+12.5%", up: true, headline: "比上一周期多 200 万", note: "输入和输出，全部模型" },
-      { label: "费用", value: usd(monthCost), trend: "+8.1%", up: true, headline: "大部分花在 Opus 上", trendHeadline: false, note: `平均每个会话 ${usd(monthCost / monthSessions)}` },
-      { label: "会话", value: "1,284", trend: "-4.2%", up: false, headline: "会话更少，但更长", note: "运行时长中位数 6.4 分钟" },
-      { label: "待审批", value: "3", queue: "新增 2 条", headline: "最早的已等 14 分钟", note: "在 build-box-02 和这台 Mac 上" },
+    stats: (u: Usage) => [
+      { label: "Token", value: tokensLabel(u.tokens, "zh"), trend: tokensTrend(u), up: true, headline: `比上一周期多 ${tokensUp(u, "zh")}`, note: "输入和输出，全部模型" },
+      { label: "费用", value: usd(u.cost), trend: "+8.1%", up: true, headline: "大部分花在 Opus 上", trendHeadline: false, note: `平均每个会话 ${usd(u.cost / u.sessions)}` },
+      { label: "会话", value: u.sessions.toLocaleString("en"), trend: "-4.2%", up: false, headline: "会话更少，但更长", note: "运行时长中位数 6.4 分钟" },
+      { label: "待审批", value: String(waitingSessions.length), queue: `新增 ${waitingSessions.length} 条`, headline: `已等 ${sessionAge(waiting, "zh")}`, note: `在${machineName(allMachines[waiting.machine], "zh")}上` },
     ],
     daily: "每日 Token",
     dailyLead: "单位：千 Token",
@@ -178,30 +186,35 @@ const copy = {
     recent: "本周期用量最多的会话",
     cols: { session: "会话", model: "模型", status: "状态", tokens: "Token", cost: "费用" },
     states: { running: "运行中", waiting: "等待中", done: "已完成", failed: "失败" } as Record<RunState, string>,
-    sessions: ["把设置表单迁移到 Field", "修复会话列表里不稳定的 e2e", "起草 0.3 的发布说明", "审查主题包导入器", "把 Base UI 升到 1.6"],
   },
 }
 type Copy = (typeof copy)["en"]
 
+function useLang(): Lang {
+  return useKitLocale() === "zh" ? "zh" : "en"
+}
+
 function useCopy(): Copy {
-  return copy[useKitLocale() === "zh" ? "zh" : "en"]
+  return copy[useLang()]
+}
+
+/** A week against the week before it, from the series; the month's trend is given (+12.5%, up 2M). */
+function tokensTrend(u: Usage) {
+  return u.previousTokens == null ? "+12.5%" : `+${(((u.tokens - u.previousTokens) / u.previousTokens) * 100).toFixed(1)}%`
+}
+function tokensUp(u: Usage, lang: Lang) {
+  return u.previousTokens == null ? (lang === "zh" ? "200 万" : "2M") : tokensLabel(u.tokens - u.previousTokens, lang)
 }
 
 const navIcons = [LayoutDashboardIcon, MessagesSquareIcon, ServerIcon, BoxesIcon, ActivityIcon]
 
-// Thirty days of usage in thousands of tokens, adding up to the Tokens stat (demo-data.ts).
-const daily = dailyTokensK
-const dailyTicks = [1, 8, 15, 22, 29]
+// The chart's ticks for each period: a week a day apart, a month a week apart.
+const dailyTicks: Record<Period, number[]> = { "7d": [24, 26, 28, 30], "30d": [1, 8, 15, 22, 29] }
 
-const byModel = tokensByModel
-
-const sessions: { project: string; model: string; tokens: string; cost: string; status: RunState }[] = [
-  { project: "penguin-harness", model: "Opus", tokens: "412k", cost: "$9.84", status: "running" },
-  { project: "penguin-harness", model: "Sonnet", tokens: "188k", cost: "$1.92", status: "waiting" },
-  { project: "docs", model: "Haiku", tokens: "54k", cost: "$0.11", status: "done" },
-  { project: "theme-pack", model: "Opus", tokens: "306k", cost: "$7.25", status: "done" },
-  { project: "penguin-harness", model: "Sonnet", tokens: "97k", cost: "$0.98", status: "failed" },
-]
+// The sessions that used the most tokens, most first; each costs its tokens at its model's rate.
+const topSessions = Object.values(allSessions)
+  .filter((s) => s.tokensK != null)
+  .sort((a, b) => (b.tokensK ?? 0) - (a.tokensK ?? 0))
 
 const iconStatus = { running: "running", waiting: "pending", done: "success", failed: "error" } as const
 
@@ -280,8 +293,8 @@ function AppSidebar() {
                 <CpuIcon className="size-4" />
               </div>
               <div className="grid flex-1 text-start text-sm leading-tight">
-                <span className="truncate font-medium">penguin-harness</span>
-                <span className="text-muted-foreground truncate text-xs">{t.project}</span>
+                <span className="truncate font-medium">{t.scope}</span>
+                <span className="text-muted-foreground truncate text-xs">{t.projectCount(projects.length)}</span>
               </div>
               <ChevronsUpDownIcon className="ms-auto" />
             </SidebarMenuButton>
@@ -301,7 +314,7 @@ function AppSidebar() {
                       <Icon />
                       <span>{title}</span>
                     </SidebarMenuButton>
-                    {i === 1 ? <SidebarMenuBadge>12</SidebarMenuBadge> : null}
+                    {i === 1 ? <SidebarMenuBadge>{activeSessions.length}</SidebarMenuBadge> : null}
                   </SidebarMenuItem>
                 )
               })}
@@ -330,8 +343,11 @@ function AppSidebar() {
 }
 
 export default function DashboardBlock() {
-  const t = useCopy()
-  const [period, setPeriod] = React.useState("30d")
+  const lang = useLang()
+  const t = copy[lang]
+  const [period, setPeriod] = React.useState<Period>("30d")
+  // The period drives the stats and the chart (demo-data.ts `usagePeriod`).
+  const usage = usagePeriod(period === "7d" ? 7 : 30)
   const models = [
     { label: t.allModels, value: "all" },
     // Every model the By model chart counts.
@@ -355,8 +371,8 @@ export default function DashboardBlock() {
         </header>
         <div className="@container/main flex flex-1 flex-col gap-4 p-4 md:gap-6 lg:p-6">
           <div className="flex flex-wrap items-center gap-2">
-            <Segmented size="sm" value={period} onValueChange={setPeriod} aria-label={t.period}>
-              {(["7d", "30d", "90d"] as const).map((k) => (
+            <Segmented size="sm" value={period} onValueChange={(v) => setPeriod(v as Period)} aria-label={t.period}>
+              {(["7d", "30d"] as const).map((k) => (
                 <SegmentedItem key={k} value={k}>
                   {t.periods[k]}
                 </SegmentedItem>
@@ -377,7 +393,7 @@ export default function DashboardBlock() {
             <FiltersSheet />
           </div>
           <div className="grid grid-cols-1 gap-4 @xl/main:grid-cols-2 @5xl/main:grid-cols-4">
-            {t.stats.map((s) => (
+            {t.stats(usage).map((s) => (
               <Stat key={s.label} variant="outline">
                 <StatLabel>{s.label}</StatLabel>
                 <StatValue className="tabular-nums">{s.value}</StatValue>
@@ -418,7 +434,7 @@ export default function DashboardBlock() {
               </CardHeader>
               <CardContent>
                 <ChartContainer config={dailyConfig} className="aspect-auto h-60 w-full">
-                  <AreaChart accessibilityLayer data={daily} margin={{ left: 22, right: 22 }}>
+                  <AreaChart accessibilityLayer data={usage.daily} margin={{ left: 22, right: 22 }}>
                     <defs>
                       <linearGradient id="dashboard-fill-input" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="var(--color-input)" stopOpacity={0.8} />
@@ -432,7 +448,7 @@ export default function DashboardBlock() {
                     <CartesianGrid vertical={false} />
                     <XAxis
                       dataKey="day"
-                      ticks={dailyTicks}
+                      ticks={dailyTicks[period]}
                       interval={0}
                       tickLine={false}
                       axisLine={false}
@@ -457,7 +473,7 @@ export default function DashboardBlock() {
               </CardHeader>
               <CardContent>
                 <ChartContainer config={byModelConfig} className="aspect-auto h-60 w-full">
-                  <BarChart accessibilityLayer data={byModel} layout="vertical" margin={{ left: 0, right: 8 }}>
+                  <BarChart accessibilityLayer data={usage.byModel} layout="vertical" margin={{ left: 0, right: 8 }}>
                     <CartesianGrid horizontal={false} />
                     <YAxis dataKey="model" type="category" tickLine={false} axisLine={false} width={56} />
                     <XAxis type="number" hide />
@@ -484,18 +500,18 @@ export default function DashboardBlock() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {sessions.map((s, i) => (
-                    <TableRow key={t.sessions[i]}>
+                  {topSessions.map((s) => (
+                    <TableRow key={s.title.en}>
                       <TableCell>
-                        <div className="font-medium">{t.sessions[i]}</div>
+                        <div className="font-medium">{s.title[lang]}</div>
                         <div className="text-muted-foreground text-xs">{s.project}</div>
                       </TableCell>
-                      <TableCell>{s.model}</TableCell>
+                      <TableCell>{allModels[s.model].short}</TableCell>
                       <TableCell>
                         <StatusBadge status={s.status} />
                       </TableCell>
-                      <TableCell className="text-end tabular-nums">{s.tokens}</TableCell>
-                      <TableCell className="text-end tabular-nums">{s.cost}</TableCell>
+                      <TableCell className="text-end tabular-nums">{s.tokensK}k</TableCell>
+                      <TableCell className="text-end tabular-nums">{usd(sessionCost(s))}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

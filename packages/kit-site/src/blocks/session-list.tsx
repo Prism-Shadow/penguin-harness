@@ -51,6 +51,8 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
+import { sessionClock, sessionDay, sessions as shared, type SessionId } from "./demo-data"
+
 export const meta = {
   description: {
     en: "Session list grouped by last activity",
@@ -71,46 +73,36 @@ type Session = {
   channel?: boolean
 }
 
+// The sessions, from the shared list (demo-data.ts): each lands in its day's group, with the
+// clock time of its last activity, and its state marked when it runs or waits for the person.
+const pinnedIds: SessionId[] = ["releaseChecklist", "dependencyAudit"]
+const listedIds: SessionId[] = [
+  "fixFlaky",
+  "migrate",
+  "windowsInstaller",
+  "blogCaching",
+  "bumpBaseUi",
+  "telegramProxies",
+  "translateDocs",
+  "profileTrace",
+]
+function toRow(id: SessionId): Session {
+  const s = shared[id]
+  return {
+    id,
+    title: s.title,
+    time: { en: sessionClock(s, "en"), zh: sessionClock(s, "zh") },
+    live: s.status === "running" ? "running" : s.status === "waiting" ? "waiting" : s.unread ? "unread" : undefined,
+    scheduled: s.scheduled,
+    channel: s.channel,
+  }
+}
 const sessions: { group: "pinned" | "today" | "yesterday" | "earlier"; items: Session[] }[] = [
-  {
-    group: "pinned",
-    items: [
-      { id: "s1", title: { en: "Release checklist for 0.3", zh: "0.3 版本发布清单" }, time: { en: "09:12", zh: "09:12" }, scheduled: true },
-      { id: "s2", title: { en: "Nightly dependency audit", zh: "每晚依赖审计" }, time: { en: "02:00", zh: "02:00" }, live: "running", scheduled: true },
-    ],
-  },
-  {
-    group: "today",
-    items: [
-      { id: "s3", title: { en: "Fix flaky e2e in session list", zh: "修复会话列表里不稳定的端到端测试" }, time: { en: "11:48", zh: "11:48" }, live: "waiting" },
-      { id: "s4", title: { en: "Migrate settings forms to Field", zh: "把设置表单迁移到 Field" }, time: { en: "11:02", zh: "11:02" }, live: "running" },
-      {
-        id: "s5",
-        title: {
-          en: "Investigate why the Windows installer leaves an empty program folder behind after an upgrade from 0.2.18",
-          zh: "排查 Windows 安装程序从 0.2.18 升级后为什么会留下一个空的程序文件夹，以及卸载时是否也会出现同样的问题",
-        },
-        time: { en: "10:31", zh: "10:31" },
-        live: "unread",
-        channel: true,
-      },
-      { id: "s6", title: { en: "Draft the blog post on prompt caching", zh: "起草关于提示词缓存的博客文章" }, time: { en: "08:15", zh: "08:15" } },
-    ],
-  },
-  {
-    group: "yesterday",
-    items: [
-      { id: "s7", title: { en: "Bump Base UI to 1.6", zh: "把 Base UI 升级到 1.6" }, time: { en: "18:40", zh: "18:40" } },
-      { id: "s8", title: { en: "Answer the Telegram question about proxies", zh: "回复 Telegram 上关于代理服务器的问题" }, time: { en: "16:05", zh: "16:05" }, channel: true },
-    ],
-  },
-  {
-    group: "earlier",
-    items: [
-      { id: "s9", title: { en: "Translate the docs landing page", zh: "翻译文档首页" }, time: { en: "Mon", zh: "周一" } },
-      { id: "s10", title: { en: "Profile the trace view", zh: "分析 Trace 视图的性能" }, time: { en: "Dec 2", zh: "12 月 2 日" } },
-    ],
-  },
+  { group: "pinned", items: pinnedIds.map(toRow) },
+  ...(["today", "yesterday", "earlier"] as const).map((group) => ({
+    group,
+    items: listedIds.filter((id) => sessionDay(shared[id]) === group).map(toRow),
+  })),
 ]
 
 const copy = {
