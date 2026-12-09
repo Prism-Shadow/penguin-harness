@@ -15,8 +15,9 @@
  *   restart), said on hover.
  * - Under the name, the plugin's one-line description, read as the card reads it. A plugin gone
  *   from the library has none to read, and no line, as a hook package without one has none.
- * - The npm version, quiet, then the actions: Install for an available plugin; Update while an
- *   installed one is behind the library or missing a part; Use library version while its copy is
+ * - The npm version, quiet — the Agent's copy's own where its install recorded one, else the
+ *   library's, but not beside a copy newer than it (agent-plugin-version.ts) — then the
+ *   actions: Install for an available plugin; Update while an installed one is behind the library or missing a part; Use library version while its copy is
  *   newer than the library's (the same reinstall, which then brings the older version back); Enable server module, or Ask the
  *   administrator, while its module is off (plugin-status.ts `agentModuleMark`); the owner's
  *   Uninstall, the glyph alone as on a hook package's row.
@@ -56,6 +57,7 @@ import {
   SkillTile,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { AgentPluginActions } from "./agent-plugin-actions";
+import { aheadVersionChange, rowMetaVersion } from "./agent-plugin-version";
 
 /** Each status's glyph, and its tone; a status without one recedes. */
 const STATUS_MARK: Record<AgentPluginStatus, { glyph: string; tone?: ToneName }> = {
@@ -69,12 +71,15 @@ const STATUS_MARK: Record<AgentPluginStatus, { glyph: string; tone?: ToneName }>
 
 /**
  * What a plugin's status means on this Agent, in a sentence: for one behind or ahead of the
- * library, naming the library's version when the server named it.
+ * library, naming the library's version when the server named it — and, for a copy ahead of it
+ * that recorded its own npm version, the move back (`0.3.0 → 0.2.0`).
  */
 export function agentStatusHint(
-  entry: Pick<AgentPluginGroup, "status" | "libraryVersion">,
+  entry: Pick<AgentPluginGroup, "status" | "libraryVersion" | "installedVersion">,
 ): string {
   const { status, libraryVersion } = entry;
+  const change = aheadVersionChange(entry);
+  if (change !== null) return S.agentPlugins.statusHintAheadOf(change.from, change.to);
   if (libraryVersion !== null && (status === "update" || status === "ahead")) {
     return S.agentPlugins.statusHintVersion[status](libraryVersion);
   }
@@ -85,7 +90,7 @@ export function agentStatusHint(
 export function AgentStatusMark({
   entry,
 }: {
-  entry: Pick<AgentPluginGroup, "status" | "libraryVersion">;
+  entry: Pick<AgentPluginGroup, "status" | "libraryVersion" | "installedVersion">;
 }) {
   const { glyph, tone } = STATUS_MARK[entry.status];
   return (
@@ -344,9 +349,7 @@ export function AgentPluginRow({
   marked: boolean;
   onOpen: () => void;
 }) {
-  // The row's version is the library's. Beside a copy newer than it, it would read as the
-  // Agent's, which no record on the Agent says; the status hint names it as the library's.
-  const version = row === undefined || entry.status === "ahead" ? undefined : rowVersion(row);
+  const version = rowMetaVersion(entry, row === undefined ? undefined : rowVersion(row));
   return (
     <ListRow
       as="li"

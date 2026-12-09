@@ -440,13 +440,13 @@ Skill 的目录名是权威名称，必须匹配 `^[A-Za-z0-9_-]+$`，并覆盖 
 | `description` | 注入系统提示词的英文单行描述 |
 | `version` | 该 Skill 自己的日期版本 `YYYY.MM.DD.N` |
 
-已安装的副本自带描述。加载时，插件库会重新生成每个 Skill 的 frontmatter，加上卡片的 `shortDescription` 与 `shortDescriptionZh`（写作 `short_description` 与 `short_description_zh`），保留 Skill 自己的 `version`，然后写入 `agent_state/skills/`，做法与已安装钩子包的 `hooks.json` 由 hooks 贡献生成时一致。更新检查读取安装副本 frontmatter 里的 `version`，Web App 则读取其中的简短描述。
+已安装的副本自带描述。加载时，插件库会重新生成每个 Skill 的 frontmatter，加上卡片的 `shortDescription` 与 `shortDescriptionZh`（写作 `short_description` 与 `short_description_zh`），保留 Skill 自己的 `version`，并以 `plugin_version` 写上插件的 npm 版本，然后写入 `agent_state/skills/`，做法与已安装钩子包的 `hooks.json` 由 hooks 贡献生成时一致。更新检查读取安装副本 frontmatter 里的 `version`，Web App 则读取其中的简短描述，并从 `plugin_version` 读出副本装自插件的哪个版本。
 
 解析很宽容：只有第一个 `---` 块里的 `key: value` 标量行才算数。`version` 既不是 `YYYY.MM.DD.N`、也不是旧版安装副本使用的 `YYYY-MM-DD.N` 时，就按空值处理。空版本比任何插件库版本都旧，所以插件库里的副本算作可用的更新。管理员安装的插件中的 Skill 可以完全不带 `version`：它按无版本处理，其已安装副本永远不会被提示更新。
 
 ### 钩子包清单
 
-安装后的钩子包就是插件的 `hooks/` 目录，安装为 `agent_state/hooks/<plugin>/`，脚本旁边附带一份生成的 `hooks.json`。清单保存插件的标识字段（`name`；`description`，取自 npm 的 `description`；`description_zh`，取自卡片的 `descriptionZh`）、钩子包自己的 `version`（即插件 hooks 贡献的 `version`），以及每个钩子点各自的命令列表：
+安装后的钩子包就是插件的 `hooks/` 目录，安装为 `agent_state/hooks/<plugin>/`，脚本旁边附带一份生成的 `hooks.json`。清单保存插件的标识字段（`name`；`description`，取自 npm 的 `description`；`description_zh`，取自卡片的 `descriptionZh`）、钩子包自己的 `version`（即插件 hooks 贡献的 `version`）、以 `plugin_version` 记下的插件 npm 版本（仅作展示），以及每个钩子点各自的命令列表：
 
 ```json
 {
@@ -454,6 +454,7 @@ Skill 的目录名是权威名称，必须匹配 `^[A-Za-z0-9_-]+$`，并覆盖 
   "description": "Goal mode: …",
   "description_zh": "目标模式：…",
   "version": "2026.09.29.1",
+  "plugin_version": "0.3.0",
   "stop": [{ "command": "stop.mjs", "timeout": 60 }],
   "pre_tool_use": [],
   "user_prompt": [{ "command": "start.mjs", "timeout": 60, "trigger": "host" }]

@@ -440,13 +440,13 @@ A library `SKILL.md` has three frontmatter fields. The short descriptions live o
 | `description` | English one-liner injected into the system prompt |
 | `version` | The Skill's own date version, `YYYY.MM.DD.N` |
 
-The installed copy describes itself. At load time the library regenerates each Skill's frontmatter with the card's `shortDescription` and `shortDescriptionZh` added, as `short_description` and `short_description_zh`, and the Skill's own `version` kept, the same way an installed hook package's `hooks.json` is generated from its hooks contribution, and writes that into `agent_state/skills/`. Update checks read the installed frontmatter's `version`, and the Web App reads its short descriptions.
+The installed copy describes itself. At load time the library regenerates each Skill's frontmatter with the card's `shortDescription` and `shortDescriptionZh` added, as `short_description` and `short_description_zh`, the Skill's own `version` kept, and the plugin's npm version added as `plugin_version`, the same way an installed hook package's `hooks.json` is generated from its hooks contribution, and writes that into `agent_state/skills/`. Update checks read the installed frontmatter's `version`, and the Web App reads its short descriptions and, from `plugin_version`, which release of the plugin the copy came from.
 
 Parsing is tolerant: only `key: value` scalar lines inside the first `---` block count. A `version` that is neither `YYYY.MM.DD.N` nor the legacy `YYYY-MM-DD.N` of an older installed copy reads as empty. An empty version is older than any library version, so the library's copy counts as an update. A Skill of a plugin an admin installed may carry no `version` at all; it reads as unversioned, and its installed copy is never offered an update.
 
 ### Hook package manifest
 
-An installed hook package is the plugin's `hooks/` directory, installed as `agent_state/hooks/<plugin>/` with a generated `hooks.json` beside the scripts. The manifest holds the plugin's identity fields (`name`; `description`, from npm's `description`; `description_zh`, from the card's `descriptionZh`), the package's own `version` (the `version` of the plugin's hooks contribution) and one command list per hook point:
+An installed hook package is the plugin's `hooks/` directory, installed as `agent_state/hooks/<plugin>/` with a generated `hooks.json` beside the scripts. The manifest holds the plugin's identity fields (`name`; `description`, from npm's `description`; `description_zh`, from the card's `descriptionZh`), the package's own `version` (the `version` of the plugin's hooks contribution), the plugin's npm version as `plugin_version` (display only) and one command list per hook point:
 
 ```json
 {
@@ -454,6 +454,7 @@ An installed hook package is the plugin's `hooks/` directory, installed as `agen
   "description": "Goal mode: …",
   "description_zh": "目标模式：…",
   "version": "2026.09.29.1",
+  "plugin_version": "0.3.0",
   "stop": [{ "command": "stop.mjs", "timeout": 60 }],
   "pre_tool_use": [],
   "user_prompt": [{ "command": "start.mjs", "timeout": 60, "trigger": "host" }]

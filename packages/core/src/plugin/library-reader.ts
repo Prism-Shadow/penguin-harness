@@ -77,6 +77,8 @@ export interface HookManifest {
   description_zh?: string;
   /** The package's own version, `YYYY.MM.DD.N` — a library plugin's hooks contribution `version` (an installed copy may carry the legacy `YYYY-MM-DD.N`, a hand-written one anything). */
   version: string;
+  /** The npm version of the plugin the package came with: display only, the dated `version` is what update checks read. Absent on a copy installed before the field and on one written by hand. */
+  plugin_version?: string;
   /** Stop commands, consulted after every Task of a run. */
   stop: HookCommand[];
   /** Pre-tool-use commands, consulted before each tool call's approval. */
@@ -266,8 +268,9 @@ function readSkillDir(
  * Resolves a library skill against its plugin: the plugin's UI short descriptions are the
  * skill's, its icon becomes the skill's, and the installable `content` gets the full frontmatter
  * regenerated in canonical field order, carrying the skill's own `version` (none for an
- * unversioned one) — the installed copy is self-describing (update checks read its `version`,
- * the UI its short descriptions and icon) the same way an installed hook package's hooks.json is
+ * unversioned one) and the plugin's npm version as `plugin_version` — the installed copy is
+ * self-describing (update checks read its `version`, the UI its short descriptions, icon and
+ * the plugin version it came from) the same way an installed hook package's hooks.json is
  * generated.
  */
 function stampSkill(
@@ -276,15 +279,19 @@ function stampSkill(
     shortDescription?: string;
     shortDescriptionZh?: string;
     icon?: IconImage;
+    /** The plugin's npm version; "" for none. */
+    version: string;
   },
 ): LibrarySkill {
   const { shortDescription, shortDescriptionZh } = plugin;
+  const pluginVersion = plugin.version !== "" ? plugin.version : undefined;
   const front = formatFrontmatter([
     ["name", skill.name],
     ["description", skill.description],
     ["short_description", shortDescription],
     ["short_description_zh", shortDescriptionZh],
     ["version", skill.version !== "" ? skill.version : undefined],
+    ["plugin_version", pluginVersion],
   ]);
   const body = skill.content.replace(/^﻿?---\r?\n[\s\S]*?\r?\n---/, "");
   return {
@@ -292,6 +299,7 @@ function stampSkill(
     ...(shortDescription !== undefined ? { shortDescription } : {}),
     ...(shortDescriptionZh !== undefined ? { shortDescriptionZh } : {}),
     ...(plugin.icon !== undefined ? { icon: plugin.icon } : {}),
+    ...(pluginVersion !== undefined ? { pluginVersion } : {}),
     content: `${front}${body}`,
   };
 }
@@ -417,6 +425,8 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
           ...(card.descriptionZh !== undefined ? { description_zh: card.descriptionZh } : {}),
           // The package's own dated version: what an installed hooks.json is compared against.
           version: declaredHooks.version,
+          // The plugin's npm version, so the installed copy names the release it came from.
+          ...(manifest.version !== "" ? { plugin_version: manifest.version } : {}),
           stop: declaredHooks.stop,
           pre_tool_use: declaredHooks.pre_tool_use,
           user_prompt: declaredHooks.user_prompt,
@@ -488,6 +498,7 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
         ...(shortDescription !== undefined ? { shortDescription } : {}),
         ...(shortDescriptionZh !== undefined ? { shortDescriptionZh } : {}),
         ...(icon !== undefined ? { icon } : {}),
+        version: manifest.version,
       }),
     ),
     ...(hooks !== undefined ? { hooks } : {}),
