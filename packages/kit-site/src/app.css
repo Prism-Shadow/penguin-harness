@@ -106,6 +106,12 @@
   .kit-table-wrap td[data-long-code]:first-child:has(> code:only-child) {
     @apply whitespace-normal;
   }
+  /* Code inside a cell's prose (mdx-components.tsx, Table data-prose: llms-txt's
+     /docs/components/button.md) breaks anywhere, as in a paragraph, so a path never pushes the
+     table past a phone's edge. (`:has(> code:only-child)` can't tell: text nodes aren't children.) */
+  .kit-prose .kit-table-wrap td[data-prose] code {
+    overflow-wrap: anywhere;
+  }
   .kit-table-wrap td {
     @apply border-b py-3 pr-4 align-top last:pr-0;
   }

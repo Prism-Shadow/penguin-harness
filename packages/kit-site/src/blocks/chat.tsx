@@ -73,7 +73,7 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
-import { machineName, machines, models as allModels, sessionAge, sessionModels, sessions, type Lang, type SessionId } from "./demo-data"
+import { machineName, machines, models as allModels, sessionAge, sessionDay, sessionModels, sessions, type Lang, type SessionId } from "./demo-data"
 
 import type { BlockMeta } from "../site/blocks"
 
@@ -92,8 +92,12 @@ type Session = { title: string; meta: string; running?: boolean; active?: boolea
 
 // The sessions in the sidebar, from the shared list (demo-data.ts): the open one first.
 const chatSession = sessions.uploadTest
-const todayIds: SessionId[] = ["uploadTest", "migrate", "releaseNotes", "auditImporter"]
-const earlierIds: SessionId[] = ["bumpBaseUi", "dockBlank"]
+// Grouped by day as the session list groups them (sessionDay): Today, Yesterday, Earlier.
+const sidebarIds: SessionId[] = ["uploadTest", "migrate", "releaseNotes", "auditImporter", "bumpBaseUi", "dockBlank"]
+const onDay = (day: ReturnType<typeof sessionDay>) => sidebarIds.filter((id) => sessionDay(sessions[id]) === day)
+const todayIds = onDay("today")
+const yesterdayIds = onDay("yesterday")
+const earlierIds = onDay("earlier")
 function listed(ids: SessionId[], lang: Lang): Session[] {
   return ids.map((id) => {
     const s = sessions[id]
@@ -111,9 +115,11 @@ const copy = {
     newSession: "New session",
     search: "Search sessions",
     today: "Today",
+    yesterday: "Yesterday",
     earlier: "Earlier",
     running: "Running",
     todayItems: listed(todayIds, "en"),
+    yesterdayItems: listed(yesterdayIds, "en"),
     earlierItems: listed(earlierIds, "en"),
     title: chatSession.title.en,
     where: `${chatSession.project} · ${machineName(machines[chatSession.machine], "en")}`,
@@ -136,9 +142,11 @@ const copy = {
     newSession: "新建会话",
     search: "搜索会话",
     today: "今天",
+    yesterday: "昨天",
     earlier: "更早",
     running: "运行中",
     todayItems: listed(todayIds, "zh"),
+    yesterdayItems: listed(yesterdayIds, "zh"),
     earlierItems: listed(earlierIds, "zh"),
     title: chatSession.title.zh,
     where: `${chatSession.project} · ${machineName(machines[chatSession.machine], "zh")}`,
@@ -321,6 +329,7 @@ export default function ChatBlock() {
         </SidebarHeader>
         <SidebarContent>
           <SessionList label={t.today} items={t.todayItems} running={t.running} />
+          <SessionList label={t.yesterday} items={t.yesterdayItems} running={t.running} />
           <SessionList label={t.earlier} items={t.earlierItems} running={t.running} />
         </SidebarContent>
       </Sidebar>

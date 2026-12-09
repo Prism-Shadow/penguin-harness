@@ -67,11 +67,11 @@ const normal = {
       invalid: "Choose at least one.",
     },
     radios: {
-      legend: "Approval mode",
+      legend: "Permission mode",
       items: [
-        { value: "ask", label: "Ask every time", description: "Each tool call waits for you." },
+        { value: "ask", label: "Always ask", description: "Each tool call waits for you." },
         { value: "edits", label: "Allow edits", description: "File edits run; commands still ask." },
-        { value: "all", label: "Allow everything", description: "Only for trusted, sandboxed machines." },
+        { value: "all", label: "Allow all", description: "Only for trusted, sandboxed machines." },
       ],
     },
     sliders: [
@@ -110,11 +110,11 @@ const normal = {
       invalid: "请至少选择一项。",
     },
     radios: {
-      legend: "批准模式",
+      legend: "权限模式",
       items: [
-        { value: "ask", label: "每次都询问", description: "每个工具调用都等你批准。" },
-        { value: "edits", label: "允许编辑", description: "文件编辑直接执行，命令仍会询问。" },
-        { value: "all", label: "全部允许", description: "仅用于可信且有沙箱的机器。" },
+        { value: "ask", label: "总是询问", description: "每个工具调用都等你批准。" },
+        { value: "edits", label: "放行编辑", description: "文件编辑直接执行，命令仍会询问。" },
+        { value: "all", label: "全部放行", description: "仅用于可信且有沙箱的机器。" },
       ],
     },
     sliders: [
@@ -163,11 +163,11 @@ const worst: Record<"en" | "zh", Copy> = {
       invalid: "Choose at least one of the 3 options, or turn notifications off for this workspace in Settings → Notifications.",
     },
     radios: {
-      legend: "Approval mode",
+      legend: "Permission mode",
       items: [
         { value: "ask", label: "Ask", description: "" },
         { value: "edits", label: "Allow edits to files under packages/kit/src/components without asking, but ask before any shell command", description: PATH },
-        { value: "all", label: "🚨 Allow everything", description: "Only for trusted, sandboxed machines. Agents can push, deploy and spend up to 1,234,567 tokens per session." },
+        { value: "all", label: "🚨 Allow all", description: "Only for trusted, sandboxed machines. Agents can push, deploy and spend up to 1,234,567 tokens per session." },
       ],
     },
     sliders: [
@@ -206,11 +206,11 @@ const worst: Record<"en" | "zh", Copy> = {
       invalid: "请在 3 个选项中至少选择一项，或在「设置 → 通知」中关闭此工作区的通知。",
     },
     radios: {
-      legend: "批准模式",
+      legend: "权限模式",
       items: [
         { value: "ask", label: "问", description: "" },
         { value: "edits", label: "允许直接编辑 packages/kit/src/components 下的文件，但运行任何 Shell 命令前都要询问", description: PATH },
-        { value: "all", label: "🚨 全部允许", description: "仅用于可信且有沙箱的机器。Agent 可以推送、部署，并在每个会话中消耗多达 1,234,567 个 Token。" },
+        { value: "all", label: "🚨 全部放行", description: "仅用于可信且有沙箱的机器。Agent 可以推送、部署，并在每个会话中消耗多达 1,234,567 个 Token。" },
       ],
     },
     sliders: [
