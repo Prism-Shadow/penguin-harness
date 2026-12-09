@@ -8,6 +8,8 @@ component: true
 
 <ComponentPreview name="usage-bar-demo" />
 
+Use it to show what a total is made of, such as storage by kind or a context window by source. For how far one task has come, use [`Progress`](/docs/components/progress).
+
 ## Installation
 
 It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
@@ -32,11 +34,7 @@ import { UsageBar, UsageBarLegend, UsageBarTrack } from "@prismshadow/penguin-ki
 </UsageBar>
 ```
 
-Use it to show what a total is made of, such as storage by kind or a context window by source. For how far one task has come, use [`Progress`](/docs/components/progress).
-
-`max` is what the whole track stands for, such as a quota; leave it out and the parts fill the track. A tiny part still shows as a sliver, and a part of zero is left out.
-
-Screen readers read the legend, or `label` and each part when there is none.
+Leave out `max` and the parts fill the track. A tiny part still shows as a sliver; a part of zero is left out. Screen readers read the legend; without one, they read `label` and each part.
 
 ## Composition
 
@@ -58,7 +56,7 @@ Use `size="sm"` in a row. Give every row the same `max`, the largest total, so t
 
 ### Colors
 
-Parts take the chart colors in turn. Pass `color` to pick one, such as a neutral for overhead. Don't use status colors for parts.
+Parts take the chart colors in turn. Pass `color` to pick one, such as `var(--muted-foreground)` for overhead. Don't use status colors for parts.
 
 <ComponentPreview name="usage-bar-colors" />
 
@@ -85,4 +83,4 @@ Accepts the props of a `<div>`.
 | `display` | `string` | The value as the reader sees it ("1.6 GB"); the number when left out. |
 | `color` | `string` | Any CSS color. Defaults to the five chart colors in turn; pass it for a sixth part. |
 
-`usageBarPlaces(items)` returns the layout, for a chart of your own.
+`usageBarPlaces(items)` returns each part's `{ key, left, width }` in percent, for a chart of your own.

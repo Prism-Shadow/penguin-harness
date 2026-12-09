@@ -8,7 +8,7 @@ component: true
 
 <ComponentPreview name="stepper-demo" />
 
-`value` is the index of the current step; the steps before it show a check. A stepper shows progress and is not a control. To let people go back to a step, render its title as a button or a link.
+A stepper shows progress and is not a control. To let people go back to a step, render its title as a button or a link. For a job that moves through its stages on its own, such as an install, use [Staged Progress](/docs/components/staged-progress).
 
 ## Installation
 
@@ -56,7 +56,7 @@ Stepper
 
 ## Vertical
 
-Use `orientation="vertical"` for steps with descriptions, or in a narrow column.
+Use `orientation="vertical"` for steps with descriptions, and on phones: a narrow horizontal stepper shows only the current step's title.
 
 <ComponentPreview name="stepper-vertical" />
 
@@ -65,10 +65,6 @@ Use `orientation="vertical"` for steps with descriptions, or in a narrow column.
 Pass `status="error"` to the step that failed. Say what happened and what to do in its description.
 
 <ComponentPreview name="stepper-error" />
-
-## One bar for the whole job
-
-For a job that moves through its stages on its own, such as an install, use [Staged Progress](/docs/components/staged-progress).
 
 ## API Reference
 

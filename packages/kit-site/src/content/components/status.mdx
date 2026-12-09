@@ -24,7 +24,7 @@ import { Status } from "@prismshadow/penguin-kit"
 <Status status="error">Failed to start</Status>
 ```
 
-Without children, it shows the kit's word for the state, such as "Failed". See [i18n](/docs/i18n) to change the words.
+Without children, it shows a default word for the state, such as "Failed", in the app's language. See [i18n](/docs/i18n) to change the words.
 
 ## Composition
 
@@ -46,7 +46,7 @@ Use `variant="dot"` for a quieter mark, as in a list of machines. A running dot 
 
 ## Icon beside a label
 
-Beside text that already says the state, `StatusIcon` is hidden from screen readers.
+Beside text that already says the state, use `StatusIcon` without an `aria-label`, and screen readers skip it.
 
 <ComponentPreview name="status-icon" />
 

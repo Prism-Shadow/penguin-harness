@@ -1,14 +1,14 @@
 ---
 title: Stat
 description: One reading, such as a count, a spend or a duration, with its label and a line of detail.
-descriptionZh: "一个读数，例如数量、花费或时长，附标签和一行细节。"
+descriptionZh: "一个读数，例如数量、花费或时长，带标签和一行说明。"
 base: base
 component: true
 ---
 
 <ComponentPreview name="stat-demo" />
 
-A stat is not a control. To link to more detail, put a link or a button in its description.
+A stat is not a control. To link to more detail, put a link or a button in `StatAction` or the description.
 
 ## Installation
 
@@ -53,7 +53,7 @@ StatGroup
 
 ## With an action
 
-`variant="outline"` makes a KPI tile, the size of a shadcn/ui dashboard card. `StatAction` puts a trend badge or a link at its top-right, like `CardAction`. In a trend badge, only the icon takes color.
+`variant="outline"` puts the stat in its own tile. `StatAction` puts a trend badge or a link at its top-right. In a trend badge, color only the icon.
 
 <ComponentPreview name="stat-action" />
 
@@ -63,15 +63,15 @@ Without a variant, a stat has no box. Use it for a row of readings inside a card
 
 <ComponentPreview name="stat-plain" />
 
-## In a card
+## Status color
 
-A value that is good or bad, such as failed runs, can take a status color. Say it in the description too; color alone is not enough.
+To mark a value as good or bad, such as failed runs, add a status color class to `StatValue`, like `text-destructive`. Say it in the description too; color alone is not enough.
 
 <ComponentPreview name="stat-card" />
 
 ## Stat chip
 
-`StatChip` is an icon and a value, for a row of small readings such as a reply's tokens, speed and cost. Its `label` is the tooltip and the accessible name, since the icon alone doesn't say what it is.
+`StatChip` is an icon and a value, for a row of small readings such as a reply's tokens, speed and cost. Its `label` is the tooltip and the accessible name.
 
 <ComponentPreview name="stat-chip" />
 

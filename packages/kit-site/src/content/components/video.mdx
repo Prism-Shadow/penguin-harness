@@ -11,7 +11,7 @@ component: true
   previewClassName="h-auto"
 />
 
-`Video` wraps the native `video` element with play, time, seek, mute, speed and full-screen controls. `VideoEmbed` plays a YouTube, Vimeo or Bilibili link.
+Use `Video` for a file you host, and `VideoEmbed` for a YouTube, Vimeo or Bilibili link.
 
 ## Installation
 
@@ -49,7 +49,7 @@ VideoEmbed
 
 ## Examples
 
-### Your Own Controls
+### Your own controls
 
 Pass only the controls you want to `VideoControls`. The bar shows while paused, on hover and on focus; on touch screens it always shows.
 
@@ -69,7 +69,7 @@ A video that can't play shows an error in its place.
 
 ### Embed
 
-Pass a YouTube, Vimeo or Bilibili page URL; YouTube plays from `youtube-nocookie.com`. Any other URL is used as the frame's source.
+Pass a YouTube, Vimeo or Bilibili page URL; YouTube plays from `youtube-nocookie.com`. Any other URL is used as the frame's source. The frame is 16:9.
 
 ```tsx showLineNumbers fragment
 <VideoEmbed src="https://www.youtube.com/watch?v=VIDEO_ID" title="Product tour" />
@@ -84,7 +84,7 @@ While focus is inside the player:
 | `Space`, `K` | Play or pause          |
 | `←`, `→`     | Seek 5 seconds         |
 | `M`          | Mute or unmute         |
-| `F`          | Full screen            |
+| `F`          | Enter or exit full screen |
 
 ## Accessibility
 

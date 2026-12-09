@@ -8,7 +8,7 @@ component: true
 
 <ComponentPreview name="staged-progress-demo" />
 
-Stages before `value` are full and the current one fills to `stageValue`, from 0 to 1. Name the bar with `aria-label`, and give the current stage in words with `aria-valuetext`.
+Use it for a job that moves through its stages on its own, such as an install. For steps the person moves through, use [Stepper](/docs/components/stepper). Always pass `aria-label`, and give the current stage in words with `aria-valuetext`.
 
 ## Installation
 
@@ -32,7 +32,7 @@ import { StagedProgress, StagedProgressStage } from "@prismshadow/penguin-kit"
 
 ## Status
 
-Without a `stageValue`, the current stage pulses. `status="waiting"` holds it empty while the job waits on the person. `status="stopped"` marks where it failed, in the warning color.
+Without a `stageValue`, the current stage pulses. `status="waiting"` holds it empty while the job waits for the user, such as to choose a model. `status="stopped"` marks where it failed, in the warning color.
 
 <ComponentPreview name="staged-progress-status" />
 

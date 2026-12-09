@@ -55,6 +55,13 @@ Timeline
         │   ├── TimelineTitle
         │   └── TimelineTime
         └── TimelineDescription
+
+TimelineLanes
+└── TimelineLane
+    ├── TimelineLaneLabel
+    └── TimelineLaneTrack
+        ├── TimelineBar
+        └── TimelineTick
 ```
 
 An empty `TimelineIndicator` draws a dot.
@@ -69,7 +76,7 @@ Put an icon, a [Status](/docs/components/status) icon or an avatar in `TimelineI
 
 Each `TimelineLane` has a label and a track. Place `TimelineBar`s on the track with `start` and `end`, from 0 to 1, and give each an `aria-label` and a `title`, such as "Read file, 1.2 s". A lane with an empty label and `TimelineTick`s is the axis.
 
-A bar's `variant` marks its kind or outcome; `live` marks a span still running. Set `--timeline-width` to make the lanes scroll sideways. Inside a card, also set `--timeline-surface` to `var(--card)`.
+A bar's `variant` marks its kind or outcome; `live` marks a span still running. Set `--timeline-width` to a width wider than the card, such as `60rem`, to make the lanes scroll sideways under their labels. Inside a card, set `--timeline-surface` to `var(--card)` so the labels match the card.
 
 <ComponentPreview name="timeline-lanes" />
 
@@ -86,7 +93,7 @@ An `<ol>`. `TimelineItem` is its `<li>`, `TimelineTime` a `<time>`; the other pa
 | `start`      | `number`                                                                                   | -           | Where the span starts, from 0 to 1.    |
 | `end`        | `number`                                                                                   | -           | Where it ends, from 0 to 1.            |
 | `variant`    | `"default" \| "secondary" \| "success" \| "warning" \| "destructive" \| "live"`            | `"default"` | The bar's color.                       |
-| `aria-label` | `string`                                                                                   | -           | What the span is. Makes the bar an image. |
+| `aria-label` | `string`                                                                                   | -           | What the span is, for screen readers. |
 
 ### TimelineTick
 
