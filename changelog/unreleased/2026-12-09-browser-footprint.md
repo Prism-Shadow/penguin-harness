@@ -3,6 +3,7 @@
 - **Date:** 2026-12-09
 - **Type:** feature
 - **Scope:** `browser-automation`
+- **PR:** [#2107](https://github.com/Prism-Shadow/penguin-harness/pull/2107)
 
 [中文版](2026-12-09-browser-footprint.zh.md)
 
