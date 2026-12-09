@@ -6,7 +6,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 ## Message Scroller
 
-A chat scroll container that anchors turns, opens saved transcripts, follows streamed responses, loads history without jumping, and jumps to any message.
+A chat scroll container that keeps the reader's place while replies stream.
 
 - Exports: `MessageScrollerProvider`, `MessageScroller`, `MessageScrollerViewport`, `MessageScrollerContent`, `MessageScrollerItem`, `MessageScrollerButton`, `useMessageScroller`, `useMessageScrollerScrollable`, `useMessageScrollerVisibility`
 - Full page, every example's source inline: `/docs/components/message-scroller.md` on the kit site
@@ -59,8 +59,7 @@ export function Transcript({ messages }: { messages: ChatMessage[] }) {
 }
 ```
 
-`MessageScroller` fills its parent, so place it inside a height-constrained
-container.
+`MessageScroller` fills its parent, so give the parent a height.
 
 ```tsx
 <div className="flex h-screen flex-col">
@@ -89,20 +88,14 @@ container.
 </MessageScrollerProvider>
 ```
 
-- **`MessageScrollerProvider`** — the headless root. Owns scroll state and the
-  behavior props for opening position, auto-scroll, anchoring, scroll commands,
-  and visibility tracking.
-- **`MessageScroller`** — the styled frame. Lays out the viewport, content, and
-  controls inside the provider.
-- **`MessageScrollerViewport`** — the scrollable element. Receives native scroll
-  events and preserves the visible row when older messages are prepended.
-- **`MessageScrollerContent`** — the transcript container. Holds the rows and
-  provides the live-region defaults for new messages.
-- **`MessageScrollerItem`** — the transcript row boundary. Wrap every direct
-  child of the content so the scroller can measure, anchor, preserve position,
-  track visibility, and jump to it. An item can be a message, marker, typing
-  indicator, separator, join/leave event, or "load earlier" row.
-- **`MessageScrollerButton`** — the scroll control. Scrolls to the start or end of the transcript and is inert until there is content in its direction.
+| Part | Role |
+| --- | --- |
+| `MessageScrollerProvider` | Holds the scroll state and the behavior props. |
+| `MessageScroller` | The styled frame. |
+| `MessageScrollerViewport` | The scrolling element. |
+| `MessageScrollerContent` | Holds the rows. |
+| `MessageScrollerItem` | One row: a message, a marker, a typing indicator or a "load earlier" row. Wrap every child of the content in one. |
+| `MessageScrollerButton` | Scrolls to the start or end. Inactive when there is nothing to scroll to. |
 
 ## Message
 
@@ -118,15 +111,18 @@ import {
   Avatar,
   AvatarFallback,
   AvatarImage,
+  Bubble,
+  BubbleContent,
   Button,
   Marker,
   MarkerContent,
   MarkerIcon,
+  Message,
+  MessageAvatar,
+  MessageContent,
   MessageFooter,
   Spinner,
 } from "@prismshadow/penguin-kit"
-import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
-import { Message, MessageAvatar, MessageContent } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
@@ -498,7 +494,7 @@ ConfirmationQueue
 
 ## Permission Rule
 
-The rules that let an agent run a tool without asking, make it ask, or refuse it, one row each.
+One saved rule that allows, asks for or denies a tool.
 
 - Exports: `PermissionRuleList`, `PermissionRule`, `PermissionRuleEffect`, `PermissionRulePattern`, `PermissionRuleMeta`, `PermissionRuleActions`, `PermissionRuleExamples`, `PermissionRuleExample`
 - Types: `PermissionEffect`

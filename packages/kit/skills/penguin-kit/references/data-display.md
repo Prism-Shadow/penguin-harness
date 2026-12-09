@@ -194,15 +194,13 @@ import { GlideHighlight, Item, ItemGroup } from "@prismshadow/penguin-kit"
 </GlideHighlight>
 ```
 
-Instead of each item lighting up on its own, one fill moves to the item under the pointer, or to the item that has keyboard focus. It appears in place on the first item it reaches, glides only between items, and fades out when the pointer leaves. It is decoration: hidden from screen readers and drawn under the items, which keep their own focus rings. Under reduced motion it jumps.
+One fill follows the pointer or keyboard focus from item to item, and fades out when the pointer leaves. With reduced motion it jumps instead of gliding.
 
-The fill moves to descendants that match `itemSelector` (Items, links and buttons by default). An `Item`'s own hover fill is turned off inside it, so there is only one; give other items no hover fill of their own. `render` makes the wrapper any element, such as an `ItemGroup` or a `<nav>` list.
-
-The fill animates its size as well as its position, like the line tabs' indicator: items of different sizes would otherwise make it jump.
+It moves to any element inside that matches `itemSelector`. Give those items no hover fill of their own; an `Item`'s is turned off for you. Use `render` to make the wrapper an `ItemGroup` or a `<nav>`.
 
 ## Motion List
 
-A list whose rows fade out when they leave, fade in when they arrive and slide when the list reorders.
+Animates rows as they are added, removed or reordered.
 
 - Exports: `MotionList`, `MotionListGroup`, `MotionItem`
 - Types: `MotionListProps`, `MotionItemProps`
@@ -226,9 +224,9 @@ import { MotionItem, MotionList } from "@prismshadow/penguin-kit"
 </ul>
 ```
 
-`MotionList` renders no element of its own. Put it inside the list element and make that element positioned (`relative`): a leaving row is lifted out of the flow while it fades, so the rows below can move up at once.
+`MotionList` renders no element. Put it inside the list and make the list `relative`.
 
-`render` takes the element to render as, with its props. A component works too, as long as it passes its props and `ref` to its element:
+`render` also takes a component, if it passes its props and `ref` to its element.
 
 ```tsx fragment
 <SidebarMenu className="relative">
@@ -477,11 +475,11 @@ import {
     <EmptyMedia variant="icon">
       <FolderIcon />
     </EmptyMedia>
-    <EmptyTitle>No data</EmptyTitle>
-    <EmptyDescription>No data found</EmptyDescription>
+    <EmptyTitle>No projects yet</EmptyTitle>
+    <EmptyDescription>Create one to start working with agents.</EmptyDescription>
   </EmptyHeader>
   <EmptyContent>
-    <Button>Add data</Button>
+    <Button>Create project</Button>
   </EmptyContent>
 </Empty>
 ```
@@ -797,7 +795,7 @@ MetaLine
 └── MetaLineItem
 ```
 
-Render items only for the facts you have: a rule appears only between two items, so a missing fact leaves no stray separator.
+Leave out an item when its fact is missing; separators appear only between items.
 
 ## Stat
 
@@ -944,7 +942,7 @@ import { FileIcon } from "@prismshadow/penguin-kit"
 
 ## Icon
 
-One icon renderer for components, named marks a theme can redraw, and image icons.
+Draws an icon by component, by name or from an image.
 
 - Exports: `Icon`, `IconProvider`, `useIconSet`, `iconVariants`, `defaultIcons`
 - Types: `IconName`, `IconSet`
@@ -1014,7 +1012,7 @@ An empty `TimelineIndicator` draws a dot. The time sits at the end of the header
 
 ## Entity Card
 
-One thing's card in a grid, such as a plugin, a model or an agent.
+A card for one plugin, model or agent in a grid.
 
 - Exports: `EntityCard`, `EntityCardMedia`, `EntityCardContent`, `EntityCardTitle`, `EntityCardDescription`, `EntityCardFooter`, `EntityCardActions`, `entityCardVariants`, `entityCardMediaVariants`
 - Full page, every example's source inline: `/docs/components/entity-card.md` on the kit site
@@ -1062,11 +1060,11 @@ EntityCard
 └── EntityCardActions
 ```
 
-The title holds one line and the description two; text that is cut carries its full text as a tooltip. Put a [Meta Line](data-display.md#meta-line) or [Badges](data-display.md#badge) in `EntityCardFooter`.
+The title is cut at one line and the description at two; hover shows the full text. Put a [Meta Line](data-display.md#meta-line) or [Badges](data-display.md#badge) in `EntityCardFooter`.
 
 ## Image
 
-A picture that holds its place while it loads, says so when it fails, and opens larger.
+An image with a loading placeholder, a failed state and a lightbox.
 
 - Exports: `Image`, `ImageGrid`, `ImageLightbox`, `ImageLightboxTrigger`, `ImageLightboxContent`, `imageVariants`
 - Full page, every example's source inline: `/docs/components/image.md` on the kit site

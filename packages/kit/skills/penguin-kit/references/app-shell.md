@@ -118,7 +118,7 @@ TitleBar
 
 ## Page Header
 
-The head of a page, with its title, a line under it, the page's actions and, for a page about one thing, that thing's mark.
+A page's title, description and actions.
 
 - Exports: `PageHeader`, `PageHeaderMedia`, `PageHeaderContent`, `PageHeaderTitle`, `PageHeaderDescription`, `PageHeaderActions`
 - Full page, every example's source inline: `/docs/components/page-header.md` on the kit site
@@ -140,7 +140,7 @@ import {
 <PageHeader>
   <PageHeaderContent>
     <PageHeaderTitle>Agents</PageHeaderTitle>
-    <PageHeaderDescription>The agents your sessions can run.</PageHeaderDescription>
+    <PageHeaderDescription>2 running</PageHeaderDescription>
   </PageHeaderContent>
   <PageHeaderActions>
     <Button>New agent</Button>
@@ -287,7 +287,7 @@ TabBar
 
 ## Floating Panel
 
-A panel that floats in a corner of the viewport beside the page, for a side conversation, a running task or an inspector.
+A panel in a corner of the window that leaves the page usable.
 
 - Exports: `FloatingPanel`, `FloatingPanelTrigger`, `FloatingPanelClose`, `FloatingPanelContent`, `FloatingPanelHeader`, `FloatingPanelTitle`, `FloatingPanelDescription`, `FloatingPanelBody`, `FloatingPanelFooter`
 - Types: `FloatingPanelPlacement`
@@ -335,7 +335,7 @@ FloatingPanel
 
 ## Floating Ball
 
-A round button floating over a page that the reader can drag to either side or tuck into the edge.
+A round button over the page that users drag to either side or tuck into the edge.
 
 - Exports: `FloatingBall`, `FloatingBallTrigger`
 - Types: `FloatingBallValue`
