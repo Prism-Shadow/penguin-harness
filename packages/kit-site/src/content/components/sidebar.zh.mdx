@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:cf1e7a189887 */}
+{/* en: sha256:a722480d063b */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
@@ -146,20 +146,7 @@ import {
 | **SidebarInset** | 使用 `inset` 变体时包裹主内容。 |
 | **SidebarTrigger** | 展开或收起侧边栏的控件。 |
 
-<Image
-  src="/images/sidebar-structure.png"
-  width="716"
-  height="420"
-  alt="侧边栏结构"
-  className="mt-6 w-full overflow-hidden rounded-2xl border dark:hidden"
-/>
-<Image
-  src="/images/sidebar-structure-dark.png"
-  width="716"
-  height="420"
-  alt="侧边栏结构"
-  className="mt-6 hidden w-full overflow-hidden rounded-2xl border dark:block"
-/>
+<ComponentPreview name="anatomy-sidebar" hideCode />
 
 ## SidebarProvider
 
@@ -368,20 +355,7 @@ export function AppSidebar() {
 
 `SidebarMenu` 组件用来在 `SidebarGroup` 里搭建菜单。
 
-<Image
-  src="/images/sidebar-menu.png"
-  width="716"
-  height="420"
-  alt="侧边栏菜单"
-  className="mt-6 w-full overflow-hidden rounded-2xl border dark:hidden"
-/>
-<Image
-  src="/images/sidebar-menu-dark.png"
-  width="716"
-  height="420"
-  alt="侧边栏菜单"
-  className="mt-6 hidden w-full overflow-hidden rounded-2xl border dark:block"
-/>
+<ComponentPreview name="anatomy-sidebar-menu" hideCode />
 
 ```tsx showLineNumbers fragment
 <SidebarMenu>
