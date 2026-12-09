@@ -71,7 +71,7 @@ Status:
 | provider | **Provider** | noun (a model provider); keep English | 供应商 / 服务商 / 厂商 / 提供商 | The original is split four ways, so the English stays. | approved (P1) |
 | server (PenguinHarness) | **服务端** | noun: the PenguinHarness server process. A machine that serves is 服务器 | — | 服务端 is PenguinHarness's server; 服务器 only for a machine that serves. | approved (P1) |
 | memory | **记忆** | noun (agent memory; RAM is 内存) | — |  | approved (P1) |
-| allow-all / read-only / deny-all / always-ask | **全部放行 / 放行只读 / 全部拒绝 / 总是询问** | names of the four approval modes | — | 总是询问 keeps 总是: it is a mode name, not a scope button (始终允许). | approved (D2) |
+| allow-all / read-only / deny-all / always-ask | **全部放行 / 放行只读 / 全部拒绝 / 总是询问** | names of the four approval modes | — | 总是询问 keeps 总是: it is a mode name, not a scope button (始终允许). The original's mode names are "Approve everything" / "Approve read-only" (packages/web/src/lib/strings-en.ts approvalModeNames); a batch button "Approve all" is a decision, 全部批准. | approved (D2) |
 <!-- /glossary:terms -->
 
 ## Typography

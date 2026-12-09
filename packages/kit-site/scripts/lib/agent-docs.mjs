@@ -13,6 +13,8 @@
  *   <Steps> / <Step>…</Step>         numbered bold step lines
  *   <KitStringsTable />              the kit's string table, read from kit-provider.tsx
  *   <Image src alt />                a Markdown image
+ *   <Use> / <DontUse>                "**Use when**" / "**Don't use when**" over their list
+ *   <Do example> / <Dont example>    "**Do**" / "**Don't**", the caption, then the example's source
  *   other JSX tags                   dropped, their text kept
  *   `## Heading \{#id\}`             the explicit-anchor suffix removed
  *   [text](/docs/x#h)                [text](<origin>/docs/x.md#h), so an agent fetches Markdown
@@ -123,7 +125,7 @@ export async function loadSite() {
         const src = fs.readFileSync(file, "utf8")
         const { data } = parseFrontmatter(src)
         return {
-          kind: dir === "docs" ? "doc" : "component",
+          kind: dir === "docs" ? "doc" : dir === "patterns" ? "pattern" : "component",
           slug,
           file,
           src,
@@ -132,13 +134,20 @@ export async function loadSite() {
           titleZh: data.titleZh,
           description: data.description ?? "",
           order: data.order,
+          group: data.group,
           links: data.links,
-          route: dir === "docs" ? (slug === "index" ? "/docs" : `/docs/${slug}`) : `/docs/components/${slug}`,
+          route:
+            dir === "docs" ? (slug === "index" ? "/docs" : `/docs/${slug}`) : dir === "patterns" ? `/patterns/${slug}` : `/docs/components/${slug}`,
         }
       })
       .sort(byOrder)
   const docs = read("docs")
   const components = read("components")
+  const patterns = fs.existsSync(path.join(content, "patterns")) ? read("patterns") : []
+  const { patternGroups } = await importTs(path.join(siteDir, "src/site/pattern-groups.ts"))
+  const patternSections = patternGroups
+    .map((g) => ({ id: g.id, title: g.title.en, titleZh: g.title.zh, description: g.description.en, pages: patterns.filter((p) => p.group === g.id) }))
+    .filter((g) => g.pages.length)
   const { componentGroups } = await importTs(path.join(siteDir, "src/site/component-groups.ts"))
   const groups = componentGroups.map((g) => ({
     id: g.id,
@@ -148,7 +157,7 @@ export async function loadSite() {
   const grouped = new Set(groups.flatMap((g) => g.pages.map((p) => p.slug)))
   const other = components.filter((c) => !grouped.has(c.slug))
   if (other.length) groups.push({ id: "other", title: "Other", pages: other })
-  return { docs, components, groups }
+  return { docs, components, groups, patterns, patternSections, patternGroupIds: patternGroups.map((g) => g.id) }
 }
 
 /** The URL of a page's Markdown variant: `/docs.md` for the docs index, else `<route>.md`. */
@@ -158,7 +167,7 @@ export const mdRoute = (route) => `${route}.md`
 function rewriteLink(href, origin, link) {
   const mapped = link?.(href)
   if (mapped) return mapped
-  const m = href.match(/^(\/docs(?:\/[\w/-]*)?)(#[\w-]*)?$/)
+  const m = href.match(/^(\/(?:docs|patterns)(?:\/[\w/-]*)?)(#[\w-]*)?$/)
   if (!m) return href.startsWith("/") ? `${origin}${href}` : href
   return `${origin}${mdRoute(m[1].replace(/\/$/, ""))}${m[2] ?? ""}`
 }
@@ -217,7 +226,13 @@ export function exampleSource(name) {
  * MDX body → Markdown. `examples: "inline"` puts each preview's source in a fence (the page .md
  * variants); `"omit"` drops previews (the skill, which links the page instead).
  */
-export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrings, link } = {}) {
+const TEMPLATE_LABELS = {
+  en: { use: "Use when", dontUse: "Don't use when", do: "Do", dont: "Don't" },
+  zh: { use: "适用于", dontUse: "不适用于", do: "推荐", dont: "避免" },
+}
+
+export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrings, link, lang = "en" } = {}) {
+  const labels = TEMPLATE_LABELS[lang] ?? TEMPLATE_LABELS.en
   const out = []
   let step = 0
   for (const chunk of splitFences(body)) {
@@ -246,11 +261,20 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
       const lines = [...(title ? [`**${title}**`, ""] : []), ...inner.trim().split("\n")]
       return lines.map((l) => (l.trim() ? `> ${l}` : ">")).join("\n")
     })
+    // Pattern template parts (src/site/pattern-template.tsx).
+    text = text.replace(/<Use>/g, `**${labels.use}**\n`).replace(/<DontUse>/g, `**${labels.dontUse}**\n`)
+    text = text.replace(/<(Do|Dont)\b([^>]*)>([\s\S]*?)<\/\1>/g, (_, kind, a, inner) => {
+      const name = attr(a, "example")
+      const src = name && examples !== "omit" ? exampleSource(name) : null
+      const head = `**${kind === "Do" ? labels.do : labels.dont}**\n\n${inner.trim()}`
+      return src ? `${head}\n\n${fence("tsx", src, `title="${name}.tsx"`)}` : head
+    })
     text = text.replace(/<Steps\b[^>]*>|<\/Steps>/g, "")
     text = text.replace(/<Step>([\s\S]*?)<\/Step>/g, (_, s) => `**${++step}. ${s.trim()}**`)
     // Any other JSX element outside code: keep its text, drop the tags.
     text = text.replace(/<\/?[A-Z][\w.]*\b[^>]*?\/?>/g, "")
-    text = text.replace(/^(#{1,6} .*?)\s*\\\{#[\w-]+\\\}\s*$/gm, "$1")
+    // [ \t], not \s: under /m a trailing \s* would also eat the blank line after the heading.
+    text = text.replace(/^(#{1,6} .*?)[ \t]*\\\{#[\w-]+\\\}[ \t]*$/gm, "$1")
     text = text.replace(/\]\((\/[^)\s]*)\)/g, (_, href) => `](${rewriteLink(href, origin, link)})`)
     out.push(text)
   }
@@ -265,10 +289,11 @@ export function pageMarkdown(page, { origin = "", lang = "en", kitStrings, link 
   const src = lang === "zh" && page.zhSrc ? page.zhSrc : page.src
   const { data, body } = parseFrontmatter(src)
   const title = lang === "zh" && data.titleZh ? data.titleZh : data.title
-  const head = [`# ${title}`, "", data.description ? `${data.description}\n` : ""]
+  const description = lang === "zh" && data.descriptionZh ? data.descriptionZh : data.description
+  const head = [`# ${title}`, "", description ? `${description}\n` : ""]
   const links = data.links ? Object.entries(data.links).map(([k, v]) => `- ${k === "doc" ? "Base UI docs" : k === "api" ? "Base UI API reference" : k}: ${v}`) : []
   if (links.length) head.push(links.join("\n"), "")
-  return `${head.join("\n").trimEnd()}\n\n${mdxToMarkdown(body, { origin, kitStrings, link })}\n`
+  return `${head.join("\n").trimEnd()}\n\n${mdxToMarkdown(body, { origin, kitStrings, link, lang })}\n`
 }
 
 /** The `##` sections of an MDX body: [{ heading, text }], text without the heading line. */
@@ -407,6 +432,15 @@ export function llmsTxt(site, { origin = "" } = {}) {
     "## Components",
     "",
     ...site.groups.flatMap((g) => [`### ${g.title}`, "", ...g.pages.map(entry), ""]),
+    ...(site.patternSections.length
+      ? [
+          "## Patterns",
+          "",
+          `When to use which component, and how a flow behaves, as decision rules with live examples. Index: [patterns.md](${origin}/patterns.md).`,
+          "",
+          ...site.patternSections.flatMap((g) => [`### ${g.title}`, "", ...g.pages.map(entry), ""]),
+        ]
+      : []),
     "## Pages",
     "",
     ...SITE_PAGES.map((p) => `- [${p.title}](${origin}${mdRoute(p.route)}): ${p.description}`),
@@ -418,7 +452,7 @@ export function llmsTxt(site, { origin = "" } = {}) {
 
 /** `/llms-full.txt`: every page's Markdown, in llms.txt order, then the site pages (charts, blocks, colors). */
 export function llmsFullTxt(site, { origin = "", kitStrings, extra = [] } = {}) {
-  const pages = [...site.docs, ...site.groups.flatMap((g) => g.pages)]
+  const pages = [...site.docs, ...site.groups.flatMap((g) => g.pages), ...site.patternSections.flatMap((g) => g.pages)]
   return [
     `# ${SITE_NAME}`,
     "",
@@ -442,11 +476,12 @@ export async function agentFiles({ origin = "" } = {}) {
   files.set("llms.txt", llmsTxt(site, { origin }))
   files.set("llms-full.txt", llmsFullTxt(site, { origin, kitStrings, extra }))
   for (const [route, md] of extra) files.set(`${route.slice(1)}.md`, md)
-  for (const p of [...site.docs, ...site.components]) {
+  for (const p of [...site.docs, ...site.components, ...site.patterns]) {
     files.set(mdRoute(p.route).slice(1), pageMarkdown(p, { origin, kitStrings }))
     if (p.zhSrc) files.set(`${p.route.slice(1)}.zh.md`, pageMarkdown(p, { origin, lang: "zh", kitStrings }))
   }
   files.set("docs/components.md", componentsIndexMarkdown(site, { origin }))
+  files.set("patterns.md", patternsIndexMarkdown(site, { origin }))
   // The kit's agent skill, served as ui.lobehub.com serves its own: /skills.md and its references.
   // The skill folder is served as is under /skills/ (SKILL.md links `references/x.md`, which
   // resolves there). /skills.md is the same file one level up, so its relative links are rewritten
@@ -471,6 +506,20 @@ export function componentsIndexMarkdown(site, { origin = "" } = {}) {
     "Every component, grouped as in the sidebar. Each link is the page's Markdown variant.",
     "",
     ...site.groups.flatMap((g) => [`## ${g.title}`, "", ...g.pages.map((p) => `- [${p.title}](${origin}${mdRoute(p.route)}): ${p.description}`), ""]),
+  ]
+    .join("\n")
+    .trimEnd()
+    .concat("\n")
+}
+
+/** `/patterns.md`: the pattern pages by group, each link the page's Markdown variant. */
+export function patternsIndexMarkdown(site, { origin = "" } = {}) {
+  return [
+    "# Patterns",
+    "",
+    "When to use which component, and how a flow behaves. Every pattern page has the same sections: Summary (with Use when / Don't use when), Components used, States, Behaviour rules, Copy, Do and Don't, References. Agent pages key their states to the AG-UI events.",
+    "",
+    ...site.patternSections.flatMap((g) => [`## ${g.title}`, "", g.description, "", ...g.pages.map((p) => `- [${p.title}](${origin}${mdRoute(p.route)}): ${p.description}`), ""]),
   ]
     .join("\n")
     .trimEnd()

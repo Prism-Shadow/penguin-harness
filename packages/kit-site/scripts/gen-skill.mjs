@@ -11,6 +11,7 @@
  *                            the page's Usage and Composition sections and every section that
  *                            says it differs from shadcn/ui
  *   references/<doc>.md      the Get Started pages that matter to an agent
+ *   references/patterns.md   every pattern page (src/content/patterns), examples left out
  *   references/design.md     packages/kit/DESIGN.md, verbatim
  *
  *   node packages/kit-site/scripts/gen-skill.mjs           write the files
@@ -35,8 +36,14 @@ const site = await loadSite()
 const kitStrings = readKitStrings()
 const groupOf = new Map(site.groups.flatMap((g) => g.pages.map((p) => [p.slug, g.id])))
 
+/** A heading's anchor as GitHub (and check-links.mjs) computes it. */
+const anchor = (text) => text.toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu, "").replace(/\s/g, "-")
+const patternAnchor = new Map(site.patterns.map((p) => [p.slug, anchor(p.title)]))
+
 /** Site links inside the skill point at the skill's own files where it has the page. */
 function link(href) {
+  const pt = href.match(/^\/patterns\/([\w-]+)(#[\w-]*)?$/)
+  if (pt && patternAnchor.has(pt[1])) return `patterns.md#${patternAnchor.get(pt[1])}`
   const m = href.match(/^\/docs\/components\/([\w-]+)(#[\w-]*)?$/)
   if (m && groupOf.has(m[1])) return `${groupOf.get(m[1])}.md#${m[1]}`
   const d = href.match(/^\/docs\/([\w-]+)(#[\w-]*)?$/)
@@ -106,6 +113,33 @@ for (const slug of DOC_REFS) {
   )
 }
 
+// Every pattern page, whole, in sidebar order: the rules are the point, so nothing is cut but the
+// examples' source (the page's .md on the site has it).
+if (site.patterns.length) {
+  files.set(
+    path.join(refsDir, "patterns.md"),
+    [
+      BANNER,
+      "",
+      "# Patterns",
+      "",
+      "When to use which component, and how a flow behaves. Each `##` is one pattern page. The site serves each page with its examples' source at `/patterns/<slug>.md`.",
+      "",
+      ...site.patternSections.flatMap((g) =>
+        g.pages.map((p) => {
+          const { body } = parseFrontmatter(p.src)
+          const md = mdxToMarkdown(body.replace(/\[([^\]]+)\]\(#[\w-]+\)/g, "$1"), { examples: "omit", kitStrings, link }).replace(/^(#{2,5}) /gm, "$1# ")
+          return [`## ${p.title}`, "", `Group: ${g.title}. ${p.description}`, "", md, ""].join("\n")
+        })
+      ),
+    ]
+      .join("\n")
+      .replace(/\n{3,}/g, "\n\n")
+      .trimEnd()
+      .concat("\n")
+  )
+}
+
 files.set(path.join(refsDir, "design.md"), `${BANNER}\n\n${fs.readFileSync(path.join(kitDir, "DESIGN.md"), "utf8")}`)
 
 // SKILL.md: replace only the generated blocks.
@@ -135,7 +169,11 @@ const catalogue = site.groups
   )
   .join("\n\n")
 
-const blocks = { defaults: defaultsTable, catalogue }
+const patternList = site.patternSections
+  .map((g) => [`### ${g.title}`, "", ...g.pages.map((p) => `- **${p.title}** ([${p.slug}](references/patterns.md#${patternAnchor.get(p.slug)})): ${p.description}`)].join("\n"))
+  .join("\n\n")
+
+const blocks = { defaults: defaultsTable, catalogue, patterns: patternList }
 for (const [name, content] of Object.entries(blocks)) {
   const re = new RegExp(`<!-- generated:${name} -->[\\s\\S]*?<!-- /generated:${name} -->`)
   if (!re.test(skill)) throw new Error(`SKILL.md has no <!-- generated:${name} --> block`)

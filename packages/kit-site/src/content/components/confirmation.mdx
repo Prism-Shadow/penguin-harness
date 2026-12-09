@@ -11,7 +11,7 @@ component: true
   previewClassName="h-auto"
 />
 
-`Confirmation` asks a person to allow or deny a tool call. While the call waits it is a card with a warning-tinted edge and a shield icon, the question, what the call will run and the buttons. Once decided, it shrinks to one muted line saying what was decided.
+`Confirmation` asks a person to allow or deny a tool call. While the call waits it is a card with a shield icon, the question, what the call will run and the buttons, Deny then Allow at the trailing edge. Once decided, it shrinks to one muted line saying what was decided.
 
 It takes the same `state` as [Tool](/docs/components/tool), and the AI SDK's `approval` record. It renders nothing while the call's input is still arriving.
 
@@ -29,6 +29,8 @@ import {
   ConfirmationActions,
   ConfirmationRejected,
   ConfirmationRequest,
+  ConfirmationScope,
+  ConfirmationScopeItem,
   ConfirmationTitle,
   CodeBlock,
   CodeBlockContent,
@@ -45,10 +47,16 @@ import {
   </ConfirmationRequest>
   <ConfirmationAccepted>You allowed this command</ConfirmationAccepted>
   <ConfirmationRejected>You denied this command</ConfirmationRejected>
+  <ConfirmationScope defaultValue="once">
+    <ConfirmationScopeItem value="once">Only this time</ConfirmationScopeItem>
+    <ConfirmationScopeItem value="session">For this session</ConfirmationScopeItem>
+  </ConfirmationScope>
   <ConfirmationActions>
-    <ConfirmationAction onClick={() => console.log("allow")}>Allow once</ConfirmationAction>
-    <ConfirmationAction variant="outline" onClick={() => console.log("deny")}>
+    <ConfirmationAction decision="deny" onClick={() => console.log("deny")}>
       Deny
+    </ConfirmationAction>
+    <ConfirmationAction decision="allow" onClick={() => console.log("allow")}>
+      Allow
     </ConfirmationAction>
   </ConfirmationActions>
 </Confirmation>
@@ -61,10 +69,16 @@ Confirmation
 ├── ConfirmationTitle
 ├── ConfirmationDescription
 ├── ConfirmationRequest
+├── ConfirmationScope
+│   └── ConfirmationScopeItem
 ├── ConfirmationAccepted
 ├── ConfirmationRejected
 └── ConfirmationActions
     └── ConfirmationAction
+
+ConfirmationQueue
+├── Confirmation (any number, anywhere inside)
+└── ConfirmationQueueNext
 ```
 
 ## Examples
@@ -78,13 +92,35 @@ Confirmation
   previewClassName="h-auto"
 />
 
+### Scope
+
+`ConfirmationScope` asks how far the approval reaches: this call, the session, the project. Give the widest item a `description` that names the rule it would save, so the person sees what "always" covers before choosing it. Say the chosen scope in the outcome. Press 1 to 3 to pick a scope, then Y or N.
+
+<ComponentPreview
+  name="confirmation-scope"
+  previewClassName="h-auto"
+/>
+
+To show which commands the saved rule would and would not match, put a [Permission Rule](/docs/components/permission-rule) with examples in the `ConfirmationRequest`.
+
+### Queue
+
+When an agent asks several times in a row, wrap the run in `ConfirmationQueue`. J moves the focus to the next confirmation still waiting and K to the previous one; `ConfirmationQueueNext` does the same from a button and says how many wait. Decide each with Y or N, then J.
+
+<ComponentPreview
+  name="confirmation-queue"
+  previewClassName="h-auto"
+/>
+
 ### With a tool call
 
 See [Tool](/docs/components/tool#approval): the confirmation sits under the call's line, outside its collapsible part.
 
 ## Behavior
 
-- The buttons are words ("Allow once", "Deny"), never icons alone.
+- The buttons are words ("Allow once", "Deny"), never icons alone. Deny comes first and Allow last, at the trailing edge, as in AI Elements.
+- With `decision`, Y presses the allow action and N the deny action while the focus is anywhere in the confirmation, except in a text field or with a modifier held. Each button shows its key and sets `aria-keyshortcuts`. Keys 1 to 9 pick a `ConfirmationScopeItem`.
+- While it waits, the confirmation is a `group` named by its title. It takes focus from `ConfirmationQueue` and draws a focus ring then.
 - If an action's `onClick` returns a promise, every action stays disabled until it settles, so a decision is never sent twice. They stay focusable meanwhile (`aria-disabled`), so the focus does not drop to the page; `focusableWhenDisabled={false}` restores a plain `disabled`.
 - When the decision settles and the outcome replaces the buttons, the focus moves from the button to the outcome (or to the block, when no outcome part is rendered), so the next Tab carries on from there. `ConfirmationAccepted` and `ConfirmationRejected` are `role="status"`, so the outcome is read out.
 - `ConfirmationDescription` is for why this call asks when the person's approval mode would not have, such as a project rule. Say it in one line.
@@ -105,6 +141,30 @@ Shown only while `state` is `approval-requested`.
 ### ConfirmationAction
 
 A `Button`, `size="sm"`. Its `onClick` may return a promise.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `decision` | `"allow" \| "deny"` | | The key that presses it (Y or N), shown in the button. Sets `variant` to `outline` for deny unless given. |
+
+### ConfirmationScope
+
+A [Radio Group](/docs/components/radio-group) (`value`, `defaultValue`, `onValueChange`), shown only while `state` is `approval-requested`. Named "Allow for" from the kit's strings unless given an `aria-label`.
+
+### ConfirmationScopeItem
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `string` | | The scope. |
+| `description` | `ReactNode` | | A line under the label, such as the rule an "always" scope saves. |
+| `disabled` | `boolean` | `false` | |
+
+### ConfirmationQueue
+
+A `div`. J and K move the focus between the confirmations inside it that still wait.
+
+### ConfirmationQueueNext
+
+A `Button`, `size="sm"`, `variant="secondary"`, that focuses the next confirmation still waiting. Its default label is `{count} waiting for approval` from the kit's strings. Renders nothing when none waits.
 
 ### ConfirmationTitle, ConfirmationDescription, ConfirmationAccepted, ConfirmationRejected
 

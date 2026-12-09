@@ -47,6 +47,7 @@ const names = (dir, ext) =>
 const collections = {
   "/docs/components/:name": names(path.join(src, "content/components"), ".mdx").filter((n) => !n.endsWith(".zh")),
   "/docs/:slug": names(path.join(src, "content/docs"), ".mdx").filter((n) => n !== "index" && !n.endsWith(".zh")),
+  "/patterns/:slug": names(path.join(src, "content/patterns"), ".mdx").filter((n) => !n.endsWith(".zh")),
   "/stress/:name": names(path.join(src, "stress"), ".tsx"),
   "/blocks/:category": ["dashboard", "settings", "lists", "files", "chat", "auth"],
   "/view/blocks/:name": names(path.join(src, "blocks"), ".tsx"),
@@ -100,6 +101,7 @@ const contentDir = path.join(src, "content");
 function pageUrl(file) {
   const rel = path.relative(contentDir, file).split(path.sep).join("/").replace(/(\.zh)?\.mdx$/, "");
   if (rel.startsWith("components/")) return `/docs/components/${rel.slice("components/".length)}`;
+  if (rel.startsWith("patterns/")) return `/patterns/${rel.slice("patterns/".length)}`;
   return rel === "docs/index" ? "/docs" : `/${rel}`;
 }
 /** The heading text as the rendered page has it: inline code kept, link targets and emphasis dropped. */
@@ -203,6 +205,25 @@ for (const file of files) {
     const hash = decodeURIComponent(resolved.hash.slice(1));
     for (const a of hash ? (anchors.get(target) ?? []) : [])
       if (!a.ids.has(hash)) miss(`no heading #${hash} in ${path.relative(site, a.file)}`);
+  }
+}
+
+// A live example named on a page (<ComponentPreview name>, a pattern page's <Do example> and
+// <Dont example>) must be a demo under src/examples, or the page shows "being rebuilt" in its place.
+// A pattern page must name a group of src/site/pattern-groups.ts, or it is in no sidebar section.
+const exampleNames = new Set(names(path.join(src, "examples"), ".tsx"));
+const groupIds = [...fs.readFileSync(path.join(src, "site/pattern-groups.ts"), "utf8").matchAll(/\bid: "([\w-]+)"/g)].map((m) => m[1]);
+for (const file of files.filter((f) => f.endsWith(".mdx"))) {
+  const text = stripFences(fs.readFileSync(file, "utf8"));
+  for (const m of text.matchAll(/<(?:ComponentPreview\b[^>]*?\bname|(?:Do|Dont)\b[^>]*?\bexample)="([^"]+)"/g)) {
+    count++;
+    if (!exampleNames.has(m[1]))
+      problems.push(`${path.relative(site, file)}:${text.slice(0, m.index).split("\n").length}: example ${m[1]} (no src/examples/${m[1]}.tsx)`);
+  }
+  if (pageUrl(file).startsWith("/patterns/")) {
+    const group = text.match(/^group:\s*"?([\w-]+)"?\s*$/m)?.[1];
+    if (!group || !groupIds.includes(group))
+      problems.push(`${path.relative(site, file)}: group ${group ?? "(none)"} is not one of src/site/pattern-groups.ts (${groupIds.join(", ")})`);
   }
 }
 

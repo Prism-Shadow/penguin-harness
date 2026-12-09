@@ -974,7 +974,7 @@
       "en": "allow-all / read-only / deny-all / always-ask",
       "zh": "全部放行 / 放行只读 / 全部拒绝 / 总是询问",
       "context": "names of the four approval modes",
-      "enPattern": "\\b(approve|allow) (everything|all)\\b|\\bapprove read-only\\b",
+      "enPattern": "\\b(approve|allow) everything\\b|\\bapprove read-only\\b",
       "accept": [
         "放行"
       ],
@@ -986,7 +986,7 @@
         "example": "packages/web/src/lib/strings.ts:4601 全部放行"
       },
       "decision": "D2",
-      "notes": "总是询问 keeps 总是: it is a mode name, not a scope button (始终允许)."
+      "notes": "总是询问 keeps 总是: it is a mode name, not a scope button (始终允许). The original's mode names are \"Approve everything\" / \"Approve read-only\" (packages/web/src/lib/strings-en.ts approvalModeNames); a batch button \"Approve all\" is a decision, 全部批准."
     }
   ],
   "typography": [

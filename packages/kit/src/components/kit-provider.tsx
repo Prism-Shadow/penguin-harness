@@ -150,6 +150,17 @@ interface KitStrings {
   toolParameters: string
   /** ToolOutput's heading. */
   toolResult: string
+  /** ConfirmationScope's name. */
+  approvalScope: string
+  /** ConfirmationQueueNext's label; `{count}` is replaced. */
+  approvalsWaiting: string
+  /** PermissionRuleEffect's text for each effect. */
+  permissionAllow: string
+  permissionAsk: string
+  permissionDeny: string
+  /** PermissionRuleExample's hidden word for a command the rule matches, and one it doesn't. */
+  permissionMatches: string
+  permissionNoMatch: string
   /** ContextTrigger's name; `{percent}`, `{used}` and `{max}` are replaced. */
   contextUsage: string
   /** ModelSelectorInput's placeholder. */
@@ -377,6 +388,13 @@ const en: KitStrings = {
   toolDenied: "Denied",
   toolParameters: "Parameters",
   toolResult: "Result",
+  approvalScope: "Allow for",
+  approvalsWaiting: "{count} waiting for approval",
+  permissionAllow: "Allow",
+  permissionAsk: "Ask",
+  permissionDeny: "Deny",
+  permissionMatches: "Matches",
+  permissionNoMatch: "Doesn't match",
   contextUsage: "Context {percent} used, {used} of {max} tokens",
   searchModels: "Search models",
   noModelsFound: "No models found.",
@@ -554,13 +572,20 @@ const zh: KitStrings = {
   thought: "已思考",
   toolPending: "等待中",
   toolRunning: "运行中",
-  toolAwaitingApproval: "等待批准",
+  toolAwaitingApproval: "等待审批",
   toolApproved: "已批准",
   toolCompleted: "已完成",
   toolError: "失败",
   toolDenied: "已拒绝",
   toolParameters: "参数",
   toolResult: "结果",
+  approvalScope: "允许范围",
+  approvalsWaiting: "{count} 项等待审批",
+  permissionAllow: "允许",
+  permissionAsk: "询问",
+  permissionDeny: "拒绝",
+  permissionMatches: "匹配",
+  permissionNoMatch: "不匹配",
   contextUsage: "上下文已用 {percent}，{used} / {max} Token",
   searchModels: "搜索模型",
   noModelsFound: "没有找到模型。",

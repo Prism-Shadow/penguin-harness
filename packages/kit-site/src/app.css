@@ -32,7 +32,9 @@
   :is(.kit-prose-body, .kit-steps) > :is(ul, ol) > li + li {
     @apply mt-2;
   }
-  .kit-prose code:not(pre code) {
+  /* A component that draws its own code (a permission rule's pattern and examples) keeps its look
+     in a preview. */
+  .kit-prose code:not(pre code, .pk-permission-rule-list code, .pk-permission-rule-examples code) {
     @apply bg-muted inline-block max-w-full rounded-sm px-[0.3em] py-[0.15em] align-baseline font-mono text-[0.86em] leading-snug wrap-anywhere;
   }
   /* ui.shadcn.com's rhythm: an h2 is 1.25em on a 1.4 line, untracked, 32px under what precedes it. */
@@ -96,6 +98,11 @@
     content: "";
     display: block;
     width: 12rem;
+  }
+  /* A pattern page's tables (states, rules, copy) run to four or five columns, so their prose
+     cells keep a 6.5rem floor instead: five of them, with their gutters, still fit the 40rem column. */
+  [data-kind="pattern"] .kit-table-wrap td:not(:empty, :has(> code:only-child))::before {
+    width: 6.5rem;
   }
   .kit-table-wrap tr:last-child td {
     @apply border-b-0;
@@ -188,6 +195,30 @@
   }
   .kit-preview-code:not([data-open]) .kit-code-copy {
     @apply hidden!;
+  }
+
+  /* Pattern pages (src/site/pattern-template.tsx). Each part wraps Markdown; these keep its lists
+     quiet inside the part. "Use when / Don't use when": two hairline boxes, a list in each. */
+  .kit-when-body > ul {
+    @apply flex list-disc flex-col gap-1.5 pl-5;
+  }
+  .kit-when-body > p + ul,
+  .kit-when-body > ul + p {
+    @apply mt-2;
+  }
+  /* Components used: a ruled list, the component's name first, its role here after it. */
+  .kit-components-used > ul {
+    @apply flex flex-col;
+  }
+  .kit-components-used > ul > li {
+    @apply border-b py-2 text-sm first:pt-0 last:border-b-0;
+  }
+  .kit-components-used > ul > li > a {
+    @apply text-[15px];
+  }
+  /* Do / Don't: the caption carries the rule; a paragraph inside keeps no extra margin. */
+  .kit-dodont-caption > p + p {
+    @apply mt-2;
   }
 }
 

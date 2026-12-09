@@ -343,6 +343,7 @@ Reference: [references/chat.md](references/chat.md)
 - **Reasoning** ([reasoning](references/chat.md#reasoning)): The model's thinking, as one line that streams with a live clock and folds to "Thought for 12s".
 - **Tool** ([tool](references/chat.md#tool)): A tool call the agent makes, from its input to its output, including errors and calls that wait for approval.
 - **Confirmation** ([confirmation](references/chat.md#confirmation)): A tool call that waits on a person, with what it will do and the buttons that decide it.
+- **Permission Rule** ([permission-rule](references/chat.md#permission-rule)): The rules that let an agent run a tool without asking, make it ask, or refuse it, one row each.
 - **Trace** ([trace](references/chat.md#trace)): The building block for reasoning, tool calls, sources and more.
 - **Plan** ([plan](references/chat.md#plan)): The agent's plan, as a line with its progress that expands to its steps.
 - **Questionnaire** ([questionnaire](references/chat.md#questionnaire)): A multi-step questionnaire with single-choice, multiple-choice, freeform, and skippable questions.
@@ -368,8 +369,28 @@ Reference: [references/app-shell.md](references/app-shell.md)
 - **Floating Ball** ([floating-ball](references/app-shell.md#floating-ball)): A round button floating over a page that the reader can drag to either side or tuck into the edge.
 <!-- /generated:catalogue -->
 
+## Patterns
+
+When to use which component and how a flow behaves (which surface, which notification, how an approval asks), as numbered decision rules with states and en/zh copy. Before building a flow, check whether a pattern covers it, and apply its behaviour rules. The full pages are in [references/patterns.md](references/patterns.md).
+
+<!-- generated:patterns -->
+### Basics
+
+- **How to use patterns** ([how-to-use-patterns](references/patterns.md#how-to-use-patterns)): What a pattern page holds, in what order, and how a person or an agent applies one.
+- **Choosing a surface: inline, popover, sheet, dialog, page** ([choosing-a-surface](references/patterns.md#choosing-a-surface-inline-popover-sheet-dialog-page)): Where extra content and tasks open, from least to most disruptive, and how each surface opens, closes and moves focus.
+
+### General
+
+- **Notification hierarchy: toast, banner, inline, callout, dialog** ([notification-hierarchy](references/patterns.md#notification-hierarchy-toast-banner-inline-callout-dialog)): Which surface a message takes, how long it stays and what it may ask of the person, from saying nothing to stopping the page.
+
+### Agent
+
+- **Tool approval and permission scopes** ([tool-approval](references/patterns.md#tool-approval-and-permission-scopes)): How an agent asks before it runs a tool, how far an approval reaches, and how the rules it saves are shown, matched and taken back.
+<!-- /generated:patterns -->
+
 ## References
 
+- [references/patterns.md](references/patterns.md): every pattern page (summary, components, states, behaviour rules, copy, do and don't).
 - [references/installation.md](references/installation.md): the package, the style sheet, the class and the providers.
 - [references/coming-from-radix.md](references/coming-from-radix.md): every Radix habit and its Base UI spelling.
 - [references/i18n.md](references/i18n.md): `KitProvider`, `useKitStrings`, every string.
