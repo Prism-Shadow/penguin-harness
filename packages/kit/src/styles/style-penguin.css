@@ -3871,7 +3871,7 @@
 
   /* MARK: Mermaid */
   .pk-mermaid-diagram {
-    @apply rounded-xl border bg-card px-4 py-3;
+    @apply rounded-xl border bg-card px-4 py-3 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
   .pk-mermaid-skeleton {
