@@ -163,6 +163,20 @@ function gh(args, input) {
   });
 }
 
+/**
+ * A job's log. Logs carry colour codes, which newer gh refuses to print without
+ * --allow-escape-sequences; an older gh that lacks the flag prints them anyway.
+ */
+function jobLog(repo, id) {
+  const path = `repos/${repo}/actions/jobs/${id}/logs`;
+  try {
+    return gh(["api", "--allow-escape-sequences", path]);
+  } catch (err) {
+    if (!/unknown flag/.test(String(err.stderr))) throw err;
+    return gh(["api", path]);
+  }
+}
+
 function main(env) {
   const repo = env.GITHUB_REPOSITORY;
   const repoUrl = `${env.GITHUB_SERVER_URL ?? "https://github.com"}/${repo}`;
@@ -228,7 +242,7 @@ function main(env) {
   if (verdict === "failure") {
     for (const job of failures) {
       try {
-        excerpts[job.id] = errorLines(gh(["api", `repos/${repo}/actions/jobs/${job.id}/logs`]));
+        excerpts[job.id] = errorLines(jobLog(repo, job.id));
       } catch (err) {
         const reason = String(err.stderr || err.message).trim().split("\n")[0];
         excerpts[job.id] = [`(log unavailable: ${reason})`];
