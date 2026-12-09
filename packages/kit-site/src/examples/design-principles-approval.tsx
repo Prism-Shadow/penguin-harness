@@ -51,7 +51,7 @@ export function DesignPrinciplesApproval() {
             <Pin n={1} className="top-1/2 -right-6 -translate-y-1/2" />
           </div>
           <div className="flex flex-col gap-3 px-3">
-            <CodeBlock size="sm">
+            <CodeBlock size="sm" className="rounded-xl">
               <CodeBlockContent wrap>pnpm build --filter docs</CodeBlockContent>
             </CodeBlock>
             <div className="relative flex justify-end gap-2">
@@ -73,7 +73,7 @@ export function DesignPrinciplesApproval() {
         </Item>
       </div>
       {/* 3 is the card itself: its ring and radius, at the corner. */}
-      <Pin n={3} className="top-0 -right-6 -translate-y-1/2" />
+      <Pin n={3} className="bottom-0 -right-6 translate-y-1/2" />
     </div>
   )
 }

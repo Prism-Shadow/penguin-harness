@@ -117,6 +117,8 @@ function rehypeFenceTitle() {
         const code = n.children?.find((c) => c.type === "element" && c.tagName === "code") as (HastNode & { data?: { meta?: string } }) | undefined;
         const title = code?.data?.meta?.match(/title="([^"]*)"/)?.[1];
         if (title) n.properties = { ...n.properties, dataTitle: title };
+        // ```css nonumbers: a short snippet whose lines need the gutter's width.
+        if (/(^|\s)nonumbers(\s|$)/.test(code?.data?.meta ?? "")) n.properties = { ...n.properties, dataNumbers: "off" };
       }
       n.children?.forEach(walk);
     };

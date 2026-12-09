@@ -59,10 +59,10 @@ function heading(level: 2 | 3) {
   }
 }
 
-function Pre({ children, ...props }: React.ComponentProps<"pre"> & { "data-title"?: string }) {
+function Pre({ children, ...props }: React.ComponentProps<"pre"> & { "data-title"?: string; "data-numbers"?: string }) {
   const child = React.Children.only(children) as React.ReactElement<{ className?: string; children?: string }>
   const lang = /language-(\w+)/.exec(child.props.className ?? "")?.[1] ?? "tsx"
-  return <CodeView code={String(child.props.children ?? "")} lang={lang} title={props["data-title"]} className="my-4" />
+  return <CodeView code={String(child.props.children ?? "")} lang={lang} title={props["data-title"]} numbered={props["data-numbers"] === "off" ? false : undefined} className="my-4" />
 }
 
 function Anchor({ href = "", children, ...props }: React.ComponentProps<"a">) {

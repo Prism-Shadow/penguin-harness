@@ -71,13 +71,15 @@ descriptionZh: 快而安静。会移动的东西都用弹簧。
 
 在 CSS 里，一个弹簧就是一条曲线加一个时长，成对使用：
 
-```css
+```css nonumbers
 .panel {
   transition:
     translate
-      var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
+      var(--duration-spring-spatial-default)
+      var(--ease-spring-spatial-default),
     opacity
-      var(--duration-spring-effects-default) var(--ease-spring-effects-default);
+      var(--duration-spring-effects-default)
+      var(--ease-spring-effects-default);
 }
 ```
 
