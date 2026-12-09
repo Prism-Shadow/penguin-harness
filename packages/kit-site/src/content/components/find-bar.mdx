@@ -108,6 +108,9 @@ The row. It accepts the props of [Input Group](/docs/components/input-group), an
 | `onClose`           | `() => void`                  | -       | Close the find. Shows the close button.           |
 | `matchCase`         | `boolean`                     | -       | Whether case must match.                          |
 | `onMatchCaseChange` | `(matchCase: boolean) => void` | -      | Shows the match case toggle.                      |
+| `finalFocus`        | `RefObject<HTMLElement>`      | -       | Where focus goes after a close from inside the bar. By default, the element focused before the bar. |
+
+The row is a `search` landmark named "Find"; pass `aria-label` to name it after what it searches.
 
 ### FindBarInput
 

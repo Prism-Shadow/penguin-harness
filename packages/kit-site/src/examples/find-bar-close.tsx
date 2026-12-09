@@ -6,6 +6,7 @@ import { Button, FindBar, FindBarControls, FindBarInput, Typography, useFind } f
 
 export function FindBarClose() {
   const content = React.useRef<HTMLDivElement>(null)
+  const opener = React.useRef<HTMLButtonElement>(null)
   const [open, setOpen] = React.useState(false)
   const find = useFind(content, { open })
 
@@ -20,17 +21,20 @@ export function FindBarClose() {
       }}
     >
       {open ? (
-        <FindBar {...find} onClose={() => setOpen(false)}>
+        <FindBar {...find} aria-label="Find in the notes" onClose={() => setOpen(false)} finalFocus={opener}>
           <FindBarInput autoFocus />
           <FindBarControls />
         </FindBar>
       ) : (
-        <Button variant="outline" size="sm" className="self-end" onClick={() => setOpen(true)}>
+        <Button ref={opener} variant="outline" size="sm" className="self-end" onClick={() => setOpen(true)}>
           <SearchIcon />
           Find
         </Button>
       )}
-      <Typography ref={content} size="sm" tabIndex={0} className="rounded-xl border p-4 outline-none">
+      <Typography ref={content} size="sm" tabIndex={0}
+        aria-label="Notes"
+        className="rounded-xl border p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         <p>
           The agent host keeps one process per machine. It restarts on its own after a crash and
           reports the crash in the session that was running.
