@@ -1,0 +1,97 @@
+---
+title: Compaction
+description: The line a compaction leaves in the conversation, opening to what was kept and what was dropped.
+descriptionZh: "上下文压缩在对话里留下的一行，展开可见保留了什么、丢弃了什么。"
+base: base
+component: true
+---
+
+{/* en: sha256:d51793e52108 */}
+
+<ComponentPreview
+  name="compaction-demo"
+  previewClassName="h-auto"
+/>
+
+压缩之后，Agent 就看不到被丢弃的内容了。各个分组显示丢弃的是哪些部分。何时提醒、该固定什么，见[上下文窗口](/patterns/context-window)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Compaction,
+  CompactionContent,
+  CompactionGroup,
+  CompactionItem,
+  CompactionTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Compaction before={182_400} after={23_900}>
+  <CompactionTrigger />
+  <CompactionContent>
+    <CompactionGroup kind="dropped">
+      <CompactionItem value={96_000}>npm test output</CompactionItem>
+    </CompactionGroup>
+  </CompactionContent>
+</Compaction>
+```
+
+## 组合 \{#composition\}
+
+```text
+Compaction
+├── CompactionTrigger
+└── CompactionContent
+    └── CompactionGroup
+        └── CompactionItem
+```
+
+## 示例 \{#examples\}
+
+### 状态 \{#states\}
+
+运行时这一行显示微光效果，没有数字。压缩失败时会说明，上下文保持不变。
+
+<ComponentPreview
+  name="compaction-states"
+  previewClassName="h-auto"
+/>
+
+## API 参考 \{#api-reference\}
+
+### Compaction \{#compaction\}
+
+一个 [Trace](/docs/components/trace) 折叠面板，默认收起。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `status` | `"running" \| "done" \| "error"` | `"done"` | 决定这一行的文字和 `data-status`。 |
+| `before` | `number` | - | 压缩前上下文中的 Token 数。 |
+| `after` | `number` | - | 压缩后的 Token 数。两者都设置且压缩完成后，才显示数字。 |
+
+### CompactionGroup \{#compactiongroup\}
+
+以标题命名的 `section`。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `kind` | `"pinned" \| "kept" \| "summarized" \| "dropped"` | - | 按 `KitProvider` 的语言给出标题。 |
+| `title` | `ReactNode` | - | 替换标题。 |
+
+### CompactionItem \{#compactionitem\}
+
+一个 `li`。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `number` | - | 这部分的大小（Token 数），显示在末尾。 |
+
+### CompactionTrigger、CompactionContent \{#compactiontrigger-compactioncontent\}
+
+`CompactionTrigger` 是那一行，children 会替换它的文字。`CompactionContent` 放各个分组，顺序是「已固定」「原样保留」「已概括」「已丢弃」。
