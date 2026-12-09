@@ -191,7 +191,7 @@ export function DataTableDemo() {
                   </TableCell>
                   {show("status") && (
                     <TableCell>
-                      <Badge variant={row.status === "failed" ? "destructive" : row.status === "waiting" ? "default" : "outline"}>
+                      <Badge variant={row.status === "failed" ? "destructive" : "outline"}>
                         {statusLabel[row.status]}
                       </Badge>
                     </TableCell>
@@ -199,7 +199,7 @@ export function DataTableDemo() {
                   <TableCell className="max-w-64 truncate" title={row.title}>
                     {row.title}
                   </TableCell>
-                  {show("machine") && <TableCell className="font-mono text-xs">{row.machine}</TableCell>}
+                  {show("machine") && <TableCell>{row.machine}</TableCell>}
                   {show("cost") && (
                     <TableCell className="text-right font-medium tabular-nums">
                       {currency.format(row.cost)}
