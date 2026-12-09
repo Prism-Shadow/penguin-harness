@@ -50,7 +50,7 @@ const STRIPPED_ENV_PREFIXES = ["PENGUIN_BOOTSTRAP_", "PENGUIN_L0_"] as const;
 const STRIPPED_ENV_KEYS = new Set(["PENGUIN_DESKTOP_TOKEN", "PENGUIN_SEED_ADMIN_PASSWORD"]);
 
 function isCanonicalToken(token: string): boolean {
-  if (HEX_TOKEN_RE.test(token)) return token.length % 2 === 0;
+  if (HEX_TOKEN_RE.test(token) && token.length % 2 === 0) return true;
   if (!BASE64URL_TOKEN_RE.test(token)) return false;
   const decoded = Buffer.from(token, "base64url");
   return decoded.byteLength >= 32 && decoded.toString("base64url") === token;
@@ -254,7 +254,7 @@ function createWsIngressWriter(
   const resume = () => {
     if (!paused) return;
     paused = false;
-    if (ws.readyState === ws.OPEN) ws.resume();
+    if (ws.readyState === ws.OPEN || ws.readyState === ws.CLOSING) ws.resume();
   };
   dest.on("drain", resume);
   dest.once("finish", resume);
@@ -291,7 +291,12 @@ export function createL0SysSurface(
       return { ok: false, status: 403, code: "origin_forbidden" };
     }
     const authority = parseAuthority(headers.host ?? "");
-    if (authority === null || (!allowedHosts.has(authority.host) && !allowedHosts.has(authority.hostname))) {
+    const allowed =
+      authority !== null &&
+      (allowedHosts.has(authority.host) ||
+        allowedHosts.has(authority.hostname) ||
+        (!authority.hasPort && allowedHosts.has(`${authority.hostname}:443`)));
+    if (!allowed) {
       return { ok: false, status: 403, code: "host_forbidden" };
     }
     const auth = headers.authorization ?? "";
@@ -322,8 +327,9 @@ export function createL0SysSurface(
       activeWs.delete(ws);
       // Keep `child` in `activeChildren` until it actually exits so a process that ignores
       // SIGTERM still counts against MAX_CONCURRENT_SPAWNS and is reached by dispose().
-      if (child !== null && child.exitCode === null && child.signalCode === null) {
-        child.kill("SIGTERM");
+      if (child !== null) {
+        child.stdin?.end();
+        if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
       }
     };
     ws.on("close", cleanup);
@@ -587,9 +593,14 @@ export function createL0SysSurface(
     },
     dispose(): void {
       for (const proc of activeChildren) {
-        if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGTERM");
+        proc.stdin?.end();
+        if (proc.exitCode === null && proc.signalCode === null) {
+          proc.kill("SIGTERM");
+          setTimeout(() => {
+            if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
+          }, 500).unref();
+        }
       }
-      activeChildren.clear();
       for (const sock of activeSockets) sock.destroy();
       activeSockets.clear();
       for (const ws of activeWs) ws.close(1001, "server_shutdown");

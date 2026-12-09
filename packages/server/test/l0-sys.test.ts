@@ -151,6 +151,16 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
         )
       ).status,
     ).toBe(200);
+    // Standard HTTPS clients omit default port 443 in Host header; must match :443 pin.
+    expect(
+      (
+        await pinned443.fetch(
+          new Request(`https://127.0.0.1${L0_SYS_HEALTH_PATH}`, {
+            headers: { host: "127.0.0.1", authorization: `Bearer ${TOKEN}` },
+          }),
+        )
+      ).status,
+    ).toBe(200);
     pinned443.dispose();
 
     const health = await req(L0_SYS_HEALTH_PATH, { headers: auth });
