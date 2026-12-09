@@ -267,6 +267,7 @@ Reference: [references/feedback.md](references/feedback.md)
 
 - **Alert** ([alert](references/feedback.md#alert)): Displays a callout for user attention.
 - **Progress** ([progress](references/feedback.md#progress)): Displays an indicator showing the completion progress of a task, typically displayed as a progress bar.
+- **Usage Bar** ([usage-bar](references/feedback.md#usage-bar)): One stacked bar that shows how a total splits into its parts.
 - **Spinner** ([spinner](references/feedback.md#spinner)): An indicator that can be used to show a loading state.
 - **Toast** ([toast](references/feedback.md#toast)): A succinct message that is displayed temporarily.
 - **Status** ([status](references/feedback.md#status)): A state as an icon and a word, a dot, or an icon alone.

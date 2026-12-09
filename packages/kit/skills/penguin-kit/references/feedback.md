@@ -93,6 +93,50 @@ Progress
     └── ProgressIndicator
 ```
 
+## Usage Bar
+
+One stacked bar that shows how a total splits into its parts.
+
+- Exports: `UsageBar`, `UsageBarLegend`, `UsageBarTrack`, `usageBarPlaces`, `usageBarVariants`
+- Types: `UsageBarItem`, `UsageBarPlace`
+- Full page, every example's source inline: `/docs/components/usage-bar.md` on the kit site
+
+### Usage
+
+```tsx
+import { UsageBar, UsageBarLegend, UsageBarTrack } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<UsageBar
+  label="Storage used"
+  max={64}
+  items={[
+    { key: "sessions", label: "Sessions", value: 18.4, display: "18.4 GB" },
+    { key: "models", label: "Models", value: 9.1, display: "9.1 GB" },
+  ]}
+>
+  <UsageBarTrack />
+  <UsageBarLegend />
+</UsageBar>
+```
+
+A [`Progress`](feedback.md#progress) shows how far one thing has come; a usage bar shows what a total is made of: storage by kind, spend by agent, a context window by source. Each part takes a share proportional to its value, in the order given. A part too small to see is held at a sliver, so a part the legend names never disappears from the bar; a part of zero takes no room and is not listed.
+
+`max` is what the whole track stands for. Leave it out and the parts fill the track; set it (a quota, or the largest row of a list) and the rest of the track stays empty. Pointing at a segment or a legend entry fades the other parts.
+
+With a `UsageBarLegend`, the legend is the text screen readers get and the track is hidden from them. Without one, the track is an image named by `label` followed by each part and its `display`.
+
+### Composition
+
+```text
+UsageBar
+├── UsageBarTrack
+└── UsageBarLegend
+```
+
+With no children, `UsageBar` renders a track alone.
+
 ## Spinner
 
 An indicator that can be used to show a loading state.

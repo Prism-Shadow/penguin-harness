@@ -1150,6 +1150,40 @@
     @apply text-muted-foreground ml-auto text-sm;
   }
 
+  /* MARK: Usage Bar */
+  .pk-usage-bar {
+    @apply gap-2.5;
+  }
+
+  .pk-usage-bar-track {
+    @apply bg-input-fill h-2.5 rounded-full;
+  }
+
+  .pk-usage-bar-size-sm .pk-usage-bar-track {
+    @apply h-1.5;
+  }
+
+  /* Joined parts meet at a hairline of the surface, so neighbours of close hues stay apart. */
+  .pk-usage-bar-segment {
+    @apply transition-opacity data-dimmed:opacity-30 [&+&]:border-s [&+&]:border-card;
+  }
+
+  .pk-usage-bar-legend {
+    @apply gap-x-4 gap-y-1 text-sm;
+  }
+
+  .pk-usage-bar-legend-item {
+    @apply gap-1.5 transition-opacity data-dimmed:opacity-40;
+  }
+
+  .pk-usage-bar-swatch {
+    @apply size-2.5 rounded-[3px];
+  }
+
+  .pk-usage-bar-legend-value {
+    @apply text-muted-foreground tabular-nums;
+  }
+
   /* MARK: Radio Group */
   .pk-radio-group {
     @apply grid gap-2;

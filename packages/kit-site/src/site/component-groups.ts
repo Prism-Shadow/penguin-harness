@@ -39,7 +39,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
     title: { en: "Data display", zh: "数据展示" },
     slugs: ["card", "item", "table", "data-table", "badge", "avatar", "typography", "empty", "skeleton", "chart", "description-list", "meta-line", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "icon", "timeline", "entity-card", "image", "clamped-text"],
   },
-  { id: "feedback", title: { en: "Feedback", zh: "反馈" }, slugs: ["alert", "progress", "spinner", "toast", "status", "staged-progress"] },
+  { id: "feedback", title: { en: "Feedback", zh: "反馈" }, slugs: ["alert", "progress", "usage-bar", "spinner", "toast", "status", "staged-progress"] },
   {
     id: "overlays",
     title: { en: "Overlays", zh: "浮层" },

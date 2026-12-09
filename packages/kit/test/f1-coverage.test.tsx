@@ -4,6 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
 
 import { AlertBanner, AlertDescription } from "../src/components/alert"
+import { UsageBar, UsageBarLegend, UsageBarTrack, usageBarPlaces } from "../src/components/usage-bar"
 import { Toaster, toast } from "../src/components/toast"
 import { BreadcrumbTrail } from "../src/components/breadcrumb"
 import { KitProvider } from "../src/components/kit-provider"
@@ -198,5 +199,42 @@ describe("toast.progress", () => {
     expect(document.querySelector('[data-slot="toast-progress"]')).toBeNull()
     expect(document.querySelector('[data-slot="toast-title"]')!.textContent).toBe("Uploaded")
     act(() => toast.dismiss())
+  })
+})
+
+describe("UsageBar", () => {
+  it("places parts in proportion and holds a sliver at the floor", () => {
+    const places = usageBarPlaces(
+      [
+        { key: "a", value: 1000 },
+        { key: "zero", value: 0 },
+        { key: "b", value: 1 },
+      ],
+      2
+    )
+    expect(places.map((p) => p.key)).toEqual(["a", "b"])
+    expect(places[1].width).toBe(2)
+    expect(places[0].width).toBeCloseTo(98)
+    expect(usageBarPlaces([{ key: "a", value: 50 }], 0, 50)[0].width).toBe(50)
+  })
+
+  it("is an image named by its parts without a legend, and hides the track behind one", () => {
+    const items = [
+      { key: "s", label: "Sessions", value: 3, display: "3 GB" },
+      { key: "m", label: "Models", value: 1, display: "1 GB" },
+    ]
+    let el = render(<UsageBar label="Storage" items={items} />)
+    const track = el.querySelector('[data-slot="usage-bar-track"]')!
+    expect(track.getAttribute("role")).toBe("img")
+    expect(track.getAttribute("aria-label")).toBe("Storage: Sessions 3 GB, Models 1 GB")
+    act(() => root?.unmount())
+    el = render(
+      <UsageBar label="Storage" items={items}>
+        <UsageBarTrack />
+        <UsageBarLegend />
+      </UsageBar>
+    )
+    expect(el.querySelector('[data-slot="usage-bar-track"]')!.getAttribute("aria-hidden")).toBe("true")
+    expect(el.querySelectorAll('[data-slot="usage-bar-legend-item"]').length).toBe(2)
   })
 })

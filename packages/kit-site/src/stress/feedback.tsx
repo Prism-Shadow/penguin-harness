@@ -4,6 +4,9 @@ import {
   Alert,
   AlertAction,
   AlertBanner,
+  UsageBar,
+  UsageBarLegend,
+  UsageBarTrack,
   AlertDescription,
   AlertTitle,
   Button,
@@ -29,7 +32,7 @@ import { Section, type StressMeta, StressPage, useStress } from "../site/stress"
 
 export const meta: StressMeta = {
   title: { en: "Feedback", zh: "反馈" },
-  covers: ["alert", "toast", "progress", "skeleton", "empty"],
+  covers: ["alert", "toast", "progress", "usage-bar", "skeleton", "empty"],
 }
 
 const LONG_MACHINE = "gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4"
@@ -184,6 +187,25 @@ const alertIcons = {
 
 /** Adds the toasts once per frame (StrictMode runs effects twice), kept open until closed. */
 let shown = false
+function usageItems(lang: "en" | "zh", worst: boolean) {
+  const zh = lang === "zh"
+  if (!worst)
+    return [
+      { key: "s", label: zh ? "会话" : "Sessions", value: 18.4, display: "18.4 GB" },
+      { key: "m", label: zh ? "模型" : "Models", value: 9.1, display: "9.1 GB" },
+      { key: "l", label: zh ? "日志" : "Logs", value: 1.2, display: "1.2 GB" },
+    ]
+  return [
+    { key: "s", label: zh ? `${LONG_MACHINE} 上的会话记录` : `Session transcripts on ${LONG_MACHINE}`, value: 1_234_567, display: "1,234,567 GB" },
+    { key: "z", label: zh ? "空" : "Empty", value: 0, display: "0 B" },
+    { key: "x", label: "x", value: 1, display: "1 B" },
+    { key: "p", label: PATH, value: 2, display: "2 B" },
+    { key: "e", label: "🧊", value: 3, display: "3 B" },
+    { key: "f", label: zh ? "缓存" : "Cache", value: 4, display: "4 B" },
+    { key: "g", label: zh ? "其他" : "Other", value: 5, display: "5 B" },
+  ]
+}
+
 function Toasts({ specs }: { specs: ToastSpec[] }) {
   const [details, setDetails] = React.useState<ToastSpec | null>(null)
   React.useEffect(() => {
@@ -218,7 +240,7 @@ function Toasts({ specs }: { specs: ToastSpec[] }) {
 }
 
 export default function FeedbackStress() {
-  const { pick, lang } = useStress()
+  const { pick, lang, worst: isWorst } = useStress()
   const c = pick(normal, worst)
   return (
     <StressPage name="feedback" meta={meta}>
@@ -260,6 +282,13 @@ export default function FeedbackStress() {
             )
           })}
         </div>
+      </Section>
+
+      <Section id="usage-bar" title={lang === "zh" ? "用量条" : "Usage bar"}>
+        <UsageBar label={lang === "zh" ? "存储用量" : "Storage used"} max={isWorst ? undefined : 64} items={usageItems(lang, isWorst)}>
+          <UsageBarTrack />
+          <UsageBarLegend />
+        </UsageBar>
       </Section>
 
       <Section id="toast-one" title={c.sections.toastOne} frame height={320}>
