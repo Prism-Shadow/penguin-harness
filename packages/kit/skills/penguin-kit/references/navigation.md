@@ -698,7 +698,7 @@ import {
 ```
 
 ```tsx
-const names: Record<string, string> = { opus: "Claude Opus", sonnet: "Claude Sonnet" }
+const names: Record<string, string> = { opus: "Claude Opus 5.5", sonnet: "Claude Sonnet 5.5" }
 
 export function FallbackOrder() {
   const [order, setOrder] = React.useState(["opus", "sonnet"])
