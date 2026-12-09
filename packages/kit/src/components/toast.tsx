@@ -163,7 +163,7 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
     <ToastPrimitive.Root
       data-slot="toast"
       className={cn(
-        "pk-toast group/toast pointer-events-auto absolute right-0 z-[calc(1000-var(--toast-index))] w-full border bg-popover text-popover-foreground shadow-lg will-change-transform outline-none select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:ring-ring",
+        "pk-toast group/toast @container/toast pointer-events-auto absolute right-0 z-[calc(1000-var(--toast-index))] w-full border bg-popover text-popover-foreground shadow-lg will-change-transform outline-none select-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:ring-ring",
         "bottom-0 origin-bottom group-data-[position^=top]/toast-viewport:top-0 group-data-[position^=top]/toast-viewport:bottom-auto group-data-[position^=top]/toast-viewport:origin-top",
         "[--gap:0.75rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-sign,-1)*(var(--toast-offset-y)+var(--toast-index)*var(--gap))+var(--toast-swipe-movement-y))] [--peek:0.75rem] [--scale:calc(max(0,1-(var(--toast-index)*0.1)))] [--shrink:calc(1-var(--scale))] [--enter-y:calc(var(--toast-sign,-1)*-150%)]",
         "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)+var(--toast-sign,-1)*(var(--toast-index)*var(--peek)+var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_400ms_var(--ease-out),opacity_400ms_var(--ease-out),height_var(--duration-state)_var(--ease-out)] data-ending-style:[transition-duration:var(--duration-enter)]",
@@ -191,7 +191,7 @@ function ToastContent({ className, ...props }: ToastPrimitive.Content.Props) {
     <ToastPrimitive.Content
       data-slot="toast-content"
       className={cn(
-        "flex h-full items-center gap-3 overflow-hidden p-4 transition-opacity duration-(--duration-enter) ease-out data-behind:opacity-0 data-expanded:opacity-100",
+        "flex h-full flex-wrap items-start gap-x-3 gap-y-2 overflow-hidden p-4 transition-opacity duration-(--duration-enter) ease-out data-behind:opacity-0 data-expanded:opacity-100",
         className
       )}
       {...props}
@@ -231,7 +231,7 @@ function ToastAction({
     <ToastPrimitive.Action
       data-slot="toast-action"
       render={render}
-      className={cn("max-w-1/2 shrink-0", className)}
+      className={cn("max-w-1/2 shrink-0 @max-[23rem]/toast:order-last @max-[23rem]/toast:max-w-full group-has-data-[slot=toast-icon]/toast:@max-[23rem]/toast:ml-7", className)}
       {...props}
     />
   )
@@ -302,7 +302,7 @@ function ToastIcon({ type }: { type: string | undefined }) {
   return (
     <span
       data-slot="toast-icon"
-      className="shrink-0 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4"
+      className="mt-1.5 shrink-0 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4"
     >
       {icon}
     </span>
@@ -318,7 +318,7 @@ function ToastText({ description }: { description: React.ReactNode }) {
   const titleRef = useOverflowTitle<HTMLHeadingElement>({ lines: true })
   const descriptionRef = useOverflowTitle<HTMLParagraphElement>({ lines: true })
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-1">
+    <div className="flex min-w-0 flex-1 flex-col gap-1 py-1 @max-[23rem]/toast:basis-[calc(100%-5rem)]">
       <ToastTitle ref={titleRef} className="line-clamp-3" />
       <ToastDescription ref={descriptionRef} className="line-clamp-4">
         {description}
