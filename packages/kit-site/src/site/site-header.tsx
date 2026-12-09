@@ -11,6 +11,7 @@ import {
   CommandItem,
   CommandList,
   Kbd,
+  Separator,
   Sheet,
   SheetContent,
   SheetTitle,
@@ -53,16 +54,18 @@ function SearchCommand() {
 
   return (
     <>
-      {/* At phone width the box shrinks to its icon, as ui.shadcn.com's does. */}
+      {/* ui.shadcn.com's search: a filled muted box with no edge, 32px tall and 256px wide. At
+          phone width it shrinks to a ghost icon like the header's other icons. */}
       <Button
-        variant="outline"
+        variant="ghost"
+        size="icon"
         aria-label={t.search}
-        className="text-muted-foreground size-9 gap-2 px-0 font-normal sm:w-56 sm:justify-start sm:px-3"
+        className="sm:bg-secondary sm:hover:bg-accent sm:text-foreground sm:w-64 sm:justify-start sm:gap-2 sm:px-3 sm:pr-1.5"
         onClick={() => setOpen(true)}
       >
-        <SearchIcon />
+        <SearchIcon className="sm:text-muted-foreground" />
         <span className="hidden truncate sm:inline">{t.search}</span>
-        <Kbd className="ml-auto hidden sm:inline-flex">⌘K</Kbd>
+        <Kbd className="bg-background ml-auto hidden sm:inline-flex">⌘K</Kbd>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title={t.search}>
         <CommandInput placeholder={t.search} />
@@ -146,10 +149,11 @@ export function SiteHeader() {
   React.useEffect(() => setMenuOpen(false), [pathname])
 
   return (
-    <header className="bg-background sticky top-0 z-40 border-b">
-      <div className="mx-auto flex h-14 max-w-[1400px] items-center gap-2 px-4 md:px-6">
+    // ui.shadcn.com's header: 64px, full width with a 24px gutter, no rule under it.
+    <header className="bg-background sticky top-0 z-40">
+      <div className="flex h-16 items-center gap-2 px-6">
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-          <SheetTrigger render={<Button variant="ghost" size="icon" className="lg:hidden" aria-label={t.menu} />}>
+          <SheetTrigger render={<Button variant="ghost" size="icon" className="-ml-2 lg:hidden" aria-label={t.menu} />}>
             <MenuIcon />
           </SheetTrigger>
           <SheetContent side="left" className="w-72 overflow-y-auto p-4">
@@ -162,7 +166,7 @@ export function SiteHeader() {
                   key={n.to}
                   to={n.to}
                   onClick={() => setMenuOpen(false)}
-                  className="hover:bg-accent/60 flex h-7 items-center rounded-md px-2 text-[13px]"
+                  className="hover:bg-accent flex h-[30px] items-center rounded-md px-2 text-[13px] font-medium"
                 >
                   {n.label}
                 </Link>
@@ -171,23 +175,25 @@ export function SiteHeader() {
             <DocsNav />
           </SheetContent>
         </Sheet>
-        <Link to="/" className="mr-4 flex items-center gap-2">
+        <Link to="/" className="mr-2 flex items-center gap-2">
           <Logo />
           <span className="font-heading text-[15px] font-semibold tracking-tight">{t.siteName}</span>
         </Link>
-        <nav aria-label={t.mainNav} className="hidden items-center gap-0.5 lg:flex">
+        <nav aria-label={t.mainNav} className="hidden items-center lg:flex">
           {nav.map((n) => (
             <NavLink
               key={n.to}
               to={n.to}
               className={({ isActive }) =>
                 cn(
-                  "kit-nav-link relative rounded-md px-2.5 py-1.5 text-sm transition-colors",
+                  // ui.shadcn.com's nav: ghost links, 32px tall, 14px medium ink. The current page is full
+                  // ink; the others sit a step back (DESIGN.md: no underline, no marker).
+                  "kit-nav-link hover:bg-accent flex h-8 items-center rounded-md px-2.5 text-sm font-medium transition-colors",
                   // Docs owns every /docs page except the components section, which has its own tab.
                   (isActive || (n.to !== "/docs" && pathname.startsWith(`${n.to}/`))) &&
                     !(n.to === "/docs" && pathname.startsWith("/docs/components"))
-                    ? "text-foreground font-medium"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "text-foreground"
+                    : "text-foreground/80 hover:text-foreground"
                 )
               }
             >
@@ -197,6 +203,7 @@ export function SiteHeader() {
         </nav>
         <div className="ml-auto flex items-center gap-1">
           <SearchCommand />
+          <Separator orientation="vertical" className="mx-1 hidden h-4! sm:block" />
           {/* A link styled as a button (button.mdx, As Link): Button would give it role="button". */}
           <a
             href={GITHUB_URL}
