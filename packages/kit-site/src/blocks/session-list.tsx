@@ -21,8 +21,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
+  EmptyMedia,
   EmptyTitle,
   InputGroup,
   InputGroupAddon,
@@ -38,6 +40,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
+  Skeleton,
   Spinner,
   Tooltip,
   TooltipContent,
@@ -126,7 +129,9 @@ const copy = {
     delete: "Delete",
     noMatch: "No sessions match",
     noMatchHint: "Try another word, or clear the search.",
-    openHint: "The conversation opens here.",
+    noneOpen: "No session open",
+    noneOpenHint: "Pick a session on the left, or start a new one.",
+    loading: "Loading the conversation",
   },
   zh: {
     title: "会话",
@@ -146,7 +151,9 @@ const copy = {
     delete: "删除",
     noMatch: "没有匹配的会话",
     noMatchHint: "换个词试试，或清空搜索。",
-    openHint: "对话会在这里打开。",
+    noneOpen: "没有打开的会话",
+    noneOpenHint: "在左侧选一个会话，或新建一个。",
+    loading: "正在载入对话",
   },
 }
 
@@ -240,7 +247,7 @@ function SessionRow({
 export default function SessionList() {
   const lang = useKitLocale() === "zh" ? "zh" : "en"
   const t = copy[lang]
-  const [active, setActive] = React.useState("s4")
+  const [active, setActive] = React.useState<string | null>(null)
   const [query, setQuery] = React.useState("")
   const q = query.trim().toLowerCase()
   const groups = sessions
@@ -301,12 +308,41 @@ export default function SessionList() {
         </SidebarContent>
       </Sidebar>
       <main className="flex min-w-0 flex-1 flex-col max-md:hidden">
-        <header className="flex h-12 shrink-0 items-center border-b px-4">
-          <h2 className="truncate text-sm font-medium" title={current?.title[lang]}>
-            {current?.title[lang]}
-          </h2>
-        </header>
-        <div className="text-muted-foreground flex flex-1 items-center justify-center p-6 text-sm">{t.openHint}</div>
+        {current ? (
+          <>
+            <header className="flex h-12 shrink-0 items-center border-b px-4">
+              <h2 className="truncate text-sm font-medium" title={current.title[lang]}>
+                {current.title[lang]}
+              </h2>
+            </header>
+            {/* A demo has no conversation to show: the pane holds its place as shadcn's blocks do. */}
+            <div role="status" aria-label={t.loading} className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-6">
+              <Skeleton className="h-10 w-2/3 self-end rounded-[22px]" />
+              <div className="flex flex-col gap-2">
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-4 w-11/12" />
+                <Skeleton className="h-4 w-3/5" />
+              </div>
+              <Skeleton className="h-32 w-full rounded-xl" />
+            </div>
+          </>
+        ) : (
+          <Empty className="flex-1 border-0">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <MessageCircleIcon />
+              </EmptyMedia>
+              <EmptyTitle>{t.noneOpen}</EmptyTitle>
+              <EmptyDescription>{t.noneOpenHint}</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Button size="sm">
+                <SquarePenIcon />
+                {t.newSession}
+              </Button>
+            </EmptyContent>
+          </Empty>
+        )}
       </main>
     </SidebarProvider>
   )

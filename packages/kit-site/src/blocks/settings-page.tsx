@@ -57,6 +57,12 @@ const copy = {
       danger: "Danger zone",
     } as Record<SectionId, string>,
     name: "Display name",
+    leads: {
+      profile: "How you appear on shared sessions and where summaries go.",
+      appearance: "How the app looks on this device.",
+      agents: "What new sessions start with and what agents may do alone.",
+      notifications: "When the app should get your attention.",
+    } as Record<Exclude<SectionId, "danger">, string>,
     nameHint: "Shown on sessions you share and in review comments.",
     email: "Email",
     emailHint: "Where finished-run summaries are sent. Never shown to others.",
@@ -96,6 +102,12 @@ const copy = {
       danger: "危险操作",
     } as Record<SectionId, string>,
     name: "显示名称",
+    leads: {
+      profile: "你在共享会话里的显示方式，以及摘要发往哪里。",
+      appearance: "这台设备上应用的外观。",
+      agents: "新会话的默认设置，以及智能体可以自行做的事。",
+      notifications: "应用何时需要提醒你。",
+    } as Record<Exclude<SectionId, "danger">, string>,
     nameHint: "显示在你分享的会话和评审评论里。",
     email: "邮箱",
     emailHint: "运行结束后的摘要会发到这里，不会展示给他人。",
@@ -198,6 +210,7 @@ export default function SettingsPage() {
           <Section id="profile" title={t.sections.profile}>
             <FieldSet>
               <FieldLegend>{t.sections.profile}</FieldLegend>
+              <FieldDescription>{t.leads.profile}</FieldDescription>
               <FieldGroup>
                 <Field>
                   <FieldLabel htmlFor="sp-name">{t.name}</FieldLabel>
@@ -218,6 +231,7 @@ export default function SettingsPage() {
           <Section id="appearance" title={t.sections.appearance}>
             <FieldSet>
               <FieldLegend>{t.sections.appearance}</FieldLegend>
+              <FieldDescription>{t.leads.appearance}</FieldDescription>
               <FieldGroup>
                 <Field>
                   <FieldLabel id="sp-theme-label">{t.theme}</FieldLabel>
@@ -258,6 +272,7 @@ export default function SettingsPage() {
           <Section id="agents" title={t.sections.agents}>
             <FieldSet>
               <FieldLegend>{t.sections.agents}</FieldLegend>
+              <FieldDescription>{t.leads.agents}</FieldDescription>
               <FieldGroup>
                 <Field>
                   <FieldLabel>{t.model}</FieldLabel>
@@ -301,6 +316,7 @@ export default function SettingsPage() {
           <Section id="notifications" title={t.sections.notifications}>
             <FieldSet>
               <FieldLegend>{t.sections.notifications}</FieldLegend>
+              <FieldDescription>{t.leads.notifications}</FieldDescription>
               <FieldGroup>
                 {(
                   [

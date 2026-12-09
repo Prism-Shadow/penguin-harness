@@ -191,13 +191,13 @@ export default function SettingsDialog() {
           </nav>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
             <header className="flex h-14 shrink-0 items-center border-b px-6 pr-14">
-              <h2 className="font-heading text-base font-semibold">{label}</h2>
+              <h2 className="font-heading text-base font-medium">{label}</h2>
             </header>
             <div
               tabIndex={0}
               role="region"
               aria-label={t.region(label)}
-              className="scroll-hint-b min-h-0 flex-1 overflow-y-auto px-6 py-6 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              className="scroll-hint-b min-h-0 flex-1 overflow-y-auto px-6 py-6 [--scroll-hint-ink:transparent] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
             >
               <FieldGroup className="max-w-xl">
                 <Field>

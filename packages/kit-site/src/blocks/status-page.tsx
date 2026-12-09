@@ -11,12 +11,14 @@ import {
   Segmented,
   SegmentedItem,
   Separator,
+  StatusDot,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
+  useKitLocale,
 } from "@prismshadow/penguin-kit"
 
 export const meta = {
@@ -29,65 +31,99 @@ export const meta = {
   replaces: "PenguinHarness StatusStrip and SubPageBar",
 } as const
 
-const subPages = ["Clients", "Logs", "Routes"] as const
+type SubPage = "clients" | "logs" | "routes"
+type ClientState = "connected" | "idle" | "offline"
 
-const clients = [
-  { name: "MacBook Pro", kind: "Desktop app", address: "127.0.0.1", since: "09:12", state: "Connected" },
-  { name: "build-box-02", kind: "CLI", address: "10.0.4.18", since: "08:47", state: "Connected" },
-  { name: "iPhone", kind: "Web, Safari", address: "192.168.1.23", since: "Yesterday", state: "Idle" },
-  { name: "gpu-runner", kind: "CLI", address: "10.0.4.31", since: "2 days ago", state: "Offline" },
+const copy = {
+  en: {
+    title: "Local server",
+    lead: "Serves the app, the CLI and paired devices on port 7400.",
+    status: "Status",
+    running: "Running",
+    version: "Version",
+    downloading: "Downloading 0.2.20, 64%",
+    download: "Update download",
+    restart: "Restart",
+    pages: "Server pages",
+    subPages: { clients: "Clients", logs: "Logs", routes: "Routes" } as Record<SubPage, string>,
+    search: { clients: "Search clients", logs: "Search logs", routes: "Search routes" } as Record<SubPage, string>,
+    export: "Export",
+    cols: { client: "Client", kind: "Kind", address: "Address", since: "Since", state: "State" },
+    states: { connected: "Connected", idle: "Idle", offline: "Offline" } as Record<ClientState, string>,
+    kinds: ["Desktop app", "CLI", "Web, Safari", "CLI"],
+    since: ["09:12", "08:47", "Yesterday", "2 days ago"],
+  },
+  zh: {
+    title: "本地服务",
+    lead: "在 7400 端口为应用、CLI 和已配对的设备提供服务。",
+    status: "状态",
+    running: "运行中",
+    version: "版本",
+    downloading: "正在下载 0.2.20，64%",
+    download: "更新下载进度",
+    restart: "重启",
+    pages: "服务分页",
+    subPages: { clients: "客户端", logs: "日志", routes: "路由" } as Record<SubPage, string>,
+    search: { clients: "搜索客户端", logs: "搜索日志", routes: "搜索路由" } as Record<SubPage, string>,
+    export: "导出",
+    cols: { client: "客户端", kind: "类型", address: "地址", since: "连接于", state: "状态" },
+    states: { connected: "已连接", idle: "空闲", offline: "离线" } as Record<ClientState, string>,
+    kinds: ["桌面应用", "CLI", "网页，Safari", "CLI"],
+    since: ["09:12", "08:47", "昨天", "2 天前"],
+  },
+}
+
+const clients: { name: string; address: string; state: ClientState }[] = [
+  { name: "MacBook Pro", address: "127.0.0.1", state: "connected" },
+  { name: "build-box-02", address: "10.0.4.18", state: "connected" },
+  { name: "iPhone", address: "192.168.1.23", state: "idle" },
+  { name: "gpu-runner", address: "10.0.4.31", state: "offline" },
 ]
 
+const dot = { connected: "success", idle: "idle", offline: "stopped" } as const
+
 export default function StatusPage() {
-  const [page, setPage] = React.useState<(typeof subPages)[number]>("Clients")
+  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  const [page, setPage] = React.useState<SubPage>("clients")
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-5xl flex-col gap-6 p-4 sm:p-8">
       <header className="flex flex-col gap-1">
-        <h1 className="font-heading text-xl font-semibold">Local server</h1>
-        <p className="text-muted-foreground text-sm">Serves the app, the CLI and paired devices on port 7400.</p>
+        <h1 className="font-heading text-xl font-semibold tracking-tight">{t.title}</h1>
+        <p className="text-muted-foreground text-sm">{t.lead}</p>
       </header>
 
-      {/* Status strip: the status on the leading end, the actions held to the top of the other. */}
-      <section aria-label="Status" className="flex flex-wrap items-start justify-between gap-4 rounded-xl border p-4">
-        <div className="flex min-w-0 flex-col gap-2">
+      {/* Status strip: the status on the leading end, the actions held to the top of the other.
+          The update installs itself once downloaded, so there is no greyed "Install" while it runs. */}
+      <section aria-label={t.status} className="flex flex-wrap items-start justify-between gap-4 rounded-xl border p-4">
+        <div className="flex min-w-0 flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="outline" className="gap-1.5">
-              <span className="bg-success size-1.5 rounded-full" aria-hidden />
-              Running
+              <StatusDot status="success" />
+              {t.running}
             </Badge>
             <span className="text-sm">
-              Version <span className="font-mono">0.2.19</span>
+              {t.version} <span className="tabular-nums">0.2.19</span>
             </span>
           </div>
           <div className="flex w-72 max-w-full flex-col gap-1.5">
-            <p className="text-muted-foreground text-sm">Downloading 0.2.20 — 64%</p>
-            <Progress value={64} aria-label="Update download" />
+            <p className="text-muted-foreground text-sm tabular-nums">{t.downloading}</p>
+            <Progress value={64} aria-label={t.download} />
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm">
-            <RotateCwIcon />
-            Restart
-          </Button>
-          <Button size="sm" disabled>
-            Install update
-          </Button>
-        </div>
+        <Button variant="outline" size="sm">
+          <RotateCwIcon />
+          {t.restart}
+        </Button>
       </section>
 
       <Separator />
 
       {/* Sub-page bar: the switch, then the current sub-page's own controls. */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Segmented
-          value={page}
-          onValueChange={(v) => setPage(v as (typeof subPages)[number])}
-          aria-label="Server pages"
-          className="w-full sm:w-72"
-        >
-          {subPages.map((p) => (
+        <Segmented value={page} onValueChange={(v) => setPage(v as SubPage)} aria-label={t.pages} className="w-full sm:w-72">
+          {(Object.keys(t.subPages) as SubPage[]).map((p) => (
             <SegmentedItem key={p} value={p}>
-              {p}
+              {t.subPages[p]}
             </SegmentedItem>
           ))}
         </Segmented>
@@ -96,11 +132,11 @@ export default function StatusPage() {
             <InputGroupAddon>
               <SearchIcon />
             </InputGroupAddon>
-            <InputGroupInput placeholder={`Search ${page.toLowerCase()}`} aria-label={`Search ${page.toLowerCase()}`} />
+            <InputGroupInput placeholder={t.search[page]} aria-label={t.search[page]} />
           </InputGroup>
           <Button variant="outline">
             <DownloadIcon />
-            Export
+            {t.export}
           </Button>
         </div>
       </div>
@@ -108,22 +144,26 @@ export default function StatusPage() {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Client</TableHead>
-            <TableHead>Kind</TableHead>
-            <TableHead>Address</TableHead>
-            <TableHead>Since</TableHead>
-            <TableHead className="text-right">State</TableHead>
+            <TableHead>{t.cols.client}</TableHead>
+            <TableHead>{t.cols.kind}</TableHead>
+            <TableHead>{t.cols.address}</TableHead>
+            <TableHead>{t.cols.since}</TableHead>
+            <TableHead className="text-end">{t.cols.state}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
-          {clients.map((c) => (
+          {clients.map((c, i) => (
             <TableRow key={c.name}>
               <TableCell className="font-medium">{c.name}</TableCell>
-              <TableCell>{c.kind}</TableCell>
+              <TableCell>{t.kinds[i]}</TableCell>
               <TableCell className="font-mono">{c.address}</TableCell>
-              <TableCell>{c.since}</TableCell>
-              <TableCell className="text-right">
-                <Badge variant={c.state === "Connected" ? "secondary" : "outline"}>{c.state}</Badge>
+              <TableCell>{t.since[i]}</TableCell>
+              <TableCell className="text-end">
+                {/* One badge style for every state; the dot carries the color. */}
+                <Badge variant="outline" className="text-muted-foreground gap-1.5">
+                  <StatusDot status={dot[c.state]} />
+                  {t.states[c.state]}
+                </Badge>
               </TableCell>
             </TableRow>
           ))}

@@ -36,7 +36,31 @@ import {
   TreeItemLabel,
   useHighlightedCode,
   useIsMobile,
+  useKitLocale,
 } from "@prismshadow/penguin-kit"
+
+const copy = {
+  en: {
+    find: "Find a file",
+    files: "Files",
+    open: "Open in editor",
+    refresh: "Refresh",
+    placeholder: "The preview shows the file's text here.",
+    image: "An ice shelf under a low sun",
+  },
+  zh: {
+    find: "查找文件",
+    files: "文件",
+    open: "在编辑器中打开",
+    refresh: "刷新",
+    placeholder: "预览会在这里显示文件内容。",
+    image: "低垂太阳下的冰架",
+  },
+}
+
+function useCopy() {
+  return copy[useKitLocale() === "zh" ? "zh" : "en"]
+}
 
 export const meta = {
   description: {
@@ -136,7 +160,7 @@ function Entries({ nodes, query }: { nodes: Node[]; query: string }) {
     .map((n) => (
       <TreeItem key={n.path} value={n.path}>
         <TreeItemLabel title={n.path}>
-          <FileIcon type={n.children ? "folder" : "file"} name={n.name} variant="color" />
+          <FileIcon type={n.children ? "folder" : "file"} name={n.name} />
           <span className="truncate">{n.name}</span>
         </TreeItemLabel>
         {n.children ? (
@@ -151,8 +175,9 @@ function Entries({ nodes, query }: { nodes: Node[]; query: string }) {
 function CodePreview({ path, code }: { path: string; code: string }) {
   const lines = useHighlightedCode(code, lang(path))
   return (
-    <CodeBlock>
-      <CodeBlockActions className="absolute top-2 right-2">
+    // The pane is the frame: the code fills it flat, with no well, edge or corner of its own.
+    <CodeBlock className="min-h-full rounded-none border-0 bg-transparent">
+      <CodeBlockActions className="absolute top-2 end-2">
         <CodeBlockCopyButton value={code} />
       </CodeBlockActions>
       <CodeBlockContent>
@@ -165,7 +190,8 @@ function CodePreview({ path, code }: { path: string; code: string }) {
 }
 
 function Preview({ path }: { path: string }) {
-  const code = sources[path] ?? `// ${path}\n// The preview shows the file's text here.`
+  const t = useCopy()
+  const code = sources[path] ?? `// ${path}\n// ${t.placeholder}`
   const parts = path.split("/")
   return (
     <div className="flex h-full min-w-0 flex-col">
@@ -181,17 +207,17 @@ function Preview({ path }: { path: string }) {
           </BreadcrumbList>
         </Breadcrumb>
         <Tooltip>
-          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Open in editor" />}>
+          <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t.open} />}>
             <SquareArrowOutUpRightIcon />
           </TooltipTrigger>
-          <TooltipContent>Open in editor</TooltipContent>
+          <TooltipContent>{t.open}</TooltipContent>
         </Tooltip>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto p-3">
+      <div className="min-h-0 flex-1 overflow-auto">
         {path.endsWith(".svg") ? (
-          <Image src={`${base}/images/ice-shelf.svg`} alt="An ice shelf under a low sun" className="aspect-video w-full max-w-xl" />
+          <Image src={`${base}/images/ice-shelf.svg`} alt={t.image} className="m-4 aspect-video w-[calc(100%-2rem)] max-w-xl" />
         ) : path.endsWith(".md") && sources[path] ? (
-          <Markdown className="max-w-2xl p-1">{sources[path]}</Markdown>
+          <Markdown className="max-w-2xl p-4">{sources[path]}</Markdown>
         ) : (
           <CodePreview path={path} code={code} />
         )}
@@ -203,6 +229,7 @@ function Preview({ path }: { path: string }) {
 const folderPaths = folders(tree)
 
 export default function FileBrowser() {
+  const t = useCopy()
   const [selected, setSelected] = React.useState("packages/kit/src/button.tsx")
   const [query, setQuery] = React.useState("")
   const [expanded, setExpanded] = React.useState(() => folderPaths)
@@ -214,12 +241,12 @@ export default function FileBrowser() {
           <InputGroupAddon>
             <SearchIcon />
           </InputGroupAddon>
-          <InputGroupInput value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a file" aria-label="Find a file" />
+          <InputGroupInput value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.find} aria-label={t.find} />
         </InputGroup>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto p-1">
         <Tree
-          aria-label="Files"
+          aria-label={t.files}
           value={selected}
           onValueChange={(v) => {
             if (!folderPaths.includes(v)) setSelected(v)
@@ -241,10 +268,10 @@ export default function FileBrowser() {
           <h1 className="min-w-0 flex-1 truncate text-sm font-medium">penguin-harness</h1>
           <span className="text-muted-foreground font-mono text-xs max-sm:hidden">main</span>
           <Tooltip>
-            <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label="Refresh" />}>
+            <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t.refresh} />}>
               <RefreshCwIcon />
             </TooltipTrigger>
-            <TooltipContent>Refresh</TooltipContent>
+            <TooltipContent>{t.refresh}</TooltipContent>
           </Tooltip>
         </div>
         {isMobile ? (

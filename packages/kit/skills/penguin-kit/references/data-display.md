@@ -761,7 +761,7 @@ Render items only for the facts you have: a rule appears only between two items,
 
 One reading, such as a count, a spend or a duration, with its label and a line of detail.
 
-- Exports: `Stat`, `StatGroup`, `StatLabel`, `StatValue`, `StatUnit`, `StatDescription`, `StatChip`, `statVariants`
+- Exports: `Stat`, `StatGroup`, `StatLabel`, `StatValue`, `StatUnit`, `StatDescription`, `StatAction`, `StatChip`, `statVariants`
 - Full page, every example's source inline: `/docs/components/stat.md` on the kit site
 
 ### Usage
@@ -769,6 +769,7 @@ One reading, such as a count, a spend or a duration, with its label and a line o
 ```tsx
 import {
   Stat,
+  StatAction,
   StatDescription,
   StatLabel,
   StatUnit,
@@ -794,6 +795,7 @@ StatGroup
     ├── StatLabel
     ├── StatValue
     │   └── StatUnit
+    ├── StatAction
     └── StatDescription
 ```
 

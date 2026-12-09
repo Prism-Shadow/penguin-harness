@@ -11,7 +11,7 @@ component: true
   previewClassName="h-auto"
 />
 
-`PromptInput` is the field a person types into to message the agent. It is a form around an [Input Group](/docs/components/input-group): a text body that grows with what is typed, a band above it for staged files, and a toolbar under it with the tools at the start and the send button at the end.
+`PromptInput` is the field a person types into to message the agent. It is a form around an [Input Group](/docs/components/input-group): a text body that grows with what is typed, a band above it for staged files, and a toolbar under it with the tools at the start and the send button at the end. As in AI Elements, it is a soft filled surface rather than a framed field: 18px corners, the field edge at 40% strength as its fill, and the toolbar's controls as 32px pills with a hairline.
 
 It owns two things a plain Input Group leaves to you: the staged files (the file dialog, paste and drop) and sending (Enter sends, Shift+Enter adds a line, and the Enter that confirms a Chinese or Japanese IME composition does neither). Everything else, such as the model, the context reading and the conversation state, is yours.
 
@@ -181,7 +181,7 @@ An `InputGroupButton`, `variant="ghost"`. Its size is `icon-sm` when its only ch
 
 ### PromptInputSelect, PromptInputSelectTrigger, PromptInputSelectContent, PromptInputSelectItem, PromptInputSelectValue
 
-The kit's [Select](/docs/components/select) parts. The trigger is `size="sm"` and has no edge or fill until hovered or open.
+The kit's [Select](/docs/components/select) parts. The trigger is `size="sm"`; in the footer it is a 32px pill with a hairline, like the other toolbar controls.
 
 ### PromptInputMicrophoneMeter
 

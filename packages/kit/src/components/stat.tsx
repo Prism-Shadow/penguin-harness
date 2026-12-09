@@ -6,7 +6,7 @@ import { truncateText } from "../lib/text"
 import { cn } from "../lib/utils"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
 
-const statVariants = cva("pk-stat @container/stat flex min-w-0 flex-col", {
+const statVariants = cva("pk-stat @container/stat min-w-0", {
   variants: {
     variant: {
       default: "pk-stat-variant-default",
@@ -92,6 +92,20 @@ function StatDescription({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 /**
+ * A badge or a button at the top-right of a stat, beside its label: a trend (`+12.5%`) or a link
+ * to the detail. It takes the trailing column of the label and value rows, as CardAction does.
+ */
+function StatAction({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="stat-action"
+      className={cn("pk-stat-action flex shrink-0 items-start", className)}
+      {...props}
+    />
+  )
+}
+
+/**
  * A reading in a row of readings: an icon and a value, such as a turn's tokens, speed or cost.
  * The icon alone does not say which reading it is, so `label` names the chip, as its accessible
  * name and its tooltip.
@@ -132,6 +146,7 @@ export {
   StatValue,
   StatUnit,
   StatDescription,
+  StatAction,
   StatChip,
   statVariants,
 }

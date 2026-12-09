@@ -19,6 +19,7 @@ This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy.
 ```tsx showLineNumbers
 import {
   Stat,
+  StatAction,
   StatDescription,
   StatLabel,
   StatUnit,
@@ -44,10 +45,17 @@ StatGroup
     ├── StatLabel
     ├── StatValue
     │   └── StatUnit
+    ├── StatAction
     └── StatDescription
 ```
 
 `StatGroup` lays stats out in as many columns as fit, each at least 12rem wide; set `--stat-min` to change that.
+
+## With an action
+
+An `outline` stat is a KPI tile at the scale of shadcn/ui's dashboard cards: 24px padding, a 14px label, a 30px value and a 14px footer set 16px below it. `StatAction` puts a badge or a button at its top-right, beside the label and the value, the way `CardAction` sits in a card header: a trend, or a link to the detail. Color in a trend badge goes on its icon only.
+
+<ComponentPreview name="stat-action" />
 
 ## Plain
 
@@ -98,9 +106,13 @@ The value, in the heading face. A number never wraps inside itself: in a narrow 
 
 A unit or a suffix after the number, smaller and muted.
 
+### StatAction
+
+A badge or a button at the top-right of the stat. It takes the trailing column beside the label and the value; the description spans the whole width under them.
+
 ### StatDescription
 
-One quiet line under the value.
+One quiet line under the value. In an `outline` stat it sits 16px below the value.
 
 ### StatChip
 

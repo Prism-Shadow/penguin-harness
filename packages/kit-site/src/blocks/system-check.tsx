@@ -30,6 +30,7 @@ import {
   TooltipContent,
   TooltipTrigger,
   cn,
+  useKitLocale,
 } from "@prismshadow/penguin-kit"
 
 export const meta = {
@@ -45,63 +46,94 @@ export const meta = {
 
 type State = "ok" | "action" | "unknown" | "na"
 
-/** Each state has its own shape, so the states part without color; the tooltip names it. */
-const marks: Record<State, { icon: typeof CheckIcon; label: string; className: string }> = {
-  ok: { icon: CheckIcon, label: "Holds", className: "text-success" },
-  action: { icon: TriangleAlertIcon, label: "Needs you", className: "text-warning" },
-  unknown: { icon: CircleHelpIcon, label: "Could not tell yet", className: "text-muted-foreground" },
-  na: { icon: MinusIcon, label: "Does not apply here", className: "text-muted-foreground" },
+type Check = { state: State; title: string; finding: string; action?: string; details?: string }
+
+const accessibilityDetails = "tccutil: kTCCServiceAccessibility = denied\nbundle: ooo.penguin.harness\nchecked: 2026-12-09T09:41:12Z"
+const dockerDetails =
+  "docker version --format '{{.Server.Version}}'\nCannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"
+
+const copy = {
+  en: {
+    title: "System check",
+    lead: (n: number, of: number) => `${n} of ${of} need you before agents can use this Mac.`,
+    again: "Run again",
+    list: "Checks",
+    details: "Details",
+    detailsOf: (title: string) => `Details: ${title}`,
+    marks: { ok: "Holds", action: "Needs you", unknown: "Could not tell yet", na: "Does not apply here" } as Record<State, string>,
+    checks: [
+      { state: "ok", title: "Git", finding: "git 2.47.1 at /usr/bin/git" },
+      { state: "ok", title: "Node.js", finding: "v24.11.0, managed by the app" },
+      {
+        state: "action",
+        title: "Accessibility",
+        finding: "Computer use needs Accessibility access to click and type.",
+        action: "Open System Settings",
+        details: accessibilityDetails,
+      },
+      { state: "action", title: "Disk space", finding: "3.1 GB free on Macintosh HD; sessions pause below 2 GB.", action: "Review cleanup" },
+      { state: "unknown", title: "Docker", finding: "The daemon did not answer within 5 seconds.", action: "Check again", details: dockerDetails },
+      { state: "na", title: "GPU drivers", finding: "Only needed for local models, which are off." },
+    ] as Check[],
+  },
+  zh: {
+    title: "系统检查",
+    lead: (n: number, of: number) => `${of} 项中有 ${n} 项需要你处理，智能体才能使用这台 Mac。`,
+    again: "重新检查",
+    list: "检查项",
+    details: "详情",
+    detailsOf: (title: string) => `详情：${title}`,
+    marks: { ok: "正常", action: "需要你处理", unknown: "暂时无法判断", na: "这里不适用" } as Record<State, string>,
+    checks: [
+      { state: "ok", title: "Git", finding: "git 2.47.1，位于 /usr/bin/git" },
+      { state: "ok", title: "Node.js", finding: "v24.11.0，由应用管理" },
+      {
+        state: "action",
+        title: "辅助功能",
+        finding: "电脑操控需要辅助功能权限才能点击和输入。",
+        action: "打开系统设置",
+        details: accessibilityDetails,
+      },
+      { state: "action", title: "磁盘空间", finding: "Macintosh HD 剩余 3.1 GB；低于 2 GB 时会话会暂停。", action: "查看清理项" },
+      { state: "unknown", title: "Docker", finding: "守护进程 5 秒内没有响应。", action: "再查一次", details: dockerDetails },
+      { state: "na", title: "GPU 驱动", finding: "只有本地模型需要，目前未启用。" },
+    ] as Check[],
+  },
 }
 
-const checks: { state: State; title: string; finding: string; action?: string; details?: string }[] = [
-  { state: "ok", title: "Git", finding: "git 2.47.1 at /usr/bin/git" },
-  { state: "ok", title: "Node.js", finding: "v24.11.0, managed by the app" },
-  {
-    state: "action",
-    title: "Accessibility",
-    finding: "Computer use needs Accessibility access to click and type.",
-    action: "Open System Settings",
-    details: "tccutil: kTCCServiceAccessibility = denied\nbundle: ooo.penguin.harness\nchecked: 2026-12-09T09:41:12Z",
-  },
-  {
-    state: "action",
-    title: "Disk space",
-    finding: "3.1 GB free on Macintosh HD; sessions pause below 2 GB.",
-    action: "Review cleanup",
-  },
-  {
-    state: "unknown",
-    title: "Docker",
-    finding: "The daemon did not answer within 5 seconds.",
-    action: "Check again",
-    details: "docker version --format '{{.Server.Version}}'\nCannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?",
-  },
-  { state: "na", title: "GPU drivers", finding: "Only needed for local models, which are off." },
-]
+/** Each state has its own shape, so the states part without color; the tooltip names it. */
+const marks: Record<State, { icon: typeof CheckIcon; className: string }> = {
+  ok: { icon: CheckIcon, className: "text-success" },
+  action: { icon: TriangleAlertIcon, className: "text-warning" },
+  unknown: { icon: CircleHelpIcon, className: "text-muted-foreground" },
+  na: { icon: MinusIcon, className: "text-muted-foreground" },
+}
 
 export default function SystemCheck() {
+  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  const checks = t.checks
   const waiting = checks.filter((c) => c.state === "action").length
   return (
     <main className="flex min-h-svh items-start justify-center p-4 sm:p-10">
       <Card className="w-full max-w-2xl">
         <CardHeader>
           <CardTitle>
-            <h1>System check</h1>
+            <h1>{t.title}</h1>
           </CardTitle>
           <CardDescription>
-            {waiting} of {checks.length} need you before agents can use this Mac.
+            {t.lead(waiting, checks.length)}
           </CardDescription>
           <CardAction>
             <Button variant="outline" size="sm">
               <RefreshCwIcon />
-              Run again
+              {t.again}
             </Button>
           </CardAction>
         </CardHeader>
         <CardContent>
-          <ItemGroup aria-label="Checks">
+          <ItemGroup aria-label={t.list}>
             {checks.map((c, i) => {
-              const mark = marks[c.state]
+              const mark = { ...marks[c.state], label: t.marks[c.state] }
               return (
                 <div key={c.title}>
                   {i > 0 ? <ItemSeparator /> : null}
@@ -125,9 +157,9 @@ export default function SystemCheck() {
                         <ItemActions className="max-sm:basis-full max-sm:pl-7">
                           {c.details ? (
                             <CollapsibleTrigger
-                              render={<Button variant="ghost" size="sm" className="group" aria-label={`Details: ${c.title}`} />}
+                              render={<Button variant="ghost" size="sm" className="group" aria-label={t.detailsOf(c.title)} />}
                             >
-                              Details
+                              {t.details}
                               <ChevronDownIcon className="transition-transform group-data-[panel-open]:rotate-180" />
                             </CollapsibleTrigger>
                           ) : null}

@@ -16,8 +16,7 @@ import {
   ItemGroup,
   ItemSeparator,
   ItemTitle,
-  Status,
-  StatusDot,
+  StatusIcon,
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
@@ -73,7 +72,7 @@ const copy = {
 export default function LandingHero() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
   return (
-    <main className="mx-auto flex min-h-svh w-full max-w-6xl flex-col items-center gap-12 px-4 py-16 sm:px-8 sm:py-24 lg:flex-row lg:gap-16">
+    <main className="mx-auto flex min-h-svh w-full max-w-6xl flex-col items-center gap-12 px-4 pt-16 pb-16 sm:px-8 sm:pt-24 lg:flex-row lg:items-start lg:gap-16 lg:pt-32">
       <div className="flex w-full max-w-xl min-w-0 flex-col items-center lg:flex-1 gap-6 text-center lg:items-start lg:text-start">
         <Badge variant="outline" className="h-6 gap-1.5 px-2">
           <span className="font-semibold">{t.badge}</span>
@@ -100,7 +99,7 @@ export default function LandingHero() {
       </div>
 
       {/* The picture is the product: kit parts, not a screenshot. */}
-      <Card className="w-full max-w-md shadow-md lg:max-w-lg lg:flex-1" aria-hidden>
+      <Card className="w-full max-w-md shadow-md lg:max-w-none lg:flex-1" aria-hidden>
         <CardHeader>
           <CardTitle>{t.card}</CardTitle>
         </CardHeader>
@@ -110,9 +109,11 @@ export default function LandingHero() {
               <React.Fragment key={row.title}>
                 {i > 0 ? <ItemSeparator /> : null}
                 <Item size="sm" className="px-0">
-                  <Status status={row.status} className="self-start pt-1.5">
-                    <StatusDot />
-                  </Status>
+                  {/* Only the row that needs the person takes a color: its hourglass. */}
+                  <StatusIcon
+                    status={row.status}
+                    className={row.status === "pending" ? "self-start mt-0.5" : "text-muted-foreground self-start mt-0.5"}
+                  />
                   <ItemContent>
                     <ItemTitle>{row.title}</ItemTitle>
                     <ItemDescription>{row.meta}</ItemDescription>
