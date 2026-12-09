@@ -31,7 +31,7 @@ const RADII: { token: string; px: string; use: L }[] = [
 /** The tabs pill and switch thumb, then floating surfaces, cast a shadow (DESIGN.md §Elevation). */
 const SHADOWS: { token: string; ring?: boolean; use: L }[] = [
   { token: "shadow-sm", use: { en: "Active tab, switch thumb", zh: "当前标签页、开关滑块" } },
-  { token: "shadow-md", ring: true, use: { en: "Popovers and menus, with the ring", zh: "弹出层和菜单，加描边" } },
+  { token: "shadow-md", ring: true, use: { en: "Popovers and menus, with the ring", zh: "弹出层和菜单，加外环" } },
   { token: "shadow-lg", use: { en: "Sheets, drawers, toasts", zh: "侧边面板、抽屉、Toast" } },
 ]
 

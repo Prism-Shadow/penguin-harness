@@ -70,7 +70,7 @@ const zhQualifier: Record<string, string> = {
  * stated plainly, not as a parenthesis after a struck word.
  */
 const enQualifier: Record<string, string> = {
-  "代理 for an agent (代理 is also “proxy”)": "代理 is also “proxy”",
+  "代理 for an agent (代理 is also “proxy”)": "(also means “proxy”)",
   "上下文长度 (only for a model's context length)": "except for a model’s context length",
   "程序坞 (the macOS Dock)": "程序坞 is the macOS Dock",
   "令牌 (auth tokens only)": "(only for access tokens)",
