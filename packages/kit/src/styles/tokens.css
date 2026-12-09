@@ -177,11 +177,14 @@
 
 /* An element marked lang="en" inside a Chinese page inherits the computed CJK-led stack above, so
    its em dashes and curly quotes would draw as full-width CJK glyphs. English parts take the Latin
-   stack back; :where keeps this below any font utility. */
-:where(:root:lang(zh) [lang]:lang(en)) {
-  font-family: var(--font-sans-latin);
-  --tracking-tighter: -0.05em;
-  --tracking-tight: -0.025em;
+   stack back. In the base layer, not unlayered: an unlayered rule beats every layered one whatever
+   its specificity, so a font-mono on the same element (a code block's file name) would lose to it. */
+@layer base {
+  :where(:root:lang(zh) [lang]:lang(en)) {
+    font-family: var(--font-sans-latin);
+    --tracking-tighter: -0.05em;
+    --tracking-tight: -0.025em;
+  }
 }
 
 :root {
