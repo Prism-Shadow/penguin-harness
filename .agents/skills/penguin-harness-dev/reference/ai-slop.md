@@ -65,6 +65,35 @@ entry, a PR body.
   caption states a fact (what it cost), not what the video shows, and a small chart is laid out
   at the width it is shown at so its labels keep the page's sizes.
 
+## Secondary text has to earn its place
+
+The six rules cap how copy sounds; these decide whether a line exists at all. Secondary text is
+every subtitle, description, lead, hint, ⓘ popover, tooltip and empty-state body. The test: delete
+the line, and keep it only if the reader loses a fact the title, label, value or control doesn't
+give — scope, state, a unit, a constraint, a consequence or a decision. The source, with an en/zh
+do/don't per rule, is `packages/kit/DESIGN.md` §Voice ("Secondary text earns its place"); for the
+kit and its site that page wins.
+
+- **R1** A description never defines its title: **Machines** / "Where sessions run." goes.
+- **R2** No page subtitle without state or a decision, and none opens "This page…", "Here you
+  can…", "Manage your…", "Welcome…" / 「本页…」「在这里你可以…」「管理你的…」「欢迎…」.
+- **R3** A field hint is a constraint or a consequence (format, range, unit, empty default,
+  irreversible, who sees it), never the label paraphrased.
+- **R4** An ⓘ answers a question the control raises ("Display only; stored in USD"), or it goes.
+- **R5** A tooltip never repeats visible text: an icon-only control's name, a truncated label's
+  full text, a shortcut or a disabled reason only.
+- **R6** An empty state is one line plus the action that fills it; the concept is a docs page.
+- **R7** An error body gives the cause or the next step, never the title again.
+- **R8** Mechanism (storage paths, protocols, why a button sits where it does) goes to docs behind
+  a link; over two sentences is a docs page, and folding it into a HelpFold is not cutting it.
+- **R9** Say it once per screen; a lead doesn't list the cards right below it.
+- **R10** A switch's description gives the consequence, not the on/off state it shows.
+- **R11** A title that needs a description gets renamed instead.
+- **R12** Demos and blocks are product copy — agents copy them.
+
+When an agent writes UI: write the title, the label and the action; add a description only if you
+can name which of scope / state / unit / constraint / consequence / decision it carries.
+
 ## How to check a change
 
 Read the diff once as a user would see it, against the six rules and the list above. Then run the

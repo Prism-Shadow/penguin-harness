@@ -198,6 +198,27 @@ One curve, `--ease-out` `cubic-bezier(0.23, 1, 0.32, 1)`, and four durations, al
 - Errors say what happened and what to do, without apologizing.
 - Chinese uses full-width punctuation with no spaces around it, and half-width digits.
 
+### Secondary text earns its place
+
+Secondary text is every subtitle, description, lead, hint, info popover, tooltip and empty-state body. The test for each line: **delete it, and keep it only if the reader loses a fact the title, label, value or control doesn't give.** What passes is scope, state, a unit, a constraint, a consequence or a decision. A definition of the title, a narration of the screen and an account of the mechanism do not.
+
+| Rule | Don't | Do |
+|---|---|---|
+| **R1** A description never defines its title. | **Machines** / "Where sessions run."<br>**机器** /「会话在哪里运行。」 | **Machines** / "2 offline"<br>**机器** /「2 台离线」 |
+| **R2** No page subtitle unless it carries state or a decision. Never open one with "This page…", "Here you can…", "Manage your…" or "Welcome…". | **Settings** / "Manage your profile, how the app looks and how agents behave."<br>**设置** /「管理你的个人资料、应用外观以及智能体的行为。」 | **System check** / "2 of 5 need you before agents can use this Mac."<br>**系统检查** /「5 项中有 2 项需要你处理，智能体才能使用这台 Mac。」 |
+| **R3** A field hint holds a constraint or a consequence (format, range, unit, the default when empty, irreversibility, who sees it), never the label again. | **Username** / "Choose a unique username for your account."<br>**用户名** /「为你的账号选择一个唯一的用户名。」 | **Agent id** / "2–64 chars, lowercase first; can't be changed later"<br>**Agent id** /「2–64 位，小写字母开头；创建后不可修改」 |
+| **R4** An info popover answers a question the control raises, or it doesn't exist. | **Font size** ⓘ "Overall interface font size."<br>**字号** ⓘ「界面整体字号。」 | **Currency** ⓘ "Display only; amounts are stored in USD."<br>**币种** ⓘ「只影响显示；金额始终按美元存储。」 |
+| **R5** A tooltip never repeats visible text. It names an icon-only control (and equals its accessible name), gives a truncated label's full text, or adds a shortcut or a disabled reason. | "Upload image" with the tooltip "Attach images to this message"<br>「上传图片」配 tooltip「为本条消息附加图片」 | An icon-only button, tooltip "Upload image ⌘U"<br>图标按钮，tooltip「上传图片 ⌘U」 |
+| **R6** An empty state is one line plus the action that fills it. The concept goes in the docs. | **The App Center is empty** / "A workbench is a page an agent hosts beside the chat…"<br>**应用中心是空的** /「Workbench 是由 Agent 托管、嵌在对话旁的页面……」 | **No apps yet** [Build an app]<br>**还没有应用** [构建应用] |
+| **R7** An error or not-found body gives the cause the title left out, or what to do. It never restates the title. | **Conversation not found** / "The conversation this link points to is gone."<br>**找不到这个会话** /「这个链接指向的会话已经不在了。」 | **Conversation not found** / "It was deleted, or you no longer have access."<br>**找不到这个会话** /「它已被删除，或你不再有访问权限。」 |
+| **R8** How it works belongs in the docs, behind a link. Over two sentences is a docs page, and a disclosure is the last resort, not a place to keep it. | A 660-character ⓘ on DNS, TCP, TLS and why the test sits below Save<br>一段 660 字的 ⓘ，讲 DNS、TCP、TLS 和测速按钮为何在保存下方 | "Applies at once, no restart. [How the test works]"<br>「保存即生效，无需重启。[测速原理]」 |
+| **R9** Say it once per screen. A fact in a title, badge, column or control is not repeated in prose, and a lead doesn't list what sits right below it. | **Blocks** / "Whole screens: settings, checks, reviews, file browsers…" above those blocks<br>**区块** /「完整界面：设置、检查、清理确认、文件浏览……」 | **Blocks** / "Copy a whole screen into your app."<br>**区块** /「把整个界面复制到你的应用里。」 |
+| **R10** A switch's description gives the consequence, not the state the switch already shows. | **Read files in the project** [on] / "Always allowed."<br>**读取项目内文件** [开] /「始终允许。」 | **Install dependencies** [off] / "Asks every time when off."<br>**安装依赖** [关] /「关闭时每次都会询问。」 |
+| **R11** If a title needs a description to make sense, rename the title. | **Permissions** / "What agents may do without asking."<br>**权限** /「Agent 不用问就能做的事。」 | **Allowed without asking**, no description<br>**无需询问即可执行**，不加描述 |
+| **R12** Demos and blocks are product copy, because agents copy them. Placeholder copy ported from upstream is replaced or deleted. | **Settings** / "Manage your account preferences and options. Customize your experience…"<br>**设置** /「管理账户偏好和选项，按需定制你的使用体验。」 | **Notifications** / "Muted until 9:00"<br>**通知** /「9:00 前静音」 |
+
+Budgets: a card or section description and a lead, one sentence and 90 characters (45 in Chinese); a field hint, 80 (40); an empty-state body, one sentence and 90 (45); a tooltip, one sentence and 60 (30); an info popover, two sentences and 160 (80). A description on most cards of a screen, or the same description on sibling cards, means the descriptions are filler. `packages/kit-site/scripts/check-copy.mjs` checks the kit and the site against these rules. A tooltip, `title` or `aria-label` equal to the visible text fails it, and so does a description that opens as R2 forbids; the rest are warnings.
+
 ## Things that are wrong here
 
 - Gradients, glows, glassmorphism on content, noise textures.
@@ -208,3 +229,4 @@ One curve, `--ease-out` `cubic-bezier(0.23, 1, 0.32, 1)`, and four durations, al
 - One radius on everything, or pills on rectangular controls (badges are the exception).
 - All-caps labels, middle-dot meta chains with three or more parts, "→" appended to buttons.
 - Colored dots that mean nothing.
+- A description under every card, a hint that restates its label, a tooltip that repeats visible text, a page subtitle that says what the page is.
