@@ -1,18 +1,27 @@
 import { Checkbox } from "@prismshadow/penguin-kit"
-import { Field, FieldGroup, FieldLabel } from "@prismshadow/penguin-kit"
+import {
+  Field,
+  FieldContent,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@prismshadow/penguin-kit"
 
 export function CheckboxInvalid() {
   return (
-    <FieldGroup className="mx-auto w-56">
+    <FieldGroup className="mx-auto w-72">
       <Field orientation="horizontal" data-invalid>
         <Checkbox
-          id="terms-checkbox-invalid"
-          name="terms-checkbox-invalid"
+          id="network-checkbox-invalid"
+          name="network-checkbox-invalid"
           aria-invalid
         />
-        <FieldLabel htmlFor="terms-checkbox-invalid">
-          Accept terms and conditions
-        </FieldLabel>
+        <FieldContent>
+          <FieldLabel htmlFor="network-checkbox-invalid">
+            Allow network access
+          </FieldLabel>
+          <FieldError>Deploy tasks need network access.</FieldError>
+        </FieldContent>
       </Field>
     </FieldGroup>
   )

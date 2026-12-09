@@ -3,7 +3,7 @@
 import {
   BadgeCheckIcon,
   BellIcon,
-  CreditCardIcon,
+  GaugeIcon,
   LogOutIcon,
 } from "lucide-react"
 
@@ -29,8 +29,8 @@ export function DropdownMenuAvatar() {
         render={<Button variant="ghost" size="icon" className="rounded-full" />}
       >
         <Avatar>
-          <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="shadcn" />
-          <AvatarFallback>LR</AvatarFallback>
+          <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="Mia Chen" />
+          <AvatarFallback>MC</AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
@@ -40,8 +40,8 @@ export function DropdownMenuAvatar() {
             Account
           </DropdownMenuItem>
           <DropdownMenuItem>
-            <CreditCardIcon />
-            Billing
+            <GaugeIcon />
+            Usage
           </DropdownMenuItem>
           <DropdownMenuItem>
             <BellIcon />

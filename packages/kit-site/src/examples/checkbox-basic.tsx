@@ -5,9 +5,9 @@ export function CheckboxBasic() {
   return (
     <FieldGroup className="mx-auto w-56">
       <Field orientation="horizontal">
-        <Checkbox id="terms-checkbox-basic" name="terms-checkbox-basic" />
-        <FieldLabel htmlFor="terms-checkbox-basic">
-          Accept terms and conditions
+        <Checkbox id="shell-checkbox-basic" name="shell-checkbox-basic" />
+        <FieldLabel htmlFor="shell-checkbox-basic">
+          Run shell commands
         </FieldLabel>
       </Field>
     </FieldGroup>

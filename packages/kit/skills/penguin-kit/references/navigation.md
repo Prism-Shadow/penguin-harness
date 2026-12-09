@@ -124,10 +124,9 @@ import {
 
 ```tsx
 <Collapsible>
-  <CollapsibleTrigger>Can I use this in my project?</CollapsibleTrigger>
+  <CollapsibleTrigger>Session details</CollapsibleTrigger>
   <CollapsibleContent>
-    Yes. Free to use for personal and commercial projects. No attribution
-    required.
+    Ran on build-box-02 with Claude Sonnet 5.5. Cost $0.84.
   </CollapsibleContent>
 </Collapsible>
 ```

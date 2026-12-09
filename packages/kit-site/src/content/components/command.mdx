@@ -40,18 +40,18 @@ import {
 
 ```tsx showLineNumbers
 <Command className="max-w-sm rounded-lg border">
-  <CommandInput placeholder="Type a command or search..." />
+  <CommandInput placeholder="Type a command or search…" />
   <CommandList>
     <CommandEmpty>No results found.</CommandEmpty>
     <CommandGroup heading="Suggestions">
-      <CommandItem>Calendar</CommandItem>
-      <CommandItem>Search Emoji</CommandItem>
-      <CommandItem>Calculator</CommandItem>
+      <CommandItem>New session</CommandItem>
+      <CommandItem>Switch model</CommandItem>
+      <CommandItem>Review approvals</CommandItem>
     </CommandGroup>
     <CommandSeparator />
     <CommandGroup heading="Settings">
-      <CommandItem>Profile</CommandItem>
-      <CommandItem>Billing</CommandItem>
+      <CommandItem>Machines</CommandItem>
+      <CommandItem>Usage and budget</CommandItem>
       <CommandItem>Settings</CommandItem>
     </CommandGroup>
   </CommandList>
@@ -68,11 +68,11 @@ export function CommandMenu() {
 
   return (
     <CommandDialog open={open} onOpenChange={setOpen}>
-      <CommandInput placeholder="Type a command or search..." />
+      <CommandInput placeholder="Type a command or search…" />
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>
         <CommandGroup heading="Suggestions">
-          <CommandItem onSelect={() => setOpen(false)}>Calendar</CommandItem>
+          <CommandItem onSelect={() => setOpen(false)}>New session</CommandItem>
         </CommandGroup>
       </CommandList>
     </CommandDialog>
@@ -102,8 +102,6 @@ Command
 
 ## Basic
 
-A simple command menu in a dialog.
-
 <ComponentPreview name="command-basic" />
 
 ## Shortcuts
@@ -112,13 +110,13 @@ A simple command menu in a dialog.
 
 ## Groups
 
-A command menu with groups, icons and separators.
+Put a `heading` on each `CommandGroup` and a `CommandSeparator` between groups.
 
 <ComponentPreview name="command-groups" />
 
 ## Scrollable
 
-Scrollable command menu with multiple items.
+Cap the list's height with a class on `CommandList`; it scrolls past that.
 
 <ComponentPreview name="command-scrollable" />
 

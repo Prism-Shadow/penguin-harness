@@ -8,27 +8,27 @@ import {
 const items = [
   {
     value: "notifications",
-    trigger: "Notification Settings",
+    trigger: "Notifications",
     content:
-      "Manage how you receive notifications. You can enable email alerts for updates or push notifications for mobile devices.",
+      "Get a notification when a session finishes, fails or waits for an approval.",
   },
   {
-    value: "privacy",
-    trigger: "Privacy & Security",
+    value: "approvals",
+    trigger: "Approvals",
     content:
-      "Control your privacy settings and security preferences. Enable two-factor authentication, manage connected devices, review active sessions, and configure data sharing preferences. You can also download your data or delete your account.",
+      "Choose which tools run without asking. Shell commands, file writes and network access each have their own setting.",
   },
   {
-    value: "billing",
-    trigger: "Billing & Subscription",
+    value: "budget",
+    trigger: "Budget",
     content:
-      "View your current plan, payment history, and upcoming invoices. Update your payment method, change your subscription tier, or cancel your subscription.",
+      "Set a daily limit for each Project. Sessions stop when the limit is reached.",
   },
 ]
 
 export function AccordionMultiple() {
   return (
-    <Accordion multiple className="max-w-lg" defaultValue={["notifications"]}>
+    <Accordion multiple className="max-w-lg" defaultValue={["notifications", "approvals"]}>
       {items.map((item) => (
         <AccordionItem key={item.value} value={item.value}>
           <AccordionTrigger>{item.trigger}</AccordionTrigger>

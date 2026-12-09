@@ -19,10 +19,10 @@ export function BubblePopoverDemo() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-4 py-12">
       <Bubble align="end">
-        <BubbleContent>Run the build script.</BubbleContent>
+        <BubbleContent>Run the build.</BubbleContent>
       </Bubble>
       <Bubble variant="destructive">
-        <BubbleContent>Failed to run the command.</BubbleContent>
+        <BubbleContent>The build failed: exit code 1</BubbleContent>
         <BubbleReactions>
           <Popover>
             <PopoverTrigger

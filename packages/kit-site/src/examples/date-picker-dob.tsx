@@ -17,7 +17,7 @@ export function DatePickerSimple() {
 
   return (
     <Field className="mx-auto w-44">
-      <FieldLabel htmlFor="date">Date of birth</FieldLabel>
+      <FieldLabel htmlFor="date">Report date</FieldLabel>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           render={
@@ -30,7 +30,7 @@ export function DatePickerSimple() {
         >
           {date ? date.toLocaleDateString() : "Select date"}
         </PopoverTrigger>
-        <PopoverContent aria-label="Choose your date of birth" className="w-auto overflow-hidden p-0" align="start">
+        <PopoverContent aria-label="Choose a date" className="w-auto overflow-hidden p-0" align="start">
           <Calendar
             mode="single"
             selected={date}

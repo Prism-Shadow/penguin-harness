@@ -4,12 +4,12 @@ import * as React from "react"
 import {
   ArchiveIcon,
   ArrowLeftIcon,
-  CalendarPlusIcon,
-  ClockIcon,
-  ListFilterIcon,
-  MailCheckIcon,
+  CopyIcon,
+  CpuIcon,
+  GitBranchIcon,
   MoreHorizontalIcon,
-  TagIcon,
+  PencilIcon,
+  PinIcon,
   Trash2Icon,
 } from "lucide-react"
 
@@ -30,35 +30,72 @@ import {
 } from "@prismshadow/penguin-kit"
 
 export default function ButtonGroupDemo() {
-  const [label, setLabel] = React.useState("personal")
+  const [machine, setMachine] = React.useState("build-box-01")
 
   return (
     <ButtonGroup>
       <ButtonGroup className="hidden sm:flex">
-        <Button variant="outline" size="icon" aria-label="Go Back">
+        <Button variant="outline" size="icon" aria-label="Back to sessions">
           <ArrowLeftIcon />
         </Button>
       </ButtonGroup>
       <ButtonGroup>
-        <Button variant="outline">Archive</Button>
-        <Button variant="outline">Report</Button>
+        <Button variant="outline">Rewind</Button>
+        <Button variant="outline">Branch</Button>
       </ButtonGroup>
       <ButtonGroup>
-        <Button variant="outline">Snooze</Button>
+        <Button variant="outline">Share</Button>
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
-              <Button variant="outline" size="icon" aria-label="More Options" />
+              <Button variant="outline" size="icon" aria-label="More actions" />
             }
           >
             <MoreHorizontalIcon />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
+          <DropdownMenuContent align="end" className="w-44">
             <DropdownMenuGroup>
               <DropdownMenuItem>
-                <MailCheckIcon />
-                Mark as read
+                <PencilIcon />
+                Rename
               </DropdownMenuItem>
+              <DropdownMenuItem>
+                <PinIcon />
+                Pin
+              </DropdownMenuItem>
+              <DropdownMenuItem>
+                <CopyIcon />
+                Copy link
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuItem>
+                <GitBranchIcon />
+                Branch from here
+              </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <CpuIcon />
+                  Move to machine
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent>
+                  <DropdownMenuRadioGroup
+                    value={machine}
+                    onValueChange={setMachine}
+                  >
+                    <DropdownMenuRadioItem value="build-box-01">
+                      build-box-01
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="build-box-02">
+                      build-box-02
+                    </DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="mia-macbook">
+                      mia-macbook
+                    </DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
               <DropdownMenuItem>
                 <ArchiveIcon />
                 Archive
@@ -66,46 +103,9 @@ export default function ButtonGroupDemo() {
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <ClockIcon />
-                Snooze
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <CalendarPlusIcon />
-                Add to calendar
-              </DropdownMenuItem>
-              <DropdownMenuItem>
-                <ListFilterIcon />
-                Add to list
-              </DropdownMenuItem>
-              <DropdownMenuSub>
-                <DropdownMenuSubTrigger>
-                  <TagIcon />
-                  Label as...
-                </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent>
-                  <DropdownMenuRadioGroup
-                    value={label}
-                    onValueChange={setLabel}
-                  >
-                    <DropdownMenuRadioItem value="personal">
-                      Personal
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="work">
-                      Work
-                    </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="other">
-                      Other
-                    </DropdownMenuRadioItem>
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuSubContent>
-              </DropdownMenuSub>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
               <DropdownMenuItem variant="destructive">
                 <Trash2Icon />
-                Trash
+                Delete session
               </DropdownMenuItem>
             </DropdownMenuGroup>
           </DropdownMenuContent>

@@ -27,7 +27,7 @@ export function DropdownMenuCheckboxesIcons() {
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-48">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Notification preferences</DropdownMenuLabel>
+          <DropdownMenuLabel>Notify me by</DropdownMenuLabel>
           <DropdownMenuCheckboxItem
             checked={notifications.email}
             onCheckedChange={(checked) =>
@@ -35,7 +35,7 @@ export function DropdownMenuCheckboxesIcons() {
             }
           >
             <MailIcon />
-            Email notifications
+            Email
           </DropdownMenuCheckboxItem>
           <DropdownMenuCheckboxItem
             checked={notifications.sms}
@@ -44,7 +44,7 @@ export function DropdownMenuCheckboxesIcons() {
             }
           >
             <MessageSquareIcon />
-            SMS notifications
+            Slack
           </DropdownMenuCheckboxItem>
           <DropdownMenuCheckboxItem
             checked={notifications.push}
@@ -53,7 +53,7 @@ export function DropdownMenuCheckboxesIcons() {
             }
           >
             <BellIcon />
-            Push notifications
+            Desktop
           </DropdownMenuCheckboxItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>

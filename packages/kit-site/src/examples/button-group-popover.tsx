@@ -21,21 +21,21 @@ export default function ButtonGroupPopover() {
   return (
     <ButtonGroup>
       <Button variant="outline">
-        <BotIcon /> Copilot
+        <BotIcon /> New session
       </Button>
       <Popover>
         <PopoverTrigger
           render={
-            <Button variant="outline" size="icon" aria-label="Open popover" />
+            <Button variant="outline" size="icon" aria-label="Start with a task" />
           }
         >
           <ChevronDownIcon />
         </PopoverTrigger>
         <PopoverContent align="end" className="rounded-xl text-sm">
           <PopoverHeader>
-            <PopoverTitle>Start a new task with Copilot</PopoverTitle>
+            <PopoverTitle>Start a session with a task</PopoverTitle>
             <PopoverDescription>
-              Describe your task in natural language.
+              The agent starts on it right away.
             </PopoverDescription>
           </PopoverHeader>
           <Field>
@@ -44,11 +44,11 @@ export default function ButtonGroupPopover() {
             </FieldLabel>
             <Textarea
               id="task"
-              placeholder="I need to..."
+              placeholder="Fix the flaky upload test…"
               className="resize-none"
             />
             <FieldDescription>
-              Copilot will open a pull request for review.
+              Runs on build-box-01 with Claude Sonnet 5.5.
             </FieldDescription>
           </Field>
         </PopoverContent>

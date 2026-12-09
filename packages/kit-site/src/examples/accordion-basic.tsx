@@ -8,21 +8,21 @@ import {
 const items = [
   {
     value: "item-1",
-    trigger: "How do I reset my password?",
+    trigger: "How do I add a machine?",
     content:
-      "Click on 'Forgot Password' on the login page, enter your email address, and we'll send you a link to reset your password. The link will expire in 24 hours.",
+      "Open Machines, choose Add machine and run the install command it shows on that machine. The command works for 10 minutes.",
   },
   {
     value: "item-2",
-    trigger: "Can I change my subscription plan?",
+    trigger: "Can I change the model mid-session?",
     content:
-      "Yes, you can upgrade or downgrade your plan at any time from your account settings. Changes will be reflected in your next billing cycle.",
+      "Yes. The next message uses the new model. Earlier messages keep the model that wrote them.",
   },
   {
     value: "item-3",
-    trigger: "What payment methods do you accept?",
+    trigger: "Where do a run's files go?",
     content:
-      "We accept all major credit cards, PayPal, and bank transfers. All payments are processed securely through our payment partners.",
+      "Into the Project's folder on the machine that ran it. The session lists every file it changed.",
   },
 ]
 

@@ -7,7 +7,7 @@ import { Input } from "@prismshadow/penguin-kit"
 export default function ButtonGroupInput() {
   return (
     <ButtonGroup>
-      <Input placeholder="Search..." />
+      <Input placeholder="Search sessions…" />
       <Button variant="outline" aria-label="Search">
         <SearchIcon />
       </Button>

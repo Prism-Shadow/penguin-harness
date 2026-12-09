@@ -18,16 +18,16 @@ export function AlertDialogWithMedia() {
   return (
     <AlertDialog>
       <AlertDialogTrigger
-        render={<Button variant="outline">Share project</Button>}
+        render={<Button variant="outline">Share session</Button>}
       />
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogMedia>
             <CircleFadingPlusIcon />
           </AlertDialogMedia>
-          <AlertDialogTitle>Share this project?</AlertDialogTitle>
+          <AlertDialogTitle>Share this session?</AlertDialogTitle>
           <AlertDialogDescription>
-            Anyone with the link will be able to view and edit this project.
+            Anyone with the link can read its messages and the files it changed.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

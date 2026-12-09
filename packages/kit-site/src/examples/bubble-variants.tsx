@@ -3,48 +3,42 @@ import { Bubble, BubbleContent, BubbleReactions } from "@prismshadow/penguin-kit
 export function BubbleVariantsDemo() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-12 py-12">
-      <Bubble>
-        <BubbleContent>This is the default bubble.</BubbleContent>
+      <Bubble align="end">
+        <BubbleContent>Run the test suite again.</BubbleContent>
       </Bubble>
-      <Bubble variant="secondary" align="end">
-        <BubbleContent>This is the secondary variant.</BubbleContent>
+      <Bubble variant="secondary">
+        <BubbleContent>Running 142 tests on build-box-02.</BubbleContent>
       </Bubble>
       <Bubble variant="muted">
-        <BubbleContent>
-          This one is muted. It uses a lower emphasis fill for the bubble.
-        </BubbleContent>
+        <BubbleContent>All 142 tests pass.</BubbleContent>
         <BubbleReactions role="img" aria-label="Reaction: thumbs up">
           <span>👍</span>
         </BubbleReactions>
       </Bubble>
       <Bubble variant="tinted" align="end">
-        <BubbleContent>
-          This one is tinted. The tint is a softer color derived from the
-          primary color.
-        </BubbleContent>
+        <BubbleContent>Show the diff</BubbleContent>
       </Bubble>
       <Bubble variant="outline">
-        <BubbleContent>We can also use an outlined variant.</BubbleContent>
+        <BubbleContent>3 files changed, 24 lines added.</BubbleContent>
       </Bubble>
-      <Bubble variant="destructive" align="end">
-        <BubbleContent>Or a destructive variant with a reaction.</BubbleContent>
-        <BubbleReactions role="img" aria-label="Reaction: fire">
-          <span>🔥</span>
-        </BubbleReactions>
+      <Bubble variant="destructive">
+        <BubbleContent>The test run failed: exit code 1</BubbleContent>
       </Bubble>
       <Bubble variant="ghost">
         <BubbleContent className="space-y-3">
           <p>
-            Ghost bubbles work for assistant text, <strong>formatted</strong>{" "}
-            replies and other content that should not be framed.
+            The test failed because{" "}
+            <code className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]">
+              upload.spec.ts
+            </code>{" "}
+            clicks <strong>Upload</strong> before the input is attached.
           </p>
           <p>
-            They suit assistant messages that take the full width of the
-            container. Inline{" "}
+            I added a wait for{" "}
             <code className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]">
-              code
+              input[type=file]
             </code>{" "}
-            renders in them too.
+            before the click.
           </p>
         </BubbleContent>
       </Bubble>

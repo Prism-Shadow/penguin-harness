@@ -11,18 +11,17 @@ export default function AlertDemo() {
     <div className="grid w-full max-w-md items-start gap-4">
       <Alert>
         <CheckCircle2Icon />
-        <AlertTitle>Payment successful</AlertTitle>
+        <AlertTitle>Session finished</AlertTitle>
         <AlertDescription>
-          Your payment of $29.99 has been processed. A receipt has been sent to
-          your email address.
+          Fix the flaky upload test: 3 files changed.
         </AlertDescription>
       </Alert>
       <Alert>
         <InfoIcon />
-        <AlertTitle>New feature available</AlertTitle>
+        <AlertTitle>A newer model is available</AlertTitle>
         <AlertDescription>
-          We&apos;ve added dark mode support. You can enable it in your account
-          settings.
+          New sessions in this Project use it. Running sessions keep their
+          model.
         </AlertDescription>
       </Alert>
     </div>

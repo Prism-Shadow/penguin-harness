@@ -12,40 +12,28 @@ export function BubbleLinkButtonDemo() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-8 py-12">
       <Bubble variant="muted">
-        <BubbleContent>How can I help you today?</BubbleContent>
+        <BubbleContent>The fix is in. What next?</BubbleContent>
       </Bubble>
       <BubbleGroup>
         <Bubble variant="tinted" align="end">
           <BubbleContent
-            render={
-              <button onClick={() => toast("You clicked forgot password")} />
-            }
+            render={<button onClick={() => toast("Running the tests")} />}
           >
-            I forgot my password
+            Run the tests
           </BubbleContent>
         </Bubble>
         <Bubble variant="tinted" align="end">
           <BubbleContent
-            render={
-              <button
-                onClick={() => toast("You clicked help with subscription")}
-              />
-            }
+            render={<button onClick={() => toast("Showing the diff")} />}
           >
-            I need help with my subscription
+            Show the diff
           </BubbleContent>
         </Bubble>
         <Bubble variant="tinted" align="end">
           <BubbleContent
-            render={
-              <button
-                onClick={() =>
-                  toast("You clicked something else. Talk to a human.")
-                }
-              />
-            }
+            render={<button onClick={() => toast("Opening a PR")} />}
           >
-            Something else. Talk to a human.
+            Open a PR
           </BubbleContent>
         </Bubble>
       </BubbleGroup>

@@ -5,13 +5,11 @@ export function BubbleAlignmentDemo() {
     <div className="flex w-full max-w-sm flex-col gap-8 py-12">
       <Bubble variant="muted">
         <BubbleContent>
-          This bubble is aligned to the start. This is the default alignment.
+          The upload test passed 20 times in a row.
         </BubbleContent>
       </Bubble>
       <Bubble align="end">
-        <BubbleContent>
-          This bubble is aligned to the end. Use this for user messages.
-        </BubbleContent>
+        <BubbleContent>Great. Open a PR for it.</BubbleContent>
       </Bubble>
     </div>
   )

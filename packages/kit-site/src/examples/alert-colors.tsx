@@ -10,10 +10,9 @@ export default function AlertColors() {
   return (
     <Alert variant="warning" className="max-w-md">
       <AlertTriangleIcon />
-      <AlertTitle>Your subscription will expire in 3 days.</AlertTitle>
+      <AlertTitle>Budget 90% used</AlertTitle>
       <AlertDescription>
-        Renew now to avoid service interruption or upgrade to a paid plan to
-        continue using the service.
+        Sessions stop at $20 today.
       </AlertDescription>
     </Alert>
   )

@@ -27,7 +27,7 @@ export function ContextMenuDestructive() {
         <ContextMenuGroup>
           <ContextMenuItem>
             <PencilIcon />
-            Edit
+            Rename
           </ContextMenuItem>
           <ContextMenuItem>
             <ShareIcon />
@@ -38,7 +38,7 @@ export function ContextMenuDestructive() {
         <ContextMenuGroup>
           <ContextMenuItem variant="destructive">
             <TrashIcon />
-            Delete
+            Delete session
           </ContextMenuItem>
         </ContextMenuGroup>
       </ContextMenuContent>

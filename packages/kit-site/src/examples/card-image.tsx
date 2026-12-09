@@ -15,18 +15,18 @@ export function CardImage() {
       <div className="absolute inset-0 z-30 aspect-video bg-black/35" />
       <img
         src="https://avatar.vercel.sh/shadcn1"
-        alt="Event cover"
+        alt="Preview of the checkout page"
         className="relative z-20 aspect-video w-full object-cover brightness-60 grayscale dark:brightness-40"
       />
       <CardHeader>
         <CardAction>
-          <Badge variant="secondary">Featured</Badge>
+          <Badge variant="secondary">Preview</Badge>
         </CardAction>
-        <CardTitle>Design systems meetup</CardTitle>
-        <CardDescription>Thursday 18:30, Hall B</CardDescription>
+        <CardTitle>Checkout redesign</CardTitle>
+        <CardDescription>Deployed from session #412, 2 hours ago</CardDescription>
       </CardHeader>
       <CardFooter>
-        <Button className="w-full">View event</Button>
+        <Button className="w-full">Open preview</Button>
       </CardFooter>
     </Card>
   )

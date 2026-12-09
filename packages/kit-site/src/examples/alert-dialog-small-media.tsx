@@ -18,7 +18,7 @@ export function AlertDialogSmallWithMedia() {
   return (
     <AlertDialog>
       <AlertDialogTrigger
-        render={<Button variant="outline">Show dialog</Button>}
+        render={<Button variant="outline">Connect machine</Button>}
       />
 
       <AlertDialogContent size="sm">

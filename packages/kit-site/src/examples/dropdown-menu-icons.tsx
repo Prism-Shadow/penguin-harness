@@ -1,7 +1,7 @@
 "use client"
 
 import {
-  CreditCardIcon,
+  GaugeIcon,
   LogOutIcon,
   SettingsIcon,
   UserIcon,
@@ -20,7 +20,7 @@ export function DropdownMenuIcons() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="outline" />}>
-        Open
+        Account
       </DropdownMenuTrigger>
       <DropdownMenuContent>
         <DropdownMenuItem>
@@ -28,8 +28,8 @@ export function DropdownMenuIcons() {
           Profile
         </DropdownMenuItem>
         <DropdownMenuItem>
-          <CreditCardIcon />
-          Billing
+          <GaugeIcon />
+          Usage
         </DropdownMenuItem>
         <DropdownMenuItem>
           <SettingsIcon />

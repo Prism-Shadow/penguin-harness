@@ -1,10 +1,10 @@
 import {
-  Calculator,
-  Calendar,
-  CreditCard,
-  Settings,
-  Smile,
-  User,
+  BotIcon,
+  GaugeIcon,
+  PlusIcon,
+  ServerIcon,
+  SettingsIcon,
+  ShieldCheckIcon,
 } from "lucide-react"
 
 import {
@@ -21,39 +21,39 @@ import {
 export function CommandDemo() {
   return (
     <Command className="max-w-sm rounded-lg border">
-      <CommandInput placeholder="Type a command or search..." />
+      <CommandInput placeholder="Type a command or search…" />
       <CommandList>
         <CommandEmpty>No results found.</CommandEmpty>
         <CommandGroup heading="Suggestions">
           <CommandItem>
-            <Calendar />
-            <span>Calendar</span>
+            <PlusIcon />
+            <span>New session</span>
           </CommandItem>
           <CommandItem>
-            <Smile />
-            <span>Search emoji</span>
+            <BotIcon />
+            <span>Switch model</span>
           </CommandItem>
           <CommandItem disabled>
-            <Calculator />
-            <span>Calculator</span>
+            <ShieldCheckIcon />
+            <span>Review approvals</span>
           </CommandItem>
         </CommandGroup>
         <CommandSeparator />
         <CommandGroup heading="Settings">
           <CommandItem>
-            <User />
-            <span>Profile</span>
-            <CommandShortcut>⌘P</CommandShortcut>
+            <ServerIcon />
+            <span>Machines</span>
+            <CommandShortcut>⌘M</CommandShortcut>
           </CommandItem>
           <CommandItem>
-            <CreditCard />
-            <span>Billing</span>
-            <CommandShortcut>⌘B</CommandShortcut>
+            <GaugeIcon />
+            <span>Usage and budget</span>
+            <CommandShortcut>⌘U</CommandShortcut>
           </CommandItem>
           <CommandItem>
-            <Settings />
+            <SettingsIcon />
             <span>Settings</span>
-            <CommandShortcut>⌘S</CommandShortcut>
+            <CommandShortcut>⌘,</CommandShortcut>
           </CommandItem>
         </CommandGroup>
       </CommandList>

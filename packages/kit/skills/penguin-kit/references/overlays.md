@@ -84,19 +84,18 @@ import {
 ```tsx
 <AlertDialog>
   <AlertDialogTrigger render={<Button variant="outline" />}>
-    Show dialog
+    Delete session
   </AlertDialogTrigger>
   <AlertDialogContent>
     <AlertDialogHeader>
-      <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+      <AlertDialogTitle>Delete this session?</AlertDialogTitle>
       <AlertDialogDescription>
-        This action cannot be undone. This will permanently delete your account
-        from our servers.
+        Its messages and files are removed. This can't be undone.
       </AlertDialogDescription>
     </AlertDialogHeader>
     <AlertDialogFooter>
       <AlertDialogCancel>Cancel</AlertDialogCancel>
-      <AlertDialogAction>Continue</AlertDialogAction>
+      <AlertDialogAction variant="destructive">Delete session</AlertDialogAction>
     </AlertDialogFooter>
   </AlertDialogContent>
 </AlertDialog>
@@ -419,18 +418,18 @@ import {
 ```tsx
 <DropdownMenu>
   <DropdownMenuTrigger render={<Button variant="outline" />}>
-    Open
+    Session actions
   </DropdownMenuTrigger>
   <DropdownMenuContent>
     <DropdownMenuGroup>
-      <DropdownMenuLabel>My Account</DropdownMenuLabel>
-      <DropdownMenuItem>Profile</DropdownMenuItem>
-      <DropdownMenuItem>Billing</DropdownMenuItem>
+      <DropdownMenuLabel>Session</DropdownMenuLabel>
+      <DropdownMenuItem>Rename</DropdownMenuItem>
+      <DropdownMenuItem>Branch</DropdownMenuItem>
     </DropdownMenuGroup>
     <DropdownMenuSeparator />
     <DropdownMenuGroup>
-      <DropdownMenuItem>Team</DropdownMenuItem>
-      <DropdownMenuItem>Subscription</DropdownMenuItem>
+      <DropdownMenuItem>Pin</DropdownMenuItem>
+      <DropdownMenuItem>Archive</DropdownMenuItem>
     </DropdownMenuGroup>
   </DropdownMenuContent>
 </DropdownMenu>
@@ -491,10 +490,10 @@ import {
 <ContextMenu>
   <ContextMenuTrigger>Right click here</ContextMenuTrigger>
   <ContextMenuContent>
-    <ContextMenuItem>Profile</ContextMenuItem>
-    <ContextMenuItem>Billing</ContextMenuItem>
-    <ContextMenuItem>Team</ContextMenuItem>
-    <ContextMenuItem>Subscription</ContextMenuItem>
+    <ContextMenuItem>Rename</ContextMenuItem>
+    <ContextMenuItem>Pin</ContextMenuItem>
+    <ContextMenuItem>Copy link</ContextMenuItem>
+    <ContextMenuItem>Archive</ContextMenuItem>
   </ContextMenuContent>
 </ContextMenu>
 ```
@@ -640,18 +639,18 @@ import {
 
 ```tsx
 <Command className="max-w-sm rounded-lg border">
-  <CommandInput placeholder="Type a command or search..." />
+  <CommandInput placeholder="Type a command or search…" />
   <CommandList>
     <CommandEmpty>No results found.</CommandEmpty>
     <CommandGroup heading="Suggestions">
-      <CommandItem>Calendar</CommandItem>
-      <CommandItem>Search Emoji</CommandItem>
-      <CommandItem>Calculator</CommandItem>
+      <CommandItem>New session</CommandItem>
+      <CommandItem>Switch model</CommandItem>
+      <CommandItem>Review approvals</CommandItem>
     </CommandGroup>
     <CommandSeparator />
     <CommandGroup heading="Settings">
-      <CommandItem>Profile</CommandItem>
-      <CommandItem>Billing</CommandItem>
+      <CommandItem>Machines</CommandItem>
+      <CommandItem>Usage and budget</CommandItem>
       <CommandItem>Settings</CommandItem>
     </CommandGroup>
   </CommandList>

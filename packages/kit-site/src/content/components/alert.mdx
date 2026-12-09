@@ -63,7 +63,7 @@ A basic alert with an icon, title and description.
 
 ## Destructive
 
-Use `variant="destructive"` to create a destructive alert.
+Use `variant="destructive"` for an error. For an error inside a form or a list, leave out the title and keep only an `AlertDescription`.
 
 <ComponentPreview
   name="alert-destructive"
@@ -93,8 +93,6 @@ Use `variant="success"`, `"warning"` or `"info"` to color the icon. The backgrou
 Use `AlertBanner` for a notice across the top of an app or a column, such as a lost connection or a read-only mode. It takes the same variants and parts as `Alert`. To let people dismiss it, put a close button in its `AlertAction`.
 
 <ComponentPreview name="alert-banner" previewClassName="h-auto p-6" />
-
-For an error inside a form or a list, use `Alert variant="destructive"` with only an `AlertDescription`.
 
 ## API Reference
 

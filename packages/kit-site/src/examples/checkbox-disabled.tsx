@@ -11,7 +11,7 @@ export function CheckboxDisabled() {
           disabled
         />
         <FieldLabel htmlFor="toggle-checkbox-disabled">
-          Enable notifications
+          Use GPU runners
         </FieldLabel>
       </Field>
     </FieldGroup>

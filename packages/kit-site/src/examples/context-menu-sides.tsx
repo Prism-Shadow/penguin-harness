@@ -23,9 +23,9 @@ export function ContextMenuSides() {
         </ContextMenuTrigger>
         <ContextMenuContent side="top">
           <ContextMenuGroup>
-            <ContextMenuItem>Back</ContextMenuItem>
-            <ContextMenuItem>Forward</ContextMenuItem>
-            <ContextMenuItem>Reload</ContextMenuItem>
+            <ContextMenuItem>Open</ContextMenuItem>
+            <ContextMenuItem>Rename</ContextMenuItem>
+            <ContextMenuItem>Pin</ContextMenuItem>
           </ContextMenuGroup>
         </ContextMenuContent>
       </ContextMenu>
@@ -43,9 +43,9 @@ export function ContextMenuSides() {
         </ContextMenuTrigger>
         <ContextMenuContent side="right">
           <ContextMenuGroup>
-            <ContextMenuItem>Back</ContextMenuItem>
-            <ContextMenuItem>Forward</ContextMenuItem>
-            <ContextMenuItem>Reload</ContextMenuItem>
+            <ContextMenuItem>Open</ContextMenuItem>
+            <ContextMenuItem>Rename</ContextMenuItem>
+            <ContextMenuItem>Pin</ContextMenuItem>
           </ContextMenuGroup>
         </ContextMenuContent>
       </ContextMenu>
@@ -63,9 +63,9 @@ export function ContextMenuSides() {
         </ContextMenuTrigger>
         <ContextMenuContent side="bottom">
           <ContextMenuGroup>
-            <ContextMenuItem>Back</ContextMenuItem>
-            <ContextMenuItem>Forward</ContextMenuItem>
-            <ContextMenuItem>Reload</ContextMenuItem>
+            <ContextMenuItem>Open</ContextMenuItem>
+            <ContextMenuItem>Rename</ContextMenuItem>
+            <ContextMenuItem>Pin</ContextMenuItem>
           </ContextMenuGroup>
         </ContextMenuContent>
       </ContextMenu>
@@ -83,9 +83,9 @@ export function ContextMenuSides() {
         </ContextMenuTrigger>
         <ContextMenuContent side="left">
           <ContextMenuGroup>
-            <ContextMenuItem>Back</ContextMenuItem>
-            <ContextMenuItem>Forward</ContextMenuItem>
-            <ContextMenuItem>Reload</ContextMenuItem>
+            <ContextMenuItem>Open</ContextMenuItem>
+            <ContextMenuItem>Rename</ContextMenuItem>
+            <ContextMenuItem>Pin</ContextMenuItem>
           </ContextMenuGroup>
         </ContextMenuContent>
       </ContextMenu>
