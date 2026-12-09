@@ -47,13 +47,19 @@ Group: General. The more of the page a surface covers, the more it costs the per
 
 ### Guidelines
 
+- Show more detail right under the thing it explains.
 - Put a few controls that apply at once in a popover, not a dialog.
 - Use a sheet for a side task that needs the page in view, like editing one row.
 - Confirm a destructive action in an alert dialog that says what is lost.
-- Show more detail right under the thing it explains.
 
 ### Do and don't
 
+**Do**
+
+The error stays in view while the log is open.
+**Don't**
+
+The dialog covers the error the log belongs to.
 **Do**
 
 The filter applies at once, and the list stays in view.
@@ -62,23 +68,23 @@ The filter applies at once, and the list stays in view.
 A dialog hides the list the filter is for.
 **Do**
 
+The list stays in view while one row is edited.
+**Don't**
+
+The dialog hides the row being edited.
+**Do**
+
 The person knows 48 messages go with it.
 **Don't**
 
 The popover doesn't say 48 messages will be lost.
-**Do**
-
-The error stays in view while the log is open.
-**Don't**
-
-The dialog covers the error the log belongs to.
 
 ### Related
 
 - [Popover](overlays.md#popover)
 - [Sheet](overlays.md#sheet)
 - [Dialog](overlays.md#dialog)
-- [Alert Dialog](overlays.md#alert-dialog)
+- [Alert dialog](overlays.md#alert-dialog)
 - [Collapsible](navigation.md#collapsible)
 - [Notifications](patterns.md#notifications)
 
@@ -198,7 +204,7 @@ The person fixes the key without looking elsewhere.
 The toast names no field and gives no fix.
 **Do**
 
-The row is gone; the toast only offers Undo.
+The toast says what was archived and offers Undo.
 **Don't**
 
 A dialog stops the page to say nothing new.
@@ -208,7 +214,7 @@ A dialog stops the page to say nothing new.
 - [Alert](feedback.md#alert)
 - [Toast](feedback.md#toast)
 - [Field](forms.md#field)
-- [Alert Dialog](overlays.md#alert-dialog)
+- [Alert dialog](overlays.md#alert-dialog)
 - [Surfaces](patterns.md#surfaces)
 
 ### Code
@@ -298,13 +304,13 @@ Rules for every type:
 
 ## Tool approval
 
-Group: Agent. An agent's tool call waits until the person allows or denies it.
+Group: Agent. Ask for no more trust than the command needs.
 
 1. Command
 2. Scope
 3. The rule it saves
 4. Shortcuts: Y allows, N denies
-5. Queue: J opens the next
+5. Queue: J opens the next request
 
 ### Guidelines
 
@@ -337,7 +343,7 @@ One click would undo the person's own deny rule.
 ### Related
 
 - [Confirmation](chat.md#confirmation)
-- [Permission Rule](chat.md#permission-rule)
+- [Permission rule](chat.md#permission-rule)
 - [Tool](chat.md#tool)
 - [Notifications](patterns.md#notifications)
 
@@ -414,7 +420,9 @@ After the decision:
 | Moment | en | zh |
 |---|---|---|
 | Question | Allow the agent to run this command? | 允许 Agent 运行这条命令吗？ |
-| Narrowest scope | Only this time | 仅这一次 |
+| Allow button, scope shown | Allow | 允许 |
+| Allow button, no scope choice | Allow once | 仅本次允许 |
+| Narrowest scope | Only this time | 仅本次允许 |
 | Session scope | For this session | 本会话内允许 |
 | Project scope | Always, in this project | 在本项目中始终允许 |
 | Every project | Always, in every project | 在所有项目中始终允许 |

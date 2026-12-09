@@ -56,7 +56,7 @@ Each role is a separate subagent with its own skills. A role reports only on its
 
 ### Rule: nothing on screen may conflict with our own norms
 
-Every reviewer, whatever its role, holds the screen against the whole of our written norms, not only its own dimension's: `packages/kit/DESIGN.md` (every section: color, shape, type, layout, focus, motion, Voice R1–R12 and its length budgets, "Things that are wrong here"), `docs/ui-rewrite/glossary.md` (terms and zh typography), `docs/ui-rewrite/api-spec.md`, and the Patterns pages once they hold a rule. The site that documents the norms is held to them first: a docs page, a pattern page, a sidebar, a nav label or an index is product UI.
+Every reviewer, whatever its role, holds the screen against the whole of our written norms, not only its own dimension's: `packages/kit/DESIGN.md` (every section: color, shape, type, layout, focus, motion, Voice R1–R13 (every R rule) and its length budgets, "Things that are wrong here"), `docs/ui-rewrite/glossary.md` (terms and zh typography), `docs/ui-rewrite/api-spec.md`, and the Patterns pages once they hold a rule. The site that documents the norms is held to them first: a docs page, a pattern page, a sidebar, a nav label or an index is product UI.
 
 1. Before looking, list the rules that apply to the screen (by section and number).
 2. Any conflict is a finding of at least P1, citing the rule. A norm that is wrong or missing is a finding too (P2, `rule: "norm"`): fix the norm in DESIGN.md first, then the screen.
@@ -64,7 +64,7 @@ Every reviewer, whatever its role, holds the screen against the whole of our wri
 
 ### Rubric: secondary text earns its place
 
-The visual and content reviewer scores every screen it reports on (rules R1–R12 in `packages/kit/DESIGN.md` §Voice):
+The visual and content reviewer scores every screen it reports on (every R rule, R1–R13, in `packages/kit/DESIGN.md` §Voice):
 
 1. List each line of secondary text on the screenshot: subtitle, description, lead, hint, info popover, tooltip, empty-state body.
 2. Cover each line and ask what fact was lost that the reader needs to act and that the title, label, value or control does not already give.

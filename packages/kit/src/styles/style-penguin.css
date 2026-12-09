@@ -51,7 +51,7 @@
   }
 
   .pk-alert-banner .pk-alert-description {
-    @apply text-foreground/80;
+    @apply text-foreground;
   }
 
   /* A banner is one line where it can be: icon, text and action side by side on the first row. */

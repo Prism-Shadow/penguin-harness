@@ -15,16 +15,26 @@ order: 1
 
 <Guidelines>
 
+- Show more detail right under the thing it explains.
 - Put a few controls that apply at once in a popover, not a dialog.
 - Use a sheet for a side task that needs the page in view, like editing one row.
 - Confirm a destructive action in an alert dialog that says what is lost.
-- Show more detail right under the thing it explains.
 
 </Guidelines>
 
 ## Do and don't
 
 <DoDont>
+<Do art="surface-details-inline">
+
+The error stays in view while the log is open.
+
+</Do>
+<Dont art="surface-details-dialog">
+
+The dialog covers the error the log belongs to.
+
+</Dont>
 <Do art="surface-filter-popover">
 
 The filter applies at once, and the list stays in view.
@@ -33,6 +43,16 @@ The filter applies at once, and the list stays in view.
 <Dont art="surface-filter-dialog">
 
 A dialog hides the list the filter is for.
+
+</Dont>
+<Do art="surface-edit-sheet">
+
+The list stays in view while one row is edited.
+
+</Do>
+<Dont art="surface-edit-dialog">
+
+The dialog hides the row being edited.
 
 </Dont>
 <Do art="surface-delete-alert">
@@ -45,16 +65,6 @@ The person knows 48 messages go with it.
 The popover doesn't say 48 messages will be lost.
 
 </Dont>
-<Do art="surface-details-inline">
-
-The error stays in view while the log is open.
-
-</Do>
-<Dont art="surface-details-dialog">
-
-The dialog covers the error the log belongs to.
-
-</Dont>
 </DoDont>
 
 ## Related
@@ -62,10 +72,10 @@ The dialog covers the error the log belongs to.
 - [Popover](/docs/components/popover)
 - [Sheet](/docs/components/sheet)
 - [Dialog](/docs/components/dialog)
-- [Alert Dialog](/docs/components/alert-dialog)
+- [Alert dialog](/docs/components/alert-dialog)
 - [Collapsible](/docs/components/collapsible)
 - [Notifications](/patterns/notification-hierarchy)
 
 ## Code
 
-<PatternCode example="pattern-surface-alert-dialog-delete" />
+<PatternCode example="pattern-surface-alert-dialog-delete" label="The alert dialog example" />

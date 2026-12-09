@@ -103,7 +103,9 @@ export const Do = (props: Omit<React.ComponentProps<typeof Example>, "kind">) =>
 export const Dont = (props: Omit<React.ComponentProps<typeof Example>, "kind">) => <Example kind="dont" {...props} />
 
 /** One collapsed source at the end of the page: a live demo's file under src/examples. */
-export function PatternCode({ example }: { example: string }) {
+/** The pattern's code, collapsed. `label` names the picture on the page the code draws, when
+ *  that is not the hero. */
+export function PatternCode({ example, label }: { example: string; label?: string }) {
   const [source, setSource] = React.useState<string | null>(null)
   React.useEffect(() => {
     let live = true
@@ -118,7 +120,8 @@ export function PatternCode({ example }: { example: string }) {
     <Collapsible className="my-4">
       <CollapsibleTrigger render={<Button variant="outline" size="sm" className="group" />}>
         <ChevronDownIcon data-icon="inline-start" className="group-data-[panel-open]:rotate-180" />
-        <span className="font-mono">{example}.tsx</span>
+        {label ? <span>{label}</span> : null}
+        <span className={cn("font-mono", label && "text-muted-foreground")}>{example}.tsx</span>
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="mt-3" lang="en">

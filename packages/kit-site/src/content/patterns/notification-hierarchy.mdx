@@ -3,8 +3,8 @@ title: Notifications
 titleZh: 通知
 description: Interrupt only as much as the message is worth.
 descriptionZh: 消息有多重要，就打扰多少。
-covers: Banner, callout, inline, toast, dialog
-coversZh: 横幅、提示块、内联提示、Toast、对话框
+covers: Banner, callout, inline error, toast, dialog
+coversZh: 横幅、提示块、内联错误、Toast、对话框
 group: general
 order: 2
 ---
@@ -57,7 +57,7 @@ The toast names no field and gives no fix.
 </Dont>
 <Do art="notify-toast-undo">
 
-The row is gone; the toast only offers Undo.
+The toast says what was archived and offers Undo.
 
 </Do>
 <Dont art="notify-dialog-success">
@@ -72,9 +72,9 @@ A dialog stops the page to say nothing new.
 - [Alert](/docs/components/alert)
 - [Toast](/docs/components/toast)
 - [Field](/docs/components/field)
-- [Alert Dialog](/docs/components/alert-dialog)
+- [Alert dialog](/docs/components/alert-dialog)
 - [Surfaces](/patterns/choosing-a-surface)
 
 ## Code
 
-<PatternCode example="pattern-notify-toast-undo" />
+<PatternCode example="pattern-notify-toast-undo" label="The toast with Undo example" />

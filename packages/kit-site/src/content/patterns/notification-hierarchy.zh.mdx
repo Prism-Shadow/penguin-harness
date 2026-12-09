@@ -3,8 +3,8 @@ title: Notifications
 titleZh: 通知
 description: Interrupt only as much as the message is worth.
 descriptionZh: 消息有多重要，就打扰多少。
-covers: Banner, callout, inline, toast, dialog
-coversZh: 横幅、提示块、内联提示、Toast、对话框
+covers: Banner, callout, inline error, toast, dialog
+coversZh: 横幅、提示块、内联错误、Toast、对话框
 group: general
 order: 2
 ---
@@ -57,7 +57,7 @@ Toast 既没说哪个字段，也没说怎么改。
 </Dont>
 <Do art="notify-toast-undo">
 
-那一行已经消失，Toast 只提供撤销。
+Toast 说明归档了什么，并提供撤销。
 
 </Do>
 <Dont art="notify-dialog-success">
@@ -69,12 +69,12 @@ Toast 既没说哪个字段，也没说怎么改。
 
 ## 相关 \{#related\}
 
-- [提示 Alert](/docs/components/alert)
+- [提示块 Alert](/docs/components/alert)
 - [Toast](/docs/components/toast)
 - [字段 Field](/docs/components/field)
-- [警示对话框 Alert Dialog](/docs/components/alert-dialog)
+- [警示对话框 Alert dialog](/docs/components/alert-dialog)
 - [承载界面](/patterns/choosing-a-surface)
 
 ## 代码 \{#code\}
 
-<PatternCode example="pattern-notify-toast-undo" />
+<PatternCode example="pattern-notify-toast-undo" label="带撤销的 Toast 示例" />

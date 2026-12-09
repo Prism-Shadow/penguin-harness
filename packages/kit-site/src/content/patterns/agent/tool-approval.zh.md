@@ -65,6 +65,8 @@ Agent 要运行命令、改文件或抓取网页时，先问一句，除非已�
 | 场景 | en | zh |
 |---|---|---|
 | 提问 | Allow the agent to run this command? | 允许 Agent 运行这条命令吗？ |
+| 允许按钮（显示范围时） | Allow | 允许 |
+| 允许按钮（不提供范围时） | Allow once | 仅本次允许 |
 | 最窄范围 | Only this time | 仅本次允许 |
 | 会话范围 | For this session | 本会话内允许 |
 | 项目范围 | Always, in this project | 在本项目中始终允许 |

@@ -381,7 +381,7 @@ When to use which component and how a flow behaves (which surface, which notific
 
 ### Agent
 
-- **Tool approval** ([tool-approval](references/patterns.md#tool-approval)): An agent's tool call waits until the person allows or denies it.
+- **Tool approval** ([tool-approval](references/patterns.md#tool-approval)): Ask for no more trust than the command needs.
 <!-- /generated:patterns -->
 
 ## References

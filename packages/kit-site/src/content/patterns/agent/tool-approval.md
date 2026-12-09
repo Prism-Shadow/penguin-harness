@@ -65,7 +65,9 @@ After the decision:
 | Moment | en | zh |
 |---|---|---|
 | Question | Allow the agent to run this command? | 允许 Agent 运行这条命令吗？ |
-| Narrowest scope | Only this time | 仅这一次 |
+| Allow button, scope shown | Allow | 允许 |
+| Allow button, no scope choice | Allow once | 仅本次允许 |
+| Narrowest scope | Only this time | 仅本次允许 |
 | Session scope | For this session | 本会话内允许 |
 | Project scope | Always, in this project | 在本项目中始终允许 |
 | Every project | Always, in every project | 在所有项目中始终允许 |

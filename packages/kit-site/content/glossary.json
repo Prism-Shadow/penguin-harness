@@ -1005,6 +1005,30 @@
         "summary": "The Web App and the kit say Toast in Chinese UI and docs.",
         "example": "packages/kit-site/src/content/components/toast.mdx"
       }
+    },
+    {
+      "id": "blocked",
+      "en": "blocked (by a deny rule)",
+      "zh": "已拦截",
+      "context": "resolved state when a deny rule matches and nobody is asked; 已拒绝 is a person's deny",
+      "enPattern": "\\bblocked by\\b",
+      "accept": [
+        "拦截"
+      ],
+      "forbidden": [
+        {
+          "pattern": "自动拒绝",
+          "label": "自动拒绝 for a call a rule blocked"
+        }
+      ],
+      "notes": "Blocked by `{rule}` → 已被 `{rule}` 拦截. A bare \"Blocked by\" is the first half of a sentence split around a code span; its zh half carries 拦截.",
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "New with the tool approval pattern.",
+        "example": "packages/kit-site/src/content/patterns/tool-approval.mdx"
+      },
+      "enExclude": "^Blocked by$"
     }
   ],
   "typography": [

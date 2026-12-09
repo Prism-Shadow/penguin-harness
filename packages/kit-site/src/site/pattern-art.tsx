@@ -72,7 +72,7 @@ export function Pin({ n, className }: { n: number; className?: string }) {
 
 /** A short placeholder line inside a wireframe window. */
 function Line({ className }: { className?: string }) {
-  return <span aria-hidden="true" className={cn("bg-muted-foreground/15 block h-1.5 rounded-full", className)} />
+  return <span aria-hidden="true" className={cn("bg-muted-foreground/15 dark:bg-muted-foreground/30 block h-1.5 rounded-full", className)} />
 }
 
 /** A small app window for wireframe pictures: a header strip and a body. */
@@ -101,8 +101,10 @@ function Rows({ n = 4 }: { n?: number }) {
   )
 }
 
-const floating = "bg-popover text-popover-foreground ring-foreground/10 shadow-md ring-1"
-const scrim = "bg-overlay absolute inset-0"
+const floating = "bg-popover text-popover-foreground ring-foreground/10 dark:ring-foreground/20 shadow-md ring-1"
+// The kit's overlay is a light veil that reads in a full window; at the size of a picture it
+// vanishes in dark mode, so the pictures darken it there.
+const scrim = "bg-overlay dark:bg-black/55 absolute inset-0"
 
 /* -------------------------------------------------------------------------------------------- */
 /* Surfaces                                                                                      */
@@ -111,7 +113,7 @@ const scrim = "bg-overlay absolute inset-0"
 const surfaces = [
   { id: "inline", en: "Inline", zh: "内联", forEn: "Detail in place", forZh: "就地展开细节" },
   { id: "popover", en: "Popover", zh: "弹出层", forEn: "A few quick settings", forZh: "几个即时设置" },
-  { id: "sheet", en: "Sheet", zh: "侧边面板", forEn: "A side task, page in view", forZh: "旁支任务，页面仍可见" },
+  { id: "sheet", en: "Sheet", zh: "侧边面板", forEn: "A side task", forZh: "旁支任务" },
   { id: "dialog", en: "Dialog", zh: "对话框", forEn: "A decision that blocks", forZh: "必须先做的决定" },
   { id: "page", en: "Page", zh: "页面", forEn: "A task of its own", forZh: "独立的任务" },
 ] as const
@@ -321,6 +323,44 @@ const art: Record<string, () => React.ReactNode> = {
       </SessionList>
     )
   },
+  "surface-edit-sheet": function EditSheet() {
+    const t = useT()
+    return (
+      <SessionList>
+        <div className={cn(floating, "absolute inset-y-0 right-0 flex w-[55%] flex-col gap-2 rounded-none rounded-r-lg p-3")}>
+          <span className="flex items-center justify-between text-sm font-medium">
+            {t("Edit session", "编辑会话")}
+            <XIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
+          </span>
+          <Input className="h-7 text-xs" defaultValue={t("Fix flaky tests", "修复不稳定的测试")} tabIndex={-1} readOnly />
+          <span className="flex justify-end">
+            <Button size="xs" tabIndex={-1}>
+              {t("Save", "保存")}
+            </Button>
+          </span>
+        </div>
+      </SessionList>
+    )
+  },
+  "surface-edit-dialog": function EditDialog() {
+    const t = useT()
+    return (
+      <SessionList dim>
+        <div className={cn(floating, "absolute inset-x-6 top-12 flex flex-col gap-2 rounded-xl p-3")}>
+          <span className="text-sm font-medium">{t("Edit session", "编辑会话")}</span>
+          <Input className="h-7 text-xs" defaultValue={t("Fix flaky tests", "修复不稳定的测试")} tabIndex={-1} readOnly />
+          <span className="flex justify-end gap-1.5">
+            <Button size="xs" variant="outline" tabIndex={-1}>
+              {t("Cancel", "取消")}
+            </Button>
+            <Button size="xs" tabIndex={-1}>
+              {t("Save", "保存")}
+            </Button>
+          </span>
+        </div>
+      </SessionList>
+    )
+  },
   "surface-details-inline": function DetailsInline() {
     const t = useT()
     return (
@@ -349,9 +389,9 @@ const art: Record<string, () => React.ReactNode> = {
           <AlertTitle>{t("The run failed", "运行失败")}</AlertTitle>
           <AlertDescription>{t("npm test exited with code 1.", "npm test 以退出码 1 结束。")}</AlertDescription>
         </Alert>
-        <span className="h-12" />
+        <span className="h-14" />
         <span className={scrim} />
-        <div className={cn(floating, "absolute inset-x-5 top-1/2 flex -translate-y-1/2 flex-col gap-1.5 rounded-xl p-3")}>
+        <div className={cn(floating, "absolute inset-x-5 top-2 flex flex-col gap-1.5 rounded-xl p-3")}>
           <span className="flex items-center justify-between text-sm font-medium">
             {t("Log", "日志")}
             <XIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
@@ -433,6 +473,7 @@ const art: Record<string, () => React.ReactNode> = {
       <div className="bg-background relative w-full overflow-hidden rounded-lg border text-xs">
         <div className="flex flex-col gap-2 p-3 pb-16">
           <Rows n={2} />
+          <span className="border-muted-foreground/30 h-4 rounded-sm border border-dashed" />
         </div>
         <StaticToast className="absolute right-2 bottom-2 left-8" title={t("Archived “Refactor auth”", "已归档「重构认证」")} action={t("Undo", "撤销")} />
       </div>
@@ -499,7 +540,7 @@ function StaticToast({
 function NotificationsHero() {
   const t = useT()
   return (
-    <div className="relative mb-8 ml-8 w-[calc(100%-2rem)] max-w-xl text-sm sm:ml-0 sm:w-full">
+    <div className="relative ml-8 w-[calc(100%-2rem)] max-w-xl text-sm sm:ml-0 sm:w-full">
       <div className="bg-background rounded-xl border shadow-sm">
         <div className="relative">
           <AlertBanner variant="warning" className="rounded-t-xl">
@@ -513,7 +554,7 @@ function NotificationsHero() {
           </AlertBanner>
           <Pin n={1} className="top-1/2 -left-8 -translate-y-1/2" />
         </div>
-        <div className="flex flex-col gap-4 p-5 pb-12 sm:p-6 sm:pb-14">
+        <div className="flex flex-col gap-4 p-5 sm:p-6">
           <span className="font-heading text-base font-semibold">OpenRouter</span>
           <div className="relative">
             <Alert>
@@ -534,12 +575,10 @@ function NotificationsHero() {
           </div>
         </div>
       </div>
-      <StaticToast
-        className="absolute -right-2 -bottom-6 left-6 sm:-right-6 sm:left-auto sm:w-80"
-        title={t("Archived “Refactor auth”", "已归档「重构认证」")}
-        action={t("Undo", "撤销")}
-      />
-      <Pin n={4} className="-bottom-3 -left-8" />
+      <div className="relative mt-4 flex justify-end">
+        <StaticToast className="w-full sm:w-80" title={t("Archived “Refactor auth”", "已归档「重构认证」")} action={t("Undo", "撤销")} />
+        <Pin n={4} className="top-1/2 -left-8 -translate-y-1/2" />
+      </div>
     </div>
   )
 }
@@ -573,7 +612,7 @@ function ApprovalHero() {
           </SegmentedItem>
         ))}
       </Segmented>
-      <div className="flex w-full max-w-md flex-col gap-3 pl-8 sm:pl-0">
+      <div className="flex w-full max-w-md flex-1 flex-col justify-center gap-3 pl-8 sm:pl-0">
         {state === "waiting" ? (
           <>
             <Tool state="approval-requested">
@@ -644,7 +683,15 @@ function ApprovalHero() {
             </Tool>
             <Confirmation state="output-available" approval={{ approved: true }}>
               <ConfirmationAccepted>
-                {t("Allowed in this project, and saved", "已在本项目中允许，并保存了")} <code className="font-mono">{rule}</code>
+                {scope === "once" ? (
+                  t("Allowed this time only.", "仅本次已允许。")
+                ) : scope === "session" ? (
+                  t("Allowed for this session.", "已在本会话内允许。")
+                ) : (
+                  <>
+                    {t("Allowed in this project, and saved", "已在本项目中允许，并保存了")} <code className="font-mono">{rule}</code>
+                  </>
+                )}
               </ConfirmationAccepted>
             </Confirmation>
           </>
@@ -737,7 +784,7 @@ function ApprovalThumb() {
 
 function SurfacesThumb() {
   return (
-    <div className="grid w-64 grid-cols-3 gap-2">
+    <div className="grid w-[88%] grid-cols-3 gap-2">
       {(["popover", "sheet", "dialog"] as const).map((id) => (
         <SurfaceWire key={id} id={id} />
       ))}
