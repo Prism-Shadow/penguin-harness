@@ -56,7 +56,8 @@ const lineMap = new Map(); // generated file → [{ start, page, block, line }]
 const errors = [];
 const CHECKED = new Set(["tsx", "ts", "jsx", "js", "diff"]);
 // Languages a fence may name; the ones not in CHECKED are shown as-is.
-const LANGS = new Set([...CHECKED, "bash", "sh", "shell", "css", "text", "txt", "json", "jsonc", "html", "md", "mdx", "yaml", "yml"]);
+// No mdx: an MDX fence holds JSX this script cannot typecheck, so show it as tsx instead.
+const LANGS = new Set([...CHECKED, "bash", "sh", "shell", "css", "text", "txt", "json", "jsonc", "html", "md", "yaml", "yml"]);
 const LANG_ALIAS = { typescript: "ts", javascript: "js" };
 
 /** Every fenced code block in an MDX source: { n, lang, meta, body, line } (line is 1-based). */
@@ -121,7 +122,8 @@ for (const dir of dirs) {
         continue;
       }
       if (!CHECKED.has(fence.lang)) continue;
-      const fragment = /\bfragment\b/.test(fence.meta);
+      // `fragment` counts only as a bare meta word: title="my-fragment-demo.tsx" is not one.
+      const fragment = /(^|\s)fragment(\s|$)/.test(fence.meta.replace(/"[^"]*"|'[^']*'/g, " "));
       // A diff is checked as its post-image: context and added lines.
       const raw =
         fence.lang === "diff"
