@@ -197,7 +197,7 @@ Every component, grouped as on the kit site. Each group's reference holds the ex
 
 Reference: [references/actions.md](references/actions.md)
 
-- **Button** ([button](references/actions.md#button)): Displays a button or a component that looks like a button.
+- **Button** ([button](references/actions.md#button)): Starts an action. A link can borrow its look.
 - **Button Group** ([button-group](references/actions.md#button-group)): A container that groups related buttons together with consistent styling.
 - **Toggle** ([toggle](references/actions.md#toggle)): A two-state button that can be either on or off.
 - **Toggle Group** ([toggle-group](references/actions.md#toggle-group)): A set of two-state buttons that can be toggled on or off.
@@ -229,7 +229,7 @@ Reference: [references/forms.md](references/forms.md)
 - **Tag Input** ([tag-input](references/forms.md#tag-input)): A text box that turns what is typed into removable tags.
 - **Hotkey Input** ([hotkey-input](references/forms.md#hotkey-input)): Records a keyboard shortcut and shows it as keycaps.
 - **Date Picker** ([date-picker](references/forms.md#date-picker)): A date picker component with range and presets.
-- **Calendar** ([calendar](references/forms.md#calendar)): A calendar component that allows users to select a date or a range of dates.
+- **Calendar** ([calendar](references/forms.md#calendar)): Picks a date or a range from a month grid.
 - **Color Picker** ([color-picker](references/forms.md#color-picker)): Picks a color from an area, a hue slider, a hex box or preset swatches.
 - **Rating** ([rating](references/forms.md#rating)): A row of stars for a score, five by default.
 - **File Upload** ([file-upload](references/forms.md#file-upload)): Picks files by browsing or by dropping them, with checks on type, size and count.
@@ -244,7 +244,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Motion List** ([motion-list](references/data-display.md#motion-list)): Animates rows as they are added, removed or reordered.
 - **Table** ([table](references/data-display.md#table)): A responsive table component.
 - **Data Table** ([data-table](references/data-display.md#data-table)): Sortable, filterable tables built with TanStack Table.
-- **Badge** ([badge](references/data-display.md#badge)): Displays a badge or a component that looks like a badge.
+- **Badge** ([badge](references/data-display.md#badge)): A small label for a status, a count or a tag.
 - **Avatar** ([avatar](references/data-display.md#avatar)): An image element with a fallback for representing the user.
 - **Typography** ([typography](references/data-display.md#typography)): Styles for headings, body text, lists, quotes, tables and code.
 - **Empty** ([empty](references/data-display.md#empty)): Use the Empty component to display an empty state.
@@ -283,7 +283,7 @@ Reference: [references/overlays.md](references/overlays.md)
 - **Dialog** ([dialog](references/overlays.md#dialog)): A window overlaid on either the primary window or another dialog window, rendering the content underneath inert.
 - **Alert Dialog** ([alert-dialog](references/overlays.md#alert-dialog)): A modal dialog that interrupts the user with important content and expects a response.
 - **Sheet** ([sheet](references/overlays.md#sheet)): Extends the Dialog component to display content that complements the main content of the screen.
-- **Drawer** ([drawer](references/overlays.md#drawer)): A drawer component for React.
+- **Drawer** ([drawer](references/overlays.md#drawer)): A panel that slides in from an edge of the screen and swipes away.
 - **Popover** ([popover](references/overlays.md#popover)): Displays rich content in a portal, triggered by a button.
 - **Hover Card** ([hover-card](references/overlays.md#hover-card)): For sighted users to preview content available behind a link.
 - **Tooltip** ([tooltip](references/overlays.md#tooltip)): A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.
@@ -298,7 +298,7 @@ Reference: [references/navigation.md](references/navigation.md)
 
 - **Tabs** ([tabs](references/navigation.md#tabs)): A set of layered sections of content—known as tab panels—that are displayed one at a time.
 - **Accordion** ([accordion](references/navigation.md#accordion)): A vertically stacked set of interactive headings that each reveal a section of content.
-- **Collapsible** ([collapsible](references/navigation.md#collapsible)): An interactive component which expands/collapses a panel.
+- **Collapsible** ([collapsible](references/navigation.md#collapsible)): Shows and hides one panel under its trigger.
 - **Breadcrumb** ([breadcrumb](references/navigation.md#breadcrumb)): Displays the path to the current resource using a hierarchy of links.
 - **Pagination** ([pagination](references/navigation.md#pagination)): Pagination with page navigation, next and previous links.
 - **Navigation Menu** ([navigation-menu](references/navigation.md#navigation-menu)): A collection of links for navigating websites.
@@ -356,7 +356,7 @@ Reference: [references/chat.md](references/chat.md)
 - **Subagent Tree** ([subagent-tree](references/chat.md#subagent-tree)): Every agent in a run and who started whom, with each one’s status and cost.
 - **Compaction** ([compaction](references/chat.md#compaction)): The line a compaction leaves in the conversation, opening to what was kept and what was dropped.
 - **Changes** ([changes](references/chat.md#changes)): The card that lists the files a task touched, with what changed in each.
-- **Chat Header** ([chat-header](references/chat.md#chat-header)): The bar over a conversation, with what it is on one side and its actions on the other.
+- **Chat Header** ([chat-header](references/chat.md#chat-header)): The bar above a conversation: its title on one side, its actions on the other.
 
 ### App shell
 

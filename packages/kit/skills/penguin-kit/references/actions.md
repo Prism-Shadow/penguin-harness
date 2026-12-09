@@ -6,7 +6,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 ## Button
 
-Displays a button or a component that looks like a button.
+Starts an action. A link can borrow its look.
 
 - Exports: `Button`, `buttonVariants`
 - Full page, every example's source inline: `/docs/components/button.md` on the kit site

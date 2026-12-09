@@ -8,13 +8,7 @@ component: true
 
 <ComponentPreview name="dock-demo" />
 
-A dock holds a terminal, a file or a browser page beside your content. `value`, `defaultValue` and `onValueChange` pick the shown tab, as on Base UI [Tabs](https://base-ui.com/react/components/tabs).
-
-- Give a `DockTab` an `onClose` to add a close button. Pressing Delete on a focused tab, or middle-clicking it, also closes it.
-- Tabs stay mounted while hidden, so a terminal's scrollback or an unsaved draft survives.
-- Drag `DockResizeHandle`, or focus it and use the arrow keys, to resize the dock.
-
-Control `open` with a [Toggle](/docs/components/toggle) to show and hide the dock. Closing the last tab doesn't hide the dock; set `open` to `false` in that tab's `onClose`.
+A dock holds a terminal, a file or a browser page beside your content.
 
 ## Installation
 
@@ -71,6 +65,26 @@ Dock
 
 <ComponentPreview name="app-shell-dock" type="block" />
 
+### Show and Hide
+
+Control `open` with a [Toggle](/docs/components/toggle) to show and hide the dock. Closing the last tab doesn't hide the dock; set `open` to `false` in that tab's `onClose`.
+
+```tsx showLineNumbers fragment
+export function Workbench() {
+  const [open, setOpen] = React.useState(true)
+  return (
+    <>
+      <Toggle pressed={open} onPressedChange={setOpen} aria-label="Terminal">
+        <TerminalIcon />
+      </Toggle>
+      <Dock open={open} onOpenChange={setOpen} defaultValue="terminal">
+        …
+      </Dock>
+    </>
+  )
+}
+```
+
 ## API Reference
 
 ### Dock
@@ -85,7 +99,9 @@ Dock
 | `defaultValue`  | `string`                  |            |
 | `onValueChange` | `(value: string) => void` |            |
 
-Set its size with `style={{ "--dock-size": "320px" }}`. It defaults to 16rem at the bottom and 22rem on the right. Takes the props of Base UI's `Tabs.Root`.
+`value`, `defaultValue` and `onValueChange` pick the shown tab. It takes the props of Base UI's [`Tabs.Root`](https://base-ui.com/react/components/tabs).
+
+Set its size with `style={{ "--dock-size": "320px" }}`. It defaults to 16rem at the bottom and 22rem on the right.
 
 ### DockHeader
 
@@ -103,7 +119,7 @@ The tabs. Scrolls sideways when they don't fit.
 | `onClose`    | `() => void` |                            |
 | `closeLabel` | `string`     | `"Close <tab text>"` |
 
-Pass an icon and a name as children. Long names are truncated.
+Pass an icon and a name as children. Long names are truncated. With `onClose`, the tab gets a close button; pressing Delete on the focused tab, or middle-clicking it, also closes it.
 
 ### DockActions
 
@@ -120,7 +136,7 @@ A [Button](/docs/components/button) that hides the dock.
 | `value`       | `string`  |         |
 | `keepMounted` | `boolean` | `true`  |
 
-One tab's content. Scrolls on its own.
+One tab's content. Scrolls on its own. It stays mounted while hidden, so a terminal's scrollback or an unsaved draft survives.
 
 ### DockResizeHandle
 
@@ -132,4 +148,4 @@ One tab's content. Scrolls on its own.
 | `onValueChange`    | `(size: number) => void` |         |
 | `onValueCommitted` | `(size: number) => void` |         |
 
-`onValueCommitted` reports the size in px when a drag ends or a key resizes it. Save it and pass it back as `--dock-size`.
+Drag it, or focus it and use the arrow keys, to resize the dock. `onValueCommitted` reports the size in px when a drag ends or a key resizes it. Save it and pass it back as `--dock-size`.

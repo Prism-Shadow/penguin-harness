@@ -285,7 +285,7 @@ export const sessions: Session[] = [
 
 ## Badge
 
-Displays a badge or a component that looks like a badge.
+A small label for a status, a count or a tag.
 
 - Exports: `Badge`, `badgeVariants`
 - Full page, every example's source inline: `/docs/components/badge.md` on the kit site

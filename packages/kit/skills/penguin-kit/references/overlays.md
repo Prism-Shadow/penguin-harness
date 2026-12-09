@@ -195,7 +195,7 @@ export function Rename() {
 
 ## Drawer
 
-A drawer component for React.
+A panel that slides in from an edge of the screen and swipes away.
 
 - Exports: `Drawer`, `DrawerPortal`, `DrawerOverlay`, `DrawerSwipeHandle`, `DrawerTrigger`, `DrawerClose`, `DrawerContent`, `DrawerHeader`, `DrawerFooter`, `DrawerTitle`, `DrawerDescription`
 - Base UI: https://base-ui.com/react/components/drawer

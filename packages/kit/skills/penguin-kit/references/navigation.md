@@ -106,7 +106,7 @@ Accordion
 
 ## Collapsible
 
-An interactive component which expands/collapses a panel.
+Shows and hides one panel under its trigger.
 
 - Exports: `Collapsible`, `CollapsibleTrigger`, `CollapsibleContent`
 - Base UI: https://base-ui.com/react/components/collapsible

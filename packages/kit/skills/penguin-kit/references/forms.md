@@ -793,7 +793,7 @@ When the popover opens, focus goes to the selected day, or today. Pass `initialF
 
 ## Calendar
 
-A calendar component that allows users to select a date or a range of dates.
+Picks a date or a range from a month grid.
 
 - Exports: `Calendar`, `CalendarDayButton`
 - Base UI: https://react-day-picker.js.org
