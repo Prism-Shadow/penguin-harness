@@ -138,6 +138,11 @@ function Table(props: React.ComponentProps<"table">) {
     for (const td of table.querySelectorAll("tbody td"))
       td.toggleAttribute("data-long-code", [...td.querySelectorAll("code")].some((c) => (c.textContent ?? "").length > 28))
     // A cell of figures (1400, 0.9, 223ms) needs no prose width.
+    // A cell where code sits in a sentence: its code breaks anywhere, like prose (app.css).
+    for (const td of table.querySelectorAll("tbody td")) {
+      const code = [...td.querySelectorAll("code")].reduce((n, c) => n + (c.textContent ?? "").length, 0)
+      td.toggleAttribute("data-prose", code > 0 && (td.textContent ?? "").trim().length > code + 8)
+    }
     for (const td of table.querySelectorAll("tbody td"))
       td.toggleAttribute("data-num", /^[\d.,\s/–ms%·×+-]+$/.test((td.textContent ?? "").trim()))
     for (const row of table.querySelectorAll("tbody tr"))

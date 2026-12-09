@@ -443,6 +443,8 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
     text = text.replace(/<Step>([\s\S]*?)<\/Step>/g, (_, s) => `**${++step}. ${s.trim()}**`)
     // Any other JSX element outside code: keep its text, drop the tags.
     text = text.replace(/<\/?[A-Z][\w.]*\b[^>]*?\/?>/g, "")
+    // A line-break hint in a table cell (<wbr />, where 、 meets a /path) is for the browser only.
+    text = text.replace(/<wbr\s*\/?>/g, "")
     // [ \t], not \s: under /m a trailing \s* would also eat the blank line after the heading.
     text = text.replace(/^(#{1,6} .*?)[ \t]*\\\{#[\w-]+\\\}[ \t]*$/gm, "$1")
     text = text.replace(/\]\((\/[^)\s]*)\)/g, (_, href) => `](${rewriteLink(href, origin, link)})`)
