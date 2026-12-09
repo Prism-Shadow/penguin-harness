@@ -10,9 +10,9 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
-The examples format dates with `date-fns`; add it to your app if your code does too.
+The examples use `date-fns` to format dates and `chrono-node` to parse phrases like "next Friday". Install them if you copy those examples.
 
 ## Usage
 
@@ -61,7 +61,7 @@ See the [React DayPicker](https://react-day-picker.js.org) documentation for mor
 
 ## Composition
 
-A date picker is built from `Popover` and `Calendar`. shadcn/ui has no `DatePicker` component, only this composition; the kit adds one for the common fields (see [DatePicker field](#datepicker-field)), built from the same parts:
+Build a date picker from `Popover` and `Calendar`, or use the ready-made [`DatePicker`](#datepicker-field) field.
 
 ```text
 Popover
@@ -70,7 +70,7 @@ Popover
     └── Calendar
 ```
 
-**This differs from shadcn/ui.** When the popover opens, focus goes to the selected day, else today, so the arrow keys move through the calendar at once (see [Popover](/docs/components/popover#initial-focus)). Pass `initialFocus` to `PopoverContent` to override: `true` for Base UI's default, `false` to leave focus on the trigger. Give the `PopoverContent` an `aria-label` ("Choose a date"), since the popup is a dialog with no visible title.
+When the popover opens, focus goes to the selected day, or today. Pass `initialFocus={false}` to `PopoverContent` to leave it on the trigger. Give `PopoverContent` an `aria-label` such as "Choose a date", since it has no visible title.
 
 ## Basic
 
@@ -110,16 +110,14 @@ This component uses the `chrono-node` library to parse natural language dates.
 
 ## DatePicker field
 
-**The kit adds this; shadcn/ui has no `DatePicker` component.** `DatePicker` is a ready field for the four pickers an app keeps writing: a day, a span of days, a time of day, and a day with a time. Its trigger reads like a control (an outline button with the value, or a muted placeholder) with a clear button while it holds a value, and it opens a `Popover` holding a `Calendar`, `TimeWheels` or both.
+`DatePicker`, not in shadcn/ui, is a ready-made field for a date, a range, a time, or a date and time. Its value is a local string with no time zone, in the format the table shows. It is `""` when empty (`{ from: "", to: "" }` for a range).
 
-Its value is a string in the native input's format, local and without a time zone, `""` while empty, so a form posts it as `<input type="date">` would and two values compare as text:
-
-| `mode` | Value | What the popover does |
+| `mode` | Value | Picking |
 | --- | --- | --- |
-| `"single"` (default) | `YYYY-MM-DD` | A press on a day writes it and closes. Today, under the grid, picks today. |
-| `"range"` | `{ from, to }`, both `YYYY-MM-DD` | The headline reads the span as it is picked. Nothing is written until Apply; Cancel, Escape or a press outside keep the old span. |
-| `"time"` | `HH:mm` | Time wheels, the hour wheel focused, so typing `1430` sets 14:30. Every turn writes at once; Done or Enter closes. |
-| `"datetime"` | `YYYY-MM-DDTHH:mm` | The calendar, with Today and the time as a pill under it. The pill swaps the calendar for the wheels in the same room. |
+| `"single"` (default) | `YYYY-MM-DD` | Pressing a day picks it and closes. |
+| `"range"` | `{ from, to }`, both `YYYY-MM-DD` | Nothing changes until Apply. |
+| `"time"` | `HH:mm` | Scroll the wheels, or type `1430` for 14:30. |
+| `"datetime"` | `YYYY-MM-DDTHH:mm` | A calendar, with the time below it. |
 
 ```tsx
 import { DatePicker } from "@prismshadow/penguin-kit"
@@ -135,15 +133,13 @@ import { DatePicker } from "@prismshadow/penguin-kit"
 
 <ComponentPreview name="date-picker-modes" />
 
-The clock face is the language's (2:30 PM in English, 14:30 in Chinese) unless `hourCycle` names one. `minuteStep` sets the minute wheel's rows; a held minute off the step still shows as itself. `min` and `max` are in the mode's format and include their ends: days outside them are disabled, and a written time is held inside them.
+Times show as 2:30 PM or 14:30 depending on the language; set `hourCycle` to choose. `minuteStep` sets the minutes between choices. `min` and `max` use the mode's format and are inclusive; days outside them are disabled.
 
 ## Time wheels
 
-`TimeWheels` is the wheel panel on its own, for a time picker of your own or a form that shows it inline. Each wheel is a `spinbutton`: ↑ and ↓ step a row, Page Up and Page Down five, Home and End the ends; typed digits jump to a row and then move on to the next wheel. A mouse wheel moves one row per notch, a trackpad one row per row of travel, a mouse can drag it and a finger scrolls it natively.
+Use `TimeWheels` on its own to show a time picker inline. Use the arrow keys, or type digits, to set each wheel.
 
 <ComponentPreview name="time-wheels-demo" />
-
-On a 12-hour clock a day-period wheel joins, where the language writes it (before the hour in Chinese).
 
 <ComponentPreview name="time-wheels-12h" />
 
@@ -154,18 +150,18 @@ On a 12-hour clock a day-period wheel joins, where the language writes it (befor
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `mode` | `"single" \| "range" \| "time" \| "datetime"` | `"single"` | What is picked; sets the value's format. |
-| `value` | `string` (`DatePickerRange` for `range`) | - | The controlled value; `""` while empty. |
-| `defaultValue` | `string` (`DatePickerRange` for `range`) | `""` | The initial value when uncontrolled. |
+| `value` | `string` (`DatePickerRange` for `range`) | - | The controlled value. |
+| `defaultValue` | `string` (`DatePickerRange` for `range`) | empty | The initial value when uncontrolled. |
 | `onValueChange` | `(value) => void` | - | Called with the new value. |
 | `min`, `max` | `string` | - | The first and last values that may be picked, in the mode's format. |
-| `minuteStep` | `number` | `1` | `time` and `datetime`: minutes between the minute wheel's rows. |
-| `hourCycle` | `"h12" \| "h23"` | the language's | `time` and `datetime`: the clock face. |
+| `minuteStep` | `number` | `1` | Minutes between choices, for `time` and `datetime`. |
+| `hourCycle` | `"h12" \| "h23"` | the language's | 12- or 24-hour time, for `time` and `datetime`. |
 | `placeholder` | `string` | "Pick a date", … | Shown while empty. |
-| `clearable` | `boolean` | `!required` | Shows the clear button while there is a value. |
+| `clearable` | `boolean` | `true` unless `required` | Shows the clear button while there is a value. |
 | `name` | `string` | - | Posts the value in a form (a range as `from..to`). |
-| `open`, `defaultOpen`, `onOpenChange` | | | The popover's state, as on `Popover`. |
+| `open`, `defaultOpen`, `onOpenChange` | - | - | The popover's state, as on `Popover`. |
 | `align` | `"start" \| "center" \| "end"` | `"start"` | Where the popover opens against the trigger. |
-| `id`, `disabled`, `required`, `aria-*` | | | Passed to the trigger, so a `FieldLabel htmlFor` labels it. |
+| `id`, `disabled`, `required`, `aria-*` | - | - | Passed to the trigger, so `FieldLabel htmlFor` works. |
 
 ### TimeWheels
 
@@ -174,6 +170,6 @@ On a 12-hour clock a day-period wheel joins, where the language writes it (befor
 | `value`, `defaultValue` | `string` (`HH:mm`) | `"00:00"` | The time. |
 | `onValueChange` | `(value: string) => void` | - | Called on every turn of a wheel. |
 | `hourCycle` | `"h12" \| "h23"` | the language's | The clock face. |
-| `minuteStep` | `number` | `1` | Minutes between the minute wheel's rows. |
-| `autoFocus` | `boolean` | `false` | Focuses the hour wheel when drawn. |
-| `onEnter` | `() => void` | - | Enter on a wheel, after its row is taken. |
+| `minuteStep` | `number` | `1` | Minutes between choices. |
+| `autoFocus` | `boolean` | `false` | Focuses the hour wheel on mount. |
+| `onEnter` | `() => void` | - | Called when Enter is pressed on a wheel. |

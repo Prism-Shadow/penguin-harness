@@ -1,7 +1,7 @@
 ---
 title: Confirmation
-description: A tool call that waits on a person, with what it will do and the buttons that decide it.
-descriptionZh: "等待人来决定的工具调用：说明它将做什么，并提供作出决定的按钮。"
+description: Asks a person to allow or deny a tool call.
+descriptionZh: "请人允许或拒绝一次工具调用。"
 base: base
 component: true
 ---
@@ -11,13 +11,11 @@ component: true
   previewClassName="h-auto"
 />
 
-`Confirmation` asks a person to allow or deny a tool call. While the call waits it is a card with a shield icon, the question, what the call will run and the buttons, Deny then Allow at the trailing edge. Once decided, it shrinks to one muted line saying what was decided.
-
-It takes the same `state` as [Tool](/docs/components/tool), and the AI SDK's `approval` record. It renders nothing while the call's input is still arriving.
+After a decision, `Confirmation` shrinks to one line that says what was decided. It takes the same `state` as [Tool](/docs/components/tool) and the AI SDK's `approval` record. It renders nothing while the call's input is still arriving.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -85,7 +83,7 @@ ConfirmationQueue
 
 ### Outcomes
 
-`ConfirmationAccepted` shows once the call was allowed, `ConfirmationRejected` once it was denied (`approval.approved === false` or `state="output-denied"`).
+`ConfirmationAccepted` shows once the call is allowed, and `ConfirmationRejected` once it is denied (`approval.approved` is `false`, or `state` is `"output-denied"`).
 
 <ComponentPreview
   name="confirmation-outcomes"
@@ -94,36 +92,35 @@ ConfirmationQueue
 
 ### Scope
 
-`ConfirmationScope` asks how far the approval reaches: this call, the session, the project. Give the widest item a `description` that names the rule it would save, so the person sees what "always" covers before choosing it. Say the chosen scope in the outcome. Press 1 to 3 to pick a scope, then Y or N.
+`ConfirmationScope` lets the person allow this call once, for the session, or for the project. Give the widest scope a `description` that names the rule it saves, and repeat the chosen scope in the outcome. Number keys pick a scope, then Y or N decides.
 
 <ComponentPreview
   name="confirmation-scope"
   previewClassName="h-auto"
 />
 
-To show which commands the saved rule would and would not match, put a [Permission Rule](/docs/components/permission-rule) with examples in the `ConfirmationRequest`.
+To show which commands the rule would match, put a [Permission Rule](/docs/components/permission-rule) in `ConfirmationRequest`.
 
 ### Queue
 
-When an agent asks several times in a row, wrap the run in `ConfirmationQueue`. J moves the focus to the next confirmation still waiting and K to the previous one; `ConfirmationQueueNext` does the same from a button and says how many wait. Decide each with Y or N, then J.
+When an agent asks several times in a row, wrap the confirmations in `ConfirmationQueue`. Press J and K to move between the ones still waiting, and Y or N to decide. `ConfirmationQueueNext` is a button that jumps to the next one.
 
 <ComponentPreview
   name="confirmation-queue"
   previewClassName="h-auto"
 />
 
-### With a tool call
+### With a Tool Call
 
-See [Tool](/docs/components/tool#approval): the confirmation sits under the call's line, outside its collapsible part.
+Put the confirmation under the tool call, outside its collapsible part. See [Tool](/docs/components/tool#approval).
 
 ## Behavior
 
-- The buttons are words ("Allow once", "Deny"), never icons alone. Deny comes first and Allow last, at the trailing edge, as in AI Elements.
-- With `decision`, Y presses the allow action and N the deny action while the focus is anywhere in the confirmation, except in a text field or with a modifier held. Each button shows its key and sets `aria-keyshortcuts`. Keys 1 to 9 pick a `ConfirmationScopeItem`.
-- While it waits, the confirmation is a `group` named by its title. It takes focus from `ConfirmationQueue` and draws a focus ring then.
-- If an action's `onClick` returns a promise, every action stays disabled until it settles, so a decision is never sent twice. They stay focusable meanwhile (`aria-disabled`), so the focus does not drop to the page; `focusableWhenDisabled={false}` restores a plain `disabled`.
-- When the decision settles and the outcome replaces the buttons, the focus moves from the button to the outcome (or to the block, when no outcome part is rendered), so the next Tab carries on from there. `ConfirmationAccepted` and `ConfirmationRejected` are `role="status"`, so the outcome is read out.
-- `ConfirmationDescription` is for why this call asks when the person's approval mode would not have, such as a project rule. Say it in one line.
+- Label the buttons with words, such as "Allow once" and "Deny". Put Deny first and Allow last.
+- With `decision` set on the actions, Y allows and N denies while focus is in the confirmation, except in a text field.
+- If `onClick` returns a promise, the actions stay disabled but focusable until it settles, so a decision is never sent twice. Pass `focusableWhenDisabled={false}` for a plain `disabled`.
+- After a decision, focus moves to the outcome and screen readers announce it.
+- Use `ConfirmationDescription` for one line on why this call asks, such as a project rule.
 
 ## API Reference
 
@@ -144,11 +141,11 @@ A `Button`, `size="sm"`. Its `onClick` may return a promise.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `decision` | `"allow" \| "deny"` | | The key that presses it (Y or N), shown in the button. Sets `variant` to `outline` for deny unless given. |
+| `decision` | `"allow" \| "deny"` | | Binds Y (allow) or N (deny) and shows the key in the button. Deny defaults to `variant="outline"`. |
 
 ### ConfirmationScope
 
-A [Radio Group](/docs/components/radio-group) (`value`, `defaultValue`, `onValueChange`), shown only while `state` is `approval-requested`. Named "Allow for" from the kit's strings unless given an `aria-label`.
+A [Radio Group](/docs/components/radio-group) (`value`, `defaultValue`, `onValueChange`), shown only while `state` is `approval-requested`.
 
 ### ConfirmationScopeItem
 
@@ -156,16 +153,16 @@ A [Radio Group](/docs/components/radio-group) (`value`, `defaultValue`, `onValue
 | --- | --- | --- | --- |
 | `value` | `string` | | The scope. |
 | `description` | `ReactNode` | | A line under the label, such as the rule an "always" scope saves. |
-| `disabled` | `boolean` | `false` | |
+| `disabled` | `boolean` | `false` | Prevents choosing this scope. |
 
 ### ConfirmationQueue
 
-A `div`. J and K move the focus between the confirmations inside it that still wait.
+A `div`. J and K move between the confirmations inside it that still wait.
 
 ### ConfirmationQueueNext
 
-A `Button`, `size="sm"`, `variant="secondary"`, that focuses the next confirmation still waiting. Its default label is `{count} waiting for approval` from the kit's strings. Renders nothing when none waits.
+A `Button` that focuses the next confirmation still waiting and says how many wait. Renders nothing when none waits.
 
 ### ConfirmationTitle, ConfirmationDescription, ConfirmationAccepted, ConfirmationRejected
 
-Text parts. The title carries a shield mark while the call waits; the outcomes carry a check or a slash.
+Text parts. The title shows a shield icon while the call waits.

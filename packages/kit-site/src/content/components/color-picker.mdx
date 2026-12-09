@@ -10,7 +10,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -25,7 +25,7 @@ import { ColorPicker, ColorPickerContent, ColorPickerTrigger } from "@prismshado
 </ColorPicker>
 ```
 
-The value is a lowercase `#rrggbb` string. The trigger shows the color and its hex; the popover holds a saturation and brightness area (a 2D slider: the arrow keys move it, Shift by 10%), a hue slider and a hex box that applies what is typed once it is a valid color. `ColorPicker` is a [`Popover`](/docs/components/popover) underneath, so `open` and `onOpenChange` work as there.
+The value is a lowercase `#rrggbb` string. `ColorPicker` takes the props of [`Popover`](/docs/components/popover), such as `open` and `onOpenChange`.
 
 ## Composition
 
@@ -42,13 +42,21 @@ ColorPicker
 
 ## Presets
 
+Without children, `ColorPickerContent` shows the area, the hue slider and the hex box. To add presets, pass `ColorPickerArea`, `ColorPickerHue` and `ColorPickerInput` yourself, then `ColorSwatches`.
+
 <ComponentPreview name="color-picker-swatches" />
 
-## Swatches on their own
+## Swatches Only
 
-`ColorSwatches` is a row of round swatches with one chosen, for a short list of colors: an accent picker. It is a radio group (one tab stop, arrow keys move the choice). Each swatch's `aria-label` names it and is shown as its tooltip, since a dot has no text. Outside a `ColorPicker` the value can be any string, with `color` for the fill.
+Use `ColorSwatches` alone for a short list of colors, such as an accent picker. Give each swatch an `aria-label`; it also shows as the tooltip. Outside a `ColorPicker` the value can be any string, with `color` for the fill.
 
 <ComponentPreview name="color-swatches-demo" />
+
+## Accessibility
+
+- Arrow keys move the color area, and Shift moves it in steps of 10%.
+- Swatches are one tab stop. Arrow keys change the choice.
+- The hex box applies what you type once it is a valid color.
 
 ## API Reference
 
@@ -59,16 +67,16 @@ Accepts the props of `Popover`.
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `value`, `defaultValue` | `string` | `"#000000"` | A hex color. |
-| `onValueChange` | `(value: string) => void` | - | |
-| `disabled` | `boolean` | `false` | |
+| `onValueChange` | `(value: string) => void` | - | Called when the color changes. |
+| `disabled` | `boolean` | `false` | Disables the trigger. |
 
 ### ColorPickerTrigger, ColorPickerContent
 
-`PopoverTrigger` and `PopoverContent`. The trigger's `aria-label` says what the color is for; the trigger puts the hex it shows first, so it is read as "#3b82f6, Label color" (with your own children it is used as given). The content is named "Pick a color" unless you pass `aria-label`.
+`PopoverTrigger` and `PopoverContent`. Give the trigger an `aria-label` that says what the color is for, such as "Label color".
 
 ### ColorSwatches
 
-Accepts the props of Base UI's `RadioGroup`; `value`, `defaultValue`, `onValueChange` are strings.
+Accepts the props of Base UI's `RadioGroup`, with string values.
 
 ### ColorSwatch
 

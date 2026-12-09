@@ -13,7 +13,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -94,7 +94,7 @@ We provide a `<BreadcrumbEllipsis />` component to show a collapsed state when t
 
 ## Collapse to fit
 
-`BreadcrumbTrail` builds the trail from `items` and folds crumbs into a "…" menu when the row is too narrow, measured from the width it is given (not a fixed count), so it holds any path, language or zoom on one row. The root and the current page stay; the crumbs after the root fold first, then the root. The "…" opens a menu of what was folded. Give it a width: in a row beside other controls, `className="flex-1"`.
+`BreadcrumbTrail` builds the trail from `items` and keeps it on one row. Crumbs that don't fit fold into a "…" menu; the current page always stays. Give it a width, such as `className="flex-1"` in a toolbar.
 
 <ComponentPreview name="breadcrumb-trail" />
 
@@ -189,4 +189,4 @@ Accepts the props of a `<nav>` other than `children`.
 | --- | --- | --- |
 | `items` | `{ label: React.ReactNode; href?: string; render?: React.ReactElement }[]` | - |
 
-The last item is the current page (`BreadcrumbPage`); the others are links, through `render` when given (a router link) or `<a href>`. The "…" button is named "Show hidden path" from `KitProvider`.
+The last item is the current page. The others are links: pass `render` for a router link, or `href` for a plain one.

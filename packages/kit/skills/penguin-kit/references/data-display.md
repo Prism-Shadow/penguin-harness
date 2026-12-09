@@ -55,67 +55,6 @@ Card
 └── CardFooter
 ```
 
-### API Reference
-
-#### Card
-
-The `Card` component is the root container for card content.
-
-| Prop        | Type                | Default     |
-| ----------- | ------------------- | ----------- |
-| `size`      | `"default" \| "sm"` | `"default"` |
-| `className` | `string`            | -           |
-
-#### CardHeader
-
-The `CardHeader` component is used for a title, description, and optional action.
-
-| Prop        | Type     | Default |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
-
-#### CardTitle
-
-The `CardTitle` component is used for the card title.
-
-| Prop        | Type     | Default |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
-
-#### CardDescription
-
-The `CardDescription` component is used for helper text under the title.
-
-| Prop        | Type     | Default |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
-
-#### CardAction
-
-The `CardAction` component places content in the top-right of the header (for example, a button or a badge).
-
-| Prop        | Type     | Default |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
-
-#### CardContent
-
-The `CardContent` component is used for the main card body.
-
-| Prop        | Type     | Default |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
-
-#### CardFooter
-
-The `CardFooter` component is used for actions and secondary content at the bottom of the card.
-
-**This differs from shadcn/ui.** The footer wraps: when its actions do not fit the card's width, the last ones move to a second line instead of overflowing. Pass `className="flex-nowrap"` to keep them on one line.
-
-| Prop        | Type     | Default |
-| ----------- | -------- | ------- |
-| `className` | `string` | -       |
-
 ## Item
 
 A versatile component for displaying content with media, title, description, and actions.
@@ -314,7 +253,7 @@ Table
 
 ## Data Table
 
-Powerful table and datagrids built using TanStack Table.
+Sortable, filterable tables built with TanStack Table.
 
 - Base UI: https://tanstack.com/table/latest/docs/overview
 - Full page, every example's source inline: `/docs/components/data-table.md` on the kit site
@@ -524,174 +463,6 @@ Charts built on Recharts, styled by the kit.
 - Types: `ChartConfig`
 - Full page, every example's source inline: `/docs/components/chart.md` on the kit site
 
-### Your First Chart
-
-Let's build your first chart. We'll build a bar chart, add a grid, axis, tooltip and legend.
-
-**1. Start by defining your data**
-
-The following data represents the number of desktop and mobile users for each month.
-
-> **Note:** Your data can be in any shape. You are not limited to the shape of the data below. Use the `dataKey` prop to map your data to the chart.
-
-```tsx title="components/example-chart.tsx"
-const chartData = [
-  { month: "January", desktop: 186, mobile: 80 },
-  { month: "February", desktop: 305, mobile: 200 },
-  { month: "March", desktop: 237, mobile: 120 },
-  { month: "April", desktop: 73, mobile: 190 },
-  { month: "May", desktop: 209, mobile: 130 },
-  { month: "June", desktop: 214, mobile: 140 },
-]
-```
-
-**2. Define your chart config**
-
-The chart config holds configuration for the chart. This is where you place human-readable strings, such as labels, icons and color tokens for theming.
-
-```tsx title="components/example-chart.tsx"
-import { type ChartConfig } from "@prismshadow/penguin-kit"
-
-const chartConfig = {
-  desktop: {
-    label: "Desktop",
-    color: "#2563eb",
-  },
-  mobile: {
-    label: "Mobile",
-    color: "#60a5fa",
-  },
-} satisfies ChartConfig
-```
-
-**3. Build your chart**
-
-You can now build your chart using Recharts components.
-
-> **Important:** Remember to set a `min-h-[VALUE]` on the `ChartContainer` component. This is required for the chart to be responsive.
-
-#### Add a Grid
-
-Let's add a grid to the chart.
-
-**4. Import the `CartesianGrid` component.**
-
-```tsx fragment
-import { Bar, BarChart, CartesianGrid } from "recharts"
-```
-
-**5. Add the `CartesianGrid` component to your chart.**
-
-```tsx fragment
-<ChartContainer config={chartConfig} className="min-h-[200px] w-full">
-  <BarChart accessibilityLayer data={chartData}>
-    <CartesianGrid vertical={false} />
-    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
-  </BarChart>
-</ChartContainer>
-```
-
-#### Add an Axis
-
-To add an x-axis to the chart, we'll use the `XAxis` component.
-
-**6. Import the `XAxis` component.**
-
-```tsx fragment
-import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
-```
-
-**7. Add the `XAxis` component to your chart.**
-
-```tsx fragment
-<ChartContainer config={chartConfig} className="h-[200px] w-full">
-  <BarChart accessibilityLayer data={chartData}>
-    <CartesianGrid vertical={false} />
-    <XAxis
-      dataKey="month"
-      tickLine={false}
-      tickMargin={10}
-      axisLine={false}
-      tickFormatter={(value) => value.slice(0, 3)}
-    />
-    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
-  </BarChart>
-</ChartContainer>
-```
-
-#### Add Tooltip
-
-So far we've only used components from Recharts. They look great out of the box thanks to some customization in the `chart` component.
-
-To add a tooltip, we'll use the custom `ChartTooltip` and `ChartTooltipContent` components from `chart`.
-
-**8. Import the `ChartTooltip` and `ChartTooltipContent` components.**
-
-```tsx
-import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
-```
-
-**9. Add the components to your chart.**
-
-```tsx fragment
-<ChartContainer config={chartConfig} className="h-[200px] w-full">
-  <BarChart accessibilityLayer data={chartData}>
-    <CartesianGrid vertical={false} />
-    <XAxis
-      dataKey="month"
-      tickLine={false}
-      tickMargin={10}
-      axisLine={false}
-      tickFormatter={(value) => value.slice(0, 3)}
-    />
-    <ChartTooltip content={<ChartTooltipContent />} />
-    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
-  </BarChart>
-</ChartContainer>
-```
-
-Hover to see the tooltips. Easy, right? Two components, and we've got a beautiful tooltip.
-
-#### Add Legend
-
-We'll do the same for the legend. We'll use the `ChartLegend` and `ChartLegendContent` components from `chart`.
-
-**10. Import the `ChartLegend` and `ChartLegendContent` components.**
-
-```tsx
-import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
-```
-
-**11. Add the components to your chart.**
-
-```tsx fragment
-<ChartContainer config={chartConfig} className="h-[200px] w-full">
-  <BarChart accessibilityLayer data={chartData}>
-    <CartesianGrid vertical={false} />
-    <XAxis
-      dataKey="month"
-      tickLine={false}
-      tickMargin={10}
-      axisLine={false}
-      tickFormatter={(value) => value.slice(0, 3)}
-    />
-    <ChartTooltip content={<ChartTooltipContent />} />
-    <ChartLegend content={<ChartLegendContent />} />
-    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
-  </BarChart>
-</ChartContainer>
-```
-
-Done. You've built your first chart! What's next?
-
-- [Themes and Colors](data-display.md#chart)
-- [Tooltip](data-display.md#chart)
-- [Legend](data-display.md#chart)
-
 ### Component
 
 You build a chart from Recharts' own components and add the kit's parts, such as `ChartTooltip`, only where you need them.
@@ -727,9 +498,9 @@ export function MyChart() {
 }
 ```
 
-The kit does not wrap Recharts, so everything Recharts documents still applies, and a Recharts upgrade follows Recharts' own guide.
+The kit doesn't wrap Recharts, so the Recharts docs apply as they are.
 
-**This differs from shadcn/ui.** Charts render settled: pass `isAnimationActive={false}` to every series (``, ``, ``, ``, ``, ``), as every example here does. Recharts otherwise draws each series in over 1.5s when the chart mounts, so a page of charts animates as it loads (DESIGN.md, Motion). If a data update should tween, set `animationDuration={200}` and `animationEasing="ease-out"` on that series only.
+Pass `isAnimationActive={false}` to every series, as the examples here do, so charts don't animate in when the page loads. To animate data updates on one series, leave animation on for it and set `animationDuration={200}` and `animationEasing="ease-out"`; it will also animate in on load.
 
 ## Description List
 
@@ -766,8 +537,6 @@ DescriptionList
     ├── DescriptionListTerm
     └── DescriptionListDetails
 ```
-
-`DescriptionListItem` is the `<div>` HTML allows around a term and its details. It is a subgrid row, so every label in the list shares one column.
 
 ## Meta Line
 
@@ -879,7 +648,7 @@ import { ElapsedTime } from "@prismshadow/penguin-kit"
 <ElapsedTime startTime={run.startedAt} endTime={run.endedAt} />
 ```
 
-Pass `startTime` from the work itself, so the clock does not restart when the component remounts. A start time from a server can be slightly ahead of the local clock; a negative span reads as zero.
+Pass the work's own `startTime`, so the clock doesn't restart when the component remounts.
 
 ## Tree
 

@@ -8,11 +8,11 @@ component: true
 
 <ComponentPreview name="description-list-demo" />
 
-`DescriptionList` is a `<dl>`: the labels form one column, as wide as the longest label, and the values take the rest. A long value (a path, a hash, an email) breaks onto the next line instead of widening the list.
+Labels line up in one column. A long value, such as a path or a hash, wraps instead of widening the list.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -43,8 +43,6 @@ DescriptionList
     └── DescriptionListDetails
 ```
 
-`DescriptionListItem` is the `<div>` HTML allows around a term and its details. It is a subgrid row, so every label in the list shares one column.
-
 ## Vertical
 
 Use `orientation="vertical"` to put each label above its value, for a narrow column or long values.
@@ -53,13 +51,13 @@ Use `orientation="vertical"` to put each label above its value, for a narrow col
 
 ## Bordered
 
-Use `variant="outline"` for a ruled list inside a hairline box, as on a details page.
+Use `variant="outline"` for a bordered list, such as on a details page.
 
 <ComponentPreview name="description-list-outline" />
 
 ## Size
 
-Use `size="sm"` inside a small card or a popover.
+Use `size="sm"` in a small card or a popover.
 
 <ComponentPreview name="description-list-card" />
 
@@ -71,11 +69,13 @@ To show a few facts on one line under a title instead, use [Meta Line](/docs/com
 
 ### DescriptionList
 
+The list. Renders a `<dl>`.
+
 | Prop          | Type                         | Default        | Description                                           |
 | ------------- | ---------------------------- | -------------- | ----------------------------------------------------- |
-| `orientation` | `"horizontal" \| "vertical"` | `"horizontal"` | Labels in their own column, or above their values.    |
-| `variant`     | `"default" \| "outline"`     | `"default"`    | `outline` rules the rows inside a hairline box.      |
-| `size`        | `"default" \| "sm"`          | `"default"`    | `sm` sets 12px text and tighter rows.                 |
+| `orientation` | `"horizontal" \| "vertical"` | `"horizontal"` | Labels beside or above their values.                  |
+| `variant`     | `"default" \| "outline"`     | `"default"`    | `outline` adds a border around and between rows.      |
+| `size`        | `"default" \| "sm"`          | `"default"`    | `sm` uses smaller text and tighter rows.              |
 | `className`   | `string`                     | -              | Additional classes to apply to the list.              |
 
 ### DescriptionListItem
@@ -88,7 +88,7 @@ One pair. Renders a `<div>`.
 
 ### DescriptionListTerm
 
-The label. Renders a `<dt>` in the muted ink.
+The label. Renders a `<dt>`.
 
 | Prop        | Type     | Default | Description                               |
 | ----------- | -------- | ------- | ----------------------------------------- |
@@ -96,7 +96,7 @@ The label. Renders a `<dt>` in the muted ink.
 
 ### DescriptionListDetails
 
-The value. Renders a `<dd>` that breaks long words.
+The value. Renders a `<dd>`.
 
 | Prop        | Type     | Default | Description                               |
 | ----------- | -------- | ------- | ----------------------------------------- |

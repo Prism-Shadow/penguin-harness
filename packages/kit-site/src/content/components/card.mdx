@@ -13,7 +13,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -148,7 +148,7 @@ The `CardContent` component is used for the main card body.
 
 The `CardFooter` component is used for actions and secondary content at the bottom of the card.
 
-**This differs from shadcn/ui.** The footer wraps: when its actions do not fit the card's width, the last ones move to a second line instead of overflowing. Pass `className="flex-nowrap"` to keep them on one line.
+Buttons that don't fit wrap onto a second line. Add `flex-nowrap` to keep them on one line.
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |

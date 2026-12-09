@@ -11,11 +11,19 @@ links:
 
 <ComponentPreview name="drawer-demo" />
 
-The drawer is built on [Base UI's Drawer](https://base-ui.com/react/components/drawer), not on Vaul. Code written for shadcn/ui's Vaul drawer needs a few changes: see [Migrating from Vaul](#migrating-from-vaul).
+The drawer uses Base UI instead of Vaul. If you have code for a Vaul drawer, see [Migrating from Vaul](#migrating-from-vaul).
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+On iOS Safari the overlay needs a positioned body to cover the page after scrolling. Add this to your global styles:
+
+```css
+body {
+  position: relative;
+}
+```
 
 ## Usage
 
@@ -147,7 +155,7 @@ Set `modal={false}` to allow interaction with the rest of the page while the dra
 
 ## Snap Points
 
-Use `snapPoints` to snap a drawer to preset heights. Numbers between `0` and `1` represent fractions of the viewport. Numbers greater than `1` are treated as pixel values. String values support `px` and `rem` units. Snap points apply to vertical drawers.
+Use `snapPoints` to snap a vertical drawer to preset heights. A number from `0` to `1` is a fraction of the viewport, a larger number is pixels, and strings take `px` or `rem`.
 
 Track the active snap point with the controlled `snapPoint` and `onSnapPointChange` props. At the full snap point, the drawer gets a `data-expanded` attribute you can style with the `data-expanded:` variant.
 
@@ -161,9 +169,7 @@ You can combine the `Dialog` and `Drawer` components to create a responsive dial
 
 ## Migrating from Vaul
 
-The kit's drawer is built on [Base UI](https://base-ui.com/react/components/drawer),
-not on Vaul like shadcn/ui's Radix drawer. The kit brings Base UI with it, so there is
-nothing to install; code written for the Vaul drawer needs these API changes.
+Code written for the Vaul drawer needs these changes. There is nothing to install.
 
 <Steps>
 
@@ -232,10 +238,9 @@ snap point prop.
 
 <Step>Review Vaul-only props.</Step>
 
-Vaul props like `handleOnly`, `repositionInputs`, and
-`shouldScaleBackground` do not have one-to-one replacements in the base drawer
-API. Use Base UI props such as `disablePointerDismissal`, `modal`, `snapPoints`,
-or controlled `open` state for the behavior you need.
+Vaul props like `handleOnly`, `repositionInputs`, and `shouldScaleBackground`
+have no direct replacement. Use Base UI props such as `disablePointerDismissal`,
+`modal`, `snapPoints`, or controlled `open` state for the behavior you need.
 
 ```diff fragment
 - <Drawer handleOnly repositionInputs={false} shouldScaleBackground>
