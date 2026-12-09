@@ -53,6 +53,41 @@ const modules = import.meta.glob<ChartModule>("../charts/*.tsx", { eager: true }
 const modulesZh = import.meta.glob<ChartModule>("../charts/*.tsx", { eager: true, query: "?zh" })
 const sources = import.meta.glob<string>("../charts/*.tsx", { eager: true, query: "?raw", import: "default" })
 
+/**
+ * The eyebrow over each card names its variant, as ui.shadcn.com does ("Area Chart - Stacked"): the
+ * part of the chart file's `title` after the dash, in sentence case, with its Chinese. A plain chart
+ * (no dash) is "Basic".
+ */
+const variantZh: Record<string, string> = {
+  basic: "基础",
+  linear: "直线",
+  interactive: "可交互",
+  legend: "图例",
+  step: "阶梯",
+  multiple: "多系列",
+  dots: "数据点",
+  horizontal: "横向",
+  "lines only": "仅线条",
+  area: "面积",
+  "label formatter": "格式化标签",
+  stacked: "堆叠",
+  gradient: "渐变",
+  negative: "负值",
+  label: "标签",
+  donut: "环形",
+  grid: "网格",
+  default: "默认",
+  "no indicator": "无指示符",
+  text: "中心数值",
+  "donut with text": "环形带数字",
+  icons: "图标",
+  "line indicator": "线形指示符",
+}
+function variantOf(title: string) {
+  const v = (title.split(" - ")[1] ?? "Basic").toLowerCase()
+  return { en: v.charAt(0).toUpperCase() + v.slice(1), zh: variantZh[v] ?? v }
+}
+
 const isPlain = (n: string) => /-(default|simple)$/.test(n)
 const name = (p: string) => p.replace(/^.*\//, "").replace(/\.tsx$/, "")
 
@@ -61,6 +96,7 @@ const charts = Object.entries(modules)
     name: name(p),
     Comp: { en: m.default, zh: modulesZh[p]?.default ?? m.default } satisfies Record<Lang, React.ComponentType>,
     title: m.title ?? name(p),
+    variant: variantOf(m.title ?? ""),
     source: sources[p] ?? "",
   }))
   // The plain chart of each type leads its grid, as on ui.shadcn.com; the variants follow by name.
@@ -176,7 +212,7 @@ function ChartCell({ chart, type }: { chart: (typeof charts)[number]; type: (typ
       <div className="flex items-center gap-2">
         <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-sm">
           <Icon className="size-3.5 shrink-0" aria-hidden />
-          <span className="truncate">{type.one[lang]}</span>
+          <span className="truncate">{chart.variant[lang]}</span>
         </span>
         <Tooltip>
           <TooltipTrigger
