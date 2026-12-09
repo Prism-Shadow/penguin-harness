@@ -101,9 +101,9 @@ function Rows({ n = 4 }: { n?: number }) {
   )
 }
 
-const floating = "bg-popover text-popover-foreground ring-foreground/10 dark:ring-foreground/20 shadow-md ring-1"
+const floating = "bg-popover text-popover-foreground ring-foreground/10 shadow-md ring-1"
 // A dialog takes the ring alone; the scrim does the separating (DESIGN.md §Elevation, level 4).
-const dialogSurface = "bg-popover text-popover-foreground ring-foreground/10 dark:ring-foreground/20 ring-1"
+const dialogSurface = "bg-popover text-popover-foreground ring-foreground/10 ring-1"
 // A picture of a modal darkens its scrim past the overlay token, which vanishes at this size
 // (DESIGN.md §Elevation allows it for scaled-down pictures only).
 const scrim = "bg-black/25 dark:bg-black/65 absolute inset-0"
@@ -532,7 +532,7 @@ const art: Record<string, () => React.ReactNode> = {
         <Field>
           <FieldLabel>{t("API key", "API 密钥")}</FieldLabel>
           <Input aria-invalid defaultValue="sk-or-v1-8f2c…" tabIndex={-1} readOnly />
-          <FieldError className="text-pretty">{t("This key was revoked. Create a new one and paste it here.", "这个密钥已被吊销，请新建一个后粘贴到这里。")}</FieldError>
+          <FieldError className="break-keep text-pretty">{t("This key was revoked. Create a new one and paste it here.", "这个密钥已被吊销，请新建一个后粘贴到这里。")}</FieldError>
         </Field>
         <span className="flex justify-end">
           <Button size="sm" tabIndex={-1}>
@@ -641,8 +641,8 @@ function NotificationsHero() {
           </AlertBanner>
           <Pin n={1} className="top-1/2 -left-8 -translate-y-1/2" />
         </div>
-        <div className="flex flex-col gap-4 p-5 sm:p-6">
-          <span className="font-heading text-base font-semibold">OpenRouter</span>
+        <div className="flex flex-col gap-4 p-4">
+          <span className="font-heading text-base font-medium">OpenRouter</span>
           <div className="relative">
             <Alert>
               <InfoIcon />
@@ -654,7 +654,7 @@ function NotificationsHero() {
             <Field>
               <FieldLabel>{t("API key", "API 密钥")}</FieldLabel>
               <Input aria-invalid defaultValue="sk-or-v1-8f2c…" tabIndex={-1} readOnly />
-              <FieldError className="text-pretty">
+              <FieldError className="break-keep text-pretty">
                 {t("This key was revoked. Create a new one and paste it here.", "这个密钥已被吊销，请新建一个后粘贴到这里。")}
               </FieldError>
             </Field>
@@ -817,7 +817,7 @@ function ApprovalHero() {
                 </ToolTitle>
               </ToolHeader>
             </Tool>
-            <p className="text-muted-foreground pl-6 text-sm text-pretty">
+            <p className="text-muted-foreground pl-6 text-sm break-keep text-pretty">
               <span>
                 {t("Blocked by", "已被")} <code className="font-mono">Bash(git push --force *)</code>
                 {t(". You weren’t asked.", " 拦截，未询问你。")}

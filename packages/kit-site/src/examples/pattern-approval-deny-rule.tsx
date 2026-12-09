@@ -34,7 +34,7 @@ export function PatternApprovalDenyRule() {
           <ToolInput input={{ command: "git push --force origin main" }} />
         </ToolContent>
       </Tool>
-      <p className="text-muted-foreground pl-6 text-sm text-pretty">
+      <p className="text-muted-foreground pl-6 text-sm break-keep text-pretty">
         <span>
           Blocked by <code className="font-mono">Bash(git push --force *)</code>. You weren’t asked.
         </span>

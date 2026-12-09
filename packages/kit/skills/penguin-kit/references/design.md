@@ -151,6 +151,7 @@ Every part holds Chinese and English, unbreakable paths and emails, one-letter n
 - **Counts are compact.** SidebarMenuBadge holds up to three characters; pass `99+` or `1.2k`. PaginationLink and AvatarGroupCount grow for long numbers.
 - **Tables keep one-line cells** (shadcn) and scroll sideways inside their container. A free-text column opts into wrapping with `whitespace-normal` and a minimum width; an identifier column uses `max-w-* truncate` with a `title`.
 - An ItemGroup with ItemSeparators is a ruled list: no gap and no separator margin, the rows' padding spaces them.
+- A short Chinese status, error or description line (a FieldError, a blocked or allowed outcome, a confirmation description) must not split a word at a line end (未询/问你). Give it `break-keep`, so it wraps only at spaces and punctuation, or reword it so the break falls at a comma.
 
 ## Focus and state
 

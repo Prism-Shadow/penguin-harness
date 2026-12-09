@@ -13,7 +13,7 @@ export function PatternApprovalPromptDespiteDeny() {
   return (
     <Confirmation className="w-full max-w-md">
       <ConfirmationTitle>Allow the agent to run this command?</ConfirmationTitle>
-      <ConfirmationDescription>
+      <ConfirmationDescription className="break-keep">
         <code className="font-mono">Bash(git push --force *)</code> denies this command.
       </ConfirmationDescription>
       <ConfirmationRequest>
