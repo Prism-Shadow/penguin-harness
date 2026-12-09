@@ -1,0 +1,32 @@
+W1121 05:18:42.435000 959410 site-packages/torch/distributed/run.py:852]
+W1121 05:18:42.435000 959410 site-packages/torch/distributed/run.py:852] *****************************************
+W1121 05:18:42.435000 959410 site-packages/torch/distributed/run.py:852] Setting OMP_NUM_THREADS environment variable for each process to be 1 in default, to avoid your system being overloaded, please further tune the variable for optimal performance in your application as needed.
+W1121 05:18:42.435000 959410 site-packages/torch/distributed/run.py:852] *****************************************
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:13: FutureWarning: triton.language.extra.cann.extension.atan2 is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.atan2 instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.atan2")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:35: FutureWarning: triton.language.extra.cann.extension.isfinited is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.isfinited instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.isfinited")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:49: FutureWarning: triton.language.extra.cann.extension.finitef is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.finitef instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.finitef")
+[transformers] `torch_dtype` is deprecated! Use `dtype` instead!
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:13: FutureWarning: triton.language.extra.cann.extension.atan2 is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.atan2 instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.atan2")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:35: FutureWarning: triton.language.extra.cann.extension.isfinited is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.isfinited instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.isfinited")
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/triton/language/extra/cann/extension/math_ops.py:49: FutureWarning: triton.language.extra.cann.extension.finitef is deprecated and will be removed in the next release; use triton.language.extra.cann.libdevice.finitef instead.
+  @_deprecated(replacement="triton.language.extra.cann.libdevice.finitef")
+Loading weights:   0%|          | 0/851 [00:00<?, ?it/s]Loading weights:   0%|          | 0/851 [00:00<?, ?it/s]Loading weights:  42%|████▏     | 356/851 [00:00<00:00, 3254.57it/s]Loading weights:  64%|██████▍   | 548/851 [00:00<00:00, 5453.82it/s]Loading weights:  80%|████████  | 682/851 [00:00<00:00, 929.19it/s] Loading weights: 100%|██████████| 851/851 [00:00<00:00, 1514.94it/s]
+Loading weights: 100%|██████████| 851/851 [00:00<00:00, 1299.39it/s]
+[rsi] fsdp block class=Qwen3_5DecoderLayer count=64
+[rsi] ddp_replicate: world=2 device=npu:1 trainable=79.7M replicated=26.976B
+[rsi] ddp_replicate: world=2 device=npu:0 trainable=79.7M replicated=26.976B
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is not installed. This is correct but much slower; install `flash-linear-attention` for the optimized kernel.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is not installed. This is correct but much slower; install `flash-linear-attention` for the optimized kernel.
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/autograd/graph.py:865: UserWarning: Cannot create tensor with interal format while allow_internel_format=False, tensor will be created with base format. (Triggered internally at ../torch_npu/csrc/aten/common/TensorFactories.cpp:437.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+/opt/miniconda3/envs/ascend/lib/python3.11/site-packages/torch/autograd/graph.py:865: UserWarning: Cannot create tensor with interal format while allow_internel_format=False, tensor will be created with base format. (Triggered internally at ../torch_npu/csrc/aten/common/TensorFactories.cpp:437.)
+  return Variable._execution_engine.run_backward(  # Calls into the C++ engine to run the backward pass
+{"status": "ok", "step_time_ms": 1106.055, "tokens_per_s": 1851.6, "mfu": 0.6116, "peak_hbm_gb": 106.38, "comm_stall_pct": null, "loss_first": 12.946781, "loss_last": 12.652473, "lora_modules": 256, "params_b": 26.976}

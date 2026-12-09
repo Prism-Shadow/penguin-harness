@@ -1,0 +1,54 @@
+{
+  "round": "0002-ddp-replicate",
+  "stage": "R2",
+  "config": {
+    "model": "Qwen3.8-27B-bf16",
+    "method": "LoRA r=16 alpha=32 on 256 decoder linears; base frozen and replicated",
+    "devices": "single node, 2 x Ascend 950PR, HCCL",
+    "seq_len": 1024,
+    "micro_batch": 1,
+    "grad_accum": 1,
+    "timed_steps": 8,
+    "warmup_steps": 2,
+    "seed": 1234
+  },
+  "attempts": [
+    {
+      "tag": "r2_ddp_replicate",
+      "commit": "rsi:20_ddp_replicate",
+      "step_time_ms": 1106.055,
+      "tokens_per_s": 1851.6,
+      "mfu": 0.6116,
+      "peak_hbm_gb": 106.38,
+      "comm_stall_pct": null,
+      "loss_first": 12.946781,
+      "loss_last": 12.652473,
+      "status": "ok",
+      "decision": "kept"
+    },
+    {
+      "tag": "r2_ddp_replicate_confirm",
+      "commit": "rsi:20_ddp_replicate",
+      "step_time_ms": 1107.435,
+      "tokens_per_s": 1849.3,
+      "mfu": 0.6109,
+      "peak_hbm_gb": 106.38,
+      "comm_stall_pct": null,
+      "loss_first": 12.944780,
+      "loss_last": 12.652525,
+      "status": "ok",
+      "decision": "confirmed"
+    }
+  ],
+  "baseline_tag": "r1_blocked_solve",
+  "baseline_step_time_ms": 2445.856,
+  "kept_tag": "r2_ddp_replicate",
+  "kept_step_time_ms": 1106.055,
+  "delta_pct": -54.8,
+  "keep_threshold_pct": 3.0,
+  "notes": [
+    "params_b/mfu semantics change after R2: 13.488 B sharded -> 26.976 B replicated; do not compare MFU across R1/R2.",
+    "prof_r2 is cited in report.md but has no results.tsv row; see the top-level README."
+  ],
+  "verdict": "R2 kept"
+}
