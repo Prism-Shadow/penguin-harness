@@ -9,7 +9,9 @@ import react from "@vitejs/plugin-react";
 import remarkFrontmatter from "remark-frontmatter";
 import remarkGfm from "remark-gfm";
 import remarkMdxFrontmatter from "remark-mdx-frontmatter";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
+
+import { agentFiles } from "./scripts/lib/agent-docs.mjs";
 
 import { createSlugger } from "./src/site/slug";
 
@@ -48,6 +50,33 @@ function rehypeHeadingIds() {
   };
 }
 
+/**
+ * The machine-readable docs (scripts/lib/agent-docs.mjs): /llms.txt, /llms-full.txt, a `.md` variant
+ * of every docs page, and the kit skill at /skills.md. The dev server builds a file when it is asked
+ * for, so an MDX edit shows at once; the build emits them all next to index.html. SITE_URL makes
+ * their links absolute (an agent that fetched llms.txt from elsewhere can follow them).
+ */
+function agentDocs(): Plugin {
+  const origin = (process.env.SITE_URL ?? "").replace(/\/$/, "") + (process.env.BASE_PATH ?? "/").replace(/\/$/, "");
+  const types: Record<string, string> = { md: "text/markdown; charset=utf-8", txt: "text/plain; charset=utf-8" };
+  return {
+    name: "kit-agent-docs",
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        const url = decodeURIComponent((req.url ?? "").split("?")[0]).replace(server.config.base, "/");
+        if (!/\.(md|txt)$/.test(url)) return next();
+        const body = (await agentFiles({ origin })).get(url.slice(1));
+        if (body === undefined) return next();
+        res.setHeader("Content-Type", types[url.split(".").pop()!]);
+        res.end(body);
+      });
+    },
+    async generateBundle() {
+      for (const [fileName, source] of await agentFiles({ origin })) this.emitFile({ type: "asset", fileName, source });
+    },
+  };
+}
+
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
   plugins: [
@@ -61,6 +90,7 @@ export default defineConfig({
     },
     react({ include: /\.(mdx|tsx?)$/ }),
     tailwindcss(),
+    agentDocs(),
   ],
   server: { port: 7390, strictPort: true },
   preview: { port: 7391, strictPort: true },
