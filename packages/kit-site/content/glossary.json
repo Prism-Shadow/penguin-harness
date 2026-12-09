@@ -177,7 +177,7 @@
       "zh": "允许",
       "context": "button with a scope: 仅本次允许 / 本会话内允许 / 始终允许",
       "enPattern": "\\ballow(ed)?\\b",
-      "enExclude": "\\ballow-all\\b|\\ballowed (to|values?|characters?|in|origins?|hosts?)\\b",
+      "enExclude": "\\ballow-all\\b|\\ballowed (to|values?|characters?|in|origins?|hosts?)\\b|\\ballow (all|reads|edits)\\b",
       "accept": [
         "允许"
       ],
@@ -337,7 +337,7 @@
       "zh": "Token",
       "context": "noun; keep English, capital T. Counter: 1,200 个 Token",
       "enPattern": "\\btokens?\\b",
-      "enExclude": "\\b(access|auth|api|bot|bearer|machine|refresh|session|sign-?in|expired|design|theme|color|css|chart|motion|focus|hover|spacing|radius|shadow|font|size|layout)[- ]tokens?\\b|\\btokens?\\.css\\b|\\b(the|a) token\\b(?! (count|budget|usage|limit))|_TOKEN",
+      "enExclude": "\\b(access|auth|api|bot|bearer|machine|refresh|session|sign-?in|expired|design|theme|color|css|chart|motion|focus|hover|spacing|radius|shadow|font|size|layout)[- ]tokens?\\b|\\btokens?\\.css\\b|\\b(the|a) token\\b(?! (count|budget|usage|limit))|_TOKEN|\\btokens? refresh\\b|\\b(new|old|fresh) token\\b",
       "accept": [
         "Token"
       ],
@@ -761,22 +761,19 @@
       "id": "toast",
       "en": "toast",
       "zh": "Toast",
-      "context": "noun (the kit's transient notification); keep English, capital T, like Dock",
+      "context": "noun: the transient notice (toast(), Toast); keep English, capital T",
       "enPattern": "\\btoasts?\\b",
-      "enExclude": "\\bToast(er|Provider|Action)\\b|\\bthe Toast component\\b",
       "accept": [
         "Toast"
       ],
-      "forbidden": [
-        {
-          "pattern": "吐司",
-          "label": "吐司",
-          "anywhere": true,
-          "replace": "Toast"
-        }
-      ],
-      "notes": "No settled Chinese: 提示消息 and 轻提示 both collide with hint (提示).",
-      "status": "approved"
+      "forbidden": [],
+      "notes": "No Chinese term is settled (吐司 / 轻提示 / 消息提示 all appear in other systems), so the English stays, spaced from Chinese.",
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "The Web App and the kit say Toast in Chinese UI and docs.",
+        "example": "packages/kit-site/src/content/components/toast.mdx"
+      }
     },
     {
       "id": "harness",
@@ -1017,12 +1014,14 @@
     },
     {
       "id": "approval-mode-names",
-      "en": "allow-all / read-only / deny-all / always-ask",
-      "zh": "全部放行 / 放行只读 / 全部拒绝 / 总是询问",
-      "context": "names of the four approval modes",
-      "enPattern": "\\b(approve|allow) everything\\b|\\bapprove read-only\\b",
+      "en": "always-ask / allow-reads / allow-edits / auto-review / allow-all (deny-all)",
+      "zh": "总是询问 / 放行只读 / 放行编辑 / 自动审查 / 全部放行（全部拒绝）",
+      "context": "names of the permission modes, which decide how much an agent does without asking (Permission modes pattern)",
+      "enPattern": "\\b(approve|allow) everything\\b|\\bapprove read-only\\b|\\ballow (all|reads|edits)\\b|^always ask$|\\bauto-review\\b",
       "accept": [
-        "放行"
+        "放行",
+        "总是询问",
+        "自动审查"
       ],
       "forbidden": [],
       "status": "approved",
@@ -1032,7 +1031,7 @@
         "example": "packages/web/src/lib/strings.ts:4601 全部放行"
       },
       "decision": "D2",
-      "notes": "总是询问 keeps 总是: it is a mode name, not a scope button (始终允许). The original's mode names are \"Approve everything\" / \"Approve read-only\" (packages/web/src/lib/strings-en.ts approvalModeNames); a batch button \"Approve all\" is a decision, 全部批准."
+      "notes": "总是询问 keeps 总是: it is a mode name, not a scope button (始终允许). The original's mode names are \"Approve everything\" / \"Approve read-only\" (packages/web/src/lib/strings-en.ts approvalModeNames); a batch button \"Approve all\" is a decision, 全部批准. The kit's mode names (Permission modes pattern): Always ask 总是询问, Allow reads 放行只读, Allow edits 放行编辑, Auto-review 自动审查 (a model checks each call), Allow all 全部放行. Allow here is a mode letting calls through, so it takes 放行, not 允许."
     },
     {
       "id": "toast",
@@ -1291,6 +1290,108 @@
         "agrees": "yes",
         "summary": "Added with the agent Patterns pages (context window, sub-agents, reasoning, citations).",
         "example": "packages/kit-site/src/content/patterns/citations.zh.mdx"
+      }
+    },
+    {
+      "id": "stop-run",
+      "en": "stop (a run)",
+      "zh": "停止",
+      "context": "verb, button, resolved state (已停止): ends the run; what was done is kept",
+      "enPattern": "^(stop|stopped)\\b|\\bstop the run\\b",
+      "accept": [
+        "停止",
+        "停下",
+        "停掉"
+      ],
+      "forbidden": [
+        {
+          "pattern": "终止",
+          "label": "终止 for stopping a run"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Interrupting pattern; the Web App stops a run with 停止.",
+        "example": "packages/kit-site/src/content/patterns/interrupting.zh.mdx"
+      }
+    },
+    {
+      "id": "steer",
+      "en": "steer (a run)",
+      "zh": "引导",
+      "context": "verb: send a message while the agent works, read at its next step",
+      "enPattern": "\\bsteer(s|ing|ed)?\\b",
+      "accept": [
+        "引导"
+      ],
+      "forbidden": [
+        {
+          "pattern": "插话",
+          "label": "插话 for steering"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Interrupting pattern (VS Code: Steer with Message).",
+        "example": "packages/kit-site/src/content/patterns/interrupting.zh.mdx"
+      }
+    },
+    {
+      "id": "needs-you",
+      "en": "needs you",
+      "zh": "需要你处理",
+      "context": "status of a background task that waits for the person",
+      "enPattern": "^needs you$|^\\(\\d+\\) needs you\\b|” needs you$",
+      "accept": [
+        "需要你处理"
+      ],
+      "forbidden": [],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Background tasks pattern.",
+        "example": "packages/kit-site/src/content/patterns/background-tasks.zh.mdx"
+      }
+    },
+    {
+      "id": "background",
+      "en": "background (task)",
+      "zh": "后台",
+      "context": "a run the person left; the action is 转到后台 (Run in background)",
+      "enPattern": "\\bin (the )?background\\b|\\bbackground (task|run)s?\\b",
+      "accept": [
+        "后台"
+      ],
+      "forbidden": [],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Background tasks pattern.",
+        "example": "packages/kit-site/src/content/patterns/background-tasks.zh.mdx"
+      }
+    },
+    {
+      "id": "spend-limit",
+      "en": "limit (cost)",
+      "zh": "上限",
+      "context": "the most a session or run may spend; at it the run pauses",
+      "enPattern": "\\b(spend(ing)?|cost|budget) limit\\b|\\$[\\d.]+ limit\\b",
+      "accept": [
+        "上限"
+      ],
+      "forbidden": [
+        {
+          "pattern": "限额",
+          "label": "限额 for a cost limit"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Cost and usage pattern.",
+        "example": "packages/kit-site/src/content/patterns/cost-and-usage.zh.mdx"
       }
     }
   ],

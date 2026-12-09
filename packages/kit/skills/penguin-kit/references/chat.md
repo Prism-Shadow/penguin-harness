@@ -378,7 +378,7 @@ Reasoning
 
 A tool call the agent makes, from its input to its output, including errors and calls that wait for approval.
 
-- Exports: `Tool`, `ToolHeader`, `ToolStatusIcon`, `ToolTitle`, `ToolDescription`, `ToolContent`, `ToolInput`, `ToolOutput`, `useToolState`
+- Exports: `Tool`, `ToolHeader`, `ToolAction`, `ToolStatusIcon`, `ToolTitle`, `ToolDescription`, `ToolContent`, `ToolInput`, `ToolOutput`, `useToolState`
 - Types: `ToolState`, `ToolType`
 - Full page, every example's source inline: `/docs/components/tool.md` on the kit site
 
@@ -416,7 +416,8 @@ Tool
 ├── ToolHeader
 │   ├── ToolStatusIcon (rendered for you)
 │   ├── ToolTitle
-│   └── ToolDescription
+│   ├── ToolDescription
+│   └── ToolAction
 └── ToolContent
     ├── ToolInput
     └── ToolOutput

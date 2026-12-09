@@ -45,6 +45,45 @@ This is what is left after the patterns v2 review loop (rounds 1–15, branch `p
 - **zh label 侧边面板 in `dock-start-page`.** The en label is "Side panel", not the Sheet component, so the shared word is ambiguous.
 - **智能体 in `settings-page.tsx`.** `packages/kit-site/src/blocks/settings-page.tsx:130` uses 智能体, which the glossary forbids (it wants Agent). Raised in R12-norms.
 
+## Agent patterns: provenance to cost (branch `patterns/agent-a`, rounds 1–4)
+
+The review loop stopped at its cap of four rounds. No P0 or P1 is left. Shots are under `.review/patterns-<slug>/r7/`, with the round-4 fixes checked in `r8/`.
+
+### P2
+
+- **zh body text breaks inside words at 390 on most Agent pages.** Examples: 用/户, 拦/截, 编/辑, 代/码, 标/签页. The cause is site-wide: `keep-all` is set only on the page h1. This is the recurring P3 above. Segmenting zh guideline, description and caption text (BudouX or `Intl.Segmenter` plus `<wbr>`) would fix every page at once.
+- **Streaming “Scrolled up” doesn’t look scrolled.** In zh the reply ends above the pane’s bottom edge, so nothing is visibly cut off under “Jump to latest”. Fix: give `Window at="earlier"` enough text to overflow in both languages. Shot: `patterns-streaming-output/r8/hero-2-1440-light-zh.png`.
+- **Streaming code pair: the raw paragraph still sets differently from the Markdown body.** Also, the backticks look tiny.
+- **Review hero at 390: Changes and Diff headers truncate their titles** (“3 files chang…”) next to their actions. This is kit-level.
+
+### P3
+
+- **The log pair’s rows differ.** The Do uses a kit Tool row with an elapsed time; the Don’t uses a plain running line.
+- **The tool-calls failure output wraps “expiry” to column 0 at 390.**
+- **The permission-modes block-escalate caption says “turn every check off”.** Allow all still applies deny rules. Better: “To run one call, the person has to switch the whole session to Allow all.”
+- **The Decisions list uses shield icons, while In chat uses circle icons.**
+- **The cost near-dialog Don’t slices the reply behind the dialog.** The by-tool colours “Replies and thinking” and the sub-agent are close in light mode.
+- **The killed-mid-edit Don’t fails on a file already listed as edited.**
+- **Background tasks:**
+  - Its hero has no state captions.
+  - The notification asks about `npm publish` from a token-refresh task.
+  - The system notification uses a drawn “PH” tile rather than the logo mark.
+  - The notes disagree on when a toast shows.
+- **The Retry hero doesn’t name the failed step.**
+- **Agent replies outside the provenance page carry no byline.** This is kept on purpose so the provenance point isn’t repeated, but `_about.md` doesn’t say so yet.
+- **Elapsed time has three formats:** “4m 12s” on tool rows, “12 min” on tasks, “14.0s” on the log. Either settle on one or write the split into the glossary.
+- **Notes:**
+  - “`RUN_FINISHED` with an interrupt” follows AG-UI’s interrupt draft, as `tool-approval` does. Say so once in `_about.md`.
+  - `RunAgentInput.state` sits in the events column of permission-modes.
+  - The provenance States row says the status is “under the byline”, but the picture shows it under the reply.
+- **Review notes and demo:**
+  - “Decide again” and “Review again” are not in the copy table.
+  - The page’s pairs run in the reverse order of its guidelines.
+- **The cost demo’s “End here” resets the spend instead of showing an Ended state.**
+- **Outside these pages:**
+  - zh.json maps “Writing” to 写作, but the streaming table uses 正在写入.
+  - `tool-approval.zh.mdx` still pairs Tool as 工具调用 Tool.
+
 ## Agent pattern pages (branch `patterns/agent-b`)
 
 Context window, Sub-agents, Tool results, Reasoning, Citations, Verification, Asking the user, Feedback. Four review rounds (two fresh reviewers each); each round still found P2s, each a different one, so the loop stopped at round 4 as the brief asks. The round-4 P2s (four descriptions repeating guidelines, hand-made reason chips) are fixed in the last commit without a fifth round. Findings: `.review/patterns-b/r1/` … `r4/` (`findings-visual.json`, `findings-norms.json`). Final shots: `.review/patterns-b/r5/<slug>/`.

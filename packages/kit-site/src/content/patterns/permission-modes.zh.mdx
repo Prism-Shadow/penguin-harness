@@ -1,0 +1,70 @@
+---
+title: Permission modes
+titleZh: 权限模式
+description: Let the person choose how much the agent does without asking, and keep it in sight.
+descriptionZh: 让用户决定 Agent 不问就能做多少，并让这个选择一直看得见。
+covers: Modes, auto-review, checking its decisions
+coversZh: 模式、自动审查、检查它的决定
+group: agent
+order: 5
+---
+
+<Hero name="permission-modes" />
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 模式一直显示在输入框旁边，也在那里切换。
+- 每个模式用一行字说明它还会问什么。
+- 自动审查放行或拦截的每次调用都要标出来，拦截时说明原因。
+- 自动审查拦下一次调用时，只提供「仅本次允许」，不引导用户换到更宽的模式。
+- 自动审查的每个决定都记在一个列表里，供用户之后检查。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="modes-visible">
+
+用户发送之前就能看到当前模式。
+
+</Do>
+<Dont art="modes-hidden">
+
+模式只在设置里，用户得自己记着。
+
+</Dont>
+<Do art="modes-allowed-marked">
+
+用户看得出这次调用是模型放行的。
+
+</Do>
+<Dont art="modes-allowed-silent">
+
+看起来像是用户自己允许的。
+
+</Dont>
+<Do art="modes-block-once">
+
+被拦下的这一次调用，可以只允许这一次。
+
+</Do>
+<Dont art="modes-block-escalate">
+
+为了运行一次调用，用户得把所有检查都关掉。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [工具审批](/patterns/tool-approval)
+- [计划预览](/patterns/plan-preview)
+- [输入框 Prompt Input](/docs/components/prompt-input)
+- [权限规则 Permission Rule](/docs/components/permission-rule)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-permission-modes" label="输入框里的模式菜单" />

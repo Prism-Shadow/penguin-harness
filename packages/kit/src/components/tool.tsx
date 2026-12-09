@@ -4,6 +4,7 @@ import * as React from "react"
 import {
   CircleCheckIcon,
   CircleSlashIcon,
+  CircleStopIcon,
   CircleXIcon,
   Loader2Icon,
   ShieldQuestionIcon,
@@ -22,7 +23,10 @@ import {
   TraceTitle,
 } from "./trace"
 
-/** The AI SDK's tool-part states, so `state={part.state}` passes straight through. */
+/**
+ * The AI SDK's tool-part states, so `state={part.state}` passes straight through, plus
+ * `output-cancelled`: the person stopped this one call while it ran, and the run went on.
+ */
 type ToolState =
   | "input-streaming"
   | "input-available"
@@ -31,6 +35,7 @@ type ToolState =
   | "output-available"
   | "output-error"
   | "output-denied"
+  | "output-cancelled"
 
 const ToolContext = React.createContext<{
   state: ToolState
@@ -81,7 +86,8 @@ function toolLineStatus(state: ToolState) {
 
 /**
  * The state's mark, named for screen readers: a spinner while the call runs, a shield while it
- * waits on a person, a check, a cross or a slash once settled. Use it in a header of your own.
+ * waits on a person, a check, a cross, a slash or a stop mark once settled. Use it in a header of
+ * your own.
  */
 function ToolStatusIcon({ className, ...props }: React.ComponentProps<"span">) {
   const t = useKitStrings()
@@ -100,6 +106,8 @@ function ToolStatusIcon({ className, ...props }: React.ComponentProps<"span">) {
         return [<CircleXIcon key="i" />, t.toolError]
       case "output-denied":
         return [<CircleSlashIcon key="i" />, t.toolDenied]
+      case "output-cancelled":
+        return [<CircleStopIcon key="i" />, t.toolCancelled]
       default:
         return [<CircleCheckIcon key="i" />, t.toolCompleted]
     }
@@ -124,7 +132,8 @@ type ToolType = `tool-${string}` | "dynamic-tool"
 
 /**
  * The line: the state's mark, then your `ToolTitle` and `ToolDescription`. Running states
- * shimmer the title; an error turns it to ink and the mark destructive.
+ * shimmer the title; an error turns it to ink and the mark destructive. A `ToolAction` child is
+ * drawn after the line, outside it, since a button cannot sit inside the line's button.
  *
  * It also takes AI SDK Elements' props: `type` (`tool-web_search`, or `dynamic-tool` with
  * `toolName`) names the call when there is no `title` and no children, and `state` sets the
@@ -155,19 +164,49 @@ function ToolHeader({
   const context = React.useMemo(() => ({ ...parent, state }), [parent, state])
   const name =
     title ?? (type === "dynamic-tool" ? toolName : type ? type.split("-").slice(1).join("-") : undefined)
+  const line: React.ReactNode[] = []
+  const actions: React.ReactNode[] = []
+  React.Children.forEach(children, (child) => {
+    if (React.isValidElement(child) && child.type === ToolAction) actions.push(child)
+    else if (child != null && typeof child !== "boolean") line.push(child)
+  })
+  const trigger = (
+    <TraceCollapsibleTrigger
+      data-slot="tool-header"
+      className={cn("pk-tool-header", actions.length > 0 && "min-w-0", className)}
+      {...props}
+    >
+      <TraceLine status={toolLineStatus(state)}>
+        <ToolStatusIcon />
+        {line.length > 0 ? line : name != null && name !== "" ? <ToolTitle>{name}</ToolTitle> : null}
+      </TraceLine>
+    </TraceCollapsibleTrigger>
+  )
   return (
     <ToolContext.Provider value={context}>
-      <TraceCollapsibleTrigger
-        data-slot="tool-header"
-        className={cn("pk-tool-header", className)}
-        {...props}
-      >
-        <TraceLine status={toolLineStatus(state)}>
-          <ToolStatusIcon />
-          {children ?? (name != null && name !== "" ? <ToolTitle>{name}</ToolTitle> : null)}
-        </TraceLine>
-      </TraceCollapsibleTrigger>
+      {actions.length > 0 ? (
+        <div data-slot="tool-header-row" className="pk-tool-header-row flex min-w-0 items-center">
+          {trigger}
+          {actions}
+        </div>
+      ) : (
+        trigger
+      )}
     </ToolContext.Provider>
+  )
+}
+
+/**
+ * Controls beside the call's line, such as Cancel while it runs or Retry after it failed. Put it
+ * inside ToolHeader; it sits outside the line's button.
+ */
+function ToolAction({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="tool-action"
+      className={cn("pk-tool-action flex shrink-0 items-center", className)}
+      {...props}
+    />
   )
 }
 
@@ -281,6 +320,7 @@ function ToolOutput({
 export {
   Tool,
   ToolHeader,
+  ToolAction,
   ToolStatusIcon,
   ToolTitle,
   ToolDescription,

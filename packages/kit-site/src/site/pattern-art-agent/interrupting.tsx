@@ -1,0 +1,281 @@
+import { OctagonXIcon, WifiIcon } from "lucide-react"
+import {
+  Alert,
+  AlertBanner,
+  AlertDescription,
+  AlertTitle,
+  Bubble,
+  BubbleContent,
+  Button,
+  ElapsedTime,
+  Message,
+  MessageContent,
+  MessageFooter,
+  Separator,
+  Status,
+  Tool,
+  ToolAction,
+  ToolDescription,
+  ToolHeader,
+  ToolTitle,
+  Trace,
+} from "@prismshadow/penguin-kit"
+
+import { Line } from "../pattern-art"
+import { AgentSays, C, Composer, Pane, StateStage, useT } from "./common"
+
+/* Interrupting: stop, steer, cancel one call, come back after a drop, retry. Each its own control,
+   each saying what was kept. */
+
+function Edited({ path = "src/auth/refresh.ts", note = "+2 −1" }: { path?: string; note?: string }) {
+  const t = useT()
+  return (
+    <Tool state="output-available">
+      <ToolHeader>
+        <ToolTitle>
+          {t("Edited", "编辑了")} <C>{path}</C>
+        </ToolTitle>
+        <ToolDescription>{note}</ToolDescription>
+      </ToolHeader>
+    </Tool>
+  )
+}
+
+function Stopped({ said = true }: { said?: boolean }) {
+  const t = useT()
+  return (
+    <div className="flex flex-col gap-2">
+      <Status status="stopped" className="text-sm break-keep">
+        {said ? t("Stopped. The edit made so far is kept.", "已停止，已做的编辑保留。") : t("Stopped", "已停止")}
+      </Status>
+      {said ? (
+        <div className="flex flex-wrap gap-2 pl-6">
+          <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
+            {t("Continue", "继续")}
+          </Button>
+          <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
+            {t("Undo the edit", "撤销这处编辑")}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function StopScene({ said = true }: { said?: boolean }) {
+  const t = useT()
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      <AgentSays>
+        <p>{t("I’ll move the refresh earlier, then update the client.", "我先把刷新提前，再改客户端。")}</p>
+      </AgentSays>
+      <Trace>
+        <Edited />
+      </Trace>
+      <Stopped said={said} />
+    </div>
+  )
+}
+
+function Editing() {
+  const t = useT()
+  return (
+    <Tool state="input-available">
+      <ToolHeader>
+        <ToolTitle>
+          {t("Editing", "正在编辑")} <C>src/api/client.ts</C>
+        </ToolTitle>
+      </ToolHeader>
+    </Tool>
+  )
+}
+
+function Queued({ marked = true }: { marked?: boolean }) {
+  const t = useT()
+  return (
+    <Message align="end">
+      <MessageContent>
+        <Bubble variant="muted" align="end" className={marked ? "text-muted-foreground" : undefined}>
+          <BubbleContent>
+            {t("Keep the old ", "旧的 ")}
+            <C>/token</C>
+            {t(" endpoint too.", " 接口也保留。")}
+          </BubbleContent>
+        </Bubble>
+        {marked ? (
+          <MessageFooter className="flex items-center gap-2">
+            <span className="break-keep">{t("Sends after this step", "这一步结束后发送")}</span>
+            <Button size="xs" variant="ghost" tabIndex={-1} className="rounded-full px-3">
+              {t("Send now", "立即发送")}
+            </Button>
+          </MessageFooter>
+        ) : null}
+      </MessageContent>
+    </Message>
+  )
+}
+
+function SteerScene({ marked = true }: { marked?: boolean }) {
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      <Trace>
+        <Edited />
+        <Editing />
+      </Trace>
+      <Queued marked={marked} />
+    </div>
+  )
+}
+
+function SlowCall({ cancel = true }: { cancel?: boolean }) {
+  const t = useT()
+  return (
+    <Tool state="input-available">
+      <ToolHeader>
+        <ToolTitle>
+          {t("Running", "正在运行")} <C>npm run e2e</C>
+        </ToolTitle>
+        <ToolDescription>
+          <ElapsedTime offset={252_000} running={false} />
+        </ToolDescription>
+        {cancel ? (
+          <ToolAction>
+            <Button size="xs" variant="outline" tabIndex={-1}>
+              {t("Cancel", "取消")}
+            </Button>
+          </ToolAction>
+        ) : null}
+      </ToolHeader>
+    </Tool>
+  )
+}
+
+function CancelScene({ cancel = true }: { cancel?: boolean }) {
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      <Trace>
+        <Edited />
+        <SlowCall cancel={cancel} />
+      </Trace>
+      <Composer status="streaming" />
+    </div>
+  )
+}
+
+function ReconnectScene() {
+  const t = useT()
+  return (
+    <Pane className="text-sm">
+      <AlertBanner variant="info">
+        <WifiIcon />
+        <AlertDescription className="break-keep">{t("Reconnected.", "已重新连接。")}</AlertDescription>
+      </AlertBanner>
+      <div className="flex flex-col gap-3 p-3">
+        <Trace>
+          <Edited />
+        </Trace>
+        <div className="text-muted-foreground flex items-center gap-2 text-xs">
+          <Separator className="flex-1" />
+          <span className="shrink-0">{t("While you were away · 3 steps", "你离开期间 · 3 步")}</span>
+          <Separator className="flex-1" />
+        </div>
+        <Trace>
+          <Edited path="src/api/client.ts" note="+9 −2" />
+          <Tool state="output-available">
+            <ToolHeader>
+              <ToolTitle>
+                {t("Ran", "运行了")} <C>npm test</C>
+              </ToolTitle>
+              <ToolDescription>{t("24 passed", "24 个通过")}</ToolDescription>
+            </ToolHeader>
+          </Tool>
+          <Edited path="CHANGELOG.md" note="+3" />
+        </Trace>
+      </div>
+    </Pane>
+  )
+}
+
+function RetryScene() {
+  const t = useT()
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      <Trace>
+        <Edited />
+        <Edited path="src/api/client.ts" note="+9 −2" />
+      </Trace>
+      <Alert variant="destructive">
+        <OctagonXIcon />
+        <AlertTitle>{t("The model is overloaded", "模型当前过载")}</AlertTitle>
+        <AlertDescription className="break-keep text-pretty">
+          {t("Retried 3 times. The 2 edits so far are kept.", "已自动重试 3 次，之前的 2 处编辑都保留。")}
+        </AlertDescription>
+      </Alert>
+      <div className="flex justify-end">
+        <Button size="sm" tabIndex={-1} className="rounded-full px-3">
+          {t("Retry", "重试")}
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+export function InterruptingHero() {
+  const t = useT()
+  type Id = "stop" | "steer" | "cancel" | "reconnect" | "retry"
+  return (
+    <StateStage<Id>
+      label={t("Way of stepping in", "介入方式")}
+      states={[
+        { id: "stop", label: t("Stop", "停止") },
+        { id: "steer", label: t("Steer", "引导") },
+        { id: "cancel", label: t("Cancel", "取消调用") },
+        { id: "reconnect", label: t("Reconnect", "重新连接") },
+        { id: "retry", label: t("Retry", "重试") },
+      ]}
+      render={{
+        stop: <StopScene />,
+        steer: <SteerScene />,
+        cancel: <CancelScene />,
+        reconnect: <ReconnectScene />,
+        retry: <RetryScene />,
+      }}
+      caption={{
+        stop: t("Esc stops the run; what was done stays.", "按 Esc 停止运行，已经做完的保留。"),
+        steer: t("A message sent mid-run waits for the next step.", "运行中发的消息，等到下一步再交给 Agent。"),
+        cancel: t(
+          "Cancel ends one call; the stop button ends the run.",
+          "「取消」只结束一次调用，停止按钮结束整次运行。",
+        ),
+        reconnect: t(
+          "What ran while the person was away is marked, never run again.",
+          "用户离开期间运行过的会被标出，不会再运行一遍。",
+        ),
+        retry: t("Retry repeats the failed step, not the whole turn.", "重试只重做失败的那一步，而不是整轮。"),
+      }}
+    />
+  )
+}
+
+export const interruptingArt = {
+  "interrupt-stop-said": () => <StopScene />,
+  "interrupt-stop-bare": () => <StopScene said={false} />,
+  "interrupt-steer-queued": () => <SteerScene />,
+  "interrupt-steer-sent": () => <SteerScene marked={false} />,
+  "interrupt-cancel-call": () => <CancelScene />,
+  "interrupt-cancel-none": () => <CancelScene cancel={false} />,
+}
+
+export function InterruptingThumb() {
+  return (
+    <div className="bg-card ring-foreground/10 flex w-44 flex-col gap-2 rounded-lg p-2.5 ring-1">
+      <Line className="w-3/4" />
+      <Line className="w-1/2" />
+      <span className="flex h-7 items-end justify-end rounded-md border p-1">
+        <span className="bg-primary flex size-4 items-center justify-center rounded-full">
+          <span className="bg-primary-foreground size-1.5 rounded-[1px]" />
+        </span>
+      </span>
+    </div>
+  )
+}

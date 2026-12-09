@@ -301,6 +301,325 @@ Rules for every type:
 - Atlassian Design System, [Designing messages](https://atlassian.design/foundations/content/designing-messages/): a message gives the reason and the next step.
 - WCAG 2.2, [Timing Adjustable](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html): content that closes on a timer can be paused.
 
+## Who did what
+
+Group: Agent. Mark everything the agent wrote, so nobody takes it for the person’s own work.
+
+1. The agent’s name and model
+2. What it is doing now
+3. Who changed each file
+4. The commit names the agent
+
+### Guidelines
+
+- Put the agent’s name and model on every reply it writes.
+- While the agent works, say in one line what it is doing now.
+- Mark each changed file with who changed it: the agent, the person, or both.
+- When the agent commits or posts for the person, sign it as the agent.
+
+### Do and don’t
+
+**Do**
+
+The reply says which agent and model wrote it.
+**Don't**
+
+The agent’s reply looks like the person’s own message.
+**Do**
+
+The person sees which files they changed, which the agent did, and which both did.
+**Don't**
+
+The person’s edit and the agent’s look the same.
+**Do**
+
+A `Co-authored-by` line says the agent wrote the commit.
+**Don't**
+
+The commit reads as the person’s own work.
+
+### Related
+
+- [Message](chat.md#message)
+- [Changes](chat.md#changes)
+- [Status](feedback.md#status)
+- [Review and undo](patterns.md#review-and-undo)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+Everything an agent writes carries its name: its replies, the files it changed, and the commits it made. The person can always tell the agent’s work from their own, before and after it is committed.
+
+**Use when**
+
+- An agent writes text, edits files or makes commits that sit next to the person’s own work.
+- Several agents, or an agent and a person, work in the same session or branch.
+
+**Don’t use when**
+
+- The agent only answers questions and changes nothing: a reply’s byline is enough, see [Message](chat.md#message).
+- You need to show what each call did: see [Tool calls](patterns.md#tool-calls).
+
+#### Components used
+
+- [Message](chat.md#message) and Bubble: the reply, with the agent’s byline (name and model).
+- [Status](feedback.md#status): what the agent is doing now.
+- [Changes](chat.md#changes): changed files, each marked Agent or You.
+- [Badge](data-display.md#badge): the Agent / You mark.
+
+#### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
+
+| State | AG-UI events | On screen | Ends when |
+|---|---|---|---|
+| Replying | `TEXT_MESSAGE_START`, `TEXT_MESSAGE_CONTENT` | The reply under the agent’s byline | `TEXT_MESSAGE_END` |
+| Working | `STEP_STARTED`, `TOOL_CALL_START` | A status line under the byline: what it does now | `STEP_FINISHED` |
+| Files changed | `TOOL_CALL_RESULT` of a write | The file appears in Changes, marked Agent | The person edits it too: marked Agent and You |
+| Committed | `TOOL_CALL_RESULT` of a commit | The commit, with a `Co-authored-by` trailer naming the agent and model | – |
+
+#### Behaviour rules
+
+1. Put the agent’s name and model on every reply it writes. A sub-agent uses its own name. Agent names are not translated.
+2. While it works, show what it does now, in words, under that name.
+3. Mark each changed file by who changed it: Agent, You, or both. Keep the mark until the change is committed or undone.
+4. When the agent commits, add a `Co-authored-by` trailer with the agent’s name and model. Never commit as the person alone.
+5. Text the agent wrote into the person’s own fields (a PR description, an issue) says so in a line at the end.
+6. Never present the agent’s output as the person’s: no first person on their behalf, no unmarked drafts sent from their account.
+7. Mark the agent with its name and an icon, never with a colour or a glow: colour is for status.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Byline (name, then the model in muted text) | Fixer  Claude Opus 5.5 | Fixer  Claude Opus 5.5 |
+| Working | Running `npm test -- src/auth` | 正在运行 `npm test -- src/auth` |
+| File mark | Agent / You | Agent / 你 |
+| Changed files | 3 files changed | 改动了 3 个文件 |
+| Commit trailer | `Co-authored-by: Fixer (Claude Opus 5.5) <agent@penguin.ooo>` | 同左，不翻译 |
+| Written by the agent | Written by Fixer. | 由 Fixer 撰写。 |
+
+#### References
+
+- Claude Code, [Settings](https://code.claude.com/docs/en/settings-reference): `attribution.commit` changes or hides the trailer on commits; `attribution.pr`, the line in PR descriptions.
+- Visual Studio Code, [Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits): agent edits are marked in the editor until kept or undone.
+
+## Streaming
+
+Group: Agent. Follow new text only while the reader is at the end, and never move what they are reading.
+
+### Guidelines
+
+- Follow new text only while the reader is at the end; once they scroll up, stay put.
+- While the view stays put, show a button that goes back to the end.
+- Draw a code block as code from its first line, before its closing fence arrives.
+- Stream command output into a box of its own that follows its own end.
+- Mark a file as being written until its edit ends.
+
+### Do and don’t
+
+**Do**
+
+The reader scrolled up, and a button shows the way back.
+**Don't**
+
+Nothing says the reply is still growing below.
+**Do**
+
+The unfinished block is already code.
+**Don't**
+
+The reader sees backticks until the block closes.
+**Do**
+
+The log scrolls in its own box.
+**Don't**
+
+The whole log lands in the conversation.
+
+### Related
+
+- [Message Scroller](chat.md#message-scroller)
+- [Markdown](content.md#markdown)
+- [Log View](content.md#log-view)
+- [Diff](content.md#diff)
+- [Tool calls](patterns.md#tool-calls)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+New text follows the reader only while they are at the end. Once they scroll up, nothing they are reading moves, and a “Jump to latest” button brings them back. Code blocks, logs and diffs render as they stream, not after.
+
+**Use when**
+
+- A reply, a command’s output or a diff arrives over seconds or minutes.
+
+**Don’t use when**
+
+- The output arrives at once: render it.
+- The person needs the result only, not the progress: show a status line, see [Tool calls](patterns.md#tool-calls).
+
+#### Components used
+
+- [Message Scroller](chat.md#message-scroller) with `MessageScrollerButton`: the follow and the jump.
+- [Markdown](content.md#markdown) with `streaming`: closes an open code fence while it streams.
+- [Log View](content.md#log-view): a running command’s output, in a box of fixed height, `highlightLast`.
+- [Diff](content.md#diff): a patch as it is written.
+- [Tool](chat.md#tool): the line that holds the log.
+
+#### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
+
+| State | AG-UI events | On screen | Ends when |
+|---|---|---|---|
+| Following | `TEXT_MESSAGE_CONTENT`, `TOOL_CALL_ARGS` | The view stays at the end as text arrives | The person scrolls up |
+| Reading | Same | The view holds still; “Jump to latest” shows | The person jumps or scrolls back to the end |
+| Code block open | `TEXT_MESSAGE_CONTENT` inside a fence | The block renders as code, closed for now | The fence closes |
+| Log running | `CUSTOM` (`name: "tool_output"`) per chunk | Lines append inside the tool’s box; the last line is marked | `TOOL_CALL_RESULT` when the command exits |
+| Diff writing | `TOOL_CALL_ARGS` of an edit | The patch grows, with a “Writing” spinner | `TOOL_CALL_END` |
+
+#### Behaviour rules
+
+1. Follow new content only while the reader is within a line of the end.
+2. When they scroll up, stop following at once, and never move the text they are on.
+3. Show “Jump to latest” while new content arrives below; it returns them to following.
+4. Render a code block as code while it streams: close an open fence for the render, never show raw backticks.
+5. Keep a running log inside its tool line, at a fixed height, wrapped, with the newest line marked. Never paste a long log into the reply.
+6. Stream a diff as a diff, marked as still writing, and only offer Keep or Undo once it is complete.
+7. Announce streaming to screen readers politely (`aria-live="polite"`), at the end of each block, not per token.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Jump | Jump to latest | 跳到最新 |
+| Diff writing | Writing | 正在写入 |
+| Log running | Running `npm test` | 正在运行 `npm test` |
+
+#### References
+
+- Claude Code, [Fullscreen](https://code.claude.com/docs/en/fullscreen): the transcript keeps the reader’s place when they scroll back.
+
+## Tool calls
+
+Group: Agent. Show each call as one line that says what it did, with the details a click away.
+
+1. Reads in a row, as one line
+2. A verb and what it acted on
+3. A failure opens, and its row says what failed
+4. Time so far, and Cancel for this call alone
+
+### Guidelines
+
+- Title a call with a verb and its object, as a person would say it: Read `src/auth/refresh.ts`, not `read_file`.
+- Keep finished calls closed, and open one by itself only when it fails.
+- Fold reads and searches in a row into one line with a count.
+- On a call that runs past 10 seconds, show the time so far and a Cancel of its own.
+
+### Do and don’t
+
+**Do**
+
+The person reads what happened.
+**Don't**
+
+The person reads the tool’s internal name and its JSON.
+**Do**
+
+The failure is open, with the test that failed.
+**Don't**
+
+Only a red mark says something went wrong.
+**Do**
+
+The edit is easy to find after six reads.
+**Don't**
+
+Six reads bury the one edit that matters.
+
+### Related
+
+- [Tool](chat.md#tool)
+- [Trace](chat.md#trace)
+- [Elapsed Time](data-display.md#elapsed-time)
+- [Tool approval](patterns.md#tool-approval)
+- [Interrupt and retry](patterns.md#interrupt-and-retry)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+Each tool call is one line that says what it did, in words, with its target in code face. Reads in a row fold into one line. A failed call opens itself with the error. A slow call shows how long it has run and can be cancelled on its own.
+
+**Use when**
+
+- An agent reads, edits, runs or fetches, and the person follows along.
+
+**Don’t use when**
+
+- The call waits for a yes: see [Tool approval](patterns.md#tool-approval).
+- The person needs to step in on the whole run: see [Interrupt and retry](patterns.md#interrupt-and-retry).
+
+#### Components used
+
+- [Tool](chat.md#tool): one call, with `ToolHeader`, `ToolTitle`, `ToolDescription`, `ToolContent`, and `ToolAction` for Cancel.
+- [Trace](chat.md#trace): the calls of one step, with groups.
+- [Elapsed Time](data-display.md#elapsed-time): how long a call has run.
+
+#### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
+
+| State | AG-UI events | On screen | Ends when |
+|---|---|---|---|
+| Starting | `TOOL_CALL_START`, `TOOL_CALL_ARGS` | The line, pending, with the verb in -ing | `TOOL_CALL_END` |
+| Running | `TOOL_CALL_END` | The line, with elapsed time after 10 seconds, and Cancel | `TOOL_CALL_RESULT` |
+| Done | `TOOL_CALL_RESULT` | The verb in the past tense, and a short result (+2 −1, 6 files) | – |
+| Failed | `TOOL_CALL_RESULT` with an error | The line opens itself; the error and its first lines show | – |
+| Cancelled | The client cancels the call; `TOOL_CALL_RESULT` | “Cancelled”, and the run goes on | – |
+
+#### Behaviour rules
+
+1. Title each call with a verb and its target: “Read `src/auth.ts`”, “Ran `npm test`”. Never the tool’s internal name or raw JSON.
+2. Use the -ing form while it runs and the past tense once done.
+3. Put a short result after the title: lines changed, files read, tests failed.
+4. Fold reads and searches in a row into one line: “Read 6 files”, with each one inside.
+5. Open a failed call by itself, showing the error. Keep the others closed.
+6. After 10 seconds, show the elapsed time and a Cancel button on the line. Cancel ends that call only.
+7. Keep the input and full output inside the line, one click away.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Read | Read `{path}` | 读取了 `{path}` |
+| Group | Read 6 files | 读取了 6 个文件 |
+| Edit | Edited `{path}` | 编辑了 `{path}` |
+| Run | Running `{cmd}` / Ran `{cmd}` | 正在运行 `{cmd}` / 运行了 `{cmd}` |
+| Failed | 1 test failed | 1 个测试失败 |
+| Cancel | Cancel | 取消 |
+| Cancelled | Cancelled | 已取消 |
+
+#### References
+
+- Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Ctrl+O toggles the transcript viewer, which shows each tool call in detail.
+- Visual Studio Code, [Use tools with agents](https://code.visualstudio.com/docs/agents/run/tools): each call collapsible, with its input and output.
+
 ## Tool approval
 
 Group: Agent. Allow what this one command needs, and nothing more.
@@ -444,6 +763,573 @@ After the decision:
 - Cursor, [Agent modes](https://docs.cursor.com/agent/modes): run modes and an allow list. The address now redirects to Cursor's new documentation.
 - AG-UI, [Events](https://docs.ag-ui.com/concepts/events): tool call events and the interrupt outcome of `RUN_FINISHED`.
 - Shape of AI, [AI UX patterns](https://www.shapeof.ai/): a catalogue of agent interface patterns. Linked and cited only: its content is CC BY-NC-SA.
+
+## Permission modes
+
+Group: Agent. Let the person choose how much the agent does without asking, and keep it in sight.
+
+### Guidelines
+
+- Show the mode beside the composer at all times, and change it there.
+- Give each mode one line that says what it still asks about.
+- Mark every call auto-review let through or blocked, and say why it blocked.
+- When auto-review blocks a call, offer to allow that one call, never a wider mode.
+- Keep auto-review’s decisions in a list the person can check later.
+
+### Do and don’t
+
+**Do**
+
+The person sees the mode before they send.
+**Don't**
+
+The mode is only in settings, so the person has to remember it.
+**Do**
+
+The person can tell a model let this call through.
+**Don't**
+
+It looks like the person allowed it.
+**Do**
+
+One blocked call can be allowed once.
+**Don't**
+
+To run one call, the person has to turn every check off.
+
+### Related
+
+- [Tool approval](patterns.md#tool-approval)
+- [Plan preview](patterns.md#plan-preview)
+- [Prompt Input](chat.md#prompt-input)
+- [Permission Rule](chat.md#permission-rule)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+A permission mode decides how much the agent does without asking. The mode sits beside the composer, where the person sees it before every send and changes it with a click or Shift+Tab. Each mode says in one line what it still asks about. In Auto-review, a model checks each call: what it lets through is marked as such, what it blocks says why and can be allowed once, and every decision is kept in a list to check later.
+
+**Use when**
+
+- An agent can run tools, and the person chooses how often to be asked.
+
+**Don’t use when**
+
+- You are designing the question for one call: see [Tool approval](patterns.md#tool-approval).
+- You are writing the rules that always allow or deny a command: see [Permission Rule](chat.md#permission-rule).
+
+#### Components used
+
+- [Prompt Input](chat.md#prompt-input) with `PromptInputButton`: the mode, beside the composer.
+- [Dropdown Menu](overlays.md#dropdown-menu): the modes, each with its one line.
+- [Kbd](actions.md#kbd): Shift+Tab.
+- [Tool](chat.md#tool): a call auto-review let through or blocked, with the outcome line.
+- [Button](actions.md#button) as a pill: Allow once.
+
+#### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
+
+| State | AG-UI events | On screen | Ends when |
+|---|---|---|---|
+| Mode set | `RunAgentInput.state` on each run | The mode’s name beside the composer | The person changes it |
+| Allowed by the mode | `TOOL_CALL_END`, `TOOL_CALL_RESULT` | The call runs; nothing extra | – |
+| Allowed by auto-review | `TOOL_CALL_END`, `CUSTOM` (`name: "auto_review"`), `TOOL_CALL_RESULT` | The call, with “Allowed by auto-review” under it | – |
+| Blocked by auto-review | `TOOL_CALL_END`, `CUSTOM` (`name: "auto_review"`) | The call denied, the reason, and Allow once | The person allows it, or the agent moves on |
+| Review unsure | `RUN_FINISHED` with an interrupt | The usual approval question | The person decides |
+| Paused after blocks | `RUN_FINISHED` with an interrupt | “Auto-review blocked 3 calls in a row. Check them before going on.” | The person continues |
+
+#### Behaviour rules
+
+Modes:
+
+1. Offer these modes, from least to most freedom: Always ask, Allow reads, Allow edits, Auto-review, Allow all.
+2. Show the current mode beside the composer at all times. Change it there, by menu or Shift+Tab (next mode).
+3. Under each mode’s name, one line says what it still asks about.
+4. A mode changes which calls ask. It never overrides a deny rule; say so in Allow all.
+5. Switching to Allow all asks once for a confirmation in the session; switching down never does.
+
+Auto-review:
+
+6. Before each call, a separate model checks it against the person’s request and the project. It lets through, blocks, or asks the person when unsure.
+7. Mark every call it let through: “Allowed by auto-review”. Never make it look like the person allowed it.
+8. When it blocks a call, say why in one sentence, tell the agent, and offer “Allow once” for that call. Never offer a wider mode from the block.
+9. After 3 blocks in a row, or 20 in a session, pause the run and ask the person to check them.
+10. Keep every decision (allowed and blocked) in a list in the session, with the call, the decision and the reason. Blocked rows offer Allow once.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Modes | Always ask / Allow reads / Allow edits / Auto-review / Allow all | 总是询问 / 放行只读 / 放行编辑 / 自动审查 / 全部放行 |
+| Always ask | Asks before every call, reads included. | 每次调用前都先问，读取也问。 |
+| Allow reads | Reads without asking; asks before edits and commands. | 读取不问，编辑和运行命令前先问。 |
+| Allow edits | Edits project files without asking; asks before commands. | 编辑项目文件不问，运行命令前先问。 |
+| Auto-review | Asks only when a model flags a call as risky. | 只有模型判定有风险时才问。 |
+| Allow all | Asks about nothing. Deny rules still apply. | 什么都不问，拒绝规则仍然生效。 |
+| Shortcut | ⇧Tab next mode | ⇧Tab 切换到下一个模式 |
+| Allowed | Allowed by auto-review | 已由自动审查放行 |
+| Blocked | Blocked by auto-review: it sends `.env` to an unknown host. | 已被自动审查拦截：它会把 `.env` 发到未知主机。 |
+| Allow once | Allow once | 仅本次允许 |
+| Paused | Auto-review blocked 3 calls in a row. Check them before going on. | 自动审查连续拦截了 3 次调用，请先检查再继续。 |
+
+#### References
+
+- Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): modes shown in the status line, Shift+Tab to cycle.
+- Claude Code, [Auto mode](https://code.claude.com/docs/en/auto-mode): a classifier checks each call; “Blocked by auto mode”; a Recently blocked tab in `/permissions` where `r` retries.
+- Visual Studio Code, [Approvals](https://code.visualstudio.com/docs/agents/run/security): Manual permissions, Assisted permissions and Allow all.
+- Cursor, [Agent autonomy and auto-review](https://cursor.com/blog/agent-autonomy-auto-review): a classifier reviews actions that need judgment before they run; some blocks interrupt the person.
+
+## Plan preview
+
+Group: Agent. Show the plan before the agent acts, and let the person change it before saying yes.
+
+1. The steps
+2. The files it will change
+3. Nothing changes before approval
+4. Edit, keep planning, or approve and say how it runs
+
+### Guidelines
+
+- Show the steps and the files they will change before any edit.
+- Let the person edit the plan, or send it back with a comment, before approving.
+- Name on each approve button how the agent runs next: asking before edits, or not.
+- When the agent revises a plan, mark the steps that changed.
+- While it runs, tick off the plan’s own steps.
+
+### Do and don’t
+
+**Do**
+
+The person picks how the agent runs once approved.
+**Don't**
+
+“OK” doesn’t say whether edits will ask first.
+**Do**
+
+The person reads only what changed.
+**Don't**
+
+The person has to read the whole plan again.
+**Do**
+
+The person sees which step the agent is on.
+**Don't**
+
+The approved plan is gone once it starts.
+
+### Related
+
+- [Plan](chat.md#plan)
+- [Permission modes](patterns.md#permission-modes)
+- [Review and undo](patterns.md#review-and-undo)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+Before the agent changes anything, it proposes a plan: the steps and the files they will change. The person edits it, sends it back with a comment, or approves it, and each approve button says how the agent runs next. A revised plan marks what changed. While it runs, the plan’s own steps are ticked off.
+
+**Use when**
+
+- A task touches several files or takes several steps, and the person wants to agree on the approach first.
+
+**Don’t use when**
+
+- The task is one small edit: let the agent do it and review the change, see [Review and undo](patterns.md#review-and-undo).
+- The agent asks the person to choose between options: use [Questionnaire](chat.md#questionnaire).
+
+#### Components used
+
+- [Plan](chat.md#plan): `PlanHeader`, `PlanSteps`, `PlanStep`, `PlanProgress`.
+- [Badge](data-display.md#badge): New and Changed on a revised step.
+- [Button](actions.md#button) as pills, with [Kbd](actions.md#kbd) for Ctrl+G.
+
+#### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
+
+| State | AG-UI events | On screen | Ends when |
+|---|---|---|---|
+| Planning | `RUN_STARTED`, read-only `TOOL_CALL_*` | Reads, and the plan streaming in | The plan is complete |
+| Proposed | `STATE_SNAPSHOT` with the plan, `RUN_FINISHED` with an interrupt | Steps, files, “Nothing changes until you approve”, the buttons | The person acts |
+| Revised | `STATE_DELTA` | “Version 2”, the comment it answers, New and Changed on steps | The person acts |
+| Running | `RUN_STARTED` (resuming), `STEP_STARTED`, `STEP_FINISHED` | `PlanProgress`, the current step running, done steps ticked | All steps done |
+
+#### Behaviour rules
+
+1. In plan mode, the agent only reads. No edit or command that changes anything runs before approval.
+2. Show the steps, then the files each will change, before any edit.
+3. Let the person edit the plan as text (Ctrl+G), or keep planning with a comment.
+4. Name on each approve button how the agent runs next: “Approve, ask before edits” or “Approve, allow edits”. Never a bare OK.
+5. When the agent revises a plan, number the version, quote the comment it answers, and mark steps New or Changed.
+6. Once approved, keep the plan in view and tick its own steps as they finish. If the agent departs from it, say so in the plan.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Files | Will change | 将改动 |
+| Nothing yet | Nothing changes until you approve. | 批准之前不会改动任何文件。 |
+| Buttons | Edit ⌃G / Keep planning / Approve, ask before edits / Approve, allow edits | 编辑 ⌃G / 继续规划 / 批准，编辑前询问 / 批准，放行编辑 |
+| Version | Version 2 | 第 2 版 |
+| Revised | Revised after your comment: “{comment}” | 根据你的意见修改：「{comment}」 |
+| Step marks | New / Changed | 新增 / 已修改 |
+| Progress | 1 of 3 done | 已完成 1/3 |
+
+#### References
+
+- Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): plan mode; approve with “Yes, and use auto mode”, “Yes, manually approve edits” or “No, keep planning”; Ctrl+G edits the plan.
+- Visual Studio Code, [Planning](https://code.visualstudio.com/docs/agents/run/planning): a plan agent that proposes before it implements.
+
+## Background tasks
+
+Group: Agent. Let the person leave a running task and come back to what it changed.
+
+### Guidelines
+
+- Let any running task move to the background without stopping it.
+- Mark a background task that waits for the person, in the list and in the app’s badge or tab title.
+- Notify when a task needs the person, finishes or fails, never for each step.
+- On desktop notify through the system; on the web, through the tab title and a toast.
+- Open a finished task on what changed, with its steps folded below.
+
+### Do and don’t
+
+**Do**
+
+The person comes back to the files that changed.
+**Don't**
+
+The person comes back to the first of 86 steps.
+**Do**
+
+The notification says what the task needs.
+**Don't**
+
+Every step sends a notification, so the person ignores them all.
+**Do**
+
+The list shows the task is waiting for the person.
+**Don't**
+
+The task waits for an answer but still reads as running.
+
+### Related
+
+- [Notifications](patterns.md#notifications)
+- [Review and undo](patterns.md#review-and-undo)
+- [Status](feedback.md#status)
+- [Changes](chat.md#changes)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+The person can send a running task to the background and keep working. A task that waits for them is marked in the session list and in the app’s badge or the tab title, and notifies once. When the person comes back, a finished task opens on what it changed, not on its first step.
+
+**Use when**
+
+- A task runs for minutes, and the person leaves it to do something else, in the same app, another app or another device.
+
+**Don’t use when**
+
+- The task takes seconds: keep it in the conversation.
+- You are choosing how loudly to tell the person something: see [Notifications](patterns.md#notifications).
+
+#### Components used
+
+- [Status](feedback.md#status): running, needs you, finished, failed, on each row.
+- [Changes](chat.md#changes): the files a finished task changed.
+- [Card](data-display.md#card): the summary.
+- [Toast](feedback.md#toast): on the web, when the tab is open but not in front.
+
+#### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
+
+| State | AG-UI events | On screen | Ends when |
+|---|---|---|---|
+| Running | `RUN_STARTED`, `STEP_*` | The row, running, with elapsed time | The run waits, ends or fails |
+| Needs you | `RUN_FINISHED` with an interrupt | The row marked “Needs you”; the app badge counts it; one notification | The person answers |
+| Finished | `RUN_FINISHED` | The row marked finished; one notification; the summary | The person opens it |
+| Failed | `RUN_ERROR` | The row marked failed, with the error; one notification | The person opens it |
+
+#### Behaviour rules
+
+1. Let the person send any running task to the background (Ctrl+B). It keeps running.
+2. List background tasks with their state, in words: Running 12 min, Needs you, Finished, Failed.
+3. Mark a task that waits for the person as “Needs you”, never as still running. Count those in the app’s badge (desktop) or the tab title (web).
+4. Notify only when a task needs the person, finishes or fails. Never for a step.
+5. On desktop, notify through the system. On the web, change the tab title and, if the tab is open, show a toast. Ask before enabling browser notifications.
+6. The notification says what the task needs: “Allow `npm publish`?”. Clicking it opens the task at that question.
+7. Open a finished task on its summary: the changed files, the checks that ran, and “Review changes”. Fold its steps below.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Detach | Run in background ⌃B | 转到后台 ⌃B |
+| Row states | Running · 12 min / Needs you / Finished / Failed | 运行中 · 12 分钟 / 需要你处理 / 已完成 / 失败 |
+| Notification title | “{task}” needs you | 「{task}」需要你处理 |
+| Notification body | Allow `{cmd}`? | 是否允许 `{cmd}`？ |
+| Tab title | (1) Needs you · {task} | (1) 需要你处理 · {task} |
+| Summary, finished | Finished in 14 min | 已完成，用时 14 分钟 |
+| Summary, files | 3 files changed | 改动了 3 个文件 |
+| Summary, checks | All 24 tests pass | 24 个测试全部通过 |
+| Summary actions | Show all 86 steps / Review changes | 显示全部 86 步 / 审阅改动 |
+
+#### References
+
+- Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Ctrl+B moves a running Bash command or agent to the background.
+- Claude Code, [Agent view](https://code.claude.com/docs/en/agent-view): Working, Needs input, Idle, Completed, Failed, Stopped.
+- Claude Code, [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web): tasks that keep running after you leave.
+
+## Interrupt and retry
+
+Group: Agent. Give each way of stepping in its own control, and say what was kept.
+
+### Guidelines
+
+- Esc stops the run, and the line it leaves says what was kept.
+- A message sent mid-run waits for the next step; show it as queued until then.
+- Let the person cancel one slow call without stopping the run.
+- After a reconnect, mark what ran while the person was away, and never run it again.
+- Retry from the step that failed, with everything before it kept.
+
+### Do and don’t
+
+**Do**
+
+The person knows the edit stayed, and can undo it.
+**Don't**
+
+The person can’t tell whether the edit stayed.
+**Do**
+
+The message is marked as waiting for the step to end.
+**Don't**
+
+The message looks delivered while the agent works on without it.
+**Do**
+
+One slow call can be cancelled and the run goes on.
+**Don't**
+
+To end one call, the person has to stop the whole run.
+
+### Related
+
+- [Tool calls](patterns.md#tool-calls)
+- [Review and undo](patterns.md#review-and-undo)
+- [Notifications](patterns.md#notifications)
+- [Prompt Input](chat.md#prompt-input)
+- [Tool](chat.md#tool)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+Four controls step into a run, and a reconnect marks what ran meanwhile. Stop (Esc) ends the run and keeps what was done. Steer sends a message the agent reads at its next step. Cancel ends one slow call while the run goes on. After a reconnect, the run picks up where it is, and what ran meanwhile is marked. Retry starts again from the step that failed. Each leaves a line that says what was kept.
+
+**Use when**
+
+- An agent runs for more than a few seconds and the person may want to change course.
+
+**Don’t use when**
+
+- The agent waits for a yes: see [Tool approval](patterns.md#tool-approval).
+- The person wants to take back what was done: see [Review and undo](patterns.md#review-and-undo).
+
+#### Components used
+
+- [Prompt Input](chat.md#prompt-input): `PromptInputSubmit` with `status="streaming"` and `onStop`.
+- [Status](feedback.md#status): the line Stop leaves.
+- [Message](chat.md#message): a queued message, with its footer.
+- [Tool](chat.md#tool) with `ToolAction`: Cancel on one call; the `output-cancelled` state.
+- [Alert](feedback.md#alert), and `AlertBanner` from it: retry and reconnect.
+- [Separator](navigation.md#separator): what ran while the person was away.
+
+#### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
+
+| State | AG-UI events | On screen | Ends when |
+|---|---|---|---|
+| Running | `RUN_STARTED` | Stop in the composer, “Esc to stop” | The run ends or is stopped |
+| Stopped | The client aborts; `RUN_FINISHED` or `RUN_ERROR` | “Stopped. The edit made so far is kept.”, Continue, Undo | The person continues or sends |
+| Queued | The client holds the message | The message, faded, “Sends after this step”, Send now | `STEP_FINISHED`, then a new run with the message |
+| Call cancelled | The client cancels one call; `TOOL_CALL_RESULT` | That call “Cancelled”; the run goes on | – |
+| Reconnecting | The stream drops | A banner: “Reconnecting…”; nothing is resent | The stream resumes |
+| Reconnected | `MESSAGES_SNAPSHOT` or `STATE_SNAPSHOT` | “While you were away · 3 steps”, marked once | – |
+| Failed | `RUN_ERROR` | The error, what was kept, Retry | The person retries |
+
+#### Behaviour rules
+
+Stop:
+
+1. Esc, or the stop button, stops the run at once. The current call is cancelled; finished calls are kept.
+2. The line Stop leaves says what was kept: “Stopped. The edit made so far is kept.”, with Continue and Undo the edit.
+3. Offer Pause only if the runtime can hold a step and resume it exactly. Otherwise, Stop and Continue is the pause.
+
+Steer:
+
+4. A message sent while the agent works waits for the end of the current step. Show it in the conversation as queued, faded, with “Sends after this step”.
+5. Offer Send now, which stops the current step and sends. Let the person edit or remove a queued message.
+
+Cancel one call:
+
+6. After 10 seconds, a call shows Cancel on its line. Cancel ends that call only; the agent is told and carries on.
+
+Reconnect:
+
+7. When the connection drops, say so and keep what is on screen. Never resend the last message.
+8. On reconnect, fetch what ran meanwhile and mark it once: “While you were away · 3 steps”. Never run anything again.
+
+Retry:
+
+9. When a run fails, say why in plain words, and what was kept. Retry starts from the step that failed.
+10. Retry an overloaded or rate-limited model by itself, with backoff, up to 3 times, saying so; then ask.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Hint | Esc to stop | 按 Esc 停止 |
+| Stopped | Stopped. The edit made so far is kept. | 已停止，已做的编辑保留。 |
+| After stop | Continue / Undo the edit | 继续 / 撤销这处编辑 |
+| Queued | Sends after this step · Send now | 这一步结束后发送 · 立即发送 |
+| Cancelled call | Cancelled | 已取消 |
+| Reconnecting | Connection lost. Reconnecting… | 连接已断开，正在重新连接… |
+| Away | While you were away · 3 steps | 你离开期间 · 3 步 |
+| Failed | The model is overloaded | 模型当前过载 |
+| What was kept | Retried 3 times. The 2 edits so far are kept. | 已自动重试 3 次，之前的 2 处编辑都保留。 |
+| Reconnected | Reconnected. | 已重新连接。 |
+| Retry | Retry | 重试 |
+
+#### References
+
+- Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Esc interrupts; messages typed while it works are queued; Ctrl+X Ctrl+K stops background sub-agents.
+- Claude Code, [Sessions](https://code.claude.com/docs/en/sessions): `--continue` and `--resume`.
+- Visual Studio Code, [Get the agent back on track](https://code.visualstudio.com/docs/agents/guides/get-agent-back-on-track): Steer with Message and Stop and Send; steering waits for the current tool call.
+
+## Review and undo
+
+Group: Agent. Show what the agent changed before it’s kept, and let the person rewind to any message.
+
+1. The changed files, first
+2. Keep or undo each file
+3. A checkpoint at every message
+4. What a rewind can’t take back
+
+### Guidelines
+
+- Lead with the changed files and their diffs, before the agent’s summary.
+- Let the person keep or undo each file, and all of them at once.
+- Put a checkpoint at every message, and say whether rewinding restores the code, the conversation or both.
+- Before a rewind, list what it can’t undo: commands that ran, pushes, messages sent.
+
+### Do and don’t
+
+**Do**
+
+The person knows the push stays pushed.
+**Don't**
+
+The person expects a rewind to undo everything.
+**Do**
+
+The changed files come before the agent’s summary.
+**Don't**
+
+The person has only the agent’s word for what changed.
+
+### Related
+
+- [Changes](chat.md#changes)
+- [Diff](content.md#diff)
+- [Who did what](patterns.md#who-did-what)
+- [Background tasks](patterns.md#background-tasks)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+When the agent finishes, the person sees what changed first: the files and their diffs. They keep or undo each file, or all at once. Every message is a checkpoint; rewinding to one restores the code, the conversation, or both, and lists first what it can’t take back.
+
+**Use when**
+
+- An agent changed files, and the person decides what stays.
+
+**Don’t use when**
+
+- Nothing changed: show the reply.
+- The change is not yet made: see [Plan preview](patterns.md#plan-preview).
+
+#### Components used
+
+- [Changes](chat.md#changes) with `ChangesAction`: the changed files, Undo all and Keep all.
+- [Diff](content.md#diff) with `DiffActions`: one file’s patch, Undo and Keep.
+- [Message](chat.md#message): the checkpoint’s rewind button beside a prompt.
+- [Dropdown Menu](overlays.md#dropdown-menu): the rewind options and the warning.
+
+#### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
+
+| State | AG-UI events | On screen | Ends when |
+|---|---|---|---|
+| Changes waiting | `RUN_FINISHED` | Changes, then the diffs, then the agent’s summary | Each file is kept or undone |
+| Kept | Client action | The file marked Kept | – |
+| Undone | Client action | The file restored and marked Undone | – |
+| Rewinding | Client action on a checkpoint | The options, and what can’t be undone | The person picks one, or closes |
+| Rewound | `MESSAGES_SNAPSHOT`, `STATE_SNAPSHOT` | The conversation and/or code as at that prompt | – |
+
+#### Behaviour rules
+
+1. Lead with the changed files and their line counts, then each diff, then the agent’s summary.
+2. Offer Keep and Undo per file, and Keep all and Undo all. Undo restores the file as it was before the agent’s edits, not before the person’s.
+3. Leave unreviewed changes on disk, marked as unreviewed, until the person decides. Never hide them.
+4. Make every message the person sends a checkpoint. Its rewind offers: restore code and conversation, code only, or conversation only.
+5. Before a rewind, list what it can’t take back: commands that ran (their effects on files outside edits are not tracked), pushes, messages and deploys.
+6. A rewind keeps the person’s own edits made after the checkpoint, or warns that it will overwrite them.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Header | 3 files changed · Undo all / Keep all | 改动了 3 个文件 · 全部撤销 / 全部保留 |
+| Per file | Undo / Keep | 撤销 / 保留 |
+| Resolved | Kept / Undone | 已保留 / 已撤销 |
+| Rewind title | Rewind to before this message | 回退到这条消息之前 |
+| Options | Restore code and conversation / Restore code only / Restore conversation only | 恢复代码和对话 / 只恢复代码 / 只恢复对话 |
+| Can’t undo | Can’t be undone: `{cmd}` ran after this point. | 无法撤销：`{cmd}` 已在这之后运行。 |
+
+#### References
+
+- Claude Code, [Checkpointing](https://code.claude.com/docs/en/checkpointing): `/rewind` restores code and conversation, the conversation, or the code, or summarizes from or up to there; files changed only by Bash aren’t tracked.
+- Visual Studio Code, [Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits): Keep and Undo per file and per change; Restore Checkpoint.
 
 ## Context window
 
@@ -1303,3 +2189,108 @@ The person can copy a response, rate it, ask for another version, or edit their 
 - AI Elements, [Message](https://elements.ai-sdk.dev/components/message): actions and branches under a message.
 - assistant-ui, [Docs](https://www.assistant-ui.com/docs): branching on edit and regenerate.
 - Shape of AI, [AI UX patterns](https://www.shapeof.ai/): regenerate and branches. Linked and cited only: CC BY-NC-SA.
+
+## Cost and usage
+
+Group: Agent. Show what the session costs as it runs, and pause at the limit the person set.
+
+### Guidelines
+
+- Show the session’s cost so far beside the composer, against its limit.
+- Warn once at 80% of the limit, on the cost itself, not in a dialog.
+- At the limit, pause after the current step, keep the work, and ask before spending more.
+- Break the cost down by tool and sub-agent.
+
+### Do and don’t
+
+**Do**
+
+The run pauses between steps, and the person decides.
+**Don't**
+
+The run dies halfway through an edit.
+**Do**
+
+The warning sits on the cost and the run goes on.
+**Don't**
+
+A dialog stops the person to tell them a number.
+**Do**
+
+The person sees Bash costs more than reading files.
+**Don't**
+
+A total alone gives the person nothing to cut.
+
+### Related
+
+- [Usage Bar](feedback.md#usage-bar)
+- [Context](chat.md#context)
+- [Prompt Input](chat.md#prompt-input)
+- [Interrupt and retry](patterns.md#interrupt-and-retry)
+
+### Code
+
+### Full rules
+
+The page shows the essentials; these are the complete rules, states, copy and references, for agents and reviewers.
+
+#### Summary
+
+The composer shows what the session has cost so far, against the limit the person set. At 80% the number warns, once. At the limit the run pauses between steps, keeps its work, and asks before spending more. A breakdown by tool and sub-agent shows where the money went.
+
+**Use when**
+
+- Runs are billed by usage, and the person or their team sets a limit.
+
+**Don’t use when**
+
+- You need to show how full the context window is: see [Context](chat.md#context).
+- Usage is flat-rate with no limit: show the plan’s quota in settings instead.
+
+#### Components used
+
+- [Prompt Input](chat.md#prompt-input): the cost beside the submit button, in tabular figures.
+- [Alert](feedback.md#alert) and pill [Buttons](actions.md#button): the pause at the limit.
+- [Usage Bar](feedback.md#usage-bar): cost by tool and sub-agent.
+
+#### States
+
+What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events) that drive it.
+
+| State | AG-UI events | On screen | Ends when |
+|---|---|---|---|
+| Running | `RUN_STARTED`, `CUSTOM` (`name: "usage"`) after each step | `$0.42 / $2.00`, updated after each step | 80% |
+| Near | Same | The cost with a warning icon, in the foreground colour | The limit |
+| At the limit | `RUN_FINISHED` with an interrupt after a step | “Paused at your $2.00 limit”, what was kept, End here and Raise and continue | The person decides |
+| Raised | `RUN_STARTED` (resuming) | The new limit | – |
+| Ended | – | The run ends; work is kept | – |
+
+#### Behaviour rules
+
+1. Show the session’s cost so far beside the composer, against its limit, in the account’s currency, with tabular figures. Update it after each step, not each token.
+2. At 80% of the limit, mark the number with a warning icon. Once, with no dialog, and the run goes on.
+3. At the limit, finish the current step, then pause. Never stop in the middle of an edit or a command.
+4. The pause says what was kept and offers End here and a raise with the new amount: “Raise to $4.00 and continue”.
+5. A raise applies to this session only, unless the person changes it in settings.
+6. Break the cost down by replies and thinking, each tool, and each sub-agent, with amounts.
+7. A limit set by an organization is named as such, and only an admin can raise it.
+
+#### Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Meter | $0.42 / $2.00 | $0.42 / $2.00 |
+| Near | Near the limit | 接近上限 |
+| Paused | Paused at your $2.00 limit | 已在 $2.00 上限处暂停 |
+| Kept | The run paused between steps. The 3 edits so far are kept. | 运行在两步之间暂停，之前的 3 处编辑都保留。 |
+| Actions | End here / Raise to $4.00 and continue | 到此为止 / 上限提到 $4.00 并继续 |
+| Breakdown | This session / Replies and thinking / Bash / File reads / Sub-agent “Researcher” | 本会话 / 回复与思考 / Bash / 读取文件 / 子 Agent「Researcher」 |
+| Org limit | Your organization’s limit. Ask an admin to raise it. | 这是组织设的上限，请联系管理员提高。 |
+
+#### References
+
+- Claude Code, [Costs](https://code.claude.com/docs/en/costs): `/usage` shows the session’s estimated cost and, on plans, the share of usage by skill, sub-agent, plugin and MCP server.
+- Claude Code, [CLI reference](https://code.claude.com/docs/en/cli-reference): `--max-budget-usd` caps a print-mode run.
+- Claude Code, [Status line](https://code.claude.com/docs/en/statusline): session cost in the status line.
+- Visual Studio Code, [Optimize usage](https://code.visualstudio.com/docs/agents/guides/optimize-usage): a monthly allowance of AI credits, and how to spend fewer.

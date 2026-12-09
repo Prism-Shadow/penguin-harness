@@ -2674,7 +2674,7 @@
 
   /* MARK: Tool */
   .pk-tool-status-icon {
-    @apply data-[state=approval-requested]:text-warning;
+    @apply data-[state=approval-requested]:text-warning data-[state=output-error]:text-destructive;
   }
 
   .pk-tool-content {
@@ -2687,6 +2687,15 @@
 
   .pk-tool-section-label {
     @apply text-xs font-medium text-muted-foreground;
+  }
+
+  .pk-tool-header-row {
+    @apply gap-2;
+  }
+
+  /* The line keeps at least half the row, as in Plan. */
+  .pk-tool-action {
+    @apply ms-auto max-w-1/2 justify-end gap-1;
   }
 
   /* MARK: Confirmation */

@@ -1,0 +1,71 @@
+---
+title: Streaming
+titleZh: 流式输出
+description: Follow new text only while the reader is at the end, and never move what they are reading.
+descriptionZh: 读者在末尾时才跟随新内容，正在读的地方绝不挪动。
+covers: Follow and stay put, logs, partial code, diffs
+coversZh: 跟随与停留、日志、未写完的代码、Diff
+group: agent
+order: 2
+---
+
+<Hero name="streaming-output" />
+
+## Guidelines
+
+<Guidelines>
+
+- Follow new text only while the reader is at the end; once they scroll up, stay put.
+- While the view stays put, show a button that goes back to the end.
+- Draw a code block as code from its first line, before its closing fence arrives.
+- Stream command output into a box of its own that follows its own end.
+- Mark a file as being written until its edit ends.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="streaming-reading-jump">
+
+The reader scrolled up, and a button shows the way back.
+
+</Do>
+<Dont art="streaming-reading-silent">
+
+Nothing says the reply is still growing below.
+
+</Dont>
+<Do art="streaming-code-block">
+
+The unfinished block is already code.
+
+</Do>
+<Dont art="streaming-code-raw">
+
+The reader sees backticks until the block closes.
+
+</Dont>
+<Do art="streaming-log-boxed">
+
+The log scrolls in its own box.
+
+</Do>
+<Dont art="streaming-log-dumped">
+
+The whole log lands in the conversation.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Message Scroller](/docs/components/message-scroller)
+- [Markdown](/docs/components/markdown)
+- [Log View](/docs/components/log-view)
+- [Diff](/docs/components/diff)
+- [Tool calls](/patterns/tool-calls)
+
+## Code
+
+<PatternCode example="pattern-streaming-follow" label="A reply that streams" />
