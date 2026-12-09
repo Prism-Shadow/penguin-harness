@@ -402,8 +402,8 @@ const art: Record<string, () => React.ReactNode> = {
   "surface-edit-sheet": function EditSheet() {
     const t = useT()
     return (
-      <SessionList>
-        <div className={cn(floating, "absolute inset-y-0 right-0 flex w-[55%] flex-col gap-2 rounded-none rounded-r-lg p-3 shadow-[-12px_0_24px_-8px] shadow-black/20")}>
+      <SessionList dim>
+        <div className={cn(floating, "absolute inset-y-1.5 right-1.5 flex w-[55%] flex-col gap-2 rounded-xl p-3 shadow-lg")}>
           <span className="flex items-center justify-between text-sm font-medium">
             {t("Edit session", "编辑会话")}
             <XIcon aria-hidden="true" className="text-muted-foreground size-3.5" />

@@ -90,7 +90,7 @@ function Example({
         lang={htmlLang(lang)}
         // A picture, not a control: nothing in it takes the focus or a click.
         inert
-        className="bg-muted/40 flex min-h-48 flex-1 items-start justify-center rounded-xl border p-4 sm:p-5"
+        className="bg-muted/40 flex flex-1 items-start justify-center sm:min-h-48 rounded-xl border p-4 sm:p-5"
       >
         {art && hasArt(art) ? <ExampleArt name={art} /> : example ? <ExampleView name={example} /> : null}
       </div>

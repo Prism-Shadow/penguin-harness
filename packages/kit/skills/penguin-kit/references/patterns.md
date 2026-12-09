@@ -68,7 +68,7 @@ The filter applies at once, and the list stays in view.
 A dialog hides the list the filter is for.
 **Do**
 
-The list stays in view while one row is edited.
+The list stays legible beside the row being edited.
 **Don't**
 
 The dialog hides the row being edited.

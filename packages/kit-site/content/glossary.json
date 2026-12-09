@@ -1,5 +1,5 @@
 {
-  "$comment": "Source of the en↔zh glossary. docs/ui-rewrite/glossary.md is generated from it (node packages/kit-site/scripts/gen-glossary.mjs); scripts/check-glossary.mjs enforces it. status: approved = in force; pending = the original PenguinHarness disagrees and the user has not ruled yet: the checker enforces the approved table's value, the codemod does not apply it. decision: the ID of the ruling in `decisions` that settled the term. Patterns are JavaScript regular expressions (u flag; enPattern is case-insensitive).",
+  "$comment": "Source of the en↔zh glossary. docs/ui-rewrite/glossary.md is generated from it (node packages/kit-site/scripts/gen-glossary.mjs); scripts/check-glossary.mjs enforces it. status: approved = in force; pending = the original PenguinHarness disagrees and the user has not ruled yet: the checker enforces the approved table's value, the codemod does not apply it; proposed = added with a page that needed it and enforced like approved, until the user rules on it. decision: the ID of the ruling in `decisions` that settled the term. Patterns are JavaScript regular expressions (u flag; enPattern is case-insensitive).",
   "terms": [
     {
       "id": "session",
