@@ -17,15 +17,25 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Server as HttpServer } from "node:http";
+import https from "node:https";
 import { config as loadDotenv } from "dotenv";
 import { serve } from "@hono/node-server";
 import { bootAppDeps, createApp } from "./app.js";
-import { HmrHost, hmrMain } from "@prismshadow/penguin-hmr";
+import { HmrHost, hmrControl, hmrMain } from "@prismshadow/penguin-hmr";
 import type { Hmr } from "@prismshadow/penguin-hmr";
 import type { Instance } from "@prismshadow/penguin-core/kernel";
 import { nodeFloorRefusal } from "@prismshadow/penguin-core";
 import { packagedPlatform } from "./hmr/platform.js";
 import { answerStartingUpgrades, startingResponse } from "./hmr/starting.js";
+import {
+  createL0SysSurface,
+  isL0SysPath,
+  isL0SysRequest,
+  l0HttpsServerOptions,
+  readL0BootstrapStdin,
+  type L0BootstrapConfig,
+  type L0SysSurface,
+} from "./hmr/l0-sys.js";
 import { liveNode } from "./hmr/live-node.js";
 import { carriedBody, syncCarriedImage } from "./carried-image.js";
 import type { PlatformApi, ServerHmrHost } from "./hmr/platform.js";
@@ -61,10 +71,17 @@ async function main(): Promise<void> {
   const server = new PenguinServer();
   server.requireNodeFloor();
   server.loadEnv();
+  await server.readBootstrap();
   server.installProxy();
   server.readConfig();
   await server.ensureSoleInstance();
   server.listen();
+  if (server.isL0Mode()) {
+    await server.startL0Surface();
+    server.installProcessHandlers();
+    await server.announce();
+    return;
+  }
   // The data root's layout, before anything reads a Project of it: the lock is held from here.
   await server.migrateDataRoot();
   // Reconcile only after this process owns the root (the lock was acquired in listen):
@@ -108,13 +125,19 @@ class PenguinServer {
   /** Assigned by readConfig(); every later step reads it. */
   private config!: ServerConfig;
   /** Assigned by loadPlugins(); published to the platform tree by buildDeps(). */
-  private plugins!: PluginHost;
+  private plugins?: PluginHost;
   /** Assigned by createHost(): the store and the swap, built over the packaged platform. */
   private host!: ServerHmrHost;
   /** Assigned by buildDeps(); the merged runtime + business view (see app.ts). */
-  private deps!: ServerBoot;
+  private deps?: ServerBoot;
   /** Assigned by buildApp(). */
-  private app!: ReturnType<typeof createApp>;
+  private app?: ReturnType<typeof createApp>;
+  /** Assigned by readBootstrap() when PENGUIN_BOOTSTRAP_STDIN=1. */
+  private l0Bootstrap: L0BootstrapConfig | null = null;
+  /** Assigned by startL0Surface() when PENGUIN_L0_MODE=1. */
+  private l0Surface: L0SysSurface | null = null;
+  /** Single-flight guard for in-place L0 -> Full Mode promotion on the same port. */
+  private promoteInFlight: Promise<void> | null = null;
   /** Assigned by listen(). */
   private httpServer!: ReturnType<typeof serve>;
   /** Resolves with the port the OS actually bound, once the listener is up. */
@@ -140,6 +163,7 @@ class PenguinServer {
    * was instead of becoming the exception that exits the process.
    */
   private recordProcessError(err: Error, code: "uncaught_exception" | "unhandled_rejection"): void {
+    if (this.deps === undefined) return;
     try {
       this.deps.tree
         .api<Errors>("ObservabilityModule", "Errors")
@@ -167,6 +191,65 @@ class PenguinServer {
 
   loadEnv(): void {
     loadDotenv({ quiet: true });
+  }
+
+  isL0Mode(): boolean {
+    return process.env.PENGUIN_L0_MODE === "1";
+  }
+
+  async readBootstrap(): Promise<void> {
+    if (process.env.PENGUIN_BOOTSTRAP_STDIN === "1") {
+      this.l0Bootstrap = await readL0BootstrapStdin();
+    } else if (this.isL0Mode()) {
+      console.error("PENGUIN_L0_MODE=1 requires PENGUIN_BOOTSTRAP_STDIN=1 with TLS 1.3 + token.");
+      process.exit(1);
+    }
+  }
+
+  async startL0Surface(): Promise<void> {
+    await this.bound;
+    const hmr = hmrControl(this.createHost(), (instance) => this.replace(instance));
+    this.l0Surface = createL0SysSurface(this.l0Bootstrap!, {
+      hmrEndpoint: (req) => hmr.endpoint(req),
+      promote: () => this.promoteToFull(),
+      isPromoted: () => this.app !== undefined,
+    });
+    this.l0Surface.attachUpgrade(this.httpServer as unknown as HttpServer);
+    if (this.ipv6Loopback !== null) {
+      this.l0Surface.attachUpgrade(this.ipv6Loopback as unknown as HttpServer);
+    }
+  }
+
+  /**
+   * Promotes this running single-port server from bare L0 mode to Full Mode in-place,
+   * reusing the bound listener, single-instance lock, and `HmrHost` store.
+   */
+  async promoteToFull(): Promise<void> {
+    if (this.app !== undefined) return;
+    if (this.promoteInFlight !== null) return this.promoteInFlight;
+    const run = (async () => {
+      await this.migrateDataRoot();
+      await this.syncCarriedImage();
+      await hmrMain(
+        this.host,
+        (instance) => this.replace(instance),
+        async (hmr) => {
+          await this.loadPlugins();
+          await this.buildDeps(hmr);
+          this.applyPersistedProxy();
+          await this.seedAdmin();
+          this.buildApp();
+          this.wireDesktopHandlers();
+          await this.printFirstLoginNotice();
+        },
+      );
+    })();
+    this.promoteInFlight = run;
+    try {
+      await run;
+    } finally {
+      if (this.app === undefined) this.promoteInFlight = null;
+    }
   }
 
   /**
@@ -328,7 +411,7 @@ class PenguinServer {
    * handlers).
    */
   applyPersistedProxy(): void {
-    const settings = this.deps.tree.api<Settings>("SettingsModule", "Settings");
+    const settings = this.deps!.tree.api<Settings>("SettingsModule", "Settings");
     applyProxySettings({
       proxyForApp: settings.getProxyForApp(),
       proxyUrl: settings.getProxyUrl(),
@@ -346,7 +429,7 @@ class PenguinServer {
    * in that window met a tree with no modules in it.
    */
   buildApp(): void {
-    this.app = createApp(this.deps);
+    this.app = createApp(this.deps!);
     attachTerminalWebSocket(this.httpServer as unknown as HttpServer, this.terminalWebSocketDeps());
     attachUpgradeSeam(this.httpServer as unknown as HttpServer, this.upgradeSeamDeps());
     if (this.ipv6Loopback !== null) {
@@ -405,16 +488,32 @@ class PenguinServer {
     this.bound = new Promise((resolve) => {
       this.resolveBound = resolve;
     });
+    const tlsOptions =
+      this.l0Bootstrap !== null
+        ? {
+            createServer: https.createServer,
+            serverOptions: l0HttpsServerOptions(this.l0Bootstrap),
+          }
+        : {};
     this.httpServer = serve(
       {
         // `env` carries the Node request: app.ts sets an event stream's idle timeout on its socket.
-        fetch: (request: Request, env) => this.app?.fetch(request, env) ?? startingResponse(),
+        fetch: (request: Request, env) => {
+          if (this.l0Surface !== null && isL0SysRequest(request.url)) {
+            return this.l0Surface.fetch(request);
+          }
+          return this.app?.fetch(request, env) ?? this.l0Surface?.fetch(request) ?? startingResponse();
+        },
         hostname: this.config.host,
         port: this.config.port,
+        ...tlsOptions,
       },
       (info) => this.onListening(info.port),
     );
-    answerStartingUpgrades(this.httpServer as unknown as HttpServer, () => this.app !== undefined);
+    answerStartingUpgrades(
+      this.httpServer as unknown as HttpServer,
+      () => this.app !== undefined || this.l0Surface !== null,
+    );
   }
 
   /**
@@ -425,8 +524,23 @@ class PenguinServer {
    * starting response instead.
    */
   async announce(): Promise<void> {
-    if (this.config.portFile === null) return;
-    writePortFile(this.config.portFile, await this.bound);
+    const port = await this.bound;
+    if (this.config.portFile !== null) {
+      writePortFile(this.config.portFile, port);
+    }
+    if (this.l0Bootstrap !== null) {
+      process.stdout.write(
+        `PENGUIN_L0_READY ${JSON.stringify({
+          ready: true,
+          mode: this.isL0Mode() ? "l0" : "full",
+          scheme: "https",
+          host: this.config.host,
+          port,
+          pid: process.pid,
+          instanceId: this.l0Surface?.instanceId ?? null,
+        })}\n`,
+      );
+    }
   }
 
   /**
@@ -436,22 +550,7 @@ class PenguinServer {
   installProcessHandlers(): void {
     process.on("SIGINT", () => void this.shutdown("SIGINT"));
     process.on("SIGTERM", () => void this.shutdown("SIGTERM"));
-
-    // Desktop shell quit path: POST /api/desktop/shutdown lands here — the same graceful
-    // shutdown as the signals, reachable over HTTP because a Windows child kill is a hard
-    // TerminateProcess with no signal delivery.
-    this.deps.desktop?.onShutdownRequest(() => void this.shutdown("desktop-shutdown"));
-
-    // Client-update relay: under the shell this process is an Electron utilityProcess and
-    // carries process.parentPort; wire it to the desktop service so the update routes can
-    // read the shell's updater snapshot and forward check/install. Absent port (a plain
-    // `penguin server|web` run, or tests) wires nothing.
-    if (this.deps.desktop !== null) {
-      const shellPort = shellPortOf(process);
-      if (shellPort !== null) {
-        wireShellUpdatePort(this.deps.desktop, shellPort, this.deps.shellFrames);
-      }
-    }
+    this.wireDesktopHandlers();
 
     // Process-level error fallback: once a background fire-and-forget promise (title
     // generation, Session drive, etc.) throws, the error reaches the process without
@@ -479,20 +578,33 @@ class PenguinServer {
     });
   }
 
+  private wireDesktopHandlers(): void {
+    this.deps?.desktop?.onShutdownRequest(() => void this.shutdown("desktop-shutdown"));
+    if (this.deps !== undefined && this.deps.desktop !== null) {
+      const shellPort = shellPortOf(process);
+      if (shellPort !== null) {
+        wireShellUpdatePort(this.deps.desktop, shellPort, this.deps.shellFrames);
+      }
+    }
+  }
+
   /** Everything derived from the actual bound port, run once the listener is up. */
   private onListening(port: number): void {
-    console.log(`penguin-server started: http://${this.appHost()}:${port}`);
+    const scheme = this.l0Bootstrap !== null ? "https" : "http";
+    console.log(`penguin-server started: ${scheme}://${this.appHost()}:${port}`);
     console.log(`Data root: ${this.config.root}`);
-    console.log(`SQLite: ${this.config.dbPath}`);
-    // Named for the same reason the data root is: it is the one path the static tail
-    // serves from when no pushed web version is restored, and the only trace of a wrong
-    // PENGUIN_WEB_DIST or a missing build is otherwise a 404 on every page.
-    console.log(`Web dist: ${this.config.webDist}`);
-    if (!fs.existsSync(path.join(this.config.webDist, "index.html"))) {
-      console.warn(
-        `[server] Web dist has no index.html; the Web App answers 404 unless a pushed web ` +
-          `version is restored. Build packages/web or point PENGUIN_WEB_DIST at a build.`,
-      );
+    if (!this.isL0Mode()) {
+      console.log(`SQLite: ${this.config.dbPath}`);
+      // Named for the same reason the data root is: it is the one path the static tail
+      // serves from when no pushed web version is restored, and the only trace of a wrong
+      // PENGUIN_WEB_DIST or a missing build is otherwise a 404 on every page.
+      console.log(`Web dist: ${this.config.webDist}`);
+      if (!fs.existsSync(path.join(this.config.webDist, "index.html"))) {
+        console.warn(
+          `[server] Web dist has no index.html; the Web App answers 404 unless a pushed web ` +
+            `version is restored. Build packages/web or point PENGUIN_WEB_DIST at a build.`,
+        );
+      }
     }
     if (this.config.desktopToken !== null) console.log("Desktop mode: enabled");
     // PORT=0 asked for an ephemeral port: record the real one so everything derived from
@@ -561,10 +673,23 @@ class PenguinServer {
    * every preview URL (same port, counterpart host) would refuse connections.
    */
   private openIpv6Loopback(port: number): void {
+    const tlsOptions =
+      this.l0Bootstrap !== null
+        ? {
+            createServer: https.createServer,
+            serverOptions: l0HttpsServerOptions(this.l0Bootstrap),
+          }
+        : {};
     const loopback = serve({
-      fetch: (request: Request, env) => this.app?.fetch(request, env) ?? startingResponse(),
+      fetch: (request: Request, env) => {
+        if (this.l0Surface !== null && isL0SysRequest(request.url)) {
+          return this.l0Surface.fetch(request);
+        }
+        return this.app?.fetch(request, env) ?? this.l0Surface?.fetch(request) ?? startingResponse();
+      },
       hostname: "::1",
       port,
+      ...tlsOptions,
     });
     this.ipv6Loopback = loopback;
     loopback.on("error", (err: NodeJS.ErrnoException) => {
@@ -572,10 +697,16 @@ class PenguinServer {
         `[server] IPv6 loopback listener unavailable (${err.code ?? err.message}); previews via localhost may not resolve.`,
       );
     });
-    answerStartingUpgrades(loopback as unknown as HttpServer, () => this.app !== undefined);
+    answerStartingUpgrades(
+      loopback as unknown as HttpServer,
+      () => this.app !== undefined || this.l0Surface !== null,
+    );
     // The terminal stream is bound on every listener in buildApp(), this one included, or
     // the terminal only works on whichever address the browser happened to resolve; a
     // loopback opened after buildApp() (never in practice) gets it here.
+    if (this.l0Surface !== null) {
+      this.l0Surface.attachUpgrade(loopback as unknown as HttpServer);
+    }
     if (this.app !== undefined) {
       attachTerminalWebSocket(loopback as unknown as HttpServer, this.terminalWebSocketDeps());
       attachUpgradeSeam(loopback as unknown as HttpServer, this.upgradeSeamDeps());
@@ -588,15 +719,19 @@ class PenguinServer {
    * extension's legacy gate when that generation predates the slot (hmr/upgrade-seam.ts).
    */
   private upgradeSeamDeps() {
-    return platformUpgradeDeps(this.deps.hmr, (line: string) => console.log(line));
+    const base = platformUpgradeDeps(this.deps!.hmr, (line: string) => console.log(line));
+    return {
+      ...base,
+      reserved: (pathname: string) => base.reserved(pathname) || isL0SysPath(pathname),
+    };
   }
 
   /** Terminal WebSocket wiring, shared by every listener this process opens. */
   private terminalWebSocketDeps() {
     const auth = () => this.auth();
     return {
-      hmr: this.deps.hmr,
-      ...originRule(this.deps.config),
+      hmr: this.deps!.hmr,
+      ...originRule(this.deps!.config),
       // A getter: the upgrade handler asks per handshake, and gets the current generation's.
       get authService() {
         return auth();
@@ -619,25 +754,30 @@ class PenguinServer {
     if (this.shuttingDown) return;
     this.shuttingDown = true;
     console.log(`Received ${signal}, shutting down…`);
-    // The CURRENT App's graceful drain (manager: interrupt runs, deny approvals, wait ≤5s
-    // for wrap-up) — through the instance the host holds, which a hot swap keeps current;
-    // no registry pointer needed.
-    await (await this.deps.hmr.ensure()).api.shutdown();
-    // Plugin disposables: async-capable and awaited HERE — the one exit path that can
-    // await — under the same ≤5s convention as the manager's wrap-up above. The registry
-    // sweep below would only fire them without awaiting. Idempotent, so the sweep's
-    // fallback firing right after is a no-op.
-    await Promise.race([
-      this.plugins.dispose(),
-      new Promise<void>((resolve) => setTimeout(resolve, 5000).unref()),
-    ]);
-    // Disposing the host drains the App's effects (scheduler stop, manager hard-stop) and
-    // sweeps the resource registry (live ptys).
-    this.deps.hmr.dispose();
-    this.deps.channels.dispose();
+    this.l0Surface?.dispose();
+    if (this.deps !== undefined) {
+      // The CURRENT App's graceful drain (manager: interrupt runs, deny approvals, wait ≤5s
+      // for wrap-up) — through the instance the host holds, which a hot swap keeps current;
+      // no registry pointer needed.
+      await (await this.deps.hmr.ensure()).api.shutdown();
+      // Plugin disposables: async-capable and awaited HERE — the one exit path that can
+      // await — under the same ≤5s convention as the manager's wrap-up above. The registry
+      // sweep below would only fire them without awaiting. Idempotent, so the sweep's
+      // fallback firing right after is a no-op.
+      if (this.plugins !== undefined) {
+        await Promise.race([
+          this.plugins.dispose(),
+          new Promise<void>((resolve) => setTimeout(resolve, 5000).unref()),
+        ]);
+      }
+      // Disposing the host drains the App's effects (scheduler stop, manager hard-stop) and
+      // sweeps the resource registry (live ptys).
+      this.deps.hmr.dispose();
+      this.deps.channels.dispose();
+    }
     this.ipv6Loopback?.close();
     this.httpServer.close(() => {
-      this.deps.db.close();
+      this.deps?.db.close();
       this.cleanupInstanceFiles();
       process.exit(exitCode);
     });
