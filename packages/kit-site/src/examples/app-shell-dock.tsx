@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import { FileDiffIcon, FilePenIcon, TerminalIcon } from "lucide-react"
-// PenguinHarness's own sidebar and the bar that toggles it and the dock: Kubai line icons sized
-// by NavIcon to match Lucide. The dock's own tabs keep Lucide.
 import { FileTextIcon, MessageCircleIcon, PanelRightIcon, SidebarIcon } from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"
 

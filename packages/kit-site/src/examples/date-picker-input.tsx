@@ -72,12 +72,12 @@ export function DatePickerInput() {
                   id="date-picker"
                   variant="ghost"
                   size="icon-xs"
-                  aria-label="Select date"
+                  aria-label="Pick a date"
                 />
               }
             >
               <CalendarIcon />
-              <span className="sr-only">Select date</span>
+              <span className="sr-only">Pick a date</span>
             </PopoverTrigger>
             <PopoverContent aria-label="Choose a date"
               className="w-auto overflow-hidden p-0"
