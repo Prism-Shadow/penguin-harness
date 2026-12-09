@@ -1452,7 +1452,7 @@ The fix is cut off.
 The long line scrolls inside the log.
 **Don't**
 
-The long line pushes past the frame and widens the page.
+The long line breaks out of the log and runs off the page.
 
 ### Related
 
