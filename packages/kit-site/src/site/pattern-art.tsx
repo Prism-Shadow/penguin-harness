@@ -1,5 +1,5 @@
 import * as React from "react"
-import { InfoIcon, ShieldAlertIcon, ArrowLeftIcon, ChevronDownIcon, CircleSlashIcon, FilterIcon, OctagonXIcon, Trash2Icon, WifiOffIcon, XIcon } from "lucide-react"
+import { InfoIcon, ShieldAlertIcon, ArrowLeftIcon, ChevronDownIcon, FilterIcon, OctagonXIcon, Trash2Icon, WifiOffIcon, XIcon } from "lucide-react"
 import {
   Alert,
   AlertAction,
@@ -102,6 +102,8 @@ function Rows({ n = 4 }: { n?: number }) {
 }
 
 const floating = "bg-popover text-popover-foreground ring-foreground/10 dark:ring-foreground/20 shadow-md ring-1"
+// A dialog takes the ring alone; the scrim does the separating (DESIGN.md §Elevation, level 4).
+const dialogSurface = "bg-popover text-popover-foreground ring-foreground/10 dark:ring-foreground/20 ring-1"
 // The kit's overlay is a light veil that reads in a full window; at the size of a picture it
 // vanishes in dark mode, so the pictures darken it there.
 const scrim = "bg-overlay dark:bg-black/55 absolute inset-0"
@@ -169,7 +171,7 @@ function surfaceWire(id: (typeof surfaces)[number]["id"]) {
         <MiniWindow>
           <Rows n={4} />
           <span className={scrim} />
-          <span className={cn(floating, "absolute inset-x-[18%] top-[22%] flex flex-col gap-1.5 rounded-md p-2")}>
+          <span className={cn(dialogSurface, "absolute inset-x-[18%] top-[22%] flex flex-col gap-1.5 rounded-md p-2")}>
             <Line className="w-2/3" />
             <Line className="w-full" />
             <span className="mt-0.5 flex justify-end gap-1">
@@ -231,9 +233,15 @@ function SurfacesHero() {
   const current = surfaces.find((s) => s.id === id)!
   return (
     <div className="flex w-full flex-col items-center gap-4 self-start">
-      <Segmented size="sm" value={id} onValueChange={(v) => setId(v as typeof id)} aria-label={t("Surface", "承载界面")}>
+      <Segmented
+        size="sm"
+        value={id}
+        onValueChange={(v) => setId(v as typeof id)}
+        aria-label={t("Surface", "承载界面")}
+        className="max-w-full overflow-x-auto"
+      >
         {surfaces.map((s) => (
-          <SegmentedItem key={s.id} value={s.id}>
+          <SegmentedItem key={s.id} value={s.id} className="shrink-0 whitespace-nowrap">
             {t(s.en, s.zh)}
           </SegmentedItem>
         ))}
@@ -256,11 +264,7 @@ function SurfacesHero() {
           </div>
         ))}
       </div>
-      <p className="text-sm">
-        <span className="font-medium">{t(current.en, current.zh)}</span>
-        <span className="text-muted-foreground px-1.5">·</span>
-        <span className="text-muted-foreground">{t(current.forEn, current.forZh)}</span>
-      </p>
+      <p className="text-muted-foreground text-sm">{t(current.forEn, current.forZh)}</p>
     </div>
   )
 }
@@ -330,7 +334,7 @@ const art: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <SessionList dim>
-        <div className={cn(floating, "absolute inset-x-6 top-12 flex flex-col gap-2 rounded-xl p-3 text-xs")}>
+        <div className={cn(dialogSurface, "absolute inset-x-6 top-12 flex flex-col gap-2 rounded-xl p-3 text-xs")}>
           <span className="text-sm font-medium">{t("Filter sessions", "筛选会话")}</span>
           <FilterOptions />
           <span className="flex justify-end gap-1.5">
@@ -349,7 +353,7 @@ const art: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <SessionList dim>
-        <div className={cn(floating, "absolute inset-x-5 top-12 flex flex-col gap-1.5 rounded-xl p-3 text-xs")}>
+        <div className={cn(dialogSurface, "absolute inset-x-5 top-12 flex flex-col gap-1.5 rounded-xl p-3 text-xs")}>
           <span className="text-sm font-medium">{t("Delete “Refactor auth”?", "删除「重构认证」？")}</span>
           <span className="text-muted-foreground text-pretty">
             {t("Its 48 messages and checkpoints will be deleted. This can’t be undone.", "它的 48 条消息和检查点都会被删除，无法恢复。")}
@@ -403,7 +407,7 @@ const art: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <SessionList dim>
-        <div className={cn(floating, "absolute inset-x-6 top-12 flex flex-col gap-2 rounded-xl p-3")}>
+        <div className={cn(dialogSurface, "absolute inset-x-6 top-12 flex flex-col gap-2 rounded-xl p-3")}>
           <span className="text-sm font-medium">{t("Edit session", "编辑会话")}</span>
           <Input className="h-7 text-xs" defaultValue={t("Fix flaky tests", "修复不稳定的测试")} tabIndex={-1} readOnly />
           <span className="flex justify-end gap-1.5">
@@ -440,14 +444,13 @@ const art: Record<string, () => React.ReactNode> = {
   "surface-details-dialog": function DetailsDialog() {
     const t = useT()
     return (
-      <div className="bg-card relative flex min-h-36 w-full flex-col justify-center overflow-hidden rounded-lg border p-3 text-xs">
+      <div className="bg-card relative flex min-h-40 w-full flex-col overflow-hidden rounded-lg border p-3 text-xs">
         <Alert variant="destructive">
           <OctagonXIcon />
           <AlertTitle>{t("The run failed", "运行失败")}</AlertTitle>
-          <AlertDescription>{t("npm test exited with code 1.", "npm test 以退出码 1 结束。")}</AlertDescription>
         </Alert>
         <span className={scrim} />
-        <div className={cn(floating, "absolute inset-x-1.5 top-1/2 flex -translate-y-1/2 flex-col gap-1.5 rounded-xl p-3")}>
+        <div className={cn(dialogSurface, "absolute inset-x-5 top-14 flex flex-col gap-1.5 rounded-xl p-3")}>
           <span className="flex items-center justify-between text-sm font-medium">
             {t("Log", "日志")}
             <XIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
@@ -470,7 +473,7 @@ const art: Record<string, () => React.ReactNode> = {
       <div className="bg-card w-full overflow-hidden rounded-lg border text-xs">
         <AlertBanner variant="warning">
           <WifiOffIcon />
-          <AlertDescription>{t("You’re offline. New messages wait until you reconnect.", "你已离线，新消息会等到重新连接后发出。")}</AlertDescription>
+          <AlertDescription>{t("You’re offline. Changes save when you reconnect.", "你已离线，重新连接后才会保存。")}</AlertDescription>
           <AlertAction>
             <Button size="xs" variant="outline" tabIndex={-1}>
               {t("Retry", "重试")}
@@ -543,7 +546,7 @@ const art: Record<string, () => React.ReactNode> = {
           <Rows n={4} />
         </div>
         <span className={scrim} />
-        <div className={cn(floating, "absolute inset-x-6 top-5 flex flex-col gap-2 rounded-xl p-3")}>
+        <div className={cn(dialogSurface, "absolute inset-x-6 top-5 flex flex-col gap-2 rounded-xl p-3")}>
           <span className="text-sm font-medium">{t("Success!", "成功！")}</span>
           <span className="text-muted-foreground">{t("The session was archived successfully.", "会话已成功归档。")}</span>
           <span className="flex justify-end">
@@ -597,11 +600,11 @@ function NotificationsHero() {
   const t = useT()
   return (
     <div className="relative ml-8 w-[calc(100%-2rem)] max-w-xl text-sm sm:ml-0 sm:w-full">
-      <div className="bg-card rounded-xl border shadow-sm">
+      <div className="bg-card ring-foreground/10 rounded-xl ring-1">
         <div className="relative">
           <AlertBanner variant="warning" className="rounded-t-xl">
             <WifiOffIcon />
-            <AlertDescription>{t("You’re offline. New messages wait until you reconnect.", "你已离线，新消息会等到重新连接后发出。")}</AlertDescription>
+            <AlertDescription>{t("You’re offline. Changes save when you reconnect.", "你已离线，重新连接后才会保存。")}</AlertDescription>
             <AlertAction>
               <Button size="xs" variant="outline" tabIndex={-1}>
                 {t("Retry", "重试")}
@@ -661,7 +664,7 @@ function ApprovalHero() {
   const stage = (id: ApprovalState, node: React.ReactNode) => (
     <div
       key={id}
-      className={cn("col-start-1 row-start-1 flex flex-col gap-3", id !== state && "invisible")}
+      className={cn("col-start-1 row-start-1 flex flex-col justify-center gap-3", id !== state && "invisible")}
       inert={id !== state}
       aria-hidden={id !== state || undefined}
     >
@@ -685,7 +688,7 @@ function ApprovalHero() {
             <Tool state="approval-requested">
               <ToolHeader>
                 <ToolTitle>
-                  {t("Run", "运行")} {command}
+                  {t("Run", "运行")} <code className="font-mono">{command}</code>
                 </ToolTitle>
               </ToolHeader>
             </Tool>
@@ -704,7 +707,7 @@ function ApprovalHero() {
                   value="project"
                   description={
                     <span className="relative flex flex-col gap-1.5">
-                      <span>
+                      <span className="text-pretty">
                         {t("Saves", "将")} <code className="font-mono">{rule}</code>
                         {t(", which matches:", " 保存为规则，匹配：")}
                       </span>
@@ -745,7 +748,7 @@ function ApprovalHero() {
             <Tool state="output-available">
               <ToolHeader>
                 <ToolTitle>
-                  {t("Run", "运行")} {command}
+                  {t("Run", "运行")} <code className="font-mono">{command}</code>
                 </ToolTitle>
               </ToolHeader>
             </Tool>
@@ -774,11 +777,12 @@ function ApprovalHero() {
             </PermissionRuleList>
             <Tool state="output-denied">
               <ToolHeader>
-                <ToolTitle>{t("Run", "运行")} git push --force origin main</ToolTitle>
+                <ToolTitle>
+                  {t("Run", "运行")} <code className="font-mono">git push --force origin main</code>
+                </ToolTitle>
               </ToolHeader>
             </Tool>
-            <p className="text-muted-foreground flex items-center gap-2 text-sm">
-              <CircleSlashIcon aria-hidden="true" className="size-4 shrink-0" />
+            <p className="text-muted-foreground pl-6 text-sm text-pretty">
               <span>
                 {t("Blocked by", "已被")} <code className="font-mono">Bash(git push --force *)</code>
                 {t(". You weren’t asked.", " 拦截，未询问你。")}

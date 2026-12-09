@@ -27,7 +27,9 @@ export function PatternApprovalDenyRule() {
       </PermissionRuleList>
       <Tool state="output-denied">
         <ToolHeader>
-          <ToolTitle>Run git push --force origin main</ToolTitle>
+          <ToolTitle>
+            Run <code className="font-mono">git push --force origin main</code>
+          </ToolTitle>
         </ToolHeader>
         <ToolContent>
           <ToolInput input={{ command: "git push --force origin main" }} />

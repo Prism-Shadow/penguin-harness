@@ -118,10 +118,10 @@ export function PatternCode({ example, label }: { example: string; label?: strin
   }, [example])
   return (
     <Collapsible className="my-4">
-      <CollapsibleTrigger render={<Button variant="outline" size="sm" className="group max-w-full" />}>
+      <CollapsibleTrigger render={<Button variant="outline" size="sm" className="group h-auto min-h-8 max-w-full flex-wrap justify-start py-1.5 text-left whitespace-normal" />}>
         <ChevronDownIcon data-icon="inline-start" className="group-data-[panel-open]:rotate-180" />
         {label ? <span className="shrink-0">{label}</span> : null}
-        <span className={cn("min-w-0 truncate font-mono", label && "text-muted-foreground")} title={`${example}.tsx`}>
+        <span className={cn("min-w-0 font-mono break-all", label && "text-muted-foreground")}>
           {example}.tsx
         </span>
       </CollapsibleTrigger>

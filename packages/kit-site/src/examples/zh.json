@@ -1747,7 +1747,6 @@
  "Run": "运行",
  "Run GPU workloads on a K8s cluster.": "在 K8s 集群上运行 GPU 工作负载。",
  "Run commands": "运行命令",
- "Run git push --force origin main": "运行 git push --force origin main",
  "Run migration tests": "运行迁移测试",
  "Run on another machine": "在其他机器上运行",
  "Run once at": "单次运行时间",

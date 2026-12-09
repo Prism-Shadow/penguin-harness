@@ -59,7 +59,7 @@ Group: General. The more of the page a surface covers, the more it costs the per
 The error stays in view while the log is open.
 **Don't**
 
-The dialog covers the error the log belongs to.
+The error is dimmed behind the log that explains it.
 **Do**
 
 The filter applies at once, and the list stays in view.
