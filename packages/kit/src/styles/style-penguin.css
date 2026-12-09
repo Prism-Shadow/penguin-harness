@@ -1975,4 +1975,23 @@
   .pk-copy-button-icon {
     @apply transition-[scale,opacity] duration-(--duration-state);
   }
+
+  /* MARK: Link */
+  .pk-link {
+    @apply text-foreground decoration-foreground/40 rounded-xs font-medium underline-offset-4 transition-colors outline-none hover:decoration-foreground;
+  }
+
+  /* In running text: underlined at rest; focus turns the underline glacier over a tint (DESIGN.md
+     §Focus), since a ring would paint over the lines above and below. */
+  .pk-link-variant-inline {
+    @apply underline focus-visible:bg-ring/15 focus-visible:decoration-ring focus-visible:decoration-2;
+  }
+
+  .pk-link-variant-standalone {
+    @apply gap-1 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+  }
+
+  .pk-link-external-icon {
+    @apply text-muted-foreground ml-0.5 inline-block size-[0.9em] align-[-0.1em];
+  }
 }
