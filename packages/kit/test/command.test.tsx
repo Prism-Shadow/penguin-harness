@@ -84,3 +84,36 @@ describe("CommandEmpty", () => {
     expect(status(el).textContent).toBe("No results found.")
   })
 })
+
+// V3R1-ca: cmdk scrolls the first item into view when it selects it on mount. With
+// `block: "nearest"` that scrolled the page down to any command menu below the fold.
+describe("Command scrolling", () => {
+  it("does not scroll on mount, and scrolls once focus is inside", () => {
+    const calls: Element[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) {
+      calls.push(this)
+    }
+    try {
+      render(
+        <Command>
+          <CommandInput />
+          <CommandList>
+            <CommandItem>First</CommandItem>
+            <CommandItem>Second</CommandItem>
+          </CommandList>
+        </Command>
+      )
+      act(() => {})
+      expect(calls).toEqual([])
+      const input = host!.querySelector("input")!
+      act(() => input.focus())
+      act(() => {
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
+      })
+      expect(calls.length).toBeGreaterThan(0)
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+})
