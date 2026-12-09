@@ -11,12 +11,14 @@
     @apply text-[15px] leading-[1.75];
   }
   /* No one-character last line (a lone "。" or "辑。" at 390): prose and the page's description
-     wrap with text-wrap: pretty. */
+     wrap with text-wrap-style: pretty. The longhand, never the text-wrap shorthand: the shorthand
+     also resets text-wrap-mode to wrap, and these selectors reach the cells and paragraphs of the
+     kit components rendered in a preview, so it would undo a TableCell's whitespace-nowrap. */
   .kit-prose :is(p, li, blockquote, td) {
-    text-wrap: pretty;
+    text-wrap-style: pretty;
   }
   .kit-prose :is(h2, h3) {
-    text-wrap: balance;
+    text-wrap-style: balance;
   }
   :is(.kit-prose-body, .kit-steps) > :is(p, ul, ol) {
     @apply my-4;
