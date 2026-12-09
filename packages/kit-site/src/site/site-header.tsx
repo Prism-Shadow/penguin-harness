@@ -126,6 +126,7 @@ export function mainNav(lang: "en" | "zh") {
     { to: "/charts", label: t.nav.charts },
     { to: "/colors", label: t.nav.colors },
     { to: "/tokens", label: t.nav.tokens },
+    { to: "/motion", label: t.nav.motion },
   ]
 }
 

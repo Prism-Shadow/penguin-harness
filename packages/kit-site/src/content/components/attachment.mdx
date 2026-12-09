@@ -113,7 +113,7 @@ Use `size` to switch between `default`, `sm`, and `xs`.
 
 ## Group
 
-Wrap attachments in `AttachmentGroup` to lay them out in a horizontally scrollable, snapping row with an edge fade.
+Wrap attachments in `AttachmentGroup` to lay them out in a horizontally scrollable, snapping row with an edge fade. Give each attachment a stable `key`: one removed from the group fades out while the rest close up, and one added fades in where it lands (see [Motion](/motion#attachments)).
 
 <ComponentPreview
   name="attachment-group"
@@ -256,7 +256,7 @@ A full-card overlay that activates the attachment. Renders a `<button>` by defau
 
 ### AttachmentGroup
 
-Lays out attachments in a horizontally scrollable, snapping row.
+Lays out attachments in a horizontally scrollable, snapping row, and animates them as they are added and removed (built on [MotionList](/docs/components/motion-list); instant under reduced motion).
 
 | Prop        | Type     | Default | Description                               |
 | ----------- | -------- | ------- | ----------------------------------------- |

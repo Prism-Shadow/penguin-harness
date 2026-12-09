@@ -62,7 +62,7 @@ function stressSlugs() {
 let pages = (args.pages ?? "/").split(",").map((p) => (p === "home" ? "/" : p));
 if (pages.includes("components")) pages = [...pages.filter((p) => p !== "components"), ...componentSlugs()];
 if (pages.includes("stress")) pages = [...pages.filter((p) => p !== "stress"), ...stressSlugs()];
-if (pages.includes("all")) pages = ["/", "/tokens", "/blocks", "/charts", "/colors", "/docs", "/docs/components", ...componentSlugs()];
+if (pages.includes("all")) pages = ["/", "/tokens", "/motion", "/blocks", "/charts", "/colors", "/docs", "/docs/components", ...componentSlugs()];
 
 /** Waits until every finite CSS animation and transition has finished (spinners loop forever). */
 async function settle(page) {

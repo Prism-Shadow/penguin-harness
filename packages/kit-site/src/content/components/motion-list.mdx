@@ -1,0 +1,110 @@
+---
+title: Motion List
+description: A list whose rows fade out when they leave, fade in when they arrive and slide when the list reorders.
+descriptionZh: "列表的行离开时淡出、加入时淡入、重排时滑到新位置。"
+base: base
+component: true
+---
+
+<ComponentPreview name="motion-list" />
+
+`MotionList` animates the keyed `MotionItem`s inside it. A leaving row fades out on the fast effects spring while the rows around it close the gap on the default spatial spring; a new row fades in where it lands; a row that moves slides there. Nothing animates on the first render, and under reduced motion every change is instant. Interrupting is safe: add a row back while it is leaving and it returns from where it is.
+
+It is the kit's one use of [`motion`](https://motion.dev), loaded through `LazyMotion` with the `domLayout` feature set. `AttachmentGroup`, `Suggestions` and `PlanSteps` use it for their children; the base components do not, so an app that never renders a list like this does not load it. See [Motion](/motion) for the springs and when to use CSS instead.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import { MotionItem, MotionList } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<ul className="relative">
+  <MotionList>
+    {rows.map((row) => (
+      <MotionItem key={row.id} render={<li />}>
+        {row.title}
+      </MotionItem>
+    ))}
+  </MotionList>
+</ul>
+```
+
+`MotionList` renders no element of its own. Put it inside the list element and make that element positioned (`relative`): a leaving row is lifted out of the flow while it fades, so the rows below can move up at once.
+
+`render` takes the element to render as, with its props. A component works too, as long as it passes its props and `ref` to its element:
+
+```tsx fragment
+<SidebarMenu className="relative">
+  <MotionList>
+    {sessions.map((s) => (
+      <MotionItem key={s.id} render={<SidebarMenuItem />}>
+        <SidebarMenuButton>{s.title}</SidebarMenuButton>
+      </MotionItem>
+    ))}
+  </MotionList>
+</SidebarMenu>
+```
+
+## Moving between lists
+
+To move a row from one list to another (a session pinned from Today to Pinned), give it the same `layoutId` in both and put both lists inside one `MotionListGroup`. The row travels from its old place to its new one. The [session list block](/blocks/lists) does this.
+
+```tsx fragment
+<MotionListGroup>
+  <MotionList>{pinned.map((s) => <MotionItem key={s.id} layoutId={s.id} render={<li />}>…</MotionItem>)}</MotionList>
+  <MotionList>{today.map((s) => <MotionItem key={s.id} layoutId={s.id} render={<li />}>…</MotionItem>)}</MotionList>
+</MotionListGroup>
+```
+
+## Instant changes
+
+Rows that come and go because of what the person types (a search filter) should change at once: no motion on frequent keyboard actions. Pass `animate={false}` for those renders.
+
+```tsx fragment
+<MotionList animate={!filtering}>…</MotionList>
+```
+
+## Spring presets
+
+The springs are exported as `spring`, the same values as the `--ease-spring-*` CSS tokens, for any `motion` code of your own. Pass one as a `transition`; never write the numbers.
+
+```tsx fragment
+import { spring } from "@prismshadow/penguin-kit"
+import { m } from "motion/react"
+
+<m.div layout transition={spring.spatial.default} />
+```
+
+| Preset | Stiffness | Damping | Use |
+| --- | --- | --- | --- |
+| `spring.spatial.fast` / `.default` / `.slow` | 1400 / 700 / 300 | 67.35 / 47.62 / 31.18 | Position and size |
+| `spring.effects.fast` / `.default` / `.slow` | 3800 / 1600 / 800 | 123.29 / 80 / 56.57 | Opacity and colour |
+| `spring.expressive.fast` / `.default` / `.slow` | 800 / 380 / 200 | 33.94 / 31.19 / 22.63 | Landing pages only |
+
+Each is `{ type: "spring", stiffness, damping, mass: 1 }` (`SpringPreset`).
+
+## API Reference
+
+### MotionList
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `animate` | `boolean` | `true` | `false` makes this render's changes instant. |
+| `initial` | `boolean` | `false` | Animate the rows present on the first render too. |
+
+### MotionItem
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `render` | `React.ReactElement` | `<div />` | The element to render as, with its props. |
+| `layoutId` | `string` | - | Moves the row between lists of one `MotionListGroup`. |
+| `className` | `string` | - | Merged with the `render` element's classes. |
+
+### MotionListGroup
+
+Wraps lists whose rows move between them. No props besides `children`.

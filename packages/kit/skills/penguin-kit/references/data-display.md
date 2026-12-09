@@ -200,6 +200,48 @@ The fill moves to descendants that match `itemSelector` (Items, links and button
 
 The fill animates its size as well as its position, like the line tabs' indicator: items of different sizes would otherwise make it jump.
 
+## Motion List
+
+A list whose rows fade out when they leave, fade in when they arrive and slide when the list reorders.
+
+- Exports: `MotionList`, `MotionListGroup`, `MotionItem`
+- Types: `MotionListProps`, `MotionItemProps`
+- Full page, every example's source inline: `/docs/components/motion-list.md` on the kit site
+
+### Usage
+
+```tsx
+import { MotionItem, MotionList } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<ul className="relative">
+  <MotionList>
+    {rows.map((row) => (
+      <MotionItem key={row.id} render={<li />}>
+        {row.title}
+      </MotionItem>
+    ))}
+  </MotionList>
+</ul>
+```
+
+`MotionList` renders no element of its own. Put it inside the list element and make that element positioned (`relative`): a leaving row is lifted out of the flow while it fades, so the rows below can move up at once.
+
+`render` takes the element to render as, with its props. A component works too, as long as it passes its props and `ref` to its element:
+
+```tsx fragment
+<SidebarMenu className="relative">
+  <MotionList>
+    {sessions.map((s) => (
+      <MotionItem key={s.id} render={<SidebarMenuItem />}>
+        <SidebarMenuButton>{s.title}</SidebarMenuButton>
+      </MotionItem>
+    ))}
+  </MotionList>
+</SidebarMenu>
+```
+
 ## Table
 
 A responsive table component.
