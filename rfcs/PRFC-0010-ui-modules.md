@@ -12,7 +12,7 @@
 
 The Web App frontend is a **kernel module tree** built on the same module mechanism as the server ([PRFC-0001](PRFC-0001-module.md)): the same `@Interface`, `@Component`, and `@Module` decorators, the same generated `ifaces.json` signature table, and the same boot discipline that validates the entire tree before the first component renders. Built-in domains, shipped plugins, and dynamically loaded runtime plugins all contribute UI through named slots and a narrow host face rather than importing host internals or breaking stylesheet isolation.
 
-This PRFC settles nine durable architectural boundaries:
+This PRFC settles ten durable architectural boundaries:
 
 1. **Boot before first render.** A single composition root imports module definitions and boots the tree once before mounting React; boot performs no network I/O and fails fast if contracts do not match.
 2. **The composition module is named `WebApp`.** `WebAppModule` owns layout framing, routing, and the unified page table (`WebAppModule.pages`), eliminating naming collisions with terminal shells, host shells, and the UI library's `AppShell` primitive.
@@ -22,7 +22,8 @@ This PRFC settles nine durable architectural boundaries:
 6. **Three-tier plugin UI hosting via a narrow host face and browser import map.** Shipped plugins compile in through a stable host face package; runtime external plugins compile via server-side JIT, load natively through `<script type="importmap">`, and boot through the real kernel with per-plugin fault isolation.
 7. **Host Peer Contract (`peerDependencies`) with fail-fast major-version interception.** Shared host singletons (`react`, `react-dom`, host face, UI kit, kernel) must be declared as `peerDependencies` (never bundled, never dev-only), validated against the host's emitted `host-peers.json` before JIT compilation so major upgrades (such as `react@19` to `react@20`) are intercepted cleanly and fixed via plugin update or local recompilation.
 8. **Cascade-isolated styling: recommended unified Tailwind utilities plus optional scoped CSS Modules.** Tailwind utilities locked to host design tokens are the **recommended** styling convention — compiled into a **single** host-managed `@layer utilities` sheet (never separate per-plugin Tailwind sheets, which cause undefined cascade behavior). Tailwind is **not mandatory**: plugins may independently author scoped CSS Modules (`*.module.css`) or namespace-prefixed third-party CSS wrapped into `@layer plugin`, strictly below Theme Packs (`@layer ui-base..ui-font`), with zero per-plugin CSS codegen.
-9. **Semantic-First HTML, two-layer theme contract (`tokens` + `data-slot`), and standard mechanical guardrails.** Plugin UIs pair native Semantic HTML with closed-role shared UI components (grouped by domain subpath, never CSS-as-Props style soup or thin layout wrappers), themed through minimal semantic tokens plus stable `data-slot` hooks, and checked by standard community linters (`stylelint` and `oxlint`).
+9. **Semantic-First HTML, ARIA & accessibility contract, and two-layer theming (`tokens` + `data-slot`).** Plugin UIs pair native Semantic HTML with closed-role shared UI components (grouped by domain subpath, never CSS-as-Props or thin layout wrappers), delegate composite WAI-ARIA APG widgets and Escape-layer stacking to the shared UI library, adapt to containers/locale/user motion & text-size preferences, and pass `stylelint`, `oxlint` (`jsx-a11y`), `axe`, and keyboard verification.
+10. **Explicit fault, lifecycle, stacking, and security boundaries.** Every runtime plugin contribution mounts inside a dedicated ErrorBoundary with deterministic resource and stylesheet teardown on unload, obeys host `z-index` ceilings below the rescue surface, complies with host CSP, and uses sandboxed `iframe` hosting whenever untrusted isolation is required.
 
 ## Motivation
 [motivation]: #motivation
@@ -139,6 +140,21 @@ Styling ownership is enforced by W3C CSS Cascade Layers in one canonical order d
   - **Layer 1 (semantic tokens)**: a compact set of semantic custom properties covering color, radius, typography, elevation/shadow, and spacing/density scale — avoiding proliferation of per-component size/padding tokens (`--ui-badge-pad-md`, etc.).
   - **Layer 2 (`data-slot` hooks in `@layer ui-theme`)**: shared UI components attach stable, uniformly named `data-slot` attributes to their parts so expressive Theme Packs (such as `doodle` or `geek`) can restyle component geometry in `@layer ui-theme`. `data-slot` names are treated as a tested public theming API contract.
 
+### Accessibility (ARIA), responsiveness, and internationalization
+
+- **First Rule of ARIA (native semantics first, ARIA for state only)**: plugins use native interactive and structural HTML (`<button>`, `<a href>`, `<table>` / `<th scope="col">` / `<caption>`, `<dl>`, `<nav>`, `<section aria-labelledby>`) rather than `<div role="button">` or `<div role="table">`. ARIA attributes express dynamic state and accessible names that HTML lacks natively: `aria-sort` (sortable columns), `aria-expanded` / `aria-controls` (disclosures and expandable tree rows), `aria-pressed` (toggle buttons), `aria-current="page"` (active navigation), `aria-busy` / `aria-live="polite"` (async status and announcements), and `aria-label` or `sr-only` text for icon-only controls.
+- **Composite WAI-ARIA APG widgets belong to the shared UI library**: plugins must not hand-roll focus traps, focus restoration, roving `tabindex`, `aria-activedescendant`, Escape-key stacking, or background `inert` management for dialogs, popovers, dropdown/context menus, tabs, comboboxes, or tooltips. All composite interactive widgets are provided by the shared UI library (wrapping Base UI internally).
+- **Landmark, heading, and keyboard continuity**: `WebApp` owns the top-level `<header>`, `<nav>`, and `<main>` landmarks. Each plugin page renders inside `<main>` (never nesting a second `<main>`), starts its heading hierarchy at `<h1>` via `PageHeader` without skipping heading levels, preserves visible `:focus-visible` rings (never stripping outlines without a token focus ring), and remains fully keyboard operable.
+- **Two-tier accessibility verification**: static `oxlint` (`jsx-a11y`) catches invalid ARIA attributes, missing accessible names, and non-semantic click handlers at lint time; automated runtime `axe` scans and keyboard-only walks verify rendered pages across light/dark themes and desktop/mobile widths.
+- **Container-driven responsiveness, scroll containment, and user preferences**: a plugin UI may render in a full desktop page (`1440px`), a split Workbench pane, a Dock panel, or a narrow mobile viewport (`390px`). Layouts adapt through intrinsic flex/grid wrapping and `@container` queries rather than viewport `@media (min-/max-width)` breakpoints, scroll inside their own `PageFrame` container without causing outer document scrollbars, use `rem`/token scales so the user's root text-size preference (`xs`–`xl`) works uniformly, and honor `prefers-reduced-motion` / `data-motion="reduced"` and `forced-colors`.
+- **Internationalization (i18n)**: plugins read the active locale from the host face (`@prismshadow/penguin-web-plugin`) instead of creating private language toggles or reading `navigator.language` directly. Shared UI kit labels come from the host's provider; plugin-owned copy lives in plugin-local message catalogs with at least an English fallback, formatted with `Intl.NumberFormat` / `Intl.DateTimeFormat` and logical CSS properties (`padding-inline`, `margin-inline`, `ps-*`/`pe-*`) where directionality applies.
+
+### Stacking, fault isolation, lifecycle cleanup, and trust boundary
+
+- **Stacking (`z-index`) and Escape-layer discipline**: plugins never hardcode numeric `z-index` values (such as `z-index: 9999`). Overlay elevation uses only the host's semantic layer scale (`--layer-*` / `z-<layer>`), strictly below the Rescue Surface (`CommandPalette`, safe-mode banner) and global notifications. Dismissible overlays participate in the shared UI library's Portal and Escape-layer stack rather than attaching raw `window` `Escape` listeners that collide across plugins.
+- **Per-plugin ErrorBoundary and deterministic unload cleanup**: every runtime plugin contribution (page, dock panel, sidebar section, or layer) mounts inside its own ErrorBoundary so a render crash degrades locally with a recovery action and never unmounts the host shell or sibling plugins. Disabling, unloading, or disposing a plugin deterministically tears down timers, `AbortController` requests, event-stream subscriptions, DOM listeners, and the plugin's dynamically mounted `@layer plugin` `<link>` stylesheets.
+- **CSP compliance and in-tree vs. `iframe` trust model**: in-tree `importmap` plugins execute in the host's origin and JS realm — they are **trusted installed code**, not a security sandbox, yet must still obey host CSP (no `eval`/`new Function`, no unsanitized HTML injection, no external CDN script/font loads, and no direct reads/writes to host-private `penguin.*` `localStorage` keys; plugin persistence uses plugin-scoped storage or server APIs). Any untrusted third-party UI or foreign-framework app must run in the **sandboxed `iframe`** tier with explicit `postMessage` channels.
+
 ### Zero-codegen types and standard mechanical guardrails
 
 To keep plugin packages and agent authoring skills lightweight and independently distributable:
@@ -232,6 +248,18 @@ Compiling separate Tailwind stylesheets per plugin breaks Tailwind's global shor
 
 Turning leaf UI components into style-prop proxies or proliferating component-level CSS variables bloats the UI and theming contracts while degrading consistency and AI authoring accuracy.
 
+### Native semantics first; composite ARIA and Esc layers belong to the shared UI library
+
+> Plugins author native Semantic HTML plus state-only ARIA attributes inside `WebApp`'s single `<main>` landmark, delegate all composite WAI-ARIA APG widgets, Portals, and Escape-layer stacking to the shared UI library, and stay strictly below the rescue surface on the semantic `z-index` scale.
+
+Hand-rolling `<div role="button">` controls, ad-hoc focus traps, raw `window` Escape listeners, or arbitrary `z-index: 9999` values breaks screen-reader navigation, causes cross-plugin overlay collisions, and can obscure or hijack the rescue surface.
+
+### Plugin failures and lifecycles are isolated; untrusted UI runs in a sandboxed iframe
+
+> Every runtime plugin UI contribution mounts behind a per-plugin ErrorBoundary with deterministic resource and stylesheet teardown on unload, obeys host CSP and plugin-scoped storage boundaries, and uses sandboxed `iframe` hosting whenever untrusted execution isolation is required.
+
+Without per-plugin render boundaries and unload cleanup, one crashing or disabled plugin can white-screen the app or leak background polling and stale CSS rules; conflating in-tree `importmap` plugins with a security sandbox creates false isolation guarantees.
+
 ## Drawbacks
 [drawbacks]: #drawbacks
 
@@ -279,4 +307,4 @@ Turning leaf UI components into style-prop proxies or proliferating component-le
 
 ### v1.0.0
 
-- Initial version defining the frontend kernel module tree (`WebAppModule`, slots, unified page table, rescue surface), three-tier plugin UI hosting (shipped, runtime import-map, and sandboxed iframe), mandatory `peerDependencies` + `host-peers.json` fail-fast interception for React and other host major upgrades, cascade-isolated styling (recommended single host-merged `@layer utilities` Tailwind sheet plus optional scoped CSS Modules in `@layer plugin`, strictly banning per-plugin Tailwind sheets), Semantic-First HTML with two-layer `tokens` + `data-slot` theming and domain-subpath UI components, zero-codegen host type distribution, and standard `stylelint` / `oxlint` mechanical guardrails.
+- Initial version defining the frontend kernel module tree (`WebAppModule`, slots, unified page table, rescue surface), three-tier plugin UI hosting (shipped, runtime import-map, and sandboxed iframe), mandatory `peerDependencies` + `host-peers.json` fail-fast interception for React and other host major upgrades, cascade-isolated styling (recommended single host-merged `@layer utilities` Tailwind sheet plus optional scoped CSS Modules in `@layer plugin`, strictly banning per-plugin Tailwind sheets), Semantic-First HTML with ARIA/accessibility, container responsiveness, i18n, and two-layer `tokens` + `data-slot` theming, stacking/ErrorBoundary/unload/CSP trust boundaries, zero-codegen host type distribution, and standard `stylelint` / `oxlint` mechanical guardrails.

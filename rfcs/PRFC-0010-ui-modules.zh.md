@@ -12,7 +12,7 @@
 
 Web App 前端是一棵建立在与服务端相同模块机制之上的 **kernel module tree**（[PRFC-0001](PRFC-0001-module.md)）：同一套 `@Interface`、`@Component`、`@Module` 装饰器，同一份静态生成的 `ifaces.json` 签名表，以及同一个「在首个组件渲染之前校验整棵树」的启动纪律。内置业务域、随仓发布插件与运行时动态加载的外置插件，一律通过命名槽位与窄宿主接口面贡献 UI，而不直接引用宿主内部实现，也不破坏样式表隔离。
 
-本 PRFC 确立九项长期不变的架构边界：
+本 PRFC 确立十项长期不变的架构边界：
 
 1. **首次渲染前完成启动。** 唯一的组合根导入各模块定义，在挂载 React 之前完成整棵树的装配与契约校验；启动过程不发网络请求，契约不匹配时快速失败。
 2. **组合模块命名为 `WebApp`。** `WebAppModule` 掌管应用壳层布局、路由与统一页面表（`WebAppModule.pages`），消除与终端 shell、宿主 shell 以及 UI 库 `AppShell` 组件的命名冲突。
@@ -22,7 +22,8 @@ Web App 前端是一棵建立在与服务端相同模块机制之上的 **kernel
 6. **基于窄宿主面与浏览器 import map 的三层插件 UI 承载。** 随仓插件经稳定宿主面随宿主编译；运行时外置插件由服务端 JIT 编译，通过 `<script type="importmap">` 原生共享宿主运行时并经真实 kernel 启动，单个插件校验失败只隔离到 `unsatisfied` 而不影响宿主或其他插件。
 7. **宿主 Peer 契约（`peerDependencies`）与大版本快速拦截。** 所有宿主单例运行时（`react`、`react-dom`、宿主面、UI 库、kernel）必须声明为 `peerDependencies`（禁止打包进 `dependencies`，也不得只写在 `devDependencies`），在 JIT 编译前对照宿主产出的 `host-peers.json` 做 semver 校验，确保 `react@19` 升级到 `react@20` 等大版本不兼容被准确拦截，并交由插件作者发版或用户本地重新编译修复。
 8. **层叠隔离样式体系：推荐统一 Tailwind 工具类，同时保留可选的局部 CSS Modules。** 锁死在宿主设计 token 上的 Tailwind 工具类是**推荐规范**，但必须由宿主/服务端合并编译进**唯一一份** `@layer utilities`（严禁按插件各自编译独立 Tailwind 样式表，否则必然触发未定义层叠行为）。Tailwind **不是强制规范**：插件依然可以完全独立地编写局部 CSS Modules（`*.module.css`）或带命名空间前缀的第三方 CSS，经 `@layer plugin` 自动隔离，严格位于 Theme Pack（`@layer ui-base..ui-font`）之下，且插件侧零 CSS codegen。
-9. **Semantic-First HTML、两层主题契约（语义 token + `data-slot`）与标准机械护栏。** 插件 UI 以原生语义 HTML 组合封闭语义角色组件（按领域子路径归类，拒绝 CSS-as-Props 样式属性汤与薄布局包装组件），主题由少量语义 token 与稳定 `data-slot` 钩子驱动，全部由成熟社区 Linter（`stylelint` 与 `oxlint`）执行校验。
+9. **Semantic-First HTML、ARIA 无障碍契约与两层主题契约（语义 token + `data-slot`）。** 插件 UI 以原生语义 HTML 组合封闭语义角色组件（按领域子路径归类，拒绝 CSS-as-Props 与薄布局包装组件），将复合 WAI-ARIA APG 控件与 Esc 层栈统一交由共享 UI 库托管，适配容器响应式、国际化与用户字号/动效偏好，并经 `stylelint`、`oxlint`（`jsx-a11y`）、`axe` 与键盘遍历验证。
+10. **明确的故障隔离、卸载清理、层叠与安全信任边界。** 每个运行时插件贡献均挂在独立 ErrorBoundary 内并在卸载时确定性回收资源与样式表，遵守低于恢复面的语义 `z-index` 上限，遵守宿主 CSP，不可信界面一律运行在沙箱 `iframe` 层。
 
 ## Motivation
 [motivation]: #motivation
@@ -139,6 +140,21 @@ export class ExampleWebModule {
   - **第一层（语义 token）**：少量聚焦于颜色、圆角、字体、阴影与间距密度基数的语义 CSS 变量，不再膨胀大量组件级尺寸变量（如 `--ui-badge-pad-md`）。
   - **第二层（`@layer ui-theme` 中的 `data-slot` 钩子）**：共享组件库每个部件暴露命名一致、长期稳定的 `data-slot` 属性，供 `doodle`、`geek` 等风格化 Theme Pack 在 `@layer ui-theme` 中按需重塑外观。`data-slot` 名称作为公开主题契约受测试保护。
 
+### 无障碍（ARIA）、容器响应式与国际化
+
+- **ARIA 第一原则（原生语义优先，ARIA 只补状态）**：插件优先使用原生交互与结构 HTML（`<button>`、`<a href>`、`<table>` / `<th scope="col">` / `<caption>`、`<dl>`、`<nav>`、`<section aria-labelledby>`），禁止 `<div role="button">` 或 `<div role="table">`；ARIA 仅用于表达 HTML 无原生属性的动态状态与可访问名称：`aria-sort`（排序列）、`aria-expanded` / `aria-controls`（折展与树形行）、`aria-pressed`（切换按钮）、`aria-current="page"`（当前导航项）、`aria-busy` / `aria-live="polite"`（异步状态与播报），以及纯图标按钮的 `aria-label` 或 `sr-only` 文本。
+- **复合 WAI-ARIA APG 控件归属共享 UI 库**：插件不得自行手写对话框、气泡、下拉/右键菜单、标签页、组合框或提示框的焦点陷阱（focus trap）、焦点返回、roving `tabindex`、`aria-activedescendant`、Esc 层栈或背景 `inert` 管理；所有复合交互控件一律由共享 UI 库（内部基于 Base UI）统一提供。
+- **Landmark、标题层级与键盘连续性**：宿主 `WebApp` 拥有顶层 `<header>`、`<nav>` 与 `<main>` 地标。插件页渲染在 `<main>` 内部（禁止嵌套第二个 `<main>`），标题层级经 `PageHeader` 从 `<h1>` 起步且不跳级，保留清晰的 `:focus-visible` 焦点环（禁止在未提供 token 焦点样式时去掉 outline），并保证全程可纯键盘操作。
+- **两级无障碍机械验收**：静态层由 `oxlint`（`jsx-a11y`）在 lint 阶段拦截无效 ARIA 属性、缺少可访问名称与非语义点击事件；运行时由自动化 `axe` 扫描与纯键盘遍历覆盖明暗主题和桌面/移动双视口。
+- **容器驱动响应式、滚动自闭与用户偏好**：同一个插件界面可能渲染在桌面整页（`1440px`）、分屏 Workbench、Dock 面板或移动端窄屏（`390px`）。布局须通过内生 flex/grid 折行与 `@container` 查询适配，不使用视口宽高 `@media (min-/max-width)` 断点；内容在自身 `PageFrame` 容器内滚动，不得导致外层文档出现滚动条；字号与间距使用 `rem` 与设计 token 以继承用户的根字号设置（`xs`–`xl`），并遵守 `prefers-reduced-motion` / `data-motion="reduced"` 与 `forced-colors`。
+- **国际化（i18n）**：插件从宿主面（`@prismshadow/penguin-web-plugin`）读取当前语言，不得私自做语言开关或直接读 `navigator.language`。共享组件文案由宿主统一 provider 提供；插件自有文案放在插件内部词典（至少保留英文兜底），数字与日期使用 `Intl.NumberFormat` / `Intl.DateTimeFormat`，方向敏感间距优先使用逻辑 CSS 属性（`padding-inline`、`margin-inline`、`ps-*`/`pe-*`）。
+
+### 层叠次序、故障隔离、生命周期清理与安全信任边界
+
+- **`z-index` 层叠与 Esc 层栈纪律**：插件禁止硬编码任意数字 `z-index`（如 `z-index: 9999`），浮层层级只允许使用宿主语义层阶（`--layer-*` / `z-<layer>`），且严格低于恢复面（命令面板、安全模式横幅）与全局通知层。可关闭浮层统一接入共享 UI 库的 Portal 与 Esc 层栈，禁止注册原始 `window` 的 `Escape` 监听造成跨插件误关。
+- **按插件独立的 ErrorBoundary 与确定性卸载清理**：每一个运行时插件贡献（页面、停靠面板、侧栏分区或全局层）均包裹在独立 ErrorBoundary 内，单个插件渲染崩溃只在局部降级展示恢复操作，绝不拖垮宿主壳层或相邻插件。禁用、卸载或销毁插件时，必须确定性回收定时器、`AbortController` 请求、事件流订阅、DOM 监听以及该插件动态挂载的 `@layer plugin` `<link>` 样式表。
+- **CSP 合规与同树 vs. `iframe` 安全信任模型**：通过 `importmap` 同树挂载的插件与宿主共享同一源与 JS 执行域——它们属于**受信任的已安装代码**，并非安全沙箱，但仍必须遵守宿主 CSP（禁止 `eval`/`new Function`、禁止未清洗 HTML 注入、禁止外链 CDN 脚本或字体、禁止直接读写宿主私有 `penguin.*` `localStorage` 键，插件持久化须走插件作用域存储或服务端 API）。任何不可信第三方 UI 或异构框架应用都必须运行在带显式 `postMessage` 通道的**沙箱 `iframe`** 层。
+
 ### 零 codegen 类型分发与标准机械护栏
 
 为保证插件包与 AI 编写 Skill 极简、可独立分发：
@@ -232,6 +248,18 @@ export class ExampleWebModule {
 
 将叶子组件做成样式属性代理或堆砌大量组件级 CSS 变量，会让 UI 与主题契约失控膨胀，并降低视觉一致性与 AI 一次写对率。
 
+### 原生语义优先；复合 ARIA 与 Esc 层栈归属共享 UI 库
+
+> 插件在 `WebApp` 唯一的 `<main>` 地标内编写原生语义 HTML 与状态型 ARIA 属性，将全部复合 WAI-ARIA APG 控件、Portal 与 Esc 层栈委托给共享 UI 库，并在语义 `z-index` 标尺上严格低于恢复面。
+
+手搓 `<div role="button">`、私造焦点陷阱、挂原始 `window` Esc 监听或写死 `z-index: 9999`，会破坏读屏器导航、造成跨插件浮层互撞，甚至遮挡或劫持恢复面。
+
+### 插件故障与生命周期严格隔离；不可信界面运行在沙箱 iframe
+
+> 每一个运行时插件 UI 贡献都必须挂载在独立 ErrorBoundary 之后并在卸载时确定性回收资源与样式表，遵守宿主 CSP 与插件作用域存储边界；需要不可信执行隔离的界面必须使用沙箱 `iframe` 承载。
+
+缺少按插件独立的渲染错误边界与卸载清理会让单个坏插件白屏整个应用或泄漏后台轮询与残留 CSS；而将同树 `importmap` 插件误当成安全沙箱则会制造虚假的隔离假设。
+
 ## Drawbacks
 [drawbacks]: #drawbacks
 
@@ -279,4 +307,4 @@ export class ExampleWebModule {
 
 ### v1.0.0
 
-- 初始版本：定义前端 kernel 模块树（`WebAppModule`、命名槽位、统一页面表、恢复面）、三层插件 UI 承载（随仓、运行时 import map 与沙箱 iframe）、`react` 等宿主单例的强制 `peerDependencies` 与 `host-peers.json` 大版本拦截及重编修复闭环、层叠隔离样式体系（推荐宿主单次合并 `@layer utilities` Tailwind 与可选的 `@layer plugin` 局部 CSS Modules，严禁按插件独立编译 Tailwind）、Semantic-First HTML 与两层 `tokens` + `data-slot` 主题契约、零 codegen 宿主类型分发以及标准 `stylelint` / `oxlint` 机械护栏。
+- 初始版本：定义前端 kernel 模块树（`WebAppModule`、命名槽位、统一页面表、恢复面）、三层插件 UI 承载（随仓、运行时 import map 与沙箱 iframe）、`react` 等宿主单例的强制 `peerDependencies` 与 `host-peers.json` 大版本拦截及重编修复闭环、层叠隔离样式体系（推荐宿主单次合并 `@layer utilities` Tailwind 与可选的 `@layer plugin` 局部 CSS Modules，严禁按插件独立编译 Tailwind）、Semantic-First HTML 与 ARIA 无障碍/容器响应式/国际化及两层 `tokens` + `data-slot` 主题契约、层叠/ErrorBoundary/卸载清理/CSP 安全信任边界、零 codegen 宿主类型分发以及标准 `stylelint` / `oxlint` 机械护栏。
