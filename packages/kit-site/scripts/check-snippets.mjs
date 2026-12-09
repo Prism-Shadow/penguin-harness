@@ -50,7 +50,13 @@ const parses = (code) =>
 // --content <dir> checks another content root (with components/ and docs/ inside), e.g. in tests.
 const at = process.argv.indexOf("--content");
 const content = at > 0 ? path.resolve(process.argv[at + 1]) : path.join(site, "src/content");
-const dirs = ["components", "docs"].map((d) => path.join(content, d)).filter((d) => fs.existsSync(d));
+// The kit's agent skill (packages/kit/skills, plain .md) is checked with the docs it is built from.
+const skills = path.resolve(site, "../kit/skills");
+const skillDirs =
+  at > 0 || !fs.existsSync(skills)
+    ? []
+    : fs.readdirSync(skills).flatMap((s) => [path.join(skills, s), path.join(skills, s, "references")]);
+const dirs = [...["components", "docs"].map((d) => path.join(content, d)), ...skillDirs].filter((d) => fs.existsSync(d));
 const files = [];
 const lineMap = new Map(); // generated file → [{ start, page, block, line }]
 const errors = [];
@@ -100,7 +106,7 @@ function importedNames(clause) {
 }
 
 for (const dir of dirs) {
-  for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".mdx"))) {
+  for (const f of fs.readdirSync(dir).filter((f) => /\.mdx?$/.test(f))) {
     const src = fs.readFileSync(path.join(dir, f), "utf8");
     const page = `${path.basename(dir)}/${f}`;
     // Every fence counts toward the block number, so "block N" is the Nth fence on the page.
@@ -181,7 +187,7 @@ for (const dir of dirs) {
     // the page imports fails with "Cannot find name".
     const kv = values.filter((v) => kitImported.has(v));
     const kt = types.filter((v) => kitImported.has(v));
-    const name = `${path.basename(dir)}_${f.replace(".mdx", "").replace(/-/g, "_")}.tsx`;
+    const name = `${path.basename(dir)}_${f.replace(/\.mdx?$/, "").replace(/-/g, "_")}.tsx`;
     let body =
       `import * as React from "react"\n` +
       (reactImported.size ? `import { ${[...reactImported].join(", ")} } from "react"\n` : "") +
