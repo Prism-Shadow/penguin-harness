@@ -16,25 +16,25 @@ export function InputGroupBlockEnd() {
   return (
     <FieldGroup className="max-w-sm">
       <Field>
-        <FieldLabel htmlFor="block-end-input">Amount</FieldLabel>
+        <FieldLabel htmlFor="block-end-input">Daily budget</FieldLabel>
         <InputGroup className="h-auto">
-          <InputGroupInput id="block-end-input" placeholder="Enter amount" />
+          <InputGroupInput id="block-end-input" placeholder="25.00" />
           <InputGroupAddon align="block-end">
-            <InputGroupText>USD</InputGroupText>
+            <InputGroupText>USD per day</InputGroupText>
           </InputGroupAddon>
         </InputGroup>
       </Field>
       <Field>
-        <FieldLabel htmlFor="block-end-textarea">Comment</FieldLabel>
+        <FieldLabel htmlFor="block-end-textarea">Follow-up</FieldLabel>
         <InputGroup>
           <InputGroupTextarea
             id="block-end-textarea"
-            placeholder="Write a comment…"
+            placeholder="Ask a follow-up…"
           />
           <InputGroupAddon align="block-end">
             <InputGroupText>0/280</InputGroupText>
             <InputGroupButton variant="default" size="sm" className="ml-auto">
-              Post
+              Send
             </InputGroupButton>
           </InputGroupAddon>
         </InputGroup>

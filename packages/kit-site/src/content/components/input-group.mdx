@@ -32,7 +32,7 @@ import {
 
 ```tsx showLineNumbers
 <InputGroup>
-  <InputGroupInput placeholder="Search..." />
+  <InputGroupInput placeholder="Search sessions…" />
   <InputGroupAddon>
     <SearchIcon />
   </InputGroupAddon>
@@ -165,7 +165,7 @@ The main component that wraps inputs and addons.
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 ```tsx
 <InputGroup>
@@ -186,7 +186,7 @@ Displays icons, text, buttons, or other content alongside inputs.
 | Prop        | Type                                                             | Default          |
 | ----------- | ---------------------------------------------------------------- | ---------------- |
 | `align`     | `"inline-start" \| "inline-end" \| "block-start" \| "block-end"` | `"inline-start"` |
-| `className` | `string`                                                         |                  |
+| `className` | `string`                                                         | -                |
 
 ```tsx
 <InputGroupAddon align="inline-end">
@@ -213,7 +213,7 @@ Displays buttons within input groups.
 | ----------- | ----------------------------------------------------------------------------- | --------- |
 | `size`      | `"xs" \| "icon-xs" \| "sm" \| "icon-sm"`                                      | `"xs"`    |
 | `variant`   | `"default" \| "destructive" \| "outline" \| "secondary" \| "ghost" \| "link"` | `"ghost"` |
-| `className` | `string`                                                                      |           |
+| `className` | `string`                                                                      | -         |
 
 ```tsx
 <InputGroupButton>Button</InputGroupButton>
@@ -228,13 +228,13 @@ Replacement for `<Input />` when building input groups. This component has the i
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 All other props are passed through to the underlying `<Input />` component.
 
 ```tsx
 <InputGroup>
-  <InputGroupInput placeholder="Enter text..." />
+  <InputGroupInput placeholder="Search sessions…" />
   <InputGroupAddon>
     <SearchIcon />
   </InputGroupAddon>
@@ -247,13 +247,13 @@ Replacement for `<Textarea />` when building input groups. This component has th
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 All other props are passed through to the underlying `<Textarea />` component.
 
 ```tsx
 <InputGroup>
-  <InputGroupTextarea placeholder="Enter message..." />
+  <InputGroupTextarea placeholder="Ask a follow-up…" />
   <InputGroupAddon align="block-end">
     <InputGroupButton>Send</InputGroupButton>
   </InputGroupAddon>

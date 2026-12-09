@@ -1,9 +1,9 @@
 import {
   CheckIcon,
-  CreditCardIcon,
+  GitBranchIcon,
   InfoIcon,
-  MailIcon,
   SearchIcon,
+  ServerIcon,
   StarIcon,
 } from "lucide-react"
 
@@ -17,28 +17,28 @@ export default function InputGroupIcon() {
   return (
     <div className="grid w-full max-w-sm gap-6">
       <InputGroup>
-        <InputGroupInput placeholder="Search..." />
+        <InputGroupInput placeholder="Search sessions…" />
         <InputGroupAddon>
           <SearchIcon />
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput type="email" placeholder="Enter your email" />
+        <InputGroupInput placeholder="Branch name" />
         <InputGroupAddon>
-          <MailIcon />
+          <GitBranchIcon />
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder="Card number" />
+        <InputGroupInput placeholder="Machine address" />
         <InputGroupAddon>
-          <CreditCardIcon />
+          <ServerIcon />
         </InputGroupAddon>
         <InputGroupAddon align="inline-end">
           <CheckIcon />
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder="Card number" />
+        <InputGroupInput placeholder="Model ID" />
         <InputGroupAddon align="inline-end">
           <StarIcon />
           <InfoIcon />

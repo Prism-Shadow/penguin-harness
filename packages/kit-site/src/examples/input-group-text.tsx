@@ -13,31 +13,31 @@ export default function InputGroupTextExample() {
         <InputGroupAddon>
           <InputGroupText>$</InputGroupText>
         </InputGroupAddon>
-        <InputGroupInput placeholder="0.00" />
+        <InputGroupInput placeholder="25.00" />
         <InputGroupAddon align="inline-end">
-          <InputGroupText>USD</InputGroupText>
+          <InputGroupText>per day</InputGroupText>
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
         <InputGroupAddon>
           <InputGroupText>https://</InputGroupText>
         </InputGroupAddon>
-        <InputGroupInput placeholder="example.com" className="pl-0.5!" />
+        <InputGroupInput placeholder="mcp.example.com" className="pl-0.5!" />
         <InputGroupAddon align="inline-end">
-          <InputGroupText>.com</InputGroupText>
+          <InputGroupText>/sse</InputGroupText>
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder="Enter your username" />
+        <InputGroupInput placeholder="8,000" />
         <InputGroupAddon align="inline-end">
-          <InputGroupText>@company.com</InputGroupText>
+          <InputGroupText>tokens</InputGroupText>
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupTextarea placeholder="Enter your message" />
+        <InputGroupTextarea placeholder="Instructions for this Project" />
         <InputGroupAddon align="block-end">
           <InputGroupText className="text-xs text-muted-foreground">
-            120 characters left
+            2,000 characters left
           </InputGroupText>
         </InputGroupAddon>
       </InputGroup>
