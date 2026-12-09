@@ -1052,7 +1052,7 @@ function Verified() {
   )
 }
 
-function VerificationSummary({ pins = false, skipped = true }: { pins?: boolean; skipped?: boolean }) {
+function VerificationSummary({ pins = false }: { pins?: boolean }) {
   const t = useT()
   return (
     <div className="flex w-full flex-col gap-4">
@@ -1066,11 +1066,9 @@ function VerificationSummary({ pins = false, skipped = true }: { pins?: boolean;
           <code className={mono}>.env.example</code>
         </Check>
       </CheckGroup>
-      {skipped ? (
-        <CheckGroup title={t("Skipped", "已跳过")} pin={pins ? 3 : undefined}>
-          <Check icon={<CircleSlashIcon />}>{t("The end-to-end tests: no browser on this machine", "端到端测试：这台机器上没有浏览器")}</Check>
-        </CheckGroup>
-      ) : null}
+      <CheckGroup title={t("Skipped", "已跳过")} pin={pins ? 3 : undefined}>
+        <Check icon={<CircleSlashIcon />}>{t("The end-to-end tests: no browser on this machine", "端到端测试：这台机器上没有浏览器")}</Check>
+      </CheckGroup>
     </div>
   )
 }
@@ -1110,8 +1108,6 @@ const verificationArt: Record<string, () => React.ReactNode> = {
       </p>
     )
   },
-  "verify-skipped-listed": () => <VerificationSummary />,
-  "verify-skipped-silent": () => <VerificationSummary skipped={false} />,
 }
 
 /* -------------------------------------------------------------------------------------------- */
