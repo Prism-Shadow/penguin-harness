@@ -7,7 +7,8 @@
  *   running waits for it and attaches again, and concurrent commands share one attach.
  * - After 60 s without a command the tab is detached, which takes Chrome's "is debugging this
  *   browser" bar away once the agent is done. The relayed-event list survives; the server sends
- *   it again with its next command anyway.
+ *   it again with its next command anyway. Not while the tab is `hold`: an agent's turn lease
+ *   holds it, and the block on the user's input it may carry would go with the session.
  * - The bar's Cancel (`canceled_by_user`) is the user's kill switch: every driven tab is
  *   released at once, and none is attached again until the user hands it over again.
  * - A page Chrome does not let an extension debug (chrome://, the Web Store, file://) releases
@@ -35,6 +36,8 @@ interface Session {
   detaching: boolean;
   relayed: Set<string>;
   inflight: number;
+  /** An agent's turn lease holds the tab: no idle detach. */
+  held: boolean;
   idle: ReturnType<typeof setTimeout> | null;
   /** The tab's attach/detach queue. */
   queue: Promise<void>;
@@ -116,6 +119,18 @@ export class Debuggee {
     });
   }
 
+  /**
+   * An agent's turn lease holds the tab (`true`) or no longer does: while held it is not detached
+   * for idleness; let go, the idle time starts over.
+   */
+  hold(tabId: number, held: boolean): void {
+    const session = held ? this.session(tabId) : this.sessions.get(tabId);
+    if (session === undefined || session.held === held) return;
+    session.held = held;
+    if (held) this.clearIdle(session);
+    else if (session.attached && session.inflight === 0) this.armIdle(tabId, session);
+  }
+
   /** Detaches every tab now (Pause); the next command attaches again. */
   detachAll(): void {
     for (const [tabId, session] of this.sessions) {
@@ -132,6 +147,7 @@ export class Debuggee {
         detaching: false,
         relayed: new Set(),
         inflight: 0,
+        held: false,
         idle: null,
         queue: Promise.resolve(),
       };
@@ -199,6 +215,7 @@ export class Debuggee {
 
   private armIdle(tabId: number, session: Session): void {
     this.clearIdle(session);
+    if (session.held) return;
     session.idle = setTimeout(() => {
       session.idle = null;
       void this.enqueueDetach(tabId, session);

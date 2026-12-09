@@ -5,6 +5,9 @@
  * - Which browser the agents drive, Built-in or System Chrome — only in the desktop app, where
  *   the server offers both (GET /backend's `choices`). It applies on the click, like the Browser
  *   panel's own choice; an agent at work refuses it with a toast.
+ * - "Let me use the browser while the Agent drives" (off by default): off, the page ignores the
+ *   user's clicks, scrolling and keys while an agent's turn holds it, until they take control. It
+ *   applies on the click, to the turns already under way too; an agent's token cannot write it.
  * - The Chromes paired to the account: the extension's name, its version, when it was last
  *   connected, and a dot for whether it is connected now. Revoke asks first — the agents lose
  *   that Chrome and it has to be paired again — and the list follows the server's word on the
@@ -29,6 +32,7 @@ import {
   SettingsEmpty,
   SettingsGroup,
   SettingsSection,
+  ToggleRow,
   Waiting,
   toastSuccess,
 } from "@prismshadow/penguin-ui";
@@ -132,6 +136,61 @@ export function PairedChromes({
   );
 }
 
+/**
+ * The switch for using the browser while an agent drives it, committed on the click. Absent until
+ * read, and on a server too old to have it.
+ */
+export function UserInputRow() {
+  /** What the switch shows: the stored value, or the pending one while a write is in flight. */
+  const [allow, setAllow] = useState<boolean | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .getBrowserUserInput()
+      .then((res) => {
+        if (!cancelled) setAllow(res.allowWhileDriving);
+      })
+      .catch(() => {
+        if (!cancelled) setAllow(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  if (allow === null) return null;
+  const change = (next: boolean) => {
+    if (busy) return;
+    const previous = allow;
+    setAllow(next);
+    setBusy(true);
+    api.putBrowserUserInput(next).then(
+      (res) => {
+        setAllow(res.allowWhileDriving);
+        setBusy(false);
+      },
+      (err: unknown) => {
+        setAllow(previous);
+        setBusy(false);
+        toastApiError(err, { text: S.browserSettings.userInputFailed(apiErrorText(err)) });
+      },
+    );
+  };
+  return (
+    <SettingsGroup>
+      <ToggleRow
+        label={S.browserSettings.allowWhileDriving}
+        info={S.browserSettings.allowWhileDrivingInfo}
+        checked={allow}
+        onChange={change}
+        disabled={busy}
+      />
+    </SettingsGroup>
+  );
+}
+
 export function BrowserSection() {
   const [choice, setChoice] = useState<BrowserBackendResponse | null>(null);
   const [list, setList] = useState<BrowserExtensionsResponse | null>(null);
@@ -183,6 +242,7 @@ export function BrowserSection() {
           </PrefRow>
         </SettingsGroup>
       )}
+      <UserInputRow />
       {list === null ? <Waiting rows={2} /> : <PairedChromes list={list} onRevoke={setRevoking} />}
       {list !== null &&
         (list.enabled ? (

@@ -1385,6 +1385,8 @@ Agent 用 `penguin browser` 驱动的浏览器，路由位于 `/api/builtin-brow
 | POST | `/tabs/claim` | 内置：窗口认领它为某个打开请求创建的标签页：`{requestId, tabId}` |
 | POST | `/tabs/on-screen` | 内置：窗口当前显示的标签页，或 `null` |
 | POST | `/tabs/:tab/activate` | 设为当前标签页；在 `chrome` 上，Chrome 也会切到该标签页 |
+| POST | `/tabs/:tab/control` | 从占用该标签页的 Agent 回合手中接管，或交还给它：`{to: "user" \| "agent"}` → `{lease}` |
+| GET / PUT | `/user-input` | 调用者的「Agent 操作浏览器时允许我操作」：`{allowWhileDriving}`，默认关闭 |
 | DELETE | `/tabs/:tab` | 关闭标签页；`204` |
 | POST | `/tabs/:tab/navigate`、`scan`、`exec`、`click`、`type`、`screenshot`、`cdp` | Agent 的各项操作，见 [penguin browser](/cli#penguin-browser) |
 | GET | `/import/sources` | 内置：可导入的系统浏览器个人资料，以及调用者已连接的 Chrome 扩展（`chrome-extension`，只有 Cookie）→ `{sources, extension?}`，`extension` 说明扩展为何未列出 |
@@ -1403,12 +1405,14 @@ Agent 用 `penguin browser` 驱动的浏览器，路由位于 `/api/builtin-brow
 ### 谁可以调用什么
 
 - 所有路由都接受任何已登录的用户。内置浏览器及只属于它的功能（导入、历史记录、清除数据、`/tabs/claim`、主页）只对管理员开放，普通成员得到 `403` `admin_required`。对 `chrome` 后端调用导入、历史记录和清除数据时，返回 `405` `not_supported`。
-- `PUT /backend` 和 `POST /extension/pairings` 只能由已登录的本人操作：本机 API token 得到 `403` `human_required`。调用者不能选择的后端返回 `405` `not_supported`（普通成员要求 `builtin` 时返回 `403` `admin_required`），Agent 正在操作浏览器时切换返回 `409` `action_in_flight`。切换不会关闭任何标签页。
+- `PUT /backend`、`PUT /user-input`、`POST /tabs/:tab/control` 和 `POST /extension/pairings` 只能由已登录的本人操作：本机 API token 得到 `403` `human_required`。对没有 Agent 回合占用的标签页调用 `POST /tabs/:tab/control`，或在占用者所属用户允许自己同时操作时请求 `to: "user"`，返回 `409` `not_driven`。调用者不能选择的后端返回 `405` `not_supported`（普通成员要求 `builtin` 时返回 `403` `admin_required`），Agent 正在操作浏览器时切换返回 `409` `action_in_flight`。切换不会关闭任何标签页。
 - Agent 的调用使用本机 API token，其身份是管理员。这样的调用带有 `sessionId`（在请求体里，或 `GET`、`DELETE` 的查询参数里）时，服务器改按正在驱动该会话的那个人行事：发起该会话当前这轮运行的人，或定时任务的创建者，再不然是 Project 的所有者。Agent 驱动的就是这个人的 Chrome，从不使用其他用户的 Chrome。
 - `GET /extension` 和 `DELETE /extension/:id` 只能看到调用者自己的配对。配对码只能用一次，10 分钟内有效，输错五次即作废；新生成的配对码会取代调用者之前的那个。
 - 配对码附带的 `origin` 是扩展配对时连接的地址：浏览器的[公共源](/security#网络暴露面)，而不是请求的 `Origin` 头。
 
-后端无法驱动时，操作返回 `503` `browser_unavailable`，错误码旁带一个 `reason`。内置后端：`not_desktop`（没有桌面 shell）、`shell_unsupported`（shell 版本过旧，无法承载浏览器）或 `no_window`（没有窗口认领新标签页）。Chrome 后端：`extension_not_paired`、`extension_disconnected` 或 `extension_disabled`。不带 `reason` 时，错误信息会说明原因，例如用户暂停了扩展。在 `chrome` 上，用户收回的标签页返回 `409` `tab_released`；超出标签页范围的原始 CDP 返回 `403` `cdp_refused`，包括 `Target`、`Browser`、`Storage`、`Fetch`、`Extensions`、`Tethering` 和 `Security` 域，读写 Cookie、清除缓存或拦截请求的 `Network` 方法，以及 `DOM.setFileInputFiles` 和 `Page.setDownloadBehavior`。
+Agent 在一轮中的第一条浏览器命令会为它的 Session 开始一份浏览器租约，此后每条命令续期：它覆盖该 Session 用到的所有标签页，让 `active` 始终指向该 Session 的标签页，并在这一轮结束、Session 停止或 30 秒内没有命令时结束。用户接管期间，空闲不会让它结束。带 `sessionId` 的 `status` 在 `leases` 中列出该 Session 的租约（`{sessionId, tabIds, control, allowWhileDriving}`），每次变化都由 `builtin_browser_control` 事件发出（结束时 `lease: null`）。用户接管期间，该 Session 的标签页操作以及 `open`、`activate`、`close` 返回 `409` `user_in_control`。除非 `allowWhileDriving` 打开，租约期间用户对页面的输入会被拦截。
+
+后端无法驱动时，操作返回 `503` `browser_unavailable`，错误码旁带一个 `reason`。内置后端：`not_desktop`（没有桌面 shell）、`shell_unsupported`（shell 版本过旧，无法承载浏览器）或 `no_window`（没有窗口认领新标签页）。Chrome 后端：`extension_not_paired`、`extension_disconnected` 或 `extension_disabled`。不带 `reason` 时，错误信息会说明原因，例如用户暂停了扩展。在 `chrome` 上，用户收回的标签页返回 `409` `tab_released`；超出标签页范围的原始 CDP 返回 `403` `cdp_refused`。两种后端都拒绝 `Input.setIgnoreInputEvents`，因为服务器会在 Agent 输入前后自行设置它。在 `chrome` 上拒绝的有 `Target`、`Browser`、`Storage`、`Fetch`、`Extensions`、`Tethering` 和 `Security` 域，读写 Cookie、清除缓存或拦截请求的 `Network` 方法，以及 `DOM.setFileInputFiles` 和 `Page.setDownloadBehavior`。
 
 ### 扩展的配对与 WebSocket
 

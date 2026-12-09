@@ -1082,6 +1082,34 @@ describe("errors", () => {
     expect(err()).toBe(`error: browser_unavailable: ${paused}\n`);
   });
 
+  it("status inside a session says who operates its pages; a command while the user holds them says to wait", async () => {
+    process.env.PENGUIN_SESSION_ID = SESSION;
+    const leased = (control: "agent" | "user") => ({
+      body: {
+        available: true,
+        backend: "builtin",
+        tabs: [ORDERS],
+        activeTabId: 12,
+        leases: [{ sessionId: SESSION, tabIds: [12], control, allowWhileDriving: false }],
+      },
+    });
+    routes["GET /status"] = () => leased("agent");
+    expect(await cli(["browser", "status"])).toBe(0);
+    expect(out().split("\n")[1]).toBe(`control: ${t.browser.controlValue("agent")}`);
+
+    stdout.length = 0;
+    routes["GET /status"] = () => leased("user");
+    expect(await cli(["browser", "status"])).toBe(0);
+    expect(out().split("\n")[1]).toBe(`control: ${t.browser.controlValue("user")}`);
+
+    routes["POST /tabs/active/scan"] = () => ({
+      status: 409,
+      body: { error: { code: "user_in_control", message: "The user took control." } },
+    });
+    expect(await cli(["browser", "scan"])).toBe(1);
+    expect(err()).toBe(`error: user_in_control: ${t.browser.userInControl()}\n`);
+  });
+
   it("import or history asked of the user's Chrome says to sign in there instead", async () => {
     const refused = {
       status: 405,

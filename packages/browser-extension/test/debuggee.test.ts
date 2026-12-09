@@ -9,6 +9,7 @@
  * - Given a minute without commands, the tab is detached (the infobar can go); the next command
  *   attaches again, and a command still running is never detached under.
  * - Given a command that arrives while the idle detach runs, it waits for it and attaches again.
+ * - Given a tab an agent's turn lease holds, it is not detached for idleness until let go.
  * - Given the infobar's Cancel, every driven tab is released to its server, and nothing attaches
  *   again on its own.
  * - Given a page Chrome does not let extensions debug, the tab is released as `restricted` and
@@ -152,6 +153,22 @@ describe("detaching when idle", () => {
     expect(fake.detaches).toEqual([tab]);
     expect(fake.attaches).toEqual([tab, tab]);
     expect(fake.commands.map((c) => c.params)).toEqual([{ expression: "1" }, { expression: "2" }]);
+  });
+});
+
+describe("a tab an agent's turn holds", () => {
+  it("stays attached while held, so the block on the user's input stays, and detaches a minute after", async () => {
+    const tab = webTab();
+    const { debuggee: d } = debuggee();
+    await d.send(tab, "Runtime.evaluate", { expression: "1" });
+    d.hold(tab, true);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    expect(fake.attached.has(tab)).toBe(true);
+    d.hold(tab, false);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(fake.attached.has(tab)).toBe(true);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(fake.attached.has(tab)).toBe(false);
   });
 });
 

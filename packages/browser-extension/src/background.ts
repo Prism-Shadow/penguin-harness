@@ -7,6 +7,10 @@
  * A server only ever reaches its own tabs: every command is checked against the tab set, and
  * every event goes to the one server that drives the tab. The one thing outside a tab, this
  * profile's cookies for an import, waits for the user's Allow on the consent page.
+ *
+ * A driven tab an agent's turn lease holds (the server's `control` command) stays attached for
+ * the lease, and its popup offers taking control from the agent or handing it back; the choice
+ * goes to the server as a `control` event, and the server's next `control` command confirms it.
  */
 import { ServerConnection } from "./connection.js";
 import { CookieExport } from "./cookie-export.js";
@@ -23,12 +27,14 @@ import {
   readUiLanguage,
   removeServer,
   setHold,
+  writeControl,
   writeStatus,
   writeTabSet,
   type ConnectionState,
   type Hold,
   type PairedServer,
   type ServerStatus,
+  type TabControl,
 } from "./storage.js";
 import { resolveLanguage, stringsFor, type UiLanguage } from "./strings.js";
 import { drivenCount, type TabSetState } from "./tab-set.js";
@@ -53,6 +59,8 @@ const connections = new Map<string, ServerConnection>();
 const status: Record<string, ServerStatus> = {};
 /** The holds as last written, so a state change writes storage only when its hold changed. */
 let holds: Record<string, Hold> = {};
+/** The driven tabs an agent's turn lease holds, by tab id, as the servers last said. */
+const control: Record<string, TabControl> = {};
 
 const debuggee = new Debuggee({
   event: relayCdpEvent,
@@ -222,9 +230,30 @@ async function handle(server: string, command: DesktopBrowserCommand): Promise<u
     case "read-cookies":
       if (paused) throw new Error("extension_paused");
       return cookieExport.read(server);
+    case "control":
+      // A lease that ended is forgotten whatever became of the tab (released, closed).
+      if (command.control !== "none") tabs.drivable(server, command.tabId);
+      else if (tabs.owner(command.tabId)?.server !== server) return {};
+      setControl(
+        command.tabId,
+        command.control === "none"
+          ? null
+          : { control: command.control, allowWhileDriving: command.allowWhileDriving },
+      );
+      return {};
     default:
       throw new Error("unknown_op");
   }
+}
+
+/** A tab's lease as a server said it (null: none): kept attached while held, shown in its popup. */
+function setControl(tabId: number, next: TabControl | null): void {
+  const key = String(tabId);
+  if (next === null) delete control[key];
+  else control[key] = next;
+  debuggee.hold(tabId, next !== null);
+  void writeControl({ ...control }).catch(() => {});
+  void refresh();
 }
 
 function sendTo(server: string, event: DesktopBrowserEvent): void {
@@ -313,7 +342,10 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
 
 chrome.tabs.onRemoved.addListener((tabId) => {
   cookieExport.tabClosed(tabId);
-  void ready.then(() => tabs.onRemoved(tabId));
+  void ready.then(() => {
+    if (String(tabId) in control) setControl(tabId, null);
+    return tabs.onRemoved(tabId);
+  });
 });
 
 chrome.tabs.onReplaced.addListener((_added, removed) => {
@@ -363,6 +395,8 @@ chrome.action.onClicked.addListener((tab) => {
 type PageRequest =
   | { type: "adopt"; tabId: number; origin: string }
   | { type: "give-back"; tabId: number }
+  /** The popup: the user takes control of a leased tab from the agent, or hands it back. */
+  | { type: "control"; tabId: number; to: "user" | "agent" }
   | { type: "reconnect"; origin: string }
   /** The consent page: which server asks (null once answered), and the user's answer. */
   | { type: "consent"; id: string }
@@ -379,8 +413,16 @@ chrome.runtime.onMessage.addListener((message: PageRequest, sender, respond) => 
           if (!servers.some((s) => s.origin === message.origin)) return { ok: false };
           return { ok: true, outcome: await tabs.adopt(message.origin, message.tabId) };
         case "give-back":
+          if (String(message.tabId) in control) setControl(message.tabId, null);
           await tabs.giveBack(message.tabId);
           return { ok: true };
+        case "control": {
+          const owner = tabs.owner(message.tabId);
+          if (owner === undefined || owner.released !== undefined) return { ok: false };
+          if (message.to !== "user" && message.to !== "agent") return { ok: false };
+          sendTo(owner.server, { kind: "control", tabId: message.tabId, to: message.to });
+          return { ok: true };
+        }
         case "reconnect":
           connections.get(message.origin)?.reconnect();
           return { ok: true };

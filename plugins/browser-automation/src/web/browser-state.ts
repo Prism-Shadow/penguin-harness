@@ -22,7 +22,10 @@
  * theirs or was revoked; `extension` counts those, so a dialog can wait for the next connection.
  *
  * Activity (`builtin_browser_activity`) marks the tabs an agent is working in right now (only
- * the chosen backend's: a switch is refused while an agent acts), the homepage is the server's
+ * the chosen backend's: a switch is refused while an agent acts). The turn leases
+ * (`builtin_browser_control`, and the status's `leases`) say which tabs an agent holds for its
+ * whole turn, whether the user's input is blocked meanwhile, and whether the user took control:
+ * the agent marks follow the lease, so they do not flicker off between two commands. The homepage is the server's
  * setting as this window last read or saved it, and the metrics are the built-in browser's load
  * with the server's verdict on it (`builtin_browser_metrics`, about every 10 s).
  *
@@ -33,6 +36,7 @@ import type {
   BrowserBackendInfo,
   BrowserExtensionRecord,
   BuiltinBrowserAction,
+  BuiltinBrowserLease,
   BuiltinBrowserMetrics,
   BuiltinBrowserServerEvent,
   BuiltinBrowserSettings,
@@ -62,6 +66,12 @@ export interface BrowserGuest {
 export interface BrowserActivity {
   action: BuiltinBrowserAction;
   sessionId?: string;
+}
+
+/** A Session's turn lease as the server last told it, and whose browser it holds. */
+export interface BrowserLeaseMark {
+  backend: BrowserBackend;
+  lease: BuiltinBrowserLease;
 }
 
 /** One backend's tabs as the server lists them, and the ones this window is closing. */
@@ -105,6 +115,8 @@ export interface BrowserState {
   guests: BrowserGuest[];
   /** Tabs an agent is acting on right now, by tab id. */
   activity: Readonly<Record<number, BrowserActivity>>;
+  /** The agents' turn leases, by Session, with the backend whose browser each holds. */
+  leases: Readonly<Record<string, BrowserLeaseMark>>;
   /** Built-in tabs this window closed and the server has not yet dropped (see BrowserRegistry). */
   closing: readonly number[];
   /** The user's Chrome's registry. */
@@ -163,6 +175,7 @@ export const INITIAL_BROWSER_STATE: BrowserState = {
   activeTabId: null,
   guests: [],
   activity: {},
+  leases: {},
   closing: [],
   chrome: NO_TABS,
   extension: { seq: 0, last: null },
@@ -365,6 +378,17 @@ function applyEvent(state: BrowserState, event: BuiltinBrowserServerEvent): Brow
         activity: {},
       };
     }
+    case "builtin_browser_control": {
+      if (event.lease === null) {
+        if (!(event.sessionId in state.leases)) return state;
+        const { [event.sessionId]: _ended, ...rest } = state.leases;
+        return { ...state, leases: rest };
+      }
+      return {
+        ...state,
+        leases: { ...state.leases, [event.sessionId]: { backend: event.backend, lease: event.lease } },
+      };
+    }
     case "builtin_browser_extension": {
       const extension: ExtensionNews = { seq: state.extension.seq + 1, last: event.state };
       const info = chromeInfo(state);
@@ -375,6 +399,20 @@ function applyEvent(state: BrowserState, event: BuiltinBrowserServerEvent): Brow
       // The agent's cursor is drawn from these, not kept in the tab state.
       return state;
   }
+}
+
+/** One backend's leases replaced by the list a status read gave, the other backend's kept. */
+function withLeases(
+  leases: Readonly<Record<string, BrowserLeaseMark>>,
+  backend: BrowserBackend,
+  list: readonly BuiltinBrowserLease[],
+): Readonly<Record<string, BrowserLeaseMark>> {
+  const next: Record<string, BrowserLeaseMark> = {};
+  for (const [sessionId, mark] of Object.entries(leases)) {
+    if (mark.backend !== backend) next[sessionId] = mark;
+  }
+  for (const lease of list) next[lease.sessionId] = { backend, lease };
+  return next;
 }
 
 /** Drops a tab everywhere this window knows it: its guest, its strip entry, its activity mark. */
@@ -411,6 +449,7 @@ export function reduceBrowser(state: BrowserState, action: BrowserAction): Brows
             supported: false,
             guests: [],
             activity: {},
+            leases: {},
             scope: NO_BROWSER_SCOPE,
             activeByScope: {},
             openingByScope: {},
@@ -431,6 +470,9 @@ export function reduceBrowser(state: BrowserState, action: BrowserAction): Brows
         available: status.available,
         reason: status.reason ?? null,
         metrics: status.metrics ?? next.metrics,
+        // The status names every lease of its backend: those replace that backend's.
+        leases:
+          status.leases === undefined ? next.leases : withLeases(next.leases, backend, status.leases),
       };
     }
     case "unreachable":
@@ -497,7 +539,7 @@ export function reduceBrowser(state: BrowserState, action: BrowserAction): Brows
       };
     }
     case "resync":
-      return { ...state, activity: {} };
+      return { ...state, activity: {}, leases: {} };
     case "settings":
       return state.homepage === action.settings.homepage
         ? state
@@ -646,9 +688,31 @@ export function currentActivity(state: BrowserState): BrowserActivity | null {
   return first ?? null;
 }
 
-/** Whether an agent is working in this tab right now. */
+/** Whether an agent is working in this tab: acting in it now, or holding it for its turn. */
 export function tabBusy(state: BrowserState, tabId: number): boolean {
-  return state.activity[tabId] !== undefined;
+  return state.activity[tabId] !== undefined || leaseOfTab(state, tabId)?.control === "agent";
+}
+
+/** The turn lease that holds a tab of the chosen backend, or null. */
+export function leaseOfTab(state: BrowserState, tabId: number): BuiltinBrowserLease | null {
+  for (const mark of Object.values(state.leases)) {
+    if (mark.backend === state.backend && mark.lease.tabIds.includes(tabId)) return mark.lease;
+  }
+  return null;
+}
+
+/**
+ * Whether the page of a tab is the agent's alone now: an agent holds it for its turn and the
+ * user's setting blocks their input meanwhile — the shield with "Take control" covers it.
+ */
+export function agentHoldsAlone(state: BrowserState, tabId: number): boolean {
+  const lease = leaseOfTab(state, tabId);
+  return lease !== null && lease.control === "agent" && !lease.allowWhileDriving;
+}
+
+/** Whether the user took control of a tab from the agent whose turn holds it ("Hand back to Agent"). */
+export function userHolds(state: BrowserState, tabId: number): boolean {
+  return leaseOfTab(state, tabId)?.control === "user";
 }
 
 /**

@@ -54,6 +54,7 @@ import type {
   ProjectMachines,
   SessionDrivers,
   SessionIndex,
+  Sessions,
   Settings,
   UiPrefsStore,
   Users,
@@ -107,7 +108,10 @@ export abstract class BrowserExtensionGate {
   abstract connect(token: string, socket: Opaque<"ExtensionSocket", ExtensionSocket>): void;
 }
 
-/** The users' backend choice, kept in their ui_prefs (`browserBackend`). */
+/**
+ * The users' backend choice and their "Let me use the browser while the Agent drives", kept in
+ * their ui_prefs (`browserBackend`, `browserAllowWhileDriving`).
+ */
 function backendPrefs(store: UiPrefsStore) {
   const read = (userId: string): UiPrefs => {
     const raw = store.get(userId);
@@ -126,6 +130,12 @@ function backendPrefs(store: UiPrefsStore) {
     },
     set: (userId: string, backend: BrowserBackend): void => {
       store.set(userId, JSON.stringify({ ...read(userId), browserBackend: backend }));
+    },
+    allowWhileDriving: {
+      get: (userId: string): boolean => read(userId).browserAllowWhileDriving === true,
+      set: (userId: string, allow: boolean): void => {
+        store.set(userId, JSON.stringify({ ...read(userId), browserAllowWhileDriving: allow }));
+      },
     },
   };
 }
@@ -178,6 +188,15 @@ function backendPrefs(store: UiPrefsStore) {
         message:
           "browserBackend is chosen through PUT /api/builtin-browser/backend, not the prefs.",
       },
+      {
+        // Whether the user may use the browser while an agent drives it lifts or keeps the block
+        // on their input: a person's own gesture, which a plain prefs write (open to an agent's
+        // token) must not stand in for.
+        id: "BuiltinBrowserRoutes.userInputPref",
+        key: "browserAllowWhileDriving",
+        message:
+          "browserAllowWhileDriving is set through PUT /api/builtin-browser/user-input, not the prefs.",
+      },
     ],
   },
 })
@@ -194,6 +213,7 @@ export class BuiltinBrowserRoutes {
   @Use() private readonly prefs!: UiPrefsStore;
   @Use() private readonly drivers!: SessionDrivers;
   @Use() private readonly sessions!: SessionIndex;
+  @Use() private readonly manager!: Sessions;
   @Use() private readonly access!: Access;
   @Use() private readonly config!: Config;
   @Use() private readonly machineDial!: MachineDial;
@@ -228,6 +248,8 @@ export class BuiltinBrowserRoutes {
     // one pairs no Chrome of its own (an extension cannot reach a server bound to its loopback).
     const machine = port === null && process.env.PENGUIN_MACHINE === "1";
     const store = new BrowserExtensionsRepo(this.db as unknown as DatabaseSync);
+    const prefs = backendPrefs(this.prefs);
+    const manager = this.manager;
     const browser = new BuiltinBrowser({
       port,
       root: this.paths.root,
@@ -250,7 +272,17 @@ export class BuiltinBrowserRoutes {
               publishTo,
             },
           }),
-      prefs: backendPrefs(this.prefs),
+      prefs,
+      userInput: prefs.allowWhileDriving,
+      driverOf: (sessionId) => drivers.driverOf(sessionId),
+      // A turn lease ends with its Session's turn: idle there means the turn is over (or stopped).
+      sessionRunning: (sessionId) => {
+        try {
+          return manager.statusOf(sessionId) !== "idle";
+        } catch {
+          return undefined;
+        }
+      },
     });
     const pairing = new ExtensionPairing({
       store,

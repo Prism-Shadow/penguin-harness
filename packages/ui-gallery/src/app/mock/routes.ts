@@ -34,6 +34,7 @@ import type {
   BrowserBackendResponse,
   BrowserExtensionPairingResponse,
   BrowserExtensionsResponse,
+  BrowserUserInputResponse,
   BuiltinBrowserHistoryResponse,
   BuiltinBrowserImportSourcesResponse,
   BuiltinBrowserSettings,
@@ -3004,6 +3005,12 @@ router
     choices: ["chrome"],
   }))
   .put("/api/builtin-browser/backend", () => readOnly("switch the agent browser"))
+  .get("/api/builtin-browser/user-input", (): BrowserUserInputResponse => ({
+    allowWhileDriving: false,
+  }))
+  .put("/api/builtin-browser/user-input", () =>
+    readOnly("change whether you may use the browser while an agent drives"),
+  )
   .post("/api/builtin-browser/extension/pairings", (): BrowserExtensionPairingResponse => ({
     code: DEMO_PAIRING_CODE.slice(0, 43),
     expiresAt: new Date(Date.now() + 10 * 60_000).toISOString(),
@@ -3024,6 +3031,7 @@ router
   .post("/api/builtin-browser/tabs/claim", browserUnavailable)
   .post("/api/builtin-browser/tabs/on-screen", browserUnavailable)
   .post("/api/builtin-browser/tabs/:tab/activate", browserUnavailable)
+  .post("/api/builtin-browser/tabs/:tab/control", browserUnavailable)
   .post("/api/builtin-browser/tabs/:tab/viewport", browserUnavailable)
   .delete("/api/builtin-browser/tabs/:tab", browserUnavailable)
   .get("/api/builtin-browser/import/sources", (): BuiltinBrowserImportSourcesResponse => ({

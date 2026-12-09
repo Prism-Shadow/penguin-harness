@@ -72,6 +72,8 @@ describe("the built-in browser in the platform tree", () => {
         ],
         tabs: [tab(3)],
         activeTabId: 3,
+        // No agent's turn holds the browser.
+        leases: [],
       });
       shell.show(tab(3, { title: "Renamed" }));
       await until(

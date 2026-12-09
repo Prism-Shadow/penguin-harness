@@ -172,6 +172,10 @@ export function parseBrowserEvent(data: unknown): DesktopBrowserEvent | null {
         event.reason === "user" || event.reason === "restricted" ? event.reason : "detached";
       return { kind: "tab-released", tabId: event.tabId, reason };
     }
+    case "control":
+      if (typeof event.tabId !== "number" || !Number.isSafeInteger(event.tabId)) return null;
+      if (event.to !== "user" && event.to !== "agent") return null;
+      return { kind: "control", tabId: event.tabId, to: event.to };
     default:
       return null;
   }
