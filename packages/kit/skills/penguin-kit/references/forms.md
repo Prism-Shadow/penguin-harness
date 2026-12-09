@@ -264,7 +264,7 @@ import {
 <NumberInput defaultValue={20} min={1} max={100} aria-label="Max turns" />
 ```
 
-Built on Base UI's [Number Field](https://base-ui.com/react/components/number-field). The value is a number, or `null` when empty. `↑` and `↓` step by `step`; hold `Shift` for `largeStep` or `Alt` for `smallStep`.
+Built on Base UI's [Number Field](https://base-ui.com/react/components/number-field). The value is a number, or `null` when empty. `↑` and `↓` step by `step`; hold `Shift` (or press `PageUp` and `PageDown`) for `largeStep`, or `Alt` for `smallStep`.
 
 To arrange the parts yourself, pass them as children. Give `NumberInputInput` the `id` that your `FieldLabel htmlFor` points to.
 
