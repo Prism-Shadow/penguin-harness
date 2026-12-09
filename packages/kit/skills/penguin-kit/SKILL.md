@@ -381,7 +381,16 @@ When to use which component and how a flow behaves (which surface, which notific
 
 ### Agent
 
+- **Who did what** ([agent-provenance](references/patterns.md#who-did-what)): Mark everything the agent wrote, so nobody takes it for the person’s own work.
+- **Streaming** ([streaming-output](references/patterns.md#streaming)): Follow new text only while the reader is at the end, and never move what they are reading.
+- **Tool calls** ([tool-calls](references/patterns.md#tool-calls)): Show each call as one line that says what it did, with the details a click away.
 - **Tool approval** ([tool-approval](references/patterns.md#tool-approval)): Allow what this one command needs, and nothing more.
+- **Permission modes** ([permission-modes](references/patterns.md#permission-modes)): Let the person choose how much the agent does without asking, and keep that choice in sight.
+- **Plan preview** ([plan-preview](references/patterns.md#plan-preview)): Show the plan before the agent acts, and let the person change it before saying yes.
+- **Background tasks** ([background-tasks](references/patterns.md#background-tasks)): Let the person leave a running task and come back to what it changed.
+- **Interrupting** ([interrupting](references/patterns.md#interrupting)): Give each way of stepping in its own control, and say what was kept.
+- **Review and undo** ([review-and-undo](references/patterns.md#review-and-undo)): Show what the agent changed before it’s kept, and let the person go back to any prompt.
+- **Cost and usage** ([cost-and-usage](references/patterns.md#cost-and-usage)): Show what a run costs while it runs, and pause at the limit the person set.
 <!-- /generated:patterns -->
 
 ## References
