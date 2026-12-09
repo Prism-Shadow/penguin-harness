@@ -214,6 +214,7 @@ Reference: [references/forms.md](references/forms.md)
 - **Input** ([input](references/forms.md#input)): A text input component for forms and user data entry with built-in styling and accessibility features.
 - **Input Group** ([input-group](references/forms.md#input-group)): Add addons, buttons, and helper content to inputs.
 - **Search Input** ([search-input](references/forms.md#search-input)): A search box with a clear button that empties on Escape.
+- **Password Input** ([password-input](references/forms.md#password-input)): A password field with a button that shows and hides what was typed.
 - **Textarea** ([textarea](references/forms.md#textarea)): Displays a form textarea or a component that looks like a textarea.
 - **Number Input** ([number-input](references/forms.md#number-input)): A number box with minus and plus buttons, keyboard stepping and an optional unit.
 - **Select** ([select](references/forms.md#select)): Displays a list of options for the user to pick from—triggered by a button.

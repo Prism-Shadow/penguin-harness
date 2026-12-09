@@ -82,6 +82,7 @@ export * from "./components/search-input"
 export * from "./components/segmented"
 export * from "./components/tag-input"
 export * from "./components/time-wheels"
+export * from "./components/password-input"
 
 // chat & agent build-out
 export * from "./components/prompt-input"

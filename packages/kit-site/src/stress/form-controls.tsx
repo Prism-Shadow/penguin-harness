@@ -24,6 +24,7 @@ import {
   NumberInputInput,
   NumberInputUnit,
   Rating,
+  PasswordInput,
   SearchInput,
   Segmented,
   SegmentedItem,
@@ -42,6 +43,7 @@ export const meta: StressMeta = {
     "segmented",
     "number-input",
     "search-input",
+    "password-input",
     "tag-input",
     "hotkey-input",
     "editable-text",
@@ -73,6 +75,7 @@ const normal = {
     tokens: { label: "Max output tokens", unit: "tokens", hint: "0–64,000" },
     retries: { label: "Retries", error: "Retries can be at most 10." },
     search: "Search sessions…",
+    password: { label: "Gateway password", value: "correct-horse-battery" },
     tags: { label: "Labels", value: ["frontend", "kit", "release"] },
     agents: ["Reviewer", "Release notes writer"],
     hotkey: { label: "Open command palette", conflict: "Already used by New session." },
@@ -108,6 +111,7 @@ const normal = {
     tokens: { label: "最大输出 Token", unit: "Token", hint: "0–64,000" },
     retries: { label: "重试次数", error: "重试次数最多为 10。" },
     search: "搜索会话…",
+    password: { label: "网关密码", value: "correct-horse-battery" },
     tags: { label: "标签", value: ["前端", "组件库", "发布"] },
     agents: ["审查员", "发布说明撰写者"],
     hotkey: { label: "打开命令面板", conflict: "已被「新建会话」占用。" },
@@ -142,6 +146,7 @@ const worst: Record<"en" | "zh", Copy> = {
     tokens: { label: "Maximum output tokens per tool call across every session in this workspace", unit: "tokens per call", hint: "0–1,234,567" },
     retries: { label: "Retries", error: `Retries can be at most 10. Ask ${EMAIL} to raise the limit for this workspace.` },
     search: "Search 1,234,567 sessions by title, branch, machine or model…",
+    password: { label: "Password for the self-hosted model gateway on gpu-runner-eu-central-1", value: "x7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4x7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4" },
     tags: { label: "Labels", value: ["gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4", "🚀", "x", EMAIL] },
     agents: ["Reviewer for every pull request in Northwind Industries Holdings", "A"],
     hotkey: { label: "Open the command palette from anywhere in the app, including inside a terminal tab", conflict: `Already used by New session, Fork session and a plugin installed by ${EMAIL}.` },
@@ -167,6 +172,7 @@ const worst: Record<"en" | "zh", Copy> = {
     tokens: { label: "此工作区所有会话中每次工具调用的最大输出 Token 数", unit: "Token／次", hint: "0–1,234,567" },
     retries: { label: "重试次数", error: `重试次数最多为 10。如需提高此工作区的上限，请联系 ${EMAIL}。` },
     search: "按标题、分支、机器或模型搜索 1,234,567 个会话…",
+    password: { label: "gpu-runner-eu-central-1 上自托管模型网关的密码", value: "x7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4x7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4" },
     tags: { label: "标签", value: ["gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4", "🚀", "前", EMAIL] },
     agents: ["Northwind Industries Holdings 所有拉取请求的审查员", "甲"],
     hotkey: { label: "在应用的任何位置（包括终端标签页里）打开命令面板", conflict: `已被「新建会话」「分叉会话」和 ${EMAIL} 安装的插件占用。` },
@@ -267,6 +273,10 @@ export default function FormControlsStress() {
           </Field>
           <Field>
             <SearchInput placeholder={c.search} defaultValue={isWorst ? c.tags.value[0] : ""} />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="st-password">{c.password.label}</FieldLabel>
+            <PasswordInput id="st-password" defaultValue={c.password.value} defaultVisible={isWorst} />
           </Field>
           <Field>
             <FieldLabel htmlFor="st-tags">{c.tags.label}</FieldLabel>

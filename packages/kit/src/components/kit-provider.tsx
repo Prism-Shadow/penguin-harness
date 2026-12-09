@@ -54,6 +54,9 @@ interface KitStrings {
   search: string
   /** SearchInput's clear button. */
   clearSearch: string
+  /** PasswordInput's reveal button, in each state. */
+  showPassword: string
+  hidePassword: string
   /** NumberInput's plus button. */
   increment: string
   /** NumberInput's minus button. */
@@ -278,6 +281,8 @@ const en: KitStrings = {
   // actions & forms build-out
   search: "Search",
   clearSearch: "Clear search",
+  showPassword: "Show password",
+  hidePassword: "Hide password",
   increment: "Increase",
   decrement: "Decrease",
   recordHotkey: "Record a shortcut",
@@ -440,6 +445,8 @@ const zh: KitStrings = {
   // actions & forms build-out
   search: "搜索",
   clearSearch: "清除搜索",
+  showPassword: "显示密码",
+  hidePassword: "隐藏密码",
   increment: "增加",
   decrement: "减少",
   recordHotkey: "录制快捷键",

@@ -2044,6 +2044,11 @@
     @apply text-muted-foreground;
   }
 
+  /* MARK: Password Input */
+  .pk-password-input-toggle {
+    @apply text-muted-foreground;
+  }
+
   /* MARK: Tag Input */
   /* The box is the multiple combobox's chips box; a tag is its chip. */
   .pk-tag-input {
