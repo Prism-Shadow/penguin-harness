@@ -49,6 +49,11 @@ interface KitStrings {
   clear: string
   /** Button that removes a combobox chip; followed by the chip's text when it is plain text. */
   remove: string
+  // actions & forms build-out
+  /** NumberInput's plus button. */
+  increment: string
+  /** NumberInput's minus button. */
+  decrement: string
 }
 
 type KitLocale = "en" | "zh"
@@ -86,6 +91,9 @@ const en: KitStrings = {
   showOptions: "Show options",
   clear: "Clear",
   remove: "Remove",
+  // actions & forms build-out
+  increment: "Increase",
+  decrement: "Decrease",
 }
 
 const zh: KitStrings = {
@@ -121,6 +129,9 @@ const zh: KitStrings = {
   showOptions: "显示选项",
   clear: "清除",
   remove: "移除",
+  // actions & forms build-out
+  increment: "增加",
+  decrement: "减少",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */
