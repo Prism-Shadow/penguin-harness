@@ -36,6 +36,11 @@
   .kit-link {
     @apply text-foreground decoration-foreground/30 hover:decoration-foreground font-medium underline underline-offset-4 transition-colors;
   }
+  /* A link inside a sentence: a ring round the glyphs would sit on the neighbouring letters and
+     punctuation, so focus tints the link's own box and turns its underline into a 2px glacier rule. */
+  .kit-link:focus-visible {
+    @apply bg-ring/15 decoration-ring rounded-xs decoration-2 outline-none;
+  }
 
   .kit-steps {
     @apply border-border my-4 ml-3 border-l pl-6;

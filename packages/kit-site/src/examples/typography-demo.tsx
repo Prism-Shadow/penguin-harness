@@ -16,7 +16,7 @@ export function TypographyDemo() {
         The king thought long and hard, and finally came up with{" "}
         <a
           href="#"
-          className="font-medium text-primary underline underline-offset-4"
+          className="rounded-xs font-medium text-primary underline underline-offset-4 outline-none focus-visible:bg-ring/15 focus-visible:decoration-ring focus-visible:decoration-2"
         >
           a brilliant plan
         </a>
