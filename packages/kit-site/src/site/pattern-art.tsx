@@ -39,7 +39,15 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { generalArt, generalHeroes, generalThumbs } from "./pattern-art-general"
-import { agentArt, agentHeroes, agentThumbs } from "./pattern-art-agent"
+// Two sets of Agent pictures, from two builds. Keep their names apart: when a file and a directory
+// shared the name pattern-art-agent, the import resolved to the file and nine pages lost their
+// pictures without an error.
+import { agentArt as agentArtA, agentHeroes as agentHeroesA, agentThumbs as agentThumbsA } from "./pattern-art-agent"
+import { agentArt as agentArtB, agentHeroes as agentHeroesB, agentThumbs as agentThumbsB } from "./pattern-art-agent-b"
+
+const agentHeroes = { ...agentHeroesA, ...agentHeroesB }
+const agentThumbs = { ...agentThumbsA, ...agentThumbsB }
+const agentArt = { ...agentArtA, ...agentArtB }
 import { usePrefs } from "./prefs"
 
 /**
