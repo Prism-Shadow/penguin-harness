@@ -410,7 +410,7 @@ function AgentTree({
     <SubagentTree
       defaultExpanded={["lead"]}
       defaultValue="lead"
-      className={cn("w-full", statuses && "[&_[data-slot=subagent-tree-status]]:min-w-22")}
+      className={cn("w-full", statuses && "sm:[&_[data-slot=subagent-tree-status]]:min-w-22", "max-sm:[&_[data-slot=subagent-chip-tag]]:hidden")}
       tabIndex={-1}
     >
       <SubagentTreeItem value="lead" status={st(lead)}>
@@ -1191,14 +1191,14 @@ const askingArt: Record<string, () => React.ReactNode> = {
       <div className="flex w-full flex-col gap-3 text-sm">
         <div className="bg-card ring-foreground/10 flex flex-col gap-1 rounded-xl px-4 py-3 ring-1">
           <span className="text-muted-foreground text-xs">{t("Which database should the migration run on?", "迁移要在哪个数据库上运行？")}</span>
-          <span className="flex flex-wrap items-center gap-x-1.5">
+          <span className="flex items-center gap-1.5">
             <CircleCheckIcon aria-hidden="true" className="text-success size-4 shrink-0" />
             <span className="font-medium">Postgres</span>
-            <span className="text-muted-foreground break-keep">
-              {t("· As in ", "· 与 ")}
-              <code className={mono}>docker-compose.yml</code>
-              {t("", " 一致")}
-            </span>
+          </span>
+          <span className="text-muted-foreground ps-5.5 text-xs break-keep">
+            {t("As in ", "与 ")}
+            <code className={mono}>docker-compose.yml</code>
+            {t("", " 一致")}
           </span>
         </div>
         <Trace>
