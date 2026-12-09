@@ -15,10 +15,12 @@ export function DesignIndex() {
         const pages = g.slugs.filter((s) => s !== "index").map((s) => designPages.find((p) => p.slug === s)).filter((p) => !!p)
         if (!pages.length) return null
         return (
-          <section key={g.id} aria-labelledby={`design-index-${g.id}`}>
-            <h2 id={`design-index-${g.id}`} className="text-muted-foreground mb-1 text-sm font-medium">
-              {g.title[lang]}
-            </h2>
+          <section key={g.id} aria-labelledby={g.title ? `design-index-${g.id}` : undefined}>
+            {g.title ? (
+              <h2 id={`design-index-${g.id}`} className="text-muted-foreground mb-1 text-sm font-medium">
+                {g.title[lang]}
+              </h2>
+            ) : null}
             <ul className="divide-y">
               {pages.map((p) => (
                 <li key={p.slug}>

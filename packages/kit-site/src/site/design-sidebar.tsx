@@ -10,7 +10,7 @@ export function DesignNav() {
     <nav aria-label={strings[lang].designNav} className="flex flex-col gap-6">
       {designGroups.map((g) => (
         <section key={g.id}>
-          <h2 className="text-muted-foreground flex h-8 items-center px-2 text-xs font-medium">{g.title[lang]}</h2>
+          {g.title ? <h2 className="text-muted-foreground flex h-8 items-center px-2 text-xs font-medium">{g.title[lang]}</h2> : null}
           <div className="flex flex-col gap-0.5">
             {g.slugs.map((slug) => {
               const p = designPages.find((x) => x.slug === slug)

@@ -173,7 +173,7 @@ export async function loadDesign() {
       .filter(Boolean)
       .map((p) => ({
         ...p,
-        group: g.title.en,
+        group: g.title?.en ?? "",
         kind: "design",
         route: p.slug === "index" ? "/design" : `/design/${p.slug}`,
         src: p.custom ? null : read(`${p.slug}.mdx`),
@@ -195,7 +195,8 @@ function designIndexMarkdown(design, lang, origin) {
         .map((s) => design.pages.find((p) => p.slug === s))
         .filter(Boolean)
         .map((p) => `- [${p.title[lang]}](${origin}${mdRoute(p.route)}): ${p.description[lang]}`)
-      return rows.length ? `### ${g.title[lang]}\n\n${rows.join("\n")}` : ""
+      if (!rows.length) return ""
+      return g.title ? `### ${g.title[lang]}\n\n${rows.join("\n")}` : rows.join("\n")
     })
     .filter(Boolean)
     .join("\n\n")

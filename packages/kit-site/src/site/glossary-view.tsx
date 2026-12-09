@@ -26,7 +26,6 @@ const copy = {
     count: (n: number, of: number) => (n === of ? `${of} terms` : `${n} of ${of} terms`),
     term: "Term",
     not: "Don't use",
-    anywhere: "(in any sense)",
     emptyTitle: "No term matches",
     emptyBody: "Try the other language.",
   },
@@ -37,7 +36,6 @@ const copy = {
     count: (n: number, of: number) => (n === of ? `共 ${of} 个术语` : `${of} 个术语中的 ${n} 个`),
     term: "术语",
     not: "不要用",
-    anywhere: "（任何语境）",
     emptyTitle: "没有匹配的术语",
     emptyBody: "试试另一种语言。",
   },
@@ -55,16 +53,26 @@ const zhQualifier: Record<string, string> = {
   "对话 / 聊天 for a session": "指会话时",
   "代理 for an agent (代理 is also “proxy”)": "指 Agent 时（「代理」也指网络代理）",
   "审批 on a button": "用在按钮上时",
-  "上下文长度 (only for a model's context length)": "（只用于模型的上下文长度）",
+  "上下文长度 (only for a model's context length)": "只在指模型的上下文长度时可用",
   "令牌 (auth tokens only)": "（「令牌」只用于访问令牌）",
   "令牌 for a design token (auth tokens only)": "指设计 Token 时（「令牌」只用于访问令牌）",
   "bare 提示 (means hint)": "单独使用时（「提示」指操作提示）",
   "执行 for a run (allowed when the English says execute, or the object is a command or action)":
-    "指运行时（英文是 execute，或对象是命令、操作时可以用）",
+    "执行：英文是 execute 或对象是命令时可用",
   "计划 / 方案 for a billing plan": "指套餐时",
   "快照 for a checkpoint": "指检查点时",
   "设备 for a machine": "指机器时",
-  "程序坞 (the macOS Dock)": "（指 macOS 的程序坞）",
+  "程序坞 (the macOS Dock)": "程序坞：那是 macOS 的 Dock",
+}
+
+/**
+ * The English note for the labels whose glossary wording reads poorly on the page: an allowed use is
+ * stated plainly, not as a parenthesis after a struck word.
+ */
+const enQualifier: Record<string, string> = {
+  "上下文长度 (only for a model's context length)": "fine for a model's context length",
+  "程序坞 (the macOS Dock)": "程序坞 is the macOS Dock",
+  "令牌 (auth tokens only)": "令牌 means an access token, never a design token",
 }
 
 /** "allow-all / read-only / deny-all": each name stays whole, and a line breaks only after a slash. */
@@ -126,47 +134,46 @@ export function Glossary() {
       </p>
       {shown.length ? (
         <ul className="border-t">
-          <li aria-hidden className="text-muted-foreground hidden gap-x-6 border-b py-2 text-xs font-medium sm:grid sm:grid-cols-[11rem_minmax(0,1fr)]">
+          <li aria-hidden className="text-muted-foreground hidden gap-x-6 border-b py-2 text-xs font-medium sm:grid sm:grid-cols-[14rem_minmax(0,1fr)]">
             <span>{t.term}</span>
             <span>{t.not}</span>
           </li>
           {shown.map((term) => (
-            <li key={term.id} id={`term-${term.id}`} className="grid gap-x-6 gap-y-1.5 border-b py-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
-              <div className="flex min-w-0 flex-col">
+            <li
+              key={term.id}
+              id={`term-${term.id}`}
+              className="grid items-baseline gap-x-6 gap-y-0.5 border-b py-2 text-sm sm:grid-cols-[14rem_minmax(0,1fr)]"
+            >
+              <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
                 <span lang="en" className="font-medium wrap-break-word">
                   <Names value={term.en} />
                 </span>
-                <span lang="zh-CN" className="text-base font-medium wrap-break-word">
+                <span lang="zh-CN" className="font-medium wrap-break-word">
                   <Names value={term.zh} />
                 </span>
                 {term.status !== "approved" ? (
-                  <Badge variant="secondary" className="mt-1.5">
+                  <Badge variant="secondary">
                     {t.status[term.status as Status] ?? term.status}
                     {term.pendingId ? ` ${term.pendingId}` : ""}
                   </Badge>
                 ) : null}
               </div>
               {term.forbidden?.length ? (
-                <div className="flex min-w-0 flex-col gap-1 text-sm leading-relaxed sm:pt-0.5">
+                <div className="min-w-0 leading-relaxed">
                   <span className="sr-only">{t.not}</span>
-                  <ul className="flex flex-col gap-1">
+                  <ul className="flex flex-wrap gap-x-5 gap-y-0.5">
                     {term.forbidden.map((f) => {
                       const split = splitForbidden(f.label)
                       const { words } = split
-                      const qualifier = lang === "zh" ? zhQualifier[f.label] ?? "" : split.qualifier
+                      const qualifier = lang === "zh" ? (zhQualifier[f.label] ?? "") : (enQualifier[f.label] ?? split.qualifier)
                       return (
-                        <li key={f.label} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                        <li key={f.label} className="flex flex-wrap items-baseline gap-x-2">
                           {words.map((w) => (
                             <del key={w} lang="zh-CN" className="text-muted-foreground decoration-1">
                               {w}
                             </del>
                           ))}
-                          {qualifier ? (
-                            <span lang={lang === "zh" ? "zh-CN" : "en"} className="text-muted-foreground">
-                              {qualifier}
-                            </span>
-                          ) : null}
-                          {f.anywhere ? <span className="text-muted-foreground">{t.anywhere}</span> : null}
+                          {qualifier ? <span lang={lang === "zh" ? "zh-CN" : "en"}>{qualifier}</span> : null}
                         </li>
                       )
                     })}
