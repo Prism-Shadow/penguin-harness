@@ -10,8 +10,8 @@ export function AvatarGroupCountExample() {
   return (
     <AvatarGroup className="grayscale">
       <Avatar>
-        <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="Mia Chen" />
-        <AvatarFallback>MC</AvatarFallback>
+        <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="Mia Lin" />
+        <AvatarFallback>ML</AvatarFallback>
       </Avatar>
       <Avatar>
         <AvatarImage src={`${import.meta.env.BASE_URL}avatars/03.png`} alt="Leo Park" />
