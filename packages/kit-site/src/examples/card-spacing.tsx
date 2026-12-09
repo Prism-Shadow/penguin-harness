@@ -7,6 +7,7 @@ import {
   Card,
   CardAction,
   CardContent,
+  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -68,44 +69,37 @@ export function CardSpacing() {
       </ToggleGroup>
       <Card className={selectedSpacing?.className}>
         <CardHeader>
-          <CardTitle>Sign in</CardTitle>
+          <CardTitle>Connect a machine</CardTitle>
+          <CardDescription>Agents run commands on it after you approve them.</CardDescription>
           <CardAction>
-            <Button variant="link">Sign up</Button>
+            <Button variant="link">View guide</Button>
           </CardAction>
         </CardHeader>
         <CardContent>
           <form>
             <div className="flex flex-col gap-6">
               <div className="grid gap-2">
-                <Label htmlFor="email-spacing">Email</Label>
-                <Input
-                  id="email-spacing"
-                  type="email"
-                  placeholder="you@example.com"
-                  required
-                />
+                <Label htmlFor="machine-name-spacing">Machine name</Label>
+                <Input id="machine-name-spacing" placeholder="build-box-03" required />
               </div>
               <div className="grid gap-2">
-                <div className="flex items-center">
-                  <Label htmlFor="password-spacing">Password</Label>
-                  <a
-                    href="#"
-                    className="ml-auto inline-block text-sm underline-offset-4 hover:underline"
-                  >
-                    Forgot your password?
-                  </a>
-                </div>
-                <Input id="password-spacing" type="password" required />
+                <Label htmlFor="machine-address-spacing">Address</Label>
+                <Input
+                  id="machine-address-spacing"
+                  className="font-mono"
+                  placeholder="10.0.4.12:7391"
+                  required
+                />
               </div>
             </div>
           </form>
         </CardContent>
         <CardFooter className="flex-col gap-2">
           <Button type="submit" className="w-full">
-            Sign in
+            Connect
           </Button>
           <Button variant="outline" className="w-full">
-            Sign in with Google
+            Cancel
           </Button>
         </CardFooter>
       </Card>

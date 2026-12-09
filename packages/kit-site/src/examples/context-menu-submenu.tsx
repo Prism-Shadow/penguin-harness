@@ -37,20 +37,20 @@ export function ContextMenuSubmenu() {
           </ContextMenuItem>
         </ContextMenuGroup>
         <ContextMenuSub>
-          <ContextMenuSubTrigger>More tools</ContextMenuSubTrigger>
+          <ContextMenuSubTrigger>Move to Project</ContextMenuSubTrigger>
           <ContextMenuSubContent>
             <ContextMenuGroup>
-              <ContextMenuItem>Save page...</ContextMenuItem>
-              <ContextMenuItem>Create shortcut...</ContextMenuItem>
-              <ContextMenuItem>Name window...</ContextMenuItem>
+              <ContextMenuItem>Checkout</ContextMenuItem>
+              <ContextMenuItem>Docs site</ContextMenuItem>
+              <ContextMenuItem>Infra</ContextMenuItem>
             </ContextMenuGroup>
             <ContextMenuSeparator />
             <ContextMenuGroup>
-              <ContextMenuItem>Developer tools</ContextMenuItem>
+              <ContextMenuItem>New Project…</ContextMenuItem>
             </ContextMenuGroup>
             <ContextMenuSeparator />
             <ContextMenuGroup>
-              <ContextMenuItem variant="destructive">Delete</ContextMenuItem>
+              <ContextMenuItem variant="destructive">Remove from Project</ContextMenuItem>
             </ContextMenuGroup>
           </ContextMenuSubContent>
         </ContextMenuSub>

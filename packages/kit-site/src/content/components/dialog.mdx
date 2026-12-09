@@ -1,7 +1,7 @@
 ---
 title: Dialog
-description: A window overlaid on either the primary window or another dialog window, rendering the content underneath inert.
-descriptionZh: "覆盖在主窗口或另一个对话框之上的窗口，其下方内容不可交互。"
+description: A window over the page for one short task. The page behind waits until it closes.
+descriptionZh: "覆盖在页面上、用于一项简短任务的窗口。关闭前，后面的页面无法操作。"
 featured: true
 base: base
 component: true
@@ -34,13 +34,12 @@ import {
 
 ```tsx showLineNumbers
 <Dialog>
-  <DialogTrigger>Open</DialogTrigger>
+  <DialogTrigger>Rename</DialogTrigger>
   <DialogContent>
     <DialogHeader>
-      <DialogTitle>Are you absolutely sure?</DialogTitle>
+      <DialogTitle>Rename session</DialogTitle>
       <DialogDescription>
-        This action cannot be undone. This will permanently delete your account
-        and remove your data from our servers.
+        The new name shows in the sidebar and in shared links.
       </DialogDescription>
     </DialogHeader>
   </DialogContent>

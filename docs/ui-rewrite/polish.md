@@ -203,3 +203,12 @@ Logged by the fixer of `.review/v3/r1/patterns-design` (screenshots in `.review/
 - **The citation card in the Citations pictures is drawn still** with the popup surface (path + CodeBlock), because the kit's CitationContent is a positioned popup. A static mode for popups would let pictures use the real card.
 - **The Background tasks browser tab stays drawn by hand.** The finding suggested TabBar, but the kit's TabBar is the phone's bottom bar, not a browser tab strip. Its favicon and the notification tile are now the logo.
 - **Context window, Do pair 1**: at the do/don't frame's width the composer truncates "Claude Opus 5.5" beside "Compacts at 95%".
+
+
+## V3 R1 components a (accordion to dropdown-menu)
+
+- **View Code peek covers line 2** of the code under every preview (ca-021). The peek is shared ComponentPreview chrome, owned by the code-block fixer.
+- **API-table layout and the copy button** (ca-006, ca-007) belong to the `mdx-components.tsx` fixer. Only compaction's `—` defaults were changed here.
+- **Command page at 390**: a command name wraps after its hyphen (ca-027). It needs a no-break rule in the shared inline-code style.
+- **command-dialog demo** shows only a button until pressed, like the menu demos. An open-by-default dialog would cover the page.
+- **zh page bodies** for these pages are still English (ca-020); only titles, descriptions and demo copy are translated.

@@ -12,60 +12,61 @@ export function CheckboxGroup() {
   return (
     <FieldSet>
       <FieldLegend variant="label">
-        Show these items on the desktop:
+        Notify me when a session:
       </FieldLegend>
       <FieldDescription>
-        Select the items you want to show on the desktop.
+        Notifications go to the desktop app.
       </FieldDescription>
       <FieldGroup className="gap-3">
         <Field orientation="horizontal">
           <Checkbox
-            id="finder-pref-9k2-hard-disks-ljj-checkbox"
-            name="finder-pref-9k2-hard-disks-ljj-checkbox"
+            id="notify-finishes-checkbox"
+            name="notify-finishes-checkbox"
             defaultChecked
           />
           <FieldLabel
-            htmlFor="finder-pref-9k2-hard-disks-ljj-checkbox"
+            htmlFor="notify-finishes-checkbox"
             className="font-normal"
           >
-            Hard disks
+            Finishes
           </FieldLabel>
         </Field>
         <Field orientation="horizontal">
           <Checkbox
-            id="finder-pref-9k2-external-disks-1yg-checkbox"
-            name="finder-pref-9k2-external-disks-1yg-checkbox"
+            id="notify-fails-checkbox"
+            name="notify-fails-checkbox"
             defaultChecked
           />
           <FieldLabel
-            htmlFor="finder-pref-9k2-external-disks-1yg-checkbox"
+            htmlFor="notify-fails-checkbox"
             className="font-normal"
           >
-            External disks
+            Fails
           </FieldLabel>
         </Field>
         <Field orientation="horizontal">
           <Checkbox
-            id="finder-pref-9k2-cds-dvds-fzt-checkbox"
-            name="finder-pref-9k2-cds-dvds-fzt-checkbox"
+            id="notify-approval-checkbox"
+            name="notify-approval-checkbox"
+            defaultChecked
           />
           <FieldLabel
-            htmlFor="finder-pref-9k2-cds-dvds-fzt-checkbox"
+            htmlFor="notify-approval-checkbox"
             className="font-normal"
           >
-            CDs, DVDs, and iPods
+            Waits for approval
           </FieldLabel>
         </Field>
         <Field orientation="horizontal">
           <Checkbox
-            id="finder-pref-9k2-connected-servers-6l2-checkbox"
-            name="finder-pref-9k2-connected-servers-6l2-checkbox"
+            id="notify-budget-checkbox"
+            name="notify-budget-checkbox"
           />
           <FieldLabel
-            htmlFor="finder-pref-9k2-connected-servers-6l2-checkbox"
+            htmlFor="notify-budget-checkbox"
             className="font-normal"
           >
-            Connected servers
+            Reaches its budget
           </FieldLabel>
         </Field>
       </FieldGroup>

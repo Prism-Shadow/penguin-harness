@@ -1,36 +1,25 @@
-"use client"
-
-import * as React from "react"
 import {
+  ArchiveIcon,
   BellIcon,
-  CalculatorIcon,
-  CalendarIcon,
-  ClipboardPasteIcon,
-  CodeIcon,
-  CopyIcon,
-  CreditCardIcon,
-  FileTextIcon,
-  FolderIcon,
-  FolderPlusIcon,
-  HelpCircleIcon,
-  HomeIcon,
-  ImageIcon,
-  InboxIcon,
-  LayoutGridIcon,
-  ListIcon,
+  BotIcon,
+  BrainIcon,
+  CircleHelpIcon,
+  GaugeIcon,
+  GitBranchIcon,
+  HistoryIcon,
+  KeyRoundIcon,
   PlusIcon,
-  ScissorsIcon,
+  ReceiptIcon,
+  SearchIcon,
+  ServerIcon,
   SettingsIcon,
-  TrashIcon,
-  UserIcon,
-  ZoomInIcon,
-  ZoomOutIcon,
+  ShareIcon,
+  ShieldCheckIcon,
+  WrenchIcon,
 } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
 import {
   Command,
-  CommandDialog,
   CommandEmpty,
   CommandGroup,
   CommandInput,
@@ -41,142 +30,100 @@ import {
 } from "@prismshadow/penguin-kit"
 
 export function CommandManyItems() {
-  const [open, setOpen] = React.useState(false)
-
   return (
-    <div className="flex flex-col gap-4">
-      <Button onClick={() => setOpen(true)} variant="outline" className="w-fit">
-        Open menu
-      </Button>
-      <CommandDialog open={open} onOpenChange={setOpen}>
-        <Command>
-          <CommandInput placeholder="Type a command or search..." />
-          <CommandList>
-            <CommandEmpty>No results found.</CommandEmpty>
-            <CommandGroup heading="Navigation">
-              <CommandItem>
-                <HomeIcon />
-                <span>Home</span>
-                <CommandShortcut>⌘H</CommandShortcut>
-              </CommandItem>
-              <CommandItem>
-                <InboxIcon />
-                <span>Inbox</span>
-                <CommandShortcut>⌘I</CommandShortcut>
-              </CommandItem>
-              <CommandItem>
-                <FileTextIcon />
-                <span>Documents</span>
-                <CommandShortcut>⌘D</CommandShortcut>
-              </CommandItem>
-              <CommandItem>
-                <FolderIcon />
-                <span>Folders</span>
-                <CommandShortcut>⌘F</CommandShortcut>
-              </CommandItem>
-            </CommandGroup>
-            <CommandSeparator />
-            <CommandGroup heading="Actions">
-              <CommandItem>
-                <PlusIcon />
-                <span>New file</span>
-                <CommandShortcut>⌘N</CommandShortcut>
-              </CommandItem>
-              <CommandItem>
-                <FolderPlusIcon />
-                <span>New folder</span>
-                <CommandShortcut>⇧⌘N</CommandShortcut>
-              </CommandItem>
-              <CommandItem>
-                <CopyIcon />
-                <span>Copy</span>
-                <CommandShortcut>⌘C</CommandShortcut>
-              </CommandItem>
-              <CommandItem>
-                <ScissorsIcon />
-                <span>Cut</span>
-                <CommandShortcut>⌘X</CommandShortcut>
-              </CommandItem>
-              <CommandItem>
-                <ClipboardPasteIcon />
-                <span>Paste</span>
-                <CommandShortcut>⌘V</CommandShortcut>
-              </CommandItem>
-              <CommandItem>
-                <TrashIcon />
-                <span>Delete</span>
-                <CommandShortcut>⌫</CommandShortcut>
-              </CommandItem>
-            </CommandGroup>
-            <CommandSeparator />
-            <CommandGroup heading="View">
-              <CommandItem>
-                <LayoutGridIcon />
-                <span>Grid view</span>
-              </CommandItem>
-              <CommandItem>
-                <ListIcon />
-                <span>List view</span>
-              </CommandItem>
-              <CommandItem>
-                <ZoomInIcon />
-                <span>Zoom in</span>
-                <CommandShortcut>⌘+</CommandShortcut>
-              </CommandItem>
-              <CommandItem>
-                <ZoomOutIcon />
-                <span>Zoom out</span>
-                <CommandShortcut>⌘-</CommandShortcut>
-              </CommandItem>
-            </CommandGroup>
-            <CommandSeparator />
-            <CommandGroup heading="Account">
-              <CommandItem>
-                <UserIcon />
-                <span>Profile</span>
-                <CommandShortcut>⌘P</CommandShortcut>
-              </CommandItem>
-              <CommandItem>
-                <CreditCardIcon />
-                <span>Billing</span>
-                <CommandShortcut>⌘B</CommandShortcut>
-              </CommandItem>
-              <CommandItem>
-                <SettingsIcon />
-                <span>Settings</span>
-                <CommandShortcut>⌘S</CommandShortcut>
-              </CommandItem>
-              <CommandItem>
-                <BellIcon />
-                <span>Notifications</span>
-              </CommandItem>
-              <CommandItem>
-                <HelpCircleIcon />
-                <span>Help & support</span>
-              </CommandItem>
-            </CommandGroup>
-            <CommandSeparator />
-            <CommandGroup heading="Tools">
-              <CommandItem>
-                <CalculatorIcon />
-                <span>Calculator</span>
-              </CommandItem>
-              <CommandItem>
-                <CalendarIcon />
-                <span>Calendar</span>
-              </CommandItem>
-              <CommandItem>
-                <ImageIcon />
-                <span>Image editor</span>
-              </CommandItem>
-              <CommandItem>
-                <CodeIcon />
-                <span>Code editor</span>
-              </CommandItem>
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </CommandDialog>
-    </div>
+    <Command className="max-w-sm rounded-lg border">
+      <CommandInput placeholder="Type a command or search…" />
+      <CommandList className="max-h-72">
+        <CommandEmpty>No results found.</CommandEmpty>
+        <CommandGroup heading="Sessions">
+          <CommandItem>
+            <PlusIcon />
+            <span>New session</span>
+            <CommandShortcut>⌘N</CommandShortcut>
+          </CommandItem>
+          <CommandItem>
+            <HistoryIcon />
+            <span>Resume last session</span>
+          </CommandItem>
+          <CommandItem>
+            <SearchIcon />
+            <span>Search sessions</span>
+            <CommandShortcut>⌘K</CommandShortcut>
+          </CommandItem>
+          <CommandItem>
+            <GitBranchIcon />
+            <span>Branch session</span>
+          </CommandItem>
+          <CommandItem>
+            <ShareIcon />
+            <span>Share session</span>
+          </CommandItem>
+          <CommandItem>
+            <ArchiveIcon />
+            <span>Archive session</span>
+          </CommandItem>
+        </CommandGroup>
+        <CommandSeparator />
+        <CommandGroup heading="Agent">
+          <CommandItem>
+            <BotIcon />
+            <span>Switch model</span>
+            <CommandShortcut>⌘M</CommandShortcut>
+          </CommandItem>
+          <CommandItem>
+            <BrainIcon />
+            <span>Change thinking level</span>
+          </CommandItem>
+          <CommandItem>
+            <WrenchIcon />
+            <span>Manage tools</span>
+          </CommandItem>
+          <CommandItem>
+            <ShieldCheckIcon />
+            <span>Review approvals</span>
+          </CommandItem>
+        </CommandGroup>
+        <CommandSeparator />
+        <CommandGroup heading="Machines">
+          <CommandItem>
+            <ServerIcon />
+            <span>Switch machine</span>
+          </CommandItem>
+          <CommandItem>
+            <PlusIcon />
+            <span>Add machine</span>
+          </CommandItem>
+        </CommandGroup>
+        <CommandSeparator />
+        <CommandGroup heading="Account">
+          <CommandItem>
+            <GaugeIcon />
+            <span>Usage and budget</span>
+            <CommandShortcut>⌘U</CommandShortcut>
+          </CommandItem>
+          <CommandItem>
+            <ReceiptIcon />
+            <span>Cost by Project</span>
+          </CommandItem>
+          <CommandItem>
+            <BellIcon />
+            <span>Notifications</span>
+          </CommandItem>
+          <CommandItem>
+            <KeyRoundIcon />
+            <span>API keys</span>
+          </CommandItem>
+          <CommandItem>
+            <SettingsIcon />
+            <span>Settings</span>
+            <CommandShortcut>⌘,</CommandShortcut>
+          </CommandItem>
+          <CommandItem>
+            <CircleHelpIcon />
+            <span>Help</span>
+          </CommandItem>
+        </CommandGroup>
+      </CommandList>
+    </Command>
   )
 }

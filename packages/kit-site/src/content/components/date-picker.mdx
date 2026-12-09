@@ -1,7 +1,7 @@
 ---
 title: Date Picker
-description: A date picker component with range and presets.
-descriptionZh: "支持日期范围和预设的日期选择器。"
+description: Picks a date, a range or a time in a field that opens a calendar.
+descriptionZh: "在点开日历的字段里选日期、日期范围或时间。"
 base: base
 component: true
 ---
@@ -74,31 +74,27 @@ When the popover opens, focus goes to the selected day, or today. Pass `initialF
 
 ## Basic
 
-A basic date picker component.
-
 <ComponentPreview name="date-picker-basic" />
 
 ## Range Picker
 
-A date picker component for selecting a range of dates.
-
 <ComponentPreview name="date-picker-range" />
 
-## Date of Birth
+## Month and Year Dropdowns
 
-A date picker component for selecting a date of birth. This component includes a dropdown caption layout for date and month selection.
+Set `captionLayout="dropdown"` on `Calendar` to jump to a month or year far from today.
 
 <ComponentPreview name="date-picker-dob" />
 
 ## Input
 
-A date picker component with an input field for selecting a date.
+Type a date, or pick it from the calendar. Press the Down arrow to open the calendar.
 
 <ComponentPreview name="date-picker-input" />
 
 ## Time Picker
 
-A date picker component with a time input field for selecting a time.
+Pair the date with a time input for a moment in a day.
 
 <ComponentPreview name="date-picker-time" />
 

@@ -32,7 +32,7 @@ import {
 ```tsx showLineNumbers
 <Avatar>
   <AvatarImage src="/avatars/02.png" />
-  <AvatarFallback>CN</AvatarFallback>
+  <AvatarFallback>MC</AvatarFallback>
 </Avatar>
 ```
 
@@ -74,13 +74,13 @@ Use the `AvatarBadge` component to add a badge to the avatar. The badge is posit
 
 <ComponentPreview name="avatar-badge" />
 
-Use the `className` prop to add custom styles to the badge such as custom colors, sizes, etc.
+Use `className` to recolor the badge, such as `bg-success` for online.
 
 ```tsx showLineNumbers
 <Avatar>
-  <AvatarImage src="/avatars/02.png" alt="@shadcn" />
-  <AvatarFallback>CN</AvatarFallback>
-  <AvatarBadge className="bg-green-600 dark:bg-green-800" />
+  <AvatarImage src="/avatars/02.png" alt="Mia Chen" />
+  <AvatarFallback>MC</AvatarFallback>
+  <AvatarBadge className="bg-success" />
 </Avatar>
 ```
 

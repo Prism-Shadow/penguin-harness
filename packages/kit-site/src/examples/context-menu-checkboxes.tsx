@@ -22,13 +22,9 @@ export function ContextMenuCheckboxes() {
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuGroup>
-          <ContextMenuCheckboxItem defaultChecked>
-            Show bookmarks bar
-          </ContextMenuCheckboxItem>
-          <ContextMenuCheckboxItem>Show full URLs</ContextMenuCheckboxItem>
-          <ContextMenuCheckboxItem defaultChecked>
-            Show developer tools
-          </ContextMenuCheckboxItem>
+          <ContextMenuCheckboxItem defaultChecked>Show cost</ContextMenuCheckboxItem>
+          <ContextMenuCheckboxItem>Show machine</ContextMenuCheckboxItem>
+          <ContextMenuCheckboxItem defaultChecked>Show model</ContextMenuCheckboxItem>
         </ContextMenuGroup>
       </ContextMenuContent>
     </ContextMenu>

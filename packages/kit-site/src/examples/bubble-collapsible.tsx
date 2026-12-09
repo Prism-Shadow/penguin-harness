@@ -10,28 +10,28 @@ import {
   CollapsibleTrigger,
 } from "@prismshadow/penguin-kit"
 
-const text = `The accessibility review found two focus states that were visually too subtle in dark mode.
+const text = `The upload test fails because it clicks Upload before the file input is attached. On a slow machine the input mounts about 200 ms after the button.
 
-I checked the dialog, menu, and drawer paths because each one renders focusable controls inside a layered surface.
+I checked the three other tests that upload files. They wait for the input already.
 
-The dialog and drawer are fine. The menu needs the hover and focus tokens split so keyboard focus stays visible when the pointer is not involved.
+I added the same wait to the upload test and ran it 20 times on build-box-02. All 20 runs passed.
 
-I also recommend keeping the change in the style file instead of the primitive so the other themes can choose their own focus treatment later.`
+The change is one line in the test. The app itself doesn't change.`
 
 const previewLength = 180
 
 export function BubbleCollapsible() {
   const [open, setOpen] = React.useState(false)
   const isLong = text.length > previewLength
-  const preview = `${text.slice(0, previewLength)}...`
+  const preview = `${text.slice(0, previewLength)}…`
 
   return (
     <div className="flex w-full max-w-sm flex-col gap-8 py-12">
-      <Bubble variant="muted">
-        <BubbleContent>How can I help you today?</BubbleContent>
+      <Bubble align="end">
+        <BubbleContent>Why does the upload test fail?</BubbleContent>
       </Bubble>
 
-      <Bubble variant="muted" align="end">
+      <Bubble variant="muted">
         <BubbleContent className="whitespace-pre-line">
           <Collapsible open={open} onOpenChange={setOpen}>
             <div>{open || !isLong ? text : preview}</div>

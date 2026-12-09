@@ -11,7 +11,6 @@ links:
 
 <ComponentPreview
   name="combobox-demo"
-  description="A combobox with a list of frameworks."
 />
 
 ## Installation
@@ -32,14 +31,14 @@ import {
 ```
 
 ```tsx showLineNumbers
-const frameworks = ["Next.js", "SvelteKit", "Nuxt.js", "Remix", "Astro"]
+const models = ["Claude Sonnet 5.5", "Claude Opus 5.5", "GPT-5", "Gemini 2.5 Pro"]
 
 export function ExampleCombobox() {
   return (
-    <Combobox items={frameworks}>
-      <ComboboxInput placeholder="Select a framework" />
+    <Combobox items={models}>
+      <ComboboxInput placeholder="Select a model" />
       <ComboboxContent>
-        <ComboboxEmpty>No items found.</ComboboxEmpty>
+        <ComboboxEmpty>No models found.</ComboboxEmpty>
         <ComboboxList>
           {(item) => (
             <ComboboxItem key={item} value={item}>
@@ -125,30 +124,30 @@ import {
   ComboboxList,
 } from "@prismshadow/penguin-kit"
 
-type Framework = {
+type Model = {
   label: string
   value: string
 }
 
-const frameworks: Framework[] = [
-  { label: "Next.js", value: "next" },
-  { label: "SvelteKit", value: "sveltekit" },
-  { label: "Nuxt", value: "nuxt" },
+const models: Model[] = [
+  { label: "Claude Sonnet 5.5", value: "claude-sonnet-5-5" },
+  { label: "GPT-5", value: "gpt-5" },
+  { label: "Gemini 2.5 Pro", value: "gemini-2-5-pro" },
 ]
 
 export function ExampleComboboxCustomItems() {
   return (
     <Combobox
-      items={frameworks}
-      itemToStringValue={(framework: Framework) => framework.label}
+      items={models}
+      itemToStringValue={(model: Model) => model.label}
     >
-      <ComboboxInput placeholder="Select a framework" />
+      <ComboboxInput placeholder="Select a model" />
       <ComboboxContent>
-        <ComboboxEmpty>No items found.</ComboboxEmpty>
+        <ComboboxEmpty>No models found.</ComboboxEmpty>
         <ComboboxList>
-          {(framework) => (
-            <ComboboxItem key={framework.value} value={framework}>
-              {framework.label}
+          {(model) => (
+            <ComboboxItem key={model.value} value={model}>
+              {model.label}
             </ComboboxItem>
           )}
         </ComboboxList>
@@ -178,14 +177,14 @@ import {
   ComboboxValue,
 } from "@prismshadow/penguin-kit"
 
-const frameworks = ["Next.js", "SvelteKit", "Nuxt.js", "Remix", "Astro"]
+const models = ["Claude Sonnet 5.5", "Claude Opus 5.5", "GPT-5", "Gemini 2.5 Pro"]
 
 export function ExampleComboboxMultiple() {
   const [value, setValue] = React.useState<string[]>([])
 
   return (
     <Combobox
-      items={frameworks}
+      items={models}
       multiple
       value={value}
       onValueChange={setValue}
@@ -196,10 +195,10 @@ export function ExampleComboboxMultiple() {
             <ComboboxChip key={item}>{item}</ComboboxChip>
           ))}
         </ComboboxValue>
-        <ComboboxChipsInput placeholder="Add framework" />
+        <ComboboxChipsInput placeholder="Add a model" />
       </ComboboxChips>
       <ComboboxContent>
-        <ComboboxEmpty>No items found.</ComboboxEmpty>
+        <ComboboxEmpty>No models found.</ComboboxEmpty>
         <ComboboxList>
           {(item) => (
             <ComboboxItem key={item} value={item}>
@@ -217,7 +216,7 @@ export function ExampleComboboxMultiple() {
 
 ### Basic
 
-A simple combobox with a list of frameworks.
+A combobox with a list of models.
 
 <ComponentPreview name="combobox-basic" />
 

@@ -22,9 +22,9 @@ export function ContextMenuBasic() {
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuGroup>
-          <ContextMenuItem>Back</ContextMenuItem>
-          <ContextMenuItem disabled>Forward</ContextMenuItem>
-          <ContextMenuItem>Reload</ContextMenuItem>
+          <ContextMenuItem>Open</ContextMenuItem>
+          <ContextMenuItem disabled>Resume</ContextMenuItem>
+          <ContextMenuItem>Pin</ContextMenuItem>
         </ContextMenuGroup>
       </ContextMenuContent>
     </ContextMenu>

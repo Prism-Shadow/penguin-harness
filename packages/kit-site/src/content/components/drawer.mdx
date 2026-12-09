@@ -1,7 +1,7 @@
 ---
 title: Drawer
-description: A drawer component for React.
-descriptionZh: "React 抽屉组件。"
+description: A panel that slides in from an edge of the screen and swipes away.
+descriptionZh: "从屏幕边缘滑入、可滑动关闭的面板。"
 base: base
 component: true
 links:
@@ -43,15 +43,15 @@ import {
 
 ```tsx showLineNumbers
 <Drawer>
-  <DrawerTrigger render={<Button variant="outline" />}>Open</DrawerTrigger>
+  <DrawerTrigger render={<Button variant="outline" />}>Set budget</DrawerTrigger>
   <DrawerContent>
     <DrawerHeader>
-      <DrawerTitle>Are you absolutely sure?</DrawerTitle>
-      <DrawerDescription>This action cannot be undone.</DrawerDescription>
+      <DrawerTitle>Daily budget</DrawerTitle>
+      <DrawerDescription>Sessions in this Project stop at the limit.</DrawerDescription>
     </DrawerHeader>
     <div className="p-4">{/* Content here */}</div>
     <DrawerFooter>
-      <Button>Submit</Button>
+      <Button>Save</Button>
       <DrawerClose render={<Button variant="outline" />}>Cancel</DrawerClose>
     </DrawerFooter>
   </DrawerContent>

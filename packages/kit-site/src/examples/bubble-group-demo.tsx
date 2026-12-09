@@ -9,14 +9,14 @@ export function BubbleGroupDemo() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-8 py-12">
       <Bubble variant="muted">
-        <BubbleContent>Can you tell me what&apos;s the issue?</BubbleContent>
+        <BubbleContent>What should I look at?</BubbleContent>
       </Bubble>
       <BubbleGroup>
         <Bubble align="end">
-          <BubbleContent>You tell me!</BubbleContent>
+          <BubbleContent>The checkout page is blank in Safari.</BubbleContent>
         </Bubble>
         <Bubble align="end">
-          <BubbleContent>It worked yesterday. You broke it!</BubbleContent>
+          <BubbleContent>It worked before yesterday&apos;s deploy.</BubbleContent>
         </Bubble>
         <Bubble align="end">
           <BubbleContent>Find the bug and fix it.</BubbleContent>
@@ -27,8 +27,8 @@ export function BubbleGroupDemo() {
       </BubbleGroup>
       <Bubble variant="muted">
         <BubbleContent>
-          Want me to diff yesterday&apos;s you against today&apos;s you?
-          It&apos;s a bit embarrassing.
+          I&apos;ll compare the two deploys and run the checkout test in
+          Safari.
         </BubbleContent>
       </Bubble>
     </div>

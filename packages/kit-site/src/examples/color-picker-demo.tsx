@@ -2,9 +2,11 @@ import { ColorPicker, ColorPickerContent, ColorPickerTrigger } from "@prismshado
 
 export default function ColorPickerDemo() {
   return (
-    <ColorPicker defaultValue="#3b82f6">
-      <ColorPickerTrigger aria-label="Label color" />
-      <ColorPickerContent />
-    </ColorPicker>
+    <div className="w-60">
+      <ColorPicker defaultValue="#3b82f6" defaultOpen modal={false}>
+        <ColorPickerTrigger aria-label="Label color" />
+        <ColorPickerContent initialFocus={false} />
+      </ColorPicker>
+    </div>
   )
 }

@@ -32,28 +32,28 @@ pnpm add @tanstack/react-table
 
 ## Prerequisites
 
-We are going to build a table to show recent payments. Here's what our data looks like:
+We are going to build a table of sessions. Here's what our data looks like:
 
 ```tsx showLineNumbers
-type Payment = {
+type Session = {
   id: string
-  amount: number
-  status: "pending" | "processing" | "success" | "failed"
-  email: string
+  cost: number
+  status: "running" | "needs-approval" | "done" | "failed"
+  title: string
 }
 
-export const payments: Payment[] = [
+export const sessions: Session[] = [
   {
-    id: "728ed52f",
-    amount: 100,
-    status: "pending",
-    email: "m@example.com",
+    id: "s_412",
+    cost: 0.84,
+    status: "running",
+    title: "Fix the flaky upload test",
   },
   {
-    id: "489e1d42",
-    amount: 125,
-    status: "processing",
-    email: "example@gmail.com",
+    id: "s_411",
+    cost: 0.12,
+    status: "needs-approval",
+    title: "Upgrade the test runner",
   },
   // ...
 ]
@@ -65,7 +65,7 @@ Start by creating the following file structure:
 
 ```txt
 app
-└── payments
+└── sessions
     ├── columns.tsx
     ├── data-table-features.ts
     ├── data-table.tsx
@@ -81,9 +81,9 @@ The example is a Next.js page, but the same code works in any React framework.
 
 ## Set up Table Features
 
-TanStack Table v9 includes only the features you list with `tableFeatures()`. Register the filter and sort functions your columns use under `filterFns` and `sortFns`: here `includesString` for the email filter, and `text` and `alphanumeric` for sorting.
+TanStack Table v9 includes only the features you list with `tableFeatures()`. Register the filter and sort functions your columns use under `filterFns` and `sortFns`: here `includesString` for the title filter, and `text` and `alphanumeric` for sorting.
 
-```tsx showLineNumbers title="app/payments/data-table-features.ts" fragment
+```tsx showLineNumbers title="app/sessions/data-table-features.ts" fragment
 import {
   columnFilteringFeature,
   columnVisibilityFeature,
@@ -135,7 +135,7 @@ Let's start by building a basic table.
 
 First, we'll define our columns.
 
-```tsx showLineNumbers title="app/payments/columns.tsx" {3,5,16-17,19-29} fragment
+```tsx showLineNumbers title="app/sessions/columns.tsx" {3,5,16-17,19-29} fragment
 "use client"
 
 import { createColumnHelper } from "@tanstack/react-table"
@@ -144,25 +144,25 @@ import { type DataTableFeatures } from "./data-table-features"
 
 // This type is used to define the shape of our data.
 // You can use a Zod schema here if you want.
-export type Payment = {
+export type Session = {
   id: string
-  amount: number
-  status: "pending" | "processing" | "success" | "failed"
-  email: string
+  cost: number
+  status: "running" | "needs-approval" | "done" | "failed"
+  title: string
 }
 
 // Use `accessor` for data columns and `display` for columns without one.
-const columnHelper = createColumnHelper<DataTableFeatures, Payment>()
+const columnHelper = createColumnHelper<DataTableFeatures, Session>()
 
 export const columns = columnHelper.columns([
   columnHelper.accessor("status", {
     header: "Status",
   }),
-  columnHelper.accessor("email", {
-    header: "Email",
+  columnHelper.accessor("title", {
+    header: "Title",
   }),
-  columnHelper.accessor("amount", {
-    header: "Amount",
+  columnHelper.accessor("cost", {
+    header: "Cost",
   }),
 ])
 ```
@@ -179,7 +179,7 @@ formatted, sorted and filtered.
 
 Next, we'll create a `<DataTable />` component to render our table.
 
-```tsx showLineNumbers title="app/payments/data-table.tsx" fragment
+```tsx showLineNumbers title="app/sessions/data-table.tsx" fragment
 "use client"
 
 import { useTable, type ColumnDef, type RowData } from "@tanstack/react-table"
@@ -274,18 +274,18 @@ export function DataTable<TData extends RowData>({
 
 Finally, we'll render our table in our page component.
 
-```tsx showLineNumbers title="app/payments/page.tsx" {22} fragment
-import { columns, Payment } from "./columns"
+```tsx showLineNumbers title="app/sessions/page.tsx" {22} fragment
+import { columns, Session } from "./columns"
 import { DataTable } from "./data-table"
 
-async function getData(): Promise<Payment[]> {
+async function getData(): Promise<Session[]> {
   // Fetch data from your API here.
   return [
     {
-      id: "728ed52f",
-      amount: 100,
-      status: "pending",
-      email: "m@example.com",
+      id: "s_412",
+      cost: 0.84,
+      status: "running",
+      title: "Fix the flaky upload test",
     },
     // ...
   ]
@@ -306,24 +306,24 @@ export default async function DemoPage() {
 
 ## Cell Formatting
 
-Let's format the amount cell to display the dollar amount. We'll also align the cell to the right.
+Let's format the cost cell as dollars. We'll also align the cell to the right.
 
 <Steps className="mb-0 pt-2">
 
 ### Update columns definition
 
-Update the `header` and `cell` definitions for amount as follows:
+Update the `header` and `cell` definitions for cost as follows:
 
-```tsx showLineNumbers title="app/payments/columns.tsx" {3-13} fragment
+```tsx showLineNumbers title="app/sessions/columns.tsx" {3-13} fragment
 export const columns = columnHelper.columns([
-  columnHelper.accessor("amount", {
-    header: () => <div className="text-right">Amount</div>,
+  columnHelper.accessor("cost", {
+    header: () => <div className="text-right">Cost</div>,
     cell: ({ row }) => {
-      const amount = parseFloat(row.getValue("amount"))
+      const cost = parseFloat(row.getValue("cost"))
       const formatted = new Intl.NumberFormat("en-US", {
         style: "currency",
         currency: "USD",
-      }).format(amount)
+      }).format(cost)
 
       return <div className="text-right font-medium">{formatted}</div>
     },
@@ -345,7 +345,7 @@ Let's add row actions to our table. We'll use a `<DropdownMenu />` component for
 
 Update our columns definition to add a new `actions` column. The `actions` cell returns a `<DropdownMenu />` component.
 
-```tsx showLineNumbers title="app/payments/columns.tsx" {4,6-14,18-45} fragment
+```tsx showLineNumbers title="app/sessions/columns.tsx" {4,6-14,18-45} fragment
 "use client"
 
 import { createColumnHelper } from "@tanstack/react-table"
@@ -366,7 +366,7 @@ export const columns = columnHelper.columns([
   columnHelper.display({
     id: "actions",
     cell: ({ row }) => {
-      const payment = row.original
+      const session = row.original
 
       return (
         <DropdownMenu>
@@ -379,13 +379,13 @@ export const columns = columnHelper.columns([
           <DropdownMenuContent align="end">
             <DropdownMenuLabel>Actions</DropdownMenuLabel>
             <DropdownMenuItem
-              onClick={() => navigator.clipboard.writeText(payment.id)}
+              onClick={() => navigator.clipboard.writeText(session.id)}
             >
-              Copy payment ID
+              Copy session ID
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>View customer</DropdownMenuItem>
-            <DropdownMenuItem>View payment details</DropdownMenuItem>
+            <DropdownMenuItem>Open session</DropdownMenuItem>
+            <DropdownMenuItem>View cost details</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       )
@@ -413,7 +413,7 @@ The features object already includes pagination, so rows come in pages of 10. Se
 
 We can add pagination controls to our table using the `<Button />` component and the `table.previousPage()`, `table.nextPage()` API methods.
 
-```tsx showLineNumbers title="app/payments/data-table.tsx" {1,20-37} fragment
+```tsx showLineNumbers title="app/sessions/data-table.tsx" {1,20-37} fragment
 import { Button } from "@prismshadow/penguin-kit"
 
 export function DataTable<TData extends RowData>({
@@ -460,7 +460,7 @@ export function DataTable<TData extends RowData>({
 
 ## Sorting
 
-Let's make the email column sortable.
+Let's make the title column sortable.
 
 The `rowSortingFeature` and sorted row model are already registered in our features object, so all that's left is wiring up the sorting state.
 
@@ -468,7 +468,7 @@ The `rowSortingFeature` and sorted row model are already registered in our featu
 
 ### Update `<DataTable>`
 
-```tsx showLineNumbers title="app/payments/data-table.tsx" {3,8,15,21-24} fragment
+```tsx showLineNumbers title="app/sessions/data-table.tsx" {3,8,15,21-24} fragment
 "use client"
 
 import * as React from "react"
@@ -507,23 +507,23 @@ export function DataTable<TData extends RowData>({
 
 ### Make header cell sortable
 
-We can now update the `email` header cell to add sorting controls.
+We can now update the `title` header cell to add sorting controls.
 
-```tsx showLineNumbers title="app/payments/columns.tsx" {4,8-18} fragment
+```tsx showLineNumbers title="app/sessions/columns.tsx" {4,8-18} fragment
 "use client"
 
 import { createColumnHelper } from "@tanstack/react-table"
 import { ArrowUpDownIcon } from "lucide-react"
 
 export const columns = columnHelper.columns([
-  columnHelper.accessor("email", {
+  columnHelper.accessor("title", {
     header: ({ column }) => {
       return (
         <Button
           variant="ghost"
           onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
         >
-          Email
+          Title
           <ArrowUpDownIcon />
         </Button>
       )
@@ -538,7 +538,7 @@ This will automatically sort the table (asc and desc) when the user toggles on t
 
 ## Filtering
 
-Let's add a search input to filter emails in our table.
+Let's add a search input to filter sessions by title.
 
 The `columnFilteringFeature` and filtered row model are already part of our features object, so we only need to wire up the filter state and render an input.
 
@@ -546,7 +546,7 @@ The `columnFilteringFeature` and filtered row model are already part of our feat
 
 ### Update `<DataTable>`
 
-```tsx showLineNumbers title="app/payments/data-table.tsx" {7,13,20-22,29,32,38-46} fragment
+```tsx showLineNumbers title="app/sessions/data-table.tsx" {7,13,20-22,29,32,38-46} fragment
 "use client"
 
 import * as React from "react"
@@ -586,10 +586,10 @@ export function DataTable<TData extends RowData>({
     <div>
       <div className="flex items-center py-4">
         <Input
-          placeholder="Filter emails..."
-          value={(table.getColumn("email")?.getFilterValue() as string) ?? ""}
+          placeholder="Filter titles…"
+          value={(table.getColumn("title")?.getFilterValue() as string) ?? ""}
           onChange={(event) =>
-            table.getColumn("email")?.setFilterValue(event.target.value)
+            table.getColumn("title")?.setFilterValue(event.target.value)
           }
           className="max-w-sm"
         />
@@ -602,7 +602,7 @@ export function DataTable<TData extends RowData>({
 }
 ```
 
-Filtering is now enabled for the `email` column. You can add filters to other columns as well. See the [filtering docs](https://tanstack.com/table/latest/docs/framework/react/guide/column-filtering) for more information on customizing filters.
+Filtering is now enabled for the `title` column. You can add filters to other columns as well. See the [filtering docs](https://tanstack.com/table/latest/docs/framework/react/guide/column-filtering) for more information on customizing filters.
 
 </Steps>
 
@@ -614,7 +614,7 @@ Use TanStack Table's visibility API to let people hide columns.
 
 ### Update `<DataTable>`
 
-```tsx showLineNumbers title="app/payments/data-table.tsx" {8,14-19,29-30,38,42,57-84} fragment
+```tsx showLineNumbers title="app/sessions/data-table.tsx" {8,14-19,29-30,38,42,57-84} fragment
 "use client"
 
 import * as React from "react"
@@ -664,10 +664,10 @@ export function DataTable<TData extends RowData>({
     <div>
       <div className="flex items-center py-4">
         <Input
-          placeholder="Filter emails..."
-          value={table.getColumn("email")?.getFilterValue() as string}
+          placeholder="Filter titles…"
+          value={table.getColumn("title")?.getFilterValue() as string}
           onChange={(event) =>
-            table.getColumn("email")?.setFilterValue(event.target.value)
+            table.getColumn("title")?.setFilterValue(event.target.value)
           }
           className="max-w-sm"
         />
@@ -718,7 +718,7 @@ Next, we're going to add row selection to our table.
 
 ### Update column definitions
 
-```tsx showLineNumbers title="app/payments/columns.tsx" {6,9-30} fragment
+```tsx showLineNumbers title="app/sessions/columns.tsx" {6,9-30} fragment
 "use client"
 
 import { createColumnHelper } from "@tanstack/react-table"
@@ -754,7 +754,7 @@ export const columns = columnHelper.columns([
 
 ### Update `<DataTable>`
 
-```tsx showLineNumbers title="app/payments/data-table.tsx" {11,20,25} fragment
+```tsx showLineNumbers title="app/sessions/data-table.tsx" {11,20,25} fragment
 export function DataTable<TData extends RowData>({
   columns,
   data,

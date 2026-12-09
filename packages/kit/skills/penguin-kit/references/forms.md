@@ -433,14 +433,14 @@ import {
 ```
 
 ```tsx
-const frameworks = ["Next.js", "SvelteKit", "Nuxt.js", "Remix", "Astro"]
+const models = ["Claude Sonnet 5.5", "Claude Opus 5.5", "GPT-5", "Gemini 2.5 Pro"]
 
 export function ExampleCombobox() {
   return (
-    <Combobox items={frameworks}>
-      <ComboboxInput placeholder="Select a framework" />
+    <Combobox items={models}>
+      <ComboboxInput placeholder="Select a model" />
       <ComboboxContent>
-        <ComboboxEmpty>No items found.</ComboboxEmpty>
+        <ComboboxEmpty>No models found.</ComboboxEmpty>
         <ComboboxList>
           {(item) => (
             <ComboboxItem key={item} value={item}>
@@ -727,7 +727,7 @@ To show a saved shortcut in a menu or tooltip, use `formatHotkey(value)`.
 
 ## Date Picker
 
-A date picker component with range and presets.
+Picks a date, a range or a time in a field that opens a calendar.
 
 - Exports: `DatePicker`
 - Types: `DatePickerProps`, `DatePickerRange`
@@ -793,7 +793,7 @@ When the popover opens, focus goes to the selected day, or today. Pass `initialF
 
 ## Calendar
 
-A calendar component that allows users to select a date or a range of dates.
+Picks a date or a range from a month grid.
 
 - Exports: `Calendar`, `CalendarDayButton`
 - Base UI: https://react-day-picker.js.org

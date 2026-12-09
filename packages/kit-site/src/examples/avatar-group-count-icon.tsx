@@ -12,19 +12,19 @@ export function AvatarGroupCountIconExample() {
   return (
     <AvatarGroup className="grayscale">
       <Avatar>
-        <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="@shadcn" />
-        <AvatarFallback>CN</AvatarFallback>
+        <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="Mia Chen" />
+        <AvatarFallback>MC</AvatarFallback>
       </Avatar>
       <Avatar>
-        <AvatarImage src={`${import.meta.env.BASE_URL}avatars/03.png`} alt="@maxleiter" />
-        <AvatarFallback>LR</AvatarFallback>
+        <AvatarImage src={`${import.meta.env.BASE_URL}avatars/03.png`} alt="Leo Park" />
+        <AvatarFallback>LP</AvatarFallback>
       </Avatar>
       <Avatar>
         <AvatarImage
           src={`${import.meta.env.BASE_URL}avatars/10.png`}
-          alt="@evilrabbit"
+          alt="Ana Ruiz"
         />
-        <AvatarFallback>ER</AvatarFallback>
+        <AvatarFallback>AR</AvatarFallback>
       </Avatar>
       <AvatarGroupCount>
         <PlusIcon />

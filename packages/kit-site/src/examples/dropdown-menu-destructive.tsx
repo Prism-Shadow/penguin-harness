@@ -22,7 +22,7 @@ export function DropdownMenuDestructive() {
         <DropdownMenuGroup>
           <DropdownMenuItem>
             <PencilIcon />
-            Edit
+            Rename
           </DropdownMenuItem>
           <DropdownMenuItem>
             <ShareIcon />
@@ -33,7 +33,7 @@ export function DropdownMenuDestructive() {
         <DropdownMenuGroup>
           <DropdownMenuItem variant="destructive">
             <TrashIcon />
-            Delete
+            Delete session
           </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>

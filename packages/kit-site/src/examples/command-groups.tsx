@@ -1,19 +1,7 @@
-"use client"
+import { BotIcon, HistoryIcon, PlusIcon, SearchIcon, ServerIcon, SettingsIcon } from "lucide-react"
 
-import * as React from "react"
-import {
-  CalculatorIcon,
-  CalendarIcon,
-  CreditCardIcon,
-  SettingsIcon,
-  SmileIcon,
-  UserIcon,
-} from "lucide-react"
-
-import { Button } from "@prismshadow/penguin-kit"
 import {
   Command,
-  CommandDialog,
   CommandEmpty,
   CommandGroup,
   CommandInput,
@@ -24,53 +12,45 @@ import {
 } from "@prismshadow/penguin-kit"
 
 export function CommandWithGroups() {
-  const [open, setOpen] = React.useState(false)
-
   return (
-    <div className="flex flex-col gap-4">
-      <Button onClick={() => setOpen(true)} variant="outline" className="w-fit">
-        Open menu
-      </Button>
-      <CommandDialog open={open} onOpenChange={setOpen}>
-        <Command>
-          <CommandInput placeholder="Type a command or search..." />
-          <CommandList>
-            <CommandEmpty>No results found.</CommandEmpty>
-            <CommandGroup heading="Suggestions">
-              <CommandItem>
-                <CalendarIcon />
-                <span>Calendar</span>
-              </CommandItem>
-              <CommandItem>
-                <SmileIcon />
-                <span>Search emoji</span>
-              </CommandItem>
-              <CommandItem>
-                <CalculatorIcon />
-                <span>Calculator</span>
-              </CommandItem>
-            </CommandGroup>
-            <CommandSeparator />
-            <CommandGroup heading="Settings">
-              <CommandItem>
-                <UserIcon />
-                <span>Profile</span>
-                <CommandShortcut>⌘P</CommandShortcut>
-              </CommandItem>
-              <CommandItem>
-                <CreditCardIcon />
-                <span>Billing</span>
-                <CommandShortcut>⌘B</CommandShortcut>
-              </CommandItem>
-              <CommandItem>
-                <SettingsIcon />
-                <span>Settings</span>
-                <CommandShortcut>⌘S</CommandShortcut>
-              </CommandItem>
-            </CommandGroup>
-          </CommandList>
-        </Command>
-      </CommandDialog>
-    </div>
+    <Command className="max-w-sm rounded-lg border">
+      <CommandInput placeholder="Type a command or search…" />
+      <CommandList>
+        <CommandEmpty>No results found.</CommandEmpty>
+        <CommandGroup heading="Sessions">
+          <CommandItem>
+            <PlusIcon />
+            <span>New session</span>
+            <CommandShortcut>⌘N</CommandShortcut>
+          </CommandItem>
+          <CommandItem>
+            <HistoryIcon />
+            <span>Resume last session</span>
+          </CommandItem>
+          <CommandItem>
+            <SearchIcon />
+            <span>Search sessions</span>
+            <CommandShortcut>⌘K</CommandShortcut>
+          </CommandItem>
+        </CommandGroup>
+        <CommandSeparator />
+        <CommandGroup heading="Project">
+          <CommandItem>
+            <BotIcon />
+            <span>Switch model</span>
+            <CommandShortcut>⌘M</CommandShortcut>
+          </CommandItem>
+          <CommandItem>
+            <ServerIcon />
+            <span>Switch machine</span>
+          </CommandItem>
+          <CommandItem>
+            <SettingsIcon />
+            <span>Project settings</span>
+            <CommandShortcut>⌘,</CommandShortcut>
+          </CommandItem>
+        </CommandGroup>
+      </CommandList>
+    </Command>
   )
 }

@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { MaximizeIcon, MinimizeIcon } from "lucide-react"
+import { ChevronDownIcon } from "lucide-react"
 
 import { Button } from "@prismshadow/penguin-kit"
 import {
@@ -25,47 +25,39 @@ export function CollapsibleSettings() {
   return (
     <Card className="mx-auto w-full max-w-xs" size="sm">
       <CardHeader>
-        <CardTitle>Radius</CardTitle>
-        <CardDescription>In pixels, 0–24</CardDescription>
+        <CardTitle>Session limits</CardTitle>
+        <CardDescription>Leave one empty for no limit.</CardDescription>
       </CardHeader>
       <CardContent>
-        <Collapsible
-          open={isOpen}
-          onOpenChange={setIsOpen}
-          className="flex items-start gap-2"
-        >
-          <FieldGroup className="grid w-full grid-cols-2 gap-2">
+        <Collapsible open={isOpen} onOpenChange={setIsOpen}>
+          <FieldGroup className="grid w-full grid-cols-2 gap-3">
             <Field>
-              <FieldLabel htmlFor="radius-top-left" className="sr-only">
-                Top left radius
-              </FieldLabel>
-              <Input id="radius-top-left" placeholder="0" defaultValue={0} />
+              <FieldLabel htmlFor="limit-budget">Budget ($)</FieldLabel>
+              <Input id="limit-budget" inputMode="decimal" defaultValue="20" />
             </Field>
             <Field>
-              <FieldLabel htmlFor="radius-top-right" className="sr-only">
-                Top right radius
-              </FieldLabel>
-              <Input id="radius-top-right" placeholder="0" defaultValue={0} />
+              <FieldLabel htmlFor="limit-turns">Turns</FieldLabel>
+              <Input id="limit-turns" inputMode="numeric" defaultValue="50" />
             </Field>
-            <CollapsibleContent className="col-span-full grid grid-cols-subgrid gap-2">
+            <CollapsibleContent className="col-span-full grid grid-cols-subgrid gap-3">
               <Field>
-                <FieldLabel htmlFor="radius-bottom-left" className="sr-only">
-                  Bottom left radius
-                </FieldLabel>
-                <Input id="radius-bottom-left" placeholder="0" defaultValue={0} />
+                <FieldLabel htmlFor="limit-timeout">Timeout (min)</FieldLabel>
+                <Input id="limit-timeout" inputMode="numeric" defaultValue="30" />
               </Field>
               <Field>
-                <FieldLabel htmlFor="radius-bottom-right" className="sr-only">
-                  Bottom right radius
-                </FieldLabel>
-                <Input id="radius-bottom-right" placeholder="0" defaultValue={0} />
+                <FieldLabel htmlFor="limit-tools">Tool calls</FieldLabel>
+                <Input id="limit-tools" inputMode="numeric" placeholder="No limit" />
               </Field>
             </CollapsibleContent>
           </FieldGroup>
           <CollapsibleTrigger
-            render={<Button variant="outline" size="icon" aria-label={isOpen ? "Use one radius" : "Set each corner"} />}
+            render={<Button variant="ghost" size="sm" className="mt-2 -ml-2" />}
           >
-            {isOpen ? <MinimizeIcon /> : <MaximizeIcon />}
+            {isOpen ? "Fewer limits" : "More limits"}
+            <ChevronDownIcon
+              data-icon="inline-end"
+              className="group-data-panel-open/button:rotate-180"
+            />
           </CollapsibleTrigger>
         </Collapsible>
       </CardContent>

@@ -9,13 +9,13 @@ import { Button } from "@prismshadow/penguin-kit"
 export default function AlertActionExample() {
   return (
     <Alert className="max-w-md">
-      <AlertTitle>Dark mode is now available</AlertTitle>
+      <AlertTitle>3 sessions wait for approval</AlertTitle>
       <AlertDescription>
-        Enable it under your profile settings to get started.
+        They pause until someone allows or denies the request.
       </AlertDescription>
       <AlertAction>
         <Button size="xs" variant="default">
-          Enable
+          Review
         </Button>
       </AlertAction>
     </Alert>

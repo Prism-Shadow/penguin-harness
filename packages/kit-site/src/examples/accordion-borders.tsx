@@ -7,22 +7,22 @@ import {
 
 const items = [
   {
-    value: "billing",
-    trigger: "How does billing work?",
+    value: "machines",
+    trigger: "Which machines can run a session?",
     content:
-      "We offer monthly and annual subscription plans. Billing is charged at the beginning of each cycle, and you can cancel anytime. All plans include automatic backups, 24/7 support, and unlimited team members.",
+      "Any machine you added that is online. A session stays on the machine it started on.",
   },
   {
-    value: "security",
-    trigger: "Is my data secure?",
+    value: "keys",
+    trigger: "Where are my API keys stored?",
     content:
-      "Yes. We use end-to-end encryption, SOC 2 Type II compliance, and regular third-party security audits. All data is encrypted at rest and in transit using industry-standard protocols.",
+      "In your system keychain on the machine you added them on. They never leave that machine.",
   },
   {
-    value: "integration",
-    trigger: "What integrations do you support?",
+    value: "tools",
+    trigger: "Can I add my own tools?",
     content:
-      "We integrate with 500+ popular tools including Slack, Zapier, Salesforce, HubSpot, and more. You can also build custom integrations using our REST API and webhooks.",
+      "Yes. Add an MCP server to a Project and its tools show up in every session there.",
   },
 ]
 
@@ -30,7 +30,7 @@ export default function AccordionBorders() {
   return (
     <Accordion
       className="max-w-lg rounded-lg border"
-      defaultValue={["billing"]}
+      defaultValue={["machines"]}
     >
       {items.map((item) => (
         <AccordionItem

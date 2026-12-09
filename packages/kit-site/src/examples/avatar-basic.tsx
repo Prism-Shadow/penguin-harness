@@ -9,10 +9,10 @@ export default function AvatarDemo() {
     <Avatar>
       <AvatarImage
         src={`${import.meta.env.BASE_URL}avatars/02.png`}
-        alt="@shadcn"
+        alt="Mia Chen"
         className="grayscale"
       />
-      <AvatarFallback>CN</AvatarFallback>
+      <AvatarFallback>MC</AvatarFallback>
     </Avatar>
   )
 }

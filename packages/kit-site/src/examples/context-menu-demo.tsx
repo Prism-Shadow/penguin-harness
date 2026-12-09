@@ -32,51 +32,51 @@ export function ContextMenuDemo() {
       <ContextMenuContent className="w-48">
         <ContextMenuGroup>
           <ContextMenuItem>
-            Back
-            <ContextMenuShortcut>⌘[</ContextMenuShortcut>
+            Open
+            <ContextMenuShortcut>↵</ContextMenuShortcut>
           </ContextMenuItem>
           <ContextMenuItem disabled>
-            Forward
-            <ContextMenuShortcut>⌘]</ContextMenuShortcut>
+            Resume
+            <ContextMenuShortcut>⌘↵</ContextMenuShortcut>
           </ContextMenuItem>
           <ContextMenuItem>
-            Reload
-            <ContextMenuShortcut>⌘R</ContextMenuShortcut>
+            Rename
+            <ContextMenuShortcut>F2</ContextMenuShortcut>
           </ContextMenuItem>
           <ContextMenuSub>
-            <ContextMenuSubTrigger>More tools</ContextMenuSubTrigger>
+            <ContextMenuSubTrigger>Move to Project</ContextMenuSubTrigger>
             <ContextMenuSubContent className="w-44">
               <ContextMenuGroup>
-                <ContextMenuItem>Save page...</ContextMenuItem>
-                <ContextMenuItem>Create shortcut...</ContextMenuItem>
-                <ContextMenuItem>Name window...</ContextMenuItem>
+                <ContextMenuItem>Checkout</ContextMenuItem>
+                <ContextMenuItem>Docs site</ContextMenuItem>
+                <ContextMenuItem>Infra</ContextMenuItem>
               </ContextMenuGroup>
               <ContextMenuSeparator />
               <ContextMenuGroup>
-                <ContextMenuItem>Developer tools</ContextMenuItem>
+                <ContextMenuItem>New Project…</ContextMenuItem>
               </ContextMenuGroup>
               <ContextMenuSeparator />
               <ContextMenuGroup>
-                <ContextMenuItem variant="destructive">Delete</ContextMenuItem>
+                <ContextMenuItem variant="destructive">Remove from Project</ContextMenuItem>
               </ContextMenuGroup>
             </ContextMenuSubContent>
           </ContextMenuSub>
         </ContextMenuGroup>
         <ContextMenuSeparator />
         <ContextMenuGroup>
-          <ContextMenuCheckboxItem checked>
-            Show bookmarks
-          </ContextMenuCheckboxItem>
-          <ContextMenuCheckboxItem>Show full URLs</ContextMenuCheckboxItem>
+          <ContextMenuCheckboxItem checked>Show cost</ContextMenuCheckboxItem>
+          <ContextMenuCheckboxItem>Show machine</ContextMenuCheckboxItem>
         </ContextMenuGroup>
         <ContextMenuSeparator />
         <ContextMenuGroup>
-          <ContextMenuRadioGroup value="pedro">
-            <ContextMenuLabel>People</ContextMenuLabel>
-            <ContextMenuRadioItem value="pedro">
-              Pedro Duarte
+          <ContextMenuRadioGroup value="build-box-02">
+            <ContextMenuLabel>Machine</ContextMenuLabel>
+            <ContextMenuRadioItem value="build-box-01">
+              build-box-01
             </ContextMenuRadioItem>
-            <ContextMenuRadioItem value="colm">Colm Tuite</ContextMenuRadioItem>
+            <ContextMenuRadioItem value="build-box-02">
+              build-box-02
+            </ContextMenuRadioItem>
           </ContextMenuRadioGroup>
         </ContextMenuGroup>
       </ContextMenuContent>

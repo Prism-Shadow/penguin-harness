@@ -15,12 +15,12 @@ import {
   useComboboxAnchor,
 } from "@prismshadow/penguin-kit"
 
-const frameworks = [
-  "Next.js",
-  "SvelteKit",
-  "Nuxt.js",
-  "Remix",
-  "Astro",
+const models = [
+  "Claude Sonnet 5.5",
+  "Claude Opus 5.5",
+  "Claude Haiku 5.5",
+  "GPT-5",
+  "Gemini 2.5 Pro",
 ] as const
 
 export function ComboboxMultiple() {
@@ -30,8 +30,8 @@ export function ComboboxMultiple() {
     <Combobox
       multiple
       autoHighlight
-      items={frameworks}
-      defaultValue={[frameworks[0]]}
+      items={models}
+      defaultValue={[models[0]]}
     >
       <ComboboxChips ref={anchor} className="w-full max-w-xs">
         <ComboboxValue>
@@ -40,13 +40,13 @@ export function ComboboxMultiple() {
               {values.map((value: string) => (
                 <ComboboxChip key={value}>{value}</ComboboxChip>
               ))}
-              <ComboboxChipsInput aria-label="Frameworks" />
+              <ComboboxChipsInput aria-label="Models" />
             </React.Fragment>
           )}
         </ComboboxValue>
       </ComboboxChips>
       <ComboboxContent anchor={anchor}>
-        <ComboboxEmpty>No items found.</ComboboxEmpty>
+        <ComboboxEmpty>No models found.</ComboboxEmpty>
         <ComboboxList>
           {(item) => (
             <ComboboxItem key={item} value={item}>

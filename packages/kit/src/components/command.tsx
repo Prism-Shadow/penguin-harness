@@ -217,12 +217,45 @@ function CommandEmpty({
   )
 }
 
+/**
+ * cmdk scrolls the selected item into view whenever the selection changes, including when it
+ * picks the first item on mount. `block: "nearest"` scrolls every ancestor, so a command menu
+ * below the fold dragged the page down to itself on load. Scrolling is only for someone moving
+ * through the list, so it waits until focus is inside the menu.
+ */
+function scrollOnlyWhenFocused(el: HTMLElement | null) {
+  if (!el) return
+  el.scrollIntoView = (arg?: boolean | ScrollIntoViewOptions) => {
+    const root = el.closest("[cmdk-root]")
+    if (root && !root.contains(document.activeElement)) return
+    Element.prototype.scrollIntoView.call(el, arg)
+  }
+}
+
+function mergeRefs<T>(own: (node: T | null) => void, ref: React.Ref<T> | undefined) {
+  return (node: T | null) => {
+    own(node)
+    if (typeof ref === "function") ref(node)
+    else if (ref) (ref as React.RefObject<T | null>).current = node
+  }
+}
+
 function CommandGroup({
   className,
+  ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Group>) {
+  const setRef = React.useMemo(
+    () =>
+      mergeRefs<HTMLDivElement>(
+        (node) => scrollOnlyWhenFocused(node?.querySelector<HTMLElement>("[cmdk-group-heading]") ?? null),
+        ref
+      ),
+    [ref]
+  )
   return (
     <CommandPrimitive.Group
+      ref={setRef}
       data-slot="command-group"
       className={cn("pk-command-group", className)}
       {...props}
@@ -249,10 +282,13 @@ function CommandSeparator({
 function CommandItem({
   className,
   children,
+  ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Item>) {
+  const setRef = React.useMemo(() => mergeRefs<HTMLDivElement>(scrollOnlyWhenFocused, ref), [ref])
   return (
     <CommandPrimitive.Item
+      ref={setRef}
       data-slot="command-item"
       className={cn(
         "pk-command-item group/command-item data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0",

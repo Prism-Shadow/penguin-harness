@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Building2Icon, CreditCardIcon, WalletIcon } from "lucide-react"
+import { FilePenIcon, ShieldOffIcon, ShieldQuestionIcon } from "lucide-react"
 
 import { Button } from "@prismshadow/penguin-kit"
 import {
@@ -15,31 +15,31 @@ import {
 } from "@prismshadow/penguin-kit"
 
 export function DropdownMenuRadioIcons() {
-  const [paymentMethod, setPaymentMethod] = React.useState("card")
+  const [mode, setMode] = React.useState("ask")
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="outline" />}>
-        Payment method
+        Approval mode
       </DropdownMenuTrigger>
       <DropdownMenuContent className="min-w-56">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Select payment method</DropdownMenuLabel>
+          <DropdownMenuLabel>Before a tool changes something</DropdownMenuLabel>
           <DropdownMenuRadioGroup
-            value={paymentMethod}
-            onValueChange={setPaymentMethod}
+            value={mode}
+            onValueChange={setMode}
           >
-            <DropdownMenuRadioItem value="card">
-              <CreditCardIcon />
-              Credit card
+            <DropdownMenuRadioItem value="ask">
+              <ShieldQuestionIcon />
+              Always ask
             </DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="paypal">
-              <WalletIcon />
-              PayPal
+            <DropdownMenuRadioItem value="edits">
+              <FilePenIcon />
+              Allow edits
             </DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="bank">
-              <Building2Icon />
-              Bank transfer
+            <DropdownMenuRadioItem value="all">
+              <ShieldOffIcon />
+              Allow all
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
         </DropdownMenuGroup>

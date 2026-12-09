@@ -7,26 +7,26 @@ import {
 
 export default function AccordionDemo() {
   return (
-    <Accordion defaultValue={["shipping"]} className="max-w-lg">
-      <AccordionItem value="shipping">
-        <AccordionTrigger>What are your shipping options?</AccordionTrigger>
+    <Accordion defaultValue={["budget"]} className="max-w-lg">
+      <AccordionItem value="budget">
+        <AccordionTrigger>What counts toward the budget?</AccordionTrigger>
         <AccordionContent>
-          We offer standard (5-7 days), express (2-3 days), and overnight
-          shipping. Free shipping on international orders.
+          Input and output tokens on every model, at each model&apos;s own
+          price. Cached input costs a tenth of the price.
         </AccordionContent>
       </AccordionItem>
-      <AccordionItem value="returns">
-        <AccordionTrigger>What is your return policy?</AccordionTrigger>
+      <AccordionItem value="timeout">
+        <AccordionTrigger>When does a session time out?</AccordionTrigger>
         <AccordionContent>
-          Returns accepted within 30 days. Items must be unused and in original
-          packaging. Refunds processed within 5-7 business days.
+          After 30 minutes with no message and no running tool. Send a message
+          to pick it up where it stopped.
         </AccordionContent>
       </AccordionItem>
-      <AccordionItem value="support">
-        <AccordionTrigger>How can I contact customer support?</AccordionTrigger>
+      <AccordionItem value="approval">
+        <AccordionTrigger>Can an agent run without approval?</AccordionTrigger>
         <AccordionContent>
-          Reach us via email, live chat, or phone. We respond within 24 hours
-          during business days.
+          Only for tools the project policy allows. Commands that change files
+          or reach the network still ask.
         </AccordionContent>
       </AccordionItem>
     </Accordion>

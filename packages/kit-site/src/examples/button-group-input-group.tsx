@@ -31,7 +31,7 @@ export default function ButtonGroupInputGroup() {
         <InputGroup>
           <InputGroupInput
             placeholder={
-              voiceEnabled ? "Record and send audio..." : "Send a message..."
+              voiceEnabled ? "Speak to the agent…" : "Message the agent…"
             }
             disabled={voiceEnabled}
           />
@@ -43,7 +43,7 @@ export default function ButtonGroupInputGroup() {
                     onClick={() => setVoiceEnabled(!voiceEnabled)}
                     size="icon-xs"
                     data-active={voiceEnabled}
-                    className="data-[active=true]:bg-orange-100 data-[active=true]:text-orange-700 dark:data-[active=true]:bg-orange-800 dark:data-[active=true]:text-orange-100"
+                    className="data-[active=true]:bg-primary data-[active=true]:text-primary-foreground"
                     aria-pressed={voiceEnabled}
                     aria-label="Voice mode"
                   />

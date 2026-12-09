@@ -137,7 +137,7 @@ import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
 export function BubbleLinkDemo() {
   return (
     <Bubble variant="muted">
-      <BubbleContent render={<button />}>Click here</BubbleContent>
+      <BubbleContent render={<button />}>Run the tests</BubbleContent>
     </Bubble>
   )
 }
@@ -214,7 +214,7 @@ export function SuggestedReply({ onReply }: { onReply: () => void }) {
   return (
     <Bubble variant="muted" align="end">
       <BubbleContent render={<button type="button" onClick={onReply} />}>
-        I forgot my password
+        Show the diff
       </BubbleContent>
     </Bubble>
   )

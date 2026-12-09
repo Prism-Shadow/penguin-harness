@@ -3,7 +3,6 @@
 import * as React from "react"
 import {
   BellIcon,
-  CreditCardIcon,
   DownloadIcon,
   EyeIcon,
   FileCodeIcon,
@@ -12,6 +11,7 @@ import {
   FolderIcon,
   FolderOpenIcon,
   FolderSearchIcon,
+  GaugeIcon,
   HelpCircleIcon,
   KeyboardIcon,
   LanguagesIcon,
@@ -59,7 +59,7 @@ export function DropdownMenuComplex() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button variant="outline" />}>
-        Complex menu
+        Workspace
       </DropdownMenuTrigger>
       <DropdownMenuContent className="min-w-44">
         <DropdownMenuGroup>
@@ -82,29 +82,29 @@ export function DropdownMenuComplex() {
             <DropdownMenuPortal>
               <DropdownMenuSubContent>
                 <DropdownMenuGroup>
-                  <DropdownMenuLabel>Recent projects</DropdownMenuLabel>
+                  <DropdownMenuLabel>Recent Projects</DropdownMenuLabel>
                   <DropdownMenuItem>
                     <FileCodeIcon />
-                    Project Alpha
+                    Checkout
                   </DropdownMenuItem>
                   <DropdownMenuItem>
                     <FileCodeIcon />
-                    Project Beta
+                    Docs site
                   </DropdownMenuItem>
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger>
                       <MoreHorizontalIcon />
-                      More projects
+                      More Projects
                     </DropdownMenuSubTrigger>
                     <DropdownMenuPortal>
                       <DropdownMenuSubContent>
                         <DropdownMenuItem>
                           <FileCodeIcon />
-                          Project Gamma
+                          Infra
                         </DropdownMenuItem>
                         <DropdownMenuItem>
                           <FileCodeIcon />
-                          Project Delta
+                          Mobile app
                         </DropdownMenuItem>
                       </DropdownMenuSubContent>
                     </DropdownMenuPortal>
@@ -114,7 +114,7 @@ export function DropdownMenuComplex() {
                 <DropdownMenuGroup>
                   <DropdownMenuItem>
                     <FolderSearchIcon />
-                    Browse...
+                    All Projects…
                   </DropdownMenuItem>
                 </DropdownMenuGroup>
               </DropdownMenuSubContent>
@@ -193,8 +193,8 @@ export function DropdownMenuComplex() {
             <DropdownMenuShortcut>⇧⌘P</DropdownMenuShortcut>
           </DropdownMenuItem>
           <DropdownMenuItem>
-            <CreditCardIcon />
-            Billing
+            <GaugeIcon />
+            Usage
           </DropdownMenuItem>
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>

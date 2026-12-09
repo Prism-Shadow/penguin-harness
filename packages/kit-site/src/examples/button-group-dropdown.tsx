@@ -1,14 +1,14 @@
 "use client"
 
 import {
-  AlertTriangleIcon,
-  CheckIcon,
+  ArchiveIcon,
+  BellOffIcon,
   ChevronDownIcon,
   CopyIcon,
+  DownloadIcon,
+  PinIcon,
   ShareIcon,
   TrashIcon,
-  UserRoundXIcon,
-  VolumeOffIcon,
 } from "lucide-react"
 
 import { Button } from "@prismshadow/penguin-kit"
@@ -25,7 +25,7 @@ import {
 export default function ButtonGroupDropdown() {
   return (
     <ButtonGroup>
-      <Button variant="outline">Follow</Button>
+      <Button variant="outline">Open PR</Button>
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
@@ -37,35 +37,35 @@ export default function ButtonGroupDropdown() {
         <DropdownMenuContent align="end" className="w-44">
           <DropdownMenuGroup>
             <DropdownMenuItem>
-              <VolumeOffIcon />
-              Mute conversation
+              <CopyIcon />
+              Copy the diff
             </DropdownMenuItem>
             <DropdownMenuItem>
-              <CheckIcon />
-              Mark as read
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <AlertTriangleIcon />
-              Report conversation
-            </DropdownMenuItem>
-            <DropdownMenuItem>
-              <UserRoundXIcon />
-              Block user
+              <DownloadIcon />
+              Download a patch
             </DropdownMenuItem>
             <DropdownMenuItem>
               <ShareIcon />
-              Share conversation
+              Share session
             </DropdownMenuItem>
             <DropdownMenuItem>
-              <CopyIcon />
-              Copy conversation
+              <PinIcon />
+              Pin session
+            </DropdownMenuItem>
+            <DropdownMenuItem>
+              <BellOffIcon />
+              Mute notifications
+            </DropdownMenuItem>
+            <DropdownMenuItem>
+              <ArchiveIcon />
+              Archive session
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem variant="destructive">
               <TrashIcon />
-              Delete conversation
+              Delete session
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>

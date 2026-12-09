@@ -2046,8 +2046,9 @@
     @apply -mx-4 px-4 in-data-numbered:gap-x-3 before:min-w-6 before:text-end before:text-muted-foreground after:start-1 after:text-muted-foreground group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5;
   }
 
+  /* The code-highlight step, not muted: on the light code well muted is a shade apart. */
   .pk-code-block-line-variant-highlighted {
-    @apply bg-muted;
+    @apply bg-code-highlight;
   }
 
   .pk-code-block-line-variant-added {

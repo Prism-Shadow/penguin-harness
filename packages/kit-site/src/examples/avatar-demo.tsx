@@ -13,37 +13,37 @@ export default function AvatarDemo() {
       <Avatar>
         <AvatarImage
           src={`${import.meta.env.BASE_URL}avatars/02.png`}
-          alt="@shadcn"
+          alt="Mia Chen"
           className="grayscale"
         />
-        <AvatarFallback>CN</AvatarFallback>
+        <AvatarFallback>MC</AvatarFallback>
       </Avatar>
       <Avatar>
         <AvatarImage
           src={`${import.meta.env.BASE_URL}avatars/10.png`}
-          alt="@evilrabbit"
+          alt="Ana Ruiz"
         />
-        <AvatarFallback>ER</AvatarFallback>
+        <AvatarFallback>AR</AvatarFallback>
         <AvatarBadge className="bg-green-600 dark:bg-green-800" />
       </Avatar>
       <AvatarGroup className="grayscale">
         <Avatar>
-          <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="@shadcn" />
-          <AvatarFallback>CN</AvatarFallback>
+          <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="Mia Chen" />
+          <AvatarFallback>MC</AvatarFallback>
         </Avatar>
         <Avatar>
           <AvatarImage
             src={`${import.meta.env.BASE_URL}avatars/03.png`}
-            alt="@maxleiter"
+            alt="Leo Park"
           />
-          <AvatarFallback>LR</AvatarFallback>
+          <AvatarFallback>LP</AvatarFallback>
         </Avatar>
         <Avatar>
           <AvatarImage
             src={`${import.meta.env.BASE_URL}avatars/10.png`}
-            alt="@evilrabbit"
+            alt="Ana Ruiz"
           />
-          <AvatarFallback>ER</AvatarFallback>
+          <AvatarFallback>AR</AvatarFallback>
         </Avatar>
         <AvatarGroupCount>+3</AvatarGroupCount>
       </AvatarGroup>

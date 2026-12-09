@@ -6,7 +6,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 ## Dialog
 
-A window overlaid on either the primary window or another dialog window, rendering the content underneath inert.
+A window over the page for one short task. The page behind waits until it closes.
 
 - Exports: `Dialog`, `DialogClose`, `DialogContent`, `DialogDescription`, `DialogFooter`, `DialogHeader`, `DialogOverlay`, `DialogPortal`, `DialogTitle`, `DialogTrigger`
 - Base UI: https://base-ui.com/react/components/dialog
@@ -27,13 +27,12 @@ import {
 
 ```tsx
 <Dialog>
-  <DialogTrigger>Open</DialogTrigger>
+  <DialogTrigger>Rename</DialogTrigger>
   <DialogContent>
     <DialogHeader>
-      <DialogTitle>Are you absolutely sure?</DialogTitle>
+      <DialogTitle>Rename session</DialogTitle>
       <DialogDescription>
-        This action cannot be undone. This will permanently delete your account
-        and remove your data from our servers.
+        The new name shows in the sidebar and in shared links.
       </DialogDescription>
     </DialogHeader>
   </DialogContent>
@@ -84,19 +83,18 @@ import {
 ```tsx
 <AlertDialog>
   <AlertDialogTrigger render={<Button variant="outline" />}>
-    Show dialog
+    Delete session
   </AlertDialogTrigger>
   <AlertDialogContent>
     <AlertDialogHeader>
-      <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+      <AlertDialogTitle>Delete this session?</AlertDialogTitle>
       <AlertDialogDescription>
-        This action cannot be undone. This will permanently delete your account
-        from our servers.
+        Its messages and files are removed. This can't be undone.
       </AlertDialogDescription>
     </AlertDialogHeader>
     <AlertDialogFooter>
       <AlertDialogCancel>Cancel</AlertDialogCancel>
-      <AlertDialogAction>Continue</AlertDialogAction>
+      <AlertDialogAction variant="destructive">Delete session</AlertDialogAction>
     </AlertDialogFooter>
   </AlertDialogContent>
 </AlertDialog>
@@ -196,7 +194,7 @@ export function Rename() {
 
 ## Drawer
 
-A drawer component for React.
+A panel that slides in from an edge of the screen and swipes away.
 
 - Exports: `Drawer`, `DrawerPortal`, `DrawerOverlay`, `DrawerSwipeHandle`, `DrawerTrigger`, `DrawerClose`, `DrawerContent`, `DrawerHeader`, `DrawerFooter`, `DrawerTitle`, `DrawerDescription`
 - Base UI: https://base-ui.com/react/components/drawer
@@ -220,15 +218,15 @@ import {
 
 ```tsx
 <Drawer>
-  <DrawerTrigger render={<Button variant="outline" />}>Open</DrawerTrigger>
+  <DrawerTrigger render={<Button variant="outline" />}>Set budget</DrawerTrigger>
   <DrawerContent>
     <DrawerHeader>
-      <DrawerTitle>Are you absolutely sure?</DrawerTitle>
-      <DrawerDescription>This action cannot be undone.</DrawerDescription>
+      <DrawerTitle>Daily budget</DrawerTitle>
+      <DrawerDescription>Sessions in this Project stop at the limit.</DrawerDescription>
     </DrawerHeader>
     <div className="p-4">{/* Content here */}</div>
     <DrawerFooter>
-      <Button>Submit</Button>
+      <Button>Save</Button>
       <DrawerClose render={<Button variant="outline" />}>Cancel</DrawerClose>
     </DrawerFooter>
   </DrawerContent>
@@ -400,7 +398,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
 
 ## Dropdown Menu
 
-Displays a menu to the user — such as a set of actions or functions — triggered by a button.
+A list of actions or options that opens from a button.
 
 - Exports: `DropdownMenu`, `DropdownMenuPortal`, `DropdownMenuTrigger`, `DropdownMenuContent`, `DropdownMenuGroup`, `DropdownMenuLabel`, `DropdownMenuItem`, `DropdownMenuCheckboxItem`, `DropdownMenuRadioGroup`, `DropdownMenuRadioItem`, `DropdownMenuSeparator`, `DropdownMenuShortcut`, `DropdownMenuSub`, `DropdownMenuSubTrigger`, `DropdownMenuSubContent`
 - Base UI: https://base-ui.com/react/components/menu
@@ -424,18 +422,18 @@ import {
 ```tsx
 <DropdownMenu>
   <DropdownMenuTrigger render={<Button variant="outline" />}>
-    Open
+    Session actions
   </DropdownMenuTrigger>
   <DropdownMenuContent>
     <DropdownMenuGroup>
-      <DropdownMenuLabel>My Account</DropdownMenuLabel>
-      <DropdownMenuItem>Profile</DropdownMenuItem>
-      <DropdownMenuItem>Billing</DropdownMenuItem>
+      <DropdownMenuLabel>Session</DropdownMenuLabel>
+      <DropdownMenuItem>Rename</DropdownMenuItem>
+      <DropdownMenuItem>Branch</DropdownMenuItem>
     </DropdownMenuGroup>
     <DropdownMenuSeparator />
     <DropdownMenuGroup>
-      <DropdownMenuItem>Team</DropdownMenuItem>
-      <DropdownMenuItem>Subscription</DropdownMenuItem>
+      <DropdownMenuItem>Pin</DropdownMenuItem>
+      <DropdownMenuItem>Archive</DropdownMenuItem>
     </DropdownMenuGroup>
   </DropdownMenuContent>
 </DropdownMenu>
@@ -475,7 +473,7 @@ DropdownMenu
 
 ## Context Menu
 
-Displays a menu of actions triggered by a right click.
+The actions for what's under the pointer, opened with a right-click or a long press.
 
 - Exports: `ContextMenu`, `ContextMenuTrigger`, `ContextMenuContent`, `ContextMenuItem`, `ContextMenuCheckboxItem`, `ContextMenuRadioItem`, `ContextMenuLabel`, `ContextMenuSeparator`, `ContextMenuShortcut`, `ContextMenuGroup`, `ContextMenuPortal`, `ContextMenuSub`, `ContextMenuSubContent`, `ContextMenuSubTrigger`, `ContextMenuRadioGroup`
 - Base UI: https://base-ui.com/react/components/context-menu
@@ -496,10 +494,10 @@ import {
 <ContextMenu>
   <ContextMenuTrigger>Right click here</ContextMenuTrigger>
   <ContextMenuContent>
-    <ContextMenuItem>Profile</ContextMenuItem>
-    <ContextMenuItem>Billing</ContextMenuItem>
-    <ContextMenuItem>Team</ContextMenuItem>
-    <ContextMenuItem>Subscription</ContextMenuItem>
+    <ContextMenuItem>Rename</ContextMenuItem>
+    <ContextMenuItem>Pin</ContextMenuItem>
+    <ContextMenuItem>Copy link</ContextMenuItem>
+    <ContextMenuItem>Archive</ContextMenuItem>
   </ContextMenuContent>
 </ContextMenu>
 ```
@@ -645,18 +643,18 @@ import {
 
 ```tsx
 <Command className="max-w-sm rounded-lg border">
-  <CommandInput placeholder="Type a command or search..." />
+  <CommandInput placeholder="Type a command or search…" />
   <CommandList>
     <CommandEmpty>No results found.</CommandEmpty>
     <CommandGroup heading="Suggestions">
-      <CommandItem>Calendar</CommandItem>
-      <CommandItem>Search Emoji</CommandItem>
-      <CommandItem>Calculator</CommandItem>
+      <CommandItem>New session</CommandItem>
+      <CommandItem>Switch model</CommandItem>
+      <CommandItem>Review approvals</CommandItem>
     </CommandGroup>
     <CommandSeparator />
     <CommandGroup heading="Settings">
-      <CommandItem>Profile</CommandItem>
-      <CommandItem>Billing</CommandItem>
+      <CommandItem>Machines</CommandItem>
+      <CommandItem>Usage and budget</CommandItem>
       <CommandItem>Settings</CommandItem>
     </CommandGroup>
   </CommandList>

@@ -5,8 +5,8 @@ import { Button } from "@prismshadow/penguin-kit"
 export default function ButtonDemo() {
   return (
     <div className="flex flex-wrap items-center gap-2 md:flex-row">
-      <Button variant="outline">Button</Button>
-      <Button variant="outline" size="icon" aria-label="Submit">
+      <Button variant="outline">Run tests</Button>
+      <Button variant="outline" size="icon" aria-label="Send">
         <ArrowUpIcon />
       </Button>
     </div>

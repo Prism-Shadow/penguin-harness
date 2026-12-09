@@ -10,10 +10,9 @@ export default function AlertBasic() {
   return (
     <Alert className="max-w-md">
       <CheckCircle2Icon />
-      <AlertTitle>Account updated successfully</AlertTitle>
+      <AlertTitle>Machine added</AlertTitle>
       <AlertDescription>
-        Your profile information has been saved. Changes will be reflected
-        immediately.
+        build-box-02 is online and can run sessions.
       </AlertDescription>
     </Alert>
   )

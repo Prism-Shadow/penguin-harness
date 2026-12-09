@@ -18,16 +18,16 @@ export function AlertDialogDestructive() {
   return (
     <AlertDialog>
       <AlertDialogTrigger
-        render={<Button variant="destructive">Delete chat</Button>}
+        render={<Button variant="destructive">Delete session</Button>}
       />
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
           <AlertDialogMedia className="bg-destructive/10 text-destructive dark:bg-destructive/20 dark:text-destructive">
             <Trash2Icon />
           </AlertDialogMedia>
-          <AlertDialogTitle>Delete chat?</AlertDialogTitle>
+          <AlertDialogTitle>Delete this session?</AlertDialogTitle>
           <AlertDialogDescription>
-            Memories saved in this chat are kept. <a href="#">View settings</a>
+            Files it wrote stay in the Project. <a href="#">View files</a>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

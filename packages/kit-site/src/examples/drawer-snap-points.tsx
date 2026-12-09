@@ -18,14 +18,13 @@ export function DrawerSnapPoints() {
   return (
     <Drawer snapPoints={SNAP_POINTS} showSwipeHandle>
       <DrawerTrigger render={<Button variant="outline" />}>
-        Open snap drawer
+        Run log
       </DrawerTrigger>
       <DrawerContent>
         <DrawerHeader>
-          <DrawerTitle>Snap points</DrawerTitle>
+          <DrawerTitle>Run log</DrawerTitle>
           <DrawerDescription>
-            Drag the drawer to snap between a compact peek and a near
-            full-height view.
+            build-box-02, started 4 minutes ago.
           </DrawerDescription>
         </DrawerHeader>
         <div className="flex-1 p-4">

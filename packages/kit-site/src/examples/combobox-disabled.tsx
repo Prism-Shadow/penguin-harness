@@ -9,20 +9,20 @@ import {
   ComboboxList,
 } from "@prismshadow/penguin-kit"
 
-const frameworks = [
-  "Next.js",
-  "SvelteKit",
-  "Nuxt.js",
-  "Remix",
-  "Astro",
+const models = [
+  "Claude Sonnet 5.5",
+  "Claude Opus 5.5",
+  "Claude Haiku 5.5",
+  "GPT-5",
+  "Gemini 2.5 Pro",
 ] as const
 
 export function ComboboxDisabled() {
   return (
-    <Combobox items={frameworks}>
-      <ComboboxInput placeholder="Select a framework" disabled />
+    <Combobox items={models}>
+      <ComboboxInput placeholder="Select a model" disabled />
       <ComboboxContent>
-        <ComboboxEmpty>No items found.</ComboboxEmpty>
+        <ComboboxEmpty>No models found.</ComboboxEmpty>
         <ComboboxList>
           {(item) => (
             <ComboboxItem key={item} value={item}>

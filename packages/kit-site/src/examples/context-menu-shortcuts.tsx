@@ -25,27 +25,27 @@ export function ContextMenuShortcuts() {
       <ContextMenuContent>
         <ContextMenuGroup>
           <ContextMenuItem>
-            Back
-            <ContextMenuShortcut>⌘[</ContextMenuShortcut>
+            Open
+            <ContextMenuShortcut>↵</ContextMenuShortcut>
           </ContextMenuItem>
           <ContextMenuItem disabled>
-            Forward
-            <ContextMenuShortcut>⌘]</ContextMenuShortcut>
+            Resume
+            <ContextMenuShortcut>⌘↵</ContextMenuShortcut>
           </ContextMenuItem>
           <ContextMenuItem>
-            Reload
-            <ContextMenuShortcut>⌘R</ContextMenuShortcut>
+            Rename
+            <ContextMenuShortcut>F2</ContextMenuShortcut>
           </ContextMenuItem>
         </ContextMenuGroup>
         <ContextMenuSeparator />
         <ContextMenuGroup>
           <ContextMenuItem>
-            Save
-            <ContextMenuShortcut>⌘S</ContextMenuShortcut>
+            Copy link
+            <ContextMenuShortcut>⌘L</ContextMenuShortcut>
           </ContextMenuItem>
           <ContextMenuItem>
-            Save as...
-            <ContextMenuShortcut>⇧⌘S</ContextMenuShortcut>
+            Archive
+            <ContextMenuShortcut>⌘E</ContextMenuShortcut>
           </ContextMenuItem>
         </ContextMenuGroup>
       </ContextMenuContent>

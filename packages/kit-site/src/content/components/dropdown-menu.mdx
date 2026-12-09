@@ -1,7 +1,7 @@
 ---
 title: Dropdown Menu
-description: Displays a menu to the user — such as a set of actions or functions — triggered by a button.
-descriptionZh: "由按钮触发、向用户展示一组操作或功能的菜单。"
+description: A list of actions or options that opens from a button.
+descriptionZh: "从按钮打开的一组操作或选项。"
 featured: true
 base: base
 component: true
@@ -37,18 +37,18 @@ import {
 ```tsx showLineNumbers
 <DropdownMenu>
   <DropdownMenuTrigger render={<Button variant="outline" />}>
-    Open
+    Session actions
   </DropdownMenuTrigger>
   <DropdownMenuContent>
     <DropdownMenuGroup>
-      <DropdownMenuLabel>My Account</DropdownMenuLabel>
-      <DropdownMenuItem>Profile</DropdownMenuItem>
-      <DropdownMenuItem>Billing</DropdownMenuItem>
+      <DropdownMenuLabel>Session</DropdownMenuLabel>
+      <DropdownMenuItem>Rename</DropdownMenuItem>
+      <DropdownMenuItem>Branch</DropdownMenuItem>
     </DropdownMenuGroup>
     <DropdownMenuSeparator />
     <DropdownMenuGroup>
-      <DropdownMenuItem>Team</DropdownMenuItem>
-      <DropdownMenuItem>Subscription</DropdownMenuItem>
+      <DropdownMenuItem>Pin</DropdownMenuItem>
+      <DropdownMenuItem>Archive</DropdownMenuItem>
     </DropdownMenuGroup>
   </DropdownMenuContent>
 </DropdownMenu>
