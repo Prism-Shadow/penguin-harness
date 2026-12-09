@@ -36,11 +36,9 @@ export function QuestionnaireConditional() {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    const formData = new FormData(event.currentTarget)
+    // new FormData(event.currentTarget) holds the answers, keyed by item name.
 
-    toast("Execution plan saved", {
-      description: `Runtime: ${formData.get("runtime") ?? "None"} · Environment: ${formData.get("environment") ?? "Not applicable"} · Approval: ${formData.get("approval") ?? "None"}`,
-    })
+    toast("Execution plan saved")
   }
 
   return (

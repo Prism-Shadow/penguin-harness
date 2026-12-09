@@ -78,16 +78,9 @@ export function QuestionnaireDemo() {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    const formData = new FormData(event.currentTarget)
-    const answers = {
-      direction: formData.get("direction"),
-      signals: formData.getAll("signals"),
-      timing: formData.get("timing"),
-    }
+    // new FormData(event.currentTarget) holds the answers, keyed by item name.
 
-    toast("Agent plan saved", {
-      description: `Direction: ${answers.direction ?? "None"} · Progress signals: ${answers.signals.join(", ") || "None"} · Timing: ${answers.timing ?? "None"}`,
-    })
+    toast("Agent plan saved")
   }
 
   return (

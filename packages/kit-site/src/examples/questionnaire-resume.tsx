@@ -30,16 +30,9 @@ export function QuestionnaireResume() {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    const formData = new FormData(event.currentTarget)
-    const answers = {
-      change: formData.get("change"),
-      verification: formData.getAll("verification"),
-      notes: formData.get("notes"),
-    }
+    // new FormData(event.currentTarget) holds the answers, keyed by item name.
 
-    toast("Draft updated", {
-      description: `Migration: ${answers.change ?? "None"} · Verification: ${answers.verification.join(", ") || "None"} · Notes: ${answers.notes || "None"}`,
-    })
+    toast("Draft updated")
   }
 
   return (

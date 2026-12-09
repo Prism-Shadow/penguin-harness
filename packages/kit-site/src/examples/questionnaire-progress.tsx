@@ -28,11 +28,9 @@ export function QuestionnaireProgressExample() {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    const formData = new FormData(event.currentTarget)
+    // new FormData(event.currentTarget) holds the answers, keyed by item name.
 
-    toast("Pull request plan ready", {
-      description: `Scope: ${formData.get("scope") ?? "None"} · Commits: ${formData.get("strategy") ?? "None"} · Tests: ${formData.get("tests") ?? "None"} · Delivery: ${formData.get("delivery") ?? "None"}`,
-    })
+    toast("Pull request plan ready")
   }
 
   return (
@@ -58,9 +56,7 @@ export function QuestionnaireProgressExample() {
                 />
               ))}
             </div>
-            <span>
-              Checkpoint {state.current} of {state.total}
-            </span>
+            <span>{`Step ${state.current} of ${state.total}`}</span>
           </div>
         )}
       />
