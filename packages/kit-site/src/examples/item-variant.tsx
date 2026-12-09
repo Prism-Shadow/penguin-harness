@@ -1,4 +1,4 @@
-import { InboxIcon } from "lucide-react"
+import { ServerIcon } from "lucide-react"
 
 import {
   Item,
@@ -13,35 +13,29 @@ export function ItemVariant() {
     <div className="flex w-full max-w-md flex-col gap-6">
       <Item>
         <ItemMedia variant="icon">
-          <InboxIcon />
+          <ServerIcon />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>Default variant</ItemTitle>
-          <ItemDescription>
-            Transparent background with no border.
-          </ItemDescription>
+          <ItemTitle>gpu-runner-eu-1</ItemTitle>
+          <ItemDescription>2 sessions running</ItemDescription>
         </ItemContent>
       </Item>
       <Item variant="outline">
         <ItemMedia variant="icon">
-          <InboxIcon />
+          <ServerIcon />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>Outline variant</ItemTitle>
-          <ItemDescription>
-            Outlined style with a visible border.
-          </ItemDescription>
+          <ItemTitle>mac-studio</ItemTitle>
+          <ItemDescription>Idle</ItemDescription>
         </ItemContent>
       </Item>
       <Item variant="muted">
         <ItemMedia variant="icon">
-          <InboxIcon />
+          <ServerIcon />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>Muted variant</ItemTitle>
-          <ItemDescription>
-            Muted background for secondary content.
-          </ItemDescription>
+          <ItemTitle>build-box</ItemTitle>
+          <ItemDescription>Offline since 09:12</ItemDescription>
         </ItemContent>
       </Item>
     </div>

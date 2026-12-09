@@ -20,19 +20,19 @@ import {
 
 const people = [
   {
-    username: "shadcn",
+    name: "Mira Chen",
     avatar: `${import.meta.env.BASE_URL}avatars/02.png`,
-    email: "shadcn@vercel.com",
+    email: "mira@example.com",
   },
   {
-    username: "maxleiter",
+    name: "Leo Park",
     avatar: `${import.meta.env.BASE_URL}avatars/03.png`,
-    email: "maxleiter@vercel.com",
+    email: "leo@example.com",
   },
   {
-    username: "evilrabbit",
+    name: "Ada Wu",
     avatar: `${import.meta.env.BASE_URL}avatars/10.png`,
-    email: "evilrabbit@vercel.com",
+    email: "ada@example.com",
   },
 ]
 
@@ -40,15 +40,15 @@ export function ItemGroupExample() {
   return (
     <ItemGroup className="max-w-sm">
       {people.map((person, index) => (
-        <Item key={person.username} variant="outline">
+        <Item key={person.name} variant="outline">
           <ItemMedia>
             <Avatar>
               <AvatarImage src={person.avatar} className="grayscale" />
-              <AvatarFallback>{person.username.charAt(0)}</AvatarFallback>
+              <AvatarFallback>{person.name.charAt(0)}</AvatarFallback>
             </Avatar>
           </ItemMedia>
           <ItemContent className="gap-1">
-            <ItemTitle>{person.username}</ItemTitle>
+            <ItemTitle>{person.name}</ItemTitle>
             <ItemDescription>{person.email}</ItemDescription>
           </ItemContent>
           <ItemActions>
@@ -56,7 +56,7 @@ export function ItemGroupExample() {
               variant="ghost"
               size="icon"
               className="rounded-full"
-              aria-label={`Invite ${person.username}`}
+              aria-label={`Add ${person.name} to the reviewers`}
             >
               <PlusIcon />
             </Button>

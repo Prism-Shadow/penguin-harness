@@ -13,10 +13,8 @@ export function ItemLink() {
     <div className="flex w-full max-w-md flex-col gap-4">
       <Item render={<a href="#" />}>
         <ItemContent>
-          <ItemTitle>Visit our documentation</ItemTitle>
-          <ItemDescription>
-            Learn how to get started with our components.
-          </ItemDescription>
+          <ItemTitle>Session history</ItemTitle>
+          <ItemDescription>128 sessions this month</ItemDescription>
         </ItemContent>
         <ItemActions>
           <ChevronRightIcon className="size-4" />
@@ -27,10 +25,8 @@ export function ItemLink() {
         render={<a href="#" target="_blank" rel="noopener noreferrer" />}
       >
         <ItemContent>
-          <ItemTitle>External resource</ItemTitle>
-          <ItemDescription>
-            Opens in a new tab with security attributes.
-          </ItemDescription>
+          <ItemTitle>Release notes</ItemTitle>
+          <ItemDescription>v0.42, published 3 days ago</ItemDescription>
         </ItemContent>
         <ItemActions>
           <ExternalLinkIcon className="size-4" />
