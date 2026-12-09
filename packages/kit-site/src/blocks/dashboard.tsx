@@ -102,7 +102,7 @@ const stats = [
   { label: "Tokens", value: "18.4M", trend: "+12.5%", up: true, note: "Up from 16.4M last period" },
   { label: "Cost", value: "$214.60", trend: "+8.1%", up: true, note: "Most of it on Opus" },
   { label: "Sessions", value: "1,284", trend: "-4.2%", up: false, note: "Fewer, longer sessions" },
-  { label: "Approvals waiting", value: "3", trend: "2 new", up: true, note: "Oldest waiting 14 min" },
+  { label: "Approvals waiting", value: "3", queue: "2 new", note: "Oldest waiting 14 min" },
 ]
 
 // Thirty days of plausible usage: a steady climb with a weekday rhythm (weekends run lighter),
@@ -305,8 +305,15 @@ export default function DashboardBlock() {
                 <StatLabel>{s.label}</StatLabel>
                 <StatValue className="tabular-nums">{s.value}</StatValue>
                 <StatDescription className="flex flex-wrap items-center gap-x-1.5">
-                  {s.up ? <TrendingUpIcon className="size-3.5 shrink-0" /> : <TrendingDownIcon className="size-3.5 shrink-0" />}
-                  <span className="text-foreground font-medium whitespace-nowrap">{s.trend}</span>
+                  {/* A queue is not a trend: new approvals get a warning badge, not a rising arrow. */}
+                  {"queue" in s ? (
+                    <Badge variant="warning">{s.queue}</Badge>
+                  ) : (
+                    <>
+                      {s.up ? <TrendingUpIcon className="size-3.5 shrink-0" /> : <TrendingDownIcon className="size-3.5 shrink-0" />}
+                      <span className="text-foreground font-medium whitespace-nowrap">{s.trend}</span>
+                    </>
+                  )}
                   <span>{s.note}</span>
                 </StatDescription>
               </Stat>
