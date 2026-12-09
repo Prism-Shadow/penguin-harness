@@ -323,7 +323,8 @@ export default function ShellStress() {
                   </SidebarContent>
                   <SidebarResizeHandle />
                 </Sidebar>
-                <SidebarInset>
+                {/* This page already has a <main>, so the inset renders as a div. */}
+                <SidebarInset render={<div />}>
                   <AppShellHeader>
                     <SidebarTrigger className="md:hidden" />
                     <Breadcrumb className="min-w-0">

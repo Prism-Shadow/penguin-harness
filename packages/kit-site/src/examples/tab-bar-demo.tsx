@@ -19,7 +19,7 @@ export default function TabBarDemo() {
       <div className="text-muted-foreground flex-1 p-4 text-sm">
         {items.find((item) => item.value === active)?.label}
       </div>
-      <TabBar aria-label="Main">
+      <TabBar aria-label="App">
         {items.map((item) => (
           <TabBarItem
             key={item.value}
