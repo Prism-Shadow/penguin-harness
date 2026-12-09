@@ -72,7 +72,6 @@ import {
   ShowcaseLayoutToggle,
   StoreList,
   StoreRowSkeleton,
-  useShowcaseLayout,
   Tabs,
   Waiting,
   toastError,
@@ -88,6 +87,7 @@ import {
   pluginPickItems,
 } from "@prismshadow/penguin-web/internal-hub";
 import { MarketOverflowMenu, type MarketMachineChoice } from "./market-overflow-menu";
+import { useMarketLayout } from "./market-layout";
 import {
   S,
   isConversationAgent,
@@ -359,8 +359,8 @@ export function PluginsPage() {
   /** Free text over names, descriptions and keywords. */
   const [query, setQuery] = useState("");
   // The list is the default view (06 「插件库页」, 2026-12-08); the switch beside the search box
-  // turns on the cards, and the choice is kept in this browser.
-  const [layout, chooseLayout] = useShowcaseLayout("penguin.pluginsLayout", "list");
+  // turns on the cards, and the choice follows the account (market-layout.ts).
+  const [layout, chooseLayout] = useMarketLayout();
   /** Display-only compatibility filter (`package.json#penguin.compatible.penguin`); turning it off allows force-installing incompatible plugins. */
   const [compatibleOnly, setCompatibleOnly] = useState(true);
 

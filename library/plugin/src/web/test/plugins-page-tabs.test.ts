@@ -16,10 +16,12 @@
  *   search keeps the tab, each card carries the row's one action and opens the detail, a revisit
  *   opens on the cards, and choosing the list again is remembered too. No sort or grouping select
  *   is offered.
+ * - Given the cards chosen in one browser, the choice reaches the account, and another browser
+ *   signed in to it opens the market on the cards.
  */
 import { createElement as h } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { PluginItem } from "@prismshadow/penguin-server/api";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PluginItem, UiPrefs } from "@prismshadow/penguin-server/api";
 import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
 import { setActiveStrings, en } from "@prismshadow/penguin-web/internal";
 import {
@@ -68,8 +70,8 @@ beforeEach(() => {
   setActiveStrings(en);
 });
 
-/** The fake server, with the market's curation when one is given. */
-const serve = (market?: unknown) =>
+/** The fake server, with the market's curation and the account's preferences when given. */
+const serve = (market?: unknown, prefs?: UiPrefs) =>
   agentServer(undefined, {
     library: [CHARTS, TIDY],
     libraryGroups: [
@@ -77,6 +79,7 @@ const serve = (market?: unknown) =>
       { id: "workflow", title: "Workflow", plugins: [TIDY] },
     ],
     ...(market !== undefined ? { market } : {}),
+    ...(prefs !== undefined ? { prefs } : {}),
   });
 
 afterEach(async () => {
@@ -140,6 +143,35 @@ describe("the catalogue layout", () => {
     await open("/plugins");
     await waitFor(() => cards().length === 2, 40);
     expect(document.querySelector('[role="list"] [data-plugin="charts"]')).not.toBeNull();
+  });
+
+  it("follows the account: the cards chosen in one browser are the view another opens on", async () => {
+    // The first browser, signed in to an account that holds no view yet: the list.
+    const first = serve(undefined, { lang: "en" });
+    await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins" });
+    await waitFor(() => cards().length === 2, 40);
+    expect(layoutButton(en.plugins.listLayout).getAttribute("aria-pressed")).toBe("true");
+
+    await click(layoutButton(en.plugins.cardsLayout));
+    // The choice reaches the account after the sync's short debounce.
+    await vi.waitFor(() => {
+      expect(first.writes("/api/me/prefs").map((w) => (w.body as UiPrefs).pluginsLayout)).toContain(
+        "cards",
+      );
+    });
+    const account: UiPrefs = Object.assign(
+      { lang: "en" },
+      ...first.writes("/api/me/prefs").map((w) => w.body as UiPrefs),
+    );
+
+    // Another browser: nothing cached, the same account.
+    await unmountAll();
+    localStorage.clear();
+    serve(undefined, account);
+    await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins" });
+    await waitFor(() => cards().length === 2, 40);
+    expect(layoutButton(en.plugins.cardsLayout).getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelector('article[data-plugin="charts"]')).not.toBeNull();
   });
 });
 

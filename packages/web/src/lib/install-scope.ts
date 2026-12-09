@@ -309,7 +309,7 @@ export const KEY_RULES: readonly KeyRule[] = [
     kind: "exact",
     key: "penguin.pluginsLayout",
     scope: "browser",
-    why: "The chosen plugin catalog view, cards or list, applies across projects and installations.",
+    why: "The plugin market's view, list or cards — a preference of the account, mirrored from ui_prefs (lib/account-sync); it names nothing on the server, and the server copy is the truth.",
   },
   {
     kind: "exact",
