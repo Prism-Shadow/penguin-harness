@@ -3,6 +3,7 @@ import {
   ActivityIcon,
   BoxesIcon,
   ChevronsUpDownIcon,
+  HourglassIcon,
   CpuIcon,
   LayoutDashboardIcon,
   ListFilterIcon,
@@ -65,15 +66,18 @@ import {
   SidebarRail,
   SidebarTrigger,
   Stat,
+  StatAction,
   StatDescription,
   StatLabel,
   StatValue,
+  StatusIcon,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
+  useKitLocale,
   type ChartConfig,
 } from "@prismshadow/penguin-kit"
 
@@ -90,34 +94,104 @@ export const meta: BlockMeta = {
   replaces: "LobeHub dashboard: ConsoleShell, FilterSidebar, FilterStrip, ChartGrid",
 }
 
-const nav = [
-  { title: "Overview", icon: LayoutDashboardIcon },
-  { title: "Sessions", icon: MessagesSquareIcon, badge: "12" },
-  { title: "Machines", icon: ServerIcon },
-  { title: "Models", icon: BoxesIcon },
-  { title: "Usage", icon: ActivityIcon, active: true },
-]
+type RunState = "running" | "waiting" | "done" | "failed"
 
-const stats = [
-  { label: "Tokens", value: "18.4M", trend: "+12.5%", up: true, note: "Up from 16.4M last period" },
-  { label: "Cost", value: "$214.60", trend: "+8.1%", up: true, note: "Most of it on Opus" },
-  { label: "Sessions", value: "1,284", trend: "-4.2%", up: false, note: "Fewer, longer sessions" },
-  { label: "Approvals waiting", value: "3", queue: "2 new", note: "Oldest waiting 14 min" },
-]
+const copy = {
+  en: {
+    project: "Project",
+    console: "Console",
+    nav: ["Overview", "Sessions", "Machines", "Models", "Usage"],
+    title: "Usage",
+    period: "Period",
+    periods: { "7d": "7 days", "30d": "30 days", "90d": "90 days" },
+    model: "Model",
+    allModels: "All models",
+    filters: "Filters",
+    filtersLead: "Narrow the usage to the work you care about.",
+    machines: "Machines",
+    thisMac: "This Mac",
+    status: "Status",
+    apply: "Apply filters",
+    reset: "Reset",
+    stats: [
+      { label: "Tokens", value: "18.4M", trend: "+12.5%", up: true, headline: "Up 2M on last period", note: "Input and output, all models" },
+      { label: "Cost", value: "$214.60", trend: "+8.1%", up: true, headline: "Most of it on Opus", note: "$1.27 per session on average" },
+      { label: "Sessions", value: "1,284", trend: "-4.2%", up: false, headline: "Fewer, longer sessions", note: "Median run 6.4 min" },
+      { label: "Approvals waiting", value: "3", queue: "2 new", headline: "Oldest waiting 14 min", note: "On build-box-02 and this Mac" },
+    ],
+    daily: "Tokens per day",
+    dailyLead: "Input and output, last 30 days",
+    input: "Input",
+    output: "Output",
+    day: (n: number) => `Jun ${n}`,
+    byModel: "By model",
+    byModelLead: "Millions of tokens",
+    tokensM: "Tokens (M)",
+    recent: "Recent sessions",
+    recentLead: "The sessions that used the most this period",
+    cols: { session: "Session", model: "Model", status: "Status", tokens: "Tokens", cost: "Cost" },
+    states: { running: "Running", waiting: "Waiting", done: "Done", failed: "Failed" } as Record<RunState, string>,
+    sessions: [
+      "Migrate settings forms to Field",
+      "Fix flaky e2e in session list",
+      "Draft release notes for 0.3",
+      "Audit theme-pack importer",
+      "Bump Base UI to 1.6",
+    ],
+  },
+  zh: {
+    project: "项目",
+    console: "控制台",
+    nav: ["概览", "会话", "机器", "模型", "用量"],
+    title: "用量",
+    period: "时间范围",
+    periods: { "7d": "7 天", "30d": "30 天", "90d": "90 天" },
+    model: "模型",
+    allModels: "全部模型",
+    filters: "筛选",
+    filtersLead: "只看你关心的那部分用量。",
+    machines: "机器",
+    thisMac: "这台 Mac",
+    status: "状态",
+    apply: "应用筛选",
+    reset: "重置",
+    stats: [
+      { label: "Token", value: "18.4M", trend: "+12.5%", up: true, headline: "比上一周期多 2M", note: "输入和输出，全部模型" },
+      { label: "费用", value: "$214.60", trend: "+8.1%", up: true, headline: "大部分花在 Opus 上", note: "平均每个会话 $1.27" },
+      { label: "会话", value: "1,284", trend: "-4.2%", up: false, headline: "会话更少，但更长", note: "运行时长中位数 6.4 分钟" },
+      { label: "待审批", value: "3", queue: "2 条新的", headline: "最早的已等 14 分钟", note: "在 build-box-02 和这台 Mac 上" },
+    ],
+    daily: "每日 Token",
+    dailyLead: "输入和输出，最近 30 天",
+    input: "输入",
+    output: "输出",
+    day: (n: number) => `6月${n}日`,
+    byModel: "按模型",
+    byModelLead: "单位：百万 Token",
+    tokensM: "Token（百万）",
+    recent: "最近的会话",
+    recentLead: "本周期用量最多的会话",
+    cols: { session: "会话", model: "模型", status: "状态", tokens: "Token", cost: "费用" },
+    states: { running: "运行中", waiting: "等待中", done: "已完成", failed: "失败" } as Record<RunState, string>,
+    sessions: ["把设置表单迁移到 Field", "修复会话列表里不稳定的 e2e", "起草 0.3 的发布说明", "审查主题包导入器", "把 Base UI 升到 1.6"],
+  },
+}
+type Copy = (typeof copy)["en"]
+
+function useCopy(): Copy {
+  return copy[useKitLocale() === "zh" ? "zh" : "en"]
+}
+
+const navIcons = [LayoutDashboardIcon, MessagesSquareIcon, ServerIcon, BoxesIcon, ActivityIcon]
 
 // Thirty days of plausible usage: a steady climb with a weekday rhythm (weekends run lighter),
 // computed rather than random so the chart is the same on every load.
 const daily = Array.from({ length: 30 }, (_, i) => {
   const weekday = Math.cos(((i - 2) / 7) * 2 * Math.PI)
   const input = Math.round(480 + i * 16 + weekday * 70)
-  return { day: `Jun ${i + 1}`, input, output: Math.round(input * 0.38 + weekday * 12) }
+  return { day: i + 1, input, output: Math.round(input * 0.38 + weekday * 12) }
 })
-const dailyTicks = ["Jun 1", "Jun 8", "Jun 15", "Jun 22", "Jun 29"]
-
-const dailyConfig = {
-  input: { label: "Input", color: "var(--chart-1)" },
-  output: { label: "Output", color: "var(--chart-2)" },
-} satisfies ChartConfig
+const dailyTicks = [1, 8, 15, 22, 29]
 
 const byModel = [
   { model: "Opus", tokens: 8.2 },
@@ -126,58 +200,46 @@ const byModel = [
   { model: "GPT-5", tokens: 1.5 },
 ]
 
-const byModelConfig = {
-  tokens: { label: "Tokens (M)", color: "var(--chart-1)" },
-} satisfies ChartConfig
-
-const sessions = [
-  { title: "Migrate settings forms to Field", project: "penguin-harness", model: "Opus", tokens: "412k", cost: "$9.84", status: "Running" },
-  { title: "Fix flaky e2e in session list", project: "penguin-harness", model: "Sonnet", tokens: "188k", cost: "$1.92", status: "Waiting" },
-  { title: "Draft release notes for 0.3", project: "docs", model: "Haiku", tokens: "54k", cost: "$0.11", status: "Done" },
-  { title: "Audit theme-pack importer", project: "theme-pack", model: "Opus", tokens: "306k", cost: "$7.25", status: "Done" },
-  { title: "Bump Base UI to 1.6", project: "penguin-harness", model: "Sonnet", tokens: "97k", cost: "$0.98", status: "Failed" },
+const sessions: { project: string; model: string; tokens: string; cost: string; status: RunState }[] = [
+  { project: "penguin-harness", model: "Opus", tokens: "412k", cost: "$9.84", status: "running" },
+  { project: "penguin-harness", model: "Sonnet", tokens: "188k", cost: "$1.92", status: "waiting" },
+  { project: "docs", model: "Haiku", tokens: "54k", cost: "$0.11", status: "done" },
+  { project: "theme-pack", model: "Opus", tokens: "306k", cost: "$7.25", status: "done" },
+  { project: "penguin-harness", model: "Sonnet", tokens: "97k", cost: "$0.98", status: "failed" },
 ]
 
-const models = [
-  { label: "All models", value: "all" },
-  { label: "Opus", value: "opus" },
-  { label: "Sonnet", value: "sonnet" },
-  { label: "Haiku", value: "haiku" },
-]
+const iconStatus = { running: "running", waiting: "pending", done: "success", failed: "error" } as const
 
-function StatusBadge({ status }: { status: string }) {
-  const tone =
-    status === "Running"
-      ? "bg-info/12 text-[color-mix(in_oklab,var(--info),var(--foreground)_30%)]"
-      : status === "Waiting"
-        ? "bg-warning/12 text-[color-mix(in_oklab,var(--warning),var(--foreground)_30%)]"
-        : status === "Failed"
-          ? "bg-destructive/12 text-[color-mix(in_oklab,var(--destructive),var(--foreground)_30%)]"
-          : ""
+/** One badge style for every state, as in shadcn's tables: an outline badge whose icon carries the color. */
+function StatusBadge({ status }: { status: RunState }) {
+  const t = useCopy()
   return (
-    <Badge variant={status === "Done" ? "outline" : "secondary"} className={tone}>
-      {status}
+    <Badge variant="outline" className="text-muted-foreground gap-1 px-1.5">
+      <StatusIcon status={iconStatus[status]} className="size-3" />
+      {t.states[status]}
     </Badge>
   )
 }
 
 function FiltersSheet() {
+  const t = useCopy()
+  const machines = [t.thisMac, "build-box-02", "gpu-runner"]
   return (
     <Sheet>
       <SheetTrigger render={<Button variant="outline" size="sm" />}>
         <ListFilterIcon />
-        Filters
+        {t.filters}
       </SheetTrigger>
       <SheetContent side="right">
         <SheetHeader>
-          <SheetTitle>Filters</SheetTitle>
-          <SheetDescription>Narrow the usage to the work you care about.</SheetDescription>
+          <SheetTitle>{t.filters}</SheetTitle>
+          <SheetDescription>{t.filtersLead}</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-6 overflow-y-auto px-4">
           <FieldSet>
-            <FieldLegend variant="label">Machines</FieldLegend>
+            <FieldLegend variant="label">{t.machines}</FieldLegend>
             <FieldGroup className="gap-3">
-              {["This Mac", "build-box-02", "gpu-runner"].map((m, i) => (
+              {machines.map((m, i) => (
                 <Field key={m} orientation="horizontal">
                   <Checkbox id={`machine-${i}`} defaultChecked={i < 2} />
                   <FieldLabel htmlFor={`machine-${i}`} className="font-normal">
@@ -188,13 +250,13 @@ function FiltersSheet() {
             </FieldGroup>
           </FieldSet>
           <FieldSet>
-            <FieldLegend variant="label">Status</FieldLegend>
+            <FieldLegend variant="label">{t.status}</FieldLegend>
             <FieldGroup className="gap-3">
-              {["Running", "Waiting", "Done", "Failed"].map((s, i) => (
+              {(Object.keys(t.states) as RunState[]).map((s, i) => (
                 <Field key={s} orientation="horizontal">
                   <Checkbox id={`status-${i}`} defaultChecked />
                   <FieldLabel htmlFor={`status-${i}`} className="font-normal">
-                    {s}
+                    {t.states[s]}
                   </FieldLabel>
                 </Field>
               ))}
@@ -202,8 +264,8 @@ function FiltersSheet() {
           </FieldSet>
         </div>
         <SheetFooter>
-          <Button>Apply filters</Button>
-          <Button variant="outline">Reset</Button>
+          <Button>{t.apply}</Button>
+          <Button variant="outline">{t.reset}</Button>
         </SheetFooter>
       </SheetContent>
     </Sheet>
@@ -211,8 +273,9 @@ function FiltersSheet() {
 }
 
 function AppSidebar() {
+  const t = useCopy()
   return (
-    <Sidebar collapsible="icon">
+    <Sidebar collapsible="icon" variant="inset">
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -220,29 +283,32 @@ function AppSidebar() {
               <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
                 <CpuIcon className="size-4" />
               </div>
-              <div className="grid flex-1 text-left text-sm leading-tight">
+              <div className="grid flex-1 text-start text-sm leading-tight">
                 <span className="truncate font-medium">penguin-harness</span>
-                <span className="text-muted-foreground truncate text-xs">Project</span>
+                <span className="text-muted-foreground truncate text-xs">{t.project}</span>
               </div>
-              <ChevronsUpDownIcon className="ml-auto" />
+              <ChevronsUpDownIcon className="ms-auto" />
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Console</SidebarGroupLabel>
+          <SidebarGroupLabel>{t.console}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {nav.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton isActive={item.active} tooltip={item.title}>
-                    <item.icon />
-                    <span>{item.title}</span>
-                  </SidebarMenuButton>
-                  {item.badge ? <SidebarMenuBadge>{item.badge}</SidebarMenuBadge> : null}
-                </SidebarMenuItem>
-              ))}
+              {t.nav.map((title, i) => {
+                const Icon = navIcons[i]
+                return (
+                  <SidebarMenuItem key={title}>
+                    <SidebarMenuButton isActive={i === 4} tooltip={title}>
+                      <Icon />
+                      <span>{title}</span>
+                    </SidebarMenuButton>
+                    {i === 1 ? <SidebarMenuBadge>12</SidebarMenuBadge> : null}
+                  </SidebarMenuItem>
+                )
+              })}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>
@@ -254,7 +320,7 @@ function AppSidebar() {
               <Avatar className="size-8 rounded-lg">
                 <AvatarFallback className="rounded-lg">ML</AvatarFallback>
               </Avatar>
-              <div className="grid flex-1 text-left text-sm leading-tight">
+              <div className="grid flex-1 text-start text-sm leading-tight">
                 <span className="truncate font-medium">Mia Lin</span>
                 <span className="text-muted-foreground truncate text-xs">mia@example.com</span>
               </div>
@@ -268,25 +334,41 @@ function AppSidebar() {
 }
 
 export default function DashboardBlock() {
+  const t = useCopy()
   const [period, setPeriod] = React.useState("30d")
+  const models = [
+    { label: t.allModels, value: "all" },
+    { label: "Opus", value: "opus" },
+    { label: "Sonnet", value: "sonnet" },
+    { label: "Haiku", value: "haiku" },
+  ]
+  const dailyConfig = {
+    input: { label: t.input, color: "var(--chart-1)" },
+    output: { label: t.output, color: "var(--chart-3)" },
+  } satisfies ChartConfig
+  const byModelConfig = {
+    tokens: { label: t.tokensM, color: "var(--chart-1)" },
+  } satisfies ChartConfig
   return (
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset>
-        <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-          <SidebarTrigger className="-ml-1" />
-          <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-center" />
-          <h1 className="text-base font-medium">Usage</h1>
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4 lg:px-6">
+          <SidebarTrigger className="-ms-1" />
+          <Separator orientation="vertical" className="me-2 data-vertical:h-4 data-vertical:self-center" />
+          <h1 className="text-base font-medium">{t.title}</h1>
         </header>
-        <div className="flex flex-1 flex-col gap-4 p-4 md:gap-6 md:p-6">
+        <div className="@container/main flex flex-1 flex-col gap-4 p-4 md:gap-6 lg:p-6">
           <div className="flex flex-wrap items-center gap-2">
-            <Segmented size="sm" value={period} onValueChange={setPeriod} aria-label="Period">
-              <SegmentedItem value="7d">7 days</SegmentedItem>
-              <SegmentedItem value="30d">30 days</SegmentedItem>
-              <SegmentedItem value="90d">90 days</SegmentedItem>
+            <Segmented size="sm" value={period} onValueChange={setPeriod} aria-label={t.period}>
+              {(["7d", "30d", "90d"] as const).map((k) => (
+                <SegmentedItem key={k} value={k}>
+                  {t.periods[k]}
+                </SegmentedItem>
+              ))}
             </Segmented>
             <Select items={models} defaultValue="all">
-              <SelectTrigger size="sm" className="w-36" aria-label="Model">
+              <SelectTrigger size="sm" className="w-36" aria-label={t.model}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -299,40 +381,74 @@ export default function DashboardBlock() {
             </Select>
             <FiltersSheet />
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-            {stats.map((s) => (
+          <div className="grid grid-cols-1 gap-4 @xl/main:grid-cols-2 @5xl/main:grid-cols-4">
+            {t.stats.map((s) => (
               <Stat key={s.label} variant="outline">
                 <StatLabel>{s.label}</StatLabel>
                 <StatValue className="tabular-nums">{s.value}</StatValue>
-                <StatDescription className="flex flex-wrap items-center gap-x-1.5">
-                  {/* A queue is not a trend: new approvals get a warning badge, not a rising arrow. */}
+                <StatAction>
+                  {/* A queue is not a trend: new approvals get a warning icon, not a rising arrow. */}
                   {"queue" in s ? (
-                    <Badge variant="warning">{s.queue}</Badge>
+                    <Badge variant="outline">
+                      <HourglassIcon className="text-warning" />
+                      {s.queue}
+                    </Badge>
                   ) : (
-                    <>
-                      {s.up ? <TrendingUpIcon className="size-3.5 shrink-0" /> : <TrendingDownIcon className="size-3.5 shrink-0" />}
-                      <span className="text-foreground font-medium whitespace-nowrap">{s.trend}</span>
-                    </>
+                    <Badge variant="outline">
+                      {s.up ? <TrendingUpIcon /> : <TrendingDownIcon />}
+                      {s.trend}
+                    </Badge>
                   )}
+                </StatAction>
+                <StatDescription className="flex flex-col gap-1.5">
+                  <span className="text-foreground flex items-center gap-2 font-medium">
+                    {s.headline}
+                    {"queue" in s ? null : s.up ? (
+                      <TrendingUpIcon className="size-4 shrink-0" />
+                    ) : (
+                      <TrendingDownIcon className="size-4 shrink-0" />
+                    )}
+                  </span>
                   <span>{s.note}</span>
                 </StatDescription>
               </Stat>
             ))}
           </div>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <Card className="lg:col-span-2">
+          <div className="grid grid-cols-1 gap-4 @4xl/main:grid-cols-3">
+            <Card className="@4xl/main:col-span-2">
               <CardHeader>
-                <CardTitle>Tokens per day</CardTitle>
-                <CardDescription>Input and output, last 30 days</CardDescription>
+                <CardTitle>{t.daily}</CardTitle>
+                <CardDescription>{t.dailyLead}</CardDescription>
               </CardHeader>
               <CardContent>
                 <ChartContainer config={dailyConfig} className="aspect-auto h-60 w-full">
-                  <AreaChart accessibilityLayer data={daily} margin={{ left: 14, right: 14 }}>
+                  <AreaChart accessibilityLayer data={daily} margin={{ left: 22, right: 22 }}>
+                    <defs>
+                      <linearGradient id="dashboard-fill-input" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="var(--color-input)" stopOpacity={0.8} />
+                        <stop offset="95%" stopColor="var(--color-input)" stopOpacity={0.1} />
+                      </linearGradient>
+                      <linearGradient id="dashboard-fill-output" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="var(--color-output)" stopOpacity={0.8} />
+                        <stop offset="95%" stopColor="var(--color-output)" stopOpacity={0.1} />
+                      </linearGradient>
+                    </defs>
                     <CartesianGrid vertical={false} />
-                    <XAxis dataKey="day" ticks={dailyTicks} interval={0} tickLine={false} axisLine={false} tickMargin={8} />
-                    <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
-                    <Area dataKey="output" type="natural" stackId="a" fill="var(--color-output)" fillOpacity={0.35} stroke="var(--color-output)" isAnimationActive={false} />
-                    <Area dataKey="input" type="natural" stackId="a" fill="var(--color-input)" fillOpacity={0.35} stroke="var(--color-input)" isAnimationActive={false} />
+                    <XAxis
+                      dataKey="day"
+                      ticks={dailyTicks}
+                      interval={0}
+                      tickLine={false}
+                      axisLine={false}
+                      tickMargin={8}
+                      tickFormatter={(d: number) => t.day(d)}
+                    />
+                    <ChartTooltip
+                      cursor={false}
+                      content={<ChartTooltipContent indicator="dot" labelFormatter={(_, p) => t.day(p?.[0]?.payload?.day)} />}
+                    />
+                    <Area dataKey="output" type="natural" stackId="a" fill="url(#dashboard-fill-output)" stroke="var(--color-output)" isAnimationActive={false} />
+                    <Area dataKey="input" type="natural" stackId="a" fill="url(#dashboard-fill-input)" stroke="var(--color-input)" isAnimationActive={false} />
                     <ChartLegend content={<ChartLegendContent />} />
                   </AreaChart>
                 </ChartContainer>
@@ -340,8 +456,8 @@ export default function DashboardBlock() {
             </Card>
             <Card>
               <CardHeader>
-                <CardTitle>By model</CardTitle>
-                <CardDescription>Millions of tokens</CardDescription>
+                <CardTitle>{t.byModel}</CardTitle>
+                <CardDescription>{t.byModelLead}</CardDescription>
               </CardHeader>
               <CardContent>
                 <ChartContainer config={byModelConfig} className="aspect-auto h-60 w-full">
@@ -358,33 +474,33 @@ export default function DashboardBlock() {
           </div>
           <Card>
             <CardHeader>
-              <CardTitle>Recent sessions</CardTitle>
-              <CardDescription>The sessions that used the most this period</CardDescription>
+              <CardTitle>{t.recent}</CardTitle>
+              <CardDescription>{t.recentLead}</CardDescription>
             </CardHeader>
             <CardContent>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Session</TableHead>
-                    <TableHead>Model</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Tokens</TableHead>
-                    <TableHead className="text-right">Cost</TableHead>
+                    <TableHead>{t.cols.session}</TableHead>
+                    <TableHead>{t.cols.model}</TableHead>
+                    <TableHead>{t.cols.status}</TableHead>
+                    <TableHead className="text-end">{t.cols.tokens}</TableHead>
+                    <TableHead className="text-end">{t.cols.cost}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {sessions.map((s) => (
-                    <TableRow key={s.title}>
+                  {sessions.map((s, i) => (
+                    <TableRow key={t.sessions[i]}>
                       <TableCell>
-                        <div className="font-medium">{s.title}</div>
+                        <div className="font-medium">{t.sessions[i]}</div>
                         <div className="text-muted-foreground text-xs">{s.project}</div>
                       </TableCell>
                       <TableCell>{s.model}</TableCell>
                       <TableCell>
                         <StatusBadge status={s.status} />
                       </TableCell>
-                      <TableCell className="text-right tabular-nums">{s.tokens}</TableCell>
-                      <TableCell className="text-right tabular-nums">{s.cost}</TableCell>
+                      <TableCell className="text-end tabular-nums">{s.tokens}</TableCell>
+                      <TableCell className="text-end tabular-nums">{s.cost}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
