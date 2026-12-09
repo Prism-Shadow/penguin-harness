@@ -44,6 +44,9 @@ const collections = {
   "/docs/components/:name": names(path.join(src, "content/components"), ".mdx").filter((n) => !n.endsWith(".zh")),
   "/docs/:slug": names(path.join(src, "content/docs"), ".mdx").filter((n) => n !== "index" && !n.endsWith(".zh")),
   "/stress/:name": names(path.join(src, "stress"), ".tsx"),
+  "/blocks/:category": ["dashboard", "settings", "lists", "files", "chat", "auth"],
+  "/view/blocks/:name": names(path.join(src, "blocks"), ".tsx"),
+  "/charts/:type": [...new Set(names(path.join(src, "charts"), ".tsx").map((n) => n.split("-")[0]))],
   "/view/:name": names(path.join(src, "examples"), ".tsx"),
 };
 
