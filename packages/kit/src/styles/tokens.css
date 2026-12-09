@@ -1,12 +1,12 @@
 /*
- * PenguinHarness design tokens — the "Emperor" language (see packages/kit/DESIGN.md).
+ * PenguinHarness design tokens (see packages/kit/DESIGN.md: "shadcn/ui craft, our brand").
  *
- * Neutrals are a cool ice scale on hue 255: snow canvas, white sheets, blue-black ink.
- * The one brand color is emperor gold, used sparingly for the brand mark, the active
- * marker and "live" moments — never for large fills. Primary actions are ink.
+ * Neutrals are shadcn/ui's neutral scale at chroma 0: a white canvas in light, 0.145 / 0.205 /
+ * 0.269 in dark. The brand color (emperor gold) belongs to the logo and, at most, one primary
+ * call to action per view; it is never a rule, stripe, marker or outline. Primary is flat ink.
  *
  * Names follow shadcn/ui exactly, so every shadcn-trained agent reaches for the right one.
- * Extensions are added after them: brand, status colors and elevation.
+ * Extensions are added after them: brand, status colors, control-edge and code.
  */
 
 @custom-variant dark (&:is(.dark *));
@@ -15,7 +15,9 @@
  * Radius and elevation are emitted on :root whether or not a utility uses them (`static`), so
  * hand-written CSS and inline styles can read var(--radius-lg) or var(--shadow-md); Tailwind
  * otherwise drops theme variables that no class references. `inline` keeps the utilities
- * reading --radius and the mode's shadow colours where they are used.
+ * reading --radius where they are used. The radius scale is shadcn/ui's (with --radius 0.625rem:
+ * sm 6, md 8, lg 10, xl 14, 2xl 18, 4xl 26); the shadows are Tailwind's defaults, untinted, in
+ * both modes. Floating surfaces add a 1px foreground/10 ring of their own (DESIGN.md §Elevation).
  */
 @theme inline static {
   --radius-xs: calc(var(--radius) * 0.4);
@@ -27,12 +29,12 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
 
-  --shadow-xs: 0 1px 0 0 var(--shadow-hairline);
-  --shadow-sm: 0 0 0 1px var(--shadow-hairline), 0 1px 2px -1px var(--shadow-soft);
-  --shadow-md: 0 0 0 1px var(--shadow-hairline), 0 4px 12px -4px var(--shadow-soft),
-    0 2px 4px -2px var(--shadow-soft);
-  --shadow-lg: 0 0 0 1px var(--shadow-hairline), 0 16px 40px -12px var(--shadow-deep),
-    0 4px 10px -4px var(--shadow-soft);
+  --shadow-2xs: 0 1px rgb(0 0 0 / 0.05);
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
 }
 
 @theme inline {
@@ -60,6 +62,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-input-fill: var(--input-fill);
+  --color-control-edge: var(--control-edge);
   --color-ring: var(--ring);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
@@ -190,37 +193,45 @@
   --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo,
     Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
 
-  --radius: 0.5rem;
+  --radius: 0.625rem;
 
-  /* Ice neutrals, light ("snow") */
-  --background: oklch(0.984 0.003 250);
-  --foreground: oklch(0.215 0.022 258);
+  /* Neutrals, light: shadcn/ui's neutral scale (chroma 0) on a white canvas. */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
   --card-foreground: var(--foreground);
   --popover: oklch(1 0 0);
   --popover-foreground: var(--foreground);
-  --primary: oklch(0.245 0.028 258);
-  --primary-foreground: oklch(0.985 0.003 250);
-  --secondary: oklch(0.953 0.007 252);
-  --secondary-foreground: var(--foreground);
-  --muted: oklch(0.958 0.006 252);
-  --muted-foreground: oklch(0.495 0.018 257);
-  --accent: oklch(0.945 0.009 252);
-  --accent-foreground: var(--foreground);
-  /* The keyboard/pointer row in a menu, select, combobox or command list: one step deeper than
-     accent so the row reads on a white popover (accent alone is ~1.17:1 there). */
-  --highlight: oklch(0.905 0.014 252);
+  /* Flat ink: no inner highlight, no shadow (style-penguin.css). */
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  /* shadcn's 0.556 is 4.34:1 on its own muted fill; 0.545 keeps secondary text above 4.5:1 on
+     muted, accent and the sidebar as well as on white (4.96:1). */
+  --muted-foreground: oklch(0.545 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  /* The highlighted row of a menu, select, combobox or command list is the accent fill, as in
+     shadcn/ui. Kept as an alias so existing bg-highlight classes still resolve. */
+  --highlight: var(--accent);
   --destructive: oklch(0.53 0.205 25);
   --destructive-foreground: oklch(0.985 0.005 25);
-  --border: oklch(0.3 0.03 258 / 0.11);
-  --input: oklch(0.3 0.03 258 / 0.52);
-  /* Fills derived from the control edge (disabled fields, dark field wells, the button-group
-     rule) keep the edge's old, lighter strength: --input is for edges only. */
-  --input-fill: oklch(0.3 0.03 258 / 0.17);
+  /* The hairline. A field's edge is the same hairline, with no shadow: focus (the ring) and
+     invalid (destructive) carry the contrast (DESIGN.md §Color). */
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  /* Fills derived from the field edge: a disabled field (/50), a dark field well (/30), a track. */
+  --input-fill: var(--input);
+  /* The unchecked edge of a checkbox or radio and the unchecked track of a switch: 3:1 against
+     white, the card and muted (WCAG 1.4.11), since nothing else identifies those controls. */
+  --control-edge: oklch(0 0 0 / 0.45);
   --ring: oklch(0.6 0.14 248);
 
+  /* The brand: the logo, and at most one primary call to action per view (DESIGN.md §Principles). */
   --brand: oklch(0.815 0.155 82);
-  --brand-foreground: oklch(0.215 0.022 258);
+  --brand-foreground: oklch(0.205 0 0);
   --brand-ink: oklch(0.56 0.12 70);
 
   --success: oklch(0.52 0.12 162);
@@ -230,30 +241,30 @@
   --info: oklch(0.53 0.14 248);
   --info-foreground: oklch(0.985 0.005 248);
 
-  /* Series colours stay cool and off the status and brand hues (gold 82, warning 52,
-     destructive 25, success 162): a chart is the largest coloured area in the product, so gold
-     is never a series (DESIGN.md principle 4). Mark a live series with --brand explicitly. */
-  --chart-1: oklch(0.56 0.14 248);
-  --chart-2: oklch(0.62 0.11 195);
-  --chart-3: oklch(0.54 0.17 292);
-  --chart-4: oklch(0.6 0.17 340);
-  --chart-5: oklch(0.6 0.04 258);
+  /* Series colours: a calm neutral ramp that starts at primary, as shadcn/ui's neutral theme
+     does. A single series reads as chart-1 at low fill opacity; a chart that has to tell five
+     series apart at a glance passes its own colours in its ChartConfig. */
+  --chart-1: oklch(0.205 0 0);
+  --chart-2: oklch(0.439 0 0);
+  --chart-3: oklch(0.556 0 0);
+  --chart-4: oklch(0.708 0 0);
+  --chart-5: oklch(0.87 0 0);
 
-  --sidebar: oklch(0.968 0.005 252);
+  --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
   --sidebar-primary-foreground: var(--primary-foreground);
-  --sidebar-accent: oklch(0.93 0.01 252);
-  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-border: var(--border);
   --sidebar-ring: var(--ring);
 
-  --surface: oklch(0.972 0.004 252);
+  --surface: oklch(0.975 0 0);
   --surface-foreground: var(--foreground);
   --code: var(--surface);
   --code-foreground: var(--foreground);
-  --code-highlight: oklch(0.94 0.012 250);
-  --code-number: oklch(0.52 0.015 257);
+  --code-highlight: oklch(0.94 0 0);
+  --code-number: var(--muted-foreground);
   /* Syntax colours (lib/highlighter.tsx): keywords are ink at 600, strings glacier, tags a cool
      teal, constants violet, comments muted. No red outside a diff's deleted lines. Each is at
      least 4.5:1 on --code and on --code-highlight. */
@@ -267,36 +278,38 @@
   --code-warning: oklch(0.52 0.12 60);
   --selection: oklch(0.86 0.06 248);
   --selection-foreground: var(--foreground);
-  /* Scrim behind modal surfaces: ink, so it tints the snow canvas instead of greying it. */
-  --overlay: oklch(0.215 0.022 258 / 0.16);
+  /* Scrim behind modal surfaces: black at 10% with a light backdrop blur (shadcn's dialog). */
+  --overlay: oklch(0 0 0 / 0.1);
 
-  --shadow-hairline: oklch(0.3 0.03 258 / 0.08);
-  --shadow-soft: oklch(0.3 0.04 258 / 0.08);
-  --shadow-deep: oklch(0.25 0.05 258 / 0.16);
+  /* The scroll hint's edge shadow (base.css, scroll-hint-b). */
+  --shadow-soft: oklch(0 0 0 / 0.08);
 }
 
 .dark {
-  /* Ice neutrals, dark ("polar night") */
-  --background: oklch(0.168 0.014 258);
-  --foreground: oklch(0.945 0.006 250);
-  --card: oklch(0.198 0.016 258);
-  --popover: oklch(0.222 0.017 258);
-  --primary: oklch(0.945 0.006 250);
-  --primary-foreground: oklch(0.2 0.02 258);
-  --secondary: oklch(0.258 0.018 258);
-  --muted: oklch(0.238 0.016 258);
-  --muted-foreground: oklch(0.71 0.016 252);
-  --accent: oklch(0.268 0.019 258);
-  --highlight: oklch(0.315 0.022 258);
+  /* Neutrals, dark: shadcn/ui's neutral scale. */
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --popover: oklch(0.205 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --highlight: var(--accent);
   --destructive: oklch(0.72 0.185 25);
   --destructive-foreground: oklch(0.18 0.03 25);
-  --border: oklch(0.95 0.015 250 / 0.09);
-  --input: oklch(0.95 0.015 250 / 0.36);
-  --input-fill: oklch(0.95 0.015 250 / 0.14);
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.15);
+  --input-fill: var(--input);
+  --control-edge: oklch(1 0 0 / 0.4);
   --ring: oklch(0.7 0.13 248);
 
   --brand: oklch(0.83 0.15 84);
-  --brand-foreground: oklch(0.2 0.02 258);
+  --brand-foreground: oklch(0.205 0 0);
   --brand-ink: oklch(0.83 0.15 84);
 
   --success: oklch(0.72 0.13 162);
@@ -306,18 +319,19 @@
   --info: oklch(0.72 0.12 248);
   --info-foreground: oklch(0.18 0.03 248);
 
-  --chart-1: oklch(0.7 0.13 248);
-  --chart-2: oklch(0.76 0.1 195);
-  --chart-3: oklch(0.7 0.14 292);
-  --chart-4: oklch(0.72 0.14 340);
-  --chart-5: oklch(0.72 0.035 258);
+  --chart-1: oklch(0.922 0 0);
+  --chart-2: oklch(0.708 0 0);
+  --chart-3: oklch(0.556 0 0);
+  --chart-4: oklch(0.439 0 0);
+  --chart-5: oklch(0.371 0 0);
 
-  --sidebar: oklch(0.183 0.015 258);
-  --sidebar-accent: oklch(0.255 0.018 258);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
 
-  --surface: oklch(0.205 0.016 258);
-  --code-highlight: oklch(0.27 0.02 255);
-  --code-number: oklch(0.67 0.015 252);
+  --surface: oklch(0.205 0 0);
+  --code-highlight: oklch(0.269 0 0);
+  --code-number: var(--muted-foreground);
   --code-keyword: var(--foreground);
   --code-string: var(--info);
   --code-comment: var(--muted-foreground);
@@ -327,11 +341,9 @@
   --code-deleted: var(--destructive);
   --code-warning: var(--warning);
   --selection: oklch(0.42 0.09 248);
-  --overlay: oklch(0.1 0.02 258 / 0.55);
+  --overlay: oklch(0 0 0 / 0.1);
 
-  --shadow-hairline: oklch(0.95 0.015 250 / 0.06);
-  --shadow-soft: oklch(0.1 0.02 258 / 0.45);
-  --shadow-deep: oklch(0.08 0.025 258 / 0.6);
+  --shadow-soft: oklch(0 0 0 / 0.45);
 }
 
 @layer base {
