@@ -2,9 +2,9 @@ import { ElapsedTime } from "@prismshadow/penguin-kit"
 
 const calls = [
   { name: "Read package.json", ms: 412 },
-  { name: "Run pnpm test", ms: 12_340 },
-  { name: "Build the site", ms: 185_000 },
-  { name: "Index the repository", ms: 3_840_000 },
+  { name: "Ran pnpm test", ms: 12_340 },
+  { name: "Built the site", ms: 185_000 },
+  { name: "Indexed the repository", ms: 3_840_000 },
 ]
 
 export function ElapsedTimeSettled() {

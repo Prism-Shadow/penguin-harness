@@ -378,7 +378,7 @@
   }
 
   .pk-card-description {
-    @apply wrap-break-word text-muted-foreground text-sm;
+    @apply text-pretty wrap-break-word text-muted-foreground text-sm;
   }
 
   .pk-card-content {
