@@ -1,0 +1,55 @@
+## Summary
+
+Everything an agent writes carries its name: its replies, the files it changed, and the commits it made. The person can always tell the agent’s work from their own, before and after it is committed.
+
+**Use when**
+
+- An agent writes text, edits files or makes commits that sit next to the person’s own work.
+- Several agents, or an agent and a person, work in the same session or branch.
+
+**Don't use when**
+
+- The agent only answers questions and changes nothing: a reply’s byline is enough, see [Message](/docs/components/message).
+- You need to show what each call did: see [Tool calls](/patterns/tool-calls).
+
+## Components used
+
+- [Message](/docs/components/message) and Bubble: the reply, with the agent’s byline (name and model).
+- [Status](/docs/components/status): what the agent is doing now.
+- [Changes](/docs/components/changes): changed files, each marked Agent or You.
+- [Badge](/docs/components/badge): the Agent / You mark.
+
+## States
+
+| State | AG-UI events | On screen | Ends when |
+|---|---|---|---|
+| Replying | `TEXT_MESSAGE_START`, `TEXT_MESSAGE_CONTENT` | The reply under the agent’s byline | `TEXT_MESSAGE_END` |
+| Working | `STEP_STARTED`, `TOOL_CALL_START` | A status line under the byline: what it does now | `STEP_FINISHED` |
+| Files changed | `TOOL_CALL_RESULT` of a write | The file appears in Changes, marked Agent | The person edits it too: marked Agent and You |
+| Committed | `TOOL_CALL_RESULT` of a commit | The commit, with a `Co-authored-by` trailer naming the agent and model | – |
+
+## Behaviour rules
+
+1. Put the agent’s name and model on every reply it writes. A sub-agent uses its own name.
+2. While it works, show what it does now, in words, under that name.
+3. Mark each changed file by who changed it: Agent, You, or both. Keep the mark until the change is committed or undone.
+4. When the agent commits, add a `Co-authored-by` trailer with the agent’s name and model. Never commit as the person alone.
+5. Text the agent wrote into the person’s own fields (a PR description, an issue) says so in a line at the end.
+6. Never present the agent’s output as the person’s: no first person on their behalf, no unmarked drafts sent from their account.
+
+## Copy
+
+| Moment | en | zh |
+|---|---|---|
+| Byline | Fixer · Claude Opus 5.5 | 修复者 · Claude Opus 5.5 |
+| Working | Running `npm test -- src/auth` | 正在运行 `npm test -- src/auth` |
+| File mark | Agent / You | Agent / 你 |
+| Changed files | Changed 3 files | 改动了 3 个文件 |
+| Commit trailer | `Co-authored-by: Fixer (Claude Opus 5.5) <agent@penguin.ooo>` | 同左，不翻译 |
+| Written by the agent | Written by Fixer. | 由修复者撰写。 |
+
+## References
+
+- Claude Code, [Settings](https://code.claude.com/docs/en/settings): `includeCoAuthoredBy` adds a `Co-Authored-By` trailer to commits and PRs.
+- Visual Studio Code, [Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits): agent edits are marked in the editor until kept or undone.
+- Cursor, [Cursor Blame](https://cursor.com/docs/integrations/cursor-blame): attributes lines to the agent or the person. The address now redirects to Cursor’s new documentation.

@@ -1,0 +1,66 @@
+import { BotIcon, FileDiffIcon, FilePenIcon } from "lucide-react"
+
+import {
+  Badge,
+  Bubble,
+  BubbleContent,
+  Changes,
+  ChangesHeader,
+  ChangesItem,
+  ChangesItemIcon,
+  ChangesList,
+  ChangesPath,
+  ChangesStat,
+  ChangesTitle,
+  Message,
+  MessageContent,
+  MessageHeader,
+} from "@prismshadow/penguin-kit"
+
+// Who last changed each file: the agent, or the person after it.
+const files = [
+  { path: "src/auth/refresh.ts", additions: 18, deletions: 4, by: "agent" },
+  { path: "src/auth/refresh.test.ts", additions: 42, deletions: 0, by: "agent" },
+  { path: "src/auth/session.ts", additions: 3, deletions: 1, by: "you" },
+]
+
+export function PatternProvenanceReply() {
+  return (
+    <div className="flex w-full max-w-md flex-col gap-3">
+      <Message>
+        <MessageContent>
+          <MessageHeader className="text-muted-foreground gap-1.5 text-xs">
+            <span className="bg-muted text-foreground flex size-5 items-center justify-center rounded-full">
+              <BotIcon aria-hidden="true" className="size-3" />
+            </span>
+            <span className="text-foreground font-medium">Fixer</span>
+            <span>Claude Opus 5.5</span>
+          </MessageHeader>
+          <Bubble variant="ghost">
+            <BubbleContent>The refresh ran after the token expired. I moved it 30 seconds earlier.</BubbleContent>
+          </Bubble>
+        </MessageContent>
+      </Message>
+      <Changes>
+        <ChangesHeader>
+          <FileDiffIcon />
+          <ChangesTitle>3 files changed</ChangesTitle>
+        </ChangesHeader>
+        <ChangesList>
+          {files.map((file) => (
+            <ChangesItem key={file.path}>
+              <ChangesItemIcon>
+                <FilePenIcon />
+              </ChangesItemIcon>
+              <ChangesPath path={file.path} />
+              <Badge variant={file.by === "you" ? "outline" : "secondary"} className="me-2">
+                {file.by === "you" ? "You" : "Agent"}
+              </Badge>
+              <ChangesStat additions={file.additions} deletions={file.deletions} />
+            </ChangesItem>
+          ))}
+        </ChangesList>
+      </Changes>
+    </div>
+  )
+}
