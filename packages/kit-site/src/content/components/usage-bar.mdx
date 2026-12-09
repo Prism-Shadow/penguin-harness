@@ -10,7 +10,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
 
 ## Usage
 
@@ -32,11 +32,11 @@ import { UsageBar, UsageBarLegend, UsageBarTrack } from "@prismshadow/penguin-ki
 </UsageBar>
 ```
 
-A [`Progress`](/docs/components/progress) shows how far one thing has come; a usage bar shows what a total is made of: storage by kind, spend by agent, a context window by source. Each part takes a share proportional to its value, in the order given. A part too small to see is held at a sliver, so a part the legend names never disappears from the bar; a part of zero takes no room and is not listed.
+Use it to show what a total is made of, such as storage by kind or a context window by source. For how far one task has come, use [`Progress`](/docs/components/progress).
 
-`max` is what the whole track stands for. Leave it out and the parts fill the track; set it (a quota, or the largest row of a list) and the rest of the track stays empty. Pointing at a segment or a legend entry fades the other parts.
+`max` is what the whole track stands for, such as a quota; leave it out and the parts fill the track. A tiny part still shows as a sliver, and a part of zero is left out.
 
-With a `UsageBarLegend`, the legend is the text screen readers get and the track is hidden from them. Without one, the track is an image named by `label` followed by each part and its `display`.
+Screen readers read the legend, or `label` and each part when there is none.
 
 ## Composition
 
@@ -52,13 +52,13 @@ With no children, `UsageBar` renders a track alone.
 
 ### In a list
 
-`size="sm"` is the thin bar a row carries. Give every row the same `max` (the largest row's total) so the bars compare at a glance.
+Use `size="sm"` in a row. Give every row the same `max`, the largest total, so the bars compare.
 
 <ComponentPreview name="usage-bar-list" />
 
 ### Colors
 
-Parts take `var(--chart-1)` to `var(--chart-5)` in turn. Pass `color` to choose: a neutral for a part that is overhead, a series color for the rest. Status colors are for status, not for parts.
+Parts take the chart colors in turn. Pass `color` to pick one, such as a neutral for overhead. Don't use status colors for parts.
 
 <ComponentPreview name="usage-bar-colors" />
 
@@ -83,6 +83,6 @@ Accepts the props of a `<div>`.
 | `label` | `string` | The part's name. |
 | `value` | `number` | Its quantity; zero or less takes no room. |
 | `display` | `string` | The value as the reader sees it ("1.6 GB"); the number when left out. |
-| `color` | `string` | Any CSS color; the chart colors in turn when left out. Five chart colors exist, so pass `color` for a sixth part. |
+| `color` | `string` | Any CSS color. Defaults to the five chart colors in turn; pass it for a sixth part. |
 
-`usageBarPlaces(items, minShare?, fill?)` is the layout as a pure function, for a chart of your own.
+`usageBarPlaces(items)` returns the layout, for a chart of your own.

@@ -8,13 +8,11 @@ component: true
 
 <ComponentPreview name="staged-progress-demo" />
 
-`StagedProgress` is one bar cut into a segment per stage, so the boundaries between stages show without a label on each. The words beside the bar say which stage it is in. Stages before `value` are full and stages after it are empty; the current one fills to `stageValue`, from 0 to 1.
-
-It is one `progressbar` to screen readers. Name it with `aria-label` and say the stage in words with `aria-valuetext`.
+Stages before `value` are full and the current one fills to `stageValue`, from 0 to 1. Name the bar with `aria-label`, and give the current stage in words with `aria-valuetext`.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
 
 ## Usage
 
@@ -30,11 +28,11 @@ import { StagedProgress, StagedProgressStage } from "@prismshadow/penguin-kit"
 </StagedProgress>
 ```
 
-`weight` sets a stage's share of the bar beside the others, so a long download can take most of it.
+`weight` sets a stage's share of the bar, so a long download can take most of it.
 
 ## Status
 
-A stage that reports no amount pulses, so it never reads as an amount. `status="waiting"` leaves the current stage empty and still, while the next move is the person's. `status="stopped"` keeps its fill in the warning color: it failed there.
+Without a `stageValue`, the current stage pulses. `status="waiting"` holds it empty while the job waits on the person. `status="stopped"` marks where it failed, in the warning color.
 
 <ComponentPreview name="staged-progress-status" />
 

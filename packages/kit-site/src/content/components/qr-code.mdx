@@ -11,11 +11,11 @@ component: true
   previewClassName="h-auto"
 />
 
-`QRCode` encodes a link or a token, for pairing a phone with a machine or opening a session elsewhere. It is drawn as one SVG path, so it stays sharp at any size and adds no canvas. The code is always dark modules on white with a quiet zone, in light and dark mode alike: many scanners fail on an inverted code.
+Use it to pair a phone or open a session on another device. The code stays dark on white in dark mode too, since many scanners fail on an inverted code.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
 
 ## Usage
 
@@ -39,7 +39,7 @@ QRCode
 
 ### Icon
 
-A `QRCodeIcon` sits in the centre. With an icon, error correction rises to `H`, so the covered modules can be recovered. Keep the icon under a fifth of the code's width.
+Put a logo in the centre with `QRCodeIcon`. Error correction rises to `H` so the code still scans. Keep the icon under a fifth of the code's width.
 
 <ComponentPreview
   name="qr-code-icon"
@@ -48,7 +48,7 @@ A `QRCodeIcon` sits in the centre. With an icon, error correction rises to `H`, 
 
 ### Expired
 
-A `QRCodeOverlay` covers the code with a message and an action, for a pairing code that expired or is being refreshed.
+Cover an expired code with `QRCodeOverlay` and a way to refresh it.
 
 <ComponentPreview
   name="qr-code-expired"
@@ -66,8 +66,8 @@ The code is `size-40` by default. Set another `size-*` class; below `size-28`, r
 
 ## Accessibility
 
-- The code is an `img` named "QR code". Say what it is for with `aria-label` ("Pairing code for your phone").
-- Show the link or token as text next to the code as well, for a reader who cannot scan it.
+- Say what the code is for with `aria-label`, such as "Pairing code for your phone".
+- Show the link or token as text too, for people who can't scan it.
 
 ## API Reference
 
@@ -86,4 +86,4 @@ A logo in the centre. It accepts the props of `div`.
 
 ### QRCodeOverlay
 
-Covers the code. With no children it shows the kit string `qrCodeExpired` ("QR code expired", zh "二维码已过期"); pass children for any other message, a spinner or an action. It accepts the props of `div`.
+Covers the code. Shows "QR code expired" unless you pass children, such as a spinner or a button. Accepts the props of a `div`.
