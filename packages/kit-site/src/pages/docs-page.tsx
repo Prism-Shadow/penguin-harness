@@ -59,7 +59,7 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
         {kind === "component" ? <h2 className="sr-only">{t.preview}</h2> : null}
         <Content components={mdxComponents} />
         {prev || next ? (
-          <nav className="mt-16 flex items-center justify-between border-t pt-6">
+          <nav aria-label={t.pager} className="mt-16 flex items-center justify-between border-t pt-6">
             {prev ? (
               <Button variant="ghost" nativeButton={false} render={<Link to={`/docs/components/${prev.slug}`} />}>
                 <ChevronLeftIcon />

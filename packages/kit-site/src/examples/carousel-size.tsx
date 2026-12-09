@@ -12,6 +12,7 @@ import {
 export default function CarouselSize() {
   return (
     <Carousel
+      aria-label="Slides a third wide"
       opts={{
         align: "start",
       }}

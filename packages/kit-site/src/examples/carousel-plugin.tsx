@@ -59,6 +59,7 @@ export default function CarouselPlugin() {
 
   return (
     <Carousel
+      aria-label="Autoplaying slides"
       setApi={setApi}
       opts={{ loop: true }}
       className="w-full max-w-[10rem] sm:max-w-xs"

@@ -12,6 +12,7 @@ import {
 export default function CarouselOrientation() {
   return (
     <Carousel
+      aria-label="Vertical slides"
       opts={{
         align: "start",
       }}

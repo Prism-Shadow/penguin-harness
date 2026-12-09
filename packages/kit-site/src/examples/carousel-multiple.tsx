@@ -10,6 +10,7 @@ import {
 export function CarouselMultiple() {
   return (
     <Carousel
+      aria-label="Several slides at once"
       className="mx-auto max-w-xs sm:max-w-sm"
       opts={{
         align: "start",

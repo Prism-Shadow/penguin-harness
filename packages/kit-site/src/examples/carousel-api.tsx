@@ -32,7 +32,11 @@ export default function CarouselDApiDemo() {
 
   return (
     <div className="mx-auto max-w-[10rem] sm:max-w-xs">
-      <Carousel setApi={setApi} className="w-full max-w-xs">
+      <Carousel
+        aria-label="Slides with a counter"
+        setApi={setApi}
+        className="w-full max-w-xs"
+      >
         <CarouselContent>
           {Array.from({ length: 5 }).map((_, index) => (
             <CarouselItem key={index}>
