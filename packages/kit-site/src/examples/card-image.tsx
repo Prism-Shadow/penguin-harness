@@ -23,10 +23,7 @@ export function CardImage() {
           <Badge variant="secondary">Featured</Badge>
         </CardAction>
         <CardTitle>Design systems meetup</CardTitle>
-        <CardDescription>
-          A practical talk on component APIs, accessibility, and shipping
-          faster.
-        </CardDescription>
+        <CardDescription>Thursday 18:30, Hall B</CardDescription>
       </CardHeader>
       <CardFooter>
         <Button className="w-full">View event</Button>

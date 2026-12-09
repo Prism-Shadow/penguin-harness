@@ -1,11 +1,9 @@
-import { TrendingUpIcon } from "lucide-react"
 import { LabelList, RadialBar, RadialBarChart } from "recharts"
 
 import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
   ChartContainer,
@@ -55,8 +53,8 @@ export default function ChartRadialLabel() {
   return (
     <Card>
       <CardHeader className="items-center pb-0 text-center">
-        <CardTitle>Radial Chart - Label</CardTitle>
-        <CardDescription>Sessions run in the last 6 months</CardDescription>
+        <CardTitle>Sessions by model</CardTitle>
+        <CardDescription>Last 6 months</CardDescription>
       </CardHeader>
       <CardContent className="flex-1 pb-0">
         <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-[250px]">
@@ -66,19 +64,14 @@ export default function ChartRadialLabel() {
               <LabelList
                 position="insideStart"
                 dataKey="model"
-                className="fill-background capitalize"
+                formatter={(value) => chartConfig[value as keyof typeof chartConfig]?.label}
+                className="fill-white mix-blend-luminosity"
                 fontSize={11}
               />
             </RadialBar>
           </RadialBarChart>
         </ChartContainer>
       </CardContent>
-      <CardFooter className="flex-col gap-1 text-sm">
-        <div className="flex items-center gap-2 leading-none font-medium">
-          Trending up by 5.2% this month <TrendingUpIcon className="size-4" />
-        </div>
-        <div className="text-muted-foreground leading-none">Sessions by model, January – June 2026</div>
-      </CardFooter>
     </Card>
   )
 }

@@ -28,8 +28,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A sub-page bar: the tab's sub-pages as one switch, with the current sub-page's own controls at the row's end, the same in every state of the page.",
-    zh: "子页面栏：当前标签下的子页面做成一个切换器，行尾是当前子页面自己的控件；页面无论加载、为空还是有内容，这一行都不变。",
+    en: "Sub-page switch with the page's own controls",
+    zh: "带页面操作的子页面切换栏",
   },
   category: "lists",
   height: 600,
@@ -41,7 +41,6 @@ type Page = "installed" | "browse" | "updates"
 const copy = {
   en: {
     title: "Plugins",
-    lead: "Tools and skills your agents can use in every session.",
     switch: "Plugin pages",
     pages: { installed: "Installed", browse: "Browse", updates: "Updates" } as Record<Page, string>,
     search: { installed: "Search installed", browse: "Search plugins", updates: "Search updates" } as Record<Page, string>,
@@ -55,7 +54,6 @@ const copy = {
   },
   zh: {
     title: "插件",
-    lead: "智能体在每个会话里都能用的工具和技能。",
     switch: "插件页面",
     pages: { installed: "已安装", browse: "浏览", updates: "更新" } as Record<Page, string>,
     search: { installed: "搜索已安装", browse: "搜索插件", updates: "搜索更新" } as Record<Page, string>,
@@ -85,7 +83,7 @@ const installed = [
     on: false,
     detail: {
       en: "Drive a headless browser, capture screenshots and record every network request a page makes while the agent works.",
-      zh: "驱动无头浏览器，截图，并记录智能体工作时页面发出的每个网络请求。",
+      zh: "驱动无头浏览器，截图，并记录 Agent 工作时页面发出的每个网络请求。",
     },
   },
 ]
@@ -105,7 +103,6 @@ export default function SubPageBarBlock() {
     <main className="mx-auto flex min-h-svh w-full max-w-3xl flex-col gap-6 p-4 sm:p-8">
       <header className="flex flex-col gap-1">
         <h1 className="font-heading text-xl font-semibold tracking-tight">{t.title}</h1>
-        <p className="text-muted-foreground text-sm">{t.lead}</p>
       </header>
 
       {/* The bar: the switch spans the row on a phone and holds a fixed width from sm up, so its

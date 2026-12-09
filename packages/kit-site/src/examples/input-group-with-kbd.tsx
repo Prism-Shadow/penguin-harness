@@ -68,6 +68,7 @@ export function InputGroupWithKbd() {
             </div>
           </InputGroupAddon>
         </InputGroup>
+        {/* copy-ignore-next-line 36: a state (the name is free), not the label again */}
         <FieldDescription className="text-green-700">
           This username is available.
         </FieldDescription>
@@ -123,9 +124,6 @@ export function InputGroupWithKbd() {
             <Spinner />
           </InputGroupAddon>
         </InputGroup>
-        <FieldDescription>
-          This is a description of the input group.
-        </FieldDescription>
       </Field>
     </FieldGroup>
   )

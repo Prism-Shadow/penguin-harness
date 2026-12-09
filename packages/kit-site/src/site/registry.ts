@@ -23,6 +23,9 @@ export interface PageModule {
     order?: number
     /** A pattern page's group (src/site/pattern-groups.ts). */
     group?: string
+    /** A pattern's card line on /patterns: what it covers, in a few words. */
+    covers?: string
+    coversZh?: string
   }
 }
 
@@ -77,6 +80,8 @@ export interface PageEntry {
   order?: number
   /** A pattern page's group id (src/site/pattern-groups.ts). */
   group?: string
+  covers?: string
+  coversZh?: string
 }
 
 function entries(fm: Record<string, PageModule["frontmatter"]>): PageEntry[] {
@@ -90,6 +95,8 @@ function entries(fm: Record<string, PageModule["frontmatter"]>): PageEntry[] {
       descriptionZh: f?.descriptionZh,
       order: f?.order,
       group: f?.group,
+      covers: f?.covers,
+      coversZh: f?.coversZh,
     }))
     .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.title.localeCompare(b.title))
 }

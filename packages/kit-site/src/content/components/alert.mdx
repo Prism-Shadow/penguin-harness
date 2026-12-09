@@ -1,7 +1,7 @@
 ---
 title: Alert
 description: Displays a callout for user attention.
-descriptionZh: "展示一段提醒用户注意的提示。"
+descriptionZh: "用提示块展示需要用户注意的信息。"
 base: base
 component: true
 ---
@@ -13,7 +13,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -81,7 +81,7 @@ Use `AlertAction` to add a button or other action element to the alert.
 
 ## Status
 
-Use `variant="success"`, `"warning"` or `"info"` to color the icon with a status token. The surface and text stay neutral, so the status reads from the icon alone.
+Use `variant="success"`, `"warning"` or `"info"` to color the icon. The background and text stay neutral.
 
 <ComponentPreview
   name="alert-colors"
@@ -90,11 +90,11 @@ Use `variant="success"`, `"warning"` or `"info"` to color the icon with a status
 
 ## Banner
 
-`AlertBanner` is a notice that owns a row instead of sitting in the content: edge to edge across an app or a column, square, with a rule under it and its status as a light tint. Put it above the page (a sign-in warning, a lost connection, a read-only mode) and close it with a ghost icon button in its `AlertAction`. It takes the same `variant`s and parts as `Alert`, and is `role="status"`, since a banner that is there when the page loads is context rather than an interruption.
+Use `AlertBanner` for a notice across the top of an app or a column, such as a lost connection or a read-only mode. It takes the same variants and parts as `Alert`. To let people dismiss it, put a close button in its `AlertAction`.
 
 <ComponentPreview name="alert-banner" previewClassName="h-auto p-6" />
 
-For an error line inside a form or a list (a failed load, a rejected save), use a plain `Alert variant="destructive"` with just an `AlertDescription`.
+For an error inside a form or a list, use `Alert variant="destructive"` with only an `AlertDescription`.
 
 ## API Reference
 
@@ -108,7 +108,7 @@ The `Alert` component displays a callout for user attention.
 
 ### AlertBanner
 
-Takes the same props as `Alert`. Renders with `role="status"`; pass `role="alert"` for a banner that appears because something just went wrong.
+Takes the same props as `Alert`. It has `role="status"`; pass `role="alert"` when the banner appears because something just went wrong.
 
 ### AlertTitle
 
@@ -128,7 +128,7 @@ The `AlertDescription` component displays the description or content of the aler
 
 ### AlertAction
 
-The `AlertAction` component displays an action (like a button) beside the title, in a column of its own that takes at most half the alert, so a long title wraps instead of running under it. In an alert narrower than 28rem the action moves to its own row under the description.
+The `AlertAction` component displays an action (like a button) beside the title. In an alert narrower than 28rem it moves below the description.
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |

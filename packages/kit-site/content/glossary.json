@@ -1,5 +1,5 @@
 {
-  "$comment": "Source of the en↔zh glossary. docs/ui-rewrite/glossary.md is generated from it (node packages/kit-site/scripts/gen-glossary.mjs); scripts/check-glossary.mjs enforces it. status: approved = in force; pending = the original PenguinHarness disagrees and the user has not ruled yet: the checker enforces the approved table's value, the codemod does not apply it. decision: the ID of the ruling in `decisions` that settled the term. Patterns are JavaScript regular expressions (u flag; enPattern is case-insensitive).",
+  "$comment": "Source of the en↔zh glossary. docs/ui-rewrite/glossary.md is generated from it (node packages/kit-site/scripts/gen-glossary.mjs); scripts/check-glossary.mjs enforces it. status: approved = in force; pending = the original PenguinHarness disagrees and the user has not ruled yet: the checker enforces the approved table's value, the codemod does not apply it; proposed = added with a page that needed it and enforced like approved, until the user rules on it. decision: the ID of the ruling in `decisions` that settled the term. Patterns are JavaScript regular expressions (u flag; enPattern is case-insensitive).",
   "terms": [
     {
       "id": "session",
@@ -181,8 +181,13 @@
       "accept": [
         "允许"
       ],
-      "forbidden": [],
-      "notes": "Scope words: 仅本次 (this time), 本会话内 (this session), 始终 (always). Not 总是允许 / 永久允许.",
+      "forbidden": [
+        {
+          "pattern": "放行",
+          "label": "放行 for a person's allow: 放行 is only for calls let through without a decision (D2)"
+        }
+      ],
+      "notes": "Scope words: 仅本次 (this time), 本会话内 (this session), 始终 (always). Not 总是允许 / 永久允许. The resolved state of an allow is 已允许 (已在本会话内允许); 已批准 is the resolved state of 批准. Resolved, once: 已允许（仅本次） (en: Allowed only this time). The confirm button: when the card lets the person choose the scope (a radio list), it is a bare 允许 / Allow, since the choice above names the scope; when the card offers no scope, the button names it: 仅本次允许 / Allow once.",
       "status": "approved",
       "original": {
         "agrees": "yes",
@@ -886,7 +891,7 @@
         "项目"
       ],
       "forbidden": [],
-      "notes": "PenguinHarness's Project stays English. In generic kit demos (a code project) 项目 is fine.",
+      "notes": "PenguinHarness's Project stays English. In generic kit demos (a code project) 项目 is fine; that includes the project scope of a permission rule in kit docs and patterns (在本项目中始终允许, 所有项目), which is the code project the agent works in.",
       "status": "approved",
       "original": {
         "agrees": "n/a",
@@ -1028,6 +1033,197 @@
       },
       "decision": "D2",
       "notes": "总是询问 keeps 总是: it is a mode name, not a scope button (始终允许). The original's mode names are \"Approve everything\" / \"Approve read-only\" (packages/web/src/lib/strings-en.ts approvalModeNames); a batch button \"Approve all\" is a decision, 全部批准."
+    },
+    {
+      "id": "toast",
+      "en": "toast",
+      "zh": "Toast",
+      "context": "noun: the transient notice (toast(), Toast); keep English, capital T",
+      "enPattern": "\\btoasts?\\b",
+      "accept": [
+        "Toast"
+      ],
+      "forbidden": [],
+      "notes": "No Chinese term is settled (吐司 / 轻提示 / 消息提示 all appear in other systems), so the English stays, spaced from Chinese.",
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "The Web App and the kit say Toast in Chinese UI and docs.",
+        "example": "packages/kit-site/src/content/components/toast.mdx"
+      }
+    },
+    {
+      "id": "blocked",
+      "en": "blocked (by a deny rule)",
+      "zh": "已拦截",
+      "context": "resolved state when a deny rule matches and nobody is asked; 已拒绝 is a person's deny",
+      "enPattern": "\\bblocked by\\b",
+      "accept": [
+        "拦截"
+      ],
+      "forbidden": [
+        {
+          "pattern": "自动拒绝",
+          "label": "自动拒绝 for a call a rule blocked"
+        }
+      ],
+      "notes": "Blocked by `{rule}` → 已被 `{rule}` 拦截. A bare \"Blocked by\" is the first half of a sentence split around a code span; its zh half carries 拦截.",
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "New with the tool approval pattern.",
+        "example": "packages/kit-site/src/content/patterns/tool-approval.mdx"
+      },
+      "enExclude": "^Blocked by$"
+    },
+    {
+      "id": "api-key",
+      "en": "API key",
+      "zh": "API 密钥",
+      "context": "noun: a provider's secret key",
+      "enPattern": "\\bAPI keys?\\b",
+      "accept": [
+        "API 密钥",
+        "密钥"
+      ],
+      "forbidden": [
+        {
+          "pattern": "API ?令牌|API ?Key",
+          "label": "API 令牌 / API Key for a key (令牌 stays for tokens)"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "The Web App's provider settings say API 密钥.",
+        "example": "packages/kit-site/src/site/pattern-art.tsx"
+      }
+    },
+    {
+      "id": "popover",
+      "en": "popover",
+      "zh": "弹出层",
+      "context": "noun: the Popover component; pair as 弹出层 Popover",
+      "enPattern": "\\bpopovers?\\b",
+      "accept": [
+        "弹出层",
+        "Popover"
+      ],
+      "forbidden": [
+        {
+          "pattern": "弹出框|气泡卡片",
+          "label": "弹出框|气泡卡片 for popover"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx"
+      }
+    },
+    {
+      "id": "sheet",
+      "en": "sheet",
+      "zh": "侧边面板",
+      "context": "noun: the Sheet component (a panel from an edge); pair as 侧边面板 Sheet. The dock is Dock, not 侧边面板",
+      "enPattern": "\\bsheets?\\b",
+      "accept": [
+        "侧边面板",
+        "底部面板",
+        "Sheet"
+      ],
+      "forbidden": [
+        {
+          "pattern": "抽屉面板",
+          "label": "抽屉面板 for sheet"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx"
+      },
+      "enExclude": "\\bstyle ?sheets?\\b",
+      "notes": "A sheet from the bottom edge (on a phone) is 底部面板."
+    },
+    {
+      "id": "alert-dialog",
+      "en": "alert dialog",
+      "zh": "警示对话框",
+      "context": "noun: the AlertDialog component; pair as 警示对话框 Alert dialog",
+      "enPattern": "\\balert dialogs?\\b",
+      "accept": [
+        "警示对话框",
+        "Alert dialog",
+        "AlertDialog"
+      ],
+      "forbidden": [
+        {
+          "pattern": "警告对话框",
+          "label": "警告对话框 for alert dialog"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx"
+      }
+    },
+    {
+      "id": "collapsible",
+      "en": "collapsible",
+      "zh": "折叠面板",
+      "context": "noun: the Collapsible component",
+      "enPattern": "\\bcollapsibles?\\b",
+      "accept": [
+        "折叠面板",
+        "Collapsible"
+      ],
+      "forbidden": [],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx"
+      },
+      "enExclude": "\\bcollapsible (content|sections?|rows?|groups?|panels?|reasoning|details?)\\b"
+    },
+    {
+      "id": "callout",
+      "en": "callout",
+      "zh": "提示块",
+      "context": "noun: an Alert used in page content; pair as 提示块 Alert",
+      "enPattern": "\\bcallouts?\\b",
+      "accept": [
+        "提示块"
+      ],
+      "forbidden": [],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx"
+      }
+    },
+    {
+      "id": "banner",
+      "en": "banner",
+      "zh": "横幅",
+      "context": "noun: AlertBanner, a notice that owns a row",
+      "enPattern": "\\bbanners?\\b",
+      "accept": [
+        "横幅"
+      ],
+      "forbidden": [],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx"
+      }
     }
   ],
   "typography": [

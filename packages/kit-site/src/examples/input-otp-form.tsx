@@ -27,8 +27,7 @@ export function InputOTPForm() {
       <CardHeader>
         <CardTitle>Verify your login</CardTitle>
         <CardDescription>
-          Enter the verification code we sent to your email address:{" "}
-          <span className="font-medium">m@example.com</span>.
+          Sent to <span className="font-medium">m@example.com</span>
         </CardDescription>
       </CardHeader>
       <CardContent>

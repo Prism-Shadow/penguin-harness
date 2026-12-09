@@ -12,8 +12,8 @@ import { useKitLocale } from "@prismshadow/penguin-kit"
 
 export const meta = {
   description: {
-    en: "A landing feature grid: a heading, then six features in three columns, each an icon, a name and one or two lines.",
-    zh: "落地页功能网格：一个标题，下面三列六项功能，每项一个图标、一个名称和一两行说明。",
+    en: "Grid of six features",
+    zh: "六项功能网格",
   },
   category: "landing",
   height: 720,
@@ -26,7 +26,6 @@ const copy = {
   en: {
     eyebrow: "Features",
     heading: "Quiet while it works, clear when it needs you",
-    lead: "The things that matter when several agents are running at once.",
     features: [
       { title: "Approvals that find you", text: "A waiting command reaches your desktop, your phone and your chat app. Answer wherever you are." },
       { title: "Diffs before merges", text: "See every file a session changed, then keep it, revert it or hand it back with a note." },
@@ -38,14 +37,13 @@ const copy = {
   },
   zh: {
     eyebrow: "功能",
-    heading: "运行时安静，需要你时清楚",
-    lead: "同时运行好几个智能体时真正要紧的事。",
+    heading: "平时不打扰，需要你时说清楚",
     features: [
-      { title: "审批会找到你", text: "等待中的命令会发到电脑、手机和聊天应用，在哪儿都能处理。" },
+      { title: "审批随时送到你面前", text: "等待中的命令会发到电脑、手机和聊天应用，在哪儿都能处理。" },
       { title: "合并前先看差异", text: "查看会话改动过的每个文件，保留、撤销，或附上说明退回。" },
-      { title: "按会话设预算", text: "设置 token 或费用上限，运行到线就暂停，不会越过。" },
-      { title: "桌面、网页和手机", text: "每块屏幕上都是同一批会话，从你离开的地方继续。" },
-      { title: "插件和技能", text: "通过 MCP 服务和可复用的技能给智能体加工具，可按项目或全局启用。" },
+      { title: "按会话设预算", text: "设置 Token 或费用上限，到上限就暂停，不会超支。" },
+      { title: "桌面、网页和手机", text: "各端会话同步，从上次离开的地方继续。" },
+      { title: "插件和技能", text: "通过 MCP Server 和可复用的技能给 Agent 加工具，可按项目或全局启用。" },
       { title: "中文和英文", text: "每个界面都为两种语言编写和排版，细到标点。" },
     ],
   },
@@ -58,7 +56,6 @@ export default function LandingFeatureGrid() {
       <header className="flex max-w-2xl flex-col gap-3">
         <p className="text-muted-foreground text-sm font-medium">{t.eyebrow}</p>
         <h1 className="font-heading text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl">{t.heading}</h1>
-        <p className="text-muted-foreground text-base sm:text-lg">{t.lead}</p>
       </header>
       <ul className="grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
         {t.features.map((f, i) => {

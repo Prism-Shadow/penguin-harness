@@ -1,18 +1,18 @@
 ---
 title: Meta Line
-description: A thing's short facts on one line, such as a version, a status and a count.
-descriptionZh: "在一行内列出事物的简短信息，例如版本、状态和数量。"
+description: Short facts on one line, such as a version, a status and a count.
+descriptionZh: "一行内的简短信息，例如版本、状态和数量。"
 base: base
 component: true
 ---
 
 <ComponentPreview name="meta-line-demo" />
 
-`MetaLine` sets a few facts on one line under a title, separated by a hairline rule. The line never wraps: every item keeps its width except the last, which takes the room that is left and ends in an ellipsis, with its full text as a tooltip. Put the fact most likely to run long last.
+The line never wraps. The last item is cut to fit, with its full text on hover, so put the longest fact last.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -35,15 +35,15 @@ MetaLine
 └── MetaLineItem
 ```
 
-Render items only for the facts you have: a rule appears only between two items, so a missing fact leaves no stray separator.
+Leave out an item when its fact is missing; separators appear only between items.
 
-## Fact rows
+## Fact Rows
 
-Dense one-line rows, such as the parts an agent carries, are an `Item` of size `xs` with a `MetaLine` beside the title.
+For dense one-line rows, put a `MetaLine` beside the title of an `xs` `Item`.
 
 <ComponentPreview name="meta-line-fact-rows" />
 
-## Label and value pairs
+## Label and Value Pairs
 
 For facts that each need a label, use [Description List](/docs/components/description-list).
 
@@ -53,13 +53,13 @@ For facts that each need a label, use [Description List](/docs/components/descri
 
 | Prop        | Type     | Default | Description                              |
 | ----------- | -------- | ------- | ---------------------------------------- |
-| `className` | `string` | -       | Additional classes to apply to the line. |
+| `className` | `string` | -       | Additional classes.                      |
 
 ### MetaLineItem
 
-One fact. The last item truncates; the others keep their width.
+One fact. The last item is cut to fit.
 
 | Prop        | Type                 | Default | Description                              |
 | ----------- | -------------------- | ------- | ---------------------------------------- |
 | `render`    | `React.ReactElement` | -       | Renders the item as another element, such as a link. |
-| `className` | `string`             | -       | Additional classes to apply to the item. |
+| `className` | `string`             | -       | Additional classes.                      |

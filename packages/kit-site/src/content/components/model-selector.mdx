@@ -1,7 +1,7 @@
 ---
 title: Model Selector
 description: A trigger showing the chosen model and a searchable list of models grouped by provider.
-descriptionZh: "显示所选模型的触发器，以及按提供方分组、可搜索的模型列表。"
+descriptionZh: "显示所选模型的触发器，以及按 Provider 分组、可搜索的模型列表。"
 base: base
 component: true
 ---
@@ -11,15 +11,11 @@ component: true
   previewClassName="h-auto"
 />
 
-`ModelSelector` picks the model a conversation runs on. Its trigger shows the chosen model's logo and name; its list is a [Command](/docs/components/command) in a [Popover](/docs/components/popover), so it can be searched by name or provider and walked with the arrow keys. The chosen item carries a check.
-
-In a [Prompt Input](/docs/components/prompt-input) footer, use the default ghost trigger; in a form, pass `variant="outline"`.
-
-The parts are AI SDK Elements', with one difference: AI SDK Elements opens the list in a Dialog, the kit in a Popover, so the conversation stays in view while a model is picked from the composer. `ModelSelectorDialog` is the dialog form, for a picker opened from a shortcut.
+Use the default ghost trigger in a [Prompt Input](/docs/components/prompt-input) and `variant="outline"` in a form. The parts match AI Elements, but the list is a [Command](/docs/components/command) in a [Popover](/docs/components/popover) instead of a dialog, so the conversation stays in view.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -82,20 +78,20 @@ ModelSelector
 
 ### Dialog
 
-`ModelSelectorDialog` is the same picker as a command palette, with no trigger: open it from a shortcut or a menu item with `open` and `onOpenChange`. It takes the root's value props and the same children.
+To open the picker from a shortcut or a menu, use `ModelSelectorDialog` with `open` and `onOpenChange`. It takes the same children.
 
 <ComponentPreview
   name="model-selector-dialog"
   previewClassName="h-auto"
 />
 
-### In a prompt input
+### In a Prompt Input
 
-The [Prompt Input](/docs/components/prompt-input) demo puts the selector in the footer's tools. The list opens upward there (`side="top"`, the default), so it does not cover the conversation's last message.
+See the [Prompt Input](/docs/components/prompt-input) demo. The list opens upward by default, so it doesn't cover the last message.
 
 ### Built from Dropdown Menu
 
-With a handful of models and no search, a [Dropdown Menu](/docs/components/dropdown-menu) with radio items does the job, as shadcn/ui's AI Elements page shows it.
+For a few models and no search, use a [Dropdown Menu](/docs/components/dropdown-menu) with radio items.
 
 <ComponentPreview
   name="model-selector-dropdown-menu"
@@ -104,28 +100,28 @@ With a handful of models and no search, a [Dropdown Menu](/docs/components/dropd
 
 ## Logos
 
-The kit draws no brand marks. Pass a logo as `src` or as children of `ModelSelectorLogo`; with neither it draws the provider's initial, so a missing logo never leaves a hole. `ModelSelectorLogoGroup` overlaps several logos, for a model served by more than one provider.
+The kit ships no brand logos. Pass one as `src` or as children of `ModelSelectorLogo`; without one it shows the provider's initial. For a model from several providers, use `ModelSelectorLogoGroup`.
 
 ## Accessibility
 
-The trigger's name is what it shows, then ", model" (the kit string `modelSuffix`): "Claude Opus 5.5, model". The visible name comes first, so a voice user can say what they see; do not replace it with an `aria-label` like "Model: Claude Opus 5.5". The popup is named "Choose a model" (`chooseModel`, or the `title` prop), and the search box "Search models" (`searchModels`), whatever its placeholder.
+Screen readers announce the trigger as "Claude Opus 5.5, model". Don't replace it with an `aria-label` such as "Model: Claude Opus 5.5": voice control users say the name they see.
 
 ## API Reference
 
 ### ModelSelector
 
-A [Popover](/docs/components/popover) root that also holds the value.
+A [Popover](/docs/components/popover) root that holds the value.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `value` | `string` | - | The chosen model, controlled. |
 | `defaultValue` | `string` | - | The chosen model, uncontrolled. |
-| `onValueChange` | `(value: string) => void` | - | Called when an item is chosen. Choosing closes the list. |
+| `onValueChange` | `(value: string) => void` | - | Called when a model is chosen. Closes the list. |
 | `open` / `defaultOpen` / `onOpenChange` | | | The list's open state. |
 
 ### ModelSelectorTrigger
 
-A `PopoverTrigger` rendered as a `Button`, with a caret after its children.
+A `PopoverTrigger` rendered as a `Button`, with a caret.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -145,17 +141,17 @@ A `PopoverContent` holding a `Command`.
 
 ### ModelSelectorDialog
 
-A [Command](/docs/components/command) `CommandDialog` that holds the value, used instead of `ModelSelector` when there is no trigger. It takes `ModelSelector`'s `value`, `defaultValue`, `onValueChange`, `open`, `defaultOpen` and `onOpenChange`, and `CommandDialog`'s `title` (default "Choose a model").
+A `CommandDialog` that holds the value, used instead of `ModelSelector`. It takes `value`, `defaultValue`, `onValueChange`, `open`, `defaultOpen`, `onOpenChange` and `title`.
 
 ### ModelSelectorItem
 
-A `CommandItem`. `value` is required: it is what `onValueChange` receives. Add `keywords` to match on more than the visible text.
+A `CommandItem`. `value` is required and is passed to `onValueChange`. Add `keywords` to match more than the visible text.
 
 ### ModelSelectorLogo
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `provider` | `string` | - | The provider's name; its initial is the fallback. |
+| `provider` | `string` | - | The provider's name. Its initial is the fallback. |
 | `src` | `string` | - | An image URL for the logo. |
 
 ### ModelSelectorLogoGroup
@@ -164,8 +160,8 @@ A row of `ModelSelectorLogo`s that overlap.
 
 ### ModelSelectorName
 
-The model's name on one line, with an ellipsis and a `title` when it is cut.
+The model's name on one line, with the full name on hover when cut.
 
 ### ModelSelectorInput, ModelSelectorList, ModelSelectorEmpty, ModelSelectorGroup, ModelSelectorSeparator, ModelSelectorShortcut
 
-`CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandSeparator` and `CommandShortcut`. The input's placeholder and the empty text default to the kit strings `searchModels` and `noModelsFound`.
+`CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandSeparator` and `CommandShortcut`. The placeholder defaults to "Search models" and the empty text to "No models found", in the `KitProvider` locale.

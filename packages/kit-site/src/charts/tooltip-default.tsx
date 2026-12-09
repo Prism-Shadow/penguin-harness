@@ -1,11 +1,9 @@
-import { TrendingUpIcon } from "lucide-react"
 import { Bar, BarChart, XAxis } from "recharts"
 
 import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
   ChartContainer,
@@ -41,8 +39,8 @@ export default function ChartTooltipDefault() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Tooltip - Default</CardTitle>
-        <CardDescription>Running and waiting sessions per day</CardDescription>
+        <CardTitle>Running and waiting sessions</CardTitle>
+        <CardDescription>Per day</CardDescription>
       </CardHeader>
       <CardContent>
         <ChartContainer config={chartConfig}>
@@ -60,12 +58,6 @@ export default function ChartTooltipDefault() {
           </BarChart>
         </ChartContainer>
       </CardContent>
-      <CardFooter className="flex-col items-start gap-1 text-sm">
-        <div className="flex items-center gap-2 leading-none font-medium">
-          Trending up by 5.2% this month <TrendingUpIcon className="size-4" />
-        </div>
-        <div className="text-muted-foreground leading-none">January – June 2026</div>
-      </CardFooter>
     </Card>
   )
 }

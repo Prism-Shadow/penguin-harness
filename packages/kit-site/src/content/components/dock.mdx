@@ -1,24 +1,24 @@
 ---
 title: Dock
-description: A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the reader sets.
-descriptionZh: "停靠在页面底部或末端的面板，带可关闭的标签页、操作，尺寸由读者调整。"
+description: A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the user drags.
+descriptionZh: "停靠在页面底部或末端的面板，带可关闭的标签页、操作，尺寸可拖动调整。"
 base: base
 component: true
 ---
 
 <ComponentPreview name="dock-demo" />
 
-A dock holds the work beside the page: a terminal, a file, a browser page. It is built on Base UI's [Tabs](https://base-ui.com/react/components/tabs), so `value`, `defaultValue` and `onValueChange` pick the shown tab and the arrow keys move between tabs.
+A dock holds a terminal, a file or a browser page beside your content. `value`, `defaultValue` and `onValueChange` pick the shown tab, as on Base UI [Tabs](https://base-ui.com/react/components/tabs).
 
-- **Closable tabs.** A `DockTab` with `onClose` gets a close button beside it, titled "Close README.md". With the tab focused, Delete closes it (the tab announces Delete as its shortcut); so does a middle click. Focus then moves to the next tab, or the previous one after the last. The close button is for the pointer: a tab list may only hold tabs, so it is hidden from screen readers and skipped by Tab.
-- **Kept mounted.** Closed, the dock stays mounted at size 0 and inert, and every tab's body stays mounted, so a terminal's scrollback or an editor's draft survives. While it opens and closes, the inside keeps its full size and is uncovered rather than reflowed.
-- **Sized by the reader.** `DockResizeHandle` on the dock's inner edge: drag it, or focus it and use the arrow keys. The size lives in `--dock-size`.
+- Give a `DockTab` an `onClose` to add a close button. Pressing Delete on a focused tab, or middle-clicking it, also closes it.
+- Tabs stay mounted while hidden, so a terminal's scrollback or an unsaved draft survives.
+- Drag `DockResizeHandle`, or focus it and use the arrow keys, to resize the dock.
 
-Open and close it from a toolbar with a [Toggle](/docs/components/toggle) bound to `open`.
+Control `open` with a [Toggle](/docs/components/toggle) to show and hide the dock. Closing the last tab doesn't hide the dock; set `open` to `false` in that tab's `onClose`.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -65,13 +65,9 @@ Dock
 
 ## Examples
 
-### Bottom, with closable tabs
-
-The demo above: closing the last tab hides the dock, and the toggle brings it back.
-
 ### Right, in the app shell
 
-`side="right"` docks it as a column at the end of an [AppShell](/docs/components/app-shell). Its header is as tall as `AppShellHeader`, so the two rules line up.
+`side="right"` docks it as a column at the end of an [AppShell](/docs/components/app-shell).
 
 <ComponentPreview name="app-shell-dock" type="block" />
 
@@ -89,7 +85,7 @@ The demo above: closing the last tab hides the dock, and the toggle brings it ba
 | `defaultValue`  | `string`                  |            |
 | `onValueChange` | `(value: string) => void` |            |
 
-Size it with `style={{ "--dock-size": "320px" }}` (16rem at the bottom, 22rem on the right by default). Takes the props of Base UI's `Tabs.Root`.
+Set its size with `style={{ "--dock-size": "320px" }}`. It defaults to 16rem at the bottom and 22rem on the right. Takes the props of Base UI's `Tabs.Root`.
 
 ### DockHeader
 
@@ -97,7 +93,7 @@ The top row: the tabs, then the actions.
 
 ### DockTabList
 
-The tabs. Scrolls sideways, without a scrollbar, once they outgrow the header.
+The tabs. Scrolls sideways when they don't fit.
 
 ### DockTab
 
@@ -107,15 +103,15 @@ The tabs. Scrolls sideways, without a scrollbar, once they outgrow the header.
 | `onClose`    | `() => void` |                            |
 | `closeLabel` | `string`     | `"Close <tab text>"` |
 
-An icon and a name as children. Long names end in an ellipsis with the full name as a title.
+Pass an icon and a name as children. Long names are truncated.
 
 ### DockActions
 
-A cluster at the header's end for small ghost icon buttons: add, fullscreen, hide.
+Icon buttons at the end of the header, such as add and hide.
 
 ### DockClose
 
-A ghost icon [Button](/docs/components/button) that hides the dock (`onOpenChange(false)`).
+A [Button](/docs/components/button) that hides the dock.
 
 ### DockContent
 
@@ -124,7 +120,7 @@ A ghost icon [Button](/docs/components/button) that hides the dock (`onOpenChang
 | `value`       | `string`  |         |
 | `keepMounted` | `boolean` | `true`  |
 
-One tab's body. Scrolls on its own.
+One tab's content. Scrolls on its own.
 
 ### DockResizeHandle
 
@@ -136,4 +132,4 @@ One tab's body. Scrolls on its own.
 | `onValueChange`    | `(size: number) => void` |         |
 | `onValueCommitted` | `(size: number) => void` |         |
 
-`onValueCommitted` reports the size in px once per gesture: store it and hand it back as `--dock-size`.
+`onValueCommitted` reports the size in px when a drag ends or a key resizes it. Save it and pass it back as `--dock-size`.

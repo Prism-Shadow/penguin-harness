@@ -16,7 +16,7 @@ links:
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -122,7 +122,7 @@ You can use the `Avatar` component as a trigger for a dropdown menu.
 
 ## Agent Avatar
 
-An agent's avatar is an `Avatar` with a different shape, not a different component: a rounded square (`rounded-md` on the root, its `after:` ring, the image and the fallback), so agents and people are told apart at a glance. Without a picture, the fallback shows the agent's emoji or icon on a tint picked from its id, never its name, so the color survives a rename. `AvatarBadge` in `bg-success` marks one that is running.
+Give an agent a square avatar so it stands apart from people: add `rounded-md after:rounded-md` to the avatar and `rounded-md` to its image and fallback. Without a picture, show the agent's emoji on a color picked from its id, so the color survives a rename. An `AvatarBadge` with `bg-success` marks a running agent.
 
 <ComponentPreview name="avatar-agent" />
 

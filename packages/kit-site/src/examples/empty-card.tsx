@@ -4,7 +4,6 @@ import { Button } from "@prismshadow/penguin-kit"
 import {
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -18,10 +17,6 @@ export function EmptyInCard() {
           <FolderIcon />
         </EmptyMedia>
         <EmptyTitle>No projects yet</EmptyTitle>
-        <EmptyDescription>
-          You haven&apos;t created any projects yet. Get started by creating
-          your first project.
-        </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <div className="flex gap-2">

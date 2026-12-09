@@ -13,7 +13,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -40,11 +40,11 @@ import {
     <EmptyMedia variant="icon">
       <FolderIcon />
     </EmptyMedia>
-    <EmptyTitle>No data</EmptyTitle>
-    <EmptyDescription>No data found</EmptyDescription>
+    <EmptyTitle>No projects yet</EmptyTitle>
+    <EmptyDescription>Create one to start working with agents.</EmptyDescription>
   </EmptyHeader>
   <EmptyContent>
-    <Button>Add data</Button>
+    <Button>Create project</Button>
   </EmptyContent>
 </Empty>
 ```
@@ -107,9 +107,9 @@ You can add an `InputGroup` component to the `EmptyContent` component.
   previewClassName="h-96 p-0"
 />
 
-## Load failed
+## Load Failed
 
-When content fails to load, say so in its place, with a way to retry. Color the icon, not the text, and give the region `role="alert"` so the failure is announced.
+Show a load failure in place of the content, with a way to retry. Color the icon, not the text. Add `role="alert"` so screen readers announce it.
 
 <ComponentPreview name="empty-error" />
 

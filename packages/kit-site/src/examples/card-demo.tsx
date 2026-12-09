@@ -3,7 +3,6 @@ import {
   Card,
   CardAction,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -15,10 +14,7 @@ export default function CardDemo() {
   return (
     <Card className="w-full max-w-sm">
       <CardHeader>
-        <CardTitle>Login to your account</CardTitle>
-        <CardDescription>
-          Enter your email below to login to your account
-        </CardDescription>
+        <CardTitle>Sign in</CardTitle>
         <CardAction>
           <Button variant="link">Sign up</Button>
         </CardAction>
@@ -52,10 +48,10 @@ export default function CardDemo() {
       </CardContent>
       <CardFooter className="flex-col gap-2">
         <Button type="submit" className="w-full">
-          Login
+          Sign in
         </Button>
         <Button variant="outline" className="w-full">
-          Login with Google
+          Sign in with Google
         </Button>
       </CardFooter>
     </Card>

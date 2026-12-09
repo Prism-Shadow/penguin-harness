@@ -2,7 +2,6 @@ import { Button } from "@prismshadow/penguin-kit"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -13,9 +12,6 @@ export function CardEdgeToEdge() {
     <Card className="mx-auto w-full max-w-sm">
       <CardHeader>
         <CardTitle>Terms of service</CardTitle>
-        <CardDescription>
-          Review the terms before accepting the agreement.
-        </CardDescription>
       </CardHeader>
       <CardContent className="-mb-(--card-spacing)">
         <div

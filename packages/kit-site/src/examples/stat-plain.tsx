@@ -2,7 +2,7 @@ import { Stat, StatLabel, StatUnit, StatValue } from "@prismshadow/penguin-kit"
 
 export function StatPlain() {
   return (
-    <div className="flex flex-wrap gap-10">
+    <div className="grid max-w-sm grid-cols-2 gap-10">
       <Stat>
         <StatLabel>Input tokens</StatLabel>
         <StatValue>1.84M</StatValue>

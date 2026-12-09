@@ -37,6 +37,7 @@ export function DrawerDialogDemo() {
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>Rename machine</DialogTitle>
+            {/* copy-ignore-next-line 41: the same form, once as a dialog and once as a drawer */}
             <DialogDescription>
               Agents and teammates see this name when they pick where to run.
             </DialogDescription>

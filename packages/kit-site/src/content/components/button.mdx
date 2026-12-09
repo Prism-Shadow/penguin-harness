@@ -11,7 +11,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -25,18 +25,7 @@ import { Button } from "@prismshadow/penguin-kit"
 
 ## Cursor
 
-Tailwind v4 [switched](https://tailwindcss.com/docs/upgrade-guide#buttons-use-the-default-cursor) from `cursor: pointer` to `cursor: default` for the button component.
-
-If you want to keep the `cursor: pointer` behavior, add the following code to your CSS file:
-
-```css showLineNumbers title="globals.css"
-@layer base {
-  button:not(:disabled),
-  [role="button"]:not(:disabled) {
-    cursor: pointer;
-  }
-}
-```
+Buttons keep the default arrow cursor, as in Tailwind v4. The hover fill shows that a button is a button, so don't add `cursor: pointer`. Links keep the hand.
 
 ## Size
 

@@ -10,7 +10,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -25,17 +25,13 @@ import { GlideHighlight, Item, ItemGroup } from "@prismshadow/penguin-kit"
 </GlideHighlight>
 ```
 
-Instead of each item lighting up on its own, one fill moves to the item under the pointer, or to the item that has keyboard focus. It appears in place on the first item it reaches, glides only between items, and fades out when the pointer leaves. It is decoration: hidden from screen readers and drawn under the items, which keep their own focus rings. Under reduced motion it jumps.
-
-The fill moves to descendants that match `itemSelector` (Items, links and buttons by default). An `Item`'s own hover fill is turned off inside it, so there is only one; give other items no hover fill of their own. `render` makes the wrapper any element, such as an `ItemGroup` or a `<nav>` list.
-
-The fill animates its size as well as its position, like the line tabs' indicator: items of different sizes would otherwise make it jump.
+The fill follows the pointer and keyboard focus to any element that matches `itemSelector`, and jumps instead of gliding under reduced motion. Items keep their own focus rings; give them no hover fill of their own (an `Item`'s is turned off for you).
 
 ## Examples
 
 ### Navigation
 
-A row of links that differ in width.
+Links of different widths.
 
 <ComponentPreview name="glide-highlight-nav" />
 

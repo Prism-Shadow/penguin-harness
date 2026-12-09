@@ -131,7 +131,7 @@ function QuestionnaireChoice({
     <QuestionnairePrimitive.Choice
       data-slot="questionnaire-choice"
       className={cn(
-        "pk-questionnaire-choice group/questionnaire-choice relative flex min-h-11 cursor-pointer items-start text-start transition-colors outline-none select-none",
+        "pk-questionnaire-choice group/questionnaire-choice relative flex min-h-11 items-start text-start transition-colors outline-none select-none",
         "data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-disabled:opacity-50",
         className
       )}
@@ -139,7 +139,7 @@ function QuestionnaireChoice({
     >
       <QuestionnairePrimitive.ChoiceInput
         data-slot="questionnaire-choice-input"
-        className="pk-questionnaire-choice-input absolute inset-0 z-10 size-full cursor-pointer opacity-0"
+        className="pk-questionnaire-choice-input absolute inset-0 z-10 size-full opacity-0"
       />
       <span
         aria-hidden="true"

@@ -18,8 +18,8 @@ import type { BlockMeta } from "../site/blocks"
 
 export const meta: BlockMeta = {
   description: {
-    en: "A sign-in page: one card on a muted page, with the logo above it",
-    zh: "登录页：浅灰底上的一张卡片，上方是标志",
+    en: "Sign-in page",
+    zh: "登录页",
   },
   category: "auth",
   featured: true,
@@ -29,8 +29,7 @@ export const meta: BlockMeta = {
 
 const copy = {
   en: {
-    title: "Welcome back",
-    lead: "Sign in to reach your sessions and machines.",
+    title: "Sign in",
     email: "Email",
     password: "Password",
     forgot: "Forgot your password?",
@@ -42,8 +41,7 @@ const copy = {
     terms: "By signing in you agree to the Terms of Service and the Privacy Policy.",
   },
   zh: {
-    title: "欢迎回来",
-    lead: "登录后回到你的会话和机器。",
+    title: "登录",
     email: "邮箱",
     password: "密码",
     forgot: "忘记密码？",
@@ -79,7 +77,6 @@ export default function LoginBlock() {
             <CardTitle className="text-xl font-semibold">
               <h1>{t.title}</h1>
             </CardTitle>
-            <CardDescription>{t.lead}</CardDescription>
           </CardHeader>
           <CardContent>
             <form onSubmit={(e) => e.preventDefault()}>

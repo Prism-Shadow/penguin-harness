@@ -23,8 +23,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A status page: where the subject stands with its actions held top right, then the tab's sub-pages as one switch with that page's own controls.",
-    zh: "状态页：顶部是当前状态与版本，操作固定在右上；下面是分页切换和当前子页自己的控件。",
+    en: "Status page with sub-pages",
+    zh: "带子页面的状态页",
   },
   category: "dashboard",
   height: 680,
@@ -37,7 +37,7 @@ type ClientState = "connected" | "idle" | "offline"
 const copy = {
   en: {
     title: "Local server",
-    lead: "Serves the app, the CLI and paired devices on port 7400.",
+    lead: "Port 7400",
     status: "Status",
     running: "Running",
     version: "Version",
@@ -54,8 +54,8 @@ const copy = {
     since: ["09:12", "08:47", "Yesterday", "2 days ago"],
   },
   zh: {
-    title: "本地服务",
-    lead: "在 7400 端口为应用、CLI 和已配对的设备提供服务。",
+    title: "本地服务端",
+    lead: "端口 7400",
     status: "状态",
     running: "运行中",
     version: "版本",

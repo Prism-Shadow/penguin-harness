@@ -8,7 +8,6 @@ import { agentTextOf } from "../site/design-source"
 import { DocsToc } from "../site/docs-toc"
 import { ComponentPreview } from "../site/component-preview"
 import { mdxComponents } from "../site/mdx-components"
-import { Do, Dont } from "../site/pattern-template"
 import { PageActions } from "../site/page-actions"
 import { usePrefs } from "../site/prefs"
 import { hasZhDesignPage, loadDesignPage, type PageModule } from "../site/registry"
@@ -17,13 +16,11 @@ import { TokensPage } from "./tokens"
 
 /**
  * A guideline page shows its examples, not their code (as M3, Carbon and Primer do): every preview on
- * a Design page, Do and Don't included, drops the code peek and hugs its demo.
+ * a Design page drops the code peek and hugs its demo (Do and Don't already render pictures, as on Patterns).
  */
 const designMdxComponents = {
   ...mdxComponents,
   ComponentPreview: (props: React.ComponentProps<typeof ComponentPreview>) => <ComponentPreview hideCode compact {...props} />,
-  Do: (props: React.ComponentProps<typeof Do>) => <Do hideCode compact {...props} />,
-  Dont: (props: React.ComponentProps<typeof Dont>) => <Dont hideCode compact {...props} />,
 }
 
 /** React pages of the section, by slug (design-pages.ts `custom`). */

@@ -8,13 +8,11 @@ component: true
 
 <ComponentPreview name="citation-demo" />
 
-`Citation` puts a small numbered marker in running text, such as an agent's answer, and shows the source behind it. The card opens when the pointer rests on the marker, when the marker is focused and Enter is pressed, or with a tap on a touch screen. It shows the source's host, its title, an excerpt and a link that opens in a new tab.
-
-The marker is named "Source 1", "Source 2" and so on for screen readers.
+Hover, tap or press Enter on the marker to show its source; the link in the card opens in a new tab. Screen readers read the markers as "Source 1", "Source 2" and so on.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -40,11 +38,11 @@ import {
 </Citation>
 ```
 
-`CitationSource` shows a globe and the host of `href`. Give it children to show a site's name instead, and `icon` to show the site's own icon, such as an `<img>` of its favicon that you already have. The kit fetches nothing.
+`CitationSource` shows a globe and the host of `href`. Pass children to show the site's name, and `icon` for its favicon. The kit doesn't fetch favicons.
 
 ## Source list
 
-Markers can also stand on their own, such as in a row of sources under an answer. Align them to the baseline there.
+Markers also work on their own, such as in a row of sources under an answer. Add `align-baseline` to each `CitationTrigger` there.
 
 <ComponentPreview name="citation-list" />
 
@@ -65,7 +63,7 @@ The marker. Without children it shows `index`.
 
 ### CitationContent
 
-The card. It accepts the props of [PopoverContent](/docs/components/popover), such as `side` (`"top"` by default) and `align`. Its accessible name is its `CitationTitle`; without one, "Source 2" (the kit string `citationSource`) or "Source" (`citation`).
+The card. It accepts the props of [PopoverContent](/docs/components/popover), such as `side` (`"top"` by default) and `align`.
 
 ### CitationSource
 
@@ -77,4 +75,4 @@ The card. It accepts the props of [PopoverContent](/docs/components/popover), su
 
 ### CitationTitle, CitationDescription
 
-The source's title, cut after two lines, and an excerpt, cut after four.
+The source's title, up to two lines, and an excerpt, up to four.

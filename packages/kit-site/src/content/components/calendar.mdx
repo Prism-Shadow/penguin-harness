@@ -15,7 +15,7 @@ links:
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 To import a locale (`react-day-picker/locale`) or the Persian calendar (`react-day-picker/persian`), add `react-day-picker` to your app too.
 
@@ -52,7 +52,7 @@ You can use the `<Calendar>` component to build a date picker. See the [Date Pic
 
 ## Persian / Hijri / Jalali Calendar
 
-The kit's `Calendar` is React DayPicker underneath, so a Solar Hijri (Jalali) calendar is the same component with the Persian date library, locale, direction and numerals passed in. Add `react-day-picker` to your app for the `react-day-picker/persian` import.
+For a Solar Hijri (Jalali) calendar, build a `dateLib` with `getDateLib` from `react-day-picker/persian`, and pass it with `locale`, `numerals` and `dir="rtl"`.
 
 ```tsx
 import { faIR, getDateLib } from "react-day-picker/persian"
@@ -199,7 +199,7 @@ Use `showWeekNumber` to show week numbers.
 
 ## Language
 
-Without a `locale` prop, `Calendar` speaks the language of the nearest `KitProvider`: under `<KitProvider locale="zh">` it uses date-fns's `zhCN` for weekday and month names and every aria-label. Pass `locale` to use another one; it wins over the provider. Your own parts can read the same value with `useKitLocale()`.
+`Calendar` follows the `KitProvider` locale: under `<KitProvider locale="zh">` its month and weekday names and its screen reader labels are in Chinese. Pass `locale` to override it.
 
 ```tsx showLineNumbers
 import { Calendar, KitProvider } from "@prismshadow/penguin-kit"

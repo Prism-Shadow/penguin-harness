@@ -10,7 +10,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -24,7 +24,7 @@ import { Spinner } from "@prismshadow/penguin-kit"
 
 ## Customization
 
-The kit's `Spinner` always draws the same icon. To use another one, write a small spinner of your own in your app with the same role and label:
+`Spinner` has no icon prop. For another icon, write your own with `role="status"` and an `aria-label`:
 
 <ComponentPreview name="spinner-custom" />
 
@@ -73,7 +73,7 @@ Add a spinner to a badge to indicate a loading state. Place the `<Spinner />` be
 
 ## Loading Dots
 
-`LoadingDots` is three dots that rise and fall in turn: the "still writing" mark in a chat reply before its first words, or a quiet loading state beside text. Like `Spinner` it is `role="status"`, named "Loading" (pass `aria-label` to say what is loading, or `aria-hidden` when visible text beside it already says so), and it takes the text color. The dots are sized in `em`, so a `text-*` class sizes them. Under reduced motion they hold still and the group breathes in opacity.
+Use `LoadingDots` in a chat reply before its first words arrive, or as a quiet loading state beside text. Like `Spinner`, it is announced as "Loading": pass `aria-label` to say what is loading, or `aria-hidden` when the text beside it says so. Size it with a `text-*` class.
 
 <ComponentPreview name="spinner-dots" />
 
@@ -81,8 +81,8 @@ Add a spinner to a badge to indicate a loading state. Place the `<Spinner />` be
 
 ### Spinner
 
-Accepts the props of a lucide icon (`<svg>`). Named "Loading" by `KitProvider` unless `aria-label` is passed.
+Accepts the props of an `<svg>`. Named "Loading" unless you pass `aria-label`.
 
 ### LoadingDots
 
-Accepts the props of a `<span>`. Named "Loading" by `KitProvider` unless `aria-label` is passed.
+Accepts the props of a `<span>`. Named "Loading" unless you pass `aria-label`.

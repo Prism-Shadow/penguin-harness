@@ -89,7 +89,6 @@ function Sessions() {
     <Card data-card="sessions">
       <CardHeader>
         <CardTitle>{c.sessions.title}</CardTitle>
-        <CardDescription>{c.sessions.description}</CardDescription>
         <CardAction>
           <Tabs defaultValue="active">
             <TabsList>
@@ -236,11 +235,14 @@ function Composer() {
 
 function Machines() {
   const c = useContent()
+  const offline = c.machines.items.filter((m) => !m.online).length
   return (
     <Card data-card="machines">
       <CardHeader>
         <CardTitle>{c.machines.title}</CardTitle>
-        <CardDescription>{c.machines.description}</CardDescription>
+        <CardDescription>
+          {offline ? c.machines.offline.replace("{n}", String(offline)) : c.machines.allOnline}
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <ItemGroup className="gap-1">
@@ -277,7 +279,6 @@ function Permissions() {
     <Card data-card="permissions">
       <CardHeader>
         <CardTitle>{c.permissions.title}</CardTitle>
-        <CardDescription>{c.permissions.description}</CardDescription>
       </CardHeader>
       <CardContent>
         <FieldGroup className="gap-4">
@@ -285,7 +286,7 @@ function Permissions() {
             <Field key={p.label} orientation="horizontal">
               <FieldContent>
                 <FieldLabel htmlFor={`perm-${i}`}>{p.label}</FieldLabel>
-                <FieldDescription>{p.description}</FieldDescription>
+                {p.description ? <FieldDescription>{p.description}</FieldDescription> : null}
               </FieldContent>
               <Switch id={`perm-${i}`} defaultChecked={p.on} />
             </Field>
@@ -347,7 +348,7 @@ function Workspace() {
   return (
     <Card data-card="workspace" size="sm">
       <CardHeader>
-        <CardDescription>{c.title}</CardDescription>
+        <CardTitle className="text-muted-foreground text-sm font-normal">{c.title}</CardTitle>
       </CardHeader>
       <CardContent>
         <ItemGroup className="gap-0.5">
@@ -404,7 +405,6 @@ function Changes() {
     <Card data-card="changes">
       <CardHeader>
         <CardTitle>{c.title}</CardTitle>
-        <CardDescription>{c.description}</CardDescription>
       </CardHeader>
       <CardContent>
         <ItemGroup className="gap-1">
@@ -448,7 +448,6 @@ function NewAgent() {
     <Card data-card="agent">
       <CardHeader>
         <CardTitle>{c.title}</CardTitle>
-        <CardDescription>{c.description}</CardDescription>
       </CardHeader>
       <CardContent>
         <FieldGroup className="gap-4">

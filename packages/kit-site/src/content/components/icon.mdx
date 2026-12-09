@@ -1,20 +1,18 @@
 ---
 title: Icon
-description: One icon renderer for components, named marks a theme can redraw, and image icons.
-descriptionZh: "统一的图标渲染器：组件图标、可由主题重绘的命名图形，以及图片图标。"
+description: Draws an icon by component, by name or from an image.
+descriptionZh: "按组件、名称或图片绘制图标。"
 base: base
 component: true
 ---
 
 <ComponentPreview name="icon-demo" />
 
-`Icon` draws one icon at the kit's icon sizes: an icon component (`icon`), a named mark from the icon set in effect (`name`), or an image (`src`). Icons are decoration beside a label and are hidden from screen readers; give an icon that stands alone an `aria-label`.
-
-Inside kit components you can still pass a lucide icon as a child, as shadcn/ui does. Reach for `Icon` when a theme should be able to redraw the mark, or when the icon is an image.
+Use `Icon` when a theme should be able to redraw an icon, or when the icon is an image. Elsewhere, pass a lucide icon as a child, as in shadcn/ui. Icons are hidden from screen readers; give one without a visible label an `aria-label`.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -28,19 +26,19 @@ import { Icon } from "@prismshadow/penguin-kit"
 
 ## Size
 
-`size` follows the kit's icon scale: 12, 14, 16 (the default, as in a control) and 20 pixels. A `size-*` class wins, and inside a button the button sizes the icon.
+`size` is 12, 14, 16 (default) or 20 pixels. A `size-*` class overrides it, and a button sizes its own icons.
 
 <ComponentPreview name="icon-size" />
 
-## Icon sets
+## Icon Sets
 
-`IconProvider` swaps the drawing behind a name for everything inside it, so a theme can redraw the kit's marks without touching the code that uses them. Pass only the names you change; the rest come from the set above. The kit's names are `arrow-left`, `arrow-right`, `check`, `chevron-down`, `chevron-right`, `close`, `copy`, `download`, `external-link`, `file`, `folder`, `info`, `minus`, `more`, `plus`, `search`, `settings`, `trash` and `upload`, and a set may add its own.
+Wrap part of the page in `IconProvider` to redraw icons by name. Pass only the names you change. The kit's names are listed under [API Reference](#api-reference); a set can add more.
 
 <ComponentPreview name="icon-set" />
 
-## Image icons
+## Image Icons
 
-`src` draws an image, such as a plugin's icon served by its package. With `variant="mask"` a monochrome SVG becomes a mask filled with the text color, so it follows the ink around it like a glyph. The children stand in while there is no `src` and when it fails to load.
+Pass `src` for an image, such as a plugin's icon. With `variant="mask"`, a one-color SVG takes the text color. If it fails to load, `icon` or `name` shows instead, or the children if there is neither.
 
 <ComponentPreview name="icon-image" />
 
@@ -50,19 +48,21 @@ import { Icon } from "@prismshadow/penguin-kit"
 
 | Prop         | Type                                     | Default     | Description                                                           |
 | ------------ | ---------------------------------------- | ----------- | --------------------------------------------------------------------- |
-| `name`       | `IconName \| string`                     | -           | A named mark from the icon set in effect.                             |
+| `name`       | `IconName \| string`                     | -           | An icon name from the current set.                                    |
 | `icon`       | `React.ComponentType`                    | -           | An icon component, such as a lucide icon.                             |
-| `src`        | `string`                                 | -           | An image URL. Wins over `icon` and `name` while it loads.             |
-| `variant`    | `"default" \| "image" \| "mask"`         | `"default"` | For `src`: draw the image, or fill its shape with the text color.     |
+| `src`        | `string`                                 | -           | An image URL. Shown instead of `icon` or `name`, which show if it fails. |
+| `variant`    | `"default" \| "image" \| "mask"`         | `"default"` | With `src`: `mask` fills the image's shape with the text color.       |
 | `size`       | `"xs" \| "sm" \| "default" \| "lg"`      | `"default"` | 12, 14, 16 or 20 pixels.                                              |
-| `aria-label` | `string`                                 | -           | Names an icon that stands alone. Without it the icon is hidden.       |
-| `children`   | `ReactNode`                              | -           | The fallback, shown without an icon or when `src` fails.              |
+| `aria-label` | `string`                                 | -           | Names the icon. Without it, the icon is hidden from screen readers.   |
+| `children`   | `ReactNode`                              | -           | Shown when there is nothing else to draw.                             |
+
+`IconName`: `arrow-left`, `arrow-right`, `check`, `chevron-down`, `chevron-right`, `close`, `copy`, `download`, `external-link`, `file`, `folder`, `info`, `minus`, `more`, `plus`, `search`, `settings`, `trash`, `upload`.
 
 ### IconProvider
 
 | Prop       | Type        | Default | Description                                              |
 | ---------- | ----------- | ------- | -------------------------------------------------------- |
-| `icons`    | `IconSet`   | -       | Drawings by name, merged over the set in effect.         |
+| `icons`    | `IconSet`   | -       | Icons by name, merged over the current set.              |
 | `children` | `ReactNode` | -       | The part of the page that uses the set.                  |
 
-`useIconSet()` returns the set in effect, for a component that draws a named mark itself.
+`useIconSet()` returns the current set.

@@ -44,9 +44,7 @@ export default function FieldSelect() {
           </SelectGroup>
         </SelectContent>
       </Select>
-      <FieldDescription>
-        Select your department or area of work.
-      </FieldDescription>
+      <FieldDescription>Decides who reviews your requests.</FieldDescription>
     </Field>
   )
 }

@@ -21,8 +21,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A landing bento grid: five cells of different sizes, each a claim with a small working picture of it drawn from kit parts.",
-    zh: "落地页便当格：五个大小不一的格子，每格一句卖点，配一张用组件拼出的小示意。",
+    en: "Bento grid of five features",
+    zh: "五格功能拼贴",
   },
   category: "landing",
   height: 900,
@@ -32,7 +32,6 @@ export const meta = {
 const copy = {
   en: {
     heading: "Everything an agent run needs, on one screen",
-    lead: "Built for people who keep their agents open all day beside their editor.",
     approve: { title: "Approve from anywhere", text: "A command waits for you on your desk and on your phone. Allow it once, always, or never." },
     command: "git push origin fix/session-list",
     allow: "Allow once",
@@ -55,9 +54,8 @@ const copy = {
     ],
   },
   zh: {
-    heading: "一次智能体运行需要的一切，都在一屏里",
-    lead: "为整天把智能体开在编辑器旁边的人而做。",
-    approve: { title: "随时随地审批", text: "一条命令在等你，电脑上和手机上都能处理。允许一次、始终允许，或拒绝。" },
+    heading: "一次 Agent 运行需要的一切，都在一屏里",
+    approve: { title: "随时随地批准", text: "一条命令在等你，电脑上和手机上都能处理。允许一次、始终允许，或拒绝。" },
     command: "git push origin fix/session-list",
     allow: "允许一次",
     deny: "拒绝",
@@ -67,10 +65,10 @@ const copy = {
       { name: "build-box-02", status: "running" as const, note: "1 个会话" },
       { name: "gpu-runner", status: "stopped" as const, note: "离线" },
     ],
-    spend: { title: "花费一目了然", text: "每个会话的 token 和费用，预算会在超支之前停下运行。" },
+    spend: { title: "花费一目了然", text: "每个会话的 Token 和费用，预算会在超支之前停下运行。" },
     budget: "本周",
     of: "/ $50",
-    review: { title: "合并前先审阅", text: "智能体动过的每个文件，连同它的差异。" },
+    review: { title: "合并前先审查", text: "Agent 动过的每个文件，连同它的差异。" },
     keys: { title: "键盘优先", text: "每个操作都有快捷键，按下即可，不必四处找。" },
     shortcuts: [
       { label: "命令面板", keys: ["⌘", "K"] },
@@ -107,7 +105,6 @@ export default function LandingBento() {
     <main className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-10 px-4 py-16 sm:px-8 sm:py-24">
       <header className="flex max-w-2xl flex-col gap-3">
         <h1 className="font-heading text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl">{t.heading}</h1>
-        <p className="text-muted-foreground text-base sm:text-lg">{t.lead}</p>
       </header>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-6">

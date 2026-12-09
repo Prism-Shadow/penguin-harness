@@ -19,7 +19,7 @@ export function PatternSurfaceAlertDialogDelete() {
         <AlertDialogHeader>
           <AlertDialogTitle>Delete “Refactor auth”?</AlertDialogTitle>
           <AlertDialogDescription>
-            The session, its 48 messages and its checkpoints are deleted. This can't be undone.
+            The session, its 48 messages and its checkpoints are deleted. This can’t be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

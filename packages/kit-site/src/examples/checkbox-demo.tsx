@@ -28,9 +28,7 @@ export default function CheckboxDemo() {
           <FieldLabel htmlFor="terms-checkbox-2">
             Accept terms and conditions
           </FieldLabel>
-          <FieldDescription>
-            By clicking this checkbox, you agree to the terms.
-          </FieldDescription>
+          <FieldDescription>Required to create an account.</FieldDescription>
         </FieldContent>
       </Field>
       <Field orientation="horizontal" data-disabled>
@@ -42,9 +40,6 @@ export default function CheckboxDemo() {
           <Checkbox id="toggle-checkbox-2" name="toggle-checkbox-2" />
           <FieldContent>
             <FieldTitle>Enable notifications</FieldTitle>
-            <FieldDescription>
-              You can enable or disable notifications at any time.
-            </FieldDescription>
           </FieldContent>
         </Field>
       </FieldLabel>

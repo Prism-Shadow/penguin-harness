@@ -8,13 +8,9 @@ component: true
 
 <ComponentPreview name="sortable-list-demo" />
 
-`SortableList` lets people put a short list in order, such as a model fallback order or the steps of a plan. Drag an item by its handle. From the keyboard, focus a handle and press Space to pick the item up, the arrow keys to move it, Space to drop it, and Escape to put it back. Each move is announced to screen readers in the kit's words.
-
-`value` is the item ids in order. Map over it to render the items, and set it again in `onValueChange` with the new order.
-
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -46,17 +42,21 @@ export function FallbackOrder() {
 }
 ```
 
-`SortableItemLabel` names the item when a move is announced and when the handle is read out, such as "Drag to reorder: Claude Opus".
+`value` is the item ids in order. Render the items from it, and set it again from `onValueChange`. Name the list with `aria-label`.
 
-## With actions
+Screen readers name the handle from `SortableItemLabel`, such as "Drag to reorder: Claude Opus", and announce each move.
 
-Put other controls in the item beside the label. Only the handle moves it, so buttons keep working.
+## With Actions
+
+Only the handle drags, so buttons beside the label keep working.
 
 <ComponentPreview name="sortable-list-actions" />
 
 ## Keyboard
 
-| Key                    | While the item is down | While the item is picked up      |
+Focus an item's handle, then:
+
+| Key                    | Before picking it up   | While it is picked up            |
 | ---------------------- | ---------------------- | -------------------------------- |
 | Space, Enter           | Picks it up            | Drops it                         |
 | Arrow keys             | -                      | Moves it one place               |
@@ -73,8 +73,6 @@ Put other controls in the item beside the label. Only the handle moves it, so bu
 | `defaultValue`  | `string[]`                  | `[]`    | The starting order, uncontrolled.            |
 | `onValueChange` | `(value: string[]) => void` | -       | Called with the new order after a drop.      |
 
-Give the list a name with `aria-label`.
-
 ### SortableItem
 
 | Prop    | Type     | Default | Description               |
@@ -87,4 +85,4 @@ The grip button. Children replace the grip icon.
 
 ### SortableItemLabel
 
-A `<span>` with the item's name. It truncates when the row is too narrow.
+The item's name. Truncates when the row is narrow.

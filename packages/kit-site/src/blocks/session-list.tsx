@@ -53,8 +53,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A session list: conversations grouped by when they were last active, each row with its live state, its marks and a menu that replaces the time on hover. New, archived and pinned sessions move into place.",
-    zh: "会话列表：按最近活动时间分组的对话，每行带运行状态和标记，悬停时操作菜单替换时间。新建、归档和置顶的会话会移动到位。",
+    en: "Session list grouped by last activity",
+    zh: "按最近活动分组的会话列表",
   },
   category: "lists",
   height: 720,
@@ -94,7 +94,7 @@ const sessions: { group: "pinned" | "today" | "yesterday" | "earlier"; items: Se
         live: "unread",
         channel: true,
       },
-      { id: "s6", title: { en: "Draft the blog post on prompt caching", zh: "起草关于提示缓存的博客文章" }, time: { en: "08:15", zh: "08:15" } },
+      { id: "s6", title: { en: "Draft the blog post on prompt caching", zh: "起草关于提示词缓存的博客文章" }, time: { en: "08:15", zh: "08:15" } },
     ],
   },
   {
@@ -108,7 +108,7 @@ const sessions: { group: "pinned" | "today" | "yesterday" | "earlier"; items: Se
     group: "earlier",
     items: [
       { id: "s9", title: { en: "Translate the docs landing page", zh: "翻译文档首页" }, time: { en: "Mon", zh: "周一" } },
-      { id: "s10", title: { en: "Profile the trace view", zh: "分析调用链视图的性能" }, time: { en: "Dec 2", zh: "12月2日" } },
+      { id: "s10", title: { en: "Profile the trace view", zh: "分析 Trace 视图的性能" }, time: { en: "Dec 2", zh: "12 月 2 日" } },
     ],
   },
 ]

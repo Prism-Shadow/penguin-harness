@@ -25,10 +25,7 @@ export function TabsDemo() {
         <Card>
           <CardHeader>
             <CardTitle>Overview</CardTitle>
-            <CardDescription>
-              View your key metrics and recent project activity. Track progress
-              across all your active projects.
-            </CardDescription>
+            <CardDescription>Last 30 days</CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
             You have 12 active projects and 3 pending tasks.
@@ -39,13 +36,10 @@ export function TabsDemo() {
         <Card>
           <CardHeader>
             <CardTitle>Analytics</CardTitle>
-            <CardDescription>
-              Track performance and user engagement metrics. Monitor trends and
-              identify growth opportunities.
-            </CardDescription>
+            <CardDescription>Compared with last month</CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Page views are up 25% compared to last month.
+            Page views are up 25%.
           </CardContent>
         </Card>
       </TabsContent>
@@ -53,13 +47,9 @@ export function TabsDemo() {
         <Card>
           <CardHeader>
             <CardTitle>Reports</CardTitle>
-            <CardDescription>
-              Generate and download your detailed reports. Export data in
-              multiple formats for analysis.
-            </CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            You have 5 reports ready and available to export.
+            5 reports are ready to export.
           </CardContent>
         </Card>
       </TabsContent>
@@ -67,13 +57,9 @@ export function TabsDemo() {
         <Card>
           <CardHeader>
             <CardTitle>Settings</CardTitle>
-            <CardDescription>
-              Manage your account preferences and options. Customize your
-              experience to fit your needs.
-            </CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Configure notifications, security, and themes.
+            Notifications are muted until 9:00.
           </CardContent>
         </Card>
       </TabsContent>

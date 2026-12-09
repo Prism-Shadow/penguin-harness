@@ -100,7 +100,7 @@ import { ToggleGroup, ToggleGroupItem } from "@prismshadow/penguin-kit"
 </ToggleGroup>
 ```
 
-One item is pressed at a time by default. Add `multiple` to let several be pressed at once. The value is always an array of item values, in Base UI's spelling; there is no Radix `type="single" | "multiple"`.
+At most one item is pressed at a time. Add `multiple` to allow several. The value is always an array; there is no Radix `type` prop.
 
 ```tsx
 <ToggleGroup multiple defaultValue={["bold", "italic"]}>
@@ -143,9 +143,9 @@ import { CopyButton } from "@prismshadow/penguin-kit"
 <CopyButton value="pnpm add @prismshadow/penguin-kit" />
 ```
 
-The icon turns into a check only once the text has reached the clipboard: a write the browser refused shows nothing and calls `onCopyError`, so the copy can simply be tried again. The button's name and label never change; a polite live region beside it says "Copied" to screen readers. Without the async Clipboard API (an insecure context, an older webview) it falls back to `execCommand("copy")`.
+The icon turns into a check once the text is on the clipboard. If the browser refuses, nothing changes and `onCopyError` runs. Screen readers hear "Copied".
 
-Icon-only by default (`size="icon-sm"`, named "Copy" from `KitProvider`). An icon-only button needs a tooltip: wrap it in `Tooltip` as the preview does.
+By default it is an icon button named "Copy". Wrap it in a `Tooltip` that says "Copy", as the demo does.
 
 ## Kbd
 
@@ -192,9 +192,6 @@ import { Link } from "@prismshadow/penguin-kit"
 <Link href="/docs">Read the docs</Link>
 ```
 
-shadcn/ui styles links with classes; the kit has a part so they look the same everywhere. Two placements:
+Use the default `inline` variant in a sentence; it is always underlined. Use `variant="standalone"` for a link on its own, such as "Manage keys" in a header; it is underlined on hover.
 
-- `variant="inline"` (default) sits in running text. It is underlined at rest, so it is not told apart by color alone. Its focus is the underline turning glacier over a tint, since a ring would paint over the lines above and below.
-- `variant="standalone"` stands on its own in a row or a header ("Manage keys"). Its place says it is a link, so the underline waits for hover, and focus is the usual ring.
-
-`external` opens the page in a new tab with `rel="noopener noreferrer"` and draws an arrow after the text, the one sign that a click leaves the app.
+`external` opens the link in a new tab and adds an arrow after the text.

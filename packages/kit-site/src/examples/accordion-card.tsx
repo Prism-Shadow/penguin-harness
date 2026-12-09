@@ -7,7 +7,6 @@ import {
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@prismshadow/penguin-kit"
@@ -38,10 +37,6 @@ export default function AccordionCard() {
     <Card className="w-full max-w-sm">
       <CardHeader>
         <CardTitle>Subscription & billing</CardTitle>
-        <CardDescription>
-          Common questions about your account, plans, payments and
-          cancellations.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <Accordion defaultValue={["plans"]}>

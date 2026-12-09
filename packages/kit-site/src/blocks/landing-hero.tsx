@@ -22,8 +22,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A landing hero: the promise in one line, what it means in two, the two next steps, an install command, and a picture of the product made of the product's own parts.",
-    zh: "落地页首屏：一句话说清承诺，两行讲明含义，两个下一步，一条安装命令，再配一张用产品自身组件拼出的产品图。",
+    en: "Landing hero with an install command",
+    zh: "带安装命令的落地页首屏",
   },
   category: "landing",
   height: 820,
@@ -37,7 +37,7 @@ const copy = {
     badge: "New",
     badgeText: "Approvals from your phone",
     title: "Run your agents where you can see them",
-    lead: "One window for every session on every machine: what each agent is doing, what it changed and what it is waiting for you to approve.",
+    lead: "Every session on every machine, in one window.",
     primary: "Download for macOS",
     secondary: "Read the docs",
     installLabel: "Install from a terminal",
@@ -55,8 +55,8 @@ const copy = {
     badge: "新功能",
     badgeText: "在手机上审批",
     // "|" marks a phrase boundary: Chinese display lines break only there (see `phrases`).
-    title: "让智能体|在你看得见的|地方运行",
-    lead: "一个窗口|看清|每台机器上的|每个会话：|每个智能体|在做什么、|改了什么、|在等你|批准什么。",
+    title: "让 Agent|在你看得见的|地方运行",
+    lead: "所有机器上的|所有会话，|在一个窗口里。",
     primary: "下载 macOS 版",
     secondary: "阅读文档",
     installLabel: "在终端里安装",

@@ -11,11 +11,11 @@ component: true
   previewClassName="h-auto"
 />
 
-`MathFormula` typesets TeX with [KaTeX](https://katex.org). KaTeX and its style sheet are imported the first time a formula mounts, so a page without math never downloads them. Until then, the TeX source shows in its place. [Markdown](/docs/components/markdown) renders its `$$` math through it.
+Built on [KaTeX](https://katex.org), which loads only when a page shows a formula; until then the TeX source shows. [Markdown](/docs/components/markdown) uses it for `$$` math.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -27,11 +27,13 @@ import { MathFormula } from "@prismshadow/penguin-kit"
 <MathFormula>{"e^{i\\pi} + 1 = 0"}</MathFormula>
 ```
 
+`\href`, `\url` and `\includegraphics` are disabled and sizes are capped, so a formula from a model can't add links or images or blow up the layout.
+
 ## Examples
 
 ### Inline
 
-The default variant sits in running text at the text's size.
+By default the formula sits in the line at the text's size.
 
 <ComponentPreview
   name="math-formula-inline"
@@ -40,7 +42,7 @@ The default variant sits in running text at the text's size.
 
 ### Block
 
-`variant="block"` centres the formula on its own line, in KaTeX's display mode. A formula wider than its container scrolls sideways.
+`variant="block"` centers the formula on its own line. A wide formula scrolls sideways.
 
 <ComponentPreview
   name="math-formula-block"
@@ -49,7 +51,7 @@ The default variant sits in running text at the text's size.
 
 ### Invalid Source
 
-A formula that does not parse shows its source with a wavy underline, and KaTeX's message as its `title`. Nothing the author wrote is lost.
+A formula that doesn't parse shows its source with a wavy underline. Hover it for the error.
 
 <ComponentPreview
   name="math-formula-invalid"
@@ -58,8 +60,7 @@ A formula that does not parse shows its source with a wavy underline, and KaTeX'
 
 ## Accessibility
 
-- KaTeX renders a MathML copy next to the visible formula, so screen readers read the math.
-- Untrusted commands (`\href`, `\url`, `\includegraphics`) are disabled, and sizes are capped, so a formula from a model cannot add links or blow up the layout.
+- Screen readers read the formula as MathML.
 
 ## API Reference
 
@@ -68,5 +69,5 @@ A formula that does not parse shows its source with a wavy underline, and KaTeX'
 | Prop        | Type                  | Default    | Description                                            |
 | ----------- | --------------------- | ---------- | ------------------------------------------------------ |
 | `children`  | `string`              | -          | The TeX source.                                        |
-| `variant`   | `"inline" \| "block"` | `"inline"` | In running text, or centred on its own line.           |
-| `className` | `string`              | -          | Additional classes to apply to the formula.            |
+| `variant`   | `"inline" \| "block"` | `"inline"` | In the line, or centered on its own line.              |
+| `className` | `string`              | -          | Additional classes.                                    |

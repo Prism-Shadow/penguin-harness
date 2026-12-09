@@ -85,9 +85,18 @@ function inCodeCall(node) {
   return false
 }
 
-function skipLiteral(node) {
+/** `export const title = "…"`: a chart's index entry (scripts/lib/agent-docs.mjs), not what it shows. */
+function inExportedConst(node) {
+  const d = node.parent
+  if (!d || !ts.isVariableDeclaration(d) || d.initializer !== node) return false
+  const st = d.parent?.parent
+  return !!st && ts.isVariableStatement(st) && !!st.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+}
+
+function skipLiteral(node, opts = {}) {
   const p = node.parent
   if (!p) return true
+  if (opts.skipExports && inExportedConst(node)) return true
   if (ts.isImportDeclaration(p) || ts.isExportDeclaration(p) || ts.isExternalModuleReference(p)) return true
   if (ts.isLiteralTypeNode(p)) return true
   if (ts.isPropertyAssignment(p) && p.name === node) return true
@@ -102,7 +111,7 @@ function skipLiteral(node) {
 }
 
 /** Every piece of copy in a demo, in order: { key, kind, start, end, node } */
-export function findCopy(source, fileName = "demo.tsx") {
+export function findCopy(source, fileName = "demo.tsx", opts = {}) {
   const sf = ts.createSourceFile(fileName, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const out = []
   const visit = (node) => {
@@ -113,13 +122,13 @@ export function findCopy(source, fileName = "demo.tsx") {
       return
     }
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-      if (!skipLiteral(node) && isCopy(node.text)) {
+      if (!skipLiteral(node, opts) && isCopy(node.text)) {
         out.push({ kind: "str", key: node.text, start: node.getStart(), end: node.getEnd(), jsxAttr: ts.isJsxAttribute(node.parent) })
       }
       return
     }
     if (ts.isTemplateExpression(node)) {
-      if (!skipLiteral(node)) {
+      if (!skipLiteral(node, opts)) {
         const parts = [node.head.text]
         const exprs = []
         node.templateSpans.forEach((s, i) => {
@@ -146,8 +155,8 @@ const q = (s) => JSON.stringify(s)
 const tplEscape = (s) => s.replace(/\\/g, "\\\\").replace(/`/g, "\\`").replace(/\$\{/g, "\\${")
 
 /** The demo with its copy in Chinese. Copy with no entry in `map` stays as it is. */
-export function translateSource(source, map, fileName) {
-  const found = findCopy(source, fileName)
+export function translateSource(source, map, fileName, opts = {}) {
+  const found = findCopy(source, fileName, opts)
   // Copy inside a template's expressions is translated with the template (below), not on its own.
   const inTemplate = (h) => found.some((t) => t.kind === "tpl" && t !== h && t.start <= h.start && h.end <= t.end)
   const hits = found.filter((h) => !inTemplate(h) && (h.kind === "tpl" || (map[h.key] != null && map[h.key] !== h.key)))
@@ -162,7 +171,7 @@ export function translateSource(source, map, fileName) {
     } else if (h.kind === "str") {
       rep = h.jsxAttr ? `{${q(zh)}}` : q(zh)
     } else {
-      const exprs = h.exprs.map((e) => translateSource(`(${e})`, map, fileName).slice(1, -1))
+      const exprs = h.exprs.map((e) => translateSource(`(${e})`, map, fileName, opts).slice(1, -1))
       rep = "`" + zh.split(/(\{\d+\})/).map((p) => {
         const m = p.match(/^\{(\d+)\}$/)
         return m ? "${" + exprs[Number(m[1])] + "}" : tplEscape(p)
@@ -170,5 +179,7 @@ export function translateSource(source, map, fileName) {
     }
     s = s.slice(0, h.start) + rep + s.slice(h.end)
   }
+  // A chart formats its dates in the page's language: its "en-US" locale becomes `opts.dateLocale`.
+  if (opts.dateLocale) s = s.replace(/(\.toLocale(?:Date|Time)?String\(\s*)"en-US"/g, `$1${q(opts.dateLocale)}`)
   return s
 }

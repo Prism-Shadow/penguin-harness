@@ -35,7 +35,7 @@ function Alert({
 /**
  * A notice that owns a row of the page rather than sitting in its content: edge to edge across
  * an app or a column (an initial-password warning, a lost connection, a read-only mode), square,
- * with a rule under it and its status as a light tint. Takes Alert's `variant`s and parts
+ * with a rule under it, on the muted surface; only its icon takes the status hue. Takes Alert's `variant`s and parts
  * (an icon, AlertTitle, AlertDescription, AlertAction). It is `role="status"`, not `"alert"`: a
  * banner present when the page loads is context, not an interruption.
  */

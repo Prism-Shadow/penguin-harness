@@ -5,6 +5,8 @@ import {
   ConfirmationAction,
   ConfirmationActions,
   ConfirmationRequest,
+  ConfirmationScope,
+  ConfirmationScopeItem,
   ConfirmationTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -17,10 +19,13 @@ export function PatternApprovalBlanket() {
           <CodeBlockContent wrap>git log --oneline -20</CodeBlockContent>
         </CodeBlock>
       </ConfirmationRequest>
+      <ConfirmationScope defaultValue="once">
+        <ConfirmationScopeItem value="once">Only this time</ConfirmationScopeItem>
+        <ConfirmationScopeItem value="always">Always allow git</ConfirmationScopeItem>
+      </ConfirmationScope>
       <ConfirmationActions>
         <ConfirmationAction decision="deny">Deny</ConfirmationAction>
-        <ConfirmationAction variant="outline">Always allow git</ConfirmationAction>
-        <ConfirmationAction decision="allow">Allow once</ConfirmationAction>
+        <ConfirmationAction decision="allow">Allow</ConfirmationAction>
       </ConfirmationActions>
     </Confirmation>
   )

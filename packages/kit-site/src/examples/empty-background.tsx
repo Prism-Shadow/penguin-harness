@@ -4,7 +4,6 @@ import {
   Button,
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -18,10 +17,6 @@ export function EmptyMuted() {
           <BellIcon />
         </EmptyMedia>
         <EmptyTitle>No approvals waiting</EmptyTitle>
-        <EmptyDescription className="max-w-xs text-pretty">
-          You&apos;re all caught up. Tool calls that need your approval will
-          appear here.
-        </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button variant="outline">
