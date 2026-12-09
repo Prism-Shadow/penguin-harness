@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Link, NavLink, useParams } from "react-router"
+import { Link, NavLink, useLocation, useParams } from "react-router"
 import { CheckIcon, CopyIcon, FullscreenIcon, MonitorIcon, RotateCwIcon, SmartphoneIcon, TabletIcon } from "lucide-react"
 import {
   Button,
@@ -67,6 +67,11 @@ export function BlocksPage() {
   const { lang } = usePrefs()
   const t = copy[lang]
   const shown = blocks.filter((b) => (category === "featured" ? b.meta.featured : b.meta.category === category))
+  const { hash } = useLocation()
+  // A link to one block (the search menu's) lands on it once the page has laid out.
+  React.useEffect(() => {
+    if (hash) requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }))
+  }, [hash, category])
   return (
     <div className="flex flex-1 flex-col">
       <PageHero

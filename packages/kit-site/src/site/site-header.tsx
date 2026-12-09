@@ -18,6 +18,7 @@ import {
   cn,
 } from "@prismshadow/penguin-kit"
 
+import { blocks } from "./blocks"
 import { DocsNav } from "./docs-sidebar"
 import { usePrefs } from "./prefs"
 import { components, docs } from "./registry"
@@ -74,6 +75,20 @@ function SearchCommand() {
                 onSelect={() => go(d.slug === "index" ? "/docs" : `/docs/${d.slug}`)}
               >
                 {lang === "zh" ? (d.titleZh ?? d.title) : d.title}
+              </CommandItem>
+            ))}
+          </CommandGroup>
+          <CommandGroup heading={t.pagesGroup}>
+            {mainNav(lang)
+              .filter((n) => !n.to.startsWith("/docs"))
+              .map((n) => (
+                <CommandItem key={n.to} value={`page ${n.label} ${n.to}`} onSelect={() => go(n.to)}>
+                  {n.label}
+                </CommandItem>
+              ))}
+            {blocks.map((b) => (
+              <CommandItem key={b.name} value={`block ${b.name} ${b.meta.description.en}`} onSelect={() => go(`/blocks/${b.meta.category}#${b.name}`)}>
+                {t.nav.blocks}: {b.name}
               </CommandItem>
             ))}
           </CommandGroup>
