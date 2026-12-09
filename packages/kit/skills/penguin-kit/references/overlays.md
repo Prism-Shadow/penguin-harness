@@ -563,14 +563,14 @@ import {
     <MenubarContent>
       <MenubarGroup>
         <MenubarItem>
-          New Tab <MenubarShortcut>⌘T</MenubarShortcut>
+          New session <MenubarShortcut>⌘N</MenubarShortcut>
         </MenubarItem>
-        <MenubarItem>New Window</MenubarItem>
+        <MenubarItem>Open Project…</MenubarItem>
       </MenubarGroup>
       <MenubarSeparator />
       <MenubarGroup>
-        <MenubarItem>Share</MenubarItem>
-        <MenubarItem>Print</MenubarItem>
+        <MenubarItem>Move to Project</MenubarItem>
+        <MenubarItem>Close window</MenubarItem>
       </MenubarGroup>
     </MenubarContent>
   </MenubarMenu>

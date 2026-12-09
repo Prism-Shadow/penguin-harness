@@ -23,22 +23,22 @@ export default function MenubarDemo() {
         <MenubarContent>
           <MenubarGroup>
             <MenubarItem>
-              New Tab <MenubarShortcut>⌘T</MenubarShortcut>
+              New session <MenubarShortcut>⌘N</MenubarShortcut>
             </MenubarItem>
             <MenubarItem>
-              New Window <MenubarShortcut>⌘N</MenubarShortcut>
+              Open Project… <MenubarShortcut>⌘O</MenubarShortcut>
             </MenubarItem>
-            <MenubarItem disabled>New incognito window</MenubarItem>
+            <MenubarItem disabled>Reopen closed session</MenubarItem>
           </MenubarGroup>
           <MenubarSeparator />
           <MenubarGroup>
             <MenubarSub>
-              <MenubarSubTrigger>Share</MenubarSubTrigger>
+              <MenubarSubTrigger>Move to Project</MenubarSubTrigger>
               <MenubarSubContent>
                 <MenubarGroup>
-                  <MenubarItem>Email link</MenubarItem>
-                  <MenubarItem>Messages</MenubarItem>
-                  <MenubarItem>Notes</MenubarItem>
+                  <MenubarItem>penguin-harness</MenubarItem>
+                  <MenubarItem>billing-api</MenubarItem>
+                  <MenubarItem>docs-site</MenubarItem>
                 </MenubarGroup>
               </MenubarSubContent>
             </MenubarSub>
@@ -46,7 +46,7 @@ export default function MenubarDemo() {
           <MenubarSeparator />
           <MenubarGroup>
             <MenubarItem>
-              Print... <MenubarShortcut>⌘P</MenubarShortcut>
+              Close window <MenubarShortcut>⌘W</MenubarShortcut>
             </MenubarItem>
           </MenubarGroup>
         </MenubarContent>
@@ -68,13 +68,19 @@ export default function MenubarDemo() {
               <MenubarSubTrigger>Find</MenubarSubTrigger>
               <MenubarSubContent>
                 <MenubarGroup>
-                  <MenubarItem>Search the web</MenubarItem>
+                  <MenubarItem>Search all sessions</MenubarItem>
                 </MenubarGroup>
                 <MenubarSeparator />
                 <MenubarGroup>
-                  <MenubarItem>Find...</MenubarItem>
-                  <MenubarItem>Find Next</MenubarItem>
-                  <MenubarItem>Find previous</MenubarItem>
+                  <MenubarItem>
+                    Find in session… <MenubarShortcut>⌘F</MenubarShortcut>
+                  </MenubarItem>
+                  <MenubarItem>
+                    Find next <MenubarShortcut>⌘G</MenubarShortcut>
+                  </MenubarItem>
+                  <MenubarItem>
+                    Find previous <MenubarShortcut>⇧⌘G</MenubarShortcut>
+                  </MenubarItem>
                 </MenubarGroup>
               </MenubarSubContent>
             </MenubarSub>
@@ -89,45 +95,41 @@ export default function MenubarDemo() {
       </MenubarMenu>
       <MenubarMenu>
         <MenubarTrigger>View</MenubarTrigger>
-        <MenubarContent className="w-44">
+        <MenubarContent className="w-48">
           <MenubarGroup>
-            <MenubarCheckboxItem>Bookmarks bar</MenubarCheckboxItem>
-            <MenubarCheckboxItem checked>Full URLs</MenubarCheckboxItem>
+            <MenubarCheckboxItem checked>Show sidebar</MenubarCheckboxItem>
+            <MenubarCheckboxItem>Show dock</MenubarCheckboxItem>
           </MenubarGroup>
           <MenubarSeparator />
           <MenubarGroup>
             <MenubarItem inset>
-              Reload <MenubarShortcut>⌘R</MenubarShortcut>
+              Zoom in <MenubarShortcut>⌘+</MenubarShortcut>
             </MenubarItem>
             <MenubarItem disabled inset>
-              Force Reload <MenubarShortcut>⇧⌘R</MenubarShortcut>
+              Zoom out <MenubarShortcut>⌘-</MenubarShortcut>
             </MenubarItem>
           </MenubarGroup>
           <MenubarSeparator />
           <MenubarGroup>
-            <MenubarItem inset>Toggle fullscreen</MenubarItem>
-          </MenubarGroup>
-          <MenubarSeparator />
-          <MenubarGroup>
-            <MenubarItem inset>Hide sidebar</MenubarItem>
+            <MenubarItem inset>Enter full screen</MenubarItem>
           </MenubarGroup>
         </MenubarContent>
       </MenubarMenu>
       <MenubarMenu>
-        <MenubarTrigger>Profiles</MenubarTrigger>
+        <MenubarTrigger>Session</MenubarTrigger>
         <MenubarContent>
-          <MenubarRadioGroup value="benoit">
-            <MenubarRadioItem value="andy">Andy</MenubarRadioItem>
-            <MenubarRadioItem value="benoit">Benoit</MenubarRadioItem>
-            <MenubarRadioItem value="Luis">Luis</MenubarRadioItem>
+          <MenubarRadioGroup value="sonnet">
+            <MenubarRadioItem value="opus">Claude Opus 5.5</MenubarRadioItem>
+            <MenubarRadioItem value="sonnet">Claude Sonnet 5.5</MenubarRadioItem>
+            <MenubarRadioItem value="haiku">Claude Haiku 4.5</MenubarRadioItem>
           </MenubarRadioGroup>
           <MenubarSeparator />
           <MenubarGroup>
-            <MenubarItem inset>Edit...</MenubarItem>
+            <MenubarItem inset>Rename session…</MenubarItem>
           </MenubarGroup>
           <MenubarSeparator />
           <MenubarGroup>
-            <MenubarItem inset>Add profile...</MenubarItem>
+            <MenubarItem inset>Archive session</MenubarItem>
           </MenubarGroup>
         </MenubarContent>
       </MenubarMenu>

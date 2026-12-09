@@ -1,8 +1,8 @@
 import {
-  FileIcon,
+  ArchiveIcon,
   FolderIcon,
-  HelpCircleIcon,
-  SaveIcon,
+  LinkIcon,
+  PlusIcon,
   SettingsIcon,
   TrashIcon,
 } from "lucide-react"
@@ -25,36 +25,36 @@ export function MenubarIcons() {
         <MenubarTrigger>File</MenubarTrigger>
         <MenubarContent>
           <MenubarItem>
-            <FileIcon />
-            New File <MenubarShortcut>⌘N</MenubarShortcut>
+            <PlusIcon />
+            New session <MenubarShortcut>⌘N</MenubarShortcut>
           </MenubarItem>
           <MenubarItem>
             <FolderIcon />
-            Open folder
+            Open Project…
           </MenubarItem>
           <MenubarSeparator />
           <MenubarItem>
-            <SaveIcon />
-            Save <MenubarShortcut>⌘S</MenubarShortcut>
+            <SettingsIcon />
+            Settings <MenubarShortcut>⌘,</MenubarShortcut>
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
       <MenubarMenu>
-        <MenubarTrigger>More</MenubarTrigger>
+        <MenubarTrigger>Session</MenubarTrigger>
         <MenubarContent>
           <MenubarGroup>
             <MenubarItem>
-              <SettingsIcon />
-              Settings
+              <LinkIcon />
+              Copy link
             </MenubarItem>
             <MenubarItem>
-              <HelpCircleIcon />
-              Help
+              <ArchiveIcon />
+              Archive session
             </MenubarItem>
             <MenubarSeparator />
             <MenubarItem variant="destructive">
               <TrashIcon />
-              Delete
+              Delete session
             </MenubarItem>
           </MenubarGroup>
         </MenubarContent>
