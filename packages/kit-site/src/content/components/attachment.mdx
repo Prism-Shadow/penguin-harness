@@ -11,11 +11,11 @@ component: true
   previewClassName="h-auto theme-blue bg-surface dark:bg-background"
 />
 
-The `Attachment` component displays a file or image attachment, its media, name, and metadata, with optional actions and upload state. Use it for files and images in chat composers, message threads, and upload lists.
+Use it for files and images in chat composers, message threads and upload lists.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -82,7 +82,6 @@ AttachmentGroup
 - Three sizes and horizontal or vertical orientation
 - A full-card `AttachmentTrigger` that opens a link or dialog while the actions stay independently clickable
 - Scrollable, snapping `AttachmentGroup` with an edge fade
-- Customizable styling through the `className` prop on every part
 
 ## Image
 
@@ -113,7 +112,7 @@ Use `size` to switch between `default`, `sm`, and `xs`.
 
 ## Group
 
-Wrap attachments in `AttachmentGroup` to lay them out in a horizontally scrollable, snapping row with an edge fade. Give each attachment a stable `key`: one removed from the group fades out while the rest close up, and one added fades in where it lands (see [Motion](/motion#attachments)).
+Wrap attachments in `AttachmentGroup` to lay them out in a horizontally scrollable, snapping row with an edge fade. Give each attachment a stable `key` so adding and removing animate.
 
 <ComponentPreview
   name="attachment-group"
@@ -143,7 +142,7 @@ Add an `AttachmentTrigger` to make the whole card open a link or dialog. It fill
 
 ## Accessibility
 
-`AttachmentAction` renders a `Button`, and `AttachmentTrigger` renders a real `<button>` (or your element via `render`). Follow the guidance below so both are operable and announced.
+`AttachmentAction` renders a `Button`, and `AttachmentTrigger` renders a real `<button>` (or your element via `render`).
 
 ### Label icon-only actions
 
@@ -172,11 +171,9 @@ Add an `AttachmentTrigger` to make the whole card open a link or dialog. It fill
 />
 ```
 
-The trigger sits behind the actions in the stacking order, so an `AttachmentAction` and the `AttachmentTrigger` never trap each other — both remain separately focusable and clickable.
-
 ### Keyboard scrolling
 
-An `AttachmentGroup` scrolls horizontally. When its attachments are interactive: a trigger or actions, keyboard users reach off-screen items by tabbing to them. For a row of presentational attachments, make the group itself focusable and scrollable by adding `tabIndex={0}`, `role="group"`, and an `aria-label`.
+An `AttachmentGroup` scrolls horizontally. When the attachments have a trigger or actions, keyboard users reach off-screen items by tabbing to them. For a row of presentational attachments, make the group itself focusable and scrollable by adding `tabIndex={0}`, `role="group"`, and an `aria-label`.
 
 ### Meaning beyond color
 
@@ -256,7 +253,7 @@ A full-card overlay that activates the attachment. Renders a `<button>` by defau
 
 ### AttachmentGroup
 
-Lays out attachments in a horizontally scrollable, snapping row, and animates them as they are added and removed (built on [MotionList](/docs/components/motion-list); instant under reduced motion).
+Lays out attachments in a horizontally scrollable, snapping row, and animates them in and out.
 
 | Prop        | Type     | Default | Description                               |
 | ----------- | -------- | ------- | ----------------------------------------- |

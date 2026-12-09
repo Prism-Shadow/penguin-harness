@@ -1,7 +1,7 @@
 ---
 title: Data Table
-description: Powerful table and datagrids built using TanStack Table.
-descriptionZh: "基于 TanStack Table 构建的强大表格与数据网格。"
+description: Sortable, filterable tables built with TanStack Table.
+descriptionZh: "基于 TanStack Table、可排序可筛选的表格。"
 base: base
 component: true
 links:
@@ -16,46 +16,19 @@ links:
 
 ## Introduction
 
-<Callout>
+Every data table is different: its own columns, sorting, filtering and data source. One component can't cover them all without losing the flexibility of a [headless](https://tanstack.com/table/latest/docs/overview#what-is-headless-ui) library.
 
-**This guide needs a package the kit doesn't ship.** It builds the table with [TanStack Table](https://tanstack.com/table) v9 (`@tanstack/react-table`), which you install yourself (see [Installation](#installation)). The kit gives you the `Table` parts, the inputs and the menus; TanStack Table gives you sorting, filtering, pagination and selection state. The preview above is the finished table, written with plain React state so it runs without the package.
-
-</Callout>
-
-Data tables differ from one product to the next: each has its own columns, sorting and filtering rules and data source. A single data-table component would have to cover all of them and would give up the flexibility of a [headless](https://tanstack.com/table/latest/docs/overview#what-is-headless-ui) table library.
-
-So the kit has no data-table component. This guide builds one from the `Table` parts, starting with a plain table and adding sorting, filtering, pagination and row selection step by step.
-
-<Callout className="mt-4">
-
-**Tip:** If you find yourself using the same table in multiple places in your app, you can always extract it into a reusable component.
-
-</Callout>
-
-## Table of Contents
-
-This guide will show you how to use [TanStack Table](https://tanstack.com/table) and the `<Table />` component to build your own custom data table. We'll cover the following topics:
-
-- [Set up Table Features](#set-up-table-features)
-- [Basic Table](#basic-table)
-- [Row Actions](#row-actions)
-- [Pagination](#pagination)
-- [Sorting](#sorting)
-- [Filtering](#filtering)
-- [Visibility](#visibility)
-- [Row Selection](#row-selection)
+So the kit has no data-table component. This guide builds one from the `Table` parts and [TanStack Table](https://tanstack.com/table), which you install yourself. The preview uses plain React state so it runs without TanStack Table.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+The `Table` parts come with `@prismshadow/penguin-kit` (see [Installation](/docs/installation)).
 
 Add `@tanstack/react-table` as well:
 
 ```bash
 pnpm add @tanstack/react-table
 ```
-
-`@tanstack/react-table` is not a dependency of the kit, so every code block below that imports it is an excerpt for your project, not code the kit checks.
 
 ## Prerequisites
 
@@ -108,7 +81,7 @@ The example is a Next.js page, but the same code works in any React framework.
 
 ## Set up Table Features
 
-TanStack Table v9 is feature-based: you opt into the behavior you want — sorting, filtering, pagination, and so on — by declaring it with `tableFeatures()`. Anything you don't list is tree-shaken out of your bundle. That includes the built-in filter and sort functions: register the ones your columns rely on under `filterFns` and `sortFns` (our email filter uses `includesString`, and string columns sort with `text` / `alphanumeric`).
+TanStack Table v9 includes only the features you list with `tableFeatures()`. Register the filter and sort functions your columns use under `filterFns` and `sortFns`: here `includesString` for the email filter, and `text` and `alphanumeric` for sorting.
 
 ```tsx showLineNumbers title="app/payments/data-table-features.ts" fragment
 import {
@@ -293,7 +266,7 @@ export function DataTable<TData extends RowData>({
 
 <Callout className="mt-4">
 
-**`<table.FlexRender />` vs `flexRender`:** This guide uses v9's `<table.FlexRender header={header} />` and `<table.FlexRender cell={cell} />` component, available right on the table instance — no extra import needed. The classic `flexRender(component, context)` helper from v8 still works too, if you prefer the function form (or need to render outside the component that owns `table`, where you can also import the standalone `<FlexRender />`).
+**Note:** This guide renders with `<table.FlexRender />`, which needs no import. The v8 `flexRender()` helper still works.
 
 </Callout>
 
@@ -422,7 +395,7 @@ export const columns = columnHelper.columns([
 ])
 ```
 
-You can access the row data using `row.original` in the `cell` function. Use this to handle actions for your row eg. use the `id` to make a DELETE call to your API.
+You can access the row data using `row.original` in the `cell` function. For example, use `row.original.id` to send a DELETE request to your API.
 
 </Steps>
 
@@ -434,7 +407,7 @@ Next, we'll add pagination to our table.
 
 ### Pagination is already enabled
 
-Because our features object includes `rowPaginationFeature` and `createPaginatedRowModel()`, the table automatically paginates rows into pages of 10 — there's nothing to add to `useTable`. See the [pagination docs](https://tanstack.com/table/latest/docs/framework/react/guide/pagination) for more information on customizing page size and implementing manual pagination.
+The features object already includes pagination, so rows come in pages of 10. See the [pagination docs](https://tanstack.com/table/latest/docs/framework/react/guide/pagination) to change the page size or paginate on the server.
 
 ### Add pagination controls
 
@@ -635,7 +608,7 @@ Filtering is now enabled for the `email` column. You can add filters to other co
 
 ## Visibility
 
-Adding column visibility is fairly simple using `@tanstack/react-table` visibility API.
+Use TanStack Table's visibility API to let people hide columns.
 
 <Steps className="mb-0 pt-2">
 

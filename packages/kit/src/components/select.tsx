@@ -87,16 +87,16 @@ function SelectContent({
         className="isolate z-50"
       >
         {/* A list aligned over its trigger only fades: scaling or sliding it would move the
-            selected item away from the trigger it sits on. The fade takes the press duration
-            (100ms) both ways, so the trigger's value and the selected item are not both
-            visible through each other for long. Base UI lines the item's text up with the
+            selected item away from the trigger it sits on. The fade is effects.fast (153ms,
+            most of it in the first 50ms) both ways, so the trigger's value and the selected
+            item are not both visible through each other for long. Base UI lines the item's text up with the
             trigger's value: 1px of popup padding matches the trigger's border, so the popup's
             edge covers the trigger's instead of leaving a 1px sliver beside it. */}
         <SelectPrimitive.Popup
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
           className={cn(
-            "pk-select-content pk-select-content-logical pk-menu-target relative isolate z-50 max-h-(--available-height) w-max max-w-(--available-width) min-w-[max(var(--anchor-width),--spacing(36))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto data-[align-trigger=true]:[--tw-enter-scale:1] data-[align-trigger=true]:[--tw-exit-scale:1] data-[align-trigger=true]:[--tw-enter-translate-x:0] data-[align-trigger=true]:[--tw-enter-translate-y:0] data-[align-trigger=true]:px-px data-[align-trigger=true]:[--tw-duration:var(--duration-press)]!",
+            "pk-select-content pk-menu-target relative isolate z-50 max-h-(--available-height) w-max max-w-(--available-width) min-w-[max(var(--anchor-width),--spacing(36))] origin-(--transform-origin) overflow-x-hidden overflow-y-auto data-[align-trigger=true]:[--motion-from-scale:1] data-[align-trigger=true]:px-px",
             className
           )}
           {...props}

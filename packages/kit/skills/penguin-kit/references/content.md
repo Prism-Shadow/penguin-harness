@@ -159,7 +159,7 @@ LogView
 
 ## Code Editor
 
-Edits code with CodeMirror 6, highlighted in the kit's code colors. Loads on first use.
+Edits code with CodeMirror 6, with syntax highlighting and line numbers. Loads on first use.
 
 - Exports: `CodeEditor`
 - Full page, every example's source inline: `/docs/components/code-editor.md` on the kit site
@@ -176,7 +176,9 @@ const [value, setValue] = React.useState(source)
 <CodeEditor value={value} onValueChange={setValue} language="ts" aria-label="penguin.config.ts" />
 ```
 
-Give it a height (`h-72`, or `flex-1` in a column). It scrolls inside.
+Give it a height, such as `h-72`. It scrolls inside.
+
+When you replace `value` from outside, the cursor and scroll position stay where they were.
 
 ## Mermaid
 
@@ -317,8 +319,6 @@ import { EditableText } from "@prismshadow/penguin-kit"
 />
 ```
 
-For a name that is usually read and sometimes renamed: a session title, a project name, a label in a list. It takes the font around it, so put it inside the heading or row it belongs to. A press, or Enter on it, turns it into a text box of the same size with the text selected. Enter or leaving the box saves; Escape puts the old text back. An empty box saves nothing unless `allowEmpty`. `onValueChange` fires once, on save, and only when the text changed. A pencil appears on hover and focus, and always on touch screens.
-
 ## Citation
 
 A numbered reference in text that shows its source.
@@ -350,7 +350,7 @@ import {
 </Citation>
 ```
 
-`CitationSource` shows a globe and the host of `href`. Give it children to show a site's name instead, and `icon` to show the site's own icon, such as an `<img>` of its favicon that you already have. The kit fetches nothing.
+`CitationSource` shows a globe and the host of `href`. Pass children to show the site's name, and `icon` for its favicon. The kit doesn't fetch favicons.
 
 ## QR Code
 

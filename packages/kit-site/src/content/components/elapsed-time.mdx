@@ -8,11 +8,11 @@ component: true
 
 <ComponentPreview name="elapsed-time-demo" />
 
-`ElapsedTime` shows how long a piece of work has run. While it runs, it ticks once a second in whole seconds; once it has an `endTime`, it shows the final duration, down to the tenth of a second. It is a `<time>` element, not a live region, so screen readers are not told every second.
+While the work runs, `ElapsedTime` ticks once a second. Screen readers don't announce each tick.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -24,23 +24,23 @@ import { ElapsedTime } from "@prismshadow/penguin-kit"
 <ElapsedTime startTime={run.startedAt} endTime={run.endedAt} />
 ```
 
-Pass `startTime` from the work itself, so the clock does not restart when the component remounts. A start time from a server can be slightly ahead of the local clock; a negative span reads as zero.
+Pass the work's own `startTime`, so the clock doesn't restart when the component remounts.
 
 ## Settled durations
 
-With `endTime`, the duration is final and the clock stops: `412ms`, `12.3s`, `3m 05s`, `1h 04m`.
+With `endTime`, the clock stops and shows the duration, such as `12.3s` or `3m 05s`.
 
 <ComponentPreview name="elapsed-time-settled" />
 
 ## Clock format
 
-Use `format="clock"` for a timer that reads like a clock. Pass a function to format the milliseconds yourself.
+Use `format="clock"` to show `01:05` instead of `1m 05s`. Pass a function to format the milliseconds yourself.
 
 <ComponentPreview name="elapsed-time-clock" />
 
 ## Countdown
 
-`Countdown` shows the time left until `to`, and calls `onComplete` once at zero. It is as wide as its first reading, so `10` ticking down to `9` does not move the words after it or a button at the end of the line. Announce the phase change ("Retrying now") yourself, never the seconds.
+`Countdown` shows the time left until `to`, and calls `onComplete` at zero. It keeps its width as it counts down. Screen readers don't announce the countdown; announce what happens at zero yourself, such as "Retrying now".
 
 <ComponentPreview name="elapsed-time-countdown" />
 
@@ -52,8 +52,8 @@ Use `format="clock"` for a timer that reads like a clock. Pass a function to for
 | ----------- | ---------------------------------------- | ------------ | -------------------------------------------------------------------- |
 | `startTime` | `Date \| number \| string`               | mount time   | When the work started.                                               |
 | `endTime`   | `Date \| number \| string`               | -            | When the work ended. The duration is then final.                     |
-| `running`   | `boolean`                                | `true`       | Keep ticking. Turn it off to hold the last value.                    |
-| `offset`    | `number`                                 | `0`          | A settled earlier segment, in milliseconds, counted on top.          |
+| `running`   | `boolean`                                | `true`       | Set to `false` to pause on the current value.                        |
+| `offset`    | `number`                                 | `0`          | Milliseconds already spent, such as before a pause, added on top.    |
 | `format`    | `"short" \| "clock" \| (ms) => ReactNode` | `"short"`   | How to show the duration.                                            |
 | `interval`  | `number`                                 | `1000`       | Milliseconds between two updates.                                    |
 

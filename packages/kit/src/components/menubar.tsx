@@ -79,7 +79,7 @@ function MenubarContent({
       alignOffset={alignOffset}
       sideOffset={sideOffset}
       className={cn(
-        "pk-menubar-content pk-menubar-content-logical pk-menu-target",
+        "pk-menubar-content pk-menu-target",
         className
       )}
       {...props}

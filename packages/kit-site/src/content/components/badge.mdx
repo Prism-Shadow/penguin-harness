@@ -10,7 +10,7 @@ component: true
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -48,13 +48,13 @@ Use the `render` prop to render a link as a badge.
 
 ## Status
 
-Use `variant="success"`, `"warning"`, `"info"` or `"destructive"` for a status. Prefer these over palette classes: they follow the theme and keep text contrast above 4.5:1 in both modes.
+Use `variant="success"`, `"warning"`, `"info"` or `"destructive"` for a status instead of palette classes. They stay readable in light and dark mode.
 
 <ComponentPreview name="badge-colors" />
 
 ## Count, dot and label
 
-A count over a control, a dot for "something new", and a word such as "Beta" are all badges. Cap a count at `99+`, and put the number in the control's name: the badge itself is hidden from screen readers. The dot is an empty badge sized `size-2 rounded-full p-0`.
+Show a count, a dot or a label such as "Beta". Cap counts at `99+`, and make a dot from an empty badge with `size-2 rounded-full p-0`. Put the count in the button's `aria-label` and hide the badge with `aria-hidden`.
 
 <ComponentPreview name="badge-count" />
 

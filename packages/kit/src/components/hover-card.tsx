@@ -37,7 +37,7 @@ function HoverCardContent({
         <PreviewCardPrimitive.Popup
           data-slot="hover-card-content"
           className={cn(
-            "pk-hover-card-content pk-hover-card-content-logical z-50 origin-(--transform-origin) outline-hidden",
+            "pk-hover-card-content z-50 origin-(--transform-origin) outline-hidden",
             className
           )}
           {...props}
