@@ -2446,4 +2446,35 @@
   .pk-code-editor-fallback {
     @apply px-3 py-2.5 leading-[1.6] text-(--code-foreground) [[data-wrap]>&]:whitespace-pre-wrap;
   }
+
+  /* MARK: Html Preview */
+  .pk-html-preview {
+    @apply rounded-lg border border-input text-foreground dark:bg-input-fill/30;
+  }
+
+  .pk-html-preview-header {
+    @apply gap-2 border-b px-3 py-2 text-muted-foreground;
+  }
+
+  .pk-html-preview-title {
+    @apply text-sm font-medium text-foreground;
+  }
+
+  .pk-html-preview-actions {
+    @apply -my-1 -me-1.5 gap-1;
+  }
+
+  .pk-html-preview-content {
+    @apply max-h-[32rem] min-h-32 overflow-hidden;
+  }
+
+  /* A page is drawn on white, as a browser would: the author wrote it for a page, not for the
+     app's dark canvas. */
+  .pk-html-preview-frame {
+    @apply h-64 bg-white [color-scheme:light];
+  }
+
+  .pk-html-preview-source {
+    @apply text-sm leading-relaxed;
+  }
 }
