@@ -83,6 +83,32 @@ function rehypeKeepQuotes() {
   };
 }
 
+/**
+ * Full-width punctuation right after an inline code chip (`--ease-out`。) would sit a chip's padding
+ * plus the glyph's side bearing away from it, a visible gap in Chinese text. The punctuation goes
+ * in a span that app.css pulls back against the chip.
+ */
+function rehypePunctAfterCode() {
+  return (tree: HastNode) => {
+    const walk = (n: HastNode) => {
+      if (!n.children) return;
+      const out: HastNode[] = [];
+      n.children.forEach((c, i) => {
+        const prev = n.children![i - 1];
+        if (c.type === "text" && prev?.type === "element" && prev.tagName === "code" && /^[。，；：！？、」）]/.test(c.value ?? "")) {
+          out.push({ type: "element", tagName: "span", properties: { className: ["kit-punct-after-code"] }, children: [{ type: "text", value: c.value![0] }] });
+          if (c.value!.length > 1) out.push({ type: "text", value: c.value!.slice(1) });
+        } else {
+          walk(c);
+          out.push(c);
+        }
+      });
+      n.children = out;
+    };
+    walk(tree);
+  };
+}
+
 /** Keeps a code fence's `title="…"` (```json title="package.json") as data-title on its <pre>. */
 function rehypeFenceTitle() {
   return (tree: HastNode) => {
@@ -188,7 +214,7 @@ export default defineConfig({
         // Only .mdx is a page: a .md file (DESIGN.md?raw) is imported as text.
         include: /\.mdx$/,
         remarkPlugins: [remarkGfm, remarkFrontmatter, [remarkMdxFrontmatter, { name: "frontmatter" }]],
-        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle, rehypeKeepQuotes],
+        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle, rehypeKeepQuotes, rehypePunctAfterCode],
         providerImportSource: undefined,
       }),
     },

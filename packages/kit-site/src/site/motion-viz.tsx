@@ -76,7 +76,7 @@ const yOf = (v: number) => H - PAD - v * (H - 2 * PAD) * 0.82
  * Small multiples: progress over each spring's own settle time, the dashed line at the end value,
  * with the spring's name, settle time and use under it.
  */
-export function SpringCurves() {
+export function SpringCurves({ caption }: { caption?: React.ReactNode }) {
   const { lang } = usePrefs()
   const curves = useCurves()
   return (
@@ -113,6 +113,7 @@ export function SpringCurves() {
           )
         })}
       </div>
+      {caption ? <figcaption className="text-muted-foreground mt-3 text-sm text-pretty">{caption}</figcaption> : null}
     </figure>
   )
 }

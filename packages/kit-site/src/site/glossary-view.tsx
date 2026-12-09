@@ -54,15 +54,15 @@ const zhQualifier: Record<string, string> = {
   "代理 for an agent (代理 is also “proxy”)": "指 Agent 时（「代理」也指网络代理）",
   "审批 on a button": "用在按钮上时",
   "上下文长度 (only for a model's context length)": "只在指模型的上下文长度时可用",
-  "令牌 (auth tokens only)": "（「令牌」只用于访问令牌）",
+  "令牌 (auth tokens only)": "「令牌」只用于访问令牌",
   "令牌 for a design token (auth tokens only)": "指设计 Token 时（「令牌」只用于访问令牌）",
   "bare 提示 (means hint)": "单独使用时（「提示」指操作提示）",
   "执行 for a run (allowed when the English says execute, or the object is a command or action)":
-    "执行：英文是 execute 或对象是命令时可用",
+    "英文是 execute，或对象是命令时可用",
   "计划 / 方案 for a billing plan": "指套餐时",
   "快照 for a checkpoint": "指检查点时",
   "设备 for a machine": "指机器时",
-  "程序坞 (the macOS Dock)": "程序坞：那是 macOS 的 Dock",
+  "程序坞 (the macOS Dock)": "指 macOS 的 Dock",
 }
 
 /**
@@ -164,7 +164,7 @@ export function Glossary() {
               {term.forbidden?.length ? (
                 <div className="min-w-0 leading-relaxed">
                   <span className="sr-only">{t.not}</span>
-                  <ul className="flex flex-wrap gap-x-5 gap-y-0.5">
+                  <ul className="flex flex-wrap gap-x-2 gap-y-0.5">
                     {term.forbidden.map((f) => {
                       const split = splitForbidden(f.label)
                       const { words } = split
@@ -173,7 +173,7 @@ export function Glossary() {
                         // Inline, so a long note wraps on after the struck words rather than under them.
                         <li key={f.label}>
                           {words.map((w) => (
-                            <del key={w} lang="zh-CN" className="text-muted-foreground me-2 decoration-1">
+                            <del key={w} lang="zh-CN" className="text-muted-foreground me-2 decoration-1 last:me-0">
                               {w}
                             </del>
                           ))}

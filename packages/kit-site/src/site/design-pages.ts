@@ -42,7 +42,7 @@ export const designPages: DesignPage[] = [
   page("focus", "Focus and state", "焦点与状态", "Keyboard focus is always visible.", "键盘焦点始终可见。", ["Focus and state"]),
   page("motion", "Motion", "动效", "Quick and quiet. What moves runs on a spring.", "快而安静。会移动的东西都用弹簧。", ["Motion"]),
   page("iconography", "Iconography", "图标", "Lucide, 16px in controls, 14px in dense rows.", "Lucide 图标，控件中 16px，紧凑行中 14px。", ["Iconography"]),
-  { ...page("tokens", "Tokens", "设计 Token", "Type, radius and shadow tokens, shown in the current mode.", "当前模式下显示的字体、圆角和阴影 Token。"), custom: true },
+  { ...page("tokens", "Tokens", "设计 Token", "Radius and shadow step up with depth; product text stays 13–14px.", "圆角和阴影随深度递增；产品界面文字为 13–14px。"), custom: true },
   page("writing", "Writing", "文案", "Plain words. Every line earns its place.", "用朴素的词。每一行都要有用。", ["Voice"]),
   page("terminology", "Terminology", "术语", "One word for one thing, in English and Chinese.", "一个概念一个词，中英文都是。"),
 ]

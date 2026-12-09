@@ -47,7 +47,7 @@ export function TokensPage() {
   return (
     // A page of the Design section (src/pages/design-page.tsx gives it its title and actions).
     <div data-page="tokens">
-      <p className="text-muted-foreground max-w-2xl text-sm">
+      <p className="max-w-2xl text-[15px] text-pretty">
         {zh ? "颜色 Token 见" : "Color tokens are in "}
         <Link to="/design/color#palette" className="text-foreground font-medium underline underline-offset-4">
           {zh ? "颜色页的色板" : "the Color palette"}
@@ -57,7 +57,7 @@ export function TokensPage() {
 
       <section className="mt-10">
         <h2 className="font-heading text-lg font-semibold">{zh ? "字体层级" : "Type scale"}</h2>
-        <p className="text-muted-foreground mt-1 mb-4 max-w-2xl text-sm">
+        <p className="mt-1 mb-4 max-w-2xl text-[15px] text-pretty">
           {zh ? "英文用 Geist，代码用 Geist Mono，中文用系统字体。" : "Geist for text, Geist Mono for code, the system face for Chinese."}
         </p>
         <div className="divide-y rounded-xl border">
@@ -80,11 +80,12 @@ export function TokensPage() {
 
       <section className="mt-12">
         <h2 className="font-heading text-lg font-semibold">{zh ? "圆角" : "Radius"}</h2>
-        <p className="text-muted-foreground mt-1 mb-4 max-w-2xl text-sm">
-          {zh ? "表面越深，圆角越大。" : "Radius grows with depth."}{" "}
+        <p className="mt-1 mb-4 max-w-2xl text-[15px] text-pretty">
+          {zh ? "表面越深，圆角越大，见" : "Radius grows with depth: see "}
           <Link to="/design/shape" className="text-foreground font-medium underline underline-offset-4">
             {zh ? "形状与层级" : "Shape and elevation"}
           </Link>
+          {zh ? "。" : "."}
         </p>
         <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 lg:grid-cols-6">
           {RADII.map((r) => (
@@ -104,7 +105,7 @@ export function TokensPage() {
 
       <section className="mt-12">
         <h2 className="font-heading text-lg font-semibold">{zh ? "阴影" : "Shadow"}</h2>
-        <p className="text-muted-foreground mt-1 mb-4 max-w-2xl text-sm">
+        <p className="mt-1 mb-4 max-w-2xl text-[15px] text-pretty">
           {zh ? "标签页、滑块和浮起的表面有阴影；按钮、输入框和代码块没有。" : "Tabs, thumbs and floating surfaces cast a shadow; buttons, fields and code blocks don't."}
         </p>
         <div className="bg-muted grid grid-cols-1 gap-6 rounded-xl p-5 sm:grid-cols-3">
@@ -117,7 +118,7 @@ export function TokensPage() {
               <span className="flex items-center justify-between gap-1">
                 <code className="font-mono text-[11px]">
                   {s.token}
-                  {s.ring ? " + ring" : ""}
+                  {s.ring ? ", ring" : ""}
                 </code>
                 <Copy value={s.ring ? `${s.token} ring-1 ring-foreground/10` : s.token} zh={zh} />
               </span>

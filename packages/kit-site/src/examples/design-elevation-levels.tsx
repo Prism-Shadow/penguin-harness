@@ -6,7 +6,7 @@ const levels = [
   { level: "0", className: "border border-dashed border-foreground/20", spec: "none", use: "Canvas, fields" },
   { level: "1", className: "bg-card ring-1 ring-foreground/10", spec: "ring", use: "Card" },
   { level: "2", className: "bg-card shadow-sm", spec: "shadow-sm", use: "Active tab, switch thumb" },
-  { level: "3", className: "bg-popover shadow-md ring-1 ring-foreground/10", spec: "shadow-md + ring", use: "Popover, menu" },
+  { level: "3", className: "bg-popover shadow-md ring-1 ring-foreground/10", spec: "shadow-md, ring", use: "Popover, menu" },
   { level: "4", className: "bg-popover shadow-lg", spec: "shadow-lg", use: "Sheet, toast" },
 ]
 
@@ -18,7 +18,7 @@ export function DesignElevationLevels() {
         <figure key={l.level} className="flex flex-col gap-2">
           <div className={`flex h-20 items-center justify-center rounded-xl text-sm font-medium ${l.className}`}>{l.level}</div>
           <figcaption className="text-xs">
-            <code className="font-mono">{l.spec}</code>
+            <code className="font-mono whitespace-nowrap">{l.spec}</code>
             <span className="text-muted-foreground block break-keep">{l.use}</span>
           </figcaption>
         </figure>

@@ -38,13 +38,13 @@ const copy = {
     format: "Format",
     copied: "Copied",
     also: "Also: ",
-    hint: "Components use these names, never a palette class like bg-blue-500.",
+    hint: "Click to copy. Use these names, never a class like bg-blue-500.",
   },
   zh: {
     format: "格式",
     copied: "已复制",
     also: "又名：",
-    hint: "组件只用这些名字，不用 bg-blue-500 这样的调色板类名。",
+    hint: "点击即可复制。只用这些名字，不用 bg-blue-500 这类类名。",
   },
 }
 
@@ -144,7 +144,7 @@ export function Palette() {
             {f.note ? <p className="text-muted-foreground mt-1 text-sm leading-normal text-pretty">{f.note[lang]}</p> : null}
           </div>
           {/* A row per swatch on a phone, so a name never breaks; five a row from 640px. */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))] sm:gap-x-3 sm:gap-y-5">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-4 sm:gap-x-3 sm:gap-y-5">
             {groupByValue(f.tokens, values).map(({ token, aliases }) => (
               <Swatch
                 key={token}
@@ -222,7 +222,7 @@ function Swatch({
         {aliases.length ? (
           // The aliases wrap between names, never inside one.
           <span className="text-muted-foreground font-mono text-[11px]">
-            <span className="font-sans">{also}</span>
+            <span className="font-sans text-xs">{also}</span>
             {aliases.map((a, i) => (
               <React.Fragment key={a}>
                 <span className="inline-block max-w-full truncate align-bottom">

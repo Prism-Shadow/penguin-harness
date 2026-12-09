@@ -7,9 +7,7 @@ description: Quick and quiet. What moves runs on a spring.
 
 `spatial` springs move, `effects` springs fade; the dashed line is where each settles.
 
-<SpringCurves />
-
-The `expressive` springs overshoot, so they are for landing pages only.
+<SpringCurves caption={<>The <code>expressive</code> springs overshoot, so they are for landing pages only.</>} />
 
 ## Try them \{#try\}
 
@@ -33,13 +31,13 @@ Files wrap onto new lines and reflow as they come and go.
 
 ### Suggestions \{#suggestions\}
 
-A clicked suggestion fades out; Bring them back fades them all in again.
+A clicked suggestion fades out; “Bring them back” fades them all in again.
 
 <ComponentPreview name="motion-suggestions" />
 
 ### Plan steps \{#plan\}
 
-Revise the plan adds a step between two others; Reorder slides them into place.
+“Revise the plan” adds a step between two others; “Reorder” slides them into place.
 
 <ComponentPreview name="motion-plan" />
 
@@ -74,8 +72,10 @@ A spring in CSS is a curve and a duration, used as a pair:
 ```css
 .panel {
   transition:
-    translate var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
-    opacity var(--duration-spring-effects-default) var(--ease-spring-effects-default);
+    translate
+      var(--duration-spring-spatial-default) var(--ease-spring-spatial-default),
+    opacity
+      var(--duration-spring-effects-default) var(--ease-spring-effects-default);
 }
 ```
 
