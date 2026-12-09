@@ -1,14 +1,12 @@
 import * as React from "react"
-import { Link } from "react-router"
 import { CheckIcon } from "lucide-react"
-import { buttonVariants, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from "@prismshadow/penguin-kit"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from "@prismshadow/penguin-kit"
 
 import { families } from "../site/color-families"
-import { PageHero } from "../site/page-hero"
 import { usePrefs } from "../site/prefs"
 
-/** Display order on the 11-column grid: neutrals, ink and lines; status and chart; code; then
- *  Emperor gold on a row of its own, so the loudest color never sits beside the near-white tiles. */
+/** Display order: neutrals, ink and lines; status and chart; code; then Emperor gold last, so the
+ *  loudest color never sits beside the near-white tiles. */
 const order = ["ice", "ink", "lines", "status", "chart", "code", "brand"]
 
 /** Tokens of one family that hold the same value in the current mode share one swatch (white is
@@ -30,19 +28,11 @@ const formatLabels: Record<Format, string> = { class: "class", var: "var()", okl
 
 const copy = {
   en: {
-    title: "The palette, in every format",
-    lead: "Every color token of the kit, live in the current mode, ready to copy as a class name, a CSS variable, oklch, hex or rgb.",
-    browse: "Browse colors",
-    tokens: "All tokens",
     format: "Format",
     copied: "Copied",
     hint: "Click a swatch to copy it. Components use these names, never a palette class like bg-blue-500.",
   },
   zh: {
-    title: "色板，任意格式",
-    lead: "组件库的每个颜色变量，按当前明暗模式实时读取，可复制为类名、CSS 变量、oklch、hex 或 rgb。",
-    browse: "浏览颜色",
-    tokens: "全部设计变量",
     format: "格式",
     copied: "已复制",
     hint: "点击色块即可复制。组件只用这些名字，从不用 bg-blue-500 这样的调色板类名。",
@@ -102,92 +92,62 @@ function useTokenValues() {
   return values
 }
 
-export function ColorsPage() {
+/**
+ * The palette on the Design section's Color page (under DESIGN.md §Color, through the include
+ * src/design/examples/color/_end.mdx): every color token by family, live in the current mode, as
+ * swatches that copy themselves in the chosen format. The swatches fill the page's column, so a
+ * family wraps to as many rows as it needs.
+ */
+export function Palette() {
   const { lang } = usePrefs()
   const t = copy[lang]
   const values = useTokenValues()
   const [format, setFormat] = React.useState<Format>("class")
-  // One polite live region for the page: a swatch's own "Copied" would be read from inside the
+  // One polite live region for the palette: a swatch's own "Copied" would be read from inside the
   // button the reader is on, which screen readers do not announce.
   const [announcement, setAnnouncement] = React.useState("")
   const items = formats.map((f) => ({ value: f, label: formatLabels[f] }))
   return (
-    <div className="flex flex-1 flex-col" data-page="colors">
-      <PageHero
-        title={t.title}
-        lead={t.lead}
-        actions={
-          <>
-            <a href="#colors" className={buttonVariants({ size: "lg" })}>
-              {t.browse}
-            </a>
-            <Link to="/design/tokens" className={buttonVariants({ variant: "secondary", size: "lg" })}>
-              {t.tokens}
-            </Link>
-          </>
-        }
-      />
-      {/* From xl the families pack into an 11-column grid, each as wide as its swatches, so short
-          families share a row instead of leaving most of it empty. */}
-      <div
-        id="colors"
-        className="mx-auto grid w-full max-w-[1400px] scroll-mt-20 grid-cols-1 gap-x-3 gap-y-14 px-6 pb-20 xl:grid-cols-11"
-      >
-        {/* One format for the whole page, set once above the swatches. */}
-        <div className="-mb-6 flex flex-wrap items-center justify-between gap-3 xl:col-span-full">
-          <p className="text-muted-foreground min-w-0 text-sm text-pretty">{t.hint}</p>
-          <Select items={items} value={format} onValueChange={(v) => v && setFormat(v as Format)}>
-            <SelectTrigger size="sm" className="w-36" aria-label={t.format}>
-              <span className="text-muted-foreground">{t.format}:</span>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {items.map((i) => (
-                <SelectItem key={i.value} value={i.value}>
-                  {i.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        {order.map((id) => families.find((f) => f.id === id)!).map((f) => {
-          const groups = groupByValue(f.tokens, values)
-          return (
-          // From xl a family's header and swatches sit on the grid's rows (subgrid), so families
-          // that share a row line their swatches up whatever the length of their notes.
-          <section
-            key={f.id}
-            id={f.id}
-            aria-labelledby={`${f.id}-title`}
-            className={cn(
-              "grid min-w-0 scroll-mt-20 content-start gap-y-4 xl:row-span-2 xl:grid-rows-subgrid xl:[grid-column:span_var(--n)/span_var(--n)]",
-              f.id === "brand" && "xl:col-start-1"
-            )}
-            // At least three columns, so a family of one swatch (gold in dark) still has room for its note.
-            style={{ "--n": Math.min(Math.max(groups.length, 3), 11) } as React.CSSProperties}
-          >
-            <div className="min-w-0">
-              <h2 id={`${f.id}-title`} className="font-heading text-base font-semibold">
-                {f.title[lang]}
-              </h2>
-              {f.note ? <p className="text-muted-foreground mt-1 text-sm text-pretty">{f.note[lang]}</p> : null}
-            </div>
-            <div className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-[repeat(var(--n),minmax(0,1fr))]">
-              {groups.map(({ token, aliases }) => (
-                <Swatch
-                  key={token}
-                  token={token}
-                  aliases={aliases}
-                  value={values[token] ?? ""}
-                  format={format}
-                  onCopied={(text) => setAnnouncement(`${t.copied}: ${text}`)}
-                />
-              ))}
-            </div>
-          </section>
-          )
-        })}
+    <div className="not-prose my-6 flex flex-col gap-10" data-palette>
+      {/* One format for the whole palette, set once above the swatches. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-muted-foreground min-w-0 flex-1 basis-60 text-sm text-pretty">{t.hint}</p>
+        <Select items={items} value={format} onValueChange={(v) => v && setFormat(v as Format)}>
+          <SelectTrigger size="sm" className="w-36" aria-label={t.format}>
+            <span className="text-muted-foreground">{t.format}:</span>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {items.map((i) => (
+              <SelectItem key={i.value} value={i.value}>
+                {i.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
+      {order.map((id) => families.find((f) => f.id === id)!).map((f) => (
+        <section key={f.id} id={f.id} aria-labelledby={`${f.id}-title`} className="flex min-w-0 scroll-mt-20 flex-col gap-4">
+          <div className="min-w-0">
+            <h3 id={`${f.id}-title`} className="font-heading text-base font-semibold">
+              {f.title[lang]}
+            </h3>
+            {f.note ? <p className="text-muted-foreground mt-1 text-sm leading-normal text-pretty">{f.note[lang]}</p> : null}
+          </div>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(5.25rem,1fr))] gap-x-3 gap-y-5">
+            {groupByValue(f.tokens, values).map(({ token, aliases }) => (
+              <Swatch
+                key={token}
+                token={token}
+                aliases={aliases}
+                value={values[token] ?? ""}
+                format={format}
+                onCopied={(text) => setAnnouncement(`${t.copied}: ${text}`)}
+              />
+            ))}
+          </div>
+        </section>
+      ))}
       <div role="status" aria-live="polite" className="sr-only">
         {announcement}
       </div>

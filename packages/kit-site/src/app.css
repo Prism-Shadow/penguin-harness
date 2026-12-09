@@ -158,6 +158,45 @@
     @apply text-muted-foreground absolute top-3 left-0 font-mono text-sm leading-[1.75] tabular-nums;
   }
 
+  /* A wide table of prose (mdx-components.tsx, Table data-rows): one record per row at every width.
+     The first cell is the record's title; each other cell is a line, its column name in a 6rem
+     gutter (stacked under it below sm). */
+  .kit-table-wrap[data-rows] {
+    @apply overflow-visible;
+  }
+  .kit-table-wrap[data-rows] :is(table, tbody, tr) {
+    display: block;
+  }
+  .kit-table-wrap[data-rows] thead {
+    @apply sr-only;
+  }
+  .kit-table-wrap[data-rows] tr {
+    @apply border-b py-3;
+  }
+  .kit-table-wrap[data-rows] tr:first-child {
+    @apply border-t;
+  }
+  .kit-table-wrap[data-rows] td {
+    @apply relative block border-0 px-0 py-0.5 sm:pl-28;
+  }
+  .kit-table-wrap[data-rows] td::before,
+  .kit-table-wrap[data-rows] td:not(:empty, :has(> code:only-child))::before {
+    content: attr(data-label);
+    display: block;
+    width: auto;
+    @apply text-muted-foreground text-sm leading-[1.75] sm:absolute sm:top-0.5 sm:left-0;
+  }
+  .kit-table-wrap[data-rows] td:first-child {
+    @apply mb-1 pl-0 font-medium sm:pl-0;
+  }
+  .kit-table-wrap[data-rows] td:first-child::before,
+  .kit-table-wrap[data-rows] td:first-child:not(:empty, :has(> code:only-child))::before {
+    display: none;
+  }
+  .kit-table-wrap[data-rows] td:empty {
+    display: none;
+  }
+
   /* The stage is the canvas, so a demo's Card keeps its sheet against it. With its source under
      it (ui.shadcn.com's preview), the frame draws the one border round both. */
   .kit-preview-stage {

@@ -7,7 +7,6 @@ import { TooltipProvider } from "@prismshadow/penguin-kit"
 
 import { BlocksPage, BlockView } from "./pages/blocks"
 import { ChartsPage } from "./pages/charts"
-import { ColorsPage } from "./pages/colors"
 import { ComponentsIndex } from "./pages/components-index"
 import { DesignPage } from "./pages/design-page"
 import { DocsPage } from "./pages/docs-page"
@@ -106,7 +105,7 @@ function App() {
               <Route path="/motion" element={<MotionPage />} />
               <Route path="/blocks" element={<BlocksPage />} />
               <Route path="/blocks/:category" element={<BlocksPage />} />
-              <Route path="/colors" element={<ColorsPage />} />
+              <Route path="/colors" element={<Moved to="/design/color#palette" />} />
               <Route path="/charts" element={<ChartsPage />} />
               <Route path="/charts/:type" element={<ChartsPage />} />
               <Route element={<DesignLayout />}>

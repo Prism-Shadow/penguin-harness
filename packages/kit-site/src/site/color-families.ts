@@ -1,5 +1,5 @@
 /**
- * The color families of /colors (src/pages/colors.tsx) and of its Markdown variant /colors.md
+ * The color families of the palette on /design/color (src/pages/colors.tsx) and of its Markdown (/design/color.md, /colors.md)
  * (scripts/lib/agent-docs.mjs). Data only, so the build script can read it.
  */
 export type L = { en: string; zh: string }

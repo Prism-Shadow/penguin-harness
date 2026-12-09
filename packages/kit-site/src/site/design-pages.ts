@@ -21,7 +21,7 @@ export type DesignPage = {
 
 export const designGroups: { id: string; title: { en: string; zh: string }; slugs: string[] }[] = [
   { id: "design", title: { en: "Design", zh: "设计" }, slugs: ["index", "principles"] },
-  { id: "foundations", title: { en: "Foundations", zh: "基础" }, slugs: ["tokens"] },
+  { id: "foundations", title: { en: "Foundations", zh: "基础" }, slugs: ["color", "tokens"] },
 ]
 
 export const designPages: DesignPage[] = [
@@ -42,6 +42,15 @@ export const designPages: DesignPage[] = [
       zh: "界面为何而做、每条规则背后的六条原则，以及在这里算错的做法。",
     },
     sections: ["(intro)", "Brief", "Principles", "Things that are wrong here"],
+  },
+  {
+    slug: "color",
+    title: { en: "Color", zh: "颜色" },
+    description: {
+      en: "A neutral palette with color kept for status and the brand mark, and every color token in light and dark.",
+      zh: "中性色板，颜色只留给状态和品牌标志；以及每个颜色令牌在亮色与暗色下的取值。",
+    },
+    sections: ["Color"],
   },
   {
     slug: "tokens",

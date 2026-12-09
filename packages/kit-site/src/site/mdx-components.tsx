@@ -3,6 +3,7 @@ import { Link } from "react-router"
 import { Alert, AlertDescription, AlertTitle, Kbd, KbdGroup, cn, kitStrings, type KitStrings } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "./code"
+import { Palette } from "../pages/colors"
 import { DesignIndex } from "./design-index"
 import { ComponentPreview } from "./component-preview"
 import { useScrollFocusable } from "./scroll-focus"
@@ -108,16 +109,22 @@ function Step({ children }: { children?: React.ReactNode }) {
 function Table(props: React.ComponentProps<"table">) {
   const ref = useScrollFocusable<HTMLDivElement>()
   const [stack, setStack] = React.useState(false)
+  const [rows, setRows] = React.useState(false)
   React.useLayoutEffect(() => {
     const table = ref.current?.querySelector("table")
     if (!table) return
     const labels = [...table.querySelectorAll("thead th")].map((th) => th.textContent ?? "")
     setStack(labels.length >= 3)
+    // Four or more columns with prose in them (DESIGN.md's Color and Springs tables) do not fit the
+    // 640px column: at every width each row becomes a record, its first cell the title and the rest
+    // labelled lines, so the last column (the "Use", the reason) is never behind a sideways scroll.
+    const longest = Math.max(0, ...[...table.querySelectorAll("tbody td")].map((td) => (td.textContent ?? "").length))
+    setRows(labels.length >= 4 && longest > 60)
     for (const row of table.querySelectorAll("tbody tr"))
       [...row.children].forEach((cell, i) => labels[i] && cell.setAttribute("data-label", labels[i]))
   }, [ref, props.children])
   return (
-    <div ref={ref} className="kit-table-wrap" data-stack={stack || undefined}>
+    <div ref={ref} className="kit-table-wrap" data-stack={stack || undefined} data-rows={rows || undefined}>
       <table {...props} />
     </div>
   )
@@ -153,6 +160,7 @@ function KitStringsTable() {
 export const mdxComponents = {
   KitStringsTable,
   DesignIndex,
+  Palette,
   h2: heading(2),
   h3: heading(3),
   pre: Pre,

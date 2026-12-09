@@ -220,10 +220,11 @@ export async function designMarkdown(page, design, { origin = "", lang = "en", k
   return pageMarkdown({ src: withIndex, zhSrc: withIndex }, { origin, lang, kitStrings }).replace(/^# .*\n\n(.*\n\n)?/, head)
 }
 
-/** What a generated page's Markdown adds after its DESIGN.md text (the Color page's token table). */
+/** What a generated page's Markdown adds after its DESIGN.md text: the Color page's palette. */
 async function designExtra(page) {
-  void page
-  return ""
+  if (page.slug !== "color") return ""
+  const palette = (await colorsMarkdown()).replace(/^# Colors\n\n/, "").replace(/^## /gm, "### ")
+  return `\n## Palette\n\n${palette}`
 }
 
 /** `/design/tokens.md`: the color tokens, then radius, shadow and timing tokens from tokens.css. */
@@ -413,7 +414,6 @@ const tsxFiles = (dir) =>
 export const SITE_PAGES = [
   { route: "/charts", title: "Charts", description: "Every chart recipe (area, bar, line, pie, donut, radar, radial, scatter, sparkline, tooltips), each with its full source." },
   { route: "/blocks", title: "Blocks", description: "Whole screens built from the kit (chat, dashboard, settings, files, login…), each with its full source." },
-  { route: "/colors", title: "Colors", description: "Every color token by family, with its role and its light and dark values." },
 ]
 
 /** `/charts.md`: every chart recipe under src/charts, by type, with its source. */
@@ -522,7 +522,7 @@ export function llmsTxt(site, { origin = "" } = {}) {
     .concat("\n")
 }
 
-/** `/llms-full.txt`: every page's Markdown, in llms.txt order, then the site pages (charts, blocks, colors). */
+/** `/llms-full.txt`: every page's Markdown, in llms.txt order, then the site pages (charts, blocks) and Design. */
 export function llmsFullTxt(site, { origin = "", kitStrings, extra = [] } = {}) {
   const pages = [...site.docs, ...site.groups.flatMap((g) => g.pages)]
   return [
@@ -543,7 +543,6 @@ export async function agentFiles({ origin = "" } = {}) {
   const extra = [
     ["/charts", chartsMarkdown({ origin })],
     ["/blocks", blocksMarkdown()],
-    ["/colors", await colorsMarkdown()],
   ]
   for (const p of site.design.pages) {
     const en = await designMarkdown(p, site.design, { origin, kitStrings })
@@ -557,6 +556,8 @@ export async function agentFiles({ origin = "" } = {}) {
   files.set("llms.txt", llmsTxt(site, { origin }))
   files.set("llms-full.txt", llmsFullTxt(site, { origin, kitStrings, extra }))
   for (const [route, md] of extra) files.set(`${route.slice(1)}.md`, md)
+  // /colors moved to /design/color (its palette); the old Markdown URL keeps answering.
+  files.set("colors.md", await colorsMarkdown())
   for (const p of [...site.docs, ...site.components]) {
     files.set(mdRoute(p.route).slice(1), pageMarkdown(p, { origin, kitStrings }))
     if (p.zhSrc) files.set(`${p.route.slice(1)}.zh.md`, pageMarkdown(p, { origin, lang: "zh", kitStrings }))
