@@ -2372,4 +2372,43 @@
   .pk-diff-empty {
     @apply px-3 py-2 text-sm text-muted-foreground;
   }
+
+  /* MARK: Log View */
+  /* The code-block surface, dense: 12px lines on a fixed 20px rhythm, so an unwrapped log needs
+     no measuring. Earlier lines are muted; the line a running job is on can stand out in ink. */
+  .pk-log-view {
+    @apply rounded-lg border border-input text-foreground dark:bg-input-fill/30 has-[[role=log]:focus-visible]:ring-2 has-[[role=log]:focus-visible]:ring-ring has-[[role=log]:focus-visible]:ring-offset-2 has-[[role=log]:focus-visible]:ring-offset-background;
+  }
+
+  .pk-log-view-header {
+    @apply gap-2 border-b px-3 py-2 text-muted-foreground;
+  }
+
+  .pk-log-view-title {
+    @apply text-sm font-medium text-foreground;
+  }
+
+  .pk-log-view-actions {
+    @apply -my-1 -me-1.5 gap-1;
+  }
+
+  .pk-log-view-content {
+    @apply py-2 text-xs leading-5 text-muted-foreground;
+  }
+
+  .pk-log-view-line {
+    @apply min-h-5 px-3 whitespace-pre [[data-wrap]_&]:whitespace-pre-wrap [[data-wrap]_&]:wrap-anywhere;
+
+    &[data-last] {
+      @apply text-foreground;
+    }
+  }
+
+  .pk-log-view-line-number {
+    @apply me-3 w-(--log-view-digits) text-end text-(--code-number) tabular-nums;
+  }
+
+  .pk-log-view-jump {
+    @apply bg-popover shadow-md;
+  }
 }

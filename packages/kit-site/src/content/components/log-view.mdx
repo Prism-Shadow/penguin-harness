@@ -1,0 +1,112 @@
+---
+title: Log View
+description: Shows a command's output or a long log, with ANSI colours, following new lines as they arrive.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="log-view-demo"
+  previewClassName="h-auto"
+/>
+
+`LogView` shows output that arrives line by line: a tool's terminal output, a deploy, a server log. Only the lines in view are in the page, so a log of a hundred thousand lines scrolls like a short one. While the reader is at the bottom it follows new lines; once they scroll up, it stays where they are and offers **Jump to latest**.
+
+For a finished snippet of output that is short, [Code Block](/docs/components/code-block) is enough.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  LogView,
+  LogViewActions,
+  LogViewContent,
+  LogViewHeader,
+  LogViewTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<LogView>
+  <LogViewHeader>
+    <LogViewTitle>Terminal</LogViewTitle>
+  </LogViewHeader>
+  <LogViewContent lines={output} aria-label="Terminal output" />
+</LogView>
+```
+
+## Composition
+
+```text
+LogView
+├── LogViewHeader
+│   ├── LogViewTitle
+│   └── LogViewActions
+└── LogViewContent
+```
+
+## Examples
+
+### Live
+
+Append lines as they arrive. `highlightLast` shows the last line in the body ink while a job is still on it; the earlier lines stay muted.
+
+<ComponentPreview
+  name="log-view-live"
+  previewClassName="h-auto"
+/>
+
+### Long Logs
+
+Give `LogViewContent` a height (`h-72`, or `flex-1` in a column). The content is virtualized, so a hundred thousand lines cost what the visible thirty do. `lineNumbers` numbers them; `startLine` continues the count for a log trimmed at the top.
+
+<ComponentPreview
+  name="log-view-long"
+  previewClassName="h-auto"
+/>
+
+### Wrap
+
+Add `wrap` for output that is read rather than scanned, such as an error with a long URL. Wrapped lines are measured as they render.
+
+<ComponentPreview
+  name="log-view-wrap"
+  previewClassName="h-auto"
+/>
+
+### ANSI Colours
+
+Lines that carry ANSI escape codes are drawn in the kit's code colours: red for a failure, green for a pass. The colour grammar loads the first time a line needs it; until then the codes are stripped.
+
+## Accessibility
+
+- The content is a `log` region, so a screen reader announces lines as they are appended. Name it with `aria-label`.
+- It takes focus, so it can be scrolled by keyboard. The frame shows the focus ring.
+- Line numbers are hidden from screen readers and left out of a selection.
+- Jump to latest returns focus to the log.
+
+## API Reference
+
+### LogView
+
+The surface. It accepts the props of `div`.
+
+### LogViewHeader, LogViewTitle, LogViewActions
+
+A row above the lines; a title that truncates; buttons at the end of the row.
+
+### LogViewContent
+
+| Prop            | Type       | Default | Description                                                     |
+| --------------- | ---------- | ------- | --------------------------------------------------------------- |
+| `lines`         | `string[]` | -       | Required. The output, one string per line.                      |
+| `wrap`          | `boolean`  | `false` | Wrap long lines instead of scrolling sideways.                  |
+| `lineNumbers`   | `boolean`  | `false` | Number each line.                                               |
+| `startLine`     | `number`   | `1`     | The number of the first line.                                   |
+| `highlightLast` | `boolean`  | `false` | Show the last line in the body ink.                             |
+| `aria-label`    | `string`   | -       | What the output is of.                                          |
+| `className`     | `string`   | -       | Classes for the scroll box, such as a height. Default `max-h-72`. |
