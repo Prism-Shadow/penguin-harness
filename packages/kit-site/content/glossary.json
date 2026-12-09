@@ -733,6 +733,47 @@
       "decision": "P1"
     },
     {
+      "id": "tooltip",
+      "en": "tooltip",
+      "zh": "工具提示",
+      "context": "noun (the hover or focus label on a control)",
+      "enPattern": "\\btooltips?\\b",
+      "enExclude": "\\bTooltip(Trigger|Content|Provider)\\b|\\bthe Tooltip component\\b",
+      "accept": [
+        "工具提示"
+      ],
+      "forbidden": [
+        {
+          "pattern": "悬浮提示|悬停提示",
+          "label": "悬浮提示 / 悬停提示",
+          "replace": "工具提示"
+        }
+      ],
+      "notes": "Bare 提示 is a hint (see prompt), so say 工具提示 in full.",
+      "status": "approved"
+    },
+    {
+      "id": "toast",
+      "en": "toast",
+      "zh": "Toast",
+      "context": "noun (the kit's transient notification); keep English, capital T, like Dock",
+      "enPattern": "\\btoasts?\\b",
+      "enExclude": "\\bToast(er|Provider|Action)\\b|\\bthe Toast component\\b",
+      "accept": [
+        "Toast"
+      ],
+      "forbidden": [
+        {
+          "pattern": "吐司",
+          "label": "吐司",
+          "anywhere": true,
+          "replace": "Toast"
+        }
+      ],
+      "notes": "No settled Chinese: 提示消息 and 轻提示 both collide with hint (提示).",
+      "status": "approved"
+    },
+    {
       "id": "harness",
       "en": "harness",
       "zh": "Harness",

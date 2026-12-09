@@ -97,6 +97,7 @@ export function DesignPage() {
                 route={route}
                 zh={!Custom && hasZhDesignPage(slug)}
                 agentText={entry.sections ? agentTextOf(entry.sections) : undefined}
+                forAgents
                 prev={prev}
                 next={next}
               />

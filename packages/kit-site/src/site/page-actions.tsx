@@ -35,6 +35,7 @@ export function PageActions({
   route,
   zh,
   agentText,
+  forAgents,
   prev,
   next,
 }: {
@@ -46,6 +47,8 @@ export function PageActions({
    * site language): the main button becomes "Copy for agents" and copies that instead of the page.
    */
   agentText?: string
+  /** Label the button "Copy for agents" even without `agentText`: every Design page says it. */
+  forAgents?: boolean
   prev?: { to: string; title: string }
   next?: { to: string; title: string }
 }) {
@@ -73,7 +76,7 @@ export function PageActions({
       <ButtonGroup className="hidden sm:flex">
         <Button variant="secondary" size="sm" onClick={copy} title={agentText ? t.copyForAgentsHint : undefined}>
           {copied ? <CheckIcon /> : <CopyIcon />}
-          {copied ? t.copied : agentText ? t.copyForAgents : t.copyPage}
+          {copied ? t.copied : agentText || forAgents ? t.copyForAgents : t.copyPage}
         </Button>
         <ButtonGroupSeparator />
         <DropdownMenu>
