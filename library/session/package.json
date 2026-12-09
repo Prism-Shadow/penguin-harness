@@ -211,6 +211,7 @@
     "./web/chat/link-actions": "./src/web/chat/link-actions.ts",
     "./web/chat/machine-away": "./src/web/chat/machine-away.ts",
     "./web/chat/machine-cover": "./src/web/chat/machine-cover.tsx",
+    "./web/chat/machine-reach": "./src/web/chat/machine-reach.ts",
     "./web/chat/main-agents-panel": "./src/web/chat/main-agents-panel.tsx",
     "./web/chat/main-memory-panel": "./src/web/chat/main-memory-panel.tsx",
     "./web/chat/memory-changes-card": "./src/web/chat/memory-changes-card.tsx",

@@ -1341,10 +1341,21 @@ router
       ],
     };
   })
-  .get("/api/projects/:projectId/machines/:machineId/dirs", ({ store, query }): DirListResponse => {
-    const path = query.get("path") || "/home/demo";
-    return store.f.dirs[path] ?? { path, parent: "/home/demo", entries: [] };
-  })
+  .get(
+    "/api/projects/:projectId/machines/:machineId/dirs",
+    ({ store, params, query }): DirListResponse => {
+      // Listed over ssh, as the server does: a machine ssh cannot reach answers as its route does.
+      if (store.sshDown(params.machineId!)) {
+        fail(
+          404,
+          "dir_not_found",
+          "That machine could not be reached, or that directory does not exist on it.",
+        );
+      }
+      const path = query.get("path") || "/home/demo";
+      return store.f.dirs[path] ?? { path, parent: "/home/demo", entries: [] };
+    },
+  )
   // Only the desktop app's own window may ask macOS for a folder, and the gallery is not one.
   .post("/api/projects/:projectId/dirs/access", () =>
     fail(

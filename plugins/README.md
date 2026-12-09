@@ -17,7 +17,7 @@ The product ships the Default RSI Toolkit. Install the other algorithms listed a
 
 The host pins the A2UI, External Plugin Porting and Firecrawl packages from [PenguinHarness Apps](https://github.com/Prism-Shadow/penguin-harness-apps). Their versioned releases carry the same Skill identifiers as the bundled library.
 
-`multimodal-tools` is library content and a server module at once: its Skill teaches an Agent `penguin tools …`, and its server module serves those commands, declares the Project's tool-model bindings and calls the bound models through the platform's `ProjectModelRequests`; installing it on an Agent brings the module along (PRFC-0031).
+`multimodal-tools` is library content and a server module at once: its `multimodal-tools` Skill teaches an Agent `penguin tools …`, its `deep-research` Skill builds cited, multi-source research on the search and fetch tools, and its server module serves those commands, declares the Project's tool-model bindings and calls the bound models through the platform's `ProjectModelRequests`; installing it on an Agent brings the module along (PRFC-0031).
 
 The four `sandbox-*` packages are not library content but server modules: Agent Sandbox backends that confine every command an Agent runs (`sandbox-bwrap` on Linux, `sandbox-seatbelt` on macOS, `sandbox-wsl` on Windows, `sandbox-dsh` on all three, file writes only). Each declares a card beside its `SandboxModule.providers` contribution (descriptions and the `sandbox` category; no skills or hooks) and carries an `icon.svg` for its card on the Plugins page, where an admin installs it on the server.
 

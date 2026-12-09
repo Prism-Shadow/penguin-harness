@@ -19,6 +19,10 @@
  * Go to Machines is offered to whoever can open that page — a person the account lists machines
  * for. Its own component, reading the machines account itself: a job's steps change the list
  * often, and the chat page does not re-render for them.
+ *
+ * The same cover stands over a folder on a machine wherever it is browsed while the machine is out
+ * of reach (the Files panel outside a covered dock, the part-files browser, the Workspace picker;
+ * machine-reach.ts decides it), with that surface's own note.
  */
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
@@ -60,6 +64,7 @@ export function MachineCover({
   reading,
   drafted = false,
   place = "composer",
+  note: ownNote,
 }: {
   projectId: string | null;
   reading: MachineCoverReading;
@@ -67,12 +72,17 @@ export function MachineCover({
   drafted?: boolean;
   /** Where the cover stands: over the input box, or over the dock's panels. */
   place?: "composer" | "dock";
+  /**
+   * What the wait means where the cover stands, for a surface that is neither the input box nor
+   * the dock (a folder browser in a dialog); absent, the place's own note.
+   */
+  note?: string;
 }) {
   const machines = useMachines();
   const navigate = useNavigate();
   const words = S.chat.machineCover;
   const { alias, away, stopped } = reading;
-  const note = place === "dock" ? words.dockNote : words.note(drafted, reading.cached);
+  const note = ownNote ?? (place === "dock" ? words.dockNote : words.note(drafted, reading.cached));
 
   if (reading.connected) {
     return (
