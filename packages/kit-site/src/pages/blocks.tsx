@@ -73,7 +73,7 @@ export function BlocksPage() {
     if (hash) requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }))
   }, [hash, category])
   return (
-    <div className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col" data-page="blocks">
       <PageHero
         title={t.title}
         lead={t.lead}

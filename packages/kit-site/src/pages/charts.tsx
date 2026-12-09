@@ -97,7 +97,7 @@ export function ChartsPage() {
   const rest = ofType.filter((c) => c !== hero)
 
   return (
-    <div className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col" data-page="charts">
       <PageHero
         title={t.title}
         lead={t.lead}

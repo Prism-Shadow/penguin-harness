@@ -143,7 +143,7 @@ export function ColorsPage() {
   const [format, setFormat] = React.useState<Format>("class")
   const items = formats.map((f) => ({ value: f, label: formatLabels[f] }))
   return (
-    <div className="flex flex-1 flex-col">
+    <div className="flex flex-1 flex-col" data-page="colors">
       <PageHero
         title={t.title}
         lead={t.lead}
