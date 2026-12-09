@@ -73,17 +73,20 @@ const PAD = 8
 const yOf = (v: number) => H - PAD - v * (H - 2 * PAD) * 0.82
 
 /**
- * Small multiples: progress over each spring's own settle time, the dashed line at the end value,
- * with the spring's name, settle time and use under it.
+ * Small multiples on one time axis (the slowest spring's settle time), so a fast spring reads as
+ * a steeper, shorter curve than a slow one; the dashed line is the end value, the tick the settle time.
  */
 export function SpringCurves({ caption }: { caption?: React.ReactNode }) {
   const { lang } = usePrefs()
   const curves = useCurves()
+  const span = Math.max(1, ...curves.map((c) => c.ms))
   return (
     <figure className="my-6" data-spring-curves>
       <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3">
         {curves.map((c) => {
-          const d = c.points.map(([t, v], i) => `${i ? "L" : "M"}${(PAD + t * (W - 2 * PAD)).toFixed(2)},${yOf(v).toFixed(2)}`).join(" ")
+          const k = c.ms / span
+          const end = PAD + k * (W - 2 * PAD)
+          const d = [...c.points.map(([t, v], i) => `${i ? "L" : "M"}${(PAD + t * k * (W - 2 * PAD)).toFixed(2)},${yOf(v).toFixed(2)}`), `L${W - PAD},${yOf(1).toFixed(2)}`].join(" ")
           const peak = Math.max(...c.points.map(([, v]) => v))
           const name = `${c.family}.${c.speed}`
           return (
@@ -100,6 +103,7 @@ export function SpringCurves({ caption }: { caption?: React.ReactNode }) {
               >
                 <line x1={PAD} x2={W - PAD} y1={yOf(1)} y2={yOf(1)} className="stroke-muted-foreground" strokeWidth={1} strokeDasharray="3 3" />
                 <line x1={PAD} x2={W - PAD} y1={yOf(0)} y2={yOf(0)} className="stroke-border" strokeWidth={1} />
+                <line x1={end} x2={end} y1={yOf(0) - 4} y2={yOf(0) + 2} className="stroke-muted-foreground" strokeWidth={1} />
                 <path d={d} fill="none" className="stroke-chart-1" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               </svg>
               <div className="flex flex-col gap-0.5 text-xs">
