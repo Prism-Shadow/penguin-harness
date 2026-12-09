@@ -1,6 +1,6 @@
 ---
 title: 多语言
-description: 组件库自带的中英文文案，以及如何修改它们。
+description: 组件库内置的中英文文字，以及如何修改。
 ---
 
 少数组件自带文字，比如对话框的「关闭」、分页的「上一页」「下一页」。这些文字的语言由 `KitProvider` 决定，不设置时默认英文。
@@ -34,7 +34,7 @@ export function Root({ children }: { children: React.ReactNode }) {
 
 根组件上的一个 `KitProvider` 同样作用于对话框、菜单和 `<Toaster />`。见[安装](/docs/installation)。
 
-## 读取文案 \{#reading-the-strings\}
+## 读取内置文字 \{#reading-the-strings\}
 
 `useKitStrings()` 返回当前文字，`useKitLocale()` 返回当前语言。在自己的组件里用它们，就能和组件库保持同一种语言：
 
@@ -49,7 +49,7 @@ export function CopyLink({ onCopy }: { onCopy: () => void }) {
 
 要支持其他语言，在 `kitStrings.en` 的基础上改出一整套，传给 `strings`：`<KitProvider strings={{ ...kitStrings.en, close: "Fermer" }}>`。
 
-## 全部文案 \{#every-string\}
+## 全部内置文字 \{#every-string\}
 
 下表与你安装的组件库版本一致。
 

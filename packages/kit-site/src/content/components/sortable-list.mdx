@@ -44,7 +44,7 @@ export function FallbackOrder() {
 
 `value` is the item ids in order. Render the items from it, and set it again from `onValueChange`. Name the list with `aria-label`.
 
-Screen readers use `SortableItemLabel` to name the item, such as "Drag to reorder: Claude Opus".
+Screen readers name the handle from `SortableItemLabel`, such as "Drag to reorder: Claude Opus", and announce each move.
 
 ## With actions
 
@@ -53,6 +53,8 @@ Only the handle drags, so buttons beside the label keep working.
 <ComponentPreview name="sortable-list-actions" />
 
 ## Keyboard
+
+Focus an item's handle, then:
 
 | Key                    | Before picking it up   | While it is picked up            |
 | ---------------------- | ---------------------- | -------------------------------- |

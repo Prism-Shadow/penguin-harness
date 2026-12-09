@@ -419,7 +419,7 @@ AvatarGroup
 
 ## Typography
 
-Type recipes for headings, body text, lists, quotes, tables and code, in the kit's faces.
+Styles for headings, body text, lists, quotes, tables and code.
 
 - Exports: `Typography`, `typographyVariants`, `Heading`, `headingVariants`, `Text`, `textVariants`, `InlineCode`
 - Full page, every example's source inline: `/docs/components/typography.md` on the kit site

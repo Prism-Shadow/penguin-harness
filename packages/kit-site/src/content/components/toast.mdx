@@ -73,11 +73,11 @@ const id = toast.add({
 
 <ComponentPreview name="toast-details" />
 
-The action closes its toast, so the dialog has nothing to return focus to. Pass `finalFocus` to `DialogContent` with a ref to the button that raised the toast, or focus falls back to the page.
+Pass `finalFocus` to `DialogContent` with a ref to the button that raised the toast. Without it, closing the dialog sends focus to the top of the page, because the toast is gone.
 
 ## Promise
 
-Use `toast.promise` to move one toast through loading, success and error.
+Use `toast.promise` to move one toast through loading, success and error. A rejected promise with no `error` shows "Something went wrong".
 
 <ComponentPreview name="toast-promise" />
 
@@ -99,7 +99,7 @@ Call it again with the returned `id` to update it. End it with `toast.success(ti
 
 ## Sonner-style calls
 
-`toast` also takes Sonner's calls: `toast("…", { description, duration, action })`, `toast.success` and the other types, `toast.message`, `toast.dismiss(id?)` and `toast.custom((id) => <… />)`. In `toast.promise`, a rejected promise with no `error` shows "Something went wrong".
+`toast` also takes Sonner's calls: `toast("…", { description, duration, action })`, `toast.success` and the other types, `toast.message`, `toast.dismiss(id?)` and `toast.custom((id) => <… />)`.
 
 These Sonner options fail at type-check:
 

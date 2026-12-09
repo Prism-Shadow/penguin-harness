@@ -3,7 +3,7 @@ title: 安装
 description: "在使用 Tailwind CSS v4 的 React 应用中接入组件库。"
 ---
 
-组件库以包的形式直接导入，不需要跑 CLI。环境要求：React 19、Tailwind CSS v4，以及能编译 `node_modules` 里 TypeScript 的打包工具（Vite 开箱即用）。
+组件库以包的形式直接导入，不需要运行 CLI。环境要求：React 19、Tailwind CSS v4，以及能编译 `node_modules` 里 TypeScript 的打包工具（Vite 开箱即用）。
 
 <Callout title="尚未发布到 npm">
 
@@ -93,7 +93,7 @@ pnpm approve esbuild @prismshadow/penguin-kit
 
 - `KitProvider` 决定组件库内置文案（如「关闭」）的语言，默认英文。见[多语言](/docs/i18n)。
 - `TooltipProvider` 让所有提示共用一个延迟：一个提示打开后，再移到别的控件上会立即弹出。
-- `<Toaster />` 显示 `toast()` 发出的通知，要放在 `KitProvider` 里面。
+- `<Toaster />` 显示 `toast()` 发出的通知，要放在 `KitProvider` 里面，否则它的内置文字仍是英文。
 
 ```tsx title="src/main.tsx" fragment
 import * as React from "react"

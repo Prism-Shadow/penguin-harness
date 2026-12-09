@@ -191,7 +191,7 @@ The sidebar is `16rem` wide, `3rem` when it collapses to icons, and `18rem` as a
 </SidebarProvider>
 ```
 
-You can also set `--sidebar-width-mobile` on `:root` in your CSS.
+`--sidebar-width-mobile` also works on `:root`; the other two only work through the provider's `style`.
 
 ### Keyboard Shortcut
 
@@ -498,7 +498,7 @@ The `SidebarRail` component is used to render a rail within a `Sidebar`. This ra
 
 ## SidebarResizeHandle
 
-`SidebarResizeHandle` lets people resize the open sidebar by dragging its edge. Use it instead of `SidebarRail`. With focus, the arrow keys move the edge, Home and End jump to `min` and `max`, and a double click returns it to the width it started with.
+`SidebarResizeHandle` lets people resize the open sidebar by dragging its edge. Use it instead of `SidebarRail`. With focus, the arrow keys move the edge, Home and End jump to `min` and `max`, and a double click returns it to its width when the page loaded.
 
 `onValueCommitted` reports the new width in px after each drag, key press or double click. Store it and pass it back through the provider's `style`. The handle hides while the sidebar is collapsed, and on phones.
 

@@ -81,7 +81,7 @@ The parts keep AI SDK Elements' names and props. The differences:
 
 ### Attachments
 
-Put `PromptInputAttachments` in `PromptInputHeader`. Files come from the attach menu, a paste or a drop on the composer. `accept` and `maxFiles` filter them, and `onFilesRejected` gets the rest.
+Put `PromptInputAttachments` in `PromptInputHeader`. `accept` and `maxFiles` filter the files, and `onFilesRejected` gets the rest.
 
 <ComponentPreview
   name="prompt-input-attachments"
@@ -110,7 +110,7 @@ Pass `PromptInputSubmit` the `status` from the AI SDK's `useChat`. While `submit
 
 ### Dictation
 
-`PromptInputSpeechButton` shows a microphone, then a check while recording (press it to finish), then a spinner while transcribing. While recording, show `PromptInputMicrophoneMeter` in place of the tools.
+`PromptInputSpeechButton` shows a microphone when `idle`, a check while `recording` (press it to finish), and a spinner while `waiting` for the microphone or the transcript. While recording, show `PromptInputMicrophoneMeter` in place of the tools.
 
 <ComponentPreview
   name="prompt-input-dictation"
@@ -175,7 +175,7 @@ An `InputGroupButton`, `variant="ghost"`. Its size is `icon-sm` when its only ch
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
 | `status` | `"idle" \| "recording" \| "waiting"` | `"idle"` | Where the dictation is. Only `idle` can be `disabled`. |
-| `variant` / `size` | Button variant / InputGroupButton size | `"ghost"` (`"secondary"` while recording) / `"icon-sm"` | Override the defaults, also while recording. |
+| `variant` / `size` | Button variant / InputGroupButton size | `"ghost"` (`"secondary"` while recording) / `"icon-sm"` | A `variant` you pass is used while recording too. |
 
 ### PromptInputSelect, PromptInputSelectTrigger, PromptInputSelectContent, PromptInputSelectItem, PromptInputSelectValue
 

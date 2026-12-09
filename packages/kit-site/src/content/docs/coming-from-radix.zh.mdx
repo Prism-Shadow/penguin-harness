@@ -31,7 +31,7 @@ Penguin Kit 沿用 shadcn/ui 的名称和部件，但底层是 [Base UI](https:/
 | `<Button asChild><a href="/x">Docs</a></Button>` | `<Button render={<a href="/x" />}>Docs</Button>` | Base UI 用 `render` 组合，所有触发器和按钮都支持：`<DialogTrigger render={<Button variant="outline" />}>Open</DialogTrigger>`。 |
 | `<TooltipProvider delayDuration={0}>` | `<TooltipProvider delay={0}>` | Base UI 的命名。组件库默认延迟 500 毫秒。 |
 | `<SelectContent position="popper">` | `<SelectContent alignItemWithTrigger={false}>` | 列表出现在触发器下方，而不是盖在触发器上。 |
-| `<Select onValueChange={setFruit}>` 配合 `useState("apple")` | `onValueChange={(value) => setFruit(value ?? "apple")}` | Base UI 传入 `string \| null`，`null` 表示没有选中。传了 `items` 却没有 `defaultValue` 时，要自己标注参数类型。 |
+| `<Select onValueChange={setFruit}>` 配合 `useState("apple")` | `onValueChange={(value) => setFruit(value ?? "apple")}` | Base UI 传入 `string \| null`，`null` 表示没有选中。传了 `items` 却没有 `defaultValue` 时，要自己标注参数类型：`(value: string \| null) => …`。 |
 | `<DialogContent onEscapeKeyDown={(e) => e.preventDefault()}>` | `<Dialog onOpenChange={(open, details) => { if (details.reason === "escape-key") details.cancel() }}>` | 所有关闭都经过 `onOpenChange`，并带上 `reason`。替代 `onInteractOutside` 时判断 `"outside-press"`。 |
 | `<Accordion type="single" collapsible defaultValue="item-1">` | `<Accordion defaultValue={["item-1"]}>` | 没有 `type` 和 `collapsible`：默认一次展开一项，再点一下就收起。值始终是数组。 |
 | `<Accordion type="multiple">` | `<Accordion multiple>` | 可同时展开多项。 |

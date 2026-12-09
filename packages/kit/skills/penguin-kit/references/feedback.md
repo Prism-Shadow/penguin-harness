@@ -193,7 +193,7 @@ toast.add({
 
 **This differs from shadcn/ui.** A title stops at 3 lines and a description at 4. Keep toast text short and put long detail behind an action, such as "Details" opening a dialog.
 
-The action closes its toast, so the dialog has nothing to return focus to. Pass `finalFocus` to `DialogContent` with a ref to the button that raised the toast, or focus falls back to the page.
+Pass `finalFocus` to `DialogContent` with a ref to the button that raised the toast. Without it, closing the dialog sends focus to the top of the page, because the toast is gone.
 
 ## Status
 

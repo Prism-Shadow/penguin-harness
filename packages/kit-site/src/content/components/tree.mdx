@@ -8,7 +8,7 @@ component: true
 
 <ComponentPreview name="tree-demo" />
 
-The tree is one tab stop. The arrow keys move through it and open or close branches, and typing a name jumps to it. Enter, Space or a click selects an item and opens or closes a branch.
+The tree is one tab stop. The arrow keys move through it and open or close branches, and typing the start of a name moves to that item. Enter, Space or a click selects an item and opens or closes a branch.
 
 ## Installation
 
@@ -78,7 +78,7 @@ For a folder that loads its contents when opened, pass `branch` and fetch the ch
 | Prop       | Type      | Default | Description                                                     |
 | ---------- | --------- | ------- | --------------------------------------------------------------- |
 | `value`    | `string`  | -       | Identifies the item in `value` and `expanded`.                  |
-| `branch`   | `boolean` | -       | A branch before it has a `TreeGroup`, for children that load.   |
+| `branch`   | `boolean` | -       | Marks the item as a branch before its `TreeGroup` exists, for children that load later. |
 | `disabled` | `boolean` | `false` | The item can be focused but not selected or opened.             |
 
 ### TreeItemLabel

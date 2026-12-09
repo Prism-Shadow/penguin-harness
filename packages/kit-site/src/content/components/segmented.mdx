@@ -28,7 +28,7 @@ import { Segmented, SegmentedItem } from "@prismshadow/penguin-kit"
 
 Use it for a short choice that applies at once, such as a theme or a time range. For panels of content, use `Tabs`; for more than five options, a `Select`; for buttons that can all be off, a `ToggleGroup`.
 
-It is a radio group: one tab stop, and the arrow keys move the choice. Name it with `aria-label`. Add `className="w-full"` to fill the row; in a narrow row, labels wrap instead of overflowing.
+It is a radio group: one tab stop, and the arrow keys move the choice. Name it with `aria-label`.
 
 ## Icons
 
@@ -41,6 +41,8 @@ An icon-only option needs an `aria-label`.
 <ComponentPreview name="segmented-sizes" />
 
 ## Full width and disabled
+
+Add `className="w-full"` to fill the row. In a narrow row, labels wrap instead of overflowing.
 
 <ComponentPreview name="segmented-full-width" />
 

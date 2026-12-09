@@ -49,7 +49,7 @@ Pass `value` to set the current section yourself, such as for a guide shown one 
 | Prop            | Type                                    | Default | Description                                                    |
 | --------------- | --------------------------------------- | ------- | -------------------------------------------------------------- |
 | `value`         | `string \| null`                        | -       | The id of the current section. Turns off scroll tracking.      |
-| `defaultValue`  | `string \| null`                        | `null`  | The current section before the first scroll reading.           |
+| `defaultValue`  | `string \| null`                        | `null`  | The current section until the Toc first measures the page, such as in server-rendered HTML. |
 | `onValueChange` | `(id: string \| null) => void`          | -       | Called when the section being read changes.                    |
 | `offset`        | `number`                                | `96`    | Pixels below the top of the scroll area where a heading counts as reached. |
 | `container`     | `() => HTMLElement \| null \| undefined` | -       | The scrolling element, when it is not the window.              |

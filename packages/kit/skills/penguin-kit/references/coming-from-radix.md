@@ -10,7 +10,7 @@ Penguin Kit keeps shadcn/ui's names and parts but runs on [Base UI](https://base
 
 | You write | What happens | Write instead |
 |---|---|---|
-| `` with only `` children | The list opens, but typing does not filter it. | `` and render the list from `items`: `{(item) => {item}}`. Base UI filters the `items` array. |
+| `` with only `` children | The list opens, but typing does not filter it. | ``, where `fruits` is `string[]`, and render the list from `items`: `{(item) => {item}}`. Base UI filters the `items` array. |
 | `` with `` children and no `items` | The trigger shows the raw value (`apple`), not the item's label (`Apple`). | ``, where `fruits` is `{ label, value }[]`. SelectValue looks the label up in `items`. |
 | `}>` | Renders, then logs a Base UI error: the part expected a native `<button>`. | `} nativeButton={false}>`. Do the same for any trigger rendered as a non-button. |
 

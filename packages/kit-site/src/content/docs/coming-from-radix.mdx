@@ -11,7 +11,7 @@ Penguin Kit keeps shadcn/ui's names and parts but runs on [Base UI](https://base
 
 | You write | What happens | Write instead |
 |---|---|---|
-| `<Combobox>` with only `<ComboboxItem>` children | The list opens, but typing does not filter it. | `<Combobox items={fruits}>` and render the list from `items`: `<ComboboxList>{(item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList>`. Base UI filters the `items` array. |
+| `<Combobox>` with only `<ComboboxItem>` children | The list opens, but typing does not filter it. | `<Combobox items={fruits}>`, where `fruits` is `string[]`, and render the list from `items`: `<ComboboxList>{(item) => <ComboboxItem key={item} value={item}>{item}</ComboboxItem>}</ComboboxList>`. Base UI filters the `items` array. |
 | `<Select>` with `<SelectItem>` children and no `items` | The trigger shows the raw value (`apple`), not the item's label (`Apple`). | `<Select items={fruits}>`, where `fruits` is `{ label, value }[]`. SelectValue looks the label up in `items`. |
 | `<Button render={<a href="/x" />}>` | Renders, then logs a Base UI error: the part expected a native `<button>`. | `<Button render={<a href="/x" />} nativeButton={false}>`. Do the same for any trigger rendered as a non-button. |
 

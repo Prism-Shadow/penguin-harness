@@ -5,7 +5,7 @@ description: The agent skill that teaches a coding agent to write correct Pengui
 order: 4
 ---
 
-The kit ships an [agent skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills) with its API, defaults and design rules, so an agent writes kit code without guessing from shadcn/ui. It lives in `packages/kit/skills/penguin-kit`, and this site serves it as [skills.md](/skills.md).
+The kit ships an [agent skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills), so an agent writes kit code without guessing from shadcn/ui. It lives in `packages/kit/skills/penguin-kit`, and this site serves it as [skills.md](/skills.md).
 
 With it, you can ask your agent to:
 
@@ -40,4 +40,4 @@ The skill is generated from these docs. The build fails if it falls out of date 
 
 ## Why there is no components.json
 
-An agent that finds a `components.json` runs `npx shadcn add`, which installs shadcn/ui's Radix components next to the kit. The kit is a package, so there is nothing to copy. Agents use [llms.txt](/docs/llms-txt) and the skill's catalogue instead.
+An agent that finds a `components.json` runs `npx shadcn add`, which installs shadcn/ui's Radix components next to the kit. The kit is a package, so there is nothing to copy. Agents use [llms.txt](/docs/llms-txt) and the skill's component list instead.

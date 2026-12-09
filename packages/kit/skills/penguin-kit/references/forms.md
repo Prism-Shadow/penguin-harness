@@ -201,7 +201,7 @@ Use it to filter what is already on screen. It has no visible label. Screen read
 
 With text in the box, Escape only clears it; the dialog or popover around it stays open until the next press. Its `ref` points at the `<input>`.
 
-For other addons, such as a result count, build it from an [`InputGroup`](forms.md#input-group).
+For other addons, such as a result count, build your own search box from an [`InputGroup`](forms.md#input-group).
 
 ## Password Input
 
@@ -681,7 +681,7 @@ import { Segmented, SegmentedItem } from "@prismshadow/penguin-kit"
 
 Use it for a short choice that applies at once, such as a theme or a time range. For panels of content, use `Tabs`; for more than five options, a `Select`; for buttons that can all be off, a `ToggleGroup`.
 
-It is a radio group: one tab stop, and the arrow keys move the choice. Name it with `aria-label`. Add `className="w-full"` to fill the row; in a narrow row, labels wrap instead of overflowing.
+It is a radio group: one tab stop, and the arrow keys move the choice. Name it with `aria-label`.
 
 ## Tag Input
 
