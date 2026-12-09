@@ -251,7 +251,7 @@ Give rows a stable `messageId` so the scroller knows which row to keep in place.
 
 ### Animating New Messages
 
-New rows rise and fade in once (see [Motion](/motion#streaming)). Rows present on load and older messages don't animate, and nothing moves with reduced motion.
+New rows rise and fade in once (see [Motion](/design/motion#streaming)). Rows present on load and older messages don't animate, and nothing moves with reduced motion.
 
 For your own entrance, pass `enter={false}` and animate a motion version of `MessageScrollerItem`, keeping `messageId` and `scrollAnchor` on it. The example animates the user's message as it is sent.
 

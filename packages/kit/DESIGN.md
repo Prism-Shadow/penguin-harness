@@ -206,7 +206,7 @@ Why both: a spring released from rest starts at zero speed (2.5% of the way afte
 
 Overlays take springs too. An overlay mounts in the frame after the click, and on a slow machine that frame is long. A keyframe starts counting before it, so the entrance was lost; a transition starts after it, so the whole entrance plays.
 
-Other fixed timings, each a token: `--duration-drawer-exit` on `--ease-drawer` (a drawer released by a swipe), and the loops `--duration-caret-blink` (1s) and `--duration-loading-dots` (1.2s). `--duration-toast` and `--duration-drawer-enter` are unused; they stay while the Motion page lists them.
+Other fixed timings, each a token: `--duration-drawer-exit` on `--ease-drawer` (a drawer released by a swipe), and the loops `--duration-caret-blink` (1s) and `--duration-loading-dots` (1.2s).
 
 ### CSS or `motion`
 

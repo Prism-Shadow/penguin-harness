@@ -3,6 +3,11 @@ import { Link } from "react-router"
 import { Alert, AlertDescription, AlertTitle, Kbd, KbdGroup, cn, kitStrings, type KitStrings } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "./code"
+import { Palette } from "../pages/colors"
+import { DesignIndex } from "./design-index"
+import { FullRules } from "./full-rules"
+import { Glossary } from "./glossary-view"
+import { SpringCurves, SpringRace } from "./motion-viz"
 import { ComponentPreview } from "./component-preview"
 import { useScrollFocusable } from "./scroll-focus"
 import { Anatomy, Do, DoDont, Dont, Guidelines, Hero, PatternCode } from "./pattern-template"
@@ -54,10 +59,10 @@ function heading(level: 2 | 3) {
   }
 }
 
-function Pre({ children, ...props }: React.ComponentProps<"pre"> & { "data-title"?: string }) {
+function Pre({ children, ...props }: React.ComponentProps<"pre"> & { "data-title"?: string; "data-numbers"?: string }) {
   const child = React.Children.only(children) as React.ReactElement<{ className?: string; children?: string }>
   const lang = /language-(\w+)/.exec(child.props.className ?? "")?.[1] ?? "tsx"
-  return <CodeView code={String(child.props.children ?? "")} lang={lang} title={props["data-title"]} className="my-4" />
+  return <CodeView code={String(child.props.children ?? "")} lang={lang} title={props["data-title"]} numbered={props["data-numbers"] === "off" ? false : undefined} className="my-4" />
 }
 
 function Anchor({ href = "", children, ...props }: React.ComponentProps<"a">) {
@@ -108,16 +113,28 @@ function Step({ children }: { children?: React.ReactNode }) {
 function Table(props: React.ComponentProps<"table">) {
   const ref = useScrollFocusable<HTMLDivElement>()
   const [stack, setStack] = React.useState(false)
+  const [rows, setRows] = React.useState(false)
   React.useLayoutEffect(() => {
     const table = ref.current?.querySelector("table")
     if (!table) return
     const labels = [...table.querySelectorAll("thead th")].map((th) => th.textContent ?? "")
     setStack(labels.length >= 3)
+    // Four or more columns with prose in them (DESIGN.md's Color and Springs tables) do not fit the
+    // 640px column: at every width each row becomes a record, its first cell the title and the rest
+    // labelled lines, so the last column (the "Use", the reason) is never behind a sideways scroll.
+    // Records when two or more columns hold prose (the Color table); a table of numbers with one
+    // prose column (Springs) stays a table.
+    const cells = [...table.querySelectorAll("tbody tr")].map((tr) => [...tr.children].map((td) => (td.textContent ?? "").length))
+    const prose = labels.filter((_, i) => i > 0 && cells.some((r) => (r[i] ?? 0) > 30)).length
+    setRows(labels.length >= 4 && prose >= 2)
+    // A cell of figures (1400, 0.9, 223ms) needs no prose width.
+    for (const td of table.querySelectorAll("tbody td"))
+      td.toggleAttribute("data-num", /^[\d.,\s/–ms%·×+-]+$/.test((td.textContent ?? "").trim()))
     for (const row of table.querySelectorAll("tbody tr"))
       [...row.children].forEach((cell, i) => labels[i] && cell.setAttribute("data-label", labels[i]))
   }, [ref, props.children])
   return (
-    <div ref={ref} className="kit-table-wrap" data-stack={stack || undefined}>
+    <div ref={ref} className="kit-table-wrap" data-stack={stack || undefined} data-rows={rows || undefined}>
       <table {...props} />
     </div>
   )
@@ -152,6 +169,12 @@ function KitStringsTable() {
 
 export const mdxComponents = {
   KitStringsTable,
+  DesignIndex,
+  FullRules,
+  Palette,
+  SpringCurves,
+  Glossary,
+  SpringRace,
   h2: heading(2),
   h3: heading(3),
   pre: Pre,

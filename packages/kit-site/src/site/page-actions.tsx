@@ -26,7 +26,7 @@ function askPrompt(url: string) {
 }
 
 /**
- * ui.shadcn.com's page actions: "Copy Page" (the page as Markdown, examples inline) with a menu
+ * ui.shadcn.com's page actions: "Copy page" (the page as Markdown, examples inline) with a menu
  * for viewing that Markdown or handing it to a chat assistant, then previous / next arrows.
  * `route` is the page's path; its Markdown is `<route>.md` (scripts/lib/agent-docs.mjs), or
  * `<route>.zh.md` for a page with a Chinese version read in Chinese.
@@ -34,12 +34,21 @@ function askPrompt(url: string) {
 export function PageActions({
   route,
   zh,
+  agentText,
+  forAgents,
   prev,
   next,
 }: {
   route: string
   /** The page has a Chinese Markdown variant. */
   zh?: boolean
+  /**
+   * A Design page's own text as agents read it (its DESIGN.md sections, in English whatever the
+   * site language): the main button becomes "Copy for agents" and copies that instead of the page.
+   */
+  agentText?: string
+  /** Label the button "Copy for agents" even without `agentText`: every Design page says it. */
+  forAgents?: boolean
   prev?: { to: string; title: string }
   next?: { to: string; title: string }
 }) {
@@ -50,7 +59,7 @@ export function PageActions({
   const absolute = typeof location === "undefined" ? md : new URL(md, location.origin).href
 
   const copy = async () => {
-    const text = await fetch(md).then((r) => r.text())
+    const text: string = agentText !== undefined ? agentText : await fetch(md).then((r) => r.text())
     await navigator.clipboard.writeText(text)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
@@ -65,9 +74,9 @@ export function PageActions({
       {/* Below sm only the arrows stay beside the h1, as on ui.shadcn.com: the 104px group would
           squeeze a long title ("Installation") under it on a phone. */}
       <ButtonGroup className="hidden sm:flex">
-        <Button variant="secondary" size="sm" onClick={copy}>
+        <Button variant="secondary" size="sm" onClick={copy} title={agentText ? t.copyForAgentsHint : undefined}>
           {copied ? <CheckIcon /> : <CopyIcon />}
-          {copied ? t.copied : t.copyPage}
+          {copied ? t.copied : agentText || forAgents ? t.copyForAgents : t.copyPage}
         </Button>
         <ButtonGroupSeparator />
         <DropdownMenu>
@@ -112,7 +121,7 @@ export function PageActions({
   )
 }
 
-/** The arrows take the 10px of the joined Copy Page group beside them, so the cluster has one radius. */
+/** The arrows take the 10px of the joined Copy page group beside them, so the cluster has one radius. */
 function PagerArrow({ to, title, label, children }: { to?: string; title?: string; label: string; children: React.ReactNode }) {
   if (!to) {
     return (
