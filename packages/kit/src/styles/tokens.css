@@ -225,9 +225,10 @@
   --input: oklch(0.922 0 0);
   /* Fills derived from the field edge: a disabled field (/50), a dark field well (/30), a track. */
   --input-fill: var(--input);
-  /* The unchecked edge of a checkbox or radio and the unchecked track of a switch: 3:1 against
-     white, the card and muted (WCAG 1.4.11), since nothing else identifies those controls. */
-  --control-edge: oklch(0 0 0 / 0.45);
+  /* The unchecked edge of a checkbox, a radio and a switch, and the slider thumb's edge: the
+     lightest alpha that keeps 3:1 against white, the card and muted (WCAG 1.4.11; light 3.14/3.14/
+     3.10, dark at /0.35 3.14/3.23/3.14), since nothing else identifies those controls. */
+  --control-edge: oklch(0 0 0 / 0.43);
   --ring: oklch(0.6 0.14 248);
 
   /* The brand: the logo, and at most one primary call to action per view (DESIGN.md §Principles). */
@@ -306,7 +307,7 @@
   --border: oklch(1 0 0 / 0.1);
   --input: oklch(1 0 0 / 0.15);
   --input-fill: var(--input);
-  --control-edge: oklch(1 0 0 / 0.4);
+  --control-edge: oklch(1 0 0 / 0.35);
   --ring: oklch(0.7 0.13 248);
 
   --brand: oklch(0.83 0.15 84);
