@@ -273,7 +273,7 @@ function CommandShortcut({
   return (
     <span
       data-slot="command-shortcut"
-      className={cn("pk-command-shortcut", className)}
+      className={cn("pk-command-shortcut shrink-0 whitespace-nowrap", className)}
       {...props}
     />
   )
