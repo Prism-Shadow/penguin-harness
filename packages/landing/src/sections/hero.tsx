@@ -254,8 +254,10 @@ export function Hero() {
               </li>
             </CatalogRow>
 
+            {/* Copy, like the models' count: it agrees with the "dozens of" algorithms the RSI
+                section names, so the page never gives two sizes for the same catalogue. */}
             <CatalogRow
-              count="10+"
+              count="20+"
               label={S.hero.algorithmsLabel}
               delay={340}
               listClassName="gap-x-5 gap-y-1.5"
