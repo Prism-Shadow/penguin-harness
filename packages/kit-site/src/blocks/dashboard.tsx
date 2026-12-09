@@ -310,10 +310,10 @@ export default function DashboardBlock() {
               <Stat key={s.label} variant="outline">
                 <StatLabel>{s.label}</StatLabel>
                 <StatValue className="tabular-nums">{s.value}</StatValue>
-                <StatDescription className="flex items-center gap-1.5">
+                <StatDescription className="flex flex-wrap items-center gap-x-1.5">
                   {s.up ? <TrendingUpIcon className="size-3.5 shrink-0" /> : <TrendingDownIcon className="size-3.5 shrink-0" />}
-                  <span className="text-foreground font-medium">{s.trend}</span>
-                  <span className="truncate">{s.note}</span>
+                  <span className="text-foreground font-medium whitespace-nowrap">{s.trend}</span>
+                  <span>{s.note}</span>
                 </StatDescription>
               </Stat>
             ))}
