@@ -24,7 +24,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 6. **这套 UI 由 Agent 编写。** 优先选择显而易见的组合方式，而非巧妙的那种。如果一个按 shadcn/ui 训练的 Agent 会换一种方式构建，就以 Agent 的方式为准，除非它违反了这里的某条规则。
 
 ## 颜色
-<!-- en: "Color" sha256:03f719b93b6b -->
+<!-- en: "Color" sha256:4d97ab856ec3 -->
 
 调色板是 shadcn/ui 的中性色阶：每个中性色都是无彩色的（chroma 0）。颜色只留给状态和品牌标志。
 
@@ -57,14 +57,14 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 - 主要操作使用 `primary`。每个视图只有一个主要操作。如果该视图确实需要品牌色点缀，这一个操作可以改用品牌色。文档页上的一个示例（演示区、推荐/避免框）自成一个视图：这条规则在每个示例内部成立，而不是跨整个页面。
 - 状态色只出现在承载含义的地方：图标、圆点或文字。绝不用作条纹、卡片四周的彩色描边、下划线或大面积着色面板（警示框同样保持卡片表面）。
 - CodeBlock 是 AI Elements 的底槽：`code` 填充，无边框，一圈 5% `foreground` 的 1px ring，16px 内边距。其他代码底槽（Diff、LogView、CodeEditor、HtmlPreview）使用细线 `border`。破坏性或等待中的代码块保持这条中性边缘；只有它的图标采用状态色相。
-- 文档的演示区和推荐/避免框是页面自身的内嵌区域，而不是卡片：40% 的 `muted` 加细线，让示例里的卡片在上面显出来：浅色模式下靠白色填充，深色模式下（`card` 与框的颜色接近）靠外环。`surface`（`code` 是它的别名）是组件内代码底槽和其他凹陷区域的填充。
+- 组件和设计页的预览留在画布（`background`）上，加细线，与 ui.shadcn.com 一致。模式页的主图和推荐/避免框是页面自身的内嵌区域，而不是卡片：40% 的 `muted` 加细线，让示例里的卡片在上面显出来：浅色模式下靠白色填充，深色模式下（`card` 与框的颜色接近）靠外环。`surface`（`code` 是它的别名）是组件内代码底槽和其他凹陷区域的填充。
 - 状态警示框保持卡片表面和墨色文字；只有图标采用状态色相。横幅（AlertBanner）把同一规则用在整行上：每种变体都用 muted 表面和墨色文字，色相只在图标上。默认警示框的图标是墨色，而非状态色。状态徽标是 12% 的着色底，文字向墨色混合 30%，从而在两种模式下都保持在 4.5:1 以上。
 - **状态色向墨色混合时用 oklab，绝不用 oklch。** `color-mix(in oklch, …)` 沿色轮的短弧插值色相，而墨色的色相（或中性色未定义的色相）离状态色相很远，所以混合结果会偏转：warning 在 oklch 中向墨色混合得到了粉色（色相 5.8），destructive 则成了品红。在 oklab 中，混合结果始终落在两种颜色之间的连线上。套件中的任何 `color-mix` 都同理。
 - 状态文字直接放在自身 10% 的着色底上（`bg-success/10` 上的 `text-success`）时，浅色模式下 success、info、brand-ink 和 warning 都低于 4.5:1；要像徽标那样把文字向墨色混合。破坏性控件悬停时填充会加深，因此其文字向墨色移 20%。
 - Warning（橙色，色相 52）和品牌金（色相 82）不得以相同尺寸并排出现。
 
 ## 字体排印
-<!-- en: "Typography" sha256:a2c7de0f78af -->
+<!-- en: "Typography" sha256:e398fdde71b3 -->
 
 | 角色 | 字体 | 字号 / 行高 | 字重 |
 |---|---|---|---|
@@ -82,7 +82,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 
 - 界面文字里的命令、路径或规则（工具标题、提示、状态行）用代码字体：Run `npm test`，而不是 Run npm test。
 - 字体为 Geist 与 Geist Mono，即 ui.shadcn.com 使用的组合，这样套件读起来就像它所替代的 shadcn/ui。页面标题靠字重、字号和字距区分，与 shadcn/ui 一致：semibold，20px 及以上用 `tracking-tight`（48px 的展示标题行用 `tracking-tighter`）。组件标题（卡片、对话框、Sheet、空状态、警示框）用 medium（500），而不是 semibold，与 shadcn/ui 一致。正文从不调整字距。
-- 中文回退到平台 UI 字体（PingFang SC、HarmonyOS Sans、MiSans、Microsoft YaHei UI）。`text-autospace` 负责补上中西文间距，没有人手动输入空格。在中文页面上，省略号、破折号和弯引号也取自该字体（一个在 `:lang(zh)` 下排在字体栈最前面的 `unicode-range` 别名）：Geist 会把「……」画成六个小小的拉丁句点。在 `:lang(zh)` 下，`--tracking-tight`/`--tracking-tighter` 的值为 0，因此带字距的标题类永远不会挤压中文；中文页面里标记了 `lang="en"` 的元素会重新用上拉丁字体栈和拉丁字距。
+- 中文回退到平台 UI 字体（PingFang SC、HarmonyOS Sans、MiSans、Microsoft YaHei UI）。中文与拉丁字母、数字之间手动输入一个半角空格（见术语表）；`text-autospace` 只补运行时传入、没带空格的文字。在中文页面上，省略号、破折号和弯引号也取自该字体（一个在 `:lang(zh)` 下排在字体栈最前面的 `unicode-range` 别名）：Geist 会把「……」画成六个小小的拉丁句点。在 `:lang(zh)` 下，`--tracking-tight`/`--tracking-tighter` 的值为 0，因此带字距的标题类永远不会挤压中文；中文页面里标记了 `lang="en"` 的元素会重新用上拉丁字体栈和拉丁字距。
 - 字体只在一处设置：`--font-sans-latin` 存放拉丁字体栈（CJK 字体排在其后），`--font-sans` 在英文页面上就是这个栈，在中文页面上是 `"PK CJK Punctuation", var(--font-sans-latin)`，`--font-mono` 是代码字体。应用要更换字体就覆盖 `--font-sans-latin`，它会同时作用于两种语言；只覆盖 `--font-sans` 影响不到中文页面（`:root:lang(zh)` 的优先级高于 `:root`）。
 - Geist 的等宽数字保留了朴素的 0（没有代码感），但 1 会多出旗形和底脚，且每个数字占同样的宽度，因此静态数字会显得松散（「1,110」）。在数字原地变化或需要对齐的地方用 `tabular-nums`：表格的数字列、跳动的计时器或计数器、在阅读过程中更新的数值（滑块读数、实时百分比）。静态的计数、页码或价格保持比例数字。
 - 中文展示行（30px 及以上的 hero 或页面标题）在词组边界换行，绝不在词中断开（「看/得见」）：`text-wrap: balance` 不认识中文词。用 `<wbr>` 标出边界，并在标题上设 `break-keep wrap-break-word`，这样它只在边界处换行，词组长到一行放不下时仍会拆开。
