@@ -5,7 +5,7 @@ description: The agent skill that teaches a coding agent to write correct Pengui
 order: 4
 ---
 
-The kit ships an [agent skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills) that teaches coding agents to write Penguin Kit code the right way. It lives in `packages/kit/skills/penguin-kit`, and this site serves it as [skills.md](/skills.md).
+The kit ships an [agent skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills) with its API, defaults and design rules, so an agent writes kit code without guessing from shadcn/ui. It lives in `packages/kit/skills/penguin-kit`, and this site serves it as [skills.md](/skills.md).
 
 With it, you can ask your agent to:
 
@@ -15,7 +15,7 @@ With it, you can ask your agent to:
 
 ## Install it
 
-Inside the PenguinHarness repo there is nothing to do: `packages/kit/AGENTS.md` points agents at the skill. Elsewhere, copy the folder into your agent's skills folder:
+Inside the PenguinHarness repo there is nothing to do. In another project, copy the folder from your PenguinHarness checkout into your agent's skills folder:
 
 ```bash
 cp -R packages/kit/skills/penguin-kit ~/.claude/skills/
@@ -30,13 +30,13 @@ Read /skills.md on the Penguin Kit site, then build the settings page with @pris
 ## What the skill holds
 
 - **Setup and API**: the style sheet, the providers, and shadcn/ui's names on Base UI, with `render` instead of `asChild`.
-- **Defaults that differ from shadcn/ui**, each with the prop that restores shadcn's behaviour.
+- **Defaults that differ from shadcn/ui**, each with the prop that restores shadcn's behavior.
 - **Design rules** agents break most often, and common mistakes with their fixes.
 - **Every component**: exports, usage and composition, one reference file per group.
 
 ## How it stays correct
 
-The skill is generated from these docs with `gen:skill`. `check:skill` fails when it falls out of date, and `check:snippets` typechecks every code block in it. Only the conventions, rules and mistakes are written by hand.
+The skill is generated from these docs. The build fails if it falls out of date or if any code block in it stops type-checking. Only the conventions, rules and mistakes are written by hand.
 
 ## Why there is no components.json
 

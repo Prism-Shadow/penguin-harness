@@ -47,10 +47,10 @@ export function CopyLink({ onCopy }: { onCopy: () => void }) {
 }
 ```
 
-要支持其他语言，可以从 `kitStrings.en` 或 `kitStrings.zh` 改起：`{ ...kitStrings.en, close: "Fermer" }`。
+要支持其他语言，在 `kitStrings.en` 的基础上改出一整套，传给 `strings`：`<KitProvider strings={{ ...kitStrings.en, close: "Fermer" }}>`。
 
 ## 全部文案 \{#every-string\}
 
-下表直接读取当前安装的组件库。
+下表与你安装的组件库版本一致。
 
 <KitStringsTable />

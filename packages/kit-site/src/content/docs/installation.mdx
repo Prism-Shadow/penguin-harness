@@ -1,7 +1,7 @@
 ---
 title: Installation
 titleZh: 安装
-description: "Add the kit to a React app: the package, the style sheet, one class and one provider."
+description: "Add the kit to a React app with Tailwind CSS v4."
 order: 1
 ---
 
@@ -94,8 +94,8 @@ Dark mode follows a `dark` class on `<html>`, as in shadcn/ui.
 Mount these once, at the root:
 
 - `KitProvider` sets the language of the kit's built-in text, such as "Close". The default is English. See [i18n](/docs/i18n).
-- `TooltipProvider` lets the next tooltip open without waiting again.
-- `<Toaster />` shows the toasts `toast()` adds. Put it inside `KitProvider`.
+- `TooltipProvider` shares one delay: once a tooltip is open, the next one opens at once.
+- `<Toaster />` shows the toasts `toast()` adds. Put it inside `KitProvider`, or its labels stay English.
 
 ```tsx title="src/main.tsx" fragment
 import * as React from "react"

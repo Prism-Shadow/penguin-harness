@@ -21,7 +21,7 @@ Penguin Kit keeps shadcn/ui's names and parts but runs on [Base UI](https://base
 |---|---|
 | `<DropdownMenuItem onSelect={…}>` (also context menu and menubar items, checkbox and radio items) | Runs when the item is activated by pointer, Enter or Space. `event.preventDefault()` keeps the menu open, as in Radix. Base UI's `onClick` works too. |
 | `<CommandDialog><CommandInput /><CommandList>…</CommandList></CommandDialog>` | `CommandDialog` renders its own `Command` root. Wrapping the children in `<Command>` also works, when you need `filter`, `shouldFilter` or `loop`. |
-| `toast("Saved", { description, duration, action: { label, onClick } })` | Sonner's options are accepted: `duration` maps to `timeout`, `action` to `actionProps`. |
+| `toast("Saved", { description, duration, action: { label, onClick } })` | Sonner's options are accepted. |
 | `toast.promise(p, { loading, success })` | `error` is optional; a rejection shows a generic error in the current language. |
 | `toast.message`, `toast.custom`, `toast.dismiss(id?)` | Supported. |
 | `<Toaster position="top-right" closeButton />` | Supported, plus `duration`; `richColors` is not. [Toast](/docs/components/toast#sonner-style-calls) lists the other Sonner options and what to use instead. |
@@ -33,9 +33,9 @@ Penguin Kit keeps shadcn/ui's names and parts but runs on [Base UI](https://base
 | `<Button asChild><a href="/x">Docs</a></Button>` | `<Button render={<a href="/x" />}>Docs</Button>` | Base UI composes through `render`. Every trigger and button takes it: `<DialogTrigger render={<Button variant="outline" />}>Open</DialogTrigger>`. |
 | `<TooltipProvider delayDuration={0}>` | `<TooltipProvider delay={0}>` | Base UI's name. The kit waits 500 ms by default. |
 | `<SelectContent position="popper">` | `<SelectContent alignItemWithTrigger={false}>` | Opens the list below the trigger instead of over it. |
-| `<Select onValueChange={setFruit}>` with `useState("apple")` | `onValueChange={(value) => setFruit(value ?? "apple")}` | Base UI passes `string \| null`, where `null` means nothing is selected. With `items` and no `defaultValue`, type the parameter yourself. |
+| `<Select onValueChange={setFruit}>` with `useState("apple")` | `onValueChange={(value) => setFruit(value ?? "apple")}` | Base UI passes `string \| null`, where `null` means nothing is selected. With `items` and no `defaultValue`, annotate it: `(value: string \| null) => …`. |
 | `<DialogContent onEscapeKeyDown={(e) => e.preventDefault()}>` | `<Dialog onOpenChange={(open, details) => { if (details.reason === "escape-key") details.cancel() }}>` | Every close goes through `onOpenChange` with a `reason`. For `onInteractOutside`, check `"outside-press"`. |
-| `<Accordion type="single" collapsible defaultValue="item-1">` | `<Accordion defaultValue={["item-1"]}>` | No `type` or `collapsible`: one item opens at a time, and a click closes it. The value is always an array. |
+| `<Accordion type="single" collapsible defaultValue="item-1">` | `<Accordion defaultValue={["item-1"]}>` | No `type` or `collapsible`: one item opens at a time, and clicking an open item closes it. The value is always an array. |
 | `<Accordion type="multiple">` | `<Accordion multiple>` | Several items open at once. |
 | `<ToggleGroup type="single" defaultValue="a">` | `<ToggleGroup defaultValue={["a"]}>` | One item at a time by default; add `multiple` for several. The value is always an array. |
 | `<Slider defaultValue={[50]} onValueChange={setValue}>` with `useState([50])` | `onValueChange={(value) => setValue(Array.isArray(value) ? [...value] : [value])}` | Base UI passes `number \| readonly number[]`. |

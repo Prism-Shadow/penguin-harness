@@ -5,7 +5,7 @@ description: The kit's own strings, in English and Chinese, and how to change th
 order: 2
 ---
 
-A few components have built-in text, such as a dialog's "Close" label or pagination's "Previous" and "Next". `KitProvider` sets its language. Without it, the text is English.
+A few components have built-in text, such as a dialog's "Close" label or pagination's "Previous" and "Next". `KitProvider` sets the language of that text. Without it, the text is English.
 
 ## KitProvider
 
@@ -32,7 +32,7 @@ Change single entries with `strings`:
 
 Text you pass yourself always wins, such as `<DialogClose>Cancel</DialogClose>` or an `aria-label`.
 
-With `locale="zh"`, Calendar shows Chinese weekday and month names; a `locale` passed to `Calendar` wins. See [Calendar](/docs/components/calendar#language).
+A `locale` passed to `Calendar` overrides the provider's. See [Calendar](/docs/components/calendar#language).
 
 One `KitProvider` at the root also covers dialogs, menus and the `<Toaster />`. See [Installation](/docs/installation).
 
@@ -49,10 +49,10 @@ export function CopyLink({ onCopy }: { onCopy: () => void }) {
 }
 ```
 
-For another language, start from `kitStrings.en` or `kitStrings.zh`: `{ ...kitStrings.en, close: "Fermer" }`.
+For another language, pass a full set to `strings`, starting from `kitStrings.en`: `<KitProvider strings={{ ...kitStrings.en, close: "Fermer" }}>`.
 
 ## Every string
 
-Read from the installed kit.
+The table matches the kit version you have installed.
 
 <KitStringsTable />

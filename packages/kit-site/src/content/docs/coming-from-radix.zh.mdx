@@ -1,9 +1,9 @@
 ---
 title: 从 Radix 迁移
-description: 为 Radix 编写的 shadcn/ui 代码用在基于 Base UI 的组件库上时，有哪些变化。
+description: 把基于 Radix 的 shadcn/ui 代码搬到本组件库时要改的写法。
 ---
 
-Penguin Kit 沿用 shadcn/ui 的名称和部件，但底层是 [Base UI](https://base-ui.com) 而不是 Radix，所以有几处 Radix 的写法要改。大多数写错了会在类型检查时报出来，只有下面三处不会，要先留意。
+Penguin Kit 沿用 shadcn/ui 的名称和部件，但底层是 [Base UI](https://base-ui.com) 而不是 Radix，所以有几处 Radix 的写法要改。大部分差异在类型检查时就会报错，只有下面三处不会，先检查它们。
 
 ## 静默失效的写法 \{#habits-that-fail-silently\}
 
@@ -29,7 +29,7 @@ Penguin Kit 沿用 shadcn/ui 的名称和部件，但底层是 [Base UI](https:/
 | Radix 写法 | Base UI 写法 | 原因 |
 |---|---|---|
 | `<Button asChild><a href="/x">Docs</a></Button>` | `<Button render={<a href="/x" />}>Docs</Button>` | Base UI 用 `render` 组合，所有触发器和按钮都支持：`<DialogTrigger render={<Button variant="outline" />}>Open</DialogTrigger>`。 |
-| `<TooltipProvider delayDuration={0}>` | `<TooltipProvider delay={0}>` | Base UI 的命名。组件库默认等 500 毫秒。 |
+| `<TooltipProvider delayDuration={0}>` | `<TooltipProvider delay={0}>` | Base UI 的命名。组件库默认延迟 500 毫秒。 |
 | `<SelectContent position="popper">` | `<SelectContent alignItemWithTrigger={false}>` | 列表出现在触发器下方，而不是盖在触发器上。 |
 | `<Select onValueChange={setFruit}>` 配合 `useState("apple")` | `onValueChange={(value) => setFruit(value ?? "apple")}` | Base UI 传入 `string \| null`，`null` 表示没有选中。传了 `items` 却没有 `defaultValue` 时，要自己标注参数类型。 |
 | `<DialogContent onEscapeKeyDown={(e) => e.preventDefault()}>` | `<Dialog onOpenChange={(open, details) => { if (details.reason === "escape-key") details.cancel() }}>` | 所有关闭都经过 `onOpenChange`，并带上 `reason`。替代 `onInteractOutside` 时判断 `"outside-press"`。 |

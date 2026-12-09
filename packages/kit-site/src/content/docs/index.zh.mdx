@@ -1,9 +1,9 @@
 ---
 title: 介绍
-description: 基于 Base UI 的组件，API 与 shadcn/ui 一致，Agent 一写就对。
+description: 基于 Base UI 的组件，沿用 Agent 早已熟悉的 shadcn/ui API。
 ---
 
-Penguin Kit 是 PenguinHarness 的组件库，写代码的有两类人：开发 PenguinHarness 的工程师，以及和他们一起写下大部分代码的编程 Agent，其中也包括在运行时编写 Workbench 页面的 Agent。
+Penguin Kit 是 PenguinHarness 背后的组件库，面向两类使用者：开发 PenguinHarness 的工程师，以及和他们一起写下大部分代码的编程 Agent，包括在运行时编写工作台页面的 Agent。
 
 ## 为什么沿用 shadcn/ui 的 API \{#why-the-shadcn-ui-api\}
 
@@ -15,7 +15,7 @@ Penguin Kit 是 PenguinHarness 的组件库，写代码的有两类人：开发 
 
 ## 结构与样式分离 \{#structure-and-style-are-separate\}
 
-每个组件的 TSX 只管结构，外加一个 `pk-*` 类名作为样式挂钩；外观都写在 `style-penguin` 样式表里。换一份样式表，形状和密度也能跟着换，不只是颜色。
+每个组件的 TSX 只负责结构，外加一个 `pk-*` 类名供样式挂钩；外观写在组件库的样式表里，只在 `style-penguin` 类名下生效。换一份样式表，连形状和密度都能变，不只是颜色。
 
 ## 致谢 \{#credits\}
 
