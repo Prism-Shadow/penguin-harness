@@ -46,9 +46,9 @@ FloatingBall
 
 | Prop            | Type                                 | Default                                   |
 | --------------- | ------------------------------------ | ----------------------------------------- |
-| `value`         | `FloatingBallValue`                  |                                           |
+| `value`         | `FloatingBallValue`                  | -                                         |
 | `defaultValue`  | `FloatingBallValue`                  | `{ side: "right", y: 0.75, tucked: false }` |
-| `onValueChange` | `(value: FloatingBallValue) => void` |                                           |
+| `onValueChange` | `(value: FloatingBallValue) => void` | -                                         |
 
 `FloatingBallValue` is `{ side: "left" | "right"; y: number; tucked: boolean }`, with `y` from 0 (top) to 1 (bottom). Save the value from `onValueChange` to keep the ball where the user left it.
 
