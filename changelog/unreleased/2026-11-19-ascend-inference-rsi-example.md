@@ -8,11 +8,11 @@
 
 [中文版](2026-11-19-ascend-inference-rsi-example.zh.md)
 
-Added `examples/ascend-inference-rsi/` as the fixed home for the Qwen3.8-27B vLLM-Ascend optimization run on 2 × Ascend 950PR. The patch bundle, the per-round RSI records and the throughput and latency report are added to it as the run produces them.
+Added `examples/ascend-inference-rsi/` with the retained framework-level serving-mode patch, per-round RSI records and throughput/latency report for Qwen3.8-27B on a 2 × Ascend 950PR node. Serving used NPU 0 only; this is a partial result, not a multi-device scaling claim.
 
 ## What the directory holds
 
-- `patches/` — the retained adapter and operator patches, a pinned base commit, `apply.sh` and `restore.sh`.
+- `patches/` — the retained framework-level serving-mode patch, a pinned base commit, `apply.sh` and `restore.sh`.
 - `rounds/` and `experience.jsonl` — one record per round, rejected rounds included.
 - `report.md` — the throughput and latency report with the correctness and noise results.
 - `assets/` — the fixed prompt set, the benchmark invocation and the evaluator entry point.
