@@ -2762,7 +2762,7 @@
  "src/auth/session.ts": "src/auth/session.ts",
  "src/auth/token.ts:12": "src/auth/token.ts:12",
  "src/tools/run-command.ts": "src/tools/run-command.ts",
- "stateDiagram-v2\n  [*] --> Queued\n  Queued --> Running\n  Running --> Waiting: Needs approval\n  Waiting --> Running: Allowed\n  Running --> Done\n  Running --> Failed\n  Done --> [*]": "stateDiagram-v2\n  [*] --> Queued\n  Queued --> Running\n  Running --> Waiting: 需要批准\n  Waiting --> Running: 已允许\n  Running --> Done\n  Running --> Failed\n  Done --> [*]\n  state \"排队中\" as Queued\n  state \"运行中\" as Running\n  state \"等待中\" as Waiting\n  state \"已完成\" as Done\n  state \"失败\" as Failed",
+ "stateDiagram-v2\n  direction LR\n  [*] --> Queued\n  Queued --> Running\n  Running --> Waiting: Needs approval\n  Waiting --> Running: Allowed\n  Running --> Done\n  Running --> Failed\n  Done --> [*]": "stateDiagram-v2\n  direction LR\n  [*] --> Queued\n  Queued --> Running\n  Running --> Waiting: 需要审批\n  Waiting --> Running: 已允许\n  Running --> Done\n  Running --> Failed\n  Done --> [*]\n  state \"排队中\" as Queued\n  state \"运行中\" as Running\n  state \"等待中\" as Waiting\n  state \"已完成\" as Done\n  state \"失败\" as Failed",
  "step 3, 41s": "第 3 步，41 秒",
  "styles": "styles",
  "subagent-running.tsx:Running": "正在运行",
