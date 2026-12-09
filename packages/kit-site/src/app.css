@@ -106,6 +106,11 @@
   .kit-table-wrap td[data-long-code]:first-child:has(> code:only-child) {
     @apply whitespace-normal;
   }
+  /* Code inside the last column's prose (a Description, or llms-txt's /docs/components/button.md)
+     breaks anywhere, as in a paragraph, so a path never pushes the table past a phone's edge. */
+  .kit-prose .kit-table-wrap td:last-child:not(:has(> code:only-child)) code {
+    overflow-wrap: anywhere;
+  }
   .kit-table-wrap td {
     @apply border-b py-3 pr-4 align-top last:pr-0;
   }

@@ -161,7 +161,7 @@ function KitStringsTable() {
   const md = lang === "zh" ? "/docs/i18n.zh.md" : "/docs/i18n.md"
   return lang === "zh" ? (
     <p>
-      全部 {n} 个 key 及其中英文见 <a href={md} className="kit-link">i18n.zh.md</a>，与 <code>kitStrings</code> 一致。
+      全部 {n} 个条目及其中英文见 <a href={md} className="kit-link">i18n.zh.md</a>，与 <code>kitStrings</code> 一致。
     </p>
   ) : (
     <p>
