@@ -1770,11 +1770,28 @@ export const en: Strings = {
     logoutConfirmBody:
       "This ends your session here and returns to the login page. Running conversations keep going on the server.",
     admin: "Admin",
-    defaultAdminNote:
-      "First run: the server prints a first-login link in its startup output — open it to claim the built-in admin “admin” and set a password. No initial password exists to type here",
-    /** Login footer line 2: the offline rescue for a forgotten admin password (other users ask the admin instead). */
-    forgotAdminNote:
-      "Forgot the admin password? Stop the server and run penguin server reset-admin-password; its next start prints a new first-login link — open it to set a new password",
+    /**
+     * Login footer: where the first-login link is. Split around the emphasized words so the page
+     * can set them in bold; read in order, the three parts are one sentence.
+     */
+    firstLoginNote: {
+      before: "To sign in for the first time, open the sign-in link shown in the ",
+      emphasis: "console window",
+      after: ".",
+    },
+    /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
+    firstLoginDesktop: "Restart the PenguinHarness desktop app to sign in automatically.",
+    /** Login footer: the collapsed fold holding the password rescue. */
+    forgotPassword: "Forgot your password?",
+    /** The fold's admin steps: the line above the reset command, and the line below it. */
+    forgotAdminSteps: {
+      before: "Admin: stop the server and run",
+      after: "Then start it again and open the new link shown in the console window.",
+    },
+    /** The fold's second line: every other account is reset by the admin. */
+    forgotOtherAccounts: "Other accounts: ask the admin to reset the password.",
+    /** Accessible name and tooltip of the copy button beside the reset command. */
+    copyCommand: "Copy command",
     /** Dialog raised over the login form when the server refused a sign-in link (spent, expired, or never valid). */
     claimFailedTitle: "Sign-in link no longer works",
     /** Desktop deployment: the shell mints a fresh link every time it starts, so restarting it is the way back in. */

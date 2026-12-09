@@ -1891,11 +1891,24 @@ export const zh = {
     logoutConfirmTitle: "登出？",
     logoutConfirmBody: "将退出当前账号并回到登录页；进行中的对话会在服务端继续运行。",
     admin: "管理员",
-    defaultAdminNote:
-      "首次使用请打开服务端启动输出中的首次登录链接，认领内置管理员 admin 并设置密码。这里没有可输入的初始密码",
-    /** Login footer line 2: the offline rescue for a forgotten admin password (other users ask the admin instead). */
-    forgotAdminNote:
-      "忘记管理员密码时，停止服务后执行 penguin server reset-admin-password；再次启动时会打印新的首次登录链接，打开它即可设置新密码",
+    /**
+     * Login footer: where the first-login link is. Split around the emphasized words so the page
+     * can set them in bold; read in order, the three parts are one sentence.
+     */
+    firstLoginNote: { before: "首次登录请查看", emphasis: "控制台窗口", after: "显示的登录链接。" },
+    /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
+    firstLoginDesktop: "重新启动 PenguinHarness 桌面应用即可自动登录。",
+    /** Login footer: the collapsed fold holding the password rescue. */
+    forgotPassword: "忘记密码怎么办？",
+    /** The fold's admin steps: the line above the reset command, and the line below it. */
+    forgotAdminSteps: {
+      before: "管理员：停止服务后执行",
+      after: "再次启动后，打开控制台窗口显示的新链接设置密码。",
+    },
+    /** The fold's second line: every other account is reset by the admin. */
+    forgotOtherAccounts: "其他账号请联系管理员重置密码。",
+    /** Accessible name and tooltip of the copy button beside the reset command. */
+    copyCommand: "复制命令",
     /** Dialog raised over the login form when the server refused a sign-in link (spent, expired, or never valid). */
     claimFailedTitle: "登录链接已失效",
     /** Desktop deployment: the shell mints a fresh link every time it starts, so restarting it is the way back in. */
