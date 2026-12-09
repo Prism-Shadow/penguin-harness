@@ -40,7 +40,7 @@ import { fileURLToPath } from "node:url"
 
 import ts from "typescript"
 
-import { echo, kindOfKey, normalize, opener, overBudget, partnerKeys } from "./lib/copy-rules.mjs"
+import { echo, kindOfKey, normalize, opener, overBudget, partnerKeys, sentences } from "./lib/copy-rules.mjs"
 
 const site = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const kit = path.resolve(site, "../kit")
@@ -52,7 +52,7 @@ const asJson = args.includes("--json")
 const update = args.includes("--update-baseline")
 
 const zhMap = JSON.parse(fs.readFileSync(path.join(site, "src/examples/zh.json"), "utf8"))
-const BLOCKING = new Set(["37", "38"])
+const BLOCKING = new Set(["37", "38", "42"])
 const NAMES = {
   36: "description echoes its title",
   37: "tooltip, title or aria-label repeats the visible text",
@@ -60,6 +60,7 @@ const NAMES = {
   39: "over the length budget",
   40: "description on most cards in a file",
   41: "same description on sibling cards",
+  42: "a page for people reads as a spec",
 }
 
 const rel = (f) => path.relative(repo, f)
@@ -490,6 +491,73 @@ for (const [surface, files, langs] of SURFACES) {
 for (const f of [...ls(path.join(src, "content/components"), /\.mdx$/), ...ls(path.join(src, "content/docs"), /\.mdx$/)])
   for (const u of checkMdx(f)) allUnits.push({ ...u, surface: "mdx" })
 
+
+// ---- 42: a page for people is not a spec (DESIGN.md §Voice R13) ----------------------------------
+// Docs, component and pattern pages: a long list of rules, a paragraph of more than three
+// sentences, an en/zh copy table on a page, or a title too long for the sidebar. The full rule
+// list and the copy tables belong in the agent's .md, not on the page.
+const LIST_MAX = 5
+const PARA_MAX = 3
+const TITLE_MAX = { en: 28, zh: 12 }
+function checkPageBody(file) {
+  const raw = fs.readFileSync(file, "utf8")
+  const fm = raw.match(/^---\n([\s\S]*?)\n---\n/)
+  const lang = file.endsWith(".zh.mdx") ? "zh" : "en"
+  const out = []
+  const width = (t) => [...t].reduce((n, ch) => n + (/[㐀-鿿＀-￯　-〿]/.test(ch) ? 1 : 0.5), 0)
+  for (const [k, l] of [["title", lang], ["titleZh", "zh"]]) {
+    const m = fm?.[1].match(new RegExp(`^${k}:\\s*(.+)$`, "m"))
+    if (!m) continue
+    const t = m[1].trim().replace(/^["']|["']$/g, "")
+    const w = l === "zh" ? width(t) : t.length
+    if (w > TITLE_MAX[l]) out.push({ line: fm[1].slice(0, m.index).split("\n").length + 1, lang: l, text: t, detail: `title ${Math.round(w)} wide, over ${TITLE_MAX[l]}: name it, move the list to the description` })
+  }
+  const lines = raw.split("\n")
+  let fence = false
+  let list = []
+  let para = []
+  const flushList = () => {
+    if (list.length > LIST_MAX) out.push({ line: list[0].i + 1, lang, text: list[0].t.slice(0, 80), detail: `a list of ${list.length} items, over ${LIST_MAX}: keep the rules that show on the page, the rest go to the agent .md` })
+    list = []
+  }
+  const flushPara = () => {
+    const t = para.map((p) => p.t).join(" ")
+    const n = sentences(t.replace(/`[^`]*`/g, "x"))
+    if (para.length && n > PARA_MAX) out.push({ line: para[0].i + 1, lang, text: t.slice(0, 80), detail: `a paragraph of ${n} sentences, over ${PARA_MAX}` })
+    para = []
+  }
+  const start = fm ? fm[0].split("\n").length - 1 : 0
+  for (let i = start; i < lines.length; i++) {
+    const l = lines[i]
+    const t = l.trim()
+    if (/^(```|~~~)/.test(t)) { fence = !fence; flushList(); flushPara(); continue }
+    if (fence) continue
+    if (/^(\d+\.|[-*+])\s+/.test(t)) {
+      flushPara()
+      // A list of links (a contents list, "see also") is navigation, not rules.
+      if (!/^(\d+\.|[-*+])\s+\[[^\]]+\]\([^)]+\)\s*$/.test(t)) list.push({ i, t })
+      continue
+    }
+    if (list.length && /^\s{2,}\S/.test(l)) continue // a list item's continuation
+    if (!t) { flushPara(); continue }
+    flushList()
+    if (/^\|/.test(t)) {
+      // A copy table (a column per language) on a page for people.
+      const cells = t.split("|").map((c) => c.trim().toLowerCase())
+      if (cells.includes("en") && cells.includes("zh")) out.push({ line: i + 1, lang, text: t.slice(0, 80), detail: "an en/zh copy table: it goes to the agent .md" })
+      continue
+    }
+    if (/^(#|<|import |export |\{\/\*)/.test(t)) { flushPara(); continue }
+    para.push({ i, t })
+  }
+  flushList()
+  flushPara()
+  return out
+}
+for (const dir of ["content/components", "content/docs", "content/patterns"])
+  for (const f of ls(path.join(src, dir), /\.mdx$/))
+    for (const v of checkPageBody(f)) report("42", f, v.line, v.lang, v.text, v.detail)
+
 // The kit's default strings: no opener (38).
 const kitProvider = path.join(kit, "src/components/kit-provider.tsx")
 for (const lang of ["en", "zh"]) {
@@ -564,7 +632,7 @@ if (update) {
   const entries = blocking.map((f) => ({ check: f.check, file: f.file, lang: f.lang, text: f.text })).sort((a, b) => baseKey(a).localeCompare(baseKey(b)))
   const body = {
     $comment:
-      "Blocking copy violations (checks 37, 38) tolerated until the cleanup in docs/ui-rewrite/copy-cleanup.md. Only shrink it: node scripts/check-copy.mjs --update-baseline.",
+      "Blocking copy violations (checks 37, 38, 42) tolerated until the cleanup in docs/ui-rewrite/copy-cleanup.md. Only shrink it: node scripts/check-copy.mjs --update-baseline.",
     entries,
   }
   fs.writeFileSync(baselineFile, `${JSON.stringify(body, null, 2)}\n`)
@@ -593,7 +661,7 @@ for (const id of ["36", "39", "40", "41"]) {
   console.log(`  warning ${id} ${NAMES[id]}: ${list.length} (en ${by("en")}, zh ${by("zh")})`)
   for (const f of verbose ? list : []) console.log(`    ${f.file}:${f.line} [${f.lang}] ${JSON.stringify(short(f.text))}: ${f.detail}`)
 }
-for (const id of ["37", "38"]) console.log(`  blocking ${id} ${NAMES[id]}: ${counts[id] ?? 0} (${blocking.filter((f) => f.check === id && baseSet.has(baseKey(f))).length} in the baseline)`)
+for (const id of ["37", "38", "42"]) console.log(`  blocking ${id} ${NAMES[id]}: ${counts[id] ?? 0} (${blocking.filter((f) => f.check === id && baseSet.has(baseKey(f))).length} in the baseline)`)
 if (!verbose) console.log("  (--verbose lists every finding)")
 for (const s of stale) console.log(`  stale baseline entry, fixed already (drop it with --update-baseline): ${s.check} ${s.file} [${s.lang}] ${JSON.stringify(s.text)}`)
 for (const f of fresh) console.error(`${f.file}:${f.line} [${f.lang}] ${f.check} ${NAMES[f.check]}: ${JSON.stringify(short(f.text))} (${f.detail})`)
