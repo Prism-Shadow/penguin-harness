@@ -284,7 +284,7 @@ Reference: [references/overlays.md](references/overlays.md)
 - **Alert Dialog** ([alert-dialog](references/overlays.md#alert-dialog)): A modal dialog that interrupts the user with important content and expects a response.
 - **Sheet** ([sheet](references/overlays.md#sheet)): Extends the Dialog component to display content that complements the main content of the screen.
 - **Drawer** ([drawer](references/overlays.md#drawer)): A panel that slides in from an edge of the screen and swipes away.
-- **Popover** ([popover](references/overlays.md#popover)): Displays rich content in a portal, triggered by a button.
+- **Popover** ([popover](references/overlays.md#popover)): A panel that opens from a button, for a short note or a few settings beside it.
 - **Hover Card** ([hover-card](references/overlays.md#hover-card)): Preview what a link points to when the pointer rests on it.
 - **Tooltip** ([tooltip](references/overlays.md#tooltip)): A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.
 - **Dropdown Menu** ([dropdown-menu](references/overlays.md#dropdown-menu)): A list of actions or options that opens from a button.
