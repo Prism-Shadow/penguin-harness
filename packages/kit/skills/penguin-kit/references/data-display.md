@@ -875,3 +875,22 @@ import { ClampedText, ClampedTextContent, ClampedTextTrigger } from "@prismshado
   <ClampedTextTrigger />
 </ClampedText>
 ```
+
+## Truncate
+
+One line of text cut with an ellipsis, at the end or in the middle, with the full text on hover.
+
+- Exports: `Truncate`, `splitTail`
+- Full page, every example's source inline: `/docs/components/truncate.md` on the kit site
+
+### Usage
+
+```tsx
+import { Truncate } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Truncate position="middle">packages/kit/src/components/confirmation.tsx</Truncate>
+```
+
+Give it a parent with a width: a flex row needs `min-w-0` on the item that holds it.
