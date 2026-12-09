@@ -1454,18 +1454,20 @@ function ThumbCard({ children, className }: { children: React.ReactNode; classNa
 }
 
 function ContextThumb() {
-  // The ring is the pattern: how full the window is, at a glance.
+  // The meter at its real size, beside the composer line: how full the window is, at a glance,
+  // and no louder than the other thumbnails' dots.
   return (
-    <ThumbCard className="flex-row items-center gap-3">
-      <span className="flex flex-1 flex-col gap-2">
-        <Line className="w-3/4" />
+    <ThumbCard>
+      <Line className="w-3/4" />
+      <Line className="w-1/2" />
+      <span className="ring-foreground/10 flex items-center gap-2 rounded-md px-2 py-1.5 ring-1">
         <Line className="w-1/2" />
-        <Line className="w-2/3" />
+        <span className="flex-1" />
+        <svg aria-hidden="true" viewBox="0 0 36 36" className="size-4 shrink-0 -rotate-90">
+          <circle cx="18" cy="18" r="14" fill="none" strokeWidth="5" className="stroke-muted" />
+          <circle cx="18" cy="18" r="14" fill="none" strokeWidth="5" strokeDasharray="88" strokeDashoffset="18" className="stroke-warning" />
+        </svg>
       </span>
-      <svg aria-hidden="true" viewBox="0 0 36 36" className="size-12 shrink-0 -rotate-90">
-        <circle cx="18" cy="18" r="14" fill="none" strokeWidth="4" className="stroke-muted" />
-        <circle cx="18" cy="18" r="14" fill="none" strokeWidth="4" strokeDasharray="88" strokeDashoffset="18" strokeLinecap="round" className="stroke-warning" />
-      </svg>
     </ThumbCard>
   )
 }
