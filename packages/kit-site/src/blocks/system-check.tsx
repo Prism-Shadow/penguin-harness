@@ -160,7 +160,7 @@ export default function SystemCheck() {
                               render={<Button variant="ghost" size="sm" className="group" aria-label={t.detailsOf(c.title)} />}
                             >
                               {t.details}
-                              <ChevronDownIcon className="transition-transform group-data-[panel-open]:rotate-180" />
+                              <ChevronDownIcon className="motion-chevron group-data-[panel-open]:rotate-180" />
                             </CollapsibleTrigger>
                           ) : null}
                           {c.action ? (

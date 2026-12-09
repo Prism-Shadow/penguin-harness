@@ -9,7 +9,7 @@
   }
 
   .pk-accordion-content {
-    @apply data-open:animate-accordion-down data-closed:animate-accordion-up ease-out text-sm;
+    @apply h-(--accordion-panel-height) motion-panel text-sm;
   }
 
   .pk-accordion-content-inner {
@@ -420,7 +420,7 @@
   /* Opens and closes on its measured height like the accordion (the documented height exception).
      It clips with a 4px margin so a focus ring at the panel's edge is not cut off. */
   .pk-collapsible-content {
-    @apply h-(--collapsible-panel-height) overflow-clip [overflow-clip-margin:4px] transition-[height] duration-(--duration-enter) ease-out data-ending-style:h-0 data-starting-style:h-0;
+    @apply h-(--collapsible-panel-height) overflow-clip [overflow-clip-margin:4px] motion-panel;
   }
 
   /* MARK: Combobox */
@@ -1962,10 +1962,6 @@
     @apply size-4 [&_svg:not([class*='size-'])]:size-4 [[data-slot=trace-title]~&]:-ml-1;
   }
 
-  .pk-trace-collapsible-content {
-    @apply duration-(--duration-enter);
-  }
-
   .pk-trace-collapsible-content-inner {
     @apply mt-2 mb-1 ml-[calc(--spacing(2)-1px)] border-l pr-1 pl-4 leading-relaxed;
   }
@@ -3354,7 +3350,7 @@
   }
 
   .pk-tree-item-indicator {
-    @apply text-muted-foreground size-4 [&_svg]:size-3.5! [&_svg]:transition-transform rtl:[&_svg]:-scale-x-100;
+    @apply text-muted-foreground size-4 [&_svg]:size-3.5! [&_svg]:motion-chevron rtl:[&_svg]:-scale-x-100;
   }
 
   .pk-tree-item[aria-expanded='true'] > .pk-tree-item-label > .pk-tree-item-indicator svg {
