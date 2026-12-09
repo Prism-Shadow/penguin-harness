@@ -35,7 +35,7 @@ export function DatePickerTime() {
             {date ? format(date, "PPP") : "Select date"}
             <ChevronDownIcon data-icon="inline-end" />
           </PopoverTrigger>
-          <PopoverContent className="w-auto overflow-hidden p-0" align="start">
+          <PopoverContent aria-label="Choose a date" className="w-auto overflow-hidden p-0" align="start">
             <Calendar
               mode="single"
               selected={date}

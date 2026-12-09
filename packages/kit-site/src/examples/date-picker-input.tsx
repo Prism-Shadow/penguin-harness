@@ -82,7 +82,7 @@ export function DatePickerInput() {
               <CalendarIcon />
               <span className="sr-only">Select date</span>
             </PopoverTrigger>
-            <PopoverContent
+            <PopoverContent aria-label="Choose a date"
               className="w-auto overflow-hidden p-0"
               align="end"
               alignOffset={-8}

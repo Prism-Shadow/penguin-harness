@@ -118,7 +118,7 @@ export function DatePickerNaturalLanguage() {
             >
               <CalendarIcon />
             </PopoverTrigger>
-            <PopoverContent
+            <PopoverContent aria-label="Choose a date"
               className="w-auto overflow-hidden p-0"
               align="end"
               sideOffset={8}

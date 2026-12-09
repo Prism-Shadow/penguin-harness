@@ -30,7 +30,7 @@ export function DatePickerSimple() {
         >
           {date ? date.toLocaleDateString() : "Select date"}
         </PopoverTrigger>
-        <PopoverContent className="w-auto overflow-hidden p-0" align="start">
+        <PopoverContent aria-label="Choose your date of birth" className="w-auto overflow-hidden p-0" align="start">
           <Calendar
             mode="single"
             selected={date}

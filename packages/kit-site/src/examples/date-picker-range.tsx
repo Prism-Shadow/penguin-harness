@@ -47,7 +47,7 @@ export function DatePickerWithRange() {
             <span>Pick a date</span>
           )}
         </PopoverTrigger>
-        <PopoverContent className="w-auto p-0" align="start">
+        <PopoverContent aria-label="Choose a date range" className="w-auto p-0" align="start">
           <Calendar
             mode="range"
             defaultMonth={date?.from}
