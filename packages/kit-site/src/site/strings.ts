@@ -44,6 +44,12 @@ const en = {
   heroTitle: "The interface kit for agent tools",
   heroPrimary: "Get started",
   heroSecondary: "Browse components",
+  notFound: {
+    title: "Page not found",
+    body: "Check the address, or press ⌘K to search the docs.",
+    docs: "Go to docs",
+    components: "Browse components",
+  },
 }
 
 export type Strings = typeof en
@@ -93,6 +99,12 @@ const zh: Strings = {
   heroTitle: "为 Agent 工具\u200b打造的界面组件库",
   heroPrimary: "开始使用",
   heroSecondary: "浏览组件",
+  notFound: {
+    title: "找不到这个页面",
+    body: "检查一下地址，或按 ⌘K 搜索文档。",
+    docs: "前往文档",
+    components: "浏览组件",
+  },
 }
 
 export const strings: Record<Lang, Strings> = { en, zh }

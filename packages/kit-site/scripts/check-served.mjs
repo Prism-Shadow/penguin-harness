@@ -59,6 +59,13 @@ try {
     const res = await fetch(base + p);
     if (res.status !== 404) problems.push(`${p}: expected 404, got ${res.status} ${res.headers.get("content-type")}`);
   }
+  // An unknown page URL gets the app, whose catch-all route renders the 404 inside the site chrome
+  // (src/site/not-found.tsx); a server 404 there would drop the header and the way back.
+  for (const p of ["/no-such-page", "/docs/no-such-page", "/blocks/no-such-category"]) {
+    const res = await fetch(base + p, { headers: { accept: "text/html" } });
+    const type = res.headers.get("content-type") ?? "";
+    if (res.status !== 200 || !type.startsWith("text/html")) problems.push(`${p}: expected the app (200 text/html) for the 404 route, got ${res.status} ${type}`);
+  }
 } finally {
   await server.close();
 }

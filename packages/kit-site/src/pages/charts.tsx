@@ -28,6 +28,7 @@ import {
   buttonVariants,
 } from "@prismshadow/penguin-kit"
 
+import { NotFound } from "../site/not-found"
 import { PageHero } from "../site/page-hero"
 import { CodeView } from "../site/code"
 import { usePrefs, type Lang } from "../site/prefs"
@@ -103,10 +104,12 @@ export function ChartsPage() {
   const { lang } = usePrefs()
   const t = STRINGS[lang]
   const { type: param } = useParams()
-  const type = TYPES.find((x) => x.id === param) ?? TYPES[0]
+  const found = TYPES.find((x) => x.id === param)
+  const type = found ?? TYPES[0]
   const ofType = charts.filter((c) => c.name.startsWith(`${type.id}-`))
   const hero = ofType.find((c) => c.name.endsWith("-interactive"))
   const rest = ofType.filter((c) => c !== hero)
+  if (param && !found) return <NotFound />
 
   return (
     <div className="flex flex-1 flex-col" data-page="charts">

@@ -18,6 +18,7 @@ import {
 
 import { CodeView } from "../site/code"
 import { blockCategories, blocks, categoryTitles, loadBlock, loadBlockSource, type BlockMeta } from "../site/blocks"
+import { NotFound } from "../site/not-found"
 import { PageHero } from "../site/page-hero"
 import { htmlLang, usePrefs } from "../site/prefs"
 
@@ -77,10 +78,12 @@ export function BlocksPage() {
   const t = copy[lang]
   const shown = blocks.filter((b) => (category === "featured" ? b.meta.featured : b.meta.category === category))
   const { hash } = useLocation()
+  const known = category === "featured" || blocks.some((b) => b.meta.category === category)
   // A link to one block (the search menu's) lands on it once the page has laid out.
   React.useEffect(() => {
     if (hash) requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }))
   }, [hash, category])
+  if (!known) return <NotFound />
   return (
     <div className="flex flex-1 flex-col" data-page="blocks">
       <PageHero
@@ -317,7 +320,7 @@ export function BlockView() {
     loadBlock(name).then((b) => setBlock(() => b))
   }, [name])
   if (Block === undefined) return null
-  if (Block === null) return <p className="text-muted-foreground p-10 text-sm">Not found: {name}</p>
+  if (Block === null) return <NotFound />
   return (
     <div className="bg-background min-h-svh" data-view-block={name}>
       <Block />
