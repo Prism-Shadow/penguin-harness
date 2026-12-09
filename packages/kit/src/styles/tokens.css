@@ -363,7 +363,8 @@
       transition-duration: 0.01ms !important;
     }
     .animate-spin,
-    [data-slot="spinner"] {
+    [data-slot="spinner"],
+    [data-slot="loading-dots"] {
       animation: pk-reduced-breathe 2s ease-in-out infinite !important;
     }
   }

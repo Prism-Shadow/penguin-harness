@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest"
 
 import { AlertBanner, AlertDescription } from "../src/components/alert"
 import { UsageBar, UsageBarLegend, UsageBarTrack, usageBarPlaces } from "../src/components/usage-bar"
+import { LoadingDots } from "../src/components/spinner"
 import { Toaster, toast } from "../src/components/toast"
 import { BreadcrumbTrail } from "../src/components/breadcrumb"
 import { KitProvider } from "../src/components/kit-provider"
@@ -236,5 +237,22 @@ describe("UsageBar", () => {
     )
     expect(el.querySelector('[data-slot="usage-bar-track"]')!.getAttribute("aria-hidden")).toBe("true")
     expect(el.querySelectorAll('[data-slot="usage-bar-legend-item"]').length).toBe(2)
+  })
+})
+
+describe("LoadingDots", () => {
+  it("is a status named Loading in the kit's language, overridable", () => {
+    let el = render(
+      <KitProvider locale="zh">
+        <LoadingDots />
+      </KitProvider>
+    )
+    const dots = el.querySelector('[data-slot="loading-dots"]')!
+    expect(dots.getAttribute("role")).toBe("status")
+    expect(dots.getAttribute("aria-label")).toBe("加载中")
+    expect(dots.querySelectorAll('[aria-hidden]').length).toBe(3)
+    act(() => root?.unmount())
+    el = render(<LoadingDots aria-label="Assistant is writing" />)
+    expect(el.querySelector('[data-slot="loading-dots"]')!.getAttribute("aria-label")).toBe("Assistant is writing")
   })
 })

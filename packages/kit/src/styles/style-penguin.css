@@ -1150,6 +1150,24 @@
     @apply text-muted-foreground ml-auto text-sm;
   }
 
+  /* MARK: Loading Dots */
+  .pk-loading-dots {
+    @apply h-[1em] gap-[0.2em];
+  }
+
+  .pk-loading-dots-dot {
+    @apply size-[0.3em] rounded-full bg-current opacity-30;
+    animation: pk-loading-dot 1.2s var(--ease-out) infinite;
+  }
+
+  .pk-loading-dots-dot:nth-child(2) {
+    animation-delay: 160ms;
+  }
+
+  .pk-loading-dots-dot:nth-child(3) {
+    animation-delay: 320ms;
+  }
+
   /* MARK: Usage Bar */
   .pk-usage-bar {
     @apply gap-2.5;
@@ -4254,5 +4272,18 @@
 
   .pk-emoji-picker-skin-tone {
     @apply rounded-md text-lg hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring;
+  }
+}
+
+@keyframes pk-loading-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.3;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-0.15em);
   }
 }

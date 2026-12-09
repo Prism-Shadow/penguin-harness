@@ -141,7 +141,7 @@ With no children, `UsageBar` renders a track alone.
 
 An indicator that can be used to show a loading state.
 
-- Exports: `Spinner`
+- Exports: `LoadingDots`, `Spinner`
 - Full page, every example's source inline: `/docs/components/spinner.md` on the kit site
 
 ### Usage
