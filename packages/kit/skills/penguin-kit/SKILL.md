@@ -372,6 +372,10 @@ Reference: [references/app-shell.md](references/app-shell.md)
 When to use which component and how a flow behaves (which surface, which notification, how an approval asks), as numbered decision rules with states and en/zh copy. Before building a flow, check whether a pattern covers it, and apply its behaviour rules. The full pages are in [references/patterns.md](references/patterns.md).
 
 <!-- generated:patterns -->
+### Basics
+
+- **Choosing a surface: inline, popover, sheet, dialog, page** ([choosing-a-surface](references/patterns.md#choosing-a-surface-inline-popover-sheet-dialog-page)): Where extra content and tasks open, from least to most disruptive, and how each surface opens, closes and moves focus.
+
 ### General
 
 - **Notification hierarchy: toast, banner, inline, callout, dialog** ([notification-hierarchy](references/patterns.md#notification-hierarchy-toast-banner-inline-callout-dialog)): Which surface a message takes, how long it stays and what it may ask of the person, from saying nothing to stopping the page.
