@@ -1,18 +1,17 @@
 // copy-ignore 40: the descriptions give a scope or a unit (all models, millions of tokens)
 import * as React from "react"
+import { HourglassIcon, ListFilterIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react"
+// PenguinHarness's own sidebar draws Kubai line icons at Lucide's size and stroke, toggle included.
 import {
   ActivityIcon,
-  BoxesIcon,
+  BrainIcon,
   ChevronsUpDownIcon,
-  HourglassIcon,
   CpuIcon,
   LayoutDashboardIcon,
-  ListFilterIcon,
   MessagesSquareIcon,
   ServerIcon,
-  TrendingDownIcon,
-  TrendingUpIcon,
-} from "lucide-react"
+  SidebarIcon,
+} from "kubai-icons-react/line"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 
 import {
@@ -187,7 +186,8 @@ function useCopy(): Copy {
   return copy[useKitLocale() === "zh" ? "zh" : "en"]
 }
 
-const navIcons = [LayoutDashboardIcon, MessagesSquareIcon, ServerIcon, BoxesIcon, ActivityIcon]
+const navIcons = [LayoutDashboardIcon, MessagesSquareIcon, ServerIcon, BrainIcon, ActivityIcon]
+const kubai = { size: 16, strokeWidth: 1.75 } as const
 
 // Thirty days of usage in thousands of tokens, adding up to the Tokens stat (demo-data.ts).
 const daily = dailyTokensK
@@ -277,13 +277,13 @@ function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton size="lg">
               <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
-                <CpuIcon className="size-4" />
+                <CpuIcon {...kubai} className="size-4" />
               </div>
               <div className="grid flex-1 text-start text-sm leading-tight">
                 <span className="truncate font-medium">penguin-harness</span>
                 <span className="text-muted-foreground truncate text-xs">{t.project}</span>
               </div>
-              <ChevronsUpDownIcon className="ms-auto" />
+              <ChevronsUpDownIcon {...kubai} className="ms-auto" />
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -298,7 +298,7 @@ function AppSidebar() {
                 return (
                   <SidebarMenuItem key={title}>
                     <SidebarMenuButton isActive={i === 4} tooltip={title}>
-                      <Icon />
+                      <Icon {...kubai} />
                       <span>{title}</span>
                     </SidebarMenuButton>
                     {i === 1 ? <SidebarMenuBadge>12</SidebarMenuBadge> : null}
@@ -349,7 +349,9 @@ export default function DashboardBlock() {
       <AppSidebar />
       <SidebarInset>
         <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4 lg:px-6">
-          <SidebarTrigger className="-ms-1" />
+          <SidebarTrigger className="-ms-1">
+            <SidebarIcon {...kubai} className="pk-rtl-flip" />
+          </SidebarTrigger>
           <Separator orientation="vertical" className="me-2 data-vertical:h-4 data-vertical:self-center" />
           <h1 className="text-base font-medium">{t.title}</h1>
         </header>

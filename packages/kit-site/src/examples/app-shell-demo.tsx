@@ -1,14 +1,16 @@
 "use client"
 
 import * as React from "react"
+// PenguinHarness's own sidebar: Kubai line icons at Lucide's size and stroke, toggle included.
 import {
   BotIcon,
-  FolderGit2Icon,
+  FolderGitIcon,
   MessageSquareIcon,
   PlusIcon,
   ServerIcon,
   SettingsIcon,
-} from "lucide-react"
+  SidebarIcon,
+} from "kubai-icons-react/line"
 
 import {
   AppShell,
@@ -57,6 +59,8 @@ import {
   TitleBarTitle,
 } from "@prismshadow/penguin-kit"
 
+const kubai = { size: 16, strokeWidth: 1.75 } as const
+
 const sessions = [
   { title: "Migrate settings forms to Field", badge: 0 },
   { title: "Fix the flaky upload test", badge: 1 },
@@ -69,7 +73,9 @@ export default function AppShellDemo() {
     <SidebarProvider>
       <AppShell>
         <TitleBar platform="windows">
-          <SidebarTrigger className="max-md:hidden" />
+          <SidebarTrigger className="max-md:hidden">
+            <SidebarIcon {...kubai} className="pk-rtl-flip" />
+          </SidebarTrigger>
           <TitleBarTitle>PenguinHarness</TitleBarTitle>
           <TitleBarControls>
             <TitleBarControl action="minimize" />
@@ -84,7 +90,7 @@ export default function AppShellDemo() {
           <Sidebar collapsible="icon">
             <SidebarHeader>
               <Button className="justify-start group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:p-0">
-                <PlusIcon />
+                <PlusIcon {...kubai} />
                 <span className="group-data-[collapsible=icon]:hidden">New session</span>
               </Button>
             </SidebarHeader>
@@ -93,25 +99,25 @@ export default function AppShellDemo() {
                 <SidebarMenu>
                   <SidebarMenuItem>
                     <SidebarMenuButton tooltip="Sessions" isActive>
-                      <MessageSquareIcon />
+                      <MessageSquareIcon {...kubai} />
                       <span>Sessions</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   <SidebarMenuItem>
                     <SidebarMenuButton tooltip="Agents">
-                      <BotIcon />
+                      <BotIcon {...kubai} />
                       <span>Agents</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   <SidebarMenuItem>
                     <SidebarMenuButton tooltip="Machines">
-                      <ServerIcon />
+                      <ServerIcon {...kubai} />
                       <span>Machines</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   <SidebarMenuItem>
                     <SidebarMenuButton tooltip="Settings">
-                      <SettingsIcon />
+                      <SettingsIcon {...kubai} />
                       <span>Settings</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -123,7 +129,7 @@ export default function AppShellDemo() {
                   {sessions.map((session) => (
                     <SidebarMenuItem key={session.title}>
                       <SidebarMenuButton tooltip={session.title}>
-                        <FolderGit2Icon />
+                        <FolderGitIcon {...kubai} />
                         <span>{session.title}</span>
                       </SidebarMenuButton>
                       {session.badge > 0 && <SidebarMenuBadge>{session.badge}</SidebarMenuBadge>}
@@ -136,7 +142,9 @@ export default function AppShellDemo() {
           </Sidebar>
           <SidebarInset>
             <AppShellHeader>
-              <SidebarTrigger className="md:hidden" />
+              <SidebarTrigger className="md:hidden">
+                <SidebarIcon {...kubai} className="pk-rtl-flip" />
+              </SidebarTrigger>
               <Separator orientation="vertical" className="data-[orientation=vertical]:h-4 md:hidden" />
               <Breadcrumb>
                 <BreadcrumbList>

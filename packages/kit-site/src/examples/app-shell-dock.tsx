@@ -1,7 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { FileDiffIcon, FilePenIcon, FileTextIcon, MessageSquareIcon, PanelRightIcon, TerminalIcon } from "lucide-react"
+import { FileDiffIcon, FilePenIcon, TerminalIcon } from "lucide-react"
+// PenguinHarness's own sidebar and the bar that toggles it and the dock: Kubai line icons at
+// Lucide's size and stroke. The dock's own tabs keep Lucide.
+import { FileTextIcon, MessageSquareIcon, PanelRightIcon, SidebarIcon } from "kubai-icons-react/line"
 
 import {
   AppShell,
@@ -47,6 +50,8 @@ const files = [
   { path: "playwright.config.ts", additions: 1, deletions: 1 },
 ]
 
+const kubai = { size: 16, strokeWidth: 1.75 } as const
+
 export default function AppShellDockDemo() {
   const [open, setOpen] = React.useState(true)
   return (
@@ -59,13 +64,13 @@ export default function AppShellDockDemo() {
                 <SidebarMenu>
                   <SidebarMenuItem>
                     <SidebarMenuButton tooltip="Sessions" isActive>
-                      <MessageSquareIcon />
+                      <MessageSquareIcon {...kubai} />
                       <span>Sessions</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                   <SidebarMenuItem>
                     <SidebarMenuButton tooltip="Files">
-                      <FileTextIcon />
+                      <FileTextIcon {...kubai} />
                       <span>Files</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
@@ -75,12 +80,14 @@ export default function AppShellDockDemo() {
           </Sidebar>
           <SidebarInset>
             <AppShellHeader>
-              <SidebarTrigger />
+              <SidebarTrigger>
+                <SidebarIcon {...kubai} className="pk-rtl-flip" />
+              </SidebarTrigger>
               <span className="min-w-0 flex-1 truncate text-sm font-medium">
                 Fix the flaky upload test
               </span>
               <Toggle size="sm" aria-label="Side panel" pressed={open} onPressedChange={setOpen}>
-                <PanelRightIcon />
+                <PanelRightIcon {...kubai} />
               </Toggle>
             </AppShellHeader>
             <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4">

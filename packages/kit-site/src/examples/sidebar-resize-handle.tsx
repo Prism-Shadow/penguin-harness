@@ -1,7 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { BotIcon, MessageSquareIcon, ServerIcon } from "lucide-react"
+// PenguinHarness's own sidebar: Kubai line icons at Lucide's size and stroke, toggle included.
+import { BotIcon, MessageSquareIcon, ServerIcon, SidebarIcon } from "kubai-icons-react/line"
 
 import {
   Sidebar,
@@ -16,6 +17,8 @@ import {
   SidebarTrigger,
 } from "@prismshadow/penguin-kit"
 
+const kubai = { size: 16, strokeWidth: 1.75 } as const
+
 export default function SidebarResizeHandleDemo() {
   // Store the committed width (localStorage, a setting) and hand it back on the next visit.
   const [width, setWidth] = React.useState<number | null>(null)
@@ -29,19 +32,19 @@ export default function SidebarResizeHandleDemo() {
             <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton isActive>
-                  <MessageSquareIcon />
+                  <MessageSquareIcon {...kubai} />
                   <span>Sessions</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton>
-                  <BotIcon />
+                  <BotIcon {...kubai} />
                   <span>Agents</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
               <SidebarMenuItem>
                 <SidebarMenuButton>
-                  <ServerIcon />
+                  <ServerIcon {...kubai} />
                   <span>Machines</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
@@ -52,7 +55,9 @@ export default function SidebarResizeHandleDemo() {
       </Sidebar>
       <SidebarInset>
         <header className="flex h-12 items-center gap-2 border-b px-3">
-          <SidebarTrigger />
+          <SidebarTrigger>
+            <SidebarIcon {...kubai} className="pk-rtl-flip" />
+          </SidebarTrigger>
           <span className="text-muted-foreground text-sm">
             {width ? `Sidebar width: ${width}px` : "Drag the sidebar's edge"}
           </span>

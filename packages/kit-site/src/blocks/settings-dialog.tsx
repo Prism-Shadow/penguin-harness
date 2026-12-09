@@ -1,13 +1,16 @@
 import * as React from "react"
+import { SettingsIcon } from "lucide-react"
+// The page nav is PenguinHarness's own settings sidebar: Kubai line icons at Lucide's size and
+// stroke. The button that opens the dialog keeps Lucide.
 import {
   BellIcon,
   BotIcon,
   KeyboardIcon,
   PaletteIcon,
   ServerIcon,
-  SettingsIcon,
+  SettingsIcon as GeneralIcon,
   ShieldCheckIcon,
-} from "lucide-react"
+} from "kubai-icons-react/line"
 
 import {
   Badge,
@@ -50,9 +53,9 @@ export const meta = {
 
 type PageId = "general" | "appearance" | "notifications" | "shortcuts" | "models" | "machines" | "permissions"
 
-const pages: { group: "app" | "agents"; items: { id: PageId; icon: typeof SettingsIcon; count?: number }[] }[] = [
+const pages: { group: "app" | "agents"; items: { id: PageId; icon: typeof GeneralIcon; count?: number }[] }[] = [
   { group: "app", items: [
-    { id: "general", icon: SettingsIcon },
+    { id: "general", icon: GeneralIcon },
     { id: "appearance", icon: PaletteIcon },
     { id: "notifications", icon: BellIcon },
     { id: "shortcuts", icon: KeyboardIcon },
@@ -174,7 +177,7 @@ export default function SettingsDialog() {
                         : "text-muted-foreground hover:bg-sidebar-accent/60 hover:text-foreground"
                     )}
                   >
-                    <p.icon />
+                    <p.icon size={16} strokeWidth={1.75} />
                     <span className="flex-1">{t.pages[p.id]}</span>
                     {p.count ? (
                       <Badge variant="secondary" className="ml-1">

@@ -6,7 +6,6 @@ import {
   ClockIcon,
   FilterIcon,
   FolderGitIcon,
-  PanelLeftIcon,
   LayoutGridIcon,
   MessageSquarePlusIcon,
   PlusIcon,
@@ -19,6 +18,8 @@ import {
   WifiOffIcon,
   XIcon,
 } from "lucide-react"
+// PenguinHarness's sidebar toggle is a Kubai icon, as in the sidebar it belongs to.
+import { SidebarIcon } from "kubai-icons-react/line"
 import {
   Alert,
   AlertAction,
@@ -1461,7 +1462,7 @@ function KeyboardHero() {
         <div className="flex flex-col items-start gap-6">
           <Pinned n={2} at="top" className="flex flex-col items-start gap-1.5">
             <Button size="icon-sm" variant="outline" tabIndex={-1} aria-label={t("Toggle sidebar", "切换侧边栏")}>
-              <PanelLeftIcon />
+              <SidebarIcon size={16} strokeWidth={1.75} className="pk-rtl-flip" />
             </Button>
             <StaticTooltip>
               {t("Toggle sidebar", "切换侧边栏")}

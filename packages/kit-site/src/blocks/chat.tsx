@@ -1,5 +1,7 @@
 import * as React from "react"
-import { FileCodeIcon, PlusIcon, SearchIcon, TerminalIcon } from "lucide-react"
+import { FileCodeIcon, TerminalIcon } from "lucide-react"
+// PenguinHarness's own sidebar draws Kubai line icons at Lucide's size and stroke, toggle included.
+import { LoaderCircleIcon, PlusIcon, SearchIcon, SidebarIcon } from "kubai-icons-react/line"
 
 import {
   Bubble,
@@ -204,6 +206,8 @@ function RanCommand({ title, output }: { title: string; output: string }) {
   )
 }
 
+const kubai = { size: 16, strokeWidth: 1.75 } as const
+
 function SessionList({ label, items, running }: { label: string; items: Session[]; running: string }) {
   return (
     <SidebarGroup>
@@ -217,7 +221,7 @@ function SessionList({ label, items, running }: { label: string; items: Session[
                   <span className="truncate">{s.title}</span>
                   <span className="text-muted-foreground truncate text-xs">{s.meta}</span>
                 </div>
-                {s.running ? <Spinner className="mt-0.5" aria-label={running} /> : null}
+                {s.running ? <LoaderCircleIcon {...kubai} data-slot="spinner" role="status" aria-hidden={false} aria-label={running} className="mt-0.5 size-4 animate-spin" /> : null}
               </SidebarMenuButton>
             </SidebarMenuItem>
           ))}
@@ -305,12 +309,12 @@ export default function ChatBlock() {
             </span>
           </div>
           <Button variant="outline" className="justify-start">
-            <PlusIcon />
+            <PlusIcon {...kubai} />
             {t.newSession}
           </Button>
           <InputGroup>
             <InputGroupAddon>
-              <SearchIcon />
+              <SearchIcon {...kubai} />
             </InputGroupAddon>
             <InputGroupInput placeholder={t.search} aria-label={t.search} />
           </InputGroup>
@@ -322,7 +326,9 @@ export default function ChatBlock() {
       </Sidebar>
       <SidebarInset className="min-h-0">
         <ChatHeader>
-          <SidebarTrigger className="-ms-1" />
+          <SidebarTrigger className="-ms-1">
+            <SidebarIcon {...kubai} className="pk-rtl-flip" />
+          </SidebarTrigger>
           <Separator orientation="vertical" className="data-vertical:h-4 data-vertical:self-center" />
           <ChatHeaderContent>
             <ChatHeaderTitle>{t.title}</ChatHeaderTitle>

@@ -1,5 +1,6 @@
 import * as React from "react"
-import { BellIcon, BotIcon, PaletteIcon, TriangleAlertIcon, UserIcon } from "lucide-react"
+// The section nav is PenguinHarness's own sidebar: Kubai line icons at Lucide's size and stroke.
+import { BellIcon, BotIcon, PaletteIcon, TriangleAlertIcon, UserIcon } from "kubai-icons-react/line"
 
 import {
   Button,
@@ -180,7 +181,7 @@ export default function SettingsPage() {
                         : "text-muted-foreground hover:bg-muted hover:text-foreground"
                     )}
                   >
-                    <Icon />
+                    <Icon size={16} strokeWidth={1.75} />
                     {t.sections[id]}
                   </a>
                 </li>
