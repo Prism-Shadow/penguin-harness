@@ -65,6 +65,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
+          set -o pipefail
           npx --yes wrangler@4 pages deploy packages/kit-site/dist --project-name="$PAGES_PROJECT" \
             --branch="$GITHUB_REF_NAME" --commit-hash="$GITHUB_SHA" --commit-dirty=true | tee deploy.log
           echo "deployment-url=$(grep -i "take a peek" deploy.log | grep -oE 'https://[^ ]+' | tail -1)" >> "$GITHUB_OUTPUT"
