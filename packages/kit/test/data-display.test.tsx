@@ -1,0 +1,91 @@
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+import { formatDuration } from "../src/components/elapsed-time"
+import { fileKind } from "../src/components/file-icon"
+import { StagedProgress, StagedProgressStage } from "../src/components/staged-progress"
+import { Stepper, StepperIndicator, StepperItem } from "../src/components/stepper"
+import { Status } from "../src/components/status"
+import { Toc, TocItem, TocLink, TocList } from "../src/components/toc"
+
+// data display build-out
+
+describe("formatDuration", () => {
+  it("shows whole seconds while live and tenths once settled", () => {
+    expect(formatDuration(4_560, "short", { live: true })).toBe("4s")
+    expect(formatDuration(4_560)).toBe("4.5s")
+    expect(formatDuration(65_000)).toBe("1m 05s")
+    expect(formatDuration(3_725_000, "clock")).toBe("1:02:05")
+    expect(formatDuration(-5)).toBe("0ms")
+  })
+})
+
+describe("fileKind", () => {
+  it("reads the kind from the name, special files first", () => {
+    expect(fileKind("index.tsx")).toBe("code")
+    expect(fileKind("pnpm-lock.yaml")).toBe("lock")
+    expect(fileKind("README.md")).toBe("markdown")
+    expect(fileKind("photo.JPG")).toBe("image")
+    expect(fileKind("no-extension")).toBe("file")
+  })
+})
+
+describe("Stepper", () => {
+  it("derives each step's status from value and marks the current one", () => {
+    const html = renderToStaticMarkup(
+      <Stepper value={1}>
+        <StepperItem><StepperIndicator /></StepperItem>
+        <StepperItem><StepperIndicator /></StepperItem>
+        <StepperItem status="error"><StepperIndicator /></StepperItem>
+      </Stepper>
+    )
+    const statuses = [...html.matchAll(/data-status="(\w+)"/g)].map((m) => m[1])
+    expect(statuses).toEqual(["complete", "current", "error"])
+    expect(html.match(/aria-current="step"/g)).toHaveLength(1)
+    // A separator between steps, none after the last.
+    expect(html.match(/data-slot="stepper-separator"/g)).toHaveLength(2)
+  })
+})
+
+describe("StagedProgress", () => {
+  it("weights stages into one value", () => {
+    const html = renderToStaticMarkup(
+      <StagedProgress value={1} stageValue={0.5} aria-label="Install">
+        <StagedProgressStage />
+        <StagedProgressStage weight={2} />
+        <StagedProgressStage />
+      </StagedProgress>
+    )
+    // (1 + 2 * 0.5) / 4
+    expect(html).toContain('aria-valuenow="50"')
+  })
+
+  it("leaves the value out while the stage's amount is unknown", () => {
+    const html = renderToStaticMarkup(
+      <StagedProgress value={0} aria-label="Install">
+        <StagedProgressStage />
+      </StagedProgress>
+    )
+    expect(html).not.toContain("aria-valuenow")
+  })
+})
+
+describe("Status", () => {
+  it("says the state in words by default", () => {
+    expect(renderToStaticMarkup(<Status status="error" />)).toContain("Failed")
+  })
+})
+
+describe("Toc", () => {
+  it("marks the controlled section as current", () => {
+    const html = renderToStaticMarkup(
+      <Toc value="b">
+        <TocList>
+          <TocItem><TocLink href="#a">A</TocLink></TocItem>
+          <TocItem><TocLink href="#b">B</TocLink></TocItem>
+        </TocList>
+      </Toc>
+    )
+    expect(html.match(/aria-current="location"/g)).toHaveLength(1)
+    expect(html).toMatch(/href="#b"[^>]*aria-current="location"/)
+  })
+})
