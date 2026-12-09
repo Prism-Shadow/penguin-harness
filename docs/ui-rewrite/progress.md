@@ -8,9 +8,9 @@ Updated as each step lands. Newest notes at the top of each phase.
 - api-spec.md: shadcn/ui on Base UI is the reference; structure in TSX, look in per-style CSS (`pk-*` hook classes, as shadcn/ui's `cn-*`).
 - site.md, review-loop.md.
 
-## P1 Design language — done
+## P1 Design language — done, revised in v1
 
-- packages/kit/DESIGN.md: the "Emperor" language. Ice neutrals, white sheets on a snow canvas, blue-black ink primary, emperor gold used only for the brand, the active nav marker and live state, tinted elevation instead of rings, radius by depth, Geist and Geist Mono (Chinese uses the platform face, CJK punctuation included).
+- packages/kit/DESIGN.md: "shadcn/ui craft, our brand". The quality bar is ui.shadcn.com, measured side by side; the brand is the logo plus at most one accent per view. Neutrals at chroma 0, a white light canvas, hairline inputs, a flat primary, shadcn's radius scale, no decorative colored lines, status colors mixed in oklab. (The first language, "Emperor", with ice neutrals and a gold marker, was dropped after the v1 benchmark.)
 - Tokens in packages/kit/src/styles/tokens.css use shadcn/ui's names plus brand, success, warning, info, the code colors and the shadow scale.
 
 ## P2 Component kit and site — built, under review
@@ -25,6 +25,18 @@ Updated as each step lands. Newest notes at the top of each phase.
 
 - Rounds r1 to r5, then f1: visual, API, a11y and edge, and motion reviewers on the rendered site, fixed by file area between rounds. f1 is being fixed.
 - r1: 77 findings from four reviewers on 496 screenshots. P0s: home overflow at 390px (fixed), sidebar demo escaping its preview.
+- f1: fixed and merged.
+- v1 (visual benchmark against ui.shadcn.com): three reviewers (chrome, components, app), 78 findings; the design foundation was rewritten, then layout, components and blocks fixed; all demos and blocks follow `?lang=zh` (`check:demo-zh`). Merged.
+- v2: fresh reviewers re-benchmark against ui.shadcn.com. In progress.
+
+## P3.2 Motion system — planned, after v2
+
+The kit's motion is CSS only (one curve, four durations, Base UI starting/ending styles), which is all shadcn has. Agent UI needs more: list items that leave, reorder and insert; layout and shared-element transitions; streamed messages that grow; drawers and panels that follow a finger and settle with momentum; motion that can be interrupted without a jump.
+
+- Spec: Material 3's motion physics as the benchmark. Spring tokens in two families, spatial (position, size) and effects (opacity, color), each fast, default and slow. Carbon's productive vs expressive split: product UI is productive, landing pages may be expressive. Emil Kowalski's rules in DESIGN.md stay (exit faster than enter, no motion on frequent keyboard actions, transform and opacity only).
+- Implementation: CSS for most of it, with the spring tokens expressed as CSS `linear()` easings. `motion` (motion.dev) only where CSS cannot: presence (exit), `layout`/`layoutId`, drag and gestures, streamed messages; loaded through `LazyMotion` and kept out of the primitives. The kit exports the presets (`spring.spatial.default` and so on) so agents use tokens, and a lint rule rejects literal durations and curves. View Transitions API for route changes and the theme switch on the site.
+- Site: a Motion page under Foundations with interactive side-by-side demos of each token and pattern.
+- Review: motion is judged from recordings (Playwright video and frame sampling), not screenshots, with the review-animations and animation-performance skills; dropped frames and interrupted transitions are findings.
 
 ## P3.5 Fit PRFC-0010 "UI modules" (Prism-Shadow/penguin-harness#1245) — in progress
 
