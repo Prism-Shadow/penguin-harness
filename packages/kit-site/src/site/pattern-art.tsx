@@ -108,7 +108,7 @@ const dialogSurface = "bg-popover text-popover-foreground ring-foreground/10 dar
 // (DESIGN.md §Elevation allows it for scaled-down pictures only).
 const scrim = "bg-black/25 dark:bg-black/65 absolute inset-0"
 // A sheet's picture is about the page beside it, so its scrim stays light (DESIGN.md §Elevation).
-const sheetScrim = "bg-black/15 dark:bg-black/30 absolute inset-0"
+const sheetScrim = "bg-overlay dark:bg-black/30 absolute inset-0"
 
 /* -------------------------------------------------------------------------------------------- */
 /* Surfaces                                                                                      */
@@ -157,7 +157,7 @@ function surfaceWire(id: (typeof surfaces)[number]["id"]) {
       return (
         <MiniWindow>
           <Rows n={4} />
-          <span className={scrim} />
+          <span className={sheetScrim} />
           <span className={cn(floating, "absolute inset-y-1 right-1 flex w-1/2 flex-col gap-1.5 rounded-[5px] p-2 shadow-lg")}>
             <Line className="w-3/4" />
             <span className="h-2.5 rounded-[2px] border" />
@@ -253,14 +253,12 @@ function SurfacesHero() {
         <span className="bg-border h-px flex-1" />
         <span>{t("Takes over the page", "完全占据页面")}</span>
       </div>
-      {/* Every scene sits in one grid cell, so switching moves nothing on the page. */}
+      {/* The stage follows the scene shown; the switcher above it stays put. */}
       <div className="grid w-full max-w-md">
         {surfaces.map((s) => (
           <div
             key={s.id}
-            className={cn("col-start-1 row-start-1 flex items-start", s.id !== id && "invisible")}
-            inert={s.id !== id}
-            aria-hidden={s.id !== id || undefined}
+            className={cn("col-start-1 row-start-1 flex items-start", s.id !== id && "hidden")}
           >
             {scenes[s.id]}
           </div>
@@ -276,6 +274,7 @@ function SessionList({
   dim = false,
   detail,
   rowAction,
+  selected,
   children,
 }: {
   /** Puts the list behind a scrim: a modal's, or the lighter one of a sheet. */
@@ -284,6 +283,8 @@ function SessionList({
   detail?: React.ReactNode
   /** A control at the end of the first row (what a popover opens from). */
   rowAction?: React.ReactNode
+  /** Marks the second row as the one being worked on. */
+  selected?: boolean
   children?: React.ReactNode
 }) {
   const t = useT()
@@ -303,6 +304,7 @@ function SessionList({
             <li
               className={cn(
                 "border-b px-3 py-2 last:border-b-0",
+                selected && i === 1 && "bg-muted font-medium",
                 ((detail && i === 1) || (rowAction && i === 0)) && "flex items-center justify-between"
               )}
             >
@@ -405,7 +407,7 @@ const art: Record<string, () => React.ReactNode> = {
   "surface-edit-sheet": function EditSheet() {
     const t = useT()
     return (
-      <SessionList dim="sheet">
+      <SessionList dim="sheet" selected>
         <div className={cn(floating, "absolute inset-y-1.5 right-1.5 flex w-[55%] flex-col gap-2 rounded-xl p-3 shadow-lg")}>
           <span className="flex items-center justify-between text-sm font-medium">
             {t("Edit session", "编辑会话")}
@@ -687,9 +689,7 @@ function ApprovalHero() {
   const stage = (id: ApprovalState, node: React.ReactNode) => (
     <div
       key={id}
-      className={cn("col-start-1 row-start-1 flex flex-col gap-3", id !== state && "invisible")}
-      inert={id !== state}
-      aria-hidden={id !== state || undefined}
+      className={cn("col-start-1 row-start-1 flex flex-col gap-3", id !== state && "hidden")}
     >
       {node}
     </div>
@@ -703,8 +703,7 @@ function ApprovalHero() {
           </SegmentedItem>
         ))}
       </Segmented>
-      {/* Every state sits in one grid cell, so the stage is always as tall as the tallest one and
-          switching moves nothing on the page. */}
+      {/* The stage follows the state shown; the switcher above it stays put (DESIGN.md §Density and spacing). */}
       <div className="grid w-full max-w-md pl-8 sm:pl-0">
         {stage("waiting", (
           <>
@@ -861,7 +860,7 @@ function SavedRules() {
 
 function ApprovalThumb() {
   return (
-    <div className={cn(floating, "flex w-44 flex-col gap-2 rounded-lg p-2.5")}>
+    <div className="bg-card ring-foreground/10 flex w-44 flex-col gap-2 rounded-lg p-2.5 ring-1">
       <span className="flex items-center gap-1.5">
         <ShieldAlertIcon aria-hidden="true" className="text-warning size-3" />
         <Line className="w-3/4" />
@@ -872,14 +871,14 @@ function ApprovalThumb() {
       <span className="flex flex-col gap-1">
         {[0, 1, 2].map((i) => (
           <span key={i} className="flex items-center gap-1.5">
-            <span className={cn("size-2 rounded-full border", i === 0 && "border-foreground border-[3px]")} />
+            <span className={cn("border-control-edge size-2 rounded-full border", i === 0 && "border-foreground border-[3px]")} />
             <Line className={i === 2 ? "w-3/5" : "w-2/5"} />
           </span>
         ))}
       </span>
       <span className="flex justify-end gap-1">
-        <span className="h-3 w-7 rounded-sm border" />
-        <span className="bg-primary h-3 w-7 rounded-sm" />
+        <span className="h-3 w-7 rounded-full border" />
+        <span className="bg-primary h-3 w-7 rounded-full" />
       </span>
     </div>
   )

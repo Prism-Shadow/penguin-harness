@@ -97,6 +97,8 @@ Rules:
 | Card, dialog, alert dialog | `radius-xl` (14px) |
 | Toast | `radius-2xl` (18px, as shadcn/ui's) |
 | Side drawer, which floats 8px in from the edge | 24px (`--radius` × 2.4, as shadcn/ui's) |
+| Docs demo stage (a hero, a preview) | `radius-2xl` |
+| Do/don’t frame on a docs page | `radius-xl` |
 | Code well (CodeBlock; the docs site's code) | `radius-2xl` (18px); `radius-xl` nested in a tool or an approval |
 | Badge, avatar, switch, slider thumb | full (pill) |
 | Chips and actions inside a conversation: suggestion, approval, replay; the composer toolbar's controls | full (pill), 14px/500, padded 0 12px |
@@ -120,13 +122,14 @@ In dark mode, elevation is mostly the ring; the shadow only separates.
 
 A submenu sits one level above its menu, so in dark its surface steps 5% further toward white than the menu it opens from.
 
-Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token, black at 10% in both modes, with `backdrop-blur-xs` where the browser supports it: the page behind stays legible but out of focus, as on ui.shadcn.com. A scaled-down picture of a modal on a docs or pattern page (no blur, a few hundred pixels wide) darkens its scrim to black at 25% in light and 65% in dark (a sheet’s picture, whose point is the page beside it, only to 15% and 30%), or the veil vanishes and the picture stops showing that the page is blocked; a live demo keeps the token. Such a picture keeps every other token role (a code well has the `code` fill and its ring, a sheet floats in from the edge, a control keeps its radius role) and only scales sizes, radii and type in proportion. Menus and popovers are opaque; frosted glass is not used on them.
+Modal scrims (dialog, alert dialog, sheet, drawer) use the `overlay` token, black at 10% in both modes, with `backdrop-blur-xs` where the browser supports it: the page behind stays legible but out of focus, as on ui.shadcn.com. A scaled-down picture of a modal on a docs or pattern page (no blur, a few hundred pixels wide) darkens its scrim to black at 25% in light and 65% in dark (a sheet’s picture, whose point is the page beside it, keeps the token in light and darkens to 30% in dark), or the veil vanishes and the picture stops showing that the page is blocked; a live demo keeps the token. Such a picture keeps every other token role (a code well has the `code` fill and its ring, a sheet floats in from the edge, a control keeps its radius role) and only scales sizes, radii and type in proportion. Menus and popovers are opaque; frosted glass is not used on them.
 
 ## Density and spacing
 
 - Spacing scale is Tailwind's 4px grid. Card padding is 16px (12px for `size="sm"`); a dialog's padding is 16px; the gap between related controls is 8px.
 - Control heights are 24 (`xs`), 28 (`sm`), 32 (default) and 36 (`lg`).
 - List rows are 32–40px. Menus use 28px items. Sidebar menu rows sit 4px apart. An Item is padded 10px by 12px, with a 10px gap.
+- A docs stage with a state switcher takes the height of the state it shows. The switcher sits above the stage and never moves, so a switch moves nothing under the pointer; what lies below the stage may move.
 
 ## Long content
 
