@@ -1,0 +1,70 @@
+---
+title: Destructive actions
+titleZh: 危险操作
+description: Offer Undo when you can, and confirm first only when you can’t.
+descriptionZh: 能撤销就提供撤销，不能撤销时才先确认。
+covers: Undo, confirm, type to confirm
+coversZh: 撤销、确认、输入名称确认
+group: general
+order: 8
+---
+
+<Hero name="destructive-actions" />
+
+## Guidelines
+
+<Guidelines>
+
+- If the action can be undone, do it at once and offer Undo.
+- If it can’t, confirm in an alert dialog that counts what will be lost.
+- Ask the person to type the name only when much is lost at once.
+- Name the button with the verb and the object, never Yes or OK.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="destructive-undo">
+
+Archived at once, with Undo.
+
+</Do>
+<Dont art="destructive-confirm-archive">
+
+Asking first slows down every archive, and it could be undone.
+
+</Dont>
+<Do art="destructive-named">
+
+The dialog counts what will be lost, and the button names it.
+
+</Do>
+<Dont art="destructive-vague">
+
+“Are you sure?” says nothing about what is lost.
+
+</Dont>
+<Do art="destructive-type">
+
+Twelve sessions are lost at once, so the name is typed.
+
+</Do>
+<Dont art="destructive-type-small">
+
+Typing a name to delete one draft teaches people to type without reading.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Alert dialog](/docs/components/alert-dialog)
+- [Toast](/docs/components/toast)
+- [Notifications](/patterns/notification-hierarchy)
+- [Surfaces](/patterns/choosing-a-surface)
+- [Tool approval](/patterns/tool-approval)
+
+## Code
+
+<PatternCode example="pattern-destructive-type-name" label="The type-to-confirm example" />
