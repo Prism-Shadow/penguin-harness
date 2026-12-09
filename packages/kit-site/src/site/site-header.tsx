@@ -16,6 +16,9 @@ import {
   SheetContent,
   SheetTitle,
   SheetTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit"
 
@@ -165,6 +168,16 @@ export function GitHubMark() {
   )
 }
 
+/** An icon-only header control with a tooltip that reads the same as its accessible name. */
+function HeaderTip({ label, icon, children }: { label: string; icon: React.ReactNode; children: React.ReactElement }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={children}>{icon}</TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
 export function SiteHeader() {
   const { lang, setLang, mode, setMode } = usePrefs()
   const { pathname } = useLocation()
@@ -231,34 +244,24 @@ export function SiteHeader() {
         <div className="ml-auto flex items-center gap-1">
           <SearchCommand />
           <Separator orientation="vertical" className="mx-1 hidden h-4! sm:block" />
-          {/* A link styled as a button (button.mdx, As Link): Button would give it role="button". */}
-          <a
-            href={GITHUB_URL}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={t.github}
-            className={buttonVariants({ variant: "ghost", size: "icon" })}
-          >
-            <GitHubMark />
-          </a>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t.language}
-            onClick={() => setLang(lang === "zh" ? "en" : "zh")}
-            title={lang === "zh" ? "English" : "中文"}
-          >
-            <LanguagesIcon />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label={t.toggleMode}
-            onClick={() => setMode(isDark ? "light" : "dark")}
-            data-mode={mode}
-          >
-            {isDark ? <SunIcon /> : <MoonIcon />}
-          </Button>
+          {/* Each icon-only control says its name on hover too, in the same words as its accessible
+              name (DESIGN.md §Iconography). */}
+          <HeaderTip label={t.github} icon={<GitHubMark />}>
+            {/* A link styled as a button (button.mdx, As Link): Button would give it role="button". */}
+            <a
+              href={GITHUB_URL}
+              target="_blank"
+              rel="noreferrer"
+              aria-label={t.github}
+              className={buttonVariants({ variant: "ghost", size: "icon" })}
+            />
+          </HeaderTip>
+          <HeaderTip label={t.language} icon={<LanguagesIcon />}>
+            <Button variant="ghost" size="icon" aria-label={t.language} onClick={() => setLang(lang === "zh" ? "en" : "zh")} />
+          </HeaderTip>
+          <HeaderTip label={t.toggleMode} icon={isDark ? <SunIcon /> : <MoonIcon />}>
+            <Button variant="ghost" size="icon" aria-label={t.toggleMode} onClick={() => setMode(isDark ? "light" : "dark")} data-mode={mode} />
+          </HeaderTip>
         </div>
       </div>
     </header>
