@@ -173,23 +173,12 @@ Set `variant="added"` or `variant="removed"` on a `CodeBlockLine`. Each one adds
   previewClassName="h-auto"
 />
 
-## Height
+## Long Code
 
-Cap the height with a `max-h-*` class on `CodeBlockContent`. The content scrolls inside the block.
-
-<ComponentPreview
-  name="code-block-height"
-  previewClassName="h-auto"
-/>
-
-A capped block that wraps fades its top and bottom edges as it scrolls. If it doesn't wrap, add `scroll-fade-y` for the same fade.
-
-## Show More
-
-Cap the content while it is collapsed, and put a Show More button in `CodeBlockFooter`.
+Cap the height with a `max-h-*` class on `CodeBlockContent`; the content scrolls inside the block. A block that wraps fades its top and bottom edges as it scrolls; add `scroll-fade-y` to one that doesn't. To let the reader see more, put a Show more button in `CodeBlockFooter` and raise the cap when it is open, rather than removing it, so a long file never takes over the page.
 
 <ComponentPreview
-  name="code-block-show-more"
+  name="code-block-show-more-scroll"
   previewClassName="h-auto"
 />
 
@@ -199,7 +188,7 @@ const id = React.useId()
 
 <CodeBlockContent
   id={id}
-  className={expanded ? undefined : "max-h-64 overflow-y-hidden scroll-fade-y"}
+  className={expanded ? "max-h-96 scroll-fade-y" : "max-h-64 scroll-fade-y overflow-y-hidden"}
 >
   {code}
 </CodeBlockContent>
@@ -216,18 +205,9 @@ const id = React.useId()
 </CodeBlockFooter>
 ```
 
-### Max Height
-
-To keep a long block from taking over the page, raise the cap when expanded instead of removing it.
-
-<ComponentPreview
-  name="code-block-show-more-scroll"
-  previewClassName="h-auto"
-/>
-
 ## Size
 
-Use `size="sm"` for tool and [Trace](#trace) output.
+Use `size="sm"` for tool and [Trace](#in-a-conversation) output.
 
 <ComponentPreview
   name="code-block-size"
@@ -243,15 +223,6 @@ Use `variant="destructive"` for errors and failed output.
   previewClassName="h-auto"
 />
 
-## Trace
-
-Put a `CodeBlock` with `size="sm"` in `TraceCollapsibleContent`. Add `wrap` and `max-h-64` to `CodeBlockContent` so long output wraps and scrolls.
-
-<ComponentPreview
-  name="code-block-trace"
-  previewClassName="h-auto"
-/>
-
 ## Tabs
 
 Show several files with [Tabs](/docs/components/tabs), one `CodeBlock` in each `TabsContent`.
@@ -261,21 +232,19 @@ Show several files with [Tabs](/docs/components/tabs), one `CodeBlock` in each `
   previewClassName="h-auto"
 />
 
-## Message
+## In a Conversation
 
-Put a `CodeBlock` between paragraphs inside a [Message](/docs/components/message).
+A `CodeBlock` keeps its own styles between the paragraphs of a [Message](/docs/components/message) and inside prose.
 
 <ComponentPreview
   name="code-block-chat"
   previewClassName="h-auto"
 />
 
-## In Prose
-
-A `CodeBlock` keeps its own styles inside prose.
+In a [Trace](/docs/components/trace), put a `CodeBlock` with `size="sm"` in `TraceCollapsibleContent`, and add `wrap` and `max-h-64` to `CodeBlockContent` so long output wraps and scrolls.
 
 <ComponentPreview
-  name="code-block-typeset"
+  name="code-block-trace"
   previewClassName="h-auto"
 />
 
