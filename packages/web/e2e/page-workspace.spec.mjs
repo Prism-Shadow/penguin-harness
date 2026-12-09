@@ -236,8 +236,9 @@ test("dragging a running app previews the right dock that receives it", async ({
   await expect(frame).toBeVisible();
   const document = await (await frame.elementHandle()).contentFrame();
   await document.evaluate(() => (window.dropContinuity = "running"));
-  // Back to the conversation from its row: the app keeps running behind its sidebar row.
-  await sessionRow(page, id).click();
+  // Hide the right dock the app opened in: it keeps running behind its sidebar row.
+  await chat.getByTestId("dock-toggle-right").click();
+  await expect(app).not.toBeVisible();
   const row = apps(page).locator('[data-app-row="penguin_support/support"]');
   const source = await row.boundingBox();
   const host = chat.locator("[data-dock-row]");
