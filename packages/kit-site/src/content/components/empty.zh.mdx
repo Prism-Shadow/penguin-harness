@@ -1,0 +1,211 @@
+---
+title: Empty
+description: Use the Empty component to display an empty state.
+descriptionZh: "用 Empty 组件展示空状态。"
+base: base
+component: true
+---
+
+{/* en: sha256:3fac6e09e071 */}
+
+<ComponentPreview
+  name="empty-demo"
+  previewClassName="h-96 p-0"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { FolderIcon } from "lucide-react"
+
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  Button,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Empty>
+  <EmptyHeader>
+    <EmptyMedia variant="icon">
+      <FolderIcon />
+    </EmptyMedia>
+    <EmptyTitle>No projects yet</EmptyTitle>
+    <EmptyDescription>Create one to start working with agents.</EmptyDescription>
+  </EmptyHeader>
+  <EmptyContent>
+    <Button>Create project</Button>
+  </EmptyContent>
+</Empty>
+```
+
+## 结构 \{#composition\}
+
+按以下结构搭建 `Empty` 空状态：
+
+```text
+Empty
+├── EmptyHeader
+│   ├── EmptyMedia
+│   ├── EmptyTitle
+│   └── EmptyDescription
+└── EmptyContent
+```
+
+## 描边 \{#outline\}
+
+用 `border` 工具类做出带描边的空状态。
+
+<ComponentPreview
+  name="empty-outline"
+  previewClassName="h-96 p-6 md:p-10"
+/>
+
+## 背景 \{#background\}
+
+用 `bg-*` 工具类（比如 `bg-muted/30`）给空状态加上背景。
+
+<ComponentPreview
+  name="empty-background"
+  previewClassName="h-96 p-0"
+/>
+
+## 头像 \{#avatar\}
+
+用 `EmptyMedia` 在空状态中显示头像。
+
+<ComponentPreview
+  name="empty-avatar"
+  previewClassName="h-96 p-0"
+/>
+
+## 头像组 \{#avatar-group\}
+
+用 `EmptyMedia` 在空状态中显示一组头像。
+
+<ComponentPreview
+  name="empty-avatar-group"
+  previewClassName="h-96 p-0"
+/>
+
+## InputGroup
+
+可以在 `EmptyContent` 里放一个 `InputGroup`。
+
+<ComponentPreview
+  name="empty-input-group"
+  previewClassName="h-96 p-0"
+/>
+
+## 加载失败 \{#load-failed\}
+
+在内容的位置显示加载失败，并提供重试的办法。给图标上色，不给文字上色。加上 `role="alert"`，让屏幕阅读器播报。
+
+<ComponentPreview name="empty-error" />
+
+## API 参考 \{#api-reference\}
+
+### Empty
+
+空状态的主组件，包裹 `EmptyHeader` 和 `EmptyContent`。
+
+| 属性        | 类型     | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` |         |
+
+```tsx
+<Empty>
+  <EmptyHeader />
+  <EmptyContent />
+</Empty>
+```
+
+### EmptyHeader
+
+`EmptyHeader` 包裹空状态的媒体、标题和描述。
+
+| 属性        | 类型     | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` |         |
+
+```tsx
+<EmptyHeader>
+  <EmptyMedia />
+  <EmptyTitle />
+  <EmptyDescription />
+</EmptyHeader>
+```
+
+### EmptyMedia
+
+用 `EmptyMedia` 显示空状态的媒体，比如图标或图片。也可以用它显示其他组件，比如头像。
+
+| 属性        | 类型                  | 默认值    |
+| ----------- | --------------------- | --------- |
+| `variant`   | `"default" \| "icon"` | `default` |
+| `className` | `string`              |           |
+
+```tsx
+<EmptyMedia variant="icon">
+  <FolderIcon />
+</EmptyMedia>
+```
+
+```tsx
+<EmptyMedia>
+  <Avatar>
+    <AvatarImage src="..." />
+    <AvatarFallback>CN</AvatarFallback>
+  </Avatar>
+</EmptyMedia>
+```
+
+### EmptyTitle
+
+用 `EmptyTitle` 显示空状态的标题。
+
+| 属性        | 类型     | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` |         |
+
+```tsx
+<EmptyTitle>No data</EmptyTitle>
+```
+
+### EmptyDescription
+
+用 `EmptyDescription` 显示空状态的描述。
+
+| 属性        | 类型     | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` |         |
+
+```tsx
+<EmptyDescription>You do not have any notifications.</EmptyDescription>
+```
+
+### EmptyContent
+
+用 `EmptyContent` 显示空状态的内容，比如按钮、输入框或链接。
+
+| 属性        | 类型     | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` |         |
+
+```tsx
+<EmptyContent>
+  <Button>Add Project</Button>
+</EmptyContent>
+```

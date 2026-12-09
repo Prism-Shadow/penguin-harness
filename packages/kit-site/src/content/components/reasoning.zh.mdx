@@ -1,0 +1,92 @@
+---
+title: Reasoning
+description: The model's thinking, as one line that streams with a live clock and folds to "Thought for 12s".
+descriptionZh: "模型的思考过程：思考时逐字显示并计时，结束后收起为「思考了 12 秒」。"
+base: base
+component: true
+---
+
+{/* en: sha256:b404c4275885 */}
+
+<ComponentPreview
+  name="reasoning-demo"
+  previewClassName="h-auto"
+/>
+
+`Reasoning` 是一条 [Trace](/docs/components/trace) 行，和它周围的工具调用一样。
+
+`isStreaming` 为 true 时，它会展开并计秒。思考结束后收起为「思考了 12 秒」，除非读者已经手动展开或收起过它。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Reasoning,
+  ReasoningContent,
+  ReasoningTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Reasoning isStreaming>
+  <ReasoningTrigger />
+  <ReasoningContent>The dev script runs next dev with no flags.</ReasoningContent>
+</Reasoning>
+```
+
+## 组合 \{#composition\}
+
+```text
+Reasoning
+├── ReasoningTrigger
+└── ReasoningContent
+```
+
+## 示例 \{#examples\}
+
+### 已结束 \{#finished\}
+
+从历史记录加载的消息，传入以秒为单位的 `duration`。否则按 `isStreaming` 计时。
+
+<ComponentPreview
+  name="reasoning-finished"
+  previewClassName="h-auto"
+/>
+
+### 用 Trace 搭建 \{#built-from-trace\}
+
+同一行，用 [Trace](/docs/components/trace) 的部件写成。
+
+<ComponentPreview
+  name="reasoning-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="reasoning-duration"
+  previewClassName="h-auto"
+/>
+
+## API 参考 \{#api-reference\}
+
+### Reasoning
+
+一个 `TraceCollapsible`。
+
+| Prop | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `isStreaming` | `boolean` | `false` | 模型正在思考：这一行展开、闪烁并计时。 |
+| `duration` | `number` | - | 模型思考了多久，单位为秒。 |
+| `open` / `defaultOpen` / `onOpenChange` | | | 展开状态。用 `defaultOpen` 时，流式输出结束后不会收起。 |
+
+### ReasoningTrigger
+
+显示「思考中」或「思考了 12 秒」的那一行。children 会替换标题。
+
+### ReasoningContent
+
+一个保留文字换行的 `TraceCollapsibleContent`。

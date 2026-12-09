@@ -213,6 +213,12 @@ Logged by the fixer of `.review/v3/r1/patterns-design` (screenshots in `.review/
 - **command-dialog demo** shows only a button until pressed, like the menu demos. An open-by-default dialog would cover the page.
 - **zh page bodies** for these pages are still English (ca-020); only titles, descriptions and demo copy are translated.
 
+## V3 R2 components c (plan to video)
+
+- **Stat demo descriptions wrap at 1440** ("12 more than / last week", cc-011). The tiles hit `--stat-min` in a three-up group; the `%` gap is fixed, the wrap is left as the narrow-tile behaviour the kit documents.
+- **The English quote and apostrophe pass** is left to the mechanical pass after this round.
+- **The old shadcn sidebar diagrams** (`public/images/sidebar-*.png`) stay on disk: Image's own page still uses `sidebar-menu.png` as its sample picture. The Sidebar page now draws both diagrams live, in neutrals.
+
 ## V3 R2 site rest (shell, docs, blocks, charts)
 
 - **The charts tell a different story from the blocks** (V3R2-site-rest-014): about 305 sessions a month and 275 Opus sessions in six months on /charts, against the dashboard's 1,284 sessions in 30 days. Scale the chart datasets from `src/blocks/demo-data.ts` (`monthSessions`, `tokensByModel`) when they are rebuilt.

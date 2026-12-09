@@ -1,0 +1,71 @@
+---
+title: Progress
+description: Displays an indicator showing the completion progress of a task, typically displayed as a progress bar.
+descriptionZh: "展示任务完成进度的指示器，通常是一条进度条。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/progress
+  api: https://base-ui.com/react/components/progress#api-reference
+---
+
+{/* en: sha256:9967daf88028 */}
+
+<ComponentPreview name="progress-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Progress } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Progress value={33} />
+```
+
+## 组合 \{#composition\}
+
+### 带标签和数值 \{#with-label-and-value\}
+
+用 `ProgressLabel` 和 `ProgressValue` 显示标签和数值。
+
+```tsx showLineNumbers
+import {
+  Progress,
+  ProgressLabel,
+  ProgressValue,
+} from "@prismshadow/penguin-kit"
+
+<Progress value={56} className="w-full max-w-sm">
+  <ProgressLabel>Upload progress</ProgressLabel>
+  <ProgressValue />
+</Progress>
+```
+
+```text
+Progress
+├── ProgressLabel
+├── ProgressValue
+└── ProgressTrack
+    └── ProgressIndicator
+```
+
+## 标签 \{#label\}
+
+用 `ProgressLabel` 和 `ProgressValue` 显示标签和数值。
+
+<ComponentPreview name="progress-label" />
+
+## 受控 \{#controlled\}
+
+一个由滑块控制的进度条。
+
+<ComponentPreview name="progress-controlled" />
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Progress](https://base-ui.com/react/components/progress#api-reference) 文档。

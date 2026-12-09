@@ -11,9 +11,9 @@ export type Lang = "en" | "zh"
 export const person = { name: "Mia Lin", initials: "ML", email: "mia@example.com" }
 
 /**
- * The models, by provider name (a later task maps a provider to its brand mark). `rate` is dollars
- * per million tokens, input and output blended: at these rates the month's tokens by model cost the
- * month's spend by project, $104.40.
+ * The models, by provider name. `brandMark` (site/brand-mark.tsx) maps a provider to its mark.
+ * `rate` is dollars per million tokens, input and output blended: at these rates the month's tokens
+ * by model cost the month's spend by project, $104.40.
  */
 export const models = {
   opus: { id: "opus", name: "Claude Opus 5.5", short: "Opus", provider: "Anthropic", rate: 9 },

@@ -1,18 +1,18 @@
 // copy-ignore 40: the descriptions give a scope or a unit (all models, millions of tokens)
 import * as React from "react"
+import { HourglassIcon, ListFilterIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react"
+// PenguinHarness's own sidebar draws Kubai line icons sized by NavIcon to match Lucide, toggle included.
 import {
   ActivityIcon,
-  BoxesIcon,
+  BrainIcon,
   ChevronsUpDownIcon,
-  HourglassIcon,
   CpuIcon,
-  LayoutDashboardIcon,
-  ListFilterIcon,
-  MessagesSquareIcon,
+  LayoutGridIcon,
+  MessageCircleIcon,
   ServerIcon,
-  TrendingDownIcon,
-  TrendingUpIcon,
-} from "lucide-react"
+  SidebarIcon,
+} from "kubai-icons-react/line"
+import { NavIcon } from "../site/nav-icon"
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
 
 import {
@@ -206,7 +206,7 @@ function tokensUp(u: Usage, lang: Lang) {
   return u.previousTokens == null ? (lang === "zh" ? "200 万" : "2M") : tokensLabel(u.tokens - u.previousTokens, lang)
 }
 
-const navIcons = [LayoutDashboardIcon, MessagesSquareIcon, ServerIcon, BoxesIcon, ActivityIcon]
+const navIcons = [LayoutGridIcon, MessageCircleIcon, ServerIcon, BrainIcon, ActivityIcon]
 
 // The chart's ticks for each period: a week a day apart, a month a week apart.
 const dailyTicks: Record<Period, number[]> = { "7d": [24, 26, 28, 30], "30d": [1, 8, 15, 22, 29] }
@@ -290,13 +290,13 @@ function AppSidebar() {
           <SidebarMenuItem>
             <SidebarMenuButton size="lg">
               <div className="bg-sidebar-primary text-sidebar-primary-foreground flex aspect-square size-8 items-center justify-center rounded-lg">
-                <CpuIcon className="size-4" />
+                <NavIcon icon={CpuIcon} />
               </div>
               <div className="grid flex-1 text-start text-sm leading-tight">
                 <span className="truncate font-medium">{t.scope}</span>
                 <span className="text-muted-foreground truncate text-xs">{t.projectCount(projects.length)}</span>
               </div>
-              <ChevronsUpDownIcon className="ms-auto" />
+              <NavIcon icon={ChevronsUpDownIcon} className="ms-auto" />
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -311,7 +311,7 @@ function AppSidebar() {
                 return (
                   <SidebarMenuItem key={title}>
                     <SidebarMenuButton isActive={i === 4} tooltip={title}>
-                      <Icon />
+                      <NavIcon icon={Icon} />
                       <span>{title}</span>
                     </SidebarMenuButton>
                     {i === 1 ? <SidebarMenuBadge>{activeSessions.length}</SidebarMenuBadge> : null}
@@ -365,7 +365,9 @@ export default function DashboardBlock() {
       <AppSidebar />
       <SidebarInset>
         <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4 lg:px-6">
-          <SidebarTrigger className="-ms-1" />
+          <SidebarTrigger className="-ms-1">
+            <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
+          </SidebarTrigger>
           <Separator orientation="vertical" className="me-2 data-vertical:h-4 data-vertical:self-center" />
           <h1 className="text-base font-medium">{t.title}</h1>
         </header>

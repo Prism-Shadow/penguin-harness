@@ -1,0 +1,55 @@
+---
+title: Aspect Ratio
+description: Displays content within a desired ratio.
+descriptionZh: "按指定宽高比展示内容。"
+base: base
+component: true
+---
+
+{/* en: sha256:aa4b55855d02 */}
+
+<ComponentPreview name="aspect-ratio-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { AspectRatio } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<AspectRatio ratio={16 / 9}>
+  <img src="/photo.jpg" alt="Photo" className="size-full rounded-md object-cover" />
+</AspectRatio>
+```
+
+## 正方形 \{#square\}
+
+用 `ratio={1 / 1}` 显示正方形。
+
+<ComponentPreview name="aspect-ratio-square" />
+
+## 竖幅 \{#portrait\}
+
+用 `ratio={9 / 16}` 显示竖幅画面。
+
+<ComponentPreview
+  name="aspect-ratio-portrait"
+  previewClassName="h-96"
+/>
+
+## API 参考 \{#api-reference\}
+
+### AspectRatio \{#aspectratio\}
+
+`AspectRatio` 组件按指定比例显示内容。
+
+| 属性 | 类型 | 默认值 | 必填 |
+| ----------- | -------- | ------- | -------- |
+| `ratio` | `number` | - | 是 |
+| `className` | `string` | - | 否 |
+
+它也接受 `div` 的属性。

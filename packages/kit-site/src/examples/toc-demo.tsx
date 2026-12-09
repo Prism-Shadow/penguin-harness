@@ -5,11 +5,11 @@ import * as React from "react"
 import { Toc, TocItem, TocLink, TocList, TocTitle } from "@prismshadow/penguin-kit"
 
 const sections = [
-  { id: "toc-demo-install", title: "Install", level: 2 },
-  { id: "toc-demo-configure", title: "Configure", level: 2 },
-  { id: "toc-demo-models", title: "Models", level: 3 },
-  { id: "toc-demo-machines", title: "Machines", level: 3 },
-  { id: "toc-demo-run", title: "Run your first session", level: 2 },
+  { id: "toc-demo-install", title: "Install", level: 2, text: "Run the installer, then sign in." },
+  { id: "toc-demo-configure", title: "Configure", level: 2, text: "Settings live in your home folder and in each project." },
+  { id: "toc-demo-models", title: "Models", level: 3, text: "Add a provider key, then pick a default model." },
+  { id: "toc-demo-machines", title: "Machines", level: 3, text: "Connect a machine so sessions can run on it." },
+  { id: "toc-demo-run", title: "Run your first session", level: 2, text: "Pick a project, describe the task, and approve the first command." },
 ] as const
 
 export function TocDemo() {
@@ -30,7 +30,7 @@ export function TocDemo() {
               {section.title}
             </h3>
             <p className="text-muted-foreground">
-              Scroll this panel: the contents beside it follow the section you are reading.
+              {section.text}
             </p>
           </section>
         ))}

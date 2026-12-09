@@ -1,0 +1,101 @@
+---
+title: Table
+description: A responsive table component.
+descriptionZh: "响应式表格组件。"
+base: base
+component: true
+---
+
+{/* en: sha256:a8d45b83706f */}
+
+
+<ComponentPreview
+  name="table-demo"
+  previewClassName="h-[30rem]"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Table,
+  TableBody,
+  TableCaption,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Table>
+  <TableCaption>Sessions this week</TableCaption>
+  <TableHeader>
+    <TableRow>
+      <TableHead>Session</TableHead>
+      <TableHead>Model</TableHead>
+      <TableHead>Status</TableHead>
+      <TableHead className="text-right">Cost</TableHead>
+    </TableRow>
+  </TableHeader>
+  <TableBody>
+    <TableRow>
+      <TableCell className="font-medium">Refactor settings forms</TableCell>
+      <TableCell>Claude Opus 5.5</TableCell>
+      <TableCell>Running</TableCell>
+      <TableCell className="text-right">$1.24</TableCell>
+    </TableRow>
+  </TableBody>
+</Table>
+```
+
+## 组合 \{#composition\}
+
+用下面的结构搭建 `Table`：
+
+```text
+Table
+├── TableCaption
+├── TableHeader
+│   └── TableRow
+│       ├── TableHead
+│       ├── TableHead
+│       ├── TableHead
+│       └── TableHead
+├── TableBody
+│   ├── TableRow
+│   │   ├── TableCell
+│   │   ├── TableCell
+│   │   ├── TableCell
+│   │   └── TableCell
+│   └── TableRow
+│       ├── TableCell
+│       ├── TableCell
+│       ├── TableCell
+│       └── TableCell
+└── TableFooter
+```
+
+## 表尾 \{#footer\}
+
+用 `<TableFooter />` 组件给表格加表尾。
+
+<ComponentPreview name="table-footer" />
+
+## 操作 \{#actions\}
+
+用 `<DropdownMenu />` 组件为每一行提供操作的表格。
+
+<ComponentPreview name="table-actions" />
+
+## 数据表格 \{#data-table\}
+
+可以用 `<Table />` 组件搭建更复杂的数据表格。配合 [@tanstack/react-table](https://tanstack.com/table/latest)，就能做出带排序、筛选和分页的表格。
+
+更多内容见 [Data Table](/docs/components/data-table) 文档。
+
