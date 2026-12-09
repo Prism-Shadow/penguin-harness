@@ -13,7 +13,7 @@ links:
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
 
 ## Usage
 
@@ -46,9 +46,9 @@ Tooltip
 
 ## Provider
 
-`TooltipProvider` shares the open delay across tooltips: the first tooltip waits, and moving to the next one while a tooltip is open shows it at once. Mount it once at the root, as [Installation](/docs/installation#wrap-the-app) shows.
+`TooltipProvider` shares the delay: once one tooltip is open, the next opens at once. Mount it once at the root, as [Installation](/docs/installation#wrap-the-app) shows.
 
-**The default delay differs from shadcn/ui.** The kit waits `500` ms before the first tooltip opens, so tooltips do not flash while the pointer crosses the page (DESIGN.md §Motion). shadcn/ui's provider defaults to `0`. Pass `delay` to change it:
+**The default delay differs from shadcn/ui.** Tooltips wait 500 ms instead of 0, so they don't flash as the pointer crosses the page. Pass `delay` to change it:
 
 ```tsx
 import * as React from "react"

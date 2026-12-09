@@ -8,11 +8,11 @@ component: true
 
 <ComponentPreview name="section-demo" />
 
-A page of sections reads as one column rather than a grid of cards. Use a [Card](/docs/components/card) when the content is a thing of its own; use a `Section` when it is a part of the page. The title is a plain heading in sentence case, never an all-caps eyebrow.
+Use a `Section` for a part of a page, and a [Card](/docs/components/card) for a thing of its own.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
 
 ## Usage
 
@@ -49,7 +49,7 @@ Section
 
 ### Description, count and action
 
-A count goes inside the title after the text. `SectionAction` sits at the other end of the rule, beside the title and the description, like [CardAction](/docs/components/card).
+Put a count in the title, after the text. `SectionAction` sits at the end of the title row, like [CardAction](/docs/components/card).
 
 <ComponentPreview name="section-action" />
 
@@ -77,7 +77,7 @@ A muted line under the title.
 
 ### SectionAction
 
-Controls at the other end of the rule: a "View all" link, a filter, an add button.
+Controls at the end of the title row, such as a "View all" link or an add button.
 
 ### SectionContent
 

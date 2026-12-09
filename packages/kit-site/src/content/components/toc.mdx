@@ -8,13 +8,11 @@ component: true
 
 <ComponentPreview name="toc-demo" />
 
-`Toc` lists a page's sections and marks the one being read in ink and the medium weight, the others muted, with no rail or marker. It reads its targets from its own links (`href="#id"`) and watches the window as it scrolls, or the element `container` returns. A heading counts as reached once its top passes `offset` pixels below the top of the scroll area. At the end of the page the last section is current, even when it is too short to reach the top.
-
-The current link carries `aria-current="location"`. Links too long for the column are cut with an ellipsis and show in full on hover.
+The section being read is highlighted as the page scrolls. Pass `container` when something other than the window scrolls, and raise `offset` under a sticky header. At the bottom of the page, the last section is current even if it is short.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
 
 ## Usage
 
@@ -40,7 +38,7 @@ import { Toc, TocItem, TocLink, TocList, TocTitle } from "@prismshadow/penguin-k
 
 ## Controlled
 
-Pass `value` to decide the current section yourself, such as for steps of a guide shown one at a time. The Toc then stops watching the scroll.
+Pass `value` to set the current section yourself, such as for a guide shown one step at a time. The Toc then ignores scrolling.
 
 <ComponentPreview name="toc-controlled" />
 
@@ -70,4 +68,4 @@ Accept the props of a `<div>` and a `<ul>`.
 
 ### TocLink
 
-An `<a>`. Its `href` names the section: `#id`. Use `render` to put your router's link in its place, e.g. `<TocLink href="#install" render={<RouterLink to="#install" />}>`; the current one gets `aria-current="location"` and `data-active`.
+An `<a>` whose `href` is `#id`. Pass your router's link to `render`: `<TocLink href="#install" render={<RouterLink to="#install" />}>`. The current link gets `aria-current="location"`.

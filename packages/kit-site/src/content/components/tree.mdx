@@ -8,13 +8,11 @@ component: true
 
 <ComponentPreview name="tree-demo" />
 
-`Tree` is the WAI-ARIA tree pattern with one tab stop. Up and Down move between the items on screen, Right opens a branch or moves into it, Left closes it or moves to its parent, Home and End jump to the ends, `*` opens every sibling, and typing a name moves to the next item that starts with it. Enter or Space selects an item and opens or closes a branch. A click does the same.
-
-The selected item takes the accent fill and the medium weight, like the current page in a sidebar.
+The tree is one tab stop. The arrow keys move through it and open or close branches, and typing a name jumps to it. Enter, Space or a click selects an item.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
 
 ## Usage
 
@@ -35,7 +33,7 @@ import { Tree, TreeGroup, TreeItem, TreeItemLabel } from "@prismshadow/penguin-k
 </Tree>
 ```
 
-Give the tree a name with `aria-label`.
+Name the tree with `aria-label`.
 
 ## Composition
 
@@ -47,17 +45,17 @@ Tree
         └── TreeItem
 ```
 
-`TreeItem` is the item a screen reader announces and the keyboard focuses. `TreeItemLabel` is its row: what is drawn and clicked, with the chevron of a branch at its start. An item with a `TreeGroup` is a branch; the group renders only while the branch is open.
+`TreeItemLabel` is the row you see and click. An item with a `TreeGroup` is a branch.
 
 ## File tree
 
-Build a file tree from your own data with [File Icon](/docs/components/file-icon) in each row. `value` and `onValueChange` hold the selected path; `expanded` and `onExpandedChange` hold the open folders.
+Build it from your own data, with a [File Icon](/docs/components/file-icon) in each row. `value` is the selected path; `expanded` holds the open folders.
 
 <ComponentPreview name="tree-file-tree" />
 
 ## Loading children
 
-A folder whose contents load when it opens has no `TreeGroup` yet. Pass `branch` so it has a chevron and opens with the keyboard, then fetch its children in `onExpandedChange`.
+For a folder that loads its contents when opened, pass `branch` and fetch the children in `onExpandedChange`.
 
 <ComponentPreview name="tree-lazy" />
 
@@ -85,7 +83,7 @@ A folder whose contents load when it opens has no `TreeGroup` yet. Pass `branch`
 
 ### TreeItemLabel
 
-The row. It accepts the props of a `<div>`; a click handler that calls `event.preventDefault()` stops the row from selecting.
+The row. Accepts the props of a `<div>`; call `event.preventDefault()` in `onClick` to stop it selecting.
 
 ### TreeGroup
 

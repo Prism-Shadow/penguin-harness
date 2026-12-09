@@ -8,13 +8,11 @@ component: true
 
 <ComponentPreview name="tab-bar-demo" />
 
-On a phone the [Sidebar](/docs/components/sidebar) is a sheet; a tab bar keeps the main destinations one tap away. It sits in the flow at the foot of a full-height column and pads itself clear of the home indicator (`env(safe-area-inset-bottom)`). Hide it where the sidebar takes over with `className="md:hidden"`.
-
-The current destination takes ink text and icon in the medium weight; there is no marker.
+On a phone, where the [Sidebar](/docs/components/sidebar) is a sheet, a tab bar keeps the main places one tap away. Put it at the bottom of a full-height column; it keeps clear of the home indicator. Hide it on wider screens with `className="md:hidden"`.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
 
 ## Usage
 
@@ -59,4 +57,6 @@ A `nav`: give it an `aria-label`.
 | `isActive` | `boolean`            | `false`      |
 | `render`   | `React.ReactElement` | `<button />` |
 
-A button by default; a link with `render={<a href="…" />}` or your router's `Link`. `isActive` sets `aria-current="page"`. A [Badge](/docs/components/badge) inside it sits on the icon's corner. A label that does not fit ends in an ellipsis: keep labels to one short word.
+A button by default; pass `render={<a href="…" />}` or your router's `Link` for a link. `isActive` sets `aria-current="page"`.
+
+A [Badge](/docs/components/badge) inside sits on the icon's corner. Keep labels to one short word.

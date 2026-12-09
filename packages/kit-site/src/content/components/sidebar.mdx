@@ -27,7 +27,7 @@ Customizable.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
 
 ## Usage
 
@@ -191,11 +191,11 @@ The sidebar is `16rem` wide, `3rem` when it collapses to icons, and `18rem` as a
 </SidebarProvider>
 ```
 
-The mobile sheet renders outside the provider's element, so `SidebarProvider` hands it the `--sidebar-width-mobile` from its `style`. A `--sidebar-width-mobile` set on `:root` in your CSS works too.
+You can also set `--sidebar-width-mobile` on `:root` in your CSS.
 
 ### Keyboard Shortcut
 
-`Cmd+B` on Mac and `Ctrl+B` on Windows and Linux toggle the sidebar. Pass another key in `keyboardShortcut` to change it, or `false` to turn it off, for example when `Cmd+B` means bold in your editor:
+`Cmd+B` (`Ctrl+B` on Windows and Linux) toggles the sidebar. Pass another key to `keyboardShortcut`, or `false` to turn it off, for example when `Cmd+B` means bold in your editor:
 
 ```tsx showLineNumbers
 <SidebarProvider keyboardShortcut="j">
@@ -499,9 +499,9 @@ The `SidebarRail` component is used to render a rail within a `Sidebar`. This ra
 
 ## SidebarResizeHandle
 
-`SidebarResizeHandle` lets the reader size the open sidebar by dragging its end edge. It is a kit addition (LobeHub's `DraggableSideNav`, PenguinHarness's resizable navigation column); use it in place of `SidebarRail`. With focus, the arrow keys move the edge 16px at a time, Home and End go to `min` and `max`, and a double click returns to the width it started with.
+`SidebarResizeHandle` lets people resize the open sidebar by dragging its edge. Use it instead of `SidebarRail`. With focus, the arrow keys move the edge, Home and End jump to `min` and `max`, and a double click resets the width.
 
-It writes `--sidebar-width` on the provider while it moves, so nothing re-renders per frame. `onValueCommitted` reports the width in px once per gesture: store it, and hand it back through the provider's `style`. The handle is hidden while the sidebar is collapsed, and on phones, where the sidebar is a sheet.
+`onValueCommitted` reports the new width in px when a drag ends: store it and pass it back through the provider's `style`. The handle hides while the sidebar is collapsed, and on phones.
 
 <ComponentPreview name="sidebar-resize-handle" type="block" />
 
