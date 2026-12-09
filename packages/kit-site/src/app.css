@@ -50,8 +50,10 @@
     @apply bg-muted text-muted-foreground absolute top-0 -left-[37px] flex size-6 items-center justify-center rounded-full border text-xs font-medium;
   }
 
+  /* A docs table keeps readable columns and scrolls sideways on narrow screens, with the kit's edge
+     fade showing there is more. */
   .kit-table-wrap {
-    @apply my-6 w-full overflow-x-auto rounded-lg border;
+    @apply my-6 w-full overflow-x-auto scroll-fade-x [--scroll-fade-reveal:--spacing(4)] rounded-lg border;
   }
   .kit-table-wrap table {
     @apply w-full text-sm;
@@ -64,7 +66,15 @@
     overflow-wrap: normal;
   }
   .kit-table-wrap td {
-    @apply border-b px-3 py-2 align-top last:border-b-0;
+    @apply border-b px-3 py-2 align-top;
+  }
+  /* A cell with prose in it is never narrower than 12rem (an empty 12rem block sets its
+     min-content width), so on a phone the table scrolls instead of crushing a Description column
+     to a word per line. Code wraps only at spaces. */
+  .kit-table-wrap td:not(:empty, :has(> code:only-child))::before {
+    content: "";
+    display: block;
+    width: 12rem;
   }
   .kit-table-wrap tr:last-child td {
     @apply border-b-0;
