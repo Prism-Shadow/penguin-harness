@@ -62,7 +62,7 @@ Dialog
 
 ## Initial Focus
 
-**This differs from shadcn/ui.** When the dialog opens, focus goes to its first control outside the footer, else to its close button, never to a footer action: Enter right after opening must not confirm (DESIGN.md §Focus). Base UI on its own focuses the first tabbable element. Your own `initialFocus` wins: pass a ref to focus a specific element, or `false` to leave focus on the popup.
+**This differs from shadcn/ui.** When the dialog opens, focus goes to its first control outside the footer, else to its close button, never to a footer action: Enter right after opening must not confirm (DESIGN.md §Focus). Base UI on its own focuses the first tabbable element. Your own `initialFocus` wins: pass a ref to focus a specific element, or `false` to leave focus where it was (Base UI does not move it, so it stays on the trigger). To focus the popup itself, pass a ref to the content: `initialFocus={popupRef}` with `ref={popupRef}`.
 
 ```tsx
 import * as React from "react"
@@ -96,7 +96,9 @@ Use `showCloseButton={false}` to hide the close button.
 
 ## Sticky Footer
 
-Keep actions visible while the content scrolls.
+Keep actions visible while the content scrolls. The scrolling body is a focusable, named region (`tabIndex={0}`, `role="region"`, `aria-label`) with the `scroll-hint-b` fade, so a keyboard user can scroll it and everyone can see there is more below.
+
+**This differs from shadcn/ui.** `DialogFooter` stacks its actions on narrow screens, as shadcn/ui's does, and on wider screens wraps them onto a second line when they do not fit instead of overflowing. Pass `className="sm:flex-nowrap"` to keep them on one line.
 
 <ComponentPreview name="dialog-sticky-footer" />
 

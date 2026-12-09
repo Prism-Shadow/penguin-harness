@@ -69,6 +69,8 @@ Popover
     └── Calendar
 ```
 
+**This differs from shadcn/ui.** When the popover opens, focus goes to the selected day, else today, so the arrow keys move through the calendar at once (see [Popover](/docs/components/popover#initial-focus)). Pass `initialFocus` to `PopoverContent` to override: `true` for Base UI's default, `false` to leave focus on the trigger. Give the `PopoverContent` an `aria-label` ("Choose a date"), since the popup is a dialog with no visible title.
+
 ## Basic
 
 A basic date picker component.

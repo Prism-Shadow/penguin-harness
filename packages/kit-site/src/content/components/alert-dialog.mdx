@@ -73,6 +73,8 @@ AlertDialog
         └── AlertDialogAction
 ```
 
+**This differs from shadcn/ui.** `AlertDialogFooter` stacks its actions on narrow screens, as shadcn/ui's does, and on wider screens wraps them onto a second line when they do not fit instead of overflowing. Pass `className="sm:flex-nowrap"` to keep them on one line.
+
 ## Basic
 
 A basic alert dialog with a title, description, and cancel and continue buttons.

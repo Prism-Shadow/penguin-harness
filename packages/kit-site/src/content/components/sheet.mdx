@@ -57,7 +57,7 @@ Sheet
 
 ## Initial Focus
 
-**This differs from shadcn/ui.** When the sheet opens, focus goes to its first control outside the footer, else to its close button, never to a footer action: Enter right after opening must not confirm (DESIGN.md §Focus). Base UI on its own focuses the first tabbable element. Your own `initialFocus` wins: pass a ref to focus a specific element, or `false` to leave focus on the popup.
+**This differs from shadcn/ui.** When the sheet opens, focus goes to its first control outside the footer, else to its close button, never to a footer action: Enter right after opening must not confirm (DESIGN.md §Focus). Base UI on its own focuses the first tabbable element. Your own `initialFocus` wins: pass a ref to focus a specific element, or `false` to leave focus where it was (Base UI does not move it, so it stays on the trigger). To focus the popup itself, pass a ref to the content: `initialFocus={popupRef}` with `ref={popupRef}`.
 
 ```tsx
 import * as React from "react"

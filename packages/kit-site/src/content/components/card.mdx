@@ -147,6 +147,8 @@ The `CardContent` component is used for the main card body.
 
 The `CardFooter` component is used for actions and secondary content at the bottom of the card.
 
+**This differs from shadcn/ui.** The footer wraps: when its actions do not fit the card's width, the last ones move to a second line instead of overflowing. Pass `className="flex-nowrap"` to keep them on one line.
+
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
 | `className` | `string` | -       |
