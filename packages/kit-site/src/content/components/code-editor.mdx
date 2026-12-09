@@ -1,0 +1,100 @@
+---
+title: Code Editor
+description: Edits code with CodeMirror 6, highlighted in the kit's code colours. Loads on first use.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="code-editor-demo"
+  previewClassName="h-auto"
+/>
+
+`CodeEditor` is a field for code: a config file, a prompt, a policy script. It is [CodeMirror 6](https://codemirror.net) with undo history, a line-number gutter, the active line, indentation with Tab, and the same Shiki grammars and `--code-*` colours as [Code Block](/docs/components/code-block), so a file looks the same whether it is read or edited. CodeMirror is imported the first time an editor mounts; until then the text shows in the same place.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+
+## Usage
+
+```tsx showLineNumbers
+import { CodeEditor } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers fragment
+const [value, setValue] = React.useState(source)
+
+<CodeEditor value={value} onValueChange={setValue} language="ts" aria-label="penguin.config.ts" />
+```
+
+Give it a height (`h-72`, or `flex-1` in a column). It scrolls inside.
+
+## Features
+
+- **It keeps its place.** When `value` is replaced from outside (an agent rewrote the file under a clean editor), the caret keeps its offset and the scroll stays put.
+- **It saves on the save key.** `onSave` runs on ⌘S or Ctrl+S while the editor has focus, and the browser's "save page" is suppressed.
+- **It highlights after you pause.** The document is re-tokenized a moment after typing stops, so a keystroke costs an edit, not a tokenize.
+
+## Examples
+
+### Save
+
+Keep the saved text yourself and compare. The editor owns only the text; Save, Revert and the edited badge are yours.
+
+<ComponentPreview
+  name="code-editor-save"
+  previewClassName="h-auto"
+/>
+
+### Wrap and Placeholder
+
+`wrap` soft-wraps long lines; `lineNumbers={false}` drops the gutter, for prose such as a prompt.
+
+<ComponentPreview
+  name="code-editor-wrap"
+  previewClassName="h-auto"
+/>
+
+### Read Only
+
+`readOnly` keeps selection and copying but no editing. For code that is never edited, [Code Block](/docs/components/code-block) is lighter.
+
+<ComponentPreview
+  name="code-editor-read-only"
+  previewClassName="h-auto"
+/>
+
+## Keyboard
+
+| Key                         | Action                                           |
+| --------------------------- | ------------------------------------------------ |
+| `Tab`, `Shift+Tab`          | Indent, outdent                                  |
+| `Escape`, then `Tab`        | Leave the editor (Tab indents while inside)      |
+| `⌘Z`, `⌘⇧Z` (`Ctrl` elsewhere) | Undo, redo                                    |
+| `⌘S` / `Ctrl+S`             | `onSave`                                         |
+
+## Accessibility
+
+- The editable area is named by `aria-label` ("Code editor" by default). Name it after the file.
+- Tab indents, as in any code editor. Escape then Tab moves focus out, so the editor is never a keyboard trap.
+- Spell check, autocorrect and autocapitalize are off.
+
+## API Reference
+
+### CodeEditor
+
+| Prop            | Type                      | Default | Description                                                    |
+| --------------- | ------------------------- | ------- | -------------------------------------------------------------- |
+| `value`         | `string`                  | -       | The text, controlled.                                          |
+| `defaultValue`  | `string`                  | `""`    | The initial text, uncontrolled.                                |
+| `onValueChange` | `(value: string) => void` | -       | Called on every edit.                                          |
+| `onSave`        | `(value: string) => void` | -       | Called on ⌘S / Ctrl+S.                                         |
+| `language`      | `string`                  | -       | A language from the highlighter's list. Plain text without one. |
+| `lineNumbers`   | `boolean`                 | `true`  | Show the line-number gutter.                                   |
+| `wrap`          | `boolean`                 | `false` | Soft-wrap long lines.                                          |
+| `readOnly`      | `boolean`                 | `false` | Allow selection but no edits.                                  |
+| `placeholder`   | `string`                  | -       | Shown while the editor is empty.                               |
+| `autoFocus`     | `boolean`                 | `false` | Focus the editor once it loads.                                |
+| `aria-label`    | `string`                  | `"Code editor"` | The editable area's name.                              |
+| `className`     | `string`                  | -       | Classes for the frame, such as a height.                       |

@@ -2436,4 +2436,14 @@
     background-color: color-mix(in oklab, var(--ring) 55%, transparent);
     color: inherit;
   }
+
+  /* MARK: Code Editor */
+  /* The code-block surface with an input's focus ring: it is a field. */
+  .pk-code-editor {
+    @apply min-h-24 rounded-lg border border-input text-[0.8125rem] dark:bg-input-fill/30 has-[.cm-focused]:ring-2 has-[.cm-focused]:ring-ring has-[.cm-focused]:ring-offset-2 has-[.cm-focused]:ring-offset-background;
+  }
+
+  .pk-code-editor-fallback {
+    @apply px-3 py-2.5 leading-[1.6] text-(--code-foreground) [[data-wrap]>&]:whitespace-pre-wrap;
+  }
 }
