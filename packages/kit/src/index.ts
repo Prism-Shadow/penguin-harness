@@ -68,3 +68,8 @@ export * from "./components/toggle-group"
 export * from "./components/toggle"
 export * from "./components/tooltip"
 export * from "./components/trace"
+
+// chat & agent build-out
+export * from "./components/prompt-input"
+export * from "./components/model-selector"
+export * from "./components/context-usage"
