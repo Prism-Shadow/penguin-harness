@@ -11,7 +11,6 @@ import {
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
-  TraceDescription,
   TraceIcon,
   TraceLine,
   TraceTitle,
@@ -34,8 +33,7 @@ export function TraceTurn() {
                   <TraceIcon>
                     <BrainIcon />
                   </TraceIcon>
-                  <TraceTitle>Thought</TraceTitle>
-                  <TraceDescription>12s</TraceDescription>
+                  <TraceTitle>Thought for 12s</TraceTitle>
                 </TraceLine>
               </TraceCollapsibleTrigger>
               <TraceCollapsibleContent className="whitespace-pre-wrap">

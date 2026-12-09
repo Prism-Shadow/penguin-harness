@@ -1,0 +1,363 @@
+---
+title: Field
+description: Combine labels, controls, and help text to compose accessible form fields and grouped inputs.
+descriptionZh: "组合标签、控件和帮助文本，构成无障碍的表单字段和分组输入。"
+base: base
+component: true
+---
+
+{/* en: sha256:42bb915c1ce8 */}
+
+<ComponentPreview
+  name="field-demo"
+  previewClassName="h-[680px] p-6"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSeparator,
+  FieldSet,
+  FieldTitle,
+  Checkbox,
+  Input,
+  Switch,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<FieldSet>
+  <FieldLegend>Profile</FieldLegend>
+  <FieldDescription>This appears on invoices and emails.</FieldDescription>
+  <FieldGroup>
+    <Field>
+      <FieldLabel htmlFor="name">Full name</FieldLabel>
+      <Input id="name" autoComplete="off" placeholder="Mira Chen" />
+      <FieldDescription>This appears on invoices and emails.</FieldDescription>
+    </Field>
+    <Field>
+      <FieldLabel htmlFor="username">Username</FieldLabel>
+      <Input id="username" autoComplete="off" aria-invalid />
+      <FieldError>Choose another username.</FieldError>
+    </Field>
+    <Field orientation="horizontal">
+      <Switch id="newsletter" />
+      <FieldLabel htmlFor="newsletter">Subscribe to the newsletter</FieldLabel>
+    </Field>
+  </FieldGroup>
+</FieldSet>
+```
+
+## 结构 \{#composition\}
+
+### Field
+
+单个控件，带标签、帮助文字和校验。
+
+```text
+Field
+├── FieldLabel
+├── Input / Textarea / Switch / Select
+├── FieldDescription
+└── FieldError
+```
+
+### FieldGroup
+
+把相关字段放进一组。需要分段时，在段落之间用 `FieldSeparator`。
+
+```text
+FieldGroup
+├── Field
+│   ├── FieldLabel
+│   ├── Input / Textarea / Switch / Select
+│   ├── FieldDescription
+│   └── FieldError
+├── FieldSeparator
+└── Field
+    ├── FieldLabel
+    └── Input / Textarea / Switch / Select
+```
+
+### FieldSet
+
+带图例和描述的语义分组，里面通常放一个 `FieldGroup`。
+
+```text
+FieldSet
+├── FieldLegend
+├── FieldDescription
+└── FieldGroup
+    ├── Field
+    │   ├── FieldLabel
+    │   ├── Input / Textarea / Switch / Select
+    │   ├── FieldDescription
+    │   └── FieldError
+    └── Field
+        ├── FieldLabel
+        └── Input / Textarea / Switch / Select
+```
+
+## 剖析 \{#anatomy\}
+
+`Field` 系列组件用来组合无障碍的表单。一个典型字段的结构如下：
+
+```tsx showLineNumbers
+<Field>
+  <FieldLabel htmlFor="input-id">Label</FieldLabel>
+  {/* Input, Select, Switch, etc. */}
+  <FieldDescription>Optional helper text.</FieldDescription>
+  <FieldError>Validation message.</FieldError>
+</Field>
+```
+
+- `Field` 是单个字段的核心容器。
+- `FieldContent` 是把标签和描述归在一起的纵向 flex 容器。没有描述时可以不用。
+- 用 `FieldGroup` 包住相关字段；语义分组用 `FieldSet` 配合 `FieldLegend`。
+
+## 表单 \{#form\}
+
+用 `Field` 配合 [React Hook Form](https://ui.shadcn.com/docs/forms/react-hook-form)、[Tanstack Form](https://ui.shadcn.com/docs/forms/tanstack-form) 或 [Formisch](https://ui.shadcn.com/docs/forms/formisch) 搭建表单，见 [Form](https://ui.shadcn.com/docs/forms) 文档。
+
+## Input
+
+<ComponentPreview name="field-input" />
+
+## Textarea
+
+<ComponentPreview name="field-textarea" />
+
+## Select
+
+<ComponentPreview name="field-select" />
+
+## Slider
+
+<ComponentPreview name="field-slider" />
+
+## Fieldset
+
+<ComponentPreview name="field-fieldset" />
+
+## Checkbox
+
+<ComponentPreview
+  name="field-checkbox"
+  previewClassName="h-[32rem]"
+/>
+
+## 单选 \{#radio\}
+
+<ComponentPreview name="field-radio" />
+
+## Switch
+
+<ComponentPreview name="field-switch" />
+
+## 选项卡片 \{#choice-card\}
+
+把 `Field` 包在 `FieldLabel` 里，做成可选中的字段组。适用于 `RadioGroupItem`、`Checkbox` 和 `Switch`。
+
+<ComponentPreview name="field-choice-card" />
+
+## 字段组 \{#field-group\}
+
+用 `FieldGroup` 纵向排列多个 `Field`，加 `FieldSeparator` 分隔。
+
+<ComponentPreview
+  name="field-group"
+  previewClassName="h-96"
+/>
+
+## 响应式布局 \{#responsive-layout\}
+
+- **纵向字段**：默认方向，标签、控件和帮助文字上下排列，适合移动优先的布局。
+- **横向字段**：在 `Field` 上设置 `orientation="horizontal"`，让标签和控件左右并排。配合 `FieldContent` 让描述对齐。
+- **响应式字段**：设置 `orientation="responsive"`，在能感知容器的父元素里自动分栏。在 `FieldGroup` 上加 `@container/field-group` 类，在指定断点切换方向。
+
+<ComponentPreview
+  name="field-responsive"
+  previewClassName="h-[650px] p-6 md:h-[500px] md:p-10"
+/>
+
+## 校验与错误 \{#validation-and-errors\}
+
+- 给 `Field` 加 `data-invalid`，整块进入错误状态。
+- 给输入框本身加 `aria-invalid`，供辅助技术识别。
+- 把 `FieldError` 紧跟在控件后面，或放进 `FieldContent`，让错误信息与字段对齐。
+
+```tsx showLineNumbers /data-invalid/ /aria-invalid/
+<Field data-invalid>
+  <FieldLabel htmlFor="email">Email</FieldLabel>
+  <Input id="email" type="email" aria-invalid />
+  <FieldError>Enter a valid email address.</FieldError>
+</Field>
+```
+
+## 无障碍 \{#accessibility\}
+
+- `FieldSet` 和 `FieldLegend` 为键盘和辅助技术用户把相关控件归成一组。
+- `Field` 输出 `role="group"`，组合使用时，内部控件会继承 `FieldLabel` 和 `FieldLegend` 的标签。
+- 少用 `FieldSeparator`，让屏幕阅读器遇到的分段边界清晰。
+
+## API 参考 \{#api-reference\}
+
+### FieldSet
+
+渲染语义化 `fieldset` 的容器，带预设间距。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` |         |
+
+```tsx
+<FieldSet>
+  <FieldLegend>Delivery</FieldLegend>
+  <FieldGroup>{/* Fields */}</FieldGroup>
+</FieldSet>
+```
+
+### FieldLegend
+
+`FieldSet` 的图例元素。切换到 `label` 变体，可与标签的尺寸对齐。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | --------------------- | ---------- |
+| `variant`   | `"legend" \| "label"` | `"legend"` |
+| `className` | `string`              |            |
+
+```tsx
+<FieldLegend variant="label">Notification Preferences</FieldLegend>
+```
+
+`FieldLegend` 有两个变体：`legend` 和 `label`。`label` 变体使用标签的尺寸和对齐方式，适合嵌套的 `FieldSet`。
+
+### FieldGroup
+
+纵向排列 `Field` 的布局容器，并启用容器查询来实现响应式方向。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` |         |
+
+```tsx
+<FieldGroup className="@container/field-group flex flex-col gap-6">
+  <Field>{/* ... */}</Field>
+  <Field>{/* ... */}</Field>
+</FieldGroup>
+```
+
+### Field
+
+单个字段的核心容器，提供方向控制、错误状态样式和间距。
+
+| 属性 | 类型 | 默认值 |
+| -------------- | -------------------------------------------- | ------------ |
+| `orientation`  | `"vertical" \| "horizontal" \| "responsive"` | `"vertical"` |
+| `className`    | `string`                                     |              |
+| `data-invalid` | `boolean`                                    |              |
+
+```tsx
+<Field orientation="horizontal">
+  <FieldLabel htmlFor="remember">Remember me</FieldLabel>
+  <Switch id="remember" />
+</Field>
+```
+
+### FieldContent
+
+标签位于控件旁边时，把控件和描述归在一起的纵向 flex 容器。没有描述时可以不用。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` |         |
+
+```tsx
+<Field>
+  <Checkbox id="notifications" />
+  <FieldContent>
+    <FieldLabel htmlFor="notifications">Notifications</FieldLabel>
+    <FieldDescription>Email, SMS, and push options.</FieldDescription>
+  </FieldContent>
+</Field>
+```
+
+### FieldLabel
+
+标签，样式同时适用于直接关联的输入框和嵌套的 `Field` 子元素。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` |         |
+
+```tsx
+<FieldLabel htmlFor="email">Email</FieldLabel>
+```
+
+### FieldTitle
+
+在 `FieldContent` 里渲染带标签样式的标题。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` |         |
+
+```tsx
+<FieldContent>
+  <FieldTitle>Enable Touch ID</FieldTitle>
+  <FieldDescription>Unlock your device faster.</FieldDescription>
+</FieldContent>
+```
+
+### FieldDescription
+
+帮助文字的位置，在横向布局中自动平衡长行。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` |         |
+
+```tsx
+<FieldDescription>We never share your email with anyone.</FieldDescription>
+```
+
+### FieldSeparator
+
+在 `FieldGroup` 里分隔各段的分隔线，可以带行内内容。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` |         |
+
+```tsx
+<FieldSeparator>Or continue with</FieldSeparator>
+```
+
+### FieldError
+
+无障碍的错误容器，接受子元素或 `errors` 数组（比如来自 `react-hook-form`）。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | ------------------------------------------ | ------- |
+| `errors`    | `Array<{ message?: string } \| undefined>` |         |
+| `className` | `string`                                   |         |
+
+```tsx
+<FieldError errors={[{ message: "Choose a username." }]} />
+```
+
+`errors` 数组里有多条信息时，组件会自动渲染成列表。
+
+`FieldError` 也接受任何实现了 [Standard Schema](https://standardschema.dev/) 的校验库产生的问题，包括 Zod、Valibot 和 ArkType。直接传入校验结果里的 `issues` 数组，不同库都渲染成统一的错误列表。

@@ -1,0 +1,89 @@
+---
+title: Color Picker
+description: Picks a color from an area, a hue slider, a hex box or preset swatches.
+descriptionZh: "通过色域、色相滑块、十六进制输入框或预设色板选取颜色。"
+base: base
+component: true
+---
+
+{/* en: sha256:dd40f83843cf */}
+
+<ComponentPreview name="color-picker-demo" align="start" previewClassName="h-96" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { ColorPicker, ColorPickerContent, ColorPickerTrigger } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<ColorPicker defaultValue="#3b82f6" onValueChange={(color) => console.log(color)}>
+  <ColorPickerTrigger aria-label="Label color" />
+  <ColorPickerContent />
+</ColorPicker>
+```
+
+值是小写的 `#rrggbb` 字符串。`ColorPicker` 接受 [`Popover`](/docs/components/popover) 的属性，比如 `open` 和 `onOpenChange`。
+
+## 组合 \{#composition\}
+
+```text
+ColorPicker
+├── ColorPickerTrigger
+└── ColorPickerContent
+    ├── ColorPickerArea
+    ├── ColorPickerHue
+    ├── ColorPickerInput
+    └── ColorSwatches (optional)
+        └── ColorSwatch
+```
+
+## 预设 \{#presets\}
+
+没有 children 时，`ColorPickerContent` 显示色域、色相滑块和十六进制输入框。要加预设色，就自己传入 `ColorPickerArea`、`ColorPickerHue` 和 `ColorPickerInput`，再放 `ColorSwatches`。
+
+<ComponentPreview name="color-picker-swatches" />
+
+## 只用色块 \{#swatches-only\}
+
+颜色不多时（比如选强调色），单独使用 `ColorSwatches`。给每个色块一个 `aria-label`，它也会作为工具提示显示。在 `ColorPicker` 之外，值可以是任意字符串，用 `color` 指定填充色。
+
+<ComponentPreview name="color-swatches-demo" />
+
+## 无障碍 \{#accessibility\}
+
+- 方向键在色域里移动，按住 Shift 每次移动 10%。
+- 所有色块只占一个 Tab 停靠点，用方向键切换选择。
+- 十六进制输入框里输入的值一旦是有效颜色，就会立即应用。
+
+## API 参考 \{#api-reference\}
+
+### ColorPicker \{#colorpicker\}
+
+接受 `Popover` 的属性。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value`、`defaultValue` | `string` | `"#000000"` | 十六进制颜色。 |
+| `onValueChange` | `(value: string) => void` | - | 颜色改变时调用。 |
+| `disabled` | `boolean` | `false` | 禁用触发按钮。 |
+
+### ColorPickerTrigger、ColorPickerContent \{#colorpickertrigger-colorpickercontent\}
+
+即 `PopoverTrigger` 和 `PopoverContent`。给触发按钮一个说明颜色用途的 `aria-label`，比如「标签颜色」。
+
+### ColorSwatches \{#colorswatches\}
+
+接受 Base UI `RadioGroup` 的属性，值为字符串。
+
+### ColorSwatch \{#colorswatch\}
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `string` | - | 色块的值（在 ColorPicker 里是十六进制颜色）。 |
+| `color` | `string` | `value` | 填充色，与值不同时使用。 |
+| `aria-label` | `string` | `value` | 名称，也会作为工具提示显示。 |

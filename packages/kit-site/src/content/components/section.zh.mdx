@@ -1,0 +1,86 @@
+---
+title: Section
+description: A titled part of a page, with a rule under its title instead of a box around it.
+descriptionZh: "页面中带标题的一部分，标题下用分隔线隔开，不加边框。"
+base: base
+component: true
+---
+
+{/* en: sha256:536cfc0a1bd1 */}
+
+<ComponentPreview name="section-demo" />
+
+页面的一部分用 `Section`，独立的一件东西用 [Card](/docs/components/card)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Section,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Section>
+  <SectionHeader>
+    <SectionTitle>Machines</SectionTitle>
+  </SectionHeader>
+  <SectionContent>…</SectionContent>
+</Section>
+```
+
+## 组合 \{#composition\}
+
+```text
+Section
+├── SectionHeader
+│   ├── SectionTitle
+│   ├── SectionDescription
+│   └── SectionAction
+└── SectionContent
+```
+
+## 示例 \{#examples\}
+
+### 描述、数量与操作 \{#description-count-and-action\}
+
+标题用句首大写（sentence case），数量写在标题后面。`SectionDescription` 在标题下加一行弱化文字。`SectionAction` 位于标题行末尾，和 [CardAction](/docs/components/card) 一样。
+
+<ComponentPreview name="section-action" />
+
+## API 参考 \{#api-reference\}
+
+### Section
+
+接受 `section` 的 props。
+
+### SectionHeader
+
+标题行及其下方的分隔线。
+
+### SectionTitle
+
+| Prop     | 类型                 | 默认值  |
+| -------- | -------------------- | -------- |
+| `render` | `React.ReactElement` | `<h2 />` |
+
+在对话框或卡片里的分区，用 `render={<h3 />}`。
+
+### SectionDescription
+
+标题下的一行弱化文字。
+
+### SectionAction
+
+标题行末尾的控件，例如「查看全部」链接或添加按钮。
+
+### SectionContent
+
+分区的内容。

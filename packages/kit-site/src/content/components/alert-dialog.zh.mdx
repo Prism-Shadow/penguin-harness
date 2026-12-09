@@ -1,0 +1,137 @@
+---
+title: Alert Dialog
+description: A modal dialog that interrupts the user with important content and expects a response.
+descriptionZh: "打断用户、展示重要内容并等待回应的模态对话框。"
+featured: true
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/alert-dialog
+  api: https://base-ui.com/react/components/alert-dialog#api-reference
+---
+
+{/* en: sha256:542d5c54fc9c */}
+
+<ComponentPreview
+  name="alert-dialog-demo"
+  previewClassName="h-56"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+  Button,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<AlertDialog>
+  <AlertDialogTrigger render={<Button variant="outline" />}>
+    Delete session
+  </AlertDialogTrigger>
+  <AlertDialogContent>
+    <AlertDialogHeader>
+      <AlertDialogTitle>Delete this session?</AlertDialogTitle>
+      <AlertDialogDescription>
+        Its messages and files are removed. This can't be undone.
+      </AlertDialogDescription>
+    </AlertDialogHeader>
+    <AlertDialogFooter>
+      <AlertDialogCancel>Cancel</AlertDialogCancel>
+      <AlertDialogAction variant="destructive">Delete session</AlertDialogAction>
+    </AlertDialogFooter>
+  </AlertDialogContent>
+</AlertDialog>
+```
+
+## 组合 \{#composition\}
+
+按下面的结构组合出 `AlertDialog`：
+
+```text
+AlertDialog
+├── AlertDialogTrigger
+└── AlertDialogContent
+    ├── AlertDialogHeader
+    │   ├── AlertDialogMedia
+    │   ├── AlertDialogTitle
+    │   └── AlertDialogDescription
+    └── AlertDialogFooter
+        ├── AlertDialogCancel
+        └── AlertDialogAction
+```
+
+`AlertDialogContent` 是纵向的 flex 布局，不像 shadcn/ui 那样用 grid。要按网格排列子元素，就用带 grid 类名的 `div` 包住它们。
+
+在较宽的屏幕上，放不下的底部按钮会换到第二行。给 `AlertDialogFooter` 加 `sm:flex-nowrap` 可以让它们留在一行。
+
+## 基础 \{#basic\}
+
+基础的警示对话框，带标题、描述，以及取消和继续按钮。
+
+<ComponentPreview
+  name="alert-dialog-basic"
+  previewClassName="h-56"
+/>
+
+## 小尺寸 \{#small\}
+
+用 `size="sm"` 让警示对话框变小。
+
+<ComponentPreview
+  name="alert-dialog-small"
+  previewClassName="h-56"
+/>
+
+## 媒体 \{#media\}
+
+用 `AlertDialogMedia` 组件给警示对话框加上图标、图片等媒体元素。
+
+<ComponentPreview
+  name="alert-dialog-media"
+  previewClassName="h-56"
+/>
+
+## 小尺寸加媒体 \{#small-with-media\}
+
+用 `size="sm"` 让警示对话框变小，再用 `AlertDialogMedia` 组件加上图标、图片等媒体元素。
+
+<ComponentPreview
+  name="alert-dialog-small-media"
+  previewClassName="h-56"
+/>
+
+## 危险操作 \{#destructive\}
+
+删除内容或无法撤销的操作，在 `AlertDialogAction` 上用 `variant="destructive"`。
+
+<ComponentPreview
+  name="alert-dialog-destructive"
+  previewClassName="h-56"
+/>
+
+## API 参考 \{#api-reference\}
+
+### size \{#size\}
+
+在 `AlertDialogContent` 组件上用 `size` 属性控制警示对话框的尺寸，可选值如下：
+
+| 属性 | 类型 | 默认值 |
+| ------ | ------------------- | ----------- |
+| `size` | `"default" \| "sm"` | `"default"` |
+
+其他组件及其属性见 [Base UI 文档](https://base-ui.com/react/components/alert-dialog#api-reference)。

@@ -1,0 +1,135 @@
+---
+title: Alert
+description: Displays a callout for user attention.
+descriptionZh: "用提示块展示需要用户注意的信息。"
+base: base
+component: true
+---
+
+{/* en: sha256:99d4024ab058 */}
+
+<ComponentPreview
+  name="alert-demo"
+  previewClassName="h-auto sm:h-72 p-6"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+  Button,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Alert>
+  <InfoIcon />
+  <AlertTitle>Heads up!</AlertTitle>
+  <AlertDescription>
+    You can add components and dependencies to your app using the cli.
+  </AlertDescription>
+  <AlertAction>
+    <Button variant="outline">Enable</Button>
+  </AlertAction>
+</Alert>
+```
+
+## 组合 \{#composition\}
+
+按下面的结构组合出 `Alert`：
+
+```text
+Alert (or AlertBanner)
+├── Icon
+├── AlertTitle
+├── AlertDescription
+└── AlertAction
+```
+
+## 基础 \{#basic\}
+
+基础的 Alert，带图标、标题和描述。
+
+<ComponentPreview
+  name="alert-basic"
+  previewClassName="h-auto sm:h-72 p-6"
+/>
+
+## 错误 \{#destructive\}
+
+出错时用 `variant="destructive"`。表单或列表里的错误不加标题，只保留 `AlertDescription`。
+
+<ComponentPreview
+  name="alert-destructive"
+  previewClassName="h-auto sm:h-72 p-6"
+/>
+
+## 操作 \{#action\}
+
+用 `AlertAction` 给 Alert 加一个按钮或其他操作元素。
+
+<ComponentPreview
+  name="alert-action"
+  previewClassName="h-auto sm:h-72 p-6"
+/>
+
+## 状态 \{#status\}
+
+用 `variant="success"`、`"warning"` 或 `"info"` 给图标上色。背景和文字保持中性色。
+
+<ComponentPreview
+  name="alert-colors"
+  previewClassName="h-auto sm:h-72 p-6"
+/>
+
+## 横幅 \{#banner\}
+
+用 `AlertBanner` 在应用或某一栏的顶部显示通知，比如连接断开或处于只读模式。它的变体和组成部分与 `Alert` 相同。要让人能关掉它，就在它的 `AlertAction` 里放一个关闭按钮。
+
+<ComponentPreview name="alert-banner" previewClassName="h-auto p-6" />
+
+## API 参考 \{#api-reference\}
+
+### Alert \{#alert\}
+
+`Alert` 组件显示一条需要用户注意的提示。
+
+| 属性 | 类型 | 默认值 |
+| --------- | ---------------------------- | ----------- |
+| `variant` | `"default" \| "destructive" \| "success" \| "warning" \| "info"` | `"default"` |
+
+### AlertBanner \{#alertbanner\}
+
+属性与 `Alert` 相同。它带 `role="status"`；如果横幅是因为刚出了错才出现，就传入 `role="alert"`。
+
+### AlertTitle \{#alerttitle\}
+
+`AlertTitle` 组件显示 Alert 的标题。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### AlertDescription \{#alertdescription\}
+
+`AlertDescription` 组件显示 Alert 的描述或内容。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### AlertAction \{#alertaction\}
+
+`AlertAction` 组件在标题旁显示一个操作（比如按钮）。Alert 窄于 28rem 时，它会移到描述下方。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |

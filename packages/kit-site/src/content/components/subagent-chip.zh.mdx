@@ -1,0 +1,99 @@
+---
+title: Subagent Chip
+description: The row a spawned subagent leaves in its parent's conversation, with its status.
+descriptionZh: "子 Agent 在父对话里的一行，显示它的运行状态。"
+base: base
+component: true
+---
+
+{/* en: sha256:1d85ebba2809 */}
+
+
+<ComponentPreview
+  name="subagent-chip-demo"
+  previewClassName="h-auto"
+/>
+
+按下 chip 会打开子 Agent 自己的对话。简短的标签用来区分同一个 Agent 的两次运行。
+
+子 Agent 下面任何地方有审批在等待时，设置 `status="waiting"`。chip 会显示沙漏和「等待中」。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  SubagentChip,
+  SubagentChipAvatar,
+  SubagentChipName,
+  SubagentChipTag,
+} from "@prismshadow/penguin-kit"
+import { SearchIcon } from "lucide-react"
+```
+
+```tsx showLineNumbers
+<SubagentChip status="running" onClick={() => console.log("open")}>
+  <SubagentChipAvatar>
+    <SearchIcon />
+  </SubagentChipAvatar>
+  <SubagentChipName>Researcher</SubagentChipName>
+  <SubagentChipTag>a3f9</SubagentChipTag>
+</SubagentChip>
+```
+
+## 组合 \{#composition\}
+
+```text
+SubagentChip
+├── SubagentChipAvatar
+├── SubagentChipName
+├── SubagentChipTag
+└── SubagentChipDescription
+```
+
+## 示例 \{#examples\}
+
+### 用 Trace 搭建 \{#built-from-trace\}
+
+要改为在行内显示子 Agent 的步骤，用一条能展开这些步骤的 [Trace](/docs/components/trace) 行。
+
+<ComponentPreview
+  name="subagent-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="subagent-running"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="subagent-details"
+  previewClassName="h-auto"
+/>
+
+## API 参考 \{#api-reference\}
+
+### SubagentChip
+
+默认是 `button`；要做成链接，用 `render={<a href="…" />}`。
+
+| Prop | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `status` | `"running" \| "waiting" \| "done" \| "error"` | `"done"` | 子 Agent 的状态。 |
+| `render` | `ReactElement \| function` | - | 渲染成另一个元素。 |
+
+### SubagentChipAvatar
+
+一个 [Avatar](/docs/components/avatar)、emoji 或图标。
+
+### SubagentChipName, SubagentChipDescription
+
+Agent 的名字，以及它正在做的事。各占一行，过长时截断。
+
+### SubagentChipTag
+
+等宽字体的简短 id。

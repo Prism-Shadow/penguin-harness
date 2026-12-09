@@ -1,0 +1,95 @@
+---
+title: Subagent Tree
+description: Every agent in a run and who started whom, with each one’s status and cost.
+descriptionZh: "一次运行里的所有 Agent 及其派生关系，附各自的状态和花费。"
+base: base
+component: true
+---
+
+{/* en: sha256:908824456718 */}
+
+
+<ComponentPreview
+  name="subagent-tree-demo"
+  previewClassName="h-auto"
+/>
+
+选中一行会打开那个 Agent 的对话。给父节点汇总其下所有节点的状态，这样收起的行也能显示更深层有审批在等待。见[子 Agent](/patterns/subagents)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  rollupSubagentStatus,
+  SubagentChipName,
+  SubagentTree,
+  SubagentTreeItem,
+  SubagentTreeMeta,
+  SubagentTreeRow,
+  TreeGroup,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<SubagentTree onValueChange={(agent) => console.log("open", agent)} defaultExpanded={["lead"]}>
+  <SubagentTreeItem value="lead" status={rollupSubagentStatus(["done", "waiting"])}>
+    <SubagentTreeRow>
+      <SubagentChipName>Lead</SubagentChipName>
+      <SubagentTreeMeta>$0.42</SubagentTreeMeta>
+    </SubagentTreeRow>
+    <TreeGroup>
+      <SubagentTreeItem value="fixer" status="waiting">
+        <SubagentTreeRow>
+          <SubagentChipName>Fixer</SubagentChipName>
+        </SubagentTreeRow>
+      </SubagentTreeItem>
+    </TreeGroup>
+  </SubagentTreeItem>
+</SubagentTree>
+```
+
+## 组合 \{#composition\}
+
+```text
+SubagentTree
+└── SubagentTreeItem
+    ├── SubagentTreeRow
+    │   ├── SubagentChipAvatar, SubagentChipName, SubagentChipTag
+    │   └── SubagentTreeMeta
+    └── TreeGroup
+        └── SubagentTreeItem
+```
+
+## 键盘 \{#keyboard\}
+
+按键与 [Tree](/docs/components/tree) 相同：只占一个 Tab 停留点，方向键移动和展开，Enter 选中。
+
+## API 参考 \{#api-reference\}
+
+### SubagentTree
+
+一个 [Tree](/docs/components/tree)。不自己命名时，按 `KitProvider` 的语言命名为「子 Agent」。
+
+### SubagentTreeItem
+
+一个 `TreeItem`。
+
+| Prop | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `status` | `"running" \| "waiting" \| "done" \| "error" \| "stopped"` | `"done"` | 行末的状态标记和文字。父节点传入其子树的 `rollupSubagentStatus`。 |
+
+### SubagentTreeRow
+
+行本身。状态以标记加文字跟在 children 后面，完成后不显示。`statusLabel` 可替换这段文字，用于父节点说明其下有几个在等待（「1 个待审批」）。
+
+### SubagentTreeMeta
+
+状态前的弱化数字，比如费用或耗时。使用等宽数字。
+
+### rollupSubagentStatus
+
+`(statuses: SubagentStatus[]) => SubagentStatus`。优先级依次是等待、失败、运行中、已停止和完成。

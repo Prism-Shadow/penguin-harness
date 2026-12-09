@@ -1,0 +1,102 @@
+---
+title: Changes
+description: The card that lists the files a task touched, with what changed in each.
+descriptionZh: "列出一次任务改动过的文件及每个文件改了什么的卡片。"
+base: base
+component: true
+---
+
+{/* en: sha256:04f0396cc3b5 */}
+
+<ComponentPreview
+  name="changes-demo"
+  previewClassName="h-auto"
+/>
+
+在任务结束时显示 `Changes`。如果某一行能打开文件，就在行尾放一个 `ChangesItemHint`，比如「预览」，不要用箭头。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Changes,
+  ChangesHeader,
+  ChangesItem,
+  ChangesItemIcon,
+  ChangesList,
+  ChangesPath,
+  ChangesStat,
+  ChangesTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Changes>
+  <ChangesHeader>
+    <FileDiffIcon />
+    <ChangesTitle>3 files changed</ChangesTitle>
+  </ChangesHeader>
+  <ChangesList foldAt={3}>
+    <ChangesItem>
+      <ChangesItemIcon>
+        <FilePenIcon />
+      </ChangesItemIcon>
+      <ChangesPath path="app/api/chat/route.ts" />
+      <ChangesStat additions={24} deletions={6} />
+    </ChangesItem>
+  </ChangesList>
+</Changes>
+```
+
+## 组合 \{#composition\}
+
+```text
+Changes
+├── ChangesHeader
+│   ├── ChangesTitle
+│   └── ChangesAction
+└── ChangesList
+    └── ChangesItem
+        ├── ChangesItemIcon
+        ├── ChangesPath
+        ├── ChangesStat
+        └── ChangesItemHint
+```
+
+## 长路径 \{#long-paths\}
+
+长路径（比如上面第二个）会先缩短目录部分，让文件名保持可见。悬停可查看完整路径。
+
+## API 参考 \{#api-reference\}
+
+### ChangesList \{#changeslist\}
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `foldAt` | `number` | - | 先显示的行数，其余行收进「再显示 N 项」这一行。 |
+| `defaultOpen` | `boolean` | `false` | 初始时展开。 |
+
+### ChangesItem \{#changesitem\}
+
+一行。如果点击后打开文件，传入 `render={<button />}` 或 `render={<a href="…" />}`。
+
+### ChangesPath \{#changespath\}
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `path` | `string` | - | 文件路径。 |
+
+### ChangesStat \{#changesstat\}
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `additions` | `number` | `0` | 新增的行数。为 0 时隐藏。 |
+| `deletions` | `number` | `0` | 删除的行数。为 0 时隐藏。 |
+
+### ChangesHeader、ChangesTitle、ChangesAction、ChangesItemIcon、ChangesItemHint \{#changesheader-changestitle-changesaction-changesitemicon-changesitemhint\}
+
+`ChangesAction` 在头部末端放一个按钮。用鼠标时，`ChangesItemHint` 只在悬停或聚焦时显示；在触摸屏上始终显示。

@@ -1,0 +1,50 @@
+---
+title: Rating
+description: A row of stars for a score, five by default.
+descriptionZh: "一排星星，用来打分，默认五颗。"
+base: base
+component: true
+---
+
+{/* en: sha256:60cbc27f0b1a */}
+
+<ComponentPreview name="rating-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { Rating } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Rating defaultValue={4} aria-label="Rate this answer" />
+```
+
+方向键改变分数，悬停时预览分数。屏幕阅读器把每颗星读作「3 分，满分 5」。选出分数之前，值是 `0`。
+
+## 尺寸与图标 \{#sizes-and-icon\}
+
+<ComponentPreview name="rating-sizes" />
+
+## 只读 \{#read-only\}
+
+<ComponentPreview name="rating-read-only" />
+
+## API 参考 \{#api-reference\}
+
+### Rating
+
+接受 Base UI `RadioGroup` 的 props。
+
+| Prop | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value`, `defaultValue` | `number` | `0` | 分数。 |
+| `onValueChange` | `(value: number) => void` | - | |
+| `max` | `number` | `5` | 星星的数量。 |
+| `size` | `"sm" \| "default" \| "lg"` | `"default"` | 星星为 16、20 或 24px。 |
+| `icon` | `ReactElement` | `<StarIcon />` | 换一个图形，选中时填充。 |
+| `readOnly`, `disabled` | `boolean` | `false` | |

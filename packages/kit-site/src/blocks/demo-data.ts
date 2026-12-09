@@ -10,7 +10,7 @@ export type Lang = "en" | "zh"
 /** The person signed in. */
 export const person = { name: "Mia Lin", initials: "ML", email: "mia@example.com" }
 
-/** The models, by provider name (a later task maps a provider to its brand mark). */
+/** The models, by provider name. `brandMark` (site/brand-mark.tsx) maps a provider to its mark. */
 export const models = {
   opus: { id: "opus", name: "Claude Opus 5.5", short: "Opus", provider: "Anthropic" },
   sonnet: { id: "sonnet", name: "Claude Sonnet 5.5", short: "Sonnet", provider: "Anthropic" },

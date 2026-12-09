@@ -1,0 +1,54 @@
+---
+title: Direction
+description: A provider component that sets the text direction for your application.
+descriptionZh: "为应用设置文字方向的 Provider 组件。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/utils/direction-provider
+  api: https://base-ui.com/react/utils/direction-provider#api-reference
+---
+
+{/* en: sha256:8e040fb919aa */}
+
+阿拉伯语、希伯来语和波斯语用 `rtl`。
+
+<ComponentPreview
+  name="card-rtl"
+  direction="rtl"
+  previewClassName="h-auto"
+  hideCode
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { DirectionProvider } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<html dir="rtl">
+  <body>
+    <DirectionProvider direction="rtl">
+      {/* Your app content */}
+    </DirectionProvider>
+  </body>
+</html>
+```
+
+## useDirection \{#usedirection\}
+
+`useDirection` hook 用来获取应用当前的方向。
+
+```tsx showLineNumbers
+import { useDirection } from "@prismshadow/penguin-kit"
+
+function MyComponent() {
+  const direction = useDirection()
+  return <div>Current direction: {direction}</div>
+}
+```

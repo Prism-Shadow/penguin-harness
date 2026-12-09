@@ -1,0 +1,93 @@
+---
+title: Stepper
+description: The steps of a process and where it stands.
+descriptionZh: "一个流程的各个步骤，以及当前进行到哪一步。"
+base: base
+component: true
+---
+
+{/* en: sha256:07ed0584403d */}
+
+
+<ComponentPreview name="stepper-demo" />
+
+Stepper 用来显示进度，不是控件。要让人回到某一步，把那一步的标题渲染成按钮或链接。自动走完各阶段的任务（比如安装），用 [Staged Progress](/docs/components/staged-progress)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Stepper,
+  StepperContent,
+  StepperIndicator,
+  StepperItem,
+  StepperTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Stepper value={1}>
+  <StepperItem>
+    <StepperIndicator />
+    <StepperContent>
+      <StepperTitle>Connect</StepperTitle>
+    </StepperContent>
+  </StepperItem>
+  <StepperItem>
+    <StepperIndicator />
+    <StepperContent>
+      <StepperTitle>Install</StepperTitle>
+    </StepperContent>
+  </StepperItem>
+</Stepper>
+```
+
+## 组合 \{#composition\}
+
+```text
+Stepper
+└── StepperItem
+    ├── StepperIndicator
+    └── StepperContent
+        ├── StepperTitle
+        └── StepperDescription
+```
+
+## 垂直 \{#vertical\}
+
+步骤带描述时，以及在手机上，用 `orientation="vertical"`：窄的水平 stepper 只显示当前步骤的标题。
+
+<ComponentPreview name="stepper-vertical" />
+
+## 失败的步骤 \{#failed-step\}
+
+给失败的步骤传 `status="error"`。在它的描述里说明发生了什么、该怎么做。
+
+<ComponentPreview name="stepper-error" />
+
+## API 参考 \{#api-reference\}
+
+### Stepper
+
+| Prop          | 类型                         | 默认值        | 说明                                                          |
+| ------------- | ---------------------------- | -------------- | -------------------------------------------------------------------- |
+| `value`       | `number`                     | `0`            | 当前步骤的索引；全部完成时为步骤总数。 |
+| `orientation` | `"horizontal" \| "vertical"` | `"horizontal"` | 步骤排成一行或一列。                                          |
+
+### StepperItem
+
+| Prop     | 类型                                                | 默认值         | 说明                                       |
+| -------- | --------------------------------------------------- | --------------- | ------------------------------------------------- |
+| `status` | `"complete" \| "current" \| "upcoming" \| "error"`  | 由 `value` 决定    | 覆盖状态，比如 `"error"`。          |
+
+### StepperIndicator
+
+步骤的序号；完成后显示对勾，失败时显示叉号。children 会替换这个标记。
+
+### StepperContent, StepperTitle, StepperDescription
+
+各自接受 `<div>` 的 props。

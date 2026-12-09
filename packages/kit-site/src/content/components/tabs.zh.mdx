@@ -1,0 +1,90 @@
+---
+title: Tabs
+description: A set of layered sections of content—known as tab panels—that are displayed one at a time.
+descriptionZh: "一组分层的内容区（标签面板），每次只显示一个。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/tabs
+  api: https://base-ui.com/react/components/tabs#api-reference
+---
+
+{/* en: sha256:8aad47600643 */}
+
+
+<ComponentPreview
+  name="tabs-demo"
+  previewClassName="h-96"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Tabs defaultValue="account" className="w-[400px]">
+  <TabsList>
+    <TabsTrigger value="account">Account</TabsTrigger>
+    <TabsTrigger value="password">Password</TabsTrigger>
+  </TabsList>
+  <TabsContent value="account">Make changes to your account here.</TabsContent>
+  <TabsContent value="password">Change your password here.</TabsContent>
+</Tabs>
+```
+
+## 组合 \{#composition\}
+
+用下面的结构搭建 `Tabs`：
+
+```text
+Tabs
+├── TabsList
+│   ├── TabsTrigger
+│   └── TabsTrigger
+├── TabsContent
+└── TabsContent
+```
+
+## 下划线 \{#line\}
+
+在 `TabsList` 上用 `variant="line"` prop 得到下划线样式。
+
+<ComponentPreview name="tabs-line" />
+
+**这里与 shadcn/ui 不同**：下划线是一个会滑到当前标签的指示器，所以触发器上的 `after:` class 不起作用。请从列表上给 `[data-slot=tabs-indicator]` 设置样式：
+
+```tsx
+<Tabs defaultValue="overview">
+  <TabsList
+    variant="line"
+    className="[&_[data-slot=tabs-indicator]]:bg-primary"
+  >
+    <TabsTrigger value="overview">Overview</TabsTrigger>
+    <TabsTrigger value="analytics">Analytics</TabsTrigger>
+  </TabsList>
+</Tabs>
+```
+
+## 垂直 \{#vertical\}
+
+用 `orientation="vertical"` 得到垂直标签页。
+
+<ComponentPreview name="tabs-vertical" />
+
+## 禁用 \{#disabled\}
+
+<ComponentPreview name="tabs-disabled" />
+
+## 图标 \{#icons\}
+
+<ComponentPreview name="tabs-icons" />
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Tabs](https://base-ui.com/react/components/tabs#api-reference) 文档。
