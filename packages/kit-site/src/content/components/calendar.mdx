@@ -51,11 +51,26 @@ You can use the `<Calendar>` component to build a date picker. See the [Date Pic
 
 ## Persian / Hijri / Jalali Calendar
 
-To use the Persian calendar, edit `components/ui/calendar.tsx` and replace `react-day-picker` with `react-day-picker/persian`.
+The kit's `Calendar` is React DayPicker underneath, so a Solar Hijri (Jalali) calendar is the same component with the Persian date library, locale, direction and numerals passed in. Add `react-day-picker` to your app for the `react-day-picker/persian` import.
 
-```diff
-- import { DayPicker } from "react-day-picker"
-+ import { DayPicker } from "react-day-picker/persian"
+```tsx
+import { faIR, getDateLib } from "react-day-picker/persian"
+
+import { Calendar } from "@prismshadow/penguin-kit"
+
+const jalali = getDateLib({ locale: faIR, numerals: "arabext" })
+
+export function JalaliCalendar() {
+  return (
+    <Calendar
+      mode="single"
+      dateLib={jalali}
+      locale={faIR}
+      dir="rtl"
+      numerals="arabext"
+    />
+  )
+}
 ```
 
 <ComponentPreview
@@ -200,144 +215,3 @@ export function ZhCalendar() {
 ## API Reference
 
 See the [React DayPicker](https://react-day-picker.js.org) documentation for more information on the `Calendar` component.
-
-## Changelog
-
-### RTL Support
-
-If you're upgrading from a previous version of the `Calendar` component, you'll need to apply the following updates to add locale support:
-
-<Steps>
-
-<Step>Import the `Locale` type.</Step>
-
-Add `Locale` to your imports from `react-day-picker`:
-
-```diff
-  import {
-    DayPicker,
-    getDefaultClassNames,
-    type DayButton,
-+   type Locale,
-  } from "react-day-picker"
-```
-
-<Step>Add `locale` prop to the Calendar component.</Step>
-
-Add the `locale` prop to the component's props:
-
-```diff
-  function Calendar({
-    className,
-    classNames,
-    showOutsideDays = true,
-    captionLayout = "label",
-    buttonVariant = "ghost",
-+   locale,
-    formatters,
-    components,
-    ...props
-  }: React.ComponentProps<typeof DayPicker> & {
-    buttonVariant?: React.ComponentProps<typeof Button>["variant"]
-  }) {
-```
-
-<Step>Pass `locale` to DayPicker.</Step>
-
-Pass the `locale` prop to the `DayPicker` component:
-
-```diff
-    <DayPicker
-      showOutsideDays={showOutsideDays}
-      className={cn(...)}
-      captionLayout={captionLayout}
-+     locale={locale}
-      formatters={{
-        formatMonthDropdown: (date) =>
--         date.toLocaleString("default", { month: "short" }),
-+         date.toLocaleString(locale?.code, { month: "short" }),
-        ...formatters,
-      }}
-```
-
-<Step>Update CalendarDayButton to accept locale.</Step>
-
-Update the `CalendarDayButton` component signature and pass `locale`:
-
-```diff
-  function CalendarDayButton({
-    className,
-    day,
-    modifiers,
-+   locale,
-    ...props
-- }: React.ComponentProps<typeof DayButton>) {
-+ }: React.ComponentProps<typeof DayButton> & { locale?: Partial<Locale> }) {
-```
-
-<Step>Update date formatting in CalendarDayButton.</Step>
-
-Use `locale?.code` in the date formatting:
-
-```diff
-    <Button
-      variant="ghost"
-      size="icon"
--     data-day={day.date.toLocaleDateString()}
-+     data-day={day.date.toLocaleDateString(locale?.code)}
-      ...
-    />
-```
-
-<Step>Pass locale to DayButton component.</Step>
-
-Update the `DayButton` component usage to pass the `locale` prop:
-
-```diff
-      components={{
-        ...
--       DayButton: CalendarDayButton,
-+       DayButton: ({ ...props }) => (
-+         <CalendarDayButton locale={locale} {...props} />
-+       ),
-        ...
-      }}
-```
-
-<Step>Update RTL-aware CSS classes.</Step>
-
-Replace directional classes with logical properties for better RTL support:
-
-```diff
-  // In the day classNames:
-- [&:last-child[data-selected=true]_button]:rounded-r-(--cell-radius)
-+ [&:last-child[data-selected=true]_button]:rounded-e-(--cell-radius)
-- [&:nth-child(2)[data-selected=true]_button]:rounded-l-(--cell-radius)
-+ [&:nth-child(2)[data-selected=true]_button]:rounded-s-(--cell-radius)
-- [&:first-child[data-selected=true]_button]:rounded-l-(--cell-radius)
-+ [&:first-child[data-selected=true]_button]:rounded-s-(--cell-radius)
-
-  // In range_start classNames:
-- rounded-l-(--cell-radius) ... after:right-0
-+ rounded-s-(--cell-radius) ... after:end-0
-
-  // In range_end classNames:
-- rounded-r-(--cell-radius) ... after:left-0
-+ rounded-e-(--cell-radius) ... after:start-0
-
-  // In CalendarDayButton className:
-- data-[range-end=true]:rounded-r-(--cell-radius)
-+ data-[range-end=true]:rounded-e-(--cell-radius)
-- data-[range-start=true]:rounded-l-(--cell-radius)
-+ data-[range-start=true]:rounded-s-(--cell-radius)
-```
-
-</Steps>
-
-After applying these changes, you can use the `locale` prop to provide locale-specific formatting:
-
-```tsx
-import { enUS } from "react-day-picker/locale"
-
-<Calendar mode="single" locale={enUS} />
-```

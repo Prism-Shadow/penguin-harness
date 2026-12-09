@@ -23,16 +23,16 @@ import { Spinner } from "@prismshadow/penguin-kit"
 
 ## Customization
 
-You can replace the default spinner icon with any other icon by editing the `Spinner` component.
+The kit's `Spinner` always draws the same icon. To use another one, write a small spinner of your own in your app with the same role and label:
 
 <ComponentPreview name="spinner-custom" />
 
-```tsx showLineNumbers title="components/ui/spinner.tsx"
+```tsx showLineNumbers title="components/loader-spinner.tsx"
 import { LoaderIcon } from "lucide-react"
 
 import { cn } from "@prismshadow/penguin-kit"
 
-export function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
+export function LoaderSpinner({ className, ...props }: React.ComponentProps<"svg">) {
   return (
     <LoaderIcon
       role="status"

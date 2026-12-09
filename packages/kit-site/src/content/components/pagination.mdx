@@ -81,92 +81,28 @@ Use just the previous and next buttons without page numbers. This is useful for 
 
 <ComponentPreview name="pagination-icons-only" />
 
-## Next.js
+## With a Router
 
-By default the `<PaginationLink />` component will render an `<a />` tag.
+`PaginationLink` renders an `<a>` and takes its props, so `href` works as is. It has no `render` prop yet, so it cannot render your router's `Link`. For client-side navigation, keep the `href` and navigate in `onClick`:
 
-To use the Next.js `<Link />` component, make the following updates to `pagination.tsx`.
+```tsx
+import { useNavigate } from "react-router"
 
-```diff showLineNumbers /typeof Link/ {1}
-+ import Link from "next/link"
+import { PaginationLink } from "@prismshadow/penguin-kit"
 
-- type PaginationLinkProps = ... & React.ComponentProps<"a">
-+ type PaginationLinkProps = ... & React.ComponentProps<typeof Link>
-
-const PaginationLink = ({...props }: ) => (
-  <PaginationItem>
--   <a>
-+   <Link>
-      // ...
--   </a>
-+   </Link>
-  </PaginationItem>
-)
-
+export function PageLink({ page }: { page: number }) {
+  const navigate = useNavigate()
+  const href = `/sessions?page=${page}`
+  return (
+    <PaginationLink
+      href={href}
+      onClick={(event) => {
+        event.preventDefault()
+        navigate(href)
+      }}
+    >
+      {page}
+    </PaginationLink>
+  )
+}
 ```
-
-<Callout className="mt-6">
-
-**Note:** We are making updates to the cli to automatically do this for you.
-
-</Callout>
-
-## Changelog
-
-### RTL Support
-
-If you're upgrading from a previous version of the `Pagination` component, you'll need to apply the following updates to add the `text` prop:
-
-<Steps>
-
-<Step>Update `PaginationPrevious`.</Step>
-
-```diff
-  function PaginationPrevious({
-    className,
-+   text = "Previous",
-    ...props
-- }: React.ComponentProps<typeof PaginationLink>) {
-+ }: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
-    return (
-      <PaginationLink
-        aria-label="Go to previous page"
-        size="default"
-        className={cn("pk-pagination-previous", className)}
-        {...props}
-      >
-        <ChevronLeftIcon />
-        <span className="pk-pagination-previous-text hidden sm:block">
--         Previous
-+         {text}
-        </span>
-      </PaginationLink>
-    )
-  }
-```
-
-<Step>Update `PaginationNext`.</Step>
-
-```diff
-  function PaginationNext({
-    className,
-+   text = "Next",
-    ...props
-- }: React.ComponentProps<typeof PaginationLink>) {
-+ }: React.ComponentProps<typeof PaginationLink> & { text?: string }) {
-    return (
-      <PaginationLink
-        aria-label="Go to next page"
-        size="default"
-        className={cn("pk-pagination-next", className)}
-        {...props}
-      >
--       <span className="pk-pagination-next-text hidden sm:block">Next</span>
-+       <span className="pk-pagination-next-text hidden sm:block">{text}</span>
-        <ChevronRightIcon />
-      </PaginationLink>
-    )
-  }
-```
-
-</Steps>

@@ -164,18 +164,11 @@ You can combine the `Dialog` and `Drawer` components to create a responsive dial
 
 ## Migrating from Vaul
 
-The base drawer now uses [Base UI](https://base-ui.com/react/components/drawer)
-instead of Vaul. If you installed the previous base drawer, update your usage
-to the Base UI API.
+The kit's drawer is built on [Base UI](https://base-ui.com/react/components/drawer),
+not on Vaul like shadcn/ui's Radix drawer. The kit brings Base UI with it, so there is
+nothing to install; code written for the Vaul drawer needs these API changes.
 
 <Steps>
-
-<Step>Update the dependency.</Step>
-
-```diff
-- npm install vaul
-+ npm install @base-ui/react
-```
 
 <Step>Replace `direction` with `swipeDirection`.</Step>
 
