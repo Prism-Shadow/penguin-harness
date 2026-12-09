@@ -16,7 +16,7 @@ import {
 
 const files = [
   { path: "app/api/chat/route.ts", additions: 24, deletions: 6, kind: "edit" },
-  { path: "components/chat/prompt-input.tsx", additions: 112, deletions: 0, kind: "add" },
+  { path: "packages/web/src/components/chat/prompt-input-attachments.tsx", additions: 112, deletions: 0, kind: "add" },
   { path: "components/chat/composer.tsx", additions: 0, deletions: 87, kind: "delete" },
   { path: "lib/models.ts", additions: 3, deletions: 1, kind: "edit" },
   { path: "README.md", additions: 8, deletions: 2, kind: "edit" },
