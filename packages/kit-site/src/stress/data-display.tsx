@@ -20,6 +20,19 @@ import {
   StatLabel,
   StatUnit,
   StatValue,
+  Timeline,
+  TimelineBar,
+  TimelineContent,
+  TimelineDescription,
+  TimelineHeader,
+  TimelineIndicator,
+  TimelineItem,
+  TimelineLane,
+  TimelineLaneLabel,
+  TimelineLaneTrack,
+  TimelineLanes,
+  TimelineTime,
+  TimelineTitle,
   Tree,
   TreeGroup,
   TreeItem,
@@ -33,7 +46,7 @@ import { Row, Section, type StressMeta, StressPage, useFormat, useStress } from 
 
 export const meta: StressMeta = {
   title: { en: "Data display", zh: "数据展示" },
-  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon"],
+  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "timeline"],
 }
 
 const LONG_MACHINE = "gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4"
@@ -378,6 +391,55 @@ function TreeSection() {
   )
 }
 
+/* MARK: Timeline */
+
+const tlCopy = {
+  normal: {
+    en: { title: "Timeline", events: [["Session started", "09:41", "Opus 5.5 on build-box-02."], ["Opened a pull request", "10:02", ""]], lanes: ["bash", "read_file"] },
+    zh: { title: "时间线", events: [["会话开始", "09:41", "build-box-02 上的 Opus 5.5。"], ["创建了拉取请求", "10:02", ""]], lanes: ["bash", "read_file"] },
+  },
+  worst: {
+    en: { title: "Timeline", events: [[`Ran a shell command on ${LONG_MACHINE} that was requested by ${EMAIL}`, "Yesterday at 23:59:59", PATH], ["X", "", ""]], lanes: [LONG_MACHINE, "🐧"] },
+    zh: { title: "时间线", events: [[`在 ${LONG_MACHINE} 上运行了由 ${EMAIL} 发起的 Shell 命令`, "昨天 23:59:59", PATH], ["叉", "", ""]], lanes: [LONG_MACHINE, "🐧"] },
+  },
+}
+
+function TimelineSection() {
+  const { pick } = useStress()
+  const c = pick(tlCopy.normal, tlCopy.worst)
+  return (
+    <Section id="timeline" title={c.title}>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <Timeline>
+          {c.events.map(([title, time, description], i) => (
+            <TimelineItem key={i}>
+              <TimelineIndicator />
+              <TimelineContent>
+                <TimelineHeader>
+                  <TimelineTitle>{title}</TimelineTitle>
+                  {time ? <TimelineTime>{time}</TimelineTime> : null}
+                </TimelineHeader>
+                {description ? <TimelineDescription>{description}</TimelineDescription> : null}
+              </TimelineContent>
+            </TimelineItem>
+          ))}
+        </Timeline>
+        <TimelineLanes className="min-w-0 [--timeline-surface:var(--background)] [--timeline-width:32rem]">
+          {c.lanes.map((lane, i) => (
+            <TimelineLane key={i}>
+              <TimelineLaneLabel>{lane}</TimelineLaneLabel>
+              <TimelineLaneTrack>
+                <TimelineBar start={i * 0.2} end={i * 0.2 + 0.5} aria-label={lane} title={lane} />
+                <TimelineBar start={0.8} end={1} variant="live" aria-label={lane} />
+              </TimelineLaneTrack>
+            </TimelineLane>
+          ))}
+        </TimelineLanes>
+      </div>
+    </Section>
+  )
+}
+
 export default function DataDisplayStress() {
   return (
     <StressPage name="data-display" meta={meta}>
@@ -387,6 +449,7 @@ export default function DataDisplayStress() {
       <IconSection />
       <StatSection />
       <TreeSection />
+      <TimelineSection />
     </StressPage>
   )
 }

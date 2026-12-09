@@ -2176,4 +2176,99 @@
   .pk-tree-item[aria-expanded='true'] > .pk-tree-item-label > .pk-tree-item-indicator svg {
     @apply rotate-90 rtl:-rotate-90;
   }
+
+  /* MARK: Timeline */
+  .pk-timeline {
+    @apply text-sm;
+  }
+
+  .pk-timeline-item {
+    @apply gap-x-3 pb-5 last:pb-0;
+  }
+
+  /* The rail: from below this event's mark to the next event's. */
+  .pk-timeline-item:not(:last-child)::before {
+    @apply bg-border absolute top-6 -bottom-0 start-2.75 w-px content-[''];
+  }
+
+  .pk-timeline-indicator {
+    @apply text-muted-foreground mt-0.5 size-6 [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-timeline-indicator:empty::after {
+    @apply bg-muted-foreground/60 size-2 rounded-full content-[''];
+  }
+
+  .pk-timeline-content {
+    @apply gap-0.5 pt-0.5;
+  }
+
+  .pk-timeline-header {
+    @apply gap-x-3 gap-y-0.5;
+  }
+
+  .pk-timeline-title {
+    @apply font-medium;
+  }
+
+  .pk-timeline-time {
+    @apply text-muted-foreground text-xs;
+  }
+
+  .pk-timeline-description {
+    @apply text-muted-foreground;
+  }
+
+  .pk-timeline-lanes {
+    @apply gap-1.5 text-xs;
+  }
+
+  .pk-timeline-lane {
+    @apply h-5;
+  }
+
+  .pk-timeline-lane-label {
+    @apply text-muted-foreground bg-(--timeline-surface,var(--background)) pe-2 text-end;
+  }
+
+  .pk-timeline-lane-track {
+    @apply bg-muted rounded-sm;
+  }
+
+  .pk-timeline-lane:not(:has(.pk-timeline-lane-label)) .pk-timeline-lane-track,
+  .pk-timeline-lane-label:empty + .pk-timeline-lane-track {
+    @apply bg-transparent;
+  }
+
+  .pk-timeline-bar {
+    @apply rounded-sm;
+  }
+
+  .pk-timeline-bar-variant-default {
+    @apply bg-chart-1;
+  }
+
+  .pk-timeline-bar-variant-secondary {
+    @apply bg-chart-5/60;
+  }
+
+  .pk-timeline-bar-variant-success {
+    @apply bg-success;
+  }
+
+  .pk-timeline-bar-variant-warning {
+    @apply bg-warning;
+  }
+
+  .pk-timeline-bar-variant-destructive {
+    @apply bg-destructive;
+  }
+
+  .pk-timeline-bar-variant-live {
+    @apply bg-brand;
+  }
+
+  .pk-timeline-tick {
+    @apply text-muted-foreground leading-5 whitespace-nowrap tabular-nums;
+  }
 }
