@@ -79,7 +79,7 @@ Following LobeHub UI's `AGENTS.md`, adapted to where the repo keeps them:
 | `packages/kit/src/styles/style-penguin.css` | the look of every component, one `.pk-<component>` block each; a second style is a second file next to it (`style-<name>.css`), not a folder per component |
 | `packages/kit-site/src/content/components/<name>.mdx` | the page: preview, usage, examples, API reference |
 | `packages/kit-site/src/examples/<name>-<example>.tsx` | one file per demo |
-| `packages/kit/test/<name>.test.tsx` | behavior and a11y tests. None exist yet: `vitest run --passWithNoTests` passes with zero tests, so the behavior added since r1 (menu `onSelect`, the CommandDialog root, the toast option mapping, KitProvider, the overflow titles) is checked only by the review loop. |
+| `packages/kit/test/<name>.test.tsx` | behavior and a11y tests, run by `pnpm -r test`. The first is `badge.test.tsx`, which guards a shadcn default that regressed twice (an empty Badge renders, for the status dot). A default the kit must keep gets a test there; most behavior added since r1 (menu `onSelect`, the CommandDialog root, the toast option mapping, KitProvider, the overflow titles) is still checked only by the review loop. |
 
 ## 9. What an API review checks
 
