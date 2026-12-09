@@ -56,7 +56,7 @@ export default function ChartAreaStep() {
               dataKey="sessions"
               type="step"
               fill="var(--color-sessions)"
-              fillOpacity={0.4}
+              fillOpacity={0.25}
               stroke="var(--color-sessions)"
             />
           </AreaChart>

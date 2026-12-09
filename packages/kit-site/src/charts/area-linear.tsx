@@ -56,7 +56,7 @@ export default function ChartAreaLinear() {
               dataKey="sessions"
               type="linear"
               fill="var(--color-sessions)"
-              fillOpacity={0.4}
+              fillOpacity={0.25}
               stroke="var(--color-sessions)"
             />
           </AreaChart>
