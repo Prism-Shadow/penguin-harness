@@ -48,6 +48,13 @@ export function useFormat() {
   return (n: number) => new Intl.NumberFormat(locale).format(n)
 }
 
+/** A count for a narrow slot (a sidebar badge): 1.2M / 123万, so it never needs truncating. */
+export function useCompactFormat() {
+  const { lang } = usePrefs()
+  const locale = lang === "zh" ? "zh-CN" : "en"
+  return (n: number) => new Intl.NumberFormat(locale, { notation: "compact", maximumFractionDigits: 1 }).format(n)
+}
+
 const OnlyContext = React.createContext<{ name: string; only: string | null }>({ name: "", only: null })
 
 function onlyParam() {

@@ -39,7 +39,7 @@ import {
   TabsTrigger,
 } from "@prismshadow/penguin-kit"
 
-import { Section, type StressMeta, StressPage, useFormat, useStress } from "../site/stress"
+import { Section, type StressMeta, StressPage, useCompactFormat, useFormat, useStress } from "../site/stress"
 
 export const meta: StressMeta = {
   title: { en: "Navigation", zh: "导航" },
@@ -219,6 +219,7 @@ export default function NavigationStress() {
   const { pick, lang, worst: isWorst } = useStress()
   const c = pick(normal, worst)
   const fmt = useFormat()
+  const compact = useCompactFormat()
   const s = c.sidebar
   const pageSize = 20
   const from = (c.page - 1) * pageSize + 1
@@ -361,7 +362,7 @@ export default function NavigationStress() {
                             <MessageSquareIcon />
                             <span>{it.title}</span>
                           </SidebarMenuButton>
-                          {it.badge ? <SidebarMenuBadge>{fmt(it.badge)}</SidebarMenuBadge> : null}
+                          {it.badge ? <SidebarMenuBadge>{compact(it.badge)}</SidebarMenuBadge> : null}
                         </SidebarMenuItem>
                       ))}
                       {isWorst ? null : (

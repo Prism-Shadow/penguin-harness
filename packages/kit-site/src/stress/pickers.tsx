@@ -140,7 +140,7 @@ const worst: Record<"en" | "zh", Copy> = {
     disabled: { label: "Approval mode", value: "Allow edits to files under packages/kit/src/components without asking" },
     models: [LONG_MODEL, "Claude Opus 5.5 🧠", "O"],
     localModels: ["Qwen3-Coder-480B-A35B-Instruct-FP8-Dynamic-GGUF-Q4_K_M", "通义千问 Qwen3 Coder 30B"],
-    machines: [LONG_MACHINE, "M", "🐧 This Mac"],
+    machines: [LONG_MACHINE, "M", "🐧 This Mac", "/Volumes/build/northwind/agent-runtime/runners/eu-central-1/spot/7f3a9c"],
     projects: [
       "northwind-industries-holdings-agent-runtime-monorepo-2026",
       "p",
@@ -172,7 +172,7 @@ const worst: Record<"en" | "zh", Copy> = {
     disabled: { label: "批准模式", value: "允许直接编辑 packages/kit/src/components 下的文件" },
     models: [LONG_MODEL, "Claude Opus 5.5 🧠", "O"],
     localModels: ["Qwen3-Coder-480B-A35B-Instruct-FP8-Dynamic-GGUF-Q4_K_M", "通义千问 Qwen3 Coder 30B"],
-    machines: [LONG_MACHINE, "机", "🐧 这台 Mac"],
+    machines: [LONG_MACHINE, "机", "🐧 这台 Mac", "/Volumes/build/northwind/agent-runtime/runners/eu-central-1/spot/7f3a9c"],
     projects: [
       "northwind-industries-holdings-agent-runtime-monorepo-2026",
       "p",
@@ -372,7 +372,7 @@ export default function PickersStress() {
       </Section>
 
       <Section id="command" title={c.sections.command}>
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-2">
           <Palette c={c} />
           <div className="flex flex-col gap-2">
             <span className="text-muted-foreground text-xs">{c.sections.commandEmpty}</span>

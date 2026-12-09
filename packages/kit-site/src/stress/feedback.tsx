@@ -1,5 +1,5 @@
 import * as React from "react"
-import { FolderGit2Icon, InfoIcon, OctagonXIcon, PlusIcon, ServerIcon, TriangleAlertIcon } from "lucide-react"
+import { CircleCheckIcon, FolderGit2Icon, InfoIcon, OctagonXIcon, PlusIcon, ServerIcon, TriangleAlertIcon } from "lucide-react"
 import {
   Alert,
   AlertAction,
@@ -170,7 +170,7 @@ const worst: Record<"en" | "zh", Copy> = {
 const alertIcons = {
   default: InfoIcon,
   info: InfoIcon,
-  success: InfoIcon,
+  success: CircleCheckIcon,
   warning: TriangleAlertIcon,
   destructive: OctagonXIcon,
 } as const

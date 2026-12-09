@@ -108,7 +108,7 @@ const worst: Record<"en" | "zh", Copy> = {
     rename: "R",
     duplicate: "Duplicate with all 1,234,567 messages and attachments",
     branch: "Continue on feature/ALEKSANDRA-1234567-refactor-every-settings-form-to-use-field",
-    machines: [LONG_MACHINE, "M", "🐧 This Mac"],
+    machines: [LONG_MACHINE, "M", "🐧 This Mac", "/Volumes/build/northwind/agent-runtime/runners/eu-central-1/spot/7f3a9c"],
     showItems: ["Tool calls (1,234,567)", "✓", "Token usage and cost estimate for Northwind Industries Holdings"],
     delete: `Delete session and notify ${EMAIL}`,
     popover: {
@@ -131,7 +131,7 @@ const worst: Record<"en" | "zh", Copy> = {
     rename: "改",
     duplicate: "连同全部 1,234,567 条消息和附件一起复制",
     branch: "在 feature/ALEKSANDRA-1234567-refactor-every-settings-form-to-use-field 分支上继续",
-    machines: [LONG_MACHINE, "机", "🐧 这台 Mac"],
+    machines: [LONG_MACHINE, "机", "🐧 这台 Mac", "/Volumes/build/northwind/agent-runtime/runners/eu-central-1/spot/7f3a9c"],
     showItems: ["工具调用（1,234,567）", "✓", "Northwind Industries Holdings 的 Token 用量与费用估算"],
     delete: `删除会话并通知 ${EMAIL}`,
     popover: {
