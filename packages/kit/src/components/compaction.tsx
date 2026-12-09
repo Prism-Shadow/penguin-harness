@@ -55,7 +55,7 @@ function Compaction({
   // Token counts read as 182K in both languages, as model limits are written (200K context);
   // Chinese compact notation would mix 1200 and 6.1万 in one list.
   const format = React.useCallback(
-    (n: number) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(n),
+    (n: number) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: n < 10_000 ? 1 : 0 }).format(n),
     []
   )
   const value = React.useMemo(() => ({ status, before, after, format }), [status, before, after, format])
@@ -97,8 +97,13 @@ function CompactionTrigger({
         <TraceIcon>
           <FoldVerticalIcon />
         </TraceIcon>
-        <TraceTitle>{children ?? title}</TraceTitle>
-        {figures && <TraceDescription data-slot="compaction-figures">{figures}</TraceDescription>}
+        {/* What happened stays whole; the figures give way first. */}
+        <TraceTitle className="shrink-0">{children ?? title}</TraceTitle>
+        {figures && (
+          <TraceDescription data-slot="compaction-figures" className="min-w-0 shrink truncate">
+            {figures}
+          </TraceDescription>
+        )}
       </TraceLine>
     </TraceCollapsibleTrigger>
   )
