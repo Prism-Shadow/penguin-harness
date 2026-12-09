@@ -22,15 +22,14 @@ export function MessageAttachmentDemo() {
           <Attachment orientation="vertical">
             <AttachmentMedia variant="image">
               <img
-                src="https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=900&auto=format&fit=crop&q=80"
-                alt="Workspace"
+                src="/images/login-error.svg"
+                alt="The login page at 390 pixels wide"
               />
             </AttachmentMedia>
           </Attachment>
           <Bubble>
             <BubbleContent>
-              Here&apos;s the image. Can you add it to the PDF? Use it for the
-              cover page.
+              The login page breaks at this width.
             </BubbleContent>
           </Bubble>
         </MessageContent>
@@ -39,7 +38,8 @@ export function MessageAttachmentDemo() {
         <MessageContent>
           <Bubble variant="muted">
             <BubbleContent>
-              Done. Here&apos;s the PDF with the image added as the cover page.
+              Fixed in <code className="font-mono">auth/login.tsx</code>. Here is
+              the diff.
             </BubbleContent>
           </Bubble>
           <Attachment>
@@ -47,8 +47,8 @@ export function MessageAttachmentDemo() {
               <FileTextIcon />
             </AttachmentMedia>
             <AttachmentContent>
-              <AttachmentTitle>sales-dashboard.pdf</AttachmentTitle>
-              <AttachmentDescription>PDF · 2.4 MB</AttachmentDescription>
+              <AttachmentTitle>login-fix.diff</AttachmentTitle>
+              <AttachmentDescription>Diff · 4 KB</AttachmentDescription>
             </AttachmentContent>
             <AttachmentActions>
               <AttachmentAction
@@ -67,7 +67,7 @@ export function MessageAttachmentDemo() {
       <Message align="end">
         <MessageContent>
           <Bubble>
-            <BubbleContent>Thanks. Looks good.</BubbleContent>
+            <BubbleContent>Looks right.</BubbleContent>
           </Bubble>
         </MessageContent>
       </Message>

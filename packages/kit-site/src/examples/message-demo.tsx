@@ -23,39 +23,39 @@ export function MessageDemo() {
       <Message align="end">
         <MessageAvatar>
           <Avatar>
-            <AvatarImage src="/avatars/10.png" alt="@me" />
-            <AvatarFallback>ME</AvatarFallback>
+            <AvatarImage src="/avatars/10.png" alt="Mia Lin" />
+            <AvatarFallback>ML</AvatarFallback>
           </Avatar>
         </MessageAvatar>
         <MessageContent>
           <Bubble>
-            <BubbleContent>Deploying to prod real quick.</BubbleContent>
+            <BubbleContent>Deploy the preview to build-box-02.</BubbleContent>
           </Bubble>
         </MessageContent>
       </Message>
       <Message>
         <MessageAvatar>
           <Avatar>
-            <AvatarImage src="/avatars/02.png" alt="@rabbit" />
-            <AvatarFallback>R</AvatarFallback>
+            <AvatarImage src="/avatars/02.png" alt="Agent" />
+            <AvatarFallback>A</AvatarFallback>
           </Avatar>
         </MessageAvatar>
         <MessageContent>
           <Bubble variant="muted">
-            <BubbleContent>It&apos;s 4:55 PM. On a Friday.</BubbleContent>
+            <BubbleContent>Tests pass. The deploy is waiting for your approval.</BubbleContent>
           </Bubble>
         </MessageContent>
       </Message>
       <Message align="end">
         <MessageAvatar>
           <Avatar>
-            <AvatarImage src="/avatars/10.png" alt="@me" />
-            <AvatarFallback>ME</AvatarFallback>
+            <AvatarImage src="/avatars/10.png" alt="Mia Lin" />
+            <AvatarFallback>ML</AvatarFallback>
           </Avatar>
         </MessageAvatar>
         <MessageContent>
           <Bubble>
-            <BubbleContent>It&apos;s a one-line change.</BubbleContent>
+            <BubbleContent>Allow it.</BubbleContent>
           </Bubble>
           <MessageFooter>Delivered</MessageFooter>
         </MessageContent>
@@ -63,19 +63,17 @@ export function MessageDemo() {
       <Message>
         <MessageAvatar>
           <Avatar>
-            <AvatarImage src="/avatars/02.png" alt="@rabbit" />
-            <AvatarFallback>R</AvatarFallback>
+            <AvatarImage src="/avatars/02.png" alt="Agent" />
+            <AvatarFallback>A</AvatarFallback>
           </Avatar>
         </MessageAvatar>
         <MessageContent>
           <BubbleGroup>
             <Bubble variant="muted">
-              <BubbleContent>
-                It&apos;s always a one-line change&nbsp;😭
-              </BubbleContent>
+              <BubbleContent>Deploying now.</BubbleContent>
             </Bubble>
             <Bubble variant="muted">
-              <BubbleContent>Alright, let me take a look.</BubbleContent>
+              <BubbleContent>Preview is up at preview.example.com.</BubbleContent>
               <BubbleReactions aria-label="Reactions: thumbs up">
                 <span>👍</span>
               </BubbleReactions>
@@ -85,7 +83,7 @@ export function MessageDemo() {
       </Message>
       <Marker role="status">
         <MarkerContent className="shimmer">
-          <span className="font-medium">Oliver</span> is typing…
+          <span className="font-medium">Agent</span> is working…
         </MarkerContent>
       </Marker>
     </div>
