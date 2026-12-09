@@ -269,7 +269,7 @@ CSS runs on the compositor and costs no JavaScript. Base UI already gives every 
 
 ## Voice
 
-- Plain verbs and sentence case: "Allow once", "允许一次".
+- Plain verbs and sentence case: "Allow once", "仅本次允许".
 - An action keeps its name through the flow: the "Archive" button leads to an "Archived" toast.
 - Errors say what happened and what to do, without apologizing.
 - Chinese uses full-width punctuation with no spaces around it, and half-width digits.

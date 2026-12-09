@@ -59,7 +59,7 @@ const normal = {
     sizes: "尺寸",
     states: "状态",
     newSession: "新建会话",
-    allow: "允许一次",
+    allow: "仅本次允许",
     deny: "拒绝",
     stop: "停止会话",
     archive: "归档",
@@ -68,7 +68,7 @@ const normal = {
     connecting: "正在连接…",
     approve: "批准",
     settings: "设置",
-    narrowActions: ["允许一次", "在此项目中始终允许", "拒绝"],
+    narrowActions: ["仅本次允许", "在此项目中始终允许", "拒绝"],
     statuses: [
       { label: "运行中", variant: "info" },
       { label: "等待批准", variant: "warning" },
@@ -131,7 +131,7 @@ const worst: Record<"en" | "zh", Copy> = {
   zh: {
     ...normal.zh,
     newSession: "在 build-box-02 上用 Claude Opus 5.5 新建会话",
-    allow: "允许一次，并在本会话剩余时间内不再询问",
+    allow: "仅本次允许，并在本会话剩余时间内不再询问",
     deny: "否",
     stop: "停止全部 1,234,567 个排队中的工具调用",
     archive: "🗄️ 归档",
@@ -139,7 +139,7 @@ const worst: Record<"en" | "zh", Copy> = {
     delete: "删除 bartholomew.fitzgerald@northwind-industries-holdings.example.com",
     connecting: "正在连接 gpu-runner-eu-central-1-spot-instance-7f3a9c…",
     approve: "好",
-    narrowActions: ["允许一次", "在此项目中始终允许运行 pnpm --filter @prismshadow/penguin-kit test", "拒绝并告诉 Agent 原因"],
+    narrowActions: ["仅本次允许", "在此项目中始终允许运行 pnpm --filter @prismshadow/penguin-kit test", "拒绝并告诉 Agent 原因"],
     statuses: [
       { label: "已运行 1,234,567 秒", variant: "info" },
       { label: "等待 bartholomew.fitzgerald@northwind-industries-holdings.example.com 批准", variant: "warning" },

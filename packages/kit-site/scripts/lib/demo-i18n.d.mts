@@ -6,3 +6,4 @@ export interface TranslateOptions {
   dateLocale?: string
 }
 export function translateSource(source: string, map: Record<string, string>, fileName?: string, opts?: TranslateOptions): string
+export function scopedKey(fileName: string, key: string): string

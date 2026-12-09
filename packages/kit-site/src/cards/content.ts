@@ -135,7 +135,7 @@ const zh: CardContent = {
     command: "pnpm --filter @prismshadow/penguin-kit test -- --update",
     reason: "Button 改动后更新快照文件，只会写入 packages/kit/test。",
     deny: "拒绝",
-    allow: "允许一次",
+    allow: "仅本次允许",
   },
   usage: {
     title: "模型用量",

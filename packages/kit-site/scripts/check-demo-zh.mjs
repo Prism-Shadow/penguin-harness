@@ -13,13 +13,14 @@ import fs from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
-import { findCopy } from "./lib/demo-i18n.mjs"
+import { findCopy, scopedKey } from "./lib/demo-i18n.mjs"
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const dir = path.join(root, "src/examples")
 const map = JSON.parse(fs.readFileSync(path.join(dir, "zh.json"), "utf8"))
 
 const used = new Set()
+const copy = new Set()
 const missing = new Map()
 // The charts (src/charts) speak the site language the same way; their `export const` index entries stay English.
 const sources = [
@@ -29,7 +30,9 @@ const sources = [
 for (const [d, opts] of sources) {
   for (const f of fs.readdirSync(d).filter((f) => f.endsWith(".tsx")).sort()) {
     for (const h of findCopy(fs.readFileSync(path.join(d, f), "utf8"), f, opts)) {
+      copy.add(h.key)
       used.add(h.key)
+      used.add(scopedKey(f, h.key))
       if (map[h.key] == null && !missing.has(h.key)) missing.set(h.key, f)
     }
   }
@@ -51,4 +54,4 @@ if (missing.size || stale.length || dots.length || entities.length) {
   console.error(`\n${missing.size} missing, ${stale.length} stale, ${dots.length} with "...", ${entities.length} with entities. Add the Chinese (or the English itself, for a string that stays English).`)
   process.exit(1)
 }
-console.log(`demo copy: ${used.size} strings, all with Chinese`)
+console.log(`demo copy: ${copy.size} strings, all with Chinese`)
