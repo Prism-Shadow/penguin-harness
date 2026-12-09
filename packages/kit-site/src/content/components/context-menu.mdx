@@ -16,7 +16,7 @@ links:
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
 ## Usage
 
@@ -41,9 +41,9 @@ import {
 </ContextMenu>
 ```
 
-## Handling selection
+## Handling Selection
 
-`ContextMenuItem` and the checkbox and radio items take Base UI's `onClick`. Radix's `onSelect` also works: it runs when the item is activated by pointer, Enter or Space, and `event.preventDefault()` keeps the menu open, as in Radix.
+Items take `onClick`. They also take `onSelect`, as in Radix. Call `event.preventDefault()` in it to keep the menu open.
 
 ## Composition
 
@@ -132,9 +132,7 @@ Control submenu placement with side and align props.
 
 ## Keyboard
 
-Base UI opens a context menu on right-click and long-press only. The kit adds the platform's keyboard path: Shift+F10 or the ContextMenu key, pressed while focus is on the trigger area or inside it, opens the menu at the focused element. Arrow keys move through it and Escape returns focus where it was.
-
-The area is not a tab stop of its own, since it is often a large region. When nothing inside it is focusable, give it `tabIndex={0}` so keyboard users can reach it:
+Shift+F10 or the Menu key opens the menu at the focused element. If nothing inside the trigger area can take focus, give it `tabIndex={0}`:
 
 ```tsx showLineNumbers
 <ContextMenu>
@@ -145,7 +143,7 @@ The area is not a tab stop of its own, since it is often a large region. When no
 </ContextMenu>
 ```
 
-Most people never find a context menu, so keep each of its actions reachable another way too, such as a toolbar or a "More" menu.
+Many people never find a context menu, so make each action available somewhere else too, such as a "More" menu.
 
 ## API Reference
 
