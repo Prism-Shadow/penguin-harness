@@ -62,6 +62,10 @@ interface KitStrings {
   recordHotkey: string
   /** HotkeyInput's text while it listens for a shortcut. */
   pressKeys: string
+  /** FileUploadDropzone's default title. */
+  dropFiles: string
+  /** FileUploadDropzone's default description. */
+  dropFilesDescription: string
   /** EditableText's button that starts editing. */
   edit: string
   /** Name of one Rating step; `{value}` and `{max}` are replaced. */
@@ -112,6 +116,8 @@ const en: KitStrings = {
   decrement: "Decrease",
   recordHotkey: "Record a shortcut",
   pressKeys: "Press keys…",
+  dropFiles: "Drop files here",
+  dropFilesDescription: "or click to browse",
   edit: "Edit",
   ratingLabel: "{value} of {max}",
   addTag: "Add…",
@@ -157,6 +163,8 @@ const zh: KitStrings = {
   decrement: "减少",
   recordHotkey: "录制快捷键",
   pressKeys: "请按下按键…",
+  dropFiles: "把文件拖到这里",
+  dropFilesDescription: "或点击选择文件",
   edit: "编辑",
   ratingLabel: "{value} 分，满分 {max}",
   addTag: "添加…",

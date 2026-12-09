@@ -29,6 +29,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "date-picker",
       "calendar",
       "rating",
+      "file-upload",
     ],
   },
   {

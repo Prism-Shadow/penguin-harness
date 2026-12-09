@@ -71,6 +71,7 @@ export * from "./components/trace"
 // actions & forms build-out
 export * from "./components/copy-button"
 export * from "./components/editable-text"
+export * from "./components/file-upload"
 export * from "./components/hotkey-input"
 export * from "./components/link"
 export * from "./components/number-input"

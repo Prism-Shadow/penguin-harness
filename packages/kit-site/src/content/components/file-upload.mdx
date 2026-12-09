@@ -1,0 +1,80 @@
+---
+title: File Upload
+description: Picks files by browsing or by dropping them, with checks on type, size and count.
+base: base
+component: true
+---
+
+<ComponentPreview name="file-upload-demo" />
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx
+import { FileUpload, FileUploadDropzone } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<FileUpload multiple accept="image/*,.pdf" maxSize={10_000_000} onValueChange={(files) => console.log(files)}>
+  <FileUploadDropzone />
+</FileUpload>
+```
+
+`FileUpload` holds a hidden file input and is the drop region: files dropped anywhere on it are checked against `accept`, `maxSize` and `maxFiles`, and the accepted ones become its value (`File[]`). Each refused file goes to `onFileReject` with the reason (`"type"`, `"size"` or `"count"`): say why in a toast or a `FieldError`. Without `multiple`, a new file replaces the old one.
+
+Show the files with [`Attachment`](/docs/components/attachment), from your own state or from `useFileUpload()`, which also gives `open()`, `remove(file)` and `clear()`. Uploading is yours: the component only picks.
+
+## Composition
+
+```text
+FileUpload
+├── FileUploadDropzone   (the dashed target), or
+├── FileUploadTrigger    (a button that browses), and/or
+└── FileUploadOverlay    (feedback over a larger region while dragging)
+```
+
+## Trigger
+
+<ComponentPreview name="file-upload-trigger" />
+
+## Overlay
+
+For a region that is a drop target but not a dashed box (a chat column, a files panel), put `FileUploadOverlay` inside a `FileUpload` that wraps the region. It appears only while files are dragged over it and says what letting go does. `veil` washes the region and centres a card; `frame` rings it and pins its label at the foot, so the rows stay visible. It takes no pointer events and is hidden from screen readers: the accessible way in is the region's own upload button. Drag a file from your desktop over the panels:
+
+<ComponentPreview name="file-upload-overlay" />
+
+## API Reference
+
+### FileUpload
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value`, `defaultValue` | `File[]` | `[]` | The accepted files. |
+| `onValueChange` | `(files: File[]) => void` | - | |
+| `onFileReject` | `(file: File, reason: "type" \| "size" \| "count") => void` | - | |
+| `accept` | `string` | - | MIME types, `type/*` and extensions. |
+| `multiple` | `boolean` | `false` | |
+| `maxSize` | `number` | - | Bytes. |
+| `maxFiles` | `number` | - | With `multiple`. |
+| `disabled` | `boolean` | `false` | |
+| `name` | `string` | - | The file input's name, for a plain form post. |
+
+### FileUploadDropzone
+
+A `div` with `role="button"`: a press, Enter or Space browses. Without children it shows an icon, "Drop files here" and "or click to browse".
+
+### FileUploadTrigger
+
+Browses on press. Pass `render={<Button />}` for a kit button.
+
+### FileUploadOverlay
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `variant` | `"veil" \| "frame"` | `"veil"` | |
+| `title` | `ReactNode` | "Drop files here" | What letting go does. |
+| `description` | `ReactNode` | - | `veil` only: what is accepted. |
+| `icon` | `ReactNode` | `<UploadIcon />` | |

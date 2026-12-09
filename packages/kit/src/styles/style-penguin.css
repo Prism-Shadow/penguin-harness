@@ -2113,6 +2113,63 @@
     @apply [&_svg:not([class*='size-'])]:size-6;
   }
 
+  /* MARK: File Upload */
+  .pk-file-upload-dropzone {
+    @apply border-input bg-card text-muted-foreground gap-1 rounded-xl border border-dashed px-6 py-8 text-sm transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-dragging:border-ring data-dragging:bg-ring/5 dark:bg-input-fill/10;
+  }
+
+  .pk-file-upload-dropzone-icon {
+    @apply bg-muted text-foreground mb-2 size-9 rounded-lg [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-file-upload-dropzone-title {
+    @apply text-foreground font-medium wrap-break-word;
+  }
+
+  .pk-file-upload-dropzone-description {
+    @apply text-xs wrap-break-word;
+  }
+
+  .pk-file-upload-overlay {
+    @apply motion-safe:animate-in motion-safe:fade-in-0 duration-(--duration-enter);
+  }
+
+  .pk-file-upload-overlay-variant-veil {
+    @apply bg-background/80 p-6;
+  }
+
+  .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-card {
+    @apply border-input bg-card gap-1.5 rounded-xl border-2 border-dashed px-10 py-8 text-center shadow-sm;
+  }
+
+  .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-icon {
+    @apply text-muted-foreground mb-1 [&_svg:not([class*='size-'])]:size-7;
+  }
+
+  .pk-file-upload-overlay-variant-veil .pk-file-upload-overlay-title {
+    @apply text-base font-medium wrap-break-word;
+  }
+
+  .pk-file-upload-overlay-description {
+    @apply text-muted-foreground text-xs wrap-break-word;
+  }
+
+  .pk-file-upload-overlay-variant-frame {
+    @apply border-ring bg-ring/5 rounded-[inherit] border-2 border-dashed p-3;
+  }
+
+  .pk-file-upload-overlay-variant-frame .pk-file-upload-overlay-card {
+    @apply bg-popover flex-row gap-2 rounded-md border px-3 py-1.5 text-xs font-medium shadow-sm;
+  }
+
+  .pk-file-upload-overlay-variant-frame .pk-file-upload-overlay-icon {
+    @apply text-muted-foreground [&_svg:not([class*='size-'])]:size-3.5;
+  }
+
+  .pk-file-upload-overlay-variant-frame .pk-file-upload-overlay-title {
+    @apply truncate;
+  }
+
   /* MARK: Link */
   .pk-link {
     @apply text-foreground decoration-foreground/40 rounded-xs font-medium underline-offset-4 transition-colors outline-none hover:decoration-foreground;
