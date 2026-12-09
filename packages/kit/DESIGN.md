@@ -59,7 +59,7 @@ Rules:
 | Caption | Mona Sans | 12 / 1.35 | 400 |
 | Code | JetBrains Mono | 12.5–13 / 1.6 | 400 |
 
-- Chinese falls back to the platform UI face (PingFang SC, HarmonyOS Sans, MiSans, Microsoft YaHei UI). `text-autospace` adds the CJK–Latin gap; nobody types spaces by hand.
+- Chinese falls back to the platform UI face (PingFang SC, HarmonyOS Sans, MiSans, Microsoft YaHei UI). `text-autospace` adds the CJK–Latin gap; nobody types spaces by hand. On a Chinese page the ellipsis, em dash and curly quotes also come from that face (a `unicode-range` alias that leads the stack under `:lang(zh)`): Mona Sans would draw "……" as six small Latin dots.
 - The signature is the **slightly widened heading**: Mona Sans's width axis at 110–112% on headings only. Body text stays at 100%.
 - Mona Sans draws its tabular figures in its monospace style (slashed zero, flagged one), so `tabular-nums` reads as code. Use it only where digits must line up down a column (a table's number column, a ticking timer); a single count, page number or percentage keeps proportional figures.
 - No all-caps labels, no tracked-out eyebrows, no monospace for anything that is not code, a path or an ID.

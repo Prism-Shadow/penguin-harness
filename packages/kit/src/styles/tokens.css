@@ -137,6 +137,37 @@
   }
 }
 
+/*
+ * CJK punctuation. Mona Sans has its own glyphs for the ellipsis, the em dash and the curly
+ * quotes, so in Chinese "……" would be drawn as six small Latin dots on the baseline and "——" as a
+ * short Latin dash. In Chinese text these code points come from the platform CJK face instead:
+ * this alias holds only them (unicode-range) and leads the font stack under :lang(zh). English
+ * text keeps Mona Sans's glyphs. The CJK ranges (U+3000-303F, U+FF00-FFEF) are listed so the
+ * alias is used for them too, though Mona Sans has none of them anyway.
+ */
+@font-face {
+  font-family: "PK CJK Punctuation";
+  font-weight: 100 500;
+  src: local("PingFangSC-Regular"), local("PingFang SC Regular"), local("HarmonyOS Sans SC"),
+    local("MiSans Regular"), local("Microsoft YaHei UI"), local("MicrosoftYaHeiUI"),
+    local("Noto Sans CJK SC"), local("NotoSansCJKsc-Regular"), local("Source Han Sans SC");
+  unicode-range: U+2014, U+2018-201D, U+2026, U+3000-303F, U+FF00-FFEF;
+}
+@font-face {
+  font-family: "PK CJK Punctuation";
+  font-weight: 600 900;
+  src: local("PingFangSC-Semibold"), local("PingFang SC Semibold"), local("HarmonyOS Sans SC Bold"),
+    local("MiSans Semibold"), local("Microsoft YaHei UI Bold"), local("MicrosoftYaHeiUI-Bold"),
+    local("Noto Sans CJK SC Bold"), local("NotoSansCJKsc-Bold"), local("Source Han Sans SC Bold");
+  unicode-range: U+2014, U+2018-201D, U+2026, U+3000-303F, U+FF00-FFEF;
+}
+
+:root:lang(zh) {
+  --font-sans: "PK CJK Punctuation", "Mona Sans Variable", "Mona Sans", ui-sans-serif, system-ui,
+    -apple-system, "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI",
+    "Noto Sans SC", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+}
+
 :root {
   --font-sans: "Mona Sans Variable", "Mona Sans", ui-sans-serif, system-ui, -apple-system,
     "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Noto Sans SC",
