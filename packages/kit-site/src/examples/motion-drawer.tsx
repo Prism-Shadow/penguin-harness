@@ -52,12 +52,14 @@ export function MotionDrawer() {
       </span>
       <DrawerContent data-motion-target initialFocus={auto ? false : undefined}>
         <DrawerHeader>
-          <DrawerTitle>Approve the command?</DrawerTitle>
-          <DrawerDescription>Drag the handle down and let go: a flick closes it, a slow drag settles back.</DrawerDescription>
+          <DrawerTitle>
+            Allow <code className="font-mono">gh pr create</code> to run?
+          </DrawerTitle>
+          <DrawerDescription>Opens a pull request from fix/refresh to main.</DrawerDescription>
         </DrawerHeader>
         <DrawerFooter>
-          <Button>Allow gh pr create</Button>
-          <DrawerClose render={<Button variant="outline" />}>Hold</DrawerClose>
+          <Button>Allow once</Button>
+          <DrawerClose render={<Button variant="outline" />}>Deny</DrawerClose>
         </DrawerFooter>
       </DrawerContent>
     </Drawer>
