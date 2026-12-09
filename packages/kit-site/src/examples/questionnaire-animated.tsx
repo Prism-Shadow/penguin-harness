@@ -24,10 +24,15 @@ const items = [
   { name: "delivery", required: true },
 ] as const
 
-const itemClassName =
-  "data-active:animate-in data-active:fade-in-0 data-active:slide-in-from-bottom-2 data-active:duration-300 motion-reduce:animate-none"
+// The enter animation runs on the kit's overlay timing (motion-overlay: 200ms on --ease-out) and only
+// after the first move between items, so nothing animates when the page loads.
+const animatedItemClassName =
+  "motion-overlay data-active:animate-in data-active:fade-in-0 data-active:slide-in-from-bottom-2 motion-reduce:animate-none"
 
 export function QuestionnaireAnimated() {
+  const [moved, setMoved] = React.useState(false)
+  const itemClassName = moved ? animatedItemClassName : undefined
+
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
@@ -43,6 +48,7 @@ export function QuestionnaireAnimated() {
       className="mx-auto max-w-md"
       defaultItem="task"
       items={items}
+      onItemChange={() => setMoved(true)}
       onSubmit={handleSubmit}
     >
       <QuestionnaireProgress />
