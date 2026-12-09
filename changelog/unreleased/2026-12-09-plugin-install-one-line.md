@@ -3,7 +3,7 @@
 - **Date:** 2026-12-09
 - **Type:** feature
 - **Scope:** `web`, `server`, `ui`
-- **PR:** pending
+- **PR:** [#2099](https://github.com/Prism-Shadow/penguin-harness/pull/2099)
 
 [中文版](2026-12-09-plugin-install-one-line.zh.md)
 
