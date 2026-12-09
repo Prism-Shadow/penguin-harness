@@ -20,7 +20,7 @@ function usePage(kind: Kind, slug: string, lang: "en" | "zh") {
     let live = true
     setPage(undefined)
     const loader =
-      kind === "component" ? loadComponentPage(slug) : kind === "pattern" ? loadPatternPage(slug, lang) : loadDocPage(slug, lang)
+      kind === "component" ? loadComponentPage(slug, lang) : kind === "pattern" ? loadPatternPage(slug, lang) : loadDocPage(slug, lang)
     if (!loader) {
       setPage(null)
       return
@@ -95,7 +95,7 @@ export function DocsPage({ kind }: { kind: Kind }) {
               {/* A component's name is API: its page title stays English in Chinese too. */}
               {lang === "zh" && kind !== "component" && fm.titleZh ? fm.titleZh : fm.title}
             </h1>
-            <PageActions route={route} zh={kind !== "component" && hasZhPage(kind, slug)} prev={prev} next={next} />
+            <PageActions route={route} zh={hasZhPage(kind, slug)} prev={prev} next={next} />
           </div>
           {fm.description ? (
             <p

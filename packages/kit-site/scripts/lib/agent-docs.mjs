@@ -453,7 +453,9 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
 /** One page as a Markdown document: title, description, the page URL and the body. */
 export function pageMarkdown(page, { origin = "", lang = "en", kitStrings, link } = {}) {
   const src = lang === "zh" && page.zhSrc ? page.zhSrc : page.src
-  const { data, body } = parseFrontmatter(src)
+  const { data, body: raw } = parseFrontmatter(src)
+  // MDX comments (the zh pages' sync marker among them) are notes for the source, not the reader.
+  const body = raw.replace(/^\{\/\*[\s\S]*?\*\/\}\n*/gm, "")
   const title = lang === "zh" && data.titleZh ? data.titleZh : data.title
   const description = lang === "zh" && data.descriptionZh ? data.descriptionZh : data.description
   const head = [`# ${title}`, "", description ? `${description}\n` : ""]

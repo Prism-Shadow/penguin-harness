@@ -112,8 +112,10 @@ export function loadPatternPage(slug: string, lang: "en" | "zh" = "en") {
   return (zh ?? patternPages[`../content/patterns/${slug}.mdx`])?.() ?? null
 }
 
-export function loadComponentPage(slug: string) {
-  return componentPages[`../content/components/${slug}.mdx`]?.() ?? null
+/** A component page in the reader's language: `<slug>.zh.mdx` when there is one, else the English page. */
+export function loadComponentPage(slug: string, lang: "en" | "zh" = "en") {
+  const zh = lang === "zh" ? componentPages[`../content/components/${slug}.zh.mdx`] : undefined
+  return (zh ?? componentPages[`../content/components/${slug}.mdx`])?.() ?? null
 }
 
 /** A docs page in the reader's language: `<slug>.zh.mdx` when there is one, else the English page. */
