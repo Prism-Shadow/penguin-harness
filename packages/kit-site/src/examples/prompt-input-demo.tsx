@@ -83,7 +83,7 @@ export function PromptInputDemo() {
               </PromptInputActionMenuContent>
             </PromptInputActionMenu>
             <ModelSelector value={model} onValueChange={setModel}>
-              <ModelSelectorTrigger aria-label={`Model: ${current.name}`}>
+              <ModelSelectorTrigger aria-label={`${current.name}, model`}>
                 <ModelSelectorLogo provider={current.provider} />
                 <ModelSelectorName>{current.name}</ModelSelectorName>
               </ModelSelectorTrigger>

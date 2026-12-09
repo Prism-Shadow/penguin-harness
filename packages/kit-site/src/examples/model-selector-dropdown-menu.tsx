@@ -96,7 +96,7 @@ export function ModelSelectorDropdownMenu() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
-                    aria-label={`Model: ${currentModel.name}`}
+                    aria-label={`${currentModel.name}, model`}
                     className="ml-auto"
                   />
                 }
@@ -132,7 +132,7 @@ export function ModelSelectorDropdownMenu() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
-                    aria-label={`Effort: ${currentEffort.name}`}
+                    aria-label={`Effort ${currentEffort.name}`}
                   />
                 }
               >
