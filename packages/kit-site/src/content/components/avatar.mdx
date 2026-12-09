@@ -120,6 +120,12 @@ You can use the `Avatar` component as a trigger for a dropdown menu.
 
 <ComponentPreview name="avatar-dropdown" />
 
+## Agent Avatar
+
+An agent's avatar is an `Avatar` with a different shape, not a different component: a rounded square (`rounded-md` on the root, its `after:` ring, the image and the fallback), so agents and people are told apart at a glance. Without a picture, the fallback shows the agent's emoji or icon on a tint picked from its id, never its name, so the color survives a rename. `AvatarBadge` in `bg-success` marks one that is running.
+
+<ComponentPreview name="avatar-agent" />
+
 ## API Reference
 
 ### Avatar
