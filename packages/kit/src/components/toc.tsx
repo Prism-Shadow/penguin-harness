@@ -70,7 +70,9 @@ function Toc({
     const nav = navRef.current
     if (!nav) return
     // The first current link is marked at once; from then on the change of link fades.
-    const settle = () => requestAnimationFrame(() => (nav.dataset.settled = ""))
+    // Two frames: the first marked link has to be painted before transitions are turned on.
+    const settle = () =>
+      requestAnimationFrame(() => requestAnimationFrame(() => (nav.dataset.settled = "")))
     if (valueProp !== undefined) {
       settle()
       return

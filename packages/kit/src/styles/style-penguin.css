@@ -2354,7 +2354,7 @@
   }
 
   .pk-prompt-input-submit {
-    @apply disabled:opacity-100 disabled:bg-input-fill disabled:text-muted-foreground;
+    @apply data-initial:transition-none disabled:opacity-100 disabled:bg-input-fill disabled:text-muted-foreground;
   }
 
   .pk-prompt-input-record-button {
