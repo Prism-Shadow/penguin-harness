@@ -212,7 +212,7 @@ import { MathFormula } from "@prismshadow/penguin-kit"
 <MathFormula>{"e^{i\\pi} + 1 = 0"}</MathFormula>
 ```
 
-`\href`, `\url` and `\includegraphics` are disabled, so a formula from a model can't add links or images.
+`\href`, `\url` and `\includegraphics` are disabled and sizes are capped, so a formula from a model can't add links or images or blow up the layout.
 
 ## HTML Preview
 

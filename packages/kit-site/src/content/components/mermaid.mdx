@@ -13,6 +13,8 @@ component: true
 
 Diagrams follow the theme and light or dark mode. [Mermaid](https://mermaid.js.org) loads only when a page shows a diagram. [Markdown](/docs/components/markdown) uses it for `mermaid` code fences.
 
+Every Mermaid diagram type works. A diagram wider than its container scrolls sideways.
+
 ## Installation
 
 This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
@@ -30,8 +32,6 @@ import { Mermaid } from "@prismshadow/penguin-kit"
 ## Examples
 
 ### Sequence
-
-Every Mermaid diagram type works. A diagram wider than its container scrolls sideways.
 
 <ComponentPreview
   name="mermaid-sequence"
@@ -56,7 +56,7 @@ Source that Mermaid can't draw shows with the error, so the author can fix it.
 
 ## Accessibility
 
-- Screen readers announce the diagram as an image named "Diagram". Pass `aria-label` to say what it shows.
+- Screen readers announce the diagram as an image named "Diagram". Pass `aria-label` to name the figure for what it shows; the image inside keeps the name "Diagram".
 - A diagram from a model can't run scripts or add links; `click` directives are ignored.
 
 ## API Reference

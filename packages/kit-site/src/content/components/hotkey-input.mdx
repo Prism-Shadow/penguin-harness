@@ -22,7 +22,7 @@ import { HotkeyInput } from "@prismshadow/penguin-kit"
 <HotkeyInput defaultValue="mod+k" onValueChange={(hotkey) => console.log(hotkey)} />
 ```
 
-Focus the box and press the keys; `Backspace` or `Delete` clears it. The value is a string such as `"mod+shift+k"`, where `mod` is ⌘ on a Mac and Ctrl elsewhere. A shortcut needs a modifier unless it is a function key.
+Focus the box and press the keys; `Backspace` or `Delete` clears it, `Escape` stops recording, and `Tab` moves on. The value is a string such as `"mod+shift+k"`, where `mod` is ⌘ on a Mac and Ctrl elsewhere. A shortcut needs a modifier unless it is a function key.
 
 To show a saved shortcut in a menu or tooltip, use `formatHotkey(value)`.
 

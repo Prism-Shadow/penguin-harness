@@ -194,7 +194,7 @@ import { GlideHighlight, Item, ItemGroup } from "@prismshadow/penguin-kit"
 </GlideHighlight>
 ```
 
-One fill follows the pointer or keyboard focus from item to item, and fades out when the pointer leaves. With reduced motion it jumps instead of gliding.
+The fill follows keyboard focus too, and fades out when the pointer leaves; items keep their own focus rings. With reduced motion it jumps instead of gliding.
 
 It moves to any element inside that matches `itemSelector`. Give those items no hover fill of their own; an `Item`'s is turned off for you. Use `render` to make the wrapper an `ItemGroup` or a `<nav>`.
 
@@ -769,7 +769,7 @@ DescriptionList
 
 ## Meta Line
 
-A thing's short facts on one line, such as a version, a status and a count.
+Short facts on one line, such as a version, a status and a count.
 
 - Exports: `MetaLine`, `MetaLineItem`
 - Full page, every example's source inline: `/docs/components/meta-line.md` on the kit site
