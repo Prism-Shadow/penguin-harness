@@ -8,7 +8,7 @@ component: true
 
 <ComponentPreview
   name="chart-demo"
-  className="theme-blue [&_.preview]:h-auto [&_.preview]:p-0 [&_.preview]:lg:min-h-[404px] [&_.preview>div]:w-full [&_.preview>div]:border-none [&_.preview>div]:shadow-none"
+  className="[&_.preview]:h-auto [&_.preview]:p-0 [&_.preview]:lg:min-h-[404px] [&_.preview>div]:w-full [&_.preview>div]:border-none [&_.preview>div]:shadow-none"
   hideCode
 />
 
@@ -65,13 +65,13 @@ pnpm add recharts@3.8.0
 
 ## Your First Chart
 
-Let's build your first chart. We'll build a bar chart, add a grid, axis, tooltip and legend.
+Build a bar chart, then add a grid, an axis, a tooltip and a legend.
 
 <Steps>
 
 <Step>Start by defining your data</Step>
 
-The following data represents the number of desktop and mobile users for each month.
+Sessions per month, from the desktop app and from the web.
 
 <Callout className="mt-4">
 
@@ -81,18 +81,18 @@ The following data represents the number of desktop and mobile users for each mo
 
 ```tsx title="components/example-chart.tsx" showLineNumbers
 const chartData = [
-  { month: "January", desktop: 186, mobile: 80 },
-  { month: "February", desktop: 305, mobile: 200 },
-  { month: "March", desktop: 237, mobile: 120 },
-  { month: "April", desktop: 73, mobile: 190 },
-  { month: "May", desktop: 209, mobile: 130 },
-  { month: "June", desktop: 214, mobile: 140 },
+  { month: "January", desktop: 186, web: 80 },
+  { month: "February", desktop: 305, web: 200 },
+  { month: "March", desktop: 237, web: 120 },
+  { month: "April", desktop: 73, web: 190 },
+  { month: "May", desktop: 209, web: 130 },
+  { month: "June", desktop: 214, web: 140 },
 ]
 ```
 
 <Step>Define your chart config</Step>
 
-The chart config holds configuration for the chart. This is where you place human-readable strings, such as labels, icons and color tokens for theming.
+The config holds what people read and see: each series' label, icon and color token.
 
 ```tsx title="components/example-chart.tsx" showLineNumbers
 import { type ChartConfig } from "@prismshadow/penguin-kit"
@@ -100,20 +100,18 @@ import { type ChartConfig } from "@prismshadow/penguin-kit"
 const chartConfig = {
   desktop: {
     label: "Desktop",
-    color: "#2563eb",
+    color: "var(--chart-1)",
   },
-  mobile: {
-    label: "Mobile",
-    color: "#60a5fa",
+  web: {
+    label: "Web",
+    color: "var(--chart-2)",
   },
 } satisfies ChartConfig
 ```
 
 <Step>Build your chart</Step>
 
-You can now build your chart using Recharts components.
-
-<Callout className="mt-4 bg-amber-50 border-amber-200 dark:bg-amber-950/50 dark:border-amber-950">
+<Callout className="mt-4">
 
 **Important:** Remember to set a `min-h-[VALUE]` on the `ChartContainer` component. This is required for the chart to be responsive.
 
@@ -127,8 +125,6 @@ You can now build your chart using Recharts components.
 </Steps>
 
 ### Add a Grid
-
-Let's add a grid to the chart.
 
 <Steps className="mb-0 pt-2">
 
@@ -145,7 +141,7 @@ import { Bar, BarChart, CartesianGrid } from "recharts"
   <BarChart accessibilityLayer data={chartData}>
     <CartesianGrid vertical={false} />
     <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
   </BarChart>
 </ChartContainer>
 ```
@@ -158,8 +154,6 @@ import { Bar, BarChart, CartesianGrid } from "recharts"
 </Steps>
 
 ### Add an Axis
-
-To add an x-axis to the chart, we'll use the `XAxis` component.
 
 <Steps className="mb-0 pt-2">
 
@@ -183,7 +177,7 @@ import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
       tickFormatter={(value) => value.slice(0, 3)}
     />
     <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
   </BarChart>
 </ChartContainer>
 ```
@@ -224,7 +218,7 @@ import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
     />
     <ChartTooltip content={<ChartTooltipContent />} />
     <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
   </BarChart>
 </ChartContainer>
 ```
@@ -233,8 +227,6 @@ import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
   name="chart-example-tooltip"
   previewClassName="h-80"
 />
-
-Hover to see the tooltips. Easy, right? Two components, and we've got a beautiful tooltip.
 
 </Steps>
 
@@ -266,7 +258,7 @@ import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
     <ChartTooltip content={<ChartTooltipContent />} />
     <ChartLegend content={<ChartLegendContent />} />
     <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-    <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
   </BarChart>
 </ChartContainer>
 ```
@@ -278,19 +270,15 @@ import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
 
 </Steps>
 
-Done. You've built your first chart! What's next?
+Next:
 
-- [Themes and Colors](/docs/components/chart#theming)
+- [Theming](/docs/components/chart#theming)
 - [Tooltip](/docs/components/chart#tooltip)
 - [Legend](/docs/components/chart#legend)
 
 ## Chart Config
 
-The chart config is where you define the labels, icons and colors for a chart.
-
-It is intentionally decoupled from chart data.
-
-This allows you to share config and color tokens between charts. It can also work independently for cases where your data or color tokens live remotely or in a different format.
+The config holds each series' label, icon and color, apart from the data, so several charts can share one config.
 
 ```tsx showLineNumbers /ChartConfig/
 import { MonitorIcon } from "lucide-react"
@@ -301,45 +289,48 @@ const chartConfig = {
   desktop: {
     label: "Desktop",
     icon: MonitorIcon,
-    // A color like 'hsl(220, 98%, 61%)' or 'var(--color-name)'
     color: "var(--chart-1)",
   },
-  mobile: {
-    label: "Mobile",
-    // OR a theme object with 'light' and 'dark' keys (not both)
-    theme: {
-      light: "#2563eb",
-      dark: "#dc2626",
-    },
+  web: {
+    label: "Web",
+    color: "var(--chart-2)",
   },
 } satisfies ChartConfig
 ```
 
+A series can take a `theme` object with `light` and `dark` colors in place of `color`. The chart tokens already change with the mode, so a series on the ramp doesn't need one.
+
 ## Theming
 
-Charts have built-in support for theming. You can use css variables (recommended) or color values in any color format, such as hex, hsl or oklch.
+Series take the kit's chart tokens, `--chart-1` to `--chart-5`: one blue ramp that alternates strong and pale steps, so neighbouring series stay apart. Dark mode swaps the steps for you. Use them in order, starting at `--chart-1`.
 
 ### CSS Variables
 
 <Steps className="mb-0 pt-2">
 
-<Step>Define your colors in your css file</Step>
+<Step>The kit defines the tokens</Step>
 
-```css title="app/globals.css" showLineNumbers
-@layer base {
-  :root {
-    --chart-1: oklch(0.646 0.222 41.116);
-    --chart-2: oklch(0.6 0.118 184.704);
-  }
+You don't add these; they come with the kit's styles. Override them only for a theme of your own.
 
-  .dark {
-    --chart-1: oklch(0.488 0.243 264.376);
-    --chart-2: oklch(0.696 0.17 162.48);
-  }
+```css title="@prismshadow/penguin-kit/styles.css" showLineNumbers
+:root {
+  --chart-1: oklch(0.55 0.15 248);
+  --chart-2: oklch(0.8 0.08 248);
+  --chart-3: oklch(0.68 0.12 248);
+  --chart-4: oklch(0.45 0.12 248);
+  --chart-5: oklch(0.9 0.04 248);
+}
+
+.dark {
+  --chart-1: oklch(0.75 0.12 248);
+  --chart-2: oklch(0.5 0.13 248);
+  --chart-3: oklch(0.62 0.14 248);
+  --chart-4: oklch(0.86 0.07 248);
+  --chart-5: oklch(0.4 0.1 248);
 }
 ```
 
-<Step>Add the color to your `chartConfig`</Step>
+<Step>Add the token to your `chartConfig`</Step>
 
 ```tsx title="components/example-chart.tsx" showLineNumbers
 const chartConfig = {
@@ -347,8 +338,8 @@ const chartConfig = {
     label: "Desktop",
     color: "var(--chart-1)",
   },
-  mobile: {
-    label: "Mobile",
+  web: {
+    label: "Web",
     color: "var(--chart-2)",
   },
 } satisfies ChartConfig
@@ -356,28 +347,17 @@ const chartConfig = {
 
 </Steps>
 
-### hex, hsl or oklch
+### Five or more series
 
-You can also define your colors directly in the chart config. Use the color format you prefer.
+Give each series the next token. A chart that must tell five or more series apart by hue passes its own colors; any CSS color works in `color`.
 
 ```tsx title="components/example-chart.tsx" showLineNumbers
 const chartConfig = {
-  desktop: {
-    label: "Desktop",
-    color: "#2563eb",
-  },
-  mobile: {
-    label: "Mobile",
-    color: "hsl(220, 98%, 61%)",
-  },
-  tablet: {
-    label: "Tablet",
-    color: "oklch(0.5 0.2 240)",
-  },
-  laptop: {
-    label: "Laptop",
-    color: "var(--chart-2)",
-  },
+  build: { label: "Build", color: "var(--chart-1)" },
+  test: { label: "Test", color: "var(--chart-2)" },
+  review: { label: "Review", color: "var(--chart-3)" },
+  deploy: { label: "Deploy", color: "var(--chart-4)" },
+  docs: { label: "Docs", color: "var(--chart-5)" },
 } satisfies ChartConfig
 ```
 
