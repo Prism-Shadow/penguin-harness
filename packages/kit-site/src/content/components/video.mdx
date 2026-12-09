@@ -1,0 +1,132 @@
+---
+title: Video
+description: A video player built from parts, with keyboard control, and an embed for YouTube, Vimeo and Bilibili.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="video-demo"
+  previewClassName="h-auto"
+/>
+
+`Video` plays a recording: a session replay, a screen capture an agent made, a product tour. It is built from parts around the native `video` element, so the browser does the decoding and the kit draws the controls: play, time, seek, mute, speed and full screen. `VideoEmbed` shows a video hosted on YouTube, Vimeo or Bilibili from its page URL.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+
+## Usage
+
+```tsx showLineNumbers
+import { Video, VideoControls, VideoMedia } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Video>
+  <VideoMedia src="/replays/session-42.mp4" preload="metadata" />
+  <VideoControls />
+</Video>
+```
+
+## Composition
+
+```text
+Video
+├── VideoMedia
+└── VideoControls
+    ├── VideoPlayButton
+    ├── VideoTime
+    ├── VideoSeek
+    ├── VideoMuteButton
+    ├── VideoSpeed
+    └── VideoFullscreenButton
+VideoEmbed
+```
+
+`VideoControls` without children holds every control in that order.
+
+## Examples
+
+### Your Own Controls
+
+Pass the controls you want as children of `VideoControls`. The bar shows while the video is paused, on hover and while a control has focus; on touch screens it always shows.
+
+<ComponentPreview
+  name="video-controls"
+  previewClassName="h-auto"
+/>
+
+### Error
+
+A source that cannot be played says so in place of the picture.
+
+<ComponentPreview
+  name="video-error"
+  previewClassName="h-auto"
+/>
+
+### Embed
+
+`VideoEmbed` turns a YouTube (through `youtube-nocookie.com`), Vimeo or Bilibili page URL into its player, in a 16:9 frame. Any other URL is used as the frame's source as given.
+
+```tsx showLineNumbers
+<VideoEmbed src="https://www.youtube.com/watch?v=VIDEO_ID" title="Product tour" />
+```
+
+## Keyboard
+
+While focus is inside the player:
+
+| Key          | Action                 |
+| ------------ | ---------------------- |
+| `Space`, `K` | Play or pause          |
+| `←`, `→`     | Seek 5 seconds         |
+| `M`          | Mute or unmute         |
+| `F`          | Full screen            |
+
+## Accessibility
+
+- Every control is a button with a name that says what it does now ("Play", "Pause", "Mute").
+- The seek bar is a slider named "Seek" that reads its time as "1:05 / 3:20".
+- Give `VideoMedia` an `aria-label`, and captions with a `track` element when the video has speech.
+- `VideoEmbed` needs a `title`: the frame's name.
+
+## API Reference
+
+### Video
+
+The player. It holds the state the controls read. It accepts the props of `div`.
+
+### VideoMedia
+
+The `video` element. It accepts the props of `video` (`src`, `poster`, `preload`, `loop`, `muted`, `autoPlay`, tracks as children). Clicking it plays and pauses.
+
+### VideoControls
+
+The bar over the bottom of the video.
+
+### VideoPlayButton, VideoMuteButton, VideoFullscreenButton
+
+Icon buttons. They accept the props of [Button](/docs/components/button).
+
+### VideoTime
+
+Elapsed and total time.
+
+### VideoSeek
+
+A [Slider](/docs/components/slider) over the duration.
+
+### VideoSpeed
+
+| Prop    | Type       | Default                  | Description                |
+| ------- | ---------- | ------------------------ | -------------------------- |
+| `rates` | `number[]` | `[0.5, 1, 1.25, 1.5, 2]` | The speeds in the menu.    |
+
+### VideoEmbed
+
+| Prop    | Type     | Default | Description                                       |
+| ------- | -------- | ------- | ------------------------------------------------- |
+| `src`   | `string` | -       | Required. The video's page URL or embed URL.      |
+| `title` | `string` | -       | Required. The frame's accessible name.            |

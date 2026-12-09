@@ -2490,4 +2490,35 @@
   .pk-qr-code-overlay {
     @apply gap-2 bg-card/95 p-3 text-sm text-card-foreground;
   }
+
+  /* MARK: Video */
+  /* The control bar sits on the picture, so it carries its own ink: snow on a polar-night scrim,
+     in both modes. It shows while paused, on hover and while a control has focus. */
+  .pk-video {
+    @apply rounded-xl bg-black text-white;
+  }
+
+  .pk-video-controls {
+    @apply gap-1 bg-linear-to-t from-black/70 to-transparent px-2 pt-6 pb-1.5 text-xs text-white opacity-0 transition-opacity group-hover/video:opacity-100 group-focus-within/video:opacity-100 group-data-paused/video:opacity-100 pointer-coarse:opacity-100 group-data-[status=error]/video:hidden;
+  }
+
+  .pk-video-button {
+    @apply text-white hover:bg-white/15 hover:text-white aria-expanded:bg-white/15;
+  }
+
+  .pk-video-time {
+    @apply px-1 text-white/90;
+  }
+
+  .pk-video-seek {
+    @apply mx-1 **:data-[slot=slider-track]:bg-white/25 **:data-[slot=slider-range]:bg-white **:data-[slot=slider-thumb]:border-white **:data-[slot=slider-thumb]:bg-white;
+  }
+
+  .pk-video-error {
+    @apply gap-2 bg-black/80 p-4 text-sm text-white [&_svg]:size-5;
+  }
+
+  .pk-video-embed {
+    @apply rounded-xl bg-muted;
+  }
 }
