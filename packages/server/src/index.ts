@@ -509,7 +509,9 @@ class PenguinServer {
         if (this.l0Surface !== null && isL0SysRequest(request.url)) {
           return this.l0Surface.fetch(request);
         }
-        return this.app?.fetch(request, env) ?? this.l0Surface?.fetch(request) ?? startingResponse();
+        return (
+          this.app?.fetch(request, env) ?? this.l0Surface?.fetch(request) ?? startingResponse()
+        );
       },
       hostname,
       port,

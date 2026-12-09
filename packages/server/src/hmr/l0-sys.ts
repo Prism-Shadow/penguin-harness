@@ -110,7 +110,7 @@ export function l0HttpsServerOptions(bootstrap: L0BootstrapConfig): HttpsServerO
 
 function parseAuthority(raw: string): { host: string; hostname: string; hasPort: boolean } | null {
   const trimmed = raw.trim();
-  if (trimmed === "" || /[\s/@\\]/.test(trimmed)) return null;
+  if (trimmed === "" || /[\s/@\\?#]/.test(trimmed)) return null;
   const hasPort = trimmed.startsWith("[") ? trimmed.includes("]:") : trimmed.includes(":");
   try {
     const url = new URL(`https://${trimmed}`);
@@ -271,7 +271,7 @@ function createForwardIngressWriter(ws: WebSocket, dest: net.Socket): (chunk: Bu
   ws.once("close", clearStall);
   ws.once("error", clearStall);
   return (chunk: Buffer) => {
-    if (dest.destroyed) return;
+    if (dest.destroyed || chunk.byteLength === 0) return;
     if (dest.writableLength + chunk.byteLength > MAX_FORWARD_INGRESS_BYTES) {
       clearStall();
       ws.close(1009, "ingress_backpressure_exceeded");
@@ -306,6 +306,7 @@ export function createL0SysSurface(
   const activeSockets = new Set<net.Socket>();
   const activeWs = new Set<WebSocket>();
   const isPromoted = deps.isPromoted ?? (() => false);
+  let disposed = false;
 
   function authorize(headers: {
     origin: string | null | undefined;
@@ -352,7 +353,7 @@ export function createL0SysSurface(
       // Keep `child` in `activeChildren` until it actually exits so a process that ignores
       // SIGTERM still counts against MAX_CONCURRENT_SPAWNS and is reached by dispose().
       if (child !== null) {
-        child.stdin?.end();
+        child.stdin?.destroy();
         if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
       }
     };
@@ -362,6 +363,7 @@ export function createL0SysSurface(
     ws.on("message", (data: RawData, isBinary: boolean) => {
       const buf = rawToBuffer(data);
       if (!started) {
+        if (disposed) return void ws.close(1001, "server_shutdown");
         if (isBinary) return void ws.close(1003, "expected_json_init");
         started = true;
         if (activeChildren.size >= MAX_CONCURRENT_SPAWNS) {
@@ -399,7 +401,10 @@ export function createL0SysSurface(
         } catch (err) {
           if (ws.readyState === ws.OPEN) {
             ws.send(
-              JSON.stringify({ type: "error", message: err instanceof Error ? err.message : String(err) }),
+              JSON.stringify({
+                type: "error",
+                message: err instanceof Error ? err.message : String(err),
+              }),
             );
             ws.close(1011, "spawn_error");
           }
@@ -462,7 +467,7 @@ export function createL0SysSurface(
 
       if (child === null) return;
       if (isBinary) {
-        if (buf.length >= 1 && buf[0] === 0x00 && child.stdin && !child.stdin.destroyed) {
+        if (buf.length > 1 && buf[0] === 0x00 && child.stdin && !child.stdin.destroyed) {
           const payload = buf.subarray(1);
           // Bound queued stdin bytes without pausing WS so kill/stdinEOF/close frames stay live.
           if (child.stdin.writableLength + payload.byteLength > MAX_WS_PAYLOAD_BYTES) {
@@ -499,6 +504,10 @@ export function createL0SysSurface(
     ws.on("close", cleanup);
     ws.on("error", cleanup);
 
+    if (disposed) {
+      ws.close(1001, "server_shutdown");
+      return;
+    }
     const port = Number(url.searchParams.get("port"));
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       ws.close(1008, "invalid_port");
@@ -603,6 +612,7 @@ export function createL0SysSurface(
           if (!isPromoted()) refuseUpgrade(socket, 404);
           return;
         }
+        if (disposed) return void refuseUpgrade(socket, 503);
         const check = authorize({
           origin: req.headers.origin,
           host: req.headers.host,
@@ -619,6 +629,7 @@ export function createL0SysSurface(
       });
     },
     async dispose(): Promise<void> {
+      disposed = true;
       for (const sock of activeSockets) sock.destroy();
       activeSockets.clear();
       for (const ws of activeWs) ws.close(1001, "server_shutdown");
@@ -645,7 +656,7 @@ export function createL0SysSurface(
         ),
       );
       for (const proc of live) {
-        proc.stdin?.end();
+        proc.stdin?.destroy();
         proc.kill("SIGTERM");
       }
       await Promise.race([

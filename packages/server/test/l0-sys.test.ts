@@ -46,10 +46,12 @@ function makeSelfSigned(dir: string, name: string, args: string[]) {
 
 describe("L0 bootstrap token & host policy", () => {
   it("rejects short, non-canonical, or empty-allowlist inputs before touching TLS", () => {
-    expect(() => validateL0Bootstrap({ keyPem: "k", certPem: "c", token: "short" })).toThrow(/32 bytes/i);
-    expect(() =>
-      validateL0Bootstrap({ keyPem: "k", certPem: "c", token: "a".repeat(45) }),
-    ).toThrow(/canonical/i);
+    expect(() => validateL0Bootstrap({ keyPem: "k", certPem: "c", token: "short" })).toThrow(
+      /32 bytes/i,
+    );
+    expect(() => validateL0Bootstrap({ keyPem: "k", certPem: "c", token: "a".repeat(45) })).toThrow(
+      /canonical/i,
+    );
     expect(() =>
       validateL0Bootstrap({ keyPem: "k", certPem: "c", token: `${"a".repeat(60)}\r\n` }),
     ).toThrow(/header-safe/i);
@@ -65,8 +67,18 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
 
   beforeAll(() => {
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "l0-sys-test-"));
-    p384 = makeSelfSigned(tmpDir, "p384", ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:secp384r1"]);
-    p256 = makeSelfSigned(tmpDir, "p256", ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1"]);
+    p384 = makeSelfSigned(tmpDir, "p384", [
+      "-newkey",
+      "ec",
+      "-pkeyopt",
+      "ec_paramgen_curve:secp384r1",
+    ]);
+    p256 = makeSelfSigned(tmpDir, "p256", [
+      "-newkey",
+      "ec",
+      "-pkeyopt",
+      "ec_paramgen_curve:prime256v1",
+    ]);
     rsa = makeSelfSigned(tmpDir, "rsa", ["-newkey", "rsa:2048"]);
     otherP384 = makeSelfSigned(tmpDir, "p384-other", [
       "-newkey",
@@ -124,15 +136,19 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
     expect((await req(L0_SYS_HEALTH_PATH, { headers: { ...auth, origin: "null" } })).status).toBe(
       403,
     );
-    expect((await req(L0_SYS_HEALTH_PATH, { headers: { ...auth, host: "evil.test" } })).status).toBe(
-      403,
-    );
+    expect(
+      (await req(L0_SYS_HEALTH_PATH, { headers: { ...auth, host: "evil.test" } })).status,
+    ).toBe(403);
     expect(
       (await req(L0_SYS_HEALTH_PATH, { headers: { ...auth, host: "127.0.0.1:notaport" } })).status,
     ).toBe(403);
 
     // Explicit :443 allowlist entry must not widen to arbitrary ports on that hostname.
-    const pinned443 = createL0SysSurface({ ...p384, token: TOKEN, allowedHosts: ["127.0.0.1:443"] });
+    const pinned443 = createL0SysSurface({
+      ...p384,
+      token: TOKEN,
+      allowedHosts: ["127.0.0.1:443"],
+    });
     expect(
       (
         await pinned443.fetch(
@@ -171,7 +187,9 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
     // Upgrade route is unreachable in bare L0; probe & blob go straight to dedicated handlers with body limits.
     expect((await req("/api/hmr/upgrade", { method: "POST", headers: auth })).status).toBe(404);
     expect(promoted).toBe(false);
-    expect((await req("/api/hmr/assets/probe", { method: "POST", headers: auth })).status).toBe(200);
+    expect((await req("/api/hmr/assets/probe", { method: "POST", headers: auth })).status).toBe(
+      200,
+    );
     expect(
       (
         await req("/api/hmr/assets/probe", {
@@ -181,7 +199,9 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
         })
       ).status,
     ).toBe(413);
-    expect((await req("/api/hmr/blobs/deadbeef", { method: "PUT", headers: auth })).status).toBe(200);
+    expect((await req("/api/hmr/blobs/deadbeef", { method: "PUT", headers: auth })).status).toBe(
+      200,
+    );
     expect(probeHits).toBe(1);
     expect(blobHits).toBe(1);
 
@@ -191,7 +211,9 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
     expect(
       ((await (await req(L0_SYS_HEALTH_PATH, { headers: auth })).json()) as { mode: string }).mode,
     ).toBe("full");
-    expect((await req("/api/hmr/assets/probe", { method: "POST", headers: auth })).status).toBe(404);
+    expect((await req("/api/hmr/assets/probe", { method: "POST", headers: auth })).status).toBe(
+      404,
+    );
     await surface.dispose();
   });
 
@@ -219,25 +241,32 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
       };
 
       // Spawn: normal execution with stripped L0 env.
-      const out = await new Promise<{ stdout: string; exitCode: number | null }>((resolve, reject) => {
-        const ws = new WebSocket(`wss://127.0.0.1:${port}${L0_SYS_SPAWN_PATH}`, wsOpts);
-        const chunks: Buffer[] = [];
-        let exitCode: number | null = null;
-        ws.on("open", () => {
-          ws.send(
-            JSON.stringify({
-              file: process.execPath,
-              args: ["-e", "process.stdout.write(String(process.env.PENGUIN_L0_MODE ?? 'stripped'))"],
-            }),
+      const out = await new Promise<{ stdout: string; exitCode: number | null }>(
+        (resolve, reject) => {
+          const ws = new WebSocket(`wss://127.0.0.1:${port}${L0_SYS_SPAWN_PATH}`, wsOpts);
+          const chunks: Buffer[] = [];
+          let exitCode: number | null = null;
+          ws.on("open", () => {
+            ws.send(
+              JSON.stringify({
+                file: process.execPath,
+                args: [
+                  "-e",
+                  "process.stdout.write(String(process.env.PENGUIN_L0_MODE ?? 'stripped'))",
+                ],
+              }),
+            );
+          });
+          ws.on("message", (data: Buffer, isBinary: boolean) => {
+            if (isBinary && data[0] === 0x01) chunks.push(data.subarray(1));
+            else if (!isBinary) exitCode = JSON.parse(data.toString("utf8")).code;
+          });
+          ws.on("close", () =>
+            resolve({ stdout: Buffer.concat(chunks).toString("utf8"), exitCode }),
           );
-        });
-        ws.on("message", (data: Buffer, isBinary: boolean) => {
-          if (isBinary && data[0] === 0x01) chunks.push(data.subarray(1));
-          else if (!isBinary) exitCode = JSON.parse(data.toString("utf8")).code;
-        });
-        ws.on("close", () => resolve({ stdout: Buffer.concat(chunks).toString("utf8"), exitCode }));
-        ws.on("error", reject);
-      });
+          ws.on("error", reject);
+        },
+      );
       expect(out).toEqual({ stdout: "stripped", exitCode: 0 });
 
       // Spawn: synchronous NUL-byte argument error is caught locally instead of crashing the server.
