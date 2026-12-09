@@ -139,7 +139,7 @@ export function MessageScrollerAnchoring() {
             }}
           >
             <ToggleGroupItem value="user">User</ToggleGroupItem>
-            <ToggleGroupItem value="assistant">Assistant</ToggleGroupItem>
+            <ToggleGroupItem value="assistant">Agent</ToggleGroupItem>
           </ToggleGroup>
           <Button
             type="button"

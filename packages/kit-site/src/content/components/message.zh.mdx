@@ -6,16 +6,14 @@ base: base
 component: true
 ---
 
-{/* en: sha256:adbf3588d4e0 */}
+{/* en: sha256:0d1a59fe4117 */}
 
 <ComponentPreview
   name="message-demo"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
-`Message` 负责对话中单条消息的布局，处理消息主体周围的头像、对齐、头部和底部。
-
-在 AI 应用里，可以用 `Message` 渲染推理步骤、工具调用和助手消息。
+`Message` 负责整行的布局，即头像、对齐、头部和底部。可见的消息主体用 [`Bubble`](/docs/components/bubble) 在其中渲染。包住整段对话的滚动容器用 [`MessageScroller`](/docs/components/message-scroller)。
 
 ## 安装 \{#installation\}
 
@@ -58,8 +56,6 @@ import {
 </Message>
 ```
 
-**注意**：`Message` 负责整行的布局，即头像、对齐、头部和底部。可见的消息主体用 [`Bubble`](/docs/components/bubble) 在其中渲染。包住整段对话的滚动容器用 [`MessageScroller`](/docs/components/message-scroller)。
-
 ## 结构 \{#composition\}
 
 按以下结构搭建一条消息：
@@ -95,7 +91,7 @@ MessageGroup
 
 <ComponentPreview
   name="message-avatar"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 | align | 说明 |
@@ -109,7 +105,7 @@ MessageGroup
 
 <ComponentPreview
   name="message-group"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 ## 头部与底部 \{#header-and-footer\}
@@ -118,7 +114,7 @@ MessageGroup
 
 <ComponentPreview
   name="message-header-footer"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 ## 操作 \{#actions\}
@@ -127,14 +123,14 @@ MessageGroup
 
 <ComponentPreview
   name="message-actions"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 ## 附件 \{#attachment\}
 
 <ComponentPreview
   name="message-attachment"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 ## 编辑 \{#editing\}

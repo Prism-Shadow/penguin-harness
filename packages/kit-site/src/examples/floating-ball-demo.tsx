@@ -11,7 +11,7 @@ export default function FloatingBallDemo() {
         Drag it to a side and it stays there.
       </div>
       <FloatingBall>
-        <FloatingBallTrigger aria-label="Ask the assistant">
+        <FloatingBallTrigger aria-label="Ask the agent">
           <SparklesIcon />
         </FloatingBallTrigger>
       </FloatingBall>

@@ -57,7 +57,7 @@ Card
 
 ## Item
 
-A versatile component for displaying content with media, title, description, and actions.
+A row with media, a title, a description and actions.
 
 - Exports: `Item`, `ItemMedia`, `ItemContent`, `ItemActions`, `ItemGroup`, `ItemSeparator`, `ItemTitle`, `ItemDescription`, `ItemHeader`, `ItemFooter`, `itemVariants`, `itemMediaVariants`
 - Full page, every example's source inline: `/docs/components/item.md` on the kit site
