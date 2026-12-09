@@ -229,7 +229,7 @@ Reference: [references/forms.md](references/forms.md)
 - **Hotkey Input** ([hotkey-input](references/forms.md#hotkey-input)): Records a keyboard shortcut and shows it as keycaps.
 - **Date Picker** ([date-picker](references/forms.md#date-picker)): A date picker component with range and presets.
 - **Calendar** ([calendar](references/forms.md#calendar)): A calendar component that allows users to select a date or a range of dates.
-- **Color Picker** ([color-picker](references/forms.md#color-picker)): Picks a colour from an area, a hue slider, a hex box or preset swatches.
+- **Color Picker** ([color-picker](references/forms.md#color-picker)): Picks a color from an area, a hue slider, a hex box or preset swatches.
 - **Rating** ([rating](references/forms.md#rating)): A row of stars for a one-to-five score.
 - **File Upload** ([file-upload](references/forms.md#file-upload)): Picks files by browsing or by dropping them, with checks on type, size and count.
 
@@ -315,9 +315,9 @@ Reference: [references/content.md](references/content.md)
 - **Code Block** ([code-block](references/content.md#code-block)): Displays code, terminal output and diffs with an optional header, line numbers and a copy button.
 - **Markdown** ([markdown](references/content.md#markdown)): Renders Markdown in the kit's reading box, with highlighted code, diagrams, math and citations. Safe to stream.
 - **Diff** ([diff](references/content.md#diff)): Shows the difference between two versions of a file, or a patch, with highlighting and changed words marked.
-- **Log View** ([log-view](references/content.md#log-view)): Shows a command's output or a long log, with ANSI colours, following new lines as they arrive.
-- **Code Editor** ([code-editor](references/content.md#code-editor)): Edits code with CodeMirror 6, highlighted in the kit's code colours. Loads on first use.
-- **Mermaid** ([mermaid](references/content.md#mermaid)): Draws a Mermaid diagram from its source, in the kit's colours.
+- **Log View** ([log-view](references/content.md#log-view)): Shows a command's output or a long log, with ANSI colors, following new lines as they arrive.
+- **Code Editor** ([code-editor](references/content.md#code-editor)): Edits code with CodeMirror 6, highlighted in the kit's code colors. Loads on first use.
+- **Mermaid** ([mermaid](references/content.md#mermaid)): Draws a Mermaid diagram from its source, in the kit's colors.
 - **Math Formula** ([math-formula](references/content.md#math-formula)): Typesets a TeX formula with KaTeX, inline or on its own line.
 - **HTML Preview** ([html-preview](references/content.md#html-preview)): Runs an HTML document in a sandboxed frame that fits its height, with its source a toggle away.
 - **Find Bar** ([find-bar](references/content.md#find-bar)): A find row with a query, a match counter, previous and next, match case and close, plus a hook that finds in rendered text.
