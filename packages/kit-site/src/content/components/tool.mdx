@@ -11,13 +11,11 @@ component: true
   previewClassName="h-auto"
 />
 
-`Tool` is one call the agent makes, such as running a command or reading a file. It is a [Trace](/docs/components/trace) line whose mark follows the call's `state`, the AI SDK's tool-part states: a spinner while it runs, a shield while it waits on a person, a check, a cross or a slash once settled. The line expands to the parameters and the result.
-
-The mark carries the state for screen readers too, from the kit strings `toolRunning`, `toolCompleted` and the rest. An error also turns the title to ink, so a failure never rests on color alone.
+`Tool` is one call the agent makes, such as running a command. It is a [Trace](/docs/components/trace) line that expands to the input and the result. Its icon follows `state`, which takes the AI SDK's tool states, and screen readers announce it.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
 
 ## Usage
 
@@ -63,7 +61,7 @@ Tool
 
 ### From AI SDK parts
 
-`ToolHeader` takes AI SDK Elements' props, so a message part passes straight through: `type` (`tool-web_search`, or `dynamic-tool` with `toolName`) names the call when there is no `title` and no children, and `state` sets the call's state when `Tool` has none. A React element given as `output` is shown as is.
+`ToolHeader` takes AI SDK Elements' props, so you can pass a message part straight in. Without a `title`, `type` names the call: `tool-web_search` shows "web_search".
 
 <ComponentPreview
   name="tool-ai-sdk"
@@ -106,7 +104,7 @@ export function ToolPartView({ part }: { part: ToolPart }) {
 
 ### Approval
 
-A call in `approval-requested` waits on a person. Put a [Confirmation](/docs/components/confirmation) under it, outside the collapsible part, so the decision is on screen whether the line is open or not.
+A call in `approval-requested` waits for a person. Put a [Confirmation](/docs/components/confirmation) under it, outside `ToolContent`, so it shows even when the line is closed.
 
 <ComponentPreview
   name="tool-approval"
@@ -115,7 +113,7 @@ A call in `approval-requested` waits on a person. Put a [Confirmation](/docs/com
 
 ### Built from Trace
 
-The same call written with [Trace](/docs/components/trace) and [Code Block](/docs/components/code-block) directly, as shadcn/ui's AI Elements page shows it.
+The same call, written with [Trace](/docs/components/trace) and [Code Block](/docs/components/code-block).
 
 <ComponentPreview
   name="tool-basic"
@@ -139,7 +137,7 @@ A `TraceCollapsible`.
 
 ### ToolHeader
 
-A `TraceCollapsibleTrigger` holding a `TraceLine` that starts with `ToolStatusIcon`. Running states shimmer the title.
+The line, starting with `ToolStatusIcon`. The title shimmers while the call runs.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -169,4 +167,4 @@ Renders nothing without `output`, `errorText` or children.
 
 ### ToolStatusIcon
 
-The state's mark and its screen-reader label, for a header of your own. `useToolState()` returns the state.
+The state's icon and its screen-reader label, for a header of your own. `useToolState()` returns the state.

@@ -11,13 +11,13 @@ component: true
   previewClassName="h-auto"
 />
 
-`Reasoning` shows what the model thought before it answered. It is a [Trace](/docs/components/trace) line that expands to the thinking text, so it sits in a run of tool calls and looks like them.
+It is a [Trace](/docs/components/trace) line, so it sits among tool calls and looks like them.
 
-While `isStreaming` is true it opens itself, its title shimmers and a clock counts. A second after the thinking ends it folds back to "Thought for 12s", unless the reader opened or closed it in the meantime: a reader's choice always wins.
+While `isStreaming` is true, it opens and counts the seconds. When thinking ends it folds to "Thought for 12s", unless the reader has opened or closed it.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
 
 ## Usage
 
@@ -48,7 +48,7 @@ Reasoning
 
 ### Finished
 
-Pass `duration` (seconds, as the AI SDK reports it) for a reasoning that loaded finished. Without it, the duration is measured from `isStreaming`.
+For a message loaded from history, pass `duration` in seconds. Otherwise it is timed from `isStreaming`.
 
 <ComponentPreview
   name="reasoning-finished"
@@ -57,7 +57,7 @@ Pass `duration` (seconds, as the AI SDK reports it) for a reasoning that loaded 
 
 ### Built from Trace
 
-The same line written with [Trace](/docs/components/trace) parts, as shadcn/ui's AI Elements page shows it.
+The same line, written with [Trace](/docs/components/trace) parts.
 
 <ComponentPreview
   name="reasoning-basic"
@@ -79,11 +79,11 @@ A `TraceCollapsible`.
 | --- | --- | --- | --- |
 | `isStreaming` | `boolean` | `false` | The model is thinking: the line opens, shimmers and counts. |
 | `duration` | `number` | - | How long the model thought, in seconds. |
-| `open` / `defaultOpen` / `onOpenChange` | | | The open state. A `defaultOpen` turns off the fold after streaming. |
+| `open` / `defaultOpen` / `onOpenChange` | | | The open state. With `defaultOpen`, it doesn't fold after streaming. |
 
 ### ReasoningTrigger
 
-The line: a brain mark and the title from the kit strings `thinking`, `thoughtFor` and `thought`. Children replace the title.
+The line, with "Thinking" or "Thought for 12s". Children replace the title.
 
 ### ReasoningContent
 

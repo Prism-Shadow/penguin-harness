@@ -121,11 +121,11 @@ import { UsageBar, UsageBarLegend, UsageBarTrack } from "@prismshadow/penguin-ki
 </UsageBar>
 ```
 
-A [`Progress`](feedback.md#progress) shows how far one thing has come; a usage bar shows what a total is made of: storage by kind, spend by agent, a context window by source. Each part takes a share proportional to its value, in the order given. A part too small to see is held at a sliver, so a part the legend names never disappears from the bar; a part of zero takes no room and is not listed.
+Use it to show what a total is made of, such as storage by kind or a context window by source. For how far one task has come, use [`Progress`](feedback.md#progress).
 
-`max` is what the whole track stands for. Leave it out and the parts fill the track; set it (a quota, or the largest row of a list) and the rest of the track stays empty. Pointing at a segment or a legend entry fades the other parts.
+`max` is what the whole track stands for, such as a quota; leave it out and the parts fill the track. A tiny part still shows as a sliver, and a part of zero is left out.
 
-With a `UsageBarLegend`, the legend is the text screen readers get and the track is hidden from them. Without one, the track is an image named by `label` followed by each part and its `display`.
+Screen readers read the legend, or `label` and each part when there is none.
 
 ### Composition
 
@@ -165,8 +165,7 @@ A succinct message that is displayed temporarily.
 
 ### Usage
 
-Mount one `` near the root of the app, inside `KitProvider` so the close button and
-the generic error follow the app's language (see [Installation](installation.md)):
+Mount one `` near the root, inside `KitProvider`:
 
 ```tsx title="app.tsx"
 import { KitProvider, Toaster } from "@prismshadow/penguin-kit"
@@ -196,11 +195,9 @@ toast.add({
 
 ### Long Text
 
-**This differs from shadcn/ui.** A toast stops its title at 3 lines and its description at 4, so a long error cannot grow the stack past the screen. The full text stays in the toast's `title` attribute and screen readers read all of it, but a sighted keyboard or touch user sees only the clipped lines. Keep toast text short, and put the detail behind the action, for example a "Details" action that opens a dialog with the full error.
+**This differs from shadcn/ui.** A title stops at 3 lines and a description at 4, and the action gets its own row under the text. Keep toast text short; put long detail behind an action, such as "Details" opening a dialog.
 
-**This differs from shadcn/ui.** The action sits on its own row under the text in any toast narrower than 25rem, which includes the default 384px toast at every screen width, so the title keeps the full width; a toast made wider keeps the action inline. The close button stays in the corner.
-
-The action closes its toast, so when the dialog closes there is no trigger left to return focus to. Pass `finalFocus` to `DialogContent` (a ref to the button that raised the toast, as here), or focus falls back to the page.
+The action closes its toast, so the dialog has no trigger to return focus to. Pass `finalFocus` to `DialogContent`, as here.
 
 ## Status
 
@@ -220,7 +217,7 @@ import { Status } from "@prismshadow/penguin-kit"
 <Status status="error">Failed to start</Status>
 ```
 
-Without children, the status says itself in the kit's own words ("Failed", "失败"), set by [`KitProvider`](i18n.md).
+Without children, it shows the kit's word for the state, such as "Failed". See [i18n](i18n.md) to change the words.
 
 ### Composition
 
@@ -230,7 +227,7 @@ Status
 └── StatusLabel
 ```
 
-A `Status` with no element children renders its mark and its label for you. Pass the parts to arrange them yourself; they take the status from the `Status` around them.
+To arrange the mark and the word yourself, pass the parts. They take the status from the `Status` around them.
 
 ## Staged Progress
 
@@ -254,4 +251,4 @@ import { StagedProgress, StagedProgressStage } from "@prismshadow/penguin-kit"
 </StagedProgress>
 ```
 
-`weight` sets a stage's share of the bar beside the others, so a long download can take most of it.
+`weight` sets a stage's share of the bar, so a long download can take most of it.

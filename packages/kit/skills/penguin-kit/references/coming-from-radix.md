@@ -4,7 +4,7 @@
 
 What changes when shadcn/ui code written for Radix meets the Base UI kit.
 
-Most shadcn/ui snippets on the web, and most of what coding agents have read, use the Radix primitives. Penguin Kit keeps shadcn/ui's names and parts but runs on [Base UI](https://base-ui.com), so a handful of Radix habits need a different spelling. Most of them fail at type-check, so you find out at once. Three do not: they type-check and then misbehave at runtime. Those come first.
+Penguin Kit keeps shadcn/ui's names and parts but runs on [Base UI](https://base-ui.com) instead of Radix, so a few Radix habits are spelled differently. Most mistakes fail at type-check. The three below don't, so check them first.
 
 ## Habits that fail silently
 
@@ -23,23 +23,23 @@ Most shadcn/ui snippets on the web, and most of what coding agents have read, us
 | `toast("Saved", { description, duration, action: { label, onClick } })` | Sonner's options are accepted: `duration` maps to `timeout`, `action` to `actionProps`. |
 | `toast.promise(p, { loading, success })` | `error` is optional; a rejection shows a generic error in the current language. |
 | `toast.message`, `toast.custom`, `toast.dismiss(id?)` | Supported. |
-| `` | Supported, plus `duration`. `richColors` is not: status color stays on the icon. The Sonner options the kit does not take fail at type-check; [Toast](feedback.md#toast) lists each one and what to use instead. |
+| `` | Supported, plus `duration`; `richColors` is not. [Toast](feedback.md#toast) lists the other Sonner options and what to use instead. |
 
 ## Habits that need a different spelling
 
 | Radix habit | Base UI spelling | Why |
 |---|---|---|
 | `<a href="/x">Docs</a>` | `}>Docs` | Base UI composes through `render`. Every trigger and button takes it: `}>Open`. |
-| `` | `` | Base UI's name. The kit defaults to `500` ms so tooltips don't fire as the pointer passes over; pass `delay={0}` for instant ones. |
-| `` | `` | Base UI aligns the selected item over the trigger by default; turn that off to get a dropdown below the trigger. |
-| `` with `useState("apple")` | `onValueChange={(value) => setFruit(value ?? "apple")}` | Base UI passes `string \| null`; `null` means nothing is selected. With `items` and no `defaultValue`, annotate the parameter (`(value: string \| null) => …`) or the value type is not inferred. |
-| ` e.preventDefault()}>` | ` { if (details.reason === "escape-key") details.cancel() }}>` | Base UI reports every close through `onOpenChange` with a `reason`; `cancel()` keeps the dialog open. The same goes for `onInteractOutside` (`"outside-press"`). |
-| `` | `` | Base UI has no `type` or `collapsible`. One item is open at a time and an open item closes on click, by default. The value is always an array. |
+| `` | `` | Base UI's name. The kit waits 500 ms by default. |
+| `` | `` | Opens the list below the trigger instead of over it. |
+| `` with `useState("apple")` | `onValueChange={(value) => setFruit(value ?? "apple")}` | Base UI passes `string \| null`, where `null` means nothing is selected. With `items` and no `defaultValue`, type the parameter yourself. |
+| ` e.preventDefault()}>` | ` { if (details.reason === "escape-key") details.cancel() }}>` | Every close goes through `onOpenChange` with a `reason`. For `onInteractOutside`, check `"outside-press"`. |
+| `` | `` | No `type` or `collapsible`: one item opens at a time, and a click closes it. The value is always an array. |
 | `` | `` | Several items open at once. |
-| `` | `` | One item pressed at a time is the default; add `multiple` for several. The value is always an array. |
+| `` | `` | One item at a time by default; add `multiple` for several. The value is always an array. |
 | `` with `useState([50])` | `onValueChange={(value) => setValue(Array.isArray(value) ? [...value] : [value])}` | Base UI passes `number \| readonly number[]`. |
-| `` | `` | Base UI sets the delays (`delay`, `closeDelay`) on the trigger. |
+| `` | `` | The delays (`delay`, `closeDelay`) go on the trigger. |
 
 ## The kit's own strings
 
-The kit's labels (`Close`, `Loading`, `Toggle sidebar`, pagination and carousel labels) are English unless a `KitProvider` says otherwise. [i18n](i18n.md) lists every string and how to override one.
+Built-in labels such as "Close" and "Loading" are English unless a `KitProvider` sets another language. See [i18n](i18n.md).

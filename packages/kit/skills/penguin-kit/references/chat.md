@@ -250,7 +250,7 @@ import {
 </PromptInput>
 ```
 
-`onSubmit` gets `{ text, files }`. Once it returns, or the promise it returns resolves, the composer clears an uncontrolled text body and the staged files. A controlled text body (`value` and `onChange`) is yours to clear.
+`onSubmit` gets `{ text, files }`. When it returns or its promise resolves, the text and files are cleared. If you control the text with `value`, clear it yourself.
 
 ### Composition
 

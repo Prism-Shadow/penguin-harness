@@ -437,13 +437,13 @@ import {
 
 #### Typography
 
-`Typography` is a reading box: the recipes on this page applied to the plain `h1`–`h6`, `p`, `a`, lists, `blockquote`, `table`, `code`, `hr` and `img` inside it. Every rule has zero specificity, so a class on a child wins, and kit components inside it keep their own look. Its first and last blocks take no outer margin, so it sits in a card or a message without extra space. [Markdown](content.md#markdown) renders into it.
+`Typography` applies the styles on this page to the plain HTML inside it. A class on a child still wins, and kit components keep their own look. [Markdown](content.md#markdown) renders into it.
 
-`size="sm"` sets 14px text with tighter spacing for a chat message; the default is 15px reading text. A blockquote is not italic: Chinese has no italic, and a slanted CJK glyph reads as a rendering fault.
+Use `size="sm"` for a chat message. Blockquotes are not italic, since Chinese has no italic.
 
 #### Heading and Text
 
-`Heading` renders `h<level>` on the scale above. `Text` renders a `p` in one of the roles: `default`, `lead`, `large`, `small`, `muted` and `caption`. Both take `render` to keep the look on another element; a heading rendered as something else keeps its outline level through `role="heading"` and `aria-level`.
+`Heading` renders an `h1` to `h6`. `Text` renders a `p` as `default`, `lead`, `large`, `small`, `muted` or `caption`. Both take `render` to use another element; a heading keeps its level for screen readers.
 
 ## Empty
 
@@ -841,7 +841,7 @@ StatGroup
     └── StatDescription
 ```
 
-`StatGroup` lays stats out in as many columns as fit, each at least 12rem wide; set `--stat-min` to change that.
+`StatGroup` fits as many columns as it can, each at least 12rem wide. Set `--stat-min` to change the width.
 
 ## Animated Number
 
@@ -907,7 +907,7 @@ import { Tree, TreeGroup, TreeItem, TreeItemLabel } from "@prismshadow/penguin-k
 </Tree>
 ```
 
-Give the tree a name with `aria-label`.
+Name the tree with `aria-label`.
 
 ### Composition
 
@@ -919,7 +919,7 @@ Tree
         └── TreeItem
 ```
 
-`TreeItem` is the item a screen reader announces and the keyboard focuses. `TreeItemLabel` is its row: what is drawn and clicked, with the chevron of a branch at its start. An item with a `TreeGroup` is a branch; the group renders only while the branch is open.
+`TreeItemLabel` is the row you see and click. An item with a `TreeGroup` is a branch.
 
 ## File Icon
 
@@ -1010,7 +1010,7 @@ Timeline
         └── TimelineDescription
 ```
 
-An empty `TimelineIndicator` draws a dot. The time sits at the end of the header and moves under a title that is too long to share the line.
+An empty `TimelineIndicator` draws a dot.
 
 ## Entity Card
 

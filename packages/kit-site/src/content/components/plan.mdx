@@ -11,11 +11,11 @@ component: true
   previewClassName="h-auto"
 />
 
-`Plan` shows the steps an agent intends to take and how far it has got. It is a [Trace](/docs/components/trace) line, open by default, since a plan is read before it is run. Each step's mark says its status: an empty circle to do, a dotted circle in progress (its title shimmers), a check when done and a cross when it failed.
+`Plan` is built on [Trace](/docs/components/trace) and starts open, since people read a plan before it runs. Each step is pending, running, done or failed.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
 
 ## Usage
 
@@ -70,18 +70,18 @@ Plan
 
 ## Coming from AI SDK Elements
 
-AI SDK Elements' anatomy works as written: `PlanHeader`, `PlanTitle`, `PlanDescription`, `PlanAction`, `PlanTrigger`, `PlanContent` and `PlanFooter` keep their names and props. Two parts behave differently, as on shadcn/ui's Plan page:
+Code written for AI SDK Elements works as is: every part keeps its name and props. Two behave differently:
 
-- `PlanHeader` is the line, and the whole line opens and closes the plan. `PlanTrigger` inside it renders only its children, where AI SDK Elements draws a separate chevron button.
-- A button cannot sit inside the line's button, so `PlanAction` is drawn after the line, outside it. Put it as a direct child of `PlanHeader`.
+- The whole `PlanHeader` opens and closes the plan, so `PlanTrigger` inside it draws no chevron button of its own.
+- `PlanAction` is drawn after the line, not inside it. Put it directly in `PlanHeader`.
 
-`PlanDescription` inside `PlanHeader` is the short fact after the title ("2 of 4 done"); inside `PlanContent` it is a lead paragraph above the steps. `PlanTrigger` on its own, outside a `PlanHeader`, is the line itself: a short form of `PlanHeader`.
+`PlanDescription` in the header is a short fact after the title, such as "2 of 4 done"; in `PlanContent` it is a paragraph above the steps.
 
 ## Examples
 
 ### Actions and footer
 
-`PlanAction` puts buttons beside the line; `PlanFooter` is a row under the plan, shown open or closed.
+`PlanAction` puts buttons beside the line. `PlanFooter` is a row under the plan that stays visible when the plan is closed.
 
 <ComponentPreview
   name="plan-actions"
@@ -90,7 +90,7 @@ AI SDK Elements' anatomy works as written: `PlanHeader`, `PlanTitle`, `PlanDescr
 
 ### Streaming
 
-`isStreaming` shimmers the title while the plan is still being written.
+Set `isStreaming` while the plan is still being written.
 
 <ComponentPreview
   name="plan-streaming"
@@ -99,7 +99,7 @@ AI SDK Elements' anatomy works as written: `PlanHeader`, `PlanTitle`, `PlanDescr
 
 ### Built from Trace
 
-The same plan written with [Trace](/docs/components/trace) parts, as shadcn/ui's AI Elements page shows it.
+The same plan, written with [Trace](/docs/components/trace) parts.
 
 <ComponentPreview
   name="plan-basic"
@@ -128,7 +128,7 @@ A `TraceCollapsible`, `defaultOpen` true.
 | `done` | `number` | - | Steps done. |
 | `total` | `number` | - | All steps. |
 
-Shows the kit string `planProgress` ("2 of 5 done", "已完成 2/5"); children replace it.
+Shows "2 of 5 done" unless you pass children.
 
 ### PlanStep
 
@@ -140,7 +140,7 @@ A `TraceLine` in a list.
 
 ### PlanHeader
 
-The line: a `TraceCollapsibleTrigger` with a route mark. `className` goes on the row that holds the line and its `PlanAction`; the other props go on the line.
+The line that opens and closes the plan. `className` goes on the row that also holds `PlanAction`.
 
 ### PlanAction, PlanFooter
 
@@ -148,10 +148,8 @@ A row of controls after the line, and a row under the plan.
 
 ### PlanTrigger
 
-Inside `PlanHeader`, its children only. Alone, the line itself.
+Inside `PlanHeader`, renders its children only. On its own, it is the line, a short form of `PlanHeader`.
 
 ### PlanTitle, PlanContent, PlanDescription, PlanSteps, PlanStepTitle
 
-`PlanSteps` animates its steps as the plan changes: a step inserted between two others lands there while the steps below slide down, a removed one fades out, and a reorder slides each step to its place (built on [MotionList](/docs/components/motion-list); instant under reduced motion). Give each `PlanStep` a stable `key`.
-
-The line's title, the expanded body, a lead paragraph (the short fact after the title inside `PlanHeader`), the list of steps and a step's title.
+The title, the body, the description, the list of steps and a step's title. `PlanSteps` animates steps as they are added, removed or reordered; give each `PlanStep` a stable `key`.

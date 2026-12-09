@@ -11,13 +11,13 @@ component: true
   previewClassName="h-auto"
 />
 
-`SubagentChip` is what a subagent leaves in the parent's transcript: the agent's mark and name, a short id that tells two runs of one agent apart, what it is doing now, and its status. The child's own conversation lives elsewhere, and pressing the row opens it.
+Pressing the chip opens the subagent's own conversation. The short tag tells two runs of the same agent apart.
 
-The status is quiet while the child runs (a spinner) and loud only when the person is needed: `status="waiting"` puts a warning dot on the row while an approval waits anywhere under the child, so it stays findable with the child closed. The status is also read out, from the kit strings.
+Set `status="waiting"` while an approval waits anywhere under the subagent. The chip then shows a warning dot, so the request is easy to find.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
 
 ## Usage
 
@@ -55,7 +55,7 @@ SubagentChip
 
 ### Built from Trace
 
-When the child's steps should show inline instead of in another view, write the subagent as a [Trace](/docs/components/trace) line that expands to its steps, as shadcn/ui's AI Elements page does.
+To show the subagent's steps inline instead, use a [Trace](/docs/components/trace) line that expands to them.
 
 <ComponentPreview
   name="subagent-basic"
@@ -85,11 +85,11 @@ A `button` by default; `render={<a href="…" />}` for a link.
 
 ### SubagentChipAvatar
 
-A 20px decorative slot for an [Avatar](/docs/components/avatar), an emoji or an icon.
+An [Avatar](/docs/components/avatar), an emoji or an icon.
 
 ### SubagentChipName, SubagentChipDescription
 
-One line each, cut with an ellipsis and a `title` when they do not fit.
+One line each. Long text truncates.
 
 ### SubagentChipTag
 

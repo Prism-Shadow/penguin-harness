@@ -19,11 +19,11 @@ Use `Trace` for the steps an agent takes, like calling a tool, running a subagen
 
 ## Built with Trace
 
-The agent patterns of a conversation are compositions of `Trace` parts: a chain of thought (a summary that expands into the steps behind it), the agent's reasoning as it streams, the sources it used, a tool call from input to output, a commit with its changed files. The examples below build each of them.
+Reasoning, sources, tool calls and commits are all built from `Trace` parts, as the examples below show.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+It ships in `@prismshadow/penguin-kit`. If your app doesn't use the kit yet, follow [Installation](/docs/installation).
 
 ## Usage
 
@@ -299,7 +299,7 @@ Render a reasoning part of your own message. The row is a `TraceLine` until the 
 
 ## Tool
 
-Render the tool calls of your own message, mapping each call's state to a row: a `TraceLine` with `status="running"` while it runs, then a row that expands to its output, with `status="error"` when it failed. The demo replays a scripted turn.
+Render each tool call of your message as a row: a `TraceLine` with `status="running"` while it runs, then a row that expands to its output, with `status="error"` if it failed. The demo replays a scripted turn.
 
 <ComponentPreview
   name="trace-tool-calls"
@@ -308,7 +308,7 @@ Render the tool calls of your own message, mapping each call's state to a row: a
 
 ## Activity Group
 
-A run of steps between two pieces of a reply folds under one head. Once settled, the head says what happened and how long it took; while it runs, it names the current step, so a collapsed group still shows what the agent is doing. The steps inside are [Reasoning](/docs/components/reasoning) and [Tool](/docs/components/tool) lines.
+Fold the steps between two parts of a reply under one line. While they run, the line names the current step; when done, it says what happened and how long it took. The steps are [Reasoning](/docs/components/reasoning) and [Tool](/docs/components/tool) lines.
 
 <ComponentPreview
   name="trace-activity-group"
@@ -317,7 +317,7 @@ A run of steps between two pieces of a reply folds under one head. Once settled,
 
 ## More Patterns
 
-The patterns of shadcn/ui's AI Elements, each built from `Trace` parts.
+The AI Elements patterns, each built from `Trace` parts.
 
 ### Chain of Thought
 
