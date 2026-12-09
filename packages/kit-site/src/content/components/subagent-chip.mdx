@@ -27,10 +27,11 @@ import {
   SubagentChipName,
   SubagentChipTag,
 } from "@prismshadow/penguin-kit"
+import { SearchIcon } from "lucide-react"
 ```
 
 ```tsx showLineNumbers
-<SubagentChip status="running" onClick={() => openSession(child.id)}>
+<SubagentChip status="running" onClick={() => console.log("open")}>
   <SubagentChipAvatar>
     <SearchIcon />
   </SubagentChipAvatar>

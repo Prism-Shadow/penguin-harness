@@ -31,11 +31,11 @@ import {
 ```
 
 ```tsx showLineNumbers
-<PromptInput onSubmit={({ text, files }) => sendMessage({ text, files })}>
+<PromptInput onSubmit={({ text, files }) => console.log(text, files)}>
   <PromptInputTextarea placeholder="Ask the agent to change your code..." />
   <PromptInputFooter>
     <PromptInputTools />
-    <PromptInputSubmit status={status} onStop={stop} />
+    <PromptInputSubmit status="streaming" onStop={() => console.log("stop")} />
   </PromptInputFooter>
 </PromptInput>
 ```

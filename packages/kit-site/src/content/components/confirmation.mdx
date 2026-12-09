@@ -29,22 +29,24 @@ import {
   ConfirmationRejected,
   ConfirmationRequest,
   ConfirmationTitle,
+  CodeBlock,
+  CodeBlockContent,
 } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx showLineNumbers
-<Confirmation state={part.state} approval={part.approval}>
+<Confirmation state="approval-requested">
   <ConfirmationTitle>Allow the agent to run this command?</ConfirmationTitle>
   <ConfirmationRequest>
     <CodeBlock size="sm">
-      <CodeBlockContent wrap>{part.input.command}</CodeBlockContent>
+      <CodeBlockContent wrap>git push origin main</CodeBlockContent>
     </CodeBlock>
   </ConfirmationRequest>
   <ConfirmationAccepted>You allowed this command</ConfirmationAccepted>
   <ConfirmationRejected>You denied this command</ConfirmationRejected>
   <ConfirmationActions>
-    <ConfirmationAction onClick={() => respond(true)}>Allow once</ConfirmationAction>
-    <ConfirmationAction variant="outline" onClick={() => respond(false)}>
+    <ConfirmationAction onClick={() => console.log("allow")}>Allow once</ConfirmationAction>
+    <ConfirmationAction variant="outline" onClick={() => console.log("deny")}>
       Deny
     </ConfirmationAction>
   </ConfirmationActions>

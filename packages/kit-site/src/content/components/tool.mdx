@@ -33,14 +33,14 @@ import {
 ```
 
 ```tsx showLineNumbers
-<Tool state={part.state}>
+<Tool state="output-available">
   <ToolHeader>
     <ToolTitle>Ran git status --short</ToolTitle>
     <ToolDescription>0.4s</ToolDescription>
   </ToolHeader>
   <ToolContent>
-    <ToolInput input={part.input} />
-    <ToolOutput output={part.output} errorText={part.errorText} />
+    <ToolInput input={{ command: "git status --short" }} />
+    <ToolOutput output=" M app/api/chat/route.ts" />
   </ToolContent>
 </Tool>
 ```

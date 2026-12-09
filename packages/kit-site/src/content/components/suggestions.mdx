@@ -26,13 +26,8 @@ import { Suggestion, Suggestions } from "@prismshadow/penguin-kit"
 
 ```tsx showLineNumbers
 <Suggestions>
-  {suggestions.map((suggestion) => (
-    <Suggestion
-      key={suggestion}
-      suggestion={suggestion}
-      onClick={(text) => sendMessage({ text })}
-    />
-  ))}
+  <Suggestion suggestion="Fix the failing build" onClick={(text) => console.log(text)} />
+  <Suggestion suggestion="Write tests for the form" onClick={(text) => console.log(text)} />
 </Suggestions>
 ```
 
