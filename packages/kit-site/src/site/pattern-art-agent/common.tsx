@@ -71,7 +71,7 @@ export function AgentByline({ className }: { className?: string }) {
       <span className="bg-muted text-foreground flex size-5 items-center justify-center rounded-full">
         <BotIcon aria-hidden="true" className="size-3" />
       </span>
-      <span className="text-foreground font-medium">{t("Fixer", "修复者")}</span>
+      <span className="text-foreground font-medium">Fixer</span>
       <span>Claude Opus 5.5</span>
     </MessageHeader>
   )
@@ -79,12 +79,18 @@ export function AgentByline({ className }: { className?: string }) {
 
 /** A card the pictures draw a conversation or a panel in. */
 export function Pane({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <div className={cn("bg-card relative w-full overflow-hidden rounded-lg border text-xs", className)}>{children}</div>
+  return (
+    <div className={cn("bg-card relative w-full overflow-hidden rounded-lg border text-xs", className)}>{children}</div>
+  )
 }
 
 /** Inline code in the code face, as DESIGN.md §Typography asks for a command or path in UI text. */
 export function C({ children }: { children: React.ReactNode }) {
-  return <code className="font-mono" lang="en">{children}</code>
+  return (
+    <code className="font-mono" lang="en">
+      {children}
+    </code>
+  )
 }
 
 /**
@@ -127,7 +133,10 @@ export function StateStage<Id extends string>({
         {states.map((s) => (
           <div
             key={s.id}
-            className={cn("col-start-1 row-start-1 flex min-w-0 flex-col justify-center gap-3", s.id !== state && "invisible")}
+            className={cn(
+              "col-start-1 row-start-1 flex min-w-0 flex-col justify-center gap-3",
+              s.id !== state && "invisible",
+            )}
             inert={s.id !== state}
             aria-hidden={s.id !== state || undefined}
           >
@@ -140,7 +149,10 @@ export function StateStage<Id extends string>({
           {states.map((s) => (
             <p
               key={s.id}
-              className={cn("text-muted-foreground col-start-1 row-start-1 text-sm break-keep text-pretty", s.id !== state && "invisible")}
+              className={cn(
+                "text-muted-foreground col-start-1 row-start-1 text-sm break-keep text-pretty",
+                s.id !== state && "invisible",
+              )}
               aria-hidden={s.id !== state || undefined}
             >
               {caption[s.id]}

@@ -25,7 +25,7 @@
 | 状态 | AG-UI 事件 | 界面上显示 | 何时结束 |
 |---|---|---|---|
 | 运行中 | `RUN_STARTED` | 输入框里的停止按钮、「按 Esc 停止」 | 运行结束或被停止 |
-| 已停止 | 客户端中止；`RUN_FINISHED` 或 `RUN_ERROR` | 「已停止，之前做的 1 处编辑保留。」、继续、撤销 | 用户继续或发送 |
+| 已停止 | 客户端中止；`RUN_FINISHED` 或 `RUN_ERROR` | 「已停止，已做的编辑保留。」、继续、撤销 | 用户继续或发送 |
 | 排队中 | 客户端暂存消息 | 消息变淡，「这一步结束后发送」、立即发送 | `STEP_FINISHED`，然后带着这条消息开始新的运行 |
 | 调用已取消 | 客户端取消一次调用；`TOOL_CALL_RESULT` | 那次调用显示「已取消」，运行继续 | – |
 | 重新连接中 | 数据流中断 | 横幅：「正在重新连接…」；不重发任何内容 | 数据流恢复 |
@@ -37,7 +37,7 @@
 停止：
 
 1. 按 Esc 或停止按钮立刻停止运行。当前调用被取消，已完成的调用保留。
-2. 停止后留下的那一行写明保留了什么：「已停止，之前做的 1 处编辑保留。」，并提供「继续」和「撤销这处编辑」。
+2. 停止后留下的那一行写明保留了什么：「已停止，已做的编辑保留。」，并提供「继续」和「撤销这处编辑」。
 3. 只有运行时能把一步停住并原样恢复时，才提供「暂停」。否则「停止」加「继续」就是暂停。
 
 引导：
@@ -64,13 +64,15 @@
 | 场景 | en | zh |
 |---|---|---|
 | 提示 | Esc to stop | 按 Esc 停止 |
-| 已停止 | Stopped. The 1 edit made so far is kept. | 已停止，之前做的 1 处编辑保留。 |
+| 已停止 | Stopped. The edit made so far is kept. | 已停止，已做的编辑保留。 |
 | 停止后 | Continue / Undo the edit | 继续 / 撤销这处编辑 |
 | 排队中 | Sends after this step · Send now | 这一步结束后发送 · 立即发送 |
 | 调用已取消 | Cancelled | 已取消 |
 | 重新连接中 | Connection lost. Reconnecting… | 连接已断开，正在重新连接… |
 | 离开期间 | While you were away · 3 steps | 你离开期间 · 3 步 |
-| 失败 | The model is overloaded. Your work so far is kept. | 模型当前过载，已做的工作都保留。 |
+| 失败 | The model is overloaded | 模型当前过载 |
+| What was kept | The 2 edits so far are kept. Retry repeats only the failed step. | 之前的 2 处编辑都保留。重试只重做失败的那一步。 |
+| Reconnected | Reconnected. | 已重新连接。 |
 | 重试 | Retry | 重试 |
 
 ## 参考
@@ -78,4 +80,4 @@
 - Claude Code，[Interactive mode](https://code.claude.com/docs/en/interactive-mode)：Esc 中断；工作时输入的消息会排队；Ctrl+X Ctrl+K 停止后台子 Agent。
 - Claude Code，[Sessions](https://code.claude.com/docs/en/sessions)：`--continue` 和 `--resume`。
 - Visual Studio Code，[Get the agent back on track](https://code.visualstudio.com/docs/agents/guides/get-agent-back-on-track)：Add to Queue、Steer with Message、Stop and Send；引导会等当前工具调用结束。
-- Cursor，[Agent overview](https://cursor.com/docs/agent/overview)：可拖动排序的排队消息；Send now 在下一次工具调用时生效。该地址现在会跳转到 Cursor 的新文档。
+- Cursor，[Agent overview](https://cursor.com/docs/agent/overview)：可拖动排序的排队消息；Send now 在下一次工具调用时生效。

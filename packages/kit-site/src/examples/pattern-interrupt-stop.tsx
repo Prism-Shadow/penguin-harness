@@ -23,17 +23,14 @@ import {
 export function PatternInterruptStop() {
   const [running, setRunning] = React.useState(true)
 
-  React.useEffect(() => {
-    if (!running) return
-    const stop = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setRunning(false)
-    }
-    window.addEventListener("keydown", stop)
-    return () => window.removeEventListener("keydown", stop)
-  }, [running])
+  // Esc stops the run while the focus is in the conversation. An app listens on its chat pane; this
+  // demo listens on its own box so Esc elsewhere on the page is left alone.
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (running && event.key === "Escape") setRunning(false)
+  }
 
   return (
-    <div className="flex w-full max-w-md flex-col gap-3 text-sm">
+    <div className="flex w-full max-w-md flex-col gap-3 text-sm" onKeyDown={onKeyDown}>
       <Trace>
         <Tool state="output-available">
           <ToolHeader>
@@ -55,7 +52,7 @@ export function PatternInterruptStop() {
       </Trace>
       {running ? null : (
         <div className="flex flex-col gap-2">
-          <Status status="stopped">Stopped. The 1 edit made so far is kept.</Status>
+          <Status status="stopped">Stopped. The edit made so far is kept.</Status>
           <div className="flex flex-wrap gap-2 pl-6">
             <Button size="sm" variant="outline" className="rounded-full px-3" onClick={() => setRunning(true)}>
               Continue

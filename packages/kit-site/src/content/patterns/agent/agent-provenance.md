@@ -30,26 +30,27 @@ Everything an agent writes carries its name: its replies, the files it changed, 
 
 ## Behaviour rules
 
-1. Put the agent’s name and model on every reply it writes. A sub-agent uses its own name.
+1. Put the agent’s name and model on every reply it writes. A sub-agent uses its own name. Agent names are not translated.
 2. While it works, show what it does now, in words, under that name.
 3. Mark each changed file by who changed it: Agent, You, or both. Keep the mark until the change is committed or undone.
 4. When the agent commits, add a `Co-authored-by` trailer with the agent’s name and model. Never commit as the person alone.
 5. Text the agent wrote into the person’s own fields (a PR description, an issue) says so in a line at the end.
 6. Never present the agent’s output as the person’s: no first person on their behalf, no unmarked drafts sent from their account.
+7. Mark the agent with its name and an icon, never with a colour or a glow: colour is for status.
 
 ## Copy
 
 | Moment | en | zh |
 |---|---|---|
-| Byline | Fixer · Claude Opus 5.5 | 修复者 · Claude Opus 5.5 |
+| Byline (name, then the model in muted text) | Fixer  Claude Opus 5.5 | Fixer  Claude Opus 5.5 |
 | Working | Running `npm test -- src/auth` | 正在运行 `npm test -- src/auth` |
 | File mark | Agent / You | Agent / 你 |
-| Changed files | Changed 3 files | 改动了 3 个文件 |
+| Changed files | 3 files changed | 改动了 3 个文件 |
 | Commit trailer | `Co-authored-by: Fixer (Claude Opus 5.5) <agent@penguin.ooo>` | 同左，不翻译 |
-| Written by the agent | Written by Fixer. | 由修复者撰写。 |
+| Written by the agent | Written by Fixer. | 由 Fixer 撰写。 |
 
 ## References
 
 - Claude Code, [Settings](https://code.claude.com/docs/en/settings): `includeCoAuthoredBy` adds a `Co-Authored-By` trailer to commits and PRs.
 - Visual Studio Code, [Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits): agent edits are marked in the editor until kept or undone.
-- Cursor, [Cursor Blame](https://cursor.com/docs/integrations/cursor-blame): attributes lines to the agent or the person. The address now redirects to Cursor’s new documentation.
+- Cursor, [Cursor Blame](https://cursor.com/docs/integrations/cursor-blame): attributes lines to the agent or the person.

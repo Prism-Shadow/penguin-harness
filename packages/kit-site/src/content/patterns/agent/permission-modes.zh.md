@@ -23,10 +23,10 @@
 
 | 状态 | AG-UI 事件 | 界面上显示 | 何时结束 |
 |---|---|---|---|
-| 模式已设 | 客户端状态，随 `RUN_STARTED` 发送 | 输入框旁的模式名称 | 用户切换 |
+| 模式已设 | 每次运行的 `RunAgentInput.state` | 输入框旁的模式名称 | 用户切换 |
 | 被模式放行 | `TOOL_CALL_END`、`TOOL_CALL_RESULT` | 调用直接运行，不加说明 | – |
-| 被自动审查放行 | `TOOL_CALL_END`、自定义审查事件、`TOOL_CALL_RESULT` | 调用下方显示「已由自动审查放行」 | – |
-| 被自动审查拦截 | `TOOL_CALL_END`、自定义审查事件 | 调用被拒，附原因和「仅本次允许」 | 用户允许，或 Agent 继续 |
+| 被自动审查放行 | `TOOL_CALL_END`、`CUSTOM`（`name: "auto_review"`）、`TOOL_CALL_RESULT` | 调用下方显示「已由自动审查放行」 | – |
+| 被自动审查拦截 | `TOOL_CALL_END`、`CUSTOM`（`name: "auto_review"`） | 调用被拒，附原因和「仅本次允许」 | 用户允许，或 Agent 继续 |
 | 审查拿不准 | 带中断结果的 `RUN_FINISHED` | 常规的审批提问 | 用户决定 |
 | 多次拦截后暂停 | 带中断结果的 `RUN_FINISHED` | 「自动审查连续拦截了 3 次调用，请先检查再继续。」 | 用户继续 |
 
@@ -56,7 +56,7 @@
 | 总是询问 | Asks before every edit and command. | 每次编辑和运行命令前都先问。 |
 | 放行只读 | Reads without asking; asks before edits and commands. | 读取不问，编辑和运行命令前先问。 |
 | 放行编辑 | Edits project files without asking; asks before commands. | 编辑项目文件不问，运行命令前先问。 |
-| 自动审查 | A model checks each call and stops risky ones. | 由模型检查每次调用，拦下有风险的。 |
+| 自动审查 | Asks only when a model flags a call as risky. | 只有模型判定有风险时才问。 |
 | 全部放行 | Asks about nothing. Deny rules still apply. | 什么都不问，拒绝规则仍然生效。 |
 | 快捷键 | ⇧Tab next mode | ⇧Tab 切换到下一个模式 |
 | 放行 | Allowed by auto-review | 已由自动审查放行 |
@@ -67,6 +67,6 @@
 ## 参考
 
 - Claude Code，[Permission modes](https://code.claude.com/docs/en/permission-modes)：模式显示在状态栏，Shift+Tab 循环切换。
-- Claude Code，[Auto mode](https://code.claude.com/docs/en/auto-mode)：由分类器检查每次调用；“Blocked by auto mode”；`/permissions` 的 Recently blocked 标签页里按 `r` 重试；连续拦截 3 次或累计 20 次后暂停。
+- Claude Code，[Auto mode](https://code.claude.com/docs/en/auto-mode)：由分类器检查每次调用；“Blocked by auto mode”；`/permissions` 的 Recently blocked 标签页里按 `r` 重试。
 - Visual Studio Code，[Approvals](https://code.visualstudio.com/docs/agents/run/security)：Manual、Assisted 和 Allow all。
-- Cursor，[Run modes](https://cursor.com/docs/agent/security/run-modes)：Auto-review、Allowlist 和 Run everything；审查拿不准时会转为询问。该地址现在会跳转到 Cursor 的新文档。
+- Cursor，[Run modes](https://cursor.com/docs/agent/security/run-modes)：Auto-review、Allowlist 和 Run everything；审查拿不准时会转为询问。

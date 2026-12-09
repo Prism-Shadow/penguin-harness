@@ -43,9 +43,12 @@
 |---|---|---|
 | 转到后台 | Run in background ⌃B | 转到后台 ⌃B |
 | 行状态 | Running · 12 min / Needs you / Finished / Failed | 运行中 · 12 分钟 / 需要你处理 / 已完成 / 失败 |
-| 通知 | “{task}” needs you · Allow `{cmd}`? | “{task}”需要你处理 · 允许 `{cmd}` 吗？ |
+| 通知标题 | “{task}” needs you | 「{task}」需要你处理 |
+| 通知正文 | Allow `{cmd}`? | 是否允许 `{cmd}`？ |
 | 标签页标题 | (1) Needs you · {task} | (1) 需要你处理 · {task} |
-| 摘要 | Finished in 14 min · 3 files changed · All 24 tests pass | 14 分钟后完成 · 改动了 3 个文件 · 24 个测试全部通过 |
+| 摘要：完成 | Finished in 14 min | 已完成，用时 14 分钟 |
+| 摘要：文件 | 3 files changed | 改动了 3 个文件 |
+| 摘要：检查 | All 24 tests pass | 24 个测试全部通过 |
 | 摘要操作 | Show all 86 steps / Review changes | 显示全部 86 步 / 审阅改动 |
 
 ## 参考
@@ -53,5 +56,5 @@
 - Claude Code，[Interactive mode](https://code.claude.com/docs/en/interactive-mode)：Ctrl+B 把命令或 Agent 转到后台。
 - Claude Code，[Agent view](https://code.claude.com/docs/en/agent-view)：Working、Needs input、Idle、Completed、Failed、Stopped。
 - Claude Code，[Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web)：离开后仍继续运行的任务。
-- Visual Studio Code，[Background agents](https://code.visualstudio.com/docs/agents/overview)：会话需要确认时发系统通知；会话列表上的角标。
-- Cursor，[Background agents](https://cursor.com/docs/background-agent)：在远端运行并回报的 Agent。该地址现在会跳转到 Cursor 的新文档。
+- Visual Studio Code，[Agents overview](https://code.visualstudio.com/docs/agents/overview)：会话需要确认时发系统通知；会话列表上的角标。
+- Cursor，[Background agents](https://cursor.com/docs/background-agent)：在远端运行并回报的 Agent。

@@ -2,7 +2,7 @@
 title: Who did what
 titleZh: 谁做了什么
 description: Mark everything the agent wrote, so nobody takes it for the person’s own work.
-descriptionZh: 标出 Agent 写的每一处，别让人当成是用户自己写的。
+descriptionZh: 标出 Agent 写的每一处，免得被当成用户自己的成果。
 covers: Replies, live activity, changed files, commits
 coversZh: 回复、当前动作、改动的文件、提交
 group: agent
@@ -26,9 +26,8 @@ order: 1
 
 - Agent 写的每条回复，都带上它的名字和模型。
 - Agent 工作时，用一行字说明它此刻在做什么。
-- 每个改动的文件，标出最后是谁改的：Agent 还是用户。
+- 每个改动的文件，标出是谁改的：Agent、用户，或两者。
 - Agent 替用户提交代码或发布内容时，署上 Agent 的名字。
-- 用名字和图标标记 Agent，不用颜色，也不用光效。
 
 </Guidelines>
 
@@ -47,7 +46,7 @@ Agent 的回复看起来像用户自己发的消息。
 </Dont>
 <Do art="provenance-files-marked">
 
-用户看得出哪个文件是自己在 Agent 之后改过的。
+用户看得出哪些文件是自己改的，哪些是 Agent 改的，哪些两者都改过。
 
 </Do>
 <Dont art="provenance-files-unmarked">

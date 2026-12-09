@@ -59,4 +59,4 @@ When the agent finishes, the person sees what changed first: the files and their
 
 - Claude Code, [Checkpointing](https://code.claude.com/docs/en/checkpointing): `/rewind` restores code and conversation, conversation, or code, or summarizes from there; Bash changes are not tracked.
 - Visual Studio Code, [Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits): Keep and Undo per file and per change; Restore Checkpoint.
-- Cursor, [Checkpoints](https://cursor.com/docs/agent/overview): Restore Checkpoint reverts files only. The address now redirects to Cursor’s new documentation.
+- Cursor, [Checkpoints](https://cursor.com/docs/agent/overview): Restore Checkpoint reverts files only.

@@ -26,7 +26,7 @@ New text follows the reader only while they are at the end. Once they scroll up,
 | Following | `TEXT_MESSAGE_CONTENT`, `TOOL_CALL_ARGS` | The view stays at the end as text arrives | The person scrolls up |
 | Reading | Same | The view holds still; “Jump to latest” shows | The person jumps or scrolls back to the end |
 | Code block open | `TEXT_MESSAGE_CONTENT` inside a fence | The block renders as code, closed for now | The fence closes |
-| Log running | `TOOL_CALL_RESULT` chunks (or a custom event) | Lines append inside the tool’s box; the last line is marked | The command exits |
+| Log running | `CUSTOM` (`name: "tool_output"`) per chunk | Lines append inside the tool’s box; the last line is marked | `TOOL_CALL_RESULT` when the command exits |
 | Diff writing | `TOOL_CALL_ARGS` of an edit | The patch grows, with a “Writing” spinner | `TOOL_CALL_END` |
 
 ## Behaviour rules
@@ -51,4 +51,4 @@ New text follows the reader only while they are at the end. Once they scroll up,
 
 - Claude Code, [Fullscreen](https://code.claude.com/docs/en/fullscreen): the transcript keeps the reader’s place when they scroll back.
 - Visual Studio Code, [Chat overview](https://code.visualstudio.com/docs/agents/run/chat-view): responses stream with collapsible tool output.
-- Cursor, [Terminal](https://cursor.com/docs/agent/tools/terminal): command output streams inline. The address now redirects to Cursor’s new documentation.
+- Cursor, [Terminal](https://cursor.com/docs/agent/tools/terminal): command output streams inline.

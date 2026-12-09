@@ -53,4 +53,4 @@
 
 - Claude Code，[Interactive mode](https://code.claude.com/docs/en/interactive-mode)：工具调用逐行显示，Ctrl+O 展开对话记录。
 - Visual Studio Code，[Use tools with agents](https://code.visualstudio.com/docs/agents/run/tools)：每次调用可折叠，带输入和输出。
-- Cursor，[Agent overview](https://cursor.com/docs/agent/overview)：工具调用直接显示在对话里。该地址现在会跳转到 Cursor 的新文档。
+- Cursor，[Agent overview](https://cursor.com/docs/agent/overview)：工具调用直接显示在对话里。

@@ -43,9 +43,12 @@ The person can send a running task to the background and keep working. A task th
 |---|---|---|
 | Detach | Run in background ⌃B | 转到后台 ⌃B |
 | Row states | Running · 12 min / Needs you / Finished / Failed | 运行中 · 12 分钟 / 需要你处理 / 已完成 / 失败 |
-| Notification | “{task}” needs you · Allow `{cmd}`? | “{task}”需要你处理 · 允许 `{cmd}` 吗？ |
+| Notification title | “{task}” needs you | 「{task}」需要你处理 |
+| Notification body | Allow `{cmd}`? | 是否允许 `{cmd}`？ |
 | Tab title | (1) Needs you · {task} | (1) 需要你处理 · {task} |
-| Summary | Finished in 14 min · 3 files changed · All 24 tests pass | 14 分钟后完成 · 改动了 3 个文件 · 24 个测试全部通过 |
+| Summary, finished | Finished in 14 min | 已完成，用时 14 分钟 |
+| Summary, files | 3 files changed | 改动了 3 个文件 |
+| Summary, checks | All 24 tests pass | 24 个测试全部通过 |
 | Summary actions | Show all 86 steps / Review changes | 显示全部 86 步 / 审阅改动 |
 
 ## References
@@ -53,5 +56,5 @@ The person can send a running task to the background and keep working. A task th
 - Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Ctrl+B runs a command or agent in the background.
 - Claude Code, [Agent view](https://code.claude.com/docs/en/agent-view): Working, Needs input, Idle, Completed, Failed, Stopped.
 - Claude Code, [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web): tasks that keep running after you leave.
-- Visual Studio Code, [Background agents](https://code.visualstudio.com/docs/agents/overview): OS notifications when a session needs confirmation; badges on the session list.
-- Cursor, [Background agents](https://cursor.com/docs/background-agent): agents that run remotely and report back. The address now redirects to Cursor’s new documentation.
+- Visual Studio Code, [Agents overview](https://code.visualstudio.com/docs/agents/overview): OS notifications when a session needs confirmation; badges on the session list.
+- Cursor, [Background agents](https://cursor.com/docs/background-agent): agents that run remotely and report back.

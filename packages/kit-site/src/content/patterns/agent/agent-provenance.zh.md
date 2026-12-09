@@ -30,26 +30,27 @@ Agent 写的每样东西都带着它的名字：回复、改过的文件、提�
 
 ## 行为规则
 
-1. Agent 写的每条回复都带上它的名字和模型。子 Agent 用自己的名字。
+1. Agent 写的每条回复都带上它的名字和模型。子 Agent 用自己的名字。Agent 的名字不翻译。
 2. 工作时，在这个名字下用文字说明它此刻在做什么。
 3. 每个改动的文件都标明是谁改的：Agent、你，或两者。标记保留到改动被提交或撤销。
 4. Agent 提交时，加上写明 Agent 名字和模型的 `Co-authored-by` 尾注。绝不只以用户的名义提交。
 5. Agent 写进用户自己字段里的文字（PR 描述、Issue），在末尾用一行说明。
 6. 绝不把 Agent 的产出说成是用户的：不替用户用第一人称说话，不用用户的账号发出未标注的草稿。
+7. 用名字和图标标记 Agent，不用颜色，也不用光效：颜色只用来表示状态。
 
 ## 文案
 
 | 场景 | en | zh |
 |---|---|---|
-| 署名 | Fixer · Claude Opus 5.5 | 修复者 · Claude Opus 5.5 |
+| 署名（名字，后跟弱化显示的模型） | Fixer  Claude Opus 5.5 | Fixer  Claude Opus 5.5 |
 | 工作中 | Running `npm test -- src/auth` | 正在运行 `npm test -- src/auth` |
 | 文件标记 | Agent / You | Agent / 你 |
 | 改动的文件 | Changed 3 files | 改动了 3 个文件 |
 | 提交尾注 | `Co-authored-by: Fixer (Claude Opus 5.5) <agent@penguin.ooo>` | 同左，不翻译 |
-| Agent 撰写 | Written by Fixer. | 由修复者撰写。 |
+| Agent 撰写 | Written by Fixer. | 由 Fixer 撰写。 |
 
 ## 参考
 
 - Claude Code，[Settings](https://code.claude.com/docs/en/settings)：`includeCoAuthoredBy` 会在提交和 PR 中加上 `Co-Authored-By` 尾注。
 - Visual Studio Code，[Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits)：Agent 的编辑在编辑器里保持标记，直到保留或撤销。
-- Cursor，[Cursor Blame](https://cursor.com/docs/integrations/cursor-blame)：把每一行归到 Agent 或人。该地址现在会跳转到 Cursor 的新文档。
+- Cursor，[Cursor Blame](https://cursor.com/docs/integrations/cursor-blame)：把每一行归到 Agent 或人。

@@ -23,10 +23,10 @@ A permission mode decides how much the agent does without asking. The mode sits 
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
-| Mode set | Client state, sent with `RUN_STARTED` | The mode’s name beside the composer | The person changes it |
+| Mode set | `RunAgentInput.state` on each run | The mode’s name beside the composer | The person changes it |
 | Allowed by the mode | `TOOL_CALL_END`, `TOOL_CALL_RESULT` | The call runs; nothing extra | – |
-| Allowed by auto-review | `TOOL_CALL_END`, a custom review event, `TOOL_CALL_RESULT` | The call, with “Allowed by auto-review” under it | – |
-| Blocked by auto-review | `TOOL_CALL_END`, a custom review event | The call denied, the reason, and Allow once | The person allows it, or the agent moves on |
+| Allowed by auto-review | `TOOL_CALL_END`, `CUSTOM` (`name: "auto_review"`), `TOOL_CALL_RESULT` | The call, with “Allowed by auto-review” under it | – |
+| Blocked by auto-review | `TOOL_CALL_END`, `CUSTOM` (`name: "auto_review"`) | The call denied, the reason, and Allow once | The person allows it, or the agent moves on |
 | Review unsure | `RUN_FINISHED` with an interrupt | The usual approval question | The person decides |
 | Paused after blocks | `RUN_FINISHED` with an interrupt | “Auto-review blocked 3 calls in a row. Check them before going on.” | The person continues |
 
@@ -56,7 +56,7 @@ Auto-review:
 | Always ask | Asks before every edit and command. | 每次编辑和运行命令前都先问。 |
 | Allow reads | Reads without asking; asks before edits and commands. | 读取不问，编辑和运行命令前先问。 |
 | Allow edits | Edits project files without asking; asks before commands. | 编辑项目文件不问，运行命令前先问。 |
-| Auto-review | A model checks each call and stops risky ones. | 由模型检查每次调用，拦下有风险的。 |
+| Auto-review | Asks only when a model flags a call as risky. | 只有模型判定有风险时才问。 |
 | Allow all | Asks about nothing. Deny rules still apply. | 什么都不问，拒绝规则仍然生效。 |
 | Shortcut | ⇧Tab next mode | ⇧Tab 切换到下一个模式 |
 | Allowed | Allowed by auto-review | 已由自动审查放行 |
@@ -67,6 +67,6 @@ Auto-review:
 ## References
 
 - Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): modes shown in the status line, Shift+Tab to cycle.
-- Claude Code, [Auto mode](https://code.claude.com/docs/en/auto-mode): a classifier checks each call; “Blocked by auto mode”; a Recently blocked tab in `/permissions` where `r` retries; it pauses after 3 blocks in a row or 20 in total.
+- Claude Code, [Auto mode](https://code.claude.com/docs/en/auto-mode): a classifier checks each call; “Blocked by auto mode”; a Recently blocked tab in `/permissions` where `r` retries.
 - Visual Studio Code, [Approvals](https://code.visualstudio.com/docs/agents/run/security): Manual, Assisted and Allow all.
-- Cursor, [Run modes](https://cursor.com/docs/agent/security/run-modes): Auto-review, Allowlist and Run everything; the reviewer can fall back to asking. The address now redirects to Cursor’s new documentation.
+- Cursor, [Run modes](https://cursor.com/docs/agent/security/run-modes): Auto-review, Allowlist and Run everything; the reviewer can fall back to asking.

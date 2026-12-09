@@ -20,6 +20,12 @@ const reads = ["src/auth/refresh.ts", "src/auth/session.ts", "src/auth/token.ts"
 
 export function PatternToolCalls() {
   const [cancelled, setCancelled] = React.useState(false)
+  const slow = React.useRef<HTMLDivElement>(null)
+  // Cancel goes away once used, so the focus moves to the call's own line, which now says Cancelled.
+  const cancel = () => {
+    setCancelled(true)
+    requestAnimationFrame(() => slow.current?.querySelector("button")?.focus())
+  }
   return (
     <Trace className="w-full max-w-md">
       {/* Reads in a row fold into one line; it opens to the list. */}
@@ -43,7 +49,13 @@ export function PatternToolCalls() {
           <ToolDescription>+2 −1</ToolDescription>
         </ToolHeader>
         <ToolContent>
-          <ToolInput input={{ path: "src/auth/refresh.ts", oldText: "expiresAt", newText: "expiresAt - 30_000" }} />
+          <ToolInput
+            input={{
+              path: "src/auth/refresh.ts",
+              oldText: "expiresAt",
+              newText: "expiresAt - 30_000",
+            }}
+          />
         </ToolContent>
       </Tool>
       {/* A failure opens by itself and carries its first line on the line. */}
@@ -59,7 +71,7 @@ export function PatternToolCalls() {
         </ToolContent>
       </Tool>
       {/* A slow call shows its time and can be cancelled on its own. */}
-      <Tool state={cancelled ? "output-cancelled" : "input-available"}>
+      <Tool ref={slow} state={cancelled ? "output-cancelled" : "input-available"}>
         <ToolHeader>
           <ToolTitle>
             {cancelled ? "Cancelled" : "Running"} <code className="font-mono">npm run e2e</code>
@@ -69,7 +81,7 @@ export function PatternToolCalls() {
           </ToolDescription>
           {cancelled ? null : (
             <ToolAction>
-              <Button size="xs" variant="outline" onClick={() => setCancelled(true)}>
+              <Button size="xs" variant="outline" onClick={cancel}>
                 Cancel
               </Button>
             </ToolAction>

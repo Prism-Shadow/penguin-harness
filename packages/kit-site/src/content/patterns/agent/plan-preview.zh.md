@@ -49,7 +49,8 @@ Agent 改动任何东西之前，先提出计划：步骤，以及这些步骤�
 | 文件 | Will change | 将改动 |
 | 尚未改动 | Nothing changes until you approve. | 批准之前不会改动任何文件。 |
 | 按钮 | Edit ⌃G / Keep planning / Approve, ask before edits / Approve, allow edits | 编辑 ⌃G / 继续规划 / 批准，编辑前询问 / 批准，放行编辑 |
-| 已修改 | Version 2 · Revised after your comment: “{comment}” | 第 2 版 · 按你的意见修改：“{comment}” |
+| 版本 | Version 2 | 第 2 版 |
+| 已修改 | Revised after your comment: “{comment}” | 根据你的意见修改：「{comment}」 |
 | 步骤标记 | New / Changed | 新增 / 已修改 |
 | 进度 | 1 of 3 done | 已完成 1/3 |
 
@@ -57,4 +58,4 @@ Agent 改动任何东西之前，先提出计划：步骤，以及这些步骤�
 
 - Claude Code，[Permission modes](https://code.claude.com/docs/en/permission-modes)：计划模式；批准选项有 “Yes, and use auto mode”“Yes, manually approve edits” 和 “No, keep planning”；Ctrl+G 编辑计划。
 - Visual Studio Code，[Planning](https://code.visualstudio.com/docs/agents/run/planning)：先提计划再实现的规划 Agent。
-- Cursor，[Plan mode](https://cursor.com/docs/agent/plan-mode)：动手前可编辑的计划。该地址现在会跳转到 Cursor 的新文档。
+- Cursor，[Plan mode](https://cursor.com/docs/agent/plan-mode)：动手前可编辑的计划。

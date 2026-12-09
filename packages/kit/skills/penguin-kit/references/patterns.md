@@ -314,9 +314,8 @@ Group: Agent. Mark everything the agent wrote, so nobody takes it for the person
 
 - Put the agent’s name and model on every reply it writes.
 - While the agent works, say in one line what it is doing now.
-- Mark each changed file with who changed it last: the agent or the person.
+- Mark each changed file with who changed it: the agent, the person, or both.
 - When the agent commits or posts for the person, sign it as the agent.
-- Mark the agent with its name and an icon, never with a color or a glow.
 
 ### Do and don’t
 
@@ -328,7 +327,7 @@ The reply says which agent and model wrote it.
 The agent’s reply looks like the person’s own message.
 **Do**
 
-The person sees the one file they changed after the agent.
+The person sees which files they changed, which the agent did, and which both did.
 **Don't**
 
 The person’s edit and the agent’s look the same.
@@ -384,29 +383,30 @@ Everything an agent writes carries its name: its replies, the files it changed, 
 
 #### Behaviour rules
 
-1. Put the agent’s name and model on every reply it writes. A sub-agent uses its own name.
+1. Put the agent’s name and model on every reply it writes. A sub-agent uses its own name. Agent names are not translated.
 2. While it works, show what it does now, in words, under that name.
 3. Mark each changed file by who changed it: Agent, You, or both. Keep the mark until the change is committed or undone.
 4. When the agent commits, add a `Co-authored-by` trailer with the agent’s name and model. Never commit as the person alone.
 5. Text the agent wrote into the person’s own fields (a PR description, an issue) says so in a line at the end.
 6. Never present the agent’s output as the person’s: no first person on their behalf, no unmarked drafts sent from their account.
+7. Mark the agent with its name and an icon, never with a colour or a glow: colour is for status.
 
 #### Copy
 
 | Moment | en | zh |
 |---|---|---|
-| Byline | Fixer · Claude Opus 5.5 | 修复者 · Claude Opus 5.5 |
+| Byline (name, then the model in muted text) | Fixer  Claude Opus 5.5 | Fixer  Claude Opus 5.5 |
 | Working | Running `npm test -- src/auth` | 正在运行 `npm test -- src/auth` |
 | File mark | Agent / You | Agent / 你 |
-| Changed files | Changed 3 files | 改动了 3 个文件 |
+| Changed files | 3 files changed | 改动了 3 个文件 |
 | Commit trailer | `Co-authored-by: Fixer (Claude Opus 5.5) <agent@penguin.ooo>` | 同左，不翻译 |
-| Written by the agent | Written by Fixer. | 由修复者撰写。 |
+| Written by the agent | Written by Fixer. | 由 Fixer 撰写。 |
 
 #### References
 
 - Claude Code, [Settings](https://code.claude.com/docs/en/settings): `includeCoAuthoredBy` adds a `Co-Authored-By` trailer to commits and PRs.
 - Visual Studio Code, [Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits): agent edits are marked in the editor until kept or undone.
-- Cursor, [Cursor Blame](https://cursor.com/docs/integrations/cursor-blame): attributes lines to the agent or the person. The address now redirects to Cursor’s new documentation.
+- Cursor, [Cursor Blame](https://cursor.com/docs/integrations/cursor-blame): attributes lines to the agent or the person.
 
 ## Streaming
 
@@ -483,7 +483,7 @@ New text follows the reader only while they are at the end. Once they scroll up,
 | Following | `TEXT_MESSAGE_CONTENT`, `TOOL_CALL_ARGS` | The view stays at the end as text arrives | The person scrolls up |
 | Reading | Same | The view holds still; “Jump to latest” shows | The person jumps or scrolls back to the end |
 | Code block open | `TEXT_MESSAGE_CONTENT` inside a fence | The block renders as code, closed for now | The fence closes |
-| Log running | `TOOL_CALL_RESULT` chunks (or a custom event) | Lines append inside the tool’s box; the last line is marked | The command exits |
+| Log running | `CUSTOM` (`name: "tool_output"`) per chunk | Lines append inside the tool’s box; the last line is marked | `TOOL_CALL_RESULT` when the command exits |
 | Diff writing | `TOOL_CALL_ARGS` of an edit | The patch grows, with a “Writing” spinner | `TOOL_CALL_END` |
 
 #### Behaviour rules
@@ -508,14 +508,14 @@ New text follows the reader only while they are at the end. Once they scroll up,
 
 - Claude Code, [Fullscreen](https://code.claude.com/docs/en/fullscreen): the transcript keeps the reader’s place when they scroll back.
 - Visual Studio Code, [Chat overview](https://code.visualstudio.com/docs/agents/run/chat-view): responses stream with collapsible tool output.
-- Cursor, [Terminal](https://cursor.com/docs/agent/tools/terminal): command output streams inline. The address now redirects to Cursor’s new documentation.
+- Cursor, [Terminal](https://cursor.com/docs/agent/tools/terminal): command output streams inline.
 
 ## Tool calls
 
 Group: Agent. Show each call as one line that says what it did, with the details a click away.
 
-1. A verb and what it acted on
-2. Reads in a row, as one line
+1. Reads in a row, as one line
+2. A verb and what it acted on
 3. A failure opens, with its first line on the row
 4. Time so far, and Cancel for this call alone
 
@@ -524,7 +524,7 @@ Group: Agent. Show each call as one line that says what it did, with the details
 - Title a call with a verb and its object, as a person would say it: Read `src/auth.ts`, not `read_file`.
 - Keep finished calls closed, and open one by itself only when it fails.
 - Fold reads and searches in a row into one line with a count.
-- On a call that runs past a few seconds, show the time so far and a Cancel of its own.
+- On a call that runs past 10 seconds, show the time so far and a Cancel of its own.
 
 ### Do and don’t
 
@@ -616,7 +616,7 @@ Each tool call is one line that says what it did, in words, with its target in c
 
 - Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): tool calls shown as lines; Ctrl+O expands the transcript.
 - Visual Studio Code, [Use tools with agents](https://code.visualstudio.com/docs/agents/run/tools): each call collapsible, with its input and output.
-- Cursor, [Agent overview](https://cursor.com/docs/agent/overview): tool calls inline in the conversation. The address now redirects to Cursor’s new documentation.
+- Cursor, [Agent overview](https://cursor.com/docs/agent/overview): tool calls inline in the conversation.
 
 ## Tool approval
 
@@ -764,7 +764,7 @@ After the decision:
 
 ## Permission modes
 
-Group: Agent. Let the person choose how much the agent does without asking, and keep that choice in sight.
+Group: Agent. Let the person choose how much the agent does without asking, and keep it in sight.
 
 ### Guidelines
 
@@ -800,7 +800,7 @@ To run one call, the person has to turn every check off.
 - [Tool approval](patterns.md#tool-approval)
 - [Plan preview](patterns.md#plan-preview)
 - [Prompt Input](chat.md#prompt-input)
-- [Permission rule](chat.md#permission-rule)
+- [Permission Rule](chat.md#permission-rule)
 
 ### Code
 
@@ -833,10 +833,10 @@ A permission mode decides how much the agent does without asking. The mode sits 
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
-| Mode set | Client state, sent with `RUN_STARTED` | The mode’s name beside the composer | The person changes it |
+| Mode set | `RunAgentInput.state` on each run | The mode’s name beside the composer | The person changes it |
 | Allowed by the mode | `TOOL_CALL_END`, `TOOL_CALL_RESULT` | The call runs; nothing extra | – |
-| Allowed by auto-review | `TOOL_CALL_END`, a custom review event, `TOOL_CALL_RESULT` | The call, with “Allowed by auto-review” under it | – |
-| Blocked by auto-review | `TOOL_CALL_END`, a custom review event | The call denied, the reason, and Allow once | The person allows it, or the agent moves on |
+| Allowed by auto-review | `TOOL_CALL_END`, `CUSTOM` (`name: "auto_review"`), `TOOL_CALL_RESULT` | The call, with “Allowed by auto-review” under it | – |
+| Blocked by auto-review | `TOOL_CALL_END`, `CUSTOM` (`name: "auto_review"`) | The call denied, the reason, and Allow once | The person allows it, or the agent moves on |
 | Review unsure | `RUN_FINISHED` with an interrupt | The usual approval question | The person decides |
 | Paused after blocks | `RUN_FINISHED` with an interrupt | “Auto-review blocked 3 calls in a row. Check them before going on.” | The person continues |
 
@@ -866,7 +866,7 @@ Auto-review:
 | Always ask | Asks before every edit and command. | 每次编辑和运行命令前都先问。 |
 | Allow reads | Reads without asking; asks before edits and commands. | 读取不问，编辑和运行命令前先问。 |
 | Allow edits | Edits project files without asking; asks before commands. | 编辑项目文件不问，运行命令前先问。 |
-| Auto-review | A model checks each call and stops risky ones. | 由模型检查每次调用，拦下有风险的。 |
+| Auto-review | Asks only when a model flags a call as risky. | 只有模型判定有风险时才问。 |
 | Allow all | Asks about nothing. Deny rules still apply. | 什么都不问，拒绝规则仍然生效。 |
 | Shortcut | ⇧Tab next mode | ⇧Tab 切换到下一个模式 |
 | Allowed | Allowed by auto-review | 已由自动审查放行 |
@@ -877,9 +877,9 @@ Auto-review:
 #### References
 
 - Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): modes shown in the status line, Shift+Tab to cycle.
-- Claude Code, [Auto mode](https://code.claude.com/docs/en/auto-mode): a classifier checks each call; “Blocked by auto mode”; a Recently blocked tab in `/permissions` where `r` retries; it pauses after 3 blocks in a row or 20 in total.
+- Claude Code, [Auto mode](https://code.claude.com/docs/en/auto-mode): a classifier checks each call; “Blocked by auto mode”; a Recently blocked tab in `/permissions` where `r` retries.
 - Visual Studio Code, [Approvals](https://code.visualstudio.com/docs/agents/run/security): Manual, Assisted and Allow all.
-- Cursor, [Run modes](https://cursor.com/docs/agent/security/run-modes): Auto-review, Allowlist and Run everything; the reviewer can fall back to asking. The address now redirects to Cursor’s new documentation.
+- Cursor, [Run modes](https://cursor.com/docs/agent/security/run-modes): Auto-review, Allowlist and Run everything; the reviewer can fall back to asking.
 
 ## Plan preview
 
@@ -982,7 +982,8 @@ Before the agent changes anything, it proposes a plan: the steps and the files t
 | Files | Will change | 将改动 |
 | Nothing yet | Nothing changes until you approve. | 批准之前不会改动任何文件。 |
 | Buttons | Edit ⌃G / Keep planning / Approve, ask before edits / Approve, allow edits | 编辑 ⌃G / 继续规划 / 批准，编辑前询问 / 批准，放行编辑 |
-| Revised | Version 2 · Revised after your comment: “{comment}” | 第 2 版 · 按你的意见修改：“{comment}” |
+| Version | Version 2 | 第 2 版 |
+| Revised | Revised after your comment: “{comment}” | 根据你的意见修改：「{comment}」 |
 | Step marks | New / Changed | 新增 / 已修改 |
 | Progress | 1 of 3 done | 已完成 1/3 |
 
@@ -990,7 +991,7 @@ Before the agent changes anything, it proposes a plan: the steps and the files t
 
 - Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): plan mode; approve with “Yes, and use auto mode”, “Yes, manually approve edits” or “No, keep planning”; Ctrl+G edits the plan.
 - Visual Studio Code, [Planning](https://code.visualstudio.com/docs/agents/run/planning): a plan agent that proposes before it implements.
-- Cursor, [Plan mode](https://cursor.com/docs/agent/plan-mode): an editable plan before building. The address now redirects to Cursor’s new documentation.
+- Cursor, [Plan mode](https://cursor.com/docs/agent/plan-mode): an editable plan before building.
 
 ## Background tasks
 
@@ -1017,7 +1018,7 @@ The person comes back to the first of 86 steps.
 The notification says what the task needs.
 **Don't**
 
-A notification for every step, so all of them get ignored.
+Every step sends a notification, so the person ignores them all.
 **Do**
 
 The list shows the task is waiting for the person.
@@ -1083,9 +1084,12 @@ The person can send a running task to the background and keep working. A task th
 |---|---|---|
 | Detach | Run in background ⌃B | 转到后台 ⌃B |
 | Row states | Running · 12 min / Needs you / Finished / Failed | 运行中 · 12 分钟 / 需要你处理 / 已完成 / 失败 |
-| Notification | “{task}” needs you · Allow `{cmd}`? | “{task}”需要你处理 · 允许 `{cmd}` 吗？ |
+| Notification title | “{task}” needs you | 「{task}」需要你处理 |
+| Notification body | Allow `{cmd}`? | 是否允许 `{cmd}`？ |
 | Tab title | (1) Needs you · {task} | (1) 需要你处理 · {task} |
-| Summary | Finished in 14 min · 3 files changed · All 24 tests pass | 14 分钟后完成 · 改动了 3 个文件 · 24 个测试全部通过 |
+| Summary, finished | Finished in 14 min | 已完成，用时 14 分钟 |
+| Summary, files | 3 files changed | 改动了 3 个文件 |
+| Summary, checks | All 24 tests pass | 24 个测试全部通过 |
 | Summary actions | Show all 86 steps / Review changes | 显示全部 86 步 / 审阅改动 |
 
 #### References
@@ -1093,8 +1097,8 @@ The person can send a running task to the background and keep working. A task th
 - Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Ctrl+B runs a command or agent in the background.
 - Claude Code, [Agent view](https://code.claude.com/docs/en/agent-view): Working, Needs input, Idle, Completed, Failed, Stopped.
 - Claude Code, [Claude Code on the web](https://code.claude.com/docs/en/claude-code-on-the-web): tasks that keep running after you leave.
-- Visual Studio Code, [Background agents](https://code.visualstudio.com/docs/agents/overview): OS notifications when a session needs confirmation; badges on the session list.
-- Cursor, [Background agents](https://cursor.com/docs/background-agent): agents that run remotely and report back. The address now redirects to Cursor’s new documentation.
+- Visual Studio Code, [Agents overview](https://code.visualstudio.com/docs/agents/overview): OS notifications when a session needs confirmation; badges on the session list.
+- Cursor, [Background agents](https://cursor.com/docs/background-agent): agents that run remotely and report back.
 
 ## Interrupting
 
@@ -1121,7 +1125,7 @@ The person can’t tell whether the edit stayed.
 The message is marked as waiting for the step to end.
 **Don't**
 
-The message looks read while the agent works on without it.
+The message looks delivered while the agent works on without it.
 **Do**
 
 One slow call can be cancelled and the run goes on.
@@ -1170,7 +1174,7 @@ There are five ways to step into a run, and each has its own control. Stop (Esc)
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
 | Running | `RUN_STARTED` | Stop in the composer, “Esc to stop” | The run ends or is stopped |
-| Stopped | The client aborts; `RUN_FINISHED` or `RUN_ERROR` | “Stopped. The 1 edit made so far is kept.”, Continue, Undo | The person continues or sends |
+| Stopped | The client aborts; `RUN_FINISHED` or `RUN_ERROR` | “Stopped. The edit made so far is kept.”, Continue, Undo | The person continues or sends |
 | Queued | The client holds the message | The message, faded, “Sends after this step”, Send now | `STEP_FINISHED`, then a new run with the message |
 | Call cancelled | The client cancels one call; `TOOL_CALL_RESULT` | That call “Cancelled”; the run goes on | – |
 | Reconnecting | The stream drops | A banner: “Reconnecting…”; nothing is resent | The stream resumes |
@@ -1182,7 +1186,7 @@ There are five ways to step into a run, and each has its own control. Stop (Esc)
 Stop:
 
 1. Esc, or the stop button, stops the run at once. The current call is cancelled; finished calls are kept.
-2. The line Stop leaves says what was kept: “Stopped. The 1 edit made so far is kept.”, with Continue and Undo the edit.
+2. The line Stop leaves says what was kept: “Stopped. The edit made so far is kept.”, with Continue and Undo the edit.
 3. Offer Pause only if the runtime can hold a step and resume it exactly. Otherwise, Stop and Continue is the pause.
 
 Steer:
@@ -1209,13 +1213,15 @@ Retry:
 | Moment | en | zh |
 |---|---|---|
 | Hint | Esc to stop | 按 Esc 停止 |
-| Stopped | Stopped. The 1 edit made so far is kept. | 已停止，之前做的 1 处编辑保留。 |
+| Stopped | Stopped. The edit made so far is kept. | 已停止，已做的编辑保留。 |
 | After stop | Continue / Undo the edit | 继续 / 撤销这处编辑 |
 | Queued | Sends after this step · Send now | 这一步结束后发送 · 立即发送 |
 | Cancelled call | Cancelled | 已取消 |
 | Reconnecting | Connection lost. Reconnecting… | 连接已断开，正在重新连接… |
 | Away | While you were away · 3 steps | 你离开期间 · 3 步 |
-| Failed | The model is overloaded. Your work so far is kept. | 模型当前过载，已做的工作都保留。 |
+| Failed | The model is overloaded | 模型当前过载 |
+| What was kept | The 2 edits so far are kept. Retry repeats only the failed step. | 之前的 2 处编辑都保留。重试只重做失败的那一步。 |
+| Reconnected | Reconnected. | 已重新连接。 |
 | Retry | Retry | 重试 |
 
 #### References
@@ -1223,7 +1229,7 @@ Retry:
 - Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Esc interrupts; messages typed while it works are queued; Ctrl+X Ctrl+K stops background sub-agents.
 - Claude Code, [Sessions](https://code.claude.com/docs/en/sessions): `--continue` and `--resume`.
 - Visual Studio Code, [Get the agent back on track](https://code.visualstudio.com/docs/agents/guides/get-agent-back-on-track): Add to Queue, Steer with Message, Stop and Send; steering waits for the current tool call.
-- Cursor, [Agent overview](https://cursor.com/docs/agent/overview): queued messages that can be reordered; Send now steers at the next tool call. The address now redirects to Cursor’s new documentation.
+- Cursor, [Agent overview](https://cursor.com/docs/agent/overview): queued messages that can be reordered; Send now steers at the next tool call.
 
 ## Review and undo
 
@@ -1330,11 +1336,11 @@ When the agent finishes, the person sees what changed first: the files and their
 
 - Claude Code, [Checkpointing](https://code.claude.com/docs/en/checkpointing): `/rewind` restores code and conversation, conversation, or code, or summarizes from there; Bash changes are not tracked.
 - Visual Studio Code, [Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits): Keep and Undo per file and per change; Restore Checkpoint.
-- Cursor, [Checkpoints](https://cursor.com/docs/agent/overview): Restore Checkpoint reverts files only. The address now redirects to Cursor’s new documentation.
+- Cursor, [Checkpoints](https://cursor.com/docs/agent/overview): Restore Checkpoint reverts files only.
 
 ## Cost and usage
 
-Group: Agent. Show what a run costs while it runs, and pause at the limit the person set.
+Group: Agent. Show what the session costs as it runs, and pause at the limit the person set.
 
 ### Guidelines
 
@@ -1400,7 +1406,7 @@ The composer shows what the session has cost so far, against the limit the perso
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
-| Running | `RUN_STARTED`, usage in a custom event per step | `$0.42 / $2.00`, updated after each step | 80% |
+| Running | `RUN_STARTED`, `CUSTOM` (`name: "usage"`) after each step | `$0.42 / $2.00`, updated after each step | 80% |
 | Near | Same | The cost with a warning icon, in the foreground colour | The limit |
 | At the limit | `RUN_FINISHED` with an interrupt after a step | “Paused at your $2.00 limit”, what was kept, End here and Raise and continue | The person decides |
 | Raised | `RUN_STARTED` (resuming) | The new limit | – |
@@ -1423,14 +1429,14 @@ The composer shows what the session has cost so far, against the limit the perso
 | Meter | $0.42 / $2.00 | $0.42 / $2.00 |
 | Near | Near the limit | 接近上限 |
 | Paused | Paused at your $2.00 limit | 已在 $2.00 上限处暂停 |
-| Kept | The run stopped after its last step. The 3 edits so far are kept. | 运行在上一步结束后停下，之前的 3 处编辑都保留。 |
+| Kept | The run paused after its last step. The 3 edits so far are kept. | 运行在上一步结束后停下，之前的 3 处编辑都保留。 |
 | Actions | End here / Raise to $4.00 and continue | 到此为止 / 上限提到 $4.00 并继续 |
 | Breakdown | This session · Replies and thinking · Bash · File reads · Sub-agent “Researcher” | 本会话 · 回复与思考 · Bash · 读取文件 · 子 Agent「研究员」 |
 | Org limit | Your organization’s limit. Ask an admin to raise it. | 这是组织设的上限，请联系管理员提高。 |
 
 #### References
 
-- Claude Code, [Costs](https://code.claude.com/docs/en/costs): `/usage` attributes cost to skills, sub-agents and MCP; `--max-budget-usd`.
+- Claude Code, [Costs](https://code.claude.com/docs/en/costs): `/usage` shows the session’s estimated cost and, on plans, the share of usage by skill, sub-agent, plugin and MCP server; `--max-budget-usd` caps a run.
 - Claude Code, [Status line](https://code.claude.com/docs/en/statusline): session cost in the status line.
 - Visual Studio Code, [Optimize usage](https://code.visualstudio.com/docs/agents/guides/optimize-usage): AI credits; a $0 budget stops overage.
-- Cursor, [Usage limits](https://cursor.com/docs/account/usage-limits): spend limits, and requests are never downgraded silently. The address now redirects to Cursor’s new documentation.
+- Cursor, [Usage limits](https://cursor.com/docs/account/usage-limits): spend limits, and requests are never downgraded silently.

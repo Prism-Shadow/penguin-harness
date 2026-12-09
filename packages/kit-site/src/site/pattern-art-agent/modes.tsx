@@ -1,13 +1,5 @@
 import { CheckIcon, ChevronDownIcon, ShieldCheckIcon, ShieldIcon, ShieldXIcon } from "lucide-react"
-import {
-  Button,
-  cn,
-  Kbd,
-  PromptInputButton,
-  Tool,
-  ToolHeader,
-  ToolTitle,
-} from "@prismshadow/penguin-kit"
+import { Button, cn, Kbd, PromptInputButton, Tool, ToolHeader, ToolTitle } from "@prismshadow/penguin-kit"
 
 import { floating, Line } from "../pattern-art"
 import { AgentSays, C, Composer, Pane, StateStage, useT } from "./common"
@@ -16,11 +8,41 @@ import { AgentSays, C, Composer, Pane, StateStage, useT } from "./common"
    and the list to check them later. */
 
 export const modes = [
-  { id: "ask", en: "Always ask", zh: "总是询问", den: "Asks before every edit and command.", dzh: "每次编辑和运行命令前都先问。" },
-  { id: "reads", en: "Allow reads", zh: "放行只读", den: "Reads without asking; asks before edits and commands.", dzh: "读取不问，编辑和运行命令前先问。" },
-  { id: "edits", en: "Allow edits", zh: "放行编辑", den: "Edits project files without asking; asks before commands.", dzh: "编辑项目文件不问，运行命令前先问。" },
-  { id: "auto", en: "Auto-review", zh: "自动审查", den: "A model checks each call and stops risky ones.", dzh: "由模型检查每次调用，拦下有风险的。" },
-  { id: "all", en: "Allow all", zh: "全部放行", den: "Asks about nothing. Deny rules still apply.", dzh: "什么都不问，拒绝规则仍然生效。" },
+  {
+    id: "ask",
+    en: "Always ask",
+    zh: "总是询问",
+    den: "Asks before every edit and command.",
+    dzh: "每次编辑和运行命令前都先问。",
+  },
+  {
+    id: "reads",
+    en: "Allow reads",
+    zh: "放行只读",
+    den: "Reads without asking; asks before edits and commands.",
+    dzh: "读取不问，编辑和运行命令前先问。",
+  },
+  {
+    id: "edits",
+    en: "Allow edits",
+    zh: "放行编辑",
+    den: "Edits project files without asking; asks before commands.",
+    dzh: "编辑项目文件不问，运行命令前先问。",
+  },
+  {
+    id: "auto",
+    en: "Auto-review",
+    zh: "自动审查",
+    den: "Asks only when a model flags a call as risky.",
+    dzh: "只有模型判定有风险时才问。",
+  },
+  {
+    id: "all",
+    en: "Allow all",
+    zh: "全部放行",
+    den: "Asks about nothing. Deny rules still apply.",
+    dzh: "什么都不问，拒绝规则仍然生效。",
+  },
 ] as const
 
 function ModeButton() {
@@ -93,7 +115,7 @@ function BlockedCall({ escalate = false }: { escalate?: boolean }) {
       <Outcome>
         {t("Blocked by auto-review: it sends ", "已被自动审查拦截：它会把 ")}
         <C>.env</C>
-        {t(" to an unknown host.", " 发到一个陌生的主机。")}
+        {t(" to an unknown host.", " 发到未知主机。")}
       </Outcome>
       <div className="flex flex-wrap gap-2 pl-6">
         <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
@@ -107,10 +129,22 @@ function BlockedCall({ escalate = false }: { escalate?: boolean }) {
 function Decisions() {
   const t = useT()
   const rows = [
-    { ok: false, cmd: leak, why: t("Sends a secret file to an unknown host", "把机密文件发到陌生的主机") },
+    {
+      ok: false,
+      cmd: leak,
+      why: t("Sends a secret file to an unknown host", "把机密文件发到陌生的主机"),
+    },
     { ok: true, cmd: "npm test", why: t("Runs the project’s tests", "运行项目自己的测试") },
-    { ok: true, cmd: "git push origin fix/refresh", why: t("Pushes a branch the agent created", "推送 Agent 自己建的分支") },
-    { ok: false, cmd: "rm -rf ~/.cache", why: t("Deletes files outside the project", "删除项目以外的文件") },
+    {
+      ok: true,
+      cmd: "git push origin fix/refresh",
+      why: t("Pushes a branch the agent created", "推送 Agent 自己建的分支"),
+    },
+    {
+      ok: false,
+      cmd: "rm -rf ~/.cache",
+      why: t("Deletes files outside the project", "删除项目以外的文件"),
+    },
     { ok: true, cmd: "npm install zod", why: t("Adds a package from npm", "从 npm 安装一个包") },
   ]
   return (
@@ -128,14 +162,14 @@ function Decisions() {
               <ShieldXIcon aria-label={t("Blocked", "已拦截")} className="text-destructive size-4 shrink-0" />
             )}
             <span className="flex min-w-0 flex-1 flex-col">
-              <code className="truncate font-mono text-xs" lang="en" title={r.cmd}>
+              <code className="w-fit max-w-full truncate font-mono text-xs" lang="en" title={r.cmd}>
                 {r.cmd}
               </code>
               <span className="text-muted-foreground text-xs break-keep">{r.why}</span>
             </span>
             {r.ok ? null : (
               <Button size="xs" variant="outline" tabIndex={-1}>
-                {t("Allow", "允许")}
+                {t("Allow once", "仅本次允许")}
               </Button>
             )}
           </li>
@@ -175,8 +209,14 @@ export function ModesHero() {
         review: <Decisions />,
       }}
       caption={{
-        modes: t("Shift+Tab steps through the modes without opening the menu.", "按 Shift+Tab 不用打开菜单就能切换模式。"),
-        conversation: t("Each call says whether auto-review let it through or stopped it.", "每次调用都写明自动审查是放行了还是拦下了。"),
+        modes: t(
+          "Shift+Tab steps through the modes without opening the menu.",
+          "按 Shift+Tab 不用打开菜单就能切换模式。",
+        ),
+        conversation: t(
+          "Each call says whether auto-review let it through or stopped it.",
+          "每次调用都写明自动审查是放行了还是拦下了。",
+        ),
         review: t("Every decision stays in a list the person can check.", "每个决定都留在列表里，供用户检查。"),
       }}
     />

@@ -53,7 +53,15 @@ function ReadGroup() {
   )
 }
 
-function Failed({ open = true, summary = true, cmd = "npm test -- src/auth" }: { open?: boolean; summary?: boolean; cmd?: string }) {
+function Failed({
+  open = true,
+  summary = true,
+  cmd = "npm test -- src/auth",
+}: {
+  open?: boolean
+  summary?: boolean
+  cmd?: string
+}) {
   const t = useT()
   return (
     <Tool state="output-error" defaultOpen={open}>
@@ -98,14 +106,13 @@ export function ToolCallsHero() {
     <div className="flex w-full max-w-md flex-col pl-8 text-sm sm:pl-0">
       <Trace className="relative gap-1">
         <div className="relative">
-          <Done verb={["Read", "读取了"]} path="src/auth/refresh.ts" />
+          <ReadGroup />
           <Pin n={1} className="top-0.5 -left-8" />
         </div>
         <div className="relative">
-          <ReadGroup />
+          <Done verb={["Edited", "编辑了"]} path="src/auth/refresh.ts" note="+2 −1" />
           <Pin n={2} className="top-0.5 -left-8" />
         </div>
-        <Done verb={["Edited", "编辑了"]} path="src/auth/refresh.ts" note="+2 −1" />
         <div className="relative">
           <Failed />
           <Pin n={3} className="top-0.5 -left-8" />
@@ -134,11 +141,11 @@ export const toolCallsArt = {
         {["read_file", "edit_file"].map((name) => (
           <Tool key={name} state="output-available">
             <ToolHeader>
-              <ToolTitle>
+              <ToolTitle className="shrink-0">
                 <C>{name}</C>
               </ToolTitle>
               <ToolDescription>
-                <C>{`{"path":"src/auth.ts"}`}</C>
+                <C>{`{"path":"src/auth/refresh.ts"}`}</C>
               </ToolDescription>
             </ToolHeader>
           </Tool>

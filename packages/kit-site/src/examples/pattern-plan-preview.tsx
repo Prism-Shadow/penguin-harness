@@ -26,7 +26,7 @@ export function PatternPlanPreview() {
   return (
     <Plan className="w-full max-w-md">
       <PlanHeader>
-        <PlanTitle>Plan: refresh tokens before they expire</PlanTitle>
+        <PlanTitle>Plan: refresh before expiry</PlanTitle>
       </PlanHeader>
       <PlanContent>
         <PlanSteps>
@@ -51,7 +51,7 @@ export function PatternPlanPreview() {
         <Button size="sm" variant="ghost" className="me-auto rounded-full px-3">
           <PencilIcon data-icon="inline-start" />
           Edit
-          <Kbd>⌃G</Kbd>
+          <Kbd aria-hidden="true">⌃G</Kbd>
         </Button>
         <Button size="sm" variant="outline" className="rounded-full px-3">
           Keep planning

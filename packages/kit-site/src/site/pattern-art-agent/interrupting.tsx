@@ -1,7 +1,6 @@
 import { OctagonXIcon, WifiIcon } from "lucide-react"
 import {
   Alert,
-  AlertAction,
   AlertBanner,
   AlertDescription,
   AlertTitle,
@@ -47,7 +46,7 @@ function Stopped({ said = true }: { said?: boolean }) {
   return (
     <div className="flex flex-col gap-2">
       <Status status="stopped" className="text-sm break-keep">
-        {said ? t("Stopped. The 1 edit made so far is kept.", "已停止，之前做的 1 处编辑保留。") : t("Stopped", "已停止")}
+        {said ? t("Stopped. The edit made so far is kept.", "已停止，已做的编辑保留。") : t("Stopped", "已停止")}
       </Status>
       {said ? (
         <div className="flex flex-wrap gap-2 pl-6">
@@ -96,7 +95,7 @@ function Queued({ marked = true }: { marked?: boolean }) {
   return (
     <Message align="end">
       <MessageContent>
-        <Bubble variant="muted" align="end" className={marked ? "opacity-60" : undefined}>
+        <Bubble variant="muted" align="end" className={marked ? "text-muted-foreground" : undefined}>
           <BubbleContent>{t("Keep the old /token endpoint too.", "旧的 /token 接口也保留。")}</BubbleContent>
         </Bubble>
         {marked ? (
@@ -165,9 +164,7 @@ function ReconnectScene() {
     <Pane className="text-sm">
       <AlertBanner variant="info">
         <WifiIcon />
-        <AlertDescription className="break-keep">
-          {t("Reconnected. The agent kept working while you were away.", "已重新连接。你离开期间，Agent 一直在工作。")}
-        </AlertDescription>
+        <AlertDescription className="break-keep">{t("Reconnected.", "已重新连接。")}</AlertDescription>
       </AlertBanner>
       <div className="flex flex-col gap-3 p-3">
         <Trace>
@@ -205,16 +202,19 @@ function RetryScene() {
       </Trace>
       <Alert variant="destructive">
         <OctagonXIcon />
-        <AlertTitle>{t("The model is overloaded", "模型过载")}</AlertTitle>
+        <AlertTitle>{t("The model is overloaded", "模型当前过载")}</AlertTitle>
         <AlertDescription className="break-keep text-pretty">
-          {t("The 2 edits so far are kept. Retry repeats only the last step.", "之前的 2 处编辑都保留。重试只会重做最后一步。")}
+          {t(
+            "The 2 edits so far are kept. Retry repeats only the failed step.",
+            "之前的 2 处编辑都保留。重试只重做失败的那一步。",
+          )}
         </AlertDescription>
-        <AlertAction>
-          <Button size="xs" tabIndex={-1}>
-            {t("Retry", "重试")}
-          </Button>
-        </AlertAction>
       </Alert>
+      <div className="flex justify-end">
+        <Button size="sm" tabIndex={-1} className="rounded-full px-3">
+          {t("Retry", "重试")}
+        </Button>
+      </div>
     </div>
   )
 }
@@ -242,8 +242,14 @@ export function InterruptingHero() {
       caption={{
         stop: t("Esc stops the run; what was done stays.", "按 Esc 停止运行，已经做完的保留。"),
         steer: t("A message sent mid-run waits for the next step.", "运行中发的消息，等到下一步再交给 Agent。"),
-        cancel: t("Cancel ends one call; the stop button ends the run.", "「取消」只结束一次调用，停止按钮结束整次运行。"),
-        reconnect: t("What ran while the person was away is marked, never run again.", "用户离开期间运行过的会被标出，不会再运行一遍。"),
+        cancel: t(
+          "Cancel ends one call; the stop button ends the run.",
+          "「取消」只结束一次调用，停止按钮结束整次运行。",
+        ),
+        reconnect: t(
+          "What ran while the person was away is marked, never run again.",
+          "用户离开期间运行过的会被标出，不会再运行一遍。",
+        ),
         retry: t("Retry repeats the failed step, not the whole turn.", "重试只重做失败的那一步，而不是整轮。"),
       }}
     />

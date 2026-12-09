@@ -59,4 +59,4 @@ Agent 完成后，用户先看到改了什么：文件和它们的 Diff。用户
 
 - Claude Code，[Checkpointing](https://code.claude.com/docs/en/checkpointing)：`/rewind` 可恢复代码和对话、只恢复对话或只恢复代码，或从那里开始总结；Bash 造成的改动不在跟踪范围内。
 - Visual Studio Code，[Review code edits](https://code.visualstudio.com/docs/agents/run/review-code-edits)：按文件、按改动保留或撤销；Restore Checkpoint。
-- Cursor，[Checkpoints](https://cursor.com/docs/agent/overview)：Restore Checkpoint 只恢复文件。该地址现在会跳转到 Cursor 的新文档。
+- Cursor，[Checkpoints](https://cursor.com/docs/agent/overview)：Restore Checkpoint 只恢复文件。

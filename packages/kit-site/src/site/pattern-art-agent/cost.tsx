@@ -29,9 +29,12 @@ function CostMeter({ value }: { value: number }) {
   const near = value / limit >= 0.8
   return (
     <span className="text-muted-foreground me-1 flex shrink-0 items-center gap-1.5 text-xs tabular-nums" lang="en">
-      {near ? <TriangleAlertIcon aria-label={t("Near the limit", "接近上限")} className="text-warning size-3.5" /> : null}
-      <span className={cn(near && "text-foreground")}>${value.toFixed(2)}</span>
-      <span>/ ${limit.toFixed(2)}</span>
+      {near ? (
+        <TriangleAlertIcon role="img" aria-label={t("Near the limit", "接近上限")} className="text-warning size-3.5" />
+      ) : null}
+      <span>
+        <span className={cn(near && "text-foreground")}>${value.toFixed(2)}</span> / ${limit.toFixed(2)}
+      </span>
     </span>
   )
 }
@@ -41,7 +44,12 @@ function Streaming({ value }: { value: number }) {
   return (
     <div className="flex flex-col gap-3 text-sm">
       <AgentSays>
-        <p>{t("The suite passes. Now I’ll update the client’s retry so a 401 waits for the new token…", "测试全部通过。接下来改客户端的重试，让 401 等新令牌就绪…")}</p>
+        <p>
+          {t(
+            "The suite passes. Now I’ll update the client’s retry so a 401 waits for the new token…",
+            "测试全部通过。接下来改客户端的重试，让 401 等新令牌就绪…",
+          )}
+        </p>
       </AgentSays>
       <Composer status="streaming" end={<CostMeter value={value} />} />
     </div>
@@ -79,7 +87,10 @@ function AtLimit() {
         <CirclePauseIcon className="text-warning" />
         <AlertTitle>{t("Paused at your $2.00 limit", "已在 $2.00 上限处暂停")}</AlertTitle>
         <AlertDescription className="break-keep text-pretty">
-          {t("The run stopped after its last step. The 3 edits so far are kept.", "运行在上一步结束后停下，之前的 3 处编辑都保留。")}
+          {t(
+            "The run paused after its last step. The 3 edits so far are kept.",
+            "运行在上一步结束后暂停，之前的 3 处编辑都保留。",
+          )}
         </AlertDescription>
       </Alert>
       <div className="flex flex-wrap justify-end gap-2">
@@ -118,10 +129,15 @@ function KilledMidEdit() {
 function ByTool({ split = true }: { split?: boolean }) {
   const t = useT()
   const items = [
-    { key: "model", label: t("Replies and thinking", "回复和思考"), value: 0.71, display: "$0.71" },
+    { key: "model", label: t("Replies and thinking", "回复与思考"), value: 0.71, display: "$0.71" },
     { key: "bash", label: "Bash", value: 0.38, display: "$0.38" },
     { key: "read", label: t("File reads", "读取文件"), value: 0.24, display: "$0.24" },
-    { key: "sub", label: t("Sub-agent “Researcher”", "子 Agent「研究员」"), value: 0.31, display: "$0.31" },
+    {
+      key: "sub",
+      label: t("Sub-agent “Researcher”", "子 Agent「Researcher」"),
+      value: 0.31,
+      display: "$0.31",
+    },
   ]
   return (
     <Pane className="flex flex-col gap-2 p-3 text-sm">
@@ -142,9 +158,11 @@ function ByTool({ split = true }: { split?: boolean }) {
 function WarningDialog() {
   const t = useT()
   return (
-    <div className="relative flex min-h-48 w-full flex-col">
-      <Streaming value={1.64} />
-      <span className={cn(scrim, "rounded-lg")} />
+    <div className="relative flex min-h-48 w-full flex-col overflow-hidden rounded-lg">
+      <div className="p-3">
+        <Streaming value={1.64} />
+      </div>
+      <span className={scrim} />
       <div className={cn(dialogSurface, "absolute inset-x-4 top-6 flex flex-col gap-2 rounded-xl p-3 text-xs")}>
         <span className="text-sm font-medium">{t("You’ve used 82% of your limit", "你已用掉上限的 82%")}</span>
         <span className="flex justify-end">
@@ -179,7 +197,10 @@ export function CostHero() {
         running: t("The cost so far, against the limit the person set.", "目前花了多少，对照用户设的上限。"),
         near: t("Past 80%, the cost itself turns into the warning.", "超过 80% 时，费用本身变成提醒。"),
         limit: t("At the limit the run pauses after its step and asks.", "到了上限，运行在这一步结束后暂停并询问。"),
-        tools: t("What each tool and sub-agent cost, so the person knows what to cut.", "每个工具和子 Agent 各花了多少，用户就知道该省哪里。"),
+        tools: t(
+          "What each tool and sub-agent cost, so the person knows what to cut.",
+          "每个工具和子 Agent 各花了多少，用户就知道该省哪里。",
+        ),
       }}
     />
   )

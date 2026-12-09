@@ -32,7 +32,7 @@ export function PatternCostLimit() {
           <Alert>
             <CirclePauseIcon className="text-warning" />
             <AlertTitle>{limit === 2 ? "Paused at your $2.00 limit" : "Paused at your $4.00 limit"}</AlertTitle>
-            <AlertDescription>The run stopped after its last step. Its work is kept.</AlertDescription>
+            <AlertDescription>The run paused after its last step. Its work is kept.</AlertDescription>
           </Alert>
           <div className="flex flex-wrap justify-end gap-2">
             <Button
@@ -61,9 +61,10 @@ export function PatternCostLimit() {
         <PromptInputFooter>
           <PromptInputTools />
           <span className="text-muted-foreground me-1 flex items-center gap-1.5 text-xs tabular-nums">
-            {near ? <TriangleAlertIcon aria-label="Near the limit" className="text-warning size-3.5" /> : null}
-            <span className={near ? "text-foreground" : undefined}>${spent.toFixed(2)}</span>
-            <span>/ ${limit.toFixed(2)}</span>
+            {near ? <TriangleAlertIcon role="img" aria-label="Near the limit" className="text-warning size-3.5" /> : null}
+            <span>
+              <span className={near ? "text-foreground" : undefined}>${spent.toFixed(2)}</span> / ${limit.toFixed(2)}
+            </span>
           </span>
           <PromptInputSubmit disabled={paused} />
         </PromptInputFooter>

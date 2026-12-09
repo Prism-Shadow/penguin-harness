@@ -49,7 +49,8 @@ Before the agent changes anything, it proposes a plan: the steps and the files t
 | Files | Will change | 将改动 |
 | Nothing yet | Nothing changes until you approve. | 批准之前不会改动任何文件。 |
 | Buttons | Edit ⌃G / Keep planning / Approve, ask before edits / Approve, allow edits | 编辑 ⌃G / 继续规划 / 批准，编辑前询问 / 批准，放行编辑 |
-| Revised | Version 2 · Revised after your comment: “{comment}” | 第 2 版 · 按你的意见修改：“{comment}” |
+| Version | Version 2 | 第 2 版 |
+| Revised | Revised after your comment: “{comment}” | 根据你的意见修改：「{comment}」 |
 | Step marks | New / Changed | 新增 / 已修改 |
 | Progress | 1 of 3 done | 已完成 1/3 |
 
@@ -57,4 +58,4 @@ Before the agent changes anything, it proposes a plan: the steps and the files t
 
 - Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): plan mode; approve with “Yes, and use auto mode”, “Yes, manually approve edits” or “No, keep planning”; Ctrl+G edits the plan.
 - Visual Studio Code, [Planning](https://code.visualstudio.com/docs/agents/run/planning): a plan agent that proposes before it implements.
-- Cursor, [Plan mode](https://cursor.com/docs/agent/plan-mode): an editable plan before building. The address now redirects to Cursor’s new documentation.
+- Cursor, [Plan mode](https://cursor.com/docs/agent/plan-mode): an editable plan before building.

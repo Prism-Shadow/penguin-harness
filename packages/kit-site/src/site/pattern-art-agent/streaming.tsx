@@ -26,9 +26,9 @@ import { AgentSays, C, Pane, StateStage, UserSays, useT } from "./common"
 /* Streaming: follow the end only while the reader is there; logs, code and diffs as they arrive. */
 
 const partialEn =
-  "The refresh runs after the token expires. Start it 30 seconds early:\n\n```ts\nfunction scheduleRefresh(t: Token) {\n  const at = t.expiresAt - 30_000\n  return setTimeout(refresh, at - Da"
+  "The refresh runs after the token expires. Start it 30 seconds early:\n\n```ts\nfunction schedule(t: Token) {\n  const at = t.expiresAt - 30_000\n  return later(refre"
 const partialZh =
-  "刷新发生在令牌过期之后。改成提前 30 秒开始：\n\n```ts\nfunction scheduleRefresh(t: Token) {\n  const at = t.expiresAt - 30_000\n  return setTimeout(refresh, at - Da"
+  "刷新发生在令牌过期之后。改成提前 30 秒开始：\n\n```ts\nfunction schedule(t: Token) {\n  const at = t.expiresAt - 30_000\n  return later(refre"
 
 /** The reply as it streams: prose, then a code block still being written. */
 function StreamingReply({ raw = false }: { raw?: boolean }) {
@@ -36,11 +36,11 @@ function StreamingReply({ raw = false }: { raw?: boolean }) {
   const text = t(partialEn, partialZh)
   return (
     <AgentSays>
-      {raw ? (
-        <p className="font-sans whitespace-pre-wrap">{text}</p>
-      ) : (
-        <Markdown streaming>{text}</Markdown>
-      )}
+      {raw ? <p className="font-sans whitespace-pre-wrap">{text}</p> : <Markdown streaming>{text}</Markdown>}
+      <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
+        <Spinner className="size-3.5" />
+        {t("Writing", "正在写入")}
+      </span>
     </AgentSays>
   )
 }
@@ -58,9 +58,17 @@ function Window({ at, jump = true }: { at: "end" | "earlier"; jump?: boolean }) 
               <p>
                 {t("The access token lives for 60 minutes. ", "访问令牌的有效期是 60 分钟。")}
                 <C>scheduleRefresh</C>
-                {t(" starts the refresh at the expiry time, so the first request after it fails with 401.", " 在过期的那一刻才开始刷新，所以紧接着的第一个请求会返回 401。")}
+                {t(
+                  " starts the refresh at the expiry time, so the first request after it fails with 401.",
+                  " 在过期的那一刻才开始刷新，所以紧接着的第一个请求会返回 401。",
+                )}
               </p>
-              <p>{t("The retry then signs the person out instead of waiting for the new token.", "随后的重试没有等新令牌，而是直接把用户登出了。")}</p>
+              <p>
+                {t(
+                  "The retry then signs the person out instead of waiting for the new token.",
+                  "随后的重试没有等新令牌，而是直接把用户登出了。",
+                )}
+              </p>
             </AgentSays>
           </>
         ) : (
@@ -75,7 +83,7 @@ function Window({ at, jump = true }: { at: "end" | "earlier"; jump?: boolean }) 
           size="sm"
           variant="outline"
           tabIndex={-1}
-          className="bg-background absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full px-3 shadow-sm"
+          className="bg-background absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full px-3"
         >
           <ArrowDownIcon data-icon="inline-start" />
           {t("Jump to latest", "跳到最新")}
@@ -87,15 +95,12 @@ function Window({ at, jump = true }: { at: "end" | "earlier"; jump?: boolean }) 
 
 const logLines = [
   "$ npm test -- src/auth",
-  "",
-  " RUN  v4.1.12 ~/acme",
-  "",
-  " \u001b[32m✓\u001b[39m src/auth/session.test.ts (6 tests) 41ms",
-  " \u001b[32m✓\u001b[39m src/auth/token.test.ts (9 tests) 58ms",
-  " \u001b[32m✓\u001b[39m src/auth/login.test.ts (4 tests) 112ms",
-  " \u001b[32m✓\u001b[39m src/auth/logout.test.ts (3 tests) 37ms",
-  " \u001b[32m✓\u001b[39m src/auth/refresh.test.ts (5 tests) 1.2s",
-  " \u001b[2m·\u001b[22m src/auth/sso.test.ts running…",
+  " \u001b[32m✓\u001b[39m session.test.ts (6) 41ms",
+  " \u001b[32m✓\u001b[39m token.test.ts (9) 58ms",
+  " \u001b[32m✓\u001b[39m login.test.ts (4) 112ms",
+  " \u001b[32m✓\u001b[39m logout.test.ts (3) 37ms",
+  " \u001b[32m✓\u001b[39m refresh.test.ts (5) 1.2s",
+  " \u001b[2m·\u001b[22m sso.test.ts running…",
 ]
 
 function RunningLog() {
@@ -111,12 +116,18 @@ function RunningLog() {
         </ToolDescription>
       </ToolHeader>
       <ToolContent>
-      <LogView className="text-xs" lang="en">
-        <LogViewHeader>
-          <LogViewTitle>{t("Output", "输出")}</LogViewTitle>
-        </LogViewHeader>
-        <LogViewContent lines={logLines} wrap highlightLast className="h-36" aria-label={t("Test output", "测试输出")} />
-      </LogView>
+        <LogView className="text-xs" lang="en">
+          <LogViewHeader>
+            <LogViewTitle>{t("Output", "输出")}</LogViewTitle>
+          </LogViewHeader>
+          <LogViewContent
+            lines={logLines}
+            wrap
+            highlightLast
+            className="h-40"
+            aria-label={t("Test output", "测试输出")}
+          />
+        </LogView>
       </ToolContent>
     </Tool>
   )
@@ -126,12 +137,16 @@ function RunningLog() {
 function DumpedLog() {
   const t = useT()
   return (
-    <Pane className="flex flex-col gap-2 p-3">
+    <Pane className="flex h-72 flex-col justify-end gap-2 overflow-hidden p-3 text-sm">
+      <UserSays>{t("Run the auth tests.", "跑一下认证相关的测试。")}</UserSays>
+      <AgentSays>
+        <p>{t("Running them now.", "现在就跑。")}</p>
+      </AgentSays>
       <span className="text-muted-foreground">
         {t("Running", "正在运行")} <C>npm test -- src/auth</C>
       </span>
       <pre className="font-mono text-[11px] leading-relaxed whitespace-pre-wrap" lang="en">
-        {[...logLines, ...logLines.slice(4)].map((l) => l.replace(/\u001b\[\d+m/g, "")).join("\n")}
+        {[...logLines, ...logLines.slice(1)].map((l) => l.replace(/\u001b\[\d+m/g, "")).join("\n")}
       </pre>
     </Pane>
   )
@@ -140,10 +155,10 @@ function DumpedLog() {
 const patch = `--- a/src/auth/refresh.ts
 +++ b/src/auth/refresh.ts
 @@ -12,7 +12,8 @@
- export function scheduleRefresh(token: Token) {
--  return setTimeout(refresh, token.expiresAt - Date.now())
-+  const at = token.expiresAt - 30_000
-+  return setTimeout(refresh, at - Date.now())
+ function schedule(t: Token) {
+-  return later(refresh, t.expiresAt)
++  const at = t.expiresAt - 30_000
++  return later(refresh, at)
  }
 `
 

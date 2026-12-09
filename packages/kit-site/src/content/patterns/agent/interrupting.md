@@ -25,7 +25,7 @@ There are five ways to step into a run, and each has its own control. Stop (Esc)
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
 | Running | `RUN_STARTED` | Stop in the composer, “Esc to stop” | The run ends or is stopped |
-| Stopped | The client aborts; `RUN_FINISHED` or `RUN_ERROR` | “Stopped. The 1 edit made so far is kept.”, Continue, Undo | The person continues or sends |
+| Stopped | The client aborts; `RUN_FINISHED` or `RUN_ERROR` | “Stopped. The edit made so far is kept.”, Continue, Undo | The person continues or sends |
 | Queued | The client holds the message | The message, faded, “Sends after this step”, Send now | `STEP_FINISHED`, then a new run with the message |
 | Call cancelled | The client cancels one call; `TOOL_CALL_RESULT` | That call “Cancelled”; the run goes on | – |
 | Reconnecting | The stream drops | A banner: “Reconnecting…”; nothing is resent | The stream resumes |
@@ -37,7 +37,7 @@ There are five ways to step into a run, and each has its own control. Stop (Esc)
 Stop:
 
 1. Esc, or the stop button, stops the run at once. The current call is cancelled; finished calls are kept.
-2. The line Stop leaves says what was kept: “Stopped. The 1 edit made so far is kept.”, with Continue and Undo the edit.
+2. The line Stop leaves says what was kept: “Stopped. The edit made so far is kept.”, with Continue and Undo the edit.
 3. Offer Pause only if the runtime can hold a step and resume it exactly. Otherwise, Stop and Continue is the pause.
 
 Steer:
@@ -64,13 +64,15 @@ Retry:
 | Moment | en | zh |
 |---|---|---|
 | Hint | Esc to stop | 按 Esc 停止 |
-| Stopped | Stopped. The 1 edit made so far is kept. | 已停止，之前做的 1 处编辑保留。 |
+| Stopped | Stopped. The edit made so far is kept. | 已停止，已做的编辑保留。 |
 | After stop | Continue / Undo the edit | 继续 / 撤销这处编辑 |
 | Queued | Sends after this step · Send now | 这一步结束后发送 · 立即发送 |
 | Cancelled call | Cancelled | 已取消 |
 | Reconnecting | Connection lost. Reconnecting… | 连接已断开，正在重新连接… |
 | Away | While you were away · 3 steps | 你离开期间 · 3 步 |
-| Failed | The model is overloaded. Your work so far is kept. | 模型当前过载，已做的工作都保留。 |
+| Failed | The model is overloaded | 模型当前过载 |
+| What was kept | The 2 edits so far are kept. Retry repeats only the failed step. | 之前的 2 处编辑都保留。重试只重做失败的那一步。 |
+| Reconnected | Reconnected. | 已重新连接。 |
 | Retry | Retry | 重试 |
 
 ## References
@@ -78,4 +80,4 @@ Retry:
 - Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): Esc interrupts; messages typed while it works are queued; Ctrl+X Ctrl+K stops background sub-agents.
 - Claude Code, [Sessions](https://code.claude.com/docs/en/sessions): `--continue` and `--resume`.
 - Visual Studio Code, [Get the agent back on track](https://code.visualstudio.com/docs/agents/guides/get-agent-back-on-track): Add to Queue, Steer with Message, Stop and Send; steering waits for the current tool call.
-- Cursor, [Agent overview](https://cursor.com/docs/agent/overview): queued messages that can be reordered; Send now steers at the next tool call. The address now redirects to Cursor’s new documentation.
+- Cursor, [Agent overview](https://cursor.com/docs/agent/overview): queued messages that can be reordered; Send now steers at the next tool call.

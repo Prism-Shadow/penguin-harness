@@ -18,7 +18,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { Line, Pin } from "../pattern-art"
-import { Pane, StateStage, useT } from "./common"
+import { C, Pane, StateStage, useT } from "./common"
 
 /* Plan preview: the steps and files before any edit, approve buttons that name how it runs next,
    revisions marked, and the same steps ticked off while it runs. */
@@ -28,17 +28,34 @@ type Step = { en: string; zh: string; mark?: "new" | "changed" | "removed" }
 const steps: Step[] = [
   { en: "Start the refresh 30 seconds before expiry", zh: "提前 30 秒开始刷新" },
   { en: "Retry a 401 once, with the new token", zh: "遇到 401 时用新令牌重试一次" },
-  { en: "Add a test that moves the clock past expiry", zh: "加一个把时钟拨过过期时间的测试" },
+  { en: "Add a test that moves the clock past expiry", zh: "加一个把时钟拨到过期之后的测试" },
 ]
 
 const revised: Step[] = [
   steps[0],
   { en: "Keep the old /token endpoint", zh: "保留旧的 /token 接口", mark: "new" },
-  { en: "Retry a 401 once, then sign out", zh: "遇到 401 时重试一次，仍失败再登出", mark: "changed" },
+  {
+    en: "Retry a 401 once, then sign out",
+    zh: "遇到 401 时重试一次，仍失败再登出",
+    mark: "changed",
+  },
   steps[2],
 ]
 
 const files = ["src/auth/refresh.ts", "src/api/client.ts", "src/auth/refresh.test.ts"]
+
+/** A step's text, with the endpoint `/token` in code face. */
+function Rich({ text }: { text: string }) {
+  const [before, after] = text.split("/token")
+  if (after === undefined) return <>{text}</>
+  return (
+    <>
+      {before}
+      <C>/token</C>
+      {after}
+    </>
+  )
+}
 
 function Mark({ mark }: { mark?: Step["mark"] }) {
   const t = useT()
@@ -52,14 +69,6 @@ function Mark({ mark }: { mark?: Step["mark"] }) {
 
 function Approve({ plain = false, pins = false }: { plain?: boolean; pins?: boolean }) {
   const t = useT()
-  if (plain)
-    return (
-      <div className="flex justify-end">
-        <Button size="sm" tabIndex={-1} className="rounded-full px-3">
-          {t("OK", "确定")}
-        </Button>
-      </div>
-    )
   return (
     <div className="relative flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -73,12 +82,20 @@ function Approve({ plain = false, pins = false }: { plain?: boolean; pins?: bool
         </Button>
       </div>
       <div className="flex flex-wrap justify-end gap-2">
-        <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
-          {t("Approve, ask before edits", "批准，编辑前询问")}
-        </Button>
-        <Button size="sm" tabIndex={-1} className="rounded-full px-3">
-          {t("Approve, allow edits", "批准，放行编辑")}
-        </Button>
+        {plain ? (
+          <Button size="sm" tabIndex={-1} className="rounded-full px-3">
+            {t("OK", "确定")}
+          </Button>
+        ) : (
+          <>
+            <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
+              {t("Approve, ask before edits", "批准，编辑前询问")}
+            </Button>
+            <Button size="sm" tabIndex={-1} className="rounded-full px-3">
+              {t("Approve, allow edits", "批准，放行编辑")}
+            </Button>
+          </>
+        )}
       </div>
       {pins ? <Pin n={4} className="top-1.5 -left-8" /> : null}
     </div>
@@ -138,14 +155,18 @@ function RevisedPlan({ marked = true }: { marked?: boolean }) {
       <PlanContent>
         {marked ? (
           <PlanDescription className="break-keep">
-            {t("Revised after your comment: “Old clients still call /token.”", "根据你的意见修改：「旧客户端还在调用 /token。」")}
+            {t("Revised after your comment: “Old clients still call ", "根据你的意见修改：「旧客户端还在调用 ")}
+            <C>/token</C>
+            {t(".”", "。」")}
           </PlanDescription>
         ) : null}
         <PlanSteps>
           {revised.map((s) => (
             <PlanStep key={s.en}>
               <PlanStepTitle className="flex w-full items-center gap-2">
-                <span className="min-w-0">{t(s.en, s.zh)}</span>
+                <span className="min-w-0">
+                  <Rich text={t(s.en, s.zh)} />
+                </span>
                 {marked ? <Mark mark={s.mark} /> : null}
               </PlanStepTitle>
             </PlanStep>
@@ -158,18 +179,20 @@ function RevisedPlan({ marked = true }: { marked?: boolean }) {
 
 function RunningPlan() {
   const t = useT()
-  const status: PlanStepStatus[] = ["done", "running", "pending"]
+  const status: PlanStepStatus[] = ["done", "running", "pending", "pending"]
   return (
     <Plan className="w-full" defaultOpen>
       <PlanHeader>
         <PlanTitle>{t("Plan: refresh before expiry", "计划：过期前刷新")}</PlanTitle>
-        <PlanProgress done={1} total={steps.length} />
+        <PlanProgress done={1} total={revised.length} />
       </PlanHeader>
       <PlanContent>
         <PlanSteps>
-          {steps.map((s, i) => (
+          {revised.map((s, i) => (
             <PlanStep key={s.en} status={status[i]}>
-              <PlanStepTitle>{t(s.en, s.zh)}</PlanStepTitle>
+              <PlanStepTitle>
+                <Rich text={t(s.en, s.zh)} />
+              </PlanStepTitle>
             </PlanStep>
           ))}
         </PlanSteps>

@@ -53,4 +53,4 @@ Each tool call is one line that says what it did, in words, with its target in c
 
 - Claude Code, [Interactive mode](https://code.claude.com/docs/en/interactive-mode): tool calls shown as lines; Ctrl+O expands the transcript.
 - Visual Studio Code, [Use tools with agents](https://code.visualstudio.com/docs/agents/run/tools): each call collapsible, with its input and output.
-- Cursor, [Agent overview](https://cursor.com/docs/agent/overview): tool calls inline in the conversation. The address now redirects to Cursor’s new documentation.
+- Cursor, [Agent overview](https://cursor.com/docs/agent/overview): tool calls inline in the conversation.
