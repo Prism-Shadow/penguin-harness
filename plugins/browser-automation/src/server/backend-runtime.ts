@@ -29,6 +29,7 @@ import type {
   BuiltinBrowserAction,
   BuiltinBrowserExecResult,
   BuiltinBrowserMetrics,
+  BuiltinBrowserPointer,
   BuiltinBrowserScanResult,
   BuiltinBrowserScreenshot,
   BuiltinBrowserServerEvent,
@@ -175,8 +176,11 @@ export class BrowserBackendRuntime {
   private readonly timing: typeof DEFAULT_RUNTIME_TIMING;
   /** How long an opened web page gets to load before POST /tabs answers. */
   private readonly loadWaitMs: number;
-  /** Agent actions in flight per tab, and the session the latest one came from. */
-  private readonly inflight = new Map<number, { count: number; sessionId?: string }>();
+  /** Agent actions in flight per tab, and the latest one's action and session. */
+  private readonly inflight = new Map<
+    number,
+    { count: number; action?: BuiltinBrowserAction; sessionId?: string }
+  >();
   /** Per opener tab, when its recent popups were let through (see `openFromPage`). */
   private readonly popups = new Map<number, number[]>();
   /** Chrome: the tabs the user took back from the agent, with why, newest last. */
@@ -217,17 +221,8 @@ export class BrowserBackendRuntime {
       now,
       ...(deps.sleep ? { sleep: deps.sleep } : {}),
       ...(deps.timing ? { timing: deps.timing } : {}),
-      // The agent's pointer, for a window to draw its cursor: told like the activity.
-      onPointer: (tabId, gesture) => {
-        const sessionId = this.inflight.get(tabId)?.sessionId;
-        this.deps.publish({
-          type: "builtin_browser_pointer",
-          tabId,
-          kind: gesture.kind,
-          points: gesture.points,
-          ...(sessionId !== undefined ? { sessionId } : {}),
-        });
-      },
+      // The agent's pointer, for a window to draw its cursor: told with the action's activity.
+      onPointer: (tabId, gesture) => this.pointer(tabId, gesture),
     });
     this.viewports = new ViewportSizer({
       backend: this.backend,
@@ -545,6 +540,36 @@ export class BrowserBackendRuntime {
     this.activity(tabId, action, sessionId, busy ? 1 : -1);
   }
 
+  /**
+   * A pointer gesture of an action in flight in the tab (this server's agents' or, from the
+   * machine relay, a machine's): told to the windows with the activity, and to a hub's.
+   */
+  pointer(tabId: number, pointer: BuiltinBrowserPointer): void {
+    const entry = this.inflight.get(tabId);
+    if (entry === undefined || entry.action === undefined) return;
+    const { action, sessionId } = entry;
+    this.deps.publish({
+      type: "builtin_browser_activity",
+      tabId,
+      busy: true,
+      action,
+      ...(sessionId !== undefined ? { sessionId } : {}),
+      pointer,
+    });
+    if (this.link.capabilities.hearsActivity) {
+      this.link
+        .request({
+          op: "activity",
+          tabId,
+          busy: true,
+          action,
+          ...(sessionId !== undefined ? { sessionId } : {}),
+          pointer,
+        })
+        .catch(() => undefined);
+    }
+  }
+
   /** A command for the link itself (the built-in browser's cookies and data), past the availability check. */
   async request(command: DesktopBrowserCommand, timeoutMs: number): Promise<unknown> {
     await this.ready();
@@ -780,6 +805,7 @@ export class BrowserBackendRuntime {
   ): void {
     const entry = this.inflight.get(tabId) ?? { count: 0 };
     entry.count += delta;
+    if (delta > 0) entry.action = action;
     if (delta > 0 && sessionId !== undefined) entry.sessionId = sessionId;
     if (entry.count > 0) this.inflight.set(tabId, entry);
     else this.inflight.delete(tabId);

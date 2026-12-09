@@ -315,6 +315,19 @@ describe("agent activity", () => {
     expect(currentActivity(state)?.action).toBe("click");
   });
 
+  it("keeps the state as it is for the pointer gestures of an action it already shows", () => {
+    const state = run(READY, { type: "scope", scope: "s1" }, busy(4, true, "s1"));
+    const gesture = event({
+      type: "builtin_browser_activity",
+      tabId: 4,
+      busy: true,
+      action: "scan",
+      sessionId: "s1",
+      pointer: { kind: "move", points: [{ x: 1, y: 2, at: 0 }] },
+    });
+    expect(reduceBrowser(state, gesture)).toBe(state);
+  });
+
   it("drops the marks of a closed tab, and every mark on a resync", () => {
     const state = run(READY, busy(1, true), busy(2, true));
     expect(tabBusy(reduceBrowser(state, { type: "closed", tabId: 1 }), 1)).toBe(false);

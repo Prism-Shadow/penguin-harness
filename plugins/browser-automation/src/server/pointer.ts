@@ -5,7 +5,10 @@
  * to `onGesture` before it is sent, with its points and their times, so a window can draw the
  * agent's cursor along it.
  */
-import type { BuiltinBrowserPointerKind } from "@prismshadow/penguin-server/api";
+import type {
+  BuiltinBrowserPointer,
+  BuiltinBrowserPointerKind,
+} from "@prismshadow/penguin-server/api";
 import type { BrowserDriver } from "./driver.js";
 import { sendPaced } from "./paced.js";
 import type { Clock } from "./paced.js";
@@ -13,10 +16,7 @@ import { pointerPath, pressTiming, wheelSteps } from "./pointer-path.js";
 import type { Point, Rng } from "./pointer-path.js";
 
 /** One gesture as a window draws it: its points, each `at` ms after the first is sent. */
-export interface PointerGesture {
-  kind: BuiltinBrowserPointerKind;
-  points: { x: number; y: number; at: number }[];
-}
+export type PointerGesture = BuiltinBrowserPointer;
 
 export interface PointerDeps {
   driver: BrowserDriver;
@@ -40,6 +40,11 @@ export class TabPointers {
         y: Math.round(viewport.height / 2),
       }
     );
+  }
+
+  /** Where the tab's pointer last went, or undefined when it has not moved on this page yet. */
+  known(tabId: number): Point | undefined {
+    return this.last.get(tabId);
   }
 
   /** The tab's page changed under the pointer (navigation, closed): it starts in the middle again. */

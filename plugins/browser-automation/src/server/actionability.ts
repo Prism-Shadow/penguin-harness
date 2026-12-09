@@ -49,6 +49,12 @@ export interface Located {
 
 /** How many times a scroll is tried before the browser is asked to scroll the element itself. */
 const WHEEL_ROUNDS = 2;
+/**
+ * The farthest the wheel goes, in viewports: a person wheels a screen or three, not to the far
+ * end of a long page, and the browser applies a huge wheel delta only in part, so a farther
+ * element is scrolled to by the browser at once rather than after rounds that cannot reach it.
+ */
+const WHEEL_REACH_VIEWPORTS = 3;
 /** How many times the pointer follows a target that moved under it before giving up. */
 const FOLLOW_ROUNDS = 2;
 
@@ -77,9 +83,16 @@ export class Actionability {
     let lastScrollBox: Box | null = null;
     for (;;) {
       const left = Math.max(0, deadline - this.deps.now());
+      const from = this.deps.pointers.known(tabId);
       const answer = await this.run(
         tabId,
-        locateScript(target, { u, v, timeoutMs: left, idleMs: this.deps.timing.idleMs }),
+        locateScript(target, {
+          u,
+          v,
+          timeoutMs: left,
+          idleMs: this.deps.timing.idleMs,
+          ...(from !== undefined ? { from } : {}),
+        }),
         left,
       );
       if (answer.ok === true) return answer as unknown as Located;
@@ -98,14 +111,19 @@ export class Actionability {
         lastScrollBox !== null &&
         Math.abs(lastScrollBox.x - box.x) < 1 &&
         Math.abs(lastScrollBox.y - box.y) < 1;
-      if (plan !== null && wheelRounds < WHEEL_ROUNDS && !stuck) {
+      const viewport = answer.viewport as { width: number; height: number };
+      const reachable =
+        plan !== null &&
+        Math.abs(plan.dy) <= WHEEL_REACH_VIEWPORTS * viewport.height &&
+        Math.abs(plan.dx) <= WHEEL_REACH_VIEWPORTS * viewport.width;
+      if (plan !== null && reachable && wheelRounds < WHEEL_ROUNDS && !stuck) {
         wheelRounds += 1;
         lastScrollBox = box;
-        const viewport = answer.viewport as { width: number; height: number };
         await this.deps.pointers.moveTo(tabId, { x: plan.x, y: plan.y }, 200, viewport);
         await this.deps.pointers.wheel(tabId, plan.dx, plan.dy);
       } else {
-        // No wheel reaches it, or wheeling moved nothing: the browser scrolls it itself.
+        // No wheel reaches it, it is too far to wheel to, or wheeling moved nothing: the browser
+        // scrolls it itself.
         lastScrollBox = null;
         wheelRounds = WHEEL_ROUNDS;
         const scrolled = await this.run(tabId, scrollIntoViewScript(target), 0);
