@@ -19,10 +19,8 @@ import {
   Badge,
   Button,
   Card,
-  CardAction,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
   ChartContainer,
@@ -41,6 +39,8 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Segmented,
+  SegmentedItem,
   Separator,
   Sheet,
   SheetContent,
@@ -64,14 +64,16 @@ import {
   SidebarProvider,
   SidebarRail,
   SidebarTrigger,
+  Stat,
+  StatDescription,
+  StatLabel,
+  StatValue,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-  ToggleGroup,
-  ToggleGroupItem,
   type ChartConfig,
 } from "@prismshadow/penguin-kit"
 
@@ -284,17 +286,11 @@ export default function DashboardBlock() {
         </header>
         <div className="flex flex-1 flex-col gap-4 p-4 md:gap-6 md:p-6">
           <div className="flex flex-wrap items-center gap-2">
-            <ToggleGroup
-              variant="outline"
-              size="sm"
-              value={[period]}
-              onValueChange={(v) => v[0] && setPeriod(v[0])}
-              aria-label="Period"
-            >
-              <ToggleGroupItem value="7d">7 days</ToggleGroupItem>
-              <ToggleGroupItem value="30d">30 days</ToggleGroupItem>
-              <ToggleGroupItem value="90d">90 days</ToggleGroupItem>
-            </ToggleGroup>
+            <Segmented size="sm" value={period} onValueChange={setPeriod} aria-label="Period">
+              <SegmentedItem value="7d">7 days</SegmentedItem>
+              <SegmentedItem value="30d">30 days</SegmentedItem>
+              <SegmentedItem value="90d">90 days</SegmentedItem>
+            </Segmented>
             <Select items={models} defaultValue="all">
               <SelectTrigger size="sm" className="w-36" aria-label="Model">
                 <SelectValue />
@@ -309,21 +305,17 @@ export default function DashboardBlock() {
             </Select>
             <FiltersSheet />
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             {stats.map((s) => (
-              <Card key={s.label} size="sm">
-                <CardHeader>
-                  <CardDescription>{s.label}</CardDescription>
-                  <CardTitle className="text-2xl font-semibold tabular-nums">{s.value}</CardTitle>
-                  <CardAction>
-                    <Badge variant="outline">
-                      {s.up ? <TrendingUpIcon /> : <TrendingDownIcon />}
-                      {s.trend}
-                    </Badge>
-                  </CardAction>
-                </CardHeader>
-                <CardFooter className="text-muted-foreground text-sm">{s.note}</CardFooter>
-              </Card>
+              <Stat key={s.label} variant="outline">
+                <StatLabel>{s.label}</StatLabel>
+                <StatValue className="tabular-nums">{s.value}</StatValue>
+                <StatDescription className="flex items-center gap-1.5">
+                  {s.up ? <TrendingUpIcon className="size-3.5 shrink-0" /> : <TrendingDownIcon className="size-3.5 shrink-0" />}
+                  <span className="text-foreground font-medium">{s.trend}</span>
+                  <span className="truncate">{s.note}</span>
+                </StatDescription>
+              </Stat>
             ))}
           </div>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
@@ -338,8 +330,8 @@ export default function DashboardBlock() {
                     <CartesianGrid vertical={false} />
                     <XAxis dataKey="day" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
                     <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
-                    <Area dataKey="output" type="natural" stackId="a" fill="var(--color-output)" fillOpacity={0.35} stroke="var(--color-output)" />
-                    <Area dataKey="input" type="natural" stackId="a" fill="var(--color-input)" fillOpacity={0.35} stroke="var(--color-input)" />
+                    <Area dataKey="output" type="natural" stackId="a" fill="var(--color-output)" fillOpacity={0.35} stroke="var(--color-output)" isAnimationActive={false} />
+                    <Area dataKey="input" type="natural" stackId="a" fill="var(--color-input)" fillOpacity={0.35} stroke="var(--color-input)" isAnimationActive={false} />
                     <ChartLegend content={<ChartLegendContent />} />
                   </AreaChart>
                 </ChartContainer>
@@ -357,7 +349,7 @@ export default function DashboardBlock() {
                     <YAxis dataKey="model" type="category" tickLine={false} axisLine={false} width={56} />
                     <XAxis type="number" hide />
                     <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
-                    <Bar dataKey="tokens" fill="var(--color-tokens)" radius={4} />
+                    <Bar dataKey="tokens" fill="var(--color-tokens)" radius={4} isAnimationActive={false} />
                   </BarChart>
                 </ChartContainer>
               </CardContent>
