@@ -24,17 +24,26 @@ function groupByValue(tokens: string[], values: Record<string, string>) {
 
 const formats = ["class", "var", "oklch", "hex", "rgb"] as const
 type Format = (typeof formats)[number]
-const formatLabels: Record<Format, string> = { class: "class", var: "var()", oklch: "oklch", hex: "hex", rgb: "rgb" }
+/** "class" is the one label that is a word: the Chinese page names it 类名. */
+const formatLabels: Record<"en" | "zh", Record<Format, string>> = {
+  en: { class: "class", var: "var()", oklch: "oklch", hex: "hex", rgb: "rgb" },
+  zh: { class: "类名", var: "var()", oklch: "oklch", hex: "hex", rgb: "rgb" },
+}
+
+/** Legacy aliases kept for old code and left off the palette (DESIGN.md: new code uses accent). */
+const hidden = new Set(["highlight"])
 
 const copy = {
   en: {
     format: "Format",
     copied: "Copied",
+    also: "Also: ",
     hint: "Components use these names, never a palette class like bg-blue-500.",
   },
   zh: {
     format: "格式",
     copied: "已复制",
+    also: "又名：",
     hint: "组件只用这些名字，不用 bg-blue-500 这样的调色板类名。",
   },
 }
@@ -106,7 +115,7 @@ export function Palette() {
   // One polite live region for the palette: a swatch's own "Copied" would be read from inside the
   // button the reader is on, which screen readers do not announce.
   const [announcement, setAnnouncement] = React.useState("")
-  const items = formats.map((f) => ({ value: f, label: formatLabels[f] }))
+  const items = formats.map((f) => ({ value: f, label: formatLabels[lang][f] }))
   return (
     <div className="not-prose my-6 flex flex-col gap-10" data-palette>
       {/* One format for the whole palette, set once above the swatches. */}
@@ -135,12 +144,13 @@ export function Palette() {
             {f.note ? <p className="text-muted-foreground mt-1 text-sm leading-normal text-pretty">{f.note[lang]}</p> : null}
           </div>
           {/* A row per swatch on a phone, so a name never breaks; five a row from 640px. */}
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-5 sm:gap-x-2 sm:gap-y-5">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-5 sm:gap-x-3 sm:gap-y-5">
             {groupByValue(f.tokens, values).map(({ token, aliases }) => (
               <Swatch
                 key={token}
                 token={token}
-                aliases={aliases}
+                aliases={aliases.filter((a) => !hidden.has(a))}
+                also={t.also}
                 value={values[token] ?? ""}
                 format={format}
                 onCopied={(text) => setAnnouncement(`${t.copied}: ${text}`)}
@@ -173,6 +183,7 @@ function breakAtHyphens(name: string) {
 function Swatch({
   token,
   aliases,
+  also,
   value,
   format,
   onCopied,
@@ -180,6 +191,8 @@ function Swatch({
   token: string
   /** Other tokens of the family with the same value in this mode. */
   aliases: string[]
+  /** "Also: " in the page language, before the aliases. */
+  also: string
   value: string
   format: Format
   onCopied: (text: string) => void
@@ -201,7 +214,7 @@ function Swatch({
     >
       <span
         className={cn(
-          "relative flex size-10 shrink-0 items-end justify-end rounded-lg p-2 sm:aspect-[3/4] sm:size-auto sm:w-full sm:rounded-xl",
+          "relative flex size-10 shrink-0 items-end justify-end rounded-lg p-2 sm:aspect-[2/1] sm:size-auto sm:w-full sm:rounded-xl",
           // A translucent token is shown over a checker of the canvas and ink, so its alpha reads.
           (token === "border" || token === "input" || token === "input-fill") &&
             "bg-[repeating-conic-gradient(var(--background)_0_25%,var(--muted)_0_50%)] bg-[length:12px_12px]"
@@ -217,12 +230,13 @@ function Swatch({
         ) : null}
       </span>
       <span className="flex min-w-0 flex-col px-0.5">
-        {/* On a reference page the name is the content, so it is never cut: five swatches a row fit
-            the longest name on one line; a narrow screen breaks it after a hyphen, never mid-word. */}
+        {/* On a reference page the name is the content, so it is never cut: a name too long for its
+            column breaks after a hyphen, never mid-word. */}
         <span className="font-mono text-xs">{breakAtHyphens(token)}</span>
         {aliases.length ? (
           // The aliases wrap between names, never inside one.
           <span className="text-muted-foreground font-mono text-[11px]">
+            <span className="font-sans">{also}</span>
             {aliases.map((a, i) => (
               <React.Fragment key={a}>
                 <span className="inline-block max-w-full align-bottom">

@@ -1,6 +1,6 @@
 "use client"
 
-import { CircleAlertIcon } from "lucide-react"
+import { CircleAlertIcon, CircleCheckIcon } from "lucide-react"
 
 import {
   Button,
@@ -30,12 +30,15 @@ export function DesignPrinciplesApproval() {
   return (
     <div className="relative w-full max-w-md">
       <div className="rounded-xl border">
-        <Item size="sm">
-          <ItemContent>
-            <ItemTitle>Nightly dependency audit</ItemTitle>
-            <ItemDescription>Running · 2 min</ItemDescription>
-          </ItemContent>
-        </Item>
+        <div className="relative">
+          <Item size="sm">
+            <ItemContent>
+              <ItemTitle>Nightly dependency audit</ItemTitle>
+              <ItemDescription>Running · 2 min</ItemDescription>
+            </ItemContent>
+          </Item>
+          <Pin n={3} className="top-1/2 -right-6 -translate-y-1/2" />
+        </div>
         <ItemSeparator />
         <div className="flex flex-col gap-3 pb-3">
           <div className="relative">
@@ -45,9 +48,7 @@ export function DesignPrinciplesApproval() {
               </ItemMedia>
               <ItemContent>
                 <ItemTitle>Migrate the docs site</ItemTitle>
-                <ItemDescription className="text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">
-                  Wants to run a command
-                </ItemDescription>
+                <ItemDescription>Wants to run a command</ItemDescription>
               </ItemContent>
             </Item>
             <Pin n={1} className="top-1/2 -right-6 -translate-y-1/2" />
@@ -65,13 +66,15 @@ export function DesignPrinciplesApproval() {
         </div>
         <ItemSeparator />
         <Item size="sm">
+          <ItemMedia variant="icon">
+            <CircleCheckIcon className="text-success" />
+          </ItemMedia>
           <ItemContent>
             <ItemTitle>Update the changelog</ItemTitle>
             <ItemDescription>Done · 12:40</ItemDescription>
           </ItemContent>
         </Item>
       </div>
-      <Pin n={3} className="-top-2 -right-2" />
     </div>
   )
 }

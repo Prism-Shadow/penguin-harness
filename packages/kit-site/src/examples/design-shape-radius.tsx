@@ -3,27 +3,14 @@
 import * as React from "react"
 import { ArchiveIcon, CopyIcon, PencilIcon } from "lucide-react"
 
-import { Badge, Card, CardAction, CardContent, CardHeader, CardTitle, Kbd, cn } from "@prismshadow/penguin-kit"
+import { Badge, Card, CardAction, CardContent, CardHeader, CardTitle, Kbd } from "@prismshadow/penguin-kit"
 
-/** A token label. */
-function Token({ children }: { children: React.ReactNode }) {
-  return <code className="text-muted-foreground font-mono text-[11px] whitespace-nowrap">{children}</code>
+/** A token label, set right beside the part it names. */
+function Token({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <code className={`text-muted-foreground font-mono text-[11px] whitespace-nowrap ${className}`}>{children}</code>
 }
 
-/**
- * A label to the right of the part it names, with a leader line from the part's right edge.
- * `reach` is how far the line runs before the label; the labels line up at the menu's edge + 16px.
- */
-function Callout({ children, reach, className = cn("top-1/2 -translate-y-1/2") }: { children: React.ReactNode; reach: string; className?: string }) {
-  return (
-    <span aria-hidden className={`absolute left-full flex items-center gap-1.5 ${className}`}>
-      <span className={`border-muted-foreground/60 border-t border-dashed ${reach}`} />
-      <Token>{children}</Token>
-    </span>
-  )
-}
-
-/** One nested stack: each surface inside a deeper one takes a smaller radius, labelled at the part. */
+/** One nested stack: each surface inside a deeper one takes a smaller radius, labelled beside the part. */
 export function DesignShapeRadius() {
   return (
     <Card className="w-full max-w-sm">
@@ -33,32 +20,33 @@ export function DesignShapeRadius() {
           <Token>radius-xl</Token>
         </CardAction>
       </CardHeader>
-      <CardContent className="flex flex-col items-start gap-4">
+      <CardContent className="flex flex-col items-start gap-4 pb-4">
         <span className="flex items-center gap-2">
           <Badge variant="secondary">Running</Badge>
           <Token>full</Token>
         </span>
-        <div className="bg-popover relative w-40 rounded-lg p-1 shadow-md ring-1 ring-foreground/10">
-          <Callout reach="w-4" className="bottom-1 translate-y-1/2">
-            radius-lg
-          </Callout>
-          <div className="bg-accent relative flex h-7 items-center gap-2 rounded-md px-2 text-sm [&_svg]:size-4">
-            <ArchiveIcon aria-hidden />
-            Archive
-            <Callout reach="w-5">radius-md</Callout>
+        <div className="relative mb-5">
+          <div className="bg-popover w-52 rounded-lg p-1 shadow-md ring-1 ring-foreground/10">
+            <div className="bg-accent flex h-7 items-center gap-2 rounded-md px-2 text-sm whitespace-nowrap [&_svg]:size-4">
+              <ArchiveIcon aria-hidden />
+              Archive
+              <Token className="ms-auto">radius-md</Token>
+            </div>
+            <div className="flex h-7 items-center gap-2 rounded-md px-2 text-sm whitespace-nowrap [&_svg]:size-4">
+              <PencilIcon aria-hidden />
+              Rename
+              <span className="ms-auto flex items-center gap-1.5">
+                <Token>radius-sm</Token>
+                <Kbd>F2</Kbd>
+              </span>
+            </div>
+            <div className="flex h-7 items-center gap-2 rounded-md px-2 text-sm whitespace-nowrap [&_svg]:size-4">
+              <CopyIcon aria-hidden />
+              Duplicate
+            </div>
           </div>
-          <div className="flex h-7 items-center gap-2 rounded-md px-2 text-sm [&_svg]:size-4">
-            <PencilIcon aria-hidden />
-            Rename
-            <span className="relative ms-auto flex">
-              <Kbd>F2</Kbd>
-              <Callout reach="w-7">radius-sm</Callout>
-            </span>
-          </div>
-          <div className="flex h-7 items-center gap-2 rounded-md px-2 text-sm [&_svg]:size-4">
-            <CopyIcon aria-hidden />
-            Duplicate
-          </div>
+          {/* Just under the menu's bottom-right corner, the corner it measures. */}
+          <Token className="absolute top-full right-0 mt-1">radius-lg</Token>
         </div>
       </CardContent>
     </Card>

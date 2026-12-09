@@ -1,5 +1,7 @@
 "use client"
 
+import { Button, Input } from "@prismshadow/penguin-kit"
+
 const levels = [
   { level: "0", className: "border border-dashed border-foreground/20", spec: "none", use: "Canvas, fields" },
   { level: "1", className: "bg-card ring-1 ring-foreground/10", spec: "ring", use: "Card" },
@@ -21,6 +23,12 @@ export function DesignElevationLevels() {
           </figcaption>
         </figure>
       ))}
+      {/* Level 0 in use: a field and a button sit on the canvas and cast nothing. */}
+      <div className="col-span-full flex items-center gap-2">
+        <Input aria-label="Session name" defaultValue="Migrate the docs site" className="bg-background max-w-56 min-w-0 flex-1" />
+        <Button variant="outline">Save</Button>
+        <span className="text-muted-foreground text-xs">No shadow</span>
+      </div>
     </div>
   )
 }
