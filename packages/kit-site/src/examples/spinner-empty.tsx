@@ -17,9 +17,7 @@ export function SpinnerEmpty() {
           <Spinner />
         </EmptyMedia>
         <EmptyTitle>Processing your request</EmptyTitle>
-        <EmptyDescription>
-          Please wait while we process your request. Do not refresh the page.
-        </EmptyDescription>
+        <EmptyDescription>Don&apos;t refresh the page.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button variant="outline" size="sm">

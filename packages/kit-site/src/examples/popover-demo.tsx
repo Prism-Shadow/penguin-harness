@@ -4,7 +4,6 @@ import { Label } from "@prismshadow/penguin-kit"
 import {
   Popover,
   PopoverContent,
-  PopoverDescription,
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
@@ -20,9 +19,6 @@ export default function PopoverDemo() {
         <div className="grid gap-4">
           <PopoverHeader>
             <PopoverTitle>Dimensions</PopoverTitle>
-            <PopoverDescription>
-              Set the dimensions for the layer.
-            </PopoverDescription>
           </PopoverHeader>
           <div className="grid gap-2">
             <div className="grid grid-cols-3 items-center gap-4">

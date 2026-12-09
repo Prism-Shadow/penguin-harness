@@ -14,9 +14,7 @@ export default function FieldInput() {
         <Field>
           <FieldLabel htmlFor="username">Username</FieldLabel>
           <Input id="username" type="text" placeholder="Max Leiter" />
-          <FieldDescription>
-            Choose a unique username for your account.
-          </FieldDescription>
+          <FieldDescription>3–20 characters; letters, digits and _</FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor="password">Password</FieldLabel>

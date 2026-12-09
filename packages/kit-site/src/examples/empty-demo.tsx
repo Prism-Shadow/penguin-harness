@@ -18,10 +18,7 @@ export default function EmptyDemo() {
           <BotIcon />
         </EmptyMedia>
         <EmptyTitle>No sessions yet</EmptyTitle>
-        <EmptyDescription>
-          Start a session to put an agent to work on this project. It will show
-          up here while it runs.
-        </EmptyDescription>
+        <EmptyDescription>Start one to put an agent to work on this project.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent className="flex-row flex-wrap justify-center gap-2">
         <Button>New session</Button>

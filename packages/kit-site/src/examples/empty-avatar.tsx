@@ -27,10 +27,7 @@ export default function EmptyAvatar() {
           </Avatar>
         </EmptyMedia>
         <EmptyTitle>User offline</EmptyTitle>
-        <EmptyDescription>
-          This user is currently offline. You can leave a message to notify them
-          or try again later.
-        </EmptyDescription>
+        <EmptyDescription>Leave a message; they&apos;ll see it when they&apos;re back.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button size="sm">Leave message</Button>

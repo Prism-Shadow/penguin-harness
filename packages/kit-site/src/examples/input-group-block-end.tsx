@@ -1,6 +1,5 @@
 import {
   Field,
-  FieldDescription,
   FieldGroup,
   FieldLabel,
 } from "@prismshadow/penguin-kit"
@@ -24,7 +23,6 @@ export function InputGroupBlockEnd() {
             <InputGroupText>USD</InputGroupText>
           </InputGroupAddon>
         </InputGroup>
-        <FieldDescription>Footer positioned below the input.</FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor="block-end-textarea">Textarea</FieldLabel>
@@ -40,9 +38,6 @@ export function InputGroupBlockEnd() {
             </InputGroupButton>
           </InputGroupAddon>
         </InputGroup>
-        <FieldDescription>
-          Footer positioned below the textarea.
-        </FieldDescription>
       </Field>
     </FieldGroup>
   )

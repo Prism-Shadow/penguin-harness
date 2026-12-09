@@ -2,7 +2,6 @@ import { Button } from "@prismshadow/penguin-kit"
 import {
   Field,
   FieldContent,
-  FieldDescription,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -16,14 +15,10 @@ export function FieldResponsive() {
       <form>
         <FieldSet>
           <FieldLegend>Profile</FieldLegend>
-          <FieldDescription>Fill in your profile information.</FieldDescription>
           <FieldGroup>
             <Field orientation="responsive">
               <FieldContent>
                 <FieldLabel htmlFor="name">Name</FieldLabel>
-                <FieldDescription>
-                  Provide your full name for identification
-                </FieldDescription>
               </FieldContent>
               <Input id="name" placeholder="Mira Chen" required />
             </Field>

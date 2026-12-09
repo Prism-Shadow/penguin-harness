@@ -4,7 +4,6 @@ import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@prismshadow/penguin-kit"
@@ -37,9 +36,6 @@ export function MessageScrollerState() {
     <Card className="mx-auto h-112 w-full max-w-md gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
       <CardHeader className="border-b">
         <CardTitle>Scroll state</CardTitle>
-        <CardDescription>
-          Read scroll state in JavaScript with the state hook.
-        </CardDescription>
       </CardHeader>
       <CardContent className="min-h-0 flex-1 p-0">
         <MessageScrollerProvider defaultScrollPosition="start">

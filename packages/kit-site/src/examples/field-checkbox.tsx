@@ -17,9 +17,6 @@ export function FieldCheckbox() {
         <FieldLegend variant="label">
           Show these items on the desktop
         </FieldLegend>
-        <FieldDescription>
-          Select the items you want to show on the desktop.
-        </FieldDescription>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
             <Checkbox id="finder-pref-9k2-hard-disks-ljj" />
@@ -67,10 +64,7 @@ export function FieldCheckbox() {
           <FieldLabel htmlFor="finder-pref-9k2-sync-folders-nep">
             Sync desktop & documents folders
           </FieldLabel>
-          <FieldDescription>
-            Your Desktop & Documents folders are being synced with iCloud Drive.
-            You can access them from other devices.
-          </FieldDescription>
+          <FieldDescription>Uses iCloud storage.</FieldDescription>
         </FieldContent>
       </Field>
     </FieldGroup>

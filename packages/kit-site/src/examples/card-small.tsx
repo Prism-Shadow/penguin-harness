@@ -17,9 +17,7 @@ export function CardSmall() {
     <Card size="sm" className="mx-auto w-full max-w-xs">
       <CardHeader>
         <CardTitle>{featureName}</CardTitle>
-        <CardDescription>
-          Weekly snapshots. No more manual exports.
-        </CardDescription>
+        <CardDescription>Snapshots every Monday</CardDescription>
       </CardHeader>
       <CardContent>
         <ul className="grid gap-2 py-2 text-sm">

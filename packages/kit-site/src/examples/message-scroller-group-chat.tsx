@@ -113,10 +113,7 @@ export function MessageScrollerGroupChat() {
         <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
           <CardHeader className="gap-1 border-b">
             <CardTitle>Group chat</CardTitle>
-            <CardDescription>
-              A group chat with several participants and an assistant. The
-              Marker is marked as a turn.
-            </CardDescription>
+            <CardDescription>The Marker counts as a turn.</CardDescription>
             <CardAction>
               <Tooltip>
                 <TooltipTrigger

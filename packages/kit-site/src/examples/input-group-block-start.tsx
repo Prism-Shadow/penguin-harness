@@ -2,7 +2,6 @@ import { CopyIcon, FileCodeIcon } from "lucide-react"
 
 import {
   Field,
-  FieldDescription,
   FieldGroup,
   FieldLabel,
 } from "@prismshadow/penguin-kit"
@@ -29,7 +28,6 @@ export function InputGroupBlockStart() {
             <InputGroupText>Full name</InputGroupText>
           </InputGroupAddon>
         </InputGroup>
-        <FieldDescription>Header positioned above the input.</FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor="block-start-textarea">Textarea</FieldLabel>
@@ -48,9 +46,6 @@ export function InputGroupBlockStart() {
             </InputGroupButton>
           </InputGroupAddon>
         </InputGroup>
-        <FieldDescription>
-          Header positioned above the textarea.
-        </FieldDescription>
       </Field>
     </FieldGroup>
   )

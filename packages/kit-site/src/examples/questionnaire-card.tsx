@@ -68,9 +68,6 @@ export function QuestionnaireCard() {
             <QuestionnaireTitle id={taskTitleId} render={<CardTitle />}>
               What should the agent work on?
             </QuestionnaireTitle>
-            <QuestionnaireDescription render={<CardDescription />}>
-              Choose the task that should be handled next.
-            </QuestionnaireDescription>
             <CardAction>
               <QuestionnaireProgress />
             </CardAction>

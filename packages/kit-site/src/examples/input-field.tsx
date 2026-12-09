@@ -14,9 +14,7 @@ export function InputField() {
         type="text"
         placeholder="Enter your username"
       />
-      <FieldDescription>
-        Choose a unique username for your account.
-      </FieldDescription>
+      <FieldDescription>3–20 characters; letters, digits and _</FieldDescription>
     </Field>
   )
 }

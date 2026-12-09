@@ -17,8 +17,8 @@ export function OutlineItemGroup() {
           <InboxIcon />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>Item 1</ItemTitle>
-          <ItemDescription>First item with icon.</ItemDescription>
+          <ItemTitle>Approvals</ItemTitle>
+          <ItemDescription>2 waiting</ItemDescription>
         </ItemContent>
       </Item>
       <Item variant="outline">
@@ -26,8 +26,8 @@ export function OutlineItemGroup() {
           <InboxIcon />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>Item 2</ItemTitle>
-          <ItemDescription>Second item with icon.</ItemDescription>
+          <ItemTitle>Mentions</ItemTitle>
+          <ItemDescription>None today</ItemDescription>
         </ItemContent>
       </Item>
       <Item variant="outline">
@@ -35,8 +35,8 @@ export function OutlineItemGroup() {
           <InboxIcon />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>Item 3</ItemTitle>
-          <ItemDescription>Third item with icon.</ItemDescription>
+          <ItemTitle>Finished runs</ItemTitle>
+          <ItemDescription>5 since yesterday</ItemDescription>
         </ItemContent>
       </Item>
     </ItemGroup>

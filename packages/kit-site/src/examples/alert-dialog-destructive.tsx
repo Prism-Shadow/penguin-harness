@@ -27,8 +27,7 @@ export function AlertDialogDestructive() {
           </AlertDialogMedia>
           <AlertDialogTitle>Delete chat?</AlertDialogTitle>
           <AlertDialogDescription>
-            This will permanently delete this chat conversation. View{" "}
-            <a href="#">Settings</a> delete any memories saved during this chat.
+            Memories saved during it stay. <a href="#">View settings</a>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

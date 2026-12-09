@@ -13,34 +13,34 @@ export function MutedItemGroup() {
     <ItemGroup>
       <Item variant="muted">
         <ItemContent>
-          <ItemTitle>Item 1</ItemTitle>
-          <ItemDescription>First item in muted group.</ItemDescription>
+          <ItemTitle>README.md</ItemTitle>
+          <ItemDescription>Edited 2 hours ago</ItemDescription>
         </ItemContent>
         <ItemActions>
           <Button variant="outline" size="sm">
-            Action
+            Open
           </Button>
         </ItemActions>
       </Item>
       <Item variant="muted">
         <ItemContent>
-          <ItemTitle>Item 2</ItemTitle>
-          <ItemDescription>Second item in muted group.</ItemDescription>
+          <ItemTitle>package.json</ItemTitle>
+          <ItemDescription>Edited yesterday</ItemDescription>
         </ItemContent>
         <ItemActions>
           <Button variant="outline" size="sm">
-            Action
+            Open
           </Button>
         </ItemActions>
       </Item>
       <Item variant="muted">
         <ItemContent>
-          <ItemTitle>Item 3</ItemTitle>
-          <ItemDescription>Third item in muted group.</ItemDescription>
+          <ItemTitle>CHANGELOG.md</ItemTitle>
+          <ItemDescription>Edited 3 days ago</ItemDescription>
         </ItemContent>
         <ItemActions>
           <Button variant="outline" size="sm">
-            Action
+            Open
           </Button>
         </ItemActions>
       </Item>

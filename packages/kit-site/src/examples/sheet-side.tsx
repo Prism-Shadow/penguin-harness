@@ -3,12 +3,22 @@ import {
   Sheet,
   SheetClose,
   SheetContent,
-  SheetDescription,
   SheetFooter,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
 } from "@prismshadow/penguin-kit"
+
+const notes = [
+  "Sessions resume where they stopped after the app restarts.",
+  "Approvals show the full command, with its working directory above it.",
+  "The model picker groups models by provider and shows each context window.",
+  "Diffs open beside the conversation instead of in a new tab.",
+  "Token usage updates while a run streams, not only when it ends.",
+  "A machine that goes offline keeps its sessions; they continue when it is back.",
+  "Search finds sessions by file name as well as by title.",
+  "Every shortcut is listed under Help > Keyboard shortcuts.",
+]
 
 const SHEET_SIDES = ["top", "right", "bottom", "left"] as const
 
@@ -27,30 +37,18 @@ export default function SheetSide() {
             className="data-[side=bottom]:max-h-[50vh] data-[side=top]:max-h-[50vh]"
           >
             <SheetHeader>
-              <SheetTitle>Edit profile</SheetTitle>
-              <SheetDescription>
-                Make changes to your profile here. Click save when you&apos;re
-                done.
-              </SheetDescription>
+              <SheetTitle>Release notes</SheetTitle>
             </SheetHeader>
             <div className="no-scrollbar overflow-y-auto px-4">
-              {Array.from({ length: 10 }).map((_, index) => (
-                <p key={index} className="mb-2 leading-relaxed">
-                  Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed
-                  do eiusmod tempor incididunt ut labore et dolore magna aliqua.
-                  Ut enim ad minim veniam, quis nostrud exercitation ullamco
-                  laboris nisi ut aliquip ex ea commodo consequat. Duis aute
-                  irure dolor in reprehenderit in voluptate velit esse cillum
-                  dolore eu fugiat nulla pariatur. Excepteur sint occaecat
-                  cupidatat non proident, sunt in culpa qui officia deserunt
-                  mollit anim id est laborum.
+              {notes.map((note) => (
+                <p key={note} className="mb-2 leading-relaxed">
+                  {note}
                 </p>
               ))}
             </div>
             <SheetFooter>
-              <Button type="submit">Save changes</Button>
               <SheetClose render={<Button variant="outline" />}>
-                Cancel
+                Close
               </SheetClose>
             </SheetFooter>
           </SheetContent>

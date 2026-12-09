@@ -42,9 +42,6 @@ export default function CheckboxDemo() {
           <Checkbox id="toggle-checkbox-2" name="toggle-checkbox-2" />
           <FieldContent>
             <FieldTitle>Enable notifications</FieldTitle>
-            <FieldDescription>
-              You can enable or disable notifications at any time.
-            </FieldDescription>
           </FieldContent>
         </Field>
       </FieldLabel>

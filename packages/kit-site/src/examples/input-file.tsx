@@ -10,7 +10,7 @@ export function InputFile() {
     <Field>
       <FieldLabel htmlFor="picture">Picture</FieldLabel>
       <Input id="picture" type="file" />
-      <FieldDescription>Select a picture to upload.</FieldDescription>
+      <FieldDescription>PNG or JPG, up to 5 MB</FieldDescription>
     </Field>
   )
 }
