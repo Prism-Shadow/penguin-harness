@@ -379,6 +379,17 @@ When to use which component and how a flow behaves (which surface, which notific
 
 - **Surfaces** ([choosing-a-surface](references/patterns.md#surfaces)): Open things where they cover the least of the page.
 - **Notifications** ([notification-hierarchy](references/patterns.md#notifications)): Interrupt only as much as the message is worth.
+- **Forms** ([forms](references/patterns.md#forms)): Check on submit, and put each error under its field with the fix.
+- **Empty states** ([empty-states](references/patterns.md#empty-states)): Say in one line what’s missing, and offer the action that fills it.
+- **Loading** ([loading](references/patterns.md#loading)): Show nothing for a short wait, and more the longer it runs.
+- **Degraded service** ([degraded-service](references/patterns.md#degraded-service)): Keep what still works usable, and mark only the part that failed.
+- **Disabled and read-only** ([disabled-and-read-only](references/patterns.md#disabled-and-read-only)): Say why a control is off, and show what can’t change as text.
+- **Destructive actions** ([destructive-actions](references/patterns.md#destructive-actions)): Offer Undo when you can, and confirm first only when you can’t.
+- **Status** ([status](references/patterns.md#status)): Show a state with an icon and a word, and keep color for what needs the person.
+- **Search and filter** ([search-and-filter](references/patterns.md#search-and-filter)): Filter in place as the person types, and show every filter that applies.
+- **Keyboard shortcuts** ([keyboard-shortcuts](references/patterns.md#keyboard-shortcuts)): Show each shortcut beside its action, and never take a key people type with.
+- **Onboarding** ([onboarding](references/patterns.md#onboarding)): Teach a feature where it’s used, once, and let the person close it for good.
+- **Long content** ([long-content](references/patterns.md#long-content)): Cut text where it says the least, and keep the whole of it one step away.
 
 ### Agent
 
