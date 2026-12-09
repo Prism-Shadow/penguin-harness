@@ -3,6 +3,7 @@ import { CircleCheckIcon, FolderGit2Icon, InfoIcon, OctagonXIcon, PlusIcon, Serv
 import {
   Alert,
   AlertAction,
+  AlertBanner,
   AlertDescription,
   AlertTitle,
   Button,
@@ -228,6 +229,24 @@ export default function FeedbackStress() {
                   </AlertAction>
                 ) : null}
               </Alert>
+            )
+          })}
+        </div>
+        <div className="mt-4 overflow-hidden rounded-xl border">
+          {c.alerts.slice(0, 2).map((a, i) => {
+            const Icon = alertIcons[a.variant as keyof typeof alertIcons]
+            return (
+              <AlertBanner key={i} variant={a.variant as keyof typeof alertIcons}>
+                <Icon />
+                <AlertDescription>{a.description || a.title}</AlertDescription>
+                {a.action ? (
+                  <AlertAction>
+                    <Button size="xs" variant="outline">
+                      {a.action}
+                    </Button>
+                  </AlertAction>
+                ) : null}
+              </AlertBanner>
             )
           })}
         </div>

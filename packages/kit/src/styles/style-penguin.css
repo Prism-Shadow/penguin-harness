@@ -44,6 +44,58 @@
     @apply bg-card text-card-foreground *:[svg]:text-info;
   }
 
+  /* A banner owns its row: square, a rule under it, the status as a light tint (DESIGN.md allows a
+     tinted panel for an alert), its text in ink. */
+  .pk-alert-banner {
+    @apply rounded-none border-x-0 border-t-0 px-4 py-2;
+  }
+
+  .pk-alert-banner.pk-alert-variant-default {
+    @apply bg-muted;
+  }
+
+  .pk-alert-banner.pk-alert-variant-destructive {
+    @apply bg-destructive/8;
+  }
+
+  .pk-alert-banner.pk-alert-variant-success {
+    @apply bg-success/8;
+  }
+
+  .pk-alert-banner.pk-alert-variant-warning {
+    @apply bg-warning/10;
+  }
+
+  .pk-alert-banner.pk-alert-variant-info {
+    @apply bg-info/8;
+  }
+
+  .pk-alert-banner .pk-alert-description {
+    @apply text-foreground/80;
+  }
+
+  /* A banner is one line where it can be: icon, text and action side by side on the first row. */
+  .pk-alert-banner > svg {
+    grid-row: 1;
+  }
+
+  @container alert (width >= 28rem) {
+    .pk-alert-banner:has(> [data-slot=alert-action]) > .pk-alert-description:first-of-type {
+      grid-column: -3 / -2;
+      grid-row: 1;
+      align-self: center;
+    }
+
+    .pk-alert-banner > svg,
+    .pk-alert-banner > .pk-alert-action {
+      align-self: center;
+    }
+
+    .pk-alert-banner > svg {
+      translate: 0;
+    }
+  }
+
   .pk-alert-title {
     @apply wrap-break-word font-medium group-has-[>svg]/alert:col-start-2;
   }

@@ -44,7 +44,7 @@ import {
 Use the following composition to build an `Alert`:
 
 ```text
-Alert
+Alert (or AlertBanner)
 ├── Icon
 ├── AlertTitle
 ├── AlertDescription
@@ -87,6 +87,14 @@ Use `variant="success"`, `"warning"` or `"info"` to color the icon with a status
   previewClassName="h-auto sm:h-72 p-6"
 />
 
+## Banner
+
+`AlertBanner` is a notice that owns a row instead of sitting in the content: edge to edge across an app or a column, square, with a rule under it and its status as a light tint. Put it above the page (a sign-in warning, a lost connection, a read-only mode) and close it with a ghost icon button in its `AlertAction`. It takes the same `variant`s and parts as `Alert`, and is `role="status"`, since a banner that is there when the page loads is context rather than an interruption.
+
+<ComponentPreview name="alert-banner" previewClassName="h-auto p-6" />
+
+For an error line inside a form or a list (a failed load, a rejected save), use a plain `Alert variant="destructive"` with just an `AlertDescription`.
+
 ## API Reference
 
 ### Alert
@@ -96,6 +104,10 @@ The `Alert` component displays a callout for user attention.
 | Prop      | Type                         | Default     |
 | --------- | ---------------------------- | ----------- |
 | `variant` | `"default" \| "destructive" \| "success" \| "warning" \| "info"` | `"default"` |
+
+### AlertBanner
+
+Takes the same props as `Alert`. Renders with `role="status"`; pass `role="alert"` for a banner that appears because something just went wrong.
 
 ### AlertTitle
 

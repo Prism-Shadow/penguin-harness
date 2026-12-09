@@ -8,7 +8,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 Displays a callout for user attention.
 
-- Exports: `Alert`, `AlertTitle`, `AlertDescription`, `AlertAction`, `alertVariants`
+- Exports: `Alert`, `AlertBanner`, `AlertTitle`, `AlertDescription`, `AlertAction`, `alertVariants`
 - Full page, every example's source inline: `/docs/components/alert.md` on the kit site
 
 ### Usage
@@ -41,7 +41,7 @@ import {
 Use the following composition to build an `Alert`:
 
 ```text
-Alert
+Alert (or AlertBanner)
 ├── Icon
 ├── AlertTitle
 ├── AlertDescription

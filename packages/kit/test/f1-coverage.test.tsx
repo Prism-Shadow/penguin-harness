@@ -3,6 +3,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
 
+import { AlertBanner, AlertDescription } from "../src/components/alert"
 import { BreadcrumbTrail } from "../src/components/breadcrumb"
 import { KitProvider } from "../src/components/kit-provider"
 import { PaginationPageField } from "../src/components/pagination"
@@ -156,5 +157,19 @@ describe("BreadcrumbTrail", () => {
     const el = render(<BreadcrumbTrail items={[{ label: "a", href: "/" }, { label: "b", href: "/b" }, { label: "c" }]} />)
     expect(el.querySelector("nav")!.hasAttribute("data-folded")).toBe(false)
     expect(el.querySelector('[data-slot="breadcrumb-list"]')!.textContent).toBe("abc")
+  })
+})
+
+describe("AlertBanner", () => {
+  it("is a status region with Alert's variant classes", () => {
+    const el = render(
+      <AlertBanner variant="warning">
+        <AlertDescription>Read-only</AlertDescription>
+      </AlertBanner>
+    )
+    const banner = el.querySelector('[data-slot="alert-banner"]')!
+    expect(banner.getAttribute("role")).toBe("status")
+    expect(banner.className).toContain("pk-alert-variant-warning")
+    expect(banner.className).toContain("pk-alert-banner")
   })
 })
