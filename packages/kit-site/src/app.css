@@ -4,17 +4,6 @@
 
 @source "./";
 
-/* On a Chinese page the sans stack leads with the CJK punctuation alias (kit tokens.css), and an
-   element marked lang="en" inherits that computed stack, so English text there drew its em dashes
-   and curly quotes as full-width CJK glyphs. English parts take the Latin stack back; :where keeps
-   it below any font utility. */
-:where(:root:lang(zh) [lang]:lang(en)) {
-  font-family:
-    "Mona Sans Variable", "Mona Sans", ui-sans-serif, system-ui, -apple-system, "PingFang SC",
-    "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Noto Sans SC", "Apple Color Emoji",
-    "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
-}
-
 /* Site-only styles: prose, code and the preview stage. Components never use these. */
 @layer components {
   .kit-display {

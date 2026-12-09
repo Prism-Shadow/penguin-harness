@@ -168,10 +168,18 @@
     "Noto Sans SC", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
 }
 
+/* An element marked lang="en" inside a Chinese page inherits the computed CJK-led stack above, so
+   its em dashes and curly quotes would draw as full-width CJK glyphs. English parts take the Latin
+   stack back; :where keeps this below any font utility. */
+:where(:root:lang(zh) [lang]:lang(en)) {
+  font-family: var(--font-sans-latin);
+}
+
 :root {
-  --font-sans: "Mona Sans Variable", "Mona Sans", ui-sans-serif, system-ui, -apple-system,
+  --font-sans-latin: "Mona Sans Variable", "Mona Sans", ui-sans-serif, system-ui, -apple-system,
     "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Noto Sans SC",
     "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  --font-sans: var(--font-sans-latin);
   --font-heading: var(--font-sans);
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo,
     Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
