@@ -313,8 +313,19 @@ Reference: [references/navigation.md](references/navigation.md)
 Reference: [references/content.md](references/content.md)
 
 - **Code Block** ([code-block](references/content.md#code-block)): Displays code, terminal output and diffs with an optional header, line numbers and a copy button.
+- **Markdown** ([markdown](references/content.md#markdown)): Renders Markdown in the kit's reading box, with highlighted code, diagrams, math and citations. Safe to stream.
+- **Diff** ([diff](references/content.md#diff)): Shows the difference between two versions of a file, or a patch, with highlighting and changed words marked.
+- **Log View** ([log-view](references/content.md#log-view)): Shows a command's output or a long log, with ANSI colours, following new lines as they arrive.
+- **Code Editor** ([code-editor](references/content.md#code-editor)): Edits code with CodeMirror 6, highlighted in the kit's code colours. Loads on first use.
+- **Mermaid** ([mermaid](references/content.md#mermaid)): Draws a Mermaid diagram from its source, in the kit's colours.
+- **Math Formula** ([math-formula](references/content.md#math-formula)): Typesets a TeX formula with KaTeX, inline or on its own line.
+- **HTML Preview** ([html-preview](references/content.md#html-preview)): Runs an HTML document in a sandboxed frame that fits its height, with its source a toggle away.
+- **Find Bar** ([find-bar](references/content.md#find-bar)): A find row with a query, a match counter, previous and next, match case and close, plus a hook that finds in rendered text.
 - **Editable Text** ([editable-text](references/content.md#editable-text)): Text that turns into a text box in place when pressed.
 - **Citation** ([citation](references/content.md#citation)): A numbered reference in text that shows its source.
+- **QR Code** ([qr-code](references/content.md#qr-code)): Encodes a link or a token as a QR code, with an optional logo and an overlay for expired codes.
+- **Video** ([video](references/content.md#video)): A video player built from parts, with keyboard control, and an embed for YouTube, Vimeo and Bilibili.
+- **Emoji Picker** ([emoji-picker](references/content.md#emoji-picker)): Picks an emoji by search or by category, with skin tones, in the page's language.
 
 ### Chat and agent
 

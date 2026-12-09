@@ -66,7 +66,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "sortable-list",
     ],
   },
-  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block", "editable-text", "citation"] },
+  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block", "markdown", "diff", "log-view", "code-editor", "mermaid", "math-formula", "html-preview", "find-bar", "editable-text", "citation", "qr-code", "video", "emoji-picker"] },
   {
     id: "chat",
     title: { en: "Chat and agent", zh: "对话与智能体" },

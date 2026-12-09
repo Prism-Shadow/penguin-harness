@@ -1,0 +1,88 @@
+---
+title: QR Code
+description: Encodes a link or a token as a QR code, with an optional logo and an overlay for expired codes.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="qr-code-demo"
+  previewClassName="h-auto"
+/>
+
+`QRCode` encodes a link or a token, for pairing a phone with a machine or opening a session elsewhere. It is drawn as one SVG path, so it stays sharp at any size and adds no canvas. The code is always dark modules on white with a quiet zone, in light and dark mode alike: many scanners fail on an inverted code.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+
+## Usage
+
+```tsx showLineNumbers
+import { QRCode, QRCodeIcon, QRCodeOverlay } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<QRCode value="https://penguin.ooo/pair?code=7F3A-9C2B" />
+```
+
+## Composition
+
+```text
+QRCode
+├── QRCodeIcon
+└── QRCodeOverlay
+```
+
+## Examples
+
+### Icon
+
+A `QRCodeIcon` sits in the centre. With an icon, error correction rises to `H`, so the covered modules can be recovered. Keep the icon under a fifth of the code's width.
+
+<ComponentPreview
+  name="qr-code-icon"
+  previewClassName="h-auto"
+/>
+
+### Expired
+
+A `QRCodeOverlay` covers the code with a message and an action, for a pairing code that expired or is being refreshed.
+
+<ComponentPreview
+  name="qr-code-expired"
+  previewClassName="h-auto"
+/>
+
+### Size
+
+The code is `size-40` by default. Set another `size-*` class; below `size-28`, reduce the padding too.
+
+<ComponentPreview
+  name="qr-code-sizes"
+  previewClassName="h-auto"
+/>
+
+## Accessibility
+
+- The code is an `img` named "QR code". Say what it is for with `aria-label` ("Pairing code for your phone").
+- Show the link or token as text next to the code as well, for a reader who cannot scan it.
+
+## API Reference
+
+### QRCode
+
+| Prop         | Type                         | Default | Description                                                 |
+| ------------ | ---------------------------- | ------- | ----------------------------------------------------------- |
+| `value`      | `string`                     | -       | Required. The text to encode.                               |
+| `level`      | `"L" \| "M" \| "Q" \| "H"`   | `"M"`, `"H"` with an icon | Error correction.                             |
+| `aria-label` | `string`                     | `"QR code"` | The code's name.                                        |
+| `className`  | `string`                     | -       | Classes such as a size.                                     |
+
+### QRCodeIcon
+
+A logo in the centre. It accepts the props of `div`.
+
+### QRCodeOverlay
+
+Covers the code. It accepts the props of `div`.

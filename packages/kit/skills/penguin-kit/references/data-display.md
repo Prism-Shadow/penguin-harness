@@ -353,7 +353,29 @@ AvatarGroup
 
 Styles for headings, paragraphs, lists, etc.
 
+- Exports: `Typography`, `typographyVariants`, `Heading`, `headingVariants`, `Text`, `textVariants`, `InlineCode`
 - Full page, every example's source inline: `/docs/components/typography.md` on the kit site
+
+### Components
+
+```tsx
+import {
+  Heading,
+  InlineCode,
+  Text,
+  Typography,
+} from "@prismshadow/penguin-kit"
+```
+
+#### Typography
+
+`Typography` is a reading box: the recipes on this page applied to the plain `h1`–`h6`, `p`, `a`, lists, `blockquote`, `table`, `code`, `hr` and `img` inside it. Every rule has zero specificity, so a class on a child wins, and kit components inside it keep their own look. Its first and last blocks take no outer margin, so it sits in a card or a message without extra space. [Markdown](content.md#markdown) renders into it.
+
+`size="sm"` sets 14px text with tighter spacing for a chat message; the default is 15px reading text. A blockquote is not italic: Chinese has no italic, and a slanted CJK glyph reads as a rendering fault.
+
+#### Heading and Text
+
+`Heading` renders `h<level>` on the scale above. `Text` renders a `p` in one of the roles: `default`, `lead`, `large`, `small`, `muted` and `caption`. Both take `render` to keep the look on another element; a heading rendered as something else keeps its outline level through `role="heading"` and `aria-level`.
 
 ## Empty
 

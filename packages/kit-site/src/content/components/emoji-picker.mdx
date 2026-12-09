@@ -1,0 +1,87 @@
+---
+title: Emoji Picker
+description: Picks an emoji by search or by category, with skin tones, in the page's language.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="emoji-picker-demo"
+  previewClassName="h-auto"
+/>
+
+`EmojiPicker` picks an emoji: an agent's icon, a reaction, a label. It is built on [frimousse](https://frimousse.liveblocks.io): a search field, a virtualized grid grouped by category, and a footer with the emoji under the pointer and a skin tone choice. The emoji data comes from Emojibase, fetched once and cached, in the kit's locale, so a Chinese page searches with Chinese names.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  EmojiPicker,
+  EmojiPickerContent,
+  EmojiPickerFooter,
+  EmojiPickerSearch,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers fragment
+<EmojiPicker onEmojiSelect={({ emoji }) => setIcon(emoji)}>
+  <EmojiPickerSearch />
+  <EmojiPickerContent />
+  <EmojiPickerFooter />
+</EmojiPicker>
+```
+
+## Composition
+
+```text
+EmojiPicker
+├── EmojiPickerSearch
+├── EmojiPickerContent
+└── EmojiPickerFooter
+```
+
+## Examples
+
+### Popover
+
+The usual place for a picker is a [Popover](/docs/components/popover) on a button. Close it on select.
+
+<ComponentPreview
+  name="emoji-picker-popover"
+  previewClassName="h-auto"
+/>
+
+## Keyboard
+
+| Key                 | Action                                      |
+| ------------------- | ------------------------------------------- |
+| Typing in search    | Filters the grid                            |
+| Arrow keys          | Move through the grid                       |
+| `Enter`             | Picks the active emoji                      |
+
+## Accessibility
+
+- The search field is labelled "Search emoji" and the skin tone button "Skin tone".
+- The emoji under the pointer or the keyboard is named in the footer.
+
+## API Reference
+
+### EmojiPicker
+
+| Prop            | Type                               | Default           | Description                                         |
+| --------------- | ---------------------------------- | ----------------- | --------------------------------------------------- |
+| `onEmojiSelect` | `(emoji: { emoji, label }) => void` | -                | Called when an emoji is picked.                     |
+| `locale`        | `string`                           | The kit's locale  | The language of names and search.                   |
+| `columns`       | `number`                           | `9`               | Emoji per row.                                      |
+| `skinTone`      | `SkinTone`                         | -                 | The skin tone, controlled.                          |
+| `className`     | `string`                           | -                 | Classes such as a height (`h-80` by default).       |
+
+It accepts the other props of frimousse's `EmojiPicker.Root`.
+
+### EmojiPickerSearch, EmojiPickerContent, EmojiPickerFooter
+
+The search field; the grid with its loading and empty states; the footer with the active emoji and the skin tone selector.

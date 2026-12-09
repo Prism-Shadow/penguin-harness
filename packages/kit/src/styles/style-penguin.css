@@ -3555,4 +3555,569 @@
   .pk-clamped-text-trigger {
     @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring -mx-1 cursor-pointer rounded-sm px-1 text-xs font-medium outline-none focus-visible:ring-2;
   }
+
+  /* content build-out */
+  /* MARK: Typography */
+  /* shadcn/ui's typography recipes, applied to plain elements inside the reading box. :where()
+     keeps every rule at zero specificity, so a class on a child wins. Blockquotes are not italic:
+     CJK has no italic, and a synthesized slant reads as a rendering fault. */
+  .pk-typography {
+    @apply text-foreground;
+
+    &:where(.pk-typography-size-default) {
+      @apply text-[15px] leading-[1.7];
+    }
+
+    &:where(.pk-typography-size-sm) {
+      @apply text-sm leading-relaxed;
+    }
+
+    & :where(h1, h2, h3, h4, h5, h6):not([data-slot]) {
+      @apply scroll-m-20 font-heading font-semibold text-pretty text-foreground;
+    }
+
+    & :where(h1) {
+      @apply mt-8 mb-4 text-3xl leading-tight tracking-tight;
+    }
+
+    & :where(h2) {
+      @apply mt-8 mb-3 border-b pb-2 text-2xl leading-snug tracking-tight;
+    }
+
+    & :where(h3) {
+      @apply mt-6 mb-2 text-xl leading-snug;
+    }
+
+    & :where(h4) {
+      @apply mt-5 mb-2 text-base leading-snug;
+    }
+
+    & :where(h5, h6) {
+      @apply mt-4 mb-1.5 text-sm leading-snug;
+    }
+
+    &:where(.pk-typography-size-sm) :where(h1) {
+      @apply mt-6 mb-3 text-xl;
+    }
+
+    &:where(.pk-typography-size-sm) :where(h2) {
+      @apply mt-6 mb-2 pb-1.5 text-lg;
+    }
+
+    &:where(.pk-typography-size-sm) :where(h3) {
+      @apply mt-5 mb-1.5 text-base;
+    }
+
+    &:where(.pk-typography-size-sm) :where(h4, h5, h6) {
+      @apply mt-4 mb-1 text-sm;
+    }
+
+    & :where(p) {
+      @apply my-4;
+    }
+
+    &:where(.pk-typography-size-sm) :where(p) {
+      @apply my-3;
+    }
+
+    & :where(a:not([data-slot])) {
+      @apply rounded-xs font-medium text-foreground underline decoration-foreground/30 underline-offset-4 outline-none hover:decoration-foreground focus-visible:bg-ring/15 focus-visible:decoration-ring focus-visible:decoration-2;
+    }
+
+    & :where(strong) {
+      @apply font-semibold;
+    }
+
+    & :where(blockquote) {
+      @apply my-4 border-l-2 ps-4 text-muted-foreground;
+    }
+
+    & :where(ul, ol) {
+      @apply my-4 ms-6;
+    }
+
+    & :where(ul) {
+      @apply list-disc;
+    }
+
+    & :where(ol) {
+      @apply list-decimal;
+    }
+
+    & :where(li) {
+      @apply mt-1.5 ps-1 marker:text-muted-foreground;
+    }
+
+    & :where(li > ul, li > ol) {
+      @apply my-1.5;
+    }
+
+    /* A GFM task list: the checkbox takes the bullet's place. */
+    & :where(ul.contains-task-list) {
+      @apply ms-1 list-none;
+    }
+
+    & :where(li.task-list-item > input[type="checkbox"]) {
+      @apply me-2 size-3.5 translate-y-0.5 accent-primary;
+    }
+
+    & :where(:not(pre) > code:not([data-slot])) {
+      @apply rounded-sm bg-muted px-[0.3em] py-[0.15em] font-mono text-[0.875em] font-medium wrap-anywhere;
+    }
+
+    & :where(hr) {
+      @apply my-8 border-t;
+    }
+
+    & :where(img, video) {
+      @apply my-4 max-w-full rounded-xl;
+    }
+
+    & :where(kbd:not([data-slot])) {
+      @apply rounded-sm border bg-muted px-1 font-mono text-[0.8125em];
+    }
+
+    & :where(table:not([data-slot])) {
+      @apply w-full border-collapse text-sm;
+    }
+
+    & :where(th:not([data-slot]), td:not([data-slot])) {
+      @apply border px-3 py-1.5 text-start align-top [&[align=center]]:text-center [&[align=right]]:text-end;
+    }
+
+    & :where(th:not([data-slot])) {
+      @apply bg-muted/50 font-semibold;
+    }
+
+    & :where(tr:not([data-slot]):nth-child(even) td) {
+      @apply bg-muted/30;
+    }
+
+    & :where(dl) {
+      @apply my-4;
+    }
+
+    & :where(dt) {
+      @apply mt-3 font-semibold;
+    }
+
+    & :where(dd) {
+      @apply ms-4 text-muted-foreground;
+    }
+
+    /* Footnotes (GFM): small, under a rule. */
+    & :where(section.footnotes) {
+      @apply mt-8 border-t pt-4 text-sm text-muted-foreground;
+    }
+
+    & :where(sup) {
+      @apply leading-none;
+    }
+
+    /* The box brings its own inset: its first and last block take no outer margin. */
+    & > :where(:first-child) {
+      @apply mt-0;
+    }
+
+    & > :where(:last-child) {
+      @apply mb-0;
+    }
+
+    /* Kit blocks inside prose keep their own look and take the paragraph rhythm. */
+    & > :where([data-slot]) {
+      @apply my-4;
+    }
+
+    &:where(.pk-typography-size-sm) > :where([data-slot]) {
+      @apply my-3;
+    }
+  }
+
+  .pk-heading {
+    @apply text-foreground;
+  }
+
+  .pk-heading-level-1 {
+    @apply text-4xl leading-tight tracking-tight text-balance;
+  }
+
+  .pk-heading-level-2 {
+    @apply text-3xl leading-tight tracking-tight;
+  }
+
+  .pk-heading-level-3 {
+    @apply text-2xl leading-snug tracking-tight;
+  }
+
+  .pk-heading-level-4 {
+    @apply text-xl leading-snug;
+  }
+
+  .pk-heading-level-5 {
+    @apply text-base leading-snug;
+  }
+
+  .pk-heading-level-6 {
+    @apply text-sm leading-snug;
+  }
+
+  .pk-text-variant-default {
+    @apply leading-7;
+  }
+
+  .pk-text-variant-lead {
+    @apply text-xl leading-relaxed text-muted-foreground;
+  }
+
+  .pk-text-variant-large {
+    @apply text-lg font-semibold;
+  }
+
+  .pk-text-variant-small {
+    @apply text-sm leading-none font-medium;
+  }
+
+  .pk-text-variant-muted {
+    @apply text-sm text-muted-foreground;
+  }
+
+  .pk-text-variant-caption {
+    @apply text-xs leading-snug text-muted-foreground;
+  }
+
+  .pk-inline-code {
+    @apply rounded-sm bg-muted px-[0.3em] py-[0.15em] text-[0.875em] font-medium;
+  }
+
+  /* MARK: Markdown */
+  /* A GFM table cell is free text, so it wraps (DESIGN.md §Long content: tables). */
+  .pk-markdown-table-head,
+  .pk-markdown-table-cell {
+    @apply min-w-24 align-top whitespace-normal wrap-break-word;
+  }
+
+  /* The streaming caret: a thin bar after the last text while the reply arrives. */
+  .pk-markdown[data-streaming] {
+    & > :where(p, h1, h2, h3, h4, h5, h6, blockquote):last-child::after,
+    & > :where(ul, ol):last-child > li:last-child::after {
+      @apply ms-0.5 inline-block h-[1.1em] w-0.5 translate-y-[0.15em] animate-pulse rounded-full bg-foreground/60 content-[''];
+    }
+  }
+
+  /* MARK: Math Formula */
+  .pk-math-formula-variant-block {
+    @apply py-1 text-center;
+
+    & :where(.katex-display) {
+      @apply m-0;
+    }
+  }
+
+  .pk-math-formula-source {
+    @apply text-[0.875em] text-muted-foreground;
+  }
+
+  .pk-math-formula[data-invalid] .pk-math-formula-source {
+    @apply text-destructive underline decoration-wavy decoration-destructive/50;
+  }
+
+  .pk-math-formula-variant-block .pk-math-formula-source {
+    @apply block text-start whitespace-pre-wrap;
+  }
+
+  /* MARK: Mermaid */
+  .pk-mermaid-diagram {
+    @apply rounded-xl border bg-card px-4 py-3;
+  }
+
+  .pk-mermaid-skeleton {
+    @apply rounded-xl;
+  }
+
+  /* MARK: Diff */
+  /* The code-block surface. Added and removed lines take a 10% wash of the code's inserted and
+     deleted colours, with a +/− sign so the change never rests on colour; changed words a
+     stronger wash. Red appears only here (DESIGN.md §Color). */
+  .pk-diff {
+    @apply rounded-lg border border-input text-sm text-foreground dark:bg-input-fill/30;
+  }
+
+  .pk-diff-header {
+    @apply gap-2 border-b px-3 py-2 text-muted-foreground;
+  }
+
+  .pk-diff-title {
+    @apply font-sans text-sm font-medium text-foreground [&_svg:not([class*='size-'])]:size-3.5 *:[svg]:me-1.5;
+  }
+
+  .pk-diff-actions {
+    @apply -my-1 -me-1.5 gap-1;
+  }
+
+  .pk-diff-stat {
+    @apply gap-1.5 font-sans text-xs font-medium;
+  }
+
+  .pk-diff-stat-added {
+    @apply text-(--code-inserted);
+  }
+
+  .pk-diff-stat-removed {
+    @apply text-(--code-deleted);
+  }
+
+  .pk-diff-content {
+    @apply py-1.5 text-[0.8125rem] leading-relaxed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring;
+  }
+
+  .pk-diff-line {
+    @apply min-h-lh;
+
+    &[data-kind="add"] {
+      @apply bg-[color-mix(in_oklab,var(--code-inserted)_10%,transparent)];
+    }
+
+    &[data-kind="del"] {
+      @apply bg-[color-mix(in_oklab,var(--code-deleted)_9%,transparent)];
+    }
+
+    &[data-kind="empty"] {
+      @apply bg-muted/40;
+    }
+  }
+
+  [data-view="split"] .pk-diff-line[data-side="right"] {
+    @apply border-s;
+  }
+
+  .pk-diff-line-number {
+    @apply ps-3 pe-1 text-end text-(--code-number) tabular-nums;
+  }
+
+  .pk-diff-sign {
+    @apply w-5 text-center text-muted-foreground;
+
+    [data-kind="add"] > & {
+      @apply text-(--code-inserted);
+    }
+
+    [data-kind="del"] > & {
+      @apply text-(--code-deleted);
+    }
+  }
+
+  .pk-diff-code {
+    @apply pe-3 whitespace-pre [[data-wrap]_&]:wrap-anywhere [[data-wrap]_&]:whitespace-pre-wrap;
+  }
+
+  .pk-diff-word {
+    @apply rounded-xs text-inherit;
+
+    [data-kind="add"] & {
+      @apply bg-[color-mix(in_oklab,var(--code-inserted)_24%,transparent)];
+    }
+
+    [data-kind="del"] & {
+      @apply bg-[color-mix(in_oklab,var(--code-deleted)_22%,transparent)];
+    }
+  }
+
+  .pk-diff-fold {
+    @apply my-1 bg-muted/60 px-3 py-1 font-sans text-xs text-muted-foreground;
+  }
+
+  .pk-diff-empty {
+    @apply px-3 py-2 text-sm text-muted-foreground;
+  }
+
+  /* MARK: Log View */
+  /* The code-block surface, dense: 12px lines on a fixed 20px rhythm, so an unwrapped log needs
+     no measuring. Earlier lines are muted; the line a running job is on can stand out in ink. */
+  .pk-log-view {
+    @apply rounded-lg border border-input text-foreground dark:bg-input-fill/30 has-[[role=log]:focus-visible]:ring-2 has-[[role=log]:focus-visible]:ring-ring has-[[role=log]:focus-visible]:ring-offset-2 has-[[role=log]:focus-visible]:ring-offset-background;
+  }
+
+  .pk-log-view-header {
+    @apply gap-2 border-b px-3 py-2 text-muted-foreground;
+  }
+
+  .pk-log-view-title {
+    @apply text-sm font-medium text-foreground;
+  }
+
+  .pk-log-view-actions {
+    @apply -my-1 -me-1.5 gap-1;
+  }
+
+  .pk-log-view-content {
+    @apply py-2 text-xs leading-5 text-muted-foreground;
+  }
+
+  .pk-log-view-line {
+    @apply min-h-5 px-3 whitespace-pre [[data-wrap]_&]:whitespace-pre-wrap [[data-wrap]_&]:wrap-anywhere;
+
+    &[data-last] {
+      @apply text-foreground;
+    }
+  }
+
+  .pk-log-view-line-number {
+    @apply me-3 w-(--log-view-digits) text-end text-(--code-number) tabular-nums;
+  }
+
+  .pk-log-view-jump {
+    @apply bg-popover shadow-md;
+  }
+
+  /* MARK: Find Bar */
+  .pk-find-bar-count {
+    @apply min-w-10 justify-end font-sans text-xs whitespace-nowrap text-muted-foreground tabular-nums data-empty:text-destructive;
+  }
+
+  .pk-find-bar-controls {
+    @apply gap-0.5;
+  }
+
+  .pk-find-bar-match-case {
+    @apply aria-pressed:bg-highlight aria-pressed:text-foreground;
+  }
+
+  /* Hits are painted with the CSS Custom Highlight API (useFind), so only colour can change: a
+     glacier wash on every hit, a stronger one on the current. */
+  ::highlight(pk-find) {
+    background-color: color-mix(in oklab, var(--ring) 22%, transparent);
+    color: inherit;
+  }
+
+  ::highlight(pk-find-current) {
+    background-color: color-mix(in oklab, var(--ring) 55%, transparent);
+    color: inherit;
+  }
+
+  /* MARK: Code Editor */
+  /* The code-block surface with an input's focus ring: it is a field. */
+  .pk-code-editor {
+    @apply min-h-24 rounded-lg border border-input text-[0.8125rem] dark:bg-input-fill/30 has-[.cm-focused]:ring-2 has-[.cm-focused]:ring-ring has-[.cm-focused]:ring-offset-2 has-[.cm-focused]:ring-offset-background;
+  }
+
+  .pk-code-editor-fallback {
+    @apply px-3 py-2.5 leading-[1.6] text-(--code-foreground) [[data-wrap]>&]:whitespace-pre-wrap;
+  }
+
+  /* MARK: Html Preview */
+  .pk-html-preview {
+    @apply rounded-lg border border-input text-foreground dark:bg-input-fill/30;
+  }
+
+  .pk-html-preview-header {
+    @apply gap-2 border-b px-3 py-2 text-muted-foreground;
+  }
+
+  .pk-html-preview-title {
+    @apply text-sm font-medium text-foreground;
+  }
+
+  .pk-html-preview-actions {
+    @apply -my-1 -me-1.5 gap-1;
+  }
+
+  .pk-html-preview-content {
+    @apply max-h-[32rem] min-h-32 overflow-hidden;
+  }
+
+  /* A page is drawn on white, as a browser would: the author wrote it for a page, not for the
+     app's dark canvas. */
+  .pk-html-preview-frame {
+    @apply h-64 bg-white [color-scheme:light];
+  }
+
+  .pk-html-preview-source {
+    @apply text-sm leading-relaxed;
+  }
+
+  /* MARK: QR Code */
+  .pk-qr-code {
+    @apply rounded-xl border bg-white p-3 text-[oklch(0.215_0.022_258)];
+  }
+
+  .pk-qr-code-icon {
+    @apply size-[22%] rounded-md bg-white p-1 text-[oklch(0.215_0.022_258)] ring-4 ring-white;
+  }
+
+  .pk-qr-code-overlay {
+    @apply gap-2 bg-card/95 p-3 text-sm text-card-foreground;
+  }
+
+  /* MARK: Video */
+  /* The control bar sits on the picture, so it carries its own ink: snow on a polar-night scrim,
+     in both modes. It shows while paused, on hover and while a control has focus. */
+  .pk-video {
+    @apply rounded-xl bg-black text-white;
+  }
+
+  .pk-video-controls {
+    @apply gap-1 bg-linear-to-t from-black/70 to-transparent px-2 pt-6 pb-1.5 text-xs text-white opacity-0 transition-opacity group-hover/video:opacity-100 group-focus-within/video:opacity-100 group-data-paused/video:opacity-100 pointer-coarse:opacity-100 group-data-[status=error]/video:hidden;
+  }
+
+  .pk-video-button {
+    @apply text-white hover:bg-white/15 hover:text-white aria-expanded:bg-white/15;
+  }
+
+  .pk-video-time {
+    @apply px-1 text-white/90;
+  }
+
+  .pk-video-seek {
+    @apply mx-1 **:data-[slot=slider-track]:bg-white/25 **:data-[slot=slider-range]:bg-white **:data-[slot=slider-thumb]:border-white **:data-[slot=slider-thumb]:bg-white;
+  }
+
+  .pk-video-error {
+    @apply gap-2 bg-black/80 p-4 text-sm text-white [&_svg]:size-5;
+  }
+
+  .pk-video-embed {
+    @apply rounded-xl bg-muted;
+  }
+
+  /* MARK: Emoji Picker */
+  .pk-emoji-picker {
+    @apply rounded-lg bg-popover text-popover-foreground;
+  }
+
+  .pk-emoji-picker-search-wrapper {
+    @apply m-2 mb-1;
+  }
+
+  .pk-emoji-picker-search-icon {
+    @apply start-2.5 size-4 text-muted-foreground;
+  }
+
+  .pk-emoji-picker-search {
+    @apply h-8 rounded-md border border-input bg-transparent ps-8 pe-2.5 text-sm [&::-webkit-search-cancel-button]:appearance-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:bg-input-fill/30;
+  }
+
+  .pk-emoji-picker-category-header {
+    @apply bg-popover px-3 pt-3 pb-1.5 text-xs font-medium text-muted-foreground;
+  }
+
+  .pk-emoji-picker-emoji {
+    @apply rounded-md text-lg data-active:bg-highlight;
+  }
+
+  .pk-emoji-picker-loading,
+  .pk-emoji-picker-empty {
+    @apply text-sm text-muted-foreground;
+  }
+
+  .pk-emoji-picker-footer {
+    @apply min-h-11 gap-2 border-t p-2;
+  }
+
+  .pk-emoji-picker-footer-label {
+    @apply text-xs text-muted-foreground;
+  }
+
+  .pk-emoji-picker-skin-tone {
+    @apply rounded-md text-lg hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring;
+  }
 }

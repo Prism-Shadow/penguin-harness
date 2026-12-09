@@ -58,6 +58,238 @@ CodeBlock
 
 `CodeBlockContent` takes a string or a list of `CodeBlockLine`. Use lines when you need line variants or highlighted tokens.
 
+## Markdown
+
+Renders Markdown in the kit's reading box, with highlighted code, diagrams, math and citations. Safe to stream.
+
+- Exports: `Markdown`, `MarkdownProvider`
+- Types: `CitationItem`, `MarkdownBlockTrailer`, `MarkdownOptions`
+- Full page, every example's source inline: `/docs/components/markdown.md` on the kit site
+
+### Usage
+
+```tsx
+import { Markdown } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<Markdown>{reply.text}</Markdown>
+```
+
+## Diff
+
+Shows the difference between two versions of a file, or a patch, with highlighting and changed words marked.
+
+- Exports: `Diff`, `DiffHeader`, `DiffTitle`, `DiffActions`, `DiffStat`, `DiffContent`
+- Full page, every example's source inline: `/docs/components/diff.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  Diff,
+  DiffActions,
+  DiffContent,
+  DiffHeader,
+  DiffStat,
+  DiffTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<Diff before={oldText} after={newText} language="ts">
+  <DiffHeader>
+    <DiffTitle>src/approvals.ts</DiffTitle>
+    <DiffStat />
+  </DiffHeader>
+  <DiffContent />
+</Diff>
+```
+
+### Composition
+
+```text
+Diff
+├── DiffHeader
+│   ├── DiffTitle
+│   ├── DiffStat
+│   └── DiffActions
+└── DiffContent
+```
+
+## Log View
+
+Shows a command's output or a long log, with ANSI colours, following new lines as they arrive.
+
+- Exports: `LogView`, `LogViewHeader`, `LogViewTitle`, `LogViewActions`, `LogViewContent`
+- Full page, every example's source inline: `/docs/components/log-view.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  LogView,
+  LogViewActions,
+  LogViewContent,
+  LogViewHeader,
+  LogViewTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<LogView>
+  <LogViewHeader>
+    <LogViewTitle>Terminal</LogViewTitle>
+  </LogViewHeader>
+  <LogViewContent lines={output} aria-label="Terminal output" />
+</LogView>
+```
+
+### Composition
+
+```text
+LogView
+├── LogViewHeader
+│   ├── LogViewTitle
+│   └── LogViewActions
+└── LogViewContent
+```
+
+## Code Editor
+
+Edits code with CodeMirror 6, highlighted in the kit's code colours. Loads on first use.
+
+- Exports: `CodeEditor`
+- Full page, every example's source inline: `/docs/components/code-editor.md` on the kit site
+
+### Usage
+
+```tsx
+import { CodeEditor } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+const [value, setValue] = React.useState(source)
+
+<CodeEditor value={value} onValueChange={setValue} language="ts" aria-label="penguin.config.ts" />
+```
+
+Give it a height (`h-72`, or `flex-1` in a column). It scrolls inside.
+
+## Mermaid
+
+Draws a Mermaid diagram from its source, in the kit's colours.
+
+- Exports: `Mermaid`
+- Full page, every example's source inline: `/docs/components/mermaid.md` on the kit site
+
+### Usage
+
+```tsx
+import { Mermaid } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Mermaid>{"flowchart LR\n  A --> B"}</Mermaid>
+```
+
+## Math Formula
+
+Typesets a TeX formula with KaTeX, inline or on its own line.
+
+- Exports: `MathFormula`, `mathFormulaVariants`
+- Full page, every example's source inline: `/docs/components/math-formula.md` on the kit site
+
+### Usage
+
+```tsx
+import { MathFormula } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<MathFormula>{"e^{i\\pi} + 1 = 0"}</MathFormula>
+```
+
+## HTML Preview
+
+Runs an HTML document in a sandboxed frame that fits its height, with its source a toggle away.
+
+- Exports: `HtmlPreview`, `HtmlPreviewHeader`, `HtmlPreviewTitle`, `HtmlPreviewActions`, `HtmlPreviewToggle`, `HtmlPreviewContent`
+- Full page, every example's source inline: `/docs/components/html-preview.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  HtmlPreview,
+  HtmlPreviewActions,
+  HtmlPreviewContent,
+  HtmlPreviewHeader,
+  HtmlPreviewTitle,
+  HtmlPreviewToggle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<HtmlPreview>
+  <HtmlPreviewHeader>
+    <HtmlPreviewTitle>report.html</HtmlPreviewTitle>
+    <HtmlPreviewToggle className="ms-auto" />
+  </HtmlPreviewHeader>
+  <HtmlPreviewContent>{html}</HtmlPreviewContent>
+</HtmlPreview>
+```
+
+### Composition
+
+```text
+HtmlPreview
+├── HtmlPreviewHeader
+│   ├── HtmlPreviewTitle
+│   ├── HtmlPreviewToggle
+│   └── HtmlPreviewActions
+└── HtmlPreviewContent
+```
+
+## Find Bar
+
+A find row with a query, a match counter, previous and next, match case and close, plus a hook that finds in rendered text.
+
+- Exports: `FindBar`, `FindBarInput`, `FindBarControls`, `FindBarCount`, `FindBarPrevious`, `FindBarNext`, `FindBarMatchCase`, `FindBarClose`, `useFind`
+- Full page, every example's source inline: `/docs/components/find-bar.md` on the kit site
+
+### Usage
+
+```tsx
+import { FindBar, FindBarControls, FindBarInput, useFind } from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+const content = React.useRef<HTMLDivElement>(null)
+const find = useFind(content)
+
+<FindBar {...find}>
+  <FindBarInput />
+  <FindBarControls />
+</FindBar>
+<div ref={content}>…</div>
+```
+
+### Composition
+
+```text
+FindBar
+├── FindBarInput
+└── FindBarControls
+    ├── FindBarCount
+    ├── FindBarMatchCase
+    ├── FindBarPrevious
+    ├── FindBarNext
+    └── FindBarClose
+```
+
+`FindBarControls` draws the five controls in that order; pass children to choose your own. Match case shows when the bar has `onMatchCaseChange`, close when it has `onClose`.
+
 ## Editable Text
 
 Text that turns into a text box in place when pressed.
@@ -113,3 +345,100 @@ import {
 ```
 
 `CitationSource` shows a globe and the host of `href`. Give it children to show a site's name instead, and `icon` to show the site's own icon, such as an `<img>` of its favicon that you already have. The kit fetches nothing.
+
+## QR Code
+
+Encodes a link or a token as a QR code, with an optional logo and an overlay for expired codes.
+
+- Exports: `QRCode`, `QRCodeIcon`, `QRCodeOverlay`
+- Full page, every example's source inline: `/docs/components/qr-code.md` on the kit site
+
+### Usage
+
+```tsx
+import { QRCode, QRCodeIcon, QRCodeOverlay } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<QRCode value="https://penguin.ooo/pair?code=7F3A-9C2B" />
+```
+
+### Composition
+
+```text
+QRCode
+├── QRCodeIcon
+└── QRCodeOverlay
+```
+
+## Video
+
+A video player built from parts, with keyboard control, and an embed for YouTube, Vimeo and Bilibili.
+
+- Exports: `Video`, `VideoMedia`, `VideoControls`, `VideoPlayButton`, `VideoMuteButton`, `VideoFullscreenButton`, `VideoTime`, `VideoSeek`, `VideoSpeed`, `VideoEmbed`
+- Full page, every example's source inline: `/docs/components/video.md` on the kit site
+
+### Usage
+
+```tsx
+import { Video, VideoControls, VideoMedia } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Video>
+  <VideoMedia src="/replays/session-42.mp4" preload="metadata" />
+  <VideoControls />
+</Video>
+```
+
+### Composition
+
+```text
+Video
+├── VideoMedia
+└── VideoControls
+    ├── VideoPlayButton
+    ├── VideoTime
+    ├── VideoSeek
+    ├── VideoMuteButton
+    ├── VideoSpeed
+    └── VideoFullscreenButton
+VideoEmbed
+```
+
+`VideoControls` without children holds every control in that order.
+
+## Emoji Picker
+
+Picks an emoji by search or by category, with skin tones, in the page's language.
+
+- Exports: `EmojiPicker`, `EmojiPickerSearch`, `EmojiPickerContent`, `EmojiPickerFooter`
+- Full page, every example's source inline: `/docs/components/emoji-picker.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  EmojiPicker,
+  EmojiPickerContent,
+  EmojiPickerFooter,
+  EmojiPickerSearch,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx fragment
+<EmojiPicker onEmojiSelect={({ emoji }) => setIcon(emoji)}>
+  <EmojiPickerSearch />
+  <EmojiPickerContent />
+  <EmojiPickerFooter />
+</EmojiPicker>
+```
+
+### Composition
+
+```text
+EmojiPicker
+├── EmojiPickerSearch
+├── EmojiPickerContent
+└── EmojiPickerFooter
+```

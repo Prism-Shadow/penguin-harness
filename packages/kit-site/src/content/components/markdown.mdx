@@ -1,0 +1,140 @@
+---
+title: Markdown
+description: Renders Markdown in the kit's reading box, with highlighted code, diagrams, math and citations. Safe to stream.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="markdown-demo"
+  previewClassName="h-auto"
+/>
+
+`Markdown` renders a Markdown string inside [Typography](/docs/components/typography), the kit's reading box. It covers what a model's reply, a README or a handbook page contains: GFM tables, task lists, footnotes and strikethrough, fenced code in a highlighted [Code Block](/docs/components/code-block), `mermaid` fences as [Mermaid](/docs/components/mermaid) diagrams, `$$` math through [Math Formula](/docs/components/math-formula), and `[1]` markers as [Citation](/docs/components/citation) cards.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes. It renders through [react-markdown](https://github.com/remarkjs/react-markdown); KaTeX, Mermaid and each highlighting grammar load the first time a page needs them.
+
+## Usage
+
+```tsx showLineNumbers
+import { Markdown } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers fragment
+<Markdown>{reply.text}</Markdown>
+```
+
+## Features
+
+- **It streams cheaply.** The source is split into top-level blocks and each block is memoized, so while a reply arrives only its last block re-renders.
+- **It does not flash syntax.** While `streaming` is set, an unclosed `**` or `` ` `` in the last block is closed, a link whose URL is still arriving shows its text, and a caret follows the last line.
+- **Heavy parts wait.** A `mermaid` fence or a `$$` block in the block that is still arriving shows its source; it is drawn once the block settles. KaTeX and Mermaid are imported on first use.
+- **Raw HTML is text.** HTML in the source is shown as written, never parsed, so a reply cannot inject markup.
+- **It reads Chinese.** Emphasis closes next to CJK punctuation (`**粗体（注）**后面` is bold), which CommonMark's own rule does not allow.
+- **Links leave the app safely.** A link to another site opens in a new tab with `rel="noreferrer"`.
+
+## Examples
+
+### Streaming
+
+Pass the text so far and `streaming` while it arrives. Set `streaming` back to `false` when the reply ends, so the last block settles: its code can be copied and its diagrams are drawn.
+
+<ComponentPreview
+  name="markdown-streaming"
+  previewClassName="h-auto"
+/>
+
+### Size
+
+`size="sm"` sets 14px text with tighter spacing, for a message in a chat. The default is 15px reading text, for a document.
+
+<ComponentPreview
+  name="markdown-size"
+  previewClassName="h-auto"
+/>
+
+### Math
+
+`$$…$$` is math, inline or on its own lines. A lone `$` stays text, since it is a price far more often than a formula. To accept `$…$` too, pass `remark-math` with `singleDollarTextMath` in `remarkPlugins`.
+
+<ComponentPreview
+  name="markdown-math"
+  previewClassName="h-auto"
+/>
+
+### Diagrams
+
+A fence in the `mermaid` language is drawn as a [Mermaid](/docs/components/mermaid) diagram in the kit's colours.
+
+<ComponentPreview
+  name="markdown-mermaid"
+  previewClassName="h-auto"
+/>
+
+### Citations
+
+Pass the sources as `citations`. A `[1]` in the text, or a footnote reference `[^1]`, becomes a [Citation](/docs/components/citation) for the first source; a number with no source stays as written.
+
+<ComponentPreview
+  name="markdown-citations"
+  previewClassName="h-auto"
+/>
+
+### Components
+
+`components` replaces the element for any tag, merged over the kit's own. This is how an app routes links to files into its own viewer, or renders MDX-style custom elements. Keep the object stable (a module constant or a memo): Markdown uses each entry as an element type, so a new function on every render remounts everything it draws.
+
+<ComponentPreview
+  name="markdown-components"
+  previewClassName="h-auto"
+/>
+
+### Block Trailer
+
+`blockTrailer` adds something directly below a paragraph or a list item, chosen from the links inside it: a file card under the sentence that links the file. The text itself is untouched. It is asked only once the block has settled, so nothing mounts for a half-written link.
+
+<ComponentPreview
+  name="markdown-block-trailer"
+  previewClassName="h-auto"
+/>
+
+### Provider
+
+`MarkdownProvider` hands the same options to every `Markdown` below it, for Markdown drawn deep inside other components (a transcript's messages). Its plugins and components are added to the ones a `Markdown` passes.
+
+```tsx showLineNumbers fragment
+<MarkdownProvider components={components} blockTrailer={trailer}>
+  <Transcript />
+</MarkdownProvider>
+```
+
+## Accessibility
+
+- Fenced code is a focusable [Code Block](/docs/components/code-block); its copy button is disabled while the block is still arriving.
+- A formula carries KaTeX's MathML copy for screen readers. A diagram is a `figure` with an `img` role and a "Diagram" name.
+- A citation marker is named "Source 1" and opens its card on keyboard focus as well as on hover.
+- Wide tables scroll sideways inside their container, which is then a tab stop.
+
+## API Reference
+
+### Markdown
+
+The reading box with the rendered Markdown. It accepts the props of [Typography](/docs/components/typography).
+
+| Prop            | Type                                         | Default     | Description                                                                          |
+| --------------- | -------------------------------------------- | ----------- | ------------------------------------------------------------------------------------ |
+| `children`      | `string`                                     | -           | The Markdown source.                                                                 |
+| `streaming`     | `boolean`                                    | `false`     | The text is still arriving: the last block is repaired, and its diagrams and math wait. |
+| `size`          | `"default" \| "sm"`                          | `"default"` | 15px reading text, or 14px for a chat message.                                       |
+| `components`    | `Components`                                 | -           | Element overrides, merged over the kit's. Keep the object stable.                    |
+| `remarkPlugins` | `PluggableList`                              | -           | Remark plugins added after GFM, CJK-friendly emphasis and math.                      |
+| `rehypePlugins` | `PluggableList`                              | -           | Rehype plugins.                                                                      |
+| `citations`     | `{ url: string; title?: string; summary?: string }[]` | -  | The sources `[1]`, `[2]`… refer to.                                                  |
+| `blockTrailer`  | `(hrefs: string[]) => React.ReactNode`       | -           | Something to show below a paragraph or list item, from the links inside it.          |
+| `className`     | `string`                                     | -           | Additional classes to apply to the box.                                              |
+
+### MarkdownProvider
+
+Takes `components`, `remarkPlugins`, `rehypePlugins`, `citations` and `blockTrailer`, and hands them to every `Markdown` below it.

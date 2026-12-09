@@ -1,0 +1,113 @@
+---
+title: HTML Preview
+description: Runs an HTML document in a sandboxed frame that fits its height, with its source a toggle away.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="html-preview-demo"
+  previewClassName="h-auto"
+/>
+
+`HtmlPreview` shows a page an agent wrote (a report, a chart, a small demo) running, and its source a click away. The page runs in a sandboxed `iframe`: its scripts work, but in an opaque origin, with no access to the app, its cookies or its storage, no forms, no popups and no navigation of the app. The frame grows to fit the page, up to a maximum height.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  HtmlPreview,
+  HtmlPreviewActions,
+  HtmlPreviewContent,
+  HtmlPreviewHeader,
+  HtmlPreviewTitle,
+  HtmlPreviewToggle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers fragment
+<HtmlPreview>
+  <HtmlPreviewHeader>
+    <HtmlPreviewTitle>report.html</HtmlPreviewTitle>
+    <HtmlPreviewToggle className="ms-auto" />
+  </HtmlPreviewHeader>
+  <HtmlPreviewContent>{html}</HtmlPreviewContent>
+</HtmlPreview>
+```
+
+## Composition
+
+```text
+HtmlPreview
+├── HtmlPreviewHeader
+│   ├── HtmlPreviewTitle
+│   ├── HtmlPreviewToggle
+│   └── HtmlPreviewActions
+└── HtmlPreviewContent
+```
+
+## Examples
+
+### Streaming
+
+While the document arrives, pass `streaming`: the source shows as it grows, and the page runs once, when it is complete. Running it on every chunk would restart its scripts each time.
+
+<ComponentPreview
+  name="html-preview-streaming"
+  previewClassName="h-auto"
+/>
+
+### Source First
+
+`HtmlPreview` holds the view: `value`, `defaultValue` and `onValueChange` take `"preview"` or `"source"`.
+
+<ComponentPreview
+  name="html-preview-source"
+  previewClassName="h-auto"
+/>
+
+### Height
+
+The frame fits the page's height, between 8rem and 32rem by default. Set a `max-h-*` class on `HtmlPreviewContent` to change the cap; a taller page scrolls inside the frame.
+
+## Security
+
+- The default `sandbox` is `allow-scripts` alone. Do not add `allow-same-origin` to HTML you did not write: together with `allow-scripts` it lets the page remove its own sandbox.
+- The page is drawn on white, as a browser would show it, in light and dark mode.
+- The frame sends no referrer.
+
+## Accessibility
+
+- The frame is named "HTML preview"; pass `title` to `HtmlPreviewContent` to say what the page is.
+- The toggle is a two-item ToggleGroup, so it is reached with Tab and switched with the arrow keys.
+
+## API Reference
+
+### HtmlPreview
+
+| Prop            | Type                                  | Default     | Description                  |
+| --------------- | ------------------------------------- | ----------- | ---------------------------- |
+| `value`         | `"preview" \| "source"`               | -           | The view, controlled.        |
+| `defaultValue`  | `"preview" \| "source"`               | `"preview"` | The initial view.            |
+| `onValueChange` | `(value: "preview" \| "source") => void` | -        | Called when the view changes. |
+
+### HtmlPreviewHeader, HtmlPreviewTitle, HtmlPreviewActions
+
+A row above the page; a title that truncates; buttons at the end of the row.
+
+### HtmlPreviewToggle
+
+Preview and Source, as a [Toggle Group](/docs/components/toggle-group).
+
+### HtmlPreviewContent
+
+| Prop        | Type      | Default           | Description                                                      |
+| ----------- | --------- | ----------------- | ---------------------------------------------------------------- |
+| `children`  | `string`  | -                 | The HTML document.                                               |
+| `streaming` | `boolean` | `false`           | Show the source and hold the page until the document is complete. |
+| `sandbox`   | `string`  | `"allow-scripts"` | The frame's sandbox tokens.                                      |
+| `title`     | `string`  | `"HTML preview"`  | The frame's accessible name.                                     |

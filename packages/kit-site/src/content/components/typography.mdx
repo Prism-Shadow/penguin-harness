@@ -5,7 +5,7 @@ base: base
 component: true
 ---
 
-We do not ship any typography styles by default. This page is an example of how you can use utility classes to style your text.
+The classes below are shadcn/ui's typography recipes: copy them onto your own elements. For text you do not write element by element, the kit adds a few components that carry the same recipes: `Typography` styles plain HTML inside it (rendered Markdown, a CMS body), `Heading` and `Text` give one element a role, and `InlineCode` marks a code span. To keep long text to a few lines, use [Clamped Text](/docs/components/clamped-text).
 
 <ComponentPreview
   name="typography-demo"
@@ -69,3 +69,56 @@ We do not ship any typography styles by default. This page is an example of how 
 ## Long text
 
 To cut a long paragraph after a few lines with "Show more" to read the rest, use [Clamped Text](/docs/components/clamped-text).
+
+## Components
+
+```tsx showLineNumbers
+import {
+  Heading,
+  InlineCode,
+  Text,
+  Typography,
+} from "@prismshadow/penguin-kit"
+```
+
+### Typography
+
+`Typography` is a reading box: the recipes on this page applied to the plain `h1`–`h6`, `p`, `a`, lists, `blockquote`, `table`, `code`, `hr` and `img` inside it. Every rule has zero specificity, so a class on a child wins, and kit components inside it keep their own look. Its first and last blocks take no outer margin, so it sits in a card or a message without extra space. [Markdown](/docs/components/markdown) renders into it.
+
+<ComponentPreview name="typography-prose" previewClassName="h-auto" />
+
+`size="sm"` sets 14px text with tighter spacing for a chat message; the default is 15px reading text. A blockquote is not italic: Chinese has no italic, and a slanted CJK glyph reads as a rendering fault.
+
+### Heading and Text
+
+`Heading` renders `h<level>` on the scale above. `Text` renders a `p` in one of the roles: `default`, `lead`, `large`, `small`, `muted` and `caption`. Both take `render` to keep the look on another element; a heading rendered as something else keeps its outline level through `role="heading"` and `aria-level`.
+
+<ComponentPreview name="typography-heading-text" previewClassName="h-auto" />
+
+## API Reference
+
+### Typography
+
+| Prop        | Type                | Default     | Description                                          |
+| ----------- | ------------------- | ----------- | ---------------------------------------------------- |
+| `size`      | `"default" \| "sm"` | `"default"` | 15px reading text, or 14px for a chat message.       |
+| `render`    | `React.ReactElement` | -          | The element to render, such as `<article />`.        |
+| `className` | `string`            | -           | Additional classes to apply to the box.              |
+
+### Heading
+
+| Prop     | Type                          | Default | Description                                  |
+| -------- | ----------------------------- | ------- | -------------------------------------------- |
+| `level`  | `1 \| 2 \| 3 \| 4 \| 5 \| 6` | `2`     | The size, and the `h<level>` element.        |
+| `render` | `React.ReactElement`          | -       | Another element with the same look.          |
+
+### Text
+
+| Prop      | Type                                                                  | Default     | Description                     |
+| --------- | --------------------------------------------------------------------- | ----------- | ------------------------------- |
+| `variant` | `"default" \| "lead" \| "large" \| "small" \| "muted" \| "caption"` | `"default"` | The text role.                  |
+| `render`  | `React.ReactElement`                                                  | -           | Another element, such as `<span />`. |
+
+### InlineCode
+
+A `code` element. It accepts the props of `code`.

@@ -1,0 +1,69 @@
+---
+title: Mermaid
+description: Draws a Mermaid diagram from its source, in the kit's colours.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="mermaid-demo"
+  previewClassName="h-auto"
+/>
+
+`Mermaid` draws a [Mermaid](https://mermaid.js.org) diagram from its source. Mermaid is imported the first time a diagram mounts. The diagram takes its colours from the kit's tokens (card surface, ink edges, muted arrows), so it follows the colour mode and the theme without a redraw. [Markdown](/docs/components/markdown) draws its `mermaid` fences through it.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+
+## Usage
+
+```tsx showLineNumbers
+import { Mermaid } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Mermaid>{"flowchart LR\n  A --> B"}</Mermaid>
+```
+
+## Examples
+
+### Sequence
+
+Every Mermaid diagram type works. A sequence diagram:
+
+<ComponentPreview
+  name="mermaid-sequence"
+  previewClassName="h-auto"
+/>
+
+### State
+
+<ComponentPreview
+  name="mermaid-states"
+  previewClassName="h-auto"
+/>
+
+### Invalid Source
+
+A source Mermaid cannot draw shows in a destructive [Code Block](/docs/components/code-block) under Mermaid's message, so the author can see what to fix.
+
+<ComponentPreview
+  name="mermaid-invalid"
+  previewClassName="h-auto"
+/>
+
+## Accessibility
+
+- The diagram is a `figure` with `role="img"` on the drawing and the name "Diagram". Give it a better name with `aria-label` when you know what it shows.
+- A diagram wider than its container scrolls sideways.
+- Mermaid runs with `securityLevel: "strict"`: the SVG is sanitized and click directives are ignored, so a diagram from a model cannot run script or add links.
+
+## API Reference
+
+### Mermaid
+
+| Prop        | Type     | Default | Description                                   |
+| ----------- | -------- | ------- | --------------------------------------------- |
+| `children`  | `string` | -       | The diagram's source.                         |
+| `className` | `string` | -       | Additional classes to apply to the `figure`.  |
