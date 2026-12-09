@@ -302,7 +302,7 @@ Reference: [references/navigation.md](references/navigation.md)
 - **Breadcrumb** ([breadcrumb](references/navigation.md#breadcrumb)): Displays the path to the current resource using a hierarchy of links.
 - **Pagination** ([pagination](references/navigation.md#pagination)): Pagination with page navigation, next and previous links.
 - **Navigation Menu** ([navigation-menu](references/navigation.md#navigation-menu)): Top-level links that open panels of destinations, for an app or site header.
-- **Sidebar** ([sidebar](references/navigation.md#sidebar)): A composable, themeable and customizable sidebar component.
+- **Sidebar** ([sidebar](references/navigation.md#sidebar)): The app’s side navigation, built from groups and menus, that collapses to icons or slides off-canvas.
 - **Resizable** ([resizable](references/navigation.md#resizable)): Accessible resizable panel groups and layouts with keyboard support.
 - **Scroll Area** ([scroll-area](references/navigation.md#scroll-area)): Augments native scroll functionality for custom, cross-browser styling.
 - **Separator** ([separator](references/navigation.md#separator)): Visually or semantically separates content.
