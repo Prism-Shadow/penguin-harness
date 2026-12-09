@@ -18,7 +18,12 @@
  * The record vocabulary lives in `./records/` and is re-exported here.
  * The rest of this file is the shape of the Agent API's requests and answers around the stream.
  */
-import type { MessageOrigin, AmspRecord, ToolCallPayload } from "./records/index.js";
+import type {
+  MessageOrigin,
+  AmspRecord,
+  ToolCallPayload,
+  CodemodeApprovalRef,
+} from "./records/index.js";
 
 export * from "./records/index.js";
 
@@ -51,23 +56,6 @@ export interface RunRequest {
   session_id?: string;
   input: string | InputItem[];
   client_capabilities?: string[];
-}
-
-export const NESTED_APPROVALS_CAPABILITY = "nested_approvals";
-export const CODEMODE_FILE_PLAN_NAME = "codemode_file_plan";
-
-export interface CodemodeFilePlanPreview {
-  changes: {
-    path: string;
-    action: "create" | "edit";
-    diff: string;
-    newline?: "added" | "removed";
-  }[];
-}
-
-export interface CodemodeApprovalRef {
-  execution_id: string;
-  parent_tool_call_id?: string;
 }
 
 /** `POST …/sessions/:id/tasks`: a run on an API Session that does not hold the connection. */

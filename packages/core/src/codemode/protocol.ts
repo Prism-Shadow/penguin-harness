@@ -4,6 +4,7 @@ import type { JsonValue } from "../security/redactor.js";
 export type { JsonValue };
 
 export const CODEMODE_PROTOCOL_VERSION = 1;
+export const WRAPPER_LINE_OFFSET = 1;
 
 export const INT_FLAG_NONE = 0;
 export const INT_FLAG_SLICE_YIELD = 1;

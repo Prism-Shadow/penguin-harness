@@ -18,7 +18,7 @@
  */
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
+import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import { Notice } from "@prismshadow/penguin-ui";
 import {
   api,
@@ -31,7 +31,7 @@ import {
   useProject,
   DEFAULT_AGENT_ID,
 } from "@prismshadow/penguin-web/internal";
-import { installOnAgent } from "@prismshadow/penguin-web/features/plugins";
+import { installOnAgent } from "@prismshadow/penguin-library-plugin/web";
 
 /** The plugin that ships the workbench, and the workbench's folder on each Agent that has it. */
 const PLUGIN = "rsi-workbench";

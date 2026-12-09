@@ -24,6 +24,8 @@ import { nagsAboutInitialPassword } from "../lib/account-menu";
 import { useSidebarWidth } from "../lib/sidebar-width";
 import { S } from "../lib/strings";
 import { onCommand } from "../lib/shortcuts/dispatcher";
+import { onAiChatRequested } from "@prismshadow/penguin-web/internal";
+import { useAiBridge } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { useWebAppLayers } from "./index";
 import { webAppDeps } from "./deps";
 import { useAuth } from "../state/auth";
@@ -58,6 +60,8 @@ export function AppLayout(props: LayoutProps) {
 }
 function ShellLayout({ renderRoute }: LayoutProps) {
   const fullScreen = !!usePageWorkspace()?.exitFullScreen;
+  const { openAiChat } = useAiBridge();
+  useEffect(() => onAiChatRequested(openAiChat), [openAiChat]);
   const background = useBackground();
   const { user, desktopMode, sessionVia } = useAuth();
   const { sidebar, drafts } = webAppDeps.useDeps();

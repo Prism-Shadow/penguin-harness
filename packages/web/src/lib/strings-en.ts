@@ -597,6 +597,7 @@ export const en: Strings = {
     fullscreen: "Full screen",
     exitFullscreen: "Exit full screen",
     panelUnavailable: "This panel isn't available",
+    appTab: "App",
   },
 
   archivedSessions: {
@@ -1239,8 +1240,6 @@ export const en: Strings = {
     empty: "This Agent has no workbenches to open.",
   },
   sidebarApps: {
-    moveUp: "Move up",
-    moveDown: "Move down",
     search: "Search apps",
     sort: "Sort apps",
     noMatches: "No matching apps",
@@ -1248,7 +1247,8 @@ export const en: Strings = {
     title: "Apps",
     manage: "Manage apps",
     open: "Open",
-    viewInSettings: "View in agent settings",
+    fullScreen: "Full screen",
+    reload: "Reload",
     rowName: (title: string, agent: string | null, state: string | null) =>
       [title, agent === null ? null : `from ${agent}`, state].filter((s) => s !== null).join(", "),
   },
@@ -1329,10 +1329,26 @@ export const en: Strings = {
     /** A failed tile with no recorded message (an older status file). */
     errorUnknown: "No error message was recorded. Open the app to see how it loads.",
     /** The windowed app's title bar. */
-    windowMinimize: "Minimize",
     windowClose: "Close",
     windowFullScreen: "Open full screen",
     exitToWindow: "Exit full page (back to the app window)",
+    /** The "Remote machine apps" folder: the other machines' apps, read only once it is opened. */
+    remoteFolder: "Remote machine apps",
+    remoteFolderTip: (machines: number) =>
+      `Remote machine apps, ${machines} ${machines === 1 ? "machine" : "machines"}, read when opened`,
+    /** A machine's section in the remote folder when it shows no apps, and why. */
+    remoteOffline: "Not connected",
+    remoteFailed: "Could not be read",
+    remoteEmpty: "No apps",
+    /** The search box over the grid: it filters by name, across folders. */
+    searchLabel: "Search apps",
+    searchPlaceholder: "Search apps",
+    searchResults: "Search results",
+    searchEmpty: "No matching apps",
+    /** The row of the apps opened last, over the grid. */
+    recent: "Recently used",
+    /** The grid's own section, under the recent row. */
+    allApps: "All apps",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) =>
       `Currently unreachable: ${names}. Cached items are still visible.`,
@@ -1786,7 +1802,7 @@ export const en: Strings = {
     changeAvatar: "Change avatar",
     /**
      * Shared label of the two buttons that put a field back to what an account with nothing set
-     * shows: the letter tile for the avatar, the username for the nickname. Neither deletes
+     * shows: the default person for the avatar, the username for the nickname. Neither deletes
      * anything the app cannot draw again, which is why it does not say "remove".
      */
     restoreDefault: "Restore default",
@@ -1875,7 +1891,9 @@ export const en: Strings = {
     commandPolicyInfo:
       "The command text is normalized for whitespace and quoting, then matched against each enabled rule's regular expression. A hit on a Deny rule is refused outright and a hit on an Ask rule waits for a person's go-ahead, whatever the approval mode allows; a Deny hit wins over an Ask hit. It is an accident guardrail: a command assembled at run time is not covered.",
     commandPolicyEnable: "Enable policy",
-    commandPolicyEnableDesc: "When off, no rule blocks anything.",
+    /** Off unless the Project's config turns it on, so the line says what off means. */
+    commandPolicyEnableDesc:
+      "Off by default. While it is off, the rules below do nothing and commands follow the approval mode alone; turn it on and a matching command is refused, or waits for a person's go-ahead.",
     commandPolicyRules: "Rules",
     commandPolicyRestore: "Restore defaults",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
@@ -1928,7 +1946,7 @@ export const en: Strings = {
     later: "Later",
   },
 
-  /** The "Create with AI" kit (features/ai-create): the pair of create buttons, the prompt panel and the bridge into a new conversation with the Project's default agent. */
+  /** The "Create with AI" kit (library/agent/src/web/ai-create): the pair of create buttons, the prompt panel and the bridge into a new conversation with the Project's default agent. */
   aiCreate: {
     withAi: "Create with AI",
     manual: "Create manually",
@@ -3121,7 +3139,7 @@ export const en: Strings = {
     toastDisabled: "Scheduled task disabled",
     /** The form's target line when it is pinned to one Session (the chat dock panel). */
     targetThisSession: "This conversation",
-    /** The chat dock's scheduled-tasks panel (features/schedules/schedule-panel.tsx): the current Session's tasks. */
+    /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "Scheduled tasks",
     panelSubtitle:
       "Ask the agent to run tasks, send reminders or monitor for updates on a schedule",
@@ -3229,7 +3247,7 @@ export const en: Strings = {
     },
   },
 
-  /** Plugin library page (features/plugins/plugins-page.tsx): one card per library plugin, installed on agents as a whole. */
+  /** Plugin library page (library/plugin/src/web/plugins-page.tsx): one card per library plugin, installed on agents as a whole. */
   plugins: {
     builtin: "built in",
     builtinHint:
@@ -3240,11 +3258,6 @@ export const en: Strings = {
     stateDisabled: "disabled on this build",
     /** Under a running row: this build has no slot for part of what the plugin contributes. */
     runsPartly: (reason: string) => `Part of it is not in use on this build: ${reason}`,
-    /** Page notice while this build cannot fully run a listed plugin. */
-    unsatisfiedNotice: (n: number) =>
-      n === 1
-        ? "This build cannot fully run 1 installed plugin. Its row says why."
-        : `This build cannot fully run ${n} installed plugins. Their rows say why.`,
     /** The admin's notice while members' requests to run a plugin's server module wait. */
     moduleRequestsNotice: (n: number) =>
       n === 1
@@ -3261,6 +3274,54 @@ export const en: Strings = {
      * The two installs of a plugin and their controls (05 「插件库」 「安装模型」): the server's
      * and an Agent's, with what each does said before the click.
      */
+    /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
+    market: {
+      more: "More",
+      showFrom: "Show plugins from",
+      showIncompatible: (n: number) => `Show incompatible plugins (${n})`,
+      hideIncompatible: "Hide incompatible plugins",
+      installed: "Installed",
+      updatable: "update available",
+      /** A row whose server module this build cannot fully run; the reason is in its detail. */
+      cannotRunHere: "not fully supported by this build",
+      /** The one notice line under the header: its parts, joined by " · ". */
+      noticeUpgradable: (n: number) => `${n} can be updated`,
+      noticeUnsatisfied: (n: number) => `${n} cannot run fully on this version`,
+      noticeUpgrade: "Update",
+      installNamed: (title: string) => `Install ${title}`,
+      openNamed: (title: string) => `Open ${title}`,
+      openAppWith: (agent: string) => `Open its app with ${agent}`,
+      openChatWith: (agent: string) => `Use it in a new chat with ${agent}`,
+    },
+    guide: {
+      stepsLabel: "Installation steps",
+      steps: { about: "About", location: "Location", installing: "Install", done: "Done" },
+      publisher: (who: string) => `By ${who}`,
+      addsTitle: "What it adds",
+      skills: (n: number) => (n === 1 ? "1 Skill" : `${n} Skills`),
+      apps: (n: number) => (n === 1 ? "1 app" : `${n} apps`),
+      tools: (n: number) => (n === 1 ? "1 tool (MCP)" : `${n} tools (MCP)`),
+      hooks: (n: number) => (n === 1 ? "1 hook" : `${n} hooks`),
+      module: "A server module",
+      addsUnknown: "What it adds shows once it is downloaded.",
+      next: "Next",
+      back: "Back",
+      locationHelp: "Choose the Agents to add it to. You can pick several.",
+      alreadyInstalled: "Installed",
+      noAgents: "This Project has no Agents to add it to yet.",
+      installingTitle: (name: string) => `Installing ${name}`,
+      server: "Server",
+      agentWaiting: "Waiting",
+      agentRunning: "Adding…",
+      agentDone: "Added",
+      agentFailed: "Failed",
+      partFailed: (agents: string) => `Could not add it to ${agents}.`,
+      remoteQueued: "Handed to that machine, which downloads and installs it itself.",
+    },
+    installedOn: {
+      title: "Installed on",
+      empty: "No Agent has it yet.",
+    },
     installModel: {
       enableTitle: (name: string) => `Enable the server module of ${name}`,
       enableBody: (name: string) =>
@@ -3330,14 +3391,102 @@ export const en: Strings = {
       doneService: "It is installed on this server, and this project can use it now.",
       failedTitle: (name: string) => `${name} could not be installed`,
       failedHelp:
-        "Try again. If it keeps failing, switch to another plugin source or import it from a file.",
+        "Try configuring plugin download sources or mirrors (such as npmmirror or gh-proxy.com) manually, ask an Agent to help configure it, or import from a file.",
+      configureWithAi: "Configure with AI",
+      configureWithAiNoAgent:
+        "No agent is available in this project to help configure downloads. Open Plugin sources to configure it manually.",
+      configureWithAiPrompt: (failed: ReadonlyArray<{ specifier: string; error: string }>) =>
+        [
+          "The following plugin download(s) failed. Please help diagnose connectivity and configure appropriate plugin download sources / mirrors (for example setting npm registry to npmmirror, or enabling gh-proxy.com / npm-registry / github-raw in Plugin mirrors), then let me know when to retry:",
+          ...failed.map((f) => `- ${f.specifier}: ${f.error}`),
+        ].join("\n"),
+      batch: {
+        headerReview: (count: number) => `Download ${count} ${count === 1 ? "plugin" : "plugins"}`,
+        headerRunning: (current: number, total: number) =>
+          `Downloading ${current}/${total} ${total === 1 ? "plugin" : "plugins"}…`,
+        headerDone: (done: number, total: number) =>
+          `${done}/${total} ${total === 1 ? "plugin" : "plugins"} installed`,
+        headerQueued: (queued: number, total: number) =>
+          `${queued}/${total} ${total === 1 ? "plugin" : "plugins"} queued`,
+        headerCompleted: (installed: number, queued: number, loading: number, total: number) => {
+          if (queued === 0 && loading === 0) {
+            return `${installed}/${total} ${total === 1 ? "plugin" : "plugins"} installed`;
+          }
+          if (installed === 0 && loading === 0) {
+            return `${queued}/${total} ${total === 1 ? "plugin" : "plugins"} queued`;
+          }
+          const parts: string[] = [];
+          if (installed > 0) parts.push(`${installed} installed`);
+          if (queued > 0) parts.push(`${queued} queued`);
+          if (loading > 0) parts.push(`${loading} loading`);
+          return parts.join(", ");
+        },
+        headerFailed: (failed: number) =>
+          `${failed} ${failed === 1 ? "plugin" : "plugins"} download failed`,
+        startDownload: (count: number) => `Download (${count})`,
+        progressLabel: (count: number) =>
+          `Unified install progress for ${count} ${count === 1 ? "plugin" : "plugins"}`,
+        statusPending: "Pending",
+        statusDone: "Done",
+        statusQueued: "Queued on target",
+        statusLoading: "Loading",
+        statusFailed: "Failed",
+        failedRecommendTitle: "Download failed. Configure plugin sources.",
+        fold: "Fold download dock",
+        expand: "Expand download dock",
+        foldedReview: (count: number) =>
+          `${count} ${count === 1 ? "plugin" : "plugins"} to download`,
+        foldedRunning: (current: number, total: number) =>
+          `Downloading ${current}/${total} ${total === 1 ? "plugin" : "plugins"}…`,
+        foldedDone: (done: number, total: number) =>
+          `${done}/${total} ${total === 1 ? "plugin" : "plugins"} installed`,
+        foldedCompleted: (installed: number, queued: number, loading: number, total: number) => {
+          if (queued === 0 && loading === 0) {
+            return `${installed}/${total} ${total === 1 ? "plugin" : "plugins"} installed`;
+          }
+          if (installed === 0 && loading === 0) {
+            return `${queued}/${total} ${total === 1 ? "plugin" : "plugins"} queued`;
+          }
+          const parts: string[] = [];
+          if (installed > 0) parts.push(`${installed} installed`);
+          if (queued > 0) parts.push(`${queued} queued`);
+          if (loading > 0) parts.push(`${loading} loading`);
+          return parts.join(", ");
+        },
+        foldedFailed: (failed: number) => `${failed} ${failed === 1 ? "plugin" : "plugins"} failed`,
+        retryFailed: (count: number) => `Retry failed (${count})`,
+        machinesCount: (count: number) => `${count} machines`,
+        machineCountBadge: (count: number) => `${count}`,
+        machineFailedBadge: (failed: number) => `${failed} failed`,
+        reasonManual: "Selected manually",
+        reasonForPrefix: "For ",
+        reasonRequestedByPrefix: "Requested by ",
+        reasonRequestedBySuffix: "",
+        reasonRequiredByPrefix: "Required by ",
+        reasonRequiredBySuffix: "",
+        reasonListSep: ", ",
+        reasonUpdate: (from: string, to: string) => `Update ${from} → ${to}`,
+        selectMode: "Batch download",
+        exitSelectMode: "Done selecting",
+        selectedCount: (count: number) => `${count} selected`,
+        selectAllDownloadable: (count: number) => `Select all downloadable (${count})`,
+        clearSelection: "Clear",
+        downloadSelected: (count: number) => `Download selected (${count})`,
+      },
       uninstallTitle: (name: string) => `Uninstall ${name} from the server`,
       uninstallBody: (name: string, agents: number) =>
         agents === 0
           ? `${name} will be uninstalled from the server. No Agent has it.`
           : `${name} will be uninstalled from the server and from ${agents} ${agents === 1 ? "Agent" : "Agents"}.`,
+      /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
       uninstallCopies:
         "Their copies are deleted, local edits included, and so are the workbenches' data and history.",
+      uninstallCopiesKeep:
+        "Their copies are deleted, local edits included, and so is the workbenches' history.",
+      /** What the server uninstall keeps: the workbenches' data, in each Agent's folder. */
+      uninstallKeptData: (agents: number, size: string) =>
+        `The workbenches' data stays in each Agent's folder, under app/data/: ${size}, on ${agents} ${agents === 1 ? "Agent" : "Agents"}. Installing the plugin again finds it.`,
+      uninstallDeleteData: (size: string) => `Also delete the workbenches' data (${size})`,
       holdersLoading: "Looking for the Agents that have it…",
       moreAgents: (n: number) => `${n} more ${n === 1 ? "Agent" : "Agents"}`,
       sharedRefused: (projects: string) =>
@@ -3515,6 +3664,14 @@ export const en: Strings = {
       name: "Name",
       popular: "Popular",
     },
+    /** Display-only compatibility filter (`package.json#penguin.compatible.penguin`). */
+    compatibleOnly: "Compatible only",
+    allVersions: "All versions",
+    hiddenByCompatibility: (n: number) =>
+      n === 1
+        ? "1 incompatible plugin is hidden by the version filter."
+        : `${n} incompatible plugins are hidden by the version filter.`,
+    showIncompatible: "Show all",
     /** The ranking beside the grid: its heading, its two boards, and each figure in full words. */
     openApp: "Open",
     openAppHint: "Open in the App Center",
@@ -3533,6 +3690,7 @@ export const en: Strings = {
     /** The detail's column of facts: each row's label. */
     fact: {
       version: "Version",
+      compatibility: "Compatible with",
       category: "Category",
       author: "Author",
       license: "License",
@@ -3552,7 +3710,8 @@ export const en: Strings = {
     detailDescription: "About",
     detailFiles: "Files",
     detailSkills: "Skills",
-    uninstallWorkbenchRecords: "Its workbenches and saved records will also be deleted.",
+    uninstallWorkbenchRecords:
+      "Its workbenches go too; their data stays in the agent's folder, where installing the plugin again finds it.",
     detailHooks: "Hooks",
     detailMcpServers: "MCP servers",
     /** The detail dialog's links to the package's homepage and repository: their names and hover hints. */
@@ -3578,14 +3737,16 @@ export const en: Strings = {
     deleteConfirmBody: (name: string) =>
       `${name} leaves the server and the plugin library; the copies of its skills and hooks installed on agents stay.`,
     deletedToast: (name: string) => `Deleted ${name} from the server`,
-    /** The import dialog (admin): a tab for each way in — npm, a link, a zip, or an Agent in a chat. */
+    /** The import dialog (admin): a tab for each way in — npm, a link, a package file, or an Agent in a chat. */
     importDestination: "Server plugin library",
+    /** The heading when the Plugins page views a machine: the install goes into that machine's library. */
+    importDestinationOn: (machine: string) => `Plugin library on ${machine}`,
     importPlugin: "Import plugin",
     importServerWide: "A plugin is installed on the whole server and shared by every Project.",
     importTabs: {
       npm: "npm",
       link: "Link",
-      zip: "Zip",
+      zip: "File",
       agent: "Agent",
     },
     /** The npm tab: a package name, which the server installs from the registry itself. */
@@ -3624,8 +3785,8 @@ export const en: Strings = {
     importPromptTail: (projectId: string) =>
       `A PenguinHarness plugin is an npm package: its package.json (npm's fields: name, version, description), its \`src/index.ts\`, whose decorator declares what the plugin carries — its card, its \`skills/<name>/SKILL.md\`, its MCP servers — and the \`ifaces.json\` its build writes from that, which is what the server reads. Whatever the source, before installing anything, read its package.json, its src/index.ts and every script it ships, and say what it does and what it would run; if anything looks unsafe, stop and tell me. If the source already is such a package — on npm, at an https link to a git repository or a tarball, or in a local folder (built first: \`npm install && npm run build\`) — install it with \`penguin plugin install <npm name, https link or folder> --project-id ${projectId}\`. If it is anything else — a folder or a file inside a GitHub repository, a Codex (\`.codex-plugin\`) or Claude Code (\`.claude-plugin\`) plugin, a skills repository — read the \`plugin-porting\` skill and follow it: fetch the source at a pinned commit, build the package in a scratch folder, review it, then install that folder the same way. The plugin's MCP servers (a \`.mcp.json\` or an \`mcpServers\` map) are part of it: carry them as the module's \`mcpServers\` entries, never with a secret value in the package. Report the installed name and version, the skills and MCP servers it carries, the vault keys I must set for those servers, and what you left out.`,
     importUploadDesc:
-      "package.json at the zip root or in one top-level folder; exclude node_modules.",
-    importUploadAction: "Choose a zip file",
+      "A zip, or a .tgz as npm packs it: package.json at its root or in one top-level folder; exclude node_modules.",
+    importUploadAction: "Choose a zip or .tgz file",
     importExamples: [
       {
         key: "browser-automation",
@@ -3652,10 +3813,12 @@ export const en: Strings = {
       version === null ? `Installed ${name}` : `Installed ${name} ${version}`,
     importUnchangedToast: (name: string, version: string | null) =>
       `${name}${version === null ? "" : ` ${version}`} is already installed on the server`,
-    /** The confirm when the zip holds another version of a package on this server (409 plugin_exists). */
+    /** An import's toast when the Plugins page views a machine: which machine's library it went into. */
+    importedOnMachine: (said: string, machine: string) => `${said} on ${machine}`,
+    /** The confirm when the package imported is another version of one on this server (409 plugin_exists). */
     replaceTitle: "Replace the installed plugin",
     replaceBody: (name: string, installed: string, incoming: string) =>
-      `${name} ${installed} is installed on the server; the zip holds ${incoming}. Replacing it moves every Project to the zip's version.`,
+      `${name} ${installed} is installed on the server; the package imported is ${incoming}. Replacing it moves every Project to that version.`,
     replaceAction: "Replace",
     usedByAgents: (n: number): string =>
       n === 0 ? "not used yet" : n === 1 ? "used by 1 agent" : `used by ${n} agents`,
@@ -3748,6 +3911,7 @@ export const en: Strings = {
     status: {
       installed: "Installed",
       update: "Update available",
+      ahead: "Newer than library",
       incomplete: "Incomplete",
       "not-in-library": "Not in library",
       available: "Available",
@@ -3755,11 +3919,34 @@ export const en: Strings = {
     statusHint: {
       installed: "Every part of this plugin is here.",
       update: "The plugin library has a newer version. Select Update to get it.",
+      ahead:
+        "This agent's copy is newer than the plugin library's: it was changed on this agent, or an older version went into the library after it was installed here. A library install never changes an agent's copy. Select Use library version to install the library's.",
       incomplete: "Some parts of this plugin are missing. Select Update to put them back.",
       "not-in-library":
         "An admin removed this plugin from the plugin library, so it cannot be updated.",
       available: "This agent does not have this plugin yet.",
     },
+    /** The status hints that name the library's version, when the server named it. */
+    statusHintVersion: {
+      update: (version: string) =>
+        `The plugin library has a newer version (${version}). Select Update to get it.`,
+      ahead: (version: string) =>
+        `Library has ${version}, and this agent's copy is newer: it was changed on this agent, or an older version went into the library after it was installed here. A library install never changes an agent's copy. Select Use library version to install ${version}.`,
+    },
+    /** A copy newer than the library's that recorded its own npm version: the move back, in plugin versions. */
+    statusHintAheadOf: (installed: string, library: string) =>
+      `This agent's copy is ${installed}, newer than the plugin library's ${library}: an older version went into the library after it was installed here. A library install never changes an agent's copy. Select Use library version to go ${installed}\u00a0→\u00a0${library}.`,
+    /** The action for a plugin whose copy is newer than the library's: reinstall the library's. */
+    useLibraryVersion: "Use library version",
+    useLibraryConfirmTitle: (plugin: string) => `Use the library's version of ${plugin}`,
+    /** The version the reinstall brings, as the plugin's own (npm) version. */
+    useLibraryConfirmVersion: (plugin: string, version: string) =>
+      `Replaces this agent's newer copy of ${plugin} with ${version} from the plugin library.`,
+    /** The same, for a copy that recorded its own npm version: the move it makes (kept on one line). */
+    useLibraryConfirmChange: (plugin: string, installed: string, library: string) =>
+      `Replaces this agent's copy of ${plugin} with the plugin library's: ${installed}\u00a0→\u00a0${library}.`,
+    useLibraryConfirmWarning: (plugin: string) =>
+      `This installs the library's copy of ${plugin} over this agent's newer one, replacing its installed skill and hook files — any local edits are lost. Export a backup first if you need them.`,
     /** The parts the uninstall confirmation lists, one per line. */
     partSkill: (name: string) => `Skill: ${name}`,
     partHook: (name: string) => `Hook package: ${name}`,
@@ -3767,8 +3954,21 @@ export const en: Strings = {
     partWorkbench: (name: string) => `Workbench: ${name}`,
     uninstallBody: (plugin: string, agent: string) =>
       `These parts of ${plugin} will be deleted from ${agent}, local edits included:`,
+    /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
     uninstallWorkbenchData:
       "A workbench's data and versions are deleted with it. To stop using one for now, turn its switch off instead.",
+    /** The uninstall confirm's account of the workbench data it leaves in place. */
+    keptDataTitle: "These stay on the agent:",
+    keptDataLine: (workbench: string, path: string, size: string) =>
+      `${workbench}'s data in ${path} (${size})`,
+    keptDataNote: "Installing the plugin again finds its data. A workbench's versions go with it.",
+    deleteDataOption: (size: string) => `Also delete its data (${size})`,
+    dataMeasuring: "Measuring its workbench data…",
+    /** A data folder's contents; `complete` false when the count stopped early (at least that much). */
+    dataSize: (files: number, bytes: string, complete: boolean) =>
+      `${complete ? "" : "at least "}${files} ${files === 1 ? "file" : "files"}, ${bytes}`,
+    /** After an uninstall that left workbench data in place. */
+    keptDataToast: "; its workbench data stays",
     /** A part the server could not remove, and why; the rest were removed. */
     failedPart: (name: string, error: string) => `${name} (${error})`,
     uninstallPartly: (plugin: string, failed: string) =>
@@ -4647,6 +4847,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
         (drafted
           ? "Messages can't be sent until it's back. What you've typed is kept."
           : "Messages can't be sent until it's back."),
+      dockNote: "The panels resume once it's back.",
     },
     machineRestartNeeded: {
       body: (alias: string) =>
@@ -4793,6 +4994,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     skillRemove: "Remove skill",
     skillsSearchPlaceholder: "Search skills",
     skillsNoMatch: "No matching skills",
+    /** A plugin picker's search matched nothing. */
+    pluginsNoMatch: "No matching plugins",
     skillsEmptyHint: "No skills installed yet — add some from the skill library",
     skillsAutoMessage: (names: string[]): string =>
       names.length === 1 ? `use the ${names[0]} skill` : `use the ${names.join(", ")} skills`,
@@ -4859,7 +5062,6 @@ Example: Optimize the current app's interface so complete beginners with no tech
     compactionTitle: (mode: string): string => (mode === "discard" ? "Clear" : "Compaction"),
     compactionRunning: (mode: string): string => (mode === "discard" ? "Clearing" : "Compacting"),
     compactionDone: (mode: string): string => (mode === "discard" ? "Cleared" : "Compacted"),
-    compactionWork: "Work",
     compactionResult: "Result",
     compactionHandover: "Hand-off note",
     compactionHandoverTrace: (tracePath: string): string => `Trace file: ${tracePath}`,
@@ -5624,6 +5826,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The new-chat draft's Files panel and its toggle, while the Workspace is a temporary one. */
     draftTemporary:
       "A temporary workspace is created with the first message. Choose a folder to browse its files.",
+    /** Under the machine's cover over a folder browser in a dialog: the part files, the Workspace picker. */
+    machineAwayNote: "They'll show up as soon as it's back.",
   },
 
   usage: {
@@ -6580,6 +6784,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       trace_body_not_found: "This part is no longer in the conversation's Trace.",
       machine_refused: "The machine refused this read.",
       machine_no_answer: "The machine didn't answer.",
+      not_connected: "This machine isn't connected right now; try again once it is.",
       machine_unreachable: "This machine can't be reached; automatic retries have stopped.",
       machine_not_found: "This machine is not on the Project's machine list.",
       machine_outdated: "The machine runs an older version; update it on the Machines page.",

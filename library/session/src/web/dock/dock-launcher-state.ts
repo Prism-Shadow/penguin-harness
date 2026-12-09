@@ -20,32 +20,22 @@ import {
   subscribeAccountApplied,
   writeCached,
 } from "@prismshadow/penguin-web/internal";
+import {
+  LAUNCHER_BODY_MIN_HEIGHT,
+  LAUNCHER_CAPTION_HEIGHT,
+  LAUNCHER_EDGE_MARGIN,
+  LAUNCHER_SIZE,
+} from "./launcher-geometry";
 
+export { LAUNCHER_BODY_MIN_HEIGHT, LAUNCHER_CAPTION_HEIGHT, LAUNCHER_EDGE_MARGIN, LAUNCHER_SIZE };
 /** localStorage key of the resting position: the ball's centre as a ratio of the body's height. */
 export const LAUNCHER_Y_KEY = "penguin.dock.launcherY";
 /** localStorage key of the put-it-away preference; only LAUNCHER_HIDDEN_ON counts as hidden. */
 export { LAUNCHER_HIDDEN_KEY };
 const LAUNCHER_HIDDEN_ON = "1";
 const LAUNCHER_HIDDEN_OFF = "0";
-/** The ball's diameter (px). Raised from 44 on 2026-09-15: the ball, its entries and the caption read too small. */
-export const LAUNCHER_SIZE = 56;
-/** Room kept between the ball and the body's top and bottom edges (px). */
-export const LAUNCHER_EDGE_MARGIN = 12;
 /** Where the ball rests until the user moves it: centred on the body's height. */
 export const DEFAULT_LAUNCHER_RATIO = 0.5;
-/**
- * The always-visible caption below the ball (px): its gap to the ball plus the pill's own
- * height. It hangs outside the ball's box, so the vertical clamp has to reserve it or the
- * caption would be the first thing the composer covers.
- */
-export const LAUNCHER_CAPTION_HEIGHT = 30;
-/**
- * The shortest body that holds the ball and its caption whole with the margin above and below
- * (px). In a shorter one the bounds pin the ball at the top margin and the caption hangs onto
- * the composer.
- */
-export const LAUNCHER_BODY_MIN_HEIGHT =
-  LAUNCHER_SIZE + LAUNCHER_CAPTION_HEIGHT + 2 * LAUNCHER_EDGE_MARGIN;
 
 /** A fan entry's diameter (px), one rung under the ball so the fan reads as its offspring. */
 export const FAN_ENTRY_SIZE = 46;

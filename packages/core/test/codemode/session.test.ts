@@ -21,6 +21,7 @@ import { parse, stringify } from "yaml";
 import { createAgent } from "../../src/agent.js";
 import { CodemodeWorkerPool } from "../../src/codemode/pool.js";
 import { MAX_INPUT_BYTES } from "../../src/codemode/protocol.js";
+import { resolveShell } from "../../src/environment/tools/command/shell.js";
 import type { ApproveFn } from "../../src/interfaces/shared.js";
 import {
   DEFAULT_PROJECT_ID,
@@ -228,7 +229,8 @@ const invoke = async () => (await fetch("http://127.0.0.1:" + port + "/codemode"
 })().catch(err => { console.error(err); process.exitCode = 1; });
 `,
   );
-  const prefix = process.platform === "win32" ? "& " : "";
+  const isPowerShell = ["powershell", "pwsh"].includes(resolveShell().name);
+  const prefix = isPowerShell ? "& " : "";
   const command = `${prefix}"${process.execPath.replaceAll("\\", "/")}" "${commandScript.replaceAll("\\", "/")}"`;
   const batch = await runBatch({ command });
   const expected = await readExpected(packages);
@@ -268,8 +270,9 @@ const result = spawnSync(process.execPath, [${JSON.stringify(packagedCli)}, "cod
 console.log(JSON.stringify({ status: result.status, stdout: result.stdout, stderr: result.stderr }));
 `,
     );
+    const isPowerShell = ["powershell", "pwsh"].includes(resolveShell().name);
     const quote = (file: string) => `"${file.replaceAll("\\", "/")}"`;
-    const launch = `${process.platform === "win32" ? "& " : ""}${quote(process.execPath)} ${quote(runner)}`;
+    const launch = `${isPowerShell ? "& " : ""}${quote(process.execPath)} ${quote(runner)}`;
     const batch = await runBatch({
       followupCommands: ["file", "stdin", "invalid"].map((entry) => `${launch} ${entry}`),
       approve: async (call) =>
@@ -312,12 +315,13 @@ it.runIf(packagedCli !== undefined).each(["file", "stdin"] as const)(
     const input = path.join(root, "packages.json");
     await fs.writeFile(script, code);
     await fs.writeFile(input, JSON.stringify({ packages }));
+    const isPowerShell = ["powershell", "pwsh"].includes(resolveShell().name);
     const quote = (file: string) => `"${file.replaceAll("\\", "/")}"`;
-    const launch = `${process.platform === "win32" ? "& " : ""}${quote(process.execPath)} ${quote(packagedCli!)} codemode`;
+    const launch = `${isPowerShell ? "& " : ""}${quote(process.execPath)} ${quote(packagedCli!)} codemode`;
     const command =
       source === "file"
         ? `${launch} --file ${quote(script)} --input-file ${quote(input)} --json`
-        : process.platform === "win32"
+        : isPowerShell
           ? `Get-Content -Raw -Encoding utf8 -LiteralPath ${quote(script)} | ${launch} - --json`
           : `${launch} - --json < ${quote(script)}`;
     const batch = await runBatch({ command });

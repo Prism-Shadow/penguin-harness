@@ -40,7 +40,11 @@
  */
 import { useEffect, useId, useState, type ReactNode } from "react";
 
-import type { MachineInfo, MachineJob, SshHostResponse } from "@prismshadow/penguin-server/api";
+import type {
+  MachineInfo,
+  MachineJob,
+  SshHostResponse,
+} from "@prismshadow/penguin-library-machine/contract";
 import type { ToldFailure } from "@prismshadow/penguin-ui";
 import {
   Button,

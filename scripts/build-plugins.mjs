@@ -245,7 +245,7 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
   // The registry also serves independently versioned packages from the installed offline archives.
   const offline = await offlineCandidates({
     pluginsSrc: path.join(root, "plugins"),
-    indexFile: path.join(root, "packages", "server", "src", "plugin", "builtin-index.json"),
+    indexFile: path.join(root, "library", "plugin", "src", "builtin-index.json"),
     shipped: builtinNames,
   });
   const h = createHash("sha256").update(`pack ${PACK_FORMAT}\0`);

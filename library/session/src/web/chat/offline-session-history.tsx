@@ -1,7 +1,8 @@
 /**
  * A conversation on a machine that cannot be reached: the hub's cached copy of its latest
  * messages (or the transcript already on screen), read-only, and the machine's state on a cover
- * over the input box (machine-cover.tsx) rather than over the transcript.
+ * over the input box and over the dock's panels (machine-cover.tsx) rather than over the
+ * transcript.
  *
  * It shows when the machine is known to be down — the machines account reads it as away (the
  * conversation's reads are then held and never open: use-session-stream's `hold`), or the hub's
@@ -11,7 +12,7 @@
  * account reading the machine as connected again, or, after a read gave up while the connection
  * was held, the machine's API socket coming up again.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ComposerCard, EmptyState, Skeleton, WallpaperSurface } from "@prismshadow/penguin-ui";
 import {
   ApiError,
@@ -247,6 +248,18 @@ export function offlineCover(view: OfflineSessionView, live = false): MachineCov
     stopped: view.stopped,
     cached: !live && offlineItems(view) !== null,
   };
+}
+
+/**
+ * What stands over the dock's panels for the offline view: the machine's state while it is out of
+ * reach — the input box's words, with the dock's own note — and nothing once it is back, so the
+ * panels resume while the box still says the conversation is being read afresh. Nothing for a
+ * conversation with no offline view (on this server, or on a connected machine).
+ */
+export function dockMachineCover(view: OfflineSessionView | null, live: boolean): ReactNode {
+  return view !== null && !view.connected ? (
+    <MachineCover projectId={view.projectId} reading={offlineCover(view, live)} place="dock" />
+  ) : null;
 }
 
 /**

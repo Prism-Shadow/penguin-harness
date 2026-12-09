@@ -25,19 +25,23 @@
 import { type } from "arktype";
 import type { Json, JsonObject } from "./json.js";
 
+/** One dependency entry in a {@link Manifest}'s `requires` map, naming the required interface and optional provider module. */
 export interface Requirement {
   readonly iface: string;
   readonly from?: string;
 }
 
+/** Serializable context version and optional arktype schema declared by a {@link Manifest}. */
 export interface ContextDecl {
   readonly version: number;
   /** An arktype definition; absent = opaque (anything parks). */
   readonly schema?: Json;
 }
 
+/** Reference to a static child module by name or a keyed collection of child modules. */
 export type ChildRef = string | { readonly keyed: string };
 
+/** Pure-data module manifest declaring requirements, provided interfaces, contribution slots, children, and parked context. */
 export interface Manifest {
   readonly name: string;
   readonly requires: Readonly<Record<string, Requirement>>;

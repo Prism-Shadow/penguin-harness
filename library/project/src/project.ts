@@ -132,8 +132,19 @@ export type UtilityCompletion =
 /** From packages/server (api/types.ts): the project/model plumbing DTOs - the contracts
  * name them, so the types live with the contract. */
 
+/**
+ * Per-Project sandbox command policy: rules for shell commands, evaluated ahead of the
+ * approval mode while the policy is switched on (a `deny` hit is refused and an `ask` hit is put
+ * to a person even under allow-all). Serves as the GET response and the PUT response. The PUT
+ * request body carries `enabled?` (omitted = off) plus the full `rules` list (required — a PUT
+ * always materializes the list into the config, model-presets style); per-rule `enabled` may be
+ * omitted there and defaults to on, per-rule `action` likewise and defaults to `deny`.
+ * Owner-only to write; any member may read. A PUT with a pattern this server's engine cannot
+ * compile answers 400 `invalid_rule_pattern`, whose `details` name the rule (`rule`), its
+ * 0-based place in the list (`index`) and the engine's reason (`reason`).
+ */
 export interface CommandPolicyDto {
-  /** Effective master switch; an absent stored value reads as true (the policy defaults on). */
+  /** Effective master switch: on only for a stored `enabled = true`; anything else reads as off. */
   enabled: boolean;
   /** The effective rule list — the factory set when the project predates seeding and has none stored. */
   rules: CommandPolicyRuleDto[];
@@ -141,6 +152,12 @@ export interface CommandPolicyDto {
   defaultRules: CommandPolicyRuleDto[];
 }
 
+/** Per-Project new-chat defaults: prefill for the chat draft page. Every key is optional —
+ * an absent key means "not set" (the pre-existing behavior). Serves as the GET response,
+ * the PUT request body (whole-block replace: an omitted key clears it) and the PUT
+ * response (the stored block). The default MODEL is deliberately not here: it stays the
+ * top-level `default_model` served/written via the models routes (single-sourced with the
+ * models page). */
 export interface ChatDefaultsDto {
   /** Preselected Agent; must reference an existing Agent of the Project (400 unknown_agent). */
   agentId?: string;

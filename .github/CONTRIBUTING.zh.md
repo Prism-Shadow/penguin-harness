@@ -115,8 +115,11 @@ userData 目录随其名称一并搬家，Chromium 配置文件也跟着走，�
 
 ## 质量门禁
 
-PR 和 `main` 推送通过 pnpm 的依赖图选择变更包及其下游，先构建所需依赖，再执行类型检查和测试。
-浏览器与站点测试在 Linux 运行，受影响的原生运行时包还会在 macOS 和 Windows 运行。
+PR 和 `main` 推送通过 pnpm 的依赖图选择变更包及其下游，先构建所需依赖，再执行类型检查和测试，只在 Linux 运行。
+macOS 和 Windows 在每晚的定时工作流（三个平台上的全量检查）和每次发布前运行，浏览器与站点测试只在这次全量检查中才会在这两个平台运行。
+PR 若改动了与操作系统相关的输入（plan 任务的摘要会注明），可在合并前用
+`gh workflow run ci.yml --ref <分支> -f platforms=all` 或 `ci:full` 标签跑一遍 macOS 和 Windows。
+标签只在添加的那一刻对 PR 当时的 head 运行一次；之后有新提交时，先移除再重新添加标签（或执行上面的 `gh workflow run` 命令），才会检查新的 head。
 公共构建脚本、lockfile 或无法归类的输入变更会触发全量检查。plan 任务会列出选择结果及原因。
 
 core、server 和 web 在已有的 Linux 测试运行中统计分支与行覆盖率，各分片上传 LCOV 和 JSON 摘要。
@@ -140,8 +143,11 @@ pnpm test           # 每个包的单元测试
 
 用编码 Agent 在本仓库上开发：[`.agents/skills/penguin-harness-dev/`](../.agents/skills/penguin-harness-dev/SKILL.md)
 收集了那些从外部看最容易搞错的约定——双仓库软链接布局、CI 同链路验证、record-and-ship 契约、模型目录的
-定价规则，以及那些有意为之的接缝。`.claude` 是指向 `.agents` 的软链接，因此 Claude Code 会话与其他任何
-Agent 读到的是同一个目录。
+定价规则，以及那些有意为之的接缝。撰写设计 RFC 与变更日志时，请务必配合内置的
+[ArtificialSpectrum（`artspec`）](https://github.com/Prism-Shadow/artspec) 技能
+[`.agents/skills/artspec-rfcs/`](../.agents/skills/artspec-rfcs/SKILL.md) 与
+[`.agents/skills/artspec-changelog/`](../.agents/skills/artspec-changelog/SKILL.md)。`.claude` 是指向
+`.agents` 的软链接，因此 Claude Code 会话与其他任何 Agent 读到的是同一个目录。
 
 端到端测试（本地可选，较慢）：
 

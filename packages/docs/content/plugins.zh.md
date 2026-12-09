@@ -65,9 +65,44 @@ Agent 工作台的页面沿用同样的地址、消息与上下文，在它的�
 四个来源，四条规则：
 
 1. **harness 自己的模块**不是插件作者要列出或提交的东西：它们多数住在主包里，能独立出来的功能会移进 `plugins/` 下的内置插件——Agent 浏览器是第一个，即 `browser-automation`——但无论在哪里，它们都是 PenguinHarness 的组成部分，不是别人的包。今天的包布局见[架构](/architecture)。
-2. **builtin plugins**随仓库 `plugins/` 目录发货——一个插件一个 npm 包，按分类列在[内置插件库](/skills#内置插件库)。安装它从 npm 或它的仓库取包，桌面应用把自己的一组插件直接打进安装包。围绕他人产品打造的插件带 `use-` 前缀（`use-firecrawl`），自进化工具包的名字以 `-rsi-toolkit` 结尾。
+2. **内置插件**随 PenguinHarness 提供——一个插件一个 npm 包，多数在本仓库 `plugins/` 下开发，其余由其他仓库发布、固定到某个 Release。[随 PenguinHarness 自带的插件](#随-penguinharness-自带的插件)列出了 Agent 可以安装的那些，[内置插件库](/skills#内置插件库)按分类介绍它们。围绕他人产品打造的插件带 `use-` 前缀（`use-firecrawl`），自进化工具包的名字以 `-rsi-toolkit` 结尾。
 3. **third-party plugins**收录进[插件索引](https://github.com/Prism-Shadow/penguin-harness-plugins)——一条 PR 一个条目，走那个仓库自己的收录协议。服务端在**插件**页把索引与内置清单合并；索引只管发现，包仍从条目指名的渠道安装。
 4. **自己的或未收录的插件**不需要索引：用 `penguin plugin link` 把本机目录链接进服务端的插件前缀——目录留在原地、原位引用，与安装的插件走同一条装载路径；已发布的包也可按 npm 名直接装。
+
+## 随 PenguinHarness 自带的插件
+
+下表中的插件随 PenguinHarness 一起提供，已经在你的电脑或服务器上，装到 Agent 上不需要下载，断网也能装。不在表中的 Agent 插件来自[插件索引](https://github.com/Prism-Shadow/penguin-harness-plugins)，安装时才下载。
+
+**新 `default_agent` 预装**一列说明：每个 Project 自带的内置 Agent `default_agent`（名为 General Agent）在 Project 创建时是否已经装好这个插件。表中的每个插件都可以在**插件**页装到你的其他 Agent 上。
+
+| 插件 | 包名 | 新 `default_agent` 预装 |
+| --- | --- | --- |
+| A2UI 交互式回答 | `@penguinharness/a2ui` | 是 |
+| 智能体公司 | `@penguinharness/agent-company` | 是 |
+| 智能体开发 | `@penguinharness/agent-development` | 是 |
+| 浏览器自动化 | `@penguinharness/browser-automation` | 是 |
+| 电脑操作 | `@penguinharness/computer-use` | 是 |
+| 数据分析 | `@penguinharness/data-analysis` | 是 |
+| 默认自进化工具包 | `@penguinharness/default-rsi-toolkit` | 是 |
+| 目标模式 | `@penguinharness/goal` | 是 |
+| 模型开发 | `@penguinharness/model-development` | 是 |
+| 多模态工具 | `@penguinharness/multimodal-tools` | 是 |
+| 计划模式 | `@penguinharness/plan` | 是 |
+| 自进化工作台 | `@penguinharness/rsi-workbench` | 是 |
+| 外部插件移植 | `@penguinharness/skill-porting` | 是 |
+| 软件开发 | `@penguinharness/software-development` | 是 |
+| 存储空间 | `@penguinharness/storage` | 是 |
+| 任务管理器 | `@penguinharness/task-manager` | 是 |
+| Trace 查询 | `@penguinharness/trace-lookup` | 是 |
+| Bento 幻灯片 | `@penguinharness/use-bento-slides` | 是 |
+| 持续学习 | `@penguinharness/continual-learning` | 否 |
+| PenguinHarness 问答助手 | `@penguinharness/penguin-support` | 否 |
+| Firecrawl 搜索 | `@penguinharness/use-firecrawl` | 否 |
+
+- `default_agent` 只在创建时装一次插件，之后升级 PenguinHarness 不会给它增删插件。多模态工具从 0.2.19 起才有，在那之前创建的 `default_agent` 没有它，请在**插件**页安装。不再预装的插件（例如 Firecrawl 搜索）会一直留在已有的 `default_agent` 上，直到你卸载它。
+- 你创建的 Agent 一开始不带插件。在**创建 Agent** 对话框的**插件**字段里挑选它需要的插件，或者之后再装。
+- 默认 Project 的客服 Agent「PenguinHarness Support」自带「PenguinHarness 问答助手」。
+- 服务端插件（例如 Agent 沙箱后端）运行在服务端而不是 Agent 上，这里不列出，见[服务端插件](/skills#服务端插件)。
 
 ## 分享插件
 

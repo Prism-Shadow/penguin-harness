@@ -12,7 +12,7 @@
  * a browser check that owns the clock can stand on any of them. Under Node (the tests) nothing
  * waits.
  */
-import type { InstalledPluginsResponse } from "@prismshadow/penguin-server/api";
+import type { InstalledPluginsResponse } from "@prismshadow/penguin-library-machine/contract";
 import { ApiError } from "./errors";
 import type { DemoStore } from "./store";
 

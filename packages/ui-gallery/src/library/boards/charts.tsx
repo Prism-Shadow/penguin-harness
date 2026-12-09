@@ -28,14 +28,14 @@ import {
   TimelineChart,
   type TraceHighlight,
 } from "@prismshadow/penguin-library-trace/web/traces/timeline-chart";
-import { TrendChart } from "../../../../web/src/features/usage/trend-chart";
+import { TrendChart } from "@prismshadow/penguin-library-observability/web/usage/trend-chart";
 import {
   RequestsChart,
   TokenBarChart,
   TokenLegend,
-} from "../../../../web/src/features/usage/usage-charts";
-import type { TokenLegendKey } from "../../../../web/src/features/usage/usage-charts";
-import type { EntityCounts } from "../../../../web/src/features/usage/usage-controls";
+} from "@prismshadow/penguin-library-observability/web/usage/usage-charts";
+import type { TokenLegendKey } from "@prismshadow/penguin-library-observability/web/usage/usage-charts";
+import type { EntityCounts } from "../../../../web/src/lib/usage-controls";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
 import { BasicCharts } from "./basic-charts";

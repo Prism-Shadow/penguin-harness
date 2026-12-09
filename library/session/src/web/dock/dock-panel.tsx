@@ -31,6 +31,10 @@
  * The right surface can expand across the Session. A bottom surface expands below its
  * conversation toolbar. Only the explicit header button toggles fullscreen. Resizing changes
  * the dimensions of a docked surface and preserves its tabs, bodies and fullscreen state.
+ *
+ * While the conversation's machine is out of reach, the chat page's cover (dock-cover.tsx)
+ * stands over the tab bodies: every body stays mounted under it, and the header — the strip, the
+ * "+", the move, fullscreen and hide buttons — stays usable.
  */
 import {
   useCallback,
@@ -43,6 +47,7 @@ import {
 } from "react";
 import {
   CloseIcon,
+  CoveredPane,
   DockFrame,
   DockHeaderButton,
   DockPicker,
@@ -50,10 +55,10 @@ import {
   Dropdown,
   CrashBoundary,
   EmptyState,
-  GlyphAppIcon,
   GlyphIcon,
   ICONS,
   ICON_SIZE,
+  LaunchGlyph,
   Menu,
   MenuItem,
   ResizeHandle,
@@ -69,10 +74,8 @@ import {
   SessionAppDockBody,
   confirmClose,
   dockPageId,
-  isSessionWorkbenchKind,
   pageSessionId,
   sessionAppPair,
-  sessionWorkbenchAppKey,
   sessionWorkbenchKindAt,
   shortcutTitle,
   useCoarsePointer,
@@ -82,6 +85,7 @@ import {
 import { announceDockLayout } from "./dock-listeners";
 import { DockDragOverlay, dockDropCandidate } from "./dock-drag";
 import { DockPanelProvider, type DockPanelHandle } from "./panel-context";
+import { useDockCover } from "./dock-cover";
 
 import {
   DockPanelArea,
@@ -232,6 +236,7 @@ export function DockPanel({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const dockHost = () => rootRef.current?.closest<HTMLElement>("[data-dock-host]") ?? null;
   const nativeSlots = useNativePanelSlots();
+  const cover = useDockCover();
   const horizontal = position === "bottom";
   const other: DockPosition = position === "right" ? "bottom" : "right";
   const [addOpen, setAddOpen] = useState(false);
@@ -563,20 +568,13 @@ export function DockPanel({
 
   // An open dock with no tabs shows its start page: the "+" menu's choices as launch tiles, in
   // its order (the terminal only with a Session to own its shells, the built-in browser only
-  // where it can be shown: the desktop app's own window). A Session tool wears the icon the App
-  // Center gives it; a tile whose panel names a command says that command's keys in its hint.
+  // where it can be shown: the desktop app's own window). Every tile is the "+" row's glyph,
+  // bare and in one ink, Session tools included: only the App Center draws an app on its coloured
+  // tile. A tile whose panel names a command says that command's keys in its hint.
   const startChoices: DockPickerChoice[] = actions.map((action) => ({
     key: action.key,
     name: action.name,
-    icon: (size) => (
-      <GlyphAppIcon
-        {...(isSessionWorkbenchKind(action.key)
-          ? { appKey: sessionWorkbenchAppKey(action.key) }
-          : {})}
-        d={action.glyph}
-        size={size}
-      />
-    ),
+    icon: (size) => <LaunchGlyph d={action.glyph} size={size} />,
     ...(action.shortcut !== undefined ? { hint: shortcutTitle(action.name, action.shortcut) } : {}),
     onLaunch: action.choose,
   }));
@@ -609,7 +607,7 @@ export function DockPanel({
         reveal={swappedIn}
       />
     ) : (
-      <div className="relative min-h-0 flex-1">
+      <CoveredPane cover={cover} className="min-h-0 flex-1">
         {tabs.map((tab) => {
           const key = tabKey(tab);
           const native = borrowedDockPanel(key) ?? key;
@@ -633,7 +631,7 @@ export function DockPanel({
             </div>
           );
         })}
-      </div>
+      </CoveredPane>
     );
 
   const handle = (

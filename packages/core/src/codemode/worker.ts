@@ -27,6 +27,7 @@ import {
   MAX_STACK_BYTES,
   MAX_TOOL_ARGS_BYTES,
   MAX_TOOL_CALLS,
+  WRAPPER_LINE_OFFSET,
   validateHostToWorkerMessage,
   type CodemodeErrorPayload,
   type CodemodeWorkerData,
@@ -34,8 +35,6 @@ import {
   type ToolResultMessage,
   type WorkerToHostMessage,
 } from "./protocol.js";
-
-const WRAPPER_LINE_OFFSET = 1;
 
 function sendToHost(msg: WorkerToHostMessage): void {
   parentPort?.postMessage(msg);
@@ -1289,8 +1288,13 @@ function bootWorker(): void {
     return;
   }
 
+  const WasmModuleCtor = (
+    globalThis as unknown as {
+      WebAssembly: { Module: abstract new (...args: never[]) => WebAssembly.Module };
+    }
+  ).WebAssembly.Module;
   if (
-    !(data.wasmModule instanceof WebAssembly.Module) ||
+    !(data.wasmModule instanceof WasmModuleCtor) ||
     !(data.interruptBuffer instanceof SharedArrayBuffer)
   ) {
     sendToHost({

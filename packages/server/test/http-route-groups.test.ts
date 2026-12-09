@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import { Hono } from "hono";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Contributed } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "../src/auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { HttpModule } from "../src/http/app.js";
 import { WebModule } from "../src/http/routes/contributions.js";

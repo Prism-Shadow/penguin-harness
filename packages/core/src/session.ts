@@ -58,6 +58,7 @@ import type {
   EnvironmentInterface,
   LLMInterface,
   ThinkingLevelName,
+  ToolCallListing,
   ToolDetachResult,
   ToolPermission,
 } from "./interfaces/index.js";
@@ -190,8 +191,8 @@ export interface SessionConfig {
    * the next rotation. `run` wraps the injected approval callback with it — the refusal
    * happens at the approval boundary, above every approval mode and below no Human
    * implementation.
-   * Absent, or a source yielding nothing = the factory rule set applies;
-   * `{ enabled: false }` opts out. Docs: /docs/configuration § "Command policy".
+   * Only a policy that says `enabled: true` applies: absent, a source yielding nothing, or a
+   * policy without the key applies no rule. Docs: /docs/configuration § "Command policy".
    */
   commandPolicy?: CommandPolicySource;
 }
@@ -1377,6 +1378,31 @@ export class Session {
     for (const child of this.listBackgroundSubagents())
       this.abortBackgroundSubagentRun(child.sessionId);
     return Promise.resolve();
+  }
+
+  /** The calls currently executing (EnvironmentInterface.listToolCalls): what a task monitor reads. */
+  listToolCalls(): ToolCallListing[] {
+    return this.environment.listToolCalls?.() ?? [];
+  }
+
+  /** Executing tool calls of one live subagent child session. */
+  listSubagentToolCalls(childSessionId: string): ToolCallListing[] {
+    return this.environment.listSubagentToolCalls?.(childSessionId) ?? [];
+  }
+
+  /** Background command processes owned by one live subagent child session. */
+  listSubagentBackgroundCommands(childSessionId: string): BackgroundCommandInfo[] {
+    return this.environment.listSubagentBackgroundCommands?.(childSessionId) ?? [];
+  }
+
+  /** Kills one background command process of one live subagent child session. */
+  killSubagentBackgroundCommand(childSessionId: string, processId: string): boolean {
+    return this.environment.killSubagentBackgroundCommand?.(childSessionId, processId) ?? false;
+  }
+
+  /** Detaches one executing tool call of one live subagent child session. */
+  detachSubagentToolCall(childSessionId: string, toolCallId: string): ToolDetachResult {
+    return this.environment.detachSubagentToolCall?.(childSessionId, toolCallId) ?? "not_running";
   }
 
   /** Whether a background subagent of this Session is mid-round (see EnvironmentInterface.hasRunningBackgroundSubagents). */

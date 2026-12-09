@@ -392,6 +392,29 @@
   --ui-icon-tint-teal: oklch(60% 0.118 184.704); /* teal-600 */
   --ui-icon-tint-slate: oklch(55.4% 0.046 257.417); /* slate-500 */
 
+  /* App tiles: neutral porcelain with a coloured mark, a few accent tiles; on a hairline. */
+  --ui-app-tile-ink: #ffffff;
+  --ui-app-tile-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 0 1px rgb(0 0 0 / 0.08), 0 1px 3px rgb(0 0 0 / 0.1);
+  --ui-app-tile-shadow-sm: 0 0 0 1px rgb(0 0 0 / 0.1), 0 1px 1px rgb(0 0 0 / 0.08);
+  --ui-app-hue-white-top: #ffffff;
+  --ui-app-hue-white-bottom: #eceef1;
+  --ui-app-hue-silver-top: #eef0f3;
+  --ui-app-hue-silver-bottom: #d6dbe1;
+  --ui-app-hue-graphite-top: #5d626a;
+  --ui-app-hue-graphite-bottom: #3a3e44;
+  --ui-app-hue-blue-top: #3b95f7;
+  --ui-app-hue-blue-bottom: #1166e0;
+  --ui-app-hue-green-top: #3fbf5f;
+  --ui-app-hue-green-bottom: #1e9440;
+  --ui-app-hue-amber-top: #ffbf2e;
+  --ui-app-hue-amber-bottom: #db7700;
+  --ui-app-ink-blue: #1a66e0;
+  --ui-app-ink-green: #17803a;
+  --ui-app-ink-amber: #b45f00;
+  --ui-app-ink-red: #d93226;
+  --ui-app-ink-graphite: #4a4f56;
+
   /* ---- Focus, selection and scrollbar ---- */
   --ui-focus-ring: 3px solid rgb(107 114 128 / 0.4); /* gray-500 */
   --ui-focus-ring-offset: 2px;
@@ -522,6 +545,28 @@
   --ui-icon-tint-green: oklch(79.2% 0.209 151.711); /* green-400 */
   --ui-icon-tint-teal: oklch(77.7% 0.152 181.912); /* teal-400 */
   --ui-icon-tint-slate: oklch(70.4% 0.04 256.788); /* slate-400 */
+
+  --ui-app-tile-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.1), 0 0 0 1px rgb(0 0 0 / 0.4), 0 2px 6px rgb(0 0 0 / 0.4);
+  --ui-app-tile-shadow-sm:
+    inset 0 1px 0 rgb(255 255 255 / 0.1), 0 0 0 1px rgb(0 0 0 / 0.4), 0 1px 2px rgb(0 0 0 / 0.4);
+  --ui-app-hue-white-top: #4b4f56;
+  --ui-app-hue-white-bottom: #3d4148;
+  --ui-app-hue-silver-top: #3f434a;
+  --ui-app-hue-silver-bottom: #33363c;
+  --ui-app-hue-graphite-top: #34373c;
+  --ui-app-hue-graphite-bottom: #26282c;
+  --ui-app-hue-blue-top: #3a8ff0;
+  --ui-app-hue-blue-bottom: #165fcf;
+  --ui-app-hue-green-top: #38b257;
+  --ui-app-hue-green-bottom: #1a873b;
+  --ui-app-hue-amber-top: #f2ad1f;
+  --ui-app-hue-amber-bottom: #c46f00;
+  --ui-app-ink-blue: #6cb0ff;
+  --ui-app-ink-green: #5ad07f;
+  --ui-app-ink-amber: #f5b84a;
+  --ui-app-ink-red: #ff7b6b;
+  --ui-app-ink-graphite: #c4c8cf;
 
   /* ---- Selection and scrollbar ---- */
   --ui-selection-bg: rgb(255 255 255 / 0.18);

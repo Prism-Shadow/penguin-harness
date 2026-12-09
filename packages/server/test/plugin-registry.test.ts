@@ -56,9 +56,12 @@ import {
   parsePluginIndex,
   sandboxDefaultsFor,
   selectIndexChannel,
-} from "../src/plugin/registry.js";
-import { indexUrlsOf } from "../src/plugin/index-config.js";
-import type { IndexDocumentEntry, PluginRegistry } from "../src/plugin/registry.js";
+} from "@prismshadow/penguin-library-plugin/registry";
+import { indexUrlsOf } from "@prismshadow/penguin-library-plugin/index-config";
+import type {
+  IndexDocumentEntry,
+  PluginRegistry,
+} from "@prismshadow/penguin-library-plugin/registry";
 import { pluginRegistryRoutes } from "../src/http/routes/plugins.js";
 import { fakeFetch, fetchFailed, jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
@@ -329,6 +332,11 @@ for (const dir of readdirSync(PLUGINS_DIR)) {
 }
 
 const GENERATOR = fileURLToPath(new URL("../../../scripts/gen-ifaces.mjs", import.meta.url));
+/**
+ * moduleCards runs the interface generator, a TypeScript program, once per listed package, two at
+ * a time: tens of seconds on a macOS runner, past the 10 s default hook timeout.
+ */
+const MODULE_CARDS_TIMEOUT_MS = 120_000;
 type Card = NonNullable<LibraryContributions["card"]>;
 
 /** The platforms a package's sandbox providers declare it the default backend for, in order. */
@@ -472,7 +480,7 @@ describe("the builtin catalogue and the packages it lists", () => {
   beforeAll(async () => {
     const index = await builtinPluginRegistry().index();
     cards = await moduleCards(index.map((entry) => packages.get(entry.name)!.dir));
-  });
+  }, MODULE_CARDS_TIMEOUT_MS);
 
   it("lists the server modules in plugins/, each named as that package names itself", async () => {
     const index = await builtinPluginRegistry().index();

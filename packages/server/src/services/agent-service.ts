@@ -11,14 +11,22 @@ import { createAgent, installPlugin, McpServerNameTakenError } from "@prismshado
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Paths } from "../hmr/capabilities.js";
+import type { DocsSync } from "./docs-sync.js";
 import type { AgentIndex } from "@prismshadow/penguin-library-project";
-import type { PluginLibrary } from "../plugin/library-module.js";
-import type { PluginModules } from "../mechanisms/plugins.js";
+import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
+import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
-import { HttpError } from "../http/errors.js";
-import { resolveDirectorySkills } from "./directory-skills.js";
-import { resolveLibraryPlugins, seedPluginNames } from "./plugin-library.js";
-import type { AgentConfig, Snapshots, AgentLifecycle } from "../mechanisms/agents.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { resolveDirectorySkills } from "@prismshadow/penguin-library-workspace/directory-skills";
+import {
+  resolveLibraryPlugins,
+  seedPluginNames,
+} from "@prismshadow/penguin-library-plugin/plugin-library";
+import type {
+  AgentConfig,
+  Snapshots,
+  AgentLifecycle,
+} from "@prismshadow/penguin-library-agent/contract";
 import { AgentService } from "@prismshadow/penguin-library-agent/agent-service";
 
 export { AgentService } from "@prismshadow/penguin-library-agent/agent-service";
@@ -38,6 +46,7 @@ export class AgentServiceProvider {
   @Use() private readonly snapshots!: Snapshots;
   @Use() private readonly pluginLibrary!: PluginLibrary;
   @Use() private readonly pluginModules!: PluginModules;
+  @Use() private readonly docsSync!: DocsSync;
   @Provide() AgentLifecycle!: AgentLifecycle;
   @Provide() AgentService!: AgentService;
 
@@ -80,6 +89,7 @@ export class AgentServiceProvider {
         ) => {
           try {
             await installPlugin(root, projectId, agentId, plugin);
+            void this.docsSync.sync().catch(() => {});
           } catch (err) {
             if (err instanceof McpServerNameTakenError) {
               throw new HttpError(409, "mcp_server_name_taken", err.message);
@@ -92,7 +102,10 @@ export class AgentServiceProvider {
           projectId: string,
           agentId: string,
           plugin: LibraryPlugin,
-        ) => installPlugin(root, projectId, agentId, plugin),
+        ) => {
+          await installPlugin(root, projectId, agentId, plugin);
+          void this.docsSync.sync().catch(() => {});
+        },
       },
       workbenches: {
         migrate: (agentDir: string) => migrateWorkbenches(agentDir),

@@ -231,7 +231,12 @@ async function loadAssetsInternal(): Promise<LoadedCodemodeAssets> {
   const wasmBytes = new Uint8Array(
     wasmBuffer.buffer.slice(wasmBuffer.byteOffset, wasmBuffer.byteOffset + wasmBuffer.byteLength),
   );
-  const wasmModule = await WebAssembly.compile(new Uint8Array(wasmBytes));
+  const wasmRuntime = (
+    globalThis as unknown as {
+      WebAssembly: { compile(bytes: Uint8Array): Promise<WebAssembly.Module> };
+    }
+  ).WebAssembly;
+  const wasmModule = await wasmRuntime.compile(new Uint8Array(wasmBytes));
 
   return Object.freeze({
     protocolVersion: CODEMODE_PROTOCOL_VERSION,

@@ -20,14 +20,16 @@ const ALLOWED_DIR = "lib/shortcuts";
  * Files that read the modifiers for something other than a chord of their own, and are
  * therefore excused: the Workspace picker's fixed file-browser keys (Finder's ⌘↑ / ⌘[ / ⌘],
  * Explorer's Alt+←) and its type-to-select, the model picker's Alt+digit group jump and its
- * type-to-focus (both "is this a bare key" tests), and the workbench frame's key forwarding,
- * which copies an event to re-raise it on the app's window. None is an app command a user
- * would rebind. A new entry here needs a reason of the same kind.
+ * type-to-focus (both "is this a bare key" tests), the App Center's type-to-search (the same
+ * bare-key test, so a shortcut typed over the grid is not taken for a search), and the
+ * workbench frame's key forwarding, which copies an event to re-raise it on the app's window.
+ * None is an app command a user would rebind. A new entry here needs a reason of the same kind.
  */
 const EXCUSED_FILES = new Set([
   "library/workspace/src/web/workspace-finder-model.ts",
   "library/model/src/web/model-picker/model-picker-logic.ts",
   "library/model/src/web/model-picker/model-picker-modal.tsx",
+  "library/workbench/src/web/app-center/type-to-search.ts",
   "lib/workbench-theme.ts",
 ]);
 
@@ -76,7 +78,7 @@ function modifierReads(): { allowed: string[]; elsewhere: string[] } {
       code.split("\n").forEach((line, i) => {
         if (!/\.(ctrlKey|metaKey)\b/.test(line)) return;
         // The app's shortcut library is the one place a read belongs; nothing else is.
-        const inShortcuts = base === "" && rel.startsWith(ALLOWED_DIR);
+        const inShortcuts = rel.startsWith(ALLOWED_DIR);
         (inShortcuts ? allowed : elsewhere).push(`${key}:${i + 1}`);
       });
     }

@@ -18,6 +18,7 @@ import {
   MAX_TOOL_ARGS_BYTES,
   MAX_TOOL_CALLS,
   MAX_TOOL_RESULT_BYTES,
+  WRAPPER_LINE_OFFSET,
   type CodemodeCallSummary,
   type CodemodeCatalogEntry,
   type CodemodeDiagnostics,
@@ -26,7 +27,6 @@ import {
   type CodemodeResult,
   type CodemodeWarningPayload,
 } from "./protocol.js";
-import { WRAPPER_LINE_OFFSET } from "./worker.js";
 
 export interface CodemodeNestedToolCallContext {
   readonly executionId: string;

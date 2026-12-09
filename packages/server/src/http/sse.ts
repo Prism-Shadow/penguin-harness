@@ -31,13 +31,17 @@ import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import { streamSSE } from "hono/streaming";
 import type { ServerEvent } from "@prismshadow/penguin-library-project";
-import { HttpError } from "./errors.js";
-import type { Channel, ChannelEvent, ChannelListener } from "../runtime/channel.js";
-import type { LiveStreams } from "../auth/live-streams.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import type {
+  Channel,
+  ChannelEvent,
+  ChannelListener,
+} from "@prismshadow/penguin-library-session/runtime/channel";
+import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import type { Auth } from "@prismshadow/penguin-library-auth";
-import { bearerToken, sessionCookies } from "../auth/middleware.js";
-import { answerOf } from "../socket/stream-answer.js";
-import type { StreamAnswer } from "../socket/stream-answer.js";
+import { bearerToken, sessionCookies } from "@prismshadow/penguin-library-auth/middleware";
+import { answerOf } from "@prismshadow/penguin-library-http/socket-stream-answer";
+import type { StreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
 
 import { HEARTBEAT_MS } from "@prismshadow/penguin-library-http/heartbeat";
 

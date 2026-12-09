@@ -1,4 +1,4 @@
 {
   "extends": ["./tsconfig.json"],
-  "include": ["src"]
+  "include": ["src", "../../library/plugin/src/safe-regex.d.ts"]
 }

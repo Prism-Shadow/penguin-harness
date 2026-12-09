@@ -34,6 +34,7 @@ import { openFullPage, returnToHostEntry } from "./host-history";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import { getSession } from "../api/endpoints";
 import { focusSessionMachine, machineForSession } from "./session-machines";
+import { readsSession } from "./session-page";
 import { toastApiError } from "./toast-api-error";
 import { PageWorkspaceContext as Context, type SessionLocation } from "./page-workspace-context";
 
@@ -416,17 +417,30 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
         session.projectId !== requested.projectId
       )
         return;
-      const existing = ref.current.pages.find(
+      // A conversation on screen asked for the tool (its dock's "+", its launcher, its
+      // Shortcuts), so the tool docks beside that very page. Another page of the same Session,
+      // such as the machine-qualified one a reload on a tool's address leaves behind, would
+      // otherwise take the tool and come on screen in its place, with a dock of its own.
+      const shown = ref.current.pages.find(
         (p) =>
-          p.sessionHost?.session.sessionId === id &&
-          p.sessionHost.machineId === requested.machineId,
+          ref.current.visible.includes(p.id) &&
+          readsSession(p, id, requested.projectId, requested.machineId),
       );
+      const existing =
+        shown ??
+        ref.current.pages.find(
+          (p) =>
+            p.sessionHost?.session.sessionId === id &&
+            p.sessionHost.machineId === requested.machineId,
+        );
       const ordinaryInView =
         ordinary &&
         currentId === ordinary.id &&
         ref.current.visible.includes(ordinary.id) &&
         machineForSession(id) === requested.machineId;
-      const isolatedDraft = existing?.sessionHost?.isolatedDraft ?? !ordinaryInView;
+      const isolatedDraft = existing
+        ? (existing.sessionHost?.isolatedDraft ?? existing.id !== "chat:" + id)
+        : !ordinaryInView;
       attach({
         id:
           existing?.id ??
@@ -590,7 +604,6 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
       });
     } else dismiss(id, page.kind === "session");
   };
-  const minimize = (id: string) => dismiss(id, true);
   const openPage = (page: OpenPage) => {
     const docked = byApp.current.get(page.id);
     if (docked) {
@@ -662,7 +675,6 @@ export function PageWorkspace({ children, dock }: { children?: ReactNode; dock: 
           go(paired(ref.current, session, app));
         },
         close,
-        minimize,
         fullScreen,
         ...(dockedFullScreen || nativeFullScreen
           ? {

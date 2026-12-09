@@ -19,6 +19,10 @@
  *   install` carries installs as the admin.
  * - A zip holding another version of an installed package asks before replacing it; the same
  *   version is left as it is.
+ * - A package tarball as npm packs it (a `.tgz`, every path under `package/`) installs from the
+ *   same upload route as a zip; one with a path climbing out of the package, a node_modules or no
+ *   package.json at its top is refused before anything is installed, and one that inflates past
+ *   the caps is refused as too large.
  * - A malicious or malformed zip is refused before anything is installed: a path leaving the
  *   package, node_modules, a .npmrc (npm would read it while packing), no package.json at the
  *   top, a name that is not a package name, a package never built (no ifaces.json), one whose
@@ -51,12 +55,13 @@ import type {
   PluginLibraryResponse,
   PluginIndexResponse,
 } from "../src/api/types.js";
-import { installPluginFiles } from "../src/plugin/install.js";
+import { installPluginFiles } from "@prismshadow/penguin-library-plugin/install";
 import { contentTable, writeClassPackage } from "./plugin-fixtures.js";
 import { fakeNpm, type Files } from "./fake-npm.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser, tokenClient } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { peakRssGrowth, zeroDirectoryZip } from "./zip-bomb-fixtures.js";
+import { packageTarball, tarball } from "./fixtures/npm-tarball.js";
 
 const bytes = (value: string | Uint8Array) => (typeof value === "string" ? strToU8(value) : value);
 
@@ -338,6 +343,62 @@ describe("plugin import and export", () => {
     expect(npm.calls).toEqual(["<zip>", "<zip>"]);
   });
 
+  it("installs a package tarball as npm packs it, and refuses a hostile or oversized one", async () => {
+    const admin = await boot();
+    const upload = (archive: Uint8Array) =>
+      admin.post("/api/projects/default_project/plugins/installed/archive", {
+        dataBase64: Buffer.from(archive).toString("base64"),
+      });
+    const refused = async (archive: Uint8Array, status: number, code: string, why: RegExp) => {
+      const res = await upload(archive);
+      expect(res.status, why.source).toBe(status);
+      const body = (await res.json()) as { error: { code: string; message: string } };
+      expect(body.error.code, why.source).toBe(code);
+      expect(body.error.message).toMatch(why);
+    };
+    await refused(
+      tarball([
+        ...Object.entries(notesPackage()).map(([rel, data]) => ({ path: `package/${rel}`, data })),
+        { path: "package/../../evil.js", data: "boom" },
+      ]),
+      400,
+      "plugin_archive_invalid",
+      /climbs out of the package/,
+    );
+    await refused(
+      packageTarball({ ...notesPackage(), "node_modules/dep/index.js": "boom" }),
+      400,
+      "plugin_archive_invalid",
+      /node_modules/,
+    );
+    await refused(
+      packageTarball({ "README.md": "# Notes\n" }),
+      400,
+      "plugin_archive_invalid",
+      /package\.json inside its one top-level directory/,
+    );
+    // 60 MB of zeros gzips to some 60 KB: refused while it inflates, never inflated whole.
+    await refused(
+      packageTarball({ ...notesPackage(), "zeros.bin": new Uint8Array(60 * 1024 * 1024) }),
+      413,
+      "plugin_too_large",
+      /archive limits/,
+    );
+    expect(npm.calls).toEqual([]);
+
+    const res = await upload(packageTarball(notesPackage()));
+    expect(res.status).toBe(201);
+    expect(((await res.json()) as InstalledPluginsResponse).installed).toMatchObject({
+      name: "@acme/notes",
+      version: "1.0.0",
+      library: true,
+    });
+    expect(npm.calls).toEqual(["<zip>"]);
+    expect((await library(admin)).find((p) => p.name === "notes")?.skills).toMatchObject([
+      { name: "notes" },
+    ]);
+  });
+
   it("refuses a malicious or malformed zip before anything is installed", async () => {
     const admin = await boot();
     const refused = async (files: Files, status: number, code: string, why: RegExp) => {
@@ -392,20 +453,43 @@ describe("plugin import and export", () => {
       "plugin_archive_invalid",
       /release version/,
     );
-    await refused(
-      { "package.json": JSON.stringify({ name: "left-pad", version: "1.0.0" }), "index.js": "" },
-      400,
-      "plugin_archive_invalid",
-      /no ifaces\.json: build it first \(its build runs penguin-gen-ifaces\)/,
-    );
+    // A package declaring runtime modules without ifaces.json is refused.
     await refused(
       {
-        "package.json": JSON.stringify({ name: "left-pad", version: "1.0.0" }),
-        "ifaces.json": contentTable("left-pad", {}),
+        "package.json": JSON.stringify({
+          name: "unbuilt-mod",
+          version: "1.0.0",
+          main: "index.js",
+          penguin: { modules: ["UnbuiltMod"] },
+        }),
+        "index.js": `export default { modules: [] };\n`,
       },
       400,
       "plugin_archive_invalid",
-      /Not a PenguinHarness plugin: .*MCP servers/,
+      /declares runtime modules without a valid ifaces\.json/,
+    );
+    // A package whose ifaces.json lists server modules without a code entry is refused.
+    await refused(
+      {
+        "package.json": JSON.stringify({ name: "broken-mod", version: "1.0.0" }),
+        "ifaces.json": JSON.stringify({
+          ifaces: {},
+          types: {},
+          modules: {
+            MissingMod: {
+              name: "MissingMod",
+              requires: {},
+              provides: {},
+              contributes: {},
+              children: [],
+            },
+          },
+          plugin: { modules: ["MissingMod"], replaces: [] },
+        }),
+      },
+      400,
+      "plugin_archive_invalid",
+      /code entry file does not exist/,
     );
     await refused(
       { ...notesPackage(), "skills/notes/SKILL.md": "No frontmatter at all.\n" },
@@ -469,20 +553,45 @@ describe("plugin import and export", () => {
       if (programEntry !== undefined) process.argv[1] = programEntry;
     }
 
-    // A link to a package that is no plugin is taken back too, and says what already happened.
-    npm.links.set("https://example.com/left-pad-1.0.0.tgz", {
-      "package.json": JSON.stringify({ name: "left-pad", version: "1.0.0" }),
-      "index.js": "export {};\n",
+    // A link to an invalid package (declaring runtime modules without ifaces.json) is taken back,
+    // and says what already happened.
+    npm.links.set("https://example.com/unbuilt-plugin-1.0.0.tgz", {
+      "package.json": JSON.stringify({
+        name: "unbuilt-plugin",
+        version: "1.0.0",
+        main: "index.js",
+        penguin: { modules: ["UnbuiltPlugin"] },
+      }),
+      "index.js": `export default { modules: [] };\n`,
     });
     const res = await admin.post("/api/projects/default_project/plugins/installed", {
-      specifier: "https://example.com/left-pad-1.0.0.tgz",
+      specifier: "https://example.com/unbuilt-plugin-1.0.0.tgz",
     });
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: { code: string; message: string } };
     expect(body.error.code).toBe("not_a_plugin");
     expect(body.error.message).toMatch(/install scripts had already run/);
-    expect(npm.removed).toEqual(["@acme/sandbox-x", "left-pad"]);
-    expect(await projectConfig()).not.toContain("left-pad");
+    expect(npm.removed).toEqual(["@acme/sandbox-x", "unbuilt-plugin"]);
+    expect(await projectConfig()).not.toContain("unbuilt-plugin");
+
+    // A pure native/data package with a valid package.json and no runtime modules is admitted
+    // into <root>/plugins/ and NOT added to .project_config.toml [plugins].
+    npm.links.set("https://example.com/native-bin-1.0.0.tgz", {
+      "package.json": JSON.stringify({ name: "native-bin", version: "1.0.0", main: "index.cjs" }),
+      "index.cjs": "module.exports = { ok: true };\n",
+    });
+    const nativeRes = await admin.post("/api/projects/default_project/plugins/installed", {
+      specifier: "https://example.com/native-bin-1.0.0.tgz",
+    });
+    expect(nativeRes.status).toBe(200);
+    const nativeBody = (await nativeRes.json()) as InstalledPluginsResponse;
+    expect(nativeBody.installed).toMatchObject({
+      name: "native-bin",
+      version: "1.0.0",
+      library: false,
+      modules: false,
+    });
+    expect(await projectConfig()).not.toContain("native-bin");
   });
 
   it("installs a registry name or an https link, and refuses anything else before npm runs", async () => {

@@ -5,17 +5,17 @@
  * page keeps its own location in the window's address (lib/page-frame.tsx, frame-app-body.tsx).
  * The fixture is a "Reports" page of a made-up module; nothing here is specific to any one app.
  *
- * - Its tile opens the window over the grid, not its page's address; minimize keeps the same frame
- *   running, its tile says so, and a click brings that frame back.
+ * - Its tile opens the window over the grid, not its page's address; Back to the grid keeps the
+ *   same frame running, its tile says so, and a click brings that frame back.
  * - Its page's address, and every address under it, lead into the window with the rest of the
  *   path and the query as `at`, replacing the history entry; the frame starts there.
  * - The page's own moves (`penguin:location`) replace `at`; an `at` the address gains on its own
  *   reaches the page as the same message, without a reload. An address naming no place inside
  *   the app (its tile, its page's own address) brings a running window back where its page is,
  *   and the address says so; once the app has ended it opens at its start.
- * - `penguin:navigate` takes the viewer to a path of this app, leaving the window minimized and
- *   running; another origin's path, the API, another frame's message and a minimized window's
- *   page are ignored.
+ * - `penguin:navigate` takes the viewer to a path of this app, leaving the window out of sight and
+ *   running; another origin's path, the API, another frame's message and a hidden window's page
+ *   are ignored.
  * - Full screen draws the same document with no window around it, at the page's place; its exit
  *   comes back to the window there.
  * - The frame's root carries the interface language and the current Project, and follows a
@@ -34,7 +34,7 @@ import { ThemeProvider } from "../src/state/theme";
 import { pageTableFor } from "../src/web-app/contributions";
 import { ShellRoutes } from "../src/web-app/router";
 import { PROJECT_ID, agentServer, buttonIn, mountAgentApp, whereIs } from "./helpers/agent-app";
-import { button, click, menuItem, run, settle, unmountAll, waitFor } from "./helpers/dom";
+import { button, click, run, settle, unmountAll, waitFor } from "./helpers/dom";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
 
 const KEY = "system_agent/reports";
@@ -158,7 +158,7 @@ async function openWindow() {
   return frame()!;
 }
 
-it("opens the app's window from its tile, and minimize keeps the same frame running", async () => {
+it("opens the app's window from its tile, and leaving it keeps the same frame running", async () => {
   const router = await open();
   expect(tile()!.getAttribute("aria-label")).toBe(en.appCenter.systemTileName("Reports", null));
 
@@ -168,7 +168,7 @@ it("opens the app's window from its tile, and minimize keeps the same frame runn
   expect(reachable(app)).toBe(true);
   expect(reachable(grid()!)).toBe(false);
 
-  await pageAction("Reports", en.appCenter.windowMinimize);
+  await run(() => router.navigate(-1));
   expect(whereIs(router)).toBe("/apps");
   expect(app.isConnected).toBe(true);
   expect(reachable(app)).toBe(false);
@@ -191,24 +191,22 @@ it("keeps a contributed app in Apps until its window closes", async () => {
     document.querySelectorAll<HTMLButtonElement>(
       `nav[aria-label="${en.sidebarApps.title}"] [data-app-row="${KEY}"]`,
     );
-  const action = async (label: string) => {
-    await click(
-      rows()[0]!.closest("li")!.querySelector(`button[aria-label="${en.chat.moreActions}"]`)!,
-    );
-    await click(menuItem(label));
-  };
+  const close = () =>
+    click(rows()[0]!.closest("li")!.querySelector(`button[aria-label="${en.common.close}"]`)!);
   expect(rows()).toHaveLength(0);
   const documentFrame = await openWindow();
   await post(documentFrame, { type: "penguin:location", at: "/quarter" });
   expect(rows()).toHaveLength(1);
   expect(rows()[0]!.getAttribute("aria-current")).toBe("page");
-  await action(en.appCenter.windowMinimize);
+  // Back to the grid: the app keeps running, and its row stays.
+  await run(() => router.navigate(-1));
   expect(rows()).toHaveLength(1);
   expect(reachable(documentFrame)).toBe(false);
-  await action(en.pageWorkspace.restore);
+  // The row brings the window back.
+  await click(rows()[0]!);
   expect(whereIs(router)).toBe(windowAt("/quarter"));
   expect(frame()).toBe(documentFrame);
-  await action(en.common.close);
+  await close();
   expect(rows()).toHaveLength(0);
   expect(documentFrame.isConnected).toBe(false);
   expect(tile()).not.toBeNull();
@@ -257,8 +255,8 @@ it("keeps the page's moves in the address, and sends the address's own moves to 
   expect(frame()).toBe(app);
   expect(app.getAttribute("src")).toBe(SRC);
 
-  // Minimized and brought back by its tile, the window is where its page is, and says so.
-  await pageAction("Reports", en.appCenter.windowMinimize);
+  // Left for the grid and brought back by its tile, the window is where its page is, and says so.
+  await run(() => router.navigate("/apps"));
   await post(app, { type: "penguin:location", at: "/r3" });
   expect(whereIs(router)).not.toContain("r3");
   send.mockClear();
@@ -289,7 +287,7 @@ it("takes the viewer where the page asks, within this app, and leaves the window
   expect(app.isConnected).toBe(true);
   expect(reachable(app)).toBe(false);
 
-  // A minimized window's page cannot move the viewer.
+  // A window out of sight cannot move the viewer.
   await post(app, { type: "penguin:navigate", to: "/agents" });
   expect(whereIs(router)).toBe("/chat/s1");
 
@@ -304,7 +302,7 @@ it("opens full screen as the same document with no window, at the page's place, 
   const app = await openWindow();
   await post(app, { type: "penguin:location", at: "/r1?tab=a" });
 
-  await pageAction("Reports", en.appCenter.windowFullScreen);
+  await pageAction("Reports", en.sidebarApps.fullScreen);
   const fullPage = `/app/${PROJECT_ID}/system_agent/reports?${new URLSearchParams({ at: "/r1?tab=a" })}`;
   expect(whereIs(router)).toBe(fullPage);
   await until(() => bareFrame() !== null);

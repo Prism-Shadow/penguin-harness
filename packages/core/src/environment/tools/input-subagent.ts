@@ -176,6 +176,7 @@ export function createInputSubagentTool(
         yield delta(message);
         return { status: "fatal", error: { code: "unknown_subagent_id", message } };
       }
+      ctx.onSubagentSession?.(session.sessionId);
 
       if (signal?.aborted) return { status: "aborted" };
 

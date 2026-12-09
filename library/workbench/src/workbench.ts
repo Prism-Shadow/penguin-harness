@@ -17,6 +17,12 @@ export interface WorkbenchInfo {
   id: string;
   name: string;
   version: string | null;
+  /**
+   * The page id this workbench's Sessions record as their source (`PageSource`):
+   * `page-YYYY-MM-DD-HH-mm-ss-<8 hex>`, assigned by the server in memory and exposed on the
+   * workbench's module `ctx` and `WorkbenchHost`. Absent only from a server that predates page ids.
+   */
+  pageId?: string;
   /** git's tree id (12 hex) of the folder's source: what history records. */
   revision: string;
   /** Content revision of `ui/`: the cache key of the workbench's pages. Null when it has no `ui/`. */
@@ -120,7 +126,7 @@ export interface WorkbenchAppCenter {
   /**
    * An image file under `ui/`, at most 256 KB: SVG, PNG, JPEG, WebP, GIF or AVIF, its extension
    * naming the format its bytes are, and an SVG holding no script, handler or outside reference.
-   * A letter tile when absent.
+   * The default app icon when absent.
    */
   icon?: string;
   /** The key of the tab the shortcut opens; the first tab when absent. */
@@ -311,29 +317,12 @@ export type WorkbenchApprovalMode = "allow-all" | "deny-all";
  * The shared levels belong to apps installed from a plugin: the plugin's name is what makes two
  * copies one app. Only the handler writes them; the Agent's sandboxed commands may not.
  */
-export type WorkbenchDataLevel = "agent" | "server" | "machine";
+import type {
+  WorkbenchDataLevel,
+  WorkbenchDataPaths,
+} from "@prismshadow/penguin-library-http/data-dirs";
 
-/**
- * Where a workbench's own folders are on the server's machine. The handler reads and writes them
- * with Node's own `fs` (`node:fs`, `node:path`, `node:net` are typed for it) and serves what its
- * page needs from its own routes; the host offers no file API.
- */
-export interface WorkbenchDataPaths {
-  /**
-   * Files kept for good: at the agent level what the handler and the Agent both write, the Agent
-   * with its own file tools (`<agentDir>/app/data/<id>`, exported with the workbench's data); at
-   * a shared level what every copy of the app reads, such as a model's weights.
-   */
-  dataDir: string;
-  /** Files that can be made again. Never exported. */
-  cacheDir: string;
-  /**
-   * Runtime-only files — Unix sockets, pipes, locks — at a short path, since a Unix socket path
-   * holds at most 103 bytes: name a socket with `socketPath`. Never exported; kept across
-   * restarts (unlink a stale socket before listening).
-   */
-  stateDir: string;
-}
+export type { WorkbenchDataLevel, WorkbenchDataPaths };
 
 /**
  * One viewer's arrangement of a Project's App Center: the grid in order, each item an app by its

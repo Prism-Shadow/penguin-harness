@@ -8,7 +8,10 @@ import { expect, it, vi } from "vitest";
 import { toolCall } from "@prismshadow/amsp/records";
 import { CODEMODE_FILE_PLAN_NAME } from "@prismshadow/amsp";
 import type { ApprovalContext } from "@prismshadow/penguin-core";
-import { ApprovalRegistry, makeApprove } from "../src/runtime/approvals.js";
+import {
+  ApprovalRegistry,
+  makeApprove,
+} from "@prismshadow/penguin-library-session/runtime/approvals";
 
 it.each([
   { mode: "read-only", expected: "allow", code: undefined },

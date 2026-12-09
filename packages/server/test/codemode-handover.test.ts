@@ -19,8 +19,8 @@ import {
   type Interfaces,
   type Reassembly,
 } from "../src/hmr/capabilities.js";
-import { subscribeNestedApprovals } from "../src/runtime/codemode-clients.js";
-import type { SessionManager } from "../src/runtime/session-manager.js";
+import { subscribeNestedApprovals } from "@prismshadow/penguin-library-session/runtime/codemode-clients";
+import type { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
 import { createTestApp, waitFor } from "./helpers.js";
 import { MOCK_MODEL_ID, startMockLLM } from "./live-session.js";
 
