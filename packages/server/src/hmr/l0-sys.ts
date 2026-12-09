@@ -19,7 +19,13 @@ import type { IncomingMessage, Server as HttpServer } from "node:http";
 import type { ServerOptions as HttpsServerOptions } from "node:https";
 import net from "node:net";
 import type { Duplex } from "node:stream";
-import { HMR_BLOBS_PATH, HMR_PROBE_PATH, HMR_UPGRADE_PATH } from "@prismshadow/penguin-hmr";
+import { Hono } from "hono";
+import {
+  HMR_BLOBS_PATH,
+  HMR_PROBE_PATH,
+  HMR_ROUTE_PREFIX,
+  HMR_UPGRADE_PATH,
+} from "@prismshadow/penguin-hmr";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
 
@@ -372,74 +378,53 @@ export function createL0SysSurface(
     });
   }
 
+  const app = new Hono();
+  app.use("*", async (c, next) => {
+    c.header("Cache-Control", "no-store");
+    const check = authorize({
+      origin: c.req.header("origin"),
+      host: c.req.header("host"),
+      authorization: c.req.header("authorization"),
+    });
+    if (!check.ok) return c.json({ error: check.code }, check.status as 401 | 403);
+    await next();
+  });
+  app.get(L0_SYS_HEALTH_PATH, (c) =>
+    c.json({
+      ok: true,
+      mode: isPromoted() ? "full" : "l0",
+      instanceId,
+      node: process.version,
+      openssl: process.versions.openssl,
+      activeSpawns: activeChildren.size,
+    }),
+  );
+  app.post(L0_SYS_PROMOTE_PATH, async (c) => {
+    if (deps.promote === undefined) return c.json({ error: "promote_unavailable" }, 501);
+    try {
+      await deps.promote();
+      return c.json({ ok: true, mode: "full", instanceId });
+    } catch (err) {
+      return c.json(
+        { error: "promote_failed", message: err instanceof Error ? err.message : String(err) },
+        500,
+      );
+    }
+  });
+  app.all(`${HMR_ROUTE_PREFIX}/*`, async (c) => {
+    if (isPromoted() || deps.hmrEndpoint === undefined || !isHmrPath(c.req.path)) {
+      return c.json({ error: "not_found" }, 404);
+    }
+    if (c.req.path === HMR_UPGRADE_PATH && deps.promote !== undefined) {
+      await deps.promote();
+    }
+    return deps.hmrEndpoint(c.req.raw);
+  });
+  app.notFound((c) => c.json({ error: "not_found" }, 404));
+
   return {
     instanceId,
-    async fetch(request: Request): Promise<Response> {
-      const check = authorize({
-        origin: request.headers.get("origin"),
-        host: request.headers.get("host"),
-        authorization: request.headers.get("authorization"),
-      });
-      if (!check.ok) {
-        return new Response(JSON.stringify({ error: check.code }), {
-          status: check.status,
-          headers: { "content-type": "application/json", "cache-control": "no-store" },
-        });
-      }
-      const url = new URL(request.url);
-      if (request.method === "GET" && url.pathname === L0_SYS_HEALTH_PATH) {
-        return new Response(
-          JSON.stringify({
-            ok: true,
-            mode: isPromoted() ? "full" : "l0",
-            instanceId,
-            node: process.version,
-            openssl: process.versions.openssl,
-            activeSpawns: activeChildren.size,
-          }),
-          {
-            status: 200,
-            headers: { "content-type": "application/json", "cache-control": "no-store" },
-          },
-        );
-      }
-      if (request.method === "POST" && url.pathname === L0_SYS_PROMOTE_PATH) {
-        if (deps.promote === undefined) {
-          return new Response(JSON.stringify({ error: "promote_unavailable" }), {
-            status: 501,
-            headers: { "content-type": "application/json", "cache-control": "no-store" },
-          });
-        }
-        try {
-          await deps.promote();
-          return new Response(JSON.stringify({ ok: true, mode: "full", instanceId }), {
-            status: 200,
-            headers: { "content-type": "application/json", "cache-control": "no-store" },
-          });
-        } catch (err) {
-          return new Response(
-            JSON.stringify({
-              error: "promote_failed",
-              message: err instanceof Error ? err.message : String(err),
-            }),
-            {
-              status: 500,
-              headers: { "content-type": "application/json", "cache-control": "no-store" },
-            },
-          );
-        }
-      }
-      if (!isPromoted() && deps.hmrEndpoint !== undefined && isHmrPath(url.pathname)) {
-        if (url.pathname === HMR_UPGRADE_PATH && deps.promote !== undefined) {
-          await deps.promote();
-        }
-        return deps.hmrEndpoint(request);
-      }
-      return new Response(JSON.stringify({ error: "not_found" }), {
-        status: 404,
-        headers: { "content-type": "application/json", "cache-control": "no-store" },
-      });
-    },
+    fetch: (request: Request) => Promise.resolve(app.fetch(request)),
     attachUpgrade(server: HttpServer): void {
       server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
         let url: URL;
