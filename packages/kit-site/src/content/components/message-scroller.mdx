@@ -327,7 +327,7 @@ const { start, end } = useMessageScrollerScrollable()
   previewClassName="h-auto theme-blue bg-surface dark:bg-background p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
-Any component inside the provider can read it without rerendering the rows.
+`!end` means the reader is at the bottom, and `!start` means they are at the top. Any component inside the provider can read it.
 
 <ComponentPreview
   name="message-scroller-state"
@@ -419,4 +419,4 @@ The behavior comes from `@shadcn/react`. To use it with your own markup, see its
 
 ## API Reference
 
-See the [@shadcn/react Message Scroller](https://ui.shadcn.com/docs/react/message-scroller#api-reference) API reference. The styled parts take the same props.
+See the [@shadcn/react Message Scroller](https://ui.shadcn.com/docs/react/message-scroller#api-reference) API reference. The styled parts take the same props, and `MessageScrollerItem` also takes `enter` (default `true`) to turn off its entrance.

@@ -26,7 +26,7 @@ import { FileUpload, FileUploadDropzone } from "@prismshadow/penguin-kit"
 
 Files can be dropped anywhere on `FileUpload`. Those that pass `accept`, `maxSize` and `maxFiles` become the value; each refused file goes to `onFileReject` with the reason, so you can show it in a toast or a `FieldError`. Without `multiple`, a new file replaces the old one.
 
-`FileUpload` only picks files; you upload them. Show them with [Attachment](/docs/components/attachment). Inside, `useFileUpload()` gives the files and `open()`, `remove(file)` and `clear()`.
+`FileUpload` only picks files; you upload them. Show them with [Attachment](/docs/components/attachment). Inside `FileUpload`, `useFileUpload()` returns the files and `open()`, `remove(file)` and `clear()`.
 
 ## Composition
 
@@ -44,8 +44,6 @@ FileUpload
 ## Overlay
 
 To make a whole region a drop target, such as a chat column, wrap it in `FileUpload` and add `FileUploadOverlay`, which shows while files are dragged over it. `veil` covers the region; `frame` outlines it and keeps its content visible. Screen readers don't see the overlay, so keep an upload button in the region.
-
-Drag a file over the panels:
 
 <ComponentPreview name="file-upload-overlay" />
 
