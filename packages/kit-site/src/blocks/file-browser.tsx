@@ -1,8 +1,5 @@
 import * as React from "react"
 import {
-  ChevronRightIcon,
-  FileCodeIcon,
-  FileTextIcon,
   FolderIcon,
   RefreshCwIcon,
   SearchIcon,
@@ -21,19 +18,22 @@ import {
   CodeBlockContent,
   CodeBlockCopyButton,
   CodeBlockLine,
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
+  FileIcon,
+  Image,
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
+  Markdown,
   ResizableHandle,
   ResizablePanel,
   ResizablePanelGroup,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
-  cn,
+  Tree,
+  TreeGroup,
+  TreeItem,
+  TreeItemLabel,
   useHighlightedCode,
   useIsMobile,
 } from "@prismshadow/penguin-kit"
@@ -70,6 +70,7 @@ const tree: Node[] = [
             ],
           },
           { name: "DESIGN.md", path: "packages/kit/DESIGN.md" },
+          { name: "ice-shelf.svg", path: "packages/kit/ice-shelf.svg" },
           { name: "package.json", path: "packages/kit/package.json" },
         ],
       },
@@ -98,7 +99,24 @@ function Button({ className, variant, size, ...props }: ButtonPrimitive.Props & 
 }
 
 export { Button, buttonVariants }`,
+  "packages/kit/DESIGN.md": `# Penguin Kit design language
+
+The interface has one job: **let a person see at a glance what their agents are doing** and step in quickly when needed.
+
+## Principles
+
+1. Calm by default, loud only when it needs the person.
+2. Dense, not cramped: 32px controls, 13–14px UI text.
+3. One warm thing: gold marks the active item, never a large fill.
+
+| Surface | Radius |
+| --- | --- |
+| Control | \`radius-md\` |
+| Card | \`radius-xl\` |
+`,
 }
+
+const base = import.meta.env.BASE_URL.replace(/\/$/, "")
 
 function lang(path: string) {
   return path.endsWith(".tsx") ? "tsx" : path.endsWith(".ts") ? "ts" : path.endsWith(".json") ? "json" : path.endsWith(".md") ? "md" : "text"
@@ -108,49 +126,46 @@ function matches(node: Node, q: string): boolean {
   return node.name.toLowerCase().includes(q) || !!node.children?.some((c) => matches(c, q))
 }
 
-function TreeNode({ node, depth, selected, onSelect, query }: { node: Node; depth: number; selected: string; onSelect: (p: string) => void; query: string }) {
-  if (query && !matches(node, query)) return null
-  const pad = { paddingInlineStart: `${depth * 12 + 8}px` }
-  if (node.children) {
-    return (
-      <Collapsible defaultOpen>
-        <CollapsibleTrigger
-          className="group/tree hover:bg-muted focus-visible:ring-ring flex h-7 w-full items-center gap-1.5 rounded-md pr-2 text-left text-[13px] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset [&_svg]:size-3.5 [&_svg]:shrink-0"
-          style={pad}
-        >
-          <ChevronRightIcon className="text-muted-foreground transition-transform group-data-[panel-open]/tree:rotate-90" />
-          <FolderIcon className="text-muted-foreground" />
-          <span className="truncate">{node.name}</span>
-        </CollapsibleTrigger>
-        <CollapsibleContent>
-          {node.children.map((c) => (
-            <TreeNode key={c.path} node={c} depth={depth + 1} selected={selected} onSelect={onSelect} query={query} />
-          ))}
-        </CollapsibleContent>
-      </Collapsible>
-    )
-  }
-  const Icon = /\.(tsx?|json|ya?ml)$/.test(node.name) ? FileCodeIcon : FileTextIcon
+function folders(nodes: Node[]): string[] {
+  return nodes.flatMap((n) => (n.children ? [n.path, ...folders(n.children)] : []))
+}
+
+function Entries({ nodes, query }: { nodes: Node[]; query: string }) {
+  return nodes
+    .filter((n) => !query || matches(n, query))
+    .map((n) => (
+      <TreeItem key={n.path} value={n.path}>
+        <TreeItemLabel title={n.path}>
+          <FileIcon type={n.children ? "folder" : "file"} name={n.name} variant="color" />
+          <span className="truncate">{n.name}</span>
+        </TreeItemLabel>
+        {n.children ? (
+          <TreeGroup>
+            <Entries nodes={n.children} query={query} />
+          </TreeGroup>
+        ) : null}
+      </TreeItem>
+    ))
+}
+
+function CodePreview({ path, code }: { path: string; code: string }) {
+  const lines = useHighlightedCode(code, lang(path))
   return (
-    <button
-      type="button"
-      onClick={() => onSelect(node.path)}
-      aria-current={node.path === selected ? "true" : undefined}
-      className={cn(
-        "focus-visible:ring-ring flex h-7 w-full items-center gap-1.5 rounded-md pr-2 text-left text-[13px] focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset [&_svg]:size-3.5 [&_svg]:shrink-0",
-        node.path === selected ? "bg-accent text-foreground font-medium" : "hover:bg-muted text-muted-foreground hover:text-foreground"
-      )}
-      style={{ paddingInlineStart: `${depth * 12 + 8 + 20}px` }}
-    >
-      <Icon />
-      <span className="truncate">{node.name}</span>
-    </button>
+    <CodeBlock>
+      <CodeBlockActions className="absolute top-2 right-2">
+        <CodeBlockCopyButton value={code} />
+      </CodeBlockActions>
+      <CodeBlockContent>
+        {lines.map((line, i) => (
+          <CodeBlockLine key={i}>{line}</CodeBlockLine>
+        ))}
+      </CodeBlockContent>
+    </CodeBlock>
   )
 }
 
 function Preview({ path }: { path: string }) {
   const code = sources[path] ?? `// ${path}\n// The preview shows the file's text here.`
-  const lines = useHighlightedCode(code, lang(path))
   const parts = path.split("/")
   return (
     <div className="flex h-full min-w-0 flex-col">
@@ -173,24 +188,24 @@ function Preview({ path }: { path: string }) {
         </Tooltip>
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-3">
-        <CodeBlock>
-          <CodeBlockActions className="absolute top-2 right-2">
-            <CodeBlockCopyButton value={code} />
-          </CodeBlockActions>
-          <CodeBlockContent>
-            {lines.map((line, i) => (
-              <CodeBlockLine key={i}>{line}</CodeBlockLine>
-            ))}
-          </CodeBlockContent>
-        </CodeBlock>
+        {path.endsWith(".svg") ? (
+          <Image src={`${base}/images/ice-shelf.svg`} alt="An ice shelf under a low sun" className="aspect-video w-full max-w-xl" />
+        ) : path.endsWith(".md") && sources[path] ? (
+          <Markdown className="max-w-2xl p-1">{sources[path]}</Markdown>
+        ) : (
+          <CodePreview path={path} code={code} />
+        )}
       </div>
     </div>
   )
 }
 
+const folderPaths = folders(tree)
+
 export default function FileBrowser() {
   const [selected, setSelected] = React.useState("packages/kit/src/button.tsx")
   const [query, setQuery] = React.useState("")
+  const [expanded, setExpanded] = React.useState(() => folderPaths)
   const isMobile = useIsMobile()
   const treePane = (
     <div className="flex h-full flex-col">
@@ -202,11 +217,19 @@ export default function FileBrowser() {
           <InputGroupInput value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find a file" aria-label="Find a file" />
         </InputGroup>
       </div>
-      <nav aria-label="Files" className="min-h-0 flex-1 overflow-y-auto p-1">
-        {tree.map((n) => (
-          <TreeNode key={n.path} node={n} depth={0} selected={selected} onSelect={setSelected} query={query.trim().toLowerCase()} />
-        ))}
-      </nav>
+      <div className="min-h-0 flex-1 overflow-y-auto p-1">
+        <Tree
+          aria-label="Files"
+          value={selected}
+          onValueChange={(v) => {
+            if (!folderPaths.includes(v)) setSelected(v)
+          }}
+          expanded={query ? folderPaths : expanded}
+          onExpandedChange={setExpanded}
+        >
+          <Entries nodes={tree} query={query.trim().toLowerCase()} />
+        </Tree>
+      </div>
     </div>
   )
 
