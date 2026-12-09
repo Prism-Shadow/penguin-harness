@@ -54,18 +54,19 @@ Rules:
 
 | Role | Face | Size / line | Weight |
 |---|---|---|---|
-| Display | Mona Sans, width 112% | 36–48 / 1.1 | 600 |
-| Title | Mona Sans, width 110% | 20–24 / 1.25 | 600 |
-| Heading (card 15, dialog and sheet 16) | Mona Sans, width 110% | 15–16 / 1.35 | 600 |
-| Body | Mona Sans | 15–16 / 1.65 | 400 |
-| UI | Mona Sans | 14 / 1.45 | 400 / 500 |
-| Dense UI (lists, menus, tables) | Mona Sans | 13 / 1.4 | 400 / 500 |
-| Caption | Mona Sans | 12 / 1.35 | 400 |
-| Code | JetBrains Mono | 12.5–13 / 1.6 | 400 |
+| Display | Geist, tracking −0.025em (−0.05em from 48px) | 36–48 / 1.1 | 600 |
+| Title | Geist, tracking −0.025em | 20–30 / 1.25 | 600 |
+| Heading (card 15, dialog and sheet 16) | Geist | 15–16 / 1.35 | 600 |
+| Body | Geist | 15–16 / 1.65 | 400 |
+| UI | Geist | 14 / 1.45 | 400 / 500 |
+| Dense UI (lists, menus, tables) | Geist | 13 / 1.4 | 400 / 500 |
+| Caption | Geist | 12 / 1.35 | 400 |
+| Code | Geist Mono | 12.5–13 / 1.6 | 400 |
 
-- Chinese falls back to the platform UI face (PingFang SC, HarmonyOS Sans, MiSans, Microsoft YaHei UI). `text-autospace` adds the CJK–Latin gap; nobody types spaces by hand. On a Chinese page the ellipsis, em dash and curly quotes also come from that face (a `unicode-range` alias that leads the stack under `:lang(zh)`): Mona Sans would draw "……" as six small Latin dots.
-- The signature is the **slightly widened heading**: Mona Sans's width axis at 110–112% on headings only. Body text stays at 100%.
-- Mona Sans draws its tabular figures in its monospace style (slashed zero, flagged one), so `tabular-nums` reads as code. Use it only where digits must line up down a column (a table's number column, a ticking timer); a single count, page number or percentage keeps proportional figures.
+- The faces are Geist and Geist Mono, the pair ui.shadcn.com uses, so the kit reads like the shadcn/ui it stands in for. A heading is told apart by weight, size and tracking, as there: semibold, and from 20px up `tracking-tight` (`tracking-tighter` on a 48px display line). Component headings (card, dialog, sheet) are 15–16px semibold at normal tracking. Body text is never tracked.
+- Chinese falls back to the platform UI face (PingFang SC, HarmonyOS Sans, MiSans, Microsoft YaHei UI). `text-autospace` adds the CJK–Latin gap; nobody types spaces by hand. On a Chinese page the ellipsis, em dash and curly quotes also come from that face (a `unicode-range` alias that leads the stack under `:lang(zh)`): Geist would draw "……" as six small Latin dots. Under `:lang(zh)` the `--tracking-tight`/`--tracking-tighter` values are 0, so a tracked heading class never squeezes Chinese; an element marked `lang="en"` inside a Chinese page gets the Latin stack and the Latin tracking back.
+- The font is set in one place: `--font-sans-latin` holds the Latin stack (with the CJK faces behind it), `--font-sans` is that stack on an English page and `"PK CJK Punctuation", var(--font-sans-latin)` on a Chinese one, and `--font-mono` is the code face. An app changes its face by overriding `--font-sans-latin`, which carries to both languages; overriding `--font-sans` alone does not reach Chinese pages (`:root:lang(zh)` outranks `:root`).
+- Geist's tabular figures keep its plain zero (no code look), but the 1 grows a flag and a foot and every figure takes the same width, so a static number spaces out loosely ("1,110"). Use `tabular-nums` where digits change in place or line up: a table's number column, a ticking timer or counter, a value that updates while it is read (a slider readout, a live percentage). A static count, page number or price keeps proportional figures.
 - No all-caps labels, no tracked-out eyebrows, no monospace for anything that is not code, a path or an ID.
 
 ## Shape

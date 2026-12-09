@@ -234,7 +234,7 @@ export default function NavigationStress() {
                 {c.tabs.map((t, i) => (
                   <TabsTrigger key={t.value} value={t.value} disabled={i === c.tabs.length - 1}>
                     {t.label}
-                    {t.count ? <span className="text-muted-foreground tabular-nums">{fmt(t.count)}</span> : null}
+                    {t.count ? <span className="text-muted-foreground">{fmt(t.count)}</span> : null}
                   </TabsTrigger>
                 ))}
               </TabsList>

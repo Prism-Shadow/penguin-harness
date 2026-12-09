@@ -6,10 +6,6 @@
 
 /* Site-only styles: prose, code and the preview stage. Components never use these. */
 @layer components {
-  .kit-display {
-    font-stretch: 112%;
-  }
-
   .kit-prose {
     @apply text-[15px] leading-7;
   }

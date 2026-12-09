@@ -166,7 +166,21 @@ export function TokensPage() {
       ))}
 
       <section className="mt-12">
-        <h2 className="font-heading mb-4 text-lg font-semibold">{zh ? "字体层级" : "Type scale"}</h2>
+        <h2 className="font-heading text-lg font-semibold">{zh ? "字体层级" : "Type scale"}</h2>
+        <p className="text-muted-foreground mt-1 mb-4 max-w-2xl text-sm">
+          {zh ? (
+            <>
+              拉丁文字用 Geist，代码用 Geist Mono，中文用系统界面字体。换字体时设置 <code className="font-mono">--font-sans-latin</code>
+              ，中英文页面都会跟着变；代码字体是 <code className="font-mono">--font-mono</code>。
+            </>
+          ) : (
+            <>
+              Geist for Latin text, Geist Mono for code, the platform UI face for Chinese. To change the face, set{" "}
+              <code className="font-mono">--font-sans-latin</code>: English and Chinese pages both follow it. The code face is{" "}
+              <code className="font-mono">--font-mono</code>.
+            </>
+          )}
+        </p>
         <div className="divide-y rounded-xl border">
           {TYPE.map((t) => (
             <div key={t.label} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-baseline sm:gap-6">

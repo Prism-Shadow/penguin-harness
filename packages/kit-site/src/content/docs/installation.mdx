@@ -42,12 +42,20 @@ Packages the kit does not depend on at all, such as `embla-carousel-autoplay` ([
 
 ## Import the style sheet
 
-Import the kit's style sheet in your app's CSS entry, **after** Tailwind. It brings the design tokens, the `style-penguin` look and an `@source` line so Tailwind also scans the kit's components. `fonts.css` is optional: it loads the Latin faces (Mona Sans and JetBrains Mono); Chinese text always uses the platform's UI face.
+Import the kit's style sheet in your app's CSS entry, **after** Tailwind. It brings the design tokens, the `style-penguin` look and an `@source` line so Tailwind also scans the kit's components. `fonts.css` is optional: it loads the Latin faces (Geist and Geist Mono); Chinese text always uses the platform's UI face.
 
 ```css title="src/app.css"
 @import "tailwindcss";
 @import "@prismshadow/penguin-kit/styles.css";
 @import "@prismshadow/penguin-kit/fonts.css";
+```
+
+To use another Latin face, set `--font-sans-latin` (not `--font-sans`) after the import. Chinese pages build their stack from it, behind the CJK punctuation, so one variable changes the face in both languages; `--font-mono` sets the code face.
+
+```css title="src/app.css"
+:root {
+  --font-sans-latin: "Inter Variable", ui-sans-serif, system-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+}
 ```
 
 ## Put `style-penguin` on an ancestor

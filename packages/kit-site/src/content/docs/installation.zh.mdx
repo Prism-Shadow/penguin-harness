@@ -40,12 +40,20 @@ pnpm add @prismshadow/penguin-kit@file:../penguin-harness/packages/kit lucide-re
 
 ## 导入样式表 \{#import-the-style-sheet\}
 
-在应用的 CSS 入口中、Tailwind **之后**导入组件库的样式表。它带来设计变量、`style-penguin` 外观，以及一行 `@source`，让 Tailwind 同时扫描组件库的组件。`fonts.css` 可选：它加载拉丁字体（Mona Sans 和 JetBrains Mono）；中文始终使用系统界面字体。
+在应用的 CSS 入口中、Tailwind **之后**导入组件库的样式表。它带来设计变量、`style-penguin` 外观，以及一行 `@source`，让 Tailwind 同时扫描组件库的组件。`fonts.css` 可选：它加载拉丁字体（Geist 和 Geist Mono）；中文始终使用系统界面字体。
 
 ```css title="src/app.css"
 @import "tailwindcss";
 @import "@prismshadow/penguin-kit/styles.css";
 @import "@prismshadow/penguin-kit/fonts.css";
+```
+
+要换用别的拉丁字体，在导入之后设置 `--font-sans-latin`，而不是 `--font-sans`。中文页面的字体栈在 CJK 标点之后接上它，所以改这一个变量，中英文页面都会换字体；代码字体由 `--font-mono` 设置。
+
+```css title="src/app.css"
+:root {
+  --font-sans-latin: "Inter Variable", ui-sans-serif, system-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+}
 ```
 
 ## 在祖先元素上加 `style-penguin` \{#put-style-penguin-on-an-ancestor\}
