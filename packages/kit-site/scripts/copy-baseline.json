@@ -1,0 +1,53 @@
+{
+  "$comment": "Blocking copy violations (checks 37, 38) tolerated until the cleanup in docs/ui-rewrite/copy-cleanup.md. Only shrink it: node scripts/check-copy.mjs --update-baseline.",
+  "entries": [
+    {
+      "check": "38",
+      "file": "packages/kit-site/src/blocks/settings-page.tsx",
+      "lang": "en",
+      "text": "Manage your profile, how the app looks and how agents behave."
+    },
+    {
+      "check": "38",
+      "file": "packages/kit-site/src/blocks/settings-page.tsx",
+      "lang": "zh",
+      "text": "管理你的个人资料、应用外观以及智能体的行为。"
+    },
+    {
+      "check": "38",
+      "file": "packages/kit-site/src/examples/dialog-no-close-button.tsx",
+      "lang": "en",
+      "text": "This dialog doesn't have a close button in the top-right corner."
+    },
+    {
+      "check": "38",
+      "file": "packages/kit-site/src/examples/dialog-no-close-button.tsx",
+      "lang": "zh",
+      "text": "此对话框的右上角没有关闭按钮。"
+    },
+    {
+      "check": "38",
+      "file": "packages/kit-site/src/examples/dialog-sticky-footer.tsx",
+      "lang": "en",
+      "text": "This dialog has a sticky footer that stays visible while the content scrolls."
+    },
+    {
+      "check": "38",
+      "file": "packages/kit-site/src/examples/dialog-sticky-footer.tsx",
+      "lang": "zh",
+      "text": "此对话框带有固定页脚，内容滚动时页脚始终可见。"
+    },
+    {
+      "check": "38",
+      "file": "packages/kit-site/src/examples/sheet-no-close-button.tsx",
+      "lang": "zh",
+      "text": "这个面板右上角没有关闭按钮，点击外部即可关闭。"
+    },
+    {
+      "check": "38",
+      "file": "packages/kit-site/src/examples/tabs-demo.tsx",
+      "lang": "en",
+      "text": "Manage your account preferences and options. Customize your experience to fit your needs."
+    }
+  ]
+}
