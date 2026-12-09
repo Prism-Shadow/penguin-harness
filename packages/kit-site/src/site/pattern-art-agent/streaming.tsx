@@ -260,14 +260,19 @@ export const streamingArt = {
 }
 
 export function StreamingThumb() {
+  // The caret at the end of the newest line, and the chip back to it: the two marks of the pattern.
   return (
-    <div className="bg-card ring-foreground/10 relative flex h-28 w-44 flex-col justify-end gap-1.5 overflow-hidden rounded-lg p-2.5 ring-1">
-      <span className="bg-muted ms-auto h-3 w-1/2 rounded-full" />
+    <div className="bg-card ring-foreground/10 relative flex h-28 w-44 flex-col gap-1.5 overflow-hidden rounded-lg p-2.5 ring-1">
+      <Line className="w-full" />
       <Line className="w-4/5" />
-      <Line className="w-3/5" />
-      <span className="bg-code ring-foreground/10 flex flex-col gap-1 rounded-md p-1.5 ring-1">
-        <Line className="w-2/3" />
-        <Line className="w-1/3" />
+      <Line className="w-full" />
+      <span className="flex items-center gap-0.5">
+        <Line className="w-2/5" />
+        <span className="bg-foreground h-2.5 w-0.5 rounded-full" />
+      </span>
+      <span className="bg-background ring-foreground/10 absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[8px] shadow-sm ring-1">
+        <ArrowDownIcon aria-hidden="true" className="size-2" />
+        <span className="bg-muted-foreground/40 block h-1 w-8 rounded-full" />
       </span>
     </div>
   )

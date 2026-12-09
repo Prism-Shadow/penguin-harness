@@ -1,6 +1,7 @@
 import * as React from "react"
 import {
   BotIcon,
+  BrainIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CircleCheckIcon,
@@ -1285,20 +1286,18 @@ function ThumbCard({ children, className }: { children: React.ReactNode; classNa
 }
 
 function ContextThumb() {
+  // The ring is the pattern: how full the window is, at a glance.
   return (
-    <ThumbCard>
-      <span className="flex items-center gap-1.5">
-        <span className="bg-muted-foreground/25 h-px flex-1" />
-        <Line className="w-12" />
-        <span className="bg-muted-foreground/25 h-px flex-1" />
+    <ThumbCard className="flex-row items-center gap-3">
+      <span className="flex flex-1 flex-col gap-2">
+        <Line className="w-3/4" />
+        <Line className="w-1/2" />
+        <Line className="w-2/3" />
       </span>
-      <Line className="w-3/4" />
-      <Line className="w-1/2" />
-      <span className="mt-1 flex items-center gap-1.5 rounded-md border px-1.5 py-1">
-        <Line className="w-1/3" />
-        <span className="flex-1" />
-        <span className="border-warning size-2.5 rounded-full border-2 border-r-transparent" />
-      </span>
+      <svg aria-hidden="true" viewBox="0 0 36 36" className="size-12 shrink-0 -rotate-90">
+        <circle cx="18" cy="18" r="14" fill="none" strokeWidth="4" className="stroke-muted" />
+        <circle cx="18" cy="18" r="14" fill="none" strokeWidth="4" strokeDasharray="88" strokeDashoffset="18" strokeLinecap="round" className="stroke-warning" />
+      </svg>
     </ThumbCard>
   )
 }
@@ -1322,31 +1321,28 @@ function ToolResultsThumb() {
   return (
     <ThumbCard>
       <span className="flex items-center gap-1.5">
-        <FileTextIcon aria-hidden="true" className="text-muted-foreground size-2.5" />
-        <Line className="w-1/2" />
+        <OctagonXIcon aria-hidden="true" className="text-destructive size-3" />
+        <span className="font-mono text-[9px] leading-none">pnpm test</span>
       </span>
-      <span className="flex items-center gap-1.5">
-        <OctagonXIcon aria-hidden="true" className="text-destructive size-2.5" />
-        <Line className="w-2/5" />
-      </span>
-      <span className="bg-code ring-foreground/5 ml-1 flex flex-col gap-1 rounded-md p-1.5 ring-1">
-        <span className="bg-muted-foreground/40 block h-1 w-3/4 rounded-full" />
-        <span className="bg-muted-foreground/40 block h-1 w-1/2 rounded-full" />
+      <span className="bg-code ring-foreground/5 flex flex-col gap-0.5 rounded-md p-1.5 font-mono text-[8px] leading-tight ring-1">
+        <span className="text-muted-foreground">✓ 41 passed</span>
+        <span className="text-destructive">✗ 2 failed</span>
       </span>
     </ThumbCard>
   )
 }
 
 function ReasoningThumb() {
+  // Folded thinking above the answer: the brain and the chevron are the pattern.
   return (
     <ThumbCard>
-      <span className="flex items-center gap-1.5">
+      <span className="text-muted-foreground flex items-center gap-1.5">
+        <BrainIcon aria-hidden="true" className="size-3.5" />
         <Line className="w-1/3" />
-        <ChevronRightIcon aria-hidden="true" className="text-muted-foreground size-2.5" />
+        <ChevronRightIcon aria-hidden="true" className="size-3" />
       </span>
-      <Line className="bg-foreground/30 w-full" />
-      <Line className="bg-foreground/30 w-4/5" />
-      <Line className="bg-foreground/30 w-2/3" />
+      <Line className="w-full" />
+      <Line className="w-4/5" />
     </ThumbCard>
   )
 }
