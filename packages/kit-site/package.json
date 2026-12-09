@@ -26,13 +26,15 @@
     "@shadcn/react": "^0.3.1",
     "date-fns": "^4.1.0",
     "input-otp": "^1.4.2",
+    "kubai-icons-react": "0.23.1",
     "lucide-react": "^1.0.0",
     "motion": "15.0.2",
     "react": "^19.1.0",
     "react-day-picker": "^9.7.0",
     "react-dom": "^19.1.0",
     "react-router": "^8.3.0",
-    "recharts": "3.8.0"
+    "recharts": "3.8.0",
+    "simple-icons": "^16.40.0"
   },
   "devDependencies": {
     "@huacnlee/autocorrect": "2.16.2",
