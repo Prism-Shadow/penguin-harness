@@ -19,7 +19,7 @@ export function BubbleTooltipDemo() {
         <BubbleContent>Did you remove the old billing page?</BubbleContent>
       </Bubble>
       <Bubble align="end">
-        <BubbleContent>Yes. It&apos;s gone from the router and its tests.</BubbleContent>
+        <BubbleContent>Yes. It’s gone from the router and its tests.</BubbleContent>
         <BubbleReactions>
           <Tooltip>
             <TooltipTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Read" />}>

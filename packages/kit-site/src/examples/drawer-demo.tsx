@@ -36,7 +36,7 @@ const runTimes = [
     value: "18-00",
     id: "run-18-00",
     label: "18:00",
-    description: "After the team's last push",
+    description: "After the team’s last push",
   },
   {
     value: "22-00",

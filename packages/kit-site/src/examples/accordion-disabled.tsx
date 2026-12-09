@@ -9,7 +9,7 @@ export default function AccordionDisabled() {
   return (
     <Accordion className="w-full">
       <AccordionItem value="item-1">
-        <AccordionTrigger>Can I see a session's past runs?</AccordionTrigger>
+        <AccordionTrigger>Can I see a session’s past runs?</AccordionTrigger>
         <AccordionContent>
           Yes. Open the session and choose History to see every run, its
           model and its cost.
@@ -25,7 +25,7 @@ export default function AccordionDisabled() {
       <AccordionItem value="item-3">
         <AccordionTrigger>How do I rename a Project?</AccordionTrigger>
         <AccordionContent>
-          Open the Project&apos;s settings and edit its name. Sessions keep
+          Open the Project’s settings and edit its name. Sessions keep
           their history.
         </AccordionContent>
       </AccordionItem>

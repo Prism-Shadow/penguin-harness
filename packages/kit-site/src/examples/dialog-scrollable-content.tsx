@@ -19,7 +19,7 @@ const notes = [
   "Budgets can be set per session as well as per project.",
   "A failed tool call shows its exit code and the last lines of its output.",
   "Archived sessions keep their files and can be restored from the sidebar.",
-  "The terminal in the Dock follows the session's working directory.",
+  "The terminal in the Dock follows the session’s working directory.",
   "Pinned sessions stay at the top of the list across restarts.",
   "Notifications group by session, so one busy run no longer floods the list.",
 ]

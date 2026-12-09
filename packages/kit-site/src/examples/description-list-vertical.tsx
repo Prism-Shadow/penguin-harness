@@ -21,7 +21,7 @@ export function DescriptionListVertical() {
       <DescriptionListItem>
         <DescriptionListTerm>Message</DescriptionListTerm>
         <DescriptionListDetails>
-          Keep the composer's draft when switching sessions
+          Keep the composer’s draft when switching sessions
         </DescriptionListDetails>
       </DescriptionListItem>
     </DescriptionList>
