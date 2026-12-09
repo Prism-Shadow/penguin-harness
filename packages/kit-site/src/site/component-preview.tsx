@@ -1,24 +1,24 @@
 import * as React from "react"
-import { Button, cn, DirectionProvider, KitProvider, Toaster } from "@prismshadow/penguin-kit"
+import { Button, cn, DirectionProvider, Toaster } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "./code"
-import { htmlLang, usePrefs } from "./prefs"
+import { htmlLang, type Lang, usePrefs } from "./prefs"
 import { loadExample, loadExampleSource } from "./registry"
 import { strings } from "./strings"
 
-function useExample(name: string) {
+function useExample(name: string, lang: Lang) {
   const [state, setState] = React.useState<{ Comp: React.ComponentType | null; source: string | null } | null>(
     null
   )
   React.useEffect(() => {
     let live = true
-    Promise.all([loadExample(name), loadExampleSource(name)]).then(([Comp, source]) => {
+    Promise.all([loadExample(name, lang), loadExampleSource(name)]).then(([Comp, source]) => {
       if (live) setState({ Comp, source })
     })
     return () => {
       live = false
     }
-  }, [name])
+  }, [name, lang])
   return state
 }
 
@@ -39,10 +39,13 @@ class DemoBoundary extends React.Component<{ name: string; children: React.React
   }
 }
 
-/** Renders one demo alone, used by the preview box and by the bare `/view/:name` route. */
+/**
+ * Renders one demo alone, used by the preview box and by the bare `/view/:name` route. Its copy is
+ * in the site language (registry.ts `loadExample`).
+ */
 export function ExampleView({ name }: { name: string }) {
   const { lang } = usePrefs()
-  const example = useExample(name)
+  const example = useExample(name, lang)
   if (!example) return null
   const { Comp } = example
   if (!Comp) {
@@ -74,8 +77,8 @@ const blockPrefixes = ["app-shell-"]
 function BlockFrame({ name }: { name: string }) {
   const { mode, lang, worst } = usePrefs()
   const t = strings[lang]
-  // The demo inside speaks English, like every component page's content (see ComponentPreview).
-  const q = new URLSearchParams({ mode, lang: "en", ...(worst ? { worst: "1" } : {}) })
+  // The demo inside speaks the site language, like every other demo (see ComponentPreview).
+  const q = new URLSearchParams({ mode, lang, ...(worst ? { worst: "1" } : {}) })
   return (
     <iframe
       src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/view/${name}?${q}`}
@@ -108,19 +111,19 @@ export function ComponentPreview({
 }) {
   const { lang } = usePrefs()
   const t = strings[lang]
-  const example = useExample(name)
+  const example = useExample(name, lang)
   const block = type === "block" || isBlockExample(name)
 
-  // Component pages are English (the zh site says so), and so is the copy of every demo. The stage
-  // is marked lang="en" and its kit strings (Close, Loading, sr-only labels) are English too, so a
-  // screen reader reads a demo in one voice; the Preview / Code tabs stay in the site language.
+  // A demo speaks the site language: its copy (registry.ts `loadExample`) and its kit strings (Close,
+  // Loading, sr-only labels) alike, and the stage says so in `lang`, so a screen reader reads a demo
+  // in one voice. Component names and the source under View Code stay English.
   const stage = block ? (
-    <div lang="en" className="kit-preview-stage overflow-hidden">
+    <div lang={htmlLang(lang)} className="kit-preview-stage overflow-hidden">
       <BlockFrame name={name} />
     </div>
   ) : (
     <div
-      lang="en"
+      lang={htmlLang(lang)}
       dir={direction}
       className={cn(
         "kit-preview-stage flex min-h-[22rem] w-full justify-center p-6 sm:p-10",
@@ -128,15 +131,13 @@ export function ComponentPreview({
         previewClassName
       )}
     >
-      <KitProvider locale="en">
-        {direction ? (
-          <DirectionProvider direction={direction}>
-            <ExampleView name={name} />
-          </DirectionProvider>
-        ) : (
+      {direction ? (
+        <DirectionProvider direction={direction}>
           <ExampleView name={name} />
-        )}
-      </KitProvider>
+        </DirectionProvider>
+      ) : (
+        <ExampleView name={name} />
+      )}
     </div>
   )
 
@@ -150,8 +151,8 @@ export function ComponentPreview({
   }
 
   // ui.shadcn.com's preview: the demo on top and its source attached underneath, cut to a few lines
-  // behind a "View Code" button until it is opened. The controls follow the site language; the
-  // stage (demo copy and its kit strings) and the source are English.
+  // behind a "View Code" button until it is opened. The demo and the controls follow the site
+  // language; the source is English.
   return (
     <div lang={htmlLang(lang)} className={cn("kit-preview my-6", className)} data-preview={name}>
       <div className="kit-preview-frame">

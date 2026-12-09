@@ -1,8 +1,8 @@
 /**
  * Stress pages: every component family in its realistic states, in Chinese and English, and under
- * `?worst=1` with the break-ui worst case. The copyable demos in `src/examples` stay English with
- * tidy data, like ui.shadcn.com's; these pages are what the review loop screenshots for CJK fit and
- * worst-case data.
+ * `?worst=1` with the break-ui worst case. The copyable demos in `src/examples` keep tidy data, like
+ * ui.shadcn.com's (their copy follows the site language through `src/examples/zh.json`); these pages
+ * are what the review loop screenshots for long CJK copy and worst-case data.
  *
  * A page lives in `src/stress/<name>.tsx`, default-exports its component and exports `meta`. Popups
  * that position against the viewport (dialogs, sheets, menus, toasts) render open in a section with
