@@ -1108,10 +1108,10 @@ It names the query and clears the filters in one press.
 “No results” leaves the person to guess why.
 **Do**
 
-The highlight shows why each row matched.
+The highlight shows why each row matched, even on a field the list hides.
 **Don't**
 
-Nothing shows why these rows matched.
+Nothing shows why Release notes matched “auth”.
 
 ### Related
 
@@ -2460,7 +2460,7 @@ Group: Agent. Show what the agent changed before it’s kept, and let the person
 The person knows the push stays pushed.
 **Don't**
 
-The person expects a rewind to undo everything.
+The rewind says done, and the pushed branch is still on GitHub.
 **Do**
 
 The changed files come before the agent’s summary.
@@ -3119,12 +3119,6 @@ The person can see which checks passed.
 **Don't**
 
 “I’ve verified” with nothing to show how.
-**Do**
-
-The person knows the end-to-end tests never ran.
-**Don't**
-
-Nothing says the end-to-end tests never ran.
 
 ### Related
 

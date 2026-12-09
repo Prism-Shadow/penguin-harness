@@ -1318,7 +1318,9 @@ function Chip({ children }: { children?: React.ReactNode }) {
   )
 }
 
-function Results({ highlight = true }: { highlight?: boolean }) {
+/** `hidden` adds a row that matched on a field the list doesn't show: "why" shows that field under
+ *  it with the match marked, "bare" shows only the title. */
+function Results({ hidden }: { hidden?: "why" | "bare" }) {
   const t = useT()
   const rows: [string, string, string][] = [
     [t("Refactor ", "重构 "), "auth", t(" middleware", " 中间件")],
@@ -1330,15 +1332,44 @@ function Results({ highlight = true }: { highlight?: boolean }) {
       {rows.map(([a, m, b]) => (
         <Row key={a + b} end={<span className="text-muted-foreground shrink-0" lang="en">mac-mini</span>}>
           {a}
-          {highlight ? <Mark>{m}</Mark> : m}
+          <Mark>{m}</Mark>
           {b}
         </Row>
       ))}
+      {hidden ? (
+        <div className="flex min-h-9 items-center justify-between gap-3 px-3 py-2">
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="truncate">{t("Release notes", "发布说明")}</span>
+            {hidden === "why" ? (
+              <span className="text-muted-foreground truncate text-xs">
+                {t("description: …refresh the ", "描述：…刷新 ")}
+                <Mark>auth</Mark>
+                {t(" token…", " 令牌…")}
+              </span>
+            ) : null}
+          </span>
+          <span className="text-muted-foreground shrink-0" lang="en">
+            mac-mini
+          </span>
+        </div>
+      ) : null}
     </div>
   )
 }
 
-function FilterBar({ query = "auth", chips = true, count = true, pins = false }: { query?: string; chips?: boolean; count?: boolean; pins?: boolean }) {
+function FilterBar({
+  query = "auth",
+  chips = true,
+  count = true,
+  found = 3,
+  pins = false,
+}: {
+  query?: string
+  chips?: boolean
+  count?: boolean
+  found?: number
+  pins?: boolean
+}) {
   const t = useT()
   return (
     <div className="flex flex-col gap-2 border-b p-2.5">
@@ -1355,7 +1386,7 @@ function FilterBar({ query = "auth", chips = true, count = true, pins = false }:
       ) : null}
       {count ? (
         <span className="text-muted-foreground relative flex items-center justify-between gap-2 text-xs">
-          {t("3 of 48 sessions", "48 个会话中的 3 个")}
+          {t(`${found} of 48 sessions`, `48 个会话中的 ${found} 个`)}
           {chips ? (
             <Button size="xs" variant="ghost" tabIndex={-1} className="h-5 px-1.5">
               {t("Clear all", "全部清除")}
@@ -1442,14 +1473,14 @@ const searchArt: Record<string, () => React.ReactNode> = {
   },
   "search-highlight": () => (
     <Panel>
-      <FilterBar chips={false} />
-      <Results />
+      <FilterBar chips={false} found={4} />
+      <Results hidden="why" />
     </Panel>
   ),
   "search-no-highlight": () => (
     <Panel>
-      <FilterBar chips={false} />
-      <Results highlight={false} />
+      <FilterBar chips={false} found={4} />
+      <Results hidden="bare" />
     </Panel>
   ),
 }
