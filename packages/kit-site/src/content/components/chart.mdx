@@ -34,7 +34,7 @@ const data = [
 ]
 
 const config = {
-  value: { label: "Visitors", color: "var(--chart-1)" },
+  value: { label: "Sessions", color: "var(--chart-1)" },
 } satisfies ChartConfig
 
 export function MyChart() {
@@ -375,8 +375,8 @@ To use the theme colors in your chart, reference the colors using the format `va
 
 ```tsx title="components/example-chart.tsx" showLineNumbers
 const chartData = [
-  { browser: "chrome", visitors: 275, fill: "var(--color-chrome)" },
-  { browser: "safari", visitors: 200, fill: "var(--color-safari)" },
+  { machine: "laptop", sessions: 275, fill: "var(--color-laptop)" },
+  { machine: "build", sessions: 200, fill: "var(--color-build)" },
 ]
 ```
 
@@ -426,22 +426,22 @@ Colors are automatically referenced from the chart config.
 
 To use a custom key for tooltip label and names, use the `labelKey` and `nameKey` props.
 
-```tsx showLineNumbers /browser/
+```tsx showLineNumbers /machine/
 const chartData = [
-  { browser: "chrome", visitors: 187, fill: "var(--color-chrome)" },
-  { browser: "safari", visitors: 200, fill: "var(--color-safari)" },
+  { machine: "laptop", sessions: 187, fill: "var(--color-laptop)" },
+  { machine: "build", sessions: 200, fill: "var(--color-build)" },
 ]
 
 const chartConfig = {
-  visitors: {
-    label: "Total Visitors",
+  sessions: {
+    label: "Sessions",
   },
-  chrome: {
-    label: "Chrome",
+  laptop: {
+    label: "Laptop",
     color: "var(--chart-1)",
   },
-  safari: {
-    label: "Safari",
+  build: {
+    label: "Build server",
     color: "var(--chart-2)",
   },
 } satisfies ChartConfig
@@ -449,11 +449,11 @@ const chartConfig = {
 
 ```tsx title="components/example-chart.tsx" fragment
 <ChartTooltip
-  content={<ChartTooltipContent labelKey="visitors" nameKey="browser" />}
+  content={<ChartTooltipContent labelKey="sessions" nameKey="machine" />}
 />
 ```
 
-This will use `Total Visitors` for label and `Chrome` and `Safari` for the tooltip names.
+This will use `Sessions` for label and `Laptop` and `Build server` for the tooltip names.
 
 ## Legend
 
@@ -475,29 +475,29 @@ Colors are automatically referenced from the chart config.
 
 To use a custom key for legend names, use the `nameKey` prop.
 
-```tsx showLineNumbers /browser/
+```tsx showLineNumbers /machine/
 const chartData = [
-  { browser: "chrome", visitors: 187, fill: "var(--color-chrome)" },
-  { browser: "safari", visitors: 200, fill: "var(--color-safari)" },
+  { machine: "laptop", sessions: 187, fill: "var(--color-laptop)" },
+  { machine: "build", sessions: 200, fill: "var(--color-build)" },
 ]
 
 const chartConfig = {
-  chrome: {
-    label: "Chrome",
+  laptop: {
+    label: "Laptop",
     color: "var(--chart-1)",
   },
-  safari: {
-    label: "Safari",
+  build: {
+    label: "Build server",
     color: "var(--chart-2)",
   },
 } satisfies ChartConfig
 ```
 
 ```tsx title="components/example-chart.tsx" fragment
-<ChartLegend content={<ChartLegendContent nameKey="browser" />} />
+<ChartLegend content={<ChartLegendContent nameKey="machine" />} />
 ```
 
-This will use `Chrome` and `Safari` for the legend names.
+This will use `Laptop` and `Build server` for the legend names.
 
 ## Sparklines
 
