@@ -183,3 +183,11 @@ These are review findings we chose not to fix during the copy cleanup (P3.4). So
 - **Native file input text** ("Choose File / No file chosen") comes from the browser.
 - **Approval-mode labels** (「每次都询问 / 允许编辑文件 / 允许项目内的一切操作」) are pending the glossary's approval-mode-names ruling.
 - **The questionnaire's zh "下一页"** comes from the kit's shared `next` string, which pagination also uses. Saying 「下一题」 needs its own key.
+
+## V3 R1 components a (accordion to dropdown-menu)
+
+- **View Code peek covers line 2** of the code under every preview (ca-021). The peek is shared ComponentPreview chrome, owned by the code-block fixer.
+- **API-table layout and the copy button** (ca-006, ca-007) belong to the `mdx-components.tsx` fixer. Only compaction's `—` defaults were changed here.
+- **Command page at 390**: a command name wraps after its hyphen (ca-027). It needs a no-break rule in the shared inline-code style.
+- **command-dialog demo** shows only a button until pressed, like the menu demos. An open-by-default dialog would cover the page.
+- **zh page bodies** for these pages are still English (ca-020); only titles, descriptions and demo copy are translated.
