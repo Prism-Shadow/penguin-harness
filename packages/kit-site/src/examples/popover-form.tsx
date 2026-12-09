@@ -14,7 +14,7 @@ export function PopoverForm() {
     <>
       <Popover>
         <PopoverTrigger render={<Button variant="outline" />}>
-          Budget
+          Edit budget
         </PopoverTrigger>
         <PopoverContent className="w-64" align="start">
           <PopoverHeader>

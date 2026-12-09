@@ -34,24 +34,16 @@ import {
   type PromptInputStatus,
 } from "@prismshadow/penguin-kit"
 
-// Provider marks come from Simple Icons; with no mark (OpenAI) the logo shows the initial.
+// Provider marks come from Simple Icons.
 import { brandMark } from "../site/brand-mark"
+import { sessionModels } from "../blocks/demo-data"
 
 
+// The models a session can pick (demo-data), the same list and marks as the hero.
 const providers = [
   {
     name: "Anthropic",
-    models: [
-      { id: "claude-opus-5-5", name: "Claude Opus 5.5" },
-      { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
-    ],
-  },
-  {
-    name: "OpenAI",
-    models: [
-      { id: "gpt-5", name: "GPT-5" },
-      { id: "gpt-5-mini", name: "GPT-5 mini" },
-    ],
+    models: sessionModels.map(({ id, name }) => ({ id: id as string, name })),
   },
 ]
 

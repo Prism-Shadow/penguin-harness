@@ -1,30 +1,29 @@
 "use client"
 
 import * as React from "react"
+// PenguinHarness's own sidebar: Kubai line icons sized by NavIcon to match Lucide, toggle included.
 import {
-  AudioWaveform,
-  BadgeCheck,
-  Bell,
-  BookOpen,
-  Bot,
-  ChevronRight,
-  ChevronsUpDown,
-  Command,
-  CreditCard,
-  Folder,
-  Forward,
-  Frame,
-  GalleryVerticalEnd,
-  LogOut,
-  Map,
-  MoreHorizontal,
-  PieChart,
-  Plus,
-  Settings2,
-  Sparkles,
-  SquareTerminal,
-  Trash2,
-} from "lucide-react"
+  BellIcon,
+  BookOpenIcon,
+  BotIcon,
+  ChartBarIcon,
+  ChevronRightIcon,
+  ChevronsUpDownIcon,
+  CpuIcon,
+  FolderIcon,
+  LaptopIcon,
+  LogOutIcon,
+  MessageCircleIcon,
+  MoreHorizontalIcon,
+  PlusIcon,
+  ServerIcon,
+  SettingsIcon,
+  SidebarIcon,
+  TrashIcon,
+  UserIcon,
+  type KubaiIconComponent,
+} from "kubai-icons-react/line"
+import { NavIcon } from "../site/nav-icon"
 
 import {
   Avatar,
@@ -76,149 +75,73 @@ import {
   useSidebar,
 } from "@prismshadow/penguin-kit"
 
-// This is sample data.
+import { machines, person, projects } from "../blocks/demo-data"
+
 const data = {
-  user: {
-    name: "Mira Chen",
-    email: "mira@example.com",
-    avatar: "/avatars/02.png",
-  },
-  teams: [
-    {
-      name: "Acme Inc",
-      logo: GalleryVerticalEnd,
-      plan: "Enterprise",
-    },
-    {
-      name: "Acme Corp.",
-      logo: AudioWaveform,
-      plan: "Startup",
-    },
-    {
-      name: "Evil Corp.",
-      logo: Command,
-      plan: "Free",
-    },
+  user: { ...person, avatar: "/avatars/02.png" },
+  machines: [
+    { name: "This Mac", logo: LaptopIcon, detail: "Online · 2 sessions" },
+    { name: machines.buildBox.name, logo: ServerIcon, detail: "Online · 2 sessions" },
+    { name: machines.gpuRunner.name, logo: CpuIcon, detail: "Offline" },
   ],
   navMain: [
     {
-      title: "Playground",
+      title: "Sessions",
       url: "#",
-      icon: SquareTerminal,
+      icon: MessageCircleIcon,
       isActive: true,
       items: [
-        {
-          title: "History",
-          url: "#",
-        },
-        {
-          title: "Starred",
-          url: "#",
-        },
-        {
-          title: "Settings",
-          url: "#",
-        },
+        { title: "Running", url: "#" },
+        { title: "Waiting for you", url: "#" },
+        { title: "Scheduled", url: "#" },
       ],
     },
     {
-      title: "Models",
+      title: "Agents",
       url: "#",
-      icon: Bot,
+      icon: BotIcon,
       items: [
-        {
-          title: "Genesis",
-          url: "#",
-        },
-        {
-          title: "Explorer",
-          url: "#",
-        },
-        {
-          title: "Quantum",
-          url: "#",
-        },
+        { title: "Coder", url: "#" },
+        { title: "Reviewer", url: "#" },
+        { title: "Planner", url: "#" },
       ],
     },
     {
-      title: "Documentation",
+      title: "Docs",
       url: "#",
-      icon: BookOpen,
+      icon: BookOpenIcon,
       items: [
-        {
-          title: "Introduction",
-          url: "#",
-        },
-        {
-          title: "Get Started",
-          url: "#",
-        },
-        {
-          title: "Tutorials",
-          url: "#",
-        },
-        {
-          title: "Changelog",
-          url: "#",
-        },
+        { title: "Getting started", url: "#" },
+        { title: "Changelog", url: "#" },
       ],
     },
     {
       title: "Settings",
       url: "#",
-      icon: Settings2,
+      icon: SettingsIcon,
       items: [
-        {
-          title: "General",
-          url: "#",
-        },
-        {
-          title: "Team",
-          url: "#",
-        },
-        {
-          title: "Billing",
-          url: "#",
-        },
-        {
-          title: "Limits",
-          url: "#",
-        },
+        { title: "General", url: "#" },
+        { title: "Models", url: "#" },
+        { title: "Usage limits", url: "#" },
       ],
     },
   ],
-  projects: [
-    {
-      name: "Design Engineering",
-      url: "#",
-      icon: Frame,
-    },
-    {
-      name: "Sales & Marketing",
-      url: "#",
-      icon: PieChart,
-    },
-    {
-      name: "Travel",
-      url: "#",
-      icon: Map,
-    },
-  ],
+  projects: projects.map((name) => ({ name, url: "#", icon: FolderIcon })),
 }
 
-function TeamSwitcher({
-  teams,
+function MachineSwitcher({
+  machines,
 }: {
-  teams: {
+  machines: {
     name: string
-    logo: React.ElementType
-    plan: string
+    logo: KubaiIconComponent
+    detail: string
   }[]
 }) {
   const { isMobile } = useSidebar()
-  const [activeTeam, setActiveTeam] = React.useState(teams[0])
+  const [activeMachine, setActiveMachine] = React.useState(machines[0])
 
-  if (!activeTeam) {
+  if (!activeMachine) {
     return null
   }
 
@@ -235,13 +158,13 @@ function TeamSwitcher({
             }
           >
             <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-              <activeTeam.logo className="size-4" />
+              <NavIcon icon={activeMachine.logo} />
             </div>
             <div className="grid flex-1 text-left text-sm leading-tight">
-              <span className="truncate font-medium">{activeTeam.name}</span>
-              <span className="truncate text-xs">{activeTeam.plan}</span>
+              <span className="truncate font-medium">{activeMachine.name}</span>
+              <span className="truncate text-xs">{activeMachine.detail}</span>
             </div>
-            <ChevronsUpDown className="ml-auto" />
+            <NavIcon icon={ChevronsUpDownIcon} className="ml-auto" />
           </DropdownMenuTrigger>
           <DropdownMenuContent
             className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
@@ -251,18 +174,18 @@ function TeamSwitcher({
           >
             <DropdownMenuGroup>
               <DropdownMenuLabel className="text-xs text-muted-foreground">
-                Teams
+                Machines
               </DropdownMenuLabel>
-              {teams.map((team, index) => (
+              {machines.map((machine, index) => (
                 <DropdownMenuItem
-                  key={team.name}
-                  onClick={() => setActiveTeam(team)}
+                  key={machine.name}
+                  onClick={() => setActiveMachine(machine)}
                   className="gap-2 p-2"
                 >
                   <div className="flex size-6 items-center justify-center rounded-md border">
-                    <team.logo className="size-3.5 shrink-0" />
+                    <NavIcon icon={machine.logo} box={14} />
                   </div>
-                  {team.name}
+                  {machine.name}
                   <DropdownMenuShortcut>⌘{index + 1}</DropdownMenuShortcut>
                 </DropdownMenuItem>
               ))}
@@ -271,10 +194,10 @@ function TeamSwitcher({
             <DropdownMenuGroup>
               <DropdownMenuItem className="gap-2 p-2">
                 <div className="flex size-6 items-center justify-center rounded-md border bg-transparent">
-                  <Plus className="size-4" />
+                  <NavIcon icon={PlusIcon} />
                 </div>
                 <div className="font-medium text-muted-foreground">
-                  Add team
+                  Add machine
                 </div>
               </DropdownMenuItem>
             </DropdownMenuGroup>
@@ -291,7 +214,7 @@ function NavMain({
   items: {
     title: string
     url: string
-    icon?: React.ElementType
+    icon?: KubaiIconComponent
     isActive?: boolean
     items?: {
       title: string
@@ -301,7 +224,7 @@ function NavMain({
 }) {
   return (
     <SidebarGroup>
-      <SidebarGroupLabel>Platform</SidebarGroupLabel>
+      <SidebarGroupLabel>Workspace</SidebarGroupLabel>
       <SidebarMenu>
         {items.map((item) => (
           <Collapsible
@@ -313,9 +236,9 @@ function NavMain({
             <CollapsibleTrigger
               render={<SidebarMenuButton tooltip={item.title} />}
             >
-              {item.icon && <item.icon />}
+              {item.icon && <NavIcon icon={item.icon} />}
               <span>{item.title}</span>
-              <ChevronRight className="ml-auto motion-chevron group-data-open/collapsible:rotate-90" />
+              <NavIcon icon={ChevronRightIcon} className="ml-auto motion-chevron group-data-open/collapsible:rotate-90" />
             </CollapsibleTrigger>
             <CollapsibleContent>
               <SidebarMenuSub>
@@ -341,7 +264,7 @@ function NavProjects({
   projects: {
     name: string
     url: string
-    icon: React.ElementType
+    icon: KubaiIconComponent
   }[]
 }) {
   const { isMobile } = useSidebar()
@@ -353,12 +276,12 @@ function NavProjects({
         {projects.map((item, index) => (
           <SidebarMenuItem key={item.name}>
             <SidebarMenuButton render={<a href={item.url} />} isActive={index === 0}>
-              <item.icon />
+              <NavIcon icon={item.icon} />
               <span>{item.name}</span>
             </SidebarMenuButton>
             <DropdownMenu>
               <DropdownMenuTrigger render={<SidebarMenuAction showOnHover />}>
-                <MoreHorizontal />
+                <NavIcon icon={MoreHorizontalIcon} />
                 <span className="sr-only">More</span>
               </DropdownMenuTrigger>
               <DropdownMenuContent
@@ -367,17 +290,17 @@ function NavProjects({
                 align={isMobile ? "end" : "start"}
               >
                 <DropdownMenuItem>
-                  <Folder className="text-muted-foreground" />
-                  <span>View project</span>
+                  <NavIcon icon={FolderIcon} className="text-muted-foreground" />
+                  <span>Open project</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem>
-                  <Forward className="text-muted-foreground" />
-                  <span>Share project</span>
+                  <NavIcon icon={PlusIcon} className="text-muted-foreground" />
+                  <span>New session here</span>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem>
-                  <Trash2 className="text-muted-foreground" />
-                  <span>Delete project</span>
+                  <NavIcon icon={TrashIcon} className="text-muted-foreground" />
+                  <span>Remove project</span>
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -385,7 +308,7 @@ function NavProjects({
         ))}
         <SidebarMenuItem>
           <SidebarMenuButton className="text-sidebar-foreground/70">
-            <MoreHorizontal className="text-sidebar-foreground/70" />
+            <NavIcon icon={MoreHorizontalIcon} className="text-sidebar-foreground/70" />
             <span>More</span>
           </SidebarMenuButton>
         </SidebarMenuItem>
@@ -399,6 +322,7 @@ function NavUser({
 }: {
   user: {
     name: string
+    initials: string
     email: string
     avatar: string
   }
@@ -419,13 +343,13 @@ function NavUser({
           >
             <Avatar className="h-8 w-8 rounded-lg">
               <AvatarImage src={user.avatar} alt={user.name} />
-              <AvatarFallback className="rounded-lg">MC</AvatarFallback>
+              <AvatarFallback className="rounded-lg">{user.initials}</AvatarFallback>
             </Avatar>
             <div className="grid flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">{user.name}</span>
               <span className="truncate text-xs">{user.email}</span>
             </div>
-            <ChevronsUpDown className="ml-auto size-4" />
+            <NavIcon icon={ChevronsUpDownIcon} className="ml-auto" />
           </DropdownMenuTrigger>
           <DropdownMenuContent
             className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
@@ -438,7 +362,7 @@ function NavUser({
                 <div className="flex items-center gap-2 px-1 py-1.5 text-left text-sm">
                   <Avatar className="h-8 w-8 rounded-lg">
                     <AvatarImage src={user.avatar} alt={user.name} />
-                    <AvatarFallback className="rounded-lg">MC</AvatarFallback>
+                    <AvatarFallback className="rounded-lg">{user.initials}</AvatarFallback>
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-medium">{user.name}</span>
@@ -450,29 +374,22 @@ function NavUser({
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem>
-                <Sparkles />
-                Upgrade to Pro
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuItem>
-                <BadgeCheck />
+                <NavIcon icon={UserIcon} />
                 Account
               </DropdownMenuItem>
               <DropdownMenuItem>
-                <CreditCard />
-                Billing
+                <NavIcon icon={ChartBarIcon} />
+                Usage
               </DropdownMenuItem>
               <DropdownMenuItem>
-                <Bell />
+                <NavIcon icon={BellIcon} />
                 Notifications
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuItem>
-                <LogOut />
+                <NavIcon icon={LogOutIcon} />
                 Log out
               </DropdownMenuItem>
             </DropdownMenuGroup>
@@ -490,7 +407,7 @@ export default function AppSidebar({
     <SidebarProvider>
       <Sidebar collapsible="icon" {...props}>
         <SidebarHeader>
-          <TeamSwitcher teams={data.teams} />
+          <MachineSwitcher machines={data.machines} />
         </SidebarHeader>
         <SidebarContent>
           <NavMain items={data.navMain} />
@@ -505,16 +422,18 @@ export default function AppSidebar({
           sheet behind the trigger, and this is what fills the preview. */}
       <SidebarInset>
         <header className="flex h-16 shrink-0 items-center gap-2 px-4">
-          <SidebarTrigger className="-ml-1" />
+          <SidebarTrigger className="-ml-1">
+            <NavIcon icon={SidebarIcon} className="pk-rtl-flip" />
+          </SidebarTrigger>
           <Separator orientation="vertical" className="mr-2 data-vertical:h-4 data-vertical:self-center" />
           <Breadcrumb>
             <BreadcrumbList>
               <BreadcrumbItem className="hidden md:block">
-                <BreadcrumbLink href="#">Platform</BreadcrumbLink>
+                <BreadcrumbLink href="#">Sessions</BreadcrumbLink>
               </BreadcrumbItem>
               <BreadcrumbSeparator className="hidden md:block" />
               <BreadcrumbItem>
-                <BreadcrumbPage>Playground</BreadcrumbPage>
+                <BreadcrumbPage>Running</BreadcrumbPage>
               </BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>

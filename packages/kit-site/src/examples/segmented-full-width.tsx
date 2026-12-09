@@ -5,7 +5,7 @@ import * as React from "react"
 import { Segmented, SegmentedItem } from "@prismshadow/penguin-kit"
 
 const outcome: Record<string, string> = {
-  email: "Sent to mira@example.com",
+  email: "Sent to mia@example.com",
   slack: "Posted to #builds",
   webhook: "POSTed to your endpoint",
   none: "You won't hear when a run ends.",

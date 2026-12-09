@@ -52,7 +52,7 @@ import {
 ```text
 Tool
 ├── ToolHeader
-│   ├── ToolStatusIcon (rendered for you)
+│   ├── ToolStatusIcon（自动渲染）
 │   ├── ToolTitle
 │   ├── ToolDescription
 │   └── ToolAction
@@ -63,9 +63,9 @@ Tool
 
 ## 示例 \{#examples\}
 
-### 来自 AI SDK 的 part \{#from-ai-sdk-parts\}
+### 来自 AI SDK 的消息片段 \{#from-ai-sdk-parts\}
 
-`ToolHeader` 接受 AI SDK Elements 的 props，所以可以直接传入消息的 part。没有 `title` 时，由 `type` 给调用命名：`tool-web_search` 显示为「web_search」。
+`ToolHeader` 接受 AI SDK Elements 的 props，所以可以直接传入消息里的工具片段（part）。没有 `title` 时，由 `type` 给调用命名：`tool-web_search` 显示为「web_search」。
 
 <ComponentPreview
   name="tool-ai-sdk"
@@ -117,7 +117,7 @@ export function ToolPartView({ part }: { part: ToolPart }) {
 
 ### 操作 \{#actions\}
 
-在 header 里放一个 `ToolAction`，在这一行旁边加控件，比如给很慢的调用加「取消」。它位于这一行的按钮之外。被取消的调用状态为 `output-cancelled`；运行会跳过它继续。
+在 `ToolHeader` 里放一个 `ToolAction`，在这一行旁边加控件，比如给很慢的调用加「取消」。它位于这一行的按钮之外。被取消的调用状态为 `output-cancelled`；运行会跳过它继续。
 
 <ComponentPreview
   name="tool-action"
@@ -154,7 +154,7 @@ export function ToolPartView({ part }: { part: ToolPart }) {
 
 | Prop | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `type` | `` `tool-${string}` \| "dynamic-tool" `` | - | AI SDK 的 part 类型；没有 `title` 也没有 children 时，`tool-web_search` 显示为「web_search」。 |
+| `type` | `` `tool-${string}` \| "dynamic-tool" `` | - | AI SDK 消息片段的类型；没有 `title` 也没有 children 时，`tool-web_search` 显示为「web_search」。 |
 | `toolName` | `string` | - | `dynamic-tool` 显示的名称。 |
 | `title` | `ReactNode` | - | 标题，代替由 `type` 得出的标题。children 会同时替换两者。 |
 | `state` | 工具状态 | - | `Tool` 没有设置状态时，调用的状态。 |
@@ -180,8 +180,8 @@ export function ToolPartView({ part }: { part: ToolPart }) {
 | Prop | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `output` | `unknown` | - | 结果：React 元素原样显示，字符串作为文字，其他以 JSON 显示。用 children 可以按你的方式渲染。 |
-| `errorText` | `string` | - | 错误信息，显示在 destructive 样式的代码块里。 |
+| `errorText` | `string` | - | 错误信息，显示在危险样式的代码块里。 |
 
 ### ToolStatusIcon
 
-状态图标及其屏幕阅读器标签，用于你自己写的 header。`useToolState()` 返回当前状态。
+状态图标及其屏幕阅读器标签，用于你自己写的页头。`useToolState()` 返回当前状态。

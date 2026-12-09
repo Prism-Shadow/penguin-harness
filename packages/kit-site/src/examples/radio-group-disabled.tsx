@@ -13,7 +13,7 @@ export function RadioGroupDisabled() {
       <Field orientation="horizontal">
         <RadioGroupItem value="sonnet" id="model-sonnet" />
         <FieldLabel htmlFor="model-sonnet" className="font-normal">
-          Claude Sonnet 5
+          Claude Sonnet 5.5
         </FieldLabel>
       </Field>
       <Field orientation="horizontal">

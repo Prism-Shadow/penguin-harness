@@ -22,9 +22,9 @@ import { Switch } from "@prismshadow/penguin-kit"
 
 const items = [
   { label: "Choose a model", value: null },
-  { label: "Claude Opus", value: "opus" },
-  { label: "Claude Sonnet", value: "sonnet" },
-  { label: "Claude Haiku", value: "haiku" },
+  { label: "Claude Opus 5.5", value: "opus" },
+  { label: "Claude Sonnet 5.5", value: "sonnet" },
+  { label: "Claude Haiku 5.5", value: "haiku" },
   { label: "Local model", value: "local" },
 ]
 

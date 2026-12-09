@@ -319,7 +319,7 @@ NavigationMenu
 
 ## Sidebar
 
-A composable, themeable and customizable sidebar component.
+The app’s side navigation, built from groups and menus, that collapses to icons or slides off-canvas.
 
 - Exports: `Sidebar`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarProvider`, `SidebarRail`, `SidebarSeparator`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`
 - Full page, every example's source inline: `/docs/components/sidebar.md` on the kit site
@@ -368,7 +368,7 @@ export function AppSidebar() {
 
 ### Composition
 
-Use the following composition to build a `Sidebar` layout:
+The parts nest like this:
 
 ```text
 SidebarProvider
@@ -698,7 +698,7 @@ import {
 ```
 
 ```tsx
-const names: Record<string, string> = { opus: "Claude Opus", sonnet: "Claude Sonnet" }
+const names: Record<string, string> = { opus: "Claude Opus 5.5", sonnet: "Claude Sonnet 5.5" }
 
 export function FallbackOrder() {
   const [order, setOrder] = React.useState(["opus", "sonnet"])

@@ -1,16 +1,16 @@
 const sessions = [
-  "Refactor settings forms",
-  "Fix flaky e2e test",
-  "Upgrade Base UI",
-  "Write release notes",
-  "Migrate the docs site",
-  "Add retry to the export worker",
-  "Review the auth middleware",
-  "Speed up the CI cache",
-  "Bump TypeScript to 6.0",
-  "Clean up unused icons",
-  "Translate the onboarding",
-  "Profile the session list",
+  "Migrate settings forms to Field",
+  "Fix flaky e2e in session list",
+  "Fix the flaky upload test",
+  "Bump Vite and fix the build",
+  "Draft release notes for 0.3",
+  "Audit theme-pack importer",
+  "Release checklist for 0.3",
+  "Draft the blog post on prompt caching",
+  "Nightly dependency audit",
+  "Bump Base UI to 1.6",
+  "Answer the Telegram question about proxies",
+  "Translate the docs landing page",
 ]
 
 export function ScrollFadeDemo() {

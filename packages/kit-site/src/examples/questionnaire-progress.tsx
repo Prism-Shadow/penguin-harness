@@ -56,7 +56,7 @@ export function QuestionnaireProgressExample() {
                 />
               ))}
             </div>
-            <span>{`Step ${state.current} of ${state.total}`}</span>
+            <span>{`Question ${state.current} of ${state.total}`}</span>
           </div>
         )}
       />

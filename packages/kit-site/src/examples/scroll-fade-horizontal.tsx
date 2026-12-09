@@ -1,16 +1,16 @@
 const tags = [
-  "Design",
-  "Engineering",
-  "Marketing",
-  "Product",
-  "Research",
-  "Sales",
-  "Support",
-  "Operations",
-  "Finance",
-  "Legal",
-  "People",
-  "Security",
+  "All sessions",
+  "Running",
+  "Waiting for you",
+  "Done",
+  "Failed",
+  "Scheduled",
+  "penguin-harness",
+  "theme-pack",
+  "docs",
+  "Opus",
+  "Sonnet",
+  "Haiku",
 ]
 
 export function ScrollFadeHorizontal() {

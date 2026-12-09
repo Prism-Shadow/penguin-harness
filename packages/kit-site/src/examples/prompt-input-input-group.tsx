@@ -34,29 +34,26 @@ import {
   InputGroupTextarea,
 } from "@prismshadow/penguin-kit"
 
+// Provider marks come from Simple Icons.
+import { brandMark } from "../site/brand-mark"
+import { sessionModels } from "../blocks/demo-data"
+
 type AttachmentFile = {
   id: string
   name: string
 }
 
+// The models a session can pick (demo-data), the same list and marks as the hero.
 const providers = [
   {
     name: "Anthropic",
-    models: [
-      { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
-      { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },
-    ],
-  },
-  {
-    name: "OpenAI",
-    models: [
-      { id: "gpt-5", name: "GPT-5" },
-      { id: "gpt-5-mini", name: "GPT-5 mini" },
-    ],
+    models: sessionModels.map(({ id, name, short }) => ({ id: id as string, name, short })),
   },
 ]
 
-const models = providers.flatMap((provider) => provider.models)
+const models = providers.flatMap((provider) =>
+  provider.models.map((model) => ({ ...model, provider: provider.name }))
+)
 
 const efforts = [
   { id: "low", name: "Low" },
@@ -173,7 +170,10 @@ export function PromptInputInputGroup() {
                   />
                 }
               >
-                {currentModel.name}
+                {/* On a phone the short name, without the mark, keeps the toolbar on one line. */}
+                {brandMark(currentModel.provider, { className: "max-sm:hidden" })}
+                <span className="max-sm:hidden">{currentModel.name}</span>
+                <span className="sm:hidden">{currentModel.short}</span>
                 <span className="sr-only">, model</span>
                 <ChevronDownIcon />
               </DropdownMenuTrigger>
@@ -190,6 +190,7 @@ export function PromptInputInputGroup() {
                             value={item.id}
                             closeOnClick
                           >
+                            {brandMark(provider.name)}
                             {item.name}
                           </DropdownMenuRadioItem>
                         ))}
