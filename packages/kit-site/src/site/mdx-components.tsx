@@ -5,6 +5,7 @@ import { Alert, AlertDescription, AlertTitle, Kbd, KbdGroup, cn, kitStrings, typ
 import { CodeView } from "./code"
 import { Palette } from "../pages/colors"
 import { DesignIndex } from "./design-index"
+import { FullRules } from "./full-rules"
 import { Glossary, GlossaryTypography } from "./glossary-view"
 import { SpringCurves, SpringRace } from "./motion-viz"
 import { ComponentPreview } from "./component-preview"
@@ -169,6 +170,7 @@ function KitStringsTable() {
 export const mdxComponents = {
   KitStringsTable,
   DesignIndex,
+  FullRules,
   Palette,
   SpringCurves,
   Glossary,

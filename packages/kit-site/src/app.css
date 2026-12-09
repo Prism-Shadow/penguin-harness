@@ -153,7 +153,7 @@
   .kit-design-body.kit-prose-body > :is(ul, ol) > li:last-child {
     @apply border-b;
   }
-  /* gen-design.mjs ends a rule's lead sentence in a line break. */
+  /* A rule with a bold lead (the principles). */
   .kit-design-body.kit-prose-body > :is(ul, ol) > li strong {
     @apply text-foreground font-semibold;
   }

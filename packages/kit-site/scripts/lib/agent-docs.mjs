@@ -176,8 +176,8 @@ export async function loadDesign() {
         group: g.title.en,
         kind: "design",
         route: p.slug === "index" ? "/design" : `/design/${p.slug}`,
-        src: p.mdx ? read(`${p.slug}.mdx`) : null,
-        zhSrc: p.mdx ? read(`${p.slug}.zh.mdx`) : null,
+        src: p.custom ? null : read(`${p.slug}.mdx`),
+        zhSrc: p.custom ? null : read(`${p.slug}.zh.mdx`),
       }))
   )
   return { pages, groups: designGroups }
@@ -270,6 +270,8 @@ async function tokensMarkdownBody() {
   const rows = []
   for (const m of css.matchAll(/^\s*--((?:radius|shadow|duration|ease)[\w-]*):\s*([^;]+);/gm)) {
     if (m[1].startsWith("ease-spring-")) continue
+    // No component uses these; they are on their way out of tokens.css.
+    if (m[1] === "duration-toast" || m[1] === "duration-drawer-enter") continue
     rows.push(`| \`--${m[1]}\` | \`${m[2].trim().replace(/\|/g, "\\|")}\` |`)
   }
   return [

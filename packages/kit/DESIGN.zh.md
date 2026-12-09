@@ -174,7 +174,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 - 状态文本不是控件，因此永远不会像禁用那样变暗。禁用的 InputGroup 会逐个让其控件和附加件变暗，但报告状态的附加件（内含 Spinner 或其他 `role="status"` 元素，如“Validating…”）保持完整对比度。
 
 ## 动效
-<!-- en: "Motion" sha256:d5d8c6e87f02 -->
+<!-- en: "Motion" sha256:42bda374fa19 -->
 
 产品界面里的动效是**生产型**的（Carbon 的说法）：快、安静，作用是让人不迷失方向，从不为了表演。**表现型**动效（看得见的回弹、更长的位移）只用于落地页和首次启动的那一刻，绝不用于每天都会用到的控件。
 
@@ -204,12 +204,14 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 |---|---|---|
 | `--duration-state` | 150ms | 悬停、勾选、选中、颜色和焦点环变化；也是所有不带参数的 `transition-*` 工具类的默认时长，它们的默认曲线同样是 `--ease-out` |
 | `--duration-press` | 100ms | 按下时缩放到 0.98 |
-| `--duration-enter` | 200ms | 浮层出现；面板按测得的高度展开 |
-| `--duration-exit` | 150ms | 同一个浮层离开：关闭是系统的响应，所以比打开更快 |
+| `--duration-enter` | 200ms | 只用关键帧进入一次的元素 |
+| `--duration-exit` | 150ms | 同一个元素离开：关闭是系统的响应，所以比打开更快 |
 
-为什么两者都要：从静止释放的弹簧起步速度为零（用掉 3% 的时间只走了 2.5% 的路程），而 `--ease-out` 在同一时刻已走完 14%。浮层、按下和状态变化都是在回应一次点击，用户盯着看的正是最初那几帧，所以它们保留 `--ease-out`。这条曲线就是临界阻尼弹簧的形状压缩进固定时长；`--duration-enter` 介于 `effects.fast` 和 `effects.default` 之间。需要移动一段距离的东西，或因为别处发生变化而移动的东西（被挤下去的一行、跟随选中项的指示条），用弹簧。两者的并排录屏见「Motion」页面。
+为什么两者都要：从静止释放的弹簧起步速度为零（用掉 3% 的时间只走了 2.5% 的路程），而 `--ease-out` 在同一时刻已走完 14%。按下和状态变化是在回应对屏幕上已有元素的一次点击，用户盯着看的正是最初那几帧，所以它们保留 `--ease-out`。这条曲线就是临界阻尼弹簧的形状压缩进固定时长。需要位移或改变尺寸的东西，或因为别处发生变化而移动的东西（展开的面板、开关的滑块、被挤下去的一行、跟随选中项的指示条），用弹簧。
 
-其他固定时长，各自是一个 Token：`--duration-toast`（400ms，Sonner 的时长），抽屉的一对 `--duration-drawer-enter` / `--duration-drawer-exit`，配合 `--ease-drawer`，以及循环动画 `--duration-caret-blink`（1s）和 `--duration-loading-dots`（1.2s）。
+浮层同样用弹簧。浮层在点击后的下一帧才挂载，而在慢机器上这一帧很长。关键帧在这一帧之前就开始计时，所以进入动画会丢失；过渡在这一帧之后才开始，所以完整的进入动画都能播出来。
+
+其他固定时长，各自是一个 Token：`--duration-drawer-exit`，配合 `--ease-drawer`（被滑动手势甩开的抽屉），以及循环动画 `--duration-caret-blink`（1s）和 `--duration-loading-dots`（1.2s）。`--duration-toast` 和 `--duration-drawer-enter` 已不再使用；只要「Motion」页面还列着它们，就继续保留。
 
 ### CSS 还是 `motion`
 
@@ -230,27 +232,44 @@ CSS 在合成器线程上运行，不消耗 JavaScript。Base UI 已经为每个
 | `MessageScrollerItem` | 对话绘制完成后新增的消息上移 8px 并淡入 | CSS 关键帧，用 `spatial.default`；加载时已有的消息不做动画 |
 | 线条标签页 | 指示条滑到当前激活的标签页 | CSS 过渡，用 `spatial.fast`（共享 `layoutId` 会跑在主线程上，切换标签页时要和下一页的渲染抢资源） |
 | `AnimatedNumber` | 滚动到新值；滚动途中来了新值会延续当前速度 | JS 弹簧，用 `effects.default` |
-| 抽屉 | 跟随手指；松手后在按滑动速度缩放的时长内稳定 | Base UI 的滑动手势加 CSS，用 `--ease-drawer`（见下文） |
+| 抽屉 | 跟随手指；打开、稳定和关闭都用弹簧 | Base UI 的滑动手势加 CSS（见下文） |
+| Accordion、Collapsible、Reasoning、Tool、Plan、Changes 折叠区 | 面板长到自身高度，同时内容淡入 | `motion-panel`：高度用 `spatial.default`，不透明度用 `effects.default`；收起时用 `fast` 这一对 |
+| 展开/收起的 V 形箭头 | 随面板一起转动 | `motion-chevron`：`rotate` 用 `spatial.fast` |
+| Switch | 滑块滑动 | `translate` 用 `spatial.fast` |
+| Checkbox、radio | 勾号画出来；单选圆点从一半大小长大 | `spatial.fast`；勾号以 `effects.fast` 淡出，旧的单选项立即清空 |
+| Slider | 点击轨道时滑块滑到该处 | `spatial.fast`，只用于点击：拖拽时跟随指针，方向键立即步进 |
+| Progress、StagedProgress、上下文圆环 | 填充移动到新值 | `spatial.default` |
+| 侧边栏、Dock | 打开和关闭 | 宽度（Dock 为高度）用 `spatial.default`；拖动边缘不做动画 |
 
 ### 规则
 
-- **退出比进入快。** 浮层在 `--duration-exit` 内离开；离开的列表行以 `effects.fast`（153ms）淡出，同时周围的行以 `spatial.default` 合拢空位。
+- **退出比进入快。** 浮层的每个属性都以各自的快速弹簧离开（`effects.fast`、`spatial.fast`）；离开的列表行以 `effects.fast`（153ms）淡出，同时周围的行以 `spatial.default` 合拢空位。
 - **可打断。** 浮层在退出途中被重新打开，会从当前状态反向播放（CSS 过渡，加上 Base UI 让弹出层保持挂载）。离开途中又回来的行从当前不透明度恢复（`AnimatePresence`）。凡是用户可以反复触发的动效都不用关键帧；消息进入之所以用关键帧，只是因为一条消息只会进入一次。
-- **高频键盘操作不加动效。** 命令面板的出现和离开都是瞬间完成的。用方向键在分段控件或菜单中移动时，选中状态直接切换，没有位移。
+- **高频键盘操作不加动效。** 命令面板（以及模型选择器对话框，它就是一个命令面板）的出现和离开都是瞬间完成的。从键盘打开的菜单、弹出层或悬停卡片立即出现，按 Escape 也立即关闭（Base UI 的 `data-instant`）。上下文菜单打开时仍有动画：Base UI 把右键点击报告为键盘点击。用方向键在分段控件或菜单中移动时，选中状态直接切换，没有位移。方向键让滑块立即步进，树的行立即显示其子项；只有它的 V 形箭头会转动。
 - **过渡要写明属性。** 不使用 `transition-all`：它会给所有变化的属性加动画，包括布局。
-- **只对 `transform` 和 `opacity` 做动画。** 例外都是有意为之：手风琴、可折叠面板和 Toast 堆叠高度用测得的高度；侧边栏收起为图标时的宽度（旁边的页面必须跟着移动）；Dock 打开和关闭时的高度（底部）或宽度（右侧），理由相同，其内部按完整尺寸布局，因此不会重排（拖动它的边缘不做动画）；导航菜单在不同触发器之间切换时弹出层的尺寸和位置（面板之间尺寸跳变观感更差）；线条标签页的指示条在宽度不同的标签页之间滑动时的宽度（Base UI 只以 px 给出标签页尺寸，无法用无单位的缩放，而且指示条只有 2px 高）。`layout` 动画本质是 transform：`motion` 先测量，再缩放和平移。侧边栏收起为图标时，分组标签淡出；它占的空间立即收拢，所以图标不会滑动。进度条的填充用 `translate` 滑动，而不是改宽度。
+- **只对 `transform` 和 `opacity` 做动画。** 例外都是有意为之：手风琴、可折叠面板和 Toast 堆叠高度用测得的高度；侧边栏收起为图标时的宽度（旁边的页面必须跟着移动）；点击轨道后滑块的滑钮和填充（Base UI 用 `inset-inline-start` 和 `width` 定位它们）；Dock 打开和关闭时的高度（底部）或宽度（右侧），理由相同，其内部按完整尺寸布局，因此不会重排（拖动它的边缘不做动画）；导航菜单在不同触发器之间切换时弹出层的尺寸和位置（面板之间尺寸跳变观感更差）；线条标签页的指示条在宽度不同的标签页之间滑动时的宽度（Base UI 只以 px 给出标签页尺寸，无法用无单位的缩放，而且指示条只有 2px 高）。`layout` 动画本质是 transform：`motion` 先测量，再缩放和平移。侧边栏收起为图标时，分组标签淡出；它占的空间立即收拢，所以图标不会滑动。进度条的填充用 `translate` 滑动，而不是改宽度。
 - **组件里不写字面量时长。** `src/components` 或 `style-penguin.css` 中的时长或曲线必须是 Token（`duration-(--duration-enter)`、`ease-(--ease-spring-spatial-fast)`）或预设（`spring.effects.fast`）。`scripts/check-motion-literals.mjs` 是 `test` 的一部分，会拒绝 `duration-[…ms]`、`duration-200`、`ease-[cubic-bezier…]`、`transition`/`animation` 值里的 `ms`/`s` 时间，以及 `motion` `transition` 属性里的数字。
-- 浮层（对话框、警示对话框、弹出层、菜单及子菜单、选择器、组合框、悬停卡片、工具提示、Sheet、导航菜单）使用 `motion-overlay` 工具类：从 0.97 淡入并放大，从触发器处展开（`--transform-origin`），在 `--duration-enter` 内进入，在 `--duration-exit` 内离开。Sheet 改为滑动 2.5rem 而不缩放；它的背景遮罩使用相同的时长。
+- **浮层**使用 `tokens.css` 中的四个工具类。每个都是过渡到 Base UI 的 `data-starting-style` / `data-ending-style` 的 CSS 过渡，所以被打断的浮层会从当前状态反向播放。没有任何浮层使用关键帧。
+
+  | 工具类 | 使用者 | 进入 | 退出 |
+  |---|---|---|---|
+  | `motion-popup` | 弹出层，下拉菜单、上下文菜单和菜单栏菜单及其子菜单，选择器和组合框列表，悬停卡片，工具提示，导航菜单弹出层，浮动面板 | 从触发器处（`--transform-origin`）由 0.96 放大，用 `spatial.fast`，不透明度用 `effects.fast` | 两者都用 `effects.fast` |
+  | `motion-modal` | 对话框、警示对话框、图片灯箱 | 从中心由 0.96 放大，用 `spatial.default`，不透明度用 `effects.default` | 缩放用 `spatial.fast`，不透明度用 `effects.fast` |
+  | `motion-scrim` | 每个模态框、Sheet 和抽屉的背景遮罩 | 不透明度用 `effects.default` | `effects.fast` |
+  | `motion-sheet` | Sheet，各个方向 | 从所在边缘以完整宽度或高度滑入，用 `spatial.default`；不做淡变 | `spatial.fast` |
+
+  弹出式浮层不滑动：它们从触发器处长出来。导航菜单移到另一个触发器时，位置和尺寸以 `spatial.default` 跟随，各面板一边交叉淡变，一边滑动自身宽度的四分之一。
 - 按下缩放只在指针按下时生效（`:active:not(:focus-visible)`），所以键盘激活永远不会触发动画。已知代价：已经获得键盘焦点的按钮，之后再用鼠标点击时不会缩放（它仍处于 `:focus-visible`）。混合使用的情况很少，而且按下本身仍然有效，所以本套件保留纯 CSS 的规则，而不是在 JS 里追踪输入方式。会打开弹出层的触发器（`aria-haspopup`）不缩放。
 - 工具提示在第一个打开前等待 500ms（shadcn 默认是 0；一排图标会让每个图标都弹出一个工具提示）。一旦有一个打开，相邻的工具提示会立即打开，没有动画（Base UI 的 `data-instant`）。
-- 对齐覆盖在触发器上的选择器列表只做淡变：缩放或滑动会让选中项偏离触发器。它的进入和离开都用 `--duration-press` 淡变，因为淡变过程中触发器的值会透过选中项显示出来。
+- 对齐覆盖在触发器上的选择器列表只做淡变：缩放或滑动会让选中项偏离触发器。它的进入和离开都用 `effects.fast` 淡变，因为淡变过程中触发器的值会透出来。popper 变体则是普通的 `motion-popup`。
 - 分段控件没有滑动的滑块：选中的选项在 `--duration-state` 内切换填充。它是 2–5 选 1 的选择，用方向键切换和用点击一样频繁，每按一次方向键滑块就移动一次，属于在高频键盘操作上加动效。
-- Toast 在 `--duration-toast` 内移动，在 `--duration-enter` 内离开。抽屉跟随手指，松手后在 `--duration-drawer-enter`（300ms）内稳定，或在 `--duration-drawer-exit`（250ms）内离开，时长按滑动力度缩放，曲线是 `--ease-drawer`，即 iOS 面板曲线。Base UI 会测量松手速度，快速轻扫时缩短稳定时间，这正是带初速度的弹簧会有的表现；在 `motion` 的拖拽上重建这个手势，会重复实现 Base UI 的吸附点、嵌套堆叠和焦点处理，却没有任何可见收益（已在「Motion」页面实测）。
+- Toast 进入以及在堆叠中移动都用 `spatial.default`，离开用 `spatial.fast`。被拖动时，它跟随手指。
+- 抽屉跟随手指。它打开和回弹稳定用 `spatial.default`，关闭用 `spatial.fast`。被滑动手势关闭时，它以 `--ease-drawer` 在 `--duration-drawer-exit` 内离开，时长按滑动力度缩短：这条曲线起步就快，所以抽屉能延续手指的速度。CSS 弹簧从静止起步，会出现停顿。
 - 流式输出的消息在固定于末尾的对话底部增长：滚动容器在消息增长时保持末尾可见，上方内容都不移动。新消息只进入一次，从下方 8px 处进入，用 `spatial.default`；流式写入其中的回复不对高度做动画。
 - 会变化的数字（`AnimatedNumber`）以 `effects.default` 滚动到新值。滚动途中来了新值，会带着当前速度重新指向新目标，所以在计数器里连续输入不会让它从头开始。
 - 页面加载时除了唯一一个有意设计的时刻，什么都不做动画；除了实时指示器，什么都不循环。列表首次渲染时各行直接处于稳定状态（`AnimatePresence initial={false}`）。
 - 图表渲染即为稳定状态：每个 Recharts 系列（`<Area>`、`<Bar>`、`<Line>`、`<Pie>`、`<Radar>`、`<RadialBar>`）都设置 `isAnimationActive={false}`，否则 Recharts 会在挂载时以及每次数据变化时，用 1.5s 把每个系列重新画一遍。如果某次数据更新确实需要补间，只在那个系列上设置 `animationDuration={200}` 和 `animationEasing="ease-out"`，挂载时绝不动画。
-- **减弱动效**（`prefers-reduced-motion: reduce`）把动效变为瞬间变化：每个 CSS 动画和过渡都直接跳到终态，只跳一次，`motion` 组件使用零时长过渡，所以一行离开后其余各行立即合拢。循环动画在一次迭代后停止（骨架屏是静态的）；加载指示器是唯一表示「仍在处理」的循环，它改为在 2s 内以不透明度呼吸，而不是旋转。
+- **减弱动效**（`prefers-reduced-motion: reduce`）把动效变为瞬间变化：每个 CSS 动画和过渡都直接跳到终态，只跳一次，浮层除外：它们去掉缩放或滑动，只以 `effects.fast` 淡变；`motion` 组件使用零时长过渡，所以一行离开后其余各行立即合拢。循环动画在一次迭代后停止（骨架屏是静态的）；加载指示器是唯一表示「仍在处理」的循环，它改为在 2s 内以不透明度呼吸，而不是旋转。
 
 ## 图标
 <!-- en: "Iconography" sha256:a79e529177bc -->

@@ -74,7 +74,7 @@ for (const s of en) if (!seen.has(s.heading)) problems.push(`missing: "${s.headi
 if (problems.length) {
   console.error(`DESIGN.zh.md is out of step with DESIGN.md:\n${problems.map((p) => `  ${p}`).join("\n")}`)
   console.error(
-    "\nUpdate the Chinese of each section listed, then record it: node scripts/check-design-zh.mjs --stamp \"<English heading>\" (and rerun node scripts/gen-design.mjs)."
+    "\nUpdate the Chinese of each section listed, then record it: node scripts/check-design-zh.mjs --stamp \"<English heading>\"."
   )
   process.exit(1)
 }

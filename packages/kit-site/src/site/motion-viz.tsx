@@ -109,7 +109,7 @@ const copy = {
 /**
  * One Play button and a track per spring: every dot crosses its track at once on its spring's CSS
  * curve and settle time, so the springs are compared in one run; Play again sends them back.
- * `--ease-out` over `--duration-enter`, what an overlay answering a click uses, is the reference.
+ * `--ease-out` over `--duration-state`, what a press or a state change uses, is the reference.
  * The dashed line is the end of the travel: an expressive spring's dot passes it and comes back.
  */
 export function SpringRace() {
@@ -125,7 +125,7 @@ export function SpringRace() {
       duration: `var(--duration-spring-${c.family}-${c.speed})`,
       reference: false,
     })),
-    { name: "--ease-out", ms: 200, ease: "var(--ease-out)", duration: "var(--duration-enter)", reference: true },
+    { name: "--ease-out", ms: 150, ease: "var(--ease-out)", duration: "var(--duration-state)", reference: true },
   ]
   return (
     <div className="my-6 flex flex-col gap-4" data-spring-race={at ? "end" : "start"}>

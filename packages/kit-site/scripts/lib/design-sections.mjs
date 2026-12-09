@@ -1,6 +1,6 @@
 /**
  * Splits packages/kit/DESIGN.md (and DESIGN.zh.md) into its `##` sections. One module serves the
- * page generator (scripts/gen-design.mjs), the zh sync check (scripts/check-design-zh.mjs), the
+ * zh sync check (scripts/check-design-zh.mjs), the
  * Markdown variants (scripts/lib/agent-docs.mjs) and the site's "Copy for agents" action
  * (src/site/design-source.ts), so all of them cut the file in the same places.
  *
