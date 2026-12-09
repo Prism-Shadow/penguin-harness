@@ -41,17 +41,17 @@ type AttachmentFile = {
 
 const providers = [
   {
-    name: "OpenAI",
-    models: [
-      { id: "gpt-5", name: "GPT-5" },
-      { id: "gpt-5-mini", name: "GPT-5 mini" },
-    ],
-  },
-  {
     name: "Anthropic",
     models: [
       { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5" },
       { id: "claude-haiku-5-5", name: "Claude Haiku 5.5" },
+    ],
+  },
+  {
+    name: "OpenAI",
+    models: [
+      { id: "gpt-5", name: "GPT-5" },
+      { id: "gpt-5-mini", name: "GPT-5 mini" },
     ],
   },
 ]

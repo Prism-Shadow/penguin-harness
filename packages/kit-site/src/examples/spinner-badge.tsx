@@ -14,7 +14,7 @@ export function SpinnerBadge() {
       </Badge>
       <Badge variant="outline">
         <Spinner data-icon="inline-start" />
-        Processing
+        Indexing
       </Badge>
     </div>
   )
