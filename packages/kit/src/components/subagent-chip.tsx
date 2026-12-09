@@ -4,6 +4,7 @@ import * as React from "react"
 import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { CircleXIcon, Loader2Icon } from "lucide-react"
+import { StatusIcon } from "./status"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 
@@ -14,9 +15,10 @@ type SubagentChipStatus = "running" | "waiting" | "done" | "error"
 /**
  * What a spawned subagent leaves in the parent's transcript: one full-width row with the
  * agent's avatar, its name, a short id telling two runs apart, and its status. Pressing it
- * opens the child (a button by default; `render={<a href="…" />}` for a link). While an
- * approval waits anywhere under the child, `status="waiting"` puts a warning dot on the row, so
- * the approval stays findable with the child closed.
+ * opens the child (a button by default; `render={<a href="…" />}` for a link). The status shows
+ * at the row's end as a mark and a word (nothing once it is done). While an approval waits
+ * anywhere under the child, `status="waiting"` shows Status's hourglass and "Waiting", so the
+ * approval stays findable with the child closed.
  */
 function SubagentChip({
   status = "done",
@@ -27,7 +29,13 @@ function SubagentChip({
 }: useRender.ComponentProps<"button"> & { status?: SubagentChipStatus }) {
   const t = useKitStrings()
   const label =
-    status === "running" ? t.toolRunning : status === "waiting" ? t.toolAwaitingApproval : status === "error" ? t.toolError : undefined
+    status === "running"
+      ? t.statusRunning
+      : status === "waiting"
+        ? t.statusPending
+        : status === "error"
+          ? t.statusError
+          : undefined
   return useRender({
     defaultTagName: "button",
     render,
@@ -42,12 +50,14 @@ function SubagentChip({
           <>
             {children}
             <span className="min-w-0 flex-1" />
-            {status === "running" && (
-              <Loader2Icon aria-hidden="true" className="pk-subagent-chip-status animate-spin" />
+            {label && (
+              <span data-slot="subagent-chip-status" className="pk-subagent-chip-status flex shrink-0 items-center">
+                {status === "running" && <Loader2Icon aria-hidden="true" className="animate-spin" />}
+                {status === "error" && <CircleXIcon aria-hidden="true" className="text-destructive" />}
+                {status === "waiting" && <StatusIcon status="pending" />}
+                {label}
+              </span>
             )}
-            {status === "error" && <CircleXIcon aria-hidden="true" className="pk-subagent-chip-status text-destructive" />}
-            {status === "waiting" && <span aria-hidden="true" className="pk-subagent-chip-dot" />}
-            {label && <span className="sr-only">{label}</span>}
           </>
         ),
       },

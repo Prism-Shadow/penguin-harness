@@ -12,6 +12,7 @@ import {
   SubagentTreeMeta,
   SubagentTreeRow,
 } from "../src/components/subagent-tree"
+import { SubagentChip } from "../src/components/subagent-chip"
 import { Status, StatusIcon } from "../src/components/status"
 import { TreeGroup } from "../src/components/tree"
 
@@ -92,7 +93,7 @@ describe("SubagentTree", () => {
     const items = el.querySelectorAll('[role="treeitem"]')
     expect(items).toHaveLength(3)
     expect(items[0].getAttribute("data-status")).toBe("waiting")
-    expect(items[1].textContent).toContain("Fixer, Awaiting approval")
+    expect(items[1].textContent).toContain("Fixer, Waiting")
     expect(items[2].textContent).toContain("Test runner, Running")
     expect(items[2].querySelector(".animate-spin")).not.toBeNull()
     expect(items[1].querySelector('[data-slot="status-icon"][data-status="pending"]')).not.toBeNull()
@@ -105,7 +106,30 @@ describe("SubagentTree", () => {
       </KitProvider>
     )
     expect(el.querySelector('[role="tree"]')!.getAttribute("aria-label")).toBe("子 Agent")
-    expect(el.querySelectorAll('[role="treeitem"]')[1].textContent).toContain("等待审批")
+    expect(el.querySelectorAll('[role="treeitem"]')[1].textContent).toContain("等待中")
+  })
+
+  it("shows each status as a mark and a visible word, and a parent can say how many wait", () => {
+    const el = render(
+      <SubagentTree>
+        <SubagentTreeItem value="lead" status="waiting">
+          <SubagentTreeRow statusLabel="1 waiting">Lead</SubagentTreeRow>
+        </SubagentTreeItem>
+        <SubagentTreeItem value="a" status="stopped">
+          <SubagentTreeRow>A</SubagentTreeRow>
+        </SubagentTreeItem>
+        <SubagentTreeItem value="b" status="done">
+          <SubagentTreeRow>B</SubagentTreeRow>
+        </SubagentTreeItem>
+      </SubagentTree>
+    )
+    const labels = [...el.querySelectorAll('[data-slot="subagent-tree-status-label"]')].map((n) => n.textContent)
+    expect(labels).toEqual(["1 waiting", "Stopped"])
+    const items = el.querySelectorAll('[role="treeitem"]')
+    expect(items[1].querySelector("svg.lucide-circle-stop")).not.toBeNull()
+    // Done shows nothing, and is still read out.
+    expect(items[2].querySelector('[data-slot="subagent-tree-status"] svg')).toBeNull()
+    expect(items[2].textContent).toContain("B, Completed")
   })
 
   it("drills in: Enter on a row selects that agent", () => {
@@ -117,6 +141,23 @@ describe("SubagentTree", () => {
       fixer.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))
     })
     expect(onValueChange).toHaveBeenCalledWith("fixer")
+  })
+})
+
+describe("SubagentChip", () => {
+  it("shows the status as a mark and a word, and nothing once done", () => {
+    const el = render(
+      <>
+        <SubagentChip status="waiting">Fixer</SubagentChip>
+        <SubagentChip status="running">Tests</SubagentChip>
+        <SubagentChip>Done</SubagentChip>
+      </>
+    )
+    const chips = el.querySelectorAll('[data-slot="subagent-chip"]')
+    expect(chips[0].querySelector('[data-slot="subagent-chip-status"]')!.textContent).toBe("Waiting")
+    expect(chips[0].querySelector('[data-slot="status-icon"][data-status="pending"]')).not.toBeNull()
+    expect(chips[1].querySelector('[data-slot="subagent-chip-status"]')!.textContent).toBe("Running")
+    expect(chips[2].querySelector('[data-slot="subagent-chip-status"]')).toBeNull()
   })
 })
 
