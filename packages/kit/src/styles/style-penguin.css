@@ -2571,8 +2571,10 @@
     @apply size-5 rounded-full bg-muted text-xs [&_svg:not([class*='size-'])]:size-3.5 *:data-[slot=avatar]:size-5;
   }
 
+  /* The name is who the agent is: the description gives way first, and the name truncates only
+     past three fifths of the chip. */
   .pk-subagent-chip-name {
-    @apply font-medium;
+    @apply max-w-3/5 shrink-0 font-medium;
   }
 
   .pk-subagent-chip-tag {
