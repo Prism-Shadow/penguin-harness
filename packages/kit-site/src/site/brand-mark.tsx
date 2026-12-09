@@ -41,6 +41,7 @@ const marks: Record<string, SimpleIcon> = {
   mistral: siMistralai,
   "mistral ai": siMistralai,
   deepseek: siDeepseek,
+  深度求索: siDeepseek,
   ollama: siOllama,
   openrouter: siOpenrouter,
   qwen: siQwen,
@@ -52,11 +53,12 @@ export function brandIcon(name: string): SimpleIcon | null {
 }
 
 /**
- * A brand's mark in the text color, sized by its slot (`ModelSelectorLogo` and buttons size their
- * svg). Renders nothing when there is no mark, so `<ModelSelectorLogo provider={p}><BrandMark
- * name={p} /></ModelSelectorLogo>` falls back to the initial.
+ * A brand's mark in the text color, sized by its slot (`ModelSelectorLogo` and menu items size
+ * their svg), or null when Simple Icons has none. Call it rather than render it, so the null reaches
+ * the slot: `<ModelSelectorLogo provider={p}>{brandMark(p)}</ModelSelectorLogo>` then shows the
+ * initial.
  */
-export function BrandMark({ name, ...props }: { name: string } & React.ComponentProps<"svg">) {
+export function brandMark(name: string, props?: React.ComponentProps<"svg">): React.ReactElement | null {
   const icon = brandIcon(name)
   if (!icon) return null
   return (
@@ -64,9 +66,4 @@ export function BrandMark({ name, ...props }: { name: string } & React.Component
       <path d={icon.path} />
     </svg>
   )
-}
-
-/** A brand's initial, for a slot with no `ModelSelectorLogo` fallback of its own. */
-export function brandInitial(name: string) {
-  return name.trim().slice(0, 1).toUpperCase()
 }
