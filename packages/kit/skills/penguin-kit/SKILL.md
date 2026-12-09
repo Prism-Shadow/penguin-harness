@@ -248,7 +248,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Avatar** ([avatar](references/data-display.md#avatar)): An image element with a fallback for representing the user.
 - **Typography** ([typography](references/data-display.md#typography)): Styles for headings, body text, lists, quotes, tables and code.
 - **Empty** ([empty](references/data-display.md#empty)): Use the Empty component to display an empty state.
-- **Skeleton** ([skeleton](references/data-display.md#skeleton)): Use to show a placeholder while content is loading.
+- **Skeleton** ([skeleton](references/data-display.md#skeleton)): Shapes that hold the layout in place while its content loads, so nothing jumps when it arrives.
 - **Chart** ([chart](references/data-display.md#chart)): Charts built on Recharts, styled by the kit.
 - **Description List** ([description-list](references/data-display.md#description-list)): Label and value pairs, such as the details of a session, a machine or a release.
 - **Meta Line** ([meta-line](references/data-display.md#meta-line)): Short facts on one line, such as a version, a status and a count.

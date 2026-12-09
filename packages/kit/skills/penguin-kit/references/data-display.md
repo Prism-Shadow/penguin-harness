@@ -436,7 +436,7 @@ Empty
 
 ## Skeleton
 
-Use to show a placeholder while content is loading.
+Shapes that hold the layout in place while its content loads, so nothing jumps when it arrives.
 
 - Exports: `Skeleton`
 - Full page, every example's source inline: `/docs/components/skeleton.md` on the kit site
