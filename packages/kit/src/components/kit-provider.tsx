@@ -55,6 +55,10 @@ interface KitStrings {
   maximizeWindow: string
   restoreWindow: string
   closeWindow: string
+  /** DockTab's close button, followed by the tab's text: "Close tab: README.md". */
+  closeTab: string
+  /** FloatingPanel's resize grip. */
+  resizePanel: string
 }
 
 type KitLocale = "en" | "zh"
@@ -97,6 +101,8 @@ const en: KitStrings = {
   maximizeWindow: "Maximize",
   restoreWindow: "Restore",
   closeWindow: "Close window",
+  closeTab: "Close tab",
+  resizePanel: "Resize panel",
 }
 
 const zh: KitStrings = {
@@ -137,6 +143,8 @@ const zh: KitStrings = {
   maximizeWindow: "最大化",
   restoreWindow: "还原",
   closeWindow: "关闭窗口",
+  closeTab: "关闭标签页",
+  resizePanel: "调整面板大小",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */

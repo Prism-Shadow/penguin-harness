@@ -2034,4 +2034,47 @@
   :is([data-platform="linux"], [data-platform="mac"]) > .pk-title-bar-control {
     @apply size-6 rounded-full bg-foreground/7 text-foreground/80 hover:bg-foreground/12 hover:text-foreground active:bg-foreground/18;
   }
+
+  /* MARK: Dock */
+  /* Opening and closing animate the box's height (bottom) or width (right): the page beside it has
+     to move, as with the sidebar (DESIGN.md §Motion exceptions). The inside keeps its open size. */
+  .pk-dock {
+    @apply bg-background transition-[width,height] duration-200 ease-out data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none;
+  }
+
+  .pk-dock[data-side="bottom"] {
+    --dock-size: 16rem;
+  }
+
+  .pk-dock[data-side="right"] {
+    --dock-size: 22rem;
+  }
+
+  .pk-dock-header {
+    @apply bg-muted/50 h-9 gap-1 border-b px-1.5 in-data-[side=right]:h-12 in-data-[side=right]:px-2;
+  }
+
+  .pk-dock-tab-list {
+    @apply h-full gap-0.5;
+  }
+
+  .pk-dock-tab {
+    @apply text-muted-foreground hover:bg-muted hover:text-foreground has-data-active:bg-highlight has-data-active:text-foreground h-7 max-w-48 rounded-md text-xs transition-colors has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-2 has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-ring has-[[data-slot=dock-tab-trigger]:focus-visible]:ring-inset;
+  }
+
+  .pk-dock-tab-trigger {
+    @apply gap-1.5 px-2 font-medium [&_svg:not([class*='size-'])]:size-3.5 in-[[data-slot=dock-tab]:has([data-slot=dock-tab-close])]:pe-1;
+  }
+
+  .pk-dock-tab-close {
+    @apply text-muted-foreground hover:bg-foreground/8 hover:text-foreground me-1 size-5 rounded-sm transition-colors [&_svg]:size-3;
+  }
+
+  .pk-dock-actions {
+    @apply gap-0.5;
+  }
+
+  .pk-dock-resize-handle {
+    @apply outline-none after:absolute after:transition-colors hover:after:bg-ring/60 focus-visible:after:bg-ring in-data-[side=bottom]:cursor-row-resize in-data-[side=bottom]:after:inset-x-0 in-data-[side=bottom]:after:top-0 in-data-[side=bottom]:after:h-0.5 in-data-[side=right]:cursor-col-resize in-data-[side=right]:after:inset-y-0 in-data-[side=right]:after:start-0 in-data-[side=right]:after:w-0.5 in-data-resizing:after:bg-ring;
+  }
 }

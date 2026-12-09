@@ -1,0 +1,132 @@
+---
+title: Dock
+description: A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the reader sets.
+base: base
+component: true
+---
+
+<ComponentPreview name="dock-demo" />
+
+A dock holds the work beside the page: a terminal, a file, a browser page. It is built on Base UI's [Tabs](https://base-ui.com/react/components/tabs), so `value`, `defaultValue` and `onValueChange` pick the shown tab and the arrow keys move between tabs.
+
+- **Closable tabs.** A `DockTab` with `onClose` gets a close button beside it. With the tab focused, Delete closes it; so does a middle click. The close button is skipped by Tab.
+- **Kept mounted.** Closed, the dock stays mounted at size 0 and inert, and every tab's body stays mounted, so a terminal's scrollback or an editor's draft survives. While it opens and closes, the inside keeps its full size and is uncovered rather than reflowed.
+- **Sized by the reader.** `DockResizeHandle` on the dock's inner edge: drag it, or focus it and use the arrow keys. The size lives in `--dock-size`.
+
+Open and close it from a toolbar with a [Toggle](/docs/components/toggle) bound to `open`.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Dock,
+  DockActions,
+  DockClose,
+  DockContent,
+  DockHeader,
+  DockResizeHandle,
+  DockTab,
+  DockTabList,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Dock side="bottom" defaultValue="terminal">
+  <DockResizeHandle />
+  <DockHeader>
+    <DockTabList>
+      <DockTab value="terminal">Terminal</DockTab>
+    </DockTabList>
+    <DockActions>
+      <DockClose />
+    </DockActions>
+  </DockHeader>
+  <DockContent value="terminal">…</DockContent>
+</Dock>
+```
+
+## Composition
+
+```text
+Dock
+├── DockResizeHandle
+├── DockHeader
+│   ├── DockTabList
+│   │   └── DockTab
+│   └── DockActions
+│       └── DockClose
+└── DockContent
+```
+
+## Examples
+
+### Bottom, with closable tabs
+
+The demo above: closing the last tab hides the dock, and the toggle brings it back.
+
+## API Reference
+
+### Dock
+
+| Prop            | Type                      | Default    |
+| --------------- | ------------------------- | ---------- |
+| `side`          | `"bottom" \| "right"`    | `"bottom"` |
+| `open`          | `boolean`                 |            |
+| `defaultOpen`   | `boolean`                 | `true`     |
+| `onOpenChange`  | `(open: boolean) => void` |            |
+| `value`         | `string`                  |            |
+| `defaultValue`  | `string`                  |            |
+| `onValueChange` | `(value: string) => void` |            |
+
+Size it with `style={{ "--dock-size": "320px" }}` (16rem at the bottom, 22rem on the right by default). Takes the props of Base UI's `Tabs.Root`.
+
+### DockHeader
+
+The top row: the tabs, then the actions.
+
+### DockTabList
+
+The tabs. Scrolls sideways, without a scrollbar, once they outgrow the header.
+
+### DockTab
+
+| Prop         | Type         | Default                    |
+| ------------ | ------------ | -------------------------- |
+| `value`      | `string`     |                            |
+| `onClose`    | `() => void` |                            |
+| `closeLabel` | `string`     | `"Close tab: <tab text>"` |
+
+An icon and a name as children. Long names end in an ellipsis with the full name as a title.
+
+### DockActions
+
+A cluster at the header's end for small ghost icon buttons: add, fullscreen, hide.
+
+### DockClose
+
+A ghost icon [Button](/docs/components/button) that hides the dock (`onOpenChange(false)`).
+
+### DockContent
+
+| Prop          | Type      | Default |
+| ------------- | --------- | ------- |
+| `value`       | `string`  |         |
+| `keepMounted` | `boolean` | `true`  |
+
+One tab's body. Scrolls on its own.
+
+### DockResizeHandle
+
+| Prop               | Type                     | Default |
+| ------------------ | ------------------------ | ------- |
+| `min`              | `number`                 | `120`   |
+| `max`              | `number`                 | `720`   |
+| `step`             | `number`                 | `16`    |
+| `onValueChange`    | `(size: number) => void` |         |
+| `onValueCommitted` | `(size: number) => void` |         |
+
+`onValueCommitted` reports the size in px once per gesture: store it and hand it back as `--dock-size`.

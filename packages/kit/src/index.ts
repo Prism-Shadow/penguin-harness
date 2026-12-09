@@ -70,3 +70,4 @@ export * from "./components/tooltip"
 export * from "./components/trace"
 // app shell build-out
 export * from "./components/title-bar"
+export * from "./components/dock"
