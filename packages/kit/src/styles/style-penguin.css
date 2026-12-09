@@ -3084,7 +3084,7 @@
 
   /* A single reading keeps proportional figures (DESIGN.md §Typography). */
   .pk-stat-value {
-    @apply font-heading gap-x-1 text-2xl leading-tight font-semibold;
+    @apply font-heading gap-x-1 text-2xl leading-tight font-semibold tabular-nums @max-[11rem]/stat:text-xl @max-[8rem]/stat:text-lg;
   }
 
   .pk-stat-unit {
