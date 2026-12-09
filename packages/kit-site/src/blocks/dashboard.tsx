@@ -338,8 +338,8 @@ export default function DashboardBlock() {
                     <CartesianGrid vertical={false} />
                     <XAxis dataKey="day" tickLine={false} axisLine={false} tickMargin={8} minTickGap={24} />
                     <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
-                    <Area dataKey="output" type="natural" stackId="a" fill="var(--color-output)" fillOpacity={0.35} stroke="var(--color-output)" />
-                    <Area dataKey="input" type="natural" stackId="a" fill="var(--color-input)" fillOpacity={0.35} stroke="var(--color-input)" />
+                    <Area isAnimationActive={false} dataKey="output" type="natural" stackId="a" fill="var(--color-output)" fillOpacity={0.35} stroke="var(--color-output)" />
+                    <Area isAnimationActive={false} dataKey="input" type="natural" stackId="a" fill="var(--color-input)" fillOpacity={0.35} stroke="var(--color-input)" />
                     <ChartLegend content={<ChartLegendContent />} />
                   </AreaChart>
                 </ChartContainer>
@@ -357,7 +357,7 @@ export default function DashboardBlock() {
                     <YAxis dataKey="model" type="category" tickLine={false} axisLine={false} width={56} />
                     <XAxis type="number" hide />
                     <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
-                    <Bar dataKey="tokens" fill="var(--color-tokens)" radius={4} />
+                    <Bar isAnimationActive={false} dataKey="tokens" fill="var(--color-tokens)" radius={4} />
                   </BarChart>
                 </ChartContainer>
               </CardContent>

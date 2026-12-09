@@ -58,8 +58,8 @@ export default function ChartBarStacked() {
               tickFormatter={(value) => value.slice(0, 3)}
             />
             <ChartTooltip content={<ChartTooltipContent hideLabel />} />
-            <Bar dataKey="sessions" stackId="a" fill="var(--color-sessions)" radius={[0, 0, 4, 4]} />
-            <Bar dataKey="approvals" stackId="a" fill="var(--color-approvals)" radius={[4, 4, 0, 0]} />
+            <Bar isAnimationActive={false} dataKey="sessions" stackId="a" fill="var(--color-sessions)" radius={[0, 0, 4, 4]} />
+            <Bar isAnimationActive={false} dataKey="approvals" stackId="a" fill="var(--color-approvals)" radius={[4, 4, 0, 0]} />
             <ChartLegend content={<ChartLegendContent />} />
           </BarChart>
         </ChartContainer>

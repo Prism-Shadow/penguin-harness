@@ -54,8 +54,8 @@ export default function ChartTooltipLineIndicator() {
               axisLine={false}
               tickFormatter={(value) => new Date(value).toLocaleDateString("en-US", { weekday: "short" })}
             />
-            <Bar dataKey="running" stackId="a" fill="var(--color-running)" radius={[0, 0, 4, 4]} />
-            <Bar dataKey="waiting" stackId="a" fill="var(--color-waiting)" radius={[4, 4, 0, 0]} />
+            <Bar isAnimationActive={false} dataKey="running" stackId="a" fill="var(--color-running)" radius={[0, 0, 4, 4]} />
+            <Bar isAnimationActive={false} dataKey="waiting" stackId="a" fill="var(--color-waiting)" radius={[4, 4, 0, 0]} />
             <ChartTooltip content={<ChartTooltipContent indicator="line" />} cursor={false} defaultIndex={1} />
           </BarChart>
         </ChartContainer>

@@ -62,7 +62,7 @@ export default function ChartPieLabel() {
         <ChartContainer config={chartConfig} className="[&_.recharts-pie-label-text]:fill-foreground mx-auto aspect-square max-h-[250px] pb-0">
           <PieChart>
             <ChartTooltip content={<ChartTooltipContent hideLabel />} />
-            <Pie data={chartData} dataKey="sessions" label nameKey="model" />
+            <Pie isAnimationActive={false} data={chartData} dataKey="sessions" label nameKey="model" />
           </PieChart>
         </ChartContainer>
       </CardContent>

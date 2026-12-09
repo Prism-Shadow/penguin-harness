@@ -64,7 +64,7 @@ export default function ChartPieLegend() {
         <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-[300px]">
           <PieChart>
             <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
-            <Pie data={chartData} dataKey="sessions" nameKey="model" />
+            <Pie isAnimationActive={false} data={chartData} dataKey="sessions" nameKey="model" />
             <ChartLegend
               content={<ChartLegendContent nameKey="model" />}
               className="-translate-y-2 flex-wrap gap-2 *:basis-1/4 *:justify-center"

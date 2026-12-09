@@ -62,7 +62,7 @@ export default function ChartPieSimple() {
         <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-[250px]">
           <PieChart>
             <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
-            <Pie data={chartData} dataKey="sessions" nameKey="model" />
+            <Pie isAnimationActive={false} data={chartData} dataKey="sessions" nameKey="model" />
           </PieChart>
         </ChartContainer>
       </CardContent>

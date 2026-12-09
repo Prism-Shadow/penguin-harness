@@ -52,7 +52,7 @@ export default function ChartAreaStep() {
               tickFormatter={(value) => value.slice(0, 3)}
             />
             <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
-            <Area
+            <Area isAnimationActive={false}
               dataKey="sessions"
               type="step"
               fill="var(--color-sessions)"

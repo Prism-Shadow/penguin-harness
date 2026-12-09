@@ -36,8 +36,8 @@ export function ChartBarDemoAxis() {
           axisLine={false}
           tickFormatter={(value) => value.slice(0, 3)}
         />
-        <Bar dataKey="desktop" fill="var(--color-desktop)" radius={4} />
-        <Bar dataKey="mobile" fill="var(--color-mobile)" radius={4} />
+        <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+        <Bar isAnimationActive={false} dataKey="mobile" fill="var(--color-mobile)" radius={4} />
       </BarChart>
     </ChartContainer>
   )

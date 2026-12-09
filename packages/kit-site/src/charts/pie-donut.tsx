@@ -62,7 +62,7 @@ export default function ChartPieDonut() {
         <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-[250px]">
           <PieChart>
             <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
-            <Pie data={chartData} dataKey="sessions" nameKey="model" innerRadius={60} />
+            <Pie isAnimationActive={false} data={chartData} dataKey="sessions" nameKey="model" innerRadius={60} />
           </PieChart>
         </ChartContainer>
       </CardContent>

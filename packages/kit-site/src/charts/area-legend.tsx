@@ -58,7 +58,7 @@ export default function ChartAreaLegend() {
               tickFormatter={(value) => value.slice(0, 3)}
             />
             <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="dot" />} />
-            <Area
+            <Area isAnimationActive={false}
               dataKey="approvals"
               type="natural"
               fill="var(--color-approvals)"
@@ -66,7 +66,7 @@ export default function ChartAreaLegend() {
               stroke="var(--color-approvals)"
               stackId="a"
             />
-            <Area
+            <Area isAnimationActive={false}
               dataKey="sessions"
               type="natural"
               fill="var(--color-sessions)"

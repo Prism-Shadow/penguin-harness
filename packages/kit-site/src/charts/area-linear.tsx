@@ -52,7 +52,7 @@ export default function ChartAreaLinear() {
               tickFormatter={(value) => value.slice(0, 3)}
             />
             <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
-            <Area
+            <Area isAnimationActive={false}
               dataKey="sessions"
               type="linear"
               fill="var(--color-sessions)"
