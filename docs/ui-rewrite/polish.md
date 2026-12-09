@@ -1,0 +1,46 @@
+# Patterns polish backlog
+
+This is what is left after the patterns v2 review loop (rounds 1–15, branch `patterns/v2`). None of it is P0 or P1. Shots are under `.review/patterns-v2/round-15/` unless a line says otherwise. Each round's `findings.json` has the full list.
+
+## P2
+
+- **Glossary coverage for pattern-page words** (R15-norms-001). The pattern pages use several words that have no glossary entry:
+  - dialog 对话框
+  - field 字段
+  - confirmation 确认
+  - permission rule 权限规则
+  - Ask (the rule action) 询问
+  - inline 内联
+  - Do / Don’t 推荐 / 避免
+
+  Without an entry, `check-glossary` cannot catch drift such as 弹窗. Add `proposed` entries with forbidden variants, and keep the missing-term and pair-forbidden counts at their baselines. Shots: `patterns_choosing-a-surface/light-zh-1440.png`, `patterns_notification-hierarchy/light-zh-1440.png`, `tool-approval-hero-4-light-zh.png`.
+
+## P3, recurring (seen in three or more rounds)
+
+- **Two warning shields in the Waiting state.** The tool row and the approval card title each show one. Shot: `tool-approval-hero-1-light-en.png`.
+- **Blocked state has no separator.** The deny-rule row sits on the conversation without a hairline; do/don’t pair 3 has one. Shot: `tool-approval-hero-3-light-en.png`.
+- **Banner wraps inside the narrow frame.** The banner in Notifications Do 1 wraps and drops Retry to its own line; the hero keeps it inline. Shot: `patterns_notification-hierarchy/light-en-1440.png`.
+- **Mobile toast is out of line.** In the Notifications hero at 390, the toast starts about 4px left of the card. Shot: `patterns_notification-hierarchy/light-zh-390.png`.
+- **Dashed placeholder.** The archived row in Notifications Do 3 is the only dashed border on the site. Shot: `patterns_notification-hierarchy/light-en-1440.png`.
+- **zh guideline bullets and footer break inside words at 390.** Examples: 对/话框, 某一/行, 源代码/在. `break-keep` covers only short status and error lines (DESIGN.md §Long content); decide whether guideline list items get it too. Shots: `patterns_choosing-a-surface/light-zh-390.png`, `patterns/light-zh-390.png`.
+- **Unequal frame space.** Do/don’t frames are stretched to equal height with the specimen top-aligned, so the shorter frame has empty space under it. Shot: `patterns_tool-approval/light-en-1440.png` (Don’t 2).
+- **Kbd hints (Y, N, J) show on touch widths.** Shot: `patterns_tool-approval/light-en-390.png`.
+
+## P3, single round
+
+- **Allowed and Blocked hero states.** The column is left-aligned inside the wide stage (R15-visual-001).
+- **Deny description breaks after the code.** "…denies / this command." (R15-visual-003). Shot: `patterns_tool-approval/light-en-1440.png`.
+- **Surfaces pair 1 alerts differ.** The Don’t alert lacks the description line that the Do alert has (R15-visual-004).
+- **Surfaces state caption repeats the tab.** "Detail in place" restates the selected tab (R15-visual-005).
+- **zh 旁支任务 reads as translated** (R15-visual-006).
+- **Callout guideline scope.** Guideline 2 says "whole page", but the hero shows the callout inside one card (R15-visual-007).
+- **Index thumbnail edges.** The Tool approval thumbnail does not share top and bottom edges with the other two (R15-visual-008).
+- **Segmented control gap.** The last segmented item looks wider (R15-norms-002). The segments are equal width, so this is a kit question.
+- **zh Latin ellipsis.** The zh pages draw the ellipsis in the API key `sk-or-v1-8f2c…` from the CJK face. Mark identifier values `lang="en"` (R14-norms-004).
+- **zh agent line.** 改为… reads as translated (R14-visual-004).
+
+## Outside patterns
+
+- **Straight apostrophes in site copy.** English copy outside the pattern pages still uses straight apostrophes; DESIGN.md §Voice asks for typographic quotes.
+- **zh label 侧边面板 in `dock-start-page`.** The en label is "Side panel", not the Sheet component, so the shared word is ambiguous.
+- **智能体 in `settings-page.tsx`.** `packages/kit-site/src/blocks/settings-page.tsx:130` uses 智能体, which the glossary forbids (it wants Agent). Raised in R12-norms.
