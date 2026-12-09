@@ -2,6 +2,7 @@ import * as React from "react"
 import {
   cn,
   DirectionProvider,
+  KitProvider,
   Tabs,
   TabsContent,
   TabsList,
@@ -79,7 +80,8 @@ export function isBlockExample(name: string) {
 function BlockFrame({ name }: { name: string }) {
   const { mode, lang, worst } = usePrefs()
   const t = strings[lang]
-  const q = new URLSearchParams({ mode, lang, ...(worst ? { worst: "1" } : {}) })
+  // The demo inside speaks English, like every component page's content (see ComponentPreview).
+  const q = new URLSearchParams({ mode, lang: "en", ...(worst ? { worst: "1" } : {}) })
   return (
     <iframe
       src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/view/${name}?${q}`}
@@ -115,12 +117,16 @@ export function ComponentPreview({
   const example = useExample(name)
   const block = type === "block" || isBlockExample(name)
 
+  // Component pages are English (the zh site says so), and so is the copy of every demo. The stage
+  // is marked lang="en" and its kit strings (Close, Loading, sr-only labels) are English too, so a
+  // screen reader reads a demo in one voice; the Preview / Code tabs stay in the site language.
   const stage = block ? (
-    <div className="kit-preview-stage overflow-hidden">
+    <div lang="en" className="kit-preview-stage overflow-hidden">
       <BlockFrame name={name} />
     </div>
   ) : (
     <div
+      lang="en"
       dir={direction}
       className={cn(
         "kit-preview-stage flex min-h-[22rem] w-full justify-center p-6 sm:p-10",
@@ -128,27 +134,29 @@ export function ComponentPreview({
         previewClassName
       )}
     >
-      {direction ? (
-        <DirectionProvider direction={direction}>
+      <KitProvider locale="en">
+        {direction ? (
+          <DirectionProvider direction={direction}>
+            <ExampleView name={name} />
+          </DirectionProvider>
+        ) : (
           <ExampleView name={name} />
-        </DirectionProvider>
-      ) : (
-        <ExampleView name={name} />
-      )}
+        )}
+      </KitProvider>
     </div>
   )
 
   // hideCode shows the demo alone, without the Preview / Code tabs (as on ui.shadcn.com).
   if (hideCode) {
     return (
-      <div lang={htmlLang(lang)} className={cn("kit-preview my-6", className)} data-preview={name}>
+      <div className={cn("kit-preview my-6", className)} data-preview={name}>
         {stage}
       </div>
     )
   }
 
-  // On a Chinese page whose prose is English, the prose sits under lang="en"; the tabs and the
-  // demo follow the site language (the kit's own strings in a demo are in it), and the source is English.
+  // On a Chinese page whose prose is English, the prose sits under lang="en"; the tabs follow the
+  // site language, and the stage and the source are English.
   return (
     <Tabs lang={htmlLang(lang)} defaultValue="preview" className={cn("kit-preview my-6 gap-3", className)} data-preview={name}>
       <TabsList variant="line">

@@ -104,7 +104,7 @@ function KitStringsTable() {
             <td>
               <code>{k}</code>
             </td>
-            <td>{kitStrings.en[k]}</td>
+            <td lang="en">{kitStrings.en[k]}</td>
             <td lang="zh-CN">{kitStrings.zh[k]}</td>
           </tr>
         ))}
