@@ -289,6 +289,100 @@ export function sections(body) {
   return out.map((s) => ({ heading: s.heading, text: s.lines.join("\n") }))
 }
 
+/** The chart types of /charts, in its tab order (src/pages/charts.tsx). */
+const CHART_TYPES = [
+  ["area", "Area charts"],
+  ["bar", "Bar charts"],
+  ["line", "Line charts"],
+  ["pie", "Pie charts"],
+  ["radar", "Radar charts"],
+  ["radial", "Radial charts"],
+  ["tooltip", "Tooltips"],
+]
+
+const tsxFiles = (dir) =>
+  fs
+    .readdirSync(path.join(siteDir, dir))
+    .filter((f) => f.endsWith(".tsx"))
+    .sort()
+    .map((f) => ({ name: f.replace(/\.tsx$/, ""), file: `${dir}/${f}`, src: fs.readFileSync(path.join(siteDir, dir, f), "utf8") }))
+
+/** The site's own pages that are not MDX, with their Markdown variants. */
+export const SITE_PAGES = [
+  { route: "/charts", title: "Charts", description: "Every chart recipe (area, bar, line, pie, donut, radar, radial, tooltips), each with its full source." },
+  { route: "/blocks", title: "Blocks", description: "Whole screens built from the kit (chat, dashboard, settings, files, login…), each with its full source." },
+  { route: "/colors", title: "Colors", description: "Every color token by family, with its role and its light and dark values." },
+]
+
+/** `/charts.md`: every chart recipe under src/charts, by type, with its source. */
+export function chartsMarkdown({ origin = "" } = {}) {
+  const charts = tsxFiles("src/charts").map((c) => ({
+    ...c,
+    title: c.src.match(/export const title = "([^"]*)"/)?.[1] ?? c.name,
+    description: c.src.match(/export const description = "([^"]*)"/)?.[1] ?? "",
+  }))
+  const out = [
+    "# Charts",
+    "",
+    `Chart recipes built from the kit's Chart parts and Recharts (see [Chart](${origin}/docs/components/chart.md)). Each one is a self-contained component: copy the source into your app. Every series takes \`isAnimationActive={false}\`: charts render settled.`,
+    "",
+  ]
+  for (const [type, label] of CHART_TYPES) {
+    const ofType = charts.filter((c) => c.name.startsWith(`${type}-`))
+    if (!ofType.length) continue
+    out.push(`## ${label}`, "")
+    for (const c of ofType)
+      out.push(`### ${c.title} (${c.name})`, "", c.description ? `${c.description}.\n` : "", fence("tsx", c.src, `title="${c.name}.tsx"`), "")
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n"
+}
+
+/** `/blocks.md`: every block under src/blocks, with what it is and its source. */
+export function blocksMarkdown() {
+  const blocks = tsxFiles("src/blocks").map((b) => ({
+    ...b,
+    description: b.src.match(/description:\s*\{\s*en:\s*"([^"]*)"/)?.[1] ?? "",
+    category: b.src.match(/category:\s*"([^"]*)"/)?.[1] ?? "",
+  }))
+  const out = [
+    "# Blocks",
+    "",
+    "Whole screens built from the kit, to copy into an app and adapt. Each is one file that default-exports the screen.",
+    "",
+  ]
+  for (const b of blocks)
+    out.push(`## ${b.name}`, "", `${b.description}${b.description ? "." : ""} Category: ${b.category}.`, "", fence("tsx", b.src, `title="${b.name}.tsx"`), "")
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n"
+}
+
+/** A token's value in one block of tokens.css (`:root` for light, `.dark` for dark). */
+function tokenValues(selector) {
+  const css = fs.readFileSync(path.join(kitDir, "src/styles/tokens.css"), "utf8")
+  const values = {}
+  for (const m of css.matchAll(new RegExp(`^${selector.replace(".", "\\.")} \\{([\\s\\S]*?)^\\}`, "gm")))
+    for (const d of m[1].matchAll(/^\s*--([\w-]+):\s*([^;]+);/gm)) values[d[1]] = d[2].trim()
+  return values
+}
+
+/** `/colors.md`: the color tokens by family, with their light and dark values from tokens.css. */
+export async function colorsMarkdown() {
+  const { families } = await importTs(path.join(siteDir, "src/site/color-families.ts"))
+  const light = tokenValues(":root")
+  const dark = tokenValues(".dark")
+  const out = [
+    "# Colors",
+    "",
+    "Every color token of the kit. Components use these names (`bg-muted`, `text-muted-foreground`, `var(--border)`), never a palette class like `bg-blue-500`. Values are from `tokens.css`.",
+    "",
+  ]
+  for (const f of families) {
+    out.push(`## ${f.title.en}`, "", f.note ? `${f.note.en}\n` : "", "| Token | Class | Light | Dark |", "|---|---|---|---|")
+    for (const t of f.tokens) out.push(`| \`--${t}\` | \`bg-${t}\` | \`${light[t] ?? ""}\` | \`${dark[t] ?? light[t] ?? ""}\` |`)
+    out.push("")
+  }
+  return out.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd() + "\n"
+}
+
 /** `/llms.txt`: the page index, grouped like the sidebar, with each page's outline. */
 export function llmsTxt(site, { origin = "" } = {}) {
   const entry = (p) => {
@@ -311,14 +405,17 @@ export function llmsTxt(site, { origin = "" } = {}) {
     "## Components",
     "",
     ...site.groups.flatMap((g) => [`### ${g.title}`, "", ...g.pages.map(entry), ""]),
+    "## Pages",
+    "",
+    ...SITE_PAGES.map((p) => `- [${p.title}](${origin}${mdRoute(p.route)}): ${p.description}`),
   ]
     .join("\n")
     .trimEnd()
     .concat("\n")
 }
 
-/** `/llms-full.txt`: every page's Markdown, in llms.txt order. */
-export function llmsFullTxt(site, { origin = "", kitStrings } = {}) {
+/** `/llms-full.txt`: every page's Markdown, in llms.txt order, then the site pages (charts, blocks, colors). */
+export function llmsFullTxt(site, { origin = "", kitStrings, extra = [] } = {}) {
   const pages = [...site.docs, ...site.groups.flatMap((g) => g.pages)]
   return [
     `# ${SITE_NAME}`,
@@ -326,6 +423,7 @@ export function llmsFullTxt(site, { origin = "", kitStrings } = {}) {
     `> ${SITE_SUMMARY}`,
     "",
     ...pages.map((p) => `---\n\nSource: ${origin}${p.route}\n\n${pageMarkdown(p, { origin, kitStrings }).replace(/^# /, "# ")}`),
+    ...extra.map(([route, md]) => `---\n\nSource: ${origin}${route}\n\n${md}`),
   ].join("\n")
 }
 
@@ -334,8 +432,14 @@ export async function agentFiles({ origin = "" } = {}) {
   const site = await loadSite()
   const kitStrings = readKitStrings()
   const files = new Map()
+  const extra = [
+    ["/charts", chartsMarkdown({ origin })],
+    ["/blocks", blocksMarkdown()],
+    ["/colors", await colorsMarkdown()],
+  ]
   files.set("llms.txt", llmsTxt(site, { origin }))
-  files.set("llms-full.txt", llmsFullTxt(site, { origin, kitStrings }))
+  files.set("llms-full.txt", llmsFullTxt(site, { origin, kitStrings, extra }))
+  for (const [route, md] of extra) files.set(`${route.slice(1)}.md`, md)
   for (const p of [...site.docs, ...site.components]) {
     files.set(mdRoute(p.route).slice(1), pageMarkdown(p, { origin, kitStrings }))
     if (p.zhSrc) files.set(`${p.route.slice(1)}.zh.md`, pageMarkdown(p, { origin, lang: "zh", kitStrings }))
