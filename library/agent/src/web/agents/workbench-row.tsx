@@ -38,12 +38,7 @@ export function WorkbenchMark({
   const image = icon?.tint ? icon : pluginIcon?.tint ? pluginIcon : null;
   const entry = { plugin, workbenchId: workbench.id };
   return (
-    <AppTileIcon
-      appId={appIdOf(entry)}
-      art={appArtOfEntry(entry)}
-      image={image}
-      size={MARK_PX}
-    />
+    <AppTileIcon appId={appIdOf(entry)} art={appArtOfEntry(entry)} image={image} size={MARK_PX} />
   );
 }
 

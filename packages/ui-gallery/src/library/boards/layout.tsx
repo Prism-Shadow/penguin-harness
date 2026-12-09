@@ -334,9 +334,7 @@ export function LayoutBoard() {
                     <AppRow
                       key={app.key}
                       appKey={app.key}
-                      icon={
-                        <AppFaviconIcon art={app.art} size={APP_ROW_ICON_PX} />
-                      }
+                      icon={<AppFaviconIcon art={app.art} size={APP_ROW_ICON_PX} />}
                       name={name}
                       {...(label !== undefined ? { label, hint: label } : {})}
                       active={frontApp === app.key}

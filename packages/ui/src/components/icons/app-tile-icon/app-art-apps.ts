@@ -22,7 +22,9 @@ export const APP_CENTER_ART: AppArt = {
     {
       role: "body",
       d: [7, 19.5, 32]
-        .flatMap((y) => [7, 19.5, 32].map((x) => (x === 19.5 && y === 19.5 ? "" : rect(x, y, 9, 9, 3))))
+        .flatMap((y) =>
+          [7, 19.5, 32].map((x) => (x === 19.5 && y === 19.5 ? "" : rect(x, y, 9, 9, 3))),
+        )
         .join(""),
     },
     { role: "accent", accent: "amber", d: rect(19.5, 19.5, 9, 9, 3) },
@@ -140,7 +142,12 @@ export const BROWSER_ART: AppArt = {
     { role: "body", d: circle(24, 24, 18) },
     { role: "detail", d: ellipse(24, 24, 7.5, 17), stroke: 2.6 },
     { role: "detail", d: polyline(6.5, 24, 41.5, 24), stroke: 2.8 },
-    { role: "detail", d: "M9.5 15.5Q24 19.5 38.5 15.5M9.5 32.5Q24 28.5 38.5 32.5", stroke: 2.6, fine: true },
+    {
+      role: "detail",
+      d: "M9.5 15.5Q24 19.5 38.5 15.5M9.5 32.5Q24 28.5 38.5 32.5",
+      stroke: 2.6,
+      fine: true,
+    },
   ],
 };
 
@@ -157,7 +164,13 @@ export const MODELS_ART: AppArt = {
       d:
         rect(11, 11, 26, 26, 6) +
         [16.5, 22.5, 28.5]
-          .map((p) => rect(p, 5, 3, 7, 1.5) + rect(p, 36, 3, 7, 1.5) + rect(5, p, 7, 3, 1.5) + rect(36, p, 7, 3, 1.5))
+          .map(
+            (p) =>
+              rect(p, 5, 3, 7, 1.5) +
+              rect(p, 36, 3, 7, 1.5) +
+              rect(5, p, 7, 3, 1.5) +
+              rect(36, p, 7, 3, 1.5),
+          )
           .join(""),
     },
     { role: "face", d: rect(15.5, 15.5, 17, 17, 3.5) },
@@ -172,8 +185,14 @@ export const PLUGINS_ART: AppArt = {
   glyph: ICONS.puzzle,
   layers: [
     { role: "body", d: "M15.5 16.5V14a8.5 6.5 0 0 1 17 0V16.5", stroke: 3.4 },
-    { role: "body", d: "M9.6 15H38.4A3 3 0 0 1 41.4 17.8L42.8 38.8A4 4 0 0 1 38.8 43H9.2A4 4 0 0 1 5.2 38.8L6.6 17.8A3 3 0 0 1 9.6 15Z" },
-    { role: "face", d: rect(15.5, 25, 15, 12.5, 2.5) + circle(23, 25, 3.8) + circle(30.5, 31.25, 3.8) },
+    {
+      role: "body",
+      d: "M9.6 15H38.4A3 3 0 0 1 41.4 17.8L42.8 38.8A4 4 0 0 1 38.8 43H9.2A4 4 0 0 1 5.2 38.8L6.6 17.8A3 3 0 0 1 9.6 15Z",
+    },
+    {
+      role: "face",
+      d: rect(15.5, 25, 15, 12.5, 2.5) + circle(23, 25, 3.8) + circle(30.5, 31.25, 3.8),
+    },
   ],
 };
 
@@ -208,7 +227,11 @@ export const TASKS_ART: AppArt = {
   layers: [
     { role: "body", d: circle(24, 24, 18) },
     { role: "face", d: circle(24, 24, 14) },
-    { role: "detail", d: polyline(11, 25, 17, 25, 20.5, 17.5, 26.5, 32, 30, 24.5, 37, 24.5), stroke: 3.2 },
+    {
+      role: "detail",
+      d: polyline(11, 25, 17, 25, 20.5, 17.5, 26.5, 32, 30, 24.5, 37, 24.5),
+      stroke: 3.2,
+    },
   ],
 };
 
@@ -236,7 +259,10 @@ export const SLIDES_ART: AppArt = {
     { role: "body", d: polyline(17, 42, 31, 42), stroke: 3.4 },
     { role: "body", d: rect(5, 8, 38, 27, 5) },
     { role: "face", d: rect(9, 12, 30, 19, 2.5) },
-    { role: "detail", d: rect(13, 22, 4, 6, 1.4) + rect(19.5, 18, 4, 10, 1.4) + rect(26, 15, 4, 13, 1.4) },
+    {
+      role: "detail",
+      d: rect(13, 22, 4, 6, 1.4) + rect(19.5, 18, 4, 10, 1.4) + rect(26, 15, 4, 13, 1.4),
+    },
     { role: "accent", accent: "blue", d: circle(34, 17.5, 2.6), fine: true },
   ],
 };

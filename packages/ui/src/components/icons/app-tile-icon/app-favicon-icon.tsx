@@ -62,7 +62,11 @@ export function AppFaviconIcon({ art, size, appId, image, className = "" }: AppF
       }}
     >
       {ownImage ? (
-        <ImageIcon icon={ownImage} size={Math.max(10, Math.round(size * 0.62))} fallback={artwork} />
+        <ImageIcon
+          icon={ownImage}
+          size={Math.max(10, Math.round(size * 0.62))}
+          fallback={artwork}
+        />
       ) : (
         artwork
       )}

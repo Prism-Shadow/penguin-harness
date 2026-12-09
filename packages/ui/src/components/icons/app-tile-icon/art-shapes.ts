@@ -46,14 +46,16 @@ export function ring(cx: number, cy: number, r: number, w: number): string {
 /** A closed polygon through the points, given as x, y pairs. */
 export function poly(...points: number[]): string {
   let d = "";
-  for (let i = 0; i + 1 < points.length; i += 2) d += `${i === 0 ? "M" : "L"}${n(points[i]!)} ${n(points[i + 1]!)}`;
+  for (let i = 0; i + 1 < points.length; i += 2)
+    d += `${i === 0 ? "M" : "L"}${n(points[i]!)} ${n(points[i + 1]!)}`;
   return `${d}Z`;
 }
 
 /** An open polyline through the points, for a stroked layer. */
 export function polyline(...points: number[]): string {
   let d = "";
-  for (let i = 0; i + 1 < points.length; i += 2) d += `${i === 0 ? "M" : "L"}${n(points[i]!)} ${n(points[i + 1]!)}`;
+  for (let i = 0; i + 1 < points.length; i += 2)
+    d += `${i === 0 ? "M" : "L"}${n(points[i]!)} ${n(points[i + 1]!)}`;
   return d;
 }
 

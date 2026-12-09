@@ -67,7 +67,11 @@ const COMPUTER_USE_ART: AppArt = {
   layers: [
     { role: "body", d: rect(5, 7, 38, 26, 5.5) + rect(21, 32, 6, 6, 1) + rect(14, 37.5, 20, 4, 2) },
     { role: "face", d: rect(8.5, 10.5, 31, 19, 2.5) },
-    { role: "accent", accent: "blue", d: "M20 13.5V27.5L23.6 24.4L26.2 29.6L29 28.3L26.4 23.2L31 22.6Z" },
+    {
+      role: "accent",
+      accent: "blue",
+      d: "M20 13.5V27.5L23.6 24.4L26.2 29.6L29 28.3L26.4 23.2L31 22.6Z",
+    },
   ],
 };
 
@@ -124,8 +128,17 @@ const PLAN_ART: AppArt = {
     { role: "body", d: rect(8, 8, 32, 35, 6) },
     { role: "face", d: rect(12, 13, 24, 26, 2.5) },
     { role: "detail", d: rect(17, 4.5, 14, 8, 3.5) },
-    { role: "body", d: polyline(15.5, 21.5, 18, 24, 22, 20) + polyline(15.5, 31, 18, 33.5, 22, 29.5), stroke: 2.8 },
-    { role: "tint", d: polyline(25.5, 22, 32.5, 22) + polyline(25.5, 31.5, 32.5, 31.5), stroke: 2.8, fine: true },
+    {
+      role: "body",
+      d: polyline(15.5, 21.5, 18, 24, 22, 20) + polyline(15.5, 31, 18, 33.5, 22, 29.5),
+      stroke: 2.8,
+    },
+    {
+      role: "tint",
+      d: polyline(25.5, 22, 32.5, 22) + polyline(25.5, 31.5, 32.5, 31.5),
+      stroke: 2.8,
+      fine: true,
+    },
   ],
 };
 
@@ -136,7 +149,10 @@ function sandboxArt(mark: readonly AppArtLayer[]): AppArt {
     ink: "graphite",
     layers: [
       { role: "body", d: "M24 5L40 10.5V23C40 32 33 39 24 43C15 39 8 32 8 23V10.5Z" },
-      { role: "face", d: "M24 10L35.5 14V23C35.5 29.5 30.6 34.6 24 37.8C17.4 34.6 12.5 29.5 12.5 23V14Z" },
+      {
+        role: "face",
+        d: "M24 10L35.5 14V23C35.5 29.5 30.6 34.6 24 37.8C17.4 34.6 12.5 29.5 12.5 23V14Z",
+      },
       ...mark,
     ],
   };
@@ -209,7 +225,12 @@ const TRACE_LOOKUP_ART: AppArt = {
   ink: "graphite",
   layers: [
     { role: "tint", d: rect(7, 5, 23, 31, 4) },
-    { role: "body", d: polyline(12, 12, 24, 12) + polyline(12, 18, 20, 18), stroke: 2.6, fine: true },
+    {
+      role: "body",
+      d: polyline(12, 12, 24, 12) + polyline(12, 18, 20, 18),
+      stroke: 2.6,
+      fine: true,
+    },
     { role: "body", d: polyline(35.5, 35.5, 42, 42), stroke: 5.4 },
     { role: "body", d: ring(29, 29, 10, 4) },
     { role: "face", d: circle(29, 29, 6) },
@@ -243,7 +264,11 @@ const RSI_TOOLKIT_ART: AppArt = {
   tile: "white",
   ink: "amber",
   layers: [
-    { role: "body", d: "M17.5 15V11A2.5 2.5 0 0 1 20 8.5H28A2.5 2.5 0 0 1 30.5 11V15", stroke: 3.4 },
+    {
+      role: "body",
+      d: "M17.5 15V11A2.5 2.5 0 0 1 20 8.5H28A2.5 2.5 0 0 1 30.5 11V15",
+      stroke: 3.4,
+    },
     { role: "body", d: rect(5, 14, 38, 27, 6) },
     { role: "detail", d: polyline(5.5, 24.5, 42.5, 24.5), stroke: 2.6 },
     { role: "face", d: rect(19.5, 20.5, 9, 8.5, 2.5) },
@@ -271,7 +296,10 @@ const FIRECRAWL_ART: AppArt = {
       role: "body",
       d: "M24 4.5C31 12.5 38 18.5 38 28.5A14 14 0 0 1 10 28.5C10 21.5 14 17 17.5 13C18.5 18 20.5 20.5 23.5 21.5C24.5 15.5 23 10 24 4.5Z",
     },
-    { role: "tint", d: "M24 25.5C28.5 29.5 31 32 31 35.5A7 7 0 0 1 17 35.5C17 32 20 29.5 24 25.5Z" },
+    {
+      role: "tint",
+      d: "M24 25.5C28.5 29.5 31 32 31 35.5A7 7 0 0 1 17 35.5C17 32 20 29.5 24 25.5Z",
+    },
   ],
 };
 

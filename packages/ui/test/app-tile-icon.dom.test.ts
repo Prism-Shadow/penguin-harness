@@ -28,10 +28,7 @@ import {
   DEFAULT_APP_GLYPH,
   DEFAULT_APP_HUE,
 } from "../src/components/icons/app-tile-icon/default-app-icon";
-import {
-  appArtOf,
-  pluginArtOf,
-} from "../src/components/icons/app-tile-icon/app-art-registry";
+import { appArtOf, pluginArtOf } from "../src/components/icons/app-tile-icon/app-art-registry";
 import type { AppArt } from "../src/components/icons/app-tile-icon/app-art";
 import { ICONS } from "../src/components/icons/icons";
 import { mount, unmountAll } from "./helpers/dom";
