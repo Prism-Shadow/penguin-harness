@@ -1,5 +1,5 @@
 import * as React from "react"
-import { ChevronDownIcon, CircleCheckIcon, CircleXIcon } from "lucide-react"
+import { ChevronRightIcon, CircleCheckIcon, CircleXIcon } from "lucide-react"
 import { Button, cn, Collapsible, CollapsibleContent, CollapsibleTrigger } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "./code"
@@ -118,11 +118,14 @@ export function PatternCode({ example, label }: { example: string; label?: strin
   }, [example])
   return (
     <Collapsible className="my-4">
-      <CollapsibleTrigger render={<Button variant="outline" size="sm" className="group h-auto min-h-8 max-w-full flex-wrap justify-start py-1.5 text-left whitespace-normal" />}>
-        <ChevronDownIcon data-icon="inline-start" className="group-data-[panel-open]:rotate-180" />
-        {label ? <span className="shrink-0">{label}</span> : null}
-        <span className={cn("min-w-0 font-mono break-all", label && "text-muted-foreground")}>
-          {example}.tsx
+      <CollapsibleTrigger render={<Button variant="outline" size="sm" className="group h-auto min-h-8 max-w-full items-start justify-start py-1.5 text-left whitespace-normal" />}>
+        {/* Right when closed, down when open: the convention every disclosure on the site uses. */}
+        <ChevronRightIcon data-icon="inline-start" className="mt-0.5 group-data-[panel-open]:rotate-90" />
+        <span className="flex min-w-0 flex-wrap gap-x-2">
+          {label ? <span>{label}</span> : null}
+          <span className={cn("min-w-0 font-mono break-all", label && "text-muted-foreground")}>
+            {example}.tsx
+          </span>
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent>

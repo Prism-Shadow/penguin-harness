@@ -819,7 +819,7 @@ function ApprovalHero() {
             <p className="text-muted-foreground pl-6 text-sm break-keep text-pretty">
               <span>
                 {t("Blocked by", "已被")} <code className="font-mono">Bash(git push --force *)</code>
-                {t(". You weren’t asked.", " 拦截，未询问你。")}
+                {t(". You weren’t asked.", " 拦截，没有询问你。")}
               </span>
             </p>
             <p className="text-sm">{t("The push was blocked, so I’ll push to a new branch instead.", "推送被拦截了，我改为推送到一个新分支。")}</p>

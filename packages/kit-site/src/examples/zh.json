@@ -62,7 +62,7 @@
  "--ease-spring-{0}-{1}": "--ease-spring-{0}-{1}",
  ". Colonies huddle to save heat": "。企鹅群会挤在一起保存热量",
  ". Read": "的规则。阅读",
- ". You weren’t asked.": " 拦截，未询问你。",
+ ". You weren’t asked.": " 拦截，没有询问你。",
  ".com": ".com",
  ".session-row {\n  height: 36px;\n  padding: 0 12px;\n  color: var(--muted-foreground);\n}\n": ".session-row {\n  height: 36px;\n  padding: 0 12px;\n  color: var(--muted-foreground);\n}\n",
  ".session-row {\n  min-height: 36px;\n  padding: 4px 12px;\n  color: var(--foreground);\n}\n": ".session-row {\n  min-height: 36px;\n  padding: 4px 12px;\n  color: var(--foreground);\n}\n",

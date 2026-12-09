@@ -430,7 +430,7 @@ After the decision:
 | Allowed, once | Allowed only this time | 已允许（仅本次） |
 | Allowed | Allowed for this session | 已在本会话内允许 |
 | Allowed by a rule | Allowed by `{rule}` | 已按 `{rule}` 允许 |
-| Blocked by a rule | Blocked by `{rule}`. You weren’t asked. | 已被 `{rule}` 拦截，未询问你。 |
+| Blocked by a rule | Blocked by `{rule}`. You weren’t asked. | 已被 `{rule}` 拦截，没有询问你。 |
 | Denied | Denied. The agent was told not to run it. | 已拒绝，Agent 已被告知不要运行。 |
 | Not decided | Not decided. The run stopped. | 未作决定，运行已停止。 |
 | Queue | `{count}` waiting for approval | `{count}` 项等待审批 |
