@@ -1,6 +1,6 @@
 import {
   Field,
-  FieldDescription,
+  FieldError,
   FieldLabel,
 } from "@prismshadow/penguin-kit"
 import { Textarea } from "@prismshadow/penguin-kit"
@@ -14,7 +14,7 @@ export function TextareaInvalid() {
         placeholder="Reply to the agent…"
         aria-invalid
       />
-      <FieldDescription>Enter at least 10 characters.</FieldDescription>
+      <FieldError>Enter at least 10 characters.</FieldError>
     </Field>
   )
 }

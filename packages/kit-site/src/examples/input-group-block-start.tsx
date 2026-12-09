@@ -34,7 +34,7 @@ export function InputGroupBlockStart() {
         <InputGroup>
           <InputGroupTextarea
             id="block-start-textarea"
-            placeholder="console.log('Hello, world!');"
+            placeholder='await expect(page.getByRole("status")).toHaveText("Uploaded")'
             className="font-mono text-sm"
           />
           <InputGroupAddon align="block-start">

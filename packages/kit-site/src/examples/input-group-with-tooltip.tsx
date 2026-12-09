@@ -69,7 +69,7 @@ export function InputGroupWithTooltip({
         <Field>
           <FieldLabel htmlFor="input-dropdown-21">Phone</FieldLabel>
           <InputGroup>
-            <InputGroupInput id="input-dropdown-21" />
+            <InputGroupInput id="input-dropdown-21" type="tel" placeholder="(555) 123-4567" />
             <InputGroupAddon>
               <DropdownMenu>
                 <DropdownMenuTrigger

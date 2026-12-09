@@ -175,7 +175,8 @@ export function translateSource(source, map, fileName, opts = {}) {
     let rep
     if (h.kind === "jsx") {
       const lead = h.value.match(/^\s*/)[0]
-      const trail = h.value.match(/\s*$/)[0]
+      // A space before the next element separates English words; after 。 or ，it is a visible gap.
+      const trail = /[\u3000-\u303f\uff00-\uffef]$/.test(zh) ? "" : h.value.match(/\s*$/)[0]
       rep = `{${q(lead + zh + trail)}}`
     } else if (h.kind === "str") {
       rep = h.jsxAttr ? `{${q(zh)}}` : q(zh)

@@ -71,7 +71,7 @@ export function InputGroupTextareaExamples() {
         <InputGroup>
           <InputGroupTextarea id="prompt-31" />
           <InputGroupAddon align="block-start">
-            <InputGroupText>Ask, search or chat…</InputGroupText>
+            <InputGroupText>Describe the change you want…</InputGroupText>
             <InfoIcon className="ml-auto text-muted-foreground" />
           </InputGroupAddon>
         </InputGroup>
@@ -102,7 +102,7 @@ export function InputGroupTextareaExamples() {
         <InputGroup>
           <InputGroupTextarea
             id="textarea-comment-31"
-            placeholder="Share your thoughts…"
+            placeholder="Comment on this change…"
             className="min-h-[120px]"
           />
           <InputGroupAddon align="block-end">
@@ -120,7 +120,7 @@ export function InputGroupTextareaExamples() {
         <InputGroup>
           <InputGroupTextarea
             id="textarea-code-32"
-            placeholder="console.log('Hello, world!');"
+            placeholder='await expect(page.getByRole("status")).toHaveText("Uploaded")'
             className="min-h-[300px] py-3"
           />
           <InputGroupAddon align="block-start" className="border-b">

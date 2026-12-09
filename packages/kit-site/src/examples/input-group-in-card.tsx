@@ -59,7 +59,7 @@ export function InputGroupInCard() {
             <InputGroup>
               <InputGroupTextarea
                 id="feedback-textarea"
-                placeholder="Share your thoughts…"
+                placeholder="What you did, what you expected, what you saw…"
                 className="min-h-[100px]"
               />
               <InputGroupAddon align="block-end">

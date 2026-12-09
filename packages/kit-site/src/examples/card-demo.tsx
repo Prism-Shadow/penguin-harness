@@ -27,7 +27,7 @@ export default function CardDemo() {
               <Input
                 id="email"
                 type="email"
-                placeholder="m@example.com"
+                placeholder="you@example.com"
                 required
               />
             </div>

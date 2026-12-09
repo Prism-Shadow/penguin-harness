@@ -13,6 +13,13 @@ import {
   DrawerTrigger,
 } from "@prismshadow/penguin-kit"
 
+const steps = [
+  { name: "Install dependencies", result: "Passed, 12 s" },
+  { name: "Build", result: "Passed, 48 s" },
+  { name: "Run tests", result: "Failed" },
+  { name: "Deploy preview", result: "Skipped" },
+]
+
 export function DrawerNested() {
   const isMobile = useIsMobile()
 
@@ -27,9 +34,14 @@ export function DrawerNested() {
         <DrawerHeader>
           <DrawerTitle>Run #482</DrawerTitle>
         </DrawerHeader>
-        <div className="flex-1 p-4">
-          <div className="bg-muted group-data-[swipe-axis=x]/drawer-popup:size-full group-data-[swipe-axis=y]/drawer-popup:aspect-video group-data-[swipe-axis=y]/drawer-popup:w-full" />
-        </div>
+        <ol className="flex-1 space-y-2 p-4 text-sm">
+          {steps.map((step) => (
+            <li key={step.name} className="flex justify-between gap-4">
+              <span>{step.name}</span>
+              <span className="text-muted-foreground">{step.result}</span>
+            </li>
+          ))}
+        </ol>
         <DrawerFooter>
           <Drawer showSwipeHandle={isMobile} swipeDirection={swipeDirection}>
             <DrawerTrigger render={<Button variant="outline" />}>

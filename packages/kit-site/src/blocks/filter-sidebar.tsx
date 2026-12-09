@@ -70,6 +70,7 @@ const copy = {
     kind: "Show",
     kinds: { all: "All models", vision: "Sees images", reasoning: "Thinks first" },
     provider: "Provider",
+    providerName: (p: string) => p,
     capability: "Can use",
     caps: { vision: "Images", tools: "Tools", reasoning: "Reasoning" } as Record<Capability, string>,
     context: (k: number) => (k >= 1000 ? `${k / 1000}M context` : `${k}k context`),
@@ -85,6 +86,7 @@ const copy = {
     kind: "显示",
     kinds: { all: "全部模型", vision: "支持图像", reasoning: "支持推理" },
     provider: "Provider",
+    providerName: (p: string) => (p === "Local" ? "本地" : p),
     capability: "能力",
     caps: { vision: "图像", tools: "工具", reasoning: "推理" } as Record<Capability, string>,
     context: (k: number) => (k >= 1000 ? `${k / 1000}M 上下文` : `${k}k 上下文`),
@@ -167,7 +169,7 @@ function FilterPanel({ f, set, t, idPrefix }: { f: Filters; set: (f: Filters) =>
               <Field key={p} orientation="horizontal">
                 <Checkbox id={id} checked={f.providers.includes(p)} onCheckedChange={() => set({ ...f, providers: toggle(f.providers, p) })} />
                 <FieldLabel htmlFor={id} className="flex-1 font-normal">
-                  {p}
+                  {t.providerName(p)}
                 </FieldLabel>
                 <span className="text-muted-foreground text-xs tabular-nums">{apply({ ...f, providers: [p] }).length}</span>
               </Field>
@@ -258,7 +260,7 @@ export default function FilterSidebarBlock() {
                     <ItemTitle>{m.name}</ItemTitle>
                     <ItemDescription>{m.note[lang]}</ItemDescription>
                     <div className="flex flex-wrap gap-1.5 pt-1">
-                      <Badge variant="outline">{m.provider}</Badge>
+                      <Badge variant="outline">{t.providerName(m.provider)}</Badge>
                       <Badge variant="outline">{t.context(m.context)}</Badge>
                       {m.caps.map((c) => (
                         <Badge key={c} variant="outline">
