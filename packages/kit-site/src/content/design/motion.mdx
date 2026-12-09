@@ -3,30 +3,21 @@ title: Motion
 description: Quick and quiet. What moves runs on a spring.
 ---
 
-Motion in product UI keeps people oriented: it is quick, quiet and never a show. Anything that travels, grows or opens runs on a spring, so it can be caught mid-way and turned back.
+Motion is quick and quiet. Anything that travels, grows or opens runs on a spring and can be reversed mid-way.
 
-<SpringRace />
+## Springs \{#springs\}
 
-## Springs
+Spatial springs move and resize things; effects springs fade them. Each curve runs over its own settle time, and the dashed line is where it ends.
 
-Spatial springs move and resize things; effects springs fade them. Each comes in fast, default and slow. The springs are Material 3's motion physics tokens, unchanged.
-
-| Spring | Settles | Use |
-|---|---|---|
-| `spatial.fast` | 223ms | A tab indicator, a switch thumb, a popup opening |
-| `spatial.default` | 315ms | Rows moving, panels opening, a dialog, a sheet |
-| `spatial.slow` | 483ms | Moves across most of the screen |
-| `effects.fast` | 153ms | Fades on a press or a leave |
-| `effects.default` | 232ms | Fades and colour, a number counting |
-| `effects.slow` | 328ms | A large surface fading |
+<SpringCurves />
 
 The expressive springs overshoot, so they are for landing pages only.
 
-### Curves \{#curves\}
+## Try them \{#try\}
 
-Each spring over its own settle time. The dashed line is where it ends.
+Press Play to send every dot along its spring. The grey row is `--ease-out`, for presses and state changes.
 
-<SpringCurves />
+<SpringRace />
 
 ## Where it moves \{#patterns\}
 
@@ -38,17 +29,25 @@ Remove a row and the rest close the gap; add one back before it has gone and it 
 
 ### Attachments \{#attachments\}
 
+Add or remove a file; the others slide over to close the gap.
+
 <ComponentPreview name="motion-attachments" />
 
 ### Suggestions \{#suggestions\}
+
+Click a suggestion: it fades out and the rest slide into its place.
 
 <ComponentPreview name="motion-suggestions" />
 
 ### Plan steps \{#plan\}
 
+Revise the plan and a new step opens a gap between two others; Reorder slides the steps to their new places.
+
 <ComponentPreview name="motion-plan" />
 
 ### Tab indicator \{#indicator\}
+
+Switch tabs: the underline slides. The segmented control only changes fill.
 
 <ComponentPreview name="motion-tabs" />
 
@@ -82,7 +81,7 @@ A spring in CSS is a curve and a duration, used as a pair:
 }
 ```
 
-A CSS transition restarts from rest when it is interrupted. A drag, or a value that changes many times a second, runs on the JS presets (`spring.spatial.default`) to keep its speed.
+For a drag, or a value that changes many times a second, use the JS presets, such as `spring.spatial.default`.
 
 ## Rules
 

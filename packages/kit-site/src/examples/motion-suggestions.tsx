@@ -9,7 +9,7 @@ const all = ["Rerun the suite", "Open a pull request", "Explain the backoff", "S
 export function MotionSuggestions() {
   const [left, setLeft] = React.useState(all)
   return (
-    <div className="flex h-32 w-full max-w-xl flex-col gap-3">
+    <div className="flex w-full max-w-xl flex-col gap-3">
       <Suggestions className="flex-wrap" data-motion-target>
         {left.map((s) => (
           <Suggestion key={s} suggestion={s} onClick={() => setLeft((l) => l.filter((x) => x !== s))} />

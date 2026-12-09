@@ -37,13 +37,23 @@ export function parseLinear(value: string): [number, number][] {
   return stops.map((s) => [s.p!, s.v])
 }
 
-/** Every spring's curve and settle time, read from the computed tokens. */
+/** What each productive spring is for, shown under its curve. The expressive ones are for landing pages. */
+const uses: Record<string, { en: string; zh: string }> = {
+  "spatial.fast": { en: "A tab indicator, a switch thumb, a popup opening", zh: "标签页指示条、开关滑块、弹出层展开" },
+  "spatial.default": { en: "Rows moving, panels opening, a dialog, a sheet", zh: "行的移动、面板展开、对话框、Sheet" },
+  "spatial.slow": { en: "Moves across most of the screen", zh: "横跨大半个屏幕的移动" },
+  "effects.fast": { en: "Fades on a press or a leave", zh: "按下或离开时的淡出" },
+  "effects.default": { en: "Fades and color, a number counting", zh: "淡入淡出与颜色、数字滚动" },
+  "effects.slow": { en: "A large surface fading", zh: "大面积表面的淡出" },
+}
+
+/** Every productive spring's curve and settle time, read from the computed tokens. */
 function useCurves(): Curve[] {
   const [curves, setCurves] = React.useState<Curve[]>([])
   React.useEffect(() => {
     const cs = getComputedStyle(document.documentElement)
     setCurves(
-      FAMILIES.flatMap((family) =>
+      FAMILIES.filter((f) => f !== "expressive").flatMap((family) =>
         SPEEDS.map((speed) => ({
           family,
           speed,
@@ -62,7 +72,10 @@ const PAD = 8
 // Value 0 sits at the bottom, 1 at 72% of the height: the room above shows an overshoot.
 const yOf = (v: number) => H - PAD - v * (H - 2 * PAD) * 0.82
 
-/** Small multiples: progress over each spring's own settle time, the dashed line at the end value. */
+/**
+ * Small multiples: progress over each spring's own settle time, the dashed line at the end value,
+ * with the spring's name, settle time and use under it.
+ */
 export function SpringCurves() {
   const { lang } = usePrefs()
   const curves = useCurves()
@@ -89,9 +102,12 @@ export function SpringCurves() {
                 <line x1={PAD} x2={W - PAD} y1={yOf(0)} y2={yOf(0)} className="stroke-border" strokeWidth={1} />
                 <path d={d} fill="none" className="stroke-chart-1" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               </svg>
-              <div className="flex items-baseline justify-between gap-2 text-xs">
-                <code className="truncate font-mono">{name}</code>
-                <span className="text-muted-foreground shrink-0 tabular-nums">{c.ms}ms</span>
+              <div className="flex flex-col gap-0.5 text-xs">
+                <span className="flex items-baseline justify-between gap-2">
+                  <code className="font-mono wrap-anywhere">{name}</code>
+                  <span className="text-muted-foreground shrink-0 tabular-nums">{c.ms}ms</span>
+                </span>
+                <span className="text-muted-foreground break-keep text-pretty">{uses[name]?.[lang]}</span>
               </div>
             </div>
           )
@@ -109,8 +125,8 @@ const copy = {
 /**
  * One Play button and a track per spring: every dot crosses its track at once on its spring's CSS
  * curve and settle time, so the springs are compared in one run; Play again sends them back.
- * `--ease-out` over `--duration-state`, what a press or a state change uses, is the reference.
- * The dashed line is the end of the travel: an expressive spring's dot passes it and comes back.
+ * `--ease-out` over `--duration-state`, what a press or a state change uses, is the grey reference.
+ * The dashed line is the end of the travel.
  */
 export function SpringRace() {
   const { lang } = usePrefs()

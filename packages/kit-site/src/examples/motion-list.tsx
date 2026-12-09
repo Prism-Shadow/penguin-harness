@@ -25,7 +25,7 @@ export function MotionListDemo() {
   const bump = () => setRows((r) => (r.length > 1 ? [r[r.length - 1], ...r.slice(0, -1)] : r))
   const archive = (id: number) => setRows((r) => r.filter((row) => row.id !== id))
   return (
-    <div className="flex h-96 w-full max-w-sm flex-col gap-3">
+    <div className="flex w-full max-w-sm flex-col gap-3">
       <div className="flex gap-2">
         <Button variant="outline" size="sm" onClick={add} data-motion-action="add">
           <PlusIcon />

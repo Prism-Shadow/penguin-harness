@@ -5,30 +5,21 @@ description: Quick and quiet. What moves runs on a spring.
 descriptionZh: 快而安静。会移动的东西都用弹簧。
 ---
 
-产品界面里的动效用来帮人保持方位：快、安静，从不表演。凡是会移动、变大或展开的东西都用弹簧，所以能在中途被接住、折返。
-
-<SpringRace />
+动效快而安静。会移动、变大或展开的东西都用弹簧，中途可以随时折返。
 
 ## 弹簧 \{#springs\}
 
-spatial 弹簧负责移动和改变尺寸，effects 弹簧负责淡入淡出。每种都有 fast、default 和 slow 三档。这些弹簧就是 Material 3 的动效物理 Token，未做改动。
+spatial 弹簧负责移动和改变尺寸，effects 弹簧负责淡入淡出。每条曲线画在它自己的稳定时间内，虚线是终点。
 
-| 弹簧 | 稳定时间 | 用途 |
-|---|---|---|
-| `spatial.fast` | 223ms | 标签页指示条、开关滑钮、弹出层展开 |
-| `spatial.default` | 315ms | 行的移动、面板展开、对话框、Sheet |
-| `spatial.slow` | 483ms | 横跨大半个屏幕的移动 |
-| `effects.fast` | 153ms | 按下或离开时的淡出 |
-| `effects.default` | 232ms | 淡入淡出与颜色、数字滚动 |
-| `effects.slow` | 328ms | 大面积表面的淡出 |
+<SpringCurves />
 
 expressive 弹簧会冲过终点，只用于落地页。
 
-### 曲线 \{#curves\}
+## 试一试 \{#try\}
 
-每个弹簧在自己的稳定时间内的曲线。虚线是终点。
+按「播放」，每个圆点沿自己的弹簧跑一遍。灰色那行是 `--ease-out`，用于按下和状态变化。
 
-<SpringCurves />
+<SpringRace />
 
 ## 哪里会动 \{#patterns\}
 
@@ -40,17 +31,25 @@ expressive 弹簧会冲过终点，只用于落地页。
 
 ### 附件 \{#attachments\}
 
+添加或移除文件，其他文件会滑过来补位。
+
 <ComponentPreview name="motion-attachments" />
 
 ### 建议 \{#suggestions\}
+
+点一条建议：它淡出，其余的滑过来补位。
 
 <ComponentPreview name="motion-suggestions" />
 
 ### 计划步骤 \{#plan\}
 
+点「修改计划」，新步骤在两步之间撑开位置；点「重新排序」，各步骤滑到新位置。
+
 <ComponentPreview name="motion-plan" />
 
 ### 标签页指示条 \{#indicator\}
+
+切换标签页时下划线会滑过去；分段控件只换填充色。
 
 <ComponentPreview name="motion-tabs" />
 
@@ -84,7 +83,7 @@ expressive 弹簧会冲过终点，只用于落地页。
 }
 ```
 
-CSS 过渡被打断时会从静止重新开始。拖拽，或每秒变化多次的数值，改用 JS 预设（`spring.spatial.default`）来保留速度。
+拖拽或每秒变化多次的数值，用 JS 预设，比如 `spring.spatial.default`。
 
 ## 规则 \{#rules\}
 
@@ -92,6 +91,6 @@ CSS 过渡被打断时会从静止重新开始。拖拽，或每秒变化多次�
 - 人能触发的动效都可以打断，并从当前位置折返。
 - 频繁的键盘操作不做动画，比如命令面板、用方向键在菜单里移动。
 - 只动 `transform` 和 `opacity`，每个过渡都写明属性。
-- 开启减少动态效果时，变化立即完成，浮层只淡入淡出。
+- 开启减少动态效果时，变化立即完成，弹出层只淡入淡出。
 
 <FullRules />

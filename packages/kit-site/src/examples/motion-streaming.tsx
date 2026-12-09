@@ -62,7 +62,12 @@ export function MotionStreaming() {
           <MessageScrollerViewport data-motion-target>
             <MessageScrollerContent className="gap-4 p-2">
               {turns.map((turn) => (
-                <MessageScrollerItem key={turn.id} scrollAnchor={turn.role === "user"}>
+                <MessageScrollerItem
+                  key={turn.id}
+                  scrollAnchor={turn.role === "user"}
+                  // Four short turns: render them all, so the exchange is on screen before the first send.
+                  className="[content-visibility:visible]"
+                >
                   {turn.role === "user" ? (
                     <Message align="end">
                       <MessageContent>
