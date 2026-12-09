@@ -1,0 +1,267 @@
+---
+title: Bubble
+description: Displays conversational content in a message bubble. Supports variants, alignment, grouping, reactions, and collapsible content.
+descriptionZh: "用消息气泡展示对话内容，支持变体、对齐、分组、表情回应和折叠内容。"
+base: base
+component: true
+---
+
+{/* en: sha256:b1eca7223a1e */}
+
+<ComponentPreview
+  name="bubble-demo"
+  previewClassName="h-auto theme-blue"
+/>
+
+`Bubble` 用于对话文字、简短的结构化输出、引用回复、建议和回应表情。
+
+在对话里，用 [`Message`](/docs/components/message) 包住它；`Message` 负责头像、名称、时间和操作。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Bubble,
+  BubbleContent,
+  BubbleReactions,
+  Button,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Bubble>
+  <BubbleContent>
+    I checked the registry output and removed the stale route.
+  </BubbleContent>
+  <BubbleReactions>
+    <span>👍</span>
+  </BubbleReactions>
+</Bubble>
+```
+
+## 组合 \{#composition\}
+
+按下面的结构组合出一个气泡：
+
+```text
+Bubble
+├── BubbleContent
+└── BubbleReactions
+```
+
+用 `BubbleGroup` 把同一发送者的连续气泡归为一组：
+
+```text
+BubbleGroup
+├── Bubble
+│   └── BubbleContent
+└── Bubble
+    └── BubbleContent
+```
+
+## 功能 \{#features\}
+
+- 七种变体，从醒目的主色气泡到无边框的纯文字
+- 起始端和末端两种对齐，对应对话的双方
+- 回应表情放在上边缘或下边缘
+- 通过 `render` 做成链接或按钮气泡
+
+## 变体 \{#variants\}
+
+用 `variant` 改变气泡的外观。
+
+<ComponentPreview
+  name="bubble-variants"
+  previewClassName="h-auto theme-blue"
+/>
+
+| 变体 | 说明 |
+| ------------- | ------------------------------------------------------ |
+| `default` | 醒目的主色气泡，通常用于当前用户。 |
+| `secondary` | 对话内容用的标准中性气泡。 |
+| `muted` | 弱化的气泡，用于次要的辅助内容。 |
+| `tinted` | 带淡淡主色的气泡。 |
+| `outline` | 带边框的气泡，用于次要或富文本内容。 |
+| `ghost` | 无边框的内容，用于 Agent 的文字或富文本内容。 |
+| `destructive` | 危险样式的气泡，用于出错或失败的操作。 |
+
+气泡宽度随内容而定，最多占容器的 80%。`ghost` 气泡可以占满整行。
+
+## 对齐 \{#alignment\}
+
+在 `Bubble` 上用 `align` 把气泡对齐到对话的起始端或末端。
+
+<ComponentPreview
+  name="bubble-alignment"
+  previewClassName="h-auto theme-blue"
+/>
+
+| align | 说明 |
+| ------- | -------------------------------------------------- |
+| `start` | 气泡对齐到对话的起始端。 |
+| `end` | 气泡对齐到对话的末端。 |
+
+**注意：**在对话里，改为在 [`Message`](/docs/components/message) 上设 `role`，它会替你对齐气泡。
+
+## 气泡组 \{#bubble-group\}
+
+用 `BubbleGroup` 把同一发送者的连续气泡归为一组。`align` 设在每个 `Bubble` 上，不要设在分组上。
+
+```text
+BubbleGroup
+├── Bubble
+│   └── BubbleContent
+└── Bubble
+    └── BubbleContent
+```
+
+<ComponentPreview
+  name="bubble-group-demo"
+  previewClassName="h-auto theme-blue"
+/>
+
+## 链接和按钮 \{#links-and-buttons\}
+
+在 `BubbleContent` 上用 `render` 属性，就能把气泡做成链接或按钮。
+
+<ComponentPreview
+  name="bubble-link-button"
+  previewClassName="h-auto theme-blue"
+/>
+
+```tsx showLineNumbers
+import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
+
+export function BubbleLinkDemo() {
+  return (
+    <Bubble variant="muted">
+      <BubbleContent render={<button />}>Run the tests</BubbleContent>
+    </Bubble>
+  )
+}
+```
+
+## 回应表情 \{#reactions\}
+
+用 `BubbleReactions` 放回应表情或快捷操作。用 `side` 和 `align` 定位这一行。回应表情会压在气泡边缘上，所以行与行之间要多留些空间。
+
+<ComponentPreview
+  name="bubble-reactions"
+  previewClassName="h-auto theme-blue"
+/>
+
+## 展开更多 / 折叠 \{#show-more-collapsible\}
+
+把长内容放进 [`Collapsible`](/docs/components/collapsible)，加上「展开更多 / 收起」的切换。
+
+<ComponentPreview
+  name="bubble-collapsible"
+  previewClassName="h-auto theme-blue"
+/>
+
+## 工具提示 \{#tooltip\}
+
+把气泡放进 [`Tooltip`](/docs/components/tooltip)，悬停时显示元信息，比如消息的已读时间。
+
+<ComponentPreview
+  name="bubble-tooltip"
+  previewClassName="h-auto theme-blue"
+/>
+
+## 弹出层 \{#popover\}
+
+给气泡配一个 [`Popover`](/docs/components/popover)，按需显示更多信息，比如失败操作的完整错误信息。
+
+<ComponentPreview
+  name="bubble-popover"
+  previewClassName="h-auto theme-blue"
+/>
+
+## 无障碍 \{#accessibility\}
+
+`Bubble` 只负责外观。对话中的角色和标签放在它外层的容器上。
+
+### 给回应表情加标签 \{#labeling-reactions\}
+
+读屏软件会逐个朗读每个 emoji，并把 `+8` 读成「plus eight」。给这一行加上 `role="img"` 和描述它的 `aria-label`，这样只读一次。
+
+```tsx showLineNumbers
+<BubbleReactions role="img" aria-label="Reactions: thumbs up, fire, and 8 more">
+  <span>👍</span>
+  <span>🔥</span>
+  <span>+8</span>
+</BubbleReactions>
+```
+
+回应表情可以交互时，改为渲染按钮，并给纯图标按钮加 `aria-label`。
+
+```tsx showLineNumbers
+<BubbleReactions>
+  <Button aria-label="Thumbs up" variant="secondary" size="icon-xs">
+    <ThumbsUpIcon />
+  </Button>
+</BubbleReactions>
+```
+
+### 可交互的气泡 \{#interactive-bubbles\}
+
+用 `render` 属性把可点击的气泡渲染成 `<button>` 或 `<a>`。它会有焦点环，文字本身就是它的名称，所以不需要 `aria-label`。
+
+```tsx showLineNumbers
+export function SuggestedReply({ onReply }: { onReply: () => void }) {
+  return (
+    <Bubble variant="muted" align="end">
+      <BubbleContent render={<button type="button" onClick={onReply} />}>
+        Show the diff
+      </BubbleContent>
+    </Bubble>
+  )
+}
+```
+
+### 不只靠颜色表达含义 \{#meaning-beyond-color\}
+
+不要只靠气泡的颜色传达含义。`destructive` 气泡要在文字里说明出了什么问题。
+
+## API 参考 \{#api-reference\}
+
+### Bubble \{#bubble\}
+
+气泡的根容器。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | ------------------------------------------------------------------------------------------ | ----------- | ------------------------------------------------ |
+| `variant` | `"default" \| "secondary" \| "muted" \| "tinted" \| "outline" \| "ghost" \| "destructive"` | `"default"` | 气泡的外观。 |
+| `align` | `"start" \| "end"` | `"start"` | 气泡的行内对齐方式。 |
+| `className` | `string` | - | 加到根元素上的额外类名。 |
+
+### BubbleContent \{#bubblecontent\}
+
+气泡的内容容器。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------------------------- | ------- | --------------------------------------------------------- |
+| `render` | `ReactElement \| function` | - | 把内容渲染成别的元素，比如链接。 |
+| `className` | `string` | - | 加到内容元素上的额外类名。 |
+
+### BubbleReactions \{#bubblereactions\}
+
+显示压在气泡边缘上的回应表情。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | ------------------- | ---------- | ------------------------------------------------ |
+| `side` | `"top" \| "bottom"` | `"bottom"` | 回应表情固定在气泡的哪一边。 |
+| `align` | `"start" \| "end"` | `"end"` | 回应表情的行内对齐方式。 |
+| `className` | `string` | - | 加到回应表情这一行上的额外类名。 |
+
+### BubbleGroup \{#bubblegroup\}
+
+把同一发送者的连续气泡归为一组。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------- | ------- | ---------------------------------------------- |
+| `className` | `string` | - | 加到分组根元素上的额外类名。 |
