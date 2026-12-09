@@ -38,6 +38,18 @@ The kit's motion is CSS only (one curve, four durations, Base UI starting/ending
 - Site: a Motion page under Foundations with interactive side-by-side demos of each token and pattern.
 - Review: motion is judged from recordings (Playwright video and frame sampling), not screenshots, with the review-animations and animation-performance skills; dropped frames and interrupted transitions are findings.
 
+## P3.3 Patterns layer — planned
+
+Guidance between components and blocks: when to use which component, and how a flow behaves. Research and sources: [research-patterns.md](research-patterns.md).
+
+- Site: its own top-level section, /patterns, next to Components and Blocks, en and zh, with a `.md` variant of every page for agents.
+- Every page is built from the kit's own components. Where a pattern needs a part the kit lacks, the part is added to the kit (with its docs page, demo and tests), not drawn ad hoc on the page.
+- Page template (HAX format plus Carbon's rule tables): when to use and when not; the components it uses; a states table keyed to AG-UI events (agent pages); behaviour rules; copy in en and zh; do and don't, each a live example; references.
+- Benchmarks. General patterns: Carbon Patterns as primary, GitHub Primer UI patterns as co-primary, then GOV.UK (forms), Atlassian (messages), Material 3 (loading thresholds), NN/g. Agent patterns: behaviour from the Claude Code permissions, VS Code agent approvals and Cursor run modes docs; structure from the AG-UI event list; components from AI Elements; then shapeof.ai (cite only, CC BY-NC-SA), Smashing's agentic UX patterns, SetProduct, HAX, Apple HIG Generative AI.
+- Pages. Basics (2): how to use patterns; choosing a surface (inline, popover, sheet, dialog, page). General (12): forms and validation, empty states, loading, errors and degraded service, disabled and read-only, confirming destructive actions, notification hierarchy, status indicators, search and filter, keyboard shortcuts, onboarding, overflow and truncation. Agent (18): presence and provenance, streaming output, tool calls, tool approval and permission scopes, permission modes and the autonomy dial, plan preview, long-running and background tasks, interruption, failure and retry, review and undo, cost and usage, context-window pressure, multi-agent and sub-agents, reasoning display, citations and sources, confidence and verification, asking the user, generative UI in the transcript, feedback on responses.
+- Original ground, where no reference is good enough: approval scopes; approvals made by a classifier; sub-agent presentation; context pressure; background tasks across desktop and web; live cost budgets; the agent keyboard system; interruption semantics; streaming developer output.
+- Review: every page goes through the loop like a component page (rendered screenshots, en and zh, light and dark, 1440 and 390).
+
 ## P3.5 Fit PRFC-0010 "UI modules" (Prism-Shadow/penguin-harness#1245) — in progress
 
 PRFC-0010 settles how UI enters the Web App: the kernel module tree and slots, plugin hosting through an import map, and the cascade `@layer theme, base, components, utilities, plugin, ui-base, ui-theme, ui-accent, ui-font`. The kit is the component layer inside that structure; P4 happens inside the module tree, not beside it. Our proposal is posted on #1245 (one styling dialect for host, plugins and kit; shared components chosen by recurring pattern, not by consumer count; a theme contract of semantic tokens plus `data-slot`; no Stack/Inline wrappers).
