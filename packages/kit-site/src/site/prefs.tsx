@@ -4,6 +4,11 @@ import { KitProvider } from "@prismshadow/penguin-kit"
 export type Mode = "light" | "dark" | "system"
 export type Lang = "zh" | "en"
 
+/** The BCP 47 tag for the site language, as set on <html lang>. */
+export function htmlLang(lang: Lang) {
+  return lang === "zh" ? "zh-CN" : "en"
+}
+
 interface Prefs {
   mode: Mode
   lang: Lang
@@ -54,7 +59,7 @@ export function PrefsProvider({ children }: { children: React.ReactNode }) {
   }, [mode])
 
   React.useEffect(() => {
-    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en"
+    document.documentElement.lang = htmlLang(lang)
   }, [lang])
 
   const value = React.useMemo<Prefs>(

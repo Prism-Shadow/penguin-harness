@@ -90,7 +90,7 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
         <span className="sr-only">{t.siteName}</span>
       </article>
       <aside aria-label={t.onThisPage} className="sticky top-14 hidden h-[calc(100svh-3.5rem)] w-52 shrink-0 overflow-y-auto py-10 xl:block">
-        <DocsToc deps={page} />
+        <DocsToc deps={page} english={english} />
       </aside>
     </div>
   )

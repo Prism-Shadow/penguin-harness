@@ -11,7 +11,8 @@ interface Heading {
 }
 
 /** Reads the rendered page's h2/h3 (marked `data-toc`) and tracks the one in view. */
-export function DocsToc({ deps }: { deps: unknown }) {
+/** `english`: the page is shown in English on a Chinese site, so its headings (the links) are marked lang="en". */
+export function DocsToc({ deps, english }: { deps: unknown; english?: boolean }) {
   const { lang } = usePrefs()
   const [items, setItems] = React.useState<Heading[]>([])
   const [active, setActive] = React.useState<string | null>(null)
@@ -49,7 +50,7 @@ export function DocsToc({ deps }: { deps: unknown }) {
   return (
     <nav aria-label={strings[lang].onThisPage} className="text-[13px]">
       <h2 className="text-muted-foreground mb-2 text-xs font-medium">{strings[lang].onThisPage}</h2>
-      <ul className="flex flex-col gap-1.5">
+      <ul lang={english ? "en" : undefined} className="flex flex-col gap-1.5">
         {items.map((i, n) => (
           <li key={`${n}-${i.id}`} className={cn(i.level === 3 && "pl-3")}>
             <a

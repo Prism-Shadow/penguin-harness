@@ -10,7 +10,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "./code"
-import { usePrefs } from "./prefs"
+import { htmlLang, usePrefs } from "./prefs"
 import { loadExample, loadExampleSource } from "./registry"
 import { strings } from "./strings"
 
@@ -141,20 +141,22 @@ export function ComponentPreview({
   // hideCode shows the demo alone, without the Preview / Code tabs (as on ui.shadcn.com).
   if (hideCode) {
     return (
-      <div className={cn("kit-preview my-6", className)} data-preview={name}>
+      <div lang={htmlLang(lang)} className={cn("kit-preview my-6", className)} data-preview={name}>
         {stage}
       </div>
     )
   }
 
+  // On a Chinese page whose prose is English, the prose sits under lang="en"; the tabs and the
+  // demo follow the site language (the kit's own strings in a demo are in it), and the source is English.
   return (
-    <Tabs defaultValue="preview" className={cn("kit-preview my-6 gap-3", className)} data-preview={name}>
+    <Tabs lang={htmlLang(lang)} defaultValue="preview" className={cn("kit-preview my-6 gap-3", className)} data-preview={name}>
       <TabsList variant="line">
         <TabsTrigger value="preview">{t.preview}</TabsTrigger>
         <TabsTrigger value="code">{t.code}</TabsTrigger>
       </TabsList>
       <TabsContent value="preview">{stage}</TabsContent>
-      <TabsContent value="code">
+      <TabsContent value="code" lang="en">
         {example?.source ? <CodeView code={example.source} /> : null}
       </TabsContent>
     </Tabs>

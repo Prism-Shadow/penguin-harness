@@ -2,7 +2,7 @@ import * as React from "react"
 import { CheckIcon, CopyIcon } from "lucide-react"
 import { Button, cn, highlightCode } from "@prismshadow/penguin-kit"
 
-import { usePrefs } from "./prefs"
+import { htmlLang, usePrefs } from "./prefs"
 import { strings } from "./strings"
 
 /**
@@ -59,6 +59,7 @@ function CopyCode({ code }: { code: string }) {
     <Button
       variant="ghost"
       size="icon-sm"
+      lang={htmlLang(lang)}
       aria-label={copied ? t.copied : t.copy}
       className="absolute top-2 right-2 opacity-0 transition-opacity group-hover/code:opacity-100 focus-visible:opacity-100"
       onClick={async () => {
