@@ -1,6 +1,6 @@
 /**
- * What the Plugins list and a plugin's page share from the plugin market: a plugin's cover (the
- * same calm field for every plugin, its icon on a tile in the middle), its icon (its package's,
+ * What the Plugins list and a plugin's page share from the plugin market: a plugin's cover (its
+ * screenshot, else its app icon on a field tinted with the icon's hue), its icon (its package's,
  * else the document's raster icon for a plugin that is not bundled), the routed link a shared
  * showcase part takes as `href` + `onOpen`, and the site's two button looks for the actions
  * beside a cover.
@@ -10,7 +10,7 @@
  */
 import type { MouseEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { Cover } from "@prismshadow/penguin-ui/site";
+import { Cover, pluginArtOf } from "@prismshadow/penguin-ui/site";
 import { pluginAssetUrl } from "../../lib/community-assets";
 import { listState } from "../../lib/hub/back";
 import type { PluginSummary } from "../../lib/hub/types";
@@ -34,15 +34,17 @@ export function pluginIcon(plugin: PluginSummary): PluginSummary["icon"] {
 }
 
 /**
- * A plugin's cover: the one calm field every plugin shares, its icon on the tile — or, for a
- * plugin whose curation opts in, a real screenshot of its UI (`full` on its page, else the small
- * rendition), which gives way to the icon tile if it does not load.
+ * A plugin's cover: for a plugin whose curation opts in, a real screenshot of its UI (`full` on
+ * its page, else the small rendition); else its app icon large on a field tinted with the icon's
+ * hue — our full-colour drawing for a plugin we ship (by its package name), a third party's own
+ * icon, else the default app icon. A screenshot that does not load gives way to the icon.
  */
 export function PluginCover({ plugin, full = false }: { plugin: PluginSummary; full?: boolean }) {
   const shot = plugin.coverShot;
   const path = shot === undefined ? undefined : full ? shot.src : (shot.thumb ?? shot.src);
   return (
     <Cover
+      art={pluginArtOf(plugin.packageName)}
       icon={pluginIcon(plugin)}
       shot={path === undefined ? null : { src: pluginAssetUrl(path), eager: full }}
     />
