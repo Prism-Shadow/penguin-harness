@@ -171,30 +171,6 @@
     },
     {
       "check": "42",
-      "file": "packages/kit-site/src/content/components/sidebar.mdx",
-      "lang": "en",
-      "text": "- **SidebarProvider** — Handles collapsible state and provides sidebar context t"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/sidebar.mdx",
-      "lang": "en",
-      "text": "We now have a solid foundation to build on top of. Composable. Themeable. Custom"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/trace.mdx",
-      "lang": "en",
-      "text": "- A `TraceLine` on its own is a `span`. It is read as text and is not a tab stop"
-    },
-    {
-      "check": "42",
-      "file": "packages/kit-site/src/content/components/trace.mdx",
-      "lang": "en",
-      "text": "- One row for reasoning, tool calls, sources, plans and tasks"
-    },
-    {
-      "check": "42",
       "file": "packages/kit-site/src/content/patterns/choosing-a-surface.mdx",
       "lang": "en",
       "text": "- [Collapsible](/docs/components/collapsible) and [Accordion](/docs/components/a"

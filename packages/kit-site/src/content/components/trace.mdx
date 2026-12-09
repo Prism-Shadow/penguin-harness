@@ -109,13 +109,11 @@ Trace
 
 ## Features
 
-- One row for reasoning, tool calls, sources, plans and tasks
+- One row for reasoning, tool calls, sources, plans and tasks, from the parts of the agent's reply
 - Rows that expand, link out, or open a dialog, sheet, drawer or popover
 - `running`, `error` and `pending` states, with a shimmer while running
 - Nested rows, so a summary expands into steps and a step into its output
-- Works with reasoning, tool and source parts from the agent's reply
 - Keyboard and screen reader support from the trigger that wraps each row
-- Customizable styling through the `className` prop on every part
 
 ## Trace Line
 
@@ -405,16 +403,13 @@ A failed call and its stack frames.
 
 ## Accessibility
 
-`Trace` adds no roles of its own. Each line gets its semantics from the element that wraps it.
+`Trace` adds no roles of its own. A `TraceLine` on its own is plain text; wrapped in a `TraceCollapsibleTrigger`, a link or a dialog trigger, it takes that element's keyboard and focus behavior.
 
-- A `TraceLine` on its own is a `span`. It is read as text and is not a tab stop.
-- Wrap it in a `TraceCollapsibleTrigger` and it becomes a button with `aria-expanded`. Wrap it in a link, or in the trigger for a dialog or sheet, and it takes the keyboard and focus behavior of that element.
-- `TraceIcon` is hidden from assistive tech, so `TraceTitle` is the accessible name. Write it as a sentence that says what happened, like "Edited trace.tsx", not just "trace.tsx".
+- `TraceIcon` is hidden, so write `TraceTitle` as a sentence that says what happened: "Edited trace.tsx", not "trace.tsx".
+- Put the status in the title too: "Running pnpm build", then "Failed to run pnpm build". The shimmer stops under reduced motion.
 - When a link opens a new tab, add "(opens in a new tab)" to the title with `sr-only`.
-- Status is shown with color and motion, so put it in the title too. Write "Running pnpm build" while it runs and "Failed to run pnpm build" when it errors.
-- The shimmer on a running title stops when the reader prefers reduced motion. The title still says what is happening.
 - Inside a [Message Scroller](/docs/components/message-scroller), each line is announced once when it is added.
-- `TraceCollapsibleContent` mutes its text. If you put a block with a muted background inside it, give the block `text-foreground` so it keeps its contrast. `CodeBlock` sets its own text color.
+- `TraceCollapsibleContent` mutes its text. Give a block with a muted background inside it `text-foreground`; `CodeBlock` sets its own.
 
 ## API Reference
 

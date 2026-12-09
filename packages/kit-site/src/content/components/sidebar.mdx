@@ -19,11 +19,7 @@ import { ExternalLinkIcon } from "lucide-react"
   </figcaption>
 </figure>
 
-Sidebars are one of the most complex components to build. They are central
-to any application and often contain a lot of moving parts.
-
-We now have a solid foundation to build on top of. Composable. Themeable.
-Customizable.
+Sidebars are central to any app and have many moving parts. This one is a base you can compose, theme and customize.
 
 ## Installation
 
@@ -134,16 +130,18 @@ import {
 
 ## Structure
 
-- **SidebarProvider** — Handles collapsible state and provides sidebar context to child components.
-- **Sidebar** — The main collapsible sidebar panel.
-- **SidebarHeader** — Sticky at the top; use for branding, titles, or workspace switchers.
-- **SidebarFooter** — Sticky at the bottom; use for user menus, settings, or actions.
-- **SidebarContent** — Scrollable region between the header and footer.
-- **SidebarGroup** — Groups related navigation with optional label, action, and content areas.
-- **SidebarMenu** / **SidebarMenuItem** — Menu structure for links, badges, actions, and nested submenus.
-- **SidebarRail** — A thin strip on the sidebar's edge that toggles it. To resize, use `SidebarResizeHandle`.
-- **SidebarInset** — Wraps main content when using the `inset` variant.
-- **SidebarTrigger** — Control that toggles the sidebar open or collapsed.
+| Part | Use |
+| --- | --- |
+| **SidebarProvider** | Handles collapsible state and provides sidebar context to child components. |
+| **Sidebar** | The main collapsible sidebar panel. |
+| **SidebarHeader** | Sticky at the top; use for branding, titles, or workspace switchers. |
+| **SidebarFooter** | Sticky at the bottom; use for user menus, settings, or actions. |
+| **SidebarContent** | Scrollable region between the header and footer. |
+| **SidebarGroup** | Groups related navigation with optional label, action, and content areas. |
+| **SidebarMenu** / **SidebarMenuItem** | Menu structure for links, badges, actions, and nested submenus. |
+| **SidebarRail** | A thin strip on the sidebar's edge that toggles it. To resize, use `SidebarResizeHandle`. |
+| **SidebarInset** | Wraps main content when using the `inset` variant. |
+| **SidebarTrigger** | Control that toggles the sidebar open or collapsed. |
 
 <Image
   src="/images/sidebar-structure.png"
