@@ -2321,10 +2321,10 @@ Group: Agent. Give each way of stepping in its own control, and say what was kep
 
 **Do**
 
-The person knows the edit stayed, and can undo it.
+The person sees the edit stayed, and the run picks up after it.
 **Don't**
 
-The person can’t tell whether the edit stayed.
+Nothing said the edit stayed, so the person asked for it again and it was made twice.
 **Do**
 
 The message is marked as waiting for the step to end.

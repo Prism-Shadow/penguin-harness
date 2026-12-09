@@ -22,7 +22,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { Line } from "../pattern-art"
-import { AgentSays, C, Composer, Pane, StateStage, useT } from "./common"
+import { AgentSays, C, Composer, Pane, StateStage, UserSays, useT } from "./common"
 
 /* Interrupting: stop, steer, cancel one call, come back after a drop, retry. Each its own control,
    each saying what was kept. */
@@ -41,28 +41,26 @@ function Edited({ path = "src/auth/refresh.ts", note = "+2 −1" }: { path?: str
   )
 }
 
-function Stopped({ said = true }: { said?: boolean }) {
+function Stopped() {
   const t = useT()
   return (
     <div className="flex flex-col gap-2">
       <Status status="stopped" className="text-sm break-keep">
-        {said ? t("Stopped. The edit made so far is kept.", "已停止，已做的编辑保留。") : t("Stopped", "已停止")}
+        {t("Stopped. The edit made so far is kept.", "已停止，已做的编辑保留。")}
       </Status>
-      {said ? (
-        <div className="flex flex-wrap gap-2 pl-6">
-          <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
-            {t("Continue", "继续")}
-          </Button>
-          <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
-            {t("Undo the edit", "撤销这处编辑")}
-          </Button>
-        </div>
-      ) : null}
+      <div className="flex flex-wrap gap-2 pl-6">
+        <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
+          {t("Continue", "继续")}
+        </Button>
+        <Button size="sm" variant="outline" tabIndex={-1} className="rounded-full px-3">
+          {t("Undo the edit", "撤销这处编辑")}
+        </Button>
+      </div>
     </div>
   )
 }
 
-function StopScene({ said = true }: { said?: boolean }) {
+function StopScene() {
   const t = useT()
   return (
     <div className="flex flex-col gap-3 text-sm">
@@ -72,7 +70,7 @@ function StopScene({ said = true }: { said?: boolean }) {
       <Trace>
         <Edited />
       </Trace>
-      <Stopped said={said} />
+      <Stopped />
     </div>
   )
 }
@@ -127,7 +125,7 @@ function SteerScene({ marked = true }: { marked?: boolean }) {
   )
 }
 
-function SlowCall({ cancel = true }: { cancel?: boolean }) {
+function SlowCall() {
   const t = useT()
   return (
     <Tool state="input-available">
@@ -138,24 +136,22 @@ function SlowCall({ cancel = true }: { cancel?: boolean }) {
         <ToolDescription>
           <ElapsedTime offset={252_000} running={false} />
         </ToolDescription>
-        {cancel ? (
-          <ToolAction>
-            <Button size="xs" variant="outline" tabIndex={-1}>
-              {t("Cancel", "取消")}
-            </Button>
-          </ToolAction>
-        ) : null}
+        <ToolAction>
+          <Button size="xs" variant="outline" tabIndex={-1}>
+            {t("Cancel", "取消")}
+          </Button>
+        </ToolAction>
       </ToolHeader>
     </Tool>
   )
 }
 
-function CancelScene({ cancel = true }: { cancel?: boolean }) {
+function CancelScene() {
   return (
     <div className="flex flex-col gap-3 text-sm">
       <Trace>
         <Edited />
-        <SlowCall cancel={cancel} />
+        <SlowCall />
       </Trace>
       <Composer status="streaming" />
     </div>
@@ -220,6 +216,88 @@ function RetryScene() {
   )
 }
 
+/** After Continue: the stop said what stayed, and the run picks up after the kept edit. */
+function ContinuedScene() {
+  const t = useT()
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      <Trace>
+        <Edited />
+      </Trace>
+      <Status status="stopped" className="text-sm break-keep">
+        {t("Stopped. The edit made so far is kept.", "已停止，已做的编辑保留。")}
+      </Status>
+      <Trace>
+        <Editing />
+      </Trace>
+    </div>
+  )
+}
+
+/** A bare stop: nothing said the edit stayed, so the person asked for it again and it was made
+ *  twice. */
+function RedoneScene() {
+  const t = useT()
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      <Trace>
+        <Edited />
+      </Trace>
+      <Status status="stopped" className="text-sm">
+        {t("Stopped", "已停止")}
+      </Status>
+      <UserSays>{t("Move the refresh earlier again.", "再把刷新提前一次。")}</UserSays>
+      <Trace>
+        <Edited />
+      </Trace>
+    </div>
+  )
+}
+
+/** After Cancel on the slow call: that call is cancelled, the run goes on to the next step. */
+function CancelledScene() {
+  const t = useT()
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      <Trace>
+        <Edited />
+        <Tool state="output-cancelled">
+          <ToolHeader>
+            <ToolTitle>
+              {t("Cancelled", "已取消")} <C>npm run e2e</C>
+            </ToolTitle>
+          </ToolHeader>
+        </Tool>
+        <Editing />
+      </Trace>
+      <Composer status="streaming" />
+    </div>
+  )
+}
+
+/** No Cancel on a call: to end the slow one the person pressed Stop, and the whole run ended. */
+function StoppedAllScene() {
+  const t = useT()
+  return (
+    <div className="flex flex-col gap-3 text-sm">
+      <Trace>
+        <Edited />
+        <Tool state="output-cancelled">
+          <ToolHeader>
+            <ToolTitle>
+              {t("Stopped", "已停止")} <C>npm run e2e</C>
+            </ToolTitle>
+          </ToolHeader>
+        </Tool>
+      </Trace>
+      <Status status="stopped" className="text-sm">
+        {t("Stopped. Updating the client never started.", "已停止，更新客户端这一步没有开始。")}
+      </Status>
+      <Composer />
+    </div>
+  )
+}
+
 export function InterruptingHero() {
   const t = useT()
   type Id = "stop" | "steer" | "cancel" | "reconnect" | "retry"
@@ -258,12 +336,12 @@ export function InterruptingHero() {
 }
 
 export const interruptingArt = {
-  "interrupt-stop-said": () => <StopScene />,
-  "interrupt-stop-bare": () => <StopScene said={false} />,
+  "interrupt-stop-said": () => <ContinuedScene />,
+  "interrupt-stop-bare": () => <RedoneScene />,
   "interrupt-steer-queued": () => <SteerScene />,
   "interrupt-steer-sent": () => <SteerScene marked={false} />,
-  "interrupt-cancel-call": () => <CancelScene />,
-  "interrupt-cancel-none": () => <CancelScene cancel={false} />,
+  "interrupt-cancel-call": () => <CancelledScene />,
+  "interrupt-cancel-none": () => <StoppedAllScene />,
 }
 
 export function InterruptingThumb() {
