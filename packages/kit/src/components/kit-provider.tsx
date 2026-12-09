@@ -32,8 +32,11 @@ interface KitStrings {
   goToPreviousPage: string
   goToNextPage: string
   morePages: string
+  /** `aria-roledescription` of a Carousel. Not its name: pass `aria-label` to say what it shows. */
   carousel: string
   slide: string
+  /** Name of each carousel slide; `{index}` and `{count}` are replaced. */
+  slideLabel: string
   previousSlide: string
   nextSlide: string
   scrollToEnd: string
@@ -73,6 +76,7 @@ const en: KitStrings = {
   morePages: "More pages",
   carousel: "carousel",
   slide: "slide",
+  slideLabel: "{index} of {count}",
   previousSlide: "Previous slide",
   nextSlide: "Next slide",
   scrollToEnd: "Scroll to end",
@@ -107,6 +111,7 @@ const zh: KitStrings = {
   morePages: "更多页",
   carousel: "轮播",
   slide: "幻灯片",
+  slideLabel: "第 {index} 张，共 {count} 张",
   previousSlide: "上一张",
   nextSlide: "下一张",
   scrollToEnd: "滚动到底部",

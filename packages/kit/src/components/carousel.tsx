@@ -29,6 +29,8 @@ type CarouselContextProps = {
   scrollNext: () => void
   canScrollPrev: boolean
   canScrollNext: boolean
+  /** The slide elements, in order, as Embla sees them; names each slide "N of M". */
+  slides: HTMLElement[]
 } & CarouselProps
 
 const CarouselContext = React.createContext<CarouselContextProps | null>(null)
@@ -62,6 +64,7 @@ function Carousel({
   )
   const [canScrollPrev, setCanScrollPrev] = React.useState(false)
   const [canScrollNext, setCanScrollNext] = React.useState(false)
+  const [slides, setSlides] = React.useState<HTMLElement[]>([])
 
   const onSelect = React.useCallback((api: CarouselApi) => {
     if (!api) return
@@ -97,12 +100,19 @@ function Carousel({
 
   React.useEffect(() => {
     if (!api) return
+    const onSlides = (api: CarouselApi) => {
+      if (api) setSlides(api.slideNodes())
+    }
     onSelect(api)
+    onSlides(api)
     api.on("reInit", onSelect)
+    api.on("reInit", onSlides)
     api.on("select", onSelect)
 
     return () => {
       api?.off("select", onSelect)
+      api?.off("reInit", onSelect)
+      api?.off("reInit", onSlides)
     }
   }, [api, onSelect])
 
@@ -118,6 +128,7 @@ function Carousel({
         scrollNext,
         canScrollPrev,
         canScrollNext,
+        slides,
       }}
     >
       <div
@@ -125,9 +136,9 @@ function Carousel({
         className={cn("relative", className)}
         role="region"
         aria-roledescription={t.carousel}
-        // A region needs a name to be a landmark. Pass aria-label (or aria-labelledby) to say
-        // what the carousel shows, and to tell two carousels on one page apart.
-        aria-label={props["aria-labelledby"] ? undefined : t.carousel}
+        // No default name: the generic word is already the roledescription, so a default name
+        // would be read as "carousel, carousel" and two carousels would share it. Pass aria-label
+        // (or aria-labelledby) to say what the carousel shows.
         data-slot="carousel"
         {...props}
       >
@@ -158,14 +169,32 @@ function CarouselContent({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
-function CarouselItem({ className, ...props }: React.ComponentProps<"div">) {
-  const { orientation } = useCarousel()
+function CarouselItem({ className, ref, ...props }: React.ComponentProps<"div">) {
+  const { orientation, slides } = useCarousel()
   const t = useKitStrings()
+  const [node, setNode] = React.useState<HTMLDivElement | null>(null)
+  const setRef = React.useCallback(
+    (el: HTMLDivElement | null) => {
+      setNode(el)
+      if (typeof ref === "function") ref(el)
+      else if (ref) ref.current = el
+    },
+    [ref]
+  )
+  // Each slide is named by its position ("2 of 5"), as the APG carousel pattern asks; a caller's
+  // aria-label or aria-labelledby wins.
+  const index = node ? slides.indexOf(node) : -1
+  const label =
+    index >= 0 && !props["aria-labelledby"]
+      ? t.slideLabel.replace("{index}", String(index + 1)).replace("{count}", String(slides.length))
+      : undefined
 
   return (
     <div
+      ref={setRef}
       role="group"
       aria-roledescription={t.slide}
+      aria-label={label}
       data-slot="carousel-item"
       className={cn(
         "min-w-0 shrink-0 grow-0 basis-full",
