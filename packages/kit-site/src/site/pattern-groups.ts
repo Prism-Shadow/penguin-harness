@@ -12,6 +12,6 @@ export const patternGroups: { id: string; title: { en: string; zh: string }; des
   {
     id: "agent",
     title: { en: "Agent", zh: "Agent" },
-    description: { en: "How an agent asks, acts and reports, keyed to the AG-UI events.", zh: "Agent 如何请求、执行和汇报，按 AG-UI 事件组织。" },
+    description: { en: "How an agent asks, acts and reports back while it works.", zh: "Agent 工作时如何提问、执行和汇报。" },
   },
 ]
