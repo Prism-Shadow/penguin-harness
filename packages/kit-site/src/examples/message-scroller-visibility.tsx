@@ -1,5 +1,7 @@
 "use client"
 
+import * as React from "react"
+
 import {
   Bubble,
   BubbleContent,
@@ -9,6 +11,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  cn,
   Message,
   MessageContent,
   MessageScroller,
@@ -116,6 +119,17 @@ function TranscriptOutline() {
   const { scrollToMessage } = useMessageScroller()
   // The anchored turn nearest the top of the viewport.
   const { currentAnchorId } = useMessageScrollerVisibility()
+  // The current marker is measured once the transcript lays out, after the first paint. Colour
+  // changes animate only after the reader acts, so that first measurement does not fade in on load.
+  const [interacted, setInteracted] = React.useState(false)
+  React.useEffect(() => {
+    const events = ["wheel", "pointerdown", "keydown", "touchstart"] as const
+    const on = () => setInteracted(true)
+    for (const e of events) window.addEventListener(e, on, { once: true, passive: true })
+    return () => {
+      for (const e of events) window.removeEventListener(e, on)
+    }
+  }, [])
 
   return (
     <Popover>
@@ -129,7 +143,10 @@ function TranscriptOutline() {
           <span
             key={message.id}
             data-current={message.id === currentAnchorId}
-            className="h-0.5 w-4 rounded-full bg-muted-foreground/40 transition-colors data-[current=true]:bg-foreground"
+            className={cn(
+              "h-0.5 w-4 rounded-full bg-muted-foreground/40 data-[current=true]:bg-foreground",
+              interacted && "transition-colors"
+            )}
           />
         ))}
       </PopoverTrigger>
