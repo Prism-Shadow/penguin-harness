@@ -1,0 +1,80 @@
+---
+title: Search and filter
+titleZh: 搜索与筛选
+description: Filter in place as the person types, and show every filter that applies.
+descriptionZh: 输入时就地筛选，并列出每个生效的条件。
+covers: Search, filter chips, counts, no results
+coversZh: 搜索、筛选条件、计数、无结果
+group: general
+order: 10
+---
+
+<Hero name="search-and-filter" />
+
+<Anatomy>
+
+1. 搜索，边输入边筛选
+2. 生效的条件，可逐个移除
+3. 匹配的数量
+4. 高亮匹配的文字
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 在列表里边输入边筛选；跨产品的搜索交给命令面板。
+- 每个生效的条件都显示为一个可单独移除的标签。
+- 显示匹配了几个、总共几个。
+- 在每个结果中高亮匹配的文字。
+- 没有结果时，写明搜了什么，并提供清除筛选。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="search-chips">
+
+每个条件都看得见，也能单独移除。
+
+</Do>
+<Dont art="search-hidden-filters">
+
+只有「筛选」上的一个圆点暗示还有两个条件。
+
+</Dont>
+<Do art="search-no-results-named">
+
+写明搜了什么，一键清除筛选。
+
+</Do>
+<Dont art="search-no-results-bare">
+
+「无结果」让人只能猜原因。
+
+</Dont>
+<Do art="search-highlight">
+
+高亮和计数说明了这些行为什么出现。
+
+</Do>
+<Dont art="search-no-highlight">
+
+看不出这些行为什么匹配。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [搜索框 Search input](/docs/components/search-input)
+- [命令面板 Command](/docs/components/command)
+- [徽标 Badge](/docs/components/badge)
+- [空状态](/patterns/empty-states)
+- [快捷键](/patterns/keyboard-shortcuts)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-search-filter" label="搜索与筛选的示例" />
