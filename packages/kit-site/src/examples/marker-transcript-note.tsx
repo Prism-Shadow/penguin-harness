@@ -1,4 +1,4 @@
-import { CalendarClockIcon, ChevronRightIcon, PaperclipIcon, SparklesIcon } from "lucide-react"
+import { CalendarClockIcon, ChevronRightIcon, CornerDownRightIcon, PaperclipIcon, SparklesIcon } from "lucide-react"
 
 import { Badge, Marker, MarkerContent, MarkerIcon } from "@prismshadow/penguin-kit"
 
@@ -31,6 +31,9 @@ export function MarkerTranscriptNote() {
         </MarkerContent>
       </Marker>
       <Marker render={<button type="button" />}>
+        <MarkerIcon>
+          <CornerDownRightIcon />
+        </MarkerIcon>
         <MarkerContent>
           Handed off from <span className="text-foreground">Fix flaky e2e in session list</span>
         </MarkerContent>

@@ -16,7 +16,7 @@ export function MarkerDemo() {
         <MarkerIcon>
           <Spinner />
         </MarkerIcon>
-        <MarkerContent className="shimmer">Thinking...</MarkerContent>
+        <MarkerContent className="shimmer">Thinking…</MarkerContent>
       </Marker>
       <Marker variant="separator">
         <MarkerContent>Conversation compacted</MarkerContent>
