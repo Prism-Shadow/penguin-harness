@@ -1,6 +1,6 @@
 ## 概述
 
-快捷键在操作所在的地方学会：菜单项、工具提示或按钮上直接显示它。按键按平台的写法显示，macOS 上是 ⌘，其他平台是 Ctrl。单键快捷键只在没有输入文字时生效，并且可以关闭。快捷键绝不占用浏览器、编辑器或终端已经在用的按键。所有快捷键集中列在一处，按 ? 键打开。
+快捷键在操作所在的地方学会：菜单项、工具提示或按钮上直接显示它。按键按平台的写法显示，macOS 上是 ⌘，其他平台是 Ctrl。单键快捷键只在没有输入文字时生效，并且可以关闭。快捷键绝不占用浏览器会先处理的键或终端要用的键；浏览器留给页面的键，只给常用操作。所有快捷键集中列在一处，按 ? 键打开。
 
 **适用于**
 
@@ -16,14 +16,14 @@
 - [Kbd](/docs/components/kbd) 与 `KbdGroup`：工具提示、按钮和快捷键列表里的按键。
 - [下拉菜单 Dropdown menu](/docs/components/dropdown-menu) 里的 `DropdownMenuShortcut`：菜单项里的按键。
 - [工具提示 Tooltip](/docs/components/tooltip)：只有图标的控件的名称和按键。
-- [Hotkey input](/docs/components/hotkey-input) 导出的 `formatHotkey`：把存储的 `"shift+mod+o"` 按平台转成按键，顺序与存储时相同（macOS 上是 ⇧ ⌘ O，其他平台是 Shift Ctrl O）。
+- [Hotkey input](/docs/components/hotkey-input) 导出的 `formatHotkey`：把存储的 `"alt+mod+s"` 按平台转成按键，顺序与存储时相同（macOS 上是 ⌥ ⌘ S，其他平台是 Alt Ctrl S）。
 - [命令面板 Command](/docs/components/command) 或[对话框 Dialog](/docs/components/dialog)：全部快捷键的列表。
 
 ## 状态
 
 | 范围 | 何时生效 | 示例 |
 |---|---|---|
-| 全局 | 应用内任何地方，输入文字时也生效 | ⌥⌘S 搜索、⌥⌘N 新建会话、⌘B 侧边栏 |
+| 全局 | 应用内任何地方，输入文字时也生效 | ⌥⌘S 搜索、⌥⌘N 新建会话、⌘B 侧边栏（富文本里留给加粗） |
 | 视图 | 焦点在该视图内且不在文本框里 | J 下一个审批、Y 允许、N 拒绝 |
 | 字段 | 焦点在该字段里 | Enter 发送、⇧Enter 换行、Esc 清空 |
 | 运行中的 Agent | 会话里有正在进行的运行 | Esc 停止运行 |
@@ -31,7 +31,7 @@
 ## 行为规则
 
 1. 在操作旁边显示快捷键：菜单项里用 `DropdownMenuShortcut`，只有图标的控件在工具提示里用 `Kbd`，带快捷键的胶囊按钮或按钮里也用 `Kbd`。不要只写在文档里。
-2. 用 `formatHotkey` 按平台显示按键：macOS 上是 ⌘，Windows 和 Linux 上是 Ctrl。它保持存储时的顺序，所以修饰键要按 Apple 的顺序 ⌃ ⌥ ⇧ ⌘ 存储（`alt+mod+s` 显示为 ⌥⌘S）。macOS 上符号之间不加分隔符；其他平台用加号连接（「Ctrl+Alt+S」）。
+2. 用 `formatHotkey` 按平台显示按键：macOS 上是 ⌘，Windows 和 Linux 上是 Ctrl。它保持存储时的顺序，所以修饰键要按 Apple 的顺序 ⌃ ⌥ ⇧ ⌘ 存储（`alt+mod+s` 显示为 ⌥⌘S）。macOS 上符号之间不加分隔符；其他平台用加号连接（「Alt+Ctrl+S」，即存储时的顺序）。
 3. 全局快捷键要带修饰键（⌘ 或 Ctrl，必要时加 ⇧ 或 ⌥）。单个按键（字母、数字、?）只在焦点不在文本框、编辑器或终端里时生效。
 4. 让用户可以关闭单键快捷键（WCAG 2.1.4 Character Key Shortcuts）。
 5. 绝不占用浏览器会在页面之前处理的按键（⌘N、⌘W、⌘T、⌘Q、⌘1–9、Ctrl+Tab），也不占用聚焦的终端要用的按键（Ctrl+C、Ctrl+D、Ctrl+Z）。浏览器留给页面的按键（⌘K、⌘J、⌘P、⌘F）一旦占用，就会顶替浏览器原来的功能，所以只给常用操作；网页版用不了的短按键留给桌面应用（搜索：网页版 ⌥⌘S，桌面应用 ⌘K）。停止运行用 Esc，不用 Ctrl+C。

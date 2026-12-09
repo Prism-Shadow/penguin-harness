@@ -15,7 +15,7 @@ When part of the product stops working, the rest keeps working. Say what failed,
 
 - [Alert](/docs/components/alert#banner) as `AlertBanner`: a lasting outage, across the top of the area it affects.
 - [Alert](/docs/components/alert) with `variant="destructive"`: a part that failed to load, in its place, with an `AlertAction` for Retry.
-- [Status](/docs/components/status): what each affected item is doing now (Paused, Sends when you reconnect).
+- [Status](/docs/components/status): what each affected item is doing now (Paused, Offline); a queued message gets a muted line, not a status.
 - [Spinner](/docs/components/spinner): inside Retry while it retries.
 - [Toast](/docs/components/toast): only when service comes back and something queued was sent.
 
@@ -36,11 +36,11 @@ When part of the product stops working, the rest keeps working. Say what failed,
 3. A lasting failure (offline, a provider down, a quota reached) gets an `AlertBanner variant="warning"` at the top of the area it affects, under the header. It names the cause and says what still works or what waits. It stays until the failure clears, and it has no close button.
 4. A part that failed to load shows an `Alert variant="destructive"` in its own place, sized to that part, with Retry as its `AlertAction`.
 5. Name the cause when it is known: the provider, the machine, the connection. “Network error” alone is not a cause.
-6. Keep what the person typed. A message written while offline waits in the conversation with a status that says when it will go (“Sends when you reconnect”); a form keeps its values.
+6. Keep what the person typed. A message written while offline waits in the conversation with a muted line that says when it will go (“Sends when you reconnect”); a form keeps its values.
 7. Retry by itself with a growing interval (5 s, 10 s, 30 s, then every minute) for a connection or a provider, and say when the next try is if it is over 10 seconds away. A manual Retry is always there too.
 8. While retrying, show the spinner in the Retry button, not over the area.
 9. When the failure clears, remove the banner and the inline errors without a message. If something queued was sent, say so once with a toast (“2 messages sent”).
-10. Mark affected items with their own status (`Status` Paused, Offline, Sends when you reconnect), so a list read without the banner still says what is wrong.
+10. Mark affected items with their own status (`Status` Paused, Offline) and a queued message with a muted line (“Sends when you reconnect”), so a list read without the banner still says what is wrong.
 11. Use warning for a degraded state that will likely recover, destructive for a part that failed outright. Never both on one area.
 
 ## Copy

@@ -40,7 +40,7 @@ A control the person can’t use right now is disabled, and the reason sits besi
 6. Use the code face for an ID, a path or a key, and cut a long one in the middle with `Truncate position="middle"` so its end stays.
 7. Say why a value is read-only only when it is not obvious: “Set by your admin”, “Comes from `penguin.config.ts`”.
 8. A whole page in a read-only mode (an archived session, a viewer’s access) gets one banner that says so, and its controls are hidden, not disabled one by one.
-9. Never dim status text or a status badge: status is information, not a control (DESIGN.md §Focus and state).
+9. Never dim a status: status is information, not a control (DESIGN.md §Focus and state).
 10. Disabled is 50% opacity with no hover and no pointer events. Don’t invent another look for it.
 
 ## Copy

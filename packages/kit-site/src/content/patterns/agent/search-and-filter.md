@@ -8,7 +8,7 @@ A list is searched and filtered in place: results update as the person types, ev
 
 **Don’t use when**
 
-- The person wants to jump anywhere in the product: use the command palette ([Command](/docs/components/command)), opened with ⌘K.
+- The person wants to jump anywhere in the product: use the command palette ([Command](/docs/components/command)), opened with ⇧⌘P.
 - The person picks one value for a field: use a [Combobox](/docs/components/combobox).
 
 ## Components used
@@ -32,7 +32,7 @@ A list is searched and filtered in place: results update as the person types, ev
 ## Behaviour rules
 
 1. Filter the list in place as the person types, 150 ms after the last key. Don’t make them press Enter or open a results page.
-2. Search the product as a whole from the command palette (⌘K), not from a list’s own box.
+2. Search the product as a whole from the command palette (⇧⌘P), not from a list’s own box.
 3. Show each applied filter as a chip with its own remove button, named as “Field: value” (“Status: Waiting for approval”). Never hide applied filters behind a button with a dot.
 4. When any query or filter applies, show Clear all and the count: “3 of 48 sessions”. Announce the count through `role="status"`.
 5. Highlight the matched text in each result, with a neutral fill and medium weight, not a status color.

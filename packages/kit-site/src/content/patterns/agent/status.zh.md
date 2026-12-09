@@ -26,8 +26,7 @@
 | 需要处理 | `warning` | 三角形 | 警告色 | Needs attention / 需要处理 |
 | 失败 | `error` | 八边形 | 危险色 | Failed / 失败 |
 | 已完成 | `success` | 对勾 | 成功色 | Completed / 已完成 |
-| 已停止、暂停或离线 | `stopped` | 方块 | 次要色 | Stopped / 已停止；Paused / 已暂停；Offline / 离线 |
-| 排队等网络恢复 | `pending` | 沙漏 | 警告色 | Sends when you reconnect / 重新连接后发送 |
+| 已停止、暂停或离线（在线是没有状态：不显示） | `stopped` | 方块 | 次要色 | Stopped / 已停止；Paused / 已暂停；Offline / 离线 |
 | 未开始 | `idle` | 虚线圆 | 次要色 | Not started / 未开始 |
 
 ## 行为规则
@@ -35,7 +34,7 @@
 1. 用 `Status` 表示状态：图标加文字。不要只靠颜色（彩色圆点、彩色文字、整行着色）。
 2. 颜色只放在图标上，文字保持所在行的次要色（DESIGN.md §Color）。
 3. 运行中的工作保持安静：`running` 不用状态色。颜色留给需要人处理的状态（`pending`、`warning`、`error`），`success` 只在「完成」本身是新消息时才着色。
-4. 同一状态在各处用同一个词：行、分组、徽标、筛选、通知。词取自上表。`pending` 要把这个词作为 children 传入：组件默认的是更短的「等待中」。
+4. 同一状态在各处用同一个词：行、分组、筛选、通知。词取自上表。`pending` 要把这个词作为 children 传入：组件默认的是更短的「等待中」。
 5. 分组（Project、机器、折叠的列表）显示其中最紧急的状态，顺序为：`pending`、`error`、`warning`、`running`、`stopped`、`success`、`idle`。并写明处于该状态的条目数量（「1 项待审批」）。
 6. 只有仍在变化的状态才有动画：`running` 的 Spinner。其他状态都不闪烁、不脉动。
 7. 只有旁边的文字已经说明状态，或空间放不下图标时，才用圆点样式；单独出现的圆点要设置 `aria-label`。
@@ -52,7 +51,7 @@
 | 失败 | Failed | 失败 |
 | 已完成 | Completed | 已完成 |
 | 已暂停 | Paused | 已暂停 |
-| 机器 | Online · Offline · Update needed | 在线 · 离线 · 需要更新 |
+| 机器 | Offline · Update needed (`warning`) | 离线 · 需要更新（`warning`） |
 
 ## 参考
 

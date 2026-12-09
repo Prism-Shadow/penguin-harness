@@ -824,7 +824,7 @@ function DegradedHero() {
         },
         {
           id: "partial",
-          label: t("One part failed", "部分失败"),
+          label: t("Part failed", "部分失败"),
           caption: t("The part that failed says so in its place, with Retry", "出错的部分就地说明，并提供「重试」"),
           node: <MachinesPartial />,
         },
@@ -1083,8 +1083,8 @@ function DestructiveHero() {
     <StateHero
       label={t("Can it be undone", "能否撤销")}
       states={[
-        { id: "undo", label: t("Can be undone", "可撤销"), caption: t("Do it at once, and offer Undo", "立即执行，并提供「撤销」"), node: <UndoScene /> },
-        { id: "confirm", label: t("Can’t be undone", "不可撤销"), caption: t("Ask once, and say what will be lost", "先确认一次，说明会失去什么"), node: <DeleteSessionScene /> },
+        { id: "undo", label: t("Undoable", "可撤销"), caption: t("Do it at once, and offer Undo", "立即执行，并提供「撤销」"), node: <UndoScene /> },
+        { id: "confirm", label: t("Final", "不可撤销"), caption: t("Ask once, and say what will be lost", "先确认一次，说明会失去什么"), node: <DeleteSessionScene /> },
         { id: "type", label: t("Loses a lot", "影响很大"), caption: t("Ask for the name when much is lost at once", "一次失去很多时，要求输入名称"), node: <TypeToConfirm /> },
       ]}
     />
@@ -1381,11 +1381,11 @@ const searchArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <Panel>
-        <FilterBar query="auht" count={false} />
+        <FilterBar query="deploy" count={false} />
         <EmptyBlock
           className="py-4"
           icon={<SearchXIcon />}
-          title={t("No sessions match “auht” with these filters", "在当前筛选条件下，没有会话匹配「auht」")}
+          title={t("No sessions match “deploy” with these filters", "在当前筛选条件下，没有会话匹配「deploy」")}
           action={
             <Button size="sm" variant="outline" tabIndex={-1}>
               {t("Clear filters", "清除筛选")}
@@ -1399,7 +1399,7 @@ const searchArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <Panel>
-        <FilterBar query="auht" count={false} />
+        <FilterBar query="deploy" count={false} />
         <p className="text-muted-foreground p-6 text-center">{t("No results", "无结果")}</p>
       </Panel>
     )
@@ -1578,7 +1578,7 @@ function Composer({ plan = true, badge = true, children }: { plan?: boolean; bad
 function PlanTip({ className }: { className?: string }) {
   const t = useT()
   return (
-    <div className={cn(floating, "relative ml-8 flex w-60 max-w-[calc(100%-2rem)] flex-col gap-2 rounded-lg p-3 text-xs", className)}>
+    <div className={cn(floating, "relative ml-8 flex w-60 max-w-[calc(100%-3rem)] flex-col gap-2 rounded-lg p-3 text-xs", className)}>
       <span aria-hidden="true" className="bg-popover ring-foreground/10 absolute -top-1 left-10 size-2 rotate-45 [clip-path:polygon(0_0,100%_0,0_100%)] ring-1" />
       <span className="text-pretty">
         {t("In plan mode the agent proposes a plan before it edits files.", "在计划模式下，Agent 会先提出计划，再修改文件。")}

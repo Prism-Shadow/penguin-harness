@@ -699,7 +699,7 @@ When part of the product stops working, the rest keeps working. Say what failed,
 
 - [Alert](feedback.md#alert) as `AlertBanner`: a lasting outage, across the top of the area it affects.
 - [Alert](feedback.md#alert) with `variant="destructive"`: a part that failed to load, in its place, with an `AlertAction` for Retry.
-- [Status](feedback.md#status): what each affected item is doing now (Paused, Sends when you reconnect).
+- [Status](feedback.md#status): what each affected item is doing now (Paused, Offline); a queued message gets a muted line, not a status.
 - [Spinner](feedback.md#spinner): inside Retry while it retries.
 - [Toast](feedback.md#toast): only when service comes back and something queued was sent.
 
@@ -720,11 +720,11 @@ When part of the product stops working, the rest keeps working. Say what failed,
 3. A lasting failure (offline, a provider down, a quota reached) gets an `AlertBanner variant="warning"` at the top of the area it affects, under the header. It names the cause and says what still works or what waits. It stays until the failure clears, and it has no close button.
 4. A part that failed to load shows an `Alert variant="destructive"` in its own place, sized to that part, with Retry as its `AlertAction`.
 5. Name the cause when it is known: the provider, the machine, the connection. “Network error” alone is not a cause.
-6. Keep what the person typed. A message written while offline waits in the conversation with a status that says when it will go (“Sends when you reconnect”); a form keeps its values.
+6. Keep what the person typed. A message written while offline waits in the conversation with a muted line that says when it will go (“Sends when you reconnect”); a form keeps its values.
 7. Retry by itself with a growing interval (5 s, 10 s, 30 s, then every minute) for a connection or a provider, and say when the next try is if it is over 10 seconds away. A manual Retry is always there too.
 8. While retrying, show the spinner in the Retry button, not over the area.
 9. When the failure clears, remove the banner and the inline errors without a message. If something queued was sent, say so once with a toast (“2 messages sent”).
-10. Mark affected items with their own status (`Status` Paused, Offline, Sends when you reconnect), so a list read without the banner still says what is wrong.
+10. Mark affected items with their own status (`Status` Paused, Offline) and a queued message with a muted line (“Sends when you reconnect”), so a list read without the banner still says what is wrong.
 11. Use warning for a degraded state that will likely recover, destructive for a part that failed outright. Never both on one area.
 
 #### Copy
@@ -838,7 +838,7 @@ A control the person can’t use right now is disabled, and the reason sits besi
 6. Use the code face for an ID, a path or a key, and cut a long one in the middle with `Truncate position="middle"` so its end stays.
 7. Say why a value is read-only only when it is not obvious: “Set by your admin”, “Comes from `penguin.config.ts`”.
 8. A whole page in a read-only mode (an archived session, a viewer’s access) gets one banner that says so, and its controls are hidden, not disabled one by one.
-9. Never dim status text or a status badge: status is information, not a control (DESIGN.md §Focus and state).
+9. Never dim a status: status is information, not a control (DESIGN.md §Focus and state).
 10. Disabled is 50% opacity with no hover and no pointer events. Don’t invent another look for it.
 
 #### Copy
@@ -976,7 +976,7 @@ Group: General. Show a state with an icon and a word, and keep color for what ne
 
 - Pair every status color with an icon and a word.
 - Keep running work quiet; color goes to what needs the person.
-- Use one word for a state everywhere: the row, the badge, the filter.
+- Use one word for a state everywhere: the row, the group, the filter.
 - Roll a group up to its most urgent state.
 
 ### Do and don’t
@@ -1042,8 +1042,7 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 | Needs attention | `warning` | Triangle | Warning | Needs attention / 需要处理 |
 | Failed | `error` | Octagon | Destructive | Failed / 失败 |
 | Completed | `success` | Check | Success | Completed / 已完成 |
-| Stopped, paused or offline | `stopped` | Square | Muted | Stopped / 已停止; Paused / 已暂停; Offline / 离线 |
-| Queued until a connection is back | `pending` | Hourglass | Warning | Sends when you reconnect / 重新连接后发送 |
+| Stopped, paused or offline (Online is the absence of a state: show nothing) | `stopped` | Square | Muted | Stopped / 已停止; Paused / 已暂停; Offline / 离线 |
 | Not started | `idle` | Dashed circle | Muted | Not started / 未开始 |
 
 #### Behaviour rules
@@ -1051,7 +1050,7 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 1. Show a state with `Status`: its icon and its word. Never with color alone (a colored dot, colored text, a colored row).
 2. Put the color on the icon only; the word stays in the line’s muted ink (DESIGN.md §Color).
 3. Keep running work quiet: `running` takes no status hue. Color goes to states that need the person (`pending`, `warning`, `error`), and to `success` only where finishing is news.
-4. Use one word for a state everywhere it appears: the row, the group, the badge, the filter, the notification. Take it from the table above. For `pending` pass the word as children: the kit’s default is the shorter “Waiting”.
+4. Use one word for a state everywhere it appears: the row, the group, the filter, the notification. Take it from the table above. For `pending` pass the word as children: the kit’s default is the shorter “Waiting”.
 5. A group (a project, a machine, a collapsed list) shows the most urgent state among its items, in this order: `pending`, `error`, `warning`, `running`, `stopped`, `success`, `idle`. Add how many items are in that state (“1 waiting for approval”).
 6. Animate only a state that is still changing: the spinner of `running`. Nothing else pulses or blinks.
 7. Use the dot variant only beside text that already names the state, or in a space too small for the icon; give a dot that stands alone an `aria-label`.
@@ -1068,7 +1067,7 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 | Failed | Failed | 失败 |
 | Completed | Completed | 已完成 |
 | Paused | Paused | 已暂停 |
-| Machine | Online · Offline · Update needed | 在线 · 离线 · 需要更新 |
+| Machine | Offline · Update needed (`warning`) | 离线 · 需要更新（`warning`） |
 
 #### References
 
@@ -1138,7 +1137,7 @@ A list is searched and filtered in place: results update as the person types, ev
 
 **Don’t use when**
 
-- The person wants to jump anywhere in the product: use the command palette ([Command](overlays.md#command)), opened with ⌘K.
+- The person wants to jump anywhere in the product: use the command palette ([Command](overlays.md#command)), opened with ⇧⌘P.
 - The person picks one value for a field: use a [Combobox](forms.md#combobox).
 
 #### Components used
@@ -1162,7 +1161,7 @@ A list is searched and filtered in place: results update as the person types, ev
 #### Behaviour rules
 
 1. Filter the list in place as the person types, 150 ms after the last key. Don’t make them press Enter or open a results page.
-2. Search the product as a whole from the command palette (⌘K), not from a list’s own box.
+2. Search the product as a whole from the command palette (⇧⌘P), not from a list’s own box.
 3. Show each applied filter as a chip with its own remove button, named as “Field: value” (“Status: Waiting for approval”). Never hide applied filters behind a button with a dot.
 4. When any query or filter applies, show Clear all and the count: “3 of 48 sessions”. Announce the count through `role="status"`.
 5. Highlight the matched text in each result, with a neutral fill and medium weight, not a status color.
@@ -1243,7 +1242,7 @@ The page shows the essentials; these are the complete rules, states, copy and re
 
 #### Summary
 
-A shortcut is learned where its action is: the menu item, the tooltip or the button shows it. Keys are written the way the platform writes them, ⌘ on macOS and Ctrl elsewhere. A single-letter key works only where nothing is being typed, and can be turned off. A shortcut never takes a key that the browser, the editor or the terminal already uses. Every shortcut is listed in one place, opened with the ? key.
+A shortcut is learned where its action is: the menu item, the tooltip or the button shows it. Keys are written the way the platform writes them, ⌘ on macOS and Ctrl elsewhere. A single-letter key works only where nothing is being typed, and can be turned off. A shortcut never takes a key the browser acts on first or one the terminal needs, and takes a key the browser leaves to the page only for a frequent action. Every shortcut is listed in one place, opened with the ? key.
 
 **Use when**
 
@@ -1259,14 +1258,14 @@ A shortcut is learned where its action is: the menu item, the tooltip or the but
 - [Kbd](actions.md#kbd) and `KbdGroup`: keys in a tooltip, a button or the shortcut list.
 - `DropdownMenuShortcut` in a [Dropdown menu](overlays.md#dropdown-menu): keys in a menu item.
 - [Tooltip](overlays.md#tooltip): the name and keys of an icon-only control.
-- `formatHotkey` from [Hotkey input](forms.md#hotkey-input): turns a stored `"shift+mod+o"` into the platform’s keys, in the stored order (⇧ ⌘ O on macOS, Shift Ctrl O elsewhere).
+- `formatHotkey` from [Hotkey input](forms.md#hotkey-input): turns a stored `"alt+mod+s"` into the platform’s keys, in the stored order (⌥ ⌘ S on macOS, Alt Ctrl S elsewhere).
 - [Command](overlays.md#command) or a [Dialog](overlays.md#dialog): the list of every shortcut.
 
 #### States
 
 | Scope | Works when | Examples |
 |---|---|---|
-| Global | Anywhere in the app, also while typing | ⌥⌘S search, ⌥⌘N new session, ⌘B sidebar |
+| Global | Anywhere in the app, also while typing | ⌥⌘S search, ⌥⌘N new session, ⌘B sidebar (not in rich text, which keeps bold) |
 | View | The focus is in that view and not in a text field | J next approval, Y allow, N deny |
 | Field | The focus is in that field | Enter send, ⇧Enter new line, Esc clear |
 | Running agent | A run is active in the session | Esc stop the run |
@@ -1274,7 +1273,7 @@ A shortcut is learned where its action is: the menu item, the tooltip or the but
 #### Behaviour rules
 
 1. Show the shortcut beside its action: `DropdownMenuShortcut` in a menu item, `Kbd` in the tooltip of an icon-only control, `Kbd` inside a pill or button that has one. Never only in the docs.
-2. Write keys for the platform with `formatHotkey`: ⌘ on macOS, Ctrl on Windows and Linux. It keeps the stored order, so store modifiers in Apple’s order, ⌃ ⌥ ⇧ ⌘ (`alt+mod+s` shows ⌥⌘S). On macOS show the symbols with no separator; elsewhere join the keys with a plus (“Ctrl+Alt+S”).
+2. Write keys for the platform with `formatHotkey`: ⌘ on macOS, Ctrl on Windows and Linux. It keeps the stored order, so store modifiers in Apple’s order, ⌃ ⌥ ⇧ ⌘ (`alt+mod+s` shows ⌥⌘S). On macOS show the symbols with no separator; elsewhere join the keys with a plus (“Alt+Ctrl+S”, in the stored order).
 3. A global shortcut uses a modifier (⌘ or Ctrl, with ⇧ or ⌥ if needed). A single key (a letter, a digit, ?) works only while the focus is not in a text field, an editor or a terminal.
 4. Let the person turn single-key shortcuts off (WCAG 2.1.4 Character Key Shortcuts).
 5. Never take a key the browser acts on before the page sees it (⌘N, ⌘W, ⌘T, ⌘Q, ⌘1–9, Ctrl+Tab), or one a focused terminal needs (Ctrl+C, Ctrl+D, Ctrl+Z). A key the browser leaves to the page (⌘K, ⌘J, ⌘P, ⌘F) takes over that browser function, so take one only for a frequent action, and give the desktop app the shorter key when the web app can’t have it (search: ⌥⌘S on the web, ⌘K in the desktop app). Stop a run with Esc, not Ctrl+C.
