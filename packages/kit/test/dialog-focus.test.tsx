@@ -37,3 +37,37 @@ describe("initialFocusOutsideFooter", () => {
     expect((initialFocusOutsideFooter(el) as HTMLElement).id).toBe("x")
   })
 })
+
+describe("AlertDialogContent", () => {
+  it("focuses the popup, not a footer action, when every control is in the footer", async () => {
+    const React = await import("react")
+    const { act } = React
+    const { createRoot } = await import("react-dom/client")
+    const { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogTitle } =
+      await import("../src/components/alert-dialog")
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    HTMLElement.prototype.getClientRects = () => [{}] as unknown as DOMRectList
+    const host = document.createElement("div")
+    document.body.append(host)
+    const root = createRoot(host)
+    await act(async () => {
+      root.render(
+        <AlertDialog defaultOpen>
+          <AlertDialogContent>
+            <AlertDialogTitle>Delete the worktree?</AlertDialogTitle>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogAction>Delete</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )
+    })
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50))
+    })
+    const active = document.activeElement as HTMLElement
+    expect(active.getAttribute("data-slot")).toBe("alert-dialog-content")
+    act(() => root.unmount())
+  })
+})

@@ -76,6 +76,9 @@ export function autocorrectText(s, markdown = false) {
  * otherwise. Returns [] when it would change nothing.
  */
 export function typographyIssues(s, markdown = false) {
+  // A "|" between Han characters is a phrase-break marker for display headings (it renders as
+  // <wbr>, see blocks/landing-hero.tsx), not text, so it is read as if it were not there.
+  s = s.replace(/(?<=\p{Script=Han}|[，、：。])\|(?=\p{Script=Han})/gu, "")
   const fixed = autocorrectText(s, markdown)
   if (fixed === s) return []
   const squash = (t) => t.replace(/\s+/g, "")

@@ -13,7 +13,7 @@ descriptionZh: "每个部件如何容纳中文、长路径、单字母名字和�
   Card、Dialog、AlertDialog、Sheet、Alert、Toast 和 Empty 的标题与描述，以及 FieldDescription 和 FieldError，使用 `overflow-wrap: break-word`（`wrap-break-word`），只有当一个单词单独占一行也放不下时才拆开它。不用 `anywhere`：它还会把元素的 min-content 宽度降到一个字符，于是 flex 行或 grid `auto` 轨道里的标题会塌成一条细缝，而不是占据应有的宽度。
 - **按钮换行，不截断。**\
   Button 最宽到容器宽度为止，标签在那里换行；各尺寸设定的是最小高度（24/28/32/36），所以单行按钮不受影响。按钮保持 `shrink-0`，因此 `w-full` 输入框旁的按钮不会被挤压。要让按钮更小，用 `size`，不要用 `h-*`。
-- 换行的按钮标签，以及 Card、Dialog、AlertDialog 和 Sheet 的标题使用 `text-pretty`，因此不会有哪一行只剩一个字符。
+- 换行的按钮标签、Card、Dialog、AlertDialog 和 Sheet 的标题、每一段描述（Card、Dialog、Sheet、Drawer、Empty、Field、Item、Popover，以及各 Agent 部件的描述）和 Reasoning 正文使用 `text-pretty`，因此段落不会以单个字（「状/态。」）或孤零零的短词结尾。
 - **按钮行会换行。**\
   CardFooter 会换行（shadcn 的不会）；DialogFooter 和 AlertDialogFooter 在宽屏上换行、在窄屏上纵向堆叠（即 shadcn 的 `flex-col-reverse sm:flex-row`，再加 `sm:flex-wrap`）。换行用的是普通的 `flex-wrap`：放不下的操作移到下一行，仍靠尾部边缘。不做反向，因为 `flex-wrap-reverse` 会对调交叉轴，调用方的 `flex-col items-start` 就会变成右对齐。其他任何一行 Button 也都用 `flex-wrap`：Button 是 `shrink-0` 且 `max-w-full`，不能换行的一行会溢出其容器。在 EmptyContent 中，换行后的各个操作宽度一致。
 - **弹出项会换行。**\
@@ -23,9 +23,9 @@ descriptionZh: "每个部件如何容纳中文、长路径、单字母名字和�
 - **角落操作有自己的空间。**\
   AlertAction 在 alert 标题旁占一列，最多占 alert 的一半，而不是像 shadcn 那样绝对定位在角落；当 alert 窄于 28rem 时，它移到描述下方单独一行。CardAction 最多占卡片头部的一半；对话框或 Sheet 的头部会为关闭按钮留出位置。
 - **对话框内容是 flex 列。**\
-  DialogContent 和 AlertDialogContent 是带 `gap-4` 的 `flex flex-col`，而 shadcn 的是 grid：滚动工具提示的负外边距（`scroll-hint-b`）需要 flex 容器。子元素仍会拉伸到满宽，默认布局看起来一样；不能沿用的是写在 content 本身上的 grid class（`grid-cols-2`，子元素上的 `col-span-2`），所以网格布局要把子元素包在 `<div className="grid grid-cols-2 gap-4">` 里。
+  DialogContent 和 AlertDialogContent 是带 `gap-4` 的 `flex flex-col`，而 shadcn 的是 grid：滚动提示的负外边距（`scroll-hint-b`）需要 flex 容器。子元素仍会拉伸到满宽，默认布局看起来一样；不能沿用的是写在 content 本身上的 grid class（`grid-cols-2`，子元素上的 `col-span-2`），所以网格布局要把子元素包在 `<div className="grid grid-cols-2 gap-4">` 里。
 - **浮层滚动，而不是裁切。**\
-  SheetContent、DialogContent 和 AlertDialogContent 在内容高于视口时滚动（对话框距每条边留 1rem），因此底栏始终可达。主体在固定头部和底栏之间滚动的对话框（shadcn 的 `-mx-4 max-h-[50vh] overflow-y-auto px-4` 写法；shadcn 和这里都没有 DialogBody 部件）要让这个滚动容器可用键盘到达：`tabIndex={0}`、带 `aria-label` 的 `role="region"`、内嵌的焦点轮廓，以及 `scroll-hint-b`（Safari 从不会自行聚焦滚动容器，Base UI 的焦点陷阱也会跳过它）。每个可滚动的弹出层（上述三者、菜单与子菜单、command 列表、combobox 列表）在下方还有内容时，会在底边显示工具提示：一段短渐隐融入表面，沿边缘带一道柔和阴影（`scroll-hint-b`），因此即使裁切处正好落在分隔线或空白内边距上，也仍能看出「下面还有」。阴影使用层级阴影色（`--shadow-soft`），深色模式下接近黑色，所以看起来是纵深而不是一条亮带。静止时无论隐藏的内容多少，工具提示都是满强度，并在滚动的最后 3rem 内渐隐。select 列表则改用箭头滚动（Base UI 的滚动按钮）。
+  SheetContent、DialogContent 和 AlertDialogContent 在内容高于视口时滚动（对话框距每条边留 1rem），因此底栏始终可达。主体在固定头部和底栏之间滚动的对话框（shadcn 的 `-mx-4 max-h-[50vh] overflow-y-auto px-4` 写法；shadcn 和这里都没有 DialogBody 部件）要让这个滚动容器可用键盘到达：`tabIndex={0}`、带 `aria-label` 的 `role="region"`、内嵌的焦点轮廓，以及边缘 32px 的遮罩渐隐（`scroll-fade-y [--scroll-fade-size:--spacing(8)]`；这个区域既不做动画也不投阴影，所以遮罩是安全的，被边缘截断的那一行会淡出，而不是被硬边切开）（Safari 从不会自行聚焦滚动容器，Base UI 的焦点陷阱也会跳过它）。每个可滚动的弹出层（上述三者、菜单与子菜单、command 列表、combobox 列表）在下方还有内容时，会在底边显示提示：一段短渐隐融入表面，沿边缘带一道柔和阴影（`scroll-hint-b`），因此即使裁切处正好落在分隔线或空白内边距上，也仍能看出「下面还有」。阴影使用层级阴影色（`--shadow-soft`），深色模式下接近黑色，所以看起来是纵深而不是一条亮带。静止时无论隐藏的内容多少，提示都是满强度，并在滚动的最后 3rem 内渐隐。select 列表则改用箭头滚动（Base UI 的滚动按钮）。
 - **Toast 是摘要。**\
   标题最多三行，描述最多四行，以省略号结尾，完整文本放在 title 中（屏幕阅读器会读出全部）。值得细读的详情放在 Toast 的操作后面，而不是做成可滚动的 Toast。图标、文本、操作和关闭按钮位于同一行，和 shadcn/ui 一样：操作保持内联在尾部边缘，与标题第一行对齐。只有在手机宽度的 Toast（窄于 20rem）上，它才移到文本下方。长标题被裁掉的部分在其 `title` 属性中，屏幕阅读器会读出；使用键盘或触屏的明眼用户则通过操作看到它，所以带详情的错误 Toast 应带一个操作（“Details”）。
 - **导航保持单行。**\

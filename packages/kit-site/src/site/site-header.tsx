@@ -23,8 +23,9 @@ import { blocks } from "./blocks"
 import { DocsNav } from "./docs-sidebar"
 import { designPages, designRoute } from "./design-pages"
 import { DesignNav } from "./design-sidebar"
+import { PatternsNav, patternTitle } from "./patterns-nav"
 import { usePrefs } from "./prefs"
-import { components, docs } from "./registry"
+import { components, docs, patterns } from "./registry"
 import { strings } from "./strings"
 
 /** The official PenguinHarness mark (the same file the app and the docs ship as public/penguin-logo.svg). */
@@ -61,13 +62,17 @@ function SearchCommand() {
       <Button
         variant="ghost"
         size="icon"
-        aria-label={t.search}
+        aria-keyshortcuts="Meta+K Control+K"
         className="sm:bg-secondary sm:hover:bg-accent sm:text-foreground sm:w-64 sm:justify-start sm:gap-2 sm:px-3 sm:pr-1.5"
         onClick={() => setOpen(true)}
       >
         <SearchIcon className="sm:text-muted-foreground" />
-        <span className="hidden truncate sm:inline">{t.search}</span>
-        <Kbd className="bg-background ml-auto hidden sm:inline-flex">⌘K</Kbd>
+        {/* The label is the name at every width (sr-only at phone width, where the button is an
+            icon), so the visible text and the accessible name are the same words (WCAG 2.5.3). */}
+        <span className="sr-only sm:not-sr-only sm:truncate">{t.search}</span>
+        {/* The shortcut is a hint, not part of the name: hidden from the accessibility tree so the
+            visible label matches the accessible name (WCAG 2.5.3). It is announced by aria-keyshortcuts. */}
+        <Kbd aria-hidden className="bg-background ml-auto hidden sm:inline-flex">⌘K</Kbd>
       </Button>
       <CommandDialog open={open} onOpenChange={setOpen} title={t.search}>
         <CommandInput placeholder={t.search} />
@@ -92,9 +97,19 @@ function SearchCommand() {
               </CommandItem>
             ))}
           </CommandGroup>
+          <CommandGroup heading={t.nav.patterns}>
+            <CommandItem value="pattern overview patterns 模式" onSelect={() => go("/patterns")}>
+              {t.nav.patterns}: {t.patternsOverview}
+            </CommandItem>
+            {patterns.map((p) => (
+              <CommandItem key={p.slug} value={`pattern ${p.title} ${p.titleZh ?? ""}`} onSelect={() => go(`/patterns/${p.slug}`)}>
+                {patternTitle(p, lang)}
+              </CommandItem>
+            ))}
+          </CommandGroup>
           <CommandGroup heading={t.pagesGroup}>
             {mainNav(lang)
-              .filter((n) => !n.to.startsWith("/docs") && n.to !== "/design")
+              .filter((n) => !n.to.startsWith("/docs") && n.to !== "/design" && n.to !== "/patterns")
               .map((n) => (
                 <CommandItem key={n.to} value={`page ${n.label} ${n.to}`} onSelect={() => go(n.to)}>
                   {n.label}
@@ -134,6 +149,7 @@ export function mainNav(lang: "en" | "zh") {
   return [
     { to: "/docs", label: t.nav.docs },
     { to: "/docs/components", label: t.nav.components },
+    { to: "/patterns", label: t.nav.patterns },
     { to: "/blocks", label: t.nav.blocks },
     { to: "/charts", label: t.nav.charts },
     { to: "/design", label: t.nav.design },
@@ -183,7 +199,7 @@ export function SiteHeader() {
                 </Link>
               ))}
             </nav>
-            {pathname === "/design" || pathname.startsWith("/design/") ? <DesignNav /> : <DocsNav />}
+            {pathname === "/design" || pathname.startsWith("/design/") ? <DesignNav /> : pathname.startsWith("/patterns") ? <PatternsNav /> : <DocsNav />}
           </SheetContent>
         </Sheet>
         <Link to="/" className="mr-2 flex items-center gap-2">

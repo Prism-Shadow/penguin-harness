@@ -1971,26 +1971,29 @@
   }
 
   /* MARK: Code Block */
+  /* AI Elements' code well: 18px corners (14px nested in a tool or an approval), no border, a 1px
+     ring of foreground at 5%, padded 16px. The docs site's own well (kit-site app.css) shares the
+     corners, the fill and the 16px inset. */
   .pk-code-block {
-    @apply rounded-lg text-sm data-[size=sm]:text-xs has-[>[data-slot=code-block-content]:focus-visible]:ring-2 has-[>[data-slot=code-block-content]:focus-visible]:ring-offset-2 has-[>[data-slot=code-block-content]:focus-visible]:ring-offset-background has-[>[data-slot=code-block-content]:focus-visible]:ring-ring;
+    @apply rounded-2xl text-sm in-data-[slot=tool]:rounded-xl in-data-[slot=confirmation]:rounded-xl data-[size=sm]:text-xs has-[>[data-slot=code-block-content]:focus-visible]:ring-2 has-[>[data-slot=code-block-content]:focus-visible]:ring-offset-2 has-[>[data-slot=code-block-content]:focus-visible]:ring-offset-background has-[>[data-slot=code-block-content]:focus-visible]:ring-ring;
   }
 
   .pk-code-block-variant-default {
-    @apply border border-border bg-code text-foreground;
+    @apply bg-code text-foreground ring-1 ring-foreground/5;
   }
 
   .pk-code-block-variant-destructive {
     /* Status on an icon or a word only (DESIGN.md §Color): the output keeps the code surface, ink
-       text and the neutral hairline. No colored outline, no side stripe (principle 3). */
-    @apply border bg-code text-foreground;
+       text and the neutral ring. No colored outline, no side stripe (principle 3). */
+    @apply bg-code text-foreground ring-1 ring-foreground/5;
   }
 
   .pk-code-block-header {
-    @apply gap-2 px-3 pt-3 text-muted-foreground group-data-[variant=destructive]/code-block:text-destructive group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:pt-2.5;
+    @apply gap-2 px-4 pt-4 text-muted-foreground group-data-[variant=destructive]/code-block:text-destructive group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:pt-2.5;
   }
 
   .pk-code-block-footer {
-    @apply gap-2 px-3 pb-3 text-muted-foreground group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:pb-2.5;
+    @apply gap-2 px-4 pb-4 text-muted-foreground group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:pb-2.5;
   }
 
   .pk-code-block-title {
@@ -2005,11 +2008,11 @@
   }
 
   .pk-code-block-content {
-    @apply px-3 py-3 leading-relaxed group-has-data-[slot=code-block-header]/code-block:pt-2 group-has-data-[slot=code-block-footer]/code-block:pb-2 group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[size=sm]/code-block:group-has-data-[slot=code-block-header]/code-block:pt-1.5;
+    @apply px-4 py-4 leading-relaxed group-has-data-[slot=code-block-header]/code-block:pt-2 group-has-data-[slot=code-block-footer]/code-block:pb-2 group-data-[size=sm]/code-block:px-2.5 group-data-[size=sm]/code-block:py-2.5 group-data-[size=sm]/code-block:group-has-data-[slot=code-block-header]/code-block:pt-1.5;
   }
 
   .pk-code-block-line {
-    @apply -mx-3 px-3 in-data-numbered:gap-x-3 before:min-w-6 before:text-end before:text-muted-foreground after:start-1 after:text-muted-foreground group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5;
+    @apply -mx-4 px-4 in-data-numbered:gap-x-3 before:min-w-6 before:text-end before:text-muted-foreground after:start-1 after:text-muted-foreground group-data-[size=sm]/code-block:-mx-2.5 group-data-[size=sm]/code-block:px-2.5;
   }
 
   .pk-code-block-line-variant-highlighted {
@@ -2503,11 +2506,17 @@
   }
 
   .pk-prompt-input-footer :is(.pk-prompt-input-select-trigger, .pk-model-selector-trigger, .pk-prompt-input-button:not(.pk-input-group-button-size-icon-sm, .pk-input-group-button-size-icon-xs)) {
-    @apply px-3;
+    @apply px-3 text-sm;
+  }
+
+  /* The model pill is the one toolbar control that may shrink: on a phone its name truncates and
+     the pill keeps its edge and caret, instead of being cut by the scrolling tools row. */
+  .pk-prompt-input-footer .pk-model-selector-trigger {
+    @apply shrink!;
   }
 
   .pk-prompt-input-footer .pk-context-trigger {
-    @apply h-8 min-h-8 rounded-full px-2.5;
+    @apply h-8 min-h-8 rounded-full px-2.5 text-sm;
   }
 
   .pk-prompt-input-submit {
@@ -2546,7 +2555,7 @@
   }
 
   .pk-model-selector-caret {
-    @apply size-3.5! opacity-70;
+    @apply size-3.5! shrink-0 opacity-70;
   }
 
   .pk-model-selector-content {
@@ -2558,7 +2567,7 @@
   }
 
   .pk-model-selector-logo {
-    @apply size-4 rounded-sm bg-muted text-[10px] font-semibold leading-none text-foreground [&_svg]:size-full;
+    @apply size-4 shrink-0 rounded-sm bg-muted text-[10px] font-semibold leading-none text-foreground [&_svg]:size-full;
   }
 
   .pk-model-selector-logo-group {
@@ -2607,15 +2616,16 @@
   }
 
   .pk-context-figures {
-    @apply text-xs text-muted-foreground;
+    @apply text-sm text-muted-foreground;
   }
 
   .pk-context-progress {
     @apply data-[tone=warning]:**:data-[slot=progress-indicator]:bg-warning data-[tone=destructive]:**:data-[slot=progress-indicator]:bg-destructive;
   }
 
+  /* The breakdown reads at 14px with 8px between rows, as AI Elements' context card. */
   .pk-context-content-body {
-    @apply gap-1.5 border-t px-3 py-2.5 text-xs text-muted-foreground;
+    @apply gap-2 border-t px-3 py-2.5 text-sm text-muted-foreground;
   }
 
   .pk-context-item-value {
@@ -2623,7 +2633,7 @@
   }
 
   .pk-context-content-footer {
-    @apply border-t bg-muted/50 px-3 py-2 text-xs text-muted-foreground;
+    @apply border-t bg-muted/50 px-3 py-2 text-sm text-muted-foreground;
   }
 
   /* MARK: Reasoning */
@@ -2668,8 +2678,26 @@
     @apply mt-0.5 size-4 shrink-0 text-warning;
   }
 
+  /* While it waits, the block takes focus from ConfirmationQueue (J and K): draw the ring then. */
+  .pk-confirmation[data-requested] {
+    @apply outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
+  }
+
+  /* Body size, as in AI Elements' confirmation: the line says why the call asks, and is read. */
   .pk-confirmation-description {
-    @apply -mt-1.5 text-xs text-muted-foreground;
+    @apply -mt-1.5 text-sm text-muted-foreground;
+  }
+
+  .pk-confirmation-scope {
+    @apply gap-2;
+  }
+
+  .pk-confirmation-scope-item {
+    @apply gap-2 leading-snug has-data-disabled:opacity-50;
+  }
+
+  .pk-confirmation-scope-description {
+    @apply mt-0.5 text-xs text-muted-foreground;
   }
 
   /* The outcome and the settled block take focus from a decision made with the keyboard, as a
@@ -2678,8 +2706,54 @@
     @apply gap-2 text-muted-foreground outline-none [&>svg]:size-4 [&>svg]:shrink-0;
   }
 
+  /* At the trailing edge, Deny before Allow, as in AI Elements and platform dialogs: the primary
+     decision is last, where the eye ends. */
   .pk-confirmation-actions {
-    @apply gap-2;
+    @apply justify-end gap-2;
+  }
+
+  /* The shortcut key inside a decision button, quieter than the label. */
+  .pk-confirmation-action-key {
+    @apply -me-1 h-4 min-w-4 bg-transparent px-0.5 text-current opacity-60;
+  }
+
+  /* MARK: Permission rule */
+  /* Rows ruled off by hairlines, no card: the list sits in a settings section or a confirmation. */
+  .pk-permission-rule-list {
+    @apply divide-y text-sm;
+  }
+
+  .pk-permission-rule {
+    @apply gap-x-3 gap-y-1.5 py-2.5;
+  }
+
+  /* One width for every effect, so the patterns line up down the list. */
+  .pk-permission-rule-effect {
+    @apply min-w-17 shrink-0 justify-start;
+  }
+
+  .pk-permission-rule-pattern {
+    @apply font-mono text-[0.8125rem];
+  }
+
+  .pk-permission-rule-meta {
+    @apply text-xs text-muted-foreground;
+  }
+
+  .pk-permission-rule-actions {
+    @apply gap-1;
+  }
+
+  .pk-permission-rule-examples {
+    @apply gap-1 text-xs;
+  }
+
+  .pk-permission-rule-example {
+    @apply gap-1.5 text-muted-foreground [&>code]:font-mono [&>svg]:mt-px [&>svg]:size-3.5 [&>svg]:shrink-0;
+  }
+
+  .pk-permission-rule-example[data-matched] {
+    @apply text-foreground [&>svg]:text-success;
   }
 
   /* MARK: Plan */
@@ -2712,8 +2786,14 @@
   .pk-suggestions {
     @apply gap-2 py-0.5;
   }
+  /* Chips and actions inside a conversation are 14px/500 pills, padded 0 12px (AI Elements'
+     suggestion, approve and replay buttons); see DESIGN.md Shape. */
   .pk-suggestion {
     @apply max-w-80 whitespace-nowrap;
+  }
+
+  :is(.pk-suggestion, .pk-confirmation-actions > [data-slot=confirmation-action]) {
+    @apply rounded-full px-3 text-sm;
   }
 
   /* MARK: Subagent Chip */
@@ -2948,8 +3028,10 @@
   /* MARK: Dock */
   /* Opening and closing animate the box's height (bottom) or width (right): the page beside it has
      to move, as with the sidebar (DESIGN.md §Motion exceptions). The inside keeps its open size. */
+  /* The dock takes the surface it sits on (the inset's background, a card's card), so in dark it
+     never reads as a hole cut into its pane. */
   .pk-dock {
-    @apply bg-background transition-[width,height] duration-(--duration-enter) ease-out data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none;
+    @apply bg-inherit transition-[width,height] duration-(--duration-enter) ease-out data-[side=bottom]:border-t data-[side=right]:border-l data-[state=closed]:border-0 data-resizing:transition-none;
   }
 
   .pk-dock[data-side="bottom"] {
@@ -4368,6 +4450,13 @@
 
   .pk-emoji-picker-skin-tone {
     @apply rounded-md text-lg hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring;
+  }
+
+  /* MARK: Descriptions */
+  /* Descriptions and agent prose wrap with text-wrap: pretty, as titles already do, so no
+     paragraph ends on one character ("…状/态。") or one short word. */
+  :is(.pk-card-description, .pk-dialog-description, .pk-sheet-description, .pk-drawer-description, .pk-empty-description, .pk-field-description, .pk-item-description, .pk-popover-description, .pk-attachment-description, .pk-confirmation-description, .pk-plan-description, .pk-chat-header-description, .pk-page-header-description, .pk-section-description, .pk-stat-description, .pk-timeline-description, .pk-entity-card-description, .pk-stepper-description, .pk-citation-description, .pk-reasoning-content) {
+    @apply text-pretty;
   }
 }
 

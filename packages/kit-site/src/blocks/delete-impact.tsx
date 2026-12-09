@@ -57,7 +57,7 @@ const copy = {
     reached: [
       { name: "Notes Agent", where: "Mia 的项目", icon: BotIcon },
       { name: "Release Writer", where: "Mia 的项目", icon: BotIcon },
-      { name: "Triage Bot", where: "支持", icon: BotIcon },
+      { name: "Triage Bot", where: "客服团队", icon: BotIcon },
       { name: "design-review", where: "共享文件夹", icon: FolderIcon },
       { name: "weekly-reports", where: "共享文件夹", icon: FolderIcon },
     ],

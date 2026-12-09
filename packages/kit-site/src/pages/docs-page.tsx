@@ -7,15 +7,19 @@ import { DocsToc } from "../site/docs-toc"
 import { mdxComponents } from "../site/mdx-components"
 import { usePrefs } from "../site/prefs"
 import { PageActions } from "../site/page-actions"
-import { components, docs, hasZhPage, loadComponentPage, loadDocPage, type PageModule } from "../site/registry"
+import { groupedPatterns, patternTitle } from "../site/patterns-nav"
+import { components, docs, hasZhPage, loadComponentPage, loadDocPage, loadPatternPage, type PageModule } from "../site/registry"
 import { strings } from "../site/strings"
 
-function usePage(kind: "component" | "doc", slug: string, lang: "en" | "zh") {
+type Kind = "component" | "doc" | "pattern"
+
+function usePage(kind: Kind, slug: string, lang: "en" | "zh") {
   const [page, setPage] = React.useState<PageModule | null | undefined>(undefined)
   React.useEffect(() => {
     let live = true
     setPage(undefined)
-    const loader = kind === "component" ? loadComponentPage(slug) : loadDocPage(slug, lang)
+    const loader =
+      kind === "component" ? loadComponentPage(slug) : kind === "pattern" ? loadPatternPage(slug, lang) : loadDocPage(slug, lang)
     if (!loader) {
       setPage(null)
       return
@@ -28,7 +32,7 @@ function usePage(kind: "component" | "doc", slug: string, lang: "en" | "zh") {
   return page
 }
 
-export function DocsPage({ kind }: { kind: "component" | "doc" }) {
+export function DocsPage({ kind }: { kind: Kind }) {
   const params = useParams()
   const slug = params.name ?? params.slug ?? "index"
   const { lang } = usePrefs()
@@ -46,12 +50,26 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
 
   const Content = page.default
   const fm = page.frontmatter ?? {}
-  // Prev / next walk the sidebar: the docs pages, then the components (as on ui.shadcn.com).
-  const sequence = [
-    ...docs.map((d) => ({ to: d.slug === "index" ? "/docs" : `/docs/${d.slug}`, title: lang === "zh" ? (d.titleZh ?? d.title) : d.title })),
-    ...components.map((c) => ({ to: `/docs/components/${c.slug}`, title: c.title })),
-  ]
-  const route = kind === "component" ? `/docs/components/${slug}` : slug === "index" ? "/docs" : `/docs/${slug}`
+  // Prev / next walk the sidebar: the docs pages, then the components (as on ui.shadcn.com). A
+  // pattern page walks the Patterns sidebar instead: the overview, then each group's pages.
+  const sequence =
+    kind === "pattern"
+      ? [
+          { to: "/patterns", title: t.patternsOverview },
+          ...groupedPatterns(lang).flatMap((g) => g.pages.map((p) => ({ to: `/patterns/${p.slug}`, title: patternTitle(p, lang) }))),
+        ]
+      : [
+          ...docs.map((d) => ({ to: d.slug === "index" ? "/docs" : `/docs/${d.slug}`, title: lang === "zh" ? (d.titleZh ?? d.title) : d.title })),
+          ...components.map((c) => ({ to: `/docs/components/${c.slug}`, title: c.title })),
+        ]
+  const route =
+    kind === "component"
+      ? `/docs/components/${slug}`
+      : kind === "pattern"
+        ? `/patterns/${slug}`
+        : slug === "index"
+          ? "/docs"
+          : `/docs/${slug}`
   const i = sequence.findIndex((p) => p.to === route)
   const prev = i > 0 ? sequence[i - 1] : undefined
   const next = i >= 0 && i < sequence.length - 1 ? sequence[i + 1] : undefined
@@ -61,14 +79,14 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
     // table of contents at the right edge from xl.
     <div className="flex min-w-0 flex-1 items-stretch">
       <div className="flex min-w-0 flex-1 flex-col">
-      <article className="kit-prose mx-auto w-full max-w-[40rem] min-w-0 px-4 py-6 md:px-0 lg:pt-12 lg:pb-8" data-page={slug}>
+      <article className="kit-prose mx-auto w-full max-w-[40rem] min-w-0 px-4 py-6 md:px-0 lg:pt-12 lg:pb-8" data-page={slug} data-kind={kind}>
         <header className="mb-6">
           <div className="flex items-start justify-between gap-4">
             <h1 className="font-heading min-w-0 scroll-m-24 text-3xl font-semibold tracking-tight">
               {/* A component's name is API: its page title stays English in Chinese too. */}
-              {lang === "zh" && kind === "doc" && fm.titleZh ? fm.titleZh : fm.title}
+              {lang === "zh" && kind !== "component" && fm.titleZh ? fm.titleZh : fm.title}
             </h1>
-            <PageActions route={route} zh={kind === "doc" && hasZhPage("doc", slug)} prev={prev} next={next} />
+            <PageActions route={route} zh={kind !== "component" && hasZhPage(kind, slug)} prev={prev} next={next} />
           </div>
           {fm.description ? (
             <p
@@ -87,9 +105,10 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
           <Content components={mdxComponents} />
         </div>
         {prev || next ? (
-          <nav aria-label={t.pager} className="mt-12 flex h-16 items-center justify-between gap-2">
+          // A pattern's title runs long, so each link takes at most half the row and its label wraps.
+          <nav aria-label={t.pager} className="mt-12 flex min-h-16 items-center justify-between gap-2">
             {prev ? (
-              <Link to={prev.to} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              <Link to={prev.to} className={buttonVariants({ variant: "secondary", size: "sm", className: "max-w-[calc(50%-0.25rem)]! text-left" })}>
                 <ChevronLeftIcon data-icon="inline-start" />
                 {prev.title}
               </Link>
@@ -97,7 +116,7 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
               <span />
             )}
             {next ? (
-              <Link to={next.to} className={buttonVariants({ variant: "secondary", size: "sm" })}>
+              <Link to={next.to} className={buttonVariants({ variant: "secondary", size: "sm", className: "max-w-[calc(50%-0.25rem)]! text-right" })}>
                 {next.title}
                 <ChevronRightIcon data-icon="inline-end" />
               </Link>

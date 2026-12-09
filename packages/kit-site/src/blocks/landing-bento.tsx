@@ -48,7 +48,11 @@ const copy = {
     of: "of $50",
     review: { title: "Review before you merge", text: "Every file an agent touched, with its diff." },
     keys: { title: "Keyboard first", text: "Every action has a key. Press it, don't hunt for it." },
-    palette: "Command palette",
+    shortcuts: [
+      { label: "Command palette", keys: ["⌘", "K"] },
+      { label: "Allow once", keys: ["⌘", "↵"] },
+      { label: "New session", keys: ["⌘", "N"] },
+    ],
   },
   zh: {
     heading: "一次智能体运行需要的一切，都在一屏里",
@@ -57,7 +61,7 @@ const copy = {
     command: "git push origin fix/session-list",
     allow: "允许一次",
     deny: "拒绝",
-    machines: { title: "所有机器一个列表", text: "笔记本、构建机和 GPU 机器用同一种方式汇报状态。" },
+    machines: { title: "所有机器，一张列表", text: "笔记本、构建机和 GPU 机器用同一种方式汇报状态。" },
     hosts: [
       { name: "MacBook Pro", status: "running" as const, note: "2 个会话" },
       { name: "build-box-02", status: "running" as const, note: "1 个会话" },
@@ -68,7 +72,11 @@ const copy = {
     of: "/ $50",
     review: { title: "合并前先审阅", text: "智能体动过的每个文件，连同它的差异。" },
     keys: { title: "键盘优先", text: "每个操作都有快捷键，按下即可，不必四处找。" },
-    palette: "命令面板",
+    shortcuts: [
+      { label: "命令面板", keys: ["⌘", "K"] },
+      { label: "允许一次", keys: ["⌘", "↵"] },
+      { label: "新建会话", keys: ["⌘", "N"] },
+    ],
   },
 }
 
@@ -80,7 +88,7 @@ const files = [
 
 function Cell({ title, text, className, children }: { title: string; text: string; className?: string; children: React.ReactNode }) {
   return (
-    <Card className={cn("gap-4 overflow-hidden", className)}>
+    <Card className={cn("gap-4 overflow-hidden md:min-h-56", className)}>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         <CardDescription>{text}</CardDescription>
@@ -161,11 +169,16 @@ export default function LandingBento() {
         </Cell>
 
         <Cell title={t.keys.title} text={t.keys.text} className="md:col-span-2">
-          <div className="flex items-center gap-2 text-sm">
-            <span className="text-muted-foreground flex-1">{t.palette}</span>
-            <Kbd>⌘</Kbd>
-            <Kbd>K</Kbd>
-          </div>
+          <ul className="flex flex-col gap-2">
+            {t.shortcuts.map((s) => (
+              <li key={s.label} className="flex items-center gap-2 text-sm">
+                <span className="text-muted-foreground min-w-0 flex-1 truncate">{s.label}</span>
+                {s.keys.map((k) => (
+                  <Kbd key={k}>{k}</Kbd>
+                ))}
+              </li>
+            ))}
+          </ul>
         </Cell>
       </div>
     </main>

@@ -110,7 +110,7 @@ export function MessageScrollerGroupChat() {
   return (
     <MessageScrollerProvider>
       <div className="relative flex flex-col gap-4">
-        <Card className="mx-auto h-140 w-full max-w-sm gap-0">
+        <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
           <CardHeader className="gap-1 border-b">
             <CardTitle>Group chat</CardTitle>
             <CardDescription>

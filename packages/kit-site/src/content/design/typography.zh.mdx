@@ -25,4 +25,5 @@ descriptionZh: "Geist 与 Geist Mono、各文字角色的字号，以及中文�
 - 中文回退到平台 UI 字体（PingFang SC、HarmonyOS Sans、MiSans、Microsoft YaHei UI）。`text-autospace` 负责补上中西文间距，没有人手动输入空格。在中文页面上，省略号、破折号和弯引号也取自该字体（一个在 `:lang(zh)` 下排在字体栈最前面的 `unicode-range` 别名）：Geist 会把「……」画成六个小小的拉丁句点。在 `:lang(zh)` 下，`--tracking-tight`/`--tracking-tighter` 的值为 0，因此带字距的标题类永远不会挤压中文；中文页面里标记了 `lang="en"` 的元素会重新用上拉丁字体栈和拉丁字距。
 - 字体只在一处设置：`--font-sans-latin` 存放拉丁字体栈（CJK 字体排在其后），`--font-sans` 在英文页面上就是这个栈，在中文页面上是 `"PK CJK Punctuation", var(--font-sans-latin)`，`--font-mono` 是代码字体。应用要更换字体就覆盖 `--font-sans-latin`，它会同时作用于两种语言；只覆盖 `--font-sans` 影响不到中文页面（`:root:lang(zh)` 的优先级高于 `:root`）。
 - Geist 的等宽数字保留了朴素的 0（没有代码感），但 1 会多出旗形和底脚，且每个数字占同样的宽度，因此静态数字会显得松散（「1,110」）。在数字原地变化或需要对齐的地方用 `tabular-nums`：表格的数字列、跳动的计时器或计数器、在阅读过程中更新的数值（滑块读数、实时百分比）。静态的计数、页码或价格保持比例数字。
+- 中文展示行（30px 及以上的 hero 或页面标题）在词组边界换行，绝不在词中断开（「看/得见」）：`text-wrap: balance` 不认识中文词。用 `<wbr>` 标出边界，并在标题上设 `break-keep wrap-break-word`，这样它只在边界处换行，词组长到一行放不下时仍会拆开。
 - 不用全大写标签，不用拉宽字距的眉标，除代码、路径或 ID 外一律不用等宽字体。

@@ -1,5 +1,5 @@
 {
-  "$comment": "Source of the en↔zh glossary. docs/ui-rewrite/glossary.md is generated from it (node packages/kit-site/scripts/gen-glossary.mjs); scripts/check-glossary.mjs enforces it. status: approved = in force; pending = the original PenguinHarness disagrees and the user has not ruled yet: the checker enforces the approved table's value, the codemod does not apply it. Patterns are JavaScript regular expressions (u flag; enPattern is case-insensitive).",
+  "$comment": "Source of the en↔zh glossary. docs/ui-rewrite/glossary.md is generated from it (node packages/kit-site/scripts/gen-glossary.mjs); scripts/check-glossary.mjs enforces it. status: approved = in force; pending = the original PenguinHarness disagrees and the user has not ruled yet: the checker enforces the approved table's value, the codemod does not apply it. decision: the ID of the ruling in `decisions` that settled the term. Patterns are JavaScript regular expressions (u flag; enPattern is case-insensitive).",
   "terms": [
     {
       "id": "session",
@@ -16,13 +16,14 @@
           "label": "对话 / 聊天 for a session"
         }
       ],
-      "notes": "A session holds a conversation. The original Web App also keeps the English “Session” in 33 of 108 strings; Chinese UI text uses 会话.",
+      "notes": "A session holds a conversation. Kit and app UI say 会话; the original Web App's English “Session” (33 of 108) is drift. The penguin.ooo docs prose keeps its own rule (Session in English).",
       "status": "approved",
       "original": {
         "agrees": "mostly",
         "summary": "Web App pairs: 会话 73, Session (English) 33, 对话 6 of 108. Docs prose keeps “Session” 780× vs 会话 500× (writing-skill rule).",
         "example": "packages/web/src/lib/strings.ts:634 选择会话"
-      }
+      },
+      "decision": "D8"
     },
     {
       "id": "conversation",
@@ -52,7 +53,7 @@
       "id": "agent",
       "en": "agent",
       "zh": "Agent",
-      "context": "noun; keep English, capital A, spaced from Chinese",
+      "context": "noun, including navigation and page titles; keep English, capital A, spaced from Chinese",
       "enPattern": "\\bagents?\\b",
       "enExclude": "\\b(user[- ]agent|sub-?agents?)\\b",
       "accept": [
@@ -67,21 +68,21 @@
         },
         {
           "pattern": "代理(?!服务器|地址|设置|配置)",
-          "label": "代理 (collides with proxy)"
+          "label": "代理 for an agent (代理 is also “proxy”)"
         },
         {
           "pattern": "助手|助理",
           "label": "助手 / 助理"
         }
       ],
-      "notes": "代理 is only forbidden where the English says agent, because 代理 is also “proxy”.",
-      "status": "pending",
-      "pendingId": "D1",
+      "notes": "One word everywhere, nav and page titles included. 代理 is only forbidden where the English says agent, because 代理 is also “proxy”. PenguinHarness's own nav label 智能体 changes to Agent in P4.",
+      "status": "approved",
       "original": {
         "agrees": "no",
         "summary": "Deliberate split, documented in the header of packages/web/src/lib/strings.ts: 「智能体」 names the surface (nav entry, list page, grouping option, panel), and “Agent” stays in running text. Web App pairs: Agent 220, 智能体 46 of 277. Overall: Agent ≈5 000, 智能体 338, 代理 229 (docs).",
         "example": "packages/web/src/lib/strings.ts:103 nav.agents → 智能体"
-      }
+      },
+      "decision": "D1"
     },
     {
       "id": "subagent",
@@ -107,13 +108,13 @@
         }
       ],
       "notes": "Follows agent.",
-      "status": "pending",
-      "pendingId": "D1",
+      "status": "approved",
       "original": {
         "agrees": "mostly",
         "summary": "子 Agent 346 (docs, landing), 子智能体 8 (Web App 4: the dock launcher and the child-session label).",
         "example": "packages/web/src/lib/strings.ts:687 子智能体有待审批"
-      }
+      },
+      "decision": "D1"
     },
     {
       "id": "workspace",
@@ -137,7 +138,9 @@
         "agrees": "yes",
         "summary": "Web App pairs: 工作区 36, Workspace (English) 7 of 45; 工作空间 0 anywhere. Docs prose keeps “Workspace” 184×.",
         "example": "packages/web/src/lib/strings.ts:4549 仅工作区可写"
-      }
+      },
+      "decision": "D8",
+      "notes": "Kit and app UI say 工作区. The penguin.ooo docs prose keeps its own rule (Workspace in English)."
     },
     {
       "id": "approve",
@@ -159,32 +162,34 @@
           "label": "通过 / 同意 / 采纳"
         }
       ],
-      "notes": "A decision on a request or a plan. The button never says 审批.",
+      "notes": "The decision on a request or a plan: the 批准 button, 已批准. The button never says 审批. A call let through without a decision is 放行 (see auto-approve).",
       "status": "approved",
       "original": {
         "agrees": "yes",
         "summary": "Resolved state “Approved” → 已批准 (chat.decisionAllow, settings.moduleRequests). The tool-call button is English “Allow” → 允许, which is the allow row. Approval-mode names use 放行; see D2.",
         "example": "packages/web/src/lib/strings.ts:4694 已批准"
-      }
+      },
+      "decision": "D2"
     },
     {
       "id": "allow",
       "en": "allow (scope)",
       "zh": "允许",
-      "context": "button with a scope: 允许本次 / 本会话内允许 / 始终允许",
+      "context": "button with a scope: 仅本次允许 / 本会话内允许 / 始终允许",
       "enPattern": "\\ballow(ed)?\\b",
       "enExclude": "\\ballow-all\\b|\\ballowed (to|values?|characters?|in|origins?|hosts?)\\b",
       "accept": [
         "允许"
       ],
       "forbidden": [],
-      "notes": "Scope words: 本次 (this time), 本会话内 (this session), 始终 (always). Not 总是允许 / 永久允许.",
+      "notes": "Scope words: 仅本次 (this time), 本会话内 (this session), 始终 (always). Not 总是允许 / 永久允许.",
       "status": "approved",
       "original": {
         "agrees": "yes",
         "summary": "chat.approve “Allow” → 允许; 允许 197× overall. No scope buttons in the original; it uses 总是询问 for always-ask.",
         "example": "packages/web/src/lib/strings.ts:4688 允许"
-      }
+      },
+      "decision": "D2"
     },
     {
       "id": "allow-always",
@@ -208,7 +213,8 @@
         "agrees": "n/a",
         "summary": "Not in the original UI.",
         "example": ""
-      }
+      },
+      "decision": "D2"
     },
     {
       "id": "approval",
@@ -257,37 +263,28 @@
     {
       "id": "auto-approve",
       "en": "auto-approve",
-      "zh": "自动批准",
-      "context": "verb, setting, resolved state",
+      "zh": "自动放行",
+      "context": "verb, setting, resolved state (auto-approved → 自动放行)",
       "enPattern": "\\bauto-?approv",
       "accept": [
-        "自动批准"
+        "自动放行"
       ],
       "forbidden": [
         {
-          "pattern": "自动审批",
-          "label": "自动审批",
+          "pattern": "自动(批准|审批|通过|允许)",
+          "label": "自动批准 / 自动审批 / 自动通过 / 自动允许",
           "anywhere": true,
-          "replace": "自动批准"
-        },
-        {
-          "pattern": "自动(通过|允许)",
-          "label": "自动通过 / 自动允许",
-          "anywhere": true,
-          "replace": "自动批准"
-        },
-        {
-          "pattern": "自动放行",
-          "label": "自动放行"
+          "replace": "自动放行"
         }
       ],
-      "status": "pending",
-      "pendingId": "D2",
+      "status": "approved",
       "original": {
-        "agrees": "no",
+        "agrees": "yes",
         "summary": "“Auto-approved” → 自动放行 (agent.permissionReadDescription, agent.mcpPermissionReadDescription); 自动批准 appears only in docs (5).",
         "example": "packages/web/src/lib/strings.ts:2277 自动放行"
-      }
+      },
+      "decision": "D2",
+      "notes": "放行 lets a call through without anyone deciding; 批准 is a decision."
     },
     {
       "id": "tool-call",
@@ -345,31 +342,56 @@
           "label": "令牌 (auth tokens only)"
         }
       ],
-      "notes": "令牌 is for auth and access tokens only. Design tokens: see design-token.",
-      "status": "pending",
-      "pendingId": "D4",
+      "notes": "令牌 is for auth and access tokens only (see auth-token). Design tokens: see design-token.",
+      "status": "approved",
       "original": {
         "agrees": "partly",
         "summary": "Case is mixed: Token 564× vs token 410× (docs prefer lowercase). Web App pairs: Token 22, token 13, 令牌 1.",
         "example": "packages/web/src/lib/strings.ts:4852 输入 tokens"
-      }
+      },
+      "decision": "D4"
     },
     {
       "id": "design-token",
       "en": "design token",
-      "zh": "令牌",
-      "context": "noun: a theme value (颜色令牌, 动效令牌)",
+      "zh": "设计 Token / 主题 Token",
+      "context": "noun: a theme value (颜色 Token, 动效 Token); keep English, capital T",
       "enPattern": "\\b(design|theme|color|chart|motion|focus|hover|spacing|radius|shadow|layout) tokens?\\b",
+      "accept": [
+        "Token"
+      ],
+      "forbidden": [
+        {
+          "pattern": "令牌",
+          "label": "令牌 for a design token (auth tokens only)"
+        }
+      ],
+      "status": "approved",
+      "original": {
+        "agrees": "partly",
+        "summary": "The research table does not cover it. The component gallery, which the kit site replaces, uses 令牌 throughout (packages/ui-gallery/src/strings.ts, 14×), and so does the Web App's theme-pack page. The kit site today writes “主题 token”.",
+        "example": "packages/ui-gallery/src/strings.ts:1186 当前主题的图表令牌"
+      },
+      "decision": "D5",
+      "notes": "The Chinese is ambiguous: 令牌 is also an auth token. The checker tells the senses apart by the English: design / theme token vs access / API token."
+    },
+    {
+      "id": "auth-token",
+      "en": "access token / API token",
+      "zh": "令牌",
+      "context": "noun: a credential (访问令牌, API 令牌)",
+      "enPattern": "\\b(access|api|auth|bearer|refresh|session|sign-?in) tokens?\\b",
       "accept": [
         "令牌"
       ],
       "forbidden": [],
-      "status": "pending",
-      "pendingId": "D5",
+      "notes": "The only sense of 令牌.",
+      "status": "approved",
+      "decision": "D5",
       "original": {
-        "agrees": "n/a",
-        "summary": "The research table does not cover it. The component gallery, which the kit site replaces, uses 令牌 throughout (packages/ui-gallery/src/strings.ts, 14×), and so does the Web App's theme-pack page. The kit site today writes “主题 token”.",
-        "example": "packages/ui-gallery/src/strings.ts:1186 当前主题的图表令牌"
+        "agrees": "yes",
+        "summary": "令牌 is used for auth tokens (desktop one-time token, CLI session token).",
+        "example": ""
       }
     },
     {
@@ -449,17 +471,18 @@
       "forbidden": [
         {
           "pattern": "执行",
-          "label": "执行 for a run"
+          "label": "执行 for a run (allowed when the English says execute, or the object is a command or action)"
         }
       ],
-      "notes": "Not required in pairs: “run” has too many senses (跑, 运行中, 正在…).",
-      "status": "pending",
-      "pendingId": "D6",
+      "notes": "执行 is allowed when the English says execute or the object is a command or action (执行命令, 执行插件操作). Not required in pairs: “run” has too many senses (跑, 运行中, 正在…).",
+      "status": "approved",
       "original": {
         "agrees": "mostly",
         "summary": "Web App pairs: 运行 55, 执行 16, 跑 3 of 94. 执行 is used for commands and actions: “Run plugin action” → 执行插件操作, “Enter to run” → Enter 执行.",
         "example": "packages/web/src/lib/strings.ts:936 执行插件操作"
-      }
+      },
+      "decision": "D6",
+      "enExclude": "\\bexecut\\w*|\\b(commands?|actions?)\\b"
     },
     {
       "id": "plan-mode",
@@ -573,63 +596,66 @@
     },
     {
       "id": "reasoning-effort",
-      "en": "reasoning effort",
-      "zh": "推理强度",
-      "context": "setting name",
+      "en": "reasoning effort / thinking level",
+      "zh": "思考等级",
+      "context": "setting name; the English label is “Thinking level”",
       "enPattern": "\\b(reasoning|thinking) (effort|level)s?\\b",
       "accept": [
-        "推理强度"
+        "思考等级"
       ],
       "forbidden": [
         {
-          "pattern": "推理(努力|工作量|等级)",
-          "label": "推理努力 / 推理工作量 / 推理等级",
+          "pattern": "推理(强度|努力|工作量|等级)",
+          "label": "推理强度 / 推理努力 / 推理工作量 / 推理等级",
           "anywhere": true,
-          "replace": "推理强度"
+          "replace": "思考等级"
         },
         {
-          "pattern": "思考(等级|强度|级别)",
-          "label": "思考等级 / 思考强度 / 思考级别"
+          "pattern": "思考(强度|级别)",
+          "label": "思考强度 / 思考级别",
+          "anywhere": true,
+          "replace": "思考等级"
         }
       ],
-      "status": "pending",
-      "pendingId": "D3",
+      "status": "approved",
       "original": {
-        "agrees": "no",
+        "agrees": "yes",
         "summary": "“Thinking level” → 思考等级 everywhere in the product: Web App pairs 10 of 10, 179× overall. 推理强度 10× (one blog post and docs); 思考强度 21× (landing).",
         "example": "packages/web/src/lib/strings.ts:4273 思考等级"
-      }
+      },
+      "decision": "D3"
     },
     {
       "id": "mcp-server",
       "en": "MCP server",
-      "zh": "MCP 服务器",
-      "context": "noun",
+      "zh": "MCP Server",
+      "context": "noun; keep English, capital S",
       "enPattern": "\\bMCP servers?\\b",
       "accept": [
-        "MCP 服务器"
+        "MCP Server"
       ],
       "forbidden": [
+        {
+          "pattern": "MCP ?服务器",
+          "label": "MCP 服务器",
+          "anywhere": true,
+          "replace": "MCP Server"
+        },
         {
           "pattern": "MCP ?服务(?!器)",
           "label": "MCP 服务",
           "anywhere": true,
-          "replace": "MCP 服务器"
-        },
-        {
-          "pattern": "MCP ?Servers?",
-          "label": "MCP Server in zh text",
-          "anywhere": true,
-          "replace": "MCP 服务器"
+          "replace": "MCP Server"
         }
       ],
-      "status": "pending",
-      "pendingId": "D7",
+      "status": "approved",
       "original": {
         "agrees": "partly",
         "summary": "Web App pairs: MCP 服务器 13 (plugins pages), MCP Server 8 (agent settings MCP tab). Docs: MCP Server 81, MCP 服务器 15.",
         "example": "packages/web/src/lib/strings.ts:2289 添加 MCP Server"
-      }
+      },
+      "decision": "D7",
+      "notes": "The original is split between MCP 服务器 and MCP Server, so the English stays."
     },
     {
       "id": "workbench",
@@ -641,12 +667,13 @@
         "工作台"
       ],
       "forbidden": [],
-      "status": "proposed",
+      "status": "approved",
       "original": {
         "agrees": "yes",
         "summary": "Web App pairs 58 of 61 (Workbench kept in English 5×). 工作台 723× overall.",
         "example": "packages/web/src/lib/strings.ts:633 此会话工作台暂不可用"
-      }
+      },
+      "decision": "P1"
     },
     {
       "id": "machine",
@@ -665,40 +692,45 @@
           "label": "设备 for a machine"
         }
       ],
-      "status": "proposed",
+      "status": "approved",
       "original": {
         "agrees": "yes",
         "summary": "Web App pairs 110 of 120 (主机 1).",
         "example": ""
       },
-      "enExclude": "\\bvirtual machines?\\b|\\bstate machines?\\b"
+      "enExclude": "\\bvirtual machines?\\b|\\bstate machines?\\b",
+      "decision": "P1"
     },
     {
       "id": "dock",
       "en": "dock",
-      "zh": "停靠栏",
-      "context": "noun (the kit's Dock: the tabbed side or bottom panel)",
+      "zh": "Dock",
+      "context": "noun (the kit's Dock: the tabbed side or bottom panel); keep English, capital D",
       "enPattern": "\\bdocks?\\b",
       "enExclude": "\\bDock(Tab|Header|Content|Close|Actions|ResizeHandle|TabList)\\b|\\bthe Dock component\\b",
       "accept": [
-        "停靠栏",
-        "侧边栏",
-        "侧栏",
-        "面板"
+        "Dock"
       ],
       "forbidden": [
+        {
+          "pattern": "停靠栏",
+          "label": "停靠栏",
+          "anywhere": true,
+          "replace": "Dock"
+        },
         {
           "pattern": "程序坞",
           "label": "程序坞 (the macOS Dock)"
         }
       ],
-      "notes": "The macOS Dock keeps its name: “Dock”. The original app never names the dock; it says 右侧栏 / 下侧栏 / 面板.",
-      "status": "proposed",
+      "notes": "No settled Chinese: the original never names the dock (右侧栏 / 下侧栏 / 面板) and 停靠栏 is rare.",
+      "status": "approved",
       "original": {
         "agrees": "partly",
         "summary": "The Web App does not name the dock: “Right sidebar” → 右侧栏, “Bottom panel” → 下侧栏, a dock tab → 面板. 停靠栏 12× (landing 6, ui-gallery 4).",
         "example": "packages/web/src/lib/strings.ts:668 右侧栏"
-      }
+      },
+      "decision": "P1"
     },
     {
       "id": "harness",
@@ -719,12 +751,13 @@
           "replace": "Harness"
         }
       ],
-      "status": "proposed",
+      "status": "approved",
       "original": {
         "agrees": "yes",
         "summary": "Kept in English everywhere; the writing skill (zh-style.md) bans 夹具 / 线束 / 挽具.",
         "example": ".agents/skills/penguin-harness-writing/reference/zh-style.md"
-      }
+      },
+      "decision": "P1"
     },
     {
       "id": "plugin",
@@ -736,12 +769,13 @@
         "插件"
       ],
       "forbidden": [],
-      "status": "proposed",
+      "status": "approved",
       "original": {
         "agrees": "yes",
         "summary": "Web App pairs 118 of 121; 插件 2 070× overall.",
         "example": ""
-      }
+      },
+      "decision": "P1"
     },
     {
       "id": "theme-pack",
@@ -753,12 +787,13 @@
         "主题包"
       ],
       "forbidden": [],
-      "status": "proposed",
+      "status": "approved",
       "original": {
         "agrees": "yes",
         "summary": "Web App pairs 16 of 16.",
         "example": ""
-      }
+      },
+      "decision": "P1"
     },
     {
       "id": "safe-mode",
@@ -770,12 +805,14 @@
         "安全模式"
       ],
       "forbidden": [],
-      "status": "proposed",
+      "status": "approved",
       "original": {
         "agrees": "yes",
         "summary": "rescue.* in the Web App: “Safe mode” → 安全模式; “rescue” is only an internal name.",
         "example": "packages/web/src/lib/strings.ts:1184 已在安全模式"
-      }
+      },
+      "decision": "P1",
+      "notes": "Rescue mode is 安全模式; “rescue” is only an internal name."
     },
     {
       "id": "skill",
@@ -789,12 +826,13 @@
       ],
       "forbidden": [],
       "notes": "Docs prose keeps “Skill”; UI says 技能.",
-      "status": "proposed",
+      "status": "approved",
       "original": {
         "agrees": "yes",
         "summary": "Web App pairs: 技能 57, Skill 8 of 68.",
         "example": ""
-      }
+      },
+      "decision": "P1"
     },
     {
       "id": "project",
@@ -807,14 +845,15 @@
         "项目"
       ],
       "forbidden": [],
-      "notes": "In generic kit demos (a code project) 项目 is fine.",
-      "status": "proposed",
+      "notes": "PenguinHarness's Project stays English. In generic kit demos (a code project) 项目 is fine.",
+      "status": "approved",
       "original": {
         "agrees": "n/a",
         "summary": "Web App pairs: Project 78, 项目 24 of 103.",
         "example": "packages/web/src/lib/strings.ts:2059 当前 Project 还没有智能体"
       },
-      "requireInPair": false
+      "requireInPair": false,
+      "decision": "P1"
     },
     {
       "id": "task",
@@ -827,60 +866,68 @@
         "Task"
       ],
       "forbidden": [],
-      "status": "proposed",
+      "status": "approved",
       "original": {
         "agrees": "yes",
         "summary": "Web App pairs: 任务 41, Task 4 of 46.",
         "example": ""
-      }
+      },
+      "decision": "P1"
     },
     {
       "id": "trace",
       "en": "trace",
       "zh": "Trace",
-      "context": "noun; keep English. An imported .jsonl file is 轨迹文件",
+      "context": "noun; keep English. An imported .jsonl file is a Trace 文件",
       "enPattern": "\\btraces?\\b",
       "enExclude": "\\bstack ?traces?\\b",
       "accept": [
-        "Trace",
-        "轨迹"
+        "Trace"
       ],
       "forbidden": [
+        {
+          "pattern": "轨迹",
+          "label": "轨迹",
+          "anywhere": true,
+          "replace": "Trace"
+        },
         {
           "pattern": "追踪",
           "label": "追踪"
         }
       ],
-      "status": "proposed",
+      "status": "approved",
       "original": {
-        "agrees": "yes",
+        "agrees": "mostly",
         "summary": "Web App pairs: Trace 21, 轨迹 5 of 25.",
         "example": ""
-      }
+      },
+      "decision": "P1"
     },
     {
       "id": "provider",
       "en": "provider",
-      "zh": "供应商",
-      "context": "noun (a model provider)",
+      "zh": "Provider",
+      "context": "noun (a model provider); keep English",
       "enPattern": "\\bproviders?\\b",
       "accept": [
-        "供应商",
-        "厂商"
+        "Provider"
       ],
       "forbidden": [
         {
-          "pattern": "提供商|服务商",
-          "label": "提供商 / 服务商"
+          "pattern": "供应商|服务商|厂商|提供商",
+          "label": "供应商 / 服务商 / 厂商 / 提供商"
         }
       ],
-      "status": "proposed",
+      "status": "approved",
       "original": {
         "agrees": "partly",
         "summary": "Web App pairs: 供应商 7, 服务商 3, 厂商 3, 提供商 1 of 18. 供应商 376× overall.",
         "example": ""
       },
-      "enExclude": "\\bprovider component\\b|\\bcontext provider\\b|[A-Za-z]Provider\\b|\\bProvider\\b(?= component)"
+      "enExclude": "\\bprovider component\\b|\\bcontext provider\\b|[A-Za-z]Provider\\b|\\bProvider\\b(?= component)",
+      "decision": "P1",
+      "notes": "The original is split four ways, so the English stays."
     },
     {
       "id": "server",
@@ -894,12 +941,14 @@
         "服务器"
       ],
       "forbidden": [],
-      "status": "proposed",
+      "status": "approved",
       "original": {
         "agrees": "n/a",
         "summary": "Web App pairs for “server”: 服务端 133, 服务器 47 of 230.",
         "example": ""
-      }
+      },
+      "decision": "P1",
+      "notes": "服务端 is PenguinHarness's server; 服务器 only for a machine that serves."
     },
     {
       "id": "memory",
@@ -912,33 +961,40 @@
         "记忆"
       ],
       "forbidden": [],
-      "status": "proposed",
+      "status": "approved",
       "original": {
         "agrees": "yes",
         "summary": "Web App pairs: 记忆 42 of 48.",
         "example": ""
-      }
+      },
+      "decision": "P1"
     },
     {
       "id": "approval-mode-names",
       "en": "allow-all / read-only / deny-all / always-ask",
       "zh": "全部放行 / 放行只读 / 全部拒绝 / 总是询问",
       "context": "names of the four approval modes",
-      "enPattern": "\\b(approve|allow) (everything|all)\\b|\\bapprove read-only\\b",
+      "enPattern": "\\b(approve|allow) everything\\b|\\bapprove read-only\\b",
       "accept": [
         "放行"
       ],
       "forbidden": [],
-      "status": "pending",
-      "pendingId": "D2",
+      "status": "approved",
       "original": {
-        "agrees": "n/a",
+        "agrees": "yes",
         "summary": "放行 is the original's word for an approval mode letting calls through: Web App, docs (chat, agents, concepts, agent-api) and four blog posts.",
         "example": "packages/web/src/lib/strings.ts:4601 全部放行"
-      }
+      },
+      "decision": "D2",
+      "notes": "总是询问 keeps 总是: it is a mode name, not a scope button (始终允许). The original's mode names are \"Approve everything\" / \"Approve read-only\" (packages/web/src/lib/strings-en.ts approvalModeNames); a batch button \"Approve all\" is a decision, 全部批准."
     }
   ],
   "typography": [
+    {
+      "id": "english-fallback",
+      "rule": "When no Chinese term is settled — products disagree, the original PenguinHarness is split, or the Chinese is ambiguous — keep the English term, in its usual capitalisation, spaced from Chinese (Agent, Token, 设计 Token, MCP Server, Dock, Harness, Project, Trace, Provider).",
+      "check": "the term table: accept and forbidden on each kept-English term"
+    },
     {
       "id": "spacing",
       "rule": "One half-width space between Chinese and Latin letters or digits: 「Agent 会话」「6 月 2 日」「共 {count} 页」. No space beside full-width punctuation.",
@@ -975,78 +1031,69 @@
       "check": "AutoCorrect"
     }
   ],
-  "pending": [
+  "pending": [],
+  "decisions": [
     {
       "id": "D1",
-      "title": "agent: Agent everywhere, or 「智能体」 for the surface?",
-      "approved": "Agent (keep English) everywhere; forbid 智能体 and 代理.",
-      "original": "A deliberate, documented split: 「智能体」 names the surface (the Agents nav entry and page, the grouping option, the panel), and “Agent” stays in running text (header of packages/web/src/lib/strings.ts; the writing skill copies 「智能体」 as a UI label). Web App pairs: Agent 220, 智能体 46 of 277. Docs and blog posts use Agent ≈2 900× and 智能体 135×. Sub-agent is 子 Agent 346× and 子智能体 8×.",
-      "caseOriginal": "Users met 「智能体」 as the name of the page they open every day, and the split is written down in the code. A page or nav name in Chinese reads better than a bare English noun.",
-      "caseApproved": "The original does not keep its own split: 智能体 also appears inside running text (agent.authorInfo uses both words in one sentence; the AI-create prompts and kit-site copy say 让智能体… in prose). The kit's components are generic, so they have no nav surface to label. The research found the field split three ways (Agent, 智能体, 代理), and one word is the only rule a checker can enforce.",
-      "recommendation": "Keep Agent as the one term in kit components, blocks and the kit site. Allow 「智能体」 only as the name of PenguinHarness's own Agents page and nav entry, when the app is rebuilt on the kit; enforce that with a per-key allowlist, not a general exception. If you would rather keep the original's split as it is, flip agent to accept 智能体 for keys ending in nav/title/page."
+      "title": "agent",
+      "ruling": "“Agent” everywhere, navigation and page titles included. 智能体 and 代理 (for agent) are forbidden. Sub-agent is 子 Agent. PenguinHarness's own nav label 智能体 changes to Agent in P4.",
+      "reason": "The original is split (智能体 for the surface, Agent in prose) and does not keep its own split, and the field is split three ways. No Chinese is settled, so the English stays.",
+      "original": "A deliberate, documented split: 「智能体」 names the surface (the Agents nav entry and page, the grouping option, the panel), and “Agent” stays in running text (header of packages/web/src/lib/strings.ts; the writing skill copies 「智能体」 as a UI label). Web App pairs: Agent 220, 智能体 46 of 277. Docs and blog posts use Agent ≈2 900× and 智能体 135×. Sub-agent is 子 Agent 346× and 子智能体 8×."
     },
     {
       "id": "D2",
-      "title": "approval modes and auto-approve: 放行 or 批准?",
-      "approved": "approve 批准, allow 允许 (本次 / 本会话内 / 始终), auto-approve 自动批准.",
-      "original": "The tool-call button is “Allow” → 允许 and the resolved state is 已批准, which match the table. But the four approval modes are 全部放行 / 放行只读 / 全部拒绝 / 总是询问, and “auto-approved” is 自动放行. That wording is used the same way in the Web App, the docs (chat, agents, concepts, agent-api, configuration) and four blog posts.",
-      "caseOriginal": "The wording is consistent and has been in the docs and posts for a long time, and 放行 is precise: it lets a call through without anyone deciding. 自动批准 implies a decision, which nobody makes.",
-      "caseApproved": "One verb family (批准 / 允许 / 拒绝) is easier to learn than four (批准, 允许, 放行, 拒绝). The research found 自动批准 in Lobe, VS Code and Roo, and no product outside PenguinHarness uses 放行.",
-      "recommendation": "Keep the original: 放行 for approval-mode names and 自动放行 for auto-approve, because it is consistent, established and more precise. Keep 批准 for the decision (已批准) and 允许 for scope buttons. Also adopt 始终 over 总是 for the scope button only (始终允许), and keep the mode name 总是询问 as it is."
+      "title": "approval modes and auto-approve",
+      "ruling": "Keep the original's 放行 family: 全部放行 / 放行只读 / 全部拒绝 / 总是询问, and auto-approved → 自动放行. 批准 is for the decision (批准 button, 已批准). 允许 is for scope buttons (仅本次允许 / 本会话内允许 / 始终允许).",
+      "reason": "放行 is established and consistent across the Web App, docs and posts, and precise: it lets a call through without a decision.",
+      "original": "The tool-call button is “Allow” → 允许 and the resolved state is 已批准, which match the table. But the four approval modes are 全部放行 / 放行只读 / 全部拒绝 / 总是询问, and “auto-approved” is 自动放行. That wording is used the same way in the Web App, the docs (chat, agents, concepts, agent-api, configuration) and four blog posts."
     },
     {
       "id": "D3",
-      "title": "reasoning effort: 推理强度 or 思考等级?",
-      "approved": "推理强度.",
-      "original": "思考等级, used the same way throughout the product: the Web App's composer, Project defaults, company mode and API settings (10 of 10 pairs, 179× overall). The English is “Thinking level”. 推理强度 appears 10×, in one blog post and in docs.",
-      "caseOriginal": "The term is consistent, appears on a control users touch in every conversation, and pairs with the English the app already ships.",
-      "caseApproved": "Lobe, Roo, Kimi and Qoder say 推理强度, and “effort” is what provider APIs call it (reasoning_effort). 等级 suggests discrete grades, but the setting is a dial.",
-      "recommendation": "Keep 思考等级, paired with “Thinking level” in English. The original is consistent, and the kit's one 推理强度 (the model selector demo) should follow the product."
+      "title": "reasoning effort",
+      "ruling": "思考等级; the English label is “Thinking level”.",
+      "reason": "The product says 思考等级 on every surface (10 of 10 Web App pairs, 179× overall).",
+      "original": "思考等级, used the same way throughout the product: the Web App's composer, Project defaults, company mode and API settings (10 of 10 pairs, 179× overall). The English is “Thinking level”. 推理强度 appears 10×, in one blog post and in docs."
     },
     {
       "id": "D4",
-      "title": "Token: case, and 令牌",
-      "approved": "Token, capital T; 令牌 only for auth tokens.",
-      "original": "Mixed: Token 564× and token 410× (the docs mostly lowercase). The Web App writes 输入 tokens / 压缩阈值（token） next to 总 Token. 令牌 is used for auth tokens (desktop one-time token, CLI session token), which agrees with the table.",
-      "caseOriginal": "Lowercase token reads as a common noun, as Claude Code's docs write it.",
-      "caseApproved": "The original is inconsistent even inside one screen, so either choice changes something. Capital T matches Agent and the Web App's dictionary comment (“keep domain terms capitalized… Token”).",
-      "recommendation": "Token, capital T, as approved. The original contradicts itself, so the approved table wins."
+      "title": "Token",
+      "ruling": "Token, capital T, for the LLM unit. 令牌 only for auth and access tokens.",
+      "reason": "The original contradicts itself on case; capital T matches Agent and the Web App's own dictionary note.",
+      "original": "Mixed: Token 564× and token 410× (the docs mostly lowercase). The Web App writes 输入 tokens / 压缩阈值（token） next to 总 Token. 令牌 is used for auth tokens (desktop one-time token, CLI session token), which agrees with the table."
     },
     {
       "id": "D5",
-      "title": "design token: 令牌 or “token”?",
-      "approved": "Not covered. The table reserves 令牌 for auth tokens.",
-      "original": "The component gallery that the kit site replaces says 令牌 for design tokens throughout (14×: 图表令牌, 进出令牌, 布局令牌), and so does the Web App's theme-pack page (主题包没有写的令牌与配方). The kit site today writes 主题 token.",
-      "caseOriginal": "The gallery is the kit site's direct predecessor and is consistent. The table's rule was written to keep LLM tokens away from 令牌, and a design token is not an LLM token.",
-      "caseApproved": "With two meanings for 令牌 (auth and design), and Token for the LLM unit, a reader sees three words for one English word.",
-      "recommendation": "令牌 for design tokens (颜色令牌, 动效令牌), as the gallery does, and Token for the LLM unit. Context always tells auth tokens and design tokens apart."
+      "title": "design token",
+      "ruling": "Keep English: 设计 Token / 主题 Token. 令牌 only for auth and access tokens. The checker tells the senses apart by the English: design token or theme token vs access token or API token.",
+      "reason": "The Chinese is ambiguous: 令牌 also means an auth token.",
+      "original": "The component gallery that the kit site replaces says 令牌 for design tokens throughout (14×: 图表令牌, 进出令牌, 布局令牌), and so does the Web App's theme-pack page (主题包没有写的令牌与配方). The kit site today writes 主题 token."
     },
     {
       "id": "D6",
-      "title": "run: 运行 only, or 执行 for commands?",
-      "approved": "运行; avoid 执行.",
-      "original": "运行 55, 执行 16 of 94 Web App pairs. 执行 is kept for commands and actions: 执行插件操作, Enter 执行, 执行命令.",
-      "caseOriginal": "执行命令 is idiomatic Chinese, and the original is consistent about the split.",
-      "caseApproved": "One word is simpler to check. The table's own note says avoid 执行 for the noun “a run”.",
-      "recommendation": "运行 for agents, tools, tests and the noun (一次运行); allow 执行 for commands and actions. The checker forbids 执行 only where the English says run and no command or action is in sight."
+      "title": "run",
+      "ruling": "运行 by default. 执行 is allowed when the English says execute, or the object is a command or action.",
+      "reason": "The original keeps 执行 for commands and actions (执行命令, 执行插件操作), and that is idiomatic.",
+      "original": "运行 55, 执行 16 of 94 Web App pairs. 执行 is kept for commands and actions: 执行插件操作, Enter 执行, 执行命令."
     },
     {
       "id": "D7",
-      "title": "MCP server: MCP 服务器 or MCP Server?",
-      "approved": "MCP 服务器.",
-      "original": "Split by screen: the Web App's plugin pages say MCP 服务器 (13), and the agent settings MCP tab keeps MCP Server (8). The docs use MCP Server 81× and MCP 服务器 15×.",
-      "caseOriginal": "MCP Server is the spec's own name, and the docs lean that way.",
-      "caseApproved": "The original contradicts itself between two screens of the same app. MCP 服务器 is what Claude Code, Cursor, VS Code, Lobe and Dify use.",
-      "recommendation": "MCP 服务器, as approved. The original contradicts itself."
+      "title": "MCP server",
+      "ruling": "Keep English: MCP Server. MCP 服务器 and MCP 服务 are forbidden.",
+      "reason": "The original is split between screens (MCP 服务器 13, MCP Server 8) and the docs lean English, so no Chinese is settled.",
+      "original": "Split by screen: the Web App's plugin pages say MCP 服务器 (13), and the agent settings MCP tab keeps MCP Server (8). The docs use MCP Server 81× and MCP 服务器 15×."
     },
     {
       "id": "D8",
-      "title": "session and workspace: 会话 / 工作区, or the English kept in Chinese text?",
-      "approved": "会话 and 工作区; forbid 工作空间.",
-      "original": "The Web App's UI mostly agrees: for “session” 会话 73, English “Session” 33 and 对话 6 of 108; for “workspace” 工作区 36 and Workspace 7 of 45. Docs and blog prose follow the writing skill, which keeps the English: Session 780× vs 会话 500×, Workspace 184× vs 工作区 41×. The Web App also renders “conversation” as 会话 in 38 of 169 strings.",
-      "caseOriginal": "Readers of penguin.ooo's docs met Session and Workspace as named concepts, and the English matches the API and CLI (session_id, --workspace).",
-      "caseApproved": "In the UI the original already uses 会话 and 工作区 most of the time; the English forms there are drift. A Chinese reader scans a Chinese label faster, and every comparable product uses 会话 / 工作区.",
-      "recommendation": "Kit components, blocks and the kit site's zh pages use 会话 and 工作区, as approved. The penguin.ooo docs keep their own prose rule; this checker does not read them. Clean up the Web App's English “Session” and its conversation→会话 drift when it moves onto the kit."
+      "title": "session and workspace",
+      "ruling": "会话 and 工作区 in the kit and app UI. The penguin.ooo docs prose may keep its own rule (English in prose); this checker does not read it.",
+      "reason": "The original UI already uses 会话 and 工作区 most of the time; the English forms there are drift.",
+      "original": "The Web App's UI mostly agrees: for “session” 会话 73, English “Session” 33 and 对话 6 of 108; for “workspace” 工作区 36 and Workspace 7 of 45. Docs and blog prose follow the writing skill, which keeps the English: Session 780× vs 会话 500×, Workspace 184× vs 工作区 41×. The Web App also renders “conversation” as 会话 in 38 of 169 strings."
+    },
+    {
+      "id": "P1",
+      "title": "PenguinHarness's own terms",
+      "ruling": "Keep 工作台, 机器, 插件, 主题包, 技能, 任务, 记忆. English, because no Chinese is settled: Dock (not 停靠栏), Harness, Project, Trace (not 轨迹), Provider (供应商 / 服务商 / 厂商 / 提供商 are split). 服务端 for PenguinHarness's server. 安全模式 for rescue mode.",
+      "reason": "The same rule: where the original and the field agree, the Chinese stays; where they do not, the English does."
     }
   ]
 }

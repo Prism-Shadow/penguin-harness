@@ -142,6 +142,9 @@ export default function SettingsDialog() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
   const [page, setPage] = React.useState<PageId>("general")
   const label = t.pages[page]
+  // The block opens on load, not from a click or a key: focus goes to the dialog itself, so no
+  // ring is drawn on the first field before anyone has touched the page. Tab reaches the fields.
+  const popupRef = React.useRef<HTMLDivElement>(null)
   const languages = (["system", "en", "zh"] as const).map((value) => ({ value, label: t.languages[value] }))
 
   return (
@@ -153,7 +156,7 @@ export default function SettingsDialog() {
           <SettingsIcon />
           {t.open}
         </DialogTrigger>
-        <DialogContent className="flex h-[min(40rem,calc(100svh-2rem))] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-4xl md:flex-row">
+        <DialogContent ref={popupRef} initialFocus={popupRef} tabIndex={-1} className="flex h-[calc(100svh-2rem)] sm:h-[min(40rem,calc(100svh-2rem))] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:max-w-4xl md:flex-row">
           <DialogTitle className="sr-only">{t.title}</DialogTitle>
           <DialogDescription className="sr-only">{t.description}</DialogDescription>
           <nav
@@ -190,14 +193,14 @@ export default function SettingsDialog() {
             ))}
           </nav>
           <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <header className="flex h-14 shrink-0 items-center border-b px-6 pr-14">
+            <header className="flex h-14 shrink-0 items-center border-b px-6 pr-14 max-md:hidden">
               <h2 className="font-heading text-base font-medium">{label}</h2>
             </header>
             <div
               tabIndex={0}
               role="region"
               aria-label={t.region(label)}
-              className="scroll-hint-b min-h-0 flex-1 overflow-y-auto px-6 py-6 [--scroll-hint-ink:transparent] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              className="scroll-fade-y min-h-0 flex-1 overflow-y-auto px-6 py-6 [--scroll-fade-size:--spacing(8)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
             >
               <FieldGroup className="max-w-xl">
                 <Field>

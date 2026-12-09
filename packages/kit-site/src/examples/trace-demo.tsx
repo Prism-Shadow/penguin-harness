@@ -267,7 +267,7 @@ export function TraceDemo() {
         </MessageContent>
       </Message>
       {!playing && (
-        <Button variant="outline" size="sm" className="mt-auto self-start" onClick={replay}>
+        <Button variant="outline" size="sm" className="mt-auto self-start rounded-full px-3 text-sm" onClick={replay}>
           Replay
         </Button>
       )}

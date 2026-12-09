@@ -63,9 +63,11 @@ export function ToolApproval() {
         <ConfirmationAccepted>You allowed this command</ConfirmationAccepted>
         <ConfirmationRejected>You denied this command</ConfirmationRejected>
         <ConfirmationActions>
-          <ConfirmationAction onClick={() => decide(true)}>Allow once</ConfirmationAction>
-          <ConfirmationAction variant="outline" onClick={() => decide(false)}>
+          <ConfirmationAction decision="deny" onClick={() => decide(false)}>
             Deny
+          </ConfirmationAction>
+          <ConfirmationAction decision="allow" onClick={() => decide(true)}>
+            Allow once
           </ConfirmationAction>
         </ConfirmationActions>
       </Confirmation>

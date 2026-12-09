@@ -66,7 +66,7 @@ const copy = {
     subPages: { clients: "客户端", logs: "日志", routes: "路由" } as Record<SubPage, string>,
     search: { clients: "搜索客户端", logs: "搜索日志", routes: "搜索路由" } as Record<SubPage, string>,
     export: "导出",
-    cols: { client: "客户端", kind: "类型", address: "地址", since: "连接于", state: "状态" },
+    cols: { client: "客户端", kind: "类型", address: "地址", since: "连接时间", state: "状态" },
     states: { connected: "已连接", idle: "空闲", offline: "离线" } as Record<ClientState, string>,
     kinds: ["桌面应用", "CLI", "网页，Safari", "CLI"],
     since: ["09:12", "08:47", "昨天", "2 天前"],
@@ -145,19 +145,22 @@ export default function StatusPage() {
         <TableHeader>
           <TableRow>
             <TableHead>{t.cols.client}</TableHead>
-            <TableHead>{t.cols.kind}</TableHead>
-            <TableHead>{t.cols.address}</TableHead>
-            <TableHead>{t.cols.since}</TableHead>
+            {/* On a phone the State column stays beside the name; the detail columns step out. */}
+            <TableHead className="max-sm:hidden">{t.cols.kind}</TableHead>
+            <TableHead className="max-sm:hidden">{t.cols.address}</TableHead>
+            <TableHead className="max-sm:hidden">{t.cols.since}</TableHead>
             <TableHead className="text-end">{t.cols.state}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {clients.map((c, i) => (
             <TableRow key={c.name}>
-              <TableCell className="font-medium">{c.name}</TableCell>
-              <TableCell>{t.kinds[i]}</TableCell>
-              <TableCell className="font-mono">{c.address}</TableCell>
-              <TableCell>{t.since[i]}</TableCell>
+              <TableCell className="max-w-48 truncate font-medium" title={c.name}>
+                {c.name}
+              </TableCell>
+              <TableCell className="max-sm:hidden">{t.kinds[i]}</TableCell>
+              <TableCell className="font-mono max-sm:hidden">{c.address}</TableCell>
+              <TableCell className="max-sm:hidden">{t.since[i]}</TableCell>
               <TableCell className="text-end">
                 {/* One badge style for every state; the dot carries the color. */}
                 <Badge variant="outline" className="text-muted-foreground gap-1.5">

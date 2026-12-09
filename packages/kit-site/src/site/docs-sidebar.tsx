@@ -5,7 +5,7 @@ import { usePrefs } from "./prefs"
 import { components, docs } from "./registry"
 import { strings } from "./strings"
 
-export function Item({ to, children }: { to: string; children: React.ReactNode }) {
+export function SideLink({ to, children }: { to: string; children: React.ReactNode }) {
   return (
     <NavLink
       to={to}
@@ -34,9 +34,9 @@ export function DocsNav() {
         <h2 className="text-muted-foreground flex h-8 items-center px-2 text-xs font-medium">{t.getStarted}</h2>
         <div className="flex flex-col gap-0.5">
           {docs.map((d) => (
-            <Item key={d.slug} to={d.slug === "index" ? "/docs" : `/docs/${d.slug}`}>
+            <SideLink key={d.slug} to={d.slug === "index" ? "/docs" : `/docs/${d.slug}`}>
               {lang === "zh" ? (d.titleZh ?? d.title) : d.title}
-            </Item>
+            </SideLink>
           ))}
         </div>
       </section>
@@ -44,9 +44,9 @@ export function DocsNav() {
         <h2 className="text-muted-foreground flex h-8 items-center px-2 text-xs font-medium">{t.componentsGroup}</h2>
         <div className="flex flex-col gap-0.5">
           {components.map((c) => (
-            <Item key={c.slug} to={`/docs/components/${c.slug}`}>
+            <SideLink key={c.slug} to={`/docs/components/${c.slug}`}>
               {c.title}
-            </Item>
+            </SideLink>
           ))}
         </div>
       </section>
@@ -54,7 +54,8 @@ export function DocsNav() {
   )
 }
 
-export function DocsSidebar() {
+/** The sidebar column of ui.shadcn.com's docs layout, holding `children` (a nav). */
+export function DocsSidebar({ children }: { children?: React.ReactNode }) {
   const { lang } = usePrefs()
   return (
     // A 288px column with a 224px scroller, as on ui.shadcn.com; the rule on its right fades out at
@@ -63,7 +64,7 @@ export function DocsSidebar() {
     <aside aria-label={strings[lang].docsAside} className="sticky top-16 hidden h-[calc(100svh-4rem)] w-72 shrink-0 lg:block">
       <div aria-hidden className="absolute top-12 right-2 bottom-0 w-px bg-[linear-gradient(to_bottom,transparent_0%,var(--border)_10%,var(--border)_90%,transparent_100%)]" />
       <div className="scroll-fade-y h-full w-56 overflow-y-auto pt-12 pb-4 pl-4.5">
-        <DocsNav />
+        {children ?? <DocsNav />}
       </div>
     </aside>
   )

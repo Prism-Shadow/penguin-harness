@@ -2,7 +2,7 @@
 
 <!-- en: "(intro)" sha256:b653f5ae001d -->
 
-这是 PenguinHarness 的设计语言。审稿人对照它检查截图（docs/ui-rewrite/review-loop.md）。令牌位于 `src/styles/tokens.css`；组件外观位于 `src/styles/style-penguin.css`。
+这是 PenguinHarness 的设计语言。审稿人对照它检查截图（docs/ui-rewrite/review-loop.md）。Token 位于 `src/styles/tokens.css`；组件外观位于 `src/styles/style-penguin.css`。
 
 ## 概要
 <!-- en: "Brief" sha256:ab350d852036 -->
@@ -24,7 +24,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 6. **这套 UI 由 Agent 编写。** 优先选择显而易见的组合方式，而非巧妙的那种。如果一个按 shadcn/ui 训练的 Agent 会换一种方式构建，就以 Agent 的方式为准，除非它违反了这里的某条规则。
 
 ## 颜色
-<!-- en: "Color" sha256:adb05d8cce56 -->
+<!-- en: "Color" sha256:e9eeeca28d81 -->
 
 调色板是 shadcn/ui 的中性色阶：每个中性色都是无彩色的（chroma 0）。颜色只留给状态和品牌标志。
 
@@ -52,18 +52,18 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 
 规则：
 
-- 语法颜色通过 `penguinCodeTheme` 作用到代码上，它是一个 Shiki `ThemeRegistration`，颜色就是这些变量，因此一个主题同时服务浅色和深色，并会跟随重新定义了令牌的主题。CodeBlock（通过 `highlightCode` / `useHighlightedCode`）使用它；把它传给你自己的 Shiki 高亮器（`themes: [penguinCodeTheme]`），就能在别处用同样的颜色高亮代码。要给代码换色，覆盖 `--code-*` 变量，而不是改主题。
+- 语法颜色通过 `penguinCodeTheme` 作用到代码上，它是一个 Shiki `ThemeRegistration`，颜色就是这些变量，因此一个主题同时服务浅色和深色，并会跟随重新定义了 Token 的主题。CodeBlock（通过 `highlightCode` / `useHighlightedCode`）使用它；把它传给你自己的 Shiki 高亮器（`themes: [penguinCodeTheme]`），就能在别处用同样的颜色高亮代码。要给代码换色，覆盖 `--code-*` 变量，而不是改主题。
 - 中性色是无彩色的（chroma 0 到 0.005）。中性色带上蓝色或藏青色的偏色就是 bug。
 - 主要操作使用 `primary`。每个视图只有一个主要操作。如果该视图确实需要品牌色点缀，这一个操作可以改用品牌色。
 - 状态色只出现在承载含义的地方：图标、圆点或文字。绝不用作条纹、卡片四周的彩色描边、下划线或大面积着色面板（警示框同样保持卡片表面）。
-- 代码底槽（CodeBlock、Diff、LogView、CodeEditor、HtmlPreview）使用细线 `border`，CodeBlock 另用 `code` 填充。破坏性或等待中的代码块保持这条中性细线；只有它的图标采用状态色相。
+- CodeBlock 是 AI Elements 的底槽：`code` 填充，无边框，一圈 5% `foreground` 的 1px ring，16px 内边距。其他代码底槽（Diff、LogView、CodeEditor、HtmlPreview）使用细线 `border`。破坏性或等待中的代码块保持这条中性边缘；只有它的图标采用状态色相。
 - 状态警示框保持卡片表面和墨色文字；只有图标采用状态色相。默认警示框的图标是墨色，而非状态色。状态徽标是 12% 的着色底，文字向墨色混合 30%，从而在两种模式下都保持在 4.5:1 以上。
 - **状态色向墨色混合时用 oklab，绝不用 oklch。** `color-mix(in oklch, …)` 沿色轮的短弧插值色相，而墨色的色相（或中性色未定义的色相）离状态色相很远，所以混合结果会偏转：warning 在 oklch 中向墨色混合得到了粉色（色相 5.8），destructive 则成了品红。在 oklab 中，混合结果始终落在两种颜色之间的连线上。套件中的任何 `color-mix` 都同理。
 - 状态文字直接放在自身 10% 的着色底上（`bg-success/10` 上的 `text-success`）时，浅色模式下 success、info、brand-ink 和 warning 都低于 4.5:1；要像徽标那样把文字向墨色混合。破坏性控件悬停时填充会加深，因此其文字向墨色移 20%。
 - Warning（橙色，色相 52）和品牌金（色相 82）不得以相同尺寸并排出现。
 
 ## 字体排印
-<!-- en: "Typography" sha256:9e32790f989a -->
+<!-- en: "Typography" sha256:ae9f9fa09f7a -->
 
 | 角色 | 字体 | 字号 / 行高 | 字重 |
 |---|---|---|---|
@@ -83,10 +83,11 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 - 中文回退到平台 UI 字体（PingFang SC、HarmonyOS Sans、MiSans、Microsoft YaHei UI）。`text-autospace` 负责补上中西文间距，没有人手动输入空格。在中文页面上，省略号、破折号和弯引号也取自该字体（一个在 `:lang(zh)` 下排在字体栈最前面的 `unicode-range` 别名）：Geist 会把「……」画成六个小小的拉丁句点。在 `:lang(zh)` 下，`--tracking-tight`/`--tracking-tighter` 的值为 0，因此带字距的标题类永远不会挤压中文；中文页面里标记了 `lang="en"` 的元素会重新用上拉丁字体栈和拉丁字距。
 - 字体只在一处设置：`--font-sans-latin` 存放拉丁字体栈（CJK 字体排在其后），`--font-sans` 在英文页面上就是这个栈，在中文页面上是 `"PK CJK Punctuation", var(--font-sans-latin)`，`--font-mono` 是代码字体。应用要更换字体就覆盖 `--font-sans-latin`，它会同时作用于两种语言；只覆盖 `--font-sans` 影响不到中文页面（`:root:lang(zh)` 的优先级高于 `:root`）。
 - Geist 的等宽数字保留了朴素的 0（没有代码感），但 1 会多出旗形和底脚，且每个数字占同样的宽度，因此静态数字会显得松散（「1,110」）。在数字原地变化或需要对齐的地方用 `tabular-nums`：表格的数字列、跳动的计时器或计数器、在阅读过程中更新的数值（滑块读数、实时百分比）。静态的计数、页码或价格保持比例数字。
+- 中文展示行（30px 及以上的 hero 或页面标题）在词组边界换行，绝不在词中断开（「看/得见」）：`text-wrap: balance` 不认识中文词。用 `<wbr>` 标出边界，并在标题上设 `break-keep wrap-break-word`，这样它只在边界处换行，词组长到一行放不下时仍会拆开。
 - 不用全大写标签，不用拉宽字距的眉标，除代码、路径或 ID 外一律不用等宽字体。
 
 ## 形状
-<!-- en: "Shape" sha256:2d48e15086ba -->
+<!-- en: "Shape" sha256:737ac6d2fb5a -->
 
 `--radius` 为 `0.625rem`（10px），采用 shadcn/ui 的阶梯：`radius-sm` 6、`radius-md` 8、`radius-lg` 10、`radius-xl` 14、`radius-2xl` 18、`radius-4xl` 26。
 
@@ -99,7 +100,9 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 | 卡片、对话框、警示对话框 | `radius-xl`（14px） |
 | Toast | `radius-2xl`（18px，与 shadcn/ui 一致） |
 | 侧边抽屉，距边缘 8px 悬浮 | 24px（`--radius` × 2.4，与 shadcn/ui 一致） |
+| 代码底槽（CodeBlock；文档站的代码） | `radius-2xl`（18px）；嵌在工具调用或审批中时用 `radius-xl` |
 | 徽标、头像、开关、滑块滑钮 | 全圆（胶囊） |
+| 对话中的胶囊与操作：建议、审批、重放；输入框工具栏的控件 | 全圆（胶囊），14px/500，内边距 0 12px |
 
 一组相连的控件（ButtonGroup、间距为 0 的 ToggleGroup）两端使用同一个圆角，即其中控件的圆角。
 
@@ -108,7 +111,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 
 层级采用 Tailwind 默认的阴影阶梯（5–10% 的黑色），浮动表面另加一圈 1px、10% `foreground` 的描边环。不用带色调的阴影。
 
-| 级别 | 令牌 | 用途 |
+| 级别 | Token | 用途 |
 |---|---|---|
 | 0 | 无 | 画布、行内内容、输入框和描边按钮（任何控件都没有阴影） |
 | 1 | `ring-1 ring-foreground/10` | 卡片：描边环就是它的边缘，没有边框也没有阴影 |
@@ -121,7 +124,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 
 子菜单比它所属的菜单高一级，所以在深色模式下，它的表面比打开它的菜单再向白色靠近 5%。
 
-模态遮罩（对话框、警示对话框、Sheet、抽屉）使用 `overlay` 令牌，两种模式下都是 10% 的黑色，并在浏览器支持时加上 `backdrop-blur-xs`：背后的页面仍然可读但已失焦，与 ui.shadcn.com 一致。菜单和弹出层不透明，不使用毛玻璃。
+模态遮罩（对话框、警示对话框、Sheet、抽屉）使用 `overlay` Token，两种模式下都是 10% 的黑色，并在浏览器支持时加上 `backdrop-blur-xs`：背后的页面仍然可读但已失焦，与 ui.shadcn.com 一致。菜单和弹出层不透明，不使用毛玻璃。
 
 ## 密度与间距
 <!-- en: "Density and spacing" sha256:c17f93d19b14 -->
@@ -131,20 +134,20 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 - 列表行高 32–40px。菜单项高 28px。侧边栏菜单行之间相隔 4px。Item 的内边距为上下 10px、左右 12px，间距 10px。
 
 ## 长内容
-<!-- en: "Long content" sha256:d421ae5a6f69 -->
+<!-- en: "Long content" sha256:4d8e2bb99c9a -->
 
 每个部件都能容纳中英文、无法断行的路径和邮箱、单字母名称和超大数字，且不会撑宽页面（`/stress` 页面会检查这一点）。为此与 shadcn/ui 外观不同的地方，只改 class；部件名称、props 和默认值仍沿用 shadcn。
 
 - **可能换行的文本会拆开长单词。** Card、Dialog、AlertDialog、Sheet、Alert、Toast 和 Empty 的标题与描述，以及 FieldDescription 和 FieldError，使用 `overflow-wrap: break-word`（`wrap-break-word`），只有当一个单词单独占一行也放不下时才拆开它。不用 `anywhere`：它还会把元素的 min-content 宽度降到一个字符，于是 flex 行或 grid `auto` 轨道里的标题会塌成一条细缝，而不是占据应有的宽度。
 - **按钮换行，不截断。** Button 最宽到容器宽度为止，标签在那里换行；各尺寸设定的是最小高度（24/28/32/36），所以单行按钮不受影响。按钮保持 `shrink-0`，因此 `w-full` 输入框旁的按钮不会被挤压。要让按钮更小，用 `size`，不要用 `h-*`。
-- 换行的按钮标签，以及 Card、Dialog、AlertDialog 和 Sheet 的标题使用 `text-pretty`，因此不会有哪一行只剩一个字符。
+- 换行的按钮标签、Card、Dialog、AlertDialog 和 Sheet 的标题、每一段描述（Card、Dialog、Sheet、Drawer、Empty、Field、Item、Popover，以及各 Agent 部件的描述）和 Reasoning 正文使用 `text-pretty`，因此段落不会以单个字（「状/态。」）或孤零零的短词结尾。
 - **按钮行会换行。** CardFooter 会换行（shadcn 的不会）；DialogFooter 和 AlertDialogFooter 在宽屏上换行、在窄屏上纵向堆叠（即 shadcn 的 `flex-col-reverse sm:flex-row`，再加 `sm:flex-wrap`）。换行用的是普通的 `flex-wrap`：放不下的操作移到下一行，仍靠尾部边缘。不做反向，因为 `flex-wrap-reverse` 会对调交叉轴，调用方的 `flex-col items-start` 就会变成右对齐。其他任何一行 Button 也都用 `flex-wrap`：Button 是 `shrink-0` 且 `max-w-full`，不能换行的一行会溢出其容器。在 EmptyContent 中，换行后的各个操作宽度一致。
 - **弹出项会换行。** 下拉菜单、右键菜单、菜单栏、select、combobox 和 command 的条目，在标签放不进弹出层时换行；快捷键和勾选标记保留各自的空间。条目使用 `overflow-wrap: anywhere`（`wrap-anywhere`），而不是 `break-word`：标签是一个匿名 flex 项，在 `break-word` 下它的 min-content 仍是一整段不可断开的路径（`a/b/c.tsx` 没有断行机会），会超出弹出层。在有固定最大宽度的弹出层里，更小的 min-content 并无害处，文本仍会优先在空格和连字符处断开。放得下的菜单仍按其最宽条目定宽。
 - **单行标签以省略号结尾并带 title**（原则 5，api-spec 7.2）：ItemTitle（ItemDescription 则在两行之后）、Badge、ComboboxChip、SidebarGroupLabel、SidebarMenuBadge、面包屑的各级，以及 select 触发器中的值。
 - **徽标不会收缩**（`shrink-0`，最宽到 `max-w-full`，再往后用省略号），所以在同一行里，长徽标旁边的 `flex-1 truncate` 标签需要一个下限：`min-w-16 flex-1 truncate`，否则标签会被挤到什么都不剩。给徽标设百分比上限做不到这一点：在按内容收缩的父元素（ItemActions、按钮）里，连短徽标也会被截断。空的 Badge 仍会渲染，和 shadcn/ui 一样：状态圆点 `<Badge className="size-2 rounded-full p-0" />` 没有文本。徽标文本可能缺失的地方，只在有文本时才渲染 Badge。如果 kit 再次隐藏空徽标，`test/badge.test.tsx` 会失败。
 - **角落操作有自己的空间。** AlertAction 在 alert 标题旁占一列，最多占 alert 的一半，而不是像 shadcn 那样绝对定位在角落；当 alert 窄于 28rem 时，它移到描述下方单独一行。CardAction 最多占卡片头部的一半；对话框或 Sheet 的头部会为关闭按钮留出位置。
-- **对话框内容是 flex 列。** DialogContent 和 AlertDialogContent 是带 `gap-4` 的 `flex flex-col`，而 shadcn 的是 grid：滚动工具提示的负外边距（`scroll-hint-b`）需要 flex 容器。子元素仍会拉伸到满宽，默认布局看起来一样；不能沿用的是写在 content 本身上的 grid class（`grid-cols-2`，子元素上的 `col-span-2`），所以网格布局要把子元素包在 `<div className="grid grid-cols-2 gap-4">` 里。
-- **浮层滚动，而不是裁切。** SheetContent、DialogContent 和 AlertDialogContent 在内容高于视口时滚动（对话框距每条边留 1rem），因此底栏始终可达。主体在固定头部和底栏之间滚动的对话框（shadcn 的 `-mx-4 max-h-[50vh] overflow-y-auto px-4` 写法；shadcn 和这里都没有 DialogBody 部件）要让这个滚动容器可用键盘到达：`tabIndex={0}`、带 `aria-label` 的 `role="region"`、内嵌的焦点轮廓，以及 `scroll-hint-b`（Safari 从不会自行聚焦滚动容器，Base UI 的焦点陷阱也会跳过它）。每个可滚动的弹出层（上述三者、菜单与子菜单、command 列表、combobox 列表）在下方还有内容时，会在底边显示工具提示：一段短渐隐融入表面，沿边缘带一道柔和阴影（`scroll-hint-b`），因此即使裁切处正好落在分隔线或空白内边距上，也仍能看出「下面还有」。阴影使用层级阴影色（`--shadow-soft`），深色模式下接近黑色，所以看起来是纵深而不是一条亮带。静止时无论隐藏的内容多少，工具提示都是满强度，并在滚动的最后 3rem 内渐隐。select 列表则改用箭头滚动（Base UI 的滚动按钮）。
+- **对话框内容是 flex 列。** DialogContent 和 AlertDialogContent 是带 `gap-4` 的 `flex flex-col`，而 shadcn 的是 grid：滚动提示的负外边距（`scroll-hint-b`）需要 flex 容器。子元素仍会拉伸到满宽，默认布局看起来一样；不能沿用的是写在 content 本身上的 grid class（`grid-cols-2`，子元素上的 `col-span-2`），所以网格布局要把子元素包在 `<div className="grid grid-cols-2 gap-4">` 里。
+- **浮层滚动，而不是裁切。** SheetContent、DialogContent 和 AlertDialogContent 在内容高于视口时滚动（对话框距每条边留 1rem），因此底栏始终可达。主体在固定头部和底栏之间滚动的对话框（shadcn 的 `-mx-4 max-h-[50vh] overflow-y-auto px-4` 写法；shadcn 和这里都没有 DialogBody 部件）要让这个滚动容器可用键盘到达：`tabIndex={0}`、带 `aria-label` 的 `role="region"`、内嵌的焦点轮廓，以及边缘 32px 的遮罩渐隐（`scroll-fade-y [--scroll-fade-size:--spacing(8)]`；这个区域既不做动画也不投阴影，所以遮罩是安全的，被边缘截断的那一行会淡出，而不是被硬边切开）（Safari 从不会自行聚焦滚动容器，Base UI 的焦点陷阱也会跳过它）。每个可滚动的弹出层（上述三者、菜单与子菜单、command 列表、combobox 列表）在下方还有内容时，会在底边显示提示：一段短渐隐融入表面，沿边缘带一道柔和阴影（`scroll-hint-b`），因此即使裁切处正好落在分隔线或空白内边距上，也仍能看出「下面还有」。阴影使用层级阴影色（`--shadow-soft`），深色模式下接近黑色，所以看起来是纵深而不是一条亮带。静止时无论隐藏的内容多少，提示都是满强度，并在滚动的最后 3rem 内渐隐。select 列表则改用箭头滚动（Base UI 的滚动按钮）。
 - **Toast 是摘要。** 标题最多三行，描述最多四行，以省略号结尾，完整文本放在 title 中（屏幕阅读器会读出全部）。值得细读的详情放在 Toast 的操作后面，而不是做成可滚动的 Toast。图标、文本、操作和关闭按钮位于同一行，和 shadcn/ui 一样：操作保持内联在尾部边缘，与标题第一行对齐。只有在手机宽度的 Toast（窄于 20rem）上，它才移到文本下方。长标题被裁掉的部分在其 `title` 属性中，屏幕阅读器会读出；使用键盘或触屏的明眼用户则通过操作看到它，所以带详情的错误 Toast 应带一个操作（“Details”）。
 - **导航保持单行。** 水平 TabsList 横向滚动且不显示滚动条，并在可滚动方向的边缘渐隐。Breadcrumb 保持单行：空间足够时每一级保持完整宽度，最长的几级先缩短（shadcn 的列表会换行，导致分隔符孤零零地留在行尾）。
 - **放得下的标签没有工具提示。** 省略号对应的 title 只在文本确实被截断时出现，调用方自己的 `title` 始终优先。
@@ -153,13 +156,13 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 - 带 ItemSeparator 的 ItemGroup 是一个带分隔线的列表：没有间距，分隔线也没有外边距，由行的内边距把各行隔开。
 
 ## 焦点与状态
-<!-- en: "Focus and state" sha256:f7323699ac85 -->
+<!-- en: "Focus and state" sha256:552252e3a06a -->
 
 - 焦点是一个 2px 的冰川蓝色环，偏移 2px，仅在键盘聚焦时可见（`:focus-visible`）。
   所有可聚焦控件都使用同一套写法（`ring-2 ring-ring ring-offset-2 ring-offset-background`），文本输入框除外。
 - 文本输入框（input、textarea、input group、combobox chips、tag input、数字输入框、OTP 格、选择器搜索框）在鼠标点击和自动聚焦时也会匹配 `:focus-visible`，所以它采用更安静的写法：边框变为 glacier，一条 1px 的 glacier 线紧贴边框，外侧再加一圈 30% 的 3px glacier 光晕（`border-ring ring-3 ring-ring/30 ring-offset-1 ring-offset-ring`），中间没有白色间隙。边框和那条线才是焦点指示：一条 2px 的带，与未聚焦状态相比对比度变化至少 3:1（浅色模式下对 `input` 边为 3.12:1，对画布为 3.93:1；深色模式为 3.52:1 或更高），符合 WCAG 2.2 对焦点外观的要求。光晕本身只有 1.4:1，只起柔化作用。无效的输入框在这三处都把 glacier 换成 destructive。
   当偏移环会被裁切或会碰到相邻元素时（TabsList 里的标签页、NavigationMenu 面板里的链接），改为向内绘制同样的 2px 环。路径中的文本链接（BreadcrumbLink）同样没有偏移：它带 4px 的内边距，并用负外边距抵消，环画在这层内边距上，不会碰到相邻字形。正文中的链接（prose、段落、排版示例）完全不加环：偏移环会盖住上下行的字形，而方框环在链接换行处会断开。它的焦点表现是下划线变为 glacier、粗 2px（`focus-visible:decoration-ring focus-visible:decoration-2`），并叠加 15% 的 glacier 底色（`focus-visible:bg-ring/15`、`rounded-xs`）；下划线承担 3:1 的对比度，底色让它一眼就能找到。独立的链接（导航项、按钮式链接、卡片链接）保留焦点环。在溢出时成为 Tab 停靠点的滚动容器（表格、附件行、滚动区域）把焦点环画成向内的 2px 轮廓，其内容的填充色无法遮住它。它的边缘渐隐（`scroll-fade-x`/`-y`）也会让这条轮廓变淡，所以在聚焦时，渐隐遮罩会让最外侧 2px 的带保持不透明（`--scroll-fade-ring`），焦点环在可滚动方向的边缘也保持完整。
-- 对话框或 Sheet 打开时，焦点落在底栏之外、且不在其自身导航（如设置对话框的分区列表）之内的第一个控件上，跳过为键盘而设为可 Tab 的滚动区域；没有的话落在关闭按钮上；绝不落在底栏操作上，因为打开后立刻按 Enter 就会确认。
+- 对话框或 Sheet 打开时，焦点落在底栏之外、且不在其自身导航（如设置对话框的分区列表）之内的第一个控件上，跳过为键盘而设为可 Tab 的滚动区域；没有的话落在关闭按钮上；再没有的话（所有控件都在底栏里的警示对话框）落在弹出层本身上，它不画焦点环；绝不落在底栏操作上，因为打开后立刻按 Enter 就会确认。默认就打开显示的对话框（区块、预览）把自己的弹出层传给 `initialFocus`，这样在有人碰页面之前不会出现焦点环。
 - 包含 Calendar 的弹出层（日期选择器）打开时，焦点落在日历中已选的日期上，没有则落在今天，这样方向键能立刻在网格中移动（APG 日期选择器）。其他弹出层沿用 Base UI 的默认行为，即第一个可 Tab 的元素。两种情况下，调用方的 `initialFocus` 都优先。
 - 无效状态在静止时是 destructive 边框，没有光晕。只有当无效控件获得焦点时，焦点环才变为 destructive。
 - 悬停让填充色变化一级。它从不移动任何东西。
@@ -177,7 +180,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 
 ### 弹簧
 
-凡是会位移、改变尺寸，或可能在半途被打断并改变方向的东西，都用弹簧驱动。本套件的弹簧原样沿用 Material 3 的动效物理令牌：M3 的*标准*方案就是我们的生产型动效，它的*表现型*空间弹簧留给表现型界面。刚度以质量 1 为准；M3 用阻尼比（ζ）表示阻尼，`motion` 接收的是阻尼系数，c = 2ζ√k。
+凡是会位移、改变尺寸，或可能在半途被打断并改变方向的东西，都用弹簧驱动。本套件的弹簧原样沿用 Material 3 的动效物理 Token：M3 的*标准*方案就是我们的生产型动效，它的*表现型*空间弹簧留给表现型界面。刚度以质量 1 为准；M3 用阻尼比（ζ）表示阻尼，`motion` 接收的是阻尼系数，c = 2ζ√k。
 
 | 弹簧 | 刚度 | ζ | `motion` 阻尼 | 稳定时间 | 用途 |
 |---|---|---|---|---|---|
@@ -190,14 +193,14 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 | `expressive.fast` / `.default` / `.slow` | 800 / 380 / 200 | 0.6 / 0.8 / 0.8 | | 375 / 435 / 600ms | 仅限落地页：会过冲（9%、1.5%、1.5%） |
 
 - **空间**弹簧负责位移和尺寸变化。ζ 0.9 的过冲为 0.1%，在任何界面距离上都不到 1 像素：落位有分量感，但从不晃动。**效果**弹簧（不透明度、颜色）是临界阻尼的：淡变一旦超过 1，看起来就像闪了一下。
-- 一个来源，两份产物。`scripts/gen-motion-tokens.mjs` 存放这张表，模拟每个弹簧，并输出 `tokens.css` 中的 CSS 令牌（`--ease-spring-<family>-<speed>` 是一条 CSS `linear()` 缓动，`--duration-spring-<family>-<speed>` 是弹簧稳定到 0.1% 以内所需的时间），以及 `src/lib/spring.ts` 中的 `motion` 预设（`spring.spatial.default`，由套件导出）。要改弹簧就在那里改，然后重新运行脚本；两份产物过期时 `test` 会失败。
+- 一个来源，两份产物。`scripts/gen-motion-tokens.mjs` 存放这张表，模拟每个弹簧，并输出 `tokens.css` 中的 CSS Token（`--ease-spring-<family>-<speed>` 是一条 CSS `linear()` 缓动，`--duration-spring-<family>-<speed>` 是弹簧稳定到 0.1% 以内所需的时间），以及 `src/lib/spring.ts` 中的 `motion` 预设（`spring.spatial.default`，由套件导出）。要改弹簧就在那里改，然后重新运行脚本；两份产物过期时 `test` 会失败。
 - 基于 `linear()` 弹簧的 CSS 过渡被打断时，和其他过渡一样会从当前位置重新指向新目标，但新的一段从零速度开始。在需要延续速度的场景（拖拽、每秒被重新设定多次目标的数值），弹簧在 JS 中运行：用 `motion`，或 AnimatedNumber 自带的积分器。
 
 ### 曲线加时长
 
-贝塞尔令牌保留给响应点击的场景：`--ease-out` `cubic-bezier(0.23, 1, 0.32, 1)` 和四个时长。
+贝塞尔 Token 保留给响应点击的场景：`--ease-out` `cubic-bezier(0.23, 1, 0.32, 1)` 和四个时长。
 
-| 令牌 | 值 | 用途 |
+| Token | 值 | 用途 |
 |---|---|---|
 | `--duration-state` | 150ms | 悬停、勾选、选中、颜色和焦点环变化；也是所有不带参数的 `transition-*` 工具类的默认时长，它们的默认曲线同样是 `--ease-out` |
 | `--duration-press` | 100ms | 按下时缩放到 0.98 |
@@ -206,7 +209,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 
 为什么两者都要：从静止释放的弹簧起步速度为零（用掉 3% 的时间只走了 2.5% 的路程），而 `--ease-out` 在同一时刻已走完 14%。浮层、按下和状态变化都是在回应一次点击，用户盯着看的正是最初那几帧，所以它们保留 `--ease-out`。这条曲线就是临界阻尼弹簧的形状压缩进固定时长；`--duration-enter` 介于 `effects.fast` 和 `effects.default` 之间。需要移动一段距离的东西，或因为别处发生变化而移动的东西（被挤下去的一行、跟随选中项的指示条），用弹簧。两者的并排录屏见「Motion」页面。
 
-其他固定时长，各自是一个令牌：`--duration-toast`（400ms，Sonner 的时长），抽屉的一对 `--duration-drawer-enter` / `--duration-drawer-exit`，配合 `--ease-drawer`，以及循环动画 `--duration-caret-blink`（1s）和 `--duration-loading-dots`（1.2s）。
+其他固定时长，各自是一个 Token：`--duration-toast`（400ms，Sonner 的时长），抽屉的一对 `--duration-drawer-enter` / `--duration-drawer-exit`，配合 `--ease-drawer`，以及循环动画 `--duration-caret-blink`（1s）和 `--duration-loading-dots`（1.2s）。
 
 ### CSS 还是 `motion`
 
@@ -235,8 +238,8 @@ CSS 在合成器线程上运行，不消耗 JavaScript。Base UI 已经为每个
 - **可打断。** 浮层在退出途中被重新打开，会从当前状态反向播放（CSS 过渡，加上 Base UI 让弹出层保持挂载）。离开途中又回来的行从当前不透明度恢复（`AnimatePresence`）。凡是用户可以反复触发的动效都不用关键帧；消息进入之所以用关键帧，只是因为一条消息只会进入一次。
 - **高频键盘操作不加动效。** 命令面板的出现和离开都是瞬间完成的。用方向键在分段控件或菜单中移动时，选中状态直接切换，没有位移。
 - **过渡要写明属性。** 不使用 `transition-all`：它会给所有变化的属性加动画，包括布局。
-- **只对 `transform` 和 `opacity` 做动画。** 例外都是有意为之：手风琴、可折叠面板和 Toast 堆叠高度用测得的高度；侧边栏收起为图标时的宽度（旁边的页面必须跟着移动）；停靠栏打开和关闭时的高度（底部）或宽度（右侧），理由相同，其内部按完整尺寸布局，因此不会重排（拖动它的边缘不做动画）；导航菜单在不同触发器之间切换时弹出层的尺寸和位置（面板之间尺寸跳变观感更差）；线条标签页的指示条在宽度不同的标签页之间滑动时的宽度（Base UI 只以 px 给出标签页尺寸，无法用无单位的缩放，而且指示条只有 2px 高）。`layout` 动画本质是 transform：`motion` 先测量，再缩放和平移。侧边栏收起为图标时，分组标签淡出；它占的空间立即收拢，所以图标不会滑动。进度条的填充用 `translate` 滑动，而不是改宽度。
-- **组件里不写字面量时长。** `src/components` 或 `style-penguin.css` 中的时长或曲线必须是令牌（`duration-(--duration-enter)`、`ease-(--ease-spring-spatial-fast)`）或预设（`spring.effects.fast`）。`scripts/check-motion-literals.mjs` 是 `test` 的一部分，会拒绝 `duration-[…ms]`、`duration-200`、`ease-[cubic-bezier…]`、`transition`/`animation` 值里的 `ms`/`s` 时间，以及 `motion` `transition` 属性里的数字。
+- **只对 `transform` 和 `opacity` 做动画。** 例外都是有意为之：手风琴、可折叠面板和 Toast 堆叠高度用测得的高度；侧边栏收起为图标时的宽度（旁边的页面必须跟着移动）；Dock 打开和关闭时的高度（底部）或宽度（右侧），理由相同，其内部按完整尺寸布局，因此不会重排（拖动它的边缘不做动画）；导航菜单在不同触发器之间切换时弹出层的尺寸和位置（面板之间尺寸跳变观感更差）；线条标签页的指示条在宽度不同的标签页之间滑动时的宽度（Base UI 只以 px 给出标签页尺寸，无法用无单位的缩放，而且指示条只有 2px 高）。`layout` 动画本质是 transform：`motion` 先测量，再缩放和平移。侧边栏收起为图标时，分组标签淡出；它占的空间立即收拢，所以图标不会滑动。进度条的填充用 `translate` 滑动，而不是改宽度。
+- **组件里不写字面量时长。** `src/components` 或 `style-penguin.css` 中的时长或曲线必须是 Token（`duration-(--duration-enter)`、`ease-(--ease-spring-spatial-fast)`）或预设（`spring.effects.fast`）。`scripts/check-motion-literals.mjs` 是 `test` 的一部分，会拒绝 `duration-[…ms]`、`duration-200`、`ease-[cubic-bezier…]`、`transition`/`animation` 值里的 `ms`/`s` 时间，以及 `motion` `transition` 属性里的数字。
 - 浮层（对话框、警示对话框、弹出层、菜单及子菜单、选择器、组合框、悬停卡片、工具提示、Sheet、导航菜单）使用 `motion-overlay` 工具类：从 0.97 淡入并放大，从触发器处展开（`--transform-origin`），在 `--duration-enter` 内进入，在 `--duration-exit` 内离开。Sheet 改为滑动 2.5rem 而不缩放；它的背景遮罩使用相同的时长。
 - 按下缩放只在指针按下时生效（`:active:not(:focus-visible)`），所以键盘激活永远不会触发动画。已知代价：已经获得键盘焦点的按钮，之后再用鼠标点击时不会缩放（它仍处于 `:focus-visible`）。混合使用的情况很少，而且按下本身仍然有效，所以本套件保留纯 CSS 的规则，而不是在 JS 里追踪输入方式。会打开弹出层的触发器（`aria-haspopup`）不缩放。
 - 工具提示在第一个打开前等待 500ms（shadcn 默认是 0；一排图标会让每个图标都弹出一个工具提示）。一旦有一个打开，相邻的工具提示会立即打开，没有动画（Base UI 的 `data-instant`）。
@@ -256,21 +259,45 @@ CSS 在合成器线程上运行，不消耗 JavaScript。Base UI 已经为每个
 - 图标与标签相伴。仅有图标的控件要有工具提示和可访问名称。
 
 ## 语气
-<!-- en: "Voice" sha256:3fdc78086721 -->
+<!-- en: "Voice" sha256:bd0010fba539 -->
 
 - 用朴素的动词和句首大写：“Allow once”、「允许一次」。
 - 操作名称在整个流程中保持不变：点了“Archive”按钮，随后的 Toast 写“Archived”。
 - 错误信息说明发生了什么、该怎么做，不道歉。
 - 中文使用全角标点，标点前后不加空格，数字用半角。
 
+### 次要文字要挣得自己的位置
+
+次要文字指每一个副标题、描述、导语、提示、信息弹出层、工具提示和空状态正文。逐行检验：**删掉它，只有当读者会因此丢失标题、标签、数值或控件没有给出的事实时才保留。**能通过的是范围、状态、单位、约束、后果或决定。给标题下定义、旁白屏幕内容、讲解机制都不行。
+
+| 规则 | 不要 | 要 |
+|---|---|---|
+| **R1** 描述绝不给标题下定义。 | **机器** /「会话在哪里运行。」 | **机器** /「2 台离线」 |
+| **R2** 页面副标题只在承载状态或决定时才出现。绝不以“This page…”“Here you can…”“Manage your…”或“Welcome…”（「本页……」「在这里你可以……」「管理你的……」「欢迎……」）开头。 | **设置** /「管理你的个人资料、应用外观以及 Agent 的行为。」 | **系统检查** /「5 项中有 2 项需要你处理，Agent 才能使用这台 Mac。」 |
+| **R3** 字段提示写约束或后果（格式、范围、单位、留空时的默认值、不可撤销、谁能看到），绝不复述标签。 | **用户名** /「为你的账号选择一个唯一的用户名。」 | **Agent id** /「2–64 位，小写字母开头；创建后不可修改」 |
+| **R4** 信息弹出层回答控件引出的问题，否则就不要有。 | **字号** ⓘ「界面整体字号。」 | **币种** ⓘ「只影响显示；金额始终按美元存储。」 |
+| **R5** 工具提示绝不重复可见文字。它为纯图标控件命名（并与其可访问名称一致），给出被截断标签的全文，或补充快捷键或禁用原因。 | 「上传图片」配 tooltip「为本条消息附加图片」 | 图标按钮，tooltip「上传图片 ⌘U」 |
+| **R6** 空状态是一句话加上能填满它的操作。概念放进文档。 | **应用中心是空的** /「Workbench 是由 Agent 托管、嵌在对话旁的页面……」 | **还没有应用** [构建应用] |
+| **R7** 错误或未找到页面的正文给出标题没说的原因或该怎么做，绝不复述标题。 | **找不到这个会话** /「这个链接指向的会话已经不在了。」 | **找不到这个会话** /「它已被删除，或你不再有访问权限。」 |
+| **R8** 原理放在文档里，用链接指过去。超过两句就是一篇文档；折叠展开是最后手段，不是存放它的地方。 | 一段 660 字的 ⓘ，讲 DNS、TCP、TLS 和测速按钮为何在保存下方 | 「保存即生效，无需重启。[测速原理]」 |
+| **R9** 一屏只说一次。标题、徽标、列或控件里已有的事实不在正文里重复，导语也不罗列紧接在下方的内容。 | **区块** /「完整界面：设置、检查、清理确认、文件浏览……」 | **区块** /「把整个界面复制到你的应用里。」 |
+| **R10** 开关的描述写后果，不写开关已经显示的状态。 | **读取项目内文件** [开] /「始终允许。」 | **安装依赖** [关] /「关闭时每次都会询问。」 |
+| **R11** 如果标题需要描述才能看懂，就改标题。 | **权限** /「Agent 不用问就能做的事。」 | **无需询问即可执行**，不加描述 |
+| **R12** 演示和区块是产品文案，因为 Agent 会照抄。从上游移植来的占位文案要替换或删掉。 | **设置** /「管理账户偏好和选项，按需定制你的使用体验。」 | **通知** /「9:00 前静音」 |
+
+| **R13** 给人看的页面不是规范。文档页或模式页先展示东西本身，页面上最多保留五条规则（每条一句，且都能在示例中看到），任何段落不超过三句。完整规则列表、文案对照表和事件表放进 Agent 读的 `.md`；中文页面只显示中文。页面标题是一个能在侧边栏一行放下的名称（12 个汉字、28 个英文字符），它涵盖的内容列表移到描述里。 | 页面上放 15 条编号的行为规则和一张 时刻 / en / zh 对照表；**选择承载界面：内联、弹出层、侧边面板、对话框、页面** | 模式的主视觉，下面三条单行规则，完整列表放在 `.md` 里；**承载界面** /「内联、弹出层、侧边面板、对话框或页面。」 |
+长度预算：卡片或区块描述和导语，一句、90 个字符（中文 45 字）；字段提示，80（40）；空状态正文，一句、90（45）；工具提示，一句、60（30）；信息弹出层，两句、160（80）。一屏里大多数卡片都有描述，或兄弟卡片描述相同，说明这些描述是凑数的。`packages/kit-site/scripts/check-copy.mjs` 按这些规则检查组件库和站点。与可见文字相同的工具提示、`title` 或 `aria-label` 会让它失败，以 R2 禁止的方式开头的描述也会，违反 R13 的页面（超过五项的列表、超过三句的段落、文案对照表、超出侧边栏宽度的标题）同样会；其余是警告。
+
 ## 这里不该出现的东西
-<!-- en: "Things that are wrong here" sha256:8f7a40629c88 -->
+<!-- en: "Things that are wrong here" sha256:d0b6c7eed68c -->
 
 - 渐变、光晕、内容上的毛玻璃效果、噪点纹理。
 - 装饰性彩色线条：激活状态的标记条、当前导航项下的下划线、卡片边缘的彩色条纹、围绕整张卡片或整个区块的状态色描边。
 - 品牌色出现在标志和每个视图至多一个主要行动号召之外的任何地方；金色作为文字背后的填充，或白底上的金色文字。
 - 带色调的中性色（偏蓝或偏藏青）、带色调的阴影、扁平按钮或字段上的内高光或阴影。
 - `color-mix(in oklch, …)`：应在 oklab 中混合。
-- 所有东西用同一个圆角，或在矩形控件上用胶囊形（徽标除外）。
+- 所有东西用同一个圆角，或在矩形控件上用胶囊形（徽标和对话中的胶囊与操作除外）。
 - 全大写标签、由三段或更多部分组成的中点分隔元信息串、按钮后追加的“→”。
 - 没有含义的彩色圆点。
+- 每张卡片下都有描述、复述标签的提示、重复可见文字的工具提示、说明这是什么页面的副标题。
+- 读起来像规范的文档页或模式页：一大串编号规则、文案对照表、超过三句的段落、在侧边栏里换行的标题。

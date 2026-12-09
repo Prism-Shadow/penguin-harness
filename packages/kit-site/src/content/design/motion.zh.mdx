@@ -11,7 +11,7 @@ descriptionZh: "会移动的东西走弹簧，响应点击的东西走缓动曲�
 
 ## 弹簧 \{#springs\}
 
-凡是会位移、改变尺寸，或可能在半途被打断并改变方向的东西，都用弹簧驱动。本套件的弹簧原样沿用 Material 3 的动效物理令牌：M3 的*标准*方案就是我们的生产型动效，它的*表现型*空间弹簧留给表现型界面。刚度以质量 1 为准；M3 用阻尼比（ζ）表示阻尼，`motion` 接收的是阻尼系数，c = 2ζ√k。
+凡是会位移、改变尺寸，或可能在半途被打断并改变方向的东西，都用弹簧驱动。本套件的弹簧原样沿用 Material 3 的动效物理 Token：M3 的*标准*方案就是我们的生产型动效，它的*表现型*空间弹簧留给表现型界面。刚度以质量 1 为准；M3 用阻尼比（ζ）表示阻尼，`motion` 接收的是阻尼系数，c = 2ζ√k。
 
 | 弹簧 | 刚度 | ζ | `motion` 阻尼 | 稳定时间 | 用途 |
 |---|---|---|---|---|---|
@@ -24,12 +24,12 @@ descriptionZh: "会移动的东西走弹簧，响应点击的东西走缓动曲�
 | `expressive.fast` / `.default` / `.slow` | 800 / 380 / 200 | 0.6 / 0.8 / 0.8 | | 375 / 435 / 600ms | 仅限落地页：会过冲（9%、1.5%、1.5%） |
 
 - **空间**弹簧负责位移和尺寸变化。ζ 0.9 的过冲为 0.1%，在任何界面距离上都不到 1 像素：落位有分量感，但从不晃动。**效果**弹簧（不透明度、颜色）是临界阻尼的：淡变一旦超过 1，看起来就像闪了一下。
-- 一个来源，两份产物。`scripts/gen-motion-tokens.mjs` 存放这张表，模拟每个弹簧，并输出 `tokens.css` 中的 CSS 令牌（`--ease-spring-<family>-<speed>` 是一条 CSS `linear()` 缓动，`--duration-spring-<family>-<speed>` 是弹簧稳定到 0.1% 以内所需的时间），以及 `src/lib/spring.ts` 中的 `motion` 预设（`spring.spatial.default`，由套件导出）。要改弹簧就在那里改，然后重新运行脚本；两份产物过期时 `test` 会失败。
+- 一个来源，两份产物。`scripts/gen-motion-tokens.mjs` 存放这张表，模拟每个弹簧，并输出 `tokens.css` 中的 CSS Token（`--ease-spring-<family>-<speed>` 是一条 CSS `linear()` 缓动，`--duration-spring-<family>-<speed>` 是弹簧稳定到 0.1% 以内所需的时间），以及 `src/lib/spring.ts` 中的 `motion` 预设（`spring.spatial.default`，由套件导出）。要改弹簧就在那里改，然后重新运行脚本；两份产物过期时 `test` 会失败。
 - 基于 `linear()` 弹簧的 CSS 过渡被打断时，和其他过渡一样会从当前位置重新指向新目标，但新的一段从零速度开始。在需要延续速度的场景（拖拽、每秒被重新设定多次目标的数值），弹簧在 JS 中运行：用 `motion`，或 AnimatedNumber 自带的积分器。
 
 ### 曲线 \{#curves\}
 
-每个弹簧在自身稳定时间内的 CSS 曲线，按 `--ease-spring-*` 令牌绘制。虚线是终值：expressive 弹簧会越过它再回来，effects 弹簧从下方逼近它。
+每个弹簧在自身稳定时间内的 CSS 曲线，按 `--ease-spring-*` Token 绘制。虚线是终值：expressive 弹簧会越过它再回来，effects 弹簧从下方逼近它。
 
 <SpringCurves />
 
@@ -55,9 +55,9 @@ CSS 曲线无法把速度带进一次中断：新的过渡从静止开始。拖�
 
 ## 曲线加时长 \{#durations-on-the-curve\}
 
-贝塞尔令牌保留给响应点击的场景：`--ease-out` `cubic-bezier(0.23, 1, 0.32, 1)` 和四个时长。
+贝塞尔 Token 保留给响应点击的场景：`--ease-out` `cubic-bezier(0.23, 1, 0.32, 1)` 和四个时长。
 
-| 令牌 | 值 | 用途 |
+| Token | 值 | 用途 |
 |---|---|---|
 | `--duration-state` | 150ms | 悬停、勾选、选中、颜色和焦点环变化；也是所有不带参数的 `transition-*` 工具类的默认时长，它们的默认曲线同样是 `--ease-out` |
 | `--duration-press` | 100ms | 按下时缩放到 0.98 |
@@ -66,7 +66,7 @@ CSS 曲线无法把速度带进一次中断：新的过渡从静止开始。拖�
 
 为什么两者都要：从静止释放的弹簧起步速度为零（用掉 3% 的时间只走了 2.5% 的路程），而 `--ease-out` 在同一时刻已走完 14%。浮层、按下和状态变化都是在回应一次点击，用户盯着看的正是最初那几帧，所以它们保留 `--ease-out`。这条曲线就是临界阻尼弹簧的形状压缩进固定时长；`--duration-enter` 介于 `effects.fast` 和 `effects.default` 之间。需要移动一段距离的东西，或因为别处发生变化而移动的东西（被挤下去的一行、跟随选中项的指示条），用弹簧。两者的并排录屏见「Motion」页面。
 
-其他固定时长，各自是一个令牌：`--duration-toast`（400ms，Sonner 的时长），抽屉的一对 `--duration-drawer-enter` / `--duration-drawer-exit`，配合 `--ease-drawer`，以及循环动画 `--duration-caret-blink`（1s）和 `--duration-loading-dots`（1.2s）。
+其他固定时长，各自是一个 Token：`--duration-toast`（400ms，Sonner 的时长），抽屉的一对 `--duration-drawer-enter` / `--duration-drawer-exit`，配合 `--ease-drawer`，以及循环动画 `--duration-caret-blink`（1s）和 `--duration-loading-dots`（1.2s）。
 
 ## CSS 还是 `motion` \{#css-or-motion\}
 
@@ -150,9 +150,9 @@ AnimatedNumber 按 `effects.default` 滚动。在滚动中途再按一个按钮�
 - **过渡要写明属性。**\
   不使用 `transition-all`：它会给所有变化的属性加动画，包括布局。
 - **只对 `transform` 和 `opacity` 做动画。**\
-  例外都是有意为之：手风琴、可折叠面板和 Toast 堆叠高度用测得的高度；侧边栏收起为图标时的宽度（旁边的页面必须跟着移动）；停靠栏打开和关闭时的高度（底部）或宽度（右侧），理由相同，其内部按完整尺寸布局，因此不会重排（拖动它的边缘不做动画）；导航菜单在不同触发器之间切换时弹出层的尺寸和位置（面板之间尺寸跳变观感更差）；线条标签页的指示条在宽度不同的标签页之间滑动时的宽度（Base UI 只以 px 给出标签页尺寸，无法用无单位的缩放，而且指示条只有 2px 高）。`layout` 动画本质是 transform：`motion` 先测量，再缩放和平移。侧边栏收起为图标时，分组标签淡出；它占的空间立即收拢，所以图标不会滑动。进度条的填充用 `translate` 滑动，而不是改宽度。
+  例外都是有意为之：手风琴、可折叠面板和 Toast 堆叠高度用测得的高度；侧边栏收起为图标时的宽度（旁边的页面必须跟着移动）；Dock 打开和关闭时的高度（底部）或宽度（右侧），理由相同，其内部按完整尺寸布局，因此不会重排（拖动它的边缘不做动画）；导航菜单在不同触发器之间切换时弹出层的尺寸和位置（面板之间尺寸跳变观感更差）；线条标签页的指示条在宽度不同的标签页之间滑动时的宽度（Base UI 只以 px 给出标签页尺寸，无法用无单位的缩放，而且指示条只有 2px 高）。`layout` 动画本质是 transform：`motion` 先测量，再缩放和平移。侧边栏收起为图标时，分组标签淡出；它占的空间立即收拢，所以图标不会滑动。进度条的填充用 `translate` 滑动，而不是改宽度。
 - **组件里不写字面量时长。**\
-  `src/components` 或 `style-penguin.css` 中的时长或曲线必须是令牌（`duration-(--duration-enter)`、`ease-(--ease-spring-spatial-fast)`）或预设（`spring.effects.fast`）。`scripts/check-motion-literals.mjs` 是 `test` 的一部分，会拒绝 `duration-[…ms]`、`duration-200`、`ease-[cubic-bezier…]`、`transition`/`animation` 值里的 `ms`/`s` 时间，以及 `motion` `transition` 属性里的数字。
+  `src/components` 或 `style-penguin.css` 中的时长或曲线必须是 Token（`duration-(--duration-enter)`、`ease-(--ease-spring-spatial-fast)`）或预设（`spring.effects.fast`）。`scripts/check-motion-literals.mjs` 是 `test` 的一部分，会拒绝 `duration-[…ms]`、`duration-200`、`ease-[cubic-bezier…]`、`transition`/`animation` 值里的 `ms`/`s` 时间，以及 `motion` `transition` 属性里的数字。
 - 浮层（对话框、警示对话框、弹出层、菜单及子菜单、选择器、组合框、悬停卡片、工具提示、Sheet、导航菜单）使用 `motion-overlay` 工具类：从 0.97 淡入并放大，从触发器处展开（`--transform-origin`），在 `--duration-enter` 内进入，在 `--duration-exit` 内离开。Sheet 改为滑动 2.5rem 而不缩放；它的背景遮罩使用相同的时长。
 - 按下缩放只在指针按下时生效（`:active:not(:focus-visible)`），所以键盘激活永远不会触发动画。已知代价：已经获得键盘焦点的按钮，之后再用鼠标点击时不会缩放（它仍处于 `:focus-visible`）。混合使用的情况很少，而且按下本身仍然有效，所以本套件保留纯 CSS 的规则，而不是在 JS 里追踪输入方式。会打开弹出层的触发器（`aria-haspopup`）不缩放。
 - 工具提示在第一个打开前等待 500ms（shadcn 默认是 0；一排图标会让每个图标都弹出一个工具提示）。一旦有一个打开，相邻的工具提示会立即打开，没有动画（Base UI 的 `data-instant`）。

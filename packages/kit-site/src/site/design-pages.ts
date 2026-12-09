@@ -49,7 +49,7 @@ export const designPages: DesignPage[] = [
     title: { en: "Color", zh: "颜色" },
     description: {
       en: "A neutral palette with color kept for status and the brand mark, and every color token in light and dark.",
-      zh: "中性色板，颜色只留给状态和品牌标志；以及每个颜色令牌在亮色与暗色下的取值。",
+      zh: "中性色板，颜色只留给状态和品牌标志；以及每个颜色 Token 在亮色与暗色下的取值。",
     },
     sections: ["Color"],
   },
@@ -118,10 +118,10 @@ export const designPages: DesignPage[] = [
   },
   {
     slug: "tokens",
-    title: { en: "Tokens", zh: "设计令牌" },
+    title: { en: "Tokens", zh: "设计 Token" },
     description: {
       en: "Every color, type, radius and elevation token, live in the current mode.",
-      zh: "每个颜色、字体、圆角和层级令牌，按当前明暗模式实时显示。",
+      zh: "每个颜色、字体、圆角和层级 Token，按当前明暗模式实时显示。",
     },
     custom: true,
   },

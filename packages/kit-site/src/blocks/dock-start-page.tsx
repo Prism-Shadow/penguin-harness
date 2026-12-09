@@ -177,6 +177,9 @@ export default function DockStartPage() {
         >
           <DockResizeHandle />
           <DockHeader>
+            {tabs.length === 0 ? (
+              <span className="text-muted-foreground min-w-0 flex-1 truncate px-1.5 text-xs font-medium">{t.open}</span>
+            ) : null}
             <DockTabList>
               {tabs.map((id) => {
                 const Icon = apps.find((a) => a.id === id)!.icon

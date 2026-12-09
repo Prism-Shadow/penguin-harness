@@ -542,8 +542,8 @@ export default function ChatStress() {
             </CodeBlock>
           </ConfirmationRequest>
           <ConfirmationActions>
-            <ConfirmationAction>{c.allow}</ConfirmationAction>
-            <ConfirmationAction variant="outline">{c.deny}</ConfirmationAction>
+            <ConfirmationAction decision="deny">{c.deny}</ConfirmationAction>
+            <ConfirmationAction decision="allow">{c.allow}</ConfirmationAction>
           </ConfirmationActions>
         </Confirmation>
       </Section>

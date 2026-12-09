@@ -1,4 +1,4 @@
-import { Item } from "./docs-sidebar"
+import { SideLink } from "./docs-sidebar"
 import { designGroups, designPages, designRoute } from "./design-pages"
 import { usePrefs } from "./prefs"
 import { strings } from "./strings"
@@ -15,9 +15,9 @@ export function DesignNav() {
             {g.slugs.map((slug) => {
               const p = designPages.find((x) => x.slug === slug)
               return p ? (
-                <Item key={slug} to={designRoute(slug)}>
+                <SideLink key={slug} to={designRoute(slug)}>
                   {p.title[lang]}
-                </Item>
+                </SideLink>
               ) : null
             })}
           </div>

@@ -3,7 +3,7 @@ import { useLocation } from "react-router"
 
 import { usePrefs } from "./prefs"
 import { designPages } from "./design-pages"
-import { components, docs } from "./registry"
+import { components, docs, patterns } from "./registry"
 import { strings } from "./strings"
 
 /** "name-like-this" → "Name like this", for routes whose title is their slug. */
@@ -32,6 +32,11 @@ export function pageTitle(pathname: string, lang: "en" | "zh"): string | null {
     const page = designPages.find((p) => p.slug === (second ?? "index"))
     if (!second) return t.nav.design
     return `${page ? page.title[lang] : fromSlug(second)} – ${t.nav.design}`
+  }
+  if (first === "patterns") {
+    const p = second ? patterns.find((x) => x.slug === second) : undefined
+    if (!second) return t.nav.patterns
+    return `${p ? (lang === "zh" ? (p.titleZh ?? p.title) : p.title) : fromSlug(second)} – ${t.nav.patterns}`
   }
   const nav = t.nav as Record<string, string>
   if (first in nav) return second ? `${fromSlug(second)} – ${nav[first]}` : nav[first]
