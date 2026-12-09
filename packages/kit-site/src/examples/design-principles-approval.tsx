@@ -14,12 +14,13 @@ import {
   ItemTitle,
 } from "@prismshadow/penguin-kit"
 
-/** A numbered pin in the margin; the number is the principle it shows. */
-function Pin({ n, className }: { n: number; className: string }) {
+/** A numbered pin on the thing it marks; the number is the principle it shows, listed under the
+ *  stages. */
+function Pin({ n, className = "" }: { n: number; className?: string }) {
   return (
     <span
       aria-hidden
-      className={`bg-foreground text-background absolute grid size-4 place-items-center rounded-full text-[10px] font-medium tabular-nums ${className}`}
+      className={`bg-foreground text-background grid size-4 shrink-0 place-items-center rounded-full text-[10px] font-medium tabular-nums ${className}`}
     >
       {n}
     </span>
@@ -48,16 +49,16 @@ export function DesignPrinciplesApproval() {
                 <ItemDescription>Wants to run a command</ItemDescription>
               </ItemContent>
             </Item>
-            <Pin n={1} className="top-1/2 -right-6 -translate-y-1/2" />
+            <Pin n={1} className="absolute top-1/2 right-3 -translate-y-1/2" />
           </div>
           <div className="flex flex-col gap-3 px-3">
             <CodeBlock size="sm" className="rounded-xl">
               <CodeBlockContent wrap>pnpm build --filter docs</CodeBlockContent>
             </CodeBlock>
-            <div className="relative flex justify-end gap-2">
+            <div className="flex items-center justify-end gap-2">
+              <Pin n={2} className="me-auto" />
               <Button variant="outline">Deny</Button>
               <Button>Allow once</Button>
-              <Pin n={2} className="top-1/2 -right-9 -translate-y-1/2" />
             </div>
           </div>
         </div>
@@ -72,8 +73,8 @@ export function DesignPrinciplesApproval() {
           </ItemContent>
         </Item>
       </div>
-      {/* 3 is the card itself: its ring and radius, at the corner. */}
-      <Pin n={3} className="bottom-0 -right-6 translate-y-1/2" />
+      {/* 3 is the card itself: its edge and radius, so the pin sits on the corner. */}
+      <Pin n={3} className="absolute -top-2 -right-2" />
     </div>
   )
 }

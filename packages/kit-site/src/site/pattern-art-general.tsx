@@ -378,7 +378,7 @@ function EmptyHero() {
         {
           id: "first",
           label: t("First use", "首次使用"),
-          caption: t("The action that creates the first one", "给出创建第一项的操作"),
+          caption: t("The action that creates the first one.", "给出创建第一项的操作。"),
           node: (
             <Panel title={t("Sessions", "会话")} className="min-h-60">
               <EmptyBlock
@@ -397,7 +397,7 @@ function EmptyHero() {
         {
           id: "results",
           label: t("No results", "无结果"),
-          caption: t("What was searched, and a way back", "说明搜了什么，并给出退路"),
+          caption: t("What was searched, and a way back.", "说明搜了什么，并给出退路。"),
           node: (
             <Panel title={t("Sessions", "会话")} className="min-h-60">
               <SessionsSearch query="flaky" />
@@ -416,7 +416,7 @@ function EmptyHero() {
         {
           id: "done",
           label: t("All done", "全部完成"),
-          caption: t("Nothing to do, and nothing to add", "没有待办，也无需添加"),
+          caption: t("Nothing to do, and nothing to add.", "没有待办，也无需添加。"),
           node: (
             <Panel title={t("Waiting for approval", "待审批")} className="min-h-60">
               <EmptyBlock icon={<CircleCheckIcon />} title={t("Nothing is waiting for you", "没有需要你处理的事")} />
@@ -598,7 +598,7 @@ function LoadingHero() {
         {
           id: "1s",
           label: t("Under 1 s", "1 秒内"),
-          caption: t("Nothing: the content arrives before a spinner would register", "什么都不显示：内容在 Spinner 出现前就到了"),
+          caption: t("Nothing: the content arrives before a spinner would register.", "什么都不显示：内容在 Spinner 出现前就到了。"),
           node: (
             <Panel title={t("Sessions", "会话")}>
               <SessionRows />
@@ -608,7 +608,7 @@ function LoadingHero() {
         {
           id: "3s",
           label: t("1–3 s", "1–3 秒"),
-          caption: t("A skeleton in the shape of what is coming", "按即将出现的内容画出骨架屏"),
+          caption: t("A skeleton in the shape of what is coming.", "按即将出现的内容画出骨架屏。"),
           node: (
             <Panel title={t("Sessions", "会话")}>
               <SkeletonRows />
@@ -618,13 +618,13 @@ function LoadingHero() {
         {
           id: "10s",
           label: t("3–10 s", "3–10 秒"),
-          caption: t("Progress, and what is happening", "显示进度，并说明在做什么"),
+          caption: t("Progress, and what is happening.", "显示进度，并说明在做什么。"),
           node: <LongTask />,
         },
         {
           id: "long",
           label: t("Over 10 s", "10 秒以上"),
-          caption: t("Progress, and a way to leave", "显示进度，并让人可以离开"),
+          caption: t("Progress, and a way to leave.", "显示进度，并让人可以离开。"),
           node: <LongTask leave />,
         },
       ]}
@@ -813,19 +813,19 @@ function DegradedHero() {
         {
           id: "offline",
           label: t("Offline", "离线"),
-          caption: t("A banner until the connection is back; the message waits", "横幅一直留到网络恢复；消息先排队"),
+          caption: t("A banner until the connection is back; the message waits.", "横幅一直留到网络恢复；消息先排队。"),
           node: <OfflineSession />,
         },
         {
           id: "provider",
           label: t("Provider down", "Provider 无响应"),
-          caption: t("Only the sessions on that provider pause", "只有用这个 Provider 的会话暂停"),
+          caption: t("Only the sessions on that provider pause.", "只有用这个 Provider 的会话暂停。"),
           node: <ProviderSessions banner="named" />,
         },
         {
           id: "partial",
           label: t("Part failed", "部分失败"),
-          caption: t("The part that failed says so in its place, with Retry", "出错的部分就地说明，并提供「重试」"),
+          caption: t("The part that failed says so in its place, with Retry.", "出错的部分就地说明，并提供「重试」。"),
           node: <MachinesPartial />,
         },
       ]}
@@ -1083,9 +1083,9 @@ function DestructiveHero() {
     <StateHero
       label={t("Can it be undone", "能否撤销")}
       states={[
-        { id: "undo", label: t("Undoable", "可撤销"), caption: t("Do it at once, and offer Undo", "立即执行，并提供「撤销」"), node: <UndoScene /> },
-        { id: "confirm", label: t("Final", "不可撤销"), caption: t("Ask once, and say what will be lost", "先确认一次，说明会失去什么"), node: <DeleteSessionScene /> },
-        { id: "type", label: t("Loses a lot", "影响很大"), caption: t("Ask for the name when much is lost at once", "一次失去很多时，要求输入名称"), node: <TypeToConfirm /> },
+        { id: "undo", label: t("Undoable", "可撤销"), caption: t("Do it at once, and offer Undo.", "立即执行，并提供「撤销」。"), node: <UndoScene /> },
+        { id: "confirm", label: t("Final", "不可撤销"), caption: t("Ask once, and say what will be lost.", "先确认一次，说明会失去什么。"), node: <DeleteSessionScene /> },
+        { id: "type", label: t("Loses a lot", "影响很大"), caption: t("Ask for the name when much is lost at once.", "一次失去很多时，要求输入名称。"), node: <TypeToConfirm /> },
       ]}
     />
   )

@@ -124,11 +124,11 @@ const sheetScrim = "bg-overlay dark:bg-black/45 absolute inset-0"
 /* -------------------------------------------------------------------------------------------- */
 
 const surfaces = [
-  { id: "inline", en: "Inline", zh: "内联", forEn: "Detail in place", forZh: "就地展开细节" },
-  { id: "popover", en: "Popover", zh: "弹出层", forEn: "A few quick settings", forZh: "几个即时设置" },
-  { id: "sheet", en: "Sheet", zh: "侧边面板", forEn: "A side task, with the page in view", forZh: "旁支任务，页面仍在眼前" },
-  { id: "dialog", en: "Dialog", zh: "对话框", forEn: "A decision that blocks", forZh: "必须先做的决定" },
-  { id: "page", en: "Page", zh: "页面", forEn: "A task of its own", forZh: "独立的任务" },
+  { id: "inline", en: "Inline", zh: "内联", forEn: "Detail in place.", forZh: "就地展开细节。" },
+  { id: "popover", en: "Popover", zh: "弹出层", forEn: "A few quick settings.", forZh: "几个即时设置。" },
+  { id: "sheet", en: "Sheet", zh: "侧边面板", forEn: "A side task, with the page in view.", forZh: "旁支任务，页面仍在眼前。" },
+  { id: "dialog", en: "Dialog", zh: "对话框", forEn: "A decision that blocks.", forZh: "必须先做的决定。" },
+  { id: "page", en: "Page", zh: "页面", forEn: "A task of its own.", forZh: "独立的任务。" },
 ] as const
 
 function SurfaceWire({ id, className }: { id: (typeof surfaces)[number]["id"]; className?: string }) {
