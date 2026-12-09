@@ -70,7 +70,7 @@ export function ModelSelectorDropdownMenu() {
           <InputGroupTextarea
             value={text}
             onChange={(event) => setText(event.target.value)}
-            placeholder="Ask the agent to change your code..."
+            placeholder="Ask the agent to change your code…"
             aria-label="Message"
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.shiftKey) {

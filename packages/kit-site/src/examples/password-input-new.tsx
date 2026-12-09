@@ -22,7 +22,7 @@ export default function PasswordInputNew() {
             value={next}
             onChange={(event) => setNext(event.currentTarget.value)}
           />
-          <FieldDescription>At least 12 characters.</FieldDescription>
+          <FieldDescription>At least 12 characters</FieldDescription>
         </Field>
         <Field data-invalid={mismatch || undefined}>
           <FieldLabel htmlFor="password-confirm">Confirm password</FieldLabel>

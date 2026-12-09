@@ -55,7 +55,7 @@ export function ItemAvatar() {
               <AvatarFallback>LP</AvatarFallback>
             </Avatar>
             <Avatar className="hidden sm:flex">
-              <AvatarFallback>SI</AvatarFallback>
+              <AvatarFallback>S</AvatarFallback>
             </Avatar>
           </div>
         </ItemMedia>

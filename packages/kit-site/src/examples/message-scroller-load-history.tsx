@@ -58,7 +58,7 @@ const history: ChatMessage[] = [
   {
     id: "hist-4-assistant",
     role: "assistant",
-    text: "Not yet. Queue depth is falling since retry concurrency was lowered, and the oldest pending job is under five minutes old.\n\nThe rollback is prepared on build-01 if the queue starts climbing again.",
+    text: "Not yet. Queue depth is falling since retry concurrency was lowered, and the oldest pending job is under five minutes old.\n\nThe rollback is prepared on build-box-02 if the queue starts climbing again.",
   },
   { id: "hist-5-user", role: "user", text: "Keep watching for anything customers can see." },
   {

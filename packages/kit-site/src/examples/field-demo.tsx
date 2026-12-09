@@ -41,7 +41,7 @@ export default function FieldDemo() {
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor="machine-name">Name</FieldLabel>
-                <Input id="machine-name" placeholder="gpu-runner-eu-1" required />
+                <Input id="machine-name" placeholder="build-box-03" required />
                 <FieldDescription>2–40 characters; shown in the sidebar</FieldDescription>
               </Field>
               <Field>

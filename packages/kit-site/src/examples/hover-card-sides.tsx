@@ -26,8 +26,8 @@ export function HoverCardSides() {
           </HoverCardTrigger>
           <HoverCardContent side={side}>
             <div className="flex flex-col gap-1">
-              <h4 className="font-medium">build-01</h4>
-              <p className="text-muted-foreground">Linux · 3 sessions running</p>
+              <h4 className="font-medium">build-box-02</h4>
+              <p className="text-muted-foreground">Ubuntu 26.04 · 2 sessions running</p>
             </div>
           </HoverCardContent>
         </HoverCard>

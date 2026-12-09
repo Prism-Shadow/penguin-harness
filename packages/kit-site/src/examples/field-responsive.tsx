@@ -20,7 +20,7 @@ export function FieldResponsive() {
               <FieldContent>
                 <FieldLabel htmlFor="name">Name</FieldLabel>
               </FieldContent>
-              <Input id="name" placeholder="Mira Chen" required />
+              <Input id="name" placeholder="Mia Lin" required />
             </Field>
             <Field orientation="responsive">
               <Button type="submit">Submit</Button>
