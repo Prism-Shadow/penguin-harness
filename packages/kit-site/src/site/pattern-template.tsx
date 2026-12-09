@@ -57,12 +57,17 @@ function Example({
   kind,
   example,
   align,
+  hideCode,
+  compact,
   children,
 }: {
   kind: "do" | "dont"
   /** The demo under src/examples, rendered live with View Code. */
   example: string
   align?: "center" | "start" | "end"
+  /** Passed to the ComponentPreview: the Design pages show their examples without code. */
+  hideCode?: boolean
+  compact?: boolean
   children?: React.ReactNode
 }) {
   const { lang } = usePrefs()
@@ -74,7 +79,7 @@ function Example({
         <Icon aria-hidden className={cn("size-4", kind === "do" ? "text-success" : "text-destructive")} />
         {kind === "do" ? t.patternDo : t.patternDont}
       </div>
-      <ComponentPreview name={example} align={align} className="mt-3 mb-3" />
+      <ComponentPreview name={example} align={align} hideCode={hideCode} compact={compact} className="mt-3 mb-3" />
       <figcaption className="kit-dodont-caption text-muted-foreground text-sm text-pretty">{children}</figcaption>
     </figure>
   )

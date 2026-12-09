@@ -97,6 +97,7 @@ export function ComponentPreview({
   type,
   direction,
   hideCode,
+  compact,
 }: {
   name: string
   className?: string
@@ -106,7 +107,10 @@ export function ComponentPreview({
   type?: "block"
   /** Renders the stage in this direction: sets `dir` on it and wraps it in a `DirectionProvider`. */
   direction?: "ltr" | "rtl"
+  /** Shows the demo alone: no source peek and no View Code under the stage. */
   hideCode?: boolean
+  /** The stage hugs its demo (32px padding, no minimum height): the Design pages' examples. */
+  compact?: boolean
   description?: string
 }) {
   const { lang } = usePrefs()
@@ -126,7 +130,8 @@ export function ComponentPreview({
       lang={htmlLang(lang)}
       dir={direction}
       className={cn(
-        "kit-preview-stage flex min-h-72 w-full justify-center p-6 sm:p-10",
+        "kit-preview-stage flex w-full justify-center",
+        compact ? "p-6 sm:p-8" : "min-h-72 p-6 sm:p-10",
         align === "start" ? "items-start" : align === "end" ? "items-end" : "items-center",
         previewClassName
       )}

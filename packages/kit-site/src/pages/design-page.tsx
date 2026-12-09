@@ -6,12 +6,25 @@ import { buttonVariants, cn } from "@prismshadow/penguin-kit"
 import { designPages, designRoute, designSequence } from "../site/design-pages"
 import { agentTextOf } from "../site/design-source"
 import { DocsToc } from "../site/docs-toc"
+import { ComponentPreview } from "../site/component-preview"
 import { mdxComponents } from "../site/mdx-components"
+import { Do, Dont } from "../site/pattern-template"
 import { PageActions } from "../site/page-actions"
 import { usePrefs } from "../site/prefs"
 import { hasZhDesignPage, loadDesignPage, type PageModule } from "../site/registry"
 import { strings } from "../site/strings"
 import { TokensPage } from "./tokens"
+
+/**
+ * A guideline page shows its examples, not their code (as M3, Carbon and Primer do): every preview on
+ * a Design page, Do and Don't included, drops the code peek and hugs its demo.
+ */
+const designMdxComponents = {
+  ...mdxComponents,
+  ComponentPreview: (props: React.ComponentProps<typeof ComponentPreview>) => <ComponentPreview hideCode compact {...props} />,
+  Do: (props: React.ComponentProps<typeof Do>) => <Do hideCode compact {...props} />,
+  Dont: (props: React.ComponentProps<typeof Dont>) => <Dont hideCode compact {...props} />,
+}
 
 /** React pages of the section, by slug (design-pages.ts `custom`). */
 const customPages: Record<string, React.ComponentType> = { tokens: TokensPage }
@@ -88,14 +101,17 @@ export function DesignPage() {
                 next={next}
               />
             </div>
-            <p className="text-muted-foreground mt-2 text-base text-pretty md:max-w-[80%]">{entry.description[lang]}</p>
+            {/* The overview's lead says what the section is; its description is for the agents' index. */}
+            {slug !== "index" ? (
+              <p className="text-muted-foreground mt-2 text-base text-pretty md:max-w-[80%]">{entry.description[lang]}</p>
+            ) : null}
             {english ? <p className="text-muted-foreground mt-3 text-sm">{t.englishOnly}</p> : null}
           </header>
           {Custom ? (
             <Custom />
           ) : Content ? (
             <div lang={english ? "en" : undefined} className="kit-prose-body kit-design-body">
-              <Content components={mdxComponents} />
+              <Content components={designMdxComponents} />
             </div>
           ) : null}
           {prev || next ? (

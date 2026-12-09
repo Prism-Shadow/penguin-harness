@@ -16,7 +16,7 @@ const en = {
   viewCode: "View Code",
   copy: "Copy",
   copied: "Copied",
-  copyPage: "Copy Page",
+  copyPage: "Copy page",
   pageActions: "More page actions",
   viewMarkdown: "View as Markdown",
   openIn: (app: string) => `Open in ${app}`,

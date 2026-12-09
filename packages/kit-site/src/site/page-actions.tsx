@@ -26,7 +26,7 @@ function askPrompt(url: string) {
 }
 
 /**
- * ui.shadcn.com's page actions: "Copy Page" (the page as Markdown, examples inline) with a menu
+ * ui.shadcn.com's page actions: "Copy page" (the page as Markdown, examples inline) with a menu
  * for viewing that Markdown or handing it to a chat assistant, then previous / next arrows.
  * `route` is the page's path; its Markdown is `<route>.md` (scripts/lib/agent-docs.mjs), or
  * `<route>.zh.md` for a page with a Chinese version read in Chinese.
@@ -118,7 +118,7 @@ export function PageActions({
   )
 }
 
-/** The arrows take the 10px of the joined Copy Page group beside them, so the cluster has one radius. */
+/** The arrows take the 10px of the joined Copy page group beside them, so the cluster has one radius. */
 function PagerArrow({ to, title, label, children }: { to?: string; title?: string; label: string; children: React.ReactNode }) {
   if (!to) {
     return (
