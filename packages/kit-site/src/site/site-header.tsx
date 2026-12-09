@@ -22,20 +22,9 @@ import { usePrefs } from "./prefs"
 import { components, docs } from "./registry"
 import { strings } from "./strings"
 
+/** The official PenguinHarness mark (the same file the app and the docs ship as public/penguin-logo.svg). */
 export function Logo({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden className={cn("size-5", className)}>
-      <path
-        d="M12 2.5c-3.6 0-6 2.9-6 6.9 0 1.6.3 3-.6 4.7-1 1.8-2.4 3.4-2.4 5.1 0 1.6 1.3 2.3 2.9 2.3h12.2c1.6 0 2.9-.7 2.9-2.3 0-1.7-1.4-3.3-2.4-5.1-.9-1.7-.6-3.1-.6-4.7 0-4-2.4-6.9-6-6.9Z"
-        className="fill-foreground"
-      />
-      <path
-        d="M12 8.2c-2 0-3.3 1.6-3.3 3.9 0 2.9.9 6.1.9 8.4h4.8c0-2.3.9-5.5.9-8.4 0-2.3-1.3-3.9-3.3-3.9Z"
-        className="fill-background"
-      />
-      <path d="M9.6 6.3c.9-.5 1.6-.6 2.4-.6s1.5.1 2.4.6l-2.4 1.6Z" className="fill-brand" />
-    </svg>
-  )
+  return <img src="/penguin-logo.svg" alt="" aria-hidden className={cn("size-5 rounded-[5px]", className)} />
 }
 
 function SearchCommand() {
