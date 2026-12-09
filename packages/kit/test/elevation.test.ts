@@ -20,3 +20,13 @@ describe("card elevation", () => {
     expect(classes.filter((c) => /^shadow/.test(c))).toEqual([])
   })
 })
+
+// WCAG 1.4.11: a file icon is a graphic that has to reach 3:1. chart-2, chart-3 and chart-5 miss
+// it in light or dark (R1-b-008), so the colour variant uses chart-1 and chart-4 only.
+describe("file icon colours", () => {
+  it("use only the chart steps that reach 3:1 in both modes", () => {
+    const steps = [...rule(".pk-file-icon-variant-color").join(" ").matchAll(/text-chart-(\d)/g)].map((m) => m[1])
+    expect(steps.length).toBeGreaterThan(0)
+    expect(new Set(steps)).toEqual(new Set(["1", "4"]))
+  })
+})
