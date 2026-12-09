@@ -30,34 +30,35 @@ function useClampedText() {
  */
 function ClampedText({
   lines = 3,
-  expanded: expandedProp,
-  defaultExpanded = false,
-  onExpandedChange,
+  open: openProp,
+  defaultOpen = false,
+  onOpenChange,
   className,
   style,
   ...props
 }: React.ComponentProps<"div"> & {
   /** How many lines show while collapsed. */
   lines?: number
-  expanded?: boolean
-  defaultExpanded?: boolean
-  onExpandedChange?: (expanded: boolean) => void
+  /** Whether the whole text shows. */
+  open?: boolean
+  defaultOpen?: boolean
+  onOpenChange?: (open: boolean) => void
 }) {
-  const [expanded, setExpandedState] = useControllableState(expandedProp, defaultExpanded)
+  const [expanded, setExpandedState] = useControllableState(openProp, defaultOpen)
   const [overflowing, setOverflowing] = React.useState(false)
   const contentId = React.useId()
   const setExpanded = React.useCallback(
     (next: boolean) => {
       setExpandedState(next)
-      onExpandedChange?.(next)
+      onOpenChange?.(next)
     },
-    [setExpandedState, onExpandedChange]
+    [setExpandedState, onOpenChange]
   )
   return (
     <ClampedTextContext.Provider value={{ lines, expanded, setExpanded, overflowing, setOverflowing, contentId }}>
       <div
         data-slot="clamped-text"
-        data-expanded={expanded ? "" : undefined}
+        data-open={expanded ? "" : undefined}
         className={cn("pk-clamped-text flex flex-col items-start", className)}
         style={{ "--clamped-text-lines": lines, ...style } as React.CSSProperties}
         {...props}
@@ -98,7 +99,9 @@ function ClampedTextContent({
       {
         id: contentId,
         "data-slot": "clamped-text-content",
-        className: cn("pk-clamped-text-content wrap-break-word", className),
+        // Stretched to the column (the root aligns its children to the start, which would
+        // size the text to its longest line and push the page sideways).
+        className: cn("pk-clamped-text-content min-w-0 self-stretch wrap-break-word", className),
       } as React.ComponentProps<"div">,
       props
     ),

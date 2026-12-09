@@ -710,7 +710,7 @@ function ClampedTextSection() {
           <ClampedTextContent>{text}</ClampedTextContent>
           <ClampedTextTrigger />
         </ClampedText>
-        <ClampedText lines={1} defaultExpanded className="min-w-0 text-sm">
+        <ClampedText lines={1} defaultOpen className="min-w-0 text-sm">
           <ClampedTextContent>{text}</ClampedTextContent>
           <ClampedTextTrigger />
         </ClampedText>

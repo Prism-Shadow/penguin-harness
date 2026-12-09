@@ -3549,7 +3549,7 @@
     @apply gap-1;
   }
 
-  .pk-clamped-text:not([data-expanded]) > .pk-clamped-text-content,
+  .pk-clamped-text:not([data-open]) > .pk-clamped-text-content,
   .pk-clamped-text-content[data-measuring] {
     @apply overflow-hidden [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:var(--clamped-text-lines)];
   }
