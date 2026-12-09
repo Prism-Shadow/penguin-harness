@@ -1,6 +1,7 @@
 "use client"
 
-import { ChevronDownIcon, InfoIcon, StarIcon } from "lucide-react"
+import * as React from "react"
+import { ChevronDownIcon, CopyIcon, InfoIcon } from "lucide-react"
 import { toast } from "@prismshadow/penguin-kit"
 
 import {
@@ -39,12 +40,15 @@ import {
 } from "@prismshadow/penguin-kit"
 
 export function InputGroupWithTooltip({
-  country,
-  setCountry,
+  country: countryProp,
+  setCountry: setCountryProp,
 }: {
-  country: string
-  setCountry: (value: string) => void
-}) {
+  country?: string
+  setCountry?: (value: string) => void
+} = {}) {
+  const [ownCountry, setOwnCountry] = React.useState("+1")
+  const country = countryProp ?? ownCountry
+  const setCountry = setCountryProp ?? setOwnCountry
   return (
     <>
       <FieldGroup>
@@ -69,7 +73,7 @@ export function InputGroupWithTooltip({
         <Field>
           <FieldLabel htmlFor="input-dropdown-21">Phone</FieldLabel>
           <InputGroup>
-            <InputGroupInput id="input-dropdown-21" type="tel" placeholder="(555) 123-4567" />
+            <InputGroupInput id="input-dropdown-21" type="tel" placeholder="415 555 0132" />
             <InputGroupAddon>
               <DropdownMenu>
                 <DropdownMenuTrigger
@@ -124,9 +128,10 @@ export function InputGroupWithTooltip({
             <InputGroupAddon align="inline-end">
               <InputGroupButton
                 size="icon-xs"
-                onClick={() => toast("Saved")}
+                aria-label="Copy URL"
+                onClick={() => toast("Copied")}
               >
-                <StarIcon />
+                <CopyIcon />
               </InputGroupButton>
             </InputGroupAddon>
           </InputGroup>

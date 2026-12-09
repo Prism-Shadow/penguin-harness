@@ -55,7 +55,7 @@ export function InputOTPForm() {
             </InputOTPGroup>
           </InputOTP>
           <FieldDescription>
-            <a href="#">I no longer have access to this email address.</a>
+            <a href="#">Verify another way</a>
           </FieldDescription>
         </Field>
       </CardContent>

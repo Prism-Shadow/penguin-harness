@@ -19,6 +19,7 @@ These are review findings we chose not to fix during the copy cleanup (P3.4). So
 - **tabs-demo**: the tab strip shifts about 12 px between tabs, because two cards have a description and two don't (R5). Top-align the demo; adding descriptions would only pad the cards.
 - **questionnaire-card**: the "Question 1 of 2" counter sits off the title's baseline (R5).
 - **charts at 390**: the 3-month daily area chart turns into noise. Aggregate it by week, or default to 30 days on narrow screens (R5).
+- **dock-start-page**: the session pane shows one line about a waiting approval above empty space. It should show the approval card itself (R3, R6).
 - **card-image** still uses a grey gradient where the image should be (R5).
 
 ## Copy the reviewers kept reversing
