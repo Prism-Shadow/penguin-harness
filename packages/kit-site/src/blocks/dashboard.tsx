@@ -152,7 +152,7 @@ const copy = {
     apply: "应用筛选",
     reset: "重置",
     stats: [
-      { label: "Token", value: "18.4M", trend: "+12.5%", up: true, headline: "比上一周期多 2M", note: "输入和输出，全部模型" },
+      { label: "Token", value: "1840 万", trend: "+12.5%", up: true, headline: "比上一周期多 200 万", note: "输入和输出，全部模型" },
       { label: "费用", value: "$214.60", trend: "+8.1%", up: true, headline: "大部分花在 Opus 上", note: "平均每个会话 $1.27" },
       { label: "会话", value: "1,284", trend: "-4.2%", up: false, headline: "会话更少，但更长", note: "运行时长中位数 6.4 分钟" },
       { label: "待审批", value: "3", queue: "新增 2 条", headline: "最早的已等 14 分钟", note: "在 build-box-02 和这台 Mac 上" },

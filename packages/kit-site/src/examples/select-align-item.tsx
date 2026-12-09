@@ -21,12 +21,11 @@ import {
 import { Switch } from "@prismshadow/penguin-kit"
 
 const items = [
-  { label: "Select a fruit", value: null },
-  { label: "Apple", value: "apple" },
-  { label: "Banana", value: "banana" },
-  { label: "Blueberry", value: "blueberry" },
-  { label: "Grapes", value: "grapes" },
-  { label: "Pineapple", value: "pineapple" },
+  { label: "Choose a model", value: null },
+  { label: "Claude Opus", value: "opus" },
+  { label: "Claude Sonnet", value: "sonnet" },
+  { label: "Claude Haiku", value: "haiku" },
+  { label: "Local model", value: "local" },
 ]
 
 export function SelectAlignItem() {
@@ -46,8 +45,8 @@ export function SelectAlignItem() {
         />
       </Field>
       <Field>
-        <Select items={items} defaultValue="banana">
-          <SelectTrigger aria-label="Fruit">
+        <Select items={items} defaultValue="sonnet">
+          <SelectTrigger aria-label="Model">
             <SelectValue />
           </SelectTrigger>
           <SelectContent alignItemWithTrigger={alignItemWithTrigger}>

@@ -22,10 +22,10 @@ export function InputGroupBlockStart() {
         <InputGroup className="h-auto">
           <InputGroupInput
             id="block-start-input"
-            placeholder="Enter your name"
+            placeholder="Mia Lin"
           />
           <InputGroupAddon align="block-start">
-            <InputGroupText>Full name</InputGroupText>
+            <InputGroupText>Shown on shared sessions</InputGroupText>
           </InputGroupAddon>
         </InputGroup>
       </Field>

@@ -21,11 +21,11 @@ export function DrawerNested() {
   return (
     <Drawer showSwipeHandle={isMobile} swipeDirection={swipeDirection}>
       <DrawerTrigger render={<Button variant="secondary" />}>
-        Open drawer
+        Open run
       </DrawerTrigger>
       <DrawerContent>
         <DrawerHeader>
-          <DrawerTitle>Drawer</DrawerTitle>
+          <DrawerTitle>Run #482</DrawerTitle>
         </DrawerHeader>
         <div className="flex-1 p-4">
           <div className="bg-muted group-data-[swipe-axis=x]/drawer-popup:size-full group-data-[swipe-axis=y]/drawer-popup:aspect-video group-data-[swipe-axis=y]/drawer-popup:w-full" />
@@ -33,13 +33,13 @@ export function DrawerNested() {
         <DrawerFooter>
           <Drawer showSwipeHandle={isMobile} swipeDirection={swipeDirection}>
             <DrawerTrigger render={<Button variant="outline" />}>
-              Open nested drawer
+              Open the failed step
             </DrawerTrigger>
             <DrawerContent>
               <DrawerHeader>
-                <DrawerTitle>Nested drawer</DrawerTitle>
+                <DrawerTitle>Run tests</DrawerTitle>
                 <DrawerDescription>
-                  The parent drawer stays mounted behind this one.
+                  Step 3 of 4, failed after 41 s
                 </DrawerDescription>
               </DrawerHeader>
               <div className="flex-1 p-4">
@@ -51,13 +51,13 @@ export function DrawerNested() {
                   swipeDirection={swipeDirection}
                 >
                   <DrawerTrigger render={<Button variant="outline" />}>
-                    Open third drawer
+                    Open output
                   </DrawerTrigger>
                   <DrawerContent>
                     <DrawerHeader>
-                      <DrawerTitle>Third drawer</DrawerTitle>
+                      <DrawerTitle>Test output</DrawerTitle>
                       <DrawerDescription>
-                        Two drawers are stacked behind this one.
+                        e2e/upload.spec.ts
                       </DrawerDescription>
                     </DrawerHeader>
                     <div className="flex-1 p-4">
@@ -69,13 +69,13 @@ export function DrawerNested() {
                         swipeDirection={swipeDirection}
                       >
                         <DrawerTrigger render={<Button variant="outline" />}>
-                          Open fourth drawer
+                          Open the failure
                         </DrawerTrigger>
                         <DrawerContent>
                           <DrawerHeader>
-                            <DrawerTitle>Fourth drawer</DrawerTitle>
+                            <DrawerTitle>Timed out</DrawerTitle>
                             <DrawerDescription>
-                              This is the frontmost drawer in the stack.
+                              The file input never appeared.
                             </DrawerDescription>
                           </DrawerHeader>
                           <div className="flex-1 p-4">

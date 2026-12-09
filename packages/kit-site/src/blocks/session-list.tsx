@@ -133,7 +133,7 @@ const copy = {
     noMatch: "No sessions match",
     noMatchHint: "Try another word, or clear the search.",
     noneOpen: "No session open",
-    noneOpenHint: "Pick a session on the left, or start a new one.",
+    noneOpenHint: "Pick one on the left.",
     loading: "Loading the conversation",
   },
   zh: {
@@ -142,7 +142,7 @@ const copy = {
     search: "搜索会话",
     groups: { pinned: "已置顶", today: "今天", yesterday: "昨天", earlier: "更早" },
     running: "运行中",
-    waiting: "等待你批准",
+    waiting: "等待审批",
     unread: "未读",
     scheduled: "按计划运行",
     channel: "已转发到消息频道",
@@ -155,7 +155,7 @@ const copy = {
     noMatch: "没有匹配的会话",
     noMatchHint: "换个词试试，或清空搜索。",
     noneOpen: "没有打开的会话",
-    noneOpenHint: "在左侧选一个会话，或新建一个。",
+    noneOpenHint: "从左侧选一个。",
     loading: "正在载入对话",
   },
 }

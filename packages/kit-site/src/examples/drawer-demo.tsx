@@ -24,54 +24,48 @@ import {
 } from "@prismshadow/penguin-kit"
 import { RadioGroup, RadioGroupItem } from "@prismshadow/penguin-kit"
 
-const deliveryTimes = [
+const runTimes = [
   {
-    value: "asap",
-    id: "delivery-asap",
-    label: "Standard delivery",
-    description: "25–35 min · Driver assigned now",
+    value: "now",
+    id: "run-now",
+    label: "Now",
+    description: "build-box-02 is free",
     badge: "Fastest",
   },
   {
-    value: "5-00",
-    id: "delivery-5-00",
-    label: "5:00 PM – 5:15 PM",
-    description: "Prep starts at 4:45 PM",
+    value: "18-00",
+    id: "run-18-00",
+    label: "18:00",
+    description: "After the team's last push",
   },
   {
-    value: "5-30",
-    id: "delivery-5-30",
-    label: "5:30 PM – 5:45 PM",
-    description: "Good if you're heading home",
+    value: "22-00",
+    id: "run-22-00",
+    label: "22:00",
+    description: "Off-peak, at half the GPU price",
   },
   {
-    value: "6-00",
-    id: "delivery-6-00",
-    label: "6:00 PM – 6:15 PM",
-    description: "Most popular · High demand",
-  },
-  {
-    value: "6-30",
-    id: "delivery-6-30",
-    label: "6:30 PM – 6:45 PM",
-    description: "Last slot before kitchen closes",
+    value: "02-00",
+    id: "run-02-00",
+    label: "02:00",
+    description: "With the nightly dependency audit",
   },
 ]
 
 export function DrawerDemo() {
   const [open, setOpen] = React.useState(false)
-  const [deliveryTime, setDeliveryTime] = React.useState("asap")
+  const [runTime, setRunTime] = React.useState("now")
   const isMobile = useIsMobile()
 
   function handleConfirm() {
-    const selected = deliveryTimes.find((time) => time.value === deliveryTime)
+    const selected = runTimes.find((time) => time.value === runTime)
 
     if (!selected) {
       return
     }
 
     setOpen(false)
-    toast("Delivery time confirmed", {
+    toast("Run scheduled", {
       description: selected.label,
     })
   }
@@ -84,19 +78,19 @@ export function DrawerDemo() {
       swipeDirection={isMobile ? "down" : "right"}
     >
       <DrawerTrigger render={<Button variant="outline" />}>
-        Open drawer
+        Schedule run
       </DrawerTrigger>
       <DrawerContent>
         <DrawerHeader>
-          <DrawerTitle>Pick a delivery time</DrawerTitle>
+          <DrawerTitle>When should the run start?</DrawerTitle>
         </DrawerHeader>
         <div className="flex-1 scroll-fade overflow-y-auto p-4">
           <RadioGroup
-            value={deliveryTime}
-            onValueChange={setDeliveryTime}
+            value={runTime}
+            onValueChange={setRunTime}
             className="gap-2"
           >
-            {deliveryTimes.map((time) => (
+            {runTimes.map((time) => (
               <FieldLabel key={time.value} htmlFor={time.id}>
                 <Field orientation="horizontal">
                   <FieldContent>
@@ -116,7 +110,7 @@ export function DrawerDemo() {
         </div>
         <DrawerFooter>
           <Button onClick={handleConfirm} className="h-[34px]">
-            Confirm delivery time
+            Schedule run
           </Button>
           <DrawerClose render={<Button variant="outline" />}>
             Cancel

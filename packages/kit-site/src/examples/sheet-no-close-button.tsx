@@ -12,11 +12,11 @@ export default function SheetNoCloseButton() {
   return (
     <Sheet>
       <SheetTrigger render={<Button variant="outline" />}>
-        Open sheet
+        Shortcuts
       </SheetTrigger>
       <SheetContent showCloseButton={false}>
         <SheetHeader>
-          <SheetTitle>No close button</SheetTitle>
+          <SheetTitle>Keyboard shortcuts</SheetTitle>
           <SheetDescription>
             Click outside to close.
           </SheetDescription>

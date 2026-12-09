@@ -41,21 +41,21 @@ const initialItems = [
     type: "message",
     sender: "Grace",
     role: "participant",
-    text: "Can you check my math, @mary? The astrophage line keeps matching Venus energy output.",
+    text: "Can you find out why the upload test is flaky, @mary?",
   },
   {
     id: "group-2",
     type: "message",
     sender: "Mary (Agent)",
     role: "assistant",
-    text: "Yes. Confirmed. The curve points to a microorganism harvesting stellar energy and breeding near carbon dioxide. If @rocky agrees, this is the clue we need.",
+    text: "It waits a fixed 500 ms for the file input. If @rocky agrees, I'll make it wait for the input instead.",
   },
   {
     id: "group-3",
     type: "message",
     sender: "Grace",
     role: "participant",
-    text: "ping @rocky",
+    text: "@rocky, can you look?",
     scrollAnchor: true,
   },
 ] satisfies GroupChatItem[]
@@ -72,7 +72,7 @@ const rockyMessage = {
   type: "message",
   sender: "Rocky",
   role: "participant",
-  text: "Amaze. Astrophage eats light, makes heat, goes to carbon dioxide. Rocky has fuel model. Grace is smart.",
+  text: "Agreed. The input mounts late on slow machines. Go ahead.",
 } satisfies GroupChatItem
 
 type GroupChatItem =

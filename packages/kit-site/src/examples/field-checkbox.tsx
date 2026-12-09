@@ -14,57 +14,55 @@ export function FieldCheckbox() {
   return (
     <FieldGroup className="w-full max-w-xs">
       <FieldSet>
-        <FieldLegend variant="label">
-          Show these items on the desktop
-        </FieldLegend>
+        <FieldLegend variant="label">Notify me when</FieldLegend>
         <FieldGroup className="gap-3">
           <Field orientation="horizontal">
-            <Checkbox id="finder-pref-9k2-hard-disks-ljj" />
+            <Checkbox id="notify-run-finished" />
             <FieldLabel
-              htmlFor="finder-pref-9k2-hard-disks-ljj"
+              htmlFor="notify-run-finished"
               className="font-normal"
               defaultChecked
             >
-              Hard disks
+              A run finishes
             </FieldLabel>
           </Field>
           <Field orientation="horizontal">
-            <Checkbox id="finder-pref-9k2-external-disks-1yg" />
+            <Checkbox id="notify-approval" />
             <FieldLabel
-              htmlFor="finder-pref-9k2-external-disks-1yg"
+              htmlFor="notify-approval"
               className="font-normal"
             >
-              External disks
+              An agent waits for approval
             </FieldLabel>
           </Field>
           <Field orientation="horizontal">
-            <Checkbox id="finder-pref-9k2-cds-dvds-fzt" />
+            <Checkbox id="notify-offline" />
             <FieldLabel
-              htmlFor="finder-pref-9k2-cds-dvds-fzt"
+              htmlFor="notify-offline"
               className="font-normal"
             >
-              CDs, DVDs, and iPods
+              A machine goes offline
             </FieldLabel>
           </Field>
           <Field orientation="horizontal">
-            <Checkbox id="finder-pref-9k2-connected-servers-6l2" />
+            <Checkbox id="notify-budget" />
             <FieldLabel
-              htmlFor="finder-pref-9k2-connected-servers-6l2"
+              htmlFor="notify-budget"
               className="font-normal"
             >
-              Connected servers
+              Spend passes 80% of the budget
             </FieldLabel>
           </Field>
         </FieldGroup>
       </FieldSet>
       <FieldSeparator />
       <Field orientation="horizontal">
-        <Checkbox id="finder-pref-9k2-sync-folders-nep" defaultChecked />
+        <Checkbox id="notify-digest" defaultChecked />
         <FieldContent>
-          <FieldLabel htmlFor="finder-pref-9k2-sync-folders-nep">
-            Sync desktop & documents folders
+          <FieldLabel htmlFor="notify-digest">
+            Send a weekly digest
           </FieldLabel>
-          <FieldDescription>Uses iCloud storage.</FieldDescription>
+          <FieldDescription>Every Monday, by email</FieldDescription>
         </FieldContent>
       </Field>
     </FieldGroup>

@@ -9,6 +9,7 @@ import {
 import {
   Field,
   FieldDescription,
+  FieldError,
   FieldGroup,
   FieldLabel,
 } from "@prismshadow/penguin-kit"
@@ -26,66 +27,62 @@ export function InputGroupTextareaExamples() {
   return (
     <FieldGroup>
       <Field>
-        <FieldLabel htmlFor="textarea-header-footer-12">
-          Default textarea (no input group)
-        </FieldLabel>
+        <FieldLabel htmlFor="textarea-header-footer-12">Instructions</FieldLabel>
         <Textarea
           id="textarea-header-footer-12"
-          placeholder="Enter your text here..."
+          placeholder="How should the agent work in this project?"
         />
       </Field>
       <Field>
-        <FieldLabel htmlFor="textarea-header-footer-13">Input group</FieldLabel>
+        <FieldLabel htmlFor="textarea-header-footer-13">Note for the agent</FieldLabel>
         <InputGroup>
           <InputGroupTextarea
             id="textarea-header-footer-13"
-            placeholder="Enter your text here..."
+            placeholder="Keep the public API as it is…"
           />
         </InputGroup>
         {/* copy-ignore-next-line 41: one field shown in four states */}
         <FieldDescription>Up to 2,000 characters.</FieldDescription>
       </Field>
       <Field data-invalid="true">
-        <FieldLabel htmlFor="textarea-header-footer-14">Invalid</FieldLabel>
+        <FieldLabel htmlFor="textarea-header-footer-14">Instructions</FieldLabel>
         <InputGroup>
           <InputGroupTextarea
             id="textarea-header-footer-14"
-            placeholder="Enter your text here..."
+            placeholder="Use pnpm, not npm…"
             aria-invalid="true"
           />
         </InputGroup>
-        <FieldDescription>Up to 2,000 characters.</FieldDescription>
+        <FieldError>Instructions can't be empty.</FieldError>
       </Field>
       <Field data-disabled="true">
-        <FieldLabel htmlFor="textarea-header-footer-15">Disabled</FieldLabel>
+        <FieldLabel htmlFor="textarea-header-footer-15">Instructions</FieldLabel>
         <InputGroup>
           <InputGroupTextarea
             id="textarea-header-footer-15"
-            placeholder="Enter your text here..."
+            placeholder="Use pnpm, not npm…"
             disabled
           />
         </InputGroup>
-        <FieldDescription>Up to 2,000 characters.</FieldDescription>
+        <FieldDescription>Locked by your admin</FieldDescription>
       </Field>
       <Field>
-        <FieldLabel htmlFor="prompt-31">Addon (block-start)</FieldLabel>
+        <FieldLabel htmlFor="prompt-31">Prompt</FieldLabel>
         <InputGroup>
           <InputGroupTextarea id="prompt-31" />
           <InputGroupAddon align="block-start">
-            <InputGroupText>Ask, search or chat...</InputGroupText>
+            <InputGroupText>Ask, search or chat…</InputGroupText>
             <InfoIcon className="ml-auto text-muted-foreground" />
           </InputGroupAddon>
         </InputGroup>
         <FieldDescription>Up to 2,000 characters.</FieldDescription>
       </Field>
       <Field>
-        <FieldLabel htmlFor="textarea-header-footer-30">
-          Addon (block-end)
-        </FieldLabel>
+        <FieldLabel htmlFor="textarea-header-footer-30">Reply</FieldLabel>
         <InputGroup>
           <InputGroupTextarea
             id="textarea-header-footer-30"
-            placeholder="Enter your text here..."
+            placeholder="Reply to the agent…"
           />
           <InputGroupAddon align="block-end">
             <InputGroupText>0/280 characters</InputGroupText>
@@ -101,11 +98,11 @@ export function InputGroupTextareaExamples() {
         </InputGroup>
       </Field>
       <Field>
-        <FieldLabel htmlFor="textarea-comment-31">Addon (buttons)</FieldLabel>
+        <FieldLabel htmlFor="textarea-comment-31">Comment</FieldLabel>
         <InputGroup>
           <InputGroupTextarea
             id="textarea-comment-31"
-            placeholder="Share your thoughts..."
+            placeholder="Share your thoughts…"
             className="min-h-[120px]"
           />
           <InputGroupAddon align="block-end">
@@ -119,7 +116,7 @@ export function InputGroupTextareaExamples() {
         </InputGroup>
       </Field>
       <Field>
-        <FieldLabel htmlFor="textarea-code-32">Code editor</FieldLabel>
+        <FieldLabel htmlFor="textarea-code-32">Snippet</FieldLabel>
         <InputGroup>
           <InputGroupTextarea
             id="textarea-code-32"

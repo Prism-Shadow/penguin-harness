@@ -88,7 +88,7 @@ const copy = {
     capability: "能力",
     caps: { vision: "图像", tools: "工具", reasoning: "推理" } as Record<Capability, string>,
     context: (k: number) => (k >= 1000 ? `${k / 1000}M 上下文` : `${k}k 上下文`),
-    count: (n: number) => `${n} 个模型`,
+    count: (n: number) => `共 ${n} 个`,
     clear: "清除筛选",
     none: "没有匹配的模型",
     noneHint: "清除一个筛选条件，或搜索其他名称。",
