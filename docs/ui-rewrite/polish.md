@@ -257,3 +257,8 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 - **PermissionRulePattern at 390 truncates** "Bash(git push --force…" (R2-b-018). It already carries `title` with the full pattern, which touch can't reach; wrapping at spaces would reopen R1-b-035. A tap-to-expand or a tooltip would settle it.
 - **The frame chip of FileUploadOverlay stacks its icon above its label** although its CSS asks for a row: the card's base `flex-col` in the TSX wins.
 - **Unused upstream demos remain in `src/examples`** (`input-group-tooltip`, `input-group-label`, `input-group-with-*`, `input-group-basic`, …): no page shows them, but their shadcn copy is still in zh.json.
+
+## V3 R3 patterns and design
+
+- **Subagents at 390: a finished row's cost leaves the column.** A done row's status is sr-only, and the status column's `min-w-22` applies from `sm` up, so Researcher's $0.31 sits flush right while the others sit before their status. The hero and the cost pair show it. A fixed status width at every size, in the kit's SubagentTree, would settle it.
+- **Forms pair 2 and Disabled pair 1 teach nearly the same lesson** (a grey control that doesn't say why), on two pages. Now that the Disabled Don't shows the person asking, the Forms one could show the submit doing nothing on press instead.
