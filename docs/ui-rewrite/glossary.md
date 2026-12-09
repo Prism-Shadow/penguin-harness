@@ -60,6 +60,8 @@ Status:
 | workbench | **工作台** | noun (PenguinHarness: a plugin-provided page inside a session) | — |  | approved (P1) |
 | machine | **机器** | noun (a host PenguinHarness runs on; 这台机器 / 这台 Mac) | 设备 for a machine |  | approved (P1) |
 | dock | **Dock** | noun (the kit's Dock: the tabbed side or bottom panel); keep English, capital D | 停靠栏 (anywhere); 程序坞 (the macOS Dock) | No settled Chinese: the original never names the dock (右侧栏 / 下侧栏 / 面板) and 停靠栏 is rare. | approved (P1) |
+| tooltip | **工具提示** | noun (the hover or focus label on a control) | 悬浮提示 / 悬停提示 | Bare 提示 is a hint (see prompt), so say 工具提示 in full. | approved |
+| toast | **Toast** | noun: the transient notice (toast(), Toast); keep English, capital T | — | No Chinese term is settled (吐司 / 轻提示 / 消息提示 all appear in other systems), so the English stays, spaced from Chinese. | proposed |
 | harness | **Harness** | noun; keep English, capital H (Agent Harness) | 夹具 / 线束 / 挽具 (anywhere) |  | approved (P1) |
 | plugin | **插件** | noun | — |  | approved (P1) |
 | theme pack | **主题包** | noun | — |  | approved (P1) |
@@ -71,7 +73,7 @@ Status:
 | provider | **Provider** | noun (a model provider); keep English | 供应商 / 服务商 / 厂商 / 提供商 | The original is split four ways, so the English stays. | approved (P1) |
 | server (PenguinHarness) | **服务端** | noun: the PenguinHarness server process. A machine that serves is 服务器 | — | 服务端 is PenguinHarness's server; 服务器 only for a machine that serves. | approved (P1) |
 | memory | **记忆** | noun (agent memory; RAM is 内存) | — |  | approved (P1) |
-| allow-all / read-only / deny-all / always-ask | **全部放行 / 放行只读 / 全部拒绝 / 总是询问** | names of the four approval modes | — | 总是询问 keeps 总是: it is a mode name, not a scope button (始终允许). The original's mode names are "Approve everything" / "Approve read-only" (packages/web/src/lib/strings-en.ts approvalModeNames); a batch button "Approve all" is a decision, 全部批准. | approved (D2) |
+| always-ask / allow-reads / allow-edits / auto-review / allow-all (deny-all) | **总是询问 / 放行只读 / 放行编辑 / 自动审查 / 全部放行（全部拒绝）** | names of the permission modes, which decide how much an agent does without asking (Permission modes pattern) | — | 总是询问 keeps 总是: it is a mode name, not a scope button (始终允许). The original's mode names are "Approve everything" / "Approve read-only" (packages/web/src/lib/strings-en.ts approvalModeNames); a batch button "Approve all" is a decision, 全部批准. The kit's mode names (Permission modes pattern): Always ask 总是询问, Allow reads 放行只读, Allow edits 放行编辑, Auto-review 自动审查 (a model checks each call), Allow all 全部放行. Allow here is a mode letting calls through, so it takes 放行, not 允许. | approved (D2) |
 | toast | **Toast** | noun: the transient notice (toast(), Toast); keep English, capital T | — | No Chinese term is settled (吐司 / 轻提示 / 消息提示 all appear in other systems), so the English stays, spaced from Chinese. | proposed |
 | blocked (by a deny rule) | **已拦截** | resolved state when a deny rule matches and nobody is asked; 已拒绝 is a person's deny | 自动拒绝 for a call a rule blocked | Blocked by `{rule}` → 已被 `{rule}` 拦截. A bare "Blocked by" is the first half of a sentence split around a code span; its zh half carries 拦截. | proposed |
 | API key | **API 密钥** | noun: a provider's secret key | API 令牌 / API Key for a key (令牌 stays for tokens) |  | proposed |
@@ -81,6 +83,14 @@ Status:
 | collapsible | **折叠面板** | noun: the Collapsible component | — |  | proposed |
 | callout | **提示块** | noun: an Alert used in page content; pair as 提示块 Alert | — |  | proposed |
 | banner | **横幅** | noun: AlertBanner, a notice that owns a row | — |  | proposed |
+| compaction | **压缩** | noun and verb: replacing the context with a summary (压缩上下文, 已压缩上下文); the Compaction component | 压实\|紧缩\|精简上下文 for compaction |  | proposed |
+| pin (to the context) | **固定** | verb: keep a file or instruction word for word through every compaction (固定到上下文, 已固定) | 置顶\|钉住 for pinning context |  | proposed |
+| citation | **引用** | noun: a numbered marker tying a claim to its source; the Citation component. The source itself is 来源 | 引文\|脚注 for citation |  | proposed |
+| stop (a run) | **停止** | verb, button, resolved state (已停止): ends the run; what was done is kept | 终止 for stopping a run |  | proposed |
+| steer (a run) | **引导** | verb: send a message while the agent works, read at its next step | 插话 for steering |  | proposed |
+| needs you | **需要你处理** | status of a background task that waits for the person | — |  | proposed |
+| background (task) | **后台** | a run the person left; the action is 转到后台 (Run in background) | — |  | proposed |
+| limit (cost) | **上限** | the most a session or run may spend; at it the run pauses | 限额 for a cost limit |  | proposed |
 | field | **字段** | noun: a form field and the Field component; pair as 字段 Field | 栏位 / 表单项 for a field |  | proposed |
 | dialog | **对话框** | noun: the Dialog component; pair as 对话框 Dialog | 弹窗 / 弹框 for a dialog |  | proposed |
 | empty state | **空状态** | noun: the Empty component and what a view shows with nothing in it | 空白页 / 缺省页 for an empty state |  | proposed |
@@ -211,6 +221,8 @@ compare the same English string's Chinese.
 | workbench | 工作台 | Agrees | Web App pairs 58 of 61 (Workbench kept in English 5×). 工作台 723× overall. | `packages/web/src/lib/strings.ts:633 此会话工作台暂不可用` |
 | machine | 机器 | Agrees | Web App pairs 110 of 120 (主机 1). |  |
 | dock | Dock | Partly | The Web App does not name the dock: “Right sidebar” → 右侧栏, “Bottom panel” → 下侧栏, a dock tab → 面板. 停靠栏 12× (landing 6, ui-gallery 4). | `packages/web/src/lib/strings.ts:668 右侧栏` |
+| tooltip | 工具提示 |  |  |  |
+| toast | Toast | Agrees | The Web App and the kit say Toast in Chinese UI and docs. | `packages/kit-site/src/content/components/toast.mdx` |
 | harness | Harness | Agrees | Kept in English everywhere; the writing skill (zh-style.md) bans 夹具 / 线束 / 挽具. | `.agents/skills/penguin-harness-writing/reference/zh-style.md` |
 | plugin | 插件 | Agrees | Web App pairs 118 of 121; 插件 2 070× overall. |  |
 | theme pack | 主题包 | Agrees | Web App pairs 16 of 16. |  |
@@ -222,7 +234,7 @@ compare the same English string's Chinese.
 | provider | Provider | Partly | Web App pairs: 供应商 7, 服务商 3, 厂商 3, 提供商 1 of 18. 供应商 376× overall. |  |
 | server (PenguinHarness) | 服务端 | — | Web App pairs for “server”: 服务端 133, 服务器 47 of 230. |  |
 | memory | 记忆 | Agrees | Web App pairs: 记忆 42 of 48. |  |
-| allow-all / read-only / deny-all / always-ask | 全部放行 / 放行只读 / 全部拒绝 / 总是询问 | Agrees | 放行 is the original's word for an approval mode letting calls through: Web App, docs (chat, agents, concepts, agent-api) and four blog posts. | `packages/web/src/lib/strings.ts:4601 全部放行` |
+| always-ask / allow-reads / allow-edits / auto-review / allow-all (deny-all) | 总是询问 / 放行只读 / 放行编辑 / 自动审查 / 全部放行（全部拒绝） | Agrees | 放行 is the original's word for an approval mode letting calls through: Web App, docs (chat, agents, concepts, agent-api) and four blog posts. | `packages/web/src/lib/strings.ts:4601 全部放行` |
 | toast | Toast | Agrees | The Web App and the kit say Toast in Chinese UI and docs. | `packages/kit-site/src/content/components/toast.mdx` |
 | blocked (by a deny rule) | 已拦截 | Agrees | New with the tool approval pattern. | `packages/kit-site/src/content/patterns/tool-approval.mdx` |
 | API key | API 密钥 | Agrees | The Web App's provider settings say API 密钥. | `packages/kit-site/src/site/pattern-art.tsx` |
@@ -232,6 +244,14 @@ compare the same English string's Chinese.
 | collapsible | 折叠面板 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
 | callout | 提示块 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
 | banner | 横幅 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
+| compaction | 压缩 | Agrees | Added with the agent Patterns pages (context window, sub-agents, reasoning, citations). | `packages/kit-site/src/content/patterns/context-window.zh.mdx` |
+| pin (to the context) | 固定 | Agrees | Added with the agent Patterns pages (context window, sub-agents, reasoning, citations). | `packages/kit-site/src/content/patterns/context-window.zh.mdx` |
+| citation | 引用 | Agrees | Added with the agent Patterns pages (context window, sub-agents, reasoning, citations). | `packages/kit-site/src/content/patterns/citations.zh.mdx` |
+| stop (a run) | 停止 | Agrees | Added with the Interrupting pattern; the Web App stops a run with 停止. | `packages/kit-site/src/content/patterns/interrupting.zh.mdx` |
+| steer (a run) | 引导 | Agrees | Added with the Interrupting pattern (VS Code: Steer with Message). | `packages/kit-site/src/content/patterns/interrupting.zh.mdx` |
+| needs you | 需要你处理 | Agrees | Added with the Background tasks pattern. | `packages/kit-site/src/content/patterns/background-tasks.zh.mdx` |
+| background (task) | 后台 | Agrees | Added with the Background tasks pattern. | `packages/kit-site/src/content/patterns/background-tasks.zh.mdx` |
+| limit (cost) | 上限 | Agrees | Added with the Cost and usage pattern. | `packages/kit-site/src/content/patterns/cost-and-usage.zh.mdx` |
 | field | 字段 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/forms.zh.mdx` |
 | dialog | 对话框 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/destructive-actions.zh.mdx` |
 | empty state | 空状态 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/empty-states.zh.mdx` |
@@ -267,7 +287,7 @@ PenguinHarness's own terms. The rule behind them: if no Chinese term is settled,
 - **Decision:** Keep the original's 放行 family: 全部放行 / 放行只读 / 全部拒绝 / 总是询问, and auto-approved → 自动放行. 批准 is for the decision (批准 button, 已批准). 允许 is for scope buttons (仅本次允许 / 本会话内允许 / 始终允许).
 - **Reason:** 放行 is established and consistent across the Web App, docs and posts, and precise: it lets a call through without a decision.
 - **Original product:** The tool-call button is “Allow” → 允许 and the resolved state is 已批准, which match the table. But the four approval modes are 全部放行 / 放行只读 / 全部拒绝 / 总是询问, and “auto-approved” is 自动放行. That wording is used the same way in the Web App, the docs (chat, agents, concepts, agent-api, configuration) and four blog posts.
-- **Terms:** approve, allow (scope), always allow, auto-approve, allow-all / read-only / deny-all / always-ask
+- **Terms:** approve, allow (scope), always allow, auto-approve, always-ask / allow-reads / allow-edits / auto-review / allow-all (deny-all)
 
 ### D3. reasoning effort
 

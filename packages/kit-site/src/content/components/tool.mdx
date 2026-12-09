@@ -51,7 +51,8 @@ Tool
 ├── ToolHeader
 │   ├── ToolStatusIcon (rendered for you)
 │   ├── ToolTitle
-│   └── ToolDescription
+│   ├── ToolDescription
+│   └── ToolAction
 └── ToolContent
     ├── ToolInput
     └── ToolOutput
@@ -111,6 +112,15 @@ A call in `approval-requested` waits for a person. Put a [Confirmation](/docs/co
   previewClassName="h-auto"
 />
 
+### Actions
+
+Put a `ToolAction` in the header for a control beside the line, such as Cancel on a slow call. It sits outside the line's button. A cancelled call takes `output-cancelled`; the run goes on without it.
+
+<ComponentPreview
+  name="tool-action"
+  previewClassName="h-auto"
+/>
+
 ### Built From Trace
 
 The same call, written with [Trace](/docs/components/trace) and [Code Block](/docs/components/code-block).
@@ -133,7 +143,7 @@ A `TraceCollapsible`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `state` | `"input-streaming" \| "input-available" \| "approval-requested" \| "approval-responded" \| "output-available" \| "output-error" \| "output-denied"` | `"output-available"` | Where the call is. Wins over `ToolHeader`'s `state`. |
+| `state` | `"input-streaming" \| "input-available" \| "approval-requested" \| "approval-responded" \| "output-available" \| "output-error" \| "output-denied" \| "output-cancelled"` | `"output-available"` | Where the call is. Wins over `ToolHeader`'s `state`. |
 
 ### ToolHeader
 
@@ -145,6 +155,10 @@ The line, starting with `ToolStatusIcon`. The title shimmers while the call runs
 | `toolName` | `string` | - | The name shown for a `dynamic-tool`. |
 | `title` | `ReactNode` | - | The title, instead of the one `type` gives. Children replace both. |
 | `state` | Tool state | - | The call's state, when `Tool` has none. |
+
+### ToolAction
+
+A `div` after the line, outside its button, at most half the row. Put Cancel or Retry in it.
 
 ### ToolTitle, ToolDescription
 

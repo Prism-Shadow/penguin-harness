@@ -493,7 +493,7 @@ for (const f of [...ls(path.join(src, "content/components"), /\.mdx$/), ...ls(pa
 
 
 // ---- 42: a page for people is not a spec (DESIGN.md §Voice R13) ----------------------------------
-// Docs, component and pattern pages: a long list of rules, a paragraph of more than three
+// Docs, component, pattern and design pages: a long list of rules, a paragraph of more than three
 // sentences, an en/zh copy table on a page, or a title too long for the sidebar. The full rule
 // list and the copy tables belong in the agent's .md, not on the page.
 const LIST_MAX = 5
@@ -554,7 +554,7 @@ function checkPageBody(file) {
   flushPara()
   return out
 }
-for (const dir of ["content/components", "content/docs", "content/patterns"])
+for (const dir of ["content/components", "content/docs", "content/patterns", "content/design"])
   for (const f of ls(path.join(src, dir), /\.mdx$/))
     for (const v of checkPageBody(f)) report("42", f, v.line, v.lang, v.text, v.detail)
 

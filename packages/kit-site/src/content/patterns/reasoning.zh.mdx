@@ -1,0 +1,57 @@
+---
+title: "Reasoning"
+titleZh: "思考过程"
+description: "Show that the model is thinking without burying the answer."
+descriptionZh: "让用户看到模型在思考，但不把回答埋在思考下面。"
+covers: "Streaming, folded, hidden thinking"
+coversZh: "流式显示、收起、不公开的思考"
+group: agent
+order: 13
+---
+
+<Hero name="reasoning" />
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 思考内容用次要颜色缩进显示，上方是计时的「思考中」。
+- 开始回答时自动收起，变成「思考了 12 秒」。
+- 模型不公开思考内容时直接说明，不要展开后一片空白。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="reasoning-folded">
+
+用户首先读到的就是回答。
+
+</Do>
+<Dont art="reasoning-wall">
+
+回答被压在一大段思考下面。
+
+</Dont>
+<Do art="reasoning-hidden-said">
+
+用户知道为什么没有内容可看。
+
+</Do>
+<Dont art="reasoning-hidden-empty">
+
+展开后什么都没有。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [思考 Reasoning](/docs/components/reasoning)
+- [Trace](/docs/components/trace)
+- [工具结果](/patterns/tool-results)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-reasoning-fold" label="开始回答时收起的思考" />

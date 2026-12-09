@@ -1,0 +1,68 @@
+---
+title: Review and undo
+titleZh: 审阅与撤销
+description: Show what the agent changed before it’s kept, and let the person rewind to any message.
+descriptionZh: 保留改动前，先让用户看 Agent 改了什么；也能回退到任意一条消息之前。
+covers: Changed files, keep or undo, checkpoints, rewind
+coversZh: 改动的文件、保留或撤销、检查点、回退
+group: agent
+order: 9
+---
+
+<Hero name="review-and-undo" />
+
+<Anatomy>
+
+1. 先列出改动的文件
+2. 逐个文件保留或撤销
+3. 每条消息处都有检查点
+4. 回退撤不回的操作
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 先展示改动的文件和 Diff，再给 Agent 的总结。
+- 用户可以逐个文件保留或撤销，也可以一次全部处理。
+- 每条消息处都设检查点，并说明回退恢复的是代码、对话，还是两者。
+- 回退之前，列出它撤不回的操作：运行过的命令、推送、已发出的消息。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="review-rewind-warns">
+
+用户知道推送出去的就撤不回了。
+
+</Do>
+<Dont art="review-rewind-silent">
+
+用户以为回退能撤销一切。
+
+</Dont>
+<Do art="review-changes-first">
+
+改动的文件排在 Agent 的总结前面。
+
+</Do>
+<Dont art="review-summary-only">
+
+改了什么，用户只能听 Agent 一面之词。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [改动 Changes](/docs/components/changes)
+- [Diff](/docs/components/diff)
+- [谁做了什么](/patterns/agent-provenance)
+- [后台任务](/patterns/background-tasks)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-review-changes" label="逐个文件保留或撤销" />

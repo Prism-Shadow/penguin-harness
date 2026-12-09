@@ -39,6 +39,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { generalArt, generalHeroes, generalThumbs } from "./pattern-art-general"
+import { agentArt, agentHeroes, agentThumbs } from "./pattern-art-agent"
 import { usePrefs } from "./prefs"
 
 /**
@@ -586,6 +587,7 @@ const ownArt: Record<string, () => React.ReactNode> = {
       </div>
     )
   },
+  ...agentArt,
 }
 
 const art: Record<string, () => React.ReactNode> = { ...ownArt, ...generalArt }
@@ -925,6 +927,7 @@ const heroes: Record<string, () => React.ReactNode> = {
   "choosing-a-surface": SurfacesHero,
   "notification-hierarchy": NotificationsHero,
   ...generalHeroes,
+  ...agentHeroes,
 }
 
 const thumbs: Record<string, () => React.ReactNode> = {
@@ -932,10 +935,11 @@ const thumbs: Record<string, () => React.ReactNode> = {
   "choosing-a-surface": SurfacesThumb,
   "notification-hierarchy": NotificationsThumb,
   ...generalThumbs,
+  ...agentThumbs,
 }
 
 export const hasHero = (name: string) => name in heroes
-export const hasArt = (name: string) => name in art
+export const hasArt = (name: string) => name in art || name in agentArt
 
 export function HeroArt({ name }: { name: string }) {
   const Comp = heroes[name]
@@ -948,7 +952,7 @@ export function ThumbArt({ name }: { name: string }) {
 }
 
 export function ExampleArt({ name }: { name: string }) {
-  const Comp = art[name]
+  const Comp = art[name] ?? agentArt[name]
   return Comp ? <Comp /> : null
 }
 

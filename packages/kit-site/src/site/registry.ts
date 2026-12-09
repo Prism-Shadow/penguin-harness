@@ -40,6 +40,7 @@ const docFrontmatter = import.meta.glob<PageModule["frontmatter"]>("../content/d
   import: "frontmatter",
 })
 
+const designPageModules = import.meta.glob<PageModule>("../content/design/*.mdx")
 const patternPages = import.meta.glob<PageModule>("../content/patterns/*.mdx")
 const patternFrontmatter = import.meta.glob<PageModule["frontmatter"]>("../content/patterns/*.mdx", {
   eager: true,
@@ -126,4 +127,15 @@ export function hasZhPage(kind: "component" | "doc" | "pattern", slug: string) {
   const dir = kind === "component" ? "components" : kind === "pattern" ? "patterns" : "docs"
   const pages = kind === "component" ? componentPages : kind === "pattern" ? patternPages : docPages
   return `../content/${dir}/${slug}.zh.mdx` in pages
+}
+
+/** A Design page in the reader's language (src/content/design, mostly generated from DESIGN.md). */
+export function loadDesignPage(slug: string, lang: "en" | "zh" = "en") {
+  const zh = lang === "zh" ? designPageModules[`../content/design/${slug}.zh.mdx`] : undefined
+  return (zh ?? designPageModules[`../content/design/${slug}.mdx`])?.() ?? null
+}
+
+/** Whether a Design page has a Chinese version. */
+export function hasZhDesignPage(slug: string) {
+  return `../content/design/${slug}.zh.mdx` in designPageModules
 }

@@ -2,7 +2,7 @@ import type { Lang } from "./prefs"
 
 const en = {
   siteName: "Penguin Kit",
-  nav: { home: "Home", docs: "Docs", components: "Components", patterns: "Patterns", blocks: "Blocks", charts: "Charts", colors: "Colors", tokens: "Tokens", motion: "Motion" },
+  nav: { home: "Home", docs: "Docs", components: "Components", patterns: "Patterns", blocks: "Blocks", charts: "Charts", design: "Design" },
   footer: (github: string): readonly [string, string, string] => ["Built with Penguin Kit by the PenguinHarness team. The source code is available on ", github, "."],
   search: "Search docs…",
   searchEmpty: "No results.",
@@ -31,6 +31,11 @@ const en = {
   mainNav: "Main",
   docsNav: "Docs",
   docsAside: "Documentation",
+  designNav: "Design",
+  designAside: "Design guidelines",
+  designGroup: "Design",
+  copyForAgents: "Copy for agents",
+  copyForAgentsHint: "Copies this page's section of DESIGN.md, the text agents read",
   patternsNav: "Patterns",
   patternsOverview: "Overview",
   patternsAgents: "The full rules, for agents:",
@@ -45,7 +50,7 @@ export type Strings = typeof en
 
 const zh: Strings = {
   siteName: "Penguin Kit",
-  nav: { home: "首页", docs: "文档", components: "组件", patterns: "模式", blocks: "区块", charts: "图表", colors: "颜色", tokens: "设计 Token", motion: "动效" },
+  nav: { home: "首页", docs: "文档", components: "组件", patterns: "模式", blocks: "区块", charts: "图表", design: "设计" },
   footer: (github: string): readonly [string, string, string] => ["由 PenguinHarness 团队用 Penguin Kit 构建。源代码在 ", github, " 上。"],
   search: "搜索文档…",
   searchEmpty: "没有结果。",
@@ -74,6 +79,11 @@ const zh: Strings = {
   mainNav: "主导航",
   docsNav: "文档导航",
   docsAside: "文档",
+  designNav: "设计导航",
+  designAside: "设计规范",
+  designGroup: "设计",
+  copyForAgents: "复制给 Agent",
+  copyForAgentsHint: "复制本页对应的 DESIGN.md 英文原文，即 Agent 读到的文本",
   patternsNav: "模式导航",
   patternsOverview: "概览",
   patternsAgents: "给 Agent 的完整规则：",

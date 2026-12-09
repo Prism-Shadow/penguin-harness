@@ -2674,7 +2674,7 @@
 
   /* MARK: Tool */
   .pk-tool-status-icon {
-    @apply data-[state=approval-requested]:text-warning;
+    @apply data-[state=approval-requested]:text-warning data-[state=output-error]:text-destructive;
   }
 
   .pk-tool-content {
@@ -2687,6 +2687,15 @@
 
   .pk-tool-section-label {
     @apply text-xs font-medium text-muted-foreground;
+  }
+
+  .pk-tool-header-row {
+    @apply gap-2;
+  }
+
+  /* The line keeps at least half the row, as in Plan. */
+  .pk-tool-action {
+    @apply ms-auto max-w-1/2 justify-end gap-1;
   }
 
   /* MARK: Confirmation */
@@ -2823,7 +2832,7 @@
     @apply max-w-80 whitespace-nowrap;
   }
 
-  :is(.pk-suggestion, .pk-confirmation-actions > [data-slot=confirmation-action], [data-slot=confirmation-queue-next]) {
+  :is(.pk-suggestion, .pk-confirmation-actions > [data-slot=confirmation-action], [data-slot=confirmation-queue-next], .pk-questionnaire-actions > :is([data-slot=questionnaire-skip], [data-slot=questionnaire-submit])) {
     @apply rounded-full px-3 text-sm;
   }
 
@@ -2856,6 +2865,48 @@
 
   .pk-subagent-chip-dot {
     @apply size-2 shrink-0 rounded-full bg-warning;
+  }
+
+  /* MARK: Subagent Tree */
+  /* A Tree whose rows read like SubagentChip's: avatar, name, tag, then figures and the status at
+     the end. Rows stay 28px, as the tree's. */
+  .pk-subagent-tree-row {
+    @apply gap-2;
+  }
+
+  /* Figures and the status sit at the row's end: whichever comes first takes the free space. */
+  .pk-subagent-tree-meta {
+    @apply ms-auto ps-2 text-xs text-muted-foreground;
+  }
+
+  .pk-subagent-tree-status {
+    @apply ms-auto size-4 text-muted-foreground [&_svg]:size-4 [.pk-subagent-tree-meta~&]:ms-0;
+  }
+
+  /* MARK: Compaction */
+  /* A Trace line that opens to what happened to each part of the context. */
+  .pk-compaction-content {
+    @apply gap-3;
+  }
+
+  .pk-compaction-group {
+    @apply gap-1;
+  }
+
+  .pk-compaction-group-title {
+    @apply text-xs font-medium text-foreground;
+  }
+
+  .pk-compaction-group-items {
+    @apply gap-0.5 text-sm text-muted-foreground;
+  }
+
+  .pk-compaction-item {
+    @apply gap-3;
+  }
+
+  .pk-compaction-item-value {
+    @apply text-xs tabular-nums;
   }
 
   /* MARK: Changes */

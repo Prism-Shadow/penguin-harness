@@ -1,14 +1,12 @@
 import * as React from "react"
-import { Link } from "react-router"
 import { CheckIcon } from "lucide-react"
-import { buttonVariants, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from "@prismshadow/penguin-kit"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, cn } from "@prismshadow/penguin-kit"
 
 import { families } from "../site/color-families"
-import { PageHero } from "../site/page-hero"
 import { usePrefs } from "../site/prefs"
 
-/** Display order on the 11-column grid: neutrals, ink and lines; status and chart; code; then
- *  Emperor gold on a row of its own, so the loudest color never sits beside the near-white tiles. */
+/** Display order: neutrals, ink and lines; status and chart; code; then the brand gold last, so the
+ *  loudest color never sits beside the near-white tiles. */
 const order = ["ice", "ink", "lines", "status", "chart", "code", "brand"]
 
 /** Tokens of one family that hold the same value in the current mode share one swatch (white is
@@ -26,26 +24,27 @@ function groupByValue(tokens: string[], values: Record<string, string>) {
 
 const formats = ["class", "var", "oklch", "hex", "rgb"] as const
 type Format = (typeof formats)[number]
-const formatLabels: Record<Format, string> = { class: "class", var: "var()", oklch: "oklch", hex: "hex", rgb: "rgb" }
+/** "class" is the one label that is a word: the Chinese page names it 类名. */
+const formatLabels: Record<"en" | "zh", Record<Format, string>> = {
+  en: { class: "class", var: "var()", oklch: "oklch", hex: "hex", rgb: "rgb" },
+  zh: { class: "类名", var: "var()", oklch: "oklch", hex: "hex", rgb: "rgb" },
+}
+
+/** Legacy aliases kept for old code and left off the palette (DESIGN.md: new code uses accent). */
+const hidden = new Set(["highlight"])
 
 const copy = {
   en: {
-    title: "The palette, in every format",
-    lead: "Every color token of the kit, live in the current mode, ready to copy as a class name, a CSS variable, oklch, hex or rgb.",
-    browse: "Browse colors",
-    tokens: "All tokens",
     format: "Format",
     copied: "Copied",
-    hint: "Click a swatch to copy it. Components use these names, never a palette class like bg-blue-500.",
+    also: "Also: ",
+    hint: "Click to copy. Use these names, never a class like bg-blue-500.",
   },
   zh: {
-    title: "色板，任意格式",
-    lead: "组件库的每个颜色变量，按当前明暗模式实时读取，可复制为类名、CSS 变量、oklch、hex 或 rgb。",
-    browse: "浏览颜色",
-    tokens: "全部设计变量",
     format: "格式",
     copied: "已复制",
-    hint: "点击色块即可复制。组件只用这些名字，从不用 bg-blue-500 这样的调色板类名。",
+    also: "又名：",
+    hint: "点击即可复制。只用这些名字，不用 bg-blue-500 这类类名。",
   },
 }
 
@@ -102,92 +101,64 @@ function useTokenValues() {
   return values
 }
 
-export function ColorsPage() {
+/**
+ * The palette on the Design section's Color page (under DESIGN.md §Color, through the include
+ * src/design/examples/color/_end.mdx): every color token by family, live in the current mode, as
+ * swatches that copy themselves in the chosen format. The swatches fill the page's column, so a
+ * family wraps to as many rows as it needs.
+ */
+export function Palette() {
   const { lang } = usePrefs()
   const t = copy[lang]
   const values = useTokenValues()
   const [format, setFormat] = React.useState<Format>("class")
-  // One polite live region for the page: a swatch's own "Copied" would be read from inside the
+  // One polite live region for the palette: a swatch's own "Copied" would be read from inside the
   // button the reader is on, which screen readers do not announce.
   const [announcement, setAnnouncement] = React.useState("")
-  const items = formats.map((f) => ({ value: f, label: formatLabels[f] }))
+  const items = formats.map((f) => ({ value: f, label: formatLabels[lang][f] }))
   return (
-    <div className="flex flex-1 flex-col" data-page="colors">
-      <PageHero
-        title={t.title}
-        lead={t.lead}
-        actions={
-          <>
-            <a href="#colors" className={buttonVariants({ size: "lg" })}>
-              {t.browse}
-            </a>
-            <Link to="/tokens" className={buttonVariants({ variant: "secondary", size: "lg" })}>
-              {t.tokens}
-            </Link>
-          </>
-        }
-      />
-      {/* From xl the families pack into an 11-column grid, each as wide as its swatches, so short
-          families share a row instead of leaving most of it empty. */}
-      <div
-        id="colors"
-        className="mx-auto grid w-full max-w-[1400px] scroll-mt-20 grid-cols-1 gap-x-3 gap-y-14 px-6 pb-20 xl:grid-cols-11"
-      >
-        {/* One format for the whole page, set once above the swatches. */}
-        <div className="-mb-6 flex flex-wrap items-center justify-between gap-3 xl:col-span-full">
-          <p className="text-muted-foreground min-w-0 text-sm text-pretty">{t.hint}</p>
-          <Select items={items} value={format} onValueChange={(v) => v && setFormat(v as Format)}>
-            <SelectTrigger size="sm" className="w-36" aria-label={t.format}>
-              <span className="text-muted-foreground">{t.format}:</span>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {items.map((i) => (
-                <SelectItem key={i.value} value={i.value}>
-                  {i.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        {order.map((id) => families.find((f) => f.id === id)!).map((f) => {
-          const groups = groupByValue(f.tokens, values)
-          return (
-          // From xl a family's header and swatches sit on the grid's rows (subgrid), so families
-          // that share a row line their swatches up whatever the length of their notes.
-          <section
-            key={f.id}
-            id={f.id}
-            aria-labelledby={`${f.id}-title`}
-            className={cn(
-              "grid min-w-0 scroll-mt-20 content-start gap-y-4 xl:row-span-2 xl:grid-rows-subgrid xl:[grid-column:span_var(--n)/span_var(--n)]",
-              f.id === "brand" && "xl:col-start-1"
-            )}
-            // At least three columns, so a family of one swatch (gold in dark) still has room for its note.
-            style={{ "--n": Math.min(Math.max(groups.length, 3), 11) } as React.CSSProperties}
-          >
-            <div className="min-w-0">
-              <h2 id={`${f.id}-title`} className="font-heading text-base font-semibold">
-                {f.title[lang]}
-              </h2>
-              {f.note ? <p className="text-muted-foreground mt-1 text-sm text-pretty">{f.note[lang]}</p> : null}
-            </div>
-            <div className="grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-[repeat(var(--n),minmax(0,1fr))]">
-              {groups.map(({ token, aliases }) => (
-                <Swatch
-                  key={token}
-                  token={token}
-                  aliases={aliases}
-                  value={values[token] ?? ""}
-                  format={format}
-                  onCopied={(text) => setAnnouncement(`${t.copied}: ${text}`)}
-                />
-              ))}
-            </div>
-          </section>
-          )
-        })}
+    <div className="not-prose my-6 flex flex-col gap-10" data-palette>
+      {/* One format for the whole palette, set once above the swatches. */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-muted-foreground min-w-0 flex-1 basis-60 text-sm text-pretty">{t.hint}</p>
+        <Select items={items} value={format} onValueChange={(v) => v && setFormat(v as Format)}>
+          <SelectTrigger size="sm" className="w-36" aria-label={t.format}>
+            <span className="text-muted-foreground">{t.format}:</span>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {items.map((i) => (
+              <SelectItem key={i.value} value={i.value}>
+                {i.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
+      {order.map((id) => families.find((f) => f.id === id)!).map((f) => (
+        <section key={f.id} id={f.id} aria-labelledby={`${f.id}-title`} className="flex min-w-0 scroll-mt-20 flex-col gap-4">
+          <div className="min-w-0">
+            <h3 id={`${f.id}-title`} className="font-heading text-base font-semibold">
+              {f.title[lang]}
+            </h3>
+            {f.note ? <p className="text-muted-foreground mt-1 text-sm leading-normal text-pretty">{f.note[lang]}</p> : null}
+          </div>
+          {/* A row per swatch on a phone, so a name never breaks; five a row from 640px. */}
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-4 sm:gap-x-3 sm:gap-y-5">
+            {groupByValue(f.tokens, values).map(({ token, aliases }) => (
+              <Swatch
+                key={token}
+                token={token}
+                aliases={aliases.filter((a) => !hidden.has(a))}
+                also={t.also}
+                value={values[token] ?? ""}
+                format={format}
+                onCopied={(text) => setAnnouncement(`${t.copied}: ${text}`)}
+              />
+            ))}
+          </div>
+        </section>
+      ))}
       <div role="status" aria-live="polite" className="sr-only">
         {announcement}
       </div>
@@ -198,6 +169,7 @@ export function ColorsPage() {
 function Swatch({
   token,
   aliases,
+  also,
   value,
   format,
   onCopied,
@@ -205,6 +177,8 @@ function Swatch({
   token: string
   /** Other tokens of the family with the same value in this mode. */
   aliases: string[]
+  /** "Also: " in the page language, before the aliases. */
+  also: string
   value: string
   format: Format
   onCopied: (text: string) => void
@@ -214,7 +188,7 @@ function Swatch({
   return (
     <button
       type="button"
-      className="group/swatch focus-visible:ring-ring focus-visible:ring-offset-background flex min-w-0 flex-col gap-2 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+      className="group/swatch focus-visible:ring-ring focus-visible:ring-offset-background flex min-w-0 items-center gap-3 rounded-xl text-left sm:flex-col sm:items-stretch sm:gap-2 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
       onClick={async () => {
         await navigator.clipboard.writeText(text)
         setCopied(true)
@@ -226,15 +200,15 @@ function Swatch({
     >
       <span
         className={cn(
-          "relative flex aspect-[3/4] w-full items-end justify-end rounded-xl p-2",
+          "relative flex size-10 shrink-0 items-end justify-end rounded-lg p-2 sm:aspect-[2/1] sm:size-auto sm:w-full sm:rounded-xl",
           // A translucent token is shown over a checker of the canvas and ink, so its alpha reads.
           (token === "border" || token === "input" || token === "input-fill") &&
             "bg-[repeating-conic-gradient(var(--background)_0_25%,var(--muted)_0_50%)] bg-[length:12px_12px]"
         )}
       >
-        <span className="absolute inset-0 rounded-xl" style={{ background: `var(--${token})` }} />
+        <span className="absolute inset-0 rounded-[inherit]" style={{ background: `var(--${token})` }} />
         {/* The hairline sits above the fill, so a swatch the color of the page still has an edge. */}
-        <span className="absolute inset-0 rounded-xl shadow-[inset_0_0_0_1px_var(--border)]" />
+        <span className="absolute inset-0 rounded-[inherit] shadow-[inset_0_0_0_1px_var(--border)]" />
         {copied ? (
           <span className="bg-background text-foreground relative flex size-6 items-center justify-center rounded-md shadow-sm">
             <CheckIcon className="size-3.5" />
@@ -242,12 +216,13 @@ function Swatch({
         ) : null}
       </span>
       <span className="flex min-w-0 flex-col px-0.5">
-        {/* One line each, as on ui.shadcn.com: a name that does not fit ends in an ellipsis and the
-            swatch's title holds it whole (a name broken at its hyphen read as two names). */}
+        {/* A name never breaks, not even at a hyphen: the columns fit the long names, and the
+            rare longer one ends in an ellipsis, its full name in the swatch's tooltip. */}
         <span className="truncate font-mono text-xs">{token}</span>
         {aliases.length ? (
           // The aliases wrap between names, never inside one.
           <span className="text-muted-foreground font-mono text-[11px]">
+            <span className="font-sans text-xs">{also}</span>
             {aliases.map((a, i) => (
               <React.Fragment key={a}>
                 <span className="inline-block max-w-full truncate align-bottom">

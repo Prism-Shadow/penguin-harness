@@ -1,0 +1,69 @@
+---
+title: "Context window"
+titleZh: "上下文窗口"
+description: "Never let the window fill or shrink without the person seeing it."
+descriptionZh: "窗口快满或被压缩时，都不能瞒着用户。"
+covers: "Meter, compaction, pinned context"
+coversZh: "用量指示、压缩、固定的上下文"
+group: agent
+order: 10
+---
+
+<Hero name="context-window" />
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 在输入框旁显示窗口用了多少：超过 80% 变橙，到压缩上限变红。
+- 在压缩发生的位置留下一行，写明压缩前后的大小。
+- 列出压缩丢掉了什么，让用户知道该补回哪些内容。
+- 让用户固定压缩后也必须保留的文件和指令。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="context-meter-warns">
+
+用户在还有余量时就看到窗口快满了。
+
+</Do>
+<Dont art="context-limit-error">
+
+直到报错才发现，这一轮已经白做了。
+
+</Dont>
+<Do art="context-compaction-listed">
+
+用户看得到 `npm test` 的输出已经不在了。
+
+</Do>
+<Dont art="context-compaction-silent">
+
+没有说明 Agent 已经看不到哪些内容。
+
+</Dont>
+<Do art="context-pinned">
+
+`AGENTS.md` 已固定，Agent 仍然运行 `pnpm test`。
+
+</Do>
+<Dont art="context-rules-summarized">
+
+`AGENTS.md` 被概括了，Agent 改成运行 `npm test`。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [上下文 Context](/docs/components/context)
+- [压缩 Compaction](/docs/components/compaction)
+- [Trace](/docs/components/trace)
+- [子 Agent](/patterns/subagents)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-context-compaction" label="用量指示和压缩行" />

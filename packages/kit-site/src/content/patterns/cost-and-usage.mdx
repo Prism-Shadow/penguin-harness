@@ -1,0 +1,69 @@
+---
+title: Cost and usage
+titleZh: 费用与用量
+description: Show what the session costs as it runs, and pause at the limit the person set.
+descriptionZh: 运行时就显示花了多少，到了用户设的上限就暂停。
+covers: Running cost, warning, the limit, cost by tool
+coversZh: 实时费用、提醒、上限、按工具的费用
+group: agent
+order: 18
+---
+
+<Hero name="cost-and-usage" />
+
+## Guidelines
+
+<Guidelines>
+
+- Show the session’s cost so far beside the composer, against its limit.
+- Warn once at 80% of the limit, on the cost itself, not in a dialog.
+- At the limit, pause after the current step, keep the work, and ask before spending more.
+- Break the cost down by tool and sub-agent.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="cost-limit-paused">
+
+The run pauses between steps, and the person decides.
+
+</Do>
+<Dont art="cost-limit-killed">
+
+The run dies halfway through an edit.
+
+</Dont>
+<Do art="cost-near-meter">
+
+The warning sits on the cost and the run goes on.
+
+</Do>
+<Dont art="cost-near-dialog">
+
+A dialog stops the person to tell them a number.
+
+</Dont>
+<Do art="cost-by-tool">
+
+The person sees Bash costs more than reading files.
+
+</Do>
+<Dont art="cost-total-only">
+
+A total alone gives the person nothing to cut.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Usage Bar](/docs/components/usage-bar)
+- [Context](/docs/components/context)
+- [Prompt Input](/docs/components/prompt-input)
+- [Interrupt and retry](/patterns/interrupting)
+
+## Code
+
+<PatternCode example="pattern-cost-limit" label="The cost meter and the limit" />

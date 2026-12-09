@@ -378,7 +378,7 @@ Reasoning
 
 A tool call the agent makes, from its input to its output, including errors and calls that wait for approval.
 
-- Exports: `Tool`, `ToolHeader`, `ToolStatusIcon`, `ToolTitle`, `ToolDescription`, `ToolContent`, `ToolInput`, `ToolOutput`, `useToolState`
+- Exports: `Tool`, `ToolHeader`, `ToolAction`, `ToolStatusIcon`, `ToolTitle`, `ToolDescription`, `ToolContent`, `ToolInput`, `ToolOutput`, `useToolState`
 - Types: `ToolState`, `ToolType`
 - Full page, every example's source inline: `/docs/components/tool.md` on the kit site
 
@@ -416,7 +416,8 @@ Tool
 ├── ToolHeader
 │   ├── ToolStatusIcon (rendered for you)
 │   ├── ToolTitle
-│   └── ToolDescription
+│   ├── ToolDescription
+│   └── ToolAction
 └── ToolContent
     ├── ToolInput
     └── ToolOutput
@@ -1035,6 +1036,99 @@ SubagentChip
 ├── SubagentChipName
 ├── SubagentChipTag
 └── SubagentChipDescription
+```
+
+## Subagent Tree
+
+Every agent in a run and who started whom, with each one’s status and cost.
+
+- Exports: `SubagentTree`, `SubagentTreeItem`, `SubagentTreeRow`, `SubagentTreeMeta`, `rollupSubagentStatus`
+- Types: `SubagentStatus`
+- Full page, every example's source inline: `/docs/components/subagent-tree.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  rollupSubagentStatus,
+  SubagentChipName,
+  SubagentTree,
+  SubagentTreeItem,
+  SubagentTreeMeta,
+  SubagentTreeRow,
+  TreeGroup,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<SubagentTree onValueChange={(agent) => console.log("open", agent)} defaultExpanded={["lead"]}>
+  <SubagentTreeItem value="lead" status={rollupSubagentStatus(["done", "waiting"])}>
+    <SubagentTreeRow>
+      <SubagentChipName>Lead</SubagentChipName>
+      <SubagentTreeMeta>$0.42</SubagentTreeMeta>
+    </SubagentTreeRow>
+    <TreeGroup>
+      <SubagentTreeItem value="fixer" status="waiting">
+        <SubagentTreeRow>
+          <SubagentChipName>Fixer</SubagentChipName>
+        </SubagentTreeRow>
+      </SubagentTreeItem>
+    </TreeGroup>
+  </SubagentTreeItem>
+</SubagentTree>
+```
+
+### Composition
+
+```text
+SubagentTree
+└── SubagentTreeItem
+    ├── SubagentTreeRow
+    │   ├── SubagentChipAvatar, SubagentChipName, SubagentChipTag
+    │   └── SubagentTreeMeta
+    └── TreeGroup
+        └── SubagentTreeItem
+```
+
+## Compaction
+
+The line a compaction leaves in the conversation, opening to what was kept and what was dropped.
+
+- Exports: `Compaction`, `CompactionTrigger`, `CompactionContent`, `CompactionGroup`, `CompactionItem`, `useCompaction`
+- Types: `CompactionStatus`, `CompactionKind`
+- Full page, every example's source inline: `/docs/components/compaction.md` on the kit site
+
+### Usage
+
+```tsx
+import {
+  Compaction,
+  CompactionContent,
+  CompactionGroup,
+  CompactionItem,
+  CompactionTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Compaction before={182_400} after={23_900}>
+  <CompactionTrigger />
+  <CompactionContent>
+    <CompactionGroup kind="dropped">
+      <CompactionItem value={96_000}>npm test output</CompactionItem>
+    </CompactionGroup>
+  </CompactionContent>
+</Compaction>
+```
+
+### Composition
+
+```text
+Compaction
+├── CompactionTrigger
+└── CompactionContent
+    └── CompactionGroup
+        └── CompactionItem
 ```
 
 ## Changes

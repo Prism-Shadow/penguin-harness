@@ -36,7 +36,7 @@ import {
   PromptInputSubmit,
   PromptInputTextarea,
 } from "../src/components/prompt-input"
-import { Tool, ToolHeader, ToolOutput } from "../src/components/tool"
+import { Tool, ToolAction, ToolHeader, ToolOutput, ToolTitle } from "../src/components/tool"
 
 // review round f1: the chat parts take AI SDK Elements' anatomy (F1-api-001/002/004/005/006/007/018)
 // and name, focus and announce what they show (F1-a11y-006/008/011/021).
@@ -143,6 +143,34 @@ describe("Tool (F1-api-004, F1-api-005)", () => {
     )
     expect(el.querySelector('[data-slot="tool-title"]')!.textContent).toBe("Searched the web")
     expect(el.querySelector('[data-slot="tool-status-icon"]')!.getAttribute("data-state")).toBe("output-available")
+  })
+
+  it("draws a ToolAction beside the line's button, not inside it", () => {
+    const el = render(
+      <Tool state="input-available">
+        <ToolHeader>
+          <ToolTitle>Running npm run e2e</ToolTitle>
+          <ToolAction>
+            <button type="button">Cancel</button>
+          </ToolAction>
+        </ToolHeader>
+      </Tool>
+    )
+    const header = el.querySelector('[data-slot="tool-header"]')!
+    const action = el.querySelector('[data-slot="tool-action"]')!
+    expect(header.contains(action)).toBe(false)
+    expect(action.parentElement!.getAttribute("data-slot")).toBe("tool-header-row")
+    expect(header.textContent).toContain("Running npm run e2e")
+  })
+
+  it("names a cancelled call for screen readers", () => {
+    const el = render(
+      <Tool state="output-cancelled">
+        <ToolHeader title="npm run e2e" />
+      </Tool>
+    )
+    expect(el.querySelector('[data-slot="tool-status-icon"]')!.getAttribute("data-state")).toBe("output-cancelled")
+    expect(el.querySelector('[data-slot="tool-header"]')!.textContent).toContain("Cancelled")
   })
 
   it("renders a React element output as is and plain data as JSON", () => {

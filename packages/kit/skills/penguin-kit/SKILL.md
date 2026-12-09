@@ -353,6 +353,8 @@ Reference: [references/chat.md](references/chat.md)
 - **Context** ([context](references/chat.md#context)): How full the model's context window is, as a small ring that opens a breakdown.
 - **Model Selector** ([model-selector](references/chat.md#model-selector)): A trigger showing the chosen model and a searchable list of models grouped by provider.
 - **Subagent Chip** ([subagent-chip](references/chat.md#subagent-chip)): The row a spawned subagent leaves in its parent's conversation, with its status.
+- **Subagent Tree** ([subagent-tree](references/chat.md#subagent-tree)): Every agent in a run and who started whom, with each one’s status and cost.
+- **Compaction** ([compaction](references/chat.md#compaction)): The line a compaction leaves in the conversation, opening to what was kept and what was dropped.
 - **Changes** ([changes](references/chat.md#changes)): The card that lists the files a task touched, with what changed in each.
 - **Chat Header** ([chat-header](references/chat.md#chat-header)): The bar over a conversation, with what it is on one side and its actions on the other.
 
@@ -393,7 +395,24 @@ When to use which component and how a flow behaves (which surface, which notific
 
 ### Agent
 
+- **Who did what** ([agent-provenance](references/patterns.md#who-did-what)): Mark everything the agent wrote, so nobody takes it for the person’s own work.
+- **Streaming** ([streaming-output](references/patterns.md#streaming)): Follow new text only while the reader is at the end, and never move what they are reading.
+- **Tool calls** ([tool-calls](references/patterns.md#tool-calls)): Show each call as one line that says what it did, with the details a click away.
 - **Tool approval** ([tool-approval](references/patterns.md#tool-approval)): Allow what this one command needs, and nothing more.
+- **Permission modes** ([permission-modes](references/patterns.md#permission-modes)): Let the person choose how much the agent does without asking, and keep it in sight.
+- **Plan preview** ([plan-preview](references/patterns.md#plan-preview)): Show the plan before the agent acts, and let the person change it before saying yes.
+- **Background tasks** ([background-tasks](references/patterns.md#background-tasks)): Let the person leave a running task and come back to what it changed.
+- **Interrupt and retry** ([interrupting](references/patterns.md#interrupt-and-retry)): Give each way of stepping in its own control, and say what was kept.
+- **Review and undo** ([review-and-undo](references/patterns.md#review-and-undo)): Show what the agent changed before it’s kept, and let the person rewind to any message.
+- **Context window** ([context-window](references/patterns.md#context-window)): Never let the window fill or shrink without the person seeing it.
+- **Sub-agents** ([subagents](references/patterns.md#sub-agents)): Show which agent did what, and which one is asking.
+- **Tool results** ([tool-results](references/patterns.md#tool-results)): Keep tool calls out of the answer’s way until one fails or needs the person.
+- **Reasoning** ([reasoning](references/patterns.md#reasoning)): Show that the model is thinking without burying the answer.
+- **Citations** ([citations](references/patterns.md#citations)): Every claim should be one click from its source.
+- **Verification** ([verification](references/patterns.md#verification)): Let the person trust the work only as far as it was checked.
+- **Asking the user** ([asking-the-user](references/patterns.md#asking-the-user)): A question should cost the person one click, not a paragraph.
+- **Feedback** ([response-feedback](references/patterns.md#feedback)): Let the person rate, retry or branch without losing the response they had.
+- **Cost and usage** ([cost-and-usage](references/patterns.md#cost-and-usage)): Show what the session costs as it runs, and pause at the limit the person set.
 <!-- /generated:patterns -->
 
 ## References
