@@ -257,3 +257,12 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 - **PermissionRulePattern at 390 truncates** "Bash(git push --force…" (R2-b-018). It already carries `title` with the full pattern, which touch can't reach; wrapping at spaces would reopen R1-b-035. A tap-to-expand or a tooltip would settle it.
 - **The frame chip of FileUploadOverlay stacks its icon above its label** although its CSS asks for a row: the card's base `flex-col` in the TSX wins.
 - **Unused upstream demos remain in `src/examples`** (`input-group-tooltip`, `input-group-label`, `input-group-with-*`, `input-group-basic`, …): no page shows them, but their shadcn copy is still in zh.json.
+
+## V3 R3 components a (accordion to dropdown-menu)
+
+- **zh punctuation after inline code or a link can open a line** at 390 (code-editor, code-block, data-table, drawer; en `;` and `,` on command and combobox). The punctuation is its own text node after the inline element. A word joiner inserted by the MDX pipeline before closing punctuation would settle it site-wide; the pipeline belongs to the shell fixer.
+- **A long code-block filename runs under the copy icon** at 390 (data-table `app/sessions/data-table-features.ts`, date-picker `components/example-date-picker.tsx`). The title needs end padding or an ellipsis; that is the copy-button owner's file.
+- **Drawer's Styling variables table scrolls sideways at 390** because the `--drawer-*` names set the first column's width. The shared table layout could stack two-column tables on a phone as it does the attribute list.
+- **Dock's tab strip clips its last tab at 390** with no fade, so the half globe icon reads as a stray "(". A fade at the scrolling edge is a kit change to the dock tab list.
+- **Date demos stay English on zh pages** (still): `format(date, "MMM d, yyyy")` and "In 2 days" on date-picker. Needs a locale hook the demos don't have.
+- **Two stages leave empty space at rest**: the dock "Right, in the app shell" terminal (about 1000px at 390) and the closed collapsible.
