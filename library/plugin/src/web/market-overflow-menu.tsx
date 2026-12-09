@@ -1,13 +1,14 @@
 /**
- * The plugin market header's one quiet overflow menu (06 「插件库页」, 2026-12-08). Everything the
- * page offers besides the search box, the list / cards switch and the category tabs lives behind
- * it, so the main path is search, pick, Install:
+ * The plugin market header's one quiet overflow menu (06 「插件库页」, 2026-12-08). What the page
+ * offers besides the search box, the list / cards switch, an admin's 「导入插件」 button and the
+ * category tabs lives behind it, so the main path is search, pick, Install:
  *
  * - **Show plugins from** (an admin with machines): all machines, this server, or one machine —
  *   the machine picker that used to stand in the header.
  * - **Incompatible plugins**: show or hide the ones this version cannot run, while any are hidden
  *   or they are shown.
- * - An admin's **batch download**, **import** and **plugin sources** (the Settings dialog's page).
+ * - An admin's **batch download** and **plugin sources** (the Settings dialog's page). Import is
+ *   not here: it stands in the header beside the switch (2026-12-09).
  *
  * Choices take effect on the click and close the menu, as a menu's rows do.
  */
@@ -42,8 +43,7 @@ export interface MarketOverflowMenuProps {
   incompatible: { hidden: number; on: boolean; onToggle: () => void };
   /** An admin's batch download: whether it can start (or is on), and its toggle; null for none. */
   batch: { active: boolean; onToggle: () => void } | null;
-  /** An admin's import and sources; absent for a member. */
-  onImport?: (() => void) | undefined;
+  /** An admin's plugin sources; absent for a member. */
   onOpenSources?: (() => void) | undefined;
 }
 
@@ -86,7 +86,7 @@ export function MarketOverflowMenu(props: MarketOverflowMenuProps) {
       />,
     );
   }
-  if (batch !== null || props.onImport !== undefined || props.onOpenSources !== undefined) {
+  if (batch !== null || props.onOpenSources !== undefined) {
     groups.push(
       <Fragment key="admin">
         {batch !== null && (
@@ -99,13 +99,6 @@ export function MarketOverflowMenu(props: MarketOverflowMenuProps) {
                 : S.plugins.installModel.batch.selectMode
             }
             onSelect={choose(batch.onToggle)}
-          />
-        )}
-        {props.onImport !== undefined && (
-          <MenuItem
-            glyph={ICONS.upload}
-            label={S.plugins.importPlugin}
-            onSelect={choose(props.onImport)}
           />
         )}
         {props.onOpenSources !== undefined && (

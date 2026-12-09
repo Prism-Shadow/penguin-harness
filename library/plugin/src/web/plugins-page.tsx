@@ -4,9 +4,9 @@
  * Open) — over the library's plugins (Skills and/or a hook package, loaded by core from the
  * @penguinharness/* packages and installed on Agents) and the server modules a Project can ask for
  * (the Agent Sandbox backends and whatever the registry lists, installed on the server by an
- * admin). The header holds the search box, a list / cards switch and one overflow menu
- * (market-overflow-menu.tsx: the machines, incompatible plugins, an admin's batch download, import
- * and sources).
+ * admin). The header holds the search box, a list / cards switch, an admin's 「导入插件」 button
+ * and one overflow menu (market-overflow-menu.tsx: the machines, incompatible plugins, an admin's
+ * batch download and sources).
  * - **The tabs**: "All", then one tab per category — the one control over what shows. The tab is
  *   in the URL (`?tab=<category>`), so a tab can be linked; one that does not exist reads as All.
  * - **The list** is the tab's rows, narrowed by the search, in the curation's order (the selected
@@ -62,6 +62,7 @@ import {
   Button,
   ConfirmModal,
   CoverCardSkeleton,
+  GlyphIcon,
   ImpactList,
   ICONS,
   Notice,
@@ -1377,8 +1378,8 @@ export function PluginsPage() {
   // would otherwise take the scrollbar with it and shift everything sideways as it is typed.
   return (
     <PageFrame className="[scrollbar-gutter:stable]">
-      {/* The header holds the search box and one quiet overflow menu; everything else the page
-          offers is in that menu (market-overflow-menu.tsx, 06 「插件库页」 2026-12-08). */}
+      {/* The header holds the search box, the list / cards switch, an admin's Import button and one
+          quiet overflow menu with everything else (market-overflow-menu.tsx, 06 「插件库页」). */}
       <PageHeader
         title={S.plugins.pageTitle}
         info={S.plugins.pageDesc}
@@ -1386,6 +1387,7 @@ export function PluginsPage() {
           <PluginsHeaderActions
             query={query}
             onQuery={setQuery}
+            {...(isAdmin ? { onImport: () => setImportOpen(true) } : {})}
             toggle={
               <ShowcaseLayoutToggle
                 value={layout}
@@ -1430,7 +1432,6 @@ export function PluginsPage() {
                 }
                 {...(isAdmin
                   ? {
-                      onImport: () => setImportOpen(true),
                       onOpenSources: () => {
                         setSettingsSection("plugins");
                         setSettingsOpen(true);
@@ -1970,36 +1971,49 @@ export function ModuleRequestsNotice({
 }
 
 /**
- * The header's controls: the search box, the list / cards switch beside it, then the overflow
- * menu that holds everything else.
+ * The header's controls: the search box with the list / cards switch beside it, an admin's
+ * 「导入插件」 button, then the overflow menu that holds everything else (2026-12-09). The same
+ * shape as the Agents page header: the search and its view control share a line, which a phone
+ * gives the whole width, and the page's buttons follow at the header's spacing.
  */
 export function PluginsHeaderActions({
   query,
   onQuery,
+  onImport,
   toggle,
   menu,
 }: {
   query: string;
   onQuery: (query: string) => void;
+  /** Opens the import dialog; absent for a member, who has no import. */
+  onImport?: (() => void) | undefined;
   /** The list / cards switch (two icon buttons). */
   toggle: React.ReactNode;
   /** The overflow menu (market-overflow-menu.tsx). */
   menu: React.ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 basis-full items-center gap-1.5 sm:basis-auto">
-      <div className="min-w-0 flex-1 sm:w-64 sm:flex-none">
-        <SearchInput
-          size="sm"
-          value={query}
-          placeholder={S.plugins.searchPlaceholder}
-          aria-label={S.plugins.searchPlaceholder}
-          onChange={onQuery}
-        />
+    <>
+      <div className="flex min-w-0 basis-full items-center gap-2 sm:basis-auto">
+        <div className="min-w-0 flex-1 sm:w-64 sm:flex-none">
+          <SearchInput
+            size="sm"
+            value={query}
+            placeholder={S.plugins.searchPlaceholder}
+            aria-label={S.plugins.searchPlaceholder}
+            onChange={onQuery}
+          />
+        </div>
+        {toggle}
       </div>
-      {toggle}
+      {onImport !== undefined && (
+        <Button size="sm" onClick={onImport}>
+          <GlyphIcon d={ICONS.upload} />
+          {S.plugins.importPlugin}
+        </Button>
+      )}
       {menu}
-    </div>
+    </>
   );
 }
 

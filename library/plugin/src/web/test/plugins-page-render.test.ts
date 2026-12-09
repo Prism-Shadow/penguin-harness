@@ -2,7 +2,9 @@
  * The Plugins page's pieces, rendered: the header actions, a card's actions by kind and role, a
  * server module's confirm, and the detail dialog's sections by kind.
  *
- * - The header holds the search box and one overflow menu, and no grouping or sort select.
+ * - The header holds the search box, the list / cards switch, an admin's "Import plugin" button
+ *   with its words, and one overflow menu that no longer lists import; no grouping or sort
+ *   select. A member gets no Import button.
  * - A server module's card offers an admin Install, or Remove once listed, each with its words;
  *   a member gets the card read-only — its status, and no way to change the server.
  * - A library plugin's card offers any member quick start and "Install on Agent".
@@ -111,10 +113,14 @@ const text = (html: string) =>
     .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ");
 
-const header = (menu: Partial<Parameters<typeof MarketOverflowMenu>[0]> = {}) =>
+const header = (
+  menu: Partial<Parameters<typeof MarketOverflowMenu>[0]> = {},
+  onImport?: () => void,
+) =>
   inLocale(PluginsHeaderActions, {
     query: "",
     onQuery: () => undefined,
+    ...(onImport !== undefined ? { onImport } : {}),
     toggle: createElement(ShowcaseLayoutToggle, {
       value: "list",
       onChange: () => undefined,
@@ -133,21 +139,22 @@ const header = (menu: Partial<Parameters<typeof MarketOverflowMenu>[0]> = {}) =>
   });
 
 describe("the plugins page header", () => {
-  it("holds the search box, the list / cards switch and one overflow menu, and no other control", () => {
-    const html = header({ onImport: () => undefined });
+  it("holds the search box, the list / cards switch, an admin's Import plugin and one overflow menu", () => {
+    const html = header({ onOpenSources: () => undefined }, () => undefined);
     expect(html).toContain(`aria-label="${en.plugins.searchPlaceholder}"`);
     expect(html).not.toContain(`aria-label="${en.plugins.groupByLabel}"`);
     expect(html).not.toContain(`aria-label="${en.plugins.sortLabel}"`);
-    // The switch's two icons and the menu's trigger; Import is inside the menu.
-    expect([...html.matchAll(/<button/g)]).toHaveLength(3);
+    // The switch's two icons, Import with its words, and the menu's trigger.
+    expect([...html.matchAll(/<button/g)]).toHaveLength(4);
     expect(html).toContain(`aria-label="${en.plugins.listLayout}"`);
     expect(html).toContain(`aria-label="${en.plugins.cardsLayout}"`);
     expect(html).toContain(`aria-label="${en.plugins.market.more}"`);
-    expect(buttonWords(html)).not.toContain(en.plugins.importPlugin);
+    expect(buttonWords(html)).toContain(en.plugins.importPlugin);
   });
 
-  it("offers no overflow menu to a member with nothing in it", () => {
+  it("offers a member no Import, and no overflow menu with nothing in it", () => {
     const html = header();
+    expect(buttonWords(html)).not.toContain(en.plugins.importPlugin);
     expect(html).not.toContain(`aria-label="${en.plugins.market.more}"`);
   });
 });

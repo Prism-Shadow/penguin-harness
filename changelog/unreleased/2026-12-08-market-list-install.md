@@ -11,7 +11,7 @@ The in-app plugin market opens as a list, like an app store. Each row shows the 
 
 Under the header, one quiet line replaces the two full-width notices: it counts the plugins with an update waiting and those this build cannot fully run (「1 can be updated · 1 cannot run fully on this version」), with Update and Dismiss as text actions.
 
-The header keeps the search box, a list / cards switch beside it (two icon buttons), and one overflow menu. The menu holds which machines to show, incompatible plugins, and an admin's batch download, import and plugin sources; it is not shown when it would be empty. The category tabs are the only filter; the grouping and sort selects are gone, and the list follows the curation's order. The chosen view is remembered per account, so another browser signed in to the same account opens on it too. In card view each card shows the plugin's calm cover and the same single action as its row.
+The header keeps the search box, a list / cards switch beside it (two icon buttons), an admin's 「Import plugin」 button, and one overflow menu. The menu holds which machines to show, incompatible plugins, and an admin's batch download and plugin sources; it is not shown when it would be empty. The category tabs are the only filter; the grouping and sort selects are gone, and the list follows the curation's order. The list is the default for every account that has not chosen a view; the chosen view is remembered per account, so another browser signed in to the same account opens on it too. In card view each card shows the plugin's calm cover and the same single action as its row.
 
 Install opens a guide in four steps:
 

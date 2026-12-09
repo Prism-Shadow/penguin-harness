@@ -16,6 +16,8 @@
  *   search keeps the tab, each card carries the row's one action and opens the detail, a revisit
  *   opens on the cards, and choosing the list again is remembered too. No sort or grouping select
  *   is offered.
+ * - Given a fresh account — nothing in this browser, nothing on the account — the market opens
+ *   on the list, and stays on it once the account has answered.
  * - Given the cards chosen in one browser, the choice reaches the account, and another browser
  *   signed in to it opens the market on the cards.
  */
@@ -143,6 +145,21 @@ describe("the catalogue layout", () => {
     await open("/plugins");
     await waitFor(() => cards().length === 2, 40);
     expect(document.querySelector('[role="list"] [data-plugin="charts"]')).not.toBeNull();
+  });
+
+  it("opens a fresh account on the list: nothing in this browser, nothing on the account", async () => {
+    // This browser holds only the language; the account holds nothing at all.
+    expect(localStorage.getItem("penguin.pluginsLayout")).toBeNull();
+    const server = serve(undefined, {});
+    await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins" });
+    await waitFor(() => cards().length === 2, 40);
+    // The account has answered by now: its (absent) view left the list in place.
+    await vi.waitFor(() => {
+      expect(server.requests().some((r) => r.path === "/api/me/prefs")).toBe(true);
+    });
+    expect(layoutButton(en.plugins.listLayout).getAttribute("aria-pressed")).toBe("true");
+    expect(document.querySelector('[role="list"] [data-plugin="charts"]')).not.toBeNull();
+    expect(document.querySelector("article[data-plugin]")).toBeNull();
   });
 
   it("follows the account: the cards chosen in one browser are the view another opens on", async () => {
