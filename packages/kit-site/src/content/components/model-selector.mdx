@@ -14,6 +14,8 @@ component: true
 
 In a [Prompt Input](/docs/components/prompt-input) footer, use the default ghost trigger; in a form, pass `variant="outline"`.
 
+The parts are AI SDK Elements', with one difference: AI SDK Elements opens the list in a Dialog, the kit in a Popover, so the conversation stays in view while a model is picked from the composer. `ModelSelectorDialog` is the dialog form, for a picker opened from a shortcut.
+
 ## Installation
 
 This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
@@ -37,7 +39,7 @@ import {
 
 ```tsx showLineNumbers
 <ModelSelector defaultValue="claude-sonnet-4-5">
-  <ModelSelectorTrigger aria-label="Model: Claude Sonnet 4.5">
+  <ModelSelectorTrigger>
     <ModelSelectorLogo provider="Anthropic" />
     <ModelSelectorName>Claude Sonnet 4.5</ModelSelectorName>
   </ModelSelectorTrigger>
@@ -63,7 +65,7 @@ ModelSelector
 ├── ModelSelectorTrigger
 │   ├── ModelSelectorLogo
 │   └── ModelSelectorName
-└── ModelSelectorContent
+└── ModelSelectorContent (or ModelSelectorDialog, with no trigger)
     ├── ModelSelectorInput
     └── ModelSelectorList
         ├── ModelSelectorEmpty
@@ -76,6 +78,15 @@ ModelSelector
 ```
 
 ## Examples
+
+### Dialog
+
+`ModelSelectorDialog` is the same picker as a command palette, with no trigger: open it from a shortcut or a menu item with `open` and `onOpenChange`. It takes the root's value props and the same children.
+
+<ComponentPreview
+  name="model-selector-dialog"
+  previewClassName="h-auto"
+/>
 
 ### In a prompt input
 
@@ -92,7 +103,11 @@ With a handful of models and no search, a [Dropdown Menu](/docs/components/dropd
 
 ## Logos
 
-The kit draws no brand marks. Pass a logo as `src` or as children of `ModelSelectorLogo`; with neither it draws the provider's initial, so a missing logo never leaves a hole.
+The kit draws no brand marks. Pass a logo as `src` or as children of `ModelSelectorLogo`; with neither it draws the provider's initial, so a missing logo never leaves a hole. `ModelSelectorLogoGroup` overlaps several logos, for a model served by more than one provider.
+
+## Accessibility
+
+The trigger's name is what it shows, then ", model" (the kit string `modelSuffix`): "Claude Sonnet 4.5, model". The visible name comes first, so a voice user can say what they see; do not replace it with an `aria-label` like "Model: Claude Sonnet 4.5". The popup is named "Choose a model" (`chooseModel`, or the `title` prop), and the search box "Search models" (`searchModels`), whatever its placeholder.
 
 ## API Reference
 
@@ -124,7 +139,12 @@ A `PopoverContent` holding a `Command`.
 | --- | --- | --- | --- |
 | `side` | `"top" \| "bottom" \| …` | `"top"` | Where the list opens. |
 | `align` | `"start" \| "center" \| "end"` | `"start"` | |
+| `title` | `string` | `"Choose a model"` | The popup's accessible name. |
 | `commandProps` | `ComponentProps<typeof Command>` | - | Passed to the `Command` root (`filter`, `loop`). |
+
+### ModelSelectorDialog
+
+A [Command](/docs/components/command) `CommandDialog` that holds the value, used instead of `ModelSelector` when there is no trigger. It takes `ModelSelector`'s `value`, `defaultValue`, `onValueChange`, `open`, `defaultOpen` and `onOpenChange`, and `CommandDialog`'s `title` (default "Choose a model").
 
 ### ModelSelectorItem
 
@@ -136,6 +156,10 @@ A `CommandItem`. `value` is required: it is what `onValueChange` receives. Add `
 | --- | --- | --- | --- |
 | `provider` | `string` | - | The provider's name; its initial is the fallback. |
 | `src` | `string` | - | An image URL for the logo. |
+
+### ModelSelectorLogoGroup
+
+A row of `ModelSelectorLogo`s that overlap.
 
 ### ModelSelectorName
 

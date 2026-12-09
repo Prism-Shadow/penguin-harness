@@ -62,11 +62,17 @@ function CitationTrigger({ className, children, ...props }: PopoverPrimitive.Tri
   )
 }
 
-/** The card. It accepts PopoverContent's props, such as `side` and `align`. */
+/**
+ * The card. It accepts PopoverContent's props, such as `side` and `align`. Its name is the
+ * CitationTitle inside it, else "Source 2" (the citation's number), else "Source".
+ */
 function CitationContent({ className, side = "top", ...props }: React.ComponentProps<typeof PopoverContent>) {
+  const t = useKitStrings()
+  const { index } = React.useContext(CitationContext)
   return (
     <PopoverContent
       data-slot="citation-content"
+      aria-label={index != null ? fill(t.citationSource, { index }) : t.citation}
       side={side}
       className={cn("pk-citation-content w-80 max-w-[calc(100vw-2rem)]", className)}
       {...props}
@@ -101,10 +107,19 @@ function CitationSource({ className, children, icon, ...props }: React.Component
   )
 }
 
+/** The source's title. It names the card (Popover's title), and is cut after two lines. */
 function CitationTitle({ className, ref, ...props }: React.ComponentProps<"div">) {
   const titleRef = useOverflowTitle<HTMLDivElement>({ title: props.title, lines: true })
   const composedRef = useComposedRefs(ref, titleRef)
-  return <div ref={composedRef} data-slot="citation-title" className={cn("pk-citation-title line-clamp-2 wrap-break-word", className)} {...props} />
+  return (
+    <PopoverPrimitive.Title
+      ref={composedRef}
+      data-slot="citation-title"
+      render={<div />}
+      className={cn("pk-citation-title line-clamp-2 wrap-break-word", className)}
+      {...props}
+    />
+  )
 }
 
 /** An excerpt from the source. It is cut after four lines. */

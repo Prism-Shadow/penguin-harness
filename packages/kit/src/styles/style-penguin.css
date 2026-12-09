@@ -2400,6 +2400,10 @@
     @apply size-4 rounded-sm bg-muted text-[10px] font-semibold leading-none text-foreground [&_svg]:size-full;
   }
 
+  .pk-model-selector-logo-group {
+    @apply -space-x-1 *:data-[slot=model-selector-logo]:ring-2 *:data-[slot=model-selector-logo]:ring-background;
+  }
+
   .pk-model-selector-name {
     @apply min-w-0;
   }

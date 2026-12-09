@@ -8,6 +8,7 @@ import { cn } from "../lib/utils"
 import { Button } from "./button"
 import {
   Command,
+  CommandDialog,
   CommandEmpty,
   CommandGroup,
   CommandInput,
@@ -26,33 +27,24 @@ type ModelSelectorContextValue = {
 
 const ModelSelectorContext = React.createContext<ModelSelectorContextValue | null>(null)
 
-function useModelSelector() {
-  const context = React.useContext(ModelSelectorContext)
-  if (!context) throw new Error("ModelSelector parts must be used within a ModelSelector.")
-  return context
-}
 
-/**
- * The model picker: a trigger that shows the chosen model, and a searchable list of models
- * grouped by provider. Popover + Command underneath; the value is the chosen item's `value`.
- */
-function ModelSelector({
-  value: valueProp,
-  defaultValue,
-  onValueChange,
-  open: openProp,
-  defaultOpen = false,
-  onOpenChange,
-  children,
-  ...props
-}: Omit<React.ComponentProps<typeof Popover>, "open" | "defaultOpen" | "onOpenChange"> & {
+type ModelSelectorStateProps = {
   value?: string
   defaultValue?: string
   onValueChange?: (value: string) => void
   open?: boolean
   defaultOpen?: boolean
   onOpenChange?: (open: boolean) => void
-}) {
+}
+
+function useModelSelectorState({
+  value: valueProp,
+  defaultValue,
+  onValueChange,
+  open: openProp,
+  defaultOpen = false,
+  onOpenChange,
+}: ModelSelectorStateProps) {
   const [innerValue, setInnerValue] = React.useState(defaultValue)
   const [innerOpen, setInnerOpen] = React.useState(defaultOpen)
   const value = valueProp ?? innerValue
@@ -73,6 +65,34 @@ function ModelSelector({
     [valueProp, onValueChange, setOpen]
   )
   const context = React.useMemo(() => ({ value, select }), [value, select])
+  return { open, setOpen, context }
+}
+
+/**
+ * The model picker: a trigger that shows the chosen model, and a searchable list of models
+ * grouped by provider. Popover + Command underneath (AI SDK Elements uses a Dialog: a picker
+ * beside the composer keeps the conversation in view); the value is the chosen item's `value`.
+ * For a picker with no trigger, opened from a shortcut, use `ModelSelectorDialog`.
+ */
+function ModelSelector({
+  value,
+  defaultValue,
+  onValueChange,
+  open: openProp,
+  defaultOpen,
+  onOpenChange,
+  children,
+  ...props
+}: Omit<React.ComponentProps<typeof Popover>, "open" | "defaultOpen" | "onOpenChange"> &
+  ModelSelectorStateProps) {
+  const { open, setOpen, context } = useModelSelectorState({
+    value,
+    defaultValue,
+    onValueChange,
+    open: openProp,
+    defaultOpen,
+    onOpenChange,
+  })
   return (
     <ModelSelectorContext.Provider value={context}>
       <Popover open={open} onOpenChange={(next) => setOpen(next)} {...props}>
@@ -83,8 +103,50 @@ function ModelSelector({
 }
 
 /**
+ * The picker as a command palette in a dialog, with no trigger: open it from a shortcut or a
+ * menu with `open` / `onOpenChange`. It takes ModelSelector's value props and the same
+ * children (`ModelSelectorInput`, `ModelSelectorList`, …), and `title` names the dialog.
+ */
+function ModelSelectorDialog({
+  value,
+  defaultValue,
+  onValueChange,
+  open: openProp,
+  defaultOpen,
+  onOpenChange,
+  title,
+  children,
+  ...props
+}: Omit<React.ComponentProps<typeof CommandDialog>, "open" | "defaultOpen" | "onOpenChange"> &
+  ModelSelectorStateProps) {
+  const t = useKitStrings()
+  const { open, setOpen, context } = useModelSelectorState({
+    value,
+    defaultValue,
+    onValueChange,
+    open: openProp,
+    defaultOpen,
+    onOpenChange,
+  })
+  return (
+    <ModelSelectorContext.Provider value={context}>
+      <CommandDialog
+        open={open}
+        onOpenChange={(next) => setOpen(next)}
+        title={title ?? t.chooseModel}
+        {...props}
+      >
+        {children}
+      </CommandDialog>
+    </ModelSelectorContext.Provider>
+  )
+}
+
+/**
  * The trigger: the chosen model's logo and name, then a caret. Its default look is a quiet
- * toolbar button that fits a PromptInputFooter; pass `variant="outline"` for a form field.
+ * toolbar button that fits a PromptInputFooter; pass `variant="outline"` for a form field. Its
+ * name is what it shows, then ", model" (the kit string `modelSuffix`): the visible name comes
+ * first, so a voice user can say it. Do not replace it with an `aria-label` like "Model: GPT-5".
  */
 function ModelSelectorTrigger({
   className,
@@ -94,6 +156,7 @@ function ModelSelectorTrigger({
   ...props
 }: React.ComponentProps<typeof PopoverTrigger> &
   Pick<React.ComponentProps<typeof Button>, "variant" | "size">) {
+  const t = useKitStrings()
   return (
     <PopoverTrigger
       data-slot="model-selector-trigger"
@@ -102,25 +165,33 @@ function ModelSelectorTrigger({
       {...props}
     >
       {children}
+      <span className="sr-only">{t.modelSuffix}</span>
       <ChevronDownIcon data-slot="model-selector-caret" className="pk-model-selector-caret" />
     </PopoverTrigger>
   )
 }
 
-/** The popup: a Command with the search box and the list. */
+/**
+ * The popup: a Command with the search box and the list. `title` is its accessible name
+ * ("Choose a model" by default), as AI SDK Elements' sr-only dialog title.
+ */
 function ModelSelectorContent({
   className,
   children,
   align = "start",
   side = "top",
+  title,
   commandProps,
   ...props
-}: React.ComponentProps<typeof PopoverContent> & {
+}: Omit<React.ComponentProps<typeof PopoverContent>, "title"> & {
+  title?: string
   commandProps?: React.ComponentProps<typeof Command>
 }) {
+  const t = useKitStrings()
   return (
     <PopoverContent
       data-slot="model-selector-content"
+      aria-label={props["aria-labelledby"] ? undefined : (title ?? t.chooseModel)}
       align={align}
       side={side}
       className={cn("pk-model-selector-content p-0", className)}
@@ -131,6 +202,7 @@ function ModelSelectorContent({
   )
 }
 
+/** The search box. Its name is "Search models" unless you give it one; the placeholder is not a name. */
 function ModelSelectorInput({
   placeholder,
   ...props
@@ -140,6 +212,7 @@ function ModelSelectorInput({
     <CommandInput
       data-slot="model-selector-input"
       placeholder={placeholder ?? t.searchModels}
+      aria-label={props["aria-labelledby"] ? undefined : t.searchModels}
       {...props}
     />
   )
@@ -179,15 +252,15 @@ function ModelSelectorItem({
   className,
   ...props
 }: React.ComponentProps<typeof CommandItem> & { value: string }) {
-  const context = useModelSelector()
+  const context = React.useContext(ModelSelectorContext)
   return (
     <CommandItem
       data-slot="model-selector-item"
       value={value}
-      data-checked={context.value === value}
+      data-checked={context ? context.value === value : undefined}
       onSelect={(selected) => {
         onSelect?.(selected)
-        context.select(value)
+        context?.select(value)
       }}
       className={cn("pk-model-selector-item", className)}
       {...props}
@@ -223,6 +296,17 @@ function ModelSelectorLogo({
   )
 }
 
+/** Several provider marks, overlapping: a model served by more than one provider. */
+function ModelSelectorLogoGroup({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="model-selector-logo-group"
+      className={cn("pk-model-selector-logo-group flex shrink-0 items-center", className)}
+      {...props}
+    />
+  )
+}
+
 /** A model's name. One line, an ellipsis and its full text as a title when it is cut. */
 function ModelSelectorName({ className, ref, ...props }: React.ComponentProps<"span">) {
   const titleRef = useOverflowTitle<HTMLSpanElement>({ title: props.title })
@@ -241,6 +325,7 @@ export {
   ModelSelector,
   ModelSelectorTrigger,
   ModelSelectorContent,
+  ModelSelectorDialog,
   ModelSelectorInput,
   ModelSelectorList,
   ModelSelectorEmpty,
@@ -249,5 +334,6 @@ export {
   ModelSelectorItem,
   ModelSelectorShortcut,
   ModelSelectorLogo,
+  ModelSelectorLogoGroup,
   ModelSelectorName,
 }
