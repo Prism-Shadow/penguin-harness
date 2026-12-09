@@ -1940,7 +1940,7 @@
   }
 
   .pk-dialog-content-aria {
-    @apply shadow-lg bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 grid max-w-[calc(100%-2rem)] gap-4 rounded-2xl p-5 text-sm motion-overlay sm:max-w-sm;
+    @apply shadow-lg bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 flex flex-col max-w-[calc(100%-2rem)] gap-4 rounded-2xl p-5 text-sm motion-overlay sm:max-w-sm;
   }
 
   .pk-dropdown-menu-content-aria {
