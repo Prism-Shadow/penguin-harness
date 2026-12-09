@@ -2111,4 +2111,70 @@
   .pk-context-usage-footer {
     @apply border-t bg-muted/50 px-3 py-2 text-xs text-muted-foreground;
   }
+
+  /* MARK: Reasoning */
+  .pk-reasoning-content {
+    @apply text-sm;
+  }
+
+  /* MARK: Tool */
+  .pk-tool-status-icon {
+    @apply data-[state=approval-requested]:text-warning;
+  }
+
+  .pk-tool-content {
+    @apply gap-3;
+  }
+
+  .pk-tool-section {
+    @apply gap-1.5;
+  }
+
+  .pk-tool-section-label {
+    @apply text-xs font-medium text-muted-foreground;
+  }
+
+  /* MARK: Confirmation */
+  .pk-confirmation {
+    /* Status on a thin bar only (DESIGN.md §Color): the block keeps the card surface and ink
+       text, and a 2px warning bar on the leading edge marks it as waiting on the person. */
+    @apply gap-3 rounded-xl border bg-card p-3 text-sm text-card-foreground data-requested:shadow-[inset_2px_0_0_0_var(--warning)] rtl:data-requested:shadow-[inset_-2px_0_0_0_var(--warning)];
+  }
+
+  .pk-confirmation:not([data-requested]) {
+    @apply border-transparent bg-transparent p-0;
+  }
+
+  .pk-confirmation-title {
+    @apply gap-2 font-medium;
+  }
+
+  .pk-confirmation-icon {
+    @apply mt-0.5 size-4 shrink-0 text-warning;
+  }
+
+  .pk-confirmation-description {
+    @apply -mt-1.5 text-xs text-muted-foreground;
+  }
+
+  .pk-confirmation-outcome {
+    @apply gap-2 text-muted-foreground [&>svg]:size-4 [&>svg]:shrink-0;
+  }
+
+  .pk-confirmation-actions {
+    @apply gap-2;
+  }
+
+  /* MARK: Plan */
+  .pk-plan-content {
+    @apply gap-3;
+  }
+
+  .pk-plan-description {
+    @apply text-sm;
+  }
+
+  .pk-plan-step {
+    @apply data-[step-status=done]:*:data-[slot=trace-title]:text-muted-foreground;
+  }
 }

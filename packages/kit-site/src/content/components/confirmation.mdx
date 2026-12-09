@@ -1,0 +1,107 @@
+---
+title: Confirmation
+description: A tool call that waits on a person, with what it will do and the buttons that decide it.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="confirmation-demo"
+  previewClassName="h-auto"
+/>
+
+`Confirmation` asks a person to allow or deny a tool call. While the call waits it is a card with a warning bar on its leading edge, the question, what the call will run and the buttons. Once decided, it shrinks to one muted line saying what was decided.
+
+It takes the same `state` as [Tool](/docs/components/tool), and the AI SDK's `approval` record. It renders nothing while the call's input is still arriving.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Confirmation,
+  ConfirmationAccepted,
+  ConfirmationAction,
+  ConfirmationActions,
+  ConfirmationRejected,
+  ConfirmationRequest,
+  ConfirmationTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Confirmation state={part.state} approval={part.approval}>
+  <ConfirmationTitle>Allow the agent to run this command?</ConfirmationTitle>
+  <ConfirmationRequest>
+    <CodeBlock size="sm">
+      <CodeBlockContent wrap>{part.input.command}</CodeBlockContent>
+    </CodeBlock>
+  </ConfirmationRequest>
+  <ConfirmationAccepted>You allowed this command</ConfirmationAccepted>
+  <ConfirmationRejected>You denied this command</ConfirmationRejected>
+  <ConfirmationActions>
+    <ConfirmationAction onClick={() => respond(true)}>Allow once</ConfirmationAction>
+    <ConfirmationAction variant="outline" onClick={() => respond(false)}>
+      Deny
+    </ConfirmationAction>
+  </ConfirmationActions>
+</Confirmation>
+```
+
+## Composition
+
+```text
+Confirmation
+├── ConfirmationTitle
+├── ConfirmationDescription
+├── ConfirmationRequest
+├── ConfirmationAccepted
+├── ConfirmationRejected
+└── ConfirmationActions
+    └── ConfirmationAction
+```
+
+## Examples
+
+### Outcomes
+
+`ConfirmationAccepted` shows once the call was allowed, `ConfirmationRejected` once it was denied (`approval.approved === false` or `state="output-denied"`).
+
+<ComponentPreview
+  name="confirmation-outcomes"
+  previewClassName="h-auto"
+/>
+
+### With a tool call
+
+See [Tool](/docs/components/tool#approval): the confirmation sits under the call's line, outside its collapsible part.
+
+## Behavior
+
+- The buttons are words ("Allow once", "Deny"), never icons alone.
+- If an action's `onClick` returns a promise, every action stays disabled until it settles, so a decision is never sent twice.
+- `ConfirmationDescription` is for why this call asks when the person's approval mode would not have, such as a project rule. Say it in one line.
+
+## API Reference
+
+### Confirmation
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `state` | Tool state | `"approval-requested"` | The tool call's state. |
+| `approval` | `{ id?: string; approved?: boolean; reason?: string }` | `{}` | The AI SDK's approval record. |
+
+### ConfirmationRequest, ConfirmationActions
+
+Shown only while `state` is `approval-requested`.
+
+### ConfirmationAction
+
+A `Button`, `size="sm"`. Its `onClick` may return a promise.
+
+### ConfirmationTitle, ConfirmationDescription, ConfirmationAccepted, ConfirmationRejected
+
+Text parts. The title carries a shield mark while the call waits; the outcomes carry a check or a slash.

@@ -1,0 +1,86 @@
+"use client"
+
+import * as React from "react"
+
+import {
+  CodeBlock,
+  CodeBlockContent,
+  Confirmation,
+  ConfirmationAccepted,
+  ConfirmationAction,
+  ConfirmationActions,
+  ConfirmationRejected,
+  ConfirmationRequest,
+  ConfirmationTitle,
+  Tool,
+  ToolContent,
+  ToolHeader,
+  ToolInput,
+  ToolOutput,
+  ToolTitle,
+  type ToolState,
+} from "@prismshadow/penguin-kit"
+
+const command = "pnpm dlx shadcn@latest add tool"
+
+export function ToolApproval() {
+  const [state, setState] = React.useState<ToolState>("approval-requested")
+  const [approved, setApproved] = React.useState<boolean | undefined>(undefined)
+
+  function decide(allow: boolean) {
+    setApproved(allow)
+    if (!allow) {
+      setState("output-denied")
+      return
+    }
+    setState("approval-responded")
+    return new Promise<void>((resolve) =>
+      window.setTimeout(() => {
+        setState("output-available")
+        resolve()
+      }, 1500)
+    )
+  }
+
+  return (
+    <div className="flex w-full max-w-md flex-col gap-3">
+      <Tool state={state}>
+        <ToolHeader>
+          <ToolTitle>Run {command}</ToolTitle>
+        </ToolHeader>
+        <ToolContent>
+          <ToolInput input={{ command }} />
+          {state === "output-available" && <ToolOutput output="✔ Added components/ui/tool.tsx" />}
+        </ToolContent>
+      </Tool>
+      <Confirmation state={state} approval={{ approved }}>
+        <ConfirmationTitle>Allow the agent to run this command?</ConfirmationTitle>
+        <ConfirmationRequest>
+          <CodeBlock size="sm">
+            <CodeBlockContent wrap>{command}</CodeBlockContent>
+          </CodeBlock>
+        </ConfirmationRequest>
+        <ConfirmationAccepted>You allowed this command</ConfirmationAccepted>
+        <ConfirmationRejected>You denied this command</ConfirmationRejected>
+        <ConfirmationActions>
+          <ConfirmationAction onClick={() => decide(true)}>Allow once</ConfirmationAction>
+          <ConfirmationAction variant="outline" onClick={() => decide(false)}>
+            Deny
+          </ConfirmationAction>
+        </ConfirmationActions>
+      </Confirmation>
+      {state !== "approval-requested" && (
+        <button
+          type="button"
+          className="text-muted-foreground self-start text-xs underline-offset-4 hover:underline"
+          onClick={() => {
+            setState("approval-requested")
+            setApproved(undefined)
+          }}
+        >
+          Reset
+        </button>
+      )}
+    </div>
+  )
+}

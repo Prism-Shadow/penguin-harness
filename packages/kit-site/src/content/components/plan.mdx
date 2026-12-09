@@ -1,0 +1,121 @@
+---
+title: Plan
+description: The agent's plan, as a line with its progress that expands to its steps.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="plan-demo"
+  previewClassName="h-auto"
+/>
+
+`Plan` shows the steps an agent intends to take and how far it has got. It is a [Trace](/docs/components/trace) line, open by default, since a plan is read before it is run. Each step's mark says its status: an empty circle to do, a dotted circle in progress (its title shimmers), a check when done and a cross when it failed.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Plan,
+  PlanContent,
+  PlanProgress,
+  PlanStep,
+  PlanSteps,
+  PlanStepTitle,
+  PlanTitle,
+  PlanTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Plan>
+  <PlanTrigger>
+    <PlanTitle>Plan: migrate to Base UI</PlanTitle>
+    <PlanProgress done={2} total={5} />
+  </PlanTrigger>
+  <PlanContent>
+    <PlanSteps>
+      <PlanStep status="done">
+        <PlanStepTitle>Install @base-ui/react</PlanStepTitle>
+      </PlanStep>
+      <PlanStep status="running">
+        <PlanStepTitle>Rename asChild to render</PlanStepTitle>
+      </PlanStep>
+    </PlanSteps>
+  </PlanContent>
+</Plan>
+```
+
+## Composition
+
+```text
+Plan
+├── PlanTrigger
+│   ├── PlanTitle
+│   └── PlanProgress
+└── PlanContent
+    ├── PlanDescription
+    └── PlanSteps
+        └── PlanStep
+            └── PlanStepTitle
+```
+
+## Examples
+
+### Streaming
+
+`isStreaming` shimmers the title while the plan is still being written.
+
+<ComponentPreview
+  name="plan-streaming"
+  previewClassName="h-auto"
+/>
+
+### Built from Trace
+
+The same plan written with [Trace](/docs/components/trace) parts, as shadcn/ui's AI Elements page shows it.
+
+<ComponentPreview
+  name="plan-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="plan-description"
+  previewClassName="h-auto"
+/>
+
+## API Reference
+
+### Plan
+
+A `TraceCollapsible`, `defaultOpen` true.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `isStreaming` | `boolean` | `false` | The plan is still being written. |
+
+### PlanProgress
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `done` | `number` | - | Steps done. |
+| `total` | `number` | - | All steps. |
+
+Shows the kit string `planProgress` ("2 of 5 done", "已完成 2/5"); children replace it.
+
+### PlanStep
+
+A `TraceLine` in a list.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `status` | `"pending" \| "running" \| "done" \| "error"` | `"pending"` | The step's status. |
+
+### PlanTrigger, PlanTitle, PlanContent, PlanDescription, PlanSteps, PlanStepTitle
+
+The line, its title, the expanded body, a lead paragraph, the list of steps and a step's title.
