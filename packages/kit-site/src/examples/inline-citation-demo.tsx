@@ -51,8 +51,6 @@ function Citation({ source }: { source: Source }) {
   return (
     <HoverCard>
       <HoverCardTrigger
-        delay={10}
-        closeDelay={100}
         render={<Button variant="secondary" size="xs" />}
       >
         {host}

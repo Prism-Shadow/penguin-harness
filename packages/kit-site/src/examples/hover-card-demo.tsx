@@ -13,11 +13,7 @@ import {
 export default function HoverCardDemo() {
   return (
     <HoverCard>
-      <HoverCardTrigger
-        delay={10}
-        closeDelay={100}
-        render={<Button variant="link" />}
-      >
+      <HoverCardTrigger render={<Button variant="link" />}>
         Hover Here
       </HoverCardTrigger>
       <HoverCardContent className="flex w-64 flex-col gap-0.5">

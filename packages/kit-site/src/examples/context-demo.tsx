@@ -37,8 +37,6 @@ export function ContextDemo() {
     <div className="flex justify-center py-12">
       <HoverCard>
         <HoverCardTrigger
-          delay={10}
-          closeDelay={100}
           render={<Button variant="outline" size="sm" />}
         >
           {percent}% context
