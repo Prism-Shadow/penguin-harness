@@ -61,4 +61,11 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
     title: { en: "Chat and agent", zh: "对话与智能体" },
     slugs: ["message-scroller", "message", "bubble", "attachment", "trace", "questionnaire", "marker"],
   },
+  // app shell build-out (Section and TabBar belong under Navigation and layout, FloatingPanel under
+  // Overlays in inventory.md; kept here so the merge touches one line)
+  {
+    id: "app-shell",
+    title: { en: "App shell", zh: "应用框架" },
+    slugs: ["app-shell", "title-bar", "page-header", "section", "dock", "tab-bar", "floating-panel", "floating-ball"],
+  },
 ]
