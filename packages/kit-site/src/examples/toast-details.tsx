@@ -20,6 +20,9 @@ const error = {
 
 export function ToastDetails() {
   const [open, setOpen] = React.useState(false)
+  // The toast's action opens the dialog and the toast closes with it, so there is no
+  // trigger to return focus to: send it back to the button that raised the toast.
+  const triggerRef = React.useRef<HTMLButtonElement>(null)
 
   function showToast() {
     const id = toast.add({
@@ -38,11 +41,11 @@ export function ToastDetails() {
 
   return (
     <>
-      <Button variant="outline" onClick={showToast}>
+      <Button ref={triggerRef} variant="outline" onClick={showToast}>
         Show an error
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent finalFocus={triggerRef}>
           <DialogHeader>
             <DialogTitle>{error.title}</DialogTitle>
             <DialogDescription>{error.description}</DialogDescription>

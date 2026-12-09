@@ -76,6 +76,8 @@ On a narrow screen, or when the text is long, the action moves under the text in
 
 <ComponentPreview name="toast-details" />
 
+The action closes its toast, so when the dialog closes there is no trigger left to return focus to. Pass `finalFocus` to `DialogContent` (a ref to the button that raised the toast, as here), or focus falls back to the page.
+
 ## Sonner-style calls
 
 `toast` also takes the calls shadcn/ui's Sonner docs teach: `toast("…", { description, duration, action: { label, onClick } })`, `toast.success` / `error` / `info` / `warning` / `loading`, `toast.message`, `toast.dismiss(id?)` and `toast.custom((id) => <… />)`. `duration` maps to Base UI's `timeout` and `action` to `actionProps`. In `toast.promise`, `error` may be left out; a rejected promise then shows a generic error message ("Something went wrong") in the current `KitProvider` language.
