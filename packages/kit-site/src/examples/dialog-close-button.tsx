@@ -30,7 +30,7 @@ export function DialogCloseButton() {
             </Label>
             <Input
               id="link"
-              defaultValue="https://ui.shadcn.com/docs/installation"
+              defaultValue="https://penguin.ooo/share/s_412"
               readOnly
             />
           </div>

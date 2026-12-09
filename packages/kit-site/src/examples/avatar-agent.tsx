@@ -62,7 +62,7 @@ export function AvatarAgent() {
         <AgentAvatar id="agent_reviewer" name="Reviewer" emoji="🔍" size="sm" />
         <AgentAvatar id="agent_reviewer" name="Reviewer" emoji="🔍" />
         <AgentAvatar id="agent_reviewer" name="Reviewer" emoji="🔍" size="lg" />
-        <AgentAvatar id="agent_shadcn" name="shadcn" emoji="🤖" src={`${import.meta.env.BASE_URL}avatars/02.png`} size="lg" />
+        <AgentAvatar id="agent_builder" name="Builder" emoji="🤖" src={`${import.meta.env.BASE_URL}avatars/02.png`} size="lg" />
       </div>
     </div>
   )

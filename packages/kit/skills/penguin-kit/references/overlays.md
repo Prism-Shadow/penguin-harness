@@ -27,13 +27,12 @@ import {
 
 ```tsx
 <Dialog>
-  <DialogTrigger>Open</DialogTrigger>
+  <DialogTrigger>Rename</DialogTrigger>
   <DialogContent>
     <DialogHeader>
-      <DialogTitle>Are you absolutely sure?</DialogTitle>
+      <DialogTitle>Rename session</DialogTitle>
       <DialogDescription>
-        This action cannot be undone. This will permanently delete your account
-        and remove your data from our servers.
+        The new name shows in the sidebar and in shared links.
       </DialogDescription>
     </DialogHeader>
   </DialogContent>
@@ -219,15 +218,15 @@ import {
 
 ```tsx
 <Drawer>
-  <DrawerTrigger render={<Button variant="outline" />}>Open</DrawerTrigger>
+  <DrawerTrigger render={<Button variant="outline" />}>Set budget</DrawerTrigger>
   <DrawerContent>
     <DrawerHeader>
-      <DrawerTitle>Are you absolutely sure?</DrawerTitle>
-      <DrawerDescription>This action cannot be undone.</DrawerDescription>
+      <DrawerTitle>Daily budget</DrawerTitle>
+      <DrawerDescription>Sessions in this Project stop at the limit.</DrawerDescription>
     </DrawerHeader>
     <div className="p-4">{/* Content here */}</div>
     <DrawerFooter>
-      <Button>Submit</Button>
+      <Button>Save</Button>
       <DrawerClose render={<Button variant="outline" />}>Cancel</DrawerClose>
     </DrawerFooter>
   </DrawerContent>
