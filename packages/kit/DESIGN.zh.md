@@ -89,7 +89,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 - 不用全大写标签，不用拉宽字距的眉标，除代码、路径或 ID 外一律不用等宽字体。
 
 ## 形状
-<!-- en: "Shape" sha256:0d8e299152eb -->
+<!-- en: "Shape" sha256:e50ae876b3e7 -->
 
 `--radius` 为 `0.625rem`（10px），采用 shadcn/ui 的阶梯：`radius-sm` 6、`radius-md` 8、`radius-lg` 10、`radius-xl` 14、`radius-2xl` 18、`radius-4xl` 26。
 
@@ -106,7 +106,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 | 文档页上的推荐/避免框 | `radius-xl` |
 | 代码底槽（CodeBlock；文档站的代码） | `radius-2xl`（18px）；嵌在工具调用或审批中时用 `radius-xl` |
 | 徽标、头像、开关、滑块滑钮 | 全圆（胶囊） |
-| 对话中的胶囊与操作：建议、审批、重放；输入框工具栏的控件 | 全圆（胶囊），14px/500，内边距 0 12px |
+| 对话中的胶囊与操作：建议、审批、重放、提问的「跳过」和「继续」；输入框工具栏的控件 | 全圆（胶囊），14px/500，内边距 0 12px |
 
 一组相连的控件（ButtonGroup、间距为 0 的 ToggleGroup）两端使用同一个圆角，即其中控件的圆角。
 

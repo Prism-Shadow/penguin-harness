@@ -83,6 +83,9 @@ Status:
 | collapsible | **折叠面板** | noun: the Collapsible component | — |  | proposed |
 | callout | **提示块** | noun: an Alert used in page content; pair as 提示块 Alert | — |  | proposed |
 | banner | **横幅** | noun: AlertBanner, a notice that owns a row | — |  | proposed |
+| compaction | **压缩** | noun and verb: replacing the context with a summary (压缩上下文, 已压缩上下文); the Compaction component | 压实\|紧缩\|精简上下文 for compaction |  | proposed |
+| pin (to the context) | **固定** | verb: keep a file or instruction word for word through every compaction (固定到上下文, 已固定) | 置顶\|钉住 for pinning context |  | proposed |
+| citation | **引用** | noun: a numbered marker tying a claim to its source; the Citation component. The source itself is 来源 | 引文\|脚注 for citation |  | proposed |
 <!-- /glossary:terms -->
 
 ## Typography
@@ -230,6 +233,9 @@ compare the same English string's Chinese.
 | collapsible | 折叠面板 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
 | callout | 提示块 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
 | banner | 横幅 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
+| compaction | 压缩 | Agrees | Added with the agent Patterns pages (context window, sub-agents, reasoning, citations). | `packages/kit-site/src/content/patterns/context-window.zh.mdx` |
+| pin (to the context) | 固定 | Agrees | Added with the agent Patterns pages (context window, sub-agents, reasoning, citations). | `packages/kit-site/src/content/patterns/context-window.zh.mdx` |
+| citation | 引用 | Agrees | Added with the agent Patterns pages (context window, sub-agents, reasoning, citations). | `packages/kit-site/src/content/patterns/citations.zh.mdx` |
 <!-- /glossary:original -->
 
 Other checks of the original:

@@ -1,0 +1,92 @@
+---
+title: Subagent Tree
+description: Every agent in a run and who started whom, with each one’s status and cost.
+descriptionZh: "一次运行里的所有 Agent 及其派生关系，附各自的状态和花费。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="subagent-tree-demo"
+  previewClassName="h-auto"
+/>
+
+Selecting a row opens that agent’s conversation. Give a parent the rolled-up status of everything under it, so a collapsed row still shows an approval waiting deeper down. See [Sub-agents](/patterns/subagents).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  rollupSubagentStatus,
+  SubagentChipName,
+  SubagentTree,
+  SubagentTreeItem,
+  SubagentTreeMeta,
+  SubagentTreeRow,
+  TreeGroup,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<SubagentTree onValueChange={(agent) => console.log("open", agent)} defaultExpanded={["lead"]}>
+  <SubagentTreeItem value="lead" status={rollupSubagentStatus(["done", "waiting"])}>
+    <SubagentTreeRow>
+      <SubagentChipName>Lead</SubagentChipName>
+      <SubagentTreeMeta>$0.42</SubagentTreeMeta>
+    </SubagentTreeRow>
+    <TreeGroup>
+      <SubagentTreeItem value="fixer" status="waiting">
+        <SubagentTreeRow>
+          <SubagentChipName>Fixer</SubagentChipName>
+        </SubagentTreeRow>
+      </SubagentTreeItem>
+    </TreeGroup>
+  </SubagentTreeItem>
+</SubagentTree>
+```
+
+## Composition
+
+```text
+SubagentTree
+└── SubagentTreeItem
+    ├── SubagentTreeRow
+    │   ├── SubagentChipAvatar, SubagentChipName, SubagentChipTag
+    │   └── SubagentTreeMeta
+    └── TreeGroup
+        └── SubagentTreeItem
+```
+
+## Keyboard
+
+The keys of [Tree](/docs/components/tree): one tab stop, arrows to move and open, Enter to select.
+
+## API Reference
+
+### SubagentTree
+
+A [Tree](/docs/components/tree), named “Sub-agents” in the `KitProvider` locale unless you name it.
+
+### SubagentTreeItem
+
+A `TreeItem`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `status` | `"running" \| "waiting" \| "done" \| "error" \| "stopped"` | `"done"` | The mark at the row’s end. For a parent, pass `rollupSubagentStatus` of its subtree. |
+
+### SubagentTreeRow
+
+The row. The status mark follows the children and is read out after the name.
+
+### SubagentTreeMeta
+
+Muted figures before the status, such as cost or time. Tabular figures.
+
+### rollupSubagentStatus
+
+`(statuses: SubagentStatus[]) => SubagentStatus`. Waiting wins, then failed, running, stopped and done.

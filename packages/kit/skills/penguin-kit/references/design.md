@@ -101,7 +101,7 @@ Rules:
 | Do/don’t frame on a docs page | `radius-xl` |
 | Code well (CodeBlock; the docs site's code) | `radius-2xl` (18px); `radius-xl` nested in a tool or an approval |
 | Badge, avatar, switch, slider thumb | full (pill) |
-| Chips and actions inside a conversation: suggestion, approval, replay; the composer toolbar's controls | full (pill), 14px/500, padded 0 12px |
+| Chips and actions inside a conversation: suggestion, approval, replay, a question's Skip and Continue; the composer toolbar's controls | full (pill), 14px/500, padded 0 12px |
 
 A group of joined controls (ButtonGroup, a spacing-0 ToggleGroup) takes one radius at both ends, the radius of its controls.
 

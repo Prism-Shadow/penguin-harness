@@ -1,0 +1,66 @@
+---
+title: "Feedback"
+titleZh: "反馈"
+description: "Let the person rate, retry or branch without losing the response they had."
+descriptionZh: "让用户评价、重试或另开分支，原来的回复不会丢。"
+covers: "Rate, retry, versions, branch"
+coversZh: "评价、重试、版本、分支"
+group: agent
+order: 17
+---
+
+<Hero name="response-feedback" />
+
+<Anatomy>
+
+1. 编辑并分支
+2. 回复操作
+3. 版本
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 把复制、评价和重试放在对应回复的下方。
+- 重试时保留之前的版本，并用箭头在版本之间切换。
+- 用户编辑消息时开一个新分支，旧的仍可回去。
+- 点了踩之后，给几个可点选的原因，不要弹出必填表单。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="feedback-versions">
+
+第一个回复点一下就能回去。
+
+</Do>
+<Dont art="feedback-replaced">
+
+重试把第一个回复永久替换掉了。
+
+</Dont>
+<Do art="feedback-reason-inline">
+
+点一下就能说明原因，也可以不选。
+
+</Do>
+<Dont art="feedback-reason-form">
+
+评价一个回复，也得先填完必填表单。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [消息 Message](/docs/components/message)
+- [气泡 Bubble](/docs/components/bubble)
+- [复制按钮 Copy Button](/docs/components/copy-button)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-feedback" label="回复的操作和版本" />

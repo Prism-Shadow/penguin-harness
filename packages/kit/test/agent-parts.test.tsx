@@ -1,0 +1,186 @@
+// @vitest-environment jsdom
+import * as React from "react"
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest"
+import { Compaction, CompactionContent, CompactionGroup, CompactionItem, CompactionTrigger } from "../src/components/compaction"
+import { KitProvider } from "../src/components/kit-provider"
+import {
+  rollupSubagentStatus,
+  SubagentTree,
+  SubagentTreeItem,
+  SubagentTreeMeta,
+  SubagentTreeRow,
+} from "../src/components/subagent-tree"
+import { TreeGroup } from "../src/components/tree"
+
+// The parts of the context-pressure and sub-agent patterns: Compaction and SubagentTree.
+
+declare global {
+  // eslint-disable-next-line no-var
+  var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+
+let root: Root | null = null
+let host: HTMLDivElement | null = null
+
+beforeAll(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  Element.prototype.scrollIntoView ??= () => {}
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver
+})
+
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = null
+  host = null
+  document.body.innerHTML = ""
+})
+
+function render(node: React.ReactNode) {
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+  act(() => root!.render(node))
+  return host
+}
+
+describe("rollupSubagentStatus", () => {
+  it("lets a waiting approval win over everything", () => {
+    expect(rollupSubagentStatus(["done", "running", "error", "waiting"])).toBe("waiting")
+  })
+  it("ranks a failure over running work, and running over finished", () => {
+    expect(rollupSubagentStatus(["done", "running", "error"])).toBe("error")
+    expect(rollupSubagentStatus(["done", "running"])).toBe("running")
+    expect(rollupSubagentStatus(["done", "stopped"])).toBe("stopped")
+    expect(rollupSubagentStatus([])).toBe("done")
+  })
+})
+
+function Agents({ onValueChange }: { onValueChange?: (v: string) => void }) {
+  return (
+    <SubagentTree defaultExpanded={["lead"]} onValueChange={onValueChange}>
+      <SubagentTreeItem value="lead" status="waiting">
+        <SubagentTreeRow>
+          Lead
+          <SubagentTreeMeta>$1.20</SubagentTreeMeta>
+        </SubagentTreeRow>
+        <TreeGroup>
+          <SubagentTreeItem value="fixer" status="waiting">
+            <SubagentTreeRow>Fixer</SubagentTreeRow>
+          </SubagentTreeItem>
+          <SubagentTreeItem value="tests" status="running">
+            <SubagentTreeRow>Test runner</SubagentTreeRow>
+          </SubagentTreeItem>
+        </TreeGroup>
+      </SubagentTreeItem>
+    </SubagentTree>
+  )
+}
+
+describe("SubagentTree", () => {
+  it("is a tree named Sub-agents, with each agent's status read after its name", () => {
+    const el = render(<Agents />)
+    const tree = el.querySelector('[role="tree"]')!
+    expect(tree.getAttribute("aria-label")).toBe("Sub-agents")
+    const items = el.querySelectorAll('[role="treeitem"]')
+    expect(items).toHaveLength(3)
+    expect(items[0].getAttribute("data-status")).toBe("waiting")
+    expect(items[1].textContent).toContain("Fixer, Awaiting approval")
+    expect(items[2].textContent).toContain("Test runner, Running")
+    expect(items[2].querySelector(".animate-spin")).not.toBeNull()
+    expect(items[1].querySelector(".pk-subagent-chip-dot")).not.toBeNull()
+  })
+
+  it("speaks the KitProvider locale", () => {
+    const el = render(
+      <KitProvider locale="zh">
+        <Agents />
+      </KitProvider>
+    )
+    expect(el.querySelector('[role="tree"]')!.getAttribute("aria-label")).toBe("子 Agent")
+    expect(el.querySelectorAll('[role="treeitem"]')[1].textContent).toContain("等待审批")
+  })
+
+  it("drills in: Enter on a row selects that agent", () => {
+    const onValueChange = vi.fn()
+    const el = render(<Agents onValueChange={onValueChange} />)
+    const fixer = el.querySelectorAll<HTMLElement>('[role="treeitem"]')[1]
+    act(() => {
+      fixer.focus()
+      fixer.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }))
+    })
+    expect(onValueChange).toHaveBeenCalledWith("fixer")
+  })
+})
+
+describe("Compaction", () => {
+  it("says what happened, with the figures once it is done", () => {
+    const el = render(
+      <Compaction before={182_000} after={24_000}>
+        <CompactionTrigger />
+      </Compaction>
+    )
+    expect(el.textContent).toContain("Compacted the context")
+    expect(el.textContent).toContain("182K → 24K tokens")
+  })
+
+  it("shows no figures while it runs, and says when it failed", () => {
+    const running = render(
+      <Compaction status="running" before={182_000}>
+        <CompactionTrigger />
+      </Compaction>
+    )
+    expect(running.textContent).toBe("Compacting the context")
+    expect(running.querySelector('[data-status="running"]')).not.toBeNull()
+    act(() => root!.render(
+      <Compaction status="error">
+        <CompactionTrigger />
+      </Compaction>
+    ))
+    expect(running.textContent).toBe("Couldn’t compact the context")
+  })
+
+  it("opens to one group per fate, each a list named by its heading", () => {
+    const el = render(
+      <Compaction before={182_000} after={24_000} defaultOpen>
+        <CompactionTrigger />
+        <CompactionContent>
+          <CompactionGroup kind="pinned">
+            <CompactionItem value={1_200}>AGENTS.md</CompactionItem>
+          </CompactionGroup>
+          <CompactionGroup kind="dropped">
+            <CompactionItem value={96_000}>npm test output</CompactionItem>
+          </CompactionGroup>
+        </CompactionContent>
+      </Compaction>
+    )
+    const groups = el.querySelectorAll("section[data-slot=compaction-group]")
+    expect(groups).toHaveLength(2)
+    const heading = document.getElementById(groups[1].getAttribute("aria-labelledby")!)
+    expect(heading?.textContent).toBe("Dropped")
+    expect(groups[1].textContent).toContain("96K")
+  })
+
+  it("speaks the KitProvider locale", () => {
+    const el = render(
+      <KitProvider locale="zh">
+        <Compaction before={182_000} after={24_000} defaultOpen>
+          <CompactionTrigger />
+          <CompactionContent>
+            <CompactionGroup kind="summarized">
+              <CompactionItem>前 40 轮对话</CompactionItem>
+            </CompactionGroup>
+          </CompactionContent>
+        </Compaction>
+      </KitProvider>
+    )
+    expect(el.textContent).toContain("已压缩上下文")
+    expect(el.textContent).toContain("已概括")
+  })
+})
