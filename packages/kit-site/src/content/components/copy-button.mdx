@@ -43,11 +43,15 @@ Pass a function to `value` to build the text when the button is clicked.
 For a control that isn't a button, use `useCopyToClipboard()`. It returns `{ copied, copy }`.
 
 ```tsx
-import { useCopyToClipboard } from "@prismshadow/penguin-kit"
+import { DropdownMenuItem, useCopyToClipboard } from "@prismshadow/penguin-kit"
 
-function CopyRow({ text }: { text: string }) {
+function CopyPathItem({ path }: { path: string }) {
   const { copied, copy } = useCopyToClipboard()
-  return <button type="button" onClick={() => copy(text)}>{copied ? "Copied" : text}</button>
+  return (
+    <DropdownMenuItem closeOnClick={false} onClick={() => copy(path)}>
+      {copied ? "Copied" : "Copy path"}
+    </DropdownMenuItem>
+  )
 }
 ```
 

@@ -9,7 +9,7 @@ import {
 
 const readings = [
   { label: "Not measured", used: undefined },
-  { label: "Calm", used: 52_000 },
+  { label: "Under 80%", used: 52_000 },
   { label: "Past 80%", used: 171_000 },
   { label: "Past 95%", used: 194_500 },
 ]
