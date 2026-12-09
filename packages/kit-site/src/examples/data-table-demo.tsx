@@ -161,14 +161,14 @@ export function DataTableDemo() {
               </TableHead>
               {show("status") && <TableHead>Status</TableHead>}
               <TableHead>
-                <Button variant="ghost" size="sm" className="-ml-2.5" onClick={() => toggleSort("title")}>
+                <Button variant="ghost" size="sm" className="-ml-2.5 whitespace-nowrap" onClick={() => toggleSort("title")}>
                   Session <ArrowUpDownIcon />
                 </Button>
               </TableHead>
               {show("machine") && <TableHead>Machine</TableHead>}
               {show("cost") && (
                 <TableHead className="text-right">
-                  <Button variant="ghost" size="sm" className="-mr-2.5" onClick={() => toggleSort("cost")}>
+                  <Button variant="ghost" size="sm" className="-mr-2.5 whitespace-nowrap" onClick={() => toggleSort("cost")}>
                     Cost <ArrowUpDownIcon />
                   </Button>
                 </TableHead>
@@ -199,7 +199,7 @@ export function DataTableDemo() {
                   <TableCell className="max-w-64 truncate" title={row.title}>
                     {row.title}
                   </TableCell>
-                  {show("machine") && <TableCell>{row.machine}</TableCell>}
+                  {show("machine") && <TableCell className="whitespace-nowrap">{row.machine}</TableCell>}
                   {show("cost") && (
                     <TableCell className="text-right font-medium tabular-nums">
                       {currency.format(row.cost)}
