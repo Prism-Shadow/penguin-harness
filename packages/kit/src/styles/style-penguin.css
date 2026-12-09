@@ -2332,4 +2332,109 @@
   .pk-entity-card-actions {
     @apply gap-1.5;
   }
+
+  /* MARK: Image */
+  .pk-image {
+    @apply @container/image rounded-lg;
+  }
+
+  .pk-image-variant-default {
+    @apply bg-muted;
+  }
+
+  .pk-image-variant-outline {
+    @apply bg-muted border;
+  }
+
+  .pk-image-img {
+    @apply object-cover;
+  }
+
+  .pk-image[data-state='loading'] {
+    @apply animate-pulse;
+  }
+
+  .pk-image[data-state='loading'] .pk-image-img {
+    @apply opacity-0;
+  }
+
+  .pk-image[data-state='loaded'] .pk-image-img {
+    @apply opacity-100 transition-opacity duration-(--duration-enter);
+  }
+
+  .pk-image-error {
+    @apply text-muted-foreground gap-1.5 p-2 text-center text-xs [&_svg]:size-4 @[7rem]/image:[&_svg]:size-5;
+  }
+
+  /* Small frames keep the icon only: the words need room. */
+  .pk-image-error-text {
+    @apply hidden line-clamp-2 @[7rem]/image:block;
+  }
+
+  .pk-image-grid {
+    @apply auto-rows-fr gap-1.5 [&>*]:min-h-0 [&>*]:min-w-0;
+  }
+
+  .pk-image-grid[data-count='1'] {
+    @apply grid-cols-1;
+  }
+
+  .pk-image-grid[data-count='2'] {
+    @apply grid-cols-2;
+  }
+
+  .pk-image-grid[data-count='3'] {
+    @apply grid-cols-2 grid-rows-2 [&>*:first-child]:row-span-2;
+  }
+
+  .pk-image-grid[data-count='4'] {
+    @apply grid-cols-2;
+  }
+
+  .pk-image-grid[data-count='many'] {
+    @apply grid-cols-3;
+  }
+
+  .pk-image-lightbox-trigger {
+    @apply focus-visible:ring-ring focus-visible:ring-offset-background block rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-offset-2;
+  }
+
+  /* A dark scrim in both modes: a picture reads best on near-black. */
+  .pk-image-lightbox-overlay {
+    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-[oklch(0.12_0.012_258/0.92)] motion-overlay;
+  }
+
+  .pk-image-lightbox-content {
+    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 gap-3 p-4 motion-overlay sm:p-10;
+  }
+
+  /* Fitted, the stage lets clicks through to the scrim layer that closes; at actual size it takes
+     them, so it scrolls. */
+  .pk-image-lightbox-stage {
+    @apply pointer-events-none;
+  }
+
+  .pk-image-lightbox-content[data-zoom='actual'] .pk-image-lightbox-stage {
+    @apply pointer-events-auto;
+  }
+
+  .pk-image-lightbox-img {
+    @apply cursor-zoom-in rounded-md object-contain;
+  }
+
+  .pk-image-lightbox-content[data-zoom='fit'] .pk-image-lightbox-img {
+    @apply max-h-full max-w-full;
+  }
+
+  .pk-image-lightbox-content[data-zoom='actual'] .pk-image-lightbox-img {
+    @apply max-w-none cursor-zoom-out;
+  }
+
+  .pk-image-lightbox-caption {
+    @apply max-w-prose text-center text-sm text-[oklch(0.9_0.006_250)];
+  }
+
+  .pk-image-lightbox-close {
+    @apply end-4 top-4;
+  }
 }

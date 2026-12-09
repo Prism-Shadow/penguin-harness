@@ -19,6 +19,8 @@ import {
   EntityCardTitle,
   FileIcon,
   Icon,
+  Image,
+  ImageGrid,
   MetaLine,
   MetaLineItem,
   type RunStatus,
@@ -55,7 +57,7 @@ import { Row, Section, type StressMeta, StressPage, useFormat, useStress } from 
 
 export const meta: StressMeta = {
   title: { en: "Data display", zh: "数据展示" },
-  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "timeline", "entity-card"],
+  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "timeline", "entity-card", "image"],
 }
 
 const LONG_MACHINE = "gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4"
@@ -503,6 +505,40 @@ function EntityCardSection() {
   )
 }
 
+/* MARK: Image */
+
+const imgCopy = {
+  normal: {
+    en: { title: "Image", alt: "Ice shelf" },
+    zh: { title: "图片", alt: "冰架" },
+  },
+  worst: {
+    en: { title: "Image", alt: `Screenshot of ${LONG_MACHINE}` },
+    zh: { title: "图片", alt: `${LONG_MACHINE} 的截图` },
+  },
+}
+
+function ImageSection() {
+  const { pick, worst } = useStress()
+  const c = pick(imgCopy.normal, imgCopy.worst)
+  const base = import.meta.env.BASE_URL
+  const src = worst ? `${base}images/missing.png` : `${base}images/ice-shelf.svg`
+  return (
+    <Section id="image" title={c.title}>
+      <div className="flex flex-wrap items-start gap-4">
+        <Image src={src} alt={c.alt} className="aspect-video w-64" />
+        <Image src={src} alt={c.alt} className="size-16" />
+        <Image src={`${base}images/missing.png`} alt={c.alt} className="size-10" />
+        <ImageGrid className="aspect-square w-40">
+          {Array.from({ length: worst ? 7 : 3 }, (_, i) => (
+            <Image key={i} src={i % 2 ? `${base}avatars/02.png` : src} alt={c.alt} />
+          ))}
+        </ImageGrid>
+      </div>
+    </Section>
+  )
+}
+
 export default function DataDisplayStress() {
   return (
     <StressPage name="data-display" meta={meta}>
@@ -514,6 +550,7 @@ export default function DataDisplayStress() {
       <TreeSection />
       <TimelineSection />
       <EntityCardSection />
+      <ImageSection />
     </StressPage>
   )
 }
