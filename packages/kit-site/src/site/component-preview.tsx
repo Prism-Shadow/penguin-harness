@@ -123,7 +123,7 @@ export function ComponentPreview({
       lang="en"
       dir={direction}
       className={cn(
-        "kit-preview-stage flex min-h-[22rem] w-full justify-center p-6 sm:p-10",
+        "kit-preview-stage flex min-h-72 w-full justify-center p-6 sm:p-10",
         align === "start" ? "items-start" : align === "end" ? "items-end" : "items-center",
         previewClassName
       )}
@@ -193,7 +193,7 @@ function PreviewCode({ source }: { source: string | null }) {
         ref={region}
         id={id}
         inert={!open}
-        className={cn(!open && "max-h-32 overflow-hidden [mask-image:linear-gradient(to_bottom,black,transparent)]")}
+        className={cn(!open && "max-h-28 overflow-hidden [mask-image:linear-gradient(to_bottom,black,transparent)]")}
       >
         <CodeView code={open ? source : peekSource(source)} />
       </div>
@@ -201,7 +201,6 @@ function PreviewCode({ source }: { source: string | null }) {
         <div className="absolute inset-0 flex items-center justify-center">
           <Button
             variant="outline"
-            size="sm"
             lang={htmlLang(lang)}
             aria-expanded={false}
             aria-controls={id}
@@ -209,7 +208,7 @@ function PreviewCode({ source }: { source: string | null }) {
               opened.current = true
               setOpen(true)
             }}
-            className="bg-background"
+            className="bg-background px-3"
           >
             {t.viewCode}
           </Button>

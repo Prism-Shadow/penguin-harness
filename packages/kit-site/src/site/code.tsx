@@ -1,6 +1,6 @@
 import * as React from "react"
 import { CheckIcon, CopyIcon } from "lucide-react"
-import { Button, cn, highlightCode } from "@prismshadow/penguin-kit"
+import { Button, cn, FileIcon, highlightCode } from "@prismshadow/penguin-kit"
 
 import { htmlLang, usePrefs } from "./prefs"
 import { strings } from "./strings"
@@ -35,24 +35,32 @@ export function CodeView({
     }
   }, [text, lang])
 
+  // Each line is its own span, so a block of three lines or more can number them (app.css). A
+  // ```text fence is prose or a prompt: it wraps instead of scrolling sideways, and is not numbered.
+  const rows: React.ReactNode[] = lines ?? text.split("\n")
+  const numbered = lang !== "text" && rows.length > 2
+
   return (
     <div className={cn("group/code relative", title && "kit-code-titled", className)}>
       {title ? (
         <div className="kit-code-title" lang="en">
+          <FileIcon name={title} aria-hidden />
           {title}
         </div>
       ) : null}
-      {/* A ```text fence is a prompt to paste or prose: it wraps instead of scrolling sideways. */}
-      <pre className={cn("kit-code-plain", lang === "text" && "whitespace-pre-wrap")} tabIndex={0} data-language={lang}>
+      <pre
+        className={cn("kit-code-plain", lang === "text" && "whitespace-pre-wrap")}
+        tabIndex={0}
+        data-language={lang}
+        data-line-numbers={numbered || undefined}
+      >
         <code>
-          {lines
-            ? lines.map((line, i) => (
-                <React.Fragment key={i}>
-                  {line}
-                  {i < lines.length - 1 ? "\n" : null}
-                </React.Fragment>
-              ))
-            : text}
+          {rows.map((line, i) => (
+            <React.Fragment key={i}>
+              <span className="kit-code-line">{line}</span>
+              {i < rows.length - 1 ? "\n" : null}
+            </React.Fragment>
+          ))}
         </code>
       </pre>
       <CopyCode code={code} />

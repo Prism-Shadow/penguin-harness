@@ -1,6 +1,6 @@
 import * as React from "react"
 import { Link } from "react-router"
-import { Alert, AlertDescription, Kbd, KbdGroup, cn, kitStrings, type KitStrings } from "@prismshadow/penguin-kit"
+import { Alert, AlertDescription, AlertTitle, Kbd, KbdGroup, cn, kitStrings, type KitStrings } from "@prismshadow/penguin-kit"
 
 import { CodeView } from "./code"
 import { ComponentPreview } from "./component-preview"
@@ -61,7 +61,7 @@ function Passthrough({ children }: { children?: React.ReactNode }) {
 function Callout({ children, title }: { children?: React.ReactNode; title?: string; icon?: React.ReactNode }) {
   return (
     <Alert className="my-6">
-      {title ? <strong>{title}</strong> : null}
+      {title ? <AlertTitle>{title}</AlertTitle> : null}
       {/* text-pretty, not the kit's text-balance: balancing a long callout at 390 leaves a wide
           empty strip on the right of every line. */}
       <AlertDescription className="text-pretty">{children}</AlertDescription>
