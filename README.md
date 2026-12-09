@@ -2,30 +2,54 @@
   <img src="packages/landing/public/penguin-logo.svg" alt="PenguinHarness logo" width="88" />
 </p>
 
-# PenguinHarness - Self-Evolving Harness OS for RSI
+<h1 align="center">PenguinHarness</h1>
 
-[![GitHub Repo stars](https://img.shields.io/github/stars/Prism-Shadow/penguin-harness?style=social)](https://github.com/Prism-Shadow/penguin-harness/stargazers)
-[![GitHub last commit](https://img.shields.io/github/last-commit/Prism-Shadow/penguin-harness)](https://github.com/Prism-Shadow/penguin-harness/commits/main)
-[![GitHub contributors](https://img.shields.io/github/contributors/Prism-Shadow/penguin-harness?color=orange)](https://github.com/Prism-Shadow/penguin-harness/graphs/contributors)
-[![CI](https://github.com/Prism-Shadow/penguin-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/Prism-Shadow/penguin-harness/actions/workflows/ci.yml)
-[![NPM](https://img.shields.io/npm/v/@prismshadow/penguin-core)](https://www.npmjs.com/package/@prismshadow/penguin-core)
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+<p align="center"><strong>Self-Evolving Harness OS for RSI</strong><br />The unified self-evolving foundation for agent apps, dozens of times cheaper.</p>
 
-English | [简体中文](README.zh.md)
+<p align="center">
+  <a href="https://penguin.ooo/download">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/readme/download-en-dark.svg" />
+      <img src="assets/readme/download-en-light.svg" alt="Download App" height="44" />
+    </picture>
+  </a>
+</p>
 
-**The unified self-evolving foundation for agent apps, dozens of times cheaper.**
+<p align="center">
+  <a href="https://www.npmjs.com/package/@prismshadow/penguin-core"><img src="https://img.shields.io/npm/v/@prismshadow/penguin-core" alt="npm version" /></a>
+  <a href="https://github.com/Prism-Shadow/penguin-harness/actions/workflows/ci.yml"><img src="https://github.com/Prism-Shadow/penguin-harness/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/Prism-Shadow/penguin-harness/actions/workflows/pages.yml"><img src="https://github.com/Prism-Shadow/penguin-harness/actions/workflows/pages.yml/badge.svg" alt="Deploy Site" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0" /></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A5%2024-brightgreen" alt="Node >= 24" />
+</p>
+
+<p align="center">
+  <a href="https://penguin.ooo/"><img src="https://img.shields.io/badge/Website-penguin.ooo-1f6feb?logo=googlechrome&logoColor=white" alt="Website" /></a>
+  <a href="https://penguin.ooo/docs/"><img src="https://img.shields.io/badge/Docs-penguin.ooo%2Fdocs-1f6feb?logo=readthedocs&logoColor=white" alt="Docs" /></a>
+  <a href="https://penguin.ooo/blog"><img src="https://img.shields.io/badge/Blog-penguin.ooo%2Fblog-1f6feb?logo=rss&logoColor=white" alt="Blog" /></a>
+</p>
+
+<p align="center">
+  <a href="https://discord.gg/eFHKqqcU3D"><img src="https://img.shields.io/badge/Discord-join%20chat-5865F2?logo=discord&logoColor=white" alt="Discord" /></a>
+  <a href="https://x.com/code_hiyouga"><img src="https://img.shields.io/badge/X-code%5Fhiyouga-000000?logo=x&logoColor=white" alt="X (Twitter)" /></a>
+  <a href="https://github.com/Prism-Shadow/penguin-harness-community/blob/main/assets/wechat/penguin.jpg"><img src="https://img.shields.io/badge/WeChat-user%20group-07C160?logo=wechat&logoColor=white" alt="WeChat" /></a>
+  <a href="https://gitcode.com/Prism-Shadow/penguin-harness"><img src="https://gitcode.com/Prism-Shadow/penguin-harness/star/badge.svg" alt="GitCode stars" /></a>
+</p>
+
+<p align="center">
+  <a href="https://www.producthunt.com/products/penguinharness?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-penguinharness" target="_blank" rel="noopener noreferrer"><img alt="PenguinHarness - Let Agents Autonomously Build Better Agents for $0.02 | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1202577&amp;theme=light&amp;t=1784804711946" /></a>
+  <a href="https://watcha.cn/products/penguinharness" target="_blank" rel="noopener noreferrer"><img alt="PenguinHarness Watcha badge" width="250" src="https://watcha.cn/api/v2/products/penguinharness/badge?style=1&amp;dark=false" /></a>
+</p>
+
+<p align="center">English | <a href="README.zh.md">简体中文</a></p>
 
 PenguinHarness is a Harness OS: your agent apps run on one base that shares model tokens and Agent Memory, and they improve themselves while the model stays fixed, in a desktop app, a Web App, a CLI and an SDK.
 
 📖 Documentation: [penguin.ooo/docs](https://penguin.ooo/docs/)
 
-⬇️ Download: [penguin.ooo/download](https://penguin.ooo/download) for macOS, Windows and Linux
-
 Design: every design decision is an RFC in [`rfcs/`](rfcs/), indexed at [penguin.ooo/rfcs](https://penguin.ooo/rfcs/).
 
 Using a coding agent? The development Skills for this repository are in [`.agents/skills/`](.agents/skills/); Claude Code loads them through the `.claude` symlink.
-
-📢 Follow us on [![X](https://img.shields.io/badge/X-code%5Fhiyouga-000000?logo=x&logoColor=white)](https://x.com/code_hiyouga) or join our [![Discord](https://img.shields.io/badge/Discord-join%20chat-5865F2?logo=discord&logoColor=white)](https://discord.gg/eFHKqqcU3D) and [WeChat group](https://github.com/Prism-Shadow/penguin-harness-community/blob/main/assets/wechat/penguin.jpg)
 
 [![The PenguinHarness film: how to manage, tune and customise agent apps on one Harness OS (2:20)](assets/readme/promo-poster-en.jpg)](https://github.com/Prism-Shadow/penguin-harness-promotion-video/releases/download/v10/penguinharness-promo-en-v10-720p.mp4)
 

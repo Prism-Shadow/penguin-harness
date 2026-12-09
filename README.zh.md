@@ -2,30 +2,54 @@
   <img src="packages/landing/public/penguin-logo.svg" alt="PenguinHarness 标志" width="88" />
 </p>
 
-# PenguinHarness - Self-Evolving Harness OS for RSI
+<h1 align="center">PenguinHarness</h1>
 
-[![GitHub Repo stars](https://img.shields.io/github/stars/Prism-Shadow/penguin-harness?style=social)](https://github.com/Prism-Shadow/penguin-harness/stargazers)
-[![GitHub last commit](https://img.shields.io/github/last-commit/Prism-Shadow/penguin-harness)](https://github.com/Prism-Shadow/penguin-harness/commits/main)
-[![GitHub contributors](https://img.shields.io/github/contributors/Prism-Shadow/penguin-harness?color=orange)](https://github.com/Prism-Shadow/penguin-harness/graphs/contributors)
-[![CI](https://github.com/Prism-Shadow/penguin-harness/actions/workflows/ci.yml/badge.svg)](https://github.com/Prism-Shadow/penguin-harness/actions/workflows/ci.yml)
-[![NPM](https://img.shields.io/npm/v/@prismshadow/penguin-core)](https://www.npmjs.com/package/@prismshadow/penguin-core)
-[![协议：Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+<p align="center"><strong>Self-Evolving Harness OS for RSI</strong><br />Agent 应用的统一自进化底座，成本降低几十倍</p>
 
-[English](README.md) | 简体中文
+<p align="center">
+  <a href="https://penguin.ooo/download">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="assets/readme/download-zh-dark.svg" />
+      <img src="assets/readme/download-zh-light.svg" alt="下载应用" height="44" />
+    </picture>
+  </a>
+</p>
 
-**Agent 应用的统一自进化底座，成本降低几十倍。**
+<p align="center">
+  <a href="https://www.npmjs.com/package/@prismshadow/penguin-core"><img src="https://img.shields.io/npm/v/@prismshadow/penguin-core" alt="npm 版本" /></a>
+  <a href="https://github.com/Prism-Shadow/penguin-harness/actions/workflows/ci.yml"><img src="https://github.com/Prism-Shadow/penguin-harness/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/Prism-Shadow/penguin-harness/actions/workflows/pages.yml"><img src="https://github.com/Prism-Shadow/penguin-harness/actions/workflows/pages.yml/badge.svg" alt="部署站点" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="协议：Apache-2.0" /></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A5%2024-brightgreen" alt="Node >= 24" />
+</p>
+
+<p align="center">
+  <a href="https://penguin.ooo/"><img src="https://img.shields.io/badge/Website-penguin.ooo-1f6feb?logo=googlechrome&logoColor=white" alt="网站" /></a>
+  <a href="https://penguin.ooo/docs/"><img src="https://img.shields.io/badge/Docs-penguin.ooo%2Fdocs-1f6feb?logo=readthedocs&logoColor=white" alt="文档" /></a>
+  <a href="https://penguin.ooo/blog"><img src="https://img.shields.io/badge/Blog-penguin.ooo%2Fblog-1f6feb?logo=rss&logoColor=white" alt="博客" /></a>
+</p>
+
+<p align="center">
+  <a href="https://discord.gg/eFHKqqcU3D"><img src="https://img.shields.io/badge/Discord-join%20chat-5865F2?logo=discord&logoColor=white" alt="Discord" /></a>
+  <a href="https://x.com/code_hiyouga"><img src="https://img.shields.io/badge/X-code%5Fhiyouga-000000?logo=x&logoColor=white" alt="X（Twitter）" /></a>
+  <a href="https://github.com/Prism-Shadow/penguin-harness-community/blob/main/assets/wechat/penguin.jpg"><img src="https://img.shields.io/badge/WeChat-user%20group-07C160?logo=wechat&logoColor=white" alt="微信" /></a>
+  <a href="https://gitcode.com/Prism-Shadow/penguin-harness"><img src="https://gitcode.com/Prism-Shadow/penguin-harness/star/badge.svg" alt="GitCode 星标数" /></a>
+</p>
+
+<p align="center">
+  <a href="https://www.producthunt.com/products/penguinharness?embed=true&amp;utm_source=badge-featured&amp;utm_medium=badge&amp;utm_campaign=badge-penguinharness" target="_blank" rel="noopener noreferrer"><img alt="PenguinHarness - 让 Agent 自主构建更好的 Agent，只需 $0.02 | Product Hunt" width="250" height="54" src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=1202577&amp;theme=light&amp;t=1784804711946" /></a>
+  <a href="https://watcha.cn/products/penguinharness" target="_blank" rel="noopener noreferrer"><img alt="PenguinHarness 观猹徽章" width="250" src="https://watcha.cn/api/v2/products/penguinharness/badge?style=1&amp;dark=false" /></a>
+</p>
+
+<p align="center"><a href="README.md">English</a> | 简体中文</p>
 
 PenguinHarness 是一个 Harness OS：你的 Agent 应用跑在同一个底座上，共享模型 Token 与 Agent Memory，并在模型不变的前提下自我进化；提供桌面端、Web App、CLI 和 SDK。
 
 📖 文档：[penguin.ooo/docs](https://penguin.ooo/docs/)
 
-⬇️ 下载：[penguin.ooo/download](https://penguin.ooo/download)，支持 macOS、Windows 和 Linux
-
 设计：每一项设计决策都是 [`rfcs/`](rfcs/) 下的一份 RFC，索引见 [penguin.ooo/rfcs](https://penguin.ooo/rfcs/)。
 
 在用编码 Agent？本仓库的开发 Skill 在 [`.agents/skills/`](.agents/skills/) 下，Claude Code 通过 `.claude` 软链接直接加载。
-
-📢 关注我们的 [![X](https://img.shields.io/badge/X-code%5Fhiyouga-000000?logo=x&logoColor=white)](https://x.com/code_hiyouga)，或加入 [![Discord](https://img.shields.io/badge/Discord-join%20chat-5865F2?logo=discord&logoColor=white)](https://discord.gg/eFHKqqcU3D) 与[微信群](https://github.com/Prism-Shadow/penguin-harness-community/blob/main/assets/wechat/penguin.jpg)
 
 [![PenguinHarness 宣传片：在同一个 Harness OS 上管理、调优和定制 Agent 应用（2:10）](assets/readme/promo-poster-zh.jpg)](https://github.com/Prism-Shadow/penguin-harness-promotion-video/releases/download/v10/penguinharness-promo-zh-v10-720p.mp4)
 
