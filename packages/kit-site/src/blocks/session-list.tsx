@@ -29,6 +29,9 @@ import {
   InputGroup,
   InputGroupAddon,
   InputGroupInput,
+  MotionItem,
+  MotionList,
+  MotionListGroup,
   Sidebar,
   SidebarContent,
   SidebarGroup,
@@ -50,8 +53,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A session list: conversations grouped by when they were last active, each row with its live state, its marks and a menu that replaces the time on hover.",
-    zh: "会话列表：按最近活动时间分组的对话，每行带运行状态和标记，悬停时操作菜单替换时间。",
+    en: "A session list: conversations grouped by when they were last active, each row with its live state, its marks and a menu that replaces the time on hover. New, archived and pinned sessions move into place.",
+    zh: "会话列表：按最近活动时间分组的对话，每行带运行状态和标记，悬停时操作菜单替换时间。新建、归档和置顶的会话会移动到位。",
   },
   category: "lists",
   height: 720,
@@ -183,6 +186,8 @@ function SessionRow({
   active,
   pinned,
   onSelect,
+  onPin,
+  onRemove,
   t,
   lang,
 }: {
@@ -190,12 +195,16 @@ function SessionRow({
   active: boolean
   pinned: boolean
   onSelect: () => void
+  onPin: () => void
+  onRemove: () => void
   t: (typeof copy)["en"]
   lang: "en" | "zh"
 }) {
   const title = session.title[lang]
   return (
-    <SidebarMenuItem>
+    // A row that is archived or deleted fades out while the rows below close up; a pinned row
+    // travels to the Pinned group (DESIGN.md §Motion).
+    <MotionItem layoutId={session.id} render={<SidebarMenuItem />}>
       <SidebarMenuButton isActive={active} onClick={onSelect} className="max-md:pe-8">
         <LiveMark live={session.live} t={t} />
         <span className="min-w-0 flex-1 truncate">{title}</span>
@@ -221,7 +230,7 @@ function SessionRow({
           <MoreHorizontalIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent side="right" align="start">
-          <DropdownMenuItem>
+          <DropdownMenuItem onClick={onPin}>
             {pinned ? <PinOffIcon /> : <PinIcon />}
             {pinned ? t.unpin : t.pin}
           </DropdownMenuItem>
@@ -229,18 +238,18 @@ function SessionRow({
             <PencilIcon />
             {t.rename}
           </DropdownMenuItem>
-          <DropdownMenuItem>
+          <DropdownMenuItem onClick={onRemove}>
             <ArchiveIcon />
             {t.archive}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive">
+          <DropdownMenuItem variant="destructive" onClick={onRemove}>
             <Trash2Icon />
             {t.delete}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-    </SidebarMenuItem>
+    </MotionItem>
   )
 }
 
@@ -249,11 +258,51 @@ export default function SessionList() {
   const t = copy[lang]
   const [active, setActive] = React.useState<string | null>(null)
   const [query, setQuery] = React.useState("")
+  const [list, setList] = React.useState(sessions)
+  // Rows that appear or go because of what the person typed change at once; only the list's own
+  // changes (new, archived, pinned) move.
+  const [typing, setTyping] = React.useState(false)
+  const created = React.useRef(0)
   const q = query.trim().toLowerCase()
-  const groups = sessions
+  const groups = list
     .map((g) => ({ ...g, items: g.items.filter((s) => !q || s.title[lang].toLowerCase().includes(q)) }))
     .filter((g) => g.items.length > 0)
-  const current = sessions.flatMap((g) => g.items).find((s) => s.id === active)
+  const current = list.flatMap((g) => g.items).find((s) => s.id === active)
+
+  const remove = (id: string) => {
+    setTyping(false)
+    drop(id)
+  }
+  const drop = (id: string) => setList((l) => l.map((g) => ({ ...g, items: g.items.filter((s) => s.id !== id) })))
+  // Pinning moves a session to the end of Pinned; unpinning puts it at the top of Today.
+  const togglePin = (id: string) => {
+    setTyping(false)
+    setList((l) => {
+      const session = l.flatMap((g) => g.items).find((s) => s.id === id)
+      if (!session) return l
+      const pinned = l.find((g) => g.group === "pinned")?.items.some((s) => s.id === id)
+      return l.map((g) => {
+        const items = g.items.filter((s) => s.id !== id)
+        if (g.group === "pinned" && !pinned) return { ...g, items: [...items, session] }
+        if (g.group === "today" && pinned) return { ...g, items: [session, ...items] }
+        return { ...g, items }
+      })
+    })
+  }
+  const create = () => {
+    setTyping(false)
+    const id = `new-${created.current++}`
+    const now = new Date()
+    const time = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`
+    setList((l) =>
+      l.map((g) =>
+        g.group === "today"
+          ? { ...g, items: [{ id, title: { en: "New session", zh: "新会话" }, time: { en: time, zh: time } }, ...g.items] }
+          : g
+      )
+    )
+    setActive(id)
+  }
 
   return (
     <SidebarProvider className="min-h-svh" style={{ "--sidebar-width": "19rem" } as React.CSSProperties}>
@@ -262,7 +311,7 @@ export default function SessionList() {
           <div className="flex items-center justify-between gap-2 ps-2">
             <h1 className="text-sm font-semibold">{t.title}</h1>
             <Tooltip>
-              <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t.newSession} />}>
+              <TooltipTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t.newSession} onClick={create} />}>
                 <SquarePenIcon />
               </TooltipTrigger>
               <TooltipContent>{t.newSession}</TooltipContent>
@@ -272,10 +321,13 @@ export default function SessionList() {
             <InputGroupAddon>
               <SearchIcon />
             </InputGroupAddon>
-            <InputGroupInput value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t.search} aria-label={t.search} />
+            <InputGroupInput value={query} onChange={(e) => {
+                setTyping(true)
+                setQuery(e.target.value)
+              }} placeholder={t.search} aria-label={t.search} />
           </InputGroup>
         </SidebarHeader>
-        <SidebarContent>
+        <SidebarContent className="relative">
           {groups.length === 0 ? (
             <Empty className="border-0">
               <EmptyHeader>
@@ -284,26 +336,36 @@ export default function SessionList() {
               </EmptyHeader>
             </Empty>
           ) : (
-            groups.map((g) => (
-              <SidebarGroup key={g.group}>
-                <SidebarGroupLabel>{t.groups[g.group]}</SidebarGroupLabel>
-                <SidebarGroupContent>
-                  <SidebarMenu>
-                    {g.items.map((s) => (
-                      <SessionRow
-                        key={s.id}
-                        session={s}
-                        active={s.id === active}
-                        pinned={g.group === "pinned"}
-                        onSelect={() => setActive(s.id)}
-                        t={t}
-                        lang={lang}
-                      />
-                    ))}
-                  </SidebarMenu>
-                </SidebarGroupContent>
-              </SidebarGroup>
-            ))
+            <MotionListGroup>
+              {/* The groups move too: a group label slides down as a pinned row arrives above it. */}
+              <MotionList animate={!typing}>
+              {groups.map((g) => (
+                <MotionItem key={g.group} render={<SidebarGroup />}>
+                  <SidebarGroupLabel>{t.groups[g.group]}</SidebarGroupLabel>
+                  <SidebarGroupContent>
+                    <SidebarMenu className="relative">
+                      {/* Filtering as the person types is instant: no motion on keystrokes. */}
+                      <MotionList animate={!typing}>
+                        {g.items.map((s) => (
+                          <SessionRow
+                            key={s.id}
+                            session={s}
+                            active={s.id === active}
+                            pinned={g.group === "pinned"}
+                            onSelect={() => setActive(s.id)}
+                            onPin={() => togglePin(s.id)}
+                            onRemove={() => remove(s.id)}
+                            t={t}
+                            lang={lang}
+                          />
+                        ))}
+                      </MotionList>
+                    </SidebarMenu>
+                  </SidebarGroupContent>
+                </MotionItem>
+              ))}
+              </MotionList>
+            </MotionListGroup>
           )}
         </SidebarContent>
       </Sidebar>
@@ -336,7 +398,7 @@ export default function SessionList() {
               <EmptyDescription>{t.noneOpenHint}</EmptyDescription>
             </EmptyHeader>
             <EmptyContent>
-              <Button size="sm">
+              <Button size="sm" onClick={create}>
                 <SquarePenIcon />
                 {t.newSession}
               </Button>
