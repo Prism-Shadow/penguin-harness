@@ -53,8 +53,9 @@ const copy = {
   zh: {
     badge: "新功能",
     badgeText: "在手机上审批",
-    title: "让智能体在你看得见的地方运行",
-    lead: "一个窗口看清每台机器上的每个会话：每个智能体在做什么、改了什么、在等你批准什么。",
+    // "|" marks a phrase boundary: Chinese display lines break only there (see `phrases`).
+    title: "让智能体|在你看得见的|地方运行",
+    lead: "一个窗口|看清|每台机器上的|每个会话：|每个智能体|在做什么、|改了什么、|在等你|批准什么。",
     primary: "下载 macOS 版",
     secondary: "阅读文档",
     installLabel: "在终端里安装",
@@ -69,6 +70,20 @@ const copy = {
   },
 }
 
+/**
+ * Chinese has no spaces, so a balanced 48px line can split a word ("看/得见"). The copy marks its
+ * phrase boundaries with "|"; these become <wbr>, and `break-keep` allows a break nowhere else
+ * (`wrap-break-word` still splits a phrase that cannot fit a line on its own).
+ */
+function phrases(text: string) {
+  return text.split("|").map((part, i) => (
+    <React.Fragment key={i}>
+      {i > 0 ? <wbr /> : null}
+      {part}
+    </React.Fragment>
+  ))
+}
+
 export default function LandingHero() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
   return (
@@ -78,10 +93,10 @@ export default function LandingHero() {
           <span className="font-semibold">{t.badge}</span>
           <span className="text-muted-foreground">{t.badgeText}</span>
         </Badge>
-        <h1 className="font-heading text-4xl leading-[1.1] font-semibold tracking-tight text-balance sm:text-5xl sm:tracking-tighter">
-          {t.title}
+        <h1 className="font-heading text-4xl leading-[1.1] font-semibold tracking-tight text-balance sm:text-5xl sm:tracking-tighter break-keep wrap-break-word">
+          {phrases(t.title)}
         </h1>
-        <p className="text-muted-foreground text-base text-pretty sm:text-lg">{t.lead}</p>
+        <p className="text-muted-foreground text-base text-pretty break-keep wrap-break-word sm:text-lg">{phrases(t.lead)}</p>
         <div className="flex flex-wrap justify-center gap-2 lg:justify-start">
           <Button size="lg">{t.primary}</Button>
           <Button size="lg" variant="outline" render={<a href="#docs" />}>
