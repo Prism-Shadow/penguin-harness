@@ -11,10 +11,12 @@ import { ColorsPage } from "./pages/colors"
 import { ComponentsIndex } from "./pages/components-index"
 import { DocsPage } from "./pages/docs-page"
 import { HomePage } from "./pages/home"
+import { PatternsIndex } from "./pages/patterns-index"
 import { TokensPage } from "./pages/tokens"
 import { ExampleView, isBlockExample, SiteToaster } from "./site/component-preview"
 import { DocsSidebar } from "./site/docs-sidebar"
 import { DocumentTitle } from "./site/document-title"
+import { PatternsNav } from "./site/patterns-nav"
 import { PrefsKitProvider, PrefsProvider } from "./site/prefs"
 import { SiteFooter } from "./site/site-footer"
 import { SiteHeader } from "./site/site-header"
@@ -39,6 +41,20 @@ function DocsLayout() {
     <div className="flex flex-1 flex-col px-2">
       <div className="flex w-full flex-1 items-start lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
         <DocsSidebar />
+        <Outlet />
+      </div>
+    </div>
+  )
+}
+
+/** The Patterns section: the docs layout with the patterns' own sidebar. */
+function PatternsLayout() {
+  return (
+    <div className="flex flex-1 flex-col px-2">
+      <div className="flex w-full flex-1 items-start lg:grid lg:grid-cols-[18rem_minmax(0,1fr)]">
+        <DocsSidebar>
+          <PatternsNav />
+        </DocsSidebar>
         <Outlet />
       </div>
     </div>
@@ -87,6 +103,10 @@ function App() {
               <Route path="/colors" element={<ColorsPage />} />
               <Route path="/charts" element={<ChartsPage />} />
               <Route path="/charts/:type" element={<ChartsPage />} />
+              <Route element={<PatternsLayout />}>
+                <Route path="/patterns" element={<PatternsIndex />} />
+                <Route path="/patterns/:slug" element={<DocsPage kind="pattern" />} />
+              </Route>
               <Route element={<DocsLayout />}>
                 <Route path="/docs" element={<DocsPage kind="doc" />} />
                 <Route path="/docs/components" element={<ComponentsIndex />} />

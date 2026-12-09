@@ -59,7 +59,7 @@ const skillDirs =
   at > 0 || !fs.existsSync(skills)
     ? []
     : fs.readdirSync(skills).flatMap((s) => [path.join(skills, s), path.join(skills, s, "references")]);
-const dirs = [...["components", "docs"].map((d) => path.join(content, d)), ...skillDirs].filter((d) => fs.existsSync(d));
+const dirs = [...["components", "docs", "patterns"].map((d) => path.join(content, d)), ...skillDirs].filter((d) => fs.existsSync(d));
 const files = [];
 const lineMap = new Map(); // generated file → [{ start, page, block, line }]
 const errors = [];

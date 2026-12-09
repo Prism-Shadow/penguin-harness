@@ -43,7 +43,7 @@ try {
     const type = res.headers.get("content-type") ?? "";
     if (res.status !== 200 || !/^text\/(markdown|plain)/.test(type)) problems.push(`${p}: ${res.status} ${type} (from ${from})`);
   }
-  for (const p of ["/references/chat.md", "/docs/components/no-such-page.md", "/nope.txt"]) {
+  for (const p of ["/references/chat.md", "/docs/components/no-such-page.md", "/patterns/no-such-pattern.md", "/nope.txt"]) {
     const res = await fetch(base + p);
     if (res.status !== 404) problems.push(`${p}: expected 404, got ${res.status} ${res.headers.get("content-type")}`);
   }

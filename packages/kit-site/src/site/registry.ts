@@ -15,7 +15,15 @@ const exampleSources = import.meta.glob<string>("../examples/*.tsx", {
 
 export interface PageModule {
   default: ComponentType<{ components?: Record<string, unknown> }>
-  frontmatter?: { title?: string; titleZh?: string; description?: string; descriptionZh?: string; order?: number }
+  frontmatter?: {
+    title?: string
+    titleZh?: string
+    description?: string
+    descriptionZh?: string
+    order?: number
+    /** A pattern page's group (src/site/pattern-groups.ts). */
+    group?: string
+  }
 }
 
 const componentPages = import.meta.glob<PageModule>("../content/components/*.mdx")
@@ -25,6 +33,12 @@ const componentFrontmatter = import.meta.glob<PageModule["frontmatter"]>(
 )
 const docPages = import.meta.glob<PageModule>("../content/docs/*.mdx")
 const docFrontmatter = import.meta.glob<PageModule["frontmatter"]>("../content/docs/*.mdx", {
+  eager: true,
+  import: "frontmatter",
+})
+
+const patternPages = import.meta.glob<PageModule>("../content/patterns/*.mdx")
+const patternFrontmatter = import.meta.glob<PageModule["frontmatter"]>("../content/patterns/*.mdx", {
   eager: true,
   import: "frontmatter",
 })
@@ -60,6 +74,8 @@ export interface PageEntry {
   descriptionZh?: string
   /** Pages with an `order` come first, in that order; the rest follow by title. */
   order?: number
+  /** A pattern page's group id (src/site/pattern-groups.ts). */
+  group?: string
 }
 
 function entries(fm: Record<string, PageModule["frontmatter"]>): PageEntry[] {
@@ -72,12 +88,21 @@ function entries(fm: Record<string, PageModule["frontmatter"]>): PageEntry[] {
       description: f?.description ?? "",
       descriptionZh: f?.descriptionZh,
       order: f?.order,
+      group: f?.group,
     }))
     .sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.title.localeCompare(b.title))
 }
 
 export const components = entries(componentFrontmatter)
 export const docs = entries(docFrontmatter)
+/** Pattern pages, each in a group of src/site/pattern-groups.ts. Only written pages exist. */
+export const patterns = entries(patternFrontmatter)
+
+/** A pattern page in the reader's language: `<slug>.zh.mdx` when there is one, else the English page. */
+export function loadPatternPage(slug: string, lang: "en" | "zh" = "en") {
+  const zh = lang === "zh" ? patternPages[`../content/patterns/${slug}.zh.mdx`] : undefined
+  return (zh ?? patternPages[`../content/patterns/${slug}.mdx`])?.() ?? null
+}
 
 export function loadComponentPage(slug: string) {
   return componentPages[`../content/components/${slug}.mdx`]?.() ?? null
@@ -90,7 +115,8 @@ export function loadDocPage(slug: string, lang: "en" | "zh" = "en") {
 }
 
 /** Whether a page has a Chinese version; pages without one say so in Chinese mode. */
-export function hasZhPage(kind: "component" | "doc", slug: string) {
-  const dir = kind === "component" ? "components" : "docs"
-  return `../content/${dir}/${slug}.zh.mdx` in (kind === "component" ? componentPages : docPages)
+export function hasZhPage(kind: "component" | "doc" | "pattern", slug: string) {
+  const dir = kind === "component" ? "components" : kind === "pattern" ? "patterns" : "docs"
+  const pages = kind === "component" ? componentPages : kind === "pattern" ? patternPages : docPages
+  return `../content/${dir}/${slug}.zh.mdx` in pages
 }

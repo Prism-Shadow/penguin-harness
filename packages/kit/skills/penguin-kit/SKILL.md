@@ -367,8 +367,19 @@ Reference: [references/app-shell.md](references/app-shell.md)
 - **Floating Ball** ([floating-ball](references/app-shell.md#floating-ball)): A round button floating over a page that the reader can drag to either side or tuck into the edge.
 <!-- /generated:catalogue -->
 
+## Patterns
+
+When to use which component and how a flow behaves (which surface, which notification, how an approval asks), as numbered decision rules with states and en/zh copy. Before building a flow, check whether a pattern covers it, and apply its behaviour rules. The full pages are in [references/patterns.md](references/patterns.md).
+
+<!-- generated:patterns -->
+### General
+
+- **Notification hierarchy: toast, banner, inline, callout, dialog** ([notification-hierarchy](references/patterns.md#notification-hierarchy-toast-banner-inline-callout-dialog)): Which surface a message takes, how long it stays and what it may ask of the person, from saying nothing to stopping the page.
+<!-- /generated:patterns -->
+
 ## References
 
+- [references/patterns.md](references/patterns.md): every pattern page (summary, components, states, behaviour rules, copy, do and don't).
 - [references/installation.md](references/installation.md): the package, the style sheet, the class and the providers.
 - [references/coming-from-radix.md](references/coming-from-radix.md): every Radix habit and its Base UI spelling.
 - [references/i18n.md](references/i18n.md): `KitProvider`, `useKitStrings`, every string.

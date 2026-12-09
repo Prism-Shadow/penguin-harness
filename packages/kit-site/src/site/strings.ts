@@ -2,7 +2,7 @@ import type { Lang } from "./prefs"
 
 const en = {
   siteName: "Penguin Kit",
-  nav: { home: "Home", docs: "Docs", components: "Components", blocks: "Blocks", charts: "Charts", colors: "Colors", tokens: "Tokens" },
+  nav: { home: "Home", docs: "Docs", components: "Components", patterns: "Patterns", blocks: "Blocks", charts: "Charts", colors: "Colors", tokens: "Tokens" },
   footer: (github: string): readonly [string, string, string] => ["Built with Penguin Kit by the PenguinHarness team. The source code is available on ", github, "."],
   search: "Search docs…",
   searchEmpty: "No results.",
@@ -31,6 +31,14 @@ const en = {
   mainNav: "Main",
   docsNav: "Docs",
   docsAside: "Documentation",
+  patternsNav: "Patterns",
+  patternsOverview: "Overview",
+  patternsIntro: (n: number) =>
+    `${n} pattern ${n === 1 ? "page" : "pages"}: when to use which component, and how a flow behaves. Every example is built from the kit.`,
+  patternUse: "Use when",
+  patternDontUse: "Don't use when",
+  patternDo: "Do",
+  patternDont: "Don't",
   heroTitle: "The interface kit for agent tools",
   heroPrimary: "Get started",
   heroSecondary: "Browse components",
@@ -40,7 +48,7 @@ export type Strings = typeof en
 
 const zh: Strings = {
   siteName: "Penguin Kit",
-  nav: { home: "首页", docs: "文档", components: "组件", blocks: "区块", charts: "图表", colors: "颜色", tokens: "设计变量" },
+  nav: { home: "首页", docs: "文档", components: "组件", patterns: "模式", blocks: "区块", charts: "图表", colors: "颜色", tokens: "设计变量" },
   footer: (github: string): readonly [string, string, string] => ["由 PenguinHarness 团队用 Penguin Kit 构建。源代码在 ", github, " 上。"],
   search: "搜索文档…",
   searchEmpty: "没有结果。",
@@ -69,6 +77,13 @@ const zh: Strings = {
   mainNav: "主导航",
   docsNav: "文档导航",
   docsAside: "文档",
+  patternsNav: "模式导航",
+  patternsOverview: "概览",
+  patternsIntro: (n: number) => `共 ${n} 个模式页：什么时候用哪个组件，流程该怎么运转。每个示例都由组件库搭成。`,
+  patternUse: "适用于",
+  patternDontUse: "不适用于",
+  patternDo: "推荐",
+  patternDont: "避免",
   // keep-all on the hero only breaks at spaces and the zero-width space, so 打造 stays whole.
   heroTitle: "为 Agent 工具\u200b打造的界面组件库",
   heroPrimary: "开始使用",
