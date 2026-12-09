@@ -3,18 +3,17 @@
  * subject is ours: sessions, tool approvals, models, machines. It doubles as the design-language
  * specimen the review loop screenshots, so every card has Chinese and worst-case content.
  */
+import * as React from "react"
 import {
   ArrowUpIcon,
   BotIcon,
   CheckIcon,
   ChevronDownIcon,
-  CircleDashedIcon,
   CpuIcon,
   PaperclipIcon,
   PlayIcon,
   SearchIcon,
   ServerIcon,
-  ShieldCheckIcon,
   SquareIcon,
   TerminalIcon,
   TrendingDownIcon,
@@ -75,6 +74,7 @@ import {
   SelectTrigger,
   SelectValue,
   Switch,
+  StatusIcon,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -88,14 +88,17 @@ import {
 import { usePrefs } from "../site/prefs"
 import { content } from "./content"
 
+const sessionStatus = { running: "running", waiting: "pending", done: "success", failed: "error" } as const
+
 function Sessions() {
   const c = useContent()
+  const [tab, setTab] = React.useState<"active" | "all">("active")
   return (
     <Card data-card="sessions">
       <CardHeader>
         <CardTitle>{c.sessions.title}</CardTitle>
         <CardAction>
-          <Tabs defaultValue="active">
+          <Tabs value={tab} onValueChange={(v) => setTab(v as "active" | "all")}>
             <TabsList>
               <TabsTrigger value="active">{c.sessions.active}</TabsTrigger>
               <TabsTrigger value="all">{c.sessions.all}</TabsTrigger>
@@ -105,16 +108,10 @@ function Sessions() {
       </CardHeader>
       <CardContent>
         <ItemGroup className="gap-1">
-          {c.sessions.items.map((s) => (
+          {c.sessions.items[tab].map((s) => (
             <Item key={s.title} size="sm" className="px-2">
               <ItemMedia variant="icon">
-                {s.state === "running" ? (
-                  <CircleDashedIcon className="text-muted-foreground animate-spin [animation-duration:3s]" />
-                ) : s.state === "waiting" ? (
-                  <ShieldCheckIcon className="text-warning" />
-                ) : (
-                  <CheckIcon className="text-muted-foreground" />
-                )}
+                <StatusIcon status={sessionStatus[s.state]} aria-label={c.sessions.states[s.state]} />
               </ItemMedia>
               <ItemContent className="min-w-0">
                 <ItemTitle className="w-full">

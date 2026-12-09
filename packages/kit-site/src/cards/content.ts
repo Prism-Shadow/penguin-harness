@@ -1,5 +1,6 @@
 import type { Lang } from "../site/prefs"
 import {
+  activeSessions,
   machines as m,
   models,
   sessionAge,
@@ -31,10 +32,10 @@ function activity(lang: Lang) {
   }
 }
 
-type State = "running" | "waiting" | "done"
+type State = "running" | "waiting" | "done" | "failed"
 
-function recentSessions(lang: Lang) {
-  return [allSessions.migrate, allSessions.fixFlaky, allSessions.releaseNotes, allSessions.auditImporter].map((s) => ({
+function sessionItems(list: typeof allSessions[keyof typeof allSessions][], lang: Lang) {
+  return list.map((s) => ({
     title: s.title[lang],
     meta: `${s.project} · ${models[s.model].short}`,
     time: sessionAge(s, lang),
@@ -42,10 +43,17 @@ function recentSessions(lang: Lang) {
   }))
 }
 
+// Active: every running or waiting session, the four the machines count. All: the latest four of any state.
+const recent = [allSessions.migrate, allSessions.fixFlaky, allSessions.releaseNotes, allSessions.auditImporter]
+function recentSessions(lang: Lang) {
+  return { active: sessionItems(activeSessions, lang), all: sessionItems(recent, lang) }
+}
+
 const en = {
   sessions: {
     title: "Sessions",
     active: "Active",
+    states: { running: "Running", waiting: "Waiting", done: "Done", failed: "Failed" },
     all: "All",
     items: recentSessions("en"),
   },
@@ -152,6 +160,7 @@ const zh: CardContent = {
   sessions: {
     title: "会话",
     active: "进行中",
+    states: { running: "运行中", waiting: "等待中", done: "已完成", failed: "失败" },
     all: "全部",
     items: recentSessions("zh"),
   },
@@ -261,9 +270,14 @@ function worstCase(base: CardContent, lang: Lang): CardContent {
     ...base,
     sessions: {
       ...base.sessions,
-      items: base.sessions.items.map((s, i) =>
-        i === 0 ? { ...s, title: long, meta: `${long} · ${s.meta}` } : s
-      ),
+      items: {
+        active: base.sessions.items.active.map((s, i) =>
+          i === 0 ? { ...s, title: long, meta: `${long} · ${s.meta}` } : s
+        ),
+        all: base.sessions.items.all.map((s, i) =>
+          i === 0 ? { ...s, title: long, meta: `${long} · ${s.meta}` } : s
+        ),
+      },
     },
     approval: {
       ...base.approval,
