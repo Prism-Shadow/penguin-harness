@@ -49,6 +49,17 @@ const chartConfig = {
   },
 } satisfies ChartConfig
 
+/**
+ * Each label takes the ink that reads on its own ring (WCAG 1.4.3, 4.5:1). The ramp flips in dark
+ * mode, so the page background reads on the rings that are dark in light mode and light in dark
+ * mode, the foreground on the opposite ones, and chart-3, mid-tone in both, takes the dark one.
+ */
+const labelTones = [
+  { models: ["opus", "local"], className: "fill-background" },
+  { models: ["sonnet", "other"], className: "fill-foreground" },
+  { models: ["haiku"], className: "fill-foreground dark:fill-background" },
+]
+
 export default function ChartRadialLabel() {
   return (
     <Card>
@@ -61,13 +72,18 @@ export default function ChartRadialLabel() {
           <RadialBarChart data={chartData} startAngle={-90} endAngle={380} innerRadius={30} outerRadius={110}>
             <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel nameKey="model" />} />
             <RadialBar isAnimationActive={false} dataKey="sessions" background>
-              <LabelList
-                position="insideStart"
-                dataKey="model"
-                formatter={(value) => chartConfig[value as keyof typeof chartConfig]?.label}
-                className="fill-white mix-blend-luminosity"
-                fontSize={11}
-              />
+              {labelTones.map((tone) => (
+                <LabelList
+                  key={tone.className}
+                  position="insideStart"
+                  dataKey="model"
+                  formatter={(value) =>
+                    tone.models.includes(value as string) ? chartConfig[value as keyof typeof chartConfig]?.label : ""
+                  }
+                  className={tone.className}
+                  fontSize={11}
+                />
+              ))}
             </RadialBar>
           </RadialBarChart>
         </ChartContainer>
