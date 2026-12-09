@@ -58,6 +58,10 @@ interface KitStrings {
   increment: string
   /** NumberInput's minus button. */
   decrement: string
+  /** HotkeyInput's placeholder while it holds no shortcut. */
+  recordHotkey: string
+  /** HotkeyInput's text while it listens for a shortcut. */
+  pressKeys: string
   /** TagInput's placeholder. */
   addTag: string
 }
@@ -102,6 +106,8 @@ const en: KitStrings = {
   clearSearch: "Clear search",
   increment: "Increase",
   decrement: "Decrease",
+  recordHotkey: "Record a shortcut",
+  pressKeys: "Press keys…",
   addTag: "Add…",
 }
 
@@ -143,6 +149,8 @@ const zh: KitStrings = {
   clearSearch: "清除搜索",
   increment: "增加",
   decrement: "减少",
+  recordHotkey: "录制快捷键",
+  pressKeys: "请按下按键…",
   addTag: "添加…",
 }
 

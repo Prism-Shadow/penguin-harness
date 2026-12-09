@@ -2055,6 +2055,27 @@
     @apply h-[calc(--spacing(5.25))] px-1.5 text-base md:text-sm;
   }
 
+  /* MARK: Hotkey Input */
+  .pk-hotkey-input {
+    @apply border-input dark:bg-input-fill/30 rounded-md border bg-transparent shadow-xs transition-colors h-8 pr-1 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 focus-within:ring-offset-background has-[button:focus-visible]:ring-2 aria-invalid:border-destructive aria-invalid:focus-within:ring-destructive data-disabled:bg-input-fill/50 data-disabled:opacity-50 data-recording:border-ring;
+  }
+
+  .pk-hotkey-input-control {
+    @apply px-2.5 text-sm;
+  }
+
+  .pk-hotkey-input-placeholder {
+    @apply text-muted-foreground;
+  }
+
+  .pk-hotkey-input:focus-within .pk-hotkey-input-placeholder {
+    @apply text-foreground;
+  }
+
+  .pk-hotkey-input-clear {
+    @apply text-muted-foreground;
+  }
+
   /* MARK: Link */
   .pk-link {
     @apply text-foreground decoration-foreground/40 rounded-xs font-medium underline-offset-4 transition-colors outline-none hover:decoration-foreground;
