@@ -134,11 +134,11 @@
 
   /* MARK: Alert Dialog */
   .pk-alert-dialog-overlay {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-overlay;
+    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-scrim;
   }
 
   .pk-alert-dialog-content {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 bg-popover text-popover-foreground ring-1 ring-foreground/10 gap-4 rounded-xl p-4 motion-overlay data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)];
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 gap-4 rounded-xl p-4 data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)] motion-modal;
   }
 
   .pk-alert-dialog-header {
@@ -492,11 +492,12 @@
   /* The command palette is a keyboard toggle opened many times a day: it and its scrim appear
      and leave at once, with no animation (review-animations: never animate keyboard actions). */
   .pk-command-dialog {
-    @apply rounded-xl! animate-none!;
+    @apply rounded-xl!;
   }
 
+  [data-slot=dialog-content].pk-command-dialog,
   [data-slot=dialog-portal]:has(> .pk-command-dialog) > .pk-dialog-overlay {
-    @apply animate-none!;
+    @apply transition-none!;
   }
 
   .pk-command-input-wrapper {
@@ -608,11 +609,11 @@
 
   /* MARK: Dialog */
   .pk-dialog-overlay {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-overlay;
+    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-scrim;
   }
 
   .pk-dialog-content {
-    @apply bg-popover text-popover-foreground data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 ring-1 ring-foreground/10 max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm motion-overlay sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)];
+    @apply bg-popover text-popover-foreground ring-1 ring-foreground/10 max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm sm:max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain scroll-hint-b [--scroll-hint-gap:--spacing(4)] [--scroll-hint-pad:--spacing(4)] motion-modal;
   }
 
   .pk-dialog-close {
@@ -2059,11 +2060,11 @@
 
   /* MARK: React Aria */
   .pk-alert-dialog-overlay-aria {
-    @apply data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-overlay;
+    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-scrim;
   }
 
   .pk-alert-dialog-content-aria {
-    @apply ring-1 ring-foreground/10 data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 bg-popover text-popover-foreground gap-4 rounded-xl p-4 motion-overlay data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm;
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground gap-4 rounded-xl p-4 data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm motion-modal;
   }
 
   .pk-combobox-content-aria {
@@ -2075,11 +2076,11 @@
   }
 
   .pk-dialog-overlay-aria {
-    @apply data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-overlay;
+    @apply bg-overlay supports-backdrop-filter:backdrop-blur-xs motion-scrim;
   }
 
   .pk-dialog-content-aria {
-    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground data-entering:animate-in data-exiting:animate-out data-exiting:fade-out-0 data-entering:fade-in-0 data-exiting:zoom-out-97 data-entering:zoom-in-97 flex flex-col max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm motion-overlay sm:max-w-sm;
+    @apply ring-1 ring-foreground/10 bg-popover text-popover-foreground flex flex-col max-w-[calc(100%-2rem)] gap-4 rounded-xl p-4 text-sm sm:max-w-sm motion-modal;
   }
 
   .pk-dropdown-menu-content-aria {
@@ -3585,11 +3586,11 @@
 
   /* A dark scrim in both modes: a picture reads best on near-black. */
   .pk-image-lightbox-overlay {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 bg-[oklch(0.12_0.012_258/0.92)] motion-overlay;
+    @apply bg-[oklch(0.12_0.012_258/0.92)] motion-scrim;
   }
 
   .pk-image-lightbox-content {
-    @apply data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 data-closed:zoom-out-97 data-open:zoom-in-97 gap-3 p-4 motion-overlay sm:p-10;
+    @apply gap-3 p-4 sm:p-10 motion-modal;
   }
 
   /* Fitted, the stage lets clicks through to the scrim layer that closes; at actual size it takes
