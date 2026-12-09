@@ -3,6 +3,7 @@
 - **Date:** 2026-12-09
 - **Type:** process
 - **Scope:** `docs`
+- **PR:** [#2098](https://github.com/Prism-Shadow/penguin-harness/pull/2098)
 
 [中文版](2026-12-09-readme-align-landing.zh.md)
 
