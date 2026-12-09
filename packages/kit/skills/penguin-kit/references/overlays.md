@@ -119,7 +119,7 @@ AlertDialog
 
 `AlertDialogContent` is a flex column, not a grid as in shadcn/ui. To lay children out in a grid, wrap them in a `div` with the grid classes.
 
-On wider screens, footer buttons that don't fit wrap onto a second line. Add `sm:flex-nowrap` to `AlertDialogFooter` to keep them on one line.
+On wider screens, footer buttons that don’t fit wrap onto a second line. Add `sm:flex-nowrap` to `AlertDialogFooter` to keep them on one line.
 
 ## Sheet
 
@@ -384,7 +384,7 @@ Tooltip
 
 `TooltipProvider` shares the delay: once one tooltip is open, the next opens at once. Mount it once at the root, as [Installation](installation.md#wrap-the-app) shows.
 
-**The default delay differs from shadcn/ui.** Tooltips wait 500 ms instead of 0, so they don't flash as the pointer crosses the page. Pass `delay` to change it:
+**The default delay differs from shadcn/ui.** Tooltips wait 500 ms instead of 0, so they don’t flash as the pointer crosses the page. Pass `delay` to change it:
 
 ```tsx
 import * as React from "react"
@@ -473,7 +473,7 @@ DropdownMenu
 
 ## Context Menu
 
-The actions for what's under the pointer, opened with a right-click or a long press.
+The actions for what’s under the pointer, opened with a right-click or a long press.
 
 - Exports: `ContextMenu`, `ContextMenuTrigger`, `ContextMenuContent`, `ContextMenuItem`, `ContextMenuCheckboxItem`, `ContextMenuRadioItem`, `ContextMenuLabel`, `ContextMenuSeparator`, `ContextMenuShortcut`, `ContextMenuGroup`, `ContextMenuPortal`, `ContextMenuSub`, `ContextMenuSubContent`, `ContextMenuSubTrigger`, `ContextMenuRadioGroup`
 - Base UI: https://base-ui.com/react/components/context-menu

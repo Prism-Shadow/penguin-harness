@@ -288,7 +288,7 @@ Reference: [references/overlays.md](references/overlays.md)
 - **Hover Card** ([hover-card](references/overlays.md#hover-card)): Preview what a link points to when the pointer rests on it.
 - **Tooltip** ([tooltip](references/overlays.md#tooltip)): A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.
 - **Dropdown Menu** ([dropdown-menu](references/overlays.md#dropdown-menu)): A list of actions or options that opens from a button.
-- **Context Menu** ([context-menu](references/overlays.md#context-menu)): The actions for what's under the pointer, opened with a right-click or a long press.
+- **Context Menu** ([context-menu](references/overlays.md#context-menu)): The actions for what’s under the pointer, opened with a right-click or a long press.
 - **Menubar** ([menubar](references/overlays.md#menubar)): A visually persistent menu common in desktop applications that provides quick access to a consistent set of commands.
 - **Command** ([command](references/overlays.md#command)): Command menu for search and quick actions.
 
@@ -310,7 +310,7 @@ Reference: [references/navigation.md](references/navigation.md)
 - **Carousel** ([carousel](references/navigation.md#carousel)): A carousel with motion and swipe built using Embla.
 - **Direction** ([direction](references/navigation.md#direction)): A provider component that sets the text direction for your application.
 - **Stepper** ([stepper](references/navigation.md#stepper)): The steps of a process and where it stands.
-- **Toc** ([toc](references/navigation.md#toc)): A page's table of contents that follows the section being read.
+- **Toc** ([toc](references/navigation.md#toc)): A page’s table of contents that follows the section being read.
 - **Sortable List** ([sortable-list](references/navigation.md#sortable-list)): A list people put in order by dragging, or from the keyboard.
 
 ### Content
@@ -322,7 +322,7 @@ Reference: [references/content.md](references/content.md)
 - **Diff** ([diff](references/content.md#diff)): Shows the difference between two versions of a file, or a patch, with highlighting and changed words marked.
 - **Log View** ([log-view](references/content.md#log-view)): Shows command output or a long log as it arrives, with ANSI colors.
 - **Code Editor** ([code-editor](references/content.md#code-editor)): Edits code with CodeMirror 6, with syntax highlighting and line numbers. Loads on first use.
-- **Mermaid** ([mermaid](references/content.md#mermaid)): Draws a Mermaid diagram from its source, in the kit's colors.
+- **Mermaid** ([mermaid](references/content.md#mermaid)): Draws a Mermaid diagram from its source, in the kit’s colors.
 - **Math Formula** ([math-formula](references/content.md#math-formula)): Typesets a TeX formula with KaTeX, inline or on its own line.
 - **HTML Preview** ([html-preview](references/content.md#html-preview)): Runs an HTML page in a sandboxed frame, with a toggle to its source.
 - **Find Bar** ([find-bar](references/content.md#find-bar)): Find text on a page, with a match counter and previous and next.
@@ -330,29 +330,29 @@ Reference: [references/content.md](references/content.md)
 - **Citation** ([citation](references/content.md#citation)): A numbered reference in text that shows its source.
 - **QR Code** ([qr-code](references/content.md#qr-code)): Encodes a link or a token as a QR code, with an optional logo and an overlay for expired codes.
 - **Video** ([video](references/content.md#video)): A video player built from parts, with keyboard control, and an embed for YouTube, Vimeo and Bilibili.
-- **Emoji Picker** ([emoji-picker](references/content.md#emoji-picker)): Search or browse emoji, with skin tones, in the page's language.
+- **Emoji Picker** ([emoji-picker](references/content.md#emoji-picker)): Search or browse emoji, with skin tones, in the page’s language.
 
 ### Chat and agent
 
 Reference: [references/chat.md](references/chat.md)
 
-- **Message Scroller** ([message-scroller](references/chat.md#message-scroller)): A chat scroll container that keeps the reader's place while replies stream.
+- **Message Scroller** ([message-scroller](references/chat.md#message-scroller)): A chat scroll container that keeps the reader’s place while replies stream.
 - **Message** ([message](references/chat.md#message)): Displays a message in a conversation, with optional avatar, header, footer, and alignment.
 - **Bubble** ([bubble](references/chat.md#bubble)): Displays conversational content in a message bubble. Supports variants, alignment, grouping, reactions, and collapsible content.
 - **Prompt Input** ([prompt-input](references/chat.md#prompt-input)): A message field with attachments, a toolbar and a send button that turns into a stop button.
 - **Attachment** ([attachment](references/chat.md#attachment)): Displays a file or image attachment with media, metadata, upload state, and actions.
-- **Reasoning** ([reasoning](references/chat.md#reasoning)): The model's thinking, as one line that streams with a live clock and folds to "Thought for 12s".
+- **Reasoning** ([reasoning](references/chat.md#reasoning)): The model’s thinking, as one line that streams with a live clock and folds to “Thought for 12s”.
 - **Tool** ([tool](references/chat.md#tool)): A tool call the agent makes, from its input to its output, including errors and calls that wait for approval.
 - **Confirmation** ([confirmation](references/chat.md#confirmation)): Asks a person to allow or deny a tool call.
 - **Permission Rule** ([permission-rule](references/chat.md#permission-rule)): One saved rule that allows, asks for or denies a tool.
 - **Trace** ([trace](references/chat.md#trace)): The building block for reasoning, tool calls, sources and more.
-- **Plan** ([plan](references/chat.md#plan)): The agent's plan, as a line with its progress that expands to its steps.
+- **Plan** ([plan](references/chat.md#plan)): The agent’s plan, as a line with its progress that expands to its steps.
 - **Questionnaire** ([questionnaire](references/chat.md#questionnaire)): A multi-step questionnaire with single-choice, multiple-choice, freeform, and skippable questions.
 - **Marker** ([marker](references/chat.md#marker)): Displays an inline status, system note, bordered row, or labeled separator in a conversation.
 - **Suggestions** ([suggestions](references/chat.md#suggestions)): A row of prompts the person can send with one press.
-- **Context** ([context](references/chat.md#context)): How full the model's context window is, as a small ring that opens a breakdown.
+- **Context** ([context](references/chat.md#context)): How full the model’s context window is, as a small ring that opens a breakdown.
 - **Model Selector** ([model-selector](references/chat.md#model-selector)): A trigger showing the chosen model and a searchable list of models grouped by provider.
-- **Subagent Chip** ([subagent-chip](references/chat.md#subagent-chip)): The row a spawned subagent leaves in its parent's conversation, with its status.
+- **Subagent Chip** ([subagent-chip](references/chat.md#subagent-chip)): The row a spawned subagent leaves in its parent’s conversation, with its status.
 - **Subagent Tree** ([subagent-tree](references/chat.md#subagent-tree)): Every agent in a run and who started whom, with each one’s status and cost.
 - **Compaction** ([compaction](references/chat.md#compaction)): The line a compaction leaves in the conversation, opening to what was kept and what was dropped.
 - **Changes** ([changes](references/chat.md#changes)): The card that lists the files a task touched, with what changed in each.
@@ -363,11 +363,11 @@ Reference: [references/chat.md](references/chat.md)
 Reference: [references/app-shell.md](references/app-shell.md)
 
 - **App Shell** ([app-shell](references/app-shell.md#app-shell)): The window layout for a desktop app.
-- **Title Bar** ([title-bar](references/app-shell.md#title-bar)): A desktop window's own title bar, which drags the window and holds the app's controls.
-- **Page Header** ([page-header](references/app-shell.md#page-header)): A page's title, description and actions.
+- **Title Bar** ([title-bar](references/app-shell.md#title-bar)): A desktop window’s own title bar, which drags the window and holds the app’s controls.
+- **Page Header** ([page-header](references/app-shell.md#page-header)): A page’s title, description and actions.
 - **Section** ([section](references/app-shell.md#section)): A titled part of a page, with a rule under its title instead of a box around it.
 - **Dock** ([dock](references/app-shell.md#dock)): A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the user drags.
-- **Tab Bar** ([tab-bar](references/app-shell.md#tab-bar)): The phone's bottom tab bar, with three to five destinations, each an icon over a short label.
+- **Tab Bar** ([tab-bar](references/app-shell.md#tab-bar)): The phone’s bottom tab bar, with three to five destinations, each an icon over a short label.
 - **Floating Panel** ([floating-panel](references/app-shell.md#floating-panel)): A panel in a corner of the window that leaves the page usable.
 - **Floating Ball** ([floating-ball](references/app-shell.md#floating-ball)): A round button over the page that users drag to either side or tuck into the edge.
 <!-- /generated:catalogue -->

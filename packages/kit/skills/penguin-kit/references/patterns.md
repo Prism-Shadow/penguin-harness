@@ -16,28 +16,28 @@ The page for people shows the pattern first and keeps the rest short (DESIGN.md 
 |---|---|---|
 | Title and description | A short name; the description says what it covers | The same |
 | Hero | The whole pattern, rendered from the kit, with numbered parts or a state switcher | The numbered parts, as a list |
-| Guidelines | At most five rules, one sentence each, each visible in the hero or a do and don't | The same |
-| Do and don't | Pairs side by side, each with one caption | The captions |
+| Guidelines | At most five rules, one sentence each, each visible in the hero or a do and don’t | The same |
+| Do and don’t | Pairs side by side, each with one caption | The captions |
 | Related | Links to the components and the neighbouring patterns | The same |
 | Code | One collapsed live example with its source | The source |
-| Full rules | Not shown | Use when / Don't use when, Components used, States (agent pages keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events)), every behaviour rule, numbered, the copy in English and Chinese, References |
+| Full rules | Not shown | Use when / Don’t use when, Components used, States (agent pages keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events)), every behaviour rule, numbered, the copy in English and Chinese, References |
 
 ### How to apply a pattern
 
 1. If a pattern covers the flow you are building, follow it. If two patterns seem to apply, the more specific one wins: Notifications over Surfaces for a message.
-2. Check **Don't use when** first. If one of its lines matches, stop and use the pattern it points to.
+2. Check **Don’t use when** first. If one of its lines matches, stop and use the pattern it points to.
 3. Build only from the parts in **Components used**. If the flow needs a part the kit lacks, add the part to the kit with its own page, demo and tests; do not draw it on the page.
 4. Build every state in the States table, and check each one rendered, in both languages.
-5. Apply the behaviour rules in order. Where a rule says "first match wins", stop at the first rule that matches.
+5. Apply the behaviour rules in order. Where a rule says “first match wins”, stop at the first rule that matches.
 6. Take the copy from the Copy table. If you need a string that is not there, write it in the same voice (DESIGN.md §Voice) and in both languages.
-7. When you review a screen, cite rules by page and number: "Notifications, rule 3".
+7. When you review a screen, cite rules by page and number: “Notifications, rule 3”.
 
 ### How to write a pattern page
 
 8. Name the page in two to six Chinese characters or one to three English words; it must fit the sidebar on one line. The list of what it covers goes in the description.
 9. Open on a hero built from kit components, fully rendered at load. Number its parts, or give it a small switcher between its states.
-10. Keep at most five guidelines on the page, one sentence each, each one visible in the hero or a do and don't. Everything else goes in `src/content/patterns/agent/<slug>.md` and `.zh.md`.
-11. Make every do and don't a static picture whose difference shows without a click, side by side with its pair, with one short caption.
+10. Keep at most five guidelines on the page, one sentence each, each one visible in the hero or a do and don’t. Everything else goes in `src/content/patterns/agent/<slug>.md` and `.zh.md`.
+11. Make every do and don’t a static picture whose difference shows without a click, side by side with its pair, with one short caption.
 12. Write each behaviour rule in the agent notes as a decision someone can check: a condition and an action.
 13. Link sources in References. Pages from shapeof.ai are licensed CC BY-NC-SA: link and cite them, never copy their text or images.
 
@@ -57,25 +57,25 @@ Group: General. Open things where they cover the least of the page.
 **Do**
 
 The error stays in view while the log is open.
-**Don't**
+**Don’t**
 
 The error is dimmed behind the log that explains it.
 **Do**
 
 The filter applies at once, and the list stays in view.
-**Don't**
+**Don’t**
 
 A dialog hides the list the filter is for.
 **Do**
 
 The list stays legible beside the row being edited.
-**Don't**
+**Don’t**
 
 The dialog hides the row being edited.
 **Do**
 
 The person knows 48 messages go with it.
-**Don't**
+**Don’t**
 
 The popover doesn’t say 48 messages will be lost.
 
@@ -102,7 +102,7 @@ Every time a flow needs more room than the spot it starts from, it has to open s
 - A button, a row or a link needs to show more than fits where it is.
 - You are deciding between two surfaces, such as a popover or a sheet, or a dialog or a page.
 
-**Don't use when**
+**Don’t use when**
 
 - The system has something to tell the person (a result, a failure, a warning): use [Notification hierarchy](patterns.md#notifications).
 - You only need to shorten long text: use [Clamped Text](data-display.md#clamped-text) or truncate with a tooltip.
@@ -149,7 +149,7 @@ Rules for every surface:
 11. Esc closes the top surface only. An alert dialog treats Esc as Cancel.
 12. Only one popover or menu is open at a time; opening another closes the first.
 13. Below 640px, a popover with more than one field becomes a drawer, and a sheet takes the full width.
-14. If a dialog's body scrolls by more than about one screen, it should be a sheet or a page.
+14. If a dialog’s body scrolls by more than about one screen, it should be a sheet or a page.
 
 #### Copy
 
@@ -167,7 +167,7 @@ Rules for every surface:
 
 - Carbon Design System, [Dialogs](https://carbondesignsystem.com/patterns/dialog-pattern/): modal and non-modal dialogs, when not to use a modal, no nested modals, focus on open and close.
 - Carbon Design System, [Disclosures](https://carbondesignsystem.com/patterns/disclosures-pattern/): popovers that open only on request, one at a time, never holding critical information.
-- GitHub Primer, [Progressive disclosure](https://primer.style/product/ui-patterns/progressive-disclosure/): keep the person's place, and pair the toggle's icon with text.
+- GitHub Primer, [Progressive disclosure](https://primer.style/product/ui-patterns/progressive-disclosure/): keep the person’s place, and pair the toggle’s icon with text.
 - WAI-ARIA Authoring Practices, [Dialog (modal)](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/): focus moves in on open and back to the trigger on close.
 
 ## Notifications
@@ -192,19 +192,19 @@ Group: General. Interrupt only as much as the message is worth.
 **Do**
 
 The banner stays until the connection is back.
-**Don't**
+**Don’t**
 
 The toast closes, and the person is still offline.
 **Do**
 
 The person fixes the key without looking elsewhere.
-**Don't**
+**Don’t**
 
 The toast names no field and gives no fix.
 **Do**
 
 The toast says what was archived and offers Undo.
-**Don't**
+**Don’t**
 
 A dialog stops the page to say nothing new.
 
@@ -232,10 +232,10 @@ A message costs attention. The more it interrupts, the more it has to be worth, 
 - The product, a connection or a provider is in a state the person should know about.
 - A page needs a standing note, like a limit or a requirement.
 
-**Don't use when**
+**Don’t use when**
 
-- A tool call waits for the person's approval: that is a decision in the transcript, not a notification. See [Tool approval](patterns.md#tool-approval).
-- You want a field's error: [Field](forms.md#field) shows it under the field. Rule 2 says when.
+- A tool call waits for the person’s approval: that is a decision in the transcript, not a notification. See [Tool approval](patterns.md#tool-approval).
+- You want a field’s error: [Field](forms.md#field) shows it under the field. Rule 2 says when.
 
 #### Components used
 
@@ -272,14 +272,14 @@ Pick the type with rules 1 to 7. The first rule that matches wins.
 
 Rules for every type:
 
-8. Say what happened and what to do next, without apologizing. An action keeps its verb: "Archive" leads to "Archived".
-9. A toast's title fits one line where it can and never runs past three. It has one action, with a label of two words at most. Detail goes behind the action (Details), not into the toast.
+8. Say what happened and what to do next, without apologizing. An action keeps its verb: “Archive” leads to “Archived”.
+9. A toast’s title fits one line where it can and never runs past three. It has one action, with a label of two words at most. Detail goes behind the action (Details), not into the toast.
 10. A toast closes after 5 seconds, or 10 with Undo (`duration: 10000`). An error toast and a toast with any other action stay until closed (`duration: 0`). Every toast pauses while it is hovered or focused.
 11. Never put an error that needs a fix in one field, or a decision, in a toast: it disappears before the person can act on it.
-12. Never use a toast for a state that is still true. "You're offline" is a banner until the connection is back.
+12. Never use a toast for a state that is still true. “You’re offline” is a banner until the connection is back.
 13. Show one banner per area at a time. If two apply, show the more severe one.
-14. Don't stack the same message. If it is already showing, update it (pass the toast's `id`) instead of adding another.
-15. Status color goes on the icon only; the text stays ink. An error says "error" in words as well as in red.
+14. Don’t stack the same message. If it is already showing, update it (pass the toast’s `id`) instead of adding another.
+15. Status color goes on the icon only; the text stays ink. An error says “error” in words as well as in red.
 16. Never interrupt with a dialog for a success. A success with nothing to do next gets rule 1 or a toast.
 
 #### Copy
@@ -323,19 +323,19 @@ Group: General. Check on submit, and put each error under its field with the fix
 **Do**
 
 The error gives the range to type.
-**Don't**
+**Don’t**
 
 The error says it is wrong, not what is right.
 **Do**
 
 Pressing Connect machine says what is missing.
-**Don't**
+**Don’t**
 
 Connect machine is greyed out, and nothing says why.
 **Do**
 
 The rule stays above the field while typing.
-**Don't**
+**Don’t**
 
 The rule was only a placeholder, so with a value typed it is gone.
 
@@ -436,19 +436,19 @@ Group: General. Say in one line what’s missing, and offer the action that fill
 **Do**
 
 One line and the action that fills it.
-**Don't**
+**Don’t**
 
 A paragraph explains the concept, and there is nothing to press.
 **Do**
 
 It names the search and offers a way back.
-**Don't**
+**Don’t**
 
 “No data” reads like an error and doesn’t say what was searched.
 **Do**
 
 The filter stays, so the person can change it.
-**Don't**
+**Don’t**
 
 The header and filter are gone, so the filter can’t be changed.
 
@@ -542,19 +542,19 @@ Group: General. Show nothing for a short wait, and more the longer it runs.
 **Do**
 
 The rows’ shape is there before the rows.
-**Don't**
+**Don’t**
 
 A spinner hides the shape, and the page jumps when rows arrive.
 **Do**
 
 The spinner sits in the button; the rest stays usable.
-**Don't**
+**Don’t**
 
 An overlay blocks the whole form for one save.
 **Do**
 
 It says what is done and what is left.
-**Don't**
+**Don’t**
 
 “Please wait” says neither how far along it is nor how long is left.
 
@@ -652,19 +652,19 @@ Group: General. Keep what still works usable, and mark only the part that failed
 **Do**
 
 One machine failed; the other two still show.
-**Don't**
+**Don’t**
 
 One failed part takes the whole page down.
 **Do**
 
 The message waits and says when it will go.
-**Don't**
+**Don’t**
 
 The message failed, and nothing will send it again.
 **Do**
 
 The banner names the provider and what stopped.
-**Don't**
+**Don’t**
 
 “Network error” doesn’t say why two sessions paused.
 
@@ -766,19 +766,19 @@ Group: General. Say why a control is off, and show what can’t change as text.
 **Do**
 
 The line under it says how to change the model.
-**Don't**
+**Don’t**
 
 The control is grey, and nothing says why.
 **Do**
 
 The ID reads at full contrast.
-**Don't**
+**Don’t**
 
 A dimmed field is hard to read.
 **Do**
 
 The menu lists only what this person can do.
-**Don't**
+**Don’t**
 
 Three items this person can never use crowd the menu.
 
@@ -874,19 +874,19 @@ Group: General. Offer Undo when you can, and confirm first only when you can’t
 **Do**
 
 Archived at once, with Undo.
-**Don't**
+**Don’t**
 
 A dialog asks first, though Archive could be undone.
 **Do**
 
 The dialog counts what will be lost, and the button names it.
-**Don't**
+**Don’t**
 
 “Are you sure?” says nothing about what is lost.
 **Do**
 
 12 sessions are lost at once, so the name is typed.
-**Don't**
+**Don’t**
 
 Even one untitled draft asks for its name to be typed.
 
@@ -984,19 +984,19 @@ Group: General. Show a state with an icon and a word, and keep color for what ne
 **Do**
 
 Each state has a shape and a word.
-**Don't**
+**Don’t**
 
 Three dots that only color tells apart.
 **Do**
 
 Color goes only on the icons.
-**Don't**
+**Don’t**
 
 Every row shouts, so the failure doesn’t stand out.
 **Do**
 
 The project shows that one session waits for approval.
-**Don't**
+**Don’t**
 
 The collapsed project says Running and hides the approval.
 
@@ -1097,19 +1097,19 @@ Group: General. Filter in place as the person types, and show every filter that 
 **Do**
 
 Each filter shows, and each comes off on its own.
-**Don't**
+**Don’t**
 
 A dot on Filter is all that says two filters apply.
 **Do**
 
 It names the query and clears the filters in one press.
-**Don't**
+**Don’t**
 
 “No results” leaves the person to guess why.
 **Do**
 
 The highlight shows why each row matched.
-**Don't**
+**Don’t**
 
 Nothing shows why these rows matched.
 
@@ -1210,13 +1210,13 @@ Group: General. Show each shortcut beside its action, and never take a key the b
 **Do**
 
 Each item shows its key.
-**Don't**
+**Don’t**
 
 No item shows a key.
 **Do**
 
 Esc stops the run; the terminal keeps Ctrl+C.
-**Don't**
+**Don’t**
 
 Ctrl+C in the terminal stops the agent instead of the dev server.
 
@@ -1318,19 +1318,19 @@ Group: General. Teach a feature where it’s used, once, and let the person clos
 **Do**
 
 The tip sits beside the control it explains.
-**Don't**
+**Don’t**
 
 A tour covers the page on first open.
 **Do**
 
 Three examples show what to ask.
-**Don't**
+**Don’t**
 
 An empty box leaves the person to guess what to ask.
 **Do**
 
 One New badge, on the one new thing.
-**Don't**
+**Don’t**
 
 New on everything, so nothing stands out.
 
@@ -1432,19 +1432,19 @@ Group: General. Cut text where it says the least, and keep the whole of it one s
 **Do**
 
 The file names stay, so the rows can be told apart.
-**Don't**
+**Don’t**
 
 Every row is cut at the end, where the file name is.
 **Do**
 
 The whole error, and the whole fix, can be read.
-**Don't**
+**Don’t**
 
 The fix is cut off.
 **Do**
 
 The long line scrolls inside the log.
-**Don't**
+**Don’t**
 
 The long line breaks out of the log and runs off the page.
 
@@ -1541,19 +1541,19 @@ Group: Agent. Mark everything the agent wrote, so nobody takes it for the person
 **Do**
 
 The reply says which agent and model wrote it.
-**Don't**
+**Don’t**
 
 The agent’s reply looks like the person’s own message.
 **Do**
 
 The person sees which files they changed, which the agent did, and which both did.
-**Don't**
+**Don’t**
 
 The person’s edit and the agent’s look the same.
 **Do**
 
 A `Co-authored-by` line says the agent wrote the commit.
-**Don't**
+**Don’t**
 
 The commit reads as the person’s own work.
 
@@ -1645,19 +1645,19 @@ Group: Agent. Follow new text only while the reader is at the end, and never mov
 **Do**
 
 The view stays where the reader is, and a button leads to the new text.
-**Don't**
+**Don’t**
 
 The view jumped to the new text, and the paragraph being read is gone.
 **Do**
 
 The unfinished block is already code.
-**Don't**
+**Don’t**
 
 The reader sees backticks until the block closes.
 **Do**
 
 The log scrolls in its own box.
-**Don't**
+**Don’t**
 
 The whole log lands in the conversation.
 
@@ -1751,19 +1751,19 @@ Group: Agent. Show each call as one line that says what it did, with the details
 **Do**
 
 The person reads what happened.
-**Don't**
+**Don’t**
 
 The person reads the tool’s internal name and its JSON.
 **Do**
 
 The failure is open, with the test that failed.
-**Don't**
+**Don’t**
 
 Only a red mark says something went wrong.
 **Do**
 
 The edit is easy to find after six reads.
-**Don't**
+**Don’t**
 
 Six reads bury the one edit that matters.
 
@@ -1861,19 +1861,19 @@ Group: Agent. Allow what this one command needs, and nothing more.
 **Do**
 
 The person sees `rm -rf` before saying yes.
-**Don't**
+**Don’t**
 
 The person approves a sentence, not the command.
 **Do**
 
 The person sees `git push` isn’t covered.
-**Don't**
+**Don’t**
 
 “Always allow git” also allows `git push`.
 **Do**
 
 The person is never asked to override their own rule.
-**Don't**
+**Don’t**
 
 One click would undo the person’s own deny rule.
 
@@ -1896,17 +1896,17 @@ An agent that runs commands, edits files or fetches pages asks first, unless a r
 
 **Use when**
 
-- An agent's tool call needs a person's yes before it runs: a shell command, a file write outside the project, a fetch from a new domain.
+- An agent’s tool call needs a person’s yes before it runs: a shell command, a file write outside the project, a fetch from a new domain.
 - You are building the settings page where a person reviews and removes what they allowed.
 
-**Don't use when**
+**Don’t use when**
 
 - The agent asks the person a question to choose a path, not to permit an operation: use [Questionnaire](chat.md#questionnaire).
 - The app reports something that already happened: see [Notification hierarchy](patterns.md#notifications).
 
 #### Components used
 
-- [Tool](chat.md#tool): the call's line, with its input and result.
+- [Tool](chat.md#tool): the call’s line, with its input and result.
 - [Confirmation](chat.md#confirmation): the question, the exact operation in `ConfirmationRequest`, the scope in `ConfirmationScope`, Deny and Allow with `decision`, and the outcome.
 - [Confirmation](chat.md#confirmation) as `ConfirmationQueue` and `ConfirmationQueueNext`: J and K between calls that wait, and how many wait.
 - [Permission Rule](chat.md#permission-rule): the rule a scope saves, the commands it matches, and the list of saved rules.
@@ -1923,7 +1923,7 @@ What the person sees for each state of a tool call, keyed to the [AG-UI events](
 | Decided by a rule | `TOOL_CALL_END` | No question. The line runs, or shows blocked, and names the rule | `TOOL_CALL_RESULT` |
 | Waiting for approval | `TOOL_CALL_END`, then `RUN_FINISHED` with an interrupt outcome | The question: the exact operation, the scope, Deny and Allow. The queue counts it | The person decides; a new run resumes with the decision |
 | Allowed | `RUN_STARTED` (resuming), `TOOL_CALL_RESULT` | The outcome line names the scope; the result fills the tool line | The result arrives |
-| Denied | `RUN_STARTED` (resuming) | The outcome line says denied; the agent is told and carries on without it | The agent's next step |
+| Denied | `RUN_STARTED` (resuming) | The outcome line says denied; the agent is told and carries on without it | The agent’s next step |
 | Run stopped while waiting | `RUN_ERROR`, or the run is cancelled | The question gives way to a line saying it was not decided | Never turns into Allowed |
 
 #### Behaviour rules
@@ -1931,23 +1931,23 @@ What the person sees for each state of a tool call, keyed to the [AG-UI events](
 How a call is decided:
 
 1. Check the saved rules in this order: deny, then ask, then allow. The first match decides, and a narrower allow rule never overrides a matching deny rule. Only when nothing matches, and the mode does not decide, ask the person.
-2. If an ask rule matches, ask every time and offer only "Only this time": an ask rule exists so the call is never approved for longer.
-3. Show the exact operation: the full command, path or URL, verbatim, in a code block. Never only the agent's summary of it. If the arguments change after the question appears, withdraw it and ask again.
-4. Start the scope at "Only this time". The person widens it; never preselect a wider scope.
-5. Offer only the scopes the runtime keeps: this call, this session (kept in memory, gone when the session ends), this project (saved to the project's rules) and every project (saved to the person's rules).
+2. If an ask rule matches, ask every time and offer only “Only this time”: an ask rule exists so the call is never approved for longer.
+3. Show the exact operation: the full command, path or URL, verbatim, in a code block. Never only the agent’s summary of it. If the arguments change after the question appears, withdraw it and ask again.
+4. Start the scope at “Only this time”. The person widens it; never preselect a wider scope.
+5. Offer only the scopes the runtime keeps: this call, this session (kept in memory, gone when the session ends), this project (saved to the project’s rules) and every project (saved to the person’s rules).
 6. For any scope wider than this session, name the rule it saves, in mono, and show commands it would and would not match. Save the narrowest rule that covers the request: the program and its subcommand, then `*` after a space, so `Bash(npm test *)` matches `npm test -- src/auth` and not `npm testing`.
-7. Split a compound command (`&&`, `;`, `|`) and check each part. An "always" approval saves one rule per part, and the preview lists each.
-8. When several calls wait, show each as its own question with its own command. Approve several at once only for calls of the same tool, at "Only this time", with every command listed, and with Deny all beside Approve all.
+7. Split a compound command (`&&`, `;`, `|`) and check each part. An “always” approval saves one rule per part, and the preview lists each.
+8. When several calls wait, show each as its own question with its own command. Approve several at once only for calls of the same tool, at “Only this time”, with every command listed, and with Deny all beside Approve all.
 
 Keyboard and focus:
 
 9. While the focus is in a question: Y allows, N denies, 1 to 4 pick the scope. J moves to the next question that waits and K to the previous one. Show each key in its button.
-10. A question never takes the focus from the composer or another field when it arrives. The queue's count shows it waits; J or the count's button goes to it.
+10. A question never takes the focus from the composer or another field when it arrives. The queue’s count shows it waits; J or the count’s button goes to it.
 11. Esc never decides. A question is not dismissed: it waits for a decision or for the run to stop.
 
 After the decision:
 
-12. Replace the buttons with one line that says what was decided and for how far: "Allowed for this session", "Allowed in this project, and saved `Bash(npm test *)`".
+12. Replace the buttons with one line that says what was decided and for how far: “Allowed for this session”, “Allowed in this project, and saved `Bash(npm test *)`”.
 13. A question never times out into Allowed. If the run stops first, say the call was not decided.
 14. List every saved rule in one place, with its effect, its pattern and where it is saved. Removing a rule applies from the next call, and offers Undo in a toast.
 15. A mode (accept edits, plan) changes which calls ask, never what a deny rule blocks.
@@ -1979,7 +1979,7 @@ After the decision:
 - Claude Code, [Permissions](https://code.claude.com/docs/en/permissions): deny, then ask, then allow, first match wins; rule syntax like `Bash(npm test *)`; where rules are saved.
 - Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): modes that change which calls ask.
 - Visual Studio Code, [Use tools with agents](https://code.visualstudio.com/docs/agents/run/tools): approve once, for the session, the workspace or always, and resetting approvals.
-- Cursor, [Agent modes](https://docs.cursor.com/agent/modes): run modes and an allow list. The address now redirects to Cursor's new documentation.
+- Cursor, [Agent modes](https://docs.cursor.com/agent/modes): run modes and an allow list. The address now redirects to Cursor’s new documentation.
 - AG-UI, [Events](https://docs.ag-ui.com/concepts/events): tool call events and the interrupt outcome of `RUN_FINISHED`.
 - Shape of AI, [AI UX patterns](https://www.shapeof.ai/): a catalogue of agent interface patterns. Linked and cited only: its content is CC BY-NC-SA.
 
@@ -2000,19 +2000,19 @@ Group: Agent. Let the person choose how much the agent does without asking, and 
 **Do**
 
 The person sees the mode before they send.
-**Don't**
+**Don’t**
 
 The mode is only in settings, so the person has to remember it.
 **Do**
 
 The person can tell a model let this call through.
-**Don't**
+**Don’t**
 
 It looks like the person allowed it.
 **Do**
 
 One blocked call can be allowed once.
-**Don't**
+**Don’t**
 
 To run one call, the person has to turn every check off.
 
@@ -2126,19 +2126,19 @@ Group: Agent. Show the plan before the agent acts, and let the person change it 
 **Do**
 
 The person picks how the agent runs once approved.
-**Don't**
+**Don’t**
 
 “OK” doesn’t say whether edits will ask first.
 **Do**
 
 The person reads only what changed.
-**Don't**
+**Don’t**
 
 The person has to read the whole plan again.
 **Do**
 
 The person sees which step the agent is on.
-**Don't**
+**Don’t**
 
 The approved plan is gone once it starts.
 
@@ -2227,19 +2227,19 @@ Group: Agent. Let the person leave a running task and come back to what it chang
 **Do**
 
 The person comes back to the files that changed.
-**Don't**
+**Don’t**
 
 The person comes back to the first of 86 steps.
 **Do**
 
 The notification says what the task needs.
-**Don't**
+**Don’t**
 
 Every step sends a notification, so the person ignores them all.
 **Do**
 
 The list shows the task is waiting for the person.
-**Don't**
+**Don’t**
 
 The task waits for an answer but still reads as running.
 
@@ -2334,19 +2334,19 @@ Group: Agent. Give each way of stepping in its own control, and say what was kep
 **Do**
 
 The person knows the edit stayed, and can undo it.
-**Don't**
+**Don’t**
 
 The person can’t tell whether the edit stayed.
 **Do**
 
 The message is marked as waiting for the step to end.
-**Don't**
+**Don’t**
 
 The message looks delivered while the agent works on without it.
 **Do**
 
 One slow call can be cancelled and the run goes on.
-**Don't**
+**Don’t**
 
 To end one call, the person has to stop the whole run.
 
@@ -2470,13 +2470,13 @@ Group: Agent. Show what the agent changed before it’s kept, and let the person
 **Do**
 
 The person knows the push stays pushed.
-**Don't**
+**Don’t**
 
 The person expects a rewind to undo everything.
 **Do**
 
 The changed files come before the agent’s summary.
-**Don't**
+**Don’t**
 
 The person has only the agent’s word for what changed.
 
@@ -2566,19 +2566,19 @@ Group: Agent. Never let the window fill or shrink without the person seeing it.
 **Do**
 
 The person sees the window filling while there’s still room.
-**Don't**
+**Don’t**
 
 The first sign is an error, after the turn is lost.
 **Do**
 
 The person sees the `npm test` output is gone.
-**Don't**
+**Don’t**
 
 Nothing says what the agent no longer sees.
 **Do**
 
 `AGENTS.md` comes through word for word, so the agent still runs `pnpm test`.
-**Don't**
+**Don’t**
 
 `AGENTS.md` was summarized, and the agent now runs `npm test`.
 
@@ -2601,19 +2601,19 @@ A model sees a fixed number of tokens. A long session fills that window, and som
 
 **Use when**
 
-- A session can run long enough to reach the model's context window.
+- A session can run long enough to reach the model’s context window.
 - The harness compacts, trims tool results or drops files from the context on its own.
 
-**Don't use when**
+**Don’t use when**
 
-- You are showing spend, not space: cost belongs with the run's usage (see [Context](chat.md#context) for the breakdown).
-- The person picks a model by its window size: that is the model selector's description.
+- You are showing spend, not space: cost belongs with the run’s usage (see [Context](chat.md#context) for the breakdown).
+- The person picks a model by its window size: that is the model selector’s description.
 
 #### Components used
 
 - [Context](chat.md#context): the meter beside the composer. It turns orange at 80% (`CONTEXT_WARNING`) and red at 95% (`CONTEXT_DANGER`), and opens to the input, output, reasoning and cache breakdown.
 - [Compaction](chat.md#compaction): the line a compaction leaves, with the size before and after, opening to what was pinned, kept, summarized and dropped.
-- [Trace](chat.md#trace): the line sits among the turn's other lines.
+- [Trace](chat.md#trace): the line sits among the turn’s other lines.
 - [Toast](feedback.md#toast): Undo after unpinning.
 
 #### States
@@ -2635,7 +2635,7 @@ The meter:
 
 1. Show the meter beside the composer whenever a session is open, with the percentage of the window used.
 2. Turn it orange at 80% and red at 95%. Never use color below 80%.
-3. From 80%, say what happens next beside the meter: the point where it compacts, or that the next turn may fail if the harness doesn't compact.
+3. From 80%, say what happens next beside the meter: the point where it compacts, or that the next turn may fail if the harness doesn’t compact.
 4. Base the meter on what the next request will send, not on what has been spent.
 
 The compaction:
@@ -2649,8 +2649,8 @@ The compaction:
 Pinning:
 
 10. Let the person pin a file, an instruction or a message. A pinned part is sent word for word after every compaction.
-11. Pin the project's instruction files (`AGENTS.md`, `CLAUDE.md`) by default, and show them under Pinned.
-12. Show the pinned total in the meter's breakdown. If pinned parts alone pass 50% of the window, say so when the person pins.
+11. Pin the project’s instruction files (`AGENTS.md`, `CLAUDE.md`) by default, and show them under Pinned.
+12. Show the pinned total in the meter’s breakdown. If pinned parts alone pass 50% of the window, say so when the person pins.
 13. Unpinning applies from the next compaction and offers Undo in a toast.
 
 #### Copy
@@ -2694,19 +2694,19 @@ Group: Agent. Show which agent did what, and which one is asking.
 **Do**
 
 The person sees the waiting approval without opening the row.
-**Don't**
+**Don’t**
 
 The row says running while a sub-agent waits for the person.
 **Do**
 
 The person knows which agent wants to drop the table.
-**Don't**
+**Don’t**
 
 The person can’t tell which agent is asking.
 **Do**
 
 The person sees the Fixer cost the most.
-**Don't**
+**Don’t**
 
 The total doesn’t say which agent spent it.
 
@@ -2730,9 +2730,9 @@ An agent can start other agents and hand each a side task. The person still talk
 **Use when**
 
 - An agent starts sub-agents, in parallel or in a chain.
-- A sub-agent can ask for an approval or a question while the person reads the lead's conversation.
+- A sub-agent can ask for an approval or a question while the person reads the lead’s conversation.
 
-**Don't use when**
+**Don’t use when**
 
 - A tool runs a fixed program and returns: that is a tool call ([Tool results](patterns.md#tool-results)).
 - Several independent sessions run side by side: that is a list of sessions, not one run.
@@ -2740,9 +2740,9 @@ An agent can start other agents and hand each a side task. The person still talk
 #### Components used
 
 - [Subagent Tree](chat.md#subagent-tree): every agent of the run under the one that started it, with its status, cost and drill-in.
-- [Subagent Chip](chat.md#subagent-chip): the row a sub-agent leaves in its parent's conversation.
+- [Subagent Chip](chat.md#subagent-chip): the row a sub-agent leaves in its parent’s conversation.
 - [Confirmation](chat.md#confirmation): an approval brought up from a sub-agent, named after it.
-- [Trace](chat.md#trace): a sub-agent's steps, inline, when the person opens its chip in place.
+- [Trace](chat.md#trace): a sub-agent’s steps, inline, when the person opens its chip in place.
 
 #### States
 
@@ -2750,11 +2750,11 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events).
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
-| Started | `SUBAGENT_STARTED` (`subagentRunId`, `name`, `parentSubagentRunId`, `parentToolCallId`) | A row in the tree under its parent; a chip in the parent's conversation where the tool call started it | It finishes or fails |
-| Running | the child's own text and tool events | A spinner at the row's end; the parent row rolls it up | `SUBAGENT_FINISHED` or `SUBAGENT_ERROR` |
-| Waiting | `SUBAGENT_FINISHED` with `outcome: { type: "suspended", interruptIds }`, or an interrupt inside the child's run | A warning dot on its row and on every collapsed row above it; the approval or question shown where the person is, named after the agent | The person answers |
+| Started | `SUBAGENT_STARTED` (`subagentRunId`, `name`, `parentSubagentRunId`, `parentToolCallId`) | A row in the tree under its parent; a chip in the parent’s conversation where the tool call started it | It finishes or fails |
+| Running | the child’s own text and tool events | A spinner at the row’s end; the parent row rolls it up | `SUBAGENT_FINISHED` or `SUBAGENT_ERROR` |
+| Waiting | `SUBAGENT_FINISHED` with `outcome: { type: "suspended", interruptIds }`, or an interrupt inside the child’s run | A warning dot on its row and on every collapsed row above it; the approval or question shown where the person is, named after the agent | The person answers |
 | Done | `SUBAGENT_FINISHED` with `outcome: { type: "success" }` | No mark; the chip shows its result line | — |
-| Failed | `SUBAGENT_ERROR` (`message`, `code`) | A failure mark; the parent's next step says what it does instead | — |
+| Failed | `SUBAGENT_ERROR` (`message`, `code`) | A failure mark; the parent’s next step says what it does instead | — |
 | Stopped | the person or the parent stopped it | A stop mark | — |
 
 #### Behaviour rules
@@ -2765,19 +2765,19 @@ The tree:
 2. Use a tree, not side-by-side lanes. Lanes are for a fixed number of parallel siblings that the person compares; even then, keep the tree as the index.
 3. Give each row a name and a short tag that tells two runs of the same agent apart.
 4. Give a parent row the most urgent status in its subtree: waiting, then failed, running, stopped, done (`rollupSubagentStatus`). A collapsed row must still show an approval waiting under it.
-5. Selecting a row opens that agent's own conversation. Keep the tree visible beside it, with the row selected.
+5. Selecting a row opens that agent’s own conversation. Keep the tree visible beside it, with the row selected.
 
 Approvals and questions:
 
-6. Bring a sub-agent's approval or question to where the person is: the lead's conversation, and the queue of waiting approvals.
+6. Bring a sub-agent’s approval or question to where the person is: the lead’s conversation, and the queue of waiting approvals.
 7. Name the agent in it: its name and avatar in the title (“Allow Migrator to run this command?”), and a link to its conversation.
-8. Decide a sub-agent's approval by the same rules as the lead's ([Tool approval](patterns.md#tool-approval)). A rule the person saves applies to every agent of the run.
+8. Decide a sub-agent’s approval by the same rules as the lead’s ([Tool approval](patterns.md#tool-approval)). A rule the person saves applies to every agent of the run.
 
 Attribution and cost:
 
-9. Mark everything a sub-agent wrote into the lead's conversation with its chip. Text without a chip is the lead's.
-10. Show each agent's cost and time on its row, and the parent's own cost apart from its children's. Show the run's total once, at the root.
-11. When a sub-agent fails, show the failure on its row and let the parent's next step say what it does instead. Don't hide the failure because the parent recovered.
+9. Mark everything a sub-agent wrote into the lead’s conversation with its chip. Text without a chip is the lead’s.
+10. Show each agent’s cost and time on its row, and the parent’s own cost apart from its children’s. Show the run’s total once, at the root.
+11. When a sub-agent fails, show the failure on its row and let the parent’s next step say what it does instead. Don’t hide the failure because the parent recovered.
 
 #### Copy
 
@@ -2819,13 +2819,13 @@ Group: Agent. Keep tool calls out of the answer’s way until one fails or needs
 **Do**
 
 The answer stays in view.
-**Don't**
+**Don’t**
 
 File contents push the answer out of view.
 **Do**
 
 The person sees why the test failed without a click.
-**Don't**
+**Don’t**
 
 The person has to open it to see why it failed.
 
@@ -2849,17 +2849,17 @@ An agent turn is mostly tool calls: reads, searches, commands, edits. Each one l
 **Use when**
 
 - You render tool calls in a transcript.
-- You decide whether a tool's result gets its own card.
+- You decide whether a tool’s result gets its own card.
 
-**Don't use when**
+**Don’t use when**
 
-- The call waits for the person's yes: see [Tool approval](patterns.md#tool-approval).
+- The call waits for the person’s yes: see [Tool approval](patterns.md#tool-approval).
 - The tool started another agent: see [Sub-agents](patterns.md#sub-agents).
 
 #### Components used
 
 - [Tool](chat.md#tool): one call as a line, opening to its input and output.
-- [Trace](chat.md#trace): the turn's lines, and a group line that folds several calls.
+- [Trace](chat.md#trace): the turn’s lines, and a group line that folds several calls.
 - [Code Block](content.md#code-block): output, verbatim.
 - [Changes](chat.md#changes): the card for edited files.
 
@@ -2869,7 +2869,7 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events).
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
-| Arguments arriving | `TOOL_CALL_START`, `TOOL_CALL_ARGS` | The line, pending, with the tool's name | `TOOL_CALL_END` |
+| Arguments arriving | `TOOL_CALL_START`, `TOOL_CALL_ARGS` | The line, pending, with the tool’s name | `TOOL_CALL_END` |
 | Running | `TOOL_CALL_END` | The line shimmers; a timer after 2s | `TOOL_CALL_RESULT` |
 | Done | `TOOL_CALL_RESULT` | The line in the past tense, with a short outcome (“24 passed”), closed | — |
 | Failed | `TOOL_CALL_RESULT` whose content reports an error | The line in ink with a failure mark, open on the output | — |
@@ -2880,7 +2880,7 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events).
 
 The line:
 
-1. One line per call: the verb in the past tense once done (Ran, Read, Edited, Searched) and the object in the code face. Never the tool's internal name alone.
+1. One line per call: the verb in the past tense once done (Ran, Read, Edited, Searched) and the object in the code face. Never the tool’s internal name alone.
 2. After the line, a short outcome when the tool gives one: “24 passed”, “3 matches”, “+12 −3”.
 3. Fold consecutive calls of the same kind (reads, searches, listings) into one line with a count: “Read 6 files”. It opens to one line per call.
 4. Never fold a failure, an edit or a command that changed something into a group.
@@ -2895,7 +2895,7 @@ Cards:
 
 8. Draw a card only for a result the person acts on: files to review, a preview to open, a choice to make. Everything else stays a line.
 9. A card has a title and at most two actions, at its end. It never repeats what the line above already says.
-10. Put the agent's own words about the result after the lines, not inside the card.
+10. Put the agent’s own words about the result after the lines, not inside the card.
 
 #### Copy
 
@@ -2933,13 +2933,13 @@ Group: Agent. Show that the model is thinking without burying the answer.
 **Do**
 
 The answer is the first thing the person reads.
-**Don't**
+**Don’t**
 
 The answer sits under a wall of thinking.
 **Do**
 
 The person learns why there is nothing to read.
-**Don't**
+**Don’t**
 
 The line opens to nothing.
 
@@ -2957,13 +2957,13 @@ The page shows the essentials; these are the complete rules, states, copy and re
 
 #### Summary
 
-Some models think before they answer. The thinking streams first and can run for minutes, and it is not the answer. It gets one line with a live timer, its text streams under it in muted type, and it folds to “Thought for 12s” once the answer starts. When the model doesn't share its thinking, the line says so.
+Some models think before they answer. The thinking streams first and can run for minutes, and it is not the answer. It gets one line with a live timer, its text streams under it in muted type, and it folds to “Thought for 12s” once the answer starts. When the model doesn’t share its thinking, the line says so.
 
 **Use when**
 
 - The model streams reasoning (`REASONING_*` events), or reports that it reasoned without sharing it.
 
-**Don't use when**
+**Don’t use when**
 
 - The agent narrates what it will do next (“I’ll run the tests”): that is part of the answer.
 - You show a plan the person approves: that is a plan, not reasoning.
@@ -2971,7 +2971,7 @@ Some models think before they answer. The thinking streams first and can run for
 #### Components used
 
 - [Reasoning](chat.md#reasoning): the line, the timer, the folding and the muted, indented text.
-- [Trace](chat.md#trace): the line sits with the turn's tool calls.
+- [Trace](chat.md#trace): the line sits with the turn’s tool calls.
 
 #### States
 
@@ -2982,7 +2982,7 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events). The `THINKI
 | Thinking | `REASONING_START`, `REASONING_MESSAGE_START`, `REASONING_MESSAGE_CONTENT` | “Thinking” with a live timer, open, the text streaming under it | `REASONING_MESSAGE_END` |
 | Answering | `REASONING_END`, then `TEXT_MESSAGE_START` | The line folds to “Thought for 12s” | — |
 | Opened | the person opens it | The full thinking, muted and indented, above the answer | The person closes it |
-| Hidden | `REASONING_ENCRYPTED_VALUE`, or reasoning tokens with no content | “Thought for 12s”, opening to one line saying the model doesn't share its thinking | — |
+| Hidden | `REASONING_ENCRYPTED_VALUE`, or reasoning tokens with no content | “Thought for 12s”, opening to one line saying the model doesn’t share its thinking | — |
 | Stopped | the run stopped while thinking | “Thought for 12s”, with what streamed so far | — |
 
 #### Behaviour rules
@@ -2990,9 +2990,9 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events). The `THINKI
 1. Open the line while the thinking streams, with a live timer: the person sees work happening.
 2. Fold it one second after the answer starts. If the person opened or closed it themselves, leave it as they set it.
 3. Name the folded line by its duration: “Thought for 12s”.
-4. Set the thinking in muted text, indented under the line, never in the answer's style or inside the answer's bubble.
+4. Set the thinking in muted text, indented under the line, never in the answer’s style or inside the answer’s bubble.
 5. Keep the thinking out of copy, export and the next prompt unless the person asks for it.
-6. When the model doesn't share its thinking, keep the line and its duration, and open it to one sentence saying so. Never show an empty panel or invented text.
+6. When the model doesn’t share its thinking, keep the line and its duration, and open it to one sentence saying so. Never show an empty panel or invented text.
 7. When the run stops mid-thought, keep what streamed and the duration. Never show a spinner after the stop.
 8. Show one reasoning line per stretch of thinking. When the model thinks between tool calls, each stretch gets its own line, in order with the calls.
 
@@ -3031,13 +3031,13 @@ Group: Agent. Every claim should be one click from its source.
 **Do**
 
 The person can open the line the claim rests on.
-**Don't**
+**Don’t**
 
 “The auth module” could be any of 14 files.
 **Do**
 
 Each marker opens the source behind its claim.
-**Don't**
+**Don’t**
 
 Two claims, two sources, and no way to match them.
 
@@ -3055,13 +3055,13 @@ The page shows the essentials; these are the complete rules, states, copy and re
 
 #### Summary
 
-An agent's claims rest on files it read and pages it fetched. Each claim carries a numbered marker right after it; the marker opens the source. Code is cited by file and line, and opens there. A page is cited by its title and site. Every source is listed once under the answer, numbered as in the text.
+An agent’s claims rest on files it read and pages it fetched. Each claim carries a numbered marker right after it; the marker opens the source. Code is cited by file and line, and opens there. A page is cited by its title and site. Every source is listed once under the answer, numbered as in the text.
 
 **Use when**
 
 - The agent states facts it took from the codebase, documents or the web.
 
-**Don't use when**
+**Don’t use when**
 
 - You list what the agent read without tying it to claims: that is the tool lines ([Tool results](patterns.md#tool-results)).
 - You report checks the agent ran: see [Verification](patterns.md#verification).
@@ -3090,7 +3090,7 @@ AG-UI has no citation event: send sources with the message, or as an activity th
 4. Cite a page by its title and site (Session lifetime · docs.acme.dev). Never a bare URL, never “here” or “this page”.
 5. The card shows the quoted line or passage the claim rests on, not only the title.
 6. List every source once under the answer, folded, with the same numbers.
-7. Never cite a source the agent didn't read in this session. A claim from the model's own knowledge has no marker.
+7. Never cite a source the agent didn’t read in this session. A claim from the model’s own knowledge has no marker.
 8. If the file has changed since the agent read it, say so in the card and keep what it read.
 
 #### Copy
@@ -3128,13 +3128,13 @@ Group: Agent. Let the person trust the work only as far as it was checked.
 **Do**
 
 The person can see which checks passed.
-**Don't**
+**Don’t**
 
 “I’ve verified” with nothing to show how.
 **Do**
 
 The person knows the end-to-end tests never ran.
-**Don't**
+**Don’t**
 
 Nothing says the end-to-end tests never ran.
 
@@ -3159,7 +3159,7 @@ When an agent finishes, the person must decide whether to trust the work. The cl
 
 - An agent finishes a task that changed code, data or settings.
 
-**Don't use when**
+**Don’t use when**
 
 - The agent answered a question and changed nothing: cite the sources instead ([Citations](patterns.md#citations)).
 
@@ -3186,9 +3186,9 @@ The summary itself streams as the last `TEXT_MESSAGE_START` … `TEXT_MESSAGE_EN
 2. Under Verified, name each check: the command or the action, and its result (“Ran `npm test`: 24 passed”). Link it to its tool line.
 3. Only a check that ran in this turn and passed is verified. Never “I verified that everything works”.
 4. Under Assumed, say what the agent took as true and what it rests on (“per `.env.example`”).
-5. Under Skipped, list every check that applies and didn't run, with the reason. Never leave a skipped check out.
+5. Under Skipped, list every check that applies and didn’t run, with the reason. Never leave a skipped check out.
 6. Offer the first skipped check as a pill under the summary. It runs the check, or says what the person must do.
-7. Keep marks neutral except a passed check's: an assumption and a skip are not errors.
+7. Keep marks neutral except a passed check’s: an assumption and a skip are not errors.
 
 #### Copy
 
@@ -3228,13 +3228,13 @@ Group: Agent. A question should cost the person one click, not a paragraph.
 **Do**
 
 One click answers it.
-**Don't**
+**Don’t**
 
 The person has to write the answer from nothing.
 **Do**
 
 The person can scroll up to check before answering.
-**Don't**
+**Don’t**
 
 The person can’t scroll up to check while the dialog is open.
 
@@ -3253,13 +3253,13 @@ The page shows the essentials; these are the complete rules, states, copy and re
 
 #### Summary
 
-An agent sometimes can't go on without a decision only the person can make. It asks one question in the conversation, says in one line why it is stuck, offers the likely answers as choices with the most likely first, leaves room for another answer, and says what it will do if the person skips.
+An agent sometimes can’t go on without a decision only the person can make. It asks one question in the conversation, says in one line why it is stuck, offers the likely answers as choices with the most likely first, leaves room for another answer, and says what it will do if the person skips.
 
 **Use when**
 
 - The agent pauses for a decision: which database, which of two fixes, what to name a thing.
 
-**Don't use when**
+**Don’t use when**
 
 - The agent asks permission for an operation: see [Tool approval](patterns.md#tool-approval).
 - The agent could find the answer itself by reading the code or running a command.
@@ -3282,14 +3282,14 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events).
 
 #### Behaviour rules
 
-1. Ask only when the work can't go on without the answer and the agent can't find it itself.
+1. Ask only when the work can’t go on without the answer and the agent can’t find it itself.
 2. Ask one question at a time. A second question waits until the first is answered, unless they are independent and short.
-3. Under the question, say in one line why it blocks (“`DATABASE_URL` isn't set, so I can't tell”).
-4. Offer the likely answers as choices, two to four, the most likely first, each with a short reason when it isn't obvious. Mark none as recommended unless the agent has evidence.
+3. Under the question, say in one line why it blocks (“`DATABASE_URL` isn’t set, so I can’t tell”).
+4. Offer the likely answers as choices, two to four, the most likely first, each with a short reason when it isn’t obvious. Mark none as recommended unless the agent has evidence.
 5. Always leave room for another answer.
 6. Name the Skip button by what happens: “Skip, use Postgres”. If nothing sensible can happen without an answer, offer no Skip.
 7. Ask in the conversation, never in a dialog over it. The person may need to read what came before.
-8. Don't take the focus when the question arrives; count it in the waiting queue, as approvals are.
+8. Don’t take the focus when the question arrives; count it in the waiting queue, as approvals are.
 9. After the answer, fold the question to one line with the answer, and go on.
 
 #### Copy
@@ -3330,13 +3330,13 @@ Group: Agent. Let the person rate, retry or branch without losing the response t
 **Do**
 
 After a retry, the arrows bring the first response back.
-**Don't**
+**Don’t**
 
 Retry replaced the first response for good.
 **Do**
 
 One tap says why, and the reason is optional.
-**Don't**
+**Don’t**
 
 To rate one response, the person must fill in a form.
 
@@ -3360,15 +3360,15 @@ The person can copy a response, rate it, ask for another version, or edit their 
 
 - A conversation with a model shows responses the person may want to rate, retry or branch.
 
-**Don't use when**
+**Don’t use when**
 
-- The response changed files or ran commands: a retry can't undo those. Offer a checkpoint rewind instead, and say what it restores.
+- The response changed files or ran commands: a retry can’t undo those. Offer a checkpoint rewind instead, and say what it restores.
 
 #### Components used
 
 - [Message](chat.md#message): the response and its footer of actions.
 - [Button](actions.md#button): icon buttons with names and tooltips.
-- [Bubble](chat.md#bubble): the person's message, with Edit.
+- [Bubble](chat.md#bubble): the person’s message, with Edit.
 - [Copy Button](actions.md#copy-button): copy with its confirmation.
 - [Suggestions](chat.md#suggestions): the reasons to tap after Bad response.
 
@@ -3388,7 +3388,7 @@ The person can copy a response, rate it, ask for another version, or edit their 
 2. Show the actions on the last response always, and on earlier ones on hover or focus.
 3. Retry adds a version. Never replace the response: show `‹ 2 / 2 ›` and keep every version.
 4. Editing a message starts a branch from it. Show the arrows on the message; the old branch stays as it was.
-5. If the turn ran tools that changed something, Retry and Edit say they don't undo those changes, and offer the checkpoint.
+5. If the turn ran tools that changed something, Retry and Edit say they don’t undo those changes, and offer the checkpoint.
 6. Bad response shows a row of two to four reasons to tap, and a way to say more. Nothing is required, and the person can carry on without answering.
 7. A rating changes nothing on screen but the pressed thumb (and, after Bad response, the reasons). Never thank the person in a toast.
 
@@ -3425,19 +3425,19 @@ Group: Agent. Show what the session costs as it runs, and pause at the limit the
 **Do**
 
 The run pauses between steps, and the person decides.
-**Don't**
+**Don’t**
 
 The run dies halfway through an edit.
 **Do**
 
 The warning sits on the cost and the run goes on.
-**Don't**
+**Don’t**
 
 A dialog stops the person to tell them a number.
 **Do**
 
 The person sees Bash costs more than reading files.
-**Don't**
+**Don’t**
 
 A total alone gives the person nothing to cut.
 

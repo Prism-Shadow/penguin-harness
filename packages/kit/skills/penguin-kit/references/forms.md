@@ -197,7 +197,7 @@ import { SearchInput } from "@prismshadow/penguin-kit"
 <SearchInput placeholder="Search sessions…" onValueChange={(query) => console.log(query)} />
 ```
 
-Use it to filter what is already on screen. It has no visible label. Screen readers call it "Search" unless you pass an `aria-label`.
+Use it to filter what is already on screen. It has no visible label. Screen readers call it “Search” unless you pass an `aria-label`.
 
 With text in the box, Escape only clears it; the dialog or popover around it stays open until the next press. Its `ref` points at the `<input>`.
 
@@ -220,7 +220,7 @@ import { PasswordInput } from "@prismshadow/penguin-kit"
 <PasswordInput id="password" autoComplete="current-password" />
 ```
 
-The eye button is named "Show password" or "Hide password" and keeps focus in the field, so people can check what they typed and keep typing.
+The eye button is named “Show password” or “Hide password” and keeps focus in the field, so people can check what they typed and keep typing.
 
 Props and `ref` go to the `<input>`, so label it with a [Field](forms.md#field) as usual. On a sign-up or change-password form, pass `autoComplete="new-password"`.
 
@@ -264,7 +264,7 @@ import {
 <NumberInput defaultValue={20} min={1} max={100} aria-label="Max turns" />
 ```
 
-Built on Base UI's [Number Field](https://base-ui.com/react/components/number-field). The value is a number, or `null` when empty. `↑` and `↓` step by `step`; hold `Shift` (or press `PageUp` and `PageDown`) for `largeStep`, or `Alt` for `smallStep`.
+Built on Base UI’s [Number Field](https://base-ui.com/react/components/number-field). The value is a number, or `null` when empty. `↑` and `↓` step by `step`; hold `Shift` (or press `PageUp` and `PageDown`) for `largeStep`, or `Alt` for `smallStep`.
 
 To arrange the parts yourself, pass them as children. Give `NumberInputInput` the `id` that your `FieldLabel htmlFor` points to.
 
@@ -789,7 +789,7 @@ Popover
     └── Calendar
 ```
 
-When the popover opens, focus goes to the selected day, or today. Pass `initialFocus={false}` to `PopoverContent` to leave it on the trigger. Give `PopoverContent` an `aria-label` such as "Choose a date", since it has no visible title.
+When the popover opens, focus goes to the selected day, or today. Pass `initialFocus={false}` to `PopoverContent` to leave it on the trigger. Give `PopoverContent` an `aria-label` such as “Choose a date”, since it has no visible title.
 
 ## Calendar
 
@@ -874,7 +874,7 @@ import { Rating } from "@prismshadow/penguin-kit"
 <Rating defaultValue={4} aria-label="Rate this answer" />
 ```
 
-The arrow keys change the score and hovering previews it. Screen readers announce each star as "3 of 5". The value is `0` until a score is picked.
+The arrow keys change the score and hovering previews it. Screen readers announce each star as “3 of 5”. The value is `0` until a score is picked.
 
 ## File Upload
 

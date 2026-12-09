@@ -2,9 +2,9 @@
 
 # Coming from Radix
 
-Most Radix habits fail at type-check. Three don't.
+Most Radix habits fail at type-check. Three don’t.
 
-Penguin Kit keeps shadcn/ui's names and parts but runs on [Base UI](https://base-ui.com). Check the three silent ones first.
+Penguin Kit keeps shadcn/ui’s names and parts but runs on [Base UI](https://base-ui.com). Check the three silent ones first.
 
 ## Habits that fail silently
 
@@ -29,7 +29,7 @@ The list opens, but typing does not filter it. Base UI filters the `items` array
 
 ### A Select with no `items`
 
-The trigger shows the raw value (`apple`), not the item's label (`Apple`). SelectValue looks the label up in `items`, so pass them (here `fruits`, a `{ label, value }[]`):
+The trigger shows the raw value (`apple`), not the item’s label (`Apple`). SelectValue looks the label up in `items`, so pass them (here `fruits`, a `{ label, value }[]`):
 
 ```diff fragment
 - <Select>
@@ -47,7 +47,7 @@ It renders, then logs a Base UI error: the part expected a native `<button>`. Te
 
 ## Habits that work as written
 
-Menu items take `onSelect`, on dropdown, context menu and menubar items, checkbox and radio items included. It runs when the item is activated by pointer, Enter or Space, and `event.preventDefault()` keeps the menu open, as in Radix. Base UI's `onClick` works too.
+Menu items take `onSelect`, on dropdown, context menu and menubar items, checkbox and radio items included. It runs when the item is activated by pointer, Enter or Space, and `event.preventDefault()` keeps the menu open, as in Radix. Base UI’s `onClick` works too.
 
 ```tsx fragment
 <DropdownMenuItem onSelect={handleSelect}>
@@ -62,7 +62,7 @@ Menu items take `onSelect`, on dropdown, context menu and menubar items, checkbo
 </CommandDialog>
 ```
 
-The toast calls take Sonner's options, and `toast.message`, `toast.custom` and `toast.dismiss(id?)` work. In `toast.promise`, `error` is optional: a rejection shows a generic error in the current language.
+The toast calls take Sonner’s options, and `toast.message`, `toast.custom` and `toast.dismiss(id?)` work. In `toast.promise`, `error` is optional: a rejection shows a generic error in the current language.
 
 ```tsx fragment
 toast("Saved", { description, duration, action: { label, onClick } })
@@ -93,7 +93,7 @@ Base UI composes through `render`. Every trigger and button takes it, and a link
 
 ### Tooltip delay
 
-Base UI's name for it. The kit waits 500 ms by default.
+Base UI’s name for it. The kit waits 500 ms by default.
 
 ```diff fragment
 - <TooltipProvider delayDuration={0}>
@@ -183,6 +183,6 @@ The delays (`delay`, `closeDelay`) go on the trigger.
 + <HoverCardTrigger delay={200}>
 ```
 
-## The kit's own strings
+## The kit’s own strings
 
-Built-in labels such as "Close" and "Loading" are English unless a `KitProvider` sets another language. See [i18n](i18n.md).
+Built-in labels such as “Close” and “Loading” are English unless a `KitProvider` sets another language. See [i18n](i18n.md).

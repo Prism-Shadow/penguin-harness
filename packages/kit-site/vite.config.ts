@@ -16,6 +16,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, type Connect, type Plugin } from "vite";
 
 import { agentFiles } from "./scripts/lib/agent-docs.mjs";
+import { hasCjk, smartQuotes, smartQuotesFrontmatter } from "./scripts/lib/smart-quotes.mjs";
 import { translateSource } from "./scripts/lib/demo-i18n.mjs";
 
 import { createSlugger } from "./src/site/slug";
@@ -104,6 +105,55 @@ function rehypePunctAfterCode() {
         }
       });
       n.children = out;
+    };
+    walk(tree);
+  };
+}
+
+const isZhPage = (file: { path?: string }) => /\.zh\.mdx$/.test(file.path ?? "");
+
+/** The front matter's English title and description take typographic quotes too (smart-quotes.mjs). */
+function remarkSmartQuotesFrontmatter() {
+  return (tree: { children: { type: string; value?: string }[] }, file: { path?: string }) => {
+    if (isZhPage(file)) return;
+    for (const n of tree.children) if (n.type === "yaml" && n.value) n.value = smartQuotesFrontmatter(n.value);
+  };
+}
+
+// Inline-level elements: a quote at the start of one continues the text before it. Any other element
+// starts a new run, so its first quote opens.
+const INLINE = new Set(["a", "em", "strong", "span", "del", "sup", "sub", "abbr", "mdxJsxTextElement"]);
+const SKIP = new Set(["code", "pre", "kbd", "samp", "script", "style"]);
+/** A node's text outside code: Chinese in a code span (`**粗体**`) does not make the sentence Chinese. */
+const proseOf = (n: HastNode): string =>
+  n.type === "text" ? (n.value ?? "") : SKIP.has(n.tagName ?? "") ? "" : (n.children ?? []).map(proseOf).join("");
+const PROSE = new Set(["p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "td", "th", "dt", "dd", "figcaption"]);
+
+/**
+ * English prose takes typographic quotes and the ellipsis character: “Close”, kit’s, Loading…
+ * (DESIGN.md §Voice). Text nodes only, so code spans and fences, JSX attributes and expressions keep
+ * their straight marks; a zh page, and any text with Chinese in it, is left as written.
+ */
+function rehypeSmartQuotes() {
+  return (tree: HastNode, file: { path?: string }) => {
+    if (isZhPage(file)) return;
+    let last = "";
+    const walk = (n: HastNode) => {
+      if (n.type === "text") {
+        n.value = smartQuotes(n.value ?? "", last);
+        last = (n.value ?? "").slice(-1) || last;
+        return;
+      }
+      const name = n.tagName ?? (n as { name?: string }).name ?? "";
+      if (SKIP.has(name)) {
+        last = textOf(n).slice(-1) || last;
+        return;
+      }
+      if (n.type !== "element" && n.type !== "root" && !n.type.startsWith("mdxJsx")) return;
+      if (!INLINE.has(name) && n.type !== "mdxJsxTextElement") last = "";
+      // A paragraph, list item, heading or cell with Chinese in it is Chinese prose, whatever its quotes.
+      if (PROSE.has(name) && hasCjk(proseOf(n))) return;
+      n.children?.forEach(walk);
     };
     walk(tree);
   };
@@ -218,8 +268,9 @@ export default defineConfig({
       ...mdx({
         // Only .mdx is a page: a .md file (DESIGN.md?raw) is imported as text.
         include: /\.mdx$/,
-        remarkPlugins: [remarkGfm, remarkFrontmatter, [remarkMdxFrontmatter, { name: "frontmatter" }]],
-        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle, rehypeKeepQuotes, rehypePunctAfterCode],
+        remarkPlugins: [remarkGfm, remarkFrontmatter, remarkSmartQuotesFrontmatter, [remarkMdxFrontmatter, { name: "frontmatter" }]],
+        // Smart quotes after the heading ids, so an anchor (#the-kit-s-own-strings) does not move.
+        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle, rehypeKeepQuotes, rehypePunctAfterCode, rehypeSmartQuotes],
         providerImportSource: undefined,
       }),
     },

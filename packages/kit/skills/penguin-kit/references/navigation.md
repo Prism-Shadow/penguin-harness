@@ -563,7 +563,7 @@ import {
 </Carousel>
 ```
 
-Give each carousel an `aria-label` that says what it shows. Slides are announced as "1 of 5" unless you pass an `aria-label` to `CarouselItem`.
+Give each carousel an `aria-label` that says what it shows. Slides are announced as “1 of 5” unless you pass an `aria-label` to `CarouselItem`.
 
 ### Composition
 
@@ -651,7 +651,7 @@ Stepper
 
 ## Toc
 
-A page's table of contents that follows the section being read.
+A page’s table of contents that follows the section being read.
 
 - Exports: `Toc`, `TocTitle`, `TocList`, `TocItem`, `TocLink`
 - Full page, every example's source inline: `/docs/components/toc.md` on the kit site
@@ -676,7 +676,7 @@ import { Toc, TocItem, TocLink, TocList, TocTitle } from "@prismshadow/penguin-k
 </Toc>
 ```
 
-`TocTitle` reads "On this page" unless you give it children. `level` on `TocItem` indents a subsection.
+`TocTitle` reads “On this page” unless you give it children. `level` on `TocItem` indents a subsection.
 
 ## Sortable List
 
@@ -717,4 +717,4 @@ export function FallbackOrder() {
 
 `value` is the item ids in order. Render the items from it, and set it again from `onValueChange`. Name the list with `aria-label`.
 
-Screen readers name the handle from `SortableItemLabel`, such as "Drag to reorder: Claude Opus", and announce each move.
+Screen readers name the handle from `SortableItemLabel`, such as “Drag to reorder: Claude Opus”, and announce each move.
