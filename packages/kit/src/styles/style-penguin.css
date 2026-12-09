@@ -1734,7 +1734,7 @@
   }
 
   .pk-bubble-content {
-    @apply rounded-xl border border-transparent px-3 py-2 text-sm leading-relaxed [button,a]:outline-none [button,a]:focus-visible:ring-2 [button,a]:focus-visible:ring-offset-2 [button,a]:focus-visible:ring-offset-background [button,a]:focus-visible:ring-ring group-data-[align=end]/bubble:self-end;
+    @apply rounded-[22px] border border-transparent px-3 py-2.5 text-sm leading-relaxed [button,a]:outline-none [button,a]:focus-visible:ring-2 [button,a]:focus-visible:ring-offset-2 [button,a]:focus-visible:ring-offset-background [button,a]:focus-visible:ring-ring group-data-[align=end]/bubble:self-end;
   }
 
   .pk-bubble-variant-default {
@@ -2457,8 +2457,10 @@
   /* chat & agent build-out */
 
   /* MARK: Prompt Input */
+  /* A soft filled surface, as AI Elements' composer: 18px radius, the field edge at half strength
+     as its fill, no visible edge (the 1px stays for the drag state) and no shadow. */
   .pk-prompt-input-group {
-    @apply rounded-xl bg-card dark:bg-input-fill/30 in-data-dragging:border-dashed in-data-dragging:border-ring;
+    @apply rounded-2xl border-transparent bg-input-fill/50 shadow-none dark:bg-input-fill/50 in-data-dragging:border-dashed in-data-dragging:border-ring;
   }
 
   /* The composer is disabled when its text body is, also inside a PromptInputBody (a
@@ -2491,8 +2493,22 @@
     @apply text-muted-foreground hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground;
   }
 
+  /* On the filled surface the toolbar's controls are 32px pills on the canvas with a hairline,
+     muted until hovered or open (AI Elements' prompt input). */
+  .pk-prompt-input-footer :is(.pk-prompt-input-button, .pk-prompt-input-select-trigger, .pk-model-selector-trigger, .pk-prompt-input-speech-button) {
+    @apply border-border bg-background text-muted-foreground h-8 min-h-8 rounded-full border font-medium shadow-none hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground data-popup-open:bg-muted dark:bg-transparent dark:hover:bg-muted;
+  }
+
+  .pk-prompt-input-footer :is(.pk-prompt-input-select-trigger, .pk-model-selector-trigger, .pk-prompt-input-button:not(.pk-input-group-button-size-icon-sm, .pk-input-group-button-size-icon-xs)) {
+    @apply px-3;
+  }
+
+  .pk-prompt-input-footer .pk-context-trigger {
+    @apply h-8 min-h-8 rounded-full px-2.5;
+  }
+
   .pk-prompt-input-submit {
-    @apply data-initial:transition-none disabled:opacity-100 disabled:bg-input-fill disabled:text-muted-foreground;
+    @apply size-8 rounded-full data-initial:transition-none;
   }
 
   .pk-prompt-input-speech-button {
@@ -2757,6 +2773,7 @@
     @apply text-muted-foreground [&_svg:not([class*='size-'])]:size-4;
   }
 
+  /* Paths in the UI face, as AI Elements' task rows: the directory muted, the name in ink. */
   .pk-changes-path {
     @apply text-[0.8125rem];
   }
@@ -2766,7 +2783,7 @@
   }
 
   .pk-changes-path-name {
-    @apply font-medium text-foreground;
+    @apply text-foreground;
   }
 
   .pk-changes-stat {
@@ -2781,8 +2798,10 @@
     @apply text-[color-mix(in_oklab,var(--destructive)_70%,var(--foreground))];
   }
 
+  /* The row's verb ("Preview") is repeated on every row, so with a mouse it shows only on the row
+     under the pointer or with keyboard focus; on touch it stays, as there is no hover. */
   .pk-changes-item-hint {
-    @apply text-xs text-muted-foreground transition-colors group-hover/changes-item:text-foreground;
+    @apply text-xs text-muted-foreground transition-[color,opacity] group-hover/changes-item:text-foreground pointer-fine:opacity-0 pointer-fine:group-hover/changes-item:opacity-100 pointer-fine:group-focus-visible/changes-item:opacity-100;
   }
 
   .pk-changes-toggle {
@@ -2790,8 +2809,9 @@
   }
 
   /* MARK: Chat Header */
+  /* A 48px bar like shadcn's site header (dashboard-01); the title is a component heading, 500. */
   .pk-chat-header {
-    @apply h-14 gap-3 border-b bg-background px-4;
+    @apply h-12 gap-2 border-b bg-background px-4;
   }
 
   .pk-chat-header-content {
@@ -2799,7 +2819,7 @@
   }
 
   .pk-chat-header-title {
-    @apply font-heading text-sm font-semibold leading-tight;
+    @apply font-heading text-sm font-medium leading-tight;
   }
 
   .pk-chat-header-description {

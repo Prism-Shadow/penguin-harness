@@ -166,7 +166,7 @@ function ChangesPath({
     <span
       data-slot="changes-path"
       title={path}
-      className={cn("pk-changes-path flex min-w-0 flex-1 items-baseline font-mono", className)}
+      className={cn("pk-changes-path flex min-w-0 flex-1 items-baseline", className)}
       {...props}
     >
       {dir && <span className="pk-changes-path-dir min-w-0 shrink-[9999] truncate">{dir}</span>}
@@ -185,7 +185,7 @@ function ChangesStat({
   return (
     <span
       data-slot="changes-stat"
-      className={cn("pk-changes-stat flex shrink-0 items-center font-mono tabular-nums", className)}
+      className={cn("pk-changes-stat flex shrink-0 items-center tabular-nums", className)}
       {...props}
     >
       {additions > 0 && <span className="pk-changes-stat-added">+{additions.toLocaleString("en-US")}</span>}
