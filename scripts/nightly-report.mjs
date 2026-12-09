@@ -230,7 +230,8 @@ function main(env) {
       try {
         excerpts[job.id] = errorLines(gh(["api", `repos/${repo}/actions/jobs/${job.id}/logs`]));
       } catch (err) {
-        excerpts[job.id] = [`(log unavailable: ${String(err.message).split("\n")[0]})`];
+        const reason = String(err.stderr || err.message).trim().split("\n")[0];
+        excerpts[job.id] = [`(log unavailable: ${reason})`];
       }
     }
   }
