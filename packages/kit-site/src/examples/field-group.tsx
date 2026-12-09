@@ -13,10 +13,7 @@ export default function FieldGroupExample() {
     <FieldGroup className="w-full max-w-xs">
       <FieldSet>
         <FieldLabel>Responses</FieldLabel>
-        <FieldDescription>
-          Get notified when ChatGPT responds to requests that take time, like
-          research or image generation.
-        </FieldDescription>
+        <FieldDescription>Only for replies that take longer than a minute.</FieldDescription>
         <FieldGroup data-slot="checkbox-group">
           <Field orientation="horizontal">
             <Checkbox id="push" defaultChecked disabled />
@@ -30,8 +27,7 @@ export default function FieldGroupExample() {
       <FieldSet>
         <FieldLabel>Tasks</FieldLabel>
         <FieldDescription>
-          Get notified when tasks you&apos;ve created have updates.{" "}
-          <a href="#">Manage tasks</a>
+          Only tasks you created. <a href="#">Manage tasks</a>
         </FieldDescription>
         <FieldGroup data-slot="checkbox-group">
           <Field orientation="horizontal">

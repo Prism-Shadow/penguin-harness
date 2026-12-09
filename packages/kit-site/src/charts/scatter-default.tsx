@@ -33,8 +33,7 @@ export default function ChartScatter() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Scatter Chart</CardTitle>
-        <CardDescription>Session length against output tokens</CardDescription>
+        <CardTitle>Session length against output tokens</CardTitle>
       </CardHeader>
       <CardContent>
         <ChartContainer config={chartConfig}>

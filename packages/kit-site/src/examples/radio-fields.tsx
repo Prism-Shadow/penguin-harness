@@ -38,9 +38,6 @@ export function RadioFields() {
       </FieldSet>
       <FieldSet>
         <FieldLegend variant="label">Battery level</FieldLegend>
-        <FieldDescription>
-          Choose your preferred battery level.
-        </FieldDescription>
         <RadioGroup>
           <Field orientation="horizontal">
             <RadioGroupItem value="high" id="battery-high" />
@@ -61,9 +58,7 @@ export function RadioFields() {
           <RadioGroupItem value="option1" id="radio-content-1" />
           <FieldContent>
             <FieldLabel htmlFor="radio-content-1">Enable Touch ID</FieldLabel>
-            <FieldDescription>
-              Enable Touch ID to quickly unlock your device.
-            </FieldDescription>
+            <FieldDescription>Your fingerprint never leaves this Mac.</FieldDescription>
           </FieldContent>
         </Field>
         <Field orientation="horizontal">
@@ -71,11 +66,8 @@ export function RadioFields() {
           <FieldContent>
             <FieldLabel htmlFor="radio-content-2">
               Enable Touch ID and Face ID to make it even faster to unlock your
-              device. This is a long label to test the layout.
+              device.
             </FieldLabel>
-            <FieldDescription>
-              Enable Touch ID to quickly unlock your device.
-            </FieldDescription>
           </FieldContent>
         </Field>
       </RadioGroup>
@@ -85,9 +77,6 @@ export function RadioFields() {
             <RadioGroupItem value="title1" id="radio-title-1" />
             <FieldContent>
               <FieldTitle>Enable Touch ID</FieldTitle>
-              <FieldDescription>
-                Enable Touch ID to quickly unlock your device.
-              </FieldDescription>
             </FieldContent>
           </Field>
         </FieldLabel>
@@ -97,11 +86,8 @@ export function RadioFields() {
             <FieldContent>
               <FieldTitle>
                 Enable Touch ID and Face ID to make it even faster to unlock
-                your device. This is a long label to test the layout.
+                your device.
               </FieldTitle>
-              <FieldDescription>
-                Enable Touch ID to quickly unlock your device.
-              </FieldDescription>
             </FieldContent>
           </Field>
         </FieldLabel>

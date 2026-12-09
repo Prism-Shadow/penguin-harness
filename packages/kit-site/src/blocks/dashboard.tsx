@@ -1,3 +1,4 @@
+// copy-ignore 40: the descriptions give a scope or a unit (all models, millions of tokens)
 import * as React from "react"
 import {
   ActivityIcon,
@@ -45,7 +46,6 @@ import {
   Separator,
   Sheet,
   SheetContent,
-  SheetDescription,
   SheetFooter,
   SheetHeader,
   SheetTitle,
@@ -85,8 +85,8 @@ import type { BlockMeta } from "../site/blocks"
 
 export const meta: BlockMeta = {
   description: {
-    en: "A usage console with a sidebar, a filter strip, stat cards, charts and a session table",
-    zh: "用量控制台：侧边栏、筛选条、指标卡、图表和会话表",
+    en: "Usage console with charts",
+    zh: "带图表的用量控制台",
   },
   category: "dashboard",
   featured: true,
@@ -107,7 +107,6 @@ const copy = {
     model: "Model",
     allModels: "All models",
     filters: "Filters",
-    filtersLead: "Narrow the usage to the work you care about.",
     machines: "Machines",
     thisMac: "This Mac",
     status: "Status",
@@ -120,15 +119,13 @@ const copy = {
       { label: "Approvals waiting", value: "3", queue: "2 new", headline: "Oldest waiting 14 min", note: "On build-box-02 and this Mac" },
     ],
     daily: "Tokens per day",
-    dailyLead: "Input and output, last 30 days",
     input: "Input",
     output: "Output",
     day: (n: number) => `Jun ${n}`,
     byModel: "By model",
     byModelLead: "Millions of tokens",
     tokensM: "Tokens (M)",
-    recent: "Recent sessions",
-    recentLead: "The sessions that used the most this period",
+    recent: "Top sessions this period",
     cols: { session: "Session", model: "Model", status: "Status", tokens: "Tokens", cost: "Cost" },
     states: { running: "Running", waiting: "Waiting", done: "Done", failed: "Failed" } as Record<RunState, string>,
     sessions: [
@@ -140,7 +137,7 @@ const copy = {
     ],
   },
   zh: {
-    project: "项目",
+    project: "Project",
     console: "控制台",
     nav: ["概览", "会话", "机器", "模型", "用量"],
     title: "用量",
@@ -149,7 +146,6 @@ const copy = {
     model: "模型",
     allModels: "全部模型",
     filters: "筛选",
-    filtersLead: "只看你关心的那部分用量。",
     machines: "机器",
     thisMac: "这台 Mac",
     status: "状态",
@@ -162,15 +158,13 @@ const copy = {
       { label: "待审批", value: "3", queue: "新增 2 条", headline: "最早的已等 14 分钟", note: "在 build-box-02 和这台 Mac 上" },
     ],
     daily: "每日 Token",
-    dailyLead: "输入和输出，最近 30 天",
     input: "输入",
     output: "输出",
-    day: (n: number) => `6月${n}日`,
+    day: (n: number) => `6 月 ${n} 日`,
     byModel: "按模型",
     byModelLead: "单位：百万 Token",
     tokensM: "Token（百万）",
-    recent: "最近的会话",
-    recentLead: "本周期用量最多的会话",
+    recent: "本周期用量最多的会话",
     cols: { session: "会话", model: "模型", status: "状态", tokens: "Token", cost: "费用" },
     states: { running: "运行中", waiting: "等待中", done: "已完成", failed: "失败" } as Record<RunState, string>,
     sessions: ["把设置表单迁移到 Field", "修复会话列表里不稳定的 e2e", "起草 0.3 的发布说明", "审查主题包导入器", "把 Base UI 升到 1.6"],
@@ -234,7 +228,6 @@ function FiltersSheet() {
       <SheetContent side="right">
         <SheetHeader>
           <SheetTitle>{t.filters}</SheetTitle>
-          <SheetDescription>{t.filtersLead}</SheetDescription>
         </SheetHeader>
         <div className="flex flex-col gap-6 overflow-y-auto px-4">
           <FieldSet>
@@ -419,7 +412,6 @@ export default function DashboardBlock() {
             <Card className="@4xl/main:col-span-2">
               <CardHeader>
                 <CardTitle>{t.daily}</CardTitle>
-                <CardDescription>{t.dailyLead}</CardDescription>
               </CardHeader>
               <CardContent>
                 <ChartContainer config={dailyConfig} className="aspect-auto h-60 w-full">
@@ -476,7 +468,6 @@ export default function DashboardBlock() {
           <Card>
             <CardHeader>
               <CardTitle>{t.recent}</CardTitle>
-              <CardDescription>{t.recentLead}</CardDescription>
             </CardHeader>
             <CardContent>
               <Table>

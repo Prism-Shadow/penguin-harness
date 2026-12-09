@@ -27,9 +27,7 @@ export function AlertDialogSmallWithMedia() {
             <BluetoothIcon />
           </AlertDialogMedia>
           <AlertDialogTitle>Allow accessory to connect?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Do you want to allow the USB accessory to connect to this device?
-          </AlertDialogDescription>
+          <AlertDialogDescription>It can read files on this device.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Don&apos;t allow</AlertDialogCancel>

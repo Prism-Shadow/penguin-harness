@@ -4,7 +4,6 @@ import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@prismshadow/penguin-kit"
@@ -25,7 +24,7 @@ const messages = Array.from({ length: 12 }, (_, index) => ({
   text:
     index % 2 === 0
       ? `Check section ${index + 1} of the transcript.`
-      : `Section ${index + 1} is ready. Scroll state updates without rerendering the rows.`,
+      : `Section ${index + 1} has no issues.`,
 })) satisfies Array<{
   id: string
   role: "user" | "assistant"
@@ -37,9 +36,6 @@ export function MessageScrollerState() {
     <Card className="mx-auto h-112 w-full max-w-md gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
       <CardHeader className="border-b">
         <CardTitle>Scroll state</CardTitle>
-        <CardDescription>
-          Read scroll state in JavaScript with the state hook.
-        </CardDescription>
       </CardHeader>
       <CardContent className="min-h-0 flex-1 p-0">
         <MessageScrollerProvider defaultScrollPosition="start">

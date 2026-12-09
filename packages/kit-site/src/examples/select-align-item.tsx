@@ -37,9 +37,7 @@ export function SelectAlignItem() {
       <Field orientation="horizontal">
         <FieldContent>
           <FieldLabel htmlFor="align-item">Align item</FieldLabel>
-          <FieldDescription>
-            Toggle to align the item with the trigger.
-          </FieldDescription>
+          <FieldDescription>The list opens over the trigger.</FieldDescription>
         </FieldContent>
         <Switch
           id="align-item"

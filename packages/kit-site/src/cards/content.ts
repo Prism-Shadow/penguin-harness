@@ -5,7 +5,6 @@ type State = "running" | "waiting" | "done"
 const en = {
   sessions: {
     title: "Sessions",
-    description: "What your agents are working on.",
     active: "Active",
     all: "All",
     items: [
@@ -35,7 +34,7 @@ const en = {
   },
   composer: {
     title: "New session",
-    description: "Describe the task. The agent asks before it writes outside the project.",
+    description: "The agent asks before it writes outside the project.",
     placeholder: "Refactor the settings page to use the new Field component…",
     attach: "Attach a file",
     send: "Send",
@@ -46,7 +45,8 @@ const en = {
   },
   machines: {
     title: "Machines",
-    description: "Where sessions run.",
+    offline: "{n} offline",
+    allOnline: "All online",
     items: [
       { name: "This Mac", meta: "macOS 27 · 12 cores", status: "Online", online: true, local: true },
       { name: "build-box-02", meta: "Ubuntu 26.04 · SSH", status: "Online", online: true, local: false },
@@ -54,10 +54,9 @@ const en = {
     ],
   },
   permissions: {
-    title: "Permissions",
-    description: "What agents may do without asking.",
+    title: "Allowed without asking",
     items: [
-      { label: "Read files in the project", description: "Always allowed.", on: true },
+      { label: "Read files in the project", description: "", on: true },
       { label: "Run tests and linters", description: "Commands listed in the project config.", on: true },
       { label: "Install dependencies", description: "Asks every time when off.", on: false },
     ],
@@ -75,14 +74,13 @@ const en = {
   },
   activity: {
     title: "Sessions this week",
-    description: "Runs started per day",
+    description: "Sessions started per day",
     days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
     series: "Sessions",
     up: "18% more than last week",
   },
   changes: {
-    title: "Changes",
-    description: "Waiting for your review.",
+    title: "Changes to review",
     items: [
       { path: "packages/kit/src/components/field.tsx", added: 128, removed: 41 },
       { path: "packages/web/src/settings/page.tsx", added: 64, removed: 97 },
@@ -93,7 +91,6 @@ const en = {
   },
   agent: {
     title: "New agent",
-    description: "A preset for sessions you start often.",
     name: "Name",
     namePlaceholder: "Release notes writer",
     model: "Model",
@@ -104,7 +101,7 @@ const en = {
   },
   budget: {
     title: "Spend by project",
-    description: "This month, by agent.",
+    description: "This month",
     agents: ["Coder", "Reviewer", "Planner"],
     projects: [
       { name: "penguin-harness", parts: [42, 18, 6] },
@@ -123,7 +120,6 @@ export type CardContent = typeof en
 const zh: CardContent = {
   sessions: {
     title: "会话",
-    description: "Agent 们正在做的事。",
     active: "进行中",
     all: "全部",
     items: [
@@ -153,8 +149,8 @@ const zh: CardContent = {
   },
   composer: {
     title: "新会话",
-    description: "描述任务。Agent 要写项目以外的文件前会先问你。",
-    placeholder: "把设置页重构成新的 Field 组件……",
+    description: "Agent 写项目以外的文件前会先问你。",
+    placeholder: "把设置页重构成新的 Field 组件…",
     attach: "添加附件",
     send: "发送",
     model: "模型",
@@ -164,7 +160,8 @@ const zh: CardContent = {
   },
   machines: {
     title: "机器",
-    description: "会话在哪里运行。",
+    offline: "{n} 台离线",
+    allOnline: "全部在线",
     items: [
       { name: "这台 Mac", meta: "macOS 27 · 12 核", status: "在线", online: true, local: true },
       { name: "build-box-02", meta: "Ubuntu 26.04 · SSH", status: "在线", online: true, local: false },
@@ -172,10 +169,9 @@ const zh: CardContent = {
     ],
   },
   permissions: {
-    title: "权限",
-    description: "Agent 不用问就能做的事。",
+    title: "无需询问即可执行",
     items: [
-      { label: "读取项目里的文件", description: "始终允许。", on: true },
+      { label: "读取项目里的文件", description: "", on: true },
       { label: "运行测试和 lint", description: "限项目配置里列出的命令。", on: true },
       { label: "安装依赖", description: "关闭时每次都会询问。", on: false },
     ],
@@ -193,14 +189,13 @@ const zh: CardContent = {
   },
   activity: {
     title: "本周会话",
-    description: "每天开始的运行次数",
+    description: "每天新建的会话数",
     days: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
     series: "会话",
     up: "比上周多 18%",
   },
   changes: {
-    title: "改动",
-    description: "等你审查。",
+    title: "待审查的改动",
     items: [
       { path: "packages/kit/src/components/field.tsx", added: 128, removed: 41 },
       { path: "packages/web/src/settings/page.tsx", added: 64, removed: 97 },
@@ -211,18 +206,17 @@ const zh: CardContent = {
   },
   agent: {
     title: "新建 Agent",
-    description: "把常用的会话设置存成预设。",
     name: "名称",
     namePlaceholder: "发布说明撰写",
     model: "模型",
     instructions: "指令",
-    instructionsPlaceholder: "读一遍上个标签以来合并的拉取请求，起草发布说明……",
+    instructionsPlaceholder: "读一遍上个标签以来合并的拉取请求，起草发布说明…",
     create: "创建 Agent",
     cancel: "取消",
   },
   budget: {
     title: "各项目花费",
-    description: "本月，按 Agent 统计。",
+    description: "本月",
     agents: ["编码", "审查", "规划"],
     projects: [
       { name: "penguin-harness", parts: [42, 18, 6] },

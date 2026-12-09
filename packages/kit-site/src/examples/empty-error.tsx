@@ -18,7 +18,7 @@ export default function EmptyError() {
           <TriangleAlertIcon />
         </EmptyMedia>
         <EmptyTitle>Sessions failed to load</EmptyTitle>
-        <EmptyDescription>The server did not answer. Check that it is running, then try again.</EmptyDescription>
+        <EmptyDescription>Check that the server is running, then try again.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button variant="outline" size="sm">

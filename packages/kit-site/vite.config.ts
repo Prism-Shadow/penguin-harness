@@ -125,7 +125,7 @@ function agentDocs(): Plugin {
 }
 
 /**
- * `examples/<name>.tsx?zh` is the demo with its copy in Chinese, from examples/zh.json (see
+ * `examples/<name>.tsx?zh` (and `charts/<name>.tsx?zh`) is the demo with its copy in Chinese, from examples/zh.json (see
  * scripts/lib/demo-i18n.mjs). The English file stays the source shown under View Code.
  */
 function demoLocale(): Plugin {
@@ -135,10 +135,13 @@ function demoLocale(): Plugin {
     enforce: "pre",
     transform(code, id) {
       const [file, query] = id.split("?");
-      if (query !== "zh" || !file.includes("/src/examples/") || !file.endsWith(".tsx")) return null;
+      const chart = file.includes("/src/charts/");
+      if (query !== "zh" || !(chart || file.includes("/src/examples/")) || !file.endsWith(".tsx")) return null;
       this.addWatchFile(dict);
       const map = JSON.parse(fs.readFileSync(dict, "utf8")) as Record<string, string>;
-      return { code: translateSource(code, map, path.basename(file)), map: null };
+      // Charts keep their English `title`/`description` exports (the /charts.md index) and format dates in Chinese.
+      const opts = chart || path.basename(file) === "chart-demo.tsx" ? { skipExports: chart, dateLocale: "zh-CN" } : {};
+      return { code: translateSource(code, map, path.basename(file), opts), map: null };
     },
     handleHotUpdate({ file, server }) {
       if (file !== dict) return;

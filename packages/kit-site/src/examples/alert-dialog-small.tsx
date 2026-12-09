@@ -20,9 +20,7 @@ export function AlertDialogSmall() {
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
           <AlertDialogTitle>Allow accessory to connect?</AlertDialogTitle>
-          <AlertDialogDescription>
-            Do you want to allow the USB accessory to connect to this device?
-          </AlertDialogDescription>
+          <AlertDialogDescription>It can read files on this device.</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Don&apos;t allow</AlertDialogCancel>

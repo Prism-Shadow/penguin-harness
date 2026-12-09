@@ -4,7 +4,6 @@ import * as React from "react"
 
 import {
   Field,
-  FieldDescription,
   FieldLabel,
 } from "@prismshadow/penguin-kit"
 import {
@@ -53,13 +52,6 @@ export function ToggleGroupFontWeightSelector() {
           <span className="text-xs text-muted-foreground">Bold</span>
         </ToggleGroupItem>
       </ToggleGroup>
-      <FieldDescription>
-        Use{" "}
-        <code className="rounded-md bg-muted px-1 py-0.5 font-mono">
-          font-{fontWeight}
-        </code>{" "}
-        to set the font weight.
-      </FieldDescription>
     </Field>
   )
 }

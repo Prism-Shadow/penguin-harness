@@ -26,7 +26,7 @@ export function CollapsibleSettings() {
     <Card className="mx-auto w-full max-w-xs" size="sm">
       <CardHeader>
         <CardTitle>Radius</CardTitle>
-        <CardDescription>Set the corner radius of the element.</CardDescription>
+        <CardDescription>In pixels, 0–24</CardDescription>
       </CardHeader>
       <CardContent>
         <Collapsible

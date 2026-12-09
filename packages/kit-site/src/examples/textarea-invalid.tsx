@@ -14,7 +14,7 @@ export function TextareaInvalid() {
         placeholder="Type your message here."
         aria-invalid
       />
-      <FieldDescription>Please enter a valid message.</FieldDescription>
+      <FieldDescription>Enter at least 10 characters.</FieldDescription>
     </Field>
   )
 }

@@ -10,7 +10,6 @@ import {
   CardTitle,
 } from "@prismshadow/penguin-kit"
 import { Field, FieldGroup, FieldLabel } from "@prismshadow/penguin-kit"
-import { Input } from "@prismshadow/penguin-kit"
 import {
   InputGroup,
   InputGroupAddon,
@@ -23,8 +22,8 @@ export function InputGroupInCard() {
   return (
     <Card className="w-full">
       <CardHeader>
-        <CardTitle>Card with input group</CardTitle>
-        <CardDescription>This is a card with an input group.</CardDescription>
+        <CardTitle>Send feedback</CardTitle>
+        <CardDescription>We reply by email within 2 days.</CardDescription>
       </CardHeader>
       <CardContent>
         <FieldGroup>
@@ -60,7 +59,7 @@ export function InputGroupInCard() {
             <InputGroup>
               <InputGroupTextarea
                 id="feedback-textarea"
-                placeholder="Share your thoughts..."
+                placeholder="Share your thoughts…"
                 className="min-h-[100px]"
               />
               <InputGroupAddon align="block-end">
@@ -72,7 +71,7 @@ export function InputGroupInCard() {
       </CardContent>
       <CardFooter className="justify-end gap-2">
         <Button variant="outline">Cancel</Button>
-        <Button>Submit</Button>
+        <Button>Send</Button>
       </CardFooter>
     </Card>
   )

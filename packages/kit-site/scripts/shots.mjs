@@ -77,6 +77,8 @@ async function settle(page) {
 
 /** Loads every iframe (lazy ones too, for full-page shots) and every video's first frame or poster. */
 async function settleMedia(page) {
+  // A streaming HtmlPreview mounts its frame only when the page has arrived: wait for that first.
+  await page.waitForFunction(() => !document.querySelector("[data-streaming]"), null, { timeout: 10000 }).catch(() => {});
   const frames = [page, ...page.frames().slice(1)];
   for (const f of frames)
     await f
@@ -226,7 +228,16 @@ try {
             fs.mkdirSync(dir, { recursive: true });
             const name = `${mode}-${lang}-${width}${worst ? "-worst" : ""}`;
             const file = path.join(dir, `${name}.png`);
-            await page.screenshot({ path: file, fullPage: full });
+            if (full && (await page.locator("iframe").count())) {
+              // Chromium's fullPage capture leaves a sandboxed (out-of-process) frame below the first
+              // screen blank, an HtmlPreview's included: grow the viewport to the page instead.
+              const viewport = page.viewportSize();
+              const height = await page.evaluate(() => document.documentElement.scrollHeight);
+              await page.setViewportSize({ width: viewport.width, height: Math.min(height, 16000) });
+              await page.waitForTimeout(400);
+              await page.screenshot({ path: file });
+              await page.setViewportSize(viewport);
+            } else await page.screenshot({ path: file, fullPage: full });
             console.log(path.relative(repo, file));
             count++;
             if (states && !worst) {

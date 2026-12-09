@@ -24,7 +24,7 @@ import { htmlLang, usePrefs } from "../site/prefs"
 const copy = {
   en: {
     title: "Building blocks for agent tools",
-    lead: "Whole screens composed from the kit: settings, checks, reviews, file browsers, dashboards and sign-in. Open one, read its source, copy it into your app.",
+    lead: "Copy a whole screen into your app.",
     browse: "Browse blocks",
     components: "View components",
     preview: "Preview",
@@ -49,7 +49,7 @@ const copy = {
         打造的整屏区块
       </>
     ),
-    lead: "用组件库拼好的完整界面：设置、检查、清理确认、文件浏览、控制台和登录。打开一个，读它的源码，复制到你的应用里。",
+    lead: "把整个界面复制到你的应用里。",
     browse: "浏览区块",
     components: "查看组件",
     preview: "预览",

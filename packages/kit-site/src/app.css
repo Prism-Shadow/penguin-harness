@@ -84,19 +84,28 @@
   .kit-table-wrap th {
     @apply border-b py-2.5 pr-4 text-left font-medium whitespace-nowrap last:pr-0;
   }
-  /* Inline code breaks anywhere in prose; in a table it stays whole and the table scrolls instead. */
-  .kit-prose .kit-table-wrap code {
+  /* Inline code breaks anywhere in prose; in a table it breaks only at spaces (a union type wraps
+     between its members, a prop name never splits) and the table scrolls instead. The td raises the
+     specificity over the prose rule's :not() list. A cell that holds only a prop name never wraps. */
+  .kit-prose .kit-table-wrap td code {
     overflow-wrap: normal;
+  }
+  .kit-table-wrap td:first-child:has(> code:only-child) {
+    @apply whitespace-nowrap;
   }
   .kit-table-wrap td {
     @apply border-b py-3 pr-4 align-top last:pr-0;
   }
-  /* A cell with prose in it is never narrower than 12rem (an empty 12rem block sets its
-     min-content width), so on a phone the table scrolls instead of crushing a Description column
-     to a word per line. Code wraps only at spaces. */
+  /* A cell with prose in it is never narrower than 6.5rem, and the last column (an API table's
+     Description) never narrower than 12rem (an empty block sets the cell's min-content width), so
+     the table scrolls instead of crushing a Description column to a word per line, and the
+     Description, not the Prop and Type columns, takes the room that is left. Code wraps only at spaces. */
   .kit-table-wrap td:not(:empty, :has(> code:only-child))::before {
     content: "";
     display: block;
+    width: 6.5rem;
+  }
+  .kit-table-wrap td:last-child:not(:empty, :has(> code:only-child))::before {
     width: 12rem;
   }
   /* A pattern page's tables (states, rules, copy) run to four or five columns, so their prose

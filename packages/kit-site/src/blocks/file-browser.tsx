@@ -45,7 +45,7 @@ const copy = {
     files: "Files",
     open: "Open in editor",
     refresh: "Refresh",
-    placeholder: "The preview shows the file's text here.",
+    placeholder: "Choose a file to preview it",
     image: "An ice shelf under a low sun",
   },
   zh: {
@@ -53,7 +53,7 @@ const copy = {
     files: "文件",
     open: "在编辑器中打开",
     refresh: "刷新",
-    placeholder: "预览会在这里显示文件内容。",
+    placeholder: "选择一个文件即可预览",
     image: "低垂太阳下的冰架",
   },
 }
@@ -64,8 +64,8 @@ function useCopy() {
 
 export const meta = {
   description: {
-    en: "A file browser: a searchable tree beside a preview of the chosen file, in a resizable frame with its own toolbar.",
-    zh: "文件浏览器：可搜索的文件树，旁边预览选中的文件；两栏可拖动调整宽度，顶部有工具栏。",
+    en: "File tree with a preview",
+    zh: "带预览的文件树",
   },
   category: "files",
   featured: true,

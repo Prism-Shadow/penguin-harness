@@ -10,7 +10,6 @@ import {
   Drawer,
   DrawerClose,
   DrawerContent,
-  DrawerDescription,
   DrawerFooter,
   DrawerHeader,
   DrawerTitle,
@@ -90,9 +89,6 @@ export function DrawerDemo() {
       <DrawerContent>
         <DrawerHeader>
           <DrawerTitle>Pick a delivery time</DrawerTitle>
-          <DrawerDescription>
-            We&apos;ll prepare your order as soon as possible.
-          </DrawerDescription>
         </DrawerHeader>
         <div className="flex-1 scroll-fade overflow-y-auto p-4">
           <RadioGroup

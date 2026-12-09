@@ -40,8 +40,7 @@ export default function ChartScatterMultiple() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Scatter Chart - Multiple</CardTitle>
-        <CardDescription>Time to first token against prompt size</CardDescription>
+        <CardTitle>Time to first token against prompt size</CardTitle>
       </CardHeader>
       <CardContent>
         <ChartContainer config={chartConfig}>

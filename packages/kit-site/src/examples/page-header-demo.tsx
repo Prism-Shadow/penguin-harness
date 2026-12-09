@@ -17,7 +17,7 @@ export default function PageHeaderDemo() {
     <PageHeader className="w-full max-w-3xl">
       <PageHeaderContent>
         <PageHeaderTitle>Agents</PageHeaderTitle>
-        <PageHeaderDescription>The agents your sessions can run, and what each may do.</PageHeaderDescription>
+        <PageHeaderDescription>2 running</PageHeaderDescription>
       </PageHeaderContent>
       <PageHeaderActions>
         <InputGroup className="w-56 max-sm:flex-1">

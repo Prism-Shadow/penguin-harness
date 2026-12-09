@@ -1,11 +1,9 @@
-import { TrendingUpIcon } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, Cell, LabelList } from "recharts"
 
 import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
   ChartContainer,
@@ -36,8 +34,8 @@ export default function ChartBarNegative() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Bar Chart - Negative</CardTitle>
-        <CardDescription>Sessions run in the last 6 months</CardDescription>
+        <CardTitle>Change in sessions</CardTitle>
+        <CardDescription>Against the month before</CardDescription>
       </CardHeader>
       <CardContent>
         <ChartContainer config={chartConfig}>
@@ -56,12 +54,6 @@ export default function ChartBarNegative() {
           </BarChart>
         </ChartContainer>
       </CardContent>
-      <CardFooter className="flex-col items-start gap-1 text-sm">
-        <div className="flex items-center gap-2 leading-none font-medium">
-          Trending up by 5.2% this month <TrendingUpIcon className="size-4" />
-        </div>
-        <div className="text-muted-foreground leading-none">January – June 2026</div>
-      </CardFooter>
     </Card>
   )
 }

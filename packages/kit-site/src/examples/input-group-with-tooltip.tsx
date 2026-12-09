@@ -15,7 +15,6 @@ import {
 } from "@prismshadow/penguin-kit"
 import {
   Field,
-  FieldDescription,
   FieldGroup,
   FieldLabel,
 } from "@prismshadow/penguin-kit"
@@ -66,9 +65,6 @@ export function InputGroupWithTooltip({
               </Tooltip>
             </InputGroupAddon>
           </InputGroup>
-          <FieldDescription>
-            This is a description of the input group.
-          </FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor="input-dropdown-21">Dropdown</FieldLabel>
@@ -102,9 +98,6 @@ export function InputGroupWithTooltip({
               </DropdownMenu>
             </InputGroupAddon>
           </InputGroup>
-          <FieldDescription>
-            This is a description of the input group.
-          </FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor="input-secure-19">Popover</FieldLabel>
@@ -137,9 +130,6 @@ export function InputGroupWithTooltip({
               </InputGroupButton>
             </InputGroupAddon>
           </InputGroup>
-          <FieldDescription>
-            This is a description of the input group.
-          </FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor="url">Button group</FieldLabel>
@@ -153,9 +143,6 @@ export function InputGroupWithTooltip({
             </InputGroup>
             <ButtonGroupText>.com</ButtonGroupText>
           </ButtonGroup>
-          <FieldDescription>
-            This is a description of the input group.
-          </FieldDescription>
         </Field>
       </FieldGroup>
     </>

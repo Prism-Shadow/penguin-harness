@@ -42,9 +42,8 @@ export function InputGroupTextareaExamples() {
             placeholder="Enter your text here..."
           />
         </InputGroup>
-        <FieldDescription>
-          This is a description of the input group.
-        </FieldDescription>
+        {/* copy-ignore-next-line 41: one field shown in four states */}
+        <FieldDescription>Up to 2,000 characters.</FieldDescription>
       </Field>
       <Field data-invalid="true">
         <FieldLabel htmlFor="textarea-header-footer-14">Invalid</FieldLabel>
@@ -55,9 +54,7 @@ export function InputGroupTextareaExamples() {
             aria-invalid="true"
           />
         </InputGroup>
-        <FieldDescription>
-          This is a description of the input group.
-        </FieldDescription>
+        <FieldDescription>Up to 2,000 characters.</FieldDescription>
       </Field>
       <Field data-disabled="true">
         <FieldLabel htmlFor="textarea-header-footer-15">Disabled</FieldLabel>
@@ -68,9 +65,7 @@ export function InputGroupTextareaExamples() {
             disabled
           />
         </InputGroup>
-        <FieldDescription>
-          This is a description of the input group.
-        </FieldDescription>
+        <FieldDescription>Up to 2,000 characters.</FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor="prompt-31">Addon (block-start)</FieldLabel>
@@ -81,9 +76,7 @@ export function InputGroupTextareaExamples() {
             <InfoIcon className="ml-auto text-muted-foreground" />
           </InputGroupAddon>
         </InputGroup>
-        <FieldDescription>
-          This is a description of the input group.
-        </FieldDescription>
+        <FieldDescription>Up to 2,000 characters.</FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor="textarea-header-footer-30">

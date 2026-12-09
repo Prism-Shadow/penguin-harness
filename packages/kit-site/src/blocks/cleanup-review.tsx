@@ -20,8 +20,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A cleanup review: what a cleanup would delete, grouped, sized and checked before anything goes.",
-    zh: "清理确认：一次清理将删除的内容，分组列出大小，逐项勾选后再删除。",
+    en: "Cleanup review before anything is deleted",
+    zh: "删除前的清理确认",
   },
   category: "lists",
   height: 760,
@@ -34,7 +34,7 @@ type Group = { key: string; name: string; note?: string; items: Entry[] }
 const copy = {
   en: {
     title: "Free up disk space",
-    lead: "Check what to delete. Nothing is removed until you confirm.",
+    lead: "Nothing is removed until you confirm.",
     count: (n: number, size: string) => `${n} items, ${size}`,
     selectAll: "Select all",
     deselectAll: "Deselect all",
@@ -65,7 +65,7 @@ const copy = {
   },
   zh: {
     title: "释放磁盘空间",
-    lead: "勾选要删除的内容。确认之前什么都不会删。",
+    lead: "确认之前什么都不会删。",
     count: (n: number, size: string) => `${n} 项，${size}`,
     selectAll: "全选",
     deselectAll: "取消全选",

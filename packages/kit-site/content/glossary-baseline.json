@@ -1,10 +1,10 @@
 {
-  "missing-term": 55,
-  "pair-forbidden": 11,
-  "forbidden": 27,
-  "spacing": 15,
+  "missing-term": 16,
+  "pair-forbidden": 1,
+  "forbidden": 0,
+  "spacing": 2,
   "punctuation": 0,
   "ascii-ellipsis": 0,
   "you-formal": 0,
-  "trailing-period": 1
+  "trailing-period": 0
 }

@@ -1,10 +1,7 @@
 import { Button } from "@prismshadow/penguin-kit"
 import {
   Dialog,
-  DialogClose,
   DialogContent,
-  DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -19,10 +16,6 @@ export function DialogNoCloseButton() {
       <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>No close button</DialogTitle>
-          <DialogDescription>
-            This dialog doesn&apos;t have a close button in the top-right
-            corner.
-          </DialogDescription>
         </DialogHeader>
       </DialogContent>
     </Dialog>

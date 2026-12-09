@@ -2,7 +2,6 @@ import { Button } from "@prismshadow/penguin-kit"
 import {
   Popover,
   PopoverContent,
-  PopoverDescription,
   PopoverHeader,
   PopoverTitle,
   PopoverTrigger,
@@ -18,9 +17,6 @@ export function PopoverBasic() {
         <PopoverContent align="start">
           <PopoverHeader>
             <PopoverTitle>Dimensions</PopoverTitle>
-            <PopoverDescription>
-              Set the dimensions for the layer.
-            </PopoverDescription>
           </PopoverHeader>
         </PopoverContent>
       </Popover>

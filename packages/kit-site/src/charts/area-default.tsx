@@ -1,4 +1,3 @@
-import { TrendingUpIcon } from "lucide-react"
 import { Area, AreaChart, CartesianGrid, XAxis } from "recharts"
 
 import {
@@ -37,8 +36,9 @@ export default function ChartAreaDefault() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Area Chart</CardTitle>
-        <CardDescription>Sessions run in the last 6 months</CardDescription>
+        <CardTitle>Sessions per month</CardTitle>
+        {/* copy-ignore-next-line 41: every chart in the gallery plots the same six months */}
+        <CardDescription>Last 6 months</CardDescription>
       </CardHeader>
       <CardContent>
         <ChartContainer config={chartConfig}>
@@ -62,12 +62,7 @@ export default function ChartAreaDefault() {
           </AreaChart>
         </ChartContainer>
       </CardContent>
-      <CardFooter className="flex-col items-start gap-1 text-sm">
-        <div className="flex items-center gap-2 leading-none font-medium">
-          Trending up by 5.2% this month <TrendingUpIcon className="size-4" />
-        </div>
-        <div className="text-muted-foreground leading-none">January – June 2026</div>
-      </CardFooter>
+      <CardFooter className="text-muted-foreground text-sm">Peak in February: 305</CardFooter>
     </Card>
   )
 }

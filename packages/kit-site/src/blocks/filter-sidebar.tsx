@@ -34,8 +34,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A filter sidebar: search, one-of categories and checkbox facets with counts beside the results; on a phone the same filters open in a sheet.",
-    zh: "筛选侧栏：搜索、单选分类和带数量的多选条件，结果列在旁边；手机上同样的筛选在底部面板里打开。",
+    en: "Filter sidebar with counts",
+    zh: "带计数的筛选侧边栏",
   },
   category: "lists",
   height: 720,
@@ -46,7 +46,7 @@ type Capability = "vision" | "tools" | "reasoning"
 type Model = { id: string; name: string; provider: string; context: number; caps: Capability[]; note: { en: string; zh: string } }
 
 const models: Model[] = [
-  { id: "opus", name: "Claude Opus", provider: "Anthropic", context: 200, caps: ["vision", "tools", "reasoning"], note: { en: "Long agentic runs and hard refactors.", zh: "长时间的智能体任务和复杂重构。" } },
+  { id: "opus", name: "Claude Opus", provider: "Anthropic", context: 200, caps: ["vision", "tools", "reasoning"], note: { en: "Long agentic runs and hard refactors.", zh: "长时间的 Agent 任务和复杂重构。" } },
   { id: "sonnet", name: "Claude Sonnet", provider: "Anthropic", context: 1000, caps: ["vision", "tools", "reasoning"], note: { en: "The everyday default for coding sessions.", zh: "日常写代码会话的默认选择。" } },
   { id: "haiku", name: "Claude Haiku", provider: "Anthropic", context: 200, caps: ["vision", "tools"], note: { en: "Fast summaries, titles and triage.", zh: "快速摘要、标题和分诊。" } },
   { id: "gpt", name: "GPT-5", provider: "OpenAI", context: 400, caps: ["vision", "tools", "reasoning"], note: { en: "Second opinion on reviews.", zh: "评审时的第二意见。" } },
@@ -84,7 +84,7 @@ const copy = {
     search: "搜索模型",
     kind: "显示",
     kinds: { all: "全部模型", vision: "支持图像", reasoning: "支持推理" },
-    provider: "提供方",
+    provider: "Provider",
     capability: "能力",
     caps: { vision: "图像", tools: "工具", reasoning: "推理" } as Record<Capability, string>,
     context: (k: number) => (k >= 1000 ? `${k / 1000}M 上下文` : `${k}k 上下文`),

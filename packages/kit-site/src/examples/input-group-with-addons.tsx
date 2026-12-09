@@ -13,7 +13,6 @@ import { toast } from "@prismshadow/penguin-kit"
 
 import {
   Field,
-  FieldDescription,
   FieldGroup,
   FieldLabel,
 } from "@prismshadow/penguin-kit"
@@ -110,9 +109,6 @@ export function InputGroupWithAddons() {
             <InfoIcon />
           </InputGroupAddon>
         </InputGroup>
-        <FieldDescription>
-          This is a description of the input group.
-        </FieldDescription>
       </Field>
       <Field>
         <FieldLabel htmlFor="input-label-10">Label</FieldLabel>

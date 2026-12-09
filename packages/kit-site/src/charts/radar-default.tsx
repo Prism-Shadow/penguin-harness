@@ -1,4 +1,3 @@
-import { TrendingUpIcon } from "lucide-react"
 import { PolarAngleAxis, PolarGrid, Radar, RadarChart } from "recharts"
 
 import {
@@ -37,25 +36,20 @@ export default function ChartRadarDefault() {
   return (
     <Card>
       <CardHeader className="items-center pb-4 text-center">
-        <CardTitle>Radar Chart</CardTitle>
-        <CardDescription>Sessions run in the last 6 months</CardDescription>
+        <CardTitle>Sessions per month</CardTitle>
+        <CardDescription>Last 6 months</CardDescription>
       </CardHeader>
       <CardContent className="pb-0">
         <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-[250px]">
           <RadarChart data={chartData}>
             <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
-            <PolarAngleAxis dataKey="month" />
+            <PolarAngleAxis dataKey="month" tickFormatter={(value) => value.slice(0, 3)} />
             <PolarGrid />
             <Radar isAnimationActive={false} dataKey="sessions" fill="var(--color-sessions)" fillOpacity={0.6} />
           </RadarChart>
         </ChartContainer>
       </CardContent>
-      <CardFooter className="flex-col gap-1 text-sm">
-        <div className="flex items-center gap-2 leading-none font-medium">
-          Trending up by 5.2% this month <TrendingUpIcon className="size-4" />
-        </div>
-        <div className="text-muted-foreground leading-none">January – June 2026</div>
-      </CardFooter>
+      <CardFooter className="text-muted-foreground justify-center text-sm">Peak in February: 305</CardFooter>
     </Card>
   )
 }

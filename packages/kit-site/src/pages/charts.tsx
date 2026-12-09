@@ -37,8 +37,8 @@ import { usePrefs, type Lang } from "../site/prefs"
  * (`/charts/<type>`), the type's interactive chart across the page, then a grid of variants. Each
  * variant is one self-contained file under src/charts (`<type>-<variant>.tsx`) exporting the chart
  * as its default, a `title` and a `description`; the grid reads them by globbing, so a new file
- * appears with no registration. The charts are English; unlike the component demos
- * (src/examples/zh.json) they are not translated yet.
+ * appears with no registration. Like the component demos, a chart speaks the site language: the
+ * `?zh` import is the same file with its copy swapped for the Chinese in src/examples/zh.json.
  */
 
 interface ChartModule {
@@ -48,24 +48,30 @@ interface ChartModule {
 }
 
 const modules = import.meta.glob<ChartModule>("../charts/*.tsx", { eager: true })
+const modulesZh = import.meta.glob<ChartModule>("../charts/*.tsx", { eager: true, query: "?zh" })
 const sources = import.meta.glob<string>("../charts/*.tsx", { eager: true, query: "?raw", import: "default" })
 
 const isPlain = (n: string) => /-(default|simple)$/.test(n)
 const name = (p: string) => p.replace(/^.*\//, "").replace(/\.tsx$/, "")
 
 const charts = Object.entries(modules)
-  .map(([p, m]) => ({ name: name(p), Comp: m.default, title: m.title ?? name(p), source: sources[p] ?? "" }))
+  .map(([p, m]) => ({
+    name: name(p),
+    Comp: { en: m.default, zh: modulesZh[p]?.default ?? m.default } satisfies Record<Lang, React.ComponentType>,
+    title: m.title ?? name(p),
+    source: sources[p] ?? "",
+  }))
   // The plain chart of each type leads its grid, as on ui.shadcn.com; the variants follow by name.
   .sort((a, b) => Number(isPlain(b.name)) - Number(isPlain(a.name)) || a.name.localeCompare(b.name))
 
 const TYPES: { id: string; icon: LucideIcon; label: Record<Lang, string>; one: Record<Lang, string> }[] = [
-  { id: "area", icon: AreaChartIcon, label: { en: "Area Charts", zh: "面积图" }, one: { en: "Area Chart", zh: "面积图" } },
-  { id: "bar", icon: BarChart3Icon, label: { en: "Bar Charts", zh: "柱状图" }, one: { en: "Bar Chart", zh: "柱状图" } },
-  { id: "line", icon: LineChartIcon, label: { en: "Line Charts", zh: "折线图" }, one: { en: "Line Chart", zh: "折线图" } },
-  { id: "pie", icon: PieChartIcon, label: { en: "Pie Charts", zh: "饼图" }, one: { en: "Pie Chart", zh: "饼图" } },
-  { id: "radar", icon: RadarIcon, label: { en: "Radar Charts", zh: "雷达图" }, one: { en: "Radar Chart", zh: "雷达图" } },
-  { id: "radial", icon: PieChartIcon, label: { en: "Radial Charts", zh: "径向图" }, one: { en: "Radial Chart", zh: "径向图" } },
-  { id: "scatter", icon: ChartScatterIcon, label: { en: "Scatter Charts", zh: "散点图" }, one: { en: "Scatter Chart", zh: "散点图" } },
+  { id: "area", icon: AreaChartIcon, label: { en: "Area charts", zh: "面积图" }, one: { en: "Area chart", zh: "面积图" } },
+  { id: "bar", icon: BarChart3Icon, label: { en: "Bar charts", zh: "柱状图" }, one: { en: "Bar chart", zh: "柱状图" } },
+  { id: "line", icon: LineChartIcon, label: { en: "Line charts", zh: "折线图" }, one: { en: "Line chart", zh: "折线图" } },
+  { id: "pie", icon: PieChartIcon, label: { en: "Pie charts", zh: "饼图" }, one: { en: "Pie chart", zh: "饼图" } },
+  { id: "radar", icon: RadarIcon, label: { en: "Radar charts", zh: "雷达图" }, one: { en: "Radar chart", zh: "雷达图" } },
+  { id: "radial", icon: PieChartIcon, label: { en: "Radial charts", zh: "径向图" }, one: { en: "Radial chart", zh: "径向图" } },
+  { id: "scatter", icon: ChartScatterIcon, label: { en: "Scatter charts", zh: "散点图" }, one: { en: "Scatter chart", zh: "散点图" } },
   { id: "sparkline", icon: ActivityIcon, label: { en: "Sparklines", zh: "迷你图" }, one: { en: "Sparkline", zh: "迷你图" } },
   { id: "tooltip", icon: MessageSquareTextIcon, label: { en: "Tooltips", zh: "提示框" }, one: { en: "Tooltip", zh: "提示框" } },
 ]
@@ -73,17 +79,17 @@ const TYPES: { id: string; icon: LucideIcon; label: Record<Lang, string>; one: R
 const STRINGS = {
   en: {
     title: "Charts for agent dashboards",
-    lead: "Ready-to-use charts built from the kit's Chart and Recharts, in the kit's chart colors. Copy one into your app.",
-    browse: "Browse Charts",
+    lead: "Built on Recharts, in the kit's chart colors.",
+    browse: "Browse charts",
     docs: "Documentation",
     types: "Chart types",
     copy: "Copy code",
     copied: "Copied",
-    viewCode: "View Code",
+    viewCode: "View code",
   },
   zh: {
     title: "为 Agent 仪表盘准备的图表",
-    lead: "用组件库的 Chart 和 Recharts 搭好的图表，使用组件库的图表配色，复制即可放进你的应用。",
+    lead: "基于 Recharts，使用组件库的图表配色。",
     browse: "浏览图表",
     docs: "文档",
     types: "图表类型",
@@ -154,6 +160,7 @@ function ChartCell({ chart, type }: { chart: (typeof charts)[number]; type: (typ
   const t = STRINGS[lang]
   const [copied, setCopied] = React.useState(false)
   const Icon = type.icon
+  const Comp = chart.Comp[lang]
   const copy = async () => {
     await navigator.clipboard.writeText(chart.source)
     setCopied(true)
@@ -189,8 +196,8 @@ function ChartCell({ chart, type }: { chart: (typeof charts)[number]; type: (typ
           </SheetContent>
         </Sheet>
       </div>
-      <div lang="en" className="[&>[data-slot=card]]:h-full">
-        <chart.Comp />
+      <div className="[&>[data-slot=card]]:h-full">
+        <Comp />
       </div>
     </div>
   )
