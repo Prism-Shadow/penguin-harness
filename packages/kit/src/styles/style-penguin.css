@@ -2502,7 +2502,7 @@
   }
 
   .pk-prompt-input-footer :is(.pk-prompt-input-select-trigger, .pk-model-selector-trigger, .pk-prompt-input-button:not(.pk-input-group-button-size-icon-sm, .pk-input-group-button-size-icon-xs)) {
-    @apply px-3;
+    @apply px-3 text-sm;
   }
 
   /* The model pill is the one toolbar control that may shrink: on a phone its name truncates and
@@ -2512,7 +2512,7 @@
   }
 
   .pk-prompt-input-footer .pk-context-trigger {
-    @apply h-8 min-h-8 rounded-full px-2.5;
+    @apply h-8 min-h-8 rounded-full px-2.5 text-sm;
   }
 
   .pk-prompt-input-submit {
@@ -2717,8 +2717,14 @@
   .pk-suggestions {
     @apply gap-2 py-0.5;
   }
+  /* Chips and actions inside a conversation are 14px/500 pills, padded 0 12px (AI Elements'
+     suggestion, approve and replay buttons); see DESIGN.md Shape. */
   .pk-suggestion {
     @apply max-w-80 whitespace-nowrap;
+  }
+
+  :is(.pk-suggestion, .pk-confirmation-actions > [data-slot=confirmation-action]) {
+    @apply rounded-full px-3 text-sm;
   }
 
   /* MARK: Subagent Chip */

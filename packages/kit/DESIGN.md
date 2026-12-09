@@ -92,6 +92,7 @@ Rules:
 | Popover, menu, select list, combobox list | `radius-lg` (10px) |
 | Card, dialog, alert dialog | `radius-xl` (14px) |
 | Badge, avatar, switch, slider thumb | full (pill) |
+| Chips and actions inside a conversation: suggestion, approval, replay; the composer toolbar's controls | full (pill), 14px/500, padded 0 12px |
 
 A group of joined controls (ButtonGroup, a spacing-0 ToggleGroup) takes one radius at both ends, the radius of its controls.
 
@@ -201,6 +202,6 @@ One curve, `--ease-out` `cubic-bezier(0.23, 1, 0.32, 1)`, and four durations, al
 - The brand color anywhere but the logo and at most one primary call to action per view; gold as a fill behind text, or gold text on white.
 - Tinted neutrals (a blue or navy cast), tinted shadows, an inner highlight or a shadow on a flat button or a field.
 - `color-mix(in oklch, …)`: mix in oklab.
-- One radius on everything, or pills on rectangular controls (badges are the exception).
+- One radius on everything, or pills on rectangular controls (badges, and the chips and actions of a conversation, are the exceptions).
 - All-caps labels, middle-dot meta chains with three or more parts, "→" appended to buttons.
 - Colored dots that mean nothing.
