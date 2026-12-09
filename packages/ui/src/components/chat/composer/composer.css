@@ -1,0 +1,227 @@
+/*
+ * The composer's Lexical rich-text surface (`.composer-lexical`) and the synchronized `<textarea>`
+ * backing it (`.composer-textarea`).
+ *
+ * Lexical owns the single interactive `contenteditable` tree — native browser caret, native
+ * selection highlight, native word-wrap navigation, and native IME composition — while plain text
+ * stays literal `ParagraphNode` + `TextNode` content unless the user triggers a Markdown shortcut
+ * (`# `, `> `, `- `, `1. `, `- [ ] `, ```` ``` ````, `**bold**`, `*italic*`, `` `code` ``,
+ * `~~strike~~`) or a rich-text command (`Ctrl/Cmd+B`, `Ctrl/Cmd+I`).
+ */
+
+.composer-lexical,
+.composer-textarea {
+  font-family: var(--ui-font-sans);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+  letter-spacing: normal;
+  word-spacing: normal;
+  tab-size: 4;
+  font-variant-ligatures: normal;
+}
+
+.composer-lexical {
+  position: relative;
+  caret-color: var(--ui-fg);
+}
+
+.composer-lexical[data-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.composer-lexical[data-empty="true"]::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  top: 0.125rem;
+  left: 0.25rem;
+  right: 0.25rem;
+  color: var(--ui-fg-subtle);
+  pointer-events: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Block nodes ---------- */
+
+.composer-lexical-p {
+  margin: 0;
+  min-height: 1.5rem;
+  line-height: 1.5rem;
+}
+
+.composer-lexical-heading {
+  margin: 0;
+  color: var(--ui-fg-emphasis);
+  font-weight: 650;
+}
+
+.composer-lexical-h1 {
+  font-size: 1.1875rem;
+  line-height: 1.625rem;
+}
+
+.composer-lexical-h2 {
+  font-size: 1.075rem;
+  line-height: 1.5rem;
+}
+
+.composer-lexical-h3 {
+  font-size: 1rem;
+  line-height: 1.5rem;
+}
+
+.composer-lexical-quote {
+  margin: 0.125rem 0;
+  padding: 0.125rem 0.625rem 0.125rem 0.75rem;
+  color: var(--ui-fg-muted);
+  background-color: color-mix(in srgb, var(--ui-surface-muted) 50%, transparent);
+  box-shadow: inset 3px 0 0 0 var(--ui-line-emphasis);
+  border-top-right-radius: var(--ui-radius-xs);
+  border-bottom-right-radius: var(--ui-radius-xs);
+  line-height: 1.5rem;
+}
+
+/* ---------- Lists & checklists ---------- */
+
+.composer-lexical-ul,
+.composer-lexical-ol {
+  margin: 0;
+  padding-left: 1.375rem;
+}
+
+.composer-lexical-ul {
+  list-style-type: disc;
+}
+
+.composer-lexical-ol {
+  list-style-type: decimal;
+}
+
+.composer-lexical-checklist {
+  margin: 0;
+  padding-left: 0;
+  list-style-type: none;
+}
+
+.composer-lexical-li {
+  margin: 0;
+  line-height: 1.5rem;
+}
+
+.composer-lexical-li-nested {
+  list-style-type: none;
+}
+
+.composer-lexical-li-unchecked,
+.composer-lexical-li-checked {
+  position: relative;
+  list-style-type: none;
+  padding-left: 1.5rem;
+  outline: none;
+}
+
+.composer-lexical-li-unchecked::before,
+.composer-lexical-li-checked::before {
+  content: "";
+  position: absolute;
+  left: 0.125rem;
+  top: 0.3125rem;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.composer-lexical-li-unchecked::before {
+  background-color: var(--ui-surface);
+  box-shadow: inset 0 0 0 1.25px var(--ui-line-emphasis);
+}
+
+.composer-lexical-li-checked::before {
+  content: "\2713";
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  line-height: 1;
+  font-weight: var(--ui-weight-strong);
+  background-color: var(--ui-accent);
+  color: var(--ui-accent-fg);
+  box-shadow: inset 0 0 0 1px var(--ui-accent);
+}
+
+/* ---------- Fenced code block ---------- */
+
+.composer-lexical-code {
+  display: block;
+  position: relative;
+  margin: 0.25rem 0;
+  padding: 0.375rem 0.625rem;
+  font-family: var(--ui-font-mono);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  color: var(--ui-fg-emphasis);
+  background-color: var(--ui-code-bg);
+  border-radius: var(--ui-radius-sm);
+  box-shadow: inset 0 0 0 1px var(--ui-code-line);
+  overflow-x: auto;
+}
+
+.composer-lexical-code[data-language]::before {
+  content: attr(data-language);
+  display: block;
+  margin: -0.375rem -0.625rem 0.25rem;
+  padding: 0.125rem 0.625rem;
+  font-family: var(--ui-font-mono);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  font-weight: var(--ui-weight-medium);
+  color: var(--ui-fg-muted);
+  background-color: color-mix(in srgb, var(--ui-fg) 4%, var(--ui-code-bg));
+  border-top-left-radius: var(--ui-radius-sm);
+  border-top-right-radius: var(--ui-radius-sm);
+  box-shadow: inset 0 -1px 0 0 color-mix(in srgb, var(--ui-code-line) 65%, transparent);
+}
+
+/* ---------- Inline text formats ---------- */
+
+.composer-lexical-bold {
+  color: var(--ui-fg-emphasis);
+  font-weight: 650;
+}
+
+.composer-lexical-italic {
+  font-style: italic;
+}
+
+.composer-lexical-strike {
+  color: var(--ui-fg-muted);
+  text-decoration-line: line-through;
+  text-decoration-color: var(--ui-fg-subtle);
+}
+
+.composer-lexical-underline {
+  text-decoration-line: underline;
+  text-underline-offset: 2px;
+}
+
+.composer-lexical-inline-code {
+  font-family: var(--ui-font-mono);
+  font-size: 0.85em;
+  color: var(--ui-fg-emphasis);
+  background-color: var(--ui-tone-neutral-bg);
+  padding: 0.1em 0.38em;
+  border-radius: var(--ui-radius-sm);
+  box-shadow: inset 0 0 0 1px var(--ui-code-line);
+}
+
+.composer-lexical-link {
+  color: var(--ui-fg-link);
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, var(--ui-fg-link) 45%, transparent);
+  text-underline-offset: 2px;
+}

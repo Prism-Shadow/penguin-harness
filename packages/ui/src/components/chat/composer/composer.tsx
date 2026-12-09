@@ -4,8 +4,9 @@
  * triggers are `ToolbarTrigger` (toolbar-trigger.tsx) and the pickers behind them `MenuSelect`.
  *
  * - `ComposerCard` is one bordered card: the staged images and files (`AttachmentList`), the chip
- *   row, then the text body — a textarea that grows with what is typed, up to about six lines,
- *   then scrolls — then a single toolbar row that never
+ *   row, then the text body — a Lexical editor (`contenteditable`) backed by a synchronized
+ *   textarea that grows with what is typed, up to about six lines, then scrolls — then a single
+ *   toolbar row that never
  *   shares a line with the text. The toolbar's left group (a tight cluster of icon triggers, then a
  *   muted hint) is the part allowed to give way: it scrolls sideways on a narrow card, so the right
  *   group (status, model, the action button) always stays on screen. While a mode runs inside the
@@ -40,8 +41,18 @@
  * The composer's behaviour — sending, slash matching, paste and drop, drafts — is the caller's;
  * these draw it.
  */
-import { useRef } from "react";
-import type { ReactNode, Ref, TextareaHTMLAttributes } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type {
+  ChangeEvent,
+  ClipboardEvent as ReactClipboardEvent,
+  FocusEvent,
+  KeyboardEvent as ReactKeyboardEvent,
+  ReactNode,
+  Ref,
+  SyntheticEvent,
+  TextareaHTMLAttributes,
+} from "react";
+import type { LexicalEditor } from "lexical";
 import { Button } from "../../actions/button/button";
 import { hasCover, useCoverFocus } from "../../feedback/away-cover/away-cover";
 import {
@@ -54,12 +65,49 @@ import { ICONS } from "../../icons/icons";
 import { menuPanelClass } from "../../overlays/menu-panel/menu-panel";
 import { TagInput } from "../../forms/tag-input/tag-input";
 import { MenuTitle } from "../menu-select/menu-select";
+import {
+  $setComposerSelectionRange,
+  $setComposerValue,
+  COMPOSER_LEXICAL_THEME,
+  COMPOSER_TRANSFORMERS,
+  mountComposerLexicalEditor,
+  serializeComposerState,
+} from "./composer-lexical";
+import type { SerializedComposerState } from "./composer-lexical";
+import "./composer.css";
+
+export {
+  $setComposerSelectionRange,
+  $setComposerValue,
+  COMPOSER_LEXICAL_THEME,
+  COMPOSER_TRANSFORMERS,
+  mountComposerLexicalEditor,
+  serializeComposerState,
+};
+export type { SerializedComposerState };
 
 /** The text body's attributes: everything but its look and its starting height. */
 export type ComposerTextareaProps = Omit<
   TextareaHTMLAttributes<HTMLTextAreaElement>,
   "className" | "rows"
 > & { ref?: Ref<HTMLTextAreaElement> };
+
+function makeTextareaSyntheticEvent<E extends Event>(
+  textarea: HTMLTextAreaElement,
+  nativeEvent: E,
+): unknown {
+  return new Proxy(nativeEvent, {
+    get(target, prop) {
+      if (prop === "target" || prop === "currentTarget") return textarea;
+      if (prop === "nativeEvent") return target;
+      if (prop === "isDefaultPrevented") return () => target.defaultPrevented;
+      if (prop === "isPropagationStopped") return () => false;
+      if (prop === "persist") return () => {};
+      const val = Reflect.get(target, prop, target);
+      return typeof val === "function" ? val.bind(target) : val;
+    },
+  });
+}
 
 export function ComposerCard({
   banner,
@@ -97,14 +145,208 @@ export function ComposerCard({
    */
   cover?: ReactNode;
 }) {
-  const { ref, ...text } = textarea;
+  const {
+    ref,
+    value,
+    defaultValue,
+    autoFocus,
+    disabled,
+    readOnly,
+    onChange,
+    onSelect,
+    onKeyDown,
+    onKeyUp,
+    onPaste,
+    onFocus,
+    onBlur,
+    onCompositionStart,
+    onCompositionEnd,
+    ...text
+  } = textarea;
   const covered = hasCover(cover);
   const editorRef = useRef<HTMLDivElement>(null);
   const coverRef = useRef<HTMLDivElement>(null);
-  // Focus that was in the cover when it goes returns to the text body.
-  const coverFocus = useCoverFocus(covered, editorRef, coverRef, () =>
-    editorRef.current?.querySelector<HTMLElement>("textarea"),
+  const boxRef = useRef<HTMLTextAreaElement | null>(null);
+  const lexicalRootRef = useRef<HTMLDivElement | null>(null);
+  const lexicalEditorRef = useRef<LexicalEditor | null>(null);
+  // The shared hook returns focus to the element inside the editor that had it.
+  const coverFocus = useCoverFocus(covered, editorRef, coverRef);
+
+  const controlled = typeof value === "string";
+  const [uncontrolledText, setUncontrolledText] = useState(() =>
+    typeof defaultValue === "string" ? defaultValue : "",
   );
+  const currentText = controlled ? value : uncontrolledText;
+  const [composing, setComposing] = useState(false);
+
+  const lastEmittedValueRef = useRef(currentText);
+  const hasRichFormattingRef = useRef(false);
+  const internalSelectionSyncRef = useRef(false);
+  const usedLexicalRef = useRef(Boolean(autoFocus));
+
+  const handlersRef = useRef({
+    controlled,
+    onChange,
+    onSelect,
+    onKeyDown,
+    onPaste,
+  });
+  handlersRef.current = {
+    controlled,
+    onChange,
+    onSelect,
+    onKeyDown,
+    onPaste,
+  };
+
+  const setBoxRef = useCallback(
+    (node: HTMLTextAreaElement | null) => {
+      if (node !== null) {
+        const origSetSelectionRange = node.setSelectionRange.bind(node);
+        node.setSelectionRange = (
+          start: number | null,
+          end: number | null,
+          direction?: "forward" | "backward" | "none",
+        ) => {
+          origSetSelectionRange(start, end, direction);
+          if (!internalSelectionSyncRef.current && lexicalEditorRef.current !== null) {
+            const s = start ?? 0;
+            const e = end ?? s;
+            lexicalEditorRef.current.update(
+              () => {
+                $setComposerSelectionRange(s, e);
+              },
+              { tag: "external-sync", discrete: true },
+            );
+          }
+        };
+      }
+      boxRef.current = node;
+      if (typeof ref === "function") ref(node);
+      else if (ref !== undefined && ref !== null) {
+        (ref as { current: HTMLTextAreaElement | null }).current = node;
+      }
+    },
+    [ref],
+  );
+
+  useLayoutEffect(() => {
+    const rootEl = lexicalRootRef.current;
+    if (rootEl === null) return;
+
+    const { editor, destroy } = mountComposerLexicalEditor(rootEl, {
+      initialValue: lastEmittedValueRef.current,
+      onStateChange: (state, isUserEdit) => {
+        hasRichFormattingRef.current = state.hasRichFormatting;
+        const box = boxRef.current;
+        if (box !== null) {
+          const proto = HTMLTextAreaElement.prototype;
+          const setter = Object.getOwnPropertyDescriptor(proto, "value")?.set;
+          if (setter && box.value !== state.text) {
+            setter.call(box, state.text);
+          }
+          internalSelectionSyncRef.current = true;
+          try {
+            box.setSelectionRange(state.selectionStart, state.selectionEnd);
+          } finally {
+            internalSelectionSyncRef.current = false;
+          }
+        }
+        const {
+          controlled: isControlled,
+          onChange: handleChange,
+          onSelect: handleSelect,
+        } = handlersRef.current;
+        if (state.text !== lastEmittedValueRef.current || isUserEdit) {
+          const textChanged = state.text !== lastEmittedValueRef.current;
+          lastEmittedValueRef.current = state.text;
+          if (!isControlled) setUncontrolledText(state.text);
+          if (textChanged && box !== null && handleChange) {
+            const ev = makeTextareaSyntheticEvent(
+              box,
+              new Event("input", { bubbles: true }),
+            ) as ChangeEvent<HTMLTextAreaElement>;
+            handleChange(ev);
+          }
+        } else if (box !== null && handleSelect) {
+          const ev = makeTextareaSyntheticEvent(
+            box,
+            new Event("select", { bubbles: true }),
+          ) as SyntheticEvent<HTMLTextAreaElement>;
+          handleSelect(ev);
+        }
+      },
+      onKeyDownIntercept: (nativeEvent) => {
+        const box = boxRef.current;
+        const handleKeyDown = handlersRef.current.onKeyDown;
+        if (box === null || !handleKeyDown) return false;
+        const currentEditor = lexicalEditorRef.current;
+        if (currentEditor !== null) {
+          const snap = serializeComposerState(currentEditor.getEditorState());
+          internalSelectionSyncRef.current = true;
+          try {
+            box.setSelectionRange(snap.selectionStart, snap.selectionEnd);
+          } finally {
+            internalSelectionSyncRef.current = false;
+          }
+        }
+        const ev = makeTextareaSyntheticEvent(
+          box,
+          nativeEvent,
+        ) as ReactKeyboardEvent<HTMLTextAreaElement>;
+        handleKeyDown(ev);
+        return nativeEvent.defaultPrevented;
+      },
+      onPasteIntercept: (nativeEvent) => {
+        const box = boxRef.current;
+        const handlePaste = handlersRef.current.onPaste;
+        if (box === null || !handlePaste) return false;
+        const ev = makeTextareaSyntheticEvent(
+          box,
+          nativeEvent,
+        ) as ReactClipboardEvent<HTMLTextAreaElement>;
+        handlePaste(ev);
+        return nativeEvent.defaultPrevented;
+      },
+    });
+
+    lexicalEditorRef.current = editor;
+    if (autoFocus) {
+      usedLexicalRef.current = true;
+      rootEl.focus();
+    }
+    return () => {
+      lexicalEditorRef.current = null;
+      destroy();
+    };
+    // Mounted once for the lifetime of the ComposerCard.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const editor = lexicalEditorRef.current;
+    if (editor === null) return;
+    const editable = !disabled && !readOnly;
+    if (editor.isEditable() !== editable) {
+      editor.setEditable(editable);
+    }
+  }, [disabled, readOnly]);
+
+  useLayoutEffect(() => {
+    const editor = lexicalEditorRef.current;
+    if (editor === null || currentText === lastEmittedValueRef.current) return;
+    lastEmittedValueRef.current = currentText;
+    if (currentText === "") {
+      hasRichFormattingRef.current = false;
+    }
+    editor.update(
+      () => {
+        $setComposerValue(currentText, hasRichFormattingRef.current);
+      },
+      { tag: "external-sync", discrete: true },
+    );
+  }, [currentText]);
+
   return (
     <div
       data-slot="composer"
@@ -130,13 +372,139 @@ export function ComposerCard({
         )}
         {chips}
         {/* The body rung rather than the form controls' small one: this is a typing surface for
-          prose the user composes and re-reads, and the toolbar under it is the small rung. */}
-        <textarea
-          ref={ref}
-          rows={2}
-          {...text}
-          className={`${resizeHandle ? "" : "max-h-44"} block min-h-[60px] w-full resize-none bg-transparent px-1 py-0.5 font-sans text-base leading-6 placeholder:text-fg-subtle focus:outline-none disabled:cursor-not-allowed disabled:opacity-60`}
-        />
+          prose the user composes and re-reads, and the toolbar under it is the small rung.
+          Lexical owns the single interactive contenteditable surface on top, while the backing
+          textarea stays synchronized in the same grid cell for form/test measurement. */}
+        <div
+          data-slot="composer-editor"
+          data-composing={composing}
+          className="composer-editor grid min-w-0"
+        >
+          <textarea
+            ref={setBoxRef}
+            rows={2}
+            tabIndex={-1}
+            aria-hidden="true"
+            disabled={disabled}
+            readOnly={readOnly}
+            {...(value !== undefined ? { value } : {})}
+            {...(defaultValue !== undefined ? { defaultValue } : {})}
+            onChange={(e) => {
+              const nextVal = e.currentTarget.value;
+              lastEmittedValueRef.current = nextVal;
+              if (nextVal === "") hasRichFormattingRef.current = false;
+              if (!controlled) setUncontrolledText(nextVal);
+              const editor = lexicalEditorRef.current;
+              if (editor !== null) {
+                editor.update(
+                  () => {
+                    $setComposerValue(nextVal, false);
+                  },
+                  { tag: "external-sync", discrete: true },
+                );
+              }
+              onChange?.(e);
+            }}
+            onSelect={onSelect}
+            onKeyDown={onKeyDown}
+            onKeyUp={onKeyUp}
+            onPaste={onPaste}
+            onFocus={(e) => {
+              if (usedLexicalRef.current && lexicalRootRef.current !== null) {
+                lexicalRootRef.current.focus();
+                return;
+              }
+              onFocus?.(e);
+            }}
+            onBlur={onBlur}
+            onCompositionStart={(e) => {
+              setComposing(true);
+              onCompositionStart?.(e);
+            }}
+            onCompositionEnd={(e) => {
+              setComposing(false);
+              onCompositionEnd?.(e);
+            }}
+            {...text}
+            className={`${resizeHandle ? "" : "max-h-44"} composer-textarea pointer-events-none col-start-1 row-start-1 block min-h-[60px] w-full resize-none bg-transparent px-1 py-0.5 font-sans text-base leading-6 opacity-0 focus:outline-none`}
+          />
+          <div
+            ref={lexicalRootRef}
+            data-slot="composer-lexical"
+            data-lexical-editor="true"
+            data-empty={currentText === "" && !composing ? "true" : "false"}
+            data-disabled={disabled ? "true" : "false"}
+            data-placeholder={text.placeholder ?? ""}
+            contentEditable={!disabled && !readOnly}
+            role="textbox"
+            aria-multiline="true"
+            aria-label={text["aria-label"] ?? text.placeholder}
+            aria-placeholder={text.placeholder}
+            aria-disabled={disabled}
+            aria-readonly={readOnly}
+            aria-invalid={text["aria-invalid"]}
+            aria-describedby={text["aria-describedby"]}
+            aria-keyshortcuts={text["aria-keyshortcuts"]}
+            aria-description={text["aria-description"]}
+            spellCheck={text.spellCheck}
+            style={text.style}
+            suppressContentEditableWarning
+            onMouseDown={() => {
+              usedLexicalRef.current = true;
+            }}
+            onFocus={(e) => {
+              usedLexicalRef.current = true;
+              const box = boxRef.current;
+              if (box !== null && onFocus) {
+                onFocus(
+                  makeTextareaSyntheticEvent(box, e.nativeEvent) as FocusEvent<HTMLTextAreaElement>,
+                );
+              }
+            }}
+            onBlur={(e) => {
+              const box = boxRef.current;
+              if (box !== null && onBlur) {
+                onBlur(
+                  makeTextareaSyntheticEvent(box, e.nativeEvent) as FocusEvent<HTMLTextAreaElement>,
+                );
+              }
+            }}
+            onKeyUp={(e) => {
+              const box = boxRef.current;
+              if (box !== null && onKeyUp) {
+                onKeyUp(
+                  makeTextareaSyntheticEvent(
+                    box,
+                    e.nativeEvent,
+                  ) as ReactKeyboardEvent<HTMLTextAreaElement>,
+                );
+              }
+            }}
+            onCompositionStart={(e) => {
+              setComposing(true);
+              const box = boxRef.current;
+              if (box !== null && onCompositionStart) {
+                onCompositionStart(
+                  makeTextareaSyntheticEvent(box, e.nativeEvent) as unknown as Parameters<
+                    NonNullable<typeof onCompositionStart>
+                  >[0],
+                );
+              }
+            }}
+            onCompositionEnd={(e) => {
+              setComposing(false);
+              const box = boxRef.current;
+              if (box !== null && onCompositionEnd) {
+                onCompositionEnd(
+                  makeTextareaSyntheticEvent(box, e.nativeEvent) as unknown as Parameters<
+                    NonNullable<typeof onCompositionEnd>
+                  >[0],
+                );
+              }
+            }}
+            className={`${resizeHandle ? "" : "max-h-44"} composer-lexical col-start-1 row-start-1 block min-h-[60px] w-full overflow-y-auto px-1 py-0.5 font-sans text-base leading-6 text-fg focus:outline-none`}
+          />
+        </div>
         {resizeHandle}
         <div className="mt-1 flex items-center justify-between gap-2 text-xs">
           <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">

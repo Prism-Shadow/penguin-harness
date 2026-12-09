@@ -1,0 +1,645 @@
+/**
+ * Lexical editor configuration, Markdown shortcut registration, and AST ↔ string serialization for
+ * `ComposerCard`.
+ *
+ * Unlike a regex overlay that re-parses the entire raw buffer on every keystroke, the composer runs
+ * a single real `contenteditable` surface managed by Meta's Lexical (`lexical`, `@lexical/rich-text`,
+ * `@lexical/markdown`, `@lexical/list`, `@lexical/code`, `@lexical/link`, `@lexical/history`).
+ *
+ * - Ordinary typing and plain-text pasting remain literal `ParagraphNode` + `TextNode` content by
+ *   default — the editor never assumes the user's input is Markdown.
+ * - Formatting happens progressively when the user triggers a Markdown shortcut while typing
+ *   (`# `, `> `, `- `, `1. `, `- [ ] `, ```` ``` ````, `**bold**`, `*italic*`, `` `code` ``,
+ *   `~~strike~~`, `[label](url)`) or a rich-text command (`Ctrl/Cmd+B`, `Ctrl/Cmd+I`), and any
+ *   auto-triggered shortcut can be undone back to literal characters with `Ctrl/Cmd+Z`.
+ */
+import { CodeHighlightNode, CodeNode, $isCodeNode } from "@lexical/code";
+import { createEmptyHistoryState, registerHistory } from "@lexical/history";
+import { LinkNode, $isLinkNode } from "@lexical/link";
+import {
+  ListItemNode,
+  ListNode,
+  $isListItemNode,
+  $isListNode,
+  registerCheckList,
+  registerList,
+} from "@lexical/list";
+import {
+  BOLD_ITALIC_STAR,
+  BOLD_STAR,
+  CHECK_LIST,
+  CODE,
+  HEADING,
+  INLINE_CODE,
+  ITALIC_STAR,
+  LINK,
+  ORDERED_LIST,
+  QUOTE,
+  STRIKETHROUGH,
+  UNORDERED_LIST,
+  $convertFromMarkdownString,
+  registerMarkdownShortcuts,
+  type TextMatchTransformer,
+  type Transformer,
+} from "@lexical/markdown";
+import {
+  HeadingNode,
+  QuoteNode,
+  $isHeadingNode,
+  $isQuoteNode,
+  registerRichText,
+} from "@lexical/rich-text";
+import { mergeRegister } from "@lexical/utils";
+import {
+  COMMAND_PRIORITY_HIGH,
+  KEY_DOWN_COMMAND,
+  KEY_ENTER_COMMAND,
+  KEY_ESCAPE_COMMAND,
+  PASTE_COMMAND,
+  $createParagraphNode,
+  $createRangeSelection,
+  $createTextNode,
+  $getRoot,
+  $getSelection,
+  $isElementNode,
+  $isLineBreakNode,
+  $isParagraphNode,
+  $isRangeSelection,
+  $isTabNode,
+  $isTextNode,
+  $setSelection,
+  createEditor,
+  type EditorState,
+  type EditorThemeClasses,
+  type ElementNode,
+  type LexicalEditor,
+  type LexicalNode,
+} from "lexical";
+
+export const COMPOSER_LEXICAL_THEME: EditorThemeClasses = {
+  paragraph: "composer-lexical-p",
+  heading: {
+    h1: "composer-lexical-heading composer-lexical-h1",
+    h2: "composer-lexical-heading composer-lexical-h2",
+    h3: "composer-lexical-heading composer-lexical-h3",
+    h4: "composer-lexical-heading composer-lexical-h3",
+    h5: "composer-lexical-heading composer-lexical-h3",
+    h6: "composer-lexical-heading composer-lexical-h3",
+  },
+  quote: "composer-lexical-quote",
+  list: {
+    ul: "composer-lexical-ul",
+    ol: "composer-lexical-ol",
+    checklist: "composer-lexical-checklist",
+    listitem: "composer-lexical-li",
+    listitemChecked: "composer-lexical-li-checked",
+    listitemUnchecked: "composer-lexical-li-unchecked",
+    nested: {
+      listitem: "composer-lexical-li-nested",
+    },
+  },
+  code: "composer-lexical-code",
+  link: "composer-lexical-link",
+  text: {
+    bold: "composer-lexical-bold",
+    italic: "composer-lexical-italic",
+    strikethrough: "composer-lexical-strike",
+    underline: "composer-lexical-underline",
+    code: "composer-lexical-inline-code",
+  },
+};
+
+/**
+ * Converts a bullet list item into a check list item when the user has already typed `- ` (turning
+ * the line into a bullet `ListItemNode`) and then types `[ ] ` or `[x] `.
+ */
+const CHECK_LIST_ITEM_SHORTCUT: TextMatchTransformer = {
+  dependencies: [ListNode, ListItemNode],
+  export: () => null,
+  importRegExp: /^\[(\s|x|X)?\]\s/,
+  regExp: /^\[(\s|x|X)?\]\s$/,
+  replace: (textNode, match) => {
+    const parent = textNode.getParent();
+    if (!$isListItemNode(parent) || parent.getFirstChild() !== textNode) return;
+    const list = parent.getParent();
+    if (!$isListNode(list) || (list.getListType() !== "bullet" && list.getListType() !== "check")) {
+      return;
+    }
+    const checked = match[1]?.toLowerCase() === "x";
+    if (list.getListType() !== "check") {
+      list.setListType("check");
+    }
+    parent.setChecked(checked);
+    const remainder = textNode.getTextContent().slice(match[0].length);
+    if (remainder === "") {
+      textNode.remove();
+      parent.selectEnd();
+    } else {
+      textNode.setTextContent(remainder);
+      textNode.select(0, 0);
+    }
+  },
+  trigger: " ",
+  type: "text-match",
+};
+
+/**
+ * Curated Markdown shortcuts for an AI coding composer (Codex-style):
+ * - Block shortcuts: `#`–`######` headings, `>` quote, `- [ ]` / `- [x]` checklist, `-` / `*` / `+`
+ *   bullet list, `1.` ordered list, and ```` ```lang ```` fenced code block.
+ * - Inline shortcuts: `` `code` ``, `***bold italic***`, `**bold**`, `*italic*`, `~~strikethrough~~`,
+ *   and `[label](url)` links.
+ * - Deliberately omits `_` / `__` (which collide with snake_case and Python `__dunder__` names at
+ *   word boundaries) and `==` (which collides with equality comparisons in code).
+ */
+export const COMPOSER_TRANSFORMERS: Transformer[] = [
+  HEADING,
+  QUOTE,
+  CHECK_LIST,
+  UNORDERED_LIST,
+  ORDERED_LIST,
+  CODE,
+  INLINE_CODE,
+  BOLD_ITALIC_STAR,
+  BOLD_STAR,
+  ITALIC_STAR,
+  STRIKETHROUGH,
+  CHECK_LIST_ITEM_SHORTCUT,
+  LINK,
+];
+
+export interface SerializedComposerState {
+  readonly text: string;
+  readonly selectionStart: number;
+  readonly selectionEnd: number;
+  readonly hasRichFormatting: boolean;
+}
+
+function inlineDelimiters(node: LexicalNode): { open: string; close: string } {
+  if (!$isTextNode(node)) return { open: "", close: "" };
+  if (node.hasFormat("code")) return { open: "`", close: "`" };
+  const bold = node.hasFormat("bold");
+  const italic = node.hasFormat("italic");
+  const strike = node.hasFormat("strikethrough");
+  const emOpen = bold && italic ? "***" : bold ? "**" : italic ? "*" : "";
+  const emClose = emOpen;
+  const strikeOpen = strike ? "~~" : "";
+  const strikeClose = strikeOpen;
+  return {
+    open: emOpen + strikeOpen,
+    close: strikeClose + emClose,
+  };
+}
+
+/**
+ * Serializes the Lexical `EditorState` to the composer's string value while simultaneously
+ * resolving `selectionStart` and `selectionEnd` in that string.
+ *
+ * - Plain `ParagraphNode`s with unformatted `TextNode`s serialize verbatim (no backslash escaping
+ *   of `*`, `_`, `` ` ``, or `[` in plain text).
+ * - Rich AST nodes (`HeadingNode`, `QuoteNode`, `ListNode`, `CodeNode`, `LinkNode`, and formatted
+ *   `TextNode`s) serialize to their Markdown syntax.
+ */
+export function serializeComposerState(editorState: EditorState): SerializedComposerState {
+  return editorState.read(() => {
+    const root = $getRoot();
+    const selection = $getSelection();
+    const rangeSelection = $isRangeSelection(selection) ? selection : null;
+    const anchor = rangeSelection?.anchor ?? null;
+    const focus = rangeSelection?.focus ?? null;
+
+    let out = "";
+    let anchorOffset: number | null = null;
+    let focusOffset: number | null = null;
+    let hasRichFormatting = false;
+
+    const checkElementPoint = (el: ElementNode, index: number) => {
+      const key = el.getKey();
+      if (
+        anchor !== null &&
+        anchor.type === "element" &&
+        anchor.key === key &&
+        anchor.offset === index
+      ) {
+        anchorOffset = out.length;
+      }
+      if (
+        focus !== null &&
+        focus.type === "element" &&
+        focus.key === key &&
+        focus.offset === index
+      ) {
+        focusOffset = out.length;
+      }
+    };
+
+    const visitInlineChildren = (parent: ElementNode) => {
+      const children = parent.getChildren();
+      for (let i = 0; i < children.length; i++) {
+        checkElementPoint(parent, i);
+        const child = children[i]!;
+        if ($isTextNode(child)) {
+          const text = child.getTextContent();
+          const { open, close } = inlineDelimiters(child);
+          if (open !== "") hasRichFormatting = true;
+          out += open;
+          const key = child.getKey();
+          if (anchor !== null && anchor.type === "text" && anchor.key === key) {
+            anchorOffset = out.length + Math.min(Math.max(0, anchor.offset), text.length);
+          }
+          if (focus !== null && focus.type === "text" && focus.key === key) {
+            focusOffset = out.length + Math.min(Math.max(0, focus.offset), text.length);
+          }
+          out += text;
+          out += close;
+        } else if ($isLinkNode(child)) {
+          hasRichFormatting = true;
+          out += "[";
+          visitInlineChildren(child);
+          out += `](${child.getURL()})`;
+        } else if ($isLineBreakNode(child)) {
+          out += "\n";
+        } else if ($isTabNode(child)) {
+          out += "\t";
+        } else if ($isElementNode(child)) {
+          visitInlineChildren(child);
+        }
+      }
+      checkElementPoint(parent, children.length);
+    };
+
+    const visitList = (listNode: ListNode) => {
+      hasRichFormatting = true;
+      const items = listNode.getChildren();
+      let firstEmitted = true;
+      for (let i = 0; i < items.length; i++) {
+        checkElementPoint(listNode, i);
+        const item = items[i]!;
+        if (!$isListItemNode(item)) continue;
+        const firstChild = item.getFirstChild();
+        if ($isListNode(firstChild)) {
+          if (!firstEmitted) out += "\n";
+          visitList(firstChild);
+          firstEmitted = false;
+          continue;
+        }
+        if (!firstEmitted) out += "\n";
+        firstEmitted = false;
+        const indent = "  ".repeat(Math.max(0, item.getIndent()));
+        const listType = listNode.getListType();
+        const prefix =
+          listType === "number"
+            ? `${indent}${item.getValue()}. `
+            : listType === "check"
+              ? `${indent}- [${item.getChecked() ? "x" : " "}] `
+              : `${indent}- `;
+        out += prefix;
+        visitInlineChildren(item);
+      }
+      checkElementPoint(listNode, items.length);
+    };
+
+    const blocks = root.getChildren();
+    for (let i = 0; i < blocks.length; i++) {
+      checkElementPoint(root, i);
+      if (i > 0) out += "\n";
+      const block = blocks[i]!;
+      if ($isHeadingNode(block)) {
+        hasRichFormatting = true;
+        const level = Math.min(6, Math.max(1, Number(block.getTag().slice(1)) || 1));
+        out += `${"#".repeat(level)} `;
+        visitInlineChildren(block);
+      } else if ($isQuoteNode(block)) {
+        hasRichFormatting = true;
+        out += "> ";
+        visitInlineChildren(block);
+      } else if ($isListNode(block)) {
+        visitList(block);
+      } else if ($isCodeNode(block)) {
+        hasRichFormatting = true;
+        const lang = block.getLanguage() ?? "";
+        out += `\`\`\`${lang}\n`;
+        visitInlineChildren(block);
+        out += "\n```";
+      } else if ($isParagraphNode(block) || $isElementNode(block)) {
+        visitInlineChildren(block);
+      }
+    }
+    checkElementPoint(root, blocks.length);
+
+    const resolvedAnchor = anchorOffset ?? out.length;
+    const resolvedFocus = focusOffset ?? resolvedAnchor;
+    return {
+      text: out,
+      selectionStart: Math.min(resolvedAnchor, resolvedFocus),
+      selectionEnd: Math.max(resolvedAnchor, resolvedFocus),
+      hasRichFormatting,
+    };
+  });
+}
+
+/**
+ * Populates the Lexical root from an external `value` string.
+ *
+ * When `preserveRichFormatting` is false (the default for plain text drafts, pasted text, history
+ * recall, and example fills), every line becomes a literal `ParagraphNode` + `TextNode` without
+ * parsing Markdown. When `preserveRichFormatting` is true (e.g., stripping a `/slash` token from a
+ * draft in which the user already created rich Markdown blocks), existing Markdown nodes are kept.
+ */
+export function $setComposerValue(value: string, preserveRichFormatting = false): void {
+  const root = $getRoot();
+  if (value === "") {
+    root.clear();
+    root.append($createParagraphNode());
+    return;
+  }
+  if (preserveRichFormatting) {
+    $convertFromMarkdownString(value, COMPOSER_TRANSFORMERS, root, true);
+    return;
+  }
+  root.clear();
+  const lines = value.split("\n");
+  for (const line of lines) {
+    const p = $createParagraphNode();
+    if (line !== "") {
+      p.append($createTextNode(line));
+    }
+    root.append(p);
+  }
+}
+
+/**
+ * Maps `[rawStart, rawEnd]` offsets in the serialized string back onto a Lexical `RangeSelection`.
+ */
+export function $setComposerSelectionRange(rawStart: number, rawEnd: number): void {
+  const root = $getRoot();
+  let cursor = 0;
+  let startResolved: { key: string; offset: number; type: "text" | "element" } | null = null;
+  let endResolved: { key: string; offset: number; type: "text" | "element" } | null = null;
+
+  const resolveInInline = (parent: ElementNode) => {
+    const children = parent.getChildren();
+    if (children.length === 0) {
+      if (startResolved === null && rawStart <= cursor) {
+        startResolved = { key: parent.getKey(), offset: 0, type: "element" };
+      }
+      if (endResolved === null && rawEnd <= cursor) {
+        endResolved = { key: parent.getKey(), offset: 0, type: "element" };
+      }
+      return;
+    }
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i]!;
+      if ($isTextNode(child)) {
+        const text = child.getTextContent();
+        const { open, close } = inlineDelimiters(child);
+        cursor += open.length;
+        const textStart = cursor;
+        const textEnd = textStart + text.length;
+        if (startResolved === null && rawStart <= textEnd) {
+          startResolved = {
+            key: child.getKey(),
+            offset: Math.max(0, Math.min(text.length, rawStart - textStart)),
+            type: "text",
+          };
+        }
+        if (endResolved === null && rawEnd <= textEnd) {
+          endResolved = {
+            key: child.getKey(),
+            offset: Math.max(0, Math.min(text.length, rawEnd - textStart)),
+            type: "text",
+          };
+        }
+        cursor = textEnd + close.length;
+      } else if ($isLinkNode(child)) {
+        cursor += 1;
+        resolveInInline(child);
+        cursor += 3 + child.getURL().length;
+      } else if ($isLineBreakNode(child) || $isTabNode(child)) {
+        cursor += 1;
+      } else if ($isElementNode(child)) {
+        resolveInInline(child);
+      }
+    }
+  };
+
+  const resolveInList = (listNode: ListNode) => {
+    const items = listNode.getChildren();
+    let firstEmitted = true;
+    for (const item of items) {
+      if (!$isListItemNode(item)) continue;
+      const firstChild = item.getFirstChild();
+      if ($isListNode(firstChild)) {
+        if (!firstEmitted) cursor += 1;
+        resolveInList(firstChild);
+        firstEmitted = false;
+        continue;
+      }
+      if (!firstEmitted) cursor += 1;
+      firstEmitted = false;
+      const indent = "  ".repeat(Math.max(0, item.getIndent()));
+      const listType = listNode.getListType();
+      const prefix =
+        listType === "number"
+          ? `${indent}${item.getValue()}. `
+          : listType === "check"
+            ? `${indent}- [${item.getChecked() ? "x" : " "}] `
+            : `${indent}- `;
+      cursor += prefix.length;
+      resolveInInline(item);
+    }
+  };
+
+  const blocks = root.getChildren();
+  for (let i = 0; i < blocks.length; i++) {
+    if (i > 0) cursor += 1;
+    const block = blocks[i]!;
+    if ($isHeadingNode(block)) {
+      const level = Math.min(6, Math.max(1, Number(block.getTag().slice(1)) || 1));
+      cursor += level + 1;
+      resolveInInline(block);
+    } else if ($isQuoteNode(block)) {
+      cursor += 2;
+      resolveInInline(block);
+    } else if ($isListNode(block)) {
+      resolveInList(block);
+    } else if ($isCodeNode(block)) {
+      const lang = block.getLanguage() ?? "";
+      cursor += 4 + lang.length;
+      resolveInInline(block);
+      cursor += 4;
+    } else if ($isElementNode(block)) {
+      resolveInInline(block);
+    }
+  }
+
+  const lastDescendant = root.getLastDescendant();
+  const fallback: { key: string; offset: number; type: "text" | "element" } = $isTextNode(
+    lastDescendant,
+  )
+    ? { key: lastDescendant.getKey(), offset: lastDescendant.getTextContentSize(), type: "text" }
+    : $isElementNode(lastDescendant)
+      ? { key: lastDescendant.getKey(), offset: lastDescendant.getChildrenSize(), type: "element" }
+      : { key: root.getKey(), offset: root.getChildrenSize(), type: "element" };
+
+  const s = startResolved ?? fallback;
+  const e = endResolved ?? s;
+  const sel = $createRangeSelection();
+  sel.anchor.set(s.key, s.offset, s.type);
+  sel.focus.set(e.key, e.offset, e.type);
+  $setSelection(sel);
+}
+
+function ensureDomRangeRects(): void {
+  if (typeof Range === "undefined") return;
+  const proto = Range.prototype as Range & {
+    getBoundingClientRect?: () => DOMRect;
+    getClientRects?: () => DOMRectList;
+  };
+  proto.getBoundingClientRect ??= () =>
+    ({
+      left: 0,
+      top: 0,
+      right: 0,
+      bottom: 0,
+      width: 0,
+      height: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    }) as DOMRect;
+  proto.getClientRects ??= () => [] as unknown as DOMRectList;
+}
+
+export interface CreateComposerLexicalOptions {
+  readonly initialValue: string;
+  readonly onStateChange: (state: SerializedComposerState, isUserEdit: boolean) => void;
+  readonly onKeyDownIntercept?: (event: KeyboardEvent) => boolean;
+  readonly onPasteIntercept?: (event: ClipboardEvent) => boolean;
+}
+
+/**
+ * Creates a configured Lexical editor instance and mounts its plugins onto `rootElement`.
+ */
+export function mountComposerLexicalEditor(
+  rootElement: HTMLElement,
+  options: CreateComposerLexicalOptions,
+): { editor: LexicalEditor; destroy: () => void } {
+  ensureDomRangeRects();
+
+  const editor = createEditor({
+    namespace: "PenguinComposer",
+    theme: COMPOSER_LEXICAL_THEME,
+    nodes: [HeadingNode, QuoteNode, ListNode, ListItemNode, CodeNode, CodeHighlightNode, LinkNode],
+    onError: (err) => {
+      throw err;
+    },
+  });
+
+  editor.update(
+    () => {
+      $setComposerValue(options.initialValue, false);
+    },
+    { tag: "external-sync", discrete: true },
+  );
+
+  editor.setRootElement(rootElement);
+
+  const unregister = mergeRegister(
+    registerRichText(editor),
+    registerHistory(editor, createEmptyHistoryState(), 300),
+    registerList(editor),
+    registerCheckList(editor),
+    registerMarkdownShortcuts(editor, COMPOSER_LEXICAL_TRANSFORMERS),
+    // Keep focus inside the composer when Escape dismisses a menu or popover.
+    editor.registerCommand(KEY_ESCAPE_COMMAND, () => true, COMMAND_PRIORITY_HIGH),
+    // Let the caller's onKeyDown (slash menu navigation, Enter send, ↑/↓ history recall,
+    // Backspace chip removal, Alt+Shift+↑/↓ resize) run before Lexical's built-in key bindings.
+    editor.registerCommand(
+      KEY_DOWN_COMMAND,
+      (event) => options.onKeyDownIntercept?.(event) ?? false,
+      COMMAND_PRIORITY_HIGH,
+    ),
+    // In a chat composer, plain Enter sends (handled by onKeyDownIntercept) and Shift+Enter is the
+    // newline / block-continuation key (continues lists, exits empty list items/headings, opens or
+    // closes fenced code blocks).
+    editor.registerCommand(
+      KEY_ENTER_COMMAND,
+      (event) => {
+        if (event === null) return false;
+        if (!event.shiftKey) {
+          event.preventDefault();
+          return true;
+        }
+        event.preventDefault();
+        const selection = $getSelection();
+        if ($isRangeSelection(selection)) {
+          const anchorNode = selection.anchor.getNode();
+          const topBlock = anchorNode.getTopLevelElement();
+          if ($isCodeNode(topBlock)) {
+            if ($isTextNode(anchorNode) && /^`{3,}\s*$/.test(anchorNode.getTextContent())) {
+              const prev = anchorNode.getPreviousSibling();
+              if ($isLineBreakNode(prev)) prev.remove();
+              anchorNode.remove();
+              const p = $createParagraphNode();
+              topBlock.insertAfter(p);
+              p.select();
+              return true;
+            }
+            selection.insertLineBreak();
+            return true;
+          }
+          if ($isQuoteNode(topBlock) && topBlock.getTextContent().trim() === "") {
+            const p = $createParagraphNode();
+            topBlock.replace(p);
+            p.select();
+            return true;
+          }
+        }
+        return editor.dispatchCommand(KEY_ENTER_COMMAND, null);
+      },
+      COMMAND_PRIORITY_HIGH,
+    ),
+    // Paste as literal plain text (once the caller's file/long-paste handler has had first refusal)
+    // so copied code, logs, and Markdown source are never mangled into unexpected rich-text nodes.
+    editor.registerCommand(
+      PASTE_COMMAND,
+      (event) => {
+        if (event instanceof Event && "clipboardData" in event) {
+          const clipEvent = event as ClipboardEvent;
+          if (options.onPasteIntercept?.(clipEvent)) return true;
+          const plain = clipEvent.clipboardData?.getData("text/plain") ?? "";
+          if (plain !== "") {
+            clipEvent.preventDefault();
+            let selection = $getSelection();
+            if (!$isRangeSelection(selection)) {
+              $getRoot().selectEnd();
+              selection = $getSelection();
+            }
+            if ($isRangeSelection(selection)) {
+              selection.insertRawText(plain);
+            }
+            return true;
+          }
+        }
+        return false;
+      },
+      COMMAND_PRIORITY_HIGH,
+    ),
+    editor.registerUpdateListener(({ editorState, dirtyElements, dirtyLeaves, tags }) => {
+      if (tags.has("external-sync")) return;
+      const isUserEdit = dirtyElements.size > 0 || dirtyLeaves.size > 0;
+      options.onStateChange(serializeComposerState(editorState), isUserEdit);
+    }),
+  );
+
+  return {
+    editor,
+    destroy: () => {
+      unregister();
+      editor.setRootElement(null);
+    },
+  };
+}
+
+const COMPOSER_LEXICAL_TRANSFORMERS = COMPOSER_TRANSFORMERS;
