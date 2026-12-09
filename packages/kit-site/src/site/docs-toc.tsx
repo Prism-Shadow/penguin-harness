@@ -8,6 +8,8 @@ interface Heading {
   id: string
   text: string
   level: number
+  /** The heading's own lang, when it differs from the page body's (a translated section name). */
+  lang?: string
 }
 
 /** Reads the rendered page's h2/h3 (marked `data-toc`) and tracks the one in view. */
@@ -24,11 +26,13 @@ export function DocsToc({ deps, english }: { deps: unknown; english?: boolean })
           id: el.id,
           text: el.textContent ?? "",
           level: Number(el.dataset.toc),
+          lang: el.getAttribute("lang") ?? undefined,
         }))
       )
     const timer = setTimeout(read, 50)
     return () => clearTimeout(timer)
-  }, [deps])
+    // lang: a component page's section headings change language with the site.
+  }, [deps, lang])
 
   React.useEffect(() => {
     if (!items.length) return
@@ -65,6 +69,7 @@ export function DocsToc({ deps, english }: { deps: unknown; english?: boolean })
           <li key={`${n}-${i.id}`} className={cn(nested[n] && "pl-3")}>
             <a
               href={`#${i.id}`}
+              lang={i.lang}
               className={cn(
                 "block text-pretty transition-colors",
                 active === i.id ? "text-foreground font-medium" : "text-muted-foreground hover:text-foreground"

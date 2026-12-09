@@ -6,6 +6,21 @@ import { CodeView } from "./code"
 import { ComponentPreview } from "./component-preview"
 import { useScrollFocusable } from "./scroll-focus"
 import { slugText } from "./slug"
+import { usePrefs } from "./prefs"
+
+/**
+ * The section headings every component page shares, in Chinese. Until the bodies are translated, a
+ * Chinese reader of a component page still gets its outline in Chinese; the id (and so every
+ * anchor link) stays the English slug from the build.
+ */
+const sectionZh: Record<string, string> = {
+  Installation: "安装",
+  Usage: "用法",
+  Composition: "组合",
+  Examples: "示例",
+  Accessibility: "无障碍",
+  "API Reference": "API 参考",
+}
 
 /** The text of a heading's children, inline code and links included. */
 function textOf(node: React.ReactNode): string {
@@ -19,15 +34,20 @@ function heading(level: 2 | 3) {
   const Tag = `h${level}` as const
   return function Heading({ children, className, id: givenId, ...props }: React.ComponentProps<"h2">) {
     // MDX headings arrive with a unique id from the build (vite.config.ts, src/site/slug.ts).
-    const id = givenId ?? slugText(textOf(children))
+    const { lang } = usePrefs()
+    const text = textOf(children)
+    const id = givenId ?? slugText(text)
+    const zh = lang === "zh" && level === 2 ? sectionZh[text] : undefined
     return (
       <Tag
         id={id}
         data-toc={level}
+        // Inside an English body (lang="en"), a translated heading says it is Chinese.
+        lang={zh ? "zh-CN" : undefined}
         className={cn(level === 2 ? "kit-h2" : "kit-h3", className)}
         {...props}
       >
-        {children}
+        {zh ?? children}
       </Tag>
     )
   }
