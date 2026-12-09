@@ -18,16 +18,16 @@ export function MenubarSubmenu() {
         <MenubarTrigger>File</MenubarTrigger>
         <MenubarContent>
           <MenubarSub>
-            <MenubarSubTrigger>Share</MenubarSubTrigger>
+            <MenubarSubTrigger>Move to Project</MenubarSubTrigger>
             <MenubarSubContent>
-              <MenubarItem>Email link</MenubarItem>
-              <MenubarItem>Messages</MenubarItem>
-              <MenubarItem>Notes</MenubarItem>
+              <MenubarItem>penguin-harness</MenubarItem>
+              <MenubarItem>billing-api</MenubarItem>
+              <MenubarItem>docs-site</MenubarItem>
             </MenubarSubContent>
           </MenubarSub>
           <MenubarSeparator />
           <MenubarItem>
-            Print... <MenubarShortcut>⌘P</MenubarShortcut>
+            Close window <MenubarShortcut>⌘W</MenubarShortcut>
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
@@ -44,9 +44,15 @@ export function MenubarSubmenu() {
           <MenubarSub>
             <MenubarSubTrigger>Find</MenubarSubTrigger>
             <MenubarSubContent>
-              <MenubarItem>Find...</MenubarItem>
-              <MenubarItem>Find Next</MenubarItem>
-              <MenubarItem>Find previous</MenubarItem>
+              <MenubarItem>
+                Find in session… <MenubarShortcut>⌘F</MenubarShortcut>
+              </MenubarItem>
+              <MenubarItem>
+                Find next <MenubarShortcut>⌘G</MenubarShortcut>
+              </MenubarItem>
+              <MenubarItem>
+                Find previous <MenubarShortcut>⇧⌘G</MenubarShortcut>
+              </MenubarItem>
             </MenubarSubContent>
           </MenubarSub>
           <MenubarSeparator />

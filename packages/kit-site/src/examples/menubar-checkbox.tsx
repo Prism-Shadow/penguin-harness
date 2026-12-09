@@ -15,25 +15,23 @@ export function MenubarCheckbox() {
       <MenubarMenu>
         <MenubarTrigger>View</MenubarTrigger>
         <MenubarContent className="w-64">
-          <MenubarCheckboxItem>Always show bookmarks bar</MenubarCheckboxItem>
-          <MenubarCheckboxItem checked>
-            Always show full URLs
-          </MenubarCheckboxItem>
+          <MenubarCheckboxItem checked>Show sidebar</MenubarCheckboxItem>
+          <MenubarCheckboxItem>Show dock</MenubarCheckboxItem>
           <MenubarSeparator />
           <MenubarItem inset>
-            Reload <MenubarShortcut>⌘R</MenubarShortcut>
+            Zoom in <MenubarShortcut>⌘+</MenubarShortcut>
           </MenubarItem>
           <MenubarItem disabled inset>
-            Force Reload <MenubarShortcut>⇧⌘R</MenubarShortcut>
+            Zoom out <MenubarShortcut>⌘-</MenubarShortcut>
           </MenubarItem>
         </MenubarContent>
       </MenubarMenu>
       <MenubarMenu>
-        <MenubarTrigger>Format</MenubarTrigger>
+        <MenubarTrigger>Transcript</MenubarTrigger>
         <MenubarContent>
-          <MenubarCheckboxItem checked>Strikethrough</MenubarCheckboxItem>
-          <MenubarCheckboxItem>Code</MenubarCheckboxItem>
-          <MenubarCheckboxItem>Superscript</MenubarCheckboxItem>
+          <MenubarCheckboxItem checked>Show tool calls</MenubarCheckboxItem>
+          <MenubarCheckboxItem>Show reasoning</MenubarCheckboxItem>
+          <MenubarCheckboxItem>Show token counts</MenubarCheckboxItem>
         </MenubarContent>
       </MenubarMenu>
     </Menubar>

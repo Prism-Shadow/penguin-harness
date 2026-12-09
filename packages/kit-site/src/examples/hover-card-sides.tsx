@@ -5,24 +5,29 @@ import {
   HoverCardTrigger,
 } from "@prismshadow/penguin-kit"
 
-const HOVER_CARD_SIDES = ["left", "top", "bottom", "right"] as const
+const HOVER_CARD_SIDES = [
+  { side: "top", label: "Top" },
+  { side: "right", label: "Right" },
+  { side: "bottom", label: "Bottom" },
+  { side: "left", label: "Left" },
+] as const
 
 export function HoverCardSides() {
   return (
     <div className="flex flex-wrap justify-center gap-2">
-      {HOVER_CARD_SIDES.map((side) => (
+      {HOVER_CARD_SIDES.map(({ side, label }) => (
         <HoverCard key={side}>
           <HoverCardTrigger
             delay={100}
             closeDelay={100}
-            render={<Button variant="outline" className="capitalize" />}
+            render={<Button variant="outline" />}
           >
-            {side}
+            {label}
           </HoverCardTrigger>
           <HoverCardContent side={side}>
             <div className="flex flex-col gap-1">
-              <h4 className="font-medium">Hover card</h4>
-              <p>This hover card appears on the {side} side of the trigger.</p>
+              <h4 className="font-medium">build-01</h4>
+              <p className="text-muted-foreground">Linux · 3 sessions running</p>
             </div>
           </HoverCardContent>
         </HoverCard>

@@ -14,22 +14,21 @@ import {
 } from "@prismshadow/penguin-kit"
 
 export function MenubarRadio() {
-  const [user, setUser] = React.useState("benoit")
+  const [model, setModel] = React.useState("sonnet")
   const [theme, setTheme] = React.useState("system")
 
   return (
     <Menubar className="w-72">
       <MenubarMenu>
-        <MenubarTrigger>Profiles</MenubarTrigger>
+        <MenubarTrigger>Model</MenubarTrigger>
         <MenubarContent>
-          <MenubarRadioGroup value={user} onValueChange={setUser}>
-            <MenubarRadioItem value="andy">Andy</MenubarRadioItem>
-            <MenubarRadioItem value="benoit">Benoit</MenubarRadioItem>
-            <MenubarRadioItem value="luis">Luis</MenubarRadioItem>
+          <MenubarRadioGroup value={model} onValueChange={setModel}>
+            <MenubarRadioItem value="opus">Claude Opus 5.5</MenubarRadioItem>
+            <MenubarRadioItem value="sonnet">Claude Sonnet 5.5</MenubarRadioItem>
+            <MenubarRadioItem value="haiku">Claude Haiku 4.5</MenubarRadioItem>
           </MenubarRadioGroup>
           <MenubarSeparator />
-          <MenubarItem inset>Edit...</MenubarItem>
-          <MenubarItem inset>Add profile...</MenubarItem>
+          <MenubarItem inset>Manage models…</MenubarItem>
         </MenubarContent>
       </MenubarMenu>
       <MenubarMenu>

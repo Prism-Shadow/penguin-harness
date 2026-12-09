@@ -218,7 +218,7 @@ Container that renders a semantic `fieldset` with spacing presets.
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 ```tsx
 <FieldSet>
@@ -234,7 +234,7 @@ Legend element for a `FieldSet`. Switch to the `label` variant to align with lab
 | Prop        | Type                  | Default    |
 | ----------- | --------------------- | ---------- |
 | `variant`   | `"legend" \| "label"` | `"legend"` |
-| `className` | `string`              |            |
+| `className` | `string`              | -          |
 
 ```tsx
 <FieldLegend variant="label">Notification Preferences</FieldLegend>
@@ -248,7 +248,7 @@ Layout wrapper that stacks `Field` components and enables container queries for 
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 ```tsx
 <FieldGroup className="@container/field-group flex flex-col gap-6">
@@ -264,8 +264,8 @@ The core wrapper for a single field. Provides orientation control, invalid state
 | Prop           | Type                                         | Default      |
 | -------------- | -------------------------------------------- | ------------ |
 | `orientation`  | `"vertical" \| "horizontal" \| "responsive"` | `"vertical"` |
-| `className`    | `string`                                     |              |
-| `data-invalid` | `boolean`                                    |              |
+| `className`    | `string`                                     | -            |
+| `data-invalid` | `boolean`                                    | -            |
 
 ```tsx
 <Field orientation="horizontal">
@@ -280,7 +280,7 @@ Flex column that groups control and descriptions when the label sits beside the 
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 ```tsx
 <Field>
@@ -298,7 +298,7 @@ Label styled for both direct inputs and nested `Field` children.
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 ```tsx
 <FieldLabel htmlFor="email">Email</FieldLabel>
@@ -310,7 +310,7 @@ Renders a title with label styling inside `FieldContent`.
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 ```tsx
 <FieldContent>
@@ -325,7 +325,7 @@ Helper text slot that automatically balances long lines in horizontal layouts.
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 ```tsx
 <FieldDescription>We never share your email with anyone.</FieldDescription>
@@ -337,7 +337,7 @@ Visual divider to separate sections inside a `FieldGroup`. Accepts optional inli
 
 | Prop        | Type     | Default |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 ```tsx
 <FieldSeparator>Or continue with</FieldSeparator>
@@ -349,8 +349,8 @@ Accessible error container that accepts children or an `errors` array (e.g., fro
 
 | Prop        | Type                                       | Default |
 | ----------- | ------------------------------------------ | ------- |
-| `errors`    | `Array<{ message?: string } \| undefined>` |         |
-| `className` | `string`                                   |         |
+| `errors`    | `Array<{ message?: string } \| undefined>` | -       |
+| `className` | `string`                                   | -       |
 
 ```tsx
 <FieldError errors={[{ message: "Choose a username." }]} />

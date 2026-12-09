@@ -21,9 +21,7 @@ export function InputFieldgroup() {
           type="email"
           placeholder="name@example.com"
         />
-        <FieldDescription>
-          We&apos;ll send updates to this address.
-        </FieldDescription>
+        <FieldDescription>Run reports go here</FieldDescription>
       </Field>
       <Field orientation="horizontal">
         <Button type="reset" variant="outline">

@@ -18,9 +18,7 @@ export default function FieldInput() {
         </Field>
         <Field>
           <FieldLabel htmlFor="password">Password</FieldLabel>
-          <FieldDescription>
-            Must be at least 8 characters long.
-          </FieldDescription>
+          <FieldDescription>8 characters or more</FieldDescription>
           <Input id="password" type="password" placeholder="••••••••" />
         </Field>
       </FieldGroup>

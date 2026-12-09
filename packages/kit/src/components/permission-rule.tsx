@@ -132,7 +132,8 @@ function PermissionRuleExample({
       {...props}
     >
       <Icon aria-hidden="true" />
-      <span className="sr-only">{matched ? t.permissionMatches : t.permissionNoMatch}: </span>
+      {/* The label carries its own colon: full-width in Chinese. */}
+      <span className="sr-only">{matched ? t.permissionMatches : t.permissionNoMatch} </span>
       <code className="min-w-0 wrap-anywhere">{children}</code>
     </li>
   )

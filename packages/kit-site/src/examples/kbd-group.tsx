@@ -4,10 +4,15 @@ export default function KbdGroupExample() {
   return (
     <div className="flex flex-col items-center gap-4">
       <p className="text-sm text-muted-foreground">
-        Use{" "}
+        Press{" "}
         <KbdGroup>
-          <Kbd>Ctrl + B</Kbd>
-          <Kbd>Ctrl + K</Kbd>
+          <Kbd>⌘</Kbd>
+          <Kbd>K</Kbd>
+        </KbdGroup>{" "}
+        or{" "}
+        <KbdGroup>
+          <Kbd>Ctrl</Kbd>
+          <Kbd>K</Kbd>
         </KbdGroup>{" "}
         to open the command palette
       </p>

@@ -3,8 +3,8 @@ import { Mermaid } from "@prismshadow/penguin-kit"
 const source = `stateDiagram-v2
   [*] --> Queued
   Queued --> Running
-  Running --> Waiting: needs approval
-  Waiting --> Running: allowed
+  Running --> Waiting: Needs approval
+  Waiting --> Running: Allowed
   Running --> Done
   Running --> Failed
   Done --> [*]`

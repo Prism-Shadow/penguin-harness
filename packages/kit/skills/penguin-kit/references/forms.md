@@ -161,7 +161,7 @@ import {
 
 ```tsx
 <InputGroup>
-  <InputGroupInput placeholder="Search..." />
+  <InputGroupInput placeholder="Search sessions…" />
   <InputGroupAddon>
     <SearchIcon />
   </InputGroupAddon>

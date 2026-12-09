@@ -1,8 +1,7 @@
-import { SearchIcon } from "lucide-react"
+import { FolderIcon } from "lucide-react"
 
 import {
   Field,
-  FieldDescription,
   FieldLabel,
 } from "@prismshadow/penguin-kit"
 import {
@@ -14,14 +13,15 @@ import {
 export function InputGroupInlineStart() {
   return (
     <Field className="max-w-sm">
-      <FieldLabel htmlFor="inline-start-input">Input</FieldLabel>
+      <FieldLabel htmlFor="inline-start-input">Workspace path</FieldLabel>
       <InputGroup>
-        <InputGroupInput id="inline-start-input" placeholder="Search..." />
+        <InputGroupInput id="inline-start-input" placeholder="~/code/billing-api"
+          className="font-mono"
+        />
         <InputGroupAddon align="inline-start">
-          <SearchIcon className="text-muted-foreground" />
+          <FolderIcon className="text-muted-foreground" />
         </InputGroupAddon>
       </InputGroup>
-      <FieldDescription>Icon positioned at the start.</FieldDescription>
     </Field>
   )
 }

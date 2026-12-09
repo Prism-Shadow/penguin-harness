@@ -20,7 +20,7 @@ export function InputGroupDropdown() {
   return (
     <div className="grid w-full max-w-sm gap-4">
       <InputGroup>
-        <InputGroupInput placeholder="Enter file name" />
+        <InputGroupInput placeholder="src/app/page.tsx" className="font-mono" />
         <InputGroupAddon align="inline-end">
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -36,16 +36,16 @@ export function InputGroupDropdown() {
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" sideOffset={8} alignOffset={-4}>
               <DropdownMenuGroup>
-                <DropdownMenuItem>Settings</DropdownMenuItem>
                 <DropdownMenuItem>Copy path</DropdownMenuItem>
-                <DropdownMenuItem>Open location</DropdownMenuItem>
+                <DropdownMenuItem>Open in editor</DropdownMenuItem>
+                <DropdownMenuItem>Show in Finder</DropdownMenuItem>
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder="Enter search query" />
+        <InputGroupInput placeholder="Search sessions…" />
         <InputGroupAddon align="inline-end">
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -53,13 +53,13 @@ export function InputGroupDropdown() {
                 <InputGroupButton variant="ghost" className="pr-1.5! text-xs" />
               }
             >
-              Search In... <ChevronDownIcon className="size-3" />
+              This Project <ChevronDownIcon className="size-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" sideOffset={8} alignOffset={-4}>
               <DropdownMenuGroup>
-                <DropdownMenuItem>Documentation</DropdownMenuItem>
-                <DropdownMenuItem>Blog posts</DropdownMenuItem>
-                <DropdownMenuItem>Changelog</DropdownMenuItem>
+                <DropdownMenuItem>This Project</DropdownMenuItem>
+                <DropdownMenuItem>All Projects</DropdownMenuItem>
+                <DropdownMenuItem>Archived sessions</DropdownMenuItem>
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>

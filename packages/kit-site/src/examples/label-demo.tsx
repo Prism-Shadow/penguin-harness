@@ -4,8 +4,8 @@ import { Label } from "@prismshadow/penguin-kit"
 export default function LabelDemo() {
   return (
     <div className="flex gap-2">
-      <Checkbox id="terms" />
-      <Label htmlFor="terms">Accept terms and conditions</Label>
+      <Checkbox id="ask-commands" />
+      <Label htmlFor="ask-commands">Ask before running commands</Label>
     </div>
   )
 }

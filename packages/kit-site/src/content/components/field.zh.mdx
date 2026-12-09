@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:42bb915c1ce8 */}
+{/* en: sha256:7a0d8914c7c2 */}
 
 <ComponentPreview
   name="field-demo"
@@ -220,7 +220,7 @@ FieldSet
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 ```tsx
 <FieldSet>
@@ -236,7 +236,7 @@ FieldSet
 | 属性 | 类型 | 默认值 |
 | ----------- | --------------------- | ---------- |
 | `variant`   | `"legend" \| "label"` | `"legend"` |
-| `className` | `string`              |            |
+| `className` | `string`              | -          |
 
 ```tsx
 <FieldLegend variant="label">Notification Preferences</FieldLegend>
@@ -250,7 +250,7 @@ FieldSet
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 ```tsx
 <FieldGroup className="@container/field-group flex flex-col gap-6">
@@ -266,8 +266,8 @@ FieldSet
 | 属性 | 类型 | 默认值 |
 | -------------- | -------------------------------------------- | ------------ |
 | `orientation`  | `"vertical" \| "horizontal" \| "responsive"` | `"vertical"` |
-| `className`    | `string`                                     |              |
-| `data-invalid` | `boolean`                                    |              |
+| `className`    | `string`                                     | -            |
+| `data-invalid` | `boolean`                                    | -            |
 
 ```tsx
 <Field orientation="horizontal">
@@ -282,7 +282,7 @@ FieldSet
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 ```tsx
 <Field>
@@ -300,7 +300,7 @@ FieldSet
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 ```tsx
 <FieldLabel htmlFor="email">Email</FieldLabel>
@@ -312,7 +312,7 @@ FieldSet
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 ```tsx
 <FieldContent>
@@ -327,7 +327,7 @@ FieldSet
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 ```tsx
 <FieldDescription>We never share your email with anyone.</FieldDescription>
@@ -339,7 +339,7 @@ FieldSet
 
 | 属性 | 类型 | 默认值 |
 | ----------- | -------- | ------- |
-| `className` | `string` |         |
+| `className` | `string` | -       |
 
 ```tsx
 <FieldSeparator>Or continue with</FieldSeparator>
@@ -351,8 +351,8 @@ FieldSet
 
 | 属性 | 类型 | 默认值 |
 | ----------- | ------------------------------------------ | ------- |
-| `errors`    | `Array<{ message?: string } \| undefined>` |         |
-| `className` | `string`                                   |         |
+| `errors`    | `Array<{ message?: string } \| undefined>` | -       |
+| `className` | `string`                                   | -       |
 
 ```tsx
 <FieldError errors={[{ message: "Choose a username." }]} />

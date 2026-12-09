@@ -206,9 +206,9 @@ export function MessageScrollerPreviousContext() {
               onSend={chat.send}
               emptyText="No messages queued. Reset the session."
             >
-          <div className="flex w-36 shrink-0 items-center gap-2">
-            <span className="w-10 shrink-0 text-xs text-muted-foreground">
-              {peek}px
+          <div className="flex w-48 shrink-0 items-center gap-2">
+            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+              Peek {peek}px
             </span>
             <Slider
               className="min-w-0 flex-1 **:data-[slot=slider-track]:bg-foreground/15"

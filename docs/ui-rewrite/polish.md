@@ -236,3 +236,12 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 - **26 demo strings still use straight quotes** (check-copy 43's baseline, all in `src/examples`). They were left to the component fixers working there; each fix drops an entry with `--update-baseline`.
 - **The dashboard's trends** for cost and sessions (+8.1%, −4.2%) are written, not derived; only the tokens trend is computed for 7 days (the series does not reach back past the month). The model filter still does not filter.
 - **i18n zh at 390**: the long `<KitProvider strings={…}>` chip at the end of a sentence wraps, leaving its 。 alone on the next line.
+
+## V3 R2 components b (editable-text to permission-rule)
+
+- **Item image thumbnails are office photos** that don't match the file names beside them (R2-b-016). It needs file-preview images in `public/`; none exist yet.
+- **Find Bar hero clips the 「策略」 heading** at the top of its scrolled card (R2-b-016). The scroll offset comes from the demo's match-into-view logic; not changed here.
+- **Mermaid's error title is the library's English** ("Parse error on line 3") on zh (R2-b-017). The kit has `t.diagramError`; showing it as the title, with the library line on hover, is a kit change that needs a rendering test of the error state.
+- **PermissionRulePattern at 390 truncates** "Bash(git push --force…" (R2-b-018). It already carries `title` with the full pattern, which touch can't reach; wrapping at spaces would reopen R1-b-035. A tap-to-expand or a tooltip would settle it.
+- **The frame chip of FileUploadOverlay stacks its icon above its label** although its CSS asks for a row: the card's base `flex-col` in the TSX wins.
+- **Unused upstream demos remain in `src/examples`** (`input-group-tooltip`, `input-group-label`, `input-group-with-*`, `input-group-basic`, …): no page shows them, but their shadcn copy is still in zh.json.

@@ -12,32 +12,32 @@ export default function InputGroupSpinner() {
   return (
     <div className="grid w-full max-w-sm gap-4">
       <InputGroup>
-        <InputGroupInput placeholder="Searching..." />
+        <InputGroupInput placeholder="Indexing 1,204 files…" />
         <InputGroupAddon align="inline-end">
           <Spinner />
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder="Processing..." />
+        <InputGroupInput placeholder="Connecting to build-01…" />
         <InputGroupAddon>
           <Spinner />
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder="Saving changes..." />
+        <InputGroupInput placeholder="Fix flaky upload test" />
         <InputGroupAddon align="inline-end">
-          <InputGroupText>Saving...</InputGroupText>
+          <InputGroupText>Saving…</InputGroupText>
           <Spinner />
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder="Refreshing data..." />
+        <InputGroupInput placeholder="Loading models…" />
         <InputGroupAddon>
           <LoaderIcon className="animate-spin" />
         </InputGroupAddon>
         <InputGroupAddon align="inline-end">
           <InputGroupText className="text-muted-foreground">
-            Please wait...
+            3 of 12
           </InputGroupText>
         </InputGroupAddon>
       </InputGroup>

@@ -21,7 +21,7 @@ export function MarkerIconDemo() {
         <MarkerIcon>
           <BookOpenCheck />
         </MarkerIcon>
-        <MarkerContent>Syncing completed</MarkerContent>
+        <MarkerContent>Sync complete</MarkerContent>
       </Marker>
     </div>
   )
