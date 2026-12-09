@@ -22,6 +22,7 @@ export type DesignPage = {
 export const designGroups: { id: string; title: { en: string; zh: string }; slugs: string[] }[] = [
   { id: "design", title: { en: "Design", zh: "设计" }, slugs: ["index", "principles"] },
   { id: "foundations", title: { en: "Foundations", zh: "基础" }, slugs: ["color", "typography", "shape", "density", "long-content", "focus", "motion", "iconography", "tokens"] },
+  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["writing", "terminology"] },
 ]
 
 export const designPages: DesignPage[] = [
@@ -123,6 +124,24 @@ export const designPages: DesignPage[] = [
       zh: "每个颜色、字体、圆角和层级令牌，按当前明暗模式实时显示。",
     },
     custom: true,
+  },
+  {
+    slug: "writing",
+    title: { en: "Writing", zh: "文案" },
+    description: {
+      en: "How the interface speaks: verbs, names that hold through a flow, errors, and Chinese punctuation.",
+      zh: "界面怎么说话：动词、贯穿流程的名称、错误信息和中文标点。",
+    },
+    sections: ["Voice"],
+  },
+  {
+    slug: "terminology",
+    title: { en: "Terminology", zh: "术语" },
+    description: {
+      en: "The English and Chinese term for every product concept, with the variants that are wrong.",
+      zh: "每个产品概念的英文与中文用词，以及不该用的写法。",
+    },
+    mdx: true,
   },
 ]
 

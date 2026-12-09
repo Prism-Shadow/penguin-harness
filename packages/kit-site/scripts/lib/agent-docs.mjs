@@ -216,8 +216,35 @@ export async function designMarkdown(page, design, { origin = "", lang = "en", k
   if (page.custom && page.slug === "tokens") return lang === "en" ? `${head}${await tokensMarkdownBody()}` : null
   const src = lang === "zh" ? page.zhSrc : page.src
   if (!src) return null
-  const withIndex = src.replace(/<DesignIndex\s*\/>/g, () => designIndexMarkdown(design, lang, origin))
+  const withIndex = src
+    .replace(/<DesignIndex\s*\/>/g, () => designIndexMarkdown(design, lang, origin))
+    .replace(/<Glossary\s*\/>/g, () => glossaryMarkdown(lang))
+    .replace(/<GlossaryTypography\s*\/>/g, () => glossaryTypographyMarkdown())
   return pageMarkdown({ src: withIndex, zhSrc: withIndex }, { origin, lang, kitStrings }).replace(/^# .*\n\n(.*\n\n)?/, head)
+}
+
+const md = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\n/g, " ")
+
+/** The Terminology page's terms (`<Glossary />`) as a table, from content/glossary.json. */
+function glossaryMarkdown(lang) {
+  const g = JSON.parse(fs.readFileSync(path.join(siteDir, "content/glossary.json"), "utf8"))
+  const head =
+    lang === "zh"
+      ? "| English | 中文 | 含义 | 不用 | 状态 |\n| --- | --- | --- | --- | --- |"
+      : "| English | Chinese | Meaning | Not | Status |\n| --- | --- | --- | --- | --- |"
+  const rows = g.terms.map((t) => {
+    const not = (t.forbidden ?? []).map((f) => f.label + (f.anywhere ? (lang === "zh" ? "（任何位置）" : " (anywhere)") : "")).join("; ")
+    const status = t.status + (t.pendingId ? ` ${t.pendingId}` : "")
+    const meaning = [t.context, t.notes].filter(Boolean).join(". ")
+    return `| ${md(t.en)} | ${md(t.zh)} | ${md(meaning)} | ${md(not)} | ${status} |`
+  })
+  return `${head}\n${rows.join("\n")}`
+}
+
+/** The glossary's Chinese typography rules (`<GlossaryTypography />`), each with its check. */
+function glossaryTypographyMarkdown() {
+  const g = JSON.parse(fs.readFileSync(path.join(siteDir, "content/glossary.json"), "utf8"))
+  return g.typography.map((r) => `- ${r.rule} (${r.check})`).join("\n")
 }
 
 /** What a generated page's Markdown adds after its DESIGN.md text: the Color page's palette. */
