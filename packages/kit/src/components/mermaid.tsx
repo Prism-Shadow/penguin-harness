@@ -38,6 +38,8 @@ const THEME_CSS = [
   ".messageText { fill: var(--foreground); }",
   'marker[id$="arrowhead"] path, marker[id$="crosshead"] path, marker[id$="filled-head"] path { fill: var(--muted-foreground); stroke: var(--muted-foreground); }',
   '[id$="sequencenumber"] { fill: var(--muted-foreground); }',
+  // A state diagram's barbed head is drawn larger than the flowchart's: scale it about its tip to match.
+  'marker[id$="barbEnd"] path { fill: var(--muted-foreground); stroke: none; transform: scale(0.7); transform-origin: 19px 7px; }',
   ".sequenceNumber { fill: var(--card); }",
   ".labelBox { fill: var(--muted); stroke: var(--input); }",
   ".labelText, .labelText tspan, .loopText, .loopText tspan { fill: var(--foreground); }",
