@@ -1,4 +1,3 @@
-import { TrendingUpIcon } from "lucide-react"
 import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
 
 import {
@@ -56,11 +55,7 @@ export default function ChartBarDefault() {
           </BarChart>
         </ChartContainer>
       </CardContent>
-      <CardFooter className="flex-col items-start gap-1 text-sm">
-        <div className="flex items-center gap-2 leading-none font-medium">
-          Up 5.2% on last month <TrendingUpIcon className="size-4" />
-        </div>
-      </CardFooter>
+      <CardFooter className="text-muted-foreground text-sm">Peak in February: 305</CardFooter>
     </Card>
   )
 }

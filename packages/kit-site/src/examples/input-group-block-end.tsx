@@ -16,7 +16,7 @@ export function InputGroupBlockEnd() {
   return (
     <FieldGroup className="max-w-sm">
       <Field>
-        <FieldLabel htmlFor="block-end-input">Input</FieldLabel>
+        <FieldLabel htmlFor="block-end-input">Amount</FieldLabel>
         <InputGroup className="h-auto">
           <InputGroupInput id="block-end-input" placeholder="Enter amount" />
           <InputGroupAddon align="block-end">
@@ -25,11 +25,11 @@ export function InputGroupBlockEnd() {
         </InputGroup>
       </Field>
       <Field>
-        <FieldLabel htmlFor="block-end-textarea">Textarea</FieldLabel>
+        <FieldLabel htmlFor="block-end-textarea">Comment</FieldLabel>
         <InputGroup>
           <InputGroupTextarea
             id="block-end-textarea"
-            placeholder="Write a comment..."
+            placeholder="Write a comment…"
           />
           <InputGroupAddon align="block-end">
             <InputGroupText>0/280</InputGroupText>

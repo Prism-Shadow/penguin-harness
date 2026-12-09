@@ -74,8 +74,8 @@ import type { BlockMeta } from "../site/blocks"
 
 export const meta: BlockMeta = {
   description: {
-    en: "A session screen: the session list, a conversation with tool calls, and the composer",
-    zh: "会话界面：会话列表、带工具调用的对话和输入框",
+    en: "Session screen with tool calls",
+    zh: "带工具调用的会话界面",
   },
   category: "chat",
   featured: true,
@@ -145,7 +145,7 @@ const copy = {
     followUp: "现在连续跑十次都通过了。要我再找找测试里其他固定等待吗？",
     reply: "好，找到的都修掉。",
     searching: "正在 e2e/ 中搜索 waitForTimeout",
-    placeholder: "让它接着改点什么……",
+    placeholder: "让它接着改点什么…",
     model: "模型",
     streamed:
       "我在 e2e/ 里又找到两处固定等待，分别在 login.spec.ts 和 settings.spec.ts。现在它们都改为等待所需的元素出现，而不是等一段固定时间，整套测试连续十次都通过了。",

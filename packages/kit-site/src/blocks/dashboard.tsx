@@ -1,4 +1,4 @@
-// copy-ignore 40: the descriptions give a scope and a unit (last 30 days, millions of tokens)
+// copy-ignore 40: the descriptions give the series and the unit (input and output, millions of tokens)
 import * as React from "react"
 import {
   ActivityIcon,
@@ -85,8 +85,8 @@ import type { BlockMeta } from "../site/blocks"
 
 export const meta: BlockMeta = {
   description: {
-    en: "A usage console with a sidebar, a filter strip, stat cards, charts and a session table",
-    zh: "用量控制台：侧边栏、筛选条、指标卡、图表和会话表",
+    en: "Usage console with charts",
+    zh: "带图表的用量控制台",
   },
   category: "dashboard",
   featured: true,
@@ -119,7 +119,7 @@ const copy = {
       { label: "Approvals waiting", value: "3", queue: "2 new", headline: "Oldest waiting 14 min", note: "On build-box-02 and this Mac" },
     ],
     daily: "Tokens per day",
-    dailyLead: "Input and output, last 30 days",
+    dailyLead: "Input and output",
     input: "Input",
     output: "Output",
     day: (n: number) => `Jun ${n}`,
@@ -138,7 +138,7 @@ const copy = {
     ],
   },
   zh: {
-    project: "项目",
+    project: "Project",
     console: "控制台",
     nav: ["概览", "会话", "机器", "模型", "用量"],
     title: "用量",
@@ -159,7 +159,7 @@ const copy = {
       { label: "待审批", value: "3", queue: "新增 2 条", headline: "最早的已等 14 分钟", note: "在 build-box-02 和这台 Mac 上" },
     ],
     daily: "每日 Token",
-    dailyLead: "输入和输出，最近 30 天",
+    dailyLead: "输入和输出",
     input: "输入",
     output: "输出",
     day: (n: number) => `6月${n}日`,

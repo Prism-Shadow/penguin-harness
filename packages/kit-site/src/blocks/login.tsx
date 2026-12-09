@@ -18,8 +18,8 @@ import type { BlockMeta } from "../site/blocks"
 
 export const meta: BlockMeta = {
   description: {
-    en: "A sign-in page: one card on a muted page, with the logo above it",
-    zh: "登录页：浅灰底上的一张卡片，上方是标志",
+    en: "Sign-in page",
+    zh: "登录页",
   },
   category: "auth",
   featured: true,

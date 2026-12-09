@@ -13,7 +13,7 @@ export default function FieldInput() {
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor="username">Username</FieldLabel>
-          <Input id="username" type="text" placeholder="Max Leiter" />
+          <Input id="username" type="text" placeholder="max_leiter" />
           <FieldDescription>3–20 characters; letters, digits and _</FieldDescription>
         </Field>
         <Field>

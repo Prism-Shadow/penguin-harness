@@ -64,8 +64,8 @@ function useCopy() {
 
 export const meta = {
   description: {
-    en: "A file browser: a searchable tree beside a preview of the chosen file, in a resizable frame with its own toolbar.",
-    zh: "文件浏览器：可搜索的文件树，旁边预览选中的文件；两栏可拖动调整宽度，顶部有工具栏。",
+    en: "File tree with a preview",
+    zh: "带预览的文件树",
   },
   category: "files",
   featured: true,

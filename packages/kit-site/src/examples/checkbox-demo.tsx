@@ -28,9 +28,7 @@ export default function CheckboxDemo() {
           <FieldLabel htmlFor="terms-checkbox-2">
             Accept terms and conditions
           </FieldLabel>
-          <FieldDescription>
-            By clicking this checkbox, you agree to the terms.
-          </FieldDescription>
+          <FieldDescription>Required to create an account.</FieldDescription>
         </FieldContent>
       </Field>
       <Field orientation="horizontal" data-disabled>

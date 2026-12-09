@@ -65,13 +65,13 @@ const charts = Object.entries(modules)
   .sort((a, b) => Number(isPlain(b.name)) - Number(isPlain(a.name)) || a.name.localeCompare(b.name))
 
 const TYPES: { id: string; icon: LucideIcon; label: Record<Lang, string>; one: Record<Lang, string> }[] = [
-  { id: "area", icon: AreaChartIcon, label: { en: "Area Charts", zh: "面积图" }, one: { en: "Area Chart", zh: "面积图" } },
-  { id: "bar", icon: BarChart3Icon, label: { en: "Bar Charts", zh: "柱状图" }, one: { en: "Bar Chart", zh: "柱状图" } },
-  { id: "line", icon: LineChartIcon, label: { en: "Line Charts", zh: "折线图" }, one: { en: "Line Chart", zh: "折线图" } },
-  { id: "pie", icon: PieChartIcon, label: { en: "Pie Charts", zh: "饼图" }, one: { en: "Pie Chart", zh: "饼图" } },
-  { id: "radar", icon: RadarIcon, label: { en: "Radar Charts", zh: "雷达图" }, one: { en: "Radar Chart", zh: "雷达图" } },
-  { id: "radial", icon: PieChartIcon, label: { en: "Radial Charts", zh: "径向图" }, one: { en: "Radial Chart", zh: "径向图" } },
-  { id: "scatter", icon: ChartScatterIcon, label: { en: "Scatter Charts", zh: "散点图" }, one: { en: "Scatter Chart", zh: "散点图" } },
+  { id: "area", icon: AreaChartIcon, label: { en: "Area charts", zh: "面积图" }, one: { en: "Area chart", zh: "面积图" } },
+  { id: "bar", icon: BarChart3Icon, label: { en: "Bar charts", zh: "柱状图" }, one: { en: "Bar chart", zh: "柱状图" } },
+  { id: "line", icon: LineChartIcon, label: { en: "Line charts", zh: "折线图" }, one: { en: "Line chart", zh: "折线图" } },
+  { id: "pie", icon: PieChartIcon, label: { en: "Pie charts", zh: "饼图" }, one: { en: "Pie chart", zh: "饼图" } },
+  { id: "radar", icon: RadarIcon, label: { en: "Radar charts", zh: "雷达图" }, one: { en: "Radar chart", zh: "雷达图" } },
+  { id: "radial", icon: PieChartIcon, label: { en: "Radial charts", zh: "径向图" }, one: { en: "Radial chart", zh: "径向图" } },
+  { id: "scatter", icon: ChartScatterIcon, label: { en: "Scatter charts", zh: "散点图" }, one: { en: "Scatter chart", zh: "散点图" } },
   { id: "sparkline", icon: ActivityIcon, label: { en: "Sparklines", zh: "迷你图" }, one: { en: "Sparkline", zh: "迷你图" } },
   { id: "tooltip", icon: MessageSquareTextIcon, label: { en: "Tooltips", zh: "提示框" }, one: { en: "Tooltip", zh: "提示框" } },
 ]
@@ -80,12 +80,12 @@ const STRINGS = {
   en: {
     title: "Charts for agent dashboards",
     lead: "Built on Recharts, in the kit's chart colors.",
-    browse: "Browse Charts",
+    browse: "Browse charts",
     docs: "Documentation",
     types: "Chart types",
     copy: "Copy code",
     copied: "Copied",
-    viewCode: "View Code",
+    viewCode: "View code",
   },
   zh: {
     title: "为 Agent 仪表盘准备的图表",

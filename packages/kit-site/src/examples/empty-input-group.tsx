@@ -19,7 +19,7 @@ export default function EmptyInputGroup() {
     <Empty>
       <EmptyHeader>
         <EmptyTitle>404 - Not Found</EmptyTitle>
-        <EmptyDescription>Try searching for it.</EmptyDescription>
+        <EmptyDescription>The link may be out of date, or the page has moved.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <InputGroup className="sm:w-3/4">

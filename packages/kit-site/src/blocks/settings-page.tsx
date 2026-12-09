@@ -79,7 +79,7 @@ const copy = {
     notifyDigest: "Weekly usage digest",
     notifyDigestHint: "Tokens and spend per project, every Monday.",
     reset: "Reset all settings",
-    resetHint: "Puts every setting back to its default. Sessions and files are kept.",
+    resetHint: "Sessions and files are kept.",
     resetAction: "Reset settings",
   },
   zh: {
@@ -116,7 +116,7 @@ const copy = {
     notifyDigest: "每周用量摘要",
     notifyDigestHint: "每周一发送各项目的 Token 用量和花费。",
     reset: "重置所有设置",
-    resetHint: "把所有设置恢复为默认值，会话和文件都会保留。",
+    resetHint: "会话和文件都会保留。",
     resetAction: "重置设置",
   },
 }

@@ -4,7 +4,6 @@ import {
   Button,
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -18,7 +17,6 @@ export default function EmptyDemo() {
           <BotIcon />
         </EmptyMedia>
         <EmptyTitle>No sessions yet</EmptyTitle>
-        <EmptyDescription>Start one to put an agent to work on this project.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent className="flex-row flex-wrap justify-center gap-2">
         <Button>New session</Button>

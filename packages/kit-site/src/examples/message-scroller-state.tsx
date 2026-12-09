@@ -24,7 +24,7 @@ const messages = Array.from({ length: 12 }, (_, index) => ({
   text:
     index % 2 === 0
       ? `Check section ${index + 1} of the transcript.`
-      : `Section ${index + 1} is ready. Scroll state updates without rerendering the rows.`,
+      : `Section ${index + 1} has no issues.`,
 })) satisfies Array<{
   id: string
   role: "user" | "assistant"

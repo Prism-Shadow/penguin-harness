@@ -37,8 +37,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A settings dialog: a rail of pages beside a scrolling pane, with the save row held to its bottom.",
-    zh: "设置对话框：左侧页面导航，右侧可滚动的设置面板，保存按钮固定在底部。",
+    en: "Settings dialog with a fixed save row",
+    zh: "保存栏固定的设置对话框",
   },
   category: "settings",
   featured: true,

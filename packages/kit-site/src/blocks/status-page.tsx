@@ -54,7 +54,7 @@ const copy = {
     since: ["09:12", "08:47", "Yesterday", "2 days ago"],
   },
   zh: {
-    title: "本地服务",
+    title: "本地服务端",
     lead: "端口 7400",
     status: "状态",
     running: "运行中",

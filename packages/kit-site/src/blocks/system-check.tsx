@@ -35,8 +35,8 @@ import {
 
 export const meta = {
   description: {
-    en: "A system check: what an agent needs on this machine, one row each, with the fix beside it and the tool's own output folded under Details.",
-    zh: "系统检查：Agent 在这台机器上需要的条件，每项一行，修复操作在旁边，工具原始输出折叠在「详情」里。",
+    en: "System check with a fix on each row",
+    zh: "每行带修复操作的系统检查",
   },
   category: "lists",
   featured: true,
@@ -78,7 +78,7 @@ const copy = {
   },
   zh: {
     title: "系统检查",
-    lead: (n: number, of: number) => `${of} 项中有 ${n} 项需要你处理，智能体才能使用这台 Mac。`,
+    lead: (n: number, of: number) => `${of} 项中有 ${n} 项需要你处理，Agent 才能使用这台 Mac。`,
     again: "重新检查",
     list: "检查项",
     details: "详情",

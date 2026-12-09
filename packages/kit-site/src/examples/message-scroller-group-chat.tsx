@@ -9,7 +9,6 @@ import {
   Card,
   CardAction,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -42,7 +41,7 @@ const initialItems = [
     type: "message",
     sender: "Grace",
     role: "participant",
-    text: "@mary, the astrophage line keeps matching Venus energy output. Can you check my math?",
+    text: "Can you check my math, @mary? The astrophage line keeps matching Venus energy output.",
   },
   {
     id: "group-2",
@@ -104,7 +103,7 @@ export function MessageScrollerGroupChat() {
         ? [...initialItems, rockyMarker]
         : initialItems
   const buttonLabel =
-    rockyTurn === "idle" ? "Add Rocky" : "Send Message as Rocky"
+    rockyTurn === "idle" ? "Add Rocky" : "Send message as Rocky"
   const isComplete = rockyTurn === "message"
 
   return (
@@ -113,7 +112,6 @@ export function MessageScrollerGroupChat() {
         <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
           <CardHeader className="gap-1 border-b">
             <CardTitle>Group chat</CardTitle>
-            <CardDescription>The Marker counts as a turn.</CardDescription>
             <CardAction>
               <Tooltip>
                 <TooltipTrigger
@@ -173,17 +171,8 @@ export function MessageScrollerGroupChat() {
             >
               {buttonLabel}
             </Button>
-            <p className="text-xs text-muted-foreground">
-              {rockyTurn === "idle"
-                ? "This will create a marker and make it the anchor"
-                : "Now send Rocky's reply into the conversation"}
-            </p>
           </CardFooter>
         </Card>
-        <div className="mx-auto max-w-sm px-0.5 text-center text-xs text-balance text-muted-foreground">
-          When a user joins, a marker is created. scrollAnchor on the marker
-          marks it as the next turn
-        </div>
       </div>
     </MessageScrollerProvider>
   )

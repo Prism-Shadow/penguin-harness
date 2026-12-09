@@ -18,7 +18,7 @@ export function InputGroupBlockStart() {
   return (
     <FieldGroup className="max-w-sm">
       <Field>
-        <FieldLabel htmlFor="block-start-input">Input</FieldLabel>
+        <FieldLabel htmlFor="block-start-input">Name</FieldLabel>
         <InputGroup className="h-auto">
           <InputGroupInput
             id="block-start-input"
@@ -30,7 +30,7 @@ export function InputGroupBlockStart() {
         </InputGroup>
       </Field>
       <Field>
-        <FieldLabel htmlFor="block-start-textarea">Textarea</FieldLabel>
+        <FieldLabel htmlFor="block-start-textarea">Snippet</FieldLabel>
         <InputGroup>
           <InputGroupTextarea
             id="block-start-textarea"

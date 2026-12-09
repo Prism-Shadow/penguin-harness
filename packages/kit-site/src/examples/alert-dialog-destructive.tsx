@@ -27,7 +27,7 @@ export function AlertDialogDestructive() {
           </AlertDialogMedia>
           <AlertDialogTitle>Delete chat?</AlertDialogTitle>
           <AlertDialogDescription>
-            Memories saved during it stay. <a href="#">View settings</a>
+            Memories saved in this chat are kept. <a href="#">View settings</a>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

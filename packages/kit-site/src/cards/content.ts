@@ -74,7 +74,7 @@ const en = {
   },
   activity: {
     title: "Sessions this week",
-    description: "Runs started per day",
+    description: "Sessions started per day",
     days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
     series: "Sessions",
     up: "18% more than last week",
@@ -150,7 +150,7 @@ const zh: CardContent = {
   composer: {
     title: "新会话",
     description: "Agent 写项目以外的文件前会先问你。",
-    placeholder: "把设置页重构成新的 Field 组件……",
+    placeholder: "把设置页重构成新的 Field 组件…",
     attach: "添加附件",
     send: "发送",
     model: "模型",
@@ -189,7 +189,7 @@ const zh: CardContent = {
   },
   activity: {
     title: "本周会话",
-    description: "每天开始的运行次数",
+    description: "每天新建的会话数",
     days: ["周一", "周二", "周三", "周四", "周五", "周六", "周日"],
     series: "会话",
     up: "比上周多 18%",
@@ -210,7 +210,7 @@ const zh: CardContent = {
     namePlaceholder: "发布说明撰写",
     model: "模型",
     instructions: "指令",
-    instructionsPlaceholder: "读一遍上个标签以来合并的拉取请求，起草发布说明……",
+    instructionsPlaceholder: "读一遍上个标签以来合并的拉取请求，起草发布说明…",
     create: "创建 Agent",
     cancel: "取消",
   },

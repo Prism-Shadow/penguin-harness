@@ -1,11 +1,9 @@
-import { TrendingUpIcon } from "lucide-react"
 import { Label, PolarGrid, PolarRadiusAxis, RadialBar, RadialBarChart } from "recharts"
 
 import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
   ChartContainer,
@@ -67,11 +65,6 @@ export default function ChartRadialText() {
           </RadialBarChart>
         </ChartContainer>
       </CardContent>
-      <CardFooter className="flex-col gap-1 text-sm">
-        <div className="flex items-center gap-2 leading-none font-medium">
-          Up 5.2% on last month <TrendingUpIcon className="size-4" />
-        </div>
-      </CardFooter>
     </Card>
   )
 }
