@@ -52,6 +52,11 @@ import {
   TimelineLanes,
   TimelineTime,
   TimelineTitle,
+  Toc,
+  TocItem,
+  TocLink,
+  TocList,
+  TocTitle,
   Tree,
   TreeGroup,
   TreeItem,
@@ -65,7 +70,7 @@ import { Row, Section, type StressMeta, StressPage, useFormat, useStress } from 
 
 export const meta: StressMeta = {
   title: { en: "Data display", zh: "数据展示" },
-  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "timeline", "entity-card", "image", "stepper", "staged-progress"],
+  covers: ["description-list", "meta-line", "status", "icon", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "timeline", "entity-card", "image", "stepper", "staged-progress", "toc"],
 }
 
 const LONG_MACHINE = "gpu-runner-eu-central-1-spot-instance-7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b4"
@@ -601,6 +606,38 @@ function StepperSection() {
   )
 }
 
+/* MARK: Toc */
+
+const tocCopy = {
+  normal: {
+    en: { title: "Toc", items: ["Install", "Configure", "Models", "Run your first session"] },
+    zh: { title: "目录", items: ["安装", "配置", "模型", "运行第一个会话"] },
+  },
+  worst: {
+    en: { title: "Toc", items: [`Connect to ${LONG_MACHINE}`, "I", `Ask ${EMAIL}`, "Choose a default model for every agent in Northwind Industries Holdings"] },
+    zh: { title: "目录", items: [`连接到 ${LONG_MACHINE}`, "装", `询问 ${EMAIL}`, "为 Northwind Industries Holdings 的每个智能体选择默认模型"] },
+  },
+}
+
+function TocSection() {
+  const { pick } = useStress()
+  const c = pick(tocCopy.normal, tocCopy.worst)
+  return (
+    <Section id="toc" title={c.title}>
+      <Toc value="stress-toc-1" aria-label={c.title} className="w-56 max-w-full">
+        <TocTitle />
+        <TocList>
+          {c.items.map((item, i) => (
+            <TocItem key={i} level={i === 2 ? 3 : 2}>
+              <TocLink href={`#stress-toc-${i}`}>{item}</TocLink>
+            </TocItem>
+          ))}
+        </TocList>
+      </Toc>
+    </Section>
+  )
+}
+
 export default function DataDisplayStress() {
   return (
     <StressPage name="data-display" meta={meta}>
@@ -614,6 +651,7 @@ export default function DataDisplayStress() {
       <EntityCardSection />
       <ImageSection />
       <StepperSection />
+      <TocSection />
     </StressPage>
   )
 }

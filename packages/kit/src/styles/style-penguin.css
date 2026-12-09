@@ -2527,4 +2527,26 @@
   .pk-staged-progress-stage[data-state='stopped'] .pk-staged-progress-fill {
     @apply bg-warning;
   }
+
+  /* MARK: Toc */
+  /* A hairline track down the start of the list; the current link lays the gold marker over it. */
+  .pk-toc {
+    @apply gap-2 text-[13px];
+  }
+
+  .pk-toc-title {
+    @apply text-muted-foreground text-xs font-medium;
+  }
+
+  .pk-toc-list {
+    @apply border-s;
+  }
+
+  .pk-toc-link {
+    @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm py-1 ps-[calc(0.75rem+var(--toc-depth,0)*0.75rem)] pe-1 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset;
+  }
+
+  .pk-toc-link[data-active] {
+    @apply text-foreground font-medium before:bg-brand before:absolute before:inset-y-1 before:-start-px before:w-0.5 before:rounded-full;
+  }
 }
