@@ -1,7 +1,7 @@
 ---
 title: Find Bar
-description: A find row with a query, a match counter, previous and next, match case and close, plus a hook that finds in rendered text.
-descriptionZh: "查找栏：查询词、匹配计数、上一个/下一个、区分大小写和关闭，另附一个在渲染文本中查找的 hook。"
+description: Find text on a page, with a match counter and previous and next.
+descriptionZh: "在页面中查找文本，带匹配计数和上一个/下一个。"
 base: base
 component: true
 ---
@@ -11,7 +11,7 @@ component: true
   previewClassName="h-auto"
 />
 
-`FindBar` is the row of an in-page find: the query, a "2/4" counter, previous and next, match case and close. `useFind` supplies its state by searching the rendered text of an element, so it finds in a [Markdown](/docs/components/markdown) document, a transcript or a file preview, whatever drew it. For your own search (a list, a remote index), pass the same props yourself.
+`useFind` searches the rendered text of an element, such as a [Markdown](/docs/components/markdown) document or a transcript, and returns the props for `FindBar`. For your own search, pass those props yourself.
 
 ## Installation
 
@@ -47,20 +47,18 @@ FindBar
     └── FindBarClose
 ```
 
-`FindBarControls` draws the five controls in that order; pass children to choose your own. Match case shows when the bar has `onMatchCaseChange`, close when it has `onClose`.
+Match case shows when the bar has `onMatchCaseChange`, and close when it has `onClose`.
 
-## Features
+## How useFind searches
 
-- **It finds across markup, not across paragraphs.** A paragraph's text nodes are joined, so `say **hello** now` matches "hello now", but a query never spans two paragraphs.
-- **It paints without touching the DOM.** Hits are painted with the CSS Custom Highlight API, so a reply that is still streaming, or a code block coloring itself, re-renders freely under an open search. Where the API is missing, the search still counts and scrolls.
-- **It keeps its place.** When the text changes under an open search, it re-indexes once the text settles and stays on the same hit.
-- **It scrolls only what it must.** A hit is brought into its nearest scroll box; the page around it does not move.
+- A match can cross bold or links, so `say **hello** now` matches "hello now", but not two paragraphs.
+- Streaming text keeps rendering under an open search, and the bar stays on the same match. Browsers without the CSS Highlight API still count and scroll, without highlights.
 
 ## Examples
 
 ### Open and Close
 
-Pass `open` to `useFind` and `onClose` to the bar. Escape in the bar closes it and goes no further, so a dialog around it stays open. Here ⌘F or Ctrl+F inside the box opens it.
+Pass `open` to `useFind` and `onClose` to the bar. `Escape` closes the bar but not a dialog around it. The bar doesn't bind ⌘F; this demo opens it on ⌘F or Ctrl+F inside the box.
 
 <ComponentPreview
   name="find-bar-close"
@@ -69,7 +67,7 @@ Pass `open` to `useFind` and `onClose` to the bar. Escape in the bar closes it a
 
 ### Your Own Search
 
-Without `useFind`, keep the query and the current hit yourself and pass `query`, `index`, `count` and the handlers.
+Without `useFind`, pass `query`, `index`, `count` and the handlers yourself.
 
 <ComponentPreview
   name="find-bar-custom"
@@ -80,16 +78,14 @@ Without `useFind`, keep the query and the current hit yourself and pass `query`,
 
 | Key                  | Action                     |
 | -------------------- | -------------------------- |
-| `Enter`, `↓`, `F3`   | Next hit                   |
-| `Shift+Enter`, `↑`   | Previous hit               |
+| `Enter`, `↓`, `F3`   | Next match                 |
+| `Shift+Enter`, `↑`   | Previous match             |
 | `Escape`             | Close (with `onClose`)     |
-
-Enter while an input method is composing commits the composition and does not step. Clicking previous or next keeps the caret in the box.
 
 ## Accessibility
 
 - The bar is a `search` landmark. The input is named "Find".
-- The counter is read as "2 of 4" through a status region, and "No results" when nothing matches.
+- Screen readers announce the count, such as "2 of 4" or "No results".
 - Match case is a toggle button with `aria-pressed`.
 
 ## API Reference
@@ -101,17 +97,17 @@ The row. It accepts the props of [Input Group](/docs/components/input-group), an
 | Prop                | Type                          | Default | Description                                       |
 | ------------------- | ----------------------------- | ------- | ------------------------------------------------- |
 | `query`             | `string`                      | -       | The query.                                        |
-| `onQueryChange`     | `(query: string) => void`     | -       | Called as the query is typed.                     |
-| `index`             | `number`                      | -       | The current hit, from 0; -1 for none.             |
-| `count`             | `number`                      | -       | The number of hits.                               |
-| `onNext`            | `() => void`                  | -       | Go to the next hit.                               |
-| `onPrevious`        | `() => void`                  | -       | Go to the previous hit.                           |
-| `onClose`           | `() => void`                  | -       | Close the find. Shows the close button.           |
+| `onQueryChange`     | `(query: string) => void`     | -       | Called as the user types.                         |
+| `index`             | `number`                      | -       | The current match, from 0; -1 for none.           |
+| `count`             | `number`                      | -       | The number of matches.                            |
+| `onNext`            | `() => void`                  | -       | Go to the next match.                             |
+| `onPrevious`        | `() => void`                  | -       | Go to the previous match.                         |
+| `onClose`           | `() => void`                  | -       | Called on close. Also shows the close button.     |
 | `matchCase`         | `boolean`                     | -       | Whether case must match.                          |
 | `onMatchCaseChange` | `(matchCase: boolean) => void` | -      | Shows the match case toggle.                      |
-| `finalFocus`        | `RefObject<HTMLElement>`      | -       | Where focus goes after a close from inside the bar. By default, the element focused before the bar. |
+| `finalFocus`        | `RefObject<HTMLElement>`      | -       | Where focus goes on close. Defaults to the element focused before. |
 
-The row is a `search` landmark named "Find"; pass `aria-label` to name it after what it searches.
+Pass `aria-label` to name the search after what it searches.
 
 ### FindBarInput
 
@@ -123,7 +119,7 @@ The trailing controls. Pass children to choose your own.
 
 ### FindBarCount, FindBarMatchCase, FindBarPrevious, FindBarNext, FindBarClose
 
-The controls, each reading the bar's state. The buttons accept the props of `InputGroupButton`.
+The controls inside `FindBarControls`. The buttons accept the props of `InputGroupButton`.
 
 ### useFind
 
@@ -131,9 +127,9 @@ The controls, each reading the bar's state. The buttons accept the props of `Inp
 const find = useFind(ref, { open })
 ```
 
-Finds in the rendered text of `ref.current` and paints the hits. Returns the props for `FindBar`.
+Searches the text of `ref.current`, highlights the matches and returns the props for `FindBar`.
 
 | Argument | Type                            | Description                                         |
 | -------- | ------------------------------- | --------------------------------------------------- |
 | `ref`    | `RefObject<HTMLElement \| null>` | The element whose text is searched.                |
-| `open`   | `boolean`                       | Whether the find is open. Closed, nothing is painted. Default `true`. |
+| `open`   | `boolean`                       | Highlights only while `true`. Default `true`.      |

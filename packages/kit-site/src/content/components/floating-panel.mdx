@@ -1,7 +1,7 @@
 ---
 title: Floating Panel
-description: A panel that floats in a corner of the viewport beside the page, for a side conversation, a running task or an inspector.
-descriptionZh: "浮在视口一角、与页面并列的面板，用于旁支对话、运行中的任务或检查器。"
+description: A panel in a corner of the window that leaves the page usable.
+descriptionZh: "浮在窗口一角的面板，页面仍可操作。"
 base: base
 component: true
 links:
@@ -11,13 +11,13 @@ links:
 
 <ComponentPreview name="floating-panel-demo" />
 
-A floating panel is a non-modal [Dialog](/docs/components/dialog): the page stays usable while it is open, a click outside does not close it, and Esc does. It is pinned to a corner of the viewport and grows from it. The reader can resize it from its inner corner, by pointer or, with the grip focused, the arrow keys; its `min-*` and `max-*` sizes bound the resize.
+Use it for a side conversation, a running task or an inspector. The page stays usable while it is open; `Escape` closes it, a click outside doesn't. To resize, drag the inner corner, or focus its grip and use the arrow keys.
 
-Use a [Sheet](/docs/components/sheet) for a side panel that takes the page's attention, and a [Popover](/docs/components/popover) for something anchored to a control.
+For a panel that takes over the page, use a [Sheet](/docs/components/sheet). For content anchored to a control, use a [Popover](/docs/components/popover).
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
 
 ## Usage
 
@@ -76,7 +76,7 @@ FloatingPanel
 | `modal`                   | `boolean \| "trap-focus"` | `false` |
 | `disablePointerDismissal` | `boolean`                 | `true`  |
 
-Base UI's `Dialog.Root` with a floating panel's defaults.
+Base UI's `Dialog.Root`, non-modal by default.
 
 ### FloatingPanelContent
 
@@ -86,19 +86,19 @@ Base UI's `Dialog.Root` with a floating panel's defaults.
 | `resizable`       | `boolean`                                                      | `true`           |
 | `showCloseButton` | `boolean`                                                      | `true`           |
 
-`w-96 h-[28rem]` by default, `min-w-72 min-h-48`, and never past the viewport less 1rem on each side; set your own with `className`.
+`w-96 h-[28rem]` by default, `min-w-72 min-h-48`, and never larger than the window. Set your own sizes with `className`.
 
 ### FloatingPanelHeader, FloatingPanelTitle, FloatingPanelDescription
 
-The panel's head, ruled off from the body. The title names the panel for assistive technology.
+The panel's header. The title is the panel's accessible name.
 
 ### FloatingPanelBody
 
-Takes the height between the header and the footer, and scrolls.
+Fills the space between the header and the footer, and scrolls.
 
 ### FloatingPanelFooter
 
-A row of controls on a muted ground: a composer, actions.
+A row of controls, such as a composer or actions.
 
 ### FloatingPanelTrigger, FloatingPanelClose
 

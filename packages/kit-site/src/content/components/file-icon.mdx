@@ -8,11 +8,11 @@ component: true
 
 <ComponentPreview name="file-icon-demo" />
 
-`FileIcon` draws a file's icon from its name or path: `index.ts` is code, `package.json` a package, `.env.local` a config file. It is decoration beside the file's name, hidden from screen readers; give an icon that stands alone an `aria-label`.
+Pass a file name or path and `FileIcon` picks the icon. It is hidden from screen readers; give an icon without a visible name an `aria-label`.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
 
 ## Usage
 
@@ -29,17 +29,17 @@ import { FileIcon } from "@prismshadow/penguin-kit"
 
 ## Color
 
-Icons are muted by default. With `variant="color"` each kind takes a quiet chart hue (never a status hue), so a long listing scans by kind.
+Use `variant="color"` to tint each kind, so a long list scans by kind.
 
 <ComponentPreview name="file-icon-color" />
 
 ## Kinds
 
-`fileKind(name)` returns the kind a name maps to: `code`, `data`, `config`, `text`, `markdown`, `image`, `video`, `audio`, `archive`, `spreadsheet`, `shell`, `lock`, `key`, `font`, `diff`, `database`, `package`, `folder` or `file`. Pass `kind` when the name does not say it, such as a file without an extension.
+Pass `kind` when the name doesn't say it, such as a file without an extension. `fileKind(name)` returns the kind for a name: `code`, `data`, `config`, `text`, `markdown`, `image`, `video`, `audio`, `archive`, `spreadsheet`, `shell`, `lock`, `key`, `font`, `diff`, `database`, `package`, `folder` or `file`.
 
 ## Site icons
 
-A website's own icon (a favicon) is a picture, not a file kind: show it with [Icon](/docs/components/icon) and `src`, with a `GlobeIcon` as the fallback when it fails. The kit never fetches favicons from a third-party service for you.
+For a website's favicon, use [Icon](/docs/components/icon) with `src` and a `GlobeIcon` fallback.
 
 ## API Reference
 
@@ -50,6 +50,6 @@ A website's own icon (a favicon) is a picture, not a file kind: show it with [Ic
 | `name`       | `string`                 | -           | The file's name or path.                           |
 | `kind`       | `FileKind`               | -           | The kind, when the name does not say it.           |
 | `type`       | `"file" \| "folder"`     | `"file"`    | A folder ignores `name`.                           |
-| `open`       | `boolean`                | `false`     | For a folder: drawn open.                          |
+| `open`       | `boolean`                | `false`     | Draws a folder open.                               |
 | `variant`    | `"default" \| "color"`   | `"default"` | `color` tints each kind.                           |
-| `aria-label` | `string`                 | -           | Names an icon that stands alone.                   |
+| `aria-label` | `string`                 | -           | Names an icon shown without its file name.         |
