@@ -1,0 +1,94 @@
+---
+title: Subagent Chip
+description: The row a spawned subagent leaves in its parent's conversation, with its status.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="subagent-chip-demo"
+  previewClassName="h-auto"
+/>
+
+`SubagentChip` is what a subagent leaves in the parent's transcript: the agent's mark and name, a short id that tells two runs of one agent apart, what it is doing now, and its status. The child's own conversation lives elsewhere, and pressing the row opens it.
+
+The status is quiet while the child runs (a spinner) and loud only when the person is needed: `status="waiting"` puts a warning dot on the row while an approval waits anywhere under the child, so it stays findable with the child closed. The status is also read out, from the kit strings.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  SubagentChip,
+  SubagentChipAvatar,
+  SubagentChipName,
+  SubagentChipTag,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<SubagentChip status="running" onClick={() => openSession(child.id)}>
+  <SubagentChipAvatar>
+    <SearchIcon />
+  </SubagentChipAvatar>
+  <SubagentChipName>Researcher</SubagentChipName>
+  <SubagentChipTag>a3f9</SubagentChipTag>
+</SubagentChip>
+```
+
+## Composition
+
+```text
+SubagentChip
+├── SubagentChipAvatar
+├── SubagentChipName
+├── SubagentChipTag
+└── SubagentChipDescription
+```
+
+## Examples
+
+### Built from Trace
+
+When the child's steps should show inline instead of in another view, write the subagent as a [Trace](/docs/components/trace) line that expands to its steps, as shadcn/ui's AI Elements page does.
+
+<ComponentPreview
+  name="subagent-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="subagent-running"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="subagent-details"
+  previewClassName="h-auto"
+/>
+
+## API Reference
+
+### SubagentChip
+
+A `button` by default; `render={<a href="…" />}` for a link.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `status` | `"running" \| "waiting" \| "done" \| "error"` | `"done"` | The child's status. |
+| `render` | `ReactElement \| function` | - | Render as a different element. |
+
+### SubagentChipAvatar
+
+A 20px decorative slot for an [Avatar](/docs/components/avatar), an emoji or an icon.
+
+### SubagentChipName, SubagentChipDescription
+
+One line each, cut with an ellipsis and a `title` when they do not fit.
+
+### SubagentChipTag
+
+A short id in the code face.

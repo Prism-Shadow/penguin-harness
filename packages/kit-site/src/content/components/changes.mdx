@@ -1,0 +1,101 @@
+---
+title: Changes
+description: The card that lists the files a task touched, with what changed in each.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="changes-demo"
+  previewClassName="h-auto"
+/>
+
+`Changes` sits at the end of a task and lists the files it touched: a header naming them, counted, with room for one action, then one row per file. Each row leads with a mark, shows the path with its directory faded and its name in weight, and can end with the lines added and removed.
+
+A row that opens something is a button or a link, and says in words what a press does ("Preview"): a chevron there would read as "expand". Past `foldAt` rows the list folds behind a "Show 3 more" row.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Changes,
+  ChangesHeader,
+  ChangesItem,
+  ChangesItemIcon,
+  ChangesList,
+  ChangesPath,
+  ChangesStat,
+  ChangesTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Changes>
+  <ChangesHeader>
+    <FileDiffIcon />
+    <ChangesTitle>3 files changed</ChangesTitle>
+  </ChangesHeader>
+  <ChangesList foldAt={3}>
+    <ChangesItem>
+      <ChangesItemIcon>
+        <FilePenIcon />
+      </ChangesItemIcon>
+      <ChangesPath path="app/api/chat/route.ts" />
+      <ChangesStat additions={24} deletions={6} />
+    </ChangesItem>
+  </ChangesList>
+</Changes>
+```
+
+## Composition
+
+```text
+Changes
+├── ChangesHeader
+│   ├── ChangesTitle
+│   └── ChangesAction
+└── ChangesList
+    └── ChangesItem
+        ├── ChangesItemIcon
+        ├── ChangesPath
+        ├── ChangesStat
+        └── ChangesItemHint
+```
+
+## Long paths
+
+`ChangesPath` gives way from the directory first, then the name, so a deep path never pushes the row past the card; the whole path is its `title`.
+
+## API Reference
+
+### ChangesList
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `foldAt` | `number` | - | Rows shown while folded. The toggle reads from the kit strings `showMore` and `showLess`. |
+| `defaultOpen` | `boolean` | `false` | Start unfolded. |
+
+### ChangesItem
+
+A row; `render={<button />}` or `render={<a href="…" />}` when it opens the file.
+
+### ChangesPath
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `path` | `string` | - | The file's path. |
+
+### ChangesStat
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `additions` | `number` | `0` | Lines added. |
+| `deletions` | `number` | `0` | Lines removed. A zero side is left out. |
+
+### ChangesHeader, ChangesTitle, ChangesAction, ChangesItemIcon, ChangesItemHint
+
+The header strip, its counted title, its action slot, a row's mark and the words at a row's end.

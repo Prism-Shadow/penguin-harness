@@ -2177,4 +2177,120 @@
   .pk-plan-step {
     @apply data-[step-status=done]:*:data-[slot=trace-title]:text-muted-foreground;
   }
+
+  /* MARK: Suggestions */
+  .pk-suggestions {
+    @apply gap-2 py-0.5;
+  }
+
+  /* MARK: Subagent Chip */
+  .pk-subagent-chip {
+    @apply gap-2 rounded-lg border bg-card px-3 py-2 text-sm transition-colors [button,a]:hover:bg-muted [button,a]:focus-visible:ring-2 [button,a]:focus-visible:ring-ring [button,a]:focus-visible:ring-offset-2 [button,a]:focus-visible:ring-offset-background;
+  }
+
+  .pk-subagent-chip-avatar {
+    @apply size-5 rounded-full bg-muted text-xs [&_svg:not([class*='size-'])]:size-3.5 *:data-[slot=avatar]:size-5;
+  }
+
+  .pk-subagent-chip-name {
+    @apply font-medium;
+  }
+
+  .pk-subagent-chip-tag {
+    @apply text-xs text-muted-foreground;
+  }
+
+  .pk-subagent-chip-description {
+    @apply text-muted-foreground;
+  }
+
+  .pk-subagent-chip-status {
+    @apply size-4 shrink-0 text-muted-foreground;
+  }
+
+  .pk-subagent-chip-dot {
+    @apply size-2 shrink-0 rounded-full bg-warning;
+  }
+
+  /* MARK: Changes */
+  .pk-changes {
+    @apply rounded-xl border bg-card text-card-foreground text-sm shadow-sm;
+  }
+
+  .pk-changes-header {
+    @apply gap-2 border-b bg-muted/50 px-3 py-2 [&>svg:not([class*='size-'])]:size-4 [&>svg]:shrink-0 [&>svg]:text-muted-foreground;
+  }
+
+  .pk-changes-title {
+    @apply font-medium;
+  }
+
+  .pk-changes-action {
+    @apply -my-1 -me-1.5 gap-1;
+  }
+
+  .pk-changes-list {
+    @apply divide-y [&>[data-slot=collapsible]]:border-t-0 [&_.pk-changes-fold>div>*]:border-t;
+  }
+
+  .pk-changes-item {
+    @apply gap-2 px-3 py-2 transition-colors [button,a]:hover:bg-muted/60 [button,a]:focus-visible:ring-2 [button,a]:focus-visible:ring-inset [button,a]:focus-visible:ring-ring;
+  }
+
+  .pk-changes-item-icon {
+    @apply text-muted-foreground [&_svg:not([class*='size-'])]:size-4;
+  }
+
+  .pk-changes-path {
+    @apply text-[0.8125rem];
+  }
+
+  .pk-changes-path-dir {
+    @apply text-muted-foreground;
+  }
+
+  .pk-changes-path-name {
+    @apply font-medium text-foreground;
+  }
+
+  .pk-changes-stat {
+    @apply gap-1.5 text-xs;
+  }
+
+  .pk-changes-stat-added {
+    @apply text-[color-mix(in_oklch,var(--success)_70%,var(--foreground))];
+  }
+
+  .pk-changes-stat-removed {
+    @apply text-[color-mix(in_oklch,var(--destructive)_70%,var(--foreground))];
+  }
+
+  .pk-changes-item-hint {
+    @apply text-xs text-muted-foreground transition-colors group-hover/changes-item:text-foreground;
+  }
+
+  .pk-changes-toggle {
+    @apply border-t gap-1.5 px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring [&>svg]:size-3.5;
+  }
+
+  /* MARK: Chat Header */
+  .pk-chat-header {
+    @apply h-14 gap-3 border-b bg-background px-4;
+  }
+
+  .pk-chat-header-content {
+    @apply gap-0.5;
+  }
+
+  .pk-chat-header-title {
+    @apply font-heading text-sm font-semibold leading-tight;
+  }
+
+  .pk-chat-header-description {
+    @apply text-xs text-muted-foreground leading-tight;
+  }
+
+  .pk-chat-header-actions {
+    @apply gap-1;
+  }
 }

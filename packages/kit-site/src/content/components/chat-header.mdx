@@ -1,0 +1,68 @@
+---
+title: Chat Header
+description: The bar over a conversation, with what it is on one side and its actions on the other.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="chat-header-demo"
+  previewClassName="h-auto"
+/>
+
+`ChatHeader` is the bar over a conversation: a back button or an avatar, the conversation's title with a line under it, and its actions. The title side gives way first, cut with an ellipsis and a `title`, so the actions stay in the bar on a phone.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  ChatHeader,
+  ChatHeaderActions,
+  ChatHeaderContent,
+  ChatHeaderDescription,
+  ChatHeaderTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<ChatHeader>
+  <ChatHeaderContent>
+    <ChatHeaderTitle>Fix flaky e2e in session list</ChatHeaderTitle>
+    <ChatHeaderDescription>Claude Opus 4.5</ChatHeaderDescription>
+  </ChatHeaderContent>
+  <ChatHeaderActions>
+    <Button variant="ghost" size="icon-sm" aria-label="More">
+      <EllipsisIcon />
+    </Button>
+  </ChatHeaderActions>
+</ChatHeader>
+```
+
+## Composition
+
+```text
+ChatHeader
+├── (Button, Avatar)
+├── ChatHeaderContent
+│   ├── ChatHeaderTitle
+│   └── ChatHeaderDescription
+└── ChatHeaderActions
+```
+
+## API Reference
+
+### ChatHeader
+
+A `header`, 56px tall with a rule under it. Make it sticky with `sticky top-0 z-10`.
+
+### ChatHeaderTitle
+
+An `h2` on one line.
+
+### ChatHeaderContent, ChatHeaderDescription, ChatHeaderActions
+
+The stacked title and description, a muted line, and the actions at the end.
