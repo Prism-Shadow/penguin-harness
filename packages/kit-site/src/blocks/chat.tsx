@@ -7,8 +7,6 @@ import {
   Button,
   CodeBlock,
   CodeBlockContent,
-  CodeBlockHeader,
-  CodeBlockTitle,
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
@@ -18,6 +16,11 @@ import {
   MarkerContent,
   MarkerIcon,
   Message,
+  Diff,
+  DiffContent,
+  DiffHeader,
+  DiffStat,
+  DiffTitle,
   Markdown,
   MessageContent,
   MessageScroller,
@@ -85,9 +88,17 @@ const models = [
   { label: "Claude Haiku", value: "haiku" },
 ]
 
-const diff = `-    await page.waitForTimeout(500)
-+    await expect(page.getByRole("status")).toHaveText("Uploaded")
-     expect(await upload.count()).toBe(1)`
+const before = `test("uploads a file", async ({ page }) => {
+  await page.setInputFiles("input[type=file]", "fixtures/report.pdf")
+  await page.waitForTimeout(500)
+  expect(await upload.count()).toBe(1)
+})`
+
+const after = `test("uploads a file", async ({ page }) => {
+  await page.setInputFiles("input[type=file]", "fixtures/report.pdf")
+  await expect(page.getByRole("status")).toHaveText("Uploaded")
+  expect(await upload.count()).toBe(1)
+})`
 
 function SessionList({ label, items }: { label: string; items: { title: string; meta: string; running?: boolean; active?: boolean }[] }) {
   return (
@@ -225,12 +236,13 @@ export default function ChatBlock() {
                       <Markdown size="sm">
                         {"The test waits a fixed 500 ms for the upload to finish, and on a slow run the upload takes longer. I replaced the `waitForTimeout` with an assertion on the status message, which retries until it appears."}
                       </Markdown>
-                      <CodeBlock>
-                        <CodeBlockHeader>
-                          <CodeBlockTitle>e2e/upload.spec.ts</CodeBlockTitle>
-                        </CodeBlockHeader>
-                        <CodeBlockContent>{diff}</CodeBlockContent>
-                      </CodeBlock>
+                      <Diff before={before} after={after} language="ts">
+                        <DiffHeader>
+                          <DiffTitle>e2e/upload.spec.ts</DiffTitle>
+                          <DiffStat />
+                        </DiffHeader>
+                        <DiffContent />
+                      </Diff>
                       <Markdown size="sm">{"Ten runs in a row now pass. Want me to look for other fixed waits in the suite?"}</Markdown>
                     </MessageContent>
                   </Message>
