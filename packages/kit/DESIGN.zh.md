@@ -181,7 +181,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 - 状态文本不是控件，因此永远不会像禁用那样变暗。禁用的 InputGroup 会逐个让其控件和附加件变暗，但报告状态的附加件（内含 Spinner 或其他 `role="status"` 元素，如“Validating…”）保持完整对比度。
 
 ## 动效
-<!-- en: "Motion" sha256:42bda374fa19 -->
+<!-- en: "Motion" sha256:0bc83659c7cd -->
 
 产品界面里的动效是**生产型**的（Carbon 的说法）：快、安静，作用是让人不迷失方向，从不为了表演。**表现型**动效（看得见的回弹、更长的位移）只用于落地页和首次启动的那一刻，绝不用于每天都会用到的控件。
 
@@ -218,7 +218,7 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 
 浮层同样用弹簧。浮层在点击后的下一帧才挂载，而在慢机器上这一帧很长。关键帧在这一帧之前就开始计时，所以进入动画会丢失；过渡在这一帧之后才开始，所以完整的进入动画都能播出来。
 
-其他固定时长，各自是一个 Token：`--duration-drawer-exit`，配合 `--ease-drawer`（被滑动手势甩开的抽屉），以及循环动画 `--duration-caret-blink`（1s）和 `--duration-loading-dots`（1.2s）。`--duration-toast` 和 `--duration-drawer-enter` 已不再使用；只要「Motion」页面还列着它们，就继续保留。
+其他固定时长，各自是一个 Token：`--duration-drawer-exit`，配合 `--ease-drawer`（被滑动手势甩开的抽屉），以及循环动画 `--duration-caret-blink`（1s）和 `--duration-loading-dots`（1.2s）。
 
 ### CSS 还是 `motion`
 

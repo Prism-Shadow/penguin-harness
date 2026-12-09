@@ -121,13 +121,9 @@
   --duration-enter: 200ms;
   --duration-exit: 150ms;
   /* A drawer dismissed by a swipe leaves on the iOS sheet curve (Vaul's), which starts at speed so
-     the drawer carries on at the finger's pace, scaled by the swipe's strength. --duration-drawer-
-     enter and --duration-toast are no longer used by a component (the drawer and toasts run on
-     springs); they stay while the Motion page lists them. */
-  --duration-drawer-enter: 300ms;
+     the drawer carries on at the finger's pace, scaled by the swipe's strength. */
   --duration-drawer-exit: 250ms;
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  --duration-toast: 400ms;
   /* The two loops: the OTP caret's blink and one cycle of the loading dots. */
   --duration-caret-blink: 1s;
   --duration-loading-dots: 1.2s;
