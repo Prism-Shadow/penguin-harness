@@ -138,8 +138,8 @@ Trace
 
 | 状态      | 用于                                                                       |
 | ----------- | ----------------------------------------------------------------------------- |
-| 无        | 已完成的工作：「已运行 pnpm install」。                                        |
-| `"error"`   | 失败的工作。在标题里写明：「运行 pnpm lint 失败」。             |
+| 无        | 已完成的工作：「运行了 pnpm install」。                                        |
+| `"error"`   | 失败的工作。在标题里写明：「未能运行 pnpm lint」。             |
 | `"running"` | 进行中的工作。标题用进行时：「正在运行 pnpm build」。 |
 | `"pending"` | 尚未开始的工作，比如计划中的一步：「运行 pnpm test」。              |
 
@@ -408,8 +408,8 @@ Agent 运行的命令，以及流式输出的结果。
 
 `Trace` 自身不添加任何 role。单独的 `TraceLine` 就是普通文字；被 `TraceCollapsibleTrigger`、链接或对话框触发器包住后，它采用那个元素的键盘和焦点行为。
 
-- `TraceIcon` 对辅助技术隐藏，所以 `TraceTitle` 要写成说明发生了什么的句子：写「已编辑 trace.tsx」，而不是「trace.tsx」。
-- 状态也要写进标题：先是「正在运行 pnpm build」，然后是「运行 pnpm build 失败」。开启「减少动态效果」时，闪烁会停止。
+- `TraceIcon` 对辅助技术隐藏，所以 `TraceTitle` 要写成说明发生了什么的句子：写「编辑了 trace.tsx」，而不是「trace.tsx」。
+- 状态也要写进标题：先是「正在运行 pnpm build」，然后是「未能运行 pnpm build」。开启「减少动态效果」时，闪烁会停止。
 - 链接在新标签页打开时，用 `sr-only` 在标题里加上「（在新标签页中打开）」。
 - 在 [Message Scroller](/docs/components/message-scroller) 里，每一行在添加时播报一次。
 - `TraceCollapsibleContent` 会把文字弱化。里面带弱化背景的块要加 `text-foreground`；`CodeBlock` 自己会设置。
