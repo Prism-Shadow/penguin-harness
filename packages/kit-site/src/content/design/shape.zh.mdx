@@ -5,25 +5,21 @@ description: Radius and shadow show how deep a surface sits.
 descriptionZh: 圆角和阴影表示表面所处的深度。
 ---
 
-圆角和阴影沿用 shadcn/ui 的阶梯。表面所处越深，圆角越大，边缘越明显。
-
 ## 圆角 \{#radius\}
 
 <ComponentPreview name="design-shape-radius" />
 
-控件用 10px，卡片和对话框用 14px。胶囊形只给徽标和对话里的胶囊按钮。
+胶囊形只用于徽标和对话里的胶囊按钮。
 
 ## 层级 \{#elevation\}
 
 <ComponentPreview name="design-elevation-levels" />
 
-卡片靠一圈很淡的 ring 勾出边缘，不用边框，也不用阴影。浮起的表面在此之上加阴影。深色模式下主要靠 ring。
+卡片靠一圈很淡的描边与背景区分，不用边框，也不用阴影。浮起的表面再加阴影。深色模式下主要靠这圈描边。
 
 ## 规则 \{#rules\}
 
 - 每种深度有自己的圆角：不要所有东西用同一个圆角。
 - 按钮和输入框没有阴影。
-- 阴影是 5–10% 的黑色，从不带色调。
-- 模态框的背景遮罩是 10% 的黑色，加轻微模糊。
 
 <FullRules />

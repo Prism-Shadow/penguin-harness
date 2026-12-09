@@ -1,22 +1,35 @@
 "use client"
 
-import { Card, CardDescription, CardHeader, CardTitle } from "@prismshadow/penguin-kit"
+import { Button, Card, CardDescription, CardHeader, CardTitle, Item, ItemActions, ItemContent, ItemDescription, ItemTitle, toast } from "@prismshadow/penguin-kit"
 
 export function DesignWritingRedundant() {
   return (
-    <div className="grid w-full max-w-md gap-3 sm:grid-cols-2">
-      <Card size="sm">
-        <CardHeader>
-          <CardTitle>Machines</CardTitle>
-          <CardDescription>Where sessions run.</CardDescription>
-        </CardHeader>
-      </Card>
-      <Card size="sm">
-        <CardHeader>
-          <CardTitle>Models</CardTitle>
-          <CardDescription>The models your agents can use.</CardDescription>
-        </CardHeader>
-      </Card>
+    <div className="flex w-full max-w-md flex-col gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle>Machines</CardTitle>
+            <CardDescription>Where sessions run.</CardDescription>
+          </CardHeader>
+        </Card>
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle>Models</CardTitle>
+            <CardDescription>The models your agents can use.</CardDescription>
+          </CardHeader>
+        </Card>
+      </div>
+      <Item variant="outline" size="sm">
+        <ItemContent>
+          <ItemTitle>Nightly dependency audit</ItemTitle>
+          <ItemDescription>Done · 12:40</ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          <Button variant="outline" size="sm" onClick={() => toast("Session moved successfully")}>
+            Move to Storage
+          </Button>
+        </ItemActions>
+      </Item>
     </div>
   )
 }

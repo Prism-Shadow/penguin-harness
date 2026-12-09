@@ -5,16 +5,18 @@ description: Keyboard focus is always visible, and looks the same everywhere.
 descriptionZh: 键盘焦点始终可见，处处一致。
 ---
 
-用键盘在界面里移动的人，总能看到自己在哪里。每个控件画同样的冰川蓝焦点环；输入框点击时也会获得焦点，所以用更安静的样式。
+用键盘操作时，每个控件都显示同样的蓝色焦点环。输入框用更柔和的样式。
 
 <ComponentPreview name="design-focus-states" />
 
+<ComponentPreview name="design-state-rows" />
+
 ## 规则 \{#rules\}
 
-- 控件只在键盘聚焦时显示 2px 的冰川蓝焦点环，向外偏移 2px。
-- 输入框把边框变成冰川蓝，外加一圈柔和的光晕。
+- 控件只在键盘聚焦时显示 2px 蓝色焦点环，向外偏移 2px。
+- 输入框把边框变成蓝色，外加一圈柔和的光晕。
 - 悬停让填充色加深一级，绝不移动任何东西。
-- 选中的行用 accent 填充和 medium 字重，不加彩色竖条。
-- 禁用是 50% 不透明度，但状态文字从不变暗。
+- 选中的行用浅灰填充和中等字重，不加彩色竖条。
+- 禁用是 50% 不透明度。
 
 <FullRules />

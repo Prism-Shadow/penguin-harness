@@ -10,7 +10,7 @@ export function DesignLongClip() {
       </Button>
       <Item variant="outline" size="sm">
         <ItemContent>
-          <ItemTitle className="whitespace-nowrap">Refactor the billing reconciliation pipeline</ItemTitle>
+          <ItemTitle className="whitespace-nowrap">Refactor the billing reconciliation pipeline for multi-currency ledgers</ItemTitle>
         </ItemContent>
         <ItemActions className="min-w-0 shrink">
           <Badge variant="secondary" className="max-w-7 min-w-0 shrink">

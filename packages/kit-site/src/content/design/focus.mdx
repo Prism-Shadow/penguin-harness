@@ -3,16 +3,18 @@ title: Focus and state
 description: Keyboard focus is always visible, and looks the same everywhere.
 ---
 
-Someone moving through a screen with the keyboard always sees where they are. Every control draws the same glacier ring; text fields, which also take focus on a click, use a quieter version.
+Under keyboard focus, every control shows the same blue ring. Text fields use a softer version.
 
 <ComponentPreview name="design-focus-states" />
 
+<ComponentPreview name="design-state-rows" />
+
 ## Rules
 
-- A control shows a 2px glacier ring, 2px out, for keyboard focus only.
-- A text field turns its border glacier and adds a soft halo.
+- A control shows a 2px blue ring, 2px out, for keyboard focus only.
+- A text field turns its border blue and adds a soft halo.
 - Hover changes the fill one step and never moves anything.
 - A selected row takes the accent fill and medium weight, with no colored bar.
-- Disabled is 50% opacity, but status text is never dimmed.
+- Disabled is 50% opacity.
 
 <FullRules />

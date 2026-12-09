@@ -8,26 +8,32 @@ Labels are short and plain. A description, hint or tooltip stays only if the rea
 <DoDont>
 <Do example="design-writing-useful">
 
-The description says what the title can't: two machines are offline. A count goes in a badge.
+The description says what the title can't: two machines are offline, four models are available. The Archive button leads to an "Archived" toast.
 
 </Do>
 <Dont example="design-writing-redundant">
 
-Don't define the title. "Where sessions run" tells the reader nothing new.
+Don't define the title: "Where sessions run" tells the reader nothing new. Don't rename the action on its way: "Move to Storage" in title case, then a toast that says it moved.
 
 </Dont>
 </DoDont>
 
 ## Rules
 
-- Use plain verbs in sentence case: "Allow once", not "Grant Permission".
+- Use plain verbs in sentence case: "Archive", not "Move to Storage".
 - An action keeps its name: the Archive button leads to an "Archived" toast.
-- An error says what happened and what to do, without apologizing.
 - A description gives scope, state or a consequence, or it goes.
-- A tooltip never repeats the text on screen.
 
 ## Chinese
 
-Chinese uses full-width punctuation and half-width digits, and "你", never "您". Each product word has one translation: see [Terminology](/design/terminology).
+<ComponentPreview name="design-writing-chinese" />
+
+- Put a space between Chinese and Latin letters or digits: <span lang="zh-CN">「Agent 会话」「6 月 2 日」</span>.
+- Use full-width punctuation in Chinese: <span lang="zh-CN">，。：；？！「」（）</span>
+- Quote UI labels with <span lang="zh-CN">「」</span>.
+- Write <span lang="zh-CN">你</span>, never <span lang="zh-CN">您</span>.
+- No <span lang="zh-CN">。</span> at the end of a button, title, label or menu item.
+
+Each product word has one translation: see [Terminology](/design/terminology).
 
 <FullRules />
