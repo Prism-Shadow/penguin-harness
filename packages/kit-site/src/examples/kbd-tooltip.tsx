@@ -13,21 +13,23 @@ export default function KbdTooltip() {
       <ButtonGroup>
         <Tooltip>
           <TooltipTrigger render={<Button variant="outline" />}>
-            Save
+            New session
           </TooltipTrigger>
           <TooltipContent>
-            Save Changes <Kbd>S</Kbd>
+            <KbdGroup>
+              <Kbd>⌘</Kbd>
+              <Kbd>N</Kbd>
+            </KbdGroup>
           </TooltipContent>
         </Tooltip>
         <Tooltip>
           <TooltipTrigger render={<Button variant="outline" />}>
-            Print
+            Send
           </TooltipTrigger>
           <TooltipContent>
-            Print Document{" "}
             <KbdGroup>
-              <Kbd>Ctrl</Kbd>
-              <Kbd>P</Kbd>
+              <Kbd>⌘</Kbd>
+              <Kbd>↵</Kbd>
             </KbdGroup>
           </TooltipContent>
         </Tooltip>
