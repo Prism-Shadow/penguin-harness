@@ -3,12 +3,12 @@
 import * as React from "react"
 
 import {
-  ContextUsage,
-  ContextUsageBody,
-  ContextUsageContent,
-  ContextUsageHeader,
-  ContextUsageItem,
-  ContextUsageTrigger,
+  Context,
+  ContextContent,
+  ContextContentBody,
+  ContextContentHeader,
+  ContextItem,
+  ContextTrigger,
   ModelSelector,
   ModelSelectorContent,
   ModelSelectorEmpty,
@@ -25,6 +25,7 @@ import {
   PromptInputActionMenuContent,
   PromptInputActionMenuTrigger,
   PromptInputAttachments,
+  PromptInputBody,
   PromptInputFooter,
   PromptInputHeader,
   PromptInputSubmit,
@@ -73,7 +74,9 @@ export function PromptInputDemo() {
         <PromptInputHeader>
           <PromptInputAttachments />
         </PromptInputHeader>
-        <PromptInputTextarea placeholder="Ask the agent to change your code..." />
+        <PromptInputBody>
+          <PromptInputTextarea placeholder="Ask the agent to change your code..." />
+        </PromptInputBody>
         <PromptInputFooter>
           <PromptInputTools>
             <PromptInputActionMenu>
@@ -83,7 +86,7 @@ export function PromptInputDemo() {
               </PromptInputActionMenuContent>
             </PromptInputActionMenu>
             <ModelSelector value={model} onValueChange={setModel}>
-              <ModelSelectorTrigger aria-label={`Model: ${current.name}`}>
+              <ModelSelectorTrigger>
                 <ModelSelectorLogo provider={current.provider} />
                 <ModelSelectorName>{current.name}</ModelSelectorName>
               </ModelSelectorTrigger>
@@ -105,17 +108,17 @@ export function PromptInputDemo() {
               </ModelSelectorContent>
             </ModelSelector>
           </PromptInputTools>
-          <ContextUsage used={42_600} max={200_000}>
-            <ContextUsageTrigger />
-            <ContextUsageContent>
-              <ContextUsageHeader />
-              <ContextUsageBody>
-                <ContextUsageItem value={31_200}>Messages</ContextUsageItem>
-                <ContextUsageItem value={9_800}>Tools</ContextUsageItem>
-                <ContextUsageItem value={1_600}>System prompt</ContextUsageItem>
-              </ContextUsageBody>
-            </ContextUsageContent>
-          </ContextUsage>
+          <Context usedTokens={42_600} maxTokens={200_000}>
+            <ContextTrigger />
+            <ContextContent>
+              <ContextContentHeader />
+              <ContextContentBody>
+                <ContextItem value={31_200}>Messages</ContextItem>
+                <ContextItem value={9_800}>Tools</ContextItem>
+                <ContextItem value={1_600}>System prompt</ContextItem>
+              </ContextContentBody>
+            </ContextContent>
+          </Context>
           <PromptInputSubmit
             status={status}
             onStop={() => {

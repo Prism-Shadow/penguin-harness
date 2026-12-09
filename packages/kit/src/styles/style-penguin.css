@@ -2353,8 +2353,14 @@
     @apply disabled:opacity-100 disabled:bg-input-fill disabled:text-muted-foreground;
   }
 
-  .pk-prompt-input-record-button {
+  .pk-prompt-input-speech-button {
     @apply text-muted-foreground hover:text-foreground data-[status=recording]:text-foreground data-[status=waiting]:cursor-wait;
+  }
+
+  /* A select in the toolbar reads as a toolbar button, not a form field: no edge or fill until
+     hovered or open. */
+  .pk-prompt-input-select-trigger {
+    @apply border-transparent bg-transparent shadow-none font-medium text-muted-foreground dark:bg-transparent hover:bg-muted hover:text-foreground dark:hover:bg-muted aria-expanded:bg-muted aria-expanded:text-foreground data-popup-open:bg-muted data-popup-open:text-foreground;
   }
 
   .pk-prompt-input-microphone-meter {
@@ -2402,56 +2408,56 @@
     @apply tracking-normal;
   }
 
-  /* MARK: Context Usage */
-  .pk-context-usage-trigger {
+  /* MARK: Context */
+  .pk-context-trigger {
     @apply gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground aria-expanded:bg-muted;
   }
 
-  .pk-context-usage-trigger-percent {
+  .pk-context-trigger-percent {
     @apply font-normal;
   }
 
-  .pk-context-usage-ring {
+  .pk-context-ring {
     @apply size-4 shrink-0 text-foreground/70 data-[tone=warning]:text-warning data-[tone=destructive]:text-destructive;
   }
 
-  .pk-context-usage-ring-track {
+  .pk-context-ring-track {
     @apply stroke-current opacity-20;
   }
 
-  .pk-context-usage-ring-value {
+  .pk-context-ring-value {
     @apply stroke-current transition-[stroke-dasharray] duration-200;
   }
 
-  .pk-context-usage-content {
+  .pk-context-content {
     @apply gap-0;
   }
 
-  .pk-context-usage-header {
+  .pk-context-content-header {
     @apply gap-2 p-3;
   }
 
-  .pk-context-usage-percent {
+  .pk-context-percent {
     @apply text-sm font-medium;
   }
 
-  .pk-context-usage-figures {
+  .pk-context-figures {
     @apply text-xs text-muted-foreground;
   }
 
-  .pk-context-usage-progress {
+  .pk-context-progress {
     @apply data-[tone=warning]:**:data-[slot=progress-indicator]:bg-warning data-[tone=destructive]:**:data-[slot=progress-indicator]:bg-destructive;
   }
 
-  .pk-context-usage-body {
+  .pk-context-content-body {
     @apply gap-1.5 border-t px-3 py-2.5 text-xs text-muted-foreground;
   }
 
-  .pk-context-usage-item-value {
+  .pk-context-item-value {
     @apply text-foreground;
   }
 
-  .pk-context-usage-footer {
+  .pk-context-content-footer {
     @apply border-t bg-muted/50 px-3 py-2 text-xs text-muted-foreground;
   }
 

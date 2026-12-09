@@ -86,7 +86,7 @@ export * from "./components/time-wheels"
 // chat & agent build-out
 export * from "./components/prompt-input"
 export * from "./components/model-selector"
-export * from "./components/context-usage"
+export * from "./components/context"
 export * from "./components/reasoning"
 export * from "./components/tool"
 export * from "./components/confirmation"

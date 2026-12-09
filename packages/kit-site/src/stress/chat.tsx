@@ -22,12 +22,12 @@ import {
   ConfirmationDescription,
   ConfirmationRequest,
   ConfirmationTitle,
-  ContextUsage,
-  ContextUsageBody,
-  ContextUsageContent,
-  ContextUsageHeader,
-  ContextUsageItem,
-  ContextUsageTrigger,
+  Context,
+  ContextContent,
+  ContextContentBody,
+  ContextContentHeader,
+  ContextItem,
+  ContextTrigger,
   ModelSelector,
   ModelSelectorContent,
   ModelSelectorEmpty,
@@ -53,10 +53,11 @@ import {
   PromptInputActionMenuContent,
   PromptInputActionMenuTrigger,
   PromptInputAttachments,
+  PromptInputBody,
   PromptInputFooter,
   PromptInputHeader,
   PromptInputMicrophoneMeter,
-  PromptInputRecordButton,
+  PromptInputSpeechButton,
   PromptInputSubmit,
   PromptInputTextarea,
   PromptInputTools,
@@ -88,7 +89,7 @@ export const meta: StressMeta = {
   covers: [
     "prompt-input",
     "model-selector",
-    "context-usage",
+    "context",
     "reasoning",
     "tool",
     "confirmation",
@@ -416,7 +417,9 @@ function Composer({ c, recording }: { c: Copy; recording?: boolean }) {
       <PromptInputHeader>
         <PromptInputAttachments />
       </PromptInputHeader>
-      <PromptInputTextarea placeholder={c.placeholder} defaultValue={c.draft} />
+      <PromptInputBody>
+        <PromptInputTextarea placeholder={c.placeholder} defaultValue={c.draft} />
+      </PromptInputBody>
       <PromptInputFooter>
         <PromptInputTools>
           {recording ? (
@@ -438,10 +441,10 @@ function Composer({ c, recording }: { c: Copy; recording?: boolean }) {
             </>
           )}
         </PromptInputTools>
-        <ContextUsage used={c.context[0].used} max={c.context[0].max}>
-          <ContextUsageTrigger />
-        </ContextUsage>
-        <PromptInputRecordButton status={recording ? "recording" : "idle"} />
+        <Context usedTokens={c.context[0].used} maxTokens={c.context[0].max}>
+          <ContextTrigger />
+        </Context>
+        <PromptInputSpeechButton status={recording ? "recording" : "idle"} />
         <PromptInputSubmit status={recording ? "streaming" : "ready"} onStop={() => {}} />
       </PromptInputFooter>
     </PromptInput>
@@ -490,19 +493,19 @@ export default function ChatStress() {
       <Section id="context" title={c.sections.context} frame height={340}>
         <div className="flex flex-wrap items-end gap-4 pt-52">
           {c.context.map((reading, i) => (
-            <ContextUsage key={i} used={reading.used} max={reading.max} defaultOpen={i === 1}>
-              <ContextUsageTrigger />
-              <ContextUsageContent>
-                <ContextUsageHeader />
-                <ContextUsageBody>
+            <Context key={i} usedTokens={reading.used} maxTokens={reading.max} defaultOpen={i === 1}>
+              <ContextTrigger />
+              <ContextContent>
+                <ContextContentHeader />
+                <ContextContentBody>
                   {c.contextRows.map(([label, value]) => (
-                    <ContextUsageItem key={label} value={value}>
+                    <ContextItem key={label} value={value}>
                       {label}
-                    </ContextUsageItem>
+                    </ContextItem>
                   ))}
-                </ContextUsageBody>
-              </ContextUsageContent>
-            </ContextUsage>
+                </ContextContentBody>
+              </ContextContent>
+            </Context>
           ))}
         </div>
       </Section>
