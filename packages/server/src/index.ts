@@ -17,11 +17,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Server as HttpServer } from "node:http";
-import https from "node:https";
+import https, { type ServerOptions as HttpsServerOptions } from "node:https";
 import { config as loadDotenv } from "dotenv";
 import { serve } from "@hono/node-server";
 import { bootAppDeps, createApp } from "./app.js";
-import { HmrHost, hmrControl, hmrMain } from "@prismshadow/penguin-hmr";
+import { HmrHost, blobEndpoint, hmrMain, probeEndpoint } from "@prismshadow/penguin-hmr";
 import type { Hmr } from "@prismshadow/penguin-hmr";
 import type { Instance } from "@prismshadow/penguin-core/kernel";
 import { nodeFloorRefusal } from "@prismshadow/penguin-core";
@@ -106,8 +106,10 @@ class PenguinServer {
   private deps?: ServerBoot;
   /** Assigned by buildApp(). */
   private app?: ReturnType<typeof createApp>;
-  /** Assigned by readBootstrap() when PENGUIN_BOOTSTRAP_STDIN=1. */
-  private l0Bootstrap: L0BootstrapConfig | null = null;
+  /** TLS options extracted by readBootstrap(); holds cert/key only, never the L0 Bearer token. */
+  private l0TlsOptions: HttpsServerOptions | null = null;
+  /** Handed off once to createL0SysSurface() and cleared immediately so the token stays closure-only. */
+  private pendingL0Bootstrap: L0BootstrapConfig | null = null;
   /** Assigned by startL0Surface() when PENGUIN_L0_MODE=1. */
   private l0Surface: L0SysSurface | null = null;
   /** Single-flight guard for in-place L0 -> Full Mode promotion on the same port. */
@@ -173,7 +175,9 @@ class PenguinServer {
 
   async readBootstrap(): Promise<void> {
     if (process.env.PENGUIN_BOOTSTRAP_STDIN === "1") {
-      this.l0Bootstrap = await readL0BootstrapStdin();
+      const cfg = await readL0BootstrapStdin();
+      this.l0TlsOptions = l0HttpsServerOptions(cfg);
+      if (this.isL0Mode()) this.pendingL0Bootstrap = cfg;
     } else if (this.isL0Mode()) {
       console.error("PENGUIN_L0_MODE=1 requires PENGUIN_BOOTSTRAP_STDIN=1 with TLS 1.3 + token.");
       process.exit(1);
@@ -182,9 +186,12 @@ class PenguinServer {
 
   async startL0Surface(): Promise<void> {
     await this.bound;
-    const hmr = hmrControl(this.createHost(), (instance) => this.replace(instance));
-    this.l0Surface = createL0SysSurface(this.l0Bootstrap!, {
-      hmrEndpoint: (req) => hmr.endpoint(req),
+    const bootstrap = this.pendingL0Bootstrap!;
+    this.pendingL0Bootstrap = null;
+    const host = this.createHost();
+    this.l0Surface = createL0SysSurface(bootstrap, {
+      hmrProbe: (req) => probeEndpoint(host, req),
+      hmrBlob: (req) => blobEndpoint(host, req),
       promote: () => this.promoteToFull(),
       isPromoted: () => this.app !== undefined,
     });
@@ -197,10 +204,12 @@ class PenguinServer {
   /**
    * Boots the full platform (data root migration, carried image sync, HMR host, plugins, DB,
    * admin seed, Hono App). Called directly in Full Mode or in-place via `promoteToFull()`.
+   * Publishes `this.app` only after every startup step succeeds.
    */
-  async bootFullPlatform(): Promise<void> {
-    await this.migrateDataRoot();
+  async bootFullPlatform(opts: { exitOnMigrationFailure?: boolean } = {}): Promise<void> {
+    await this.migrateDataRoot(opts.exitOnMigrationFailure ?? true);
     await this.syncCarriedImage();
+    let builtApp: ReturnType<typeof createApp> | null = null;
     await hmrMain(
       this.createHost(),
       (instance) => this.replace(instance),
@@ -209,18 +218,30 @@ class PenguinServer {
         await this.buildDeps(hmr);
         this.applyPersistedProxy();
         await this.seedAdmin();
-        this.buildApp();
         this.wireDesktopHandlers();
         await this.printFirstLoginNotice();
+        builtApp = createApp(this.deps!);
       },
     );
+    if (this.shuttingDown) {
+      throw new Error("Server is shutting down");
+    }
+    this.publishApp(builtApp!);
   }
 
   /** Promotes this running single-port server from bare L0 mode to Full Mode in-place. */
   async promoteToFull(): Promise<void> {
+    if (this.shuttingDown) throw new Error("Server is shutting down");
     if (this.app !== undefined) return;
     if (this.promoteInFlight !== null) return this.promoteInFlight;
-    const run = this.bootFullPlatform();
+    const run = (async () => {
+      try {
+        await this.bootFullPlatform({ exitOnMigrationFailure: false });
+      } catch (err) {
+        await this.disposeFullResources(true);
+        throw err;
+      }
+    })();
     this.promoteInFlight = run;
     try {
       await run;
@@ -302,7 +323,7 @@ class PenguinServer {
    * that cannot be moved) is printed as an `Error:` line, which the desktop app's start dialog
    * and a machine's start failure show, and the process exits without serving.
    */
-  async migrateDataRoot(): Promise<void> {
+  async migrateDataRoot(exitOnFailure = true): Promise<void> {
     await this.bound;
     let failure: unknown = null;
     const db = openDatabase(this.config.dbPath);
@@ -314,6 +335,7 @@ class PenguinServer {
       db.close();
     }
     if (failure === null) return;
+    if (!exitOnFailure) throw failure;
     const name = failure instanceof Error ? failure.name : "Error";
     console.error(`${name}: ${failure instanceof Error ? failure.message : String(failure)}`);
     this.cleanupInstanceFiles();
@@ -405,8 +427,8 @@ class PenguinServer {
    * still be assembling (the seed's re-assembly on a fresh root), and a request that reached it
    * in that window met a tree with no modules in it.
    */
-  buildApp(): void {
-    this.app = createApp(this.deps!);
+  private publishApp(app: ReturnType<typeof createApp>): void {
+    this.app = app;
     attachTerminalWebSocket(this.httpServer as unknown as HttpServer, this.terminalWebSocketDeps());
     attachUpgradeSeam(this.httpServer as unknown as HttpServer, this.upgradeSeamDeps());
     if (this.ipv6Loopback !== null) {
@@ -458,7 +480,7 @@ class PenguinServer {
    * ephemeral one) waits for onListening().
    */
   private scheme(): "https" | "http" {
-    return this.l0Bootstrap !== null ? "https" : "http";
+    return this.l0TlsOptions !== null ? "https" : "http";
   }
 
   private serveOptions(hostname: string, port: number) {
@@ -472,10 +494,10 @@ class PenguinServer {
       },
       hostname,
       port,
-      ...(this.l0Bootstrap !== null
+      ...(this.l0TlsOptions !== null
         ? {
             createServer: https.createServer,
-            serverOptions: l0HttpsServerOptions(this.l0Bootstrap),
+            serverOptions: this.l0TlsOptions,
           }
         : {}),
     };
@@ -510,7 +532,7 @@ class PenguinServer {
     if (this.config.portFile !== null) {
       writePortFile(this.config.portFile, port);
     }
-    if (this.l0Bootstrap !== null) {
+    if (this.l0TlsOptions !== null) {
       process.stdout.write(
         `PENGUIN_L0_READY ${JSON.stringify({
           ready: true,
@@ -715,39 +737,59 @@ class PenguinServer {
    * presets core's SERVER_RESTART_EXIT_CODE there and raises SIGTERM, so this same shutdown
    * is how the process leaves for its supervisor to relaunch (services/process-restart.ts).
    */
+  /** Tears down partially or fully booted platform resources (used by failed promote & shutdown). */
+  private async disposeFullResources(closeDb: boolean): Promise<void> {
+    const deps = this.deps;
+    const plugins = this.plugins;
+    const host = this.host;
+    this.deps = undefined;
+    this.plugins = undefined;
+    this.pendingFirstLoginNotice = false;
+    if (deps !== undefined) {
+      try {
+        await (await deps.hmr.ensure()).api.shutdown();
+      } catch {
+        // Best-effort drain when rolling back an incomplete boot.
+      }
+      if (plugins !== undefined) {
+        await Promise.race([
+          plugins.dispose(),
+          new Promise<void>((resolve) => setTimeout(resolve, 5000).unref()),
+        ]);
+      }
+      deps.hmr.dispose();
+      deps.channels.dispose();
+      if (closeDb) deps.db.close();
+    } else if (plugins !== undefined) {
+      await plugins.dispose();
+    }
+    if (this.app === undefined && host !== undefined && deps === undefined) {
+      host.dispose();
+    }
+  }
+
   private async shutdown(signal: string, exitCode?: number): Promise<void> {
     if (this.shuttingDown) return;
     this.shuttingDown = true;
     console.log(`Received ${signal}, shutting down…`);
     this.l0Surface?.dispose();
-    if (this.deps !== undefined) {
-      // The CURRENT App's graceful drain (manager: interrupt runs, deny approvals, wait ≤5s
-      // for wrap-up) — through the instance the host holds, which a hot swap keeps current;
-      // no registry pointer needed.
-      await (await this.deps.hmr.ensure()).api.shutdown();
-      // Plugin disposables: async-capable and awaited HERE — the one exit path that can
-      // await — under the same ≤5s convention as the manager's wrap-up above. The registry
-      // sweep below would only fire them without awaiting. Idempotent, so the sweep's
-      // fallback firing right after is a no-op.
-      if (this.plugins !== undefined) {
-        await Promise.race([
-          this.plugins.dispose(),
-          new Promise<void>((resolve) => setTimeout(resolve, 5000).unref()),
-        ]);
-      }
-      // Disposing the host drains the App's effects (scheduler stop, manager hard-stop) and
-      // sweeps the resource registry (live ptys).
-      this.deps.hmr.dispose();
-      this.deps.channels.dispose();
+    if (this.promoteInFlight !== null) {
+      await Promise.race([
+        this.promoteInFlight.catch(() => {}),
+        new Promise<void>((resolve) => setTimeout(resolve, 2000).unref()),
+      ]);
     }
+    const db = this.deps?.db;
+    await this.disposeFullResources(false);
     this.ipv6Loopback?.close();
     this.httpServer.close(() => {
-      this.deps?.db.close();
+      db?.close();
       this.cleanupInstanceFiles();
       process.exit(exitCode);
     });
     // Fallback: a long-lived SSE connection may block the close callback, so force exit after 1s.
     setTimeout(() => {
+      db?.close();
       this.cleanupInstanceFiles();
       process.exit(exitCode);
     }, 1000).unref();

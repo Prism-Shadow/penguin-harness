@@ -4,9 +4,12 @@
  *
  * Security invariants (`penguin-specs/specs/l0-kernel.vil`):
  * - Pure TCP HTTPS/WSS on the server's single listener (no UDS / Named Pipe / stdio protocol).
- * - TLS 1.3 only, PQ-hybrid KEX (`SecP384r1MLKEM1024`), `AES-256-GCM-SHA384`, non-P-256 cert
- *   (`P-384` or `ML-DSA-65`) + 256-bit Bearer token via one-shot `stdin` into closure only.
- * - Browser hard-reject: any `Origin` header -> 403, strict `Host` -> 403, Bearer -> 401.
+ * - TLS 1.3 only, PQ-hybrid KEX (`SecP384r1MLKEM1024`), `AES-256-GCM-SHA384`, positive leaf
+ *   allowlist (`ECDSA P-384` or `ML-DSA-65`), and >= 256-bit Bearer token via one-shot `stdin`
+ *   retained in closure only.
+ * - Browser hard-reject: any `Origin` header -> 403, strict `Host` allowlist (defaults to
+ *   loopback, never fails open) -> 403, `timingSafeEqual` Bearer -> 401.
+ * - Bare L0 HMR push binds directly to `probeEndpoint` and `blobEndpoint` (never `upgradeEndpoint`).
  */
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -19,6 +22,7 @@ import type { Duplex } from "node:stream";
 import tls from "node:tls";
 import { Hono } from "hono";
 import type { Context } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { HMR_BLOBS_PATH, HMR_PROBE_PATH } from "@prismshadow/penguin-hmr";
 import { WebSocketServer } from "ws";
 import type { RawData, WebSocket } from "ws";
@@ -36,8 +40,12 @@ const MAX_BOOTSTRAP_BYTES = 256 * 1024;
 const MAX_CONCURRENT_SPAWNS = 32;
 const MAX_WS_PAYLOAD_BYTES = 4 * 1024 * 1024;
 const WS_HIGH_WATER = 256 * 1024;
+const HMR_PROBE_MAX_BYTES = 1 * 1024 * 1024;
+const HMR_BLOB_MAX_BYTES = 64 * 1024 * 1024;
 
-const FORBIDDEN_CURVES = new Set(["prime256v1", "secp256r1", "p-256"]);
+const DEFAULT_ALLOWED_HOSTS = ["127.0.0.1", "localhost", "[::1]"] as const;
+/** Header-safe canonical 256-bit+ token encoding (43+ base64url chars or 64+ hex chars). */
+const CANONICAL_TOKEN_RE = /^[A-Za-z0-9_-]{43,}={0,2}$/;
 const STRIPPED_ENV_PREFIXES = ["PENGUIN_BOOTSTRAP_", "PENGUIN_L0_"] as const;
 const STRIPPED_ENV_KEYS = new Set(["PENGUIN_DESKTOP_TOKEN", "PENGUIN_SEED_ADMIN_PASSWORD"]);
 
@@ -49,8 +57,10 @@ export interface L0BootstrapConfig {
 }
 
 export interface L0SysSurfaceDeps {
-  /** Handles `/api/hmr/assets/probe` and `/api/hmr/blobs/:sha` while in bare L0 mode. */
-  hmrEndpoint?: (request: Request) => Promise<Response>;
+  /** Direct bare-L0 HMR probe handler (`POST /api/hmr/assets/probe`). */
+  hmrProbe?: (request: Request) => Promise<Response>;
+  /** Direct bare-L0 HMR blob handler (`PUT /api/hmr/blobs/:sha`). */
+  hmrBlob?: (request: Request) => Promise<Response>;
   /** Promotes the running single-port `PenguinServer` from bare L0 mode to Full Mode in-place. */
   promote?: () => Promise<void>;
   /** True once the full platform App is live on the same port. */
@@ -88,26 +98,70 @@ export function l0HttpsServerOptions(bootstrap: L0BootstrapConfig): HttpsServerO
   };
 }
 
-/** Validates token length, rejects ECDSA P-256 certs, and verifies cert/key pair via OpenSSL. */
+function parseAuthority(raw: string): { host: string; hostname: string } | null {
+  const trimmed = raw.trim();
+  if (trimmed === "" || /[\s/@\\]/.test(trimmed)) return null;
+  try {
+    const url = new URL(`https://${trimmed}`);
+    if (
+      url.username !== "" ||
+      url.password !== "" ||
+      url.pathname !== "/" ||
+      url.search !== "" ||
+      url.hash !== ""
+    ) {
+      return null;
+    }
+    return { host: url.host.toLowerCase(), hostname: url.hostname.toLowerCase() };
+  } catch {
+    return null;
+  }
+}
+
+function normalizeAllowedHosts(raw: unknown): string[] {
+  if (raw === undefined) return [...DEFAULT_ALLOWED_HOSTS];
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new Error("L0 bootstrap allowedHosts must be a non-empty array of valid authorities");
+  }
+  const normalized: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== "string") {
+      throw new Error("L0 bootstrap allowedHosts entries must be strings");
+    }
+    const parsed = parseAuthority(entry);
+    if (parsed === null) {
+      throw new Error(`L0 bootstrap allowedHosts contains invalid authority: ${entry}`);
+    }
+    normalized.push(parsed.host);
+  }
+  return normalized;
+}
+
+/** Validates canonical 256-bit token, allowlists P-384 / ML-DSA-65 leaf, and checks OpenSSL ctx. */
 export function validateL0Bootstrap(config: Partial<L0BootstrapConfig>): L0BootstrapConfig {
   if (typeof config.keyPem !== "string" || typeof config.certPem !== "string") {
     throw new Error("L0 bootstrap requires PEM keyPem and certPem");
   }
-  if (typeof config.token !== "string" || config.token.length < 32) {
-    throw new Error("L0 bootstrap token must be a string of at least 32 characters");
+  if (typeof config.token !== "string" || !CANONICAL_TOKEN_RE.test(config.token)) {
+    throw new Error(
+      "L0 bootstrap token must be a header-safe base64url/hex string encoding at least 32 bytes",
+    );
   }
   const x509 = new crypto.X509Certificate(config.certPem);
+  const keyType = x509.publicKey.asymmetricKeyType;
   const curve = x509.publicKey.asymmetricKeyDetails?.namedCurve?.toLowerCase();
-  if (curve !== undefined && FORBIDDEN_CURVES.has(curve)) {
-    throw new Error(`L0 bootstrap forbids ECDSA P-256 certificate (${curve}); use P-384 or ML-DSA-65`);
+  const isP384 = keyType === "ec" && (curve === "secp384r1" || curve === "p-384");
+  const isMlDsa65 = (keyType as string | undefined)?.toLowerCase() === "ml-dsa-65";
+  if (!isP384 && !isMlDsa65) {
+    throw new Error(
+      `L0 bootstrap requires an ECDSA P-384 or ML-DSA-65 certificate (got ${keyType ?? "unknown"}${curve ? `/${curve}` : ""})`,
+    );
   }
   const normalized: L0BootstrapConfig = {
     keyPem: config.keyPem,
     certPem: config.certPem,
     token: config.token,
-    ...(Array.isArray(config.allowedHosts)
-      ? { allowedHosts: config.allowedHosts.filter((h): h is string => typeof h === "string") }
-      : {}),
+    allowedHosts: normalizeAllowedHosts(config.allowedHosts),
   };
   tls.createSecureContext(l0HttpsServerOptions(normalized));
   return normalized;
@@ -136,16 +190,6 @@ function timingEqualStrings(a: string, b: string): boolean {
   const ba = Buffer.from(a, "utf8");
   const bb = Buffer.from(b, "utf8");
   return ba.length === bb.length && crypto.timingSafeEqual(ba, bb);
-}
-
-function hostWithoutPort(raw: string): string {
-  const trimmed = raw.trim().toLowerCase();
-  if (trimmed.startsWith("[")) {
-    const close = trimmed.indexOf("]");
-    return close > 0 ? trimmed.slice(0, close + 1) : trimmed;
-  }
-  const colon = trimmed.indexOf(":");
-  return colon >= 0 ? trimmed.slice(0, colon) : trimmed;
 }
 
 function rawToBuffer(data: RawData): Buffer {
@@ -192,6 +236,24 @@ function pipeReadableToWs(
   });
 }
 
+function createWsIngressWriter(
+  ws: WebSocket,
+  dest: NodeJS.WritableStream & { destroyed?: boolean },
+): (chunk: Buffer) => void {
+  let paused = false;
+  return (chunk: Buffer) => {
+    if (dest.destroyed) return;
+    if (!dest.write(chunk) && !paused) {
+      paused = true;
+      ws.pause();
+      dest.once("drain", () => {
+        paused = false;
+        if (ws.readyState === ws.OPEN) ws.resume();
+      });
+    }
+  };
+}
+
 /** Creates the minimal L0 HTTP + WebSocket surface under `/api/v1/sys/*`. */
 export function createL0SysSurface(
   bootstrap: L0BootstrapConfig,
@@ -199,7 +261,7 @@ export function createL0SysSurface(
 ): L0SysSurface {
   const token = bootstrap.token;
   const instanceId = crypto.randomBytes(8).toString("hex");
-  const allowedHosts = new Set((bootstrap.allowedHosts ?? []).map((h) => h.trim().toLowerCase()));
+  const allowedHosts = new Set(normalizeAllowedHosts(bootstrap.allowedHosts));
   const activeChildren = new Set<ChildProcess>();
   const activeSockets = new Set<net.Socket>();
   const activeWs = new Set<WebSocket>();
@@ -213,11 +275,9 @@ export function createL0SysSurface(
     if (headers.origin !== null && headers.origin !== undefined) {
       return { ok: false, status: 403, code: "origin_forbidden" };
     }
-    if (allowedHosts.size > 0) {
-      const hostHeader = (headers.host ?? "").trim().toLowerCase();
-      if (!allowedHosts.has(hostHeader) && !allowedHosts.has(hostWithoutPort(hostHeader))) {
-        return { ok: false, status: 403, code: "host_forbidden" };
-      }
+    const authority = parseAuthority(headers.host ?? "");
+    if (authority === null || (!allowedHosts.has(authority.host) && !allowedHosts.has(authority.hostname))) {
+      return { ok: false, status: 403, code: "host_forbidden" };
     }
     const auth = headers.authorization ?? "";
     if (!auth.startsWith("Bearer ") || !timingEqualStrings(auth.slice(7), token)) {
@@ -235,6 +295,7 @@ export function createL0SysSurface(
   function handleSpawn(ws: WebSocket): void {
     activeWs.add(ws);
     let child: ChildProcess | null = null;
+    let writeStdin: ((chunk: Buffer) => void) | null = null;
     let started = false;
     let finished = false;
     let cleaned = false;
@@ -242,12 +303,16 @@ export function createL0SysSurface(
     const cleanup = () => {
       if (cleaned) return;
       cleaned = true;
+      finished = true;
       activeWs.delete(ws);
-      if (child !== null) {
-        activeChildren.delete(child);
-        if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+      // Keep `child` in `activeChildren` until it actually exits so a process that ignores
+      // SIGTERM still counts against MAX_CONCURRENT_SPAWNS and is reached by dispose().
+      if (child !== null && child.exitCode === null && child.signalCode === null) {
+        child.kill("SIGTERM");
       }
     };
+    ws.on("close", cleanup);
+    ws.on("error", cleanup);
 
     ws.on("message", (data: RawData, isBinary: boolean) => {
       const buf = rawToBuffer(data);
@@ -277,15 +342,31 @@ export function createL0SysSurface(
         } catch {
           return void ws.close(1003, "invalid_init");
         }
-        const proc = spawn(spec.file, spec.args ?? [], {
-          cwd: spec.cwd,
-          env: buildChildEnv(spec.env),
-          shell: false,
-          stdio: ["pipe", "pipe", "pipe"],
-        });
+
+        let proc: ChildProcess;
+        try {
+          proc = spawn(spec.file, spec.args ?? [], {
+            cwd: spec.cwd,
+            env: buildChildEnv(spec.env),
+            shell: false,
+            stdio: ["pipe", "pipe", "pipe"],
+          });
+        } catch (err) {
+          if (ws.readyState === ws.OPEN) {
+            ws.send(
+              JSON.stringify({ type: "error", message: err instanceof Error ? err.message : String(err) }),
+            );
+            ws.close(1011, "spawn_error");
+          }
+          return;
+        }
+
         child = proc;
         activeChildren.add(proc);
-        proc.stdin?.on("error", () => {});
+        if (proc.stdin) {
+          proc.stdin.on("error", () => {});
+          writeStdin = createWsIngressWriter(ws, proc.stdin);
+        }
 
         let stdoutDone = false;
         let stderrDone = false;
@@ -293,7 +374,6 @@ export function createL0SysSurface(
         const maybeFinish = () => {
           if (finished || !stdoutDone || !stderrDone || exitInfo === null) return;
           finished = true;
-          activeChildren.delete(proc);
           if (ws.readyState === ws.OPEN) {
             ws.send(JSON.stringify({ type: "exit", code: exitInfo.code, signal: exitInfo.signal }));
             ws.close(1000, "exited");
@@ -318,16 +398,17 @@ export function createL0SysSurface(
         } else {
           stderrDone = true;
         }
-        proc.on("error", (err) => {
+        proc.once("error", (err) => {
+          activeChildren.delete(proc);
           if (finished) return;
           finished = true;
-          activeChildren.delete(proc);
           if (ws.readyState === ws.OPEN) {
             ws.send(JSON.stringify({ type: "error", message: err.message }));
             ws.close(1011, "spawn_error");
           }
         });
-        proc.on("exit", (code, signal) => {
+        proc.once("exit", (code, signal) => {
+          activeChildren.delete(proc);
           exitInfo = { code, signal };
           maybeFinish();
         });
@@ -336,8 +417,8 @@ export function createL0SysSurface(
 
       if (child === null) return;
       if (isBinary) {
-        if (buf.length >= 1 && buf[0] === 0x00 && child.stdin && !child.stdin.destroyed) {
-          child.stdin.write(buf.subarray(1));
+        if (buf.length >= 1 && buf[0] === 0x00 && writeStdin !== null) {
+          writeStdin(buf.subarray(1));
         }
         return;
       }
@@ -349,53 +430,57 @@ export function createL0SysSurface(
         // Ignore malformed control frames.
       }
     });
-
-    ws.on("close", cleanup);
-    ws.on("error", cleanup);
   }
 
   function handleForward(ws: WebSocket, url: URL): void {
-    const port = Number(url.searchParams.get("port"));
-    if (!Number.isInteger(port) || port < 1 || port > 65535) {
-      ws.close(1008, "invalid_port");
-      return;
-    }
     activeWs.add(ws);
-    const sock = net.connect({ host: "127.0.0.1", port });
-    activeSockets.add(sock);
+    let sock: net.Socket | null = null;
     let cleaned = false;
     const cleanup = () => {
       if (cleaned) return;
       cleaned = true;
       activeWs.delete(ws);
-      activeSockets.delete(sock);
-      sock.destroy();
+      if (sock !== null) {
+        activeSockets.delete(sock);
+        sock.destroy();
+      }
     };
+    ws.on("close", cleanup);
+    ws.on("error", cleanup);
 
-    pipeReadableToWs(sock, ws);
-    sock.on("end", () => {
+    const port = Number(url.searchParams.get("port"));
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      ws.close(1008, "invalid_port");
+      return;
+    }
+
+    sock = net.connect({ host: "127.0.0.1", port });
+    const target = sock;
+    activeSockets.add(target);
+    const writeSock = createWsIngressWriter(ws, target);
+
+    pipeReadableToWs(target, ws);
+    target.on("end", () => {
       if (ws.readyState === ws.OPEN) ws.close(1000, "remote_eof");
     });
-    sock.on("error", () => {
+    target.on("error", () => {
       if (ws.readyState === ws.OPEN) ws.close(1011, "connect_failed");
     });
-    sock.on("close", () => activeSockets.delete(sock));
+    target.on("close", () => activeSockets.delete(target));
 
     ws.on("message", (data: RawData, isBinary: boolean) => {
       const buf = rawToBuffer(data);
       if (isBinary) {
-        if (!sock.destroyed) sock.write(buf);
+        writeSock(buf);
       } else {
         try {
           const ctrl = JSON.parse(buf.toString("utf8")) as { type: string };
-          if (ctrl.type === "eof") sock.end();
+          if (ctrl.type === "eof") target.end();
         } catch {
           // Ignore malformed control frames.
         }
       }
     });
-    ws.on("close", cleanup);
-    ws.on("error", cleanup);
   }
 
   const app = new Hono();
@@ -431,12 +516,24 @@ export function createL0SysSurface(
       );
     }
   });
-  const forwardBareHmr = (c: Context) =>
-    isPromoted() || deps.hmrEndpoint === undefined
-      ? c.json({ error: "not_found" }, 404)
-      : deps.hmrEndpoint(c.req.raw);
-  app.post(HMR_PROBE_PATH, forwardBareHmr);
-  app.put(`${HMR_BLOBS_PATH}/:sha`, forwardBareHmr);
+
+  const payloadTooLarge = (c: Context) => c.json({ error: "payload_too_large" }, 413);
+  app.post(
+    HMR_PROBE_PATH,
+    bodyLimit({ maxSize: HMR_PROBE_MAX_BYTES, onError: payloadTooLarge }),
+    (c) =>
+      isPromoted() || deps.hmrProbe === undefined
+        ? c.json({ error: "not_found" }, 404)
+        : deps.hmrProbe(c.req.raw),
+  );
+  app.put(
+    `${HMR_BLOBS_PATH}/:sha`,
+    bodyLimit({ maxSize: HMR_BLOB_MAX_BYTES, onError: payloadTooLarge }),
+    (c) =>
+      isPromoted() || deps.hmrBlob === undefined
+        ? c.json({ error: "not_found" }, 404)
+        : deps.hmrBlob(c.req.raw),
+  );
   app.notFound((c) => c.json({ error: "not_found" }, 404));
 
   return {
