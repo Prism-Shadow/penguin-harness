@@ -10,7 +10,7 @@ import type {
   BuiltinBrowserPointerKind,
 } from "@prismshadow/penguin-server/api";
 import type { BrowserDriver } from "./driver.js";
-import { sendPaced } from "./paced.js";
+import { sendPipelined } from "./paced.js";
 import type { Clock } from "./paced.js";
 import { pointerPath, pressTiming, wheelSteps } from "./pointer-path.js";
 import type { Point, Rng } from "./pointer-path.js";
@@ -71,15 +71,15 @@ export class TabPointers {
       { x: from.x, y: from.y, at: 0 },
       ...steps.map((step) => ({ x: step.x, y: step.y, at: (at += step.delayMs) })),
     ]);
-    await sendPaced(
+    await sendPipelined(
       steps,
-      async (step) => {
-        await this.deps.driver.cdp(
+      (step) => {
+        this.last.set(tabId, { x: step.x, y: step.y });
+        return this.deps.driver.cdp(
           tabId,
           "Input.dispatchMouseEvent",
           mouse({ type: "mouseMoved", x: step.x, y: step.y, button: "none", buttons: 0 }),
         );
-        this.last.set(tabId, { x: step.x, y: step.y });
       },
       this.deps.clock,
     );
@@ -120,7 +120,7 @@ export class TabPointers {
     const steps = wheelSteps(deltaX, deltaY, this.deps.rng);
     if (steps.length === 0) return;
     this.tell(tabId, "wheel", [{ x: at.x, y: at.y, at: 0 }]);
-    await sendPaced(
+    await sendPipelined(
       steps,
       (step) =>
         this.deps.driver.cdp(
