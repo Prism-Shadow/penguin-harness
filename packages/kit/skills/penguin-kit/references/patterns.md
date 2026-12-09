@@ -1993,10 +1993,10 @@ Group: Agent. Let the person choose how much the agent does without asking, and 
 
 **Do**
 
-The person sees the mode before they send.
+The person sees “Allow all” is still on before they send.
 **Don’t**
 
-The mode is only in settings, so the person has to remember it.
+Nothing shows the mode, so `rm -rf` ran without asking.
 **Do**
 
 One blocked call can be allowed once.
@@ -2696,7 +2696,7 @@ Nothing names who asks, so the person stopped the Test runner, not the Migrator.
 The person sees the Fixer cost the most.
 **Don’t**
 
-The total doesn’t say which agent spent it.
+With only a total, the person stopped the Researcher, and the Fixer kept spending.
 
 ### Related
 
