@@ -244,11 +244,15 @@ export default function ActionsStress() {
       <Section id="badges" title={c.sections.badges}>
         <div className="flex flex-col gap-6">
           <Row>
-            {c.statuses.map((s, i) => (
-              <Badge key={i} variant={s.variant as BadgeVariant}>
-                {s.label}
-              </Badge>
-            ))}
+            {/* An empty Badge still renders (shadcn's status dot is one), so a status with no
+                label is left out here rather than shown as a blank chip. */}
+            {c.statuses
+              .filter((s) => s.label)
+              .map((s, i) => (
+                <Badge key={i} variant={s.variant as BadgeVariant}>
+                  {s.label}
+                </Badge>
+              ))}
           </Row>
           <Row>
             {c.counts.map((n, i) => (
