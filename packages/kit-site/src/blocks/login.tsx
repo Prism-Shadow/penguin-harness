@@ -1,11 +1,19 @@
+import { ShieldCheckIcon } from "lucide-react"
+
 import {
   Button,
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
   Field,
   FieldDescription,
   FieldGroup,
   FieldLabel,
   FieldSeparator,
   Input,
+  Status,
+  StatusDot,
 } from "@prismshadow/penguin-kit"
 
 import type { BlockMeta } from "../site/blocks"
@@ -20,6 +28,12 @@ export const meta: BlockMeta = {
   height: 680,
   replaces: "LobeHub dashboard: AuthLayout, AuthTools",
 }
+
+const sessions = [
+  { title: "Fix the flaky upload test", time: "now", status: "running" as const },
+  { title: "Migrate settings forms to Field", time: "12m", status: "pending" as const },
+  { title: "Draft release notes for 0.3", time: "1h", status: "success" as const },
+]
 
 function GitHubMark() {
   return (
@@ -79,13 +93,51 @@ export default function LoginBlock() {
           </form>
         </div>
       </div>
-      <aside className="bg-muted hidden flex-col justify-end p-10 md:flex">
-        <div className="flex max-w-md flex-col gap-3">
-          <p className="font-heading text-2xl font-semibold text-balance">
-            See at a glance what your agents are doing, and step in when they need you.
-          </p>
-          <p className="text-muted-foreground text-sm">Sessions, approvals, machines and models in one place.</p>
+      {/* The product, drawn with its own parts at rest: what is waiting behind the sign-in. */}
+      <aside className="bg-muted hidden flex-col gap-10 p-10 md:flex">
+        <div aria-hidden className="flex flex-1 flex-col items-center justify-center gap-4">
+          <Card size="sm" className="w-full max-w-sm shadow-sm">
+            <CardHeader>
+              <CardTitle>Today</CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2.5">
+              {sessions.map((s) => (
+                <div key={s.title} className="flex items-center gap-2.5 text-sm">
+                  <Status status={s.status}>
+                    <StatusDot />
+                  </Status>
+                  <span className="min-w-0 flex-1 truncate">{s.title}</span>
+                  <span className="text-muted-foreground text-xs tabular-nums">{s.time}</span>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+          <Card size="sm" className="w-full max-w-sm shadow-md lg:translate-x-8">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <ShieldCheckIcon className="text-warning size-4 shrink-0" />
+                build-box-02 wants to run a command
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <code className="bg-muted truncate rounded-md px-2 py-1.5 font-mono text-xs">git push origin fix/upload-test</code>
+              <div className="flex justify-end gap-2">
+                <Button size="sm" variant="outline" tabIndex={-1}>
+                  Deny
+                </Button>
+                <Button size="sm" variant="secondary" tabIndex={-1}>
+                  Allow once
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
         </div>
+        <figure className="flex max-w-md flex-col gap-2">
+          <blockquote className="font-heading text-lg leading-snug font-medium text-balance">
+            “I stopped keeping four terminals open to watch my agents. Now I look up when one needs me.”
+          </blockquote>
+          <figcaption className="text-muted-foreground text-sm">Platform engineer, early user</figcaption>
+        </figure>
       </aside>
     </div>
   )
