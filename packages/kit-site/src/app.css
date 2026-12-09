@@ -37,6 +37,10 @@
   .kit-prose code:not(pre code, .pk-permission-rule-list code, .pk-permission-rule-examples code) {
     @apply bg-muted inline-block max-w-full rounded-sm px-[0.3em] py-[0.15em] align-baseline font-mono text-[0.86em] leading-snug wrap-anywhere;
   }
+  /* Full-width punctuation right after a code chip (vite.config.ts rehypePunctAfterCode). */
+  .kit-punct-after-code {
+    margin-inline-start: -0.2em;
+  }
   /* ui.shadcn.com's rhythm: an h2 is 1.25em on a 1.4 line, untracked, 32px under what precedes it. */
   .kit-h2 {
     @apply font-heading mt-8 mb-3 scroll-mt-24 text-[1.25em] leading-[1.4] font-semibold tracking-normal first:mt-0;
@@ -147,6 +151,107 @@
     .kit-table-wrap[data-stack] td:empty {
       display: none;
     }
+  }
+
+  /* A Design page's rule list (src/pages/design-page.tsx): one rule per ruled row, its bold lead on
+     a line of its own and the reason under it, so a list of long rules scans like Primer's and
+     Carbon's guideline lists. A numbered list keeps its number in a gutter. */
+  /* Leads and the lines under examples break without a one-word last line; a Chinese link keeps
+     its few characters together (「压力测试页」 never ends a line as a single 页). */
+  .kit-design-body.kit-prose-body p {
+    text-wrap: pretty;
+  }
+  .kit-design-body.kit-prose-body:lang(zh) p a {
+    white-space: nowrap;
+  }
+  .kit-design-body.kit-prose-body > :is(ul, ol) {
+    @apply my-5 list-none pl-0;
+    counter-reset: rule;
+  }
+  .kit-design-body.kit-prose-body > :is(ul, ol) > li {
+    @apply border-border relative mt-0 border-t py-3;
+  }
+  .kit-design-body.kit-prose-body > :is(ul, ol) > li:last-child {
+    @apply border-b;
+  }
+  /* A rule with a bold lead (the principles). */
+  .kit-design-body.kit-prose-body > :is(ul, ol) > li strong {
+    @apply text-foreground font-semibold;
+  }
+  /* A rule of several paragraphs (an indented line in DESIGN.md starts one). */
+  .kit-design-body.kit-prose-body > :is(ul, ol) > li > p {
+    @apply my-0;
+  }
+  .kit-design-body.kit-prose-body > :is(ul, ol) > li > p + p {
+    @apply mt-3;
+  }
+  /* A token in a rule table stays on one line (ring-1 ring-foreground/10 broken at its hyphen reads
+     as two tokens); the cell wraps between tokens instead. */
+  .kit-design-body .kit-table-wrap code {
+    @apply whitespace-nowrap;
+  }
+  /* Rule tables are short: a prose cell needs only 7rem, so four columns fit the 640px column. */
+  .kit-design-body .kit-table-wrap:not([data-rows]) td:not(:empty, :has(> code:only-child))::before {
+    width: 7rem;
+  }
+  .kit-design-body .kit-table-wrap:not([data-rows]) td[data-num]:not(:empty, :has(> code:only-child))::before {
+    width: 0;
+  }
+  /* A column of figures shrinks to its widest figure (width 1% on an auto table), leaving the room
+     to the prose column. */
+  .kit-design-body .kit-table-wrap td[data-num] {
+    @apply w-[1%] tabular-nums;
+  }
+  /* A page that ends on its rules: the list's last hairline is the one line above the footer link. */
+  .kit-design-body.kit-prose-body > :is(ul, ol, [data-glossary]) + .kit-full-rules {
+    @apply mt-0! border-t-0! pt-2!;
+  }
+  .kit-design-body.kit-prose-body > ol > li {
+    @apply pl-8;
+    counter-increment: rule;
+  }
+  .kit-design-body.kit-prose-body > ol > li::before {
+    content: counter(rule);
+    @apply text-muted-foreground absolute top-3 left-0 font-mono text-sm leading-[1.75] tabular-nums;
+  }
+
+  /* A wide table of prose (mdx-components.tsx, Table data-rows): one record per row at every width.
+     The first cell is the record's title; each other cell is a line, its column name in a 6rem
+     gutter (stacked under it below sm). */
+  .kit-table-wrap[data-rows] {
+    @apply overflow-visible;
+  }
+  .kit-table-wrap[data-rows] :is(table, tbody, tr) {
+    display: block;
+  }
+  .kit-table-wrap[data-rows] thead {
+    @apply sr-only;
+  }
+  .kit-table-wrap[data-rows] tr {
+    @apply border-b py-3;
+  }
+  .kit-table-wrap[data-rows] tr:first-child {
+    @apply border-t;
+  }
+  .kit-table-wrap[data-rows] td {
+    @apply relative block border-0 px-0 py-0.5 sm:pl-28;
+  }
+  .kit-table-wrap[data-rows] td::before,
+  .kit-table-wrap[data-rows] td:not(:empty, :has(> code:only-child))::before {
+    content: attr(data-label);
+    display: block;
+    width: auto;
+    @apply text-muted-foreground text-sm leading-[1.75] sm:absolute sm:top-0.5 sm:left-0;
+  }
+  .kit-table-wrap[data-rows] td:first-child {
+    @apply mb-1 pl-0 font-medium sm:pl-0;
+  }
+  .kit-table-wrap[data-rows] td:first-child::before,
+  .kit-table-wrap[data-rows] td:first-child:not(:empty, :has(> code:only-child))::before {
+    display: none;
+  }
+  .kit-table-wrap[data-rows] td:empty {
+    display: none;
   }
 
   /* The stage is the canvas, so a demo's Card keeps its sheet against it. With its source under

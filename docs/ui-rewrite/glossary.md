@@ -60,6 +60,8 @@ Status:
 | workbench | **工作台** | noun (PenguinHarness: a plugin-provided page inside a session) | — |  | approved (P1) |
 | machine | **机器** | noun (a host PenguinHarness runs on; 这台机器 / 这台 Mac) | 设备 for a machine |  | approved (P1) |
 | dock | **Dock** | noun (the kit's Dock: the tabbed side or bottom panel); keep English, capital D | 停靠栏 (anywhere); 程序坞 (the macOS Dock) | No settled Chinese: the original never names the dock (右侧栏 / 下侧栏 / 面板) and 停靠栏 is rare. | approved (P1) |
+| tooltip | **工具提示** | noun (the hover or focus label on a control) | 悬浮提示 / 悬停提示 | Bare 提示 is a hint (see prompt), so say 工具提示 in full. | approved |
+| toast | **Toast** | noun (the kit's transient notification); keep English, capital T, like Dock | 吐司 (anywhere) | No settled Chinese: 提示消息 and 轻提示 both collide with hint (提示). | approved |
 | harness | **Harness** | noun; keep English, capital H (Agent Harness) | 夹具 / 线束 / 挽具 (anywhere) |  | approved (P1) |
 | plugin | **插件** | noun | — |  | approved (P1) |
 | theme pack | **主题包** | noun | — |  | approved (P1) |
@@ -205,6 +207,8 @@ compare the same English string's Chinese.
 | workbench | 工作台 | Agrees | Web App pairs 58 of 61 (Workbench kept in English 5×). 工作台 723× overall. | `packages/web/src/lib/strings.ts:633 此会话工作台暂不可用` |
 | machine | 机器 | Agrees | Web App pairs 110 of 120 (主机 1). |  |
 | dock | Dock | Partly | The Web App does not name the dock: “Right sidebar” → 右侧栏, “Bottom panel” → 下侧栏, a dock tab → 面板. 停靠栏 12× (landing 6, ui-gallery 4). | `packages/web/src/lib/strings.ts:668 右侧栏` |
+| tooltip | 工具提示 |  |  |  |
+| toast | Toast |  |  |  |
 | harness | Harness | Agrees | Kept in English everywhere; the writing skill (zh-style.md) bans 夹具 / 线束 / 挽具. | `.agents/skills/penguin-harness-writing/reference/zh-style.md` |
 | plugin | 插件 | Agrees | Web App pairs 118 of 121; 插件 2 070× overall. |  |
 | theme pack | 主题包 | Agrees | Web App pairs 16 of 16. |  |

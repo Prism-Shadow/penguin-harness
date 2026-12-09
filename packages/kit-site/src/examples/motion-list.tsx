@@ -21,18 +21,18 @@ export function MotionListDemo() {
     const id = next.current++
     setRows((r) => [{ id, title: titles[id % titles.length] }, ...r])
   }
-  // A reply in the oldest session moves it to the top.
+  // The last row moves to the top, as a session with a new reply would.
   const bump = () => setRows((r) => (r.length > 1 ? [r[r.length - 1], ...r.slice(0, -1)] : r))
   const archive = (id: number) => setRows((r) => r.filter((row) => row.id !== id))
   return (
-    <div className="flex h-96 w-full max-w-sm flex-col gap-3">
+    <div className="flex w-full max-w-sm flex-col gap-3">
       <div className="flex gap-2">
         <Button variant="outline" size="sm" onClick={add} data-motion-action="add">
           <PlusIcon />
           New session
         </Button>
         <Button variant="outline" size="sm" onClick={bump} data-motion-action="bump">
-          Reply in the last one
+          Move the last to top
         </Button>
       </div>
       <ul className="relative flex flex-col rounded-lg border p-1" data-motion-target>

@@ -44,3 +44,27 @@ This is what is left after the patterns v2 review loop (rounds 1–15, branch `p
 - **Straight apostrophes in site copy.** English copy outside the pattern pages still uses straight apostrophes; DESIGN.md §Voice asks for typographic quotes.
 - **zh label 侧边面板 in `dock-start-page`.** The en label is "Side panel", not the Sheet component, so the shared word is ambiguous.
 - **智能体 in `settings-page.tsx`.** `packages/kit-site/src/blocks/settings-page.tsx:130` uses 智能体, which the glossary forbids (it wants Agent). Raised in R12-norms.
+
+## Design section
+
+These are left after the Design review loop (rounds 1–7, branch `design/guidelines`). The loop was capped at round 7 and its fixes are in. None of these items is P0 or P1. Shots are under `.review/guidelines/rv8/` unless a line says otherwise; `rvN/compare/` holds the side-by-side sheets against M3, Carbon and Primer.
+
+### P3
+
+- **Footer is off centre on Tokens.** On the wide Tokens page the site footer centres on the viewport, not on the content column, so it sits left of the content (D7-14). Shot: `design_tokens/light-en-1440.png`.
+- **No Primer principles capture.** The Primer principles page renders blank in headless capture, so Principles was compared only with M3, Carbon and the Primer text.
+- **Iconography has no size comparison.** The page never shows the same icons at 16px and 14px side by side, so the size step and the 1.75 stroke are hard to see (D7-15). Shot: `design_iconography/light-en-1440.png`.
+
+### Settled in review (don't reopen)
+
+- **Motion curves.** Each curve is drawn over its own spring's settle time, as m3e.kyralabs.dev does, not on a shared time axis (D2-8).
+- **Motion pattern demos.** "Where it moves" keeps one demo per pattern. Merging them into one list demo was rejected (D3-10).
+- **Dark elevation.** In dark mode the elevation levels look alike, because DESIGN.md §Elevation says dark elevation is mostly the ring (D1-20).
+- **Radius labels on Shape.** They are plain mono text in the right margin, with a leader line to each corner. Reviewers swung between chips in the demo, no leaders and leaders before this was settled (D3-8, D4-18, D5-5).
+- **Focus rows.** The order is Hover, Rest, Selected, Disabled. Hover and Selected share a fill by norm; the pointer glyph and the medium weight tell them apart (D4-5, D5-7).
+- **外环 for the card ring in zh.** 描边 and 细边 were both rejected, because they read as a border and the norm says cards have none (D4-19, D6-22).
+
+### Proposed DESIGN.md edits (not made)
+
+- **§Voice is missing two Chinese rules.** It should carry 你, never 您, and no 。 at the end of a label, button or short status. Today these rules live only in the glossary typography section, so `writing.md` (which is §Voice verbatim) doesn't have them.
+- **`--duration-toast` and `--duration-drawer-enter`.** These two are still defined in `tokens.css` and listed in DESIGN.md §Motion, but after the motion rework no overlay uses them. The Tokens page and `tokens.md` skip them. Remove them, or say what they are still for.

@@ -22,13 +22,14 @@ type Turn = { id: number; role: "user" | "assistant"; text: string }
 const reply =
   "CI loads .env.ci, which sets UPLOAD_BACKOFF_MS to the production value, 1.5 seconds. Your laptop loads .env.local, which sets it to 100. The test drops the connection after 200 ms and expects the retry within a second, so on CI it times out before the retry begins. Passing backoffMs: 50 to the uploader in the test removes the dependency on the environment."
 
+// "build‑01" is written with a non-breaking hyphen (U+2011): a machine name never splits.
 const asks = ["Why does the upload test fail only on CI?", "And on my laptop?", "Fix it."]
 
 export function MotionStreaming() {
   const [turns, setTurns] = React.useState<Turn[]>([
     { id: 0, role: "user", text: "The upload test fails about one run in five on CI." },
-    { id: 1, role: "assistant", text: "I ran it 40 times on build-01: it failed 7 times, always in the test that drops the connection after 200 ms and expects the retry within a second." },
-    { id: 2, role: "user", text: "Is it the network on build-01?" },
+    { id: 1, role: "assistant", text: "I ran it 40 times on build‑01: it failed 7 times, always in the test that drops the connection after 200 ms and expects the retry within a second." },
+    { id: 2, role: "user", text: "Is it the network on build‑01?" },
     { id: 3, role: "assistant", text: "No. The retry waits for the full backoff, which starts at 1.5 seconds on CI, so the test gives up before the retry begins. The network is fine: the same run passes when the backoff is short." },
   ])
   const [streaming, setStreaming] = React.useState(false)
@@ -62,7 +63,12 @@ export function MotionStreaming() {
           <MessageScrollerViewport data-motion-target>
             <MessageScrollerContent className="gap-4 p-2">
               {turns.map((turn) => (
-                <MessageScrollerItem key={turn.id} scrollAnchor={turn.role === "user"}>
+                <MessageScrollerItem
+                  key={turn.id}
+                  scrollAnchor={turn.role === "user"}
+                  // Four short turns: render them all, so the exchange is on screen before the first send.
+                  className="[content-visibility:visible]"
+                >
                   {turn.role === "user" ? (
                     <Message align="end">
                       <MessageContent>

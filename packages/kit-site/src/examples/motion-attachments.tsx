@@ -36,7 +36,7 @@ export function MotionAttachments() {
         <PlusIcon />
         Attach a file
       </Button>
-      <AttachmentGroup data-motion-target>
+      <AttachmentGroup className="flex-wrap gap-2 overflow-visible" data-motion-target>
         {shown.map((f) => (
           <Attachment key={f.name} className="w-52">
             <AttachmentMedia>{f.code ? <FileCodeIcon /> : <FileTextIcon />}</AttachmentMedia>

@@ -1,0 +1,94 @@
+---
+title: Motion
+description: Quick and quiet. What moves runs on a spring.
+---
+
+## Springs \{#springs\}
+
+`spatial` springs move, `effects` springs fade; the dashed line is where each settles.
+
+<SpringCurves caption={<>The <code>expressive</code> springs overshoot, so they are for landing pages only.</>} />
+
+## Try them \{#try\}
+
+Press Play to race the springs; the grey row is `--ease-out`.
+
+<SpringRace />
+
+## Where it moves \{#patterns\}
+
+### Rows in and out \{#presence\}
+
+Remove a row and the rest close up; a moved row slides to its new place.
+
+<ComponentPreview name="motion-list" />
+
+### Attachments \{#attachments\}
+
+Files wrap onto new lines and reflow as they come and go.
+
+<ComponentPreview name="motion-attachments" />
+
+### Suggestions \{#suggestions\}
+
+A clicked suggestion fades out; “Bring them back” fades them all in again.
+
+<ComponentPreview name="motion-suggestions" />
+
+### Plan steps \{#plan\}
+
+“Revise the plan” adds a step between two others; “Reorder” slides them into place.
+
+<ComponentPreview name="motion-plan" />
+
+### Tab indicator \{#indicator\}
+
+The tab underline slides; the segmented control only changes fill.
+
+<ComponentPreview name="motion-tabs" />
+
+### Streaming message \{#streaming\}
+
+A new message rises 8px and fades in once; nothing above it moves.
+
+<ComponentPreview name="motion-streaming" />
+
+### Drawer \{#gesture\}
+
+It follows the finger: a flick closes it, a slow drag settles back.
+
+<ComponentPreview name="motion-drawer" />
+
+### Number \{#number\}
+
+Press another button mid-count: the number heads for the new value without stopping.
+
+<ComponentPreview name="motion-number" />
+
+## In CSS \{#in-css\}
+
+A spring in CSS is a curve and a duration, used as a pair:
+
+```css nonumbers
+.panel {
+  transition:
+    translate
+      var(--duration-spring-spatial-default)
+      var(--ease-spring-spatial-default),
+    opacity
+      var(--duration-spring-effects-default)
+      var(--ease-spring-effects-default);
+}
+```
+
+For a drag, or a value that changes many times a second, use the JS presets, such as `spring.spatial.default`.
+
+## Rules
+
+- Leaving is faster than arriving.
+- Anything the person can trigger can be interrupted, and reverses from where it is.
+- Frequent keyboard actions don't animate: the command palette, arrowing through a menu.
+- Animate `transform` and `opacity`, and name the properties in every transition.
+- With reduced motion, changes happen at once.
+
+<FullRules />

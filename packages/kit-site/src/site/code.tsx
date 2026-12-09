@@ -13,12 +13,15 @@ export function CodeView({
   code,
   lang = "tsx",
   title,
+  numbered: numberedProp,
   className,
 }: {
   code: string
   lang?: string
   /** A file name shown over the code (a fence's `title="package.json"`). */
   title?: string
+  /** `false` turns the line numbers off (a fence's `nonumbers`); the block then fades at its right edge while it scrolls. */
+  numbered?: boolean
   className?: string
 }) {
   const text = code.trimEnd()
@@ -38,7 +41,7 @@ export function CodeView({
   // Each line is its own span, so a block of three lines or more can number them (app.css). A
   // ```text fence is prose or a prompt: it wraps instead of scrolling sideways, and is not numbered.
   const rows: React.ReactNode[] = lines ?? text.split("\n")
-  const numbered = lang !== "text" && rows.length > 2
+  const numbered = numberedProp ?? (lang !== "text" && rows.length > 2)
 
   return (
     <div
@@ -52,7 +55,7 @@ export function CodeView({
         </div>
       ) : null}
       <pre
-        className={cn("kit-code-plain", lang === "text" && "whitespace-pre-wrap")}
+        className={cn("kit-code-plain", lang === "text" && "whitespace-pre-wrap", numberedProp === false && "scroll-fade-e")}
         tabIndex={0}
         data-language={lang}
         data-line-numbers={numbered || undefined}

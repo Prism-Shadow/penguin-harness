@@ -94,7 +94,7 @@ function Example({
       >
         {art && hasArt(art) ? <ExampleArt name={art} /> : example ? <ExampleView name={example} /> : null}
       </div>
-      <figcaption className="kit-dodont-caption mt-2.5 text-sm text-pretty">{children}</figcaption>
+      {children ? <figcaption className="kit-dodont-caption mt-2.5 text-sm text-pretty">{children}</figcaption> : null}
     </figure>
   )
 }
