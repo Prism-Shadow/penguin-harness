@@ -112,8 +112,12 @@ class PenguinServer {
   private pendingL0Bootstrap: L0BootstrapConfig | null = null;
   /** Assigned by startL0Surface() when PENGUIN_L0_MODE=1. */
   private l0Surface: L0SysSurface | null = null;
-  /** Single-flight guard for in-place L0 -> Full Mode promotion on the same port. */
+  /** Single-flight latch for in-place L0 -> Full Mode promotion on the same port. */
   private promoteInFlight: Promise<void> | null = null;
+  /** Set once Full platform boot has started and failed; prevents retrying on dirty HMR/DB state. */
+  private promoteError: Error | null = null;
+  /** Single-owner guard for disposing Full Mode resources across rollback and shutdown. */
+  private fullDisposeInFlight: Promise<void> | null = null;
   /** Assigned by listen(). */
   private httpServer!: ReturnType<typeof serve>;
   /** Resolves with the port the OS actually bound, once the listener is up. */
@@ -204,11 +208,15 @@ class PenguinServer {
   /**
    * Boots the full platform (data root migration, carried image sync, HMR host, plugins, DB,
    * admin seed, Hono App). Called directly in Full Mode or in-place via `promoteToFull()`.
-   * Publishes `this.app` only after every startup step succeeds.
+   * Publishes `this.app` and desktop IPC listeners only after every startup step succeeds.
    */
   async bootFullPlatform(opts: { exitOnMigrationFailure?: boolean } = {}): Promise<void> {
     await this.migrateDataRoot(opts.exitOnMigrationFailure ?? true);
     await this.syncCarriedImage();
+    await this.bootHmrAndApp();
+  }
+
+  private async bootHmrAndApp(): Promise<void> {
     let builtApp: ReturnType<typeof createApp> | null = null;
     await hmrMain(
       this.createHost(),
@@ -218,7 +226,6 @@ class PenguinServer {
         await this.buildDeps(hmr);
         this.applyPersistedProxy();
         await this.seedAdmin();
-        this.wireDesktopHandlers();
         await this.printFirstLoginNotice();
         builtApp = createApp(this.deps!);
       },
@@ -229,24 +236,35 @@ class PenguinServer {
     this.publishApp(builtApp!);
   }
 
-  /** Promotes this running single-port server from bare L0 mode to Full Mode in-place. */
+  /**
+   * Promotes this running single-port server from bare L0 mode to Full Mode in-place.
+   * Pre-boot layout migration failures leave L0 clean and retryable; failures once HMR/DB
+   * boot has started latch as terminal (restart L0 to retry) so dirty state is never reused.
+   */
   async promoteToFull(): Promise<void> {
     if (this.shuttingDown) throw new Error("Server is shutting down");
     if (this.app !== undefined) return;
+    if (this.promoteError !== null) throw this.promoteError;
     if (this.promoteInFlight !== null) return this.promoteInFlight;
     const run = (async () => {
+      await this.migrateDataRoot(false);
+      await this.syncCarriedImage();
       try {
-        await this.bootFullPlatform({ exitOnMigrationFailure: false });
+        await this.bootHmrAndApp();
       } catch (err) {
+        const failure = err instanceof Error ? err : new Error(String(err));
+        this.promoteError = new Error(
+          `Promotion failed after boot started (restart server to retry): ${failure.message}`,
+        );
         await this.disposeFullResources(true);
-        throw err;
+        throw failure;
       }
     })();
     this.promoteInFlight = run;
     try {
       await run;
     } finally {
-      if (this.app === undefined) this.promoteInFlight = null;
+      if (this.app === undefined && this.promoteError === null) this.promoteInFlight = null;
     }
   }
 
@@ -428,6 +446,7 @@ class PenguinServer {
    * in that window met a tree with no modules in it.
    */
   private publishApp(app: ReturnType<typeof createApp>): void {
+    this.wireDesktopHandlers();
     this.app = app;
     attachTerminalWebSocket(this.httpServer as unknown as HttpServer, this.terminalWebSocketDeps());
     attachUpgradeSeam(this.httpServer as unknown as HttpServer, this.upgradeSeamDeps());
@@ -737,35 +756,67 @@ class PenguinServer {
    * presets core's SERVER_RESTART_EXIT_CODE there and raises SIGTERM, so this same shutdown
    * is how the process leaves for its supervisor to relaunch (services/process-restart.ts).
    */
-  /** Tears down partially or fully booted platform resources (used by failed promote & shutdown). */
-  private async disposeFullResources(closeDb: boolean): Promise<void> {
-    const deps = this.deps;
-    const plugins = this.plugins;
-    const host = this.host;
-    this.deps = undefined;
-    this.plugins = undefined;
-    this.pendingFirstLoginNotice = false;
-    if (deps !== undefined) {
-      try {
-        await (await deps.hmr.ensure()).api.shutdown();
-      } catch {
-        // Best-effort drain when rolling back an incomplete boot.
+  /** Single-owner teardown of Full Mode resources (shared by failed promote & shutdown). */
+  private disposeFullResources(closeDb: boolean): Promise<void> {
+    if (this.fullDisposeInFlight !== null) return this.fullDisposeInFlight;
+    this.fullDisposeInFlight = (async () => {
+      const deps = this.deps;
+      const plugins = this.plugins;
+      const host = this.host;
+      this.deps = undefined;
+      this.plugins = undefined;
+      this.pendingFirstLoginNotice = false;
+      if (deps !== undefined) {
+        try {
+          await (await deps.hmr.ensure()).api.shutdown();
+        } catch {
+          // Best-effort drain when rolling back an incomplete boot or shutting down.
+        }
+        if (plugins !== undefined) {
+          try {
+            await Promise.race([
+              plugins.dispose(),
+              new Promise<void>((resolve) => setTimeout(resolve, 5000).unref()),
+            ]);
+          } catch {
+            // Best-effort plugin teardown.
+          }
+        }
+        try {
+          deps.hmr.dispose();
+        } catch {
+          // Ensure channels and db are still released if HMR dispose throws.
+        }
+        try {
+          deps.channels.dispose();
+        } catch {
+          // Best-effort channel teardown.
+        }
+        if (closeDb) {
+          try {
+            deps.db.close();
+          } catch {
+            // Best-effort db close.
+          }
+        }
+      } else {
+        if (plugins !== undefined) {
+          try {
+            await plugins.dispose();
+          } catch {
+            // Best-effort plugin teardown.
+          }
+        }
+        if (this.app === undefined && host !== undefined) {
+          try {
+            host.dispose();
+          } catch {
+            // Best-effort host sweep.
+          }
+        }
       }
-      if (plugins !== undefined) {
-        await Promise.race([
-          plugins.dispose(),
-          new Promise<void>((resolve) => setTimeout(resolve, 5000).unref()),
-        ]);
-      }
-      deps.hmr.dispose();
-      deps.channels.dispose();
-      if (closeDb) deps.db.close();
-    } else if (plugins !== undefined) {
-      await plugins.dispose();
-    }
-    if (this.app === undefined && host !== undefined && deps === undefined) {
-      host.dispose();
-    }
+    })();
+    return this.fullDisposeInFlight;
   }
 
   private async shutdown(signal: string, exitCode?: number): Promise<void> {
@@ -774,22 +825,39 @@ class PenguinServer {
     console.log(`Received ${signal}, shutting down…`);
     this.l0Surface?.dispose();
     if (this.promoteInFlight !== null) {
-      await Promise.race([
-        this.promoteInFlight.catch(() => {}),
-        new Promise<void>((resolve) => setTimeout(resolve, 2000).unref()),
+      // Wait up to 5s for an in-flight promotion to settle before sweeping shared resources;
+      // if boot is stuck past the deadline, exit directly rather than racing teardown with boot.
+      const settled = await Promise.race([
+        this.promoteInFlight.then(
+          () => true,
+          () => true,
+        ),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5000).unref()),
       ]);
+      if (!settled) {
+        this.cleanupInstanceFiles();
+        process.exit(exitCode ?? 1);
+      }
     }
     const db = this.deps?.db;
     await this.disposeFullResources(false);
     this.ipv6Loopback?.close();
     this.httpServer.close(() => {
-      db?.close();
+      try {
+        db?.close();
+      } catch {
+        // Already closed by failed promotion rollback.
+      }
       this.cleanupInstanceFiles();
       process.exit(exitCode);
     });
     // Fallback: a long-lived SSE connection may block the close callback, so force exit after 1s.
     setTimeout(() => {
-      db?.close();
+      try {
+        db?.close();
+      } catch {
+        // Already closed.
+      }
       this.cleanupInstanceFiles();
       process.exit(exitCode);
     }, 1000).unref();

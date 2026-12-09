@@ -48,6 +48,9 @@ describe("L0 bootstrap token & host policy", () => {
   it("rejects short, non-canonical, or empty-allowlist inputs before touching TLS", () => {
     expect(() => validateL0Bootstrap({ keyPem: "k", certPem: "c", token: "short" })).toThrow(/32 bytes/i);
     expect(() =>
+      validateL0Bootstrap({ keyPem: "k", certPem: "c", token: "a".repeat(45) }),
+    ).toThrow(/canonical/i);
+    expect(() =>
       validateL0Bootstrap({ keyPem: "k", certPem: "c", token: `${"a".repeat(60)}\r\n` }),
     ).toThrow(/header-safe/i);
   });
@@ -127,6 +130,28 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
     expect(
       (await req(L0_SYS_HEALTH_PATH, { headers: { ...auth, host: "127.0.0.1:notaport" } })).status,
     ).toBe(403);
+
+    // Explicit :443 allowlist entry must not widen to arbitrary ports on that hostname.
+    const pinned443 = createL0SysSurface({ ...p384, token: TOKEN, allowedHosts: ["127.0.0.1:443"] });
+    expect(
+      (
+        await pinned443.fetch(
+          new Request(`https://127.0.0.1${L0_SYS_HEALTH_PATH}`, {
+            headers: { host: "127.0.0.1:8080", authorization: `Bearer ${TOKEN}` },
+          }),
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await pinned443.fetch(
+          new Request(`https://127.0.0.1${L0_SYS_HEALTH_PATH}`, {
+            headers: { host: "127.0.0.1:443", authorization: `Bearer ${TOKEN}` },
+          }),
+        )
+      ).status,
+    ).toBe(200);
+    pinned443.dispose();
 
     const health = await req(L0_SYS_HEALTH_PATH, { headers: auth });
     expect(health.status).toBe(200);

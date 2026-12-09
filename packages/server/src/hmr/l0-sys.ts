@@ -44,10 +44,17 @@ const HMR_PROBE_MAX_BYTES = 1 * 1024 * 1024;
 const HMR_BLOB_MAX_BYTES = 64 * 1024 * 1024;
 
 const DEFAULT_ALLOWED_HOSTS = ["127.0.0.1", "localhost", "[::1]"] as const;
-/** Header-safe canonical 256-bit+ token encoding (43+ base64url chars or 64+ hex chars). */
-const CANONICAL_TOKEN_RE = /^[A-Za-z0-9_-]{43,}={0,2}$/;
+const HEX_TOKEN_RE = /^[0-9a-fA-F]{64,}$/;
+const BASE64URL_TOKEN_RE = /^[A-Za-z0-9_-]{43,}$/;
 const STRIPPED_ENV_PREFIXES = ["PENGUIN_BOOTSTRAP_", "PENGUIN_L0_"] as const;
 const STRIPPED_ENV_KEYS = new Set(["PENGUIN_DESKTOP_TOKEN", "PENGUIN_SEED_ADMIN_PASSWORD"]);
+
+function isCanonicalToken(token: string): boolean {
+  if (HEX_TOKEN_RE.test(token)) return token.length % 2 === 0;
+  if (!BASE64URL_TOKEN_RE.test(token)) return false;
+  const decoded = Buffer.from(token, "base64url");
+  return decoded.byteLength >= 32 && decoded.toString("base64url") === token;
+}
 
 export interface L0BootstrapConfig {
   keyPem: string;
@@ -98,9 +105,10 @@ export function l0HttpsServerOptions(bootstrap: L0BootstrapConfig): HttpsServerO
   };
 }
 
-function parseAuthority(raw: string): { host: string; hostname: string } | null {
+function parseAuthority(raw: string): { host: string; hostname: string; hasPort: boolean } | null {
   const trimmed = raw.trim();
   if (trimmed === "" || /[\s/@\\]/.test(trimmed)) return null;
+  const hasPort = trimmed.startsWith("[") ? trimmed.includes("]:") : trimmed.includes(":");
   try {
     const url = new URL(`https://${trimmed}`);
     if (
@@ -112,7 +120,9 @@ function parseAuthority(raw: string): { host: string; hostname: string } | null 
     ) {
       return null;
     }
-    return { host: url.host.toLowerCase(), hostname: url.hostname.toLowerCase() };
+    const hostname = url.hostname.toLowerCase();
+    const port = url.port || (hasPort ? "443" : "");
+    return { host: port ? `${hostname}:${port}` : hostname, hostname, hasPort };
   } catch {
     return null;
   }
@@ -142,9 +152,9 @@ export function validateL0Bootstrap(config: Partial<L0BootstrapConfig>): L0Boots
   if (typeof config.keyPem !== "string" || typeof config.certPem !== "string") {
     throw new Error("L0 bootstrap requires PEM keyPem and certPem");
   }
-  if (typeof config.token !== "string" || !CANONICAL_TOKEN_RE.test(config.token)) {
+  if (typeof config.token !== "string" || !isCanonicalToken(config.token)) {
     throw new Error(
-      "L0 bootstrap token must be a header-safe base64url/hex string encoding at least 32 bytes",
+      "L0 bootstrap token must be a header-safe canonical base64url or hex string encoding at least 32 bytes",
     );
   }
   const x509 = new crypto.X509Certificate(config.certPem);
@@ -241,15 +251,20 @@ function createWsIngressWriter(
   dest: NodeJS.WritableStream & { destroyed?: boolean },
 ): (chunk: Buffer) => void {
   let paused = false;
+  const resume = () => {
+    if (!paused) return;
+    paused = false;
+    if (ws.readyState === ws.OPEN) ws.resume();
+  };
+  dest.on("drain", resume);
+  dest.once("finish", resume);
+  dest.once("close", resume);
+  dest.once("error", resume);
   return (chunk: Buffer) => {
     if (dest.destroyed) return;
     if (!dest.write(chunk) && !paused) {
       paused = true;
       ws.pause();
-      dest.once("drain", () => {
-        paused = false;
-        if (ws.readyState === ws.OPEN) ws.resume();
-      });
     }
   };
 }
@@ -398,8 +413,11 @@ export function createL0SysSurface(
         } else {
           stderrDone = true;
         }
-        proc.once("error", (err) => {
-          activeChildren.delete(proc);
+        proc.on("error", (err) => {
+          // Only drop from activeChildren if spawn itself failed (no OS pid); a failed kill()
+          // leaves the OS child running, so exit will clear it and this persistent listener keeps
+          // any follow-up signal errors from becoming uncaughtException.
+          if (proc.pid === undefined) activeChildren.delete(proc);
           if (finished) return;
           finished = true;
           if (ws.readyState === ws.OPEN) {
