@@ -1,0 +1,80 @@
+---
+title: Keyboard shortcuts
+titleZh: 快捷键
+description: Show each shortcut beside its action, and never take a key people type with.
+descriptionZh: 在操作旁标出快捷键，不占用打字要用的键。
+covers: Showing keys, platforms, conflicts
+coversZh: 按键显示、平台差异、冲突
+group: general
+order: 11
+---
+
+<Hero name="keyboard-shortcuts" />
+
+<Anatomy>
+
+1. 在菜单项里
+2. 在工具提示里
+3. 单键只用在不打字的地方
+4. 一个键打开全部快捷键
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 快捷键标在操作旁：菜单项、工具提示或按钮上。
+- 按平台写按键：macOS 写 ⌘，Windows 和 Linux 写 Ctrl。
+- 单个字母键只用在不打字的地方，并且可以关闭。
+- 不占用浏览器、编辑器或终端已经在用的键。
+- 所有快捷键集中在一处，按 ? 键打开。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="keys-in-menu">
+
+用菜单时，顺便就记住了按键。
+
+</Do>
+<Dont art="keys-hidden">
+
+快捷键是有的，只是只写在文档里。
+
+</Dont>
+<Do art="keys-platform">
+
+Mac 上显示 ⌘。
+
+</Do>
+<Dont art="keys-wrong-platform">
+
+Mac 上显示 Ctrl，而它在 Mac 上是另一个键。
+
+</Dont>
+<Do art="keys-esc">
+
+Esc 停止运行，Ctrl+C 留给终端。
+
+</Do>
+<Dont art="keys-ctrl-c">
+
+在终端里按 Ctrl+C，停掉的是 Agent，而不是开发服务器。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [按键 Kbd](/docs/components/kbd)
+- [下拉菜单 Dropdown menu](/docs/components/dropdown-menu)
+- [工具提示 Tooltip](/docs/components/tooltip)
+- [快捷键输入 Hotkey input](/docs/components/hotkey-input)
+- [工具审批](/patterns/tool-approval)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-shortcut-menu" label="菜单快捷键的示例" />
