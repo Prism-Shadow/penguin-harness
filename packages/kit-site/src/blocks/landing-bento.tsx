@@ -34,7 +34,7 @@ export const meta = {
 const copy = {
   en: {
     heading: "Everything an agent run needs, on one screen",
-    approve: { title: "Approve from anywhere", text: "A command waits for you on your desk and on your phone. Allow it once, always, or deny it." },
+    approve: { title: "Approve from anywhere", text: "A command waits for you on your desk and on your phone. Allow it or deny it from either." },
     command: "git push origin fix/session-list",
     allow: "Allow once",
     deny: "Deny",
@@ -45,7 +45,7 @@ const copy = {
     budget: "This week",
     of: `of ${usd(weeklyBudget.limit).replace(".00", "")}`,
     review: { title: "Review before you merge", text: "Every file an agent touched, with its diff." },
-    keys: { title: "Keyboard first", text: "Every action has a key. Press it, don't hunt for it." },
+    keys: { title: "Keyboard first", text: "Every action has a key. Press it, don’t hunt for it." },
     shortcuts: [
       { label: "Command palette", keys: ["⌘", "K"] },
       { label: "Allow once", keys: ["⌘", "↵"] },
@@ -54,7 +54,7 @@ const copy = {
   },
   zh: {
     heading: "一次 Agent 运行需要的一切，都在一屏里",
-    approve: { title: "随时随地批准", text: "命令会同时在电脑和手机上等你处理：仅本次允许、始终允许，或拒绝。" },
+    approve: { title: "随时随地批准", text: "命令会同时在电脑和手机上等你处理，在哪边都能允许或拒绝。" },
     command: "git push origin fix/session-list",
     allow: "仅本次允许",
     deny: "拒绝",
