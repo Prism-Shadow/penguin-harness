@@ -43,7 +43,7 @@ export function ItemAvatar() {
       <Item variant="outline">
         <ItemMedia>
           <div className="flex -space-x-2 *:data-[slot=avatar]:ring-2 *:data-[slot=avatar]:ring-background *:data-[slot=avatar]:grayscale">
-            <Avatar className="hidden sm:flex">
+            <Avatar>
               <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="Mira Chen" />
               <AvatarFallback>MC</AvatarFallback>
             </Avatar>
@@ -54,24 +54,20 @@ export function ItemAvatar() {
               />
               <AvatarFallback>LP</AvatarFallback>
             </Avatar>
-            <Avatar>
-              <AvatarImage
-                src={`${import.meta.env.BASE_URL}avatars/10.png`}
-                alt="Ada Wu"
-              />
-              <AvatarFallback>AW</AvatarFallback>
+            <Avatar className="hidden sm:flex">
+              <AvatarFallback>SI</AvatarFallback>
             </Avatar>
           </div>
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>No team members</ItemTitle>
+          <ItemTitle>3 teammates not invited</ItemTitle>
           <ItemDescription>
-            No one else can see this Project yet.
+            Mira, Leo and Sam can’t see this Project yet.
           </ItemDescription>
         </ItemContent>
         <ItemActions>
           <Button size="sm" variant="outline">
-            Invite
+            Invite them
           </Button>
         </ItemActions>
       </Item>

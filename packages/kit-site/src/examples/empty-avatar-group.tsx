@@ -41,15 +41,15 @@ export default function EmptyAvatarGroup() {
             </Avatar>
           </div>
         </EmptyMedia>
-        <EmptyTitle>No team members</EmptyTitle>
+        <EmptyTitle>3 teammates not invited</EmptyTitle>
         <EmptyDescription>
-          No one else can see this Project yet.
+          Mira, Leo and Ada can’t see this Project yet.
         </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button size="sm">
           <PlusIcon />
-          Invite members
+          Invite them
         </Button>
       </EmptyContent>
     </Empty>
