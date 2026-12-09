@@ -2823,7 +2823,7 @@
     @apply max-w-80 whitespace-nowrap;
   }
 
-  :is(.pk-suggestion, .pk-confirmation-actions > [data-slot=confirmation-action], [data-slot=confirmation-queue-next]) {
+  :is(.pk-suggestion, .pk-confirmation-actions > [data-slot=confirmation-action], [data-slot=confirmation-queue-next], .pk-questionnaire-actions > :is([data-slot=questionnaire-skip], [data-slot=questionnaire-submit])) {
     @apply rounded-full px-3 text-sm;
   }
 
