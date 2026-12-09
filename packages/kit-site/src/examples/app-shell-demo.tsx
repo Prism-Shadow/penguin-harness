@@ -14,6 +14,8 @@ import {
   AppShell,
   AppShellBody,
   AppShellHeader,
+  Bubble,
+  BubbleContent,
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbLink,
@@ -21,6 +23,20 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
   Button,
+  CodeBlock,
+  CodeBlockContent,
+  Confirmation,
+  ConfirmationAction,
+  ConfirmationActions,
+  ConfirmationRequest,
+  ConfirmationTitle,
+  Message,
+  MessageContent,
+  PromptInput,
+  PromptInputBody,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
   Separator,
   Sidebar,
   SidebarContent,
@@ -43,7 +59,7 @@ import {
 
 const sessions = [
   { title: "Migrate settings forms to Field", badge: 0 },
-  { title: "Fix flaky e2e in session list", badge: 2 },
+  { title: "Fix the flaky upload test", badge: 2 },
   { title: "Draft release notes for 0.3", badge: 0 },
 ]
 
@@ -129,18 +145,56 @@ export default function AppShellDemo() {
                   </BreadcrumbItem>
                   <BreadcrumbSeparator />
                   <BreadcrumbItem>
-                    <BreadcrumbPage>Fix flaky e2e in session list</BreadcrumbPage>
+                    <BreadcrumbPage>Fix the flaky upload test</BreadcrumbPage>
                   </BreadcrumbItem>
                 </BreadcrumbList>
               </Breadcrumb>
             </AppShellHeader>
-            <div className="flex flex-1 flex-col gap-4 p-4">
-              <div className="grid auto-rows-min gap-4 md:grid-cols-3">
-                <div className="bg-muted/50 aspect-video rounded-xl" />
-                <div className="bg-muted/50 aspect-video rounded-xl" />
-                <div className="bg-muted/50 aspect-video rounded-xl" />
+            <div className="flex flex-1 flex-col">
+              <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col gap-6 p-4">
+                <Message align="end">
+                  <MessageContent>
+                    <Bubble align="end" variant="muted">
+                      <BubbleContent>
+                        The upload test fails about one run in five. Find out why.
+                      </BubbleContent>
+                    </Bubble>
+                  </MessageContent>
+                </Message>
+                <Message>
+                  <MessageContent className="gap-4 text-sm">
+                    <p>
+                      The test clicks Upload before the file input is attached. I
+                      added a wait for the input. To be sure, I want to run the test
+                      20 times.
+                    </p>
+                    <Confirmation state="approval-requested" approval={{}}>
+                      <ConfirmationTitle>Run a shell command?</ConfirmationTitle>
+                      <ConfirmationRequest>
+                        <CodeBlock size="sm">
+                          <CodeBlockContent wrap>
+                            pnpm test e2e/upload.spec.ts --repeat-each 20
+                          </CodeBlockContent>
+                        </CodeBlock>
+                      </ConfirmationRequest>
+                      <ConfirmationActions>
+                        <ConfirmationAction decision="deny">Deny</ConfirmationAction>
+                        <ConfirmationAction decision="allow">Allow once</ConfirmationAction>
+                      </ConfirmationActions>
+                    </Confirmation>
+                  </MessageContent>
+                </Message>
               </div>
-              <div className="bg-muted/50 min-h-[60vh] flex-1 rounded-xl" />
+              <div className="bg-background sticky bottom-0 p-4 pt-0">
+                <PromptInput className="mx-auto max-w-2xl" onSubmit={() => {}}>
+                  <PromptInputBody>
+                    <PromptInputTextarea placeholder="Reply to the agent…" />
+                  </PromptInputBody>
+                  <PromptInputFooter className="justify-end">
+                    <PromptInputSubmit />
+                  </PromptInputFooter>
+                </PromptInput>
+              </div>
             </div>
           </SidebarInset>
         </AppShellBody>
