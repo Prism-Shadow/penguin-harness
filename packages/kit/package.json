@@ -21,7 +21,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run --passWithNoTests",
+    "test": "vitest run --passWithNoTests && node scripts/gen-index.mjs --check",
     "gen:index": "node scripts/gen-index.mjs",
     "check:index": "node scripts/gen-index.mjs --check"
   },
