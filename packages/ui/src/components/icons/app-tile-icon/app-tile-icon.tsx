@@ -16,13 +16,16 @@
  * soft shadow on the tile, below it the object stays flat.
  *
  * An app with no artwork — one we do not ship — wears the default app icon (`DEFAULT_APP_ART`),
- * never a letter; when it brings a monochrome SVG of its own, that image is its mark on the
- * default tile, masked in the default ink, with the default artwork standing in should it fail.
+ * never a letter; when it brings a monochrome SVG of its own, that image is its mark, in white on
+ * a saturated tile its key picks (`markTileOf`: its id, else the image's address), with the
+ * default app's line glyph standing in should it fail.
  */
 import { APP_ICON_PX, AppIconShape } from "../app-icon-shape/app-icon-shape";
 import { AppArtSvg } from "./app-art-svg";
 import { appTileMaterial } from "./app-tile-material";
 import { DEFAULT_APP_ART } from "./default-app-icon";
+import { AppGlyphIcon } from "./app-glyph-icon";
+import { markTileOf } from "./mark-tile";
 import { ImageIcon, type ImageIconSource } from "../image-icon/image-icon";
 import type { AppArt } from "./app-art";
 
@@ -61,6 +64,7 @@ export function AppTileIcon({
 }: AppTileIconProps) {
   const drawn = art ?? DEFAULT_APP_ART;
   const ownImage = art === undefined && image?.tint === true ? image : null;
+  const tile = ownImage ? markTileOf(appId ?? ownImage.url) : drawn.tile;
   const artwork = (
     <AppArtSvg
       art={drawn}
@@ -73,11 +77,11 @@ export function AppTileIcon({
     <AppIconShape
       aria-hidden
       data-app-tile=""
-      data-app-hue={drawn.tile}
+      data-app-hue={tile}
       data-app-id={appId}
       size={size}
       style={{
-        ...appTileMaterial(drawn.tile),
+        ...appTileMaterial(tile),
         overflow: "hidden",
         boxShadow:
           size < SMALL_TILE_PX ? "var(--ui-app-tile-shadow-sm)" : "var(--ui-app-tile-shadow)",
@@ -87,7 +91,11 @@ export function AppTileIcon({
       {ownImage ? (
         // A line icon's box carries its own margin (2 of 24 units, as the grid's 4 of 48), so the
         // image takes the artwork's whole box and lands at the drawings' optical size.
-        <ImageIcon icon={ownImage} size={appTileArtPx(size)} fallback={artwork} />
+        <ImageIcon
+          icon={ownImage}
+          size={appTileArtPx(size)}
+          fallback={<AppGlyphIcon size={appTileArtPx(size)} />}
+        />
       ) : (
         artwork
       )}

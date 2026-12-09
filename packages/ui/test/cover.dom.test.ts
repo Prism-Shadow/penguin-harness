@@ -7,7 +7,8 @@
  * - A plugin we draw wears its full-colour icon on its own tile, the field tinted with its hue,
  *   whatever image it brings.
  * - A subject's own picture icon fills the tile, on the untinted field.
- * - A subject's own monochrome SVG is masked on the default app tile.
+ * - A subject's own monochrome SVG is its mark in white on the saturated tile its address picks,
+ *   the field tinted with that tile's hue.
  * - Without an icon, or once a picture icon fails to load, the default app icon stands.
  * - Two plugins we draw differ in their icons and their tints, nothing else.
  * - A subject that opts into a screenshot cover wears the screenshot filling the frame, in place
@@ -18,6 +19,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Cover } from "../src/components/showcase/cover";
 import type { CoverProps } from "../src/components/showcase/cover";
 import { pluginArtOf } from "../src/components/icons/app-tile-icon/app-art-registry";
+import { markTileHue, markTileOf } from "../src/components/icons/app-tile-icon/mark-tile";
 import { appArtHue } from "../src/components/icons/app-tile-icon/app-art";
 import { DEFAULT_APP_ART } from "../src/components/icons/app-tile-icon/default-app-icon";
 import { fire, mount, unmountAll } from "./helpers/dom";
@@ -63,10 +65,11 @@ describe("a cover", () => {
     expect(hueOf(root)).toBe("");
   });
 
-  it("masks a subject's own monochrome icon on the default app tile", async () => {
+  it("masks a subject's own monochrome icon in white on the tile its address picks", async () => {
     const root = await cover({ icon: LINE_ICON });
     expect(tile(root).dataset.kind).toBe("app");
-    expect(tile(root).dataset.appHue).toBe(DEFAULT_APP_ART.tile);
+    expect(tile(root).dataset.appHue).toBe(markTileOf(LINE_ICON.url));
+    expect(hueOf(root)).toBe(markTileHue(markTileOf(LINE_ICON.url)));
     const mask = tile(root).querySelector<HTMLElement>("img[hidden]")!.parentElement!;
     expect(mask.style.maskImage || mask.getAttribute("style")).toContain(LINE_ICON.url);
   });

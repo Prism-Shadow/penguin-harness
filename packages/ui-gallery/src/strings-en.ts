@@ -2617,7 +2617,7 @@ export const en: GalleryStrings = {
         "A plugin without a screenshot wears its full-colour app icon, large in the middle of a field tinted with the icon's own hue; no motif, no corner mark.",
       logoOnly: "A third party's icon",
       logoOnlyHint:
-        "A third party's monochrome line icon is masked on the default app tile; a picture icon fills the tile on the untinted field; without an icon, or once it fails to load, the default app icon.",
+        "A third party's monochrome line icon is drawn in white on a saturated tile its address picks; a picture icon fills the tile on the untinted field; without an icon, or once it fails to load, the default app icon.",
       lineIcon: "Line icon",
       pictureIcon: "Picture icon",
       noIcon: "No icon",
