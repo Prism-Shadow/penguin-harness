@@ -38,7 +38,7 @@ export function QuestionnaireSkipExample() {
   return (
     <Questionnaire
       className="mx-auto max-w-md"
-      defaultItem="task"
+      defaultItem="constraints"
       items={items}
       onSubmit={handleSubmit}
     >

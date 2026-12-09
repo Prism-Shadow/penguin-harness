@@ -1,0 +1,124 @@
+---
+title: Menubar
+description: A visually persistent menu common in desktop applications that provides quick access to a consistent set of commands.
+descriptionZh: "桌面应用中常见的常驻菜单，快速访问一组固定命令。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/menubar
+  api: https://base-ui.com/react/components/menubar#api-reference
+---
+
+{/* en: sha256:cb4e8461b66e */}
+
+<ComponentPreview name="menubar-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Menubar,
+  MenubarContent,
+  MenubarGroup,
+  MenubarItem,
+  MenubarMenu,
+  MenubarSeparator,
+  MenubarShortcut,
+  MenubarTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Menubar>
+  <MenubarMenu>
+    <MenubarTrigger>File</MenubarTrigger>
+    <MenubarContent>
+      <MenubarGroup>
+        <MenubarItem>
+          New Tab <MenubarShortcut>⌘T</MenubarShortcut>
+        </MenubarItem>
+        <MenubarItem>New Window</MenubarItem>
+      </MenubarGroup>
+      <MenubarSeparator />
+      <MenubarGroup>
+        <MenubarItem>Share</MenubarItem>
+        <MenubarItem>Print</MenubarItem>
+      </MenubarGroup>
+    </MenubarContent>
+  </MenubarMenu>
+</Menubar>
+```
+
+## 处理选择 \{#handling-selection\}
+
+菜单项接受 `onClick`。Radix 的 `onSelect` 也可用，在其中调用 `event.preventDefault()` 可让菜单保持打开。
+
+## 结构 \{#composition\}
+
+按以下结构搭建 `Menubar`：
+
+```text
+Menubar
+├── MenubarMenu
+│   ├── MenubarTrigger
+│   └── MenubarContent
+│       ├── MenubarGroup
+│       │   ├── MenubarLabel
+│       │   ├── MenubarItem
+│       │   └── MenubarItem
+│       ├── MenubarSeparator
+│       ├── MenubarGroup
+│       │   ├── MenubarLabel
+│       │   ├── MenubarCheckboxItem
+│       │   └── MenubarCheckboxItem
+│       ├── MenubarSeparator
+│       ├── MenubarGroup
+│       │   ├── MenubarLabel
+│       │   └── MenubarRadioGroup
+│       │       ├── MenubarRadioItem
+│       │       └── MenubarRadioItem
+│       └── MenubarSub
+│           ├── MenubarSubTrigger
+│           └── MenubarSubContent
+│               └── MenubarGroup
+│                   ├── MenubarLabel
+│                   ├── MenubarItem
+│                   └── MenubarItem
+└── MenubarMenu
+    ├── MenubarTrigger
+    └── MenubarContent
+        └── MenubarGroup
+            ├── MenubarLabel
+            ├── MenubarItem
+            └── MenubarItem
+```
+
+## 复选项 \{#checkbox\}
+
+可切换的选项用 `MenubarCheckboxItem`。
+
+<ComponentPreview name="menubar-checkbox" />
+
+## 单选项 \{#radio\}
+
+单选的选项用 `MenubarRadioGroup` 和 `MenubarRadioItem`。
+
+<ComponentPreview name="menubar-radio" />
+
+## 子菜单 \{#submenu\}
+
+嵌套菜单用 `MenubarSub`、`MenubarSubTrigger` 和 `MenubarSubContent`。
+
+<ComponentPreview name="menubar-submenu" />
+
+## 带图标 \{#with-icons\}
+
+<ComponentPreview name="menubar-icons" />
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Menubar](https://base-ui.com/react/components/menubar#api-reference) 文档。

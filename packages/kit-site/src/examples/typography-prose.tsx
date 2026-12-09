@@ -5,9 +5,11 @@ export function TypographyProse() {
     <Typography className="w-full max-w-xl">
       <h2>Getting started</h2>
       <p>
-        Install the CLI, then run <code>penguin init</code> in your project. It writes a{" "}
-        <a href="#config">config file</a> and asks which tools the agent may use without
-        asking.
+        Install the CLI, then run <code>penguin init</code> in your project. It writes{" "}
+        <a href="#config">
+          <code>.penguin/settings.json</code>
+        </a>{" "}
+        and asks which tools the agent may use without asking.
       </p>
       <ul>
         <li>Reading files is allowed by default.</li>
