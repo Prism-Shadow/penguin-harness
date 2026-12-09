@@ -1750,12 +1750,6 @@ The person reads what happened.
 The person reads the tool’s internal name and its JSON.
 **Do**
 
-The failure is open, with the test that failed.
-**Don’t**
-
-Only a red mark says something went wrong.
-**Do**
-
 The edit is easy to find after six reads.
 **Don’t**
 
@@ -2122,7 +2116,7 @@ The person picks how the agent runs once approved.
 The person reads only what changed.
 **Don’t**
 
-The person has to read the whole plan again.
+Nothing marks what changed, so the person asked again for what step 2 already does.
 **Do**
 
 The person sees which step the agent is on.
