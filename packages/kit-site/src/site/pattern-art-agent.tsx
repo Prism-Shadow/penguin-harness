@@ -206,7 +206,7 @@ function CompactionGroups({ pinRules = true, pins = false }: { pinRules?: boolea
             <code className={mono}>AGENTS.md</code>
           </CompactionItem>
         )}
-        <CompactionItem value={61_000}>{t("The first 40 turns", "前 40 轮对话")}</CompactionItem>
+        <CompactionItem value={72_400}>{t("The first 40 turns", "前 40 轮对话")}</CompactionItem>
       </CompactionGroup>
       <CompactionGroup kind="dropped" className="relative">
         {pins ? <Pin n={3} className="top-0 -left-[4.25rem]" /> : null}
@@ -238,7 +238,7 @@ function ContextHero() {
         <>
           {id === "filling" ? (
             <Trace>
-              <Tool state="output-available">
+              <Tool state="output-error">
                 <ToolHeader>
                   <ToolTitle>
                     {t("Ran", "运行了")} <code className={mono}>npm test</code>
@@ -246,7 +246,7 @@ function ContextHero() {
                   <ToolDescription>{t("2 failed", "2 个失败")}</ToolDescription>
                 </ToolHeader>
               </Tool>
-              <p className="text-sm">{t("Two tests still fail. I’ll read the token refresh code next.", "还有两个测试失败，接下来我看 Token 刷新的代码。")}</p>
+              <p className="text-sm">{t("Two tests still fail. I’ll read the token refresh code next.", "还有两个测试失败，接下来我看令牌刷新的代码。")}</p>
             </Trace>
           ) : id === "compacting" ? (
             <Trace>
@@ -388,7 +388,7 @@ function AgentTree({
     costs ? (
       <SubagentTreeMeta className="relative">
         {v}
-        {pin ? <Pin n={3} className="top-1/2 -right-14 -translate-y-1/2" /> : null}
+        {pin ? <Pin n={3} className="top-1/2 -left-7 -translate-y-1/2" /> : null}
       </SubagentTreeMeta>
     ) : null
   return (
@@ -410,7 +410,7 @@ function AgentTree({
               </SubagentChipAvatar>
               <SubagentChipName>{t("Researcher", "研究员")}</SubagentChipName>
               <SubagentChipTag>a3f9</SubagentChipTag>
-              {cost("$0.31")}
+              {cost("$0.31", pins)}
             </SubagentTreeRow>
           </SubagentTreeItem>
           <SubagentTreeItem value="fixer" status={fixerStatus}>
@@ -421,7 +421,7 @@ function AgentTree({
               </SubagentChipAvatar>
               <SubagentChipName>{t("Fixer", "修复者")}</SubagentChipName>
               <SubagentChipTag>7c21</SubagentChipTag>
-              {cost("$0.98", pins)}
+              {cost("$0.98")}
             </SubagentTreeRow>
             <TreeGroup>
               <SubagentTreeItem value="migrator" status="waiting">
@@ -668,17 +668,8 @@ const toolArt: Record<string, () => React.ReactNode> = {
     </Trace>
   ),
   "tool-failure-closed": function ToolFailureClosed() {
-    const t = useT()
     return (
       <Trace className="w-full">
-        <ReadGroup />
-        <Tool state="output-available">
-          <ToolHeader>
-            <ToolTitle>
-              {t("Ran", "运行了")} <code className={mono}>tsc --noEmit</code>
-            </ToolTitle>
-          </ToolHeader>
-        </Tool>
         <FailedTests open={false} />
       </Trace>
     )
@@ -693,7 +684,7 @@ function useThinking() {
   const t = useT()
   return t(
     "The test expects 200 after the token expires, so the refresh should run first. The middleware checks the expiry before it refreshes, so an expired token is rejected before it can be renewed.",
-    "测试要求 Token 过期后仍返回 200，所以应该先刷新。中间件在刷新之前就检查了过期时间，所以过期的 Token 还没来得及续期就被拒绝了。"
+    "测试要求令牌过期后仍返回 200，所以应该先刷新。中间件在刷新之前就检查了过期时间，所以过期的令牌还没来得及续期就被拒绝了。"
   )
 }
 
@@ -701,7 +692,7 @@ function useAnswer() {
   const t = useT()
   return t(
     "The middleware rejects an expired token before it tries to refresh it. Move the refresh above the expiry check.",
-    "中间件在尝试刷新之前就拒绝了过期的 Token。把刷新移到过期检查之前即可。"
+    "中间件在尝试刷新之前就拒绝了过期的令牌。把刷新移到过期检查之前即可。"
   )
 }
 
@@ -716,9 +707,9 @@ function ReasoningHero() {
       label={t("State", "状态")}
       states={[
         { id: "thinking", label: t("Thinking", "思考中") },
-        { id: "answered", label: t("Answered", "已回答") },
+        { id: "answered", label: t("Answering", "回答中") },
         { id: "opened", label: t("Opened", "已展开") },
-        { id: "hidden", label: t("Hidden", "不可见") },
+        { id: "hidden", label: t("Hidden", "不公开") },
       ]}
       render={(id) =>
         id === "thinking" ? (
@@ -731,7 +722,7 @@ function ReasoningHero() {
             <Reasoning duration={12} open>
               <ReasoningTrigger tabIndex={-1} />
               <ReasoningContent>
-                {t("This model doesn’t share its thinking. It thought for 12s before answering.", "这个模型不公开思考内容，它在回答前思考了 12 秒。")}
+                {t("This model doesn’t share its thinking.", "这个模型不公开思考内容。")}
               </ReasoningContent>
             </Reasoning>
             <p className="text-sm text-pretty">{answer}</p>
@@ -765,13 +756,18 @@ const reasoningArt: Record<string, () => React.ReactNode> = {
     )
   },
   "reasoning-wall": function ReasoningWall() {
+    const t = useT()
     const thinking = useThinking()
+    const more = t(
+      "The refresh lives in refresh.ts and the check in session.ts, so moving it means changing the order in the middleware chain.",
+      "刷新在 refresh.ts 里，检查在 session.ts 里，所以要调整中间件链里的顺序。"
+    )
     const answer = useAnswer()
     return (
-      <div className="relative flex max-h-56 w-full flex-col gap-3 overflow-hidden">
+      <div className="flex w-full flex-col gap-3">
         <Reasoning duration={12} open>
           <ReasoningTrigger tabIndex={-1} />
-          <ReasoningContent>{`${thinking}\n\n${thinking}`}</ReasoningContent>
+          <ReasoningContent>{`${thinking}\n\n${more}`}</ReasoningContent>
         </Reasoning>
         <p className="text-sm text-pretty">{answer}</p>
       </div>
@@ -783,7 +779,7 @@ const reasoningArt: Record<string, () => React.ReactNode> = {
       <Reasoning duration={12} open className="w-full">
         <ReasoningTrigger tabIndex={-1} />
         <ReasoningContent>
-          {t("This model doesn’t share its thinking. It thought for 12s before answering.", "这个模型不公开思考内容，它在回答前思考了 12 秒。")}
+          {t("This model doesn’t share its thinking.", "这个模型不公开思考内容。")}
         </ReasoningContent>
       </Reasoning>
     )
@@ -813,11 +809,19 @@ function CitedAnswer({ markers = true, pin = false }: { markers?: boolean; pin?:
   return (
     <p className="relative text-sm leading-6 text-pretty">
       {pin ? <Pin n={1} className="top-0.5 -left-8" /> : null}
-      {t("A session expires after 15 minutes", "会话在 15 分钟后过期")}
-      {markers ? <Marker n={1} /> : null}
-      {t(", but the docs still say an hour", "，但文档里写的仍是一小时")}
-      {markers ? <Marker n={2} /> : null}
-      {t(".", "。")}
+      {/* The marker stays on the line with the word before it and the punctuation after it. */}
+      {t("A session expires after 15 ", "会话在 15 分钟后")}
+      <span className="whitespace-nowrap">
+        {t("minutes", "过期")}
+        {markers ? <Marker n={1} /> : null}
+        {t(",", "，")}
+      </span>
+      {t(" but the docs still say an ", "但文档里写的仍是一")}
+      <span className="whitespace-nowrap">
+        {t("hour", "小时")}
+        {markers ? <Marker n={2} /> : null}
+        {t(".", "。")}
+      </span>
     </p>
   )
 }
@@ -846,7 +850,7 @@ function SourceList({ pins = false }: { pins?: boolean }) {
             <Marker n={2} />
             <GlobeIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
             <span className="min-w-0">
-              {t("Sessions and tokens", "会话与 Token")}
+              {t("Session lifetime", "会话有效期")}
               <span className="text-muted-foreground"> · docs.acme.dev</span>
             </span>
             {pins ? <Pin n={3} className="static shrink-0" /> : null}
@@ -874,7 +878,7 @@ const citationArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <p className="w-full text-sm leading-6 text-pretty">
-        {t("The token lives for 15 minutes, set in ", "Token 的有效期是 15 分钟，在 ")}
+        {t("The token lives for 15 minutes, set in ", "令牌的有效期是 15 分钟，在 ")}
         <code className={mono}>src/auth/token.ts:12</code>
         {t(".", " 里设置。")}
       </p>
@@ -884,7 +888,7 @@ const citationArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <p className="w-full text-sm leading-6 text-pretty">
-        {t("The token lives for 15 minutes, set in the auth module.", "Token 的有效期是 15 分钟，在认证模块里设置。")}
+        {t("The token lives for 15 minutes, set in the auth module.", "令牌的有效期是 15 分钟，在认证模块里设置。")}
       </p>
     )
   },
@@ -920,7 +924,7 @@ function Check({ icon, children }: { icon: React.ReactNode; children: React.Reac
   return (
     <TraceLine className="items-start text-pretty [&_[data-slot=trace-icon]]:mt-0.5">
       <TraceIcon>{icon}</TraceIcon>
-      <TraceTitle className="whitespace-normal">{children}</TraceTitle>
+      <TraceTitle className="whitespace-normal break-keep">{children}</TraceTitle>
     </TraceLine>
   )
 }
@@ -945,7 +949,7 @@ function VerificationSummary({ pins = false, skipped = true }: { pins?: boolean;
   const t = useT()
   return (
     <div className="flex w-full flex-col gap-4">
-      <p className="text-sm text-pretty">{t("Expired tokens now refresh before the check.", "过期的 Token 现在会先刷新再检查。")}</p>
+      <p className="text-sm text-pretty">{t("Expired tokens now refresh before the check.", "过期的令牌现在会先刷新再检查。")}</p>
       <CheckGroup title={t("Verified", "已验证")} pin={pins ? 1 : undefined}>
         <Verified />
       </CheckGroup>
@@ -984,7 +988,7 @@ const verificationArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <div className="flex w-full flex-col gap-3">
-        <p className="text-sm">{t("Expired tokens now refresh before the check.", "过期的 Token 现在会先刷新再检查。")}</p>
+        <p className="text-sm">{t("Expired tokens now refresh before the check.", "过期的令牌现在会先刷新再检查。")}</p>
         <CheckGroup title={t("Verified", "已验证")}>
           <Verified />
         </CheckGroup>
@@ -995,7 +999,7 @@ const verificationArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <p className="w-full text-sm text-pretty">
-        {t("Expired tokens now refresh before the check. I’ve verified that everything works.", "过期的 Token 现在会先刷新再检查。我已经验证过，一切正常。")}
+        {t("Expired tokens now refresh before the check. I’ve verified that everything works.", "过期的令牌现在会先刷新再检查。我已经验证过，一切正常。")}
       </p>
     )
   },
@@ -1030,7 +1034,11 @@ function Question({ pins = false, className }: { pins?: boolean; className?: str
           {pins ? <Pin n={2} className="top-3 -left-12" /> : null}
           <QuestionnaireChoice value="postgres" defaultChecked>
             Postgres
-            <QuestionnaireChoiceDescription>{t("As in docker-compose.yml", "与 docker-compose.yml 一致")}</QuestionnaireChoiceDescription>
+            <QuestionnaireChoiceDescription>
+              {t("As in ", "与 ")}
+              <code className={mono}>docker-compose.yml</code>
+              {t("", " 一致")}
+            </QuestionnaireChoiceDescription>
           </QuestionnaireChoice>
           <QuestionnaireChoice value="sqlite">
             SQLite
@@ -1087,27 +1095,20 @@ const askingArt: Record<string, () => React.ReactNode> = {
   "ask-dialog": function AskDialog() {
     const t = useT()
     return (
-      <div className="bg-card relative min-h-72 w-full overflow-hidden rounded-lg border p-3">
-        <div className="flex flex-col gap-2">
+      <div className="bg-card relative w-full overflow-hidden rounded-lg border p-3">
+        <div className="flex flex-col gap-2" aria-hidden="true">
           <p className="text-sm">{t("The migration is ready to run.", "迁移已经可以运行了。")}</p>
           <Line className="w-4/5" />
           <Line className="w-3/5" />
           <Line className="w-2/3" />
         </div>
         <span className={scrim} />
-        <div className={cn(dialogSurface, "absolute inset-x-4 top-8 flex flex-col gap-3 rounded-xl p-3 text-sm")}>
-          <span className="font-medium">{t("Which database should the migration run on?", "迁移要在哪个数据库上运行？")}</span>
-          {["Postgres", "SQLite"].map((c, i) => (
-            <span key={c} className="flex items-center gap-2">
-              <span className={cn("border-control-edge size-4 rounded-full border", i === 0 && "border-foreground border-[5px]")} />
-              {c}
-            </span>
-          ))}
-          <span className="flex justify-end">
-            <Button size="sm" tabIndex={-1}>
-              {t("Continue", "继续")}
-            </Button>
-          </span>
+        {/* The same question as the Do, moved into a dialog that covers the conversation. */}
+        <div className="absolute inset-x-5 top-2">
+          <Question className={dialogSurface} />
+        </div>
+        <div className="invisible px-2 pt-3 pb-6" aria-hidden="true">
+          <Question />
         </div>
       </div>
     )
@@ -1163,10 +1164,10 @@ function Answer({
           <IconAction label={t("Copy", "复制")}>
             <CopyIcon />
           </IconAction>
-          <IconAction label={t("Good response", "回答得好")}>
+          <IconAction label={t("Good response", "回复得好")}>
             <ThumbsUpIcon />
           </IconAction>
-          <IconAction label={t("Bad response", "回答得不好")}>
+          <IconAction label={t("Bad response", "回复得不好")}>
             <ThumbsDownIcon className={rated === "down" ? "fill-current" : undefined} />
           </IconAction>
           <IconAction label={t("Retry", "重试")}>
@@ -1185,7 +1186,8 @@ function Answer({
   )
 }
 
-function Prompt({ pin = false }: { pin?: boolean }) {
+/** The person's message; after an edit it carries the branch arrows, as a retried response carries its versions. */
+function Prompt({ pin = false, branches }: { pin?: boolean; branches?: [number, number] }) {
   const t = useT()
   return (
     <Message align="end" className="w-full">
@@ -1198,6 +1200,7 @@ function Prompt({ pin = false }: { pin?: boolean }) {
           <IconAction label={t("Edit", "编辑")}>
             <PencilIcon />
           </IconAction>
+          {branches ? <Versions current={branches[0]} total={branches[1]} /> : null}
         </MessageFooter>
       </MessageContent>
     </Message>
@@ -1207,7 +1210,7 @@ function Prompt({ pin = false }: { pin?: boolean }) {
 function FeedbackHero() {
   return (
     <div className="flex w-full max-w-md flex-col gap-4 pl-8 sm:pl-0">
-      <Prompt pin />
+      <Prompt pin branches={[2, 2]} />
       <Answer versions={[2, 2]} pins />
     </div>
   )

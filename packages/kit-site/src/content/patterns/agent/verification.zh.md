@@ -18,12 +18,14 @@ Agent 完成工作后，用户要决定能否信任结果。收尾的总结写�
 
 ## 状态
 
-| 状态 | 触发 | 界面上显示 | 何时结束 |
+| 状态 | AG-UI 事件 | 界面上显示 | 何时结束 |
 |---|---|---|---|
-| 已验证 | 本轮运行了某项检查并通过 | 成功标记、命令、结果 | — |
-| 失败 | 运行了检查但没通过 | 失败留在工具调用行里；总结里写明失败 | Agent 修好它 |
-| 假设 | Agent 依赖了它没有检查的东西 | 虚线标记，以及依据 | — |
-| 已跳过 | 适用的检查没有运行 | 斜线标记，以及原因 | 用户运行它 |
+| 已验证 | 本次运行中，通过的检查对应的 `TOOL_CALL_RESULT` | 成功标记、命令、结果 | — |
+| 失败 | 本次运行中，没通过的检查对应的 `TOOL_CALL_RESULT` | 失败留在工具调用行里；总结里写明失败 | Agent 修好它 |
+| 假设 | 没有对应事件：由 Agent 写在总结里 | 虚线标记，以及依据 | — |
+| 已跳过 | 没有对应事件：由 Agent 写在总结里 | 斜线标记，以及原因 | 用户运行它 |
+
+总结本身是 `RUN_FINISHED` 之前最后一段 `TEXT_MESSAGE_START` … `TEXT_MESSAGE_END`。
 
 ## 行为规则
 
@@ -40,10 +42,10 @@ Agent 完成工作后，用户要决定能否信任结果。收尾的总结写�
 | 时刻 | en | zh |
 |---|---|---|
 | 分组 | Verified / Assumed / Skipped | 已验证 / 假设 / 已跳过 |
-| 已验证 | Ran `{command}`: `{result}` | 运行了 `{command}`：`{result}` |
-| 假设 | `{assumption}`, per `{source}` | `{assumption}`，依据 `{source}` |
-| 已跳过 | `{check}`: `{reason}` | `{check}`：`{reason}` |
-| 下一步 | Run `{check}` | 运行`{check}` |
+| 已验证 | Ran `{command}`: {result} | 运行了 `{command}`：{result} |
+| 假设 | {assumption}, per `{source}` | {assumption}，依据 `{source}` |
+| 已跳过 | {check}: {reason} | {check}：{reason} |
+| 下一步 | Run {check} | 运行 {check} |
 
 ## 参考
 

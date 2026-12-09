@@ -28,7 +28,7 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events).
 | Arguments arriving | `TOOL_CALL_START`, `TOOL_CALL_ARGS` | The line, pending, with the tool's name | `TOOL_CALL_END` |
 | Running | `TOOL_CALL_END` | The line shimmers; a timer after 2 s | `TOOL_CALL_RESULT` |
 | Done | `TOOL_CALL_RESULT` | The line in the past tense, with a short outcome (“24 passed”), closed | — |
-| Failed | `TOOL_CALL_RESULT` with an error | The line in ink with a failure mark, open on the output | — |
+| Failed | `TOOL_CALL_RESULT` whose content reports an error | The line in ink with a failure mark, open on the output | — |
 | Denied | the person or a rule denied it | See [Tool approval](/patterns/tool-approval) | — |
 | Result for the person | `TOOL_CALL_RESULT` of a tool whose result has a card | The card, under the line | The person acts on it |
 
@@ -60,15 +60,15 @@ Cards:
 | Command, done | Ran `{command}` | 运行了 `{command}` |
 | Command, running | Running `{command}` | 正在运行 `{command}` |
 | Command, failed | Failed to run `{command}` | 运行 `{command}` 失败 |
-| Reads, folded | Read `{count}` files | 读取了 `{count}` 个文件 |
-| Search, folded | Searched `{count}` times | 搜索了 `{count}` 次 |
+| Reads, folded | Read {count} files | 读取了 {count} 个文件 |
+| Search, folded | Searched {count} times | 搜索了 {count} 次 |
 | Edit | Edited `{path}` | 编辑了 `{path}` |
-| Output cut | `{count}` more lines | 还有 `{count}` 行 |
-| Edits card | `{count}` files changed · Review | 改动了 `{count}` 个文件 · 审查 |
+| Output cut | {count} more lines | 还有 {count} 行 |
+| Edits card | {count} files changed · Review | 改动了 {count} 个文件 · 审查 |
 
 ## References
 
 - OpenAI, [Apps SDK UI guidelines](https://developers.openai.com/apps-sdk/concepts/ui-guidelines): inline cards only when visual interaction helps; at most two actions; no content redundant with the card.
-- AI Elements, [Tool](https://ui.shadcn.com/docs/ai-elements/tool): the tool line and its states.
+- AI Elements, [Tool](https://elements.ai-sdk.dev/components/tool): the tool line and its states.
 - AG-UI, [Events](https://docs.ag-ui.com/concepts/events): the tool call events.
 - SetProduct, [AI agent UI design patterns](https://www.setproduct.com/blog/ai-agent-ui-design-patterns): tool cards and the step ledger.

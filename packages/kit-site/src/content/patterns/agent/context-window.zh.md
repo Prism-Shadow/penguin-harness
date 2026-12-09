@@ -23,7 +23,7 @@
 
 | 状态 | 触发 | 界面上显示 | 何时结束 |
 |---|---|---|---|
-| 未测量 | 还没有上报用量 | 用量指示显示「–」 | 第一个带用量的 `RUN_FINISHED` |
+| 未测量 | 还没有上报用量 | 用量指示显示「–」 | 第一个在 `metadata` 里带用量的 `RUN_FINISHED` |
 | 平稳 | 低于 80% | 中性颜色的用量指示 | 超过 80% |
 | 将满 | 80% 到 95% | 用量指示变为橙色，旁边写明何时压缩（「达到 95% 时压缩」） | 用户手动压缩，或超过 95% |
 | 压缩中 | Harness 开始压缩（`STEP_STARTED`，或自定类型的 `ACTIVITY_SNAPSHOT`） | 一行运行中的压缩，没有数字；输入框照常可用 | 摘要生成完毕 |
@@ -67,11 +67,11 @@ AG-UI 没有压缩事件：把它当作一个步骤或一项活动上报，并�
 | 失败 | Couldn’t compact the context | 上下文压缩失败 |
 | 分组 | Pinned / Kept / Summarized / Dropped | 已固定 / 原样保留 / 已概括 / 已丢弃 |
 | 固定 | Pin to context | 固定到上下文 |
-| 已取消固定 | Unpinned `{name}` · Undo | 已取消固定 `{name}` · 撤销 |
+| 已取消固定 | Unpinned {name} · Undo | 已取消固定 {name} · 撤销 |
 
 ## 参考
 
 - Claude Code，[Manage costs effectively](https://code.claude.com/docs/en/costs)：自动压缩、`/compact` 和 `/context`。
-- AI Elements，[Context](https://ui.shadcn.com/docs/ai-elements/context)：用量指示及其明细。
+- AI Elements，[Context](https://elements.ai-sdk.dev/components/context)：用量指示及其明细。
 - NN/g，[Agent harness](https://www.nngroup.com/articles/agent-harness/)：上下文是用户应当看得见的限制。
 - AG-UI，[Events](https://docs.ag-ui.com/concepts/events)：步骤和活动事件，这里用来表示压缩。

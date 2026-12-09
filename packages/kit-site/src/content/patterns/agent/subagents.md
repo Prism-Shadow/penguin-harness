@@ -60,12 +60,12 @@ Attribution and cost:
 |---|---|---|
 | Tree name | Sub-agents | 子 Agent |
 | Lead | Lead | 主 Agent |
-| Approval title | Allow `{agent}` to run this command? | 允许 `{agent}` 运行这条命令吗？ |
-| Row read out | `{agent}`, Awaiting approval | `{agent}`，等待审批 |
+| Approval title | Allow {agent} to run this command? | 允许 {agent} 运行这条命令吗？ |
+| Row read out | {agent}, Awaiting approval | {agent}，等待审批 |
 | Chip, waiting | Waiting for approval | 等待审批 |
-| Chip, failed | Failed: `{reason}` | 失败：`{reason}` |
-| Open | Open `{agent}`’s conversation | 打开 `{agent}` 的对话 |
-| Total | Total `{cost}` | 合计 `{cost}` |
+| Chip, failed | Failed: {reason} | 失败：{reason} |
+| Open | Open {agent}’s conversation | 打开 {agent} 的对话 |
+| Total | Total {cost} | 合计 {cost} |
 
 ## References
 

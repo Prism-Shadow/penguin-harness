@@ -28,7 +28,7 @@ Agent 的一轮工作大多是工具调用：读取、搜索、命令、编辑�
 | 参数传输中 | `TOOL_CALL_START`、`TOOL_CALL_ARGS` | 这一行显示待处理，带工具名 | `TOOL_CALL_END` |
 | 运行中 | `TOOL_CALL_END` | 这一行有微光效果；超过 2 秒显示计时 | `TOOL_CALL_RESULT` |
 | 已完成 | `TOOL_CALL_RESULT` | 这一行改为过去时，带简短结果（「24 个通过」），收起 | — |
-| 失败 | 带错误的 `TOOL_CALL_RESULT` | 这一行用正文颜色并带失败标记，展开显示输出 | — |
+| 失败 | `content` 报告错误的 `TOOL_CALL_RESULT` | 这一行用正文颜色并带失败标记，展开显示输出 | — |
 | 已拒绝 | 用户或规则拒绝了它 | 见[工具审批](/patterns/tool-approval) | — |
 | 需要用户处理的结果 | 结果带卡片的工具返回 `TOOL_CALL_RESULT` | 这一行下方出现卡片 | 用户处理完 |
 
@@ -60,15 +60,15 @@ Agent 的一轮工作大多是工具调用：读取、搜索、命令、编辑�
 | 命令，完成 | Ran `{command}` | 运行了 `{command}` |
 | 命令，运行中 | Running `{command}` | 正在运行 `{command}` |
 | 命令，失败 | Failed to run `{command}` | 运行 `{command}` 失败 |
-| 读取，合并 | Read `{count}` files | 读取了 `{count}` 个文件 |
-| 搜索，合并 | Searched `{count}` times | 搜索了 `{count}` 次 |
+| 读取，合并 | Read {count} files | 读取了 {count} 个文件 |
+| 搜索，合并 | Searched {count} times | 搜索了 {count} 次 |
 | 编辑 | Edited `{path}` | 编辑了 `{path}` |
-| 输出被截断 | `{count}` more lines | 还有 `{count}` 行 |
-| 改动卡片 | `{count}` files changed · Review | 改动了 `{count}` 个文件 · 审查 |
+| 输出被截断 | {count} more lines | 还有 {count} 行 |
+| 改动卡片 | {count} files changed · Review | 改动了 {count} 个文件 · 审查 |
 
 ## 参考
 
 - OpenAI，[Apps SDK UI guidelines](https://developers.openai.com/apps-sdk/concepts/ui-guidelines)：只有可视交互确实有帮助时才用行内卡片；操作最多两个；不写与卡片重复的内容。
-- AI Elements，[Tool](https://ui.shadcn.com/docs/ai-elements/tool)：工具行及其状态。
+- AI Elements，[Tool](https://elements.ai-sdk.dev/components/tool)：工具行及其状态。
 - AG-UI，[Events](https://docs.ag-ui.com/concepts/events)：工具调用事件。
 - SetProduct，[AI agent UI design patterns](https://www.setproduct.com/blog/ai-agent-ui-design-patterns)：工具卡片和步骤记录。

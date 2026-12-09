@@ -22,7 +22,7 @@
 
 | 状态 | AG-UI 事件 | 界面上显示 | 何时结束 |
 |---|---|---|---|
-| 提问中 | 带 `outcome: { type: "interrupt" }` 并附问题的 `RUN_FINISHED` | 对话里的问卷；等待计数加一 | 用户回答或跳过 |
+| 提问中 | 带 `outcome: { type: "interrupt", interrupts: [...] }` 的 `RUN_FINISHED`，问题放在中断里 | 对话里的问卷；等待计数加一 | 用户回答或跳过 |
 | 已回答 | 带着答案继续的 `RUN_STARTED` | 问题收起为用户给出的答案 | — |
 | 已跳过 | 不带答案继续的 `RUN_STARTED` | 问题收起为「已跳过」及 Agent 采用的默认值 | — |
 | 运行停止 | `RUN_ERROR`，或运行被取消 | 问题写明未回答 | — |
@@ -44,10 +44,10 @@
 | 时刻 | en | zh |
 |---|---|---|
 | 自由回答 | Something else… | 其他… |
-| 跳过 | Skip, `{default}` | 跳过，`{default}` |
+| 跳过 | Skip, {default} | 跳过，{default} |
 | 提交 | Continue | 继续 |
-| 已回答 | Answered: `{answer}` | 已回答：`{answer}` |
-| 已跳过 | Skipped. Used `{default}`. | 已跳过，使用了 `{default}`。 |
+| 已回答 | Answered: {answer} | 已回答：{answer} |
+| 已跳过 | Skipped. Used {default}. | 已跳过，使用了 {default}。 |
 | 未回答 | Not answered. The run stopped. | 未回答，运行已停止。 |
 
 ## 参考

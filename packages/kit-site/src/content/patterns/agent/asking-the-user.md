@@ -22,7 +22,7 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events).
 
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
-| Asking | `RUN_FINISHED` with `outcome: { type: "interrupt" }` carrying the question | The questionnaire in the conversation; the waiting count rises | The person answers or skips |
+| Asking | `RUN_FINISHED` with `outcome: { type: "interrupt", interrupts: [...] }`, the question in the interrupt | The questionnaire in the conversation; the waiting count rises | The person answers or skips |
 | Answered | `RUN_STARTED` resuming with the answer | The question folds to the answer given | — |
 | Skipped | `RUN_STARTED` resuming with no answer | The question folds to “Skipped” and the default the agent used | — |
 | Run stopped | `RUN_ERROR`, or the run is cancelled | The question says it was not answered | — |
@@ -44,10 +44,10 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events).
 | Moment | en | zh |
 |---|---|---|
 | Free answer | Something else… | 其他… |
-| Skip | Skip, `{default}` | 跳过，`{default}` |
+| Skip | Skip, {default} | 跳过，{default} |
 | Submit | Continue | 继续 |
-| Answered | Answered: `{answer}` | 已回答：`{answer}` |
-| Skipped | Skipped. Used `{default}`. | 已跳过，使用了 `{default}`。 |
+| Answered | Answered: {answer} | 已回答：{answer} |
+| Skipped | Skipped. Used {default}. | 已跳过，使用了 {default}。 |
 | Not answered | Not answered. The run stopped. | 未回答，运行已停止。 |
 
 ## References

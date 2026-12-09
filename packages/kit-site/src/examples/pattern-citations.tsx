@@ -37,7 +37,7 @@ export function PatternCitations() {
           <CitationTrigger />
           <CitationContent>
             <CitationSource />
-            <CitationTitle>Sessions and tokens</CitationTitle>
+            <CitationTitle>Session lifetime</CitationTitle>
           </CitationContent>
         </Citation>
         {"."}
@@ -62,7 +62,7 @@ export function PatternCitations() {
               <span className="text-muted-foreground tabular-nums">2</span>
               <GlobeIcon aria-hidden="true" className="text-muted-foreground size-4" />
               <a href="https://docs.acme.dev/sessions" className="underline-offset-4 hover:underline">
-                Sessions and tokens
+                Session lifetime
               </a>
               <span className="text-muted-foreground">docs.acme.dev</span>
             </li>

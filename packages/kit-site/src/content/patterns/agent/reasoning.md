@@ -1,6 +1,6 @@
 ## Summary
 
-Some models think before they answer. The thinking streams first and can run for minutes, and it is not the answer. It gets one quiet line with a live timer, its text streams under it in muted type, and it folds to “Thought for 12s” once the answer starts. When the model doesn't share its thinking, the line says so.
+Some models think before they answer. The thinking streams first and can run for minutes, and it is not the answer. It gets one line with a live timer, its text streams under it in muted type, and it folds to “Thought for 12s” once the answer starts. When the model doesn't share its thinking, the line says so.
 
 **Use when**
 
@@ -32,7 +32,7 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events). The `THINKI
 
 1. Open the line while the thinking streams, with a live timer: the person sees work happening.
 2. Fold it one second after the answer starts. If the person opened or closed it themselves, leave it as they set it.
-3. Name the folded line by its duration: “Thought for 12s”. Under one second, “Thought briefly”.
+3. Name the folded line by its duration: “Thought for 12s”.
 4. Set the thinking in muted text, indented under the line, never in the answer's style or inside the answer's bubble.
 5. Keep the thinking out of copy, export and the next prompt unless the person asks for it.
 6. When the model doesn't share its thinking, keep the line and its duration, and open it to one sentence saying so. Never show an empty panel or invented text.
@@ -44,12 +44,11 @@ Keyed to the [AG-UI events](https://docs.ag-ui.com/concepts/events). The `THINKI
 | Moment | en | zh |
 |---|---|---|
 | Streaming | Thinking | 思考中 |
-| Folded | Thought for `{duration}` | 思考了 `{duration}` |
-| Under a second | Thought briefly | 简单思考了一下 |
+| Folded | Thought for {duration} | 思考了 {duration} |
 | Hidden | This model doesn’t share its thinking. | 这个模型不公开思考内容。 |
 
 ## References
 
-- AI Elements, [Reasoning](https://ui.shadcn.com/docs/ai-elements/reasoning) and [Chain of Thought](https://ui.shadcn.com/docs/ai-elements/chain-of-thought): the line, auto-open while streaming, auto-close after.
+- AI Elements, [Reasoning](https://elements.ai-sdk.dev/components/reasoning) and [Chain of Thought](https://elements.ai-sdk.dev/components/chain-of-thought): the line, auto-open while streaming, auto-close after.
 - AG-UI, [Events](https://docs.ag-ui.com/concepts/events): `ReasoningStart`, `ReasoningMessageContent`, `ReasoningEnd` and `ReasoningEncryptedValue`.
 - Shape of AI, [Stream of Thought](https://www.shapeof.ai/patterns/stream-of-thought): showing reasoning without mistaking it for the answer. Linked and cited only: its content is CC BY-NC-SA.

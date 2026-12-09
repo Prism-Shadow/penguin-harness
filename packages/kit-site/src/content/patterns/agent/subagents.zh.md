@@ -25,10 +25,10 @@
 
 | 状态 | AG-UI 事件 | 界面上显示 | 何时结束 |
 |---|---|---|---|
-| 已启动 | `SUBAGENT_STARTED`（`subagentRunId`、`name`、`parentSubagentRunId`、`parentToolCallId`） | 树里在父节点下多一行；父对话里在启动它的工具调用处多一个子 Agent 行 | 完成或失败 |
+| 已启动 | `SUBAGENT_STARTED`（`subagentRunId`、`name`、`parentSubagentRunId`、`parentToolCallId`） | 树里在父节点下多一行；父对话里在启动它的工具调用处多一个子 Agent 标签 | 完成或失败 |
 | 运行中 | 子 Agent 自己的文本和工具事件 | 行尾的加载图标；父行汇总这一状态 | `SUBAGENT_FINISHED` 或 `SUBAGENT_ERROR` |
 | 等待中 | 带 `outcome: { type: "suspended", interruptIds }` 的 `SUBAGENT_FINISHED`，或子运行内的中断 | 它的行和上面每个收起的行都有警示圆点；审批或提问出现在用户所在的位置，写明是哪个 Agent | 用户作答 |
-| 已完成 | 带 `outcome: { type: "success" }` 的 `SUBAGENT_FINISHED` | 没有标记；子 Agent 行显示结果 | — |
+| 已完成 | 带 `outcome: { type: "success" }` 的 `SUBAGENT_FINISHED` | 没有标记；子 Agent 标签显示结果 | — |
 | 失败 | `SUBAGENT_ERROR`（`message`、`code`） | 失败标记；父 Agent 的下一步说明它改做什么 | — |
 | 已停止 | 用户或父 Agent 停止了它 | 停止标记 | — |
 
@@ -50,7 +50,7 @@
 
 归属和花费：
 
-9. 子 Agent 写进主对话的内容都带上它的子 Agent 行。没有标记的文字属于主 Agent。
+9. 子 Agent 写进主对话的内容都带上它的子 Agent 标签。没有标记的文字属于主 Agent。
 10. 每个 Agent 的行上显示它的花费和用时，父 Agent 自己的花费与子节点分开。整次运行的合计只在根节点显示一次。
 11. 子 Agent 失败时，在它的行上显示失败，并由父 Agent 的下一步说明改做什么。不要因为父 Agent 补救了就隐藏失败。
 
@@ -60,12 +60,12 @@
 |---|---|---|
 | 树的名称 | Sub-agents | 子 Agent |
 | 主 Agent | Lead | 主 Agent |
-| 审批标题 | Allow `{agent}` to run this command? | 允许 `{agent}` 运行这条命令吗？ |
-| 读屏内容 | `{agent}`, Awaiting approval | `{agent}`，等待审批 |
-| 子 Agent 行，等待中 | Waiting for approval | 等待审批 |
-| 子 Agent 行，失败 | Failed: `{reason}` | 失败：`{reason}` |
-| 打开 | Open `{agent}`’s conversation | 打开 `{agent}` 的对话 |
-| 合计 | Total `{cost}` | 合计 `{cost}` |
+| 审批标题 | Allow {agent} to run this command? | 允许 {agent} 运行这条命令吗？ |
+| 读屏内容 | {agent}, Awaiting approval | {agent}，等待审批 |
+| 子 Agent 标签，等待中 | Waiting for approval | 等待审批 |
+| 子 Agent 标签，失败 | Failed: {reason} | 失败：{reason} |
+| 打开 | Open {agent}’s conversation | 打开 {agent} 的对话 |
+| 合计 | Total {cost} | 合计 {cost} |
 
 ## 参考
 

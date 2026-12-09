@@ -32,7 +32,7 @@ AG-UI 没有引用事件：把来源随消息发送，或作为一项活动发�
 1. 标注紧跟在它支持的结论后面，放在结束这个结论的标点之前。
 2. 来源按首次出现的顺序编号。同一来源再次引用时沿用原编号。
 3. 代码按路径和行号引用（`src/auth/token.ts:12`），或行号范围（`:12-18`）。打开后跳到编辑器或文件视图里的那一行。
-4. 网页按标题和网站引用（会话与 Token · docs.acme.dev）。不要只放链接，也不要写「这里」「这个页面」。
+4. 网页按标题和网站引用（会话有效期 · docs.acme.dev）。不要只放链接，也不要写「这里」「这个页面」。
 5. 卡片显示结论所依据的那一行或那一段原文，而不只是标题。
 6. 在回答下方列出所有来源，每个一次，默认收起，编号相同。
 7. 不要引用 Agent 在本会话里没读过的来源。来自模型自身知识的结论不加标注。
@@ -42,12 +42,12 @@ AG-UI 没有引用事件：把来源随消息发送，或作为一项活动发�
 
 | 时刻 | en | zh |
 |---|---|---|
-| 标注的读屏内容 | Source `{index}` | 来源 `{index}` |
-| 来源列表 | `{count}` sources | `{count}` 个来源 |
+| 标注的读屏内容 | Source {index} | 来源 {index} |
+| 来源列表 | {count} sources | {count} 个来源 |
 | 文件已改动 | This file changed after it was read. | 读取后这个文件已改动。 |
 | 网页已失效 | This page is no longer available. | 这个网页已无法访问。 |
 
 ## 参考
 
-- AI Elements，[Inline Citation](https://ui.shadcn.com/docs/ai-elements/inline-citation) 和 [Sources](https://ui.shadcn.com/docs/ai-elements/sources)：标注和来源列表。
+- AI Elements，[Inline Citation](https://elements.ai-sdk.dev/components/inline-citation) 和 [Sources](https://elements.ai-sdk.dev/components/sources)：标注和来源列表。
 - Shape of AI，[Citations](https://www.shapeof.ai/patterns/citations)：把结论与来源对应起来。仅链接和引用：其内容采用 CC BY-NC-SA 许可。

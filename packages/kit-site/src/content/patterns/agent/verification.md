@@ -18,12 +18,14 @@ When an agent finishes, the person must decide whether to trust the work. The cl
 
 ## States
 
-| State | Trigger | On screen | Ends when |
+| State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
-| Verified | a check ran and passed in this turn | A success mark, the command, its result | — |
-| Failed | a check ran and failed | The failure stays in the tool lines; the summary says it failed | The agent fixes it |
-| Assumed | the agent relied on something it didn't check | A dashed mark and what it rests on | — |
-| Skipped | a check that applies didn't run | A slashed mark and why | The person runs it |
+| Verified | a `TOOL_CALL_RESULT` in this run for a check that passed | A success mark, the command, its result | — |
+| Failed | a `TOOL_CALL_RESULT` in this run for a check that failed | The failure stays in the tool lines; the summary says it failed | The agent fixes it |
+| Assumed | none: the agent writes it in the summary | A dashed mark and what it rests on | — |
+| Skipped | none: the agent writes it in the summary | A slashed mark and why | The person runs it |
+
+The summary itself streams as the last `TEXT_MESSAGE_START` … `TEXT_MESSAGE_END` before `RUN_FINISHED`.
 
 ## Behaviour rules
 
@@ -40,10 +42,10 @@ When an agent finishes, the person must decide whether to trust the work. The cl
 | Moment | en | zh |
 |---|---|---|
 | Groups | Verified / Assumed / Skipped | 已验证 / 假设 / 已跳过 |
-| Verified line | Ran `{command}`: `{result}` | 运行了 `{command}`：`{result}` |
-| Assumed line | `{assumption}`, per `{source}` | `{assumption}`，依据 `{source}` |
-| Skipped line | `{check}`: `{reason}` | `{check}`：`{reason}` |
-| Next step | Run `{check}` | 运行`{check}` |
+| Verified line | Ran `{command}`: {result} | 运行了 `{command}`：{result} |
+| Assumed line | {assumption}, per `{source}` | {assumption}，依据 `{source}` |
+| Skipped line | {check}: {reason} | {check}：{reason} |
+| Next step | Run {check} | 运行 {check} |
 
 ## References
 

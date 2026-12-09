@@ -23,7 +23,7 @@ A model sees a fixed number of tokens. A long session fills that window, and som
 
 | State | Trigger | On screen | Ends when |
 |---|---|---|---|
-| Not measured | No usage reported yet | The meter shows “–” | The first `RUN_FINISHED` with usage |
+| Not measured | No usage reported yet | The meter shows “–” | The first `RUN_FINISHED` whose `metadata` carries usage |
 | Calm | Under 80% | The meter, neutral | 80% is crossed |
 | Filling | 80% to 95% | The meter turns orange; beside it, the point where it compacts (“Compacts at 95%”) | The person compacts, or 95% is crossed |
 | Compacting | The harness starts a compaction (a `STEP_STARTED` or an `ACTIVITY_SNAPSHOT` of its own type) | A Compaction line, running, with no figures; the composer stays usable | The summary is ready |
@@ -67,11 +67,11 @@ Pinning:
 | Failed | Couldn’t compact the context | 上下文压缩失败 |
 | Groups | Pinned / Kept / Summarized / Dropped | 已固定 / 原样保留 / 已概括 / 已丢弃 |
 | Pin | Pin to context | 固定到上下文 |
-| Unpinned | Unpinned `{name}` · Undo | 已取消固定 `{name}` · 撤销 |
+| Unpinned | Unpinned {name} · Undo | 已取消固定 {name} · 撤销 |
 
 ## References
 
 - Claude Code, [Manage costs effectively](https://code.claude.com/docs/en/costs): automatic compaction, `/compact` and `/context`.
-- AI Elements, [Context](https://ui.shadcn.com/docs/ai-elements/context): the meter and its breakdown.
+- AI Elements, [Context](https://elements.ai-sdk.dev/components/context): the meter and its breakdown.
 - NN/g, [Agent harness](https://www.nngroup.com/articles/agent-harness/): context as a limit the person should see.
 - AG-UI, [Events](https://docs.ag-ui.com/concepts/events): steps and activity events, used here for a compaction.
