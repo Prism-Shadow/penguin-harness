@@ -24,9 +24,11 @@ export function HomePage() {
           </>
         }
       />
-      {/* Full width with a 24px gutter. The wall stops at 52rem and fades out at its foot, as
-          ui.shadcn.com's does (on a phone that shows the first few cards of the one column). */}
-      <section className="max-h-[52rem] w-full overflow-hidden px-6 [mask-image:linear-gradient(to_bottom,black_75%,transparent)]">
+      {/* Full width with a 24px gutter. The wall stops at 80rem and fades out over its last 18%, as
+          ui.shadcn.com's does: the fade lands below the first rows, never across a card's footer
+          buttons (a half-faded Allow once reads disabled). On a phone that is the first few cards
+          of the one column. */}
+      <section className="max-h-[80rem] w-full overflow-hidden px-6 [mask-image:linear-gradient(to_bottom,black_82%,transparent)]">
         <HomeCards />
       </section>
     </div>
