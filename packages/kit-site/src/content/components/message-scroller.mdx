@@ -403,7 +403,7 @@ function VirtualizedTranscript({
 
 ## Accessibility
 
-The viewport is a region named "Messages" that keyboard users can focus and scroll. Screen readers announce new rows, not each streamed token.
+The viewport is a region named "Messages", in the [`KitProvider`](/docs/i18n) language, that keyboard users can focus and scroll. Screen readers announce new rows, not each streamed token.
 
 ```tsx
 <MessageScrollerContent aria-busy={status === "streaming"}>

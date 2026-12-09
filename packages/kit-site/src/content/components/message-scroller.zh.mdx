@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:b8998d738da5 */}
+{/* en: sha256:77c2b9a33ca8 */}
 
 <ComponentPreview
   name="message-scroller-demo"
@@ -405,7 +405,7 @@ function VirtualizedTranscript({
 
 ## 无障碍 \{#accessibility\}
 
-视口是一个名为「Messages」的区域，键盘用户可以聚焦并滚动它。屏幕阅读器播报新行，而不是每个流式到达的 Token。
+视口是一个名为「消息」的区域（随 [`KitProvider`](/docs/i18n) 的语言而定），键盘用户可以聚焦并滚动它。屏幕阅读器播报新行，而不是每个流式到达的 Token。
 
 ```tsx
 <MessageScrollerContent aria-busy={status === "streaming"}>
