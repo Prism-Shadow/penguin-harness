@@ -23,33 +23,54 @@ function Questionnaire({
 
 function QuestionnaireProgress({
   className,
+  children,
+  render,
   ...props
 }: React.ComponentProps<typeof QuestionnairePrimitive.Progress>) {
+  const t = useKitStrings()
   return (
     <QuestionnairePrimitive.Progress
       data-slot="questionnaire-progress"
+      aria-label={t.questionnaireProgressLabel}
       className={cn(
         "pk-questionnaire-progress min-h-[1lh] w-fit min-w-[14ch] font-medium text-muted-foreground",
         className
       )}
+      // The primitive's own text is English; this speaks the KitProvider locale.
+      render={
+        render ??
+        ((p, state) => {
+          const text = state.total
+            ? t.questionnaireProgress
+                .replace("{current}", String(state.current))
+                .replace("{total}", String(state.total))
+            : undefined
+          return <div {...p} aria-valuetext={text}>{children ?? text}</div>
+        })
+      }
       {...props}
     />
   )
 }
+
+/** Whether the enclosing item is required, for QuestionnaireError's default text. */
+const QuestionnaireItemRequiredContext = React.createContext(false)
 
 function QuestionnaireItem({
   className,
   ...props
 }: React.ComponentProps<typeof QuestionnairePrimitive.Item>) {
   return (
-    <QuestionnairePrimitive.Item
-      data-slot="questionnaire-item"
-      className={cn(
-        "pk-questionnaire-item min-w-0 border-0 p-0 outline-none",
-        className
-      )}
-      {...props}
-    />
+    <QuestionnaireItemRequiredContext.Provider value={!!props.required}>
+      <QuestionnairePrimitive.Item
+        data-slot="questionnaire-item"
+        className={cn(
+          "pk-questionnaire-item min-w-0 border-0 p-0 outline-none",
+          className
+        )}
+        {...props}
+      />
+    </QuestionnaireItemRequiredContext.Provider>
   )
 }
 
@@ -182,15 +203,25 @@ function QuestionnaireInput({
 
 function QuestionnaireError({
   className,
+  children,
   ...props
 }: React.ComponentProps<typeof QuestionnairePrimitive.Error>) {
+  const t = useKitStrings()
   return (
     <QuestionnairePrimitive.Error
       data-slot="questionnaire-error"
       className={cn("pk-questionnaire-error text-destructive", className)}
       {...props}
-    />
+    >
+      {children ?? <QuestionnaireErrorText required={t.questionnaireRequired} optional={t.questionnaireOptional} />}
+    </QuestionnairePrimitive.Error>
   )
+}
+
+/** The default error text: the item's own `required` picks the sentence. */
+function QuestionnaireErrorText({ required, optional }: { required: string; optional: string }) {
+  const item = React.useContext(QuestionnaireItemRequiredContext)
+  return <>{item ? required : optional}</>
 }
 
 function QuestionnaireActions({

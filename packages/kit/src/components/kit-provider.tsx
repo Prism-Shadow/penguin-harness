@@ -48,6 +48,13 @@ interface KitStrings {
   scrollToStart: string
   skip: string
   submit: string
+  /** Questionnaire progress text; `{current}` and `{total}` are filled in. */
+  questionnaireProgress: string
+  questionnaireProgressLabel: string
+  /** Questionnaire error under a required question left blank. */
+  questionnaireRequired: string
+  /** Questionnaire error under an optional question left blank. */
+  questionnaireOptional: string
   /** Icon-only button that opens a combobox's list. */
   showOptions: string
   /** Button that clears a combobox's value. */
@@ -306,6 +313,10 @@ const en: KitStrings = {
   scrollToStart: "Scroll to start",
   skip: "Skip",
   submit: "Submit",
+  questionnaireProgress: "Question {current} of {total}",
+  questionnaireProgressLabel: "Questionnaire progress",
+  questionnaireRequired: "Choose an answer to continue.",
+  questionnaireOptional: "Choose an answer or skip this question.",
   showOptions: "Show options",
   clear: "Clear",
   remove: "Remove",
@@ -486,6 +497,10 @@ const zh: KitStrings = {
   scrollToStart: "滚动到顶部",
   skip: "跳过",
   submit: "提交",
+  questionnaireProgress: "第 {current} 题，共 {total} 题",
+  questionnaireProgressLabel: "问卷进度",
+  questionnaireRequired: "请选择一个答案后继续。",
+  questionnaireOptional: "请选择一个答案，或跳过这一题。",
   showOptions: "显示选项",
   clear: "清除",
   remove: "移除",
