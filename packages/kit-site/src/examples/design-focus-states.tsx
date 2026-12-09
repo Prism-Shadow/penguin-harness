@@ -7,7 +7,7 @@ import { Button, Input, cn } from "@prismshadow/penguin-kit"
 const controlFocus = cn("ring-ring ring-offset-background ring-2 ring-offset-2")
 const fieldFocus = cn("border-ring ring-ring/30 ring-offset-ring ring-3 ring-offset-1")
 
-/** A 3× view of a corner, so the 2px gap and the halo can be told apart; decoration only. */
+/** A 3× view of a top-left corner (ring, gap and edge only), so the 2px gap and the halo can be told apart; decoration only. */
 function Zoom({ children }: { children: React.ReactNode }) {
   return (
     <div aria-hidden inert className="bg-background relative h-16 w-28 overflow-hidden rounded-md border">
@@ -25,8 +25,9 @@ export function DesignFocusStates() {
           Allow once
         </Button>
         <Zoom>
+          {/* The same button with its label hidden: the loupe shows the edge, not half a glyph. */}
           <Button variant="outline" tabIndex={-1} className={controlFocus}>
-            Allow once
+            <span className="invisible">Allow once</span>
           </Button>
         </Zoom>
         <figcaption className="text-muted-foreground text-xs">Control</figcaption>
@@ -34,7 +35,7 @@ export function DesignFocusStates() {
       <figure className="flex flex-col items-start gap-3">
         <Input aria-label="Branch" defaultValue="design/guidelines" tabIndex={-1} className={fieldFocus} />
         <Zoom>
-          <Input defaultValue="design/guidelines" tabIndex={-1} className={`w-40 ${fieldFocus}`} />
+          <Input tabIndex={-1} className={`w-40 ${fieldFocus}`} />
         </Zoom>
         <figcaption className="text-muted-foreground text-xs">Text field</figcaption>
       </figure>

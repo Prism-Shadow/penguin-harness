@@ -11,7 +11,8 @@ export function DesignLongClip() {
             <ItemTitle className="min-w-0 shrink overflow-hidden whitespace-nowrap">
               Refactor the billing reconciliation pipeline for multi-currency ledgers
             </ItemTitle>
-            <Badge variant="secondary" className="max-w-5 min-w-0 shrink">
+            {/* Squeezed to a 16px stub: still a badge, no longer a number. */}
+            <Badge variant="secondary" className="w-4 shrink-0 justify-start overflow-hidden px-1.5">
               <span className="truncate">1.2k</span>
             </Badge>
           </div>
