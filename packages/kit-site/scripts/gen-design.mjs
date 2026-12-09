@@ -146,6 +146,9 @@ function renderPage(page, enSections, lang, zhSections, problems) {
     if (english) out.push(`<div lang="en">`)
     blocks.forEach((b, i) => {
       let lines = b.lines.map(escapeMdx)
+      // A list item's indented line starts a new paragraph of the item (DESIGN.md breaks a long rule
+      // there); in Markdown it would run on into the same paragraph.
+      if (b.type === "item") lines = lines.map((l, j) => (j > 0 && /^\s+\S/.test(l) ? `\n${l}` : l))
       if (b.type === "heading") {
         const level = single ? b.level - 1 : b.level
         lines = [`${"#".repeat(level)} ${escapeMdx(b.text)} \\{#${ids(plain(enBlocks[i].text))}\\}`]

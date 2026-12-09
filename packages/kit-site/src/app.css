@@ -146,8 +146,25 @@
   .kit-design-body.kit-prose-body > :is(ul, ol) > li:last-child {
     @apply border-b;
   }
-  .kit-design-body.kit-prose-body > :is(ul, ol) > li > strong:first-child {
+  .kit-design-body.kit-prose-body > :is(ul, ol) > li > strong:first-child,
+  .kit-design-body.kit-prose-body > :is(ul, ol) > li > p:first-child > strong:first-child {
     @apply text-foreground block font-semibold;
+  }
+  /* A rule of several paragraphs (an indented line in DESIGN.md starts one). */
+  .kit-design-body.kit-prose-body > :is(ul, ol) > li > p {
+    @apply my-0;
+  }
+  .kit-design-body.kit-prose-body > :is(ul, ol) > li > p + p {
+    @apply mt-3;
+  }
+  /* A token in a rule table stays on one line (ring-1 ring-foreground/10 broken at its hyphen reads
+     as two tokens); the cell wraps between tokens instead. */
+  .kit-design-body .kit-table-wrap code {
+    @apply whitespace-nowrap;
+  }
+  /* Rule tables are short: a prose cell needs only 7rem, so four columns fit the 640px column. */
+  .kit-design-body .kit-table-wrap:not([data-rows]) td:not(:empty, :has(> code:only-child))::before {
+    width: 7rem;
   }
   .kit-design-body.kit-prose-body > ol > li {
     @apply pl-8;

@@ -21,7 +21,7 @@ export type DesignPage = {
 
 export const designGroups: { id: string; title: { en: string; zh: string }; slugs: string[] }[] = [
   { id: "design", title: { en: "Design", zh: "设计" }, slugs: ["index", "principles"] },
-  { id: "foundations", title: { en: "Foundations", zh: "基础" }, slugs: ["color", "tokens"] },
+  { id: "foundations", title: { en: "Foundations", zh: "基础" }, slugs: ["color", "typography", "shape", "density", "long-content", "focus", "iconography", "tokens"] },
 ]
 
 export const designPages: DesignPage[] = [
@@ -51,6 +51,60 @@ export const designPages: DesignPage[] = [
       zh: "中性色板，颜色只留给状态和品牌标志；以及每个颜色令牌在亮色与暗色下的取值。",
     },
     sections: ["Color"],
+  },
+  {
+    slug: "typography",
+    title: { en: "Typography", zh: "排版" },
+    description: {
+      en: "Geist and Geist Mono, the type roles and sizes, and how Chinese text is set.",
+      zh: "Geist 与 Geist Mono、各文字角色的字号，以及中文的排法。",
+    },
+    sections: ["Typography"],
+  },
+  {
+    slug: "shape",
+    title: { en: "Shape and elevation", zh: "形状与层级" },
+    description: {
+      en: "The radius scale by surface, and the shadow and ring levels that show how deep a surface sits.",
+      zh: "各类表面的圆角，以及表明表面所处深度的阴影与描边层级。",
+    },
+    sections: ["Shape", "Elevation"],
+  },
+  {
+    slug: "density",
+    title: { en: "Density and spacing", zh: "密度与间距" },
+    description: {
+      en: "The 4px grid, control heights and row heights.",
+      zh: "4px 网格、控件高度与行高。",
+    },
+    sections: ["Density and spacing"],
+  },
+  {
+    slug: "long-content",
+    title: { en: "Long content", zh: "长内容" },
+    description: {
+      en: "How every part holds Chinese, long paths, one-letter names and huge numbers without widening the page.",
+      zh: "每个部件如何容纳中文、长路径、单字母名字和超大数字，而不撑宽页面。",
+    },
+    sections: ["Long content"],
+  },
+  {
+    slug: "focus",
+    title: { en: "Focus and state", zh: "焦点与状态" },
+    description: {
+      en: "The focus ring and the text-field focus, hover, pressed, selected, invalid and disabled.",
+      zh: "焦点环与文本框焦点，以及悬停、按下、选中、无效和禁用状态。",
+    },
+    sections: ["Focus and state"],
+  },
+  {
+    slug: "iconography",
+    title: { en: "Iconography", zh: "图标" },
+    description: {
+      en: "Lucide sizes and strokes, and when an icon needs a label.",
+      zh: "Lucide 图标的尺寸与描边，以及图标何时需要文字标签。",
+    },
+    sections: ["Iconography"],
   },
   {
     slug: "tokens",
