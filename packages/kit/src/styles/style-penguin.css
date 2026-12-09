@@ -2521,4 +2521,46 @@
   .pk-video-embed {
     @apply rounded-xl bg-muted;
   }
+
+  /* MARK: Emoji Picker */
+  .pk-emoji-picker {
+    @apply rounded-lg bg-popover text-popover-foreground;
+  }
+
+  .pk-emoji-picker-search-wrapper {
+    @apply m-2 mb-1;
+  }
+
+  .pk-emoji-picker-search-icon {
+    @apply start-2.5 size-4 text-muted-foreground;
+  }
+
+  .pk-emoji-picker-search {
+    @apply h-8 rounded-md border border-input bg-transparent ps-8 pe-2.5 text-sm [&::-webkit-search-cancel-button]:appearance-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background dark:bg-input-fill/30;
+  }
+
+  .pk-emoji-picker-category-header {
+    @apply bg-popover px-3 pt-3 pb-1.5 text-xs font-medium text-muted-foreground;
+  }
+
+  .pk-emoji-picker-emoji {
+    @apply rounded-md text-lg data-active:bg-highlight;
+  }
+
+  .pk-emoji-picker-loading,
+  .pk-emoji-picker-empty {
+    @apply text-sm text-muted-foreground;
+  }
+
+  .pk-emoji-picker-footer {
+    @apply min-h-11 gap-2 border-t p-2;
+  }
+
+  .pk-emoji-picker-footer-label {
+    @apply text-xs text-muted-foreground;
+  }
+
+  .pk-emoji-picker-skin-tone {
+    @apply rounded-md text-lg hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring;
+  }
 }
