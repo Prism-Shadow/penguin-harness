@@ -27,7 +27,7 @@ export default function EmptyAvatar() {
           </Avatar>
         </EmptyMedia>
         <EmptyTitle>User offline</EmptyTitle>
-        <EmptyDescription>Leave a message; they&apos;ll see it when they&apos;re back.</EmptyDescription>
+        <EmptyDescription>They&apos;ll see it when they&apos;re back.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button size="sm">Leave message</Button>

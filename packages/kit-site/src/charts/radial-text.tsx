@@ -13,7 +13,7 @@ import {
 export const title = "Radial Chart - Text"
 export const description = "A radial chart with the value in the middle"
 
-const chartData = [{ model: "opus", sessions: 1260, fill: "var(--color-opus)" }]
+const chartData = [{ model: "opus", sessions: 275, fill: "var(--color-opus)" }]
 
 const chartConfig = {
   sessions: {

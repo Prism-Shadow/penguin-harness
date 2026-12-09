@@ -36,7 +36,7 @@ const logos: { name: string; icon: LucideIcon }[] = [
 
 const copy = {
   en: { heading: "Used by teams who ship with agents every day", label: "Teams using it" },
-  zh: { heading: "每天和 Agent 一起交付的团队都在用", label: "正在使用的团队" },
+  zh: { heading: "这些团队每天用 Agent 交付", label: "正在使用的团队" },
 }
 
 export default function LandingLogoWall() {

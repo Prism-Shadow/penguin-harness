@@ -68,7 +68,7 @@ const copy = {
     spend: { title: "花费一目了然", text: "每个会话的 Token 和费用，预算会在超支之前停下运行。" },
     budget: "本周",
     of: "/ $50",
-    review: { title: "合并前先审阅", text: "Agent 动过的每个文件，连同它的差异。" },
+    review: { title: "合并前先审查", text: "Agent 动过的每个文件，连同它的差异。" },
     keys: { title: "键盘优先", text: "每个操作都有快捷键，按下即可，不必四处找。" },
     shortcuts: [
       { label: "命令面板", keys: ["⌘", "K"] },

@@ -1,4 +1,4 @@
-// copy-ignore 40: the descriptions give the series and the unit (input and output, millions of tokens)
+// copy-ignore 40: the descriptions give a scope or a unit (all models, millions of tokens)
 import * as React from "react"
 import {
   ActivityIcon,
@@ -119,7 +119,6 @@ const copy = {
       { label: "Approvals waiting", value: "3", queue: "2 new", headline: "Oldest waiting 14 min", note: "On build-box-02 and this Mac" },
     ],
     daily: "Tokens per day",
-    dailyLead: "Input and output",
     input: "Input",
     output: "Output",
     day: (n: number) => `Jun ${n}`,
@@ -159,7 +158,6 @@ const copy = {
       { label: "待审批", value: "3", queue: "新增 2 条", headline: "最早的已等 14 分钟", note: "在 build-box-02 和这台 Mac 上" },
     ],
     daily: "每日 Token",
-    dailyLead: "输入和输出",
     input: "输入",
     output: "输出",
     day: (n: number) => `6 月 ${n} 日`,
@@ -414,7 +412,6 @@ export default function DashboardBlock() {
             <Card className="@4xl/main:col-span-2">
               <CardHeader>
                 <CardTitle>{t.daily}</CardTitle>
-                <CardDescription>{t.dailyLead}</CardDescription>
               </CardHeader>
               <CardContent>
                 <ChartContainer config={dailyConfig} className="aspect-auto h-60 w-full">
