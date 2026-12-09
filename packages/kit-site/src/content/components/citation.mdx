@@ -1,20 +1,20 @@
 ---
 title: Citation
-description: An inline marker for a source that opens a card with its title, host and a quote.
+titleZh: 引用
+description: A numbered reference in text that shows its source.
 base: base
 component: true
 ---
 
-<ComponentPreview
-  name="citation-demo"
-  previewClassName="h-auto"
-/>
+<ComponentPreview name="citation-demo" />
 
-`Citation` marks a claim with its source: a small number in the text that opens a card on hover or keyboard focus. It is built on [Hover Card](/docs/components/hover-card). [Markdown](/docs/components/markdown) turns `[1]` markers into citations when you pass `citations`.
+`Citation` puts a small numbered marker in running text, such as an agent's answer, and shows the source behind it. The card opens when the pointer rests on the marker, when the marker is focused and Enter is pressed, or with a tap on a touch screen. It shows the source's host, its title, an excerpt and a link that opens in a new tab.
+
+The marker is named "Source 1", "Source 2" and so on for screen readers.
 
 ## Installation
 
-This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
 
 ## Usage
 
@@ -22,75 +22,59 @@ This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy.
 import {
   Citation,
   CitationContent,
-  CitationQuote,
+  CitationDescription,
   CitationSource,
+  CitationTitle,
   CitationTrigger,
 } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx showLineNumbers
-<Citation>
-  <CitationTrigger href="https://example.com/post">1</CitationTrigger>
+<Citation index={1} href="https://en.wikipedia.org/wiki/Emperor_penguin">
+  <CitationTrigger />
   <CitationContent>
-    <CitationSource href="https://example.com/post" title="The post" />
-    <CitationQuote>The passage the answer relies on.</CitationQuote>
+    <CitationSource />
+    <CitationTitle>Emperor penguin</CitationTitle>
+    <CitationDescription>The male incubates the egg for around 65 to 75 days.</CitationDescription>
   </CitationContent>
 </Citation>
 ```
 
-## Composition
+`CitationSource` shows a globe and the host of `href`. Give it children to show a site's name instead, and `icon` to show the site's own icon, such as an `<img>` of its favicon that you already have. The kit fetches nothing.
 
-```text
-Citation
-├── CitationTrigger
-└── CitationContent
-    ├── CitationSource
-    └── CitationQuote
-```
+## Source list
 
-## Examples
+Markers can also stand on their own, such as in a row of sources under an answer. Align them to the baseline there.
 
-### Label
-
-The marker can be a short label instead of a number, such as the source's site. A long label ends in an ellipsis.
-
-<ComponentPreview
-  name="citation-label"
-  previewClassName="h-auto"
-/>
-
-## Accessibility
-
-- `CitationTrigger` is a link to the source, so it works with no pointer at all. A number or label is named "Source 1".
-- The card opens on keyboard focus as well as on hover, and closes on Escape.
-- A link to another site opens in a new tab with `rel="noreferrer"`.
+<ComponentPreview name="citation-list" />
 
 ## API Reference
 
 ### Citation
 
-The root. It accepts the props of [`HoverCard`](/docs/components/hover-card).
+| Prop    | Type     | Default | Description                                  |
+| ------- | -------- | ------- | -------------------------------------------- |
+| `index` | `number` | -       | The number the marker shows, from 1.         |
+| `href`  | `string` | -       | The source's address.                        |
+
+It also accepts the props of the Base UI [Popover](https://base-ui.com/react/components/popover) root, such as `open` and `onOpenChange`.
 
 ### CitationTrigger
 
-The marker. A link (`a`) that opens the card.
-
-| Prop       | Type              | Default | Description                                  |
-| ---------- | ----------------- | ------- | -------------------------------------------- |
-| `href`     | `string`          | -       | The source URL.                              |
-| `children` | `React.ReactNode` | -       | The number or a short label.                 |
+The marker. Without children it shows `index`.
 
 ### CitationContent
 
-The card. It accepts the props of `HoverCardContent`.
+The card. It accepts the props of [PopoverContent](/docs/components/popover), such as `side` (`"top"` by default) and `align`.
 
 ### CitationSource
 
-| Prop       | Type              | Default | Description                                            |
-| ---------- | ----------------- | ------- | ------------------------------------------------------ |
-| `href`     | `string`          | -       | The source URL; its host shows above the title.        |
-| `title`    | `React.ReactNode` | -       | The source's title, linking to it. Falls back to the URL. |
+| Prop       | Type        | Default         | Description                       |
+| ---------- | ----------- | --------------- | --------------------------------- |
+| `icon`     | `ReactNode` | a globe         | The site's icon.                  |
+| `children` | `ReactNode` | the host        | The site's name.                  |
+| `href`     | `string`    | the citation's  | Overrides the link.               |
 
-### CitationQuote
+### CitationTitle, CitationDescription
 
-A `blockquote` for the quoted passage, up to four lines.
+The source's title, cut after two lines, and an excerpt, cut after four.

@@ -692,17 +692,42 @@
  *   --scroll-hint-ink      the edge shadow (default: --shadow-soft, the elevation shadow colour:
  *                          ink in light, near-black in dark, so it reads as depth in both modes
  *                          rather than as a light band)
+ * The first four describe this container only, so they do not inherit: a hinted scroller inside a
+ * hinted dialog would otherwise take the dialog's padding and gap, sit its hint below its own
+ * scrollport and shrink its height into a fake overflow. The host copies them into private
+ * inherited variables, which its ::after reads.
  */
+@property --scroll-hint-surface {
+  syntax: "*";
+  inherits: false;
+}
+@property --scroll-hint-gap {
+  syntax: "*";
+  inherits: false;
+}
+@property --scroll-hint-pad {
+  syntax: "*";
+  inherits: false;
+}
+@property --scroll-hint-pad-x {
+  syntax: "*";
+  inherits: false;
+}
+
 @utility scroll-hint-b {
+  --pk-sh-surface: var(--scroll-hint-surface, var(--popover));
+  --pk-sh-gap: var(--scroll-hint-gap, 0px);
+  --pk-sh-pad: var(--scroll-hint-pad, 0px);
+  --pk-sh-pad-x: var(--scroll-hint-pad-x, var(--pk-sh-pad));
   &::after {
     content: "";
     display: block;
     position: sticky;
-    bottom: calc(var(--scroll-hint-pad, 0px) * -1);
+    bottom: calc(var(--pk-sh-pad) * -1);
     height: calc(var(--spacing) * 6);
-    margin-top: calc(var(--spacing) * -6 - var(--scroll-hint-gap, 0px));
+    margin-top: calc(var(--spacing) * -6 - var(--pk-sh-gap));
     /* Edge to edge: across the container's side padding, with its bottom corners. */
-    margin-inline: calc(var(--scroll-hint-pad-x, var(--scroll-hint-pad, 0px)) * -1);
+    margin-inline: calc(var(--pk-sh-pad-x) * -1);
     border-bottom-left-radius: inherit;
     border-bottom-right-radius: inherit;
     flex-shrink: 0;
@@ -711,7 +736,7 @@
        fade into the surface (which softens a line of text cut mid-glyph). */
     background:
       linear-gradient(to top, var(--scroll-hint-ink, var(--shadow-soft)), transparent),
-      linear-gradient(to bottom, transparent, var(--scroll-hint-surface, var(--popover)) 85%);
+      linear-gradient(to bottom, transparent, var(--pk-sh-surface) 85%);
     opacity: 0;
   }
   @supports (animation-timeline: scroll()) {

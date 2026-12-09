@@ -1,0 +1,78 @@
+---
+title: Color Picker
+description: Picks a colour from an area, a hue slider, a hex box or preset swatches.
+base: base
+component: true
+---
+
+<ComponentPreview name="color-picker-demo" />
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx
+import { ColorPicker, ColorPickerContent, ColorPickerTrigger } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<ColorPicker defaultValue="#3b82f6" onValueChange={(color) => console.log(color)}>
+  <ColorPickerTrigger aria-label="Label colour" />
+  <ColorPickerContent />
+</ColorPicker>
+```
+
+The value is a lowercase `#rrggbb` string. The trigger shows the colour and its hex; the popover holds a saturation and brightness area (a 2D slider: the arrow keys move it, Shift by 10%), a hue slider and a hex box that applies what is typed once it is a valid colour. `ColorPicker` is a [`Popover`](/docs/components/popover) underneath, so `open` and `onOpenChange` work as there.
+
+## Composition
+
+```text
+ColorPicker
+├── ColorPickerTrigger
+└── ColorPickerContent
+    ├── ColorPickerArea
+    ├── ColorPickerHue
+    ├── ColorPickerInput
+    └── ColorSwatches (optional)
+        └── ColorSwatch
+```
+
+## Presets
+
+<ComponentPreview name="color-picker-swatches" />
+
+## Swatches on their own
+
+`ColorSwatches` is a row of round swatches with one chosen, for a short list of colours: an accent picker. It is a radio group (one tab stop, arrow keys move the choice). Each swatch's `aria-label` names it and is shown as its tooltip, since a dot has no text. Outside a `ColorPicker` the value can be any string, with `color` for the fill.
+
+<ComponentPreview name="color-swatches-demo" />
+
+## API Reference
+
+### ColorPicker
+
+Accepts the props of `Popover`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value`, `defaultValue` | `string` | `"#000000"` | A hex colour. |
+| `onValueChange` | `(value: string) => void` | - | |
+| `disabled` | `boolean` | `false` | |
+
+### ColorPickerTrigger, ColorPickerContent
+
+`PopoverTrigger` and `PopoverContent`. The content is named "Pick a colour" unless you pass `aria-label`.
+
+### ColorSwatches
+
+Accepts the props of Base UI's `RadioGroup`; `value`, `defaultValue`, `onValueChange` are strings.
+
+### ColorSwatch
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `string` | - | The swatch's value (a hex inside a ColorPicker). |
+| `color` | `string` | `value` | The fill, when it differs from the value. |
+| `aria-label` | `string` | `value` | The name, also shown as a tooltip. |

@@ -6,6 +6,8 @@ import {
   DiffStat,
   DiffTitle,
   ClampedText,
+  ClampedTextContent,
+  ClampedTextTrigger,
   HtmlPreview,
   HtmlPreviewContent,
   HtmlPreviewHeader,
@@ -195,7 +197,8 @@ export default function ContentStress() {
       </Section>
       <Section id="clamp" title={c.sections.clamp}>
         <ClampedText lines={2} className="max-w-md">
-          {c.clamp}
+          <ClampedTextContent render={<p />}>{c.clamp}</ClampedTextContent>
+          <ClampedTextTrigger />
         </ClampedText>
       </Section>
       <Section id="diff" title={c.sections.diff}>

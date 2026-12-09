@@ -1,0 +1,66 @@
+---
+title: Copy Button
+description: A button that copies text to the clipboard and confirms it in place.
+base: base
+component: true
+---
+
+<ComponentPreview name="copy-button-demo" />
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx
+import { CopyButton } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<CopyButton value="pnpm add @prismshadow/penguin-kit" />
+```
+
+The icon turns into a check only once the text has reached the clipboard: a write the browser refused shows nothing and calls `onCopyError`, so the copy can simply be tried again. The button's name and label never change; a polite live region beside it says "Copied" to screen readers. Without the async Clipboard API (an insecure context, an older webview) it falls back to `execCommand("copy")`.
+
+Icon-only by default (`size="icon-sm"`, named "Copy" from `KitProvider`). An icon-only button needs a tooltip: wrap it in `Tooltip` as the preview does.
+
+## With a label
+
+Pass children for a labelled button. It is `size="sm"` unless you pass a size.
+
+<ComponentPreview name="copy-button-label" />
+
+## Computed value
+
+`value` can be a function, read at click time, for text that is assembled on demand.
+
+<ComponentPreview name="copy-button-computed" />
+
+## Your own copy control
+
+`useCopyToClipboard()` returns `{ copied, copy }` with the same rules (the flag follows the write, a second copy restarts the timer), for a control that is not a button.
+
+```tsx
+import { useCopyToClipboard } from "@prismshadow/penguin-kit"
+
+function CopyRow({ text }: { text: string }) {
+  const { copied, copy } = useCopyToClipboard()
+  return <div onClick={() => copy(text)}>{copied ? "Copied" : text}</div>
+}
+```
+
+## API Reference
+
+### CopyButton
+
+Renders a [`Button`](/docs/components/button) and accepts all of its props.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `string \| (() => string)` | - | The text to copy, or a function that returns it. |
+| `timeout` | `number` | `1500` | How long the check stays, in ms. |
+| `onCopy` | `(text: string) => void` | - | Called after the text reached the clipboard. |
+| `onCopyError` | `(text: string) => void` | - | Called when the browser refused the write. |
+| `variant` | `Button["variant"]` | `"ghost"` | |
+| `size` | `Button["size"]` | `"icon-sm"`, or `"sm"` with children | |

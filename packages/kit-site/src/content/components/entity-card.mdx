@@ -1,0 +1,99 @@
+---
+title: Entity Card
+titleZh: 实体卡片
+description: One thing's card in a grid, such as a plugin, a model or an agent.
+base: base
+component: true
+---
+
+<ComponentPreview name="entity-card-demo" />
+
+`EntityCard` shows one thing in a grid of things: a lead mark, a title, a description, a line of facts or tags, and the card's own controls.
+
+The card itself is not a control. Render its title as a link or a button and the title stretches over the whole card, so a click anywhere opens the thing, and keyboard focus rings the card. `EntityCardActions` sit above it, so pressing one of them is that control's press alone. This keeps every control reachable by screen readers, which a card wrapped in one big button would hide.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Button,
+  EntityCard,
+  EntityCardActions,
+  EntityCardContent,
+  EntityCardDescription,
+  EntityCardMedia,
+  EntityCardTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<EntityCard>
+  <EntityCardMedia>
+    <PuzzleIcon />
+  </EntityCardMedia>
+  <EntityCardContent>
+    <EntityCardTitle render={<a href="/plugins/charts" />}>Charts</EntityCardTitle>
+    <EntityCardDescription>Draws charts from data in the conversation.</EntityCardDescription>
+  </EntityCardContent>
+  <EntityCardActions>
+    <Button variant="outline" size="sm">
+      Configure
+    </Button>
+  </EntityCardActions>
+</EntityCard>
+```
+
+## Composition
+
+```text
+EntityCard
+├── EntityCardMedia
+├── EntityCardContent
+│   ├── EntityCardTitle
+│   ├── EntityCardDescription
+│   └── EntityCardFooter
+└── EntityCardActions
+```
+
+The title holds one line and the description two; text that is cut carries its full text as a tooltip. Put a [Meta Line](/docs/components/meta-line) or [Badges](/docs/components/badge) in `EntityCardFooter`.
+
+## Grid
+
+Cards sit in a plain CSS grid. Render the title as a `button` when it opens a dialog rather than a page.
+
+<ComponentPreview name="entity-card-grid" />
+
+## Vertical
+
+Use `orientation="vertical"` with `EntityCardMedia variant="image"` for a card led by a picture, such as a theme or a template.
+
+<ComponentPreview name="entity-card-vertical" />
+
+## API Reference
+
+### EntityCard
+
+| Prop          | Type                         | Default        | Description                                  |
+| ------------- | ---------------------------- | -------------- | -------------------------------------------- |
+| `orientation` | `"horizontal" \| "vertical"` | `"horizontal"` | The lead beside the content, or above it.    |
+| `className`   | `string`                     | -              | Additional classes to apply to the card.     |
+
+### EntityCardMedia
+
+| Prop      | Type                  | Default  | Description                                           |
+| --------- | --------------------- | -------- | ----------------------------------------------------- |
+| `variant` | `"icon" \| "image"`   | `"icon"` | An icon tile, or a picture (full width when vertical). |
+
+### EntityCardTitle
+
+| Prop     | Type                 | Default | Description                                                     |
+| -------- | -------------------- | ------- | --------------------------------------------------------------- |
+| `render` | `React.ReactElement` | -       | A link or a button. It then stretches over the whole card.      |
+
+### EntityCardContent, EntityCardDescription, EntityCardFooter, EntityCardActions
+
+Each accepts the props of its element.

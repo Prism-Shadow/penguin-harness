@@ -1,147 +1,115 @@
 "use client"
 
 import * as React from "react"
-import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card"
-import { ExternalLinkIcon } from "lucide-react"
+import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
+import { ExternalLinkIcon, GlobeIcon } from "lucide-react"
+import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
+import { PopoverContent } from "./popover"
 
-import { HoverCardContent } from "./hover-card"
+const CitationContext = React.createContext<{ index?: number; href?: string }>({})
 
-/** The host of an http(s) URL without `www.`, or undefined for anything else. */
-function hostOf(url: string | undefined) {
-  if (!url) return undefined
+const fill = (template: string, values: Record<string, string | number>) =>
+  template.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key] ?? ""))
+
+function hostOf(href?: string) {
+  if (!href) return undefined
   try {
-    const parsed = new URL(url)
-    return parsed.protocol === "http:" || parsed.protocol === "https:"
-      ? parsed.hostname.replace(/^www\./, "")
-      : undefined
+    return new URL(href).hostname.replace(/^www\./, "")
   } catch {
-    return undefined
+    return href
   }
 }
 
-/** A source an answer cites. Markdown takes a list of these as `citations`. */
-interface CitationItem {
-  url: string
-  title?: string
-  /** The quoted passage, one or two lines. */
-  summary?: string
+/**
+ * A numbered reference in text that shows its source: the marker opens a card on hover, focus or
+ * a tap, with the source's title, an excerpt and a link. `index` is the number the marker shows
+ * and `href` the source's address.
+ */
+function Citation({
+  index,
+  href,
+  ...props
+}: PopoverPrimitive.Root.Props & {
+  /** The number shown in the marker, from 1. */
+  index?: number
+  /** The source's address. The card shows its host and links to it. */
+  href?: string
+}) {
+  return (
+    <CitationContext.Provider value={{ index, href }}>
+      <PopoverPrimitive.Root data-slot="citation" {...props} />
+    </CitationContext.Provider>
+  )
+}
+
+/** The marker in the text. Without children it shows the citation's number. */
+function CitationTrigger({ className, children, ...props }: PopoverPrimitive.Trigger.Props) {
+  const t = useKitStrings()
+  const { index } = React.useContext(CitationContext)
+  return (
+    <PopoverPrimitive.Trigger
+      data-slot="citation-trigger"
+      openOnHover
+      delay={200}
+      aria-label={index != null ? fill(t.citationSource, { index }) : undefined}
+      className={cn("pk-citation-trigger inline-flex items-center justify-center align-super", className)}
+      {...props}
+    >
+      {children ?? index}
+    </PopoverPrimitive.Trigger>
+  )
+}
+
+/** The card. It accepts PopoverContent's props, such as `side` and `align`. */
+function CitationContent({ className, side = "top", ...props }: React.ComponentProps<typeof PopoverContent>) {
+  return (
+    <PopoverContent
+      data-slot="citation-content"
+      side={side}
+      className={cn("pk-citation-content w-80 max-w-[calc(100vw-2rem)]", className)}
+      {...props}
+    />
+  )
 }
 
 /**
- * An inline reference to a source: a small marker in the text that opens a card with the source on
- * hover or keyboard focus. Built on HoverCard (Base UI Preview Card).
+ * Where the source lives: a globe and the host of the citation's `href`, as a link that opens in
+ * a new tab. Children replace the host, such as a site's name; an image child replaces the globe.
  */
-function Citation({ ...props }: PreviewCardPrimitive.Root.Props) {
-  return <PreviewCardPrimitive.Root data-slot="citation" {...props} />
-}
-
-/** The marker: the citation's number or a short label, as a link to the source when it has one. */
-function CitationTrigger({
-  className,
-  href,
-  children,
-  ...props
-}: PreviewCardPrimitive.Trigger.Props) {
+function CitationSource({ className, children, icon, ...props }: React.ComponentProps<"a"> & { icon?: React.ReactNode }) {
   const t = useKitStrings()
-  const label = typeof children === "string" || typeof children === "number" ? String(children) : undefined
-  const external = hostOf(href) !== undefined
+  const { href } = React.useContext(CitationContext)
+  const url = props.href ?? href
   return (
-    <PreviewCardPrimitive.Trigger
-      data-slot="citation-trigger"
-      href={href}
-      target={external ? "_blank" : undefined}
-      rel={external ? "noreferrer" : undefined}
-      aria-label={label ? t.citationSource.replace("{marker}", label) : undefined}
-      className={cn(
-        "pk-citation-trigger inline-flex max-w-48 items-center justify-center truncate align-super outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background",
-        className
-      )}
-      {...props}
-    >
-      {children}
-    </PreviewCardPrimitive.Trigger>
-  )
-}
-
-function CitationContent({
-  className,
-  ...props
-}: React.ComponentProps<typeof HoverCardContent>) {
-  return (
-    <HoverCardContent
-      data-slot="citation-content"
-      className={cn("pk-citation-content flex w-72 max-w-[calc(100vw-2rem)] flex-col", className)}
-      {...props}
-    />
-  )
-}
-
-/** The source's host and title, the title linking to it. */
-function CitationSource({
-  className,
-  href,
-  title,
-  children,
-  ...props
-}: Omit<React.ComponentProps<"div">, "title"> & {
-  /** The source URL; its host is shown above the title. */
-  href?: string
-  /** The source's title. Falls back to the URL. */
-  title?: React.ReactNode
-}) {
-  const host = hostOf(href)
-  const heading = title ?? href
-  return (
-    <div
+    <a
       data-slot="citation-source"
-      className={cn("pk-citation-source flex min-w-0 flex-col", className)}
+      href={url}
+      target="_blank"
+      rel="noreferrer noopener"
+      className={cn("pk-citation-source flex min-w-0 items-center", className)}
       {...props}
     >
-      {host && (
-        <span data-slot="citation-host" className="pk-citation-host truncate" title={host}>
-          {host}
-        </span>
-      )}
-      {heading &&
-        (href ? (
-          <a
-            data-slot="citation-title"
-            href={href}
-            target={host ? "_blank" : undefined}
-            rel={host ? "noreferrer" : undefined}
-            className="pk-citation-title line-clamp-2 wrap-break-word outline-none"
-          >
-            {heading}
-            {host && <ExternalLinkIcon aria-hidden className="ms-1 inline-block size-3 align-baseline" />}
-          </a>
-        ) : (
-          <span data-slot="citation-title" className="pk-citation-title line-clamp-2 wrap-break-word">
-            {heading}
-          </span>
-        ))}
-      {children}
-    </div>
+      <span aria-hidden="true" className="pk-citation-source-icon flex shrink-0">
+        {icon ?? <GlobeIcon />}
+      </span>
+      <span className="min-w-0 flex-1 truncate">{children ?? hostOf(url)}</span>
+      <ExternalLinkIcon aria-hidden="true" className="pk-citation-source-open shrink-0" />
+      <span className="sr-only">({t.openSource})</span>
+    </a>
   )
 }
 
-/** A passage quoted from the source. */
-function CitationQuote({ className, ...props }: React.ComponentProps<"blockquote">) {
-  return (
-    <blockquote
-      data-slot="citation-quote"
-      className={cn("pk-citation-quote line-clamp-4 wrap-break-word", className)}
-      {...props}
-    />
-  )
+function CitationTitle({ className, ref, ...props }: React.ComponentProps<"div">) {
+  const titleRef = useOverflowTitle<HTMLDivElement>({ title: props.title, lines: true })
+  const composedRef = useComposedRefs(ref, titleRef)
+  return <div ref={composedRef} data-slot="citation-title" className={cn("pk-citation-title line-clamp-2 wrap-break-word", className)} {...props} />
 }
 
-export {
-  Citation,
-  CitationTrigger,
-  CitationContent,
-  CitationSource,
-  CitationQuote,
-  type CitationItem,
+/** An excerpt from the source. It is cut after four lines. */
+function CitationDescription({ className, ...props }: React.ComponentProps<"p">) {
+  return <p data-slot="citation-description" className={cn("pk-citation-description line-clamp-4 wrap-break-word", className)} {...props} />
 }
+
+export { Citation, CitationTrigger, CitationContent, CitationSource, CitationTitle, CitationDescription }

@@ -119,7 +119,11 @@ function Swatch({ token, lang }: { token: Token; lang: "zh" | "en" }) {
             : { background: `var(--${token.name})`, color: token.fg ? `var(--${token.fg})` : undefined }
         }
       >
-        {token.text ? <span className="font-mono text-[13px]">const x = 1</span> : token.fg ? "Aa 文字" : null}
+        {token.text ? <span className="font-mono text-[13px]">const x = 1</span> : token.fg ? (
+          <>
+            Aa <span lang="zh-CN">文字</span>
+          </>
+        ) : null}
       </div>
       <code className="text-foreground font-mono text-[11px]">--{token.name}</code>
       <code className="text-muted-foreground font-mono text-[11px] wrap-anywhere">
@@ -166,13 +170,33 @@ export function TokensPage() {
       ))}
 
       <section className="mt-12">
-        <h2 className="font-heading mb-4 text-lg font-semibold">{zh ? "字体层级" : "Type scale"}</h2>
+        <h2 className="font-heading text-lg font-semibold">{zh ? "字体层级" : "Type scale"}</h2>
+        <p className="text-muted-foreground mt-1 mb-4 max-w-2xl text-sm">
+          {zh ? (
+            <>
+              拉丁文字用 Geist，代码用 Geist Mono，中文用系统界面字体。换字体时设置 <code className="font-mono whitespace-nowrap">--font-sans-latin</code>
+              ，中英文页面都会跟着变；代码字体是 <code className="font-mono whitespace-nowrap">--font-mono</code>。
+            </>
+          ) : (
+            <>
+              Geist for Latin text, Geist Mono for code, the platform UI face for Chinese. To change the face, set{" "}
+              <code className="font-mono whitespace-nowrap">--font-sans-latin</code>: English and Chinese pages both follow it. The code face is{" "}
+              <code className="font-mono whitespace-nowrap">--font-mono</code>.
+            </>
+          )}
+        </p>
         <div className="divide-y rounded-xl border">
           {TYPE.map((t) => (
             <div key={t.label} className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-baseline sm:gap-6">
               <span className="text-muted-foreground w-24 shrink-0 text-xs">{t.label}</span>
               <span className={`${t.cls} text-balance`}>
-                {zh ? "帝企鹅在冰原上排成一列 Emperor 2026" : "Emperors cross the ice shelf 帝企鹅 2026"}
+                {zh ? (
+                  "帝企鹅在冰原上排成一列 Emperor 2026"
+                ) : (
+                  <>
+                    Emperors cross the ice shelf <span lang="zh-CN">帝企鹅</span> 2026
+                  </>
+                )}
               </span>
             </div>
           ))}

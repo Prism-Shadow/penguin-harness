@@ -49,13 +49,154 @@ interface KitStrings {
   clear: string
   /** Button that removes a combobox chip; followed by the chip's text when it is plain text. */
   remove: string
+  // actions & forms build-out
+  /** Accessible name of a SearchInput without its own label. */
+  search: string
+  /** SearchInput's clear button. */
+  clearSearch: string
+  /** NumberInput's plus button. */
+  increment: string
+  /** NumberInput's minus button. */
+  decrement: string
+  /** HotkeyInput's placeholder while it holds no shortcut. */
+  recordHotkey: string
+  /** HotkeyInput's text while it listens for a shortcut. */
+  pressKeys: string
+  /** ColorPicker trigger's name when it has no label. */
+  pickColor: string
+  /** The ColorPicker's saturation and brightness area. */
+  colorArea: string
+  hue: string
+  alpha: string
+  /** The ColorPicker's hex box. */
+  hexColor: string
+  /** FileUploadDropzone's default title. */
+  dropFiles: string
+  /** FileUploadDropzone's default description. */
+  dropFilesDescription: string
+  /** EditableText's button that starts editing. */
+  edit: string
+  /** Name of one Rating step; `{value}` and `{max}` are replaced. */
+  ratingLabel: string
+  pickDate: string
+  pickTime: string
+  pickDateTime: string
+  pickDateRange: string
+  today: string
+  done: string
+  cancel: string
+  apply: string
+  hour: string
+  minute: string
+  dayPeriod: string
+  time: string
+  startDate: string
+  endDate: string
+  /** TagInput's placeholder. */
+  addTag: string
+  // chat & agent build-out
+  /** PromptInputSubmit while there is something to send. */
+  send: string
+  /** PromptInputSubmit while a reply streams and can be stopped. */
+  stop: string
+  /** PromptInputActionAddAttachments and the attach button's name. */
+  addAttachments: string
+  /** PromptInputRecordButton at rest. */
+  dictate: string
+  /** PromptInputRecordButton while it records: a press finishes. */
+  finishRecording: string
+  /** PromptInputRecordButton while the microphone opens or the recording is transcribed. */
+  transcribing: string
+  /** PromptInputMicrophoneMeter's name. */
+  microphoneLevel: string
+  /** The meter's value text while the latest reading is silence. */
+  quiet: string
+  /** The meter's value text while it is not. */
+  soundDetected: string
+  /** Shown instead of the meter when no level can be read. */
+  recording: string
+  /** ReasoningTrigger while the model thinks. */
+  thinking: string
+  /** ReasoningTrigger once done, with a duration; `{duration}` is replaced. */
+  thoughtFor: string
+  /** ReasoningTrigger once done, with no duration. */
+  thought: string
+  /** Tool states, the status icon's name. */
+  toolPending: string
+  toolRunning: string
+  toolAwaitingApproval: string
+  toolApproved: string
+  toolCompleted: string
+  toolError: string
+  toolDenied: string
+  /** ToolInput's heading. */
+  toolParameters: string
+  /** ToolOutput's heading. */
+  toolResult: string
+  /** ContextUsageTrigger's name; `{percent}`, `{used}` and `{max}` are replaced. */
+  contextUsage: string
+  /** ModelSelectorInput's placeholder. */
+  searchModels: string
+  /** ModelSelectorEmpty's text. */
+  noModelsFound: string
+  /** A folded list's toggle; `{count}` is replaced. */
+  showMore: string
+  showLess: string
+  /** PlanTrigger's progress; `{done}` and `{total}` are replaced. */
+  planProgress: string
+  // app shell build-out
+  /** TitleBar window controls. */
+  minimizeWindow: string
+  maximizeWindow: string
+  restoreWindow: string
+  closeWindow: string
+  /** SidebarResizeHandle's accessible name. */
+  resizeSidebar: string
+  /** DockTab's close button, followed by the tab's text: "Close tab: README.md". */
+  closeTab: string
+  /** FloatingPanel's resize grip. */
+  resizePanel: string
+  /** FloatingBall's × that tucks the ball into the edge. */
+  hideToEdge: string
+  /** The handle a tucked FloatingBall leaves on its edge. */
+  showFloatingBall: string
+  // data display build-out
+  /** StatusIcon and StatusMark words, also each icon's default accessible name. */
+  statusRunning: string
+  statusPending: string
+  statusSuccess: string
+  statusWarning: string
+  statusError: string
+  statusStopped: string
+  statusIdle: string
+  /** ClampedText's toggle. */
+  expandText: string
+  collapseText: string
+  /** Image's fallback when its source fails to load. */
+  imageError: string
+  /** Name of the button that opens an image larger, and of the lightbox dialog. */
+  viewImage: string
+  /** Toc's default heading and landmark name. */
+  onThisPage: string
+  /** Citation marker's accessible name; `{index}` is replaced. */
+  citationSource: string
+  openSource: string
+  /** SortableList's drag handle, and its screen reader announcements. `{item}`, `{position}` and `{count}` are replaced. */
+  dragToReorder: string
+  sortableGrabbed: string
+  sortableMoved: string
+  sortableDropped: string
+  sortableCanceled: string
+  /** Stepper's sr-only state of a finished or failed step. */
+  stepCompleted: string
+  stepFailed: string
+
   // content build-out
   /** Name of a Mermaid diagram. */
   diagram: string
   /** Shown over a diagram's source when Mermaid cannot draw it and gives no message. */
   diagramError: string
   /** Name of a citation marker; `{marker}` is replaced by its number or label. */
-  citationSource: string
   /** FindField: the input's placeholder and name. */
   find: string
   previousMatch: string
@@ -94,9 +235,6 @@ interface KitStrings {
   searchEmoji: string
   noEmojiFound: string
   skinTone: string
-  /** ClampedText. */
-  expandText: string
-  collapseText: string
   matchCase: string
   /** Diff: two identical texts. */
   noChanges: string
@@ -137,10 +275,102 @@ const en: KitStrings = {
   showOptions: "Show options",
   clear: "Clear",
   remove: "Remove",
+  // actions & forms build-out
+  search: "Search",
+  clearSearch: "Clear search",
+  increment: "Increase",
+  decrement: "Decrease",
+  recordHotkey: "Record a shortcut",
+  pressKeys: "Press keys…",
+  pickColor: "Pick a color",
+  colorArea: "Saturation and brightness",
+  hue: "Hue",
+  alpha: "Opacity",
+  hexColor: "Hex color",
+  dropFiles: "Drop files here",
+  dropFilesDescription: "or click to browse",
+  edit: "Edit",
+  ratingLabel: "{value} of {max}",
+  pickDate: "Pick a date",
+  pickTime: "Pick a time",
+  pickDateTime: "Pick a date and time",
+  pickDateRange: "Pick a date range",
+  today: "Today",
+  done: "Done",
+  cancel: "Cancel",
+  apply: "Apply",
+  hour: "Hour",
+  minute: "Minute",
+  dayPeriod: "AM or PM",
+  time: "Time",
+  startDate: "Start date",
+  endDate: "End date",
+  addTag: "Add…",
+  // chat & agent build-out
+  send: "Send",
+  stop: "Stop",
+  addAttachments: "Add photos or files",
+  dictate: "Dictate",
+  finishRecording: "Finish recording",
+  transcribing: "Transcribing",
+  microphoneLevel: "Microphone level",
+  quiet: "Quiet",
+  soundDetected: "Sound detected",
+  recording: "Recording",
+  thinking: "Thinking",
+  thoughtFor: "Thought for {duration}",
+  thought: "Thought",
+  toolPending: "Pending",
+  toolRunning: "Running",
+  toolAwaitingApproval: "Awaiting approval",
+  toolApproved: "Approved",
+  toolCompleted: "Completed",
+  toolError: "Error",
+  toolDenied: "Denied",
+  toolParameters: "Parameters",
+  toolResult: "Result",
+  contextUsage: "Context {percent} used, {used} of {max} tokens",
+  searchModels: "Search models",
+  noModelsFound: "No models found.",
+  showMore: "Show {count} more",
+  showLess: "Show less",
+  planProgress: "{done} of {total} done",
+  // app shell build-out
+  minimizeWindow: "Minimize",
+  maximizeWindow: "Maximize",
+  restoreWindow: "Restore",
+  closeWindow: "Close window",
+  resizeSidebar: "Resize sidebar",
+  closeTab: "Close tab",
+  resizePanel: "Resize panel",
+  hideToEdge: "Hide to edge",
+  showFloatingBall: "Show",
+  // data display build-out
+  statusRunning: "Running",
+  statusPending: "Waiting",
+  statusSuccess: "Done",
+  statusWarning: "Needs attention",
+  statusError: "Failed",
+  statusStopped: "Stopped",
+  statusIdle: "Not started",
+  expandText: "Show more",
+  collapseText: "Show less",
+  imageError: "Image failed to load",
+  viewImage: "View image",
+  onThisPage: "On this page",
+  citationSource: "Source {index}",
+  openSource: "Open source",
+  dragToReorder: "Drag to reorder",
+  sortableGrabbed: "Picked up {item}. Use the arrow keys to move it, Space to drop it, Escape to cancel.",
+  sortableMoved: "{item} moved to position {position} of {count}.",
+  sortableDropped: "{item} dropped at position {position} of {count}.",
+  sortableCanceled: "Reorder canceled. {item} is back at position {position}.",
+  stepCompleted: "Completed",
+  stepFailed: "Failed",
+
   // content build-out
   diagram: "Diagram",
   diagramError: "The diagram could not be drawn",
-  citationSource: "Source {marker}",
   find: "Find",
   previousMatch: "Previous match",
   nextMatch: "Next match",
@@ -170,8 +400,6 @@ const en: KitStrings = {
   searchEmoji: "Search emoji",
   noEmojiFound: "No emoji found",
   skinTone: "Skin tone",
-  expandText: "Expand",
-  collapseText: "Collapse",
   matchCase: "Match case",
   noChanges: "No changes",
 }
@@ -209,10 +437,102 @@ const zh: KitStrings = {
   showOptions: "显示选项",
   clear: "清除",
   remove: "移除",
+  // actions & forms build-out
+  search: "搜索",
+  clearSearch: "清除搜索",
+  increment: "增加",
+  decrement: "减少",
+  recordHotkey: "录制快捷键",
+  pressKeys: "请按下按键…",
+  pickColor: "选择颜色",
+  colorArea: "饱和度和亮度",
+  hue: "色相",
+  alpha: "不透明度",
+  hexColor: "十六进制颜色值",
+  dropFiles: "把文件拖到这里",
+  dropFilesDescription: "或点击选择文件",
+  edit: "编辑",
+  ratingLabel: "{value} 分，满分 {max}",
+  pickDate: "选择日期",
+  pickTime: "选择时间",
+  pickDateTime: "选择日期和时间",
+  pickDateRange: "选择日期范围",
+  today: "今天",
+  done: "完成",
+  cancel: "取消",
+  apply: "确定",
+  hour: "时",
+  minute: "分",
+  dayPeriod: "上午或下午",
+  time: "时间",
+  startDate: "开始日期",
+  endDate: "结束日期",
+  addTag: "添加…",
+  // chat & agent build-out
+  send: "发送",
+  stop: "停止",
+  addAttachments: "添加图片或文件",
+  dictate: "听写",
+  finishRecording: "完成录音",
+  transcribing: "正在转写",
+  microphoneLevel: "麦克风音量",
+  quiet: "安静",
+  soundDetected: "有声音",
+  recording: "录音中",
+  thinking: "思考中",
+  thoughtFor: "思考了 {duration}",
+  thought: "已思考",
+  toolPending: "等待中",
+  toolRunning: "运行中",
+  toolAwaitingApproval: "等待批准",
+  toolApproved: "已批准",
+  toolCompleted: "已完成",
+  toolError: "出错",
+  toolDenied: "已拒绝",
+  toolParameters: "参数",
+  toolResult: "结果",
+  contextUsage: "上下文已用 {percent}，{used} / {max} Token",
+  searchModels: "搜索模型",
+  noModelsFound: "没有找到模型。",
+  showMore: "再显示 {count} 项",
+  showLess: "收起",
+  planProgress: "已完成 {done}/{total}",
+  // app shell build-out
+  minimizeWindow: "最小化",
+  maximizeWindow: "最大化",
+  restoreWindow: "还原",
+  closeWindow: "关闭窗口",
+  resizeSidebar: "调整侧边栏宽度",
+  closeTab: "关闭标签页",
+  resizePanel: "调整面板大小",
+  hideToEdge: "收到边缘",
+  showFloatingBall: "显示",
+  // data display build-out
+  statusRunning: "运行中",
+  statusPending: "等待中",
+  statusSuccess: "已完成",
+  statusWarning: "需要处理",
+  statusError: "失败",
+  statusStopped: "已停止",
+  statusIdle: "未开始",
+  expandText: "展开",
+  collapseText: "收起",
+  imageError: "图片加载失败",
+  viewImage: "查看图片",
+  onThisPage: "本页内容",
+  citationSource: "来源 {index}",
+  openSource: "打开来源",
+  dragToReorder: "拖动以排序",
+  sortableGrabbed: "已拿起{item}。用方向键移动，按空格键放下，按 Esc 取消。",
+  sortableMoved: "{item}已移到第 {position} 位，共 {count} 项。",
+  sortableDropped: "{item}已放在第 {position} 位，共 {count} 项。",
+  sortableCanceled: "已取消排序。{item}回到第 {position} 位。",
+  stepCompleted: "已完成",
+  stepFailed: "失败",
+
   // content build-out
   diagram: "图表",
   diagramError: "图表无法绘制",
-  citationSource: "来源 {marker}",
   find: "查找",
   previousMatch: "上一个匹配项",
   nextMatch: "下一个匹配项",
@@ -242,8 +562,6 @@ const zh: KitStrings = {
   searchEmoji: "搜索表情",
   noEmojiFound: "没有找到表情",
   skinTone: "肤色",
-  expandText: "展开",
-  collapseText: "收起",
   matchCase: "区分大小写",
   noChanges: "没有改动",
 }

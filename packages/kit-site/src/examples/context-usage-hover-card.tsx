@@ -32,7 +32,7 @@ const rows = [
   { label: "Reasoning", value: usage.reasoning },
 ]
 
-export function ContextDemo() {
+export function ContextUsageHoverCard() {
   return (
     <div className="flex justify-center py-12">
       <HoverCard>

@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "shots": "node scripts/shots.mjs",
     "check:snippets": "node scripts/check-snippets.mjs",
-    "check:links": "node scripts/check-links.mjs"
+    "check:links": "node scripts/check-links.mjs",
+    "gen:skill": "node scripts/gen-skill.mjs",
+    "check:skill": "node scripts/gen-skill.mjs --check"
   },
   "dependencies": {
     "@prismshadow/penguin-kit": "workspace:*",

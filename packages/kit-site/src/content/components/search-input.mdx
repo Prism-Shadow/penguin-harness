@@ -1,0 +1,45 @@
+---
+title: Search Input
+description: A search box with a clear button that empties on Escape.
+base: base
+component: true
+---
+
+<ComponentPreview name="search-input-demo" />
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx
+import { SearchInput } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<SearchInput placeholder="Search sessions…" onValueChange={(query) => console.log(query)} />
+```
+
+A filter for what is already on screen: an `InputGroup` with a magnifier, a `type="search"` input and a clear button. It has no visible label, so it is named by `aria-label` (default "Search" from `KitProvider`); it does not offer saved logins.
+
+Escape in a box that holds text clears it and goes no further, so one press empties the search rather than also closing the dialog or popover around it; in an empty box Escape passes through. The clear button's room is always kept, so the text does not shift when it appears. A `ref` reaches the `<input>`.
+
+For a search box with other addons (a result count, a keyboard hint), compose an [`InputGroup`](/docs/components/input-group) directly.
+
+## Disabled
+
+<ComponentPreview name="search-input-disabled" />
+
+## API Reference
+
+### SearchInput
+
+Accepts the props of an `<input>` (other than `type`); they reach the input.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `string` | - | The text, controlled. |
+| `defaultValue` | `string` | `""` | The text, uncontrolled. |
+| `onValueChange` | `(value: string) => void` | - | Called on every change, and with `""` on clear. |
+| `onClear` | `() => void` | - | Called after the clear button or Escape emptied the box. |

@@ -1,0 +1,55 @@
+---
+title: File Icon
+titleZh: 文件图标
+description: The icon of a file or folder, picked from its name.
+base: base
+component: true
+---
+
+<ComponentPreview name="file-icon-demo" />
+
+`FileIcon` draws a file's icon from its name or path: `index.ts` is code, `package.json` a package, `.env.local` a config file. It is decoration beside the file's name, hidden from screen readers; give an icon that stands alone an `aria-label`.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import { FileIcon } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<>
+  <FileIcon name="src/index.ts" />
+  <FileIcon type="folder" open />
+</>
+```
+
+## Color
+
+Icons are muted by default. With `variant="color"` each kind takes a quiet chart hue (never a status hue), so a long listing scans by kind.
+
+<ComponentPreview name="file-icon-color" />
+
+## Kinds
+
+`fileKind(name)` returns the kind a name maps to: `code`, `data`, `config`, `text`, `markdown`, `image`, `video`, `audio`, `archive`, `spreadsheet`, `shell`, `lock`, `key`, `font`, `diff`, `database`, `package`, `folder` or `file`. Pass `kind` when the name does not say it, such as a file without an extension.
+
+## Site icons
+
+A website's own icon (a favicon) is a picture, not a file kind: show it with [Icon](/docs/components/icon) and `src`, with a `GlobeIcon` as the fallback when it fails. The kit never fetches favicons from a third-party service for you.
+
+## API Reference
+
+### FileIcon
+
+| Prop         | Type                     | Default     | Description                                        |
+| ------------ | ------------------------ | ----------- | -------------------------------------------------- |
+| `name`       | `string`                 | -           | The file's name or path.                           |
+| `kind`       | `FileKind`               | -           | The kind, when the name does not say it.           |
+| `type`       | `"file" \| "folder"`     | `"file"`    | A folder ignores `name`.                           |
+| `open`       | `boolean`                | `false`     | For a folder: drawn open.                          |
+| `variant`    | `"default" \| "color"`   | `"default"` | `color` tints each kind.                           |
+| `aria-label` | `string`                 | -           | Names an icon that stands alone.                   |

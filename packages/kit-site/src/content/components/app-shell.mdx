@@ -1,0 +1,103 @@
+---
+title: App Shell
+description: The app window, with a title bar across the top, the sidebar and the main column under it, and an optional dock.
+base: base
+component: true
+---
+
+<ComponentPreview name="app-shell-demo" type="block" />
+
+`AppShell` lays out the whole window. It is built around the [Sidebar](/docs/components/sidebar) family rather than beside it: the sidebar, its trigger, its collapse to icons and its sheet on phones are the Sidebar's own. The shell adds what a desktop app needs on top of that:
+
+- an optional [TitleBar](/docs/components/title-bar) across the top, with the columns laid out under it instead of under the whole viewport;
+- a shell that is exactly the viewport tall and never scrolls, while the main column scrolls on its own;
+- a sticky `AppShellHeader` at the top of the main column, which with `md:hidden` is the phone's top bar;
+- room for a [Dock](/docs/components/dock) at the end of the window.
+
+Nothing in the shell is fixed or transformed, so menus and dialogs opened from its columns are never trapped under a stacking context.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  AppShell,
+  AppShellBody,
+  AppShellHeader,
+  Sidebar,
+  SidebarContent,
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+  TitleBar,
+  TitleBarTitle,
+} from "@prismshadow/penguin-kit"
+
+export function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <SidebarProvider>
+      <AppShell>
+        <TitleBar platform="mac">
+          <SidebarTrigger />
+          <TitleBarTitle>PenguinHarness</TitleBarTitle>
+        </TitleBar>
+        <AppShellBody>
+          <Sidebar collapsible="icon">
+            <SidebarContent />
+          </Sidebar>
+          <SidebarInset>
+            <AppShellHeader>Sessions</AppShellHeader>
+            {children}
+          </SidebarInset>
+        </AppShellBody>
+      </AppShell>
+    </SidebarProvider>
+  )
+}
+```
+
+## Composition
+
+`SidebarProvider` goes outside the shell, so a `SidebarTrigger` on the title bar reaches the sidebar.
+
+```text
+SidebarProvider
+└── AppShell
+    ├── TitleBar
+    └── AppShellBody
+        ├── Sidebar
+        │   └── SidebarResizeHandle
+        ├── SidebarInset
+        │   ├── AppShellHeader
+        │   └── page
+        └── Dock
+```
+
+## Examples
+
+### Title bar and resizable sidebar
+
+The hero above: a Windows title bar with its own window controls, a sidebar that collapses to icons from the title bar's trigger and that the reader can size with [SidebarResizeHandle](/docs/components/sidebar#sidebarresizehandle). At phone width the sidebar becomes a sheet, opened from the trigger in the main column's header.
+
+### Dock
+
+A [Dock](/docs/components/dock) on the end of `AppShellBody` is a column beside the main column. Its header lines up with `AppShellHeader`.
+
+<ComponentPreview name="app-shell-dock" type="block" />
+
+## API Reference
+
+### AppShell
+
+The window: `h-svh`, a column that never scrolls. Takes the props of a `div`.
+
+### AppShellBody
+
+The row of columns under the title bar. The sidebar inside it is laid out in this row (`absolute`) instead of over the viewport (`fixed`), so it starts under the title bar. Under a title bar, the main column and a dock are ruled off from it. Takes the props of a `div`.
+
+### AppShellHeader
+
+A sticky bar, 48px tall, at the top of the main column: a `SidebarTrigger`, a [Breadcrumb](/docs/components/breadcrumb), the page's tools. Add `md:hidden` to make it the phone's top bar only. Takes the props of a `header`.

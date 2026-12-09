@@ -1,0 +1,45 @@
+---
+title: Hotkey Input
+description: Records a keyboard shortcut and shows it as keycaps.
+base: base
+component: true
+---
+
+<ComponentPreview name="hotkey-input-demo" />
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx
+import { HotkeyInput } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<HotkeyInput defaultValue="mod+k" onValueChange={(hotkey) => console.log(hotkey)} />
+```
+
+Focus the box and press the combination. It is written as a hotkey string, `"mod+shift+k"`, where `mod` is ⌘ on Apple devices and Ctrl elsewhere, and shown as [`Kbd`](/docs/components/kbd) keycaps in the platform's spelling (⌘⇧K, Ctrl Shift K). A combination needs a modifier unless it is a function key. Backspace or Delete on its own clears it; Escape and Tab leave the box. Letters are read by their key position, so Option+K records `alt+k`, not `˚`.
+
+`formatHotkey(value)` returns the keycaps of a stored string, to show a shortcut elsewhere (a menu, a tooltip).
+
+## Conflicts
+
+The input does not know your other shortcuts. Check the value and report a conflict with `aria-invalid` and a `FieldError`.
+
+<ComponentPreview name="hotkey-input-conflict" />
+
+## API Reference
+
+### HotkeyInput
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `string` | - | The shortcut, controlled; `""` for none. |
+| `defaultValue` | `string` | `""` | The shortcut, uncontrolled. |
+| `onValueChange` | `(value: string) => void` | - | Called when a shortcut is recorded or cleared. |
+| `placeholder` | `string` | "Record a shortcut" | Shown while empty. |
+| `disabled` | `boolean` | `false` | |
+| `id`, `aria-*` | | | Passed to the focusable box. |

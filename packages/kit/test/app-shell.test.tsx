@@ -1,0 +1,57 @@
+// app shell build-out
+import { renderToStaticMarkup } from "react-dom/server"
+import { describe, expect, it } from "vitest"
+import { Dock, DockContent, DockTab, DockTabList } from "../src/components/dock"
+import { KitProvider } from "../src/components/kit-provider"
+import { TitleBar, TitleBarControl, TitleBarControls } from "../src/components/title-bar"
+
+describe("Dock", () => {
+  it("keeps a closed dock and every tab's body mounted, inert and hidden", () => {
+    const html = renderToStaticMarkup(
+      <Dock open={false} defaultValue="a">
+        <DockTabList>
+          <DockTab value="a">A</DockTab>
+          <DockTab value="b">B</DockTab>
+        </DockTabList>
+        <DockContent value="a">terminal scrollback</DockContent>
+        <DockContent value="b">editor draft</DockContent>
+      </Dock>
+    )
+    expect(html).toContain('data-state="closed"')
+    expect(html).toContain("inert")
+    expect(html).toContain("terminal scrollback")
+    expect(html).toContain("editor draft")
+  })
+
+  it("names a tab's close button after the tab", () => {
+    const html = renderToStaticMarkup(
+      <Dock defaultValue="a">
+        <DockTabList>
+          <DockTab value="a" onClose={() => {}}>
+            README.md
+          </DockTab>
+        </DockTabList>
+      </Dock>
+    )
+    expect(html).toContain('aria-label="Close tab: README.md"')
+    expect(html).toContain('tabindex="-1"')
+  })
+})
+
+describe("TitleBar", () => {
+  it("names the window controls from the kit strings", () => {
+    const html = renderToStaticMarkup(
+      <KitProvider locale="zh">
+        <TitleBar platform="windows">
+          <TitleBarControls>
+            <TitleBarControl action="minimize" />
+            <TitleBarControl action="close" />
+          </TitleBarControls>
+        </TitleBar>
+      </KitProvider>
+    )
+    expect(html).toContain('aria-label="最小化"')
+    expect(html).toContain('aria-label="关闭窗口"')
+    expect(html).toContain('data-platform="windows"')
+  })
+})

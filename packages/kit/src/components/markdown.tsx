@@ -12,10 +12,10 @@ import { cn } from "../lib/utils"
 import {
   Citation,
   CitationContent,
-  CitationQuote,
+  CitationDescription,
   CitationSource,
+  CitationTitle,
   CitationTrigger,
-  type CitationItem,
 } from "./citation"
 import {
   CodeBlock,
@@ -208,13 +208,22 @@ function MarkdownLink({ node: _node, href, children, ...props }: React.Component
   )
 }
 
+/** A source an answer cites. Markdown takes a list of these as `citations`. */
+interface CitationItem {
+  url: string
+  title?: string
+  /** An excerpt from the source, one or two lines. */
+  summary?: string
+}
+
 function MarkdownCitation({ index, item }: { index: string; item: CitationItem }) {
   return (
-    <Citation>
-      <CitationTrigger href={item.url}>{index}</CitationTrigger>
+    <Citation index={Number(index)} href={item.url}>
+      <CitationTrigger />
       <CitationContent>
-        <CitationSource href={item.url} title={item.title} />
-        {item.summary && <CitationQuote>{item.summary}</CitationQuote>}
+        <CitationSource />
+        {item.title && <CitationTitle>{item.title}</CitationTitle>}
+        {item.summary && <CitationDescription>{item.summary}</CitationDescription>}
       </CitationContent>
     </Citation>
   )
@@ -504,4 +513,4 @@ function Markdown({
   )
 }
 
-export { Markdown, MarkdownProvider, type MarkdownBlockTrailer, type MarkdownOptions }
+export { Markdown, MarkdownProvider, type CitationItem, type MarkdownBlockTrailer, type MarkdownOptions }

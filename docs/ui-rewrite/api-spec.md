@@ -56,6 +56,7 @@ Reviewers check every component against this page. A finding that cites a rule h
    | Toast | title and description unclamped | title stops at 3 lines, description at 4, full text in `title` and to screen readers | DESIGN.md §Long content | none: put detail behind the toast's action |
    | `TabsList variant="line"` | each `TabsTrigger` draws its own `after:` underline | one `[data-slot=tabs-indicator]` element, the list's last child, slides to the active tab | DESIGN.md §Motion | style it with `[&_[data-slot=tabs-indicator]]:bg-primary` on `TabsList` |
    | `CardFooter`, `DialogFooter`, `AlertDialogFooter` | no wrap | `flex-wrap` (plain, not reversed) | DESIGN.md §Long content | `flex-nowrap` |
+   | `DialogContent`, `AlertDialogContent` | `grid gap-4` | `flex flex-col gap-4` (the scroll hint needs a flex container); children stretch as before | DESIGN.md §Long content, dialog and alert-dialog pages | none on the content: wrap the children in `<div className="grid grid-cols-2 gap-4">` |
 
 ## 6. Accessibility and behavior
 

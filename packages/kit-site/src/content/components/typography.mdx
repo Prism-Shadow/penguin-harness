@@ -5,7 +5,7 @@ base: base
 component: true
 ---
 
-The classes below are shadcn/ui's typography recipes: copy them onto your own elements. For text you do not write element by element, the kit adds a few components that carry the same recipes: `Typography` styles plain HTML inside it (rendered Markdown, a CMS body), `Heading` and `Text` give one element a role, `InlineCode` marks a code span, and `ClampedText` keeps long text to a few lines with an Expand action.
+The classes below are shadcn/ui's typography recipes: copy them onto your own elements. For text you do not write element by element, the kit adds a few components that carry the same recipes: `Typography` styles plain HTML inside it (rendered Markdown, a CMS body), `Heading` and `Text` give one element a role, and `InlineCode` marks a code span. To keep long text to a few lines, use [Clamped Text](/docs/components/clamped-text).
 
 <ComponentPreview
   name="typography-demo"
@@ -66,11 +66,14 @@ The classes below are shadcn/ui's typography recipes: copy them onto your own el
 <ComponentPreview name="typography-muted" />
 
 
+## Long text
+
+To cut a long paragraph after a few lines with "Show more" to read the rest, use [Clamped Text](/docs/components/clamped-text).
+
 ## Components
 
 ```tsx showLineNumbers
 import {
-  ClampedText,
   Heading,
   InlineCode,
   Text,
@@ -91,12 +94,6 @@ import {
 `Heading` renders `h<level>` on the scale above. `Text` renders a `p` in one of the roles: `default`, `lead`, `large`, `small`, `muted` and `caption`. Both take `render` to keep the look on another element; a heading rendered as something else keeps its outline level through `role="heading"` and `aria-level`.
 
 <ComponentPreview name="typography-heading-text" previewClassName="h-auto" />
-
-### Clamped Text
-
-`ClampedText` shows the first `lines` lines (3 by default) and an Expand action, only when the text really runs past them. An unbroken token, such as a URL or a JSON blob, wraps anywhere instead of widening the line.
-
-<ComponentPreview name="typography-clamped-text" previewClassName="h-auto" />
 
 ## API Reference
 
@@ -125,10 +122,3 @@ import {
 ### InlineCode
 
 A `code` element. It accepts the props of `code`.
-
-### ClampedText
-
-| Prop       | Type                        | Default | Description                              |
-| ---------- | --------------------------- | ------- | ---------------------------------------- |
-| `lines`    | `1 \| 2 \| 3 \| 4 \| 5 \| 6` | `3`     | How many lines show before Expand.       |
-| `children` | `React.ReactNode`           | -       | The text.                                |

@@ -138,12 +138,12 @@
 }
 
 /*
- * CJK punctuation. Mona Sans has its own glyphs for the ellipsis, the em dash and the curly
- * quotes, so in Chinese "……" would be drawn as six small Latin dots on the baseline and "——" as a
- * short Latin dash. In Chinese text these code points come from the platform CJK face instead:
- * this alias holds only them (unicode-range) and leads the font stack under :lang(zh). English
- * text keeps Mona Sans's glyphs. The CJK ranges (U+3000-303F, U+FF00-FFEF) are listed so the
- * alias is used for them too, though Mona Sans has none of them anyway.
+ * CJK punctuation. Geist has its own glyphs for the ellipsis, the em dash and the curly quotes, so
+ * in Chinese "……" would be drawn as six small Latin dots on the baseline and "——" as a short
+ * Latin dash. In Chinese text these code points come from the platform CJK face instead: this
+ * alias holds only them (unicode-range) and leads the font stack under :lang(zh). English text
+ * keeps Geist's glyphs. The CJK ranges (U+3000-303F, U+FF00-FFEF) are listed so the alias is used
+ * for them too, though Geist has none of them anyway.
  */
 @font-face {
   font-family: "PK CJK Punctuation";
@@ -163,9 +163,13 @@
 }
 
 :root:lang(zh) {
-  --font-sans: "PK CJK Punctuation", "Mona Sans Variable", "Mona Sans", ui-sans-serif, system-ui,
-    -apple-system, "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI",
-    "Noto Sans SC", "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  /* Built on --font-sans-latin, so an app that sets its own Latin face there gets it in Chinese
+     pages too (see DESIGN.md, Typography). */
+  --font-sans: "PK CJK Punctuation", var(--font-sans-latin);
+  /* Chinese is never squeezed by tracking (DESIGN.md, Principles): the tracking utilities that
+     tighten Latin headings set no letter-spacing in Chinese text. */
+  --tracking-tighter: 0em;
+  --tracking-tight: 0em;
 }
 
 /* An element marked lang="en" inside a Chinese page inherits the computed CJK-led stack above, so
@@ -173,15 +177,17 @@
    stack back; :where keeps this below any font utility. */
 :where(:root:lang(zh) [lang]:lang(en)) {
   font-family: var(--font-sans-latin);
+  --tracking-tighter: -0.05em;
+  --tracking-tight: -0.025em;
 }
 
 :root {
-  --font-sans-latin: "Mona Sans Variable", "Mona Sans", ui-sans-serif, system-ui, -apple-system,
+  --font-sans-latin: "Geist Variable", "Geist", ui-sans-serif, system-ui, -apple-system,
     "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Noto Sans SC",
     "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
   --font-sans: var(--font-sans-latin);
   --font-heading: var(--font-sans);
-  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SF Mono", Menlo,
+  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo,
     Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
 
   --radius: 0.5rem;
@@ -339,12 +345,6 @@
   }
   body {
     @apply bg-background text-foreground font-sans;
-  }
-  .font-heading,
-  h1,
-  h2,
-  h3 {
-    font-stretch: 110%;
   }
   ::selection {
     @apply bg-selection text-selection-foreground;

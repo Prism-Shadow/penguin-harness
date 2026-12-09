@@ -5,9 +5,7 @@ import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "../lib/utils"
-import { useKitStrings } from "./kit-provider"
 
-import { Button } from "./button"
 
 /**
  * The reading box: shadcn/ui's typography recipes (the classes on the Typography page) applied to
@@ -143,65 +141,6 @@ function InlineCode({ className, ...props }: React.ComponentProps<"code">) {
   )
 }
 
-/**
- * Text that may run long (a provider's error, a raw message), clamped to a few lines with an
- * Expand action after it, shown only when the text really runs past them. Measured before paint
- * and whenever its box resizes, so the action never arrives a frame late.
- */
-function ClampedText({
-  className,
-  lines = 3,
-  children,
-  ...props
-}: React.ComponentProps<"span"> & {
-  /** How many lines show before Expand. */
-  lines?: 1 | 2 | 3 | 4 | 5 | 6
-}) {
-  const t = useKitStrings()
-  const ref = React.useRef<HTMLSpanElement>(null)
-  const id = React.useId()
-  const [open, setOpen] = React.useState(false)
-  const [long, setLong] = React.useState(false)
-
-  React.useLayoutEffect(() => {
-    const el = ref.current
-    if (!el || open) return
-    const measure = () => setLong(el.scrollHeight > el.clientHeight + 1)
-    measure()
-    if (typeof ResizeObserver === "undefined") return
-    const observer = new ResizeObserver(measure)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [children, lines, open])
-
-  return (
-    <span data-slot="clamped-text" data-open={open || undefined} className={cn("pk-clamped-text contents", className)} {...props}>
-      <span
-        ref={ref}
-        id={id}
-        data-slot="clamped-text-content"
-        className="pk-clamped-text-content block min-w-0 wrap-anywhere"
-        style={open ? undefined : { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: lines, overflow: "hidden" }}
-      >
-        {children}
-      </span>
-      {(long || open) && (
-        <Button
-          data-slot="clamped-text-toggle"
-          variant="link"
-          size="xs"
-          aria-expanded={open}
-          aria-controls={id}
-          className="pk-clamped-text-toggle"
-          onClick={() => setOpen((was) => !was)}
-        >
-          {open ? t.collapseText : t.expandText}
-        </Button>
-      )}
-    </span>
-  )
-}
-
 export {
   Typography,
   typographyVariants,
@@ -210,5 +149,4 @@ export {
   Text,
   textVariants,
   InlineCode,
-  ClampedText,
 }

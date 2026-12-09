@@ -3,7 +3,7 @@
  * A page missing here still shows, under "Other", so a new component is never hidden.
  */
 export const componentGroups: { id: string; title: { en: string; zh: string }; slugs: string[] }[] = [
-  { id: "actions", title: { en: "Actions", zh: "操作" }, slugs: ["button", "button-group", "toggle", "toggle-group", "kbd"] },
+  { id: "actions", title: { en: "Actions", zh: "操作" }, slugs: ["button", "button-group", "toggle", "toggle-group", "copy-button", "kbd", "link"] },
   {
     id: "forms",
     title: { en: "Forms", zh: "表单" },
@@ -12,7 +12,9 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "label",
       "input",
       "input-group",
+      "search-input",
       "textarea",
+      "number-input",
       "select",
       "native-select",
       "combobox",
@@ -21,16 +23,22 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "switch",
       "slider",
       "input-otp",
+      "segmented",
+      "tag-input",
+      "hotkey-input",
       "date-picker",
       "calendar",
+      "color-picker",
+      "rating",
+      "file-upload",
     ],
   },
   {
     id: "data-display",
     title: { en: "Data display", zh: "数据展示" },
-    slugs: ["card", "item", "table", "data-table", "badge", "avatar", "typography", "empty", "skeleton", "chart"],
+    slugs: ["card", "item", "table", "data-table", "badge", "avatar", "typography", "empty", "skeleton", "chart", "description-list", "meta-line", "stat", "animated-number", "elapsed-time", "tree", "file-icon", "icon", "timeline", "entity-card", "image", "clamped-text"],
   },
-  { id: "feedback", title: { en: "Feedback", zh: "反馈" }, slugs: ["alert", "progress", "spinner", "toast"] },
+  { id: "feedback", title: { en: "Feedback", zh: "反馈" }, slugs: ["alert", "progress", "spinner", "toast", "status", "staged-progress"] },
   {
     id: "overlays",
     title: { en: "Overlays", zh: "浮层" },
@@ -53,12 +61,22 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "aspect-ratio",
       "carousel",
       "direction",
+      "stepper",
+      "toc",
+      "sortable-list",
     ],
   },
-  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block", "markdown", "diff", "log-view", "code-editor", "mermaid", "math-formula", "html-preview", "find-bar", "citation", "qr-code", "video", "emoji-picker"] },
+  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block", "markdown", "diff", "log-view", "code-editor", "mermaid", "math-formula", "html-preview", "find-bar", "editable-text", "citation", "qr-code", "video", "emoji-picker"] },
   {
     id: "chat",
     title: { en: "Chat and agent", zh: "对话与智能体" },
-    slugs: ["message-scroller", "message", "bubble", "attachment", "trace", "questionnaire", "marker"],
+    slugs: ["message-scroller", "message", "bubble", "prompt-input", "attachment", "reasoning", "tool", "confirmation", "trace", "plan", "questionnaire", "marker", "suggestions", "context-usage", "model-selector", "subagent-chip", "changes", "chat-header"],
+  },
+  // app shell build-out (Section and TabBar belong under Navigation and layout, FloatingPanel under
+  // Overlays in inventory.md; kept here so the merge touches one line)
+  {
+    id: "app-shell",
+    title: { en: "App shell", zh: "应用框架" },
+    slugs: ["app-shell", "title-bar", "page-header", "section", "dock", "tab-bar", "floating-panel", "floating-ball"],
   },
 ]

@@ -5,6 +5,9 @@ import { createRoot } from "react-dom/client"
 import { BrowserRouter, Outlet, Route, Routes, useParams } from "react-router"
 import { TooltipProvider } from "@prismshadow/penguin-kit"
 
+import { BlocksPage, BlockView } from "./pages/blocks"
+import { ChartsPage } from "./pages/charts"
+import { ColorsPage } from "./pages/colors"
 import { ComponentsIndex } from "./pages/components-index"
 import { DocsPage } from "./pages/docs-page"
 import { HomePage } from "./pages/home"
@@ -12,6 +15,7 @@ import { TokensPage } from "./pages/tokens"
 import { ExampleView, isBlockExample, SiteToaster } from "./site/component-preview"
 import { DocsSidebar } from "./site/docs-sidebar"
 import { PrefsKitProvider, PrefsProvider } from "./site/prefs"
+import { SiteFooter } from "./site/site-footer"
 import { SiteHeader } from "./site/site-header"
 import { StressIndex, StressRoute } from "./site/stress"
 
@@ -22,6 +26,7 @@ function SiteLayout() {
       <main className="flex flex-1 flex-col">
         <Outlet />
       </main>
+      <SiteFooter />
     </div>
   )
 }
@@ -65,11 +70,17 @@ function App() {
         <BrowserRouter basename={import.meta.env.BASE_URL}>
           <Routes>
             <Route path="/view/:name" element={<ViewPage />} />
+            <Route path="/view/blocks/:name" element={<BlockView />} />
             <Route path="/stress" element={<StressIndex />} />
             <Route path="/stress/:name" element={<StressRoute />} />
             <Route element={<SiteLayout />}>
               <Route index element={<HomePage />} />
               <Route path="/tokens" element={<TokensPage />} />
+              <Route path="/blocks" element={<BlocksPage />} />
+              <Route path="/blocks/:category" element={<BlocksPage />} />
+              <Route path="/colors" element={<ColorsPage />} />
+              <Route path="/charts" element={<ChartsPage />} />
+              <Route path="/charts/:type" element={<ChartsPage />} />
               <Route element={<DocsLayout />}>
                 <Route path="/docs" element={<DocsPage kind="doc" />} />
                 <Route path="/docs/components" element={<ComponentsIndex />} />

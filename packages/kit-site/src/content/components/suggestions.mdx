@@ -1,0 +1,67 @@
+---
+title: Suggestions
+description: A row of follow-ups the person can send with one press.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="suggestions-demo"
+  previewClassName="h-auto"
+/>
+
+`Suggestions` offers prompts the person can send without typing: starters on an empty conversation, follow-ups under a reply. Each `Suggestion` is a small outline [Button](/docs/components/button) whose `onClick` receives its text.
+
+The row stays on one line and scrolls sideways, fading at the edge it can scroll toward. While it overflows it is a tab stop, so the hidden suggestions are reachable by keyboard.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import { Suggestion, Suggestions } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Suggestions>
+  <Suggestion suggestion="Fix the failing build" onClick={(text) => console.log(text)} />
+  <Suggestion suggestion="Write tests for the form" onClick={(text) => console.log(text)} />
+</Suggestions>
+```
+
+## Examples
+
+### Follow-ups that wrap
+
+Add `flex-wrap` to let a short list wrap instead of scrolling, and a quieter `variant` for follow-ups under a reply.
+
+<ComponentPreview
+  name="suggestions-wrap"
+  previewClassName="h-auto"
+/>
+
+### With a prompt input
+
+shadcn/ui's AI Elements page puts the row over the composer and answers each suggestion in the thread.
+
+<ComponentPreview
+  name="suggestion-demo"
+  previewClassName="h-auto"
+/>
+
+## API Reference
+
+### Suggestions
+
+A `div` that scrolls sideways.
+
+### Suggestion
+
+A `Button`, `variant="outline"` and `size="sm"` by default.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `suggestion` | `string` | - | The text to send. Also the label unless you pass children. |
+| `onClick` | `(suggestion: string, event) => void` | - | Called with the suggestion's text. |

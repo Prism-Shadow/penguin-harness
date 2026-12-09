@@ -1,0 +1,104 @@
+---
+title: Floating Panel
+description: A panel that floats in a corner of the viewport beside the page, for a side conversation, a running task or an inspector.
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/dialog
+  api: https://base-ui.com/react/components/dialog#api-reference
+---
+
+<ComponentPreview name="floating-panel-demo" />
+
+A floating panel is a non-modal [Dialog](/docs/components/dialog): the page stays usable while it is open, a click outside does not close it, and Esc does. It is pinned to a corner of the viewport and grows from it. The reader can resize it from its inner corner, by pointer or, with the grip focused, the arrow keys; its `min-*` and `max-*` sizes bound the resize.
+
+Use a [Sheet](/docs/components/sheet) for a side panel that takes the page's attention, and a [Popover](/docs/components/popover) for something anchored to a control.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Button,
+  FloatingPanel,
+  FloatingPanelBody,
+  FloatingPanelContent,
+  FloatingPanelHeader,
+  FloatingPanelTitle,
+  FloatingPanelTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<FloatingPanel>
+  <FloatingPanelTrigger render={<Button variant="outline" />}>Open</FloatingPanelTrigger>
+  <FloatingPanelContent>
+    <FloatingPanelHeader>
+      <FloatingPanelTitle>Task output</FloatingPanelTitle>
+    </FloatingPanelHeader>
+    <FloatingPanelBody>…</FloatingPanelBody>
+  </FloatingPanelContent>
+</FloatingPanel>
+```
+
+## Composition
+
+```text
+FloatingPanel
+├── FloatingPanelTrigger
+└── FloatingPanelContent
+    ├── FloatingPanelHeader
+    │   ├── FloatingPanelTitle
+    │   └── FloatingPanelDescription
+    ├── FloatingPanelBody
+    └── FloatingPanelFooter
+```
+
+## Examples
+
+### Placement
+
+<ComponentPreview name="floating-panel-placement" />
+
+## API Reference
+
+### FloatingPanel
+
+| Prop                      | Type                      | Default |
+| ------------------------- | ------------------------- | ------- |
+| `open`                    | `boolean`                 |         |
+| `defaultOpen`             | `boolean`                 | `false` |
+| `onOpenChange`            | `(open: boolean) => void` |         |
+| `modal`                   | `boolean \| "trap-focus"` | `false` |
+| `disablePointerDismissal` | `boolean`                 | `true`  |
+
+Base UI's `Dialog.Root` with a floating panel's defaults.
+
+### FloatingPanelContent
+
+| Prop              | Type                                                           | Default          |
+| ----------------- | -------------------------------------------------------------- | ---------------- |
+| `placement`       | `"bottom-right" \| "bottom-left" \| "top-right" \| "top-left"` | `"bottom-right"` |
+| `resizable`       | `boolean`                                                      | `true`           |
+| `showCloseButton` | `boolean`                                                      | `true`           |
+
+`w-96 h-[28rem]` by default, `min-w-72 min-h-48`, and never past the viewport less 1rem on each side; set your own with `className`.
+
+### FloatingPanelHeader, FloatingPanelTitle, FloatingPanelDescription
+
+The panel's head, ruled off from the body. The title names the panel for assistive technology.
+
+### FloatingPanelBody
+
+Takes the height between the header and the footer, and scrolls.
+
+### FloatingPanelFooter
+
+A row of controls on a muted ground: a composer, actions.
+
+### FloatingPanelTrigger, FloatingPanelClose
+
+Base UI's `Dialog.Trigger` and `Dialog.Close`.

@@ -60,6 +60,8 @@ Dialog
     └── DialogFooter
 ```
 
+**This differs from shadcn/ui.** `DialogContent` is a flex column, not a grid, so its scroll hint can sit on the bottom edge (see [Scrollable Content](#scrollable-content)). Children still stretch to the full width and are spaced by `gap-4`, so shadcn/ui layouts render the same. A grid class on `DialogContent` itself (`grid-cols-2`) does nothing: wrap the children instead, `<div className="grid grid-cols-2 gap-4">…</div>`.
+
 ## Initial Focus
 
 **This differs from shadcn/ui.** When the dialog opens, focus goes to its first control outside the footer, else to its close button, never to a footer action: Enter right after opening must not confirm (DESIGN.md §Focus). Base UI on its own focuses the first tabbable element. Your own `initialFocus` wins: pass a ref to focus a specific element, or `false` to leave focus where it was (Base UI does not move it, so it stays on the trigger). To focus the popup itself, pass a ref to the content: `initialFocus={popupRef}` with `ref={popupRef}`.

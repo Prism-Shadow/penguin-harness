@@ -790,6 +790,146 @@ function SidebarMenuSubButton({
   })
 }
 
+// app shell build-out
+/**
+ * Lets the reader size the open sidebar by dragging its end edge (or with the arrow keys while it
+ * has focus; Home and End go to the bounds, a double click back to the width it started with).
+ * Put it inside `Sidebar`, in place of `SidebarRail`. It writes `--sidebar-width` on the provider
+ * while it moves, so nothing re-renders per frame, and reports the width in px: `onValueChange`
+ * on every move, `onValueCommitted` once per gesture, which is when to store it. Hand the stored
+ * width back through the provider's `style={{ "--sidebar-width": "280px" }}`.
+ * It is hidden while the sidebar is collapsed and on phones, where the sidebar is a sheet.
+ */
+function SidebarResizeHandle({
+  className,
+  min = 200,
+  max = 480,
+  step = 16,
+  onValueChange,
+  onValueCommitted,
+  onPointerDown,
+  onKeyDown,
+  onDoubleClick,
+  ...props
+}: Omit<React.ComponentProps<"div">, "children"> & {
+  /** The narrowest the reader can make it, in px. */
+  min?: number
+  /** The widest, in px; never more than 60% of the window. */
+  max?: number
+  /** How far one arrow key moves it, in px. */
+  step?: number
+  onValueChange?: (width: number) => void
+  onValueCommitted?: (width: number) => void
+}) {
+  const t = useKitStrings()
+  const { isMobile, state } = useSidebar()
+  const ref = React.useRef<HTMLDivElement>(null)
+  const initial = React.useRef<number | null>(null)
+  const [width, setWidth] = React.useState<number | null>(null)
+
+  const parts = () => {
+    const handle = ref.current
+    const wrapper = handle?.closest<HTMLElement>('[data-slot="sidebar-wrapper"]') ?? null
+    const container = handle?.closest<HTMLElement>('[data-slot="sidebar-container"]') ?? null
+    const side = container?.getAttribute("data-side") === "right" ? "right" : "left"
+    return { wrapper, container, side }
+  }
+  const bound = (px: number) =>
+    Math.round(Math.min(Math.min(max, window.innerWidth * 0.6), Math.max(min, px)))
+  const apply = (px: number) => {
+    const { wrapper } = parts()
+    if (!wrapper) return px
+    wrapper.style.setProperty("--sidebar-width", `${px}px`)
+    setWidth(px)
+    onValueChange?.(px)
+    return px
+  }
+  const current = () => width ?? min
+
+  // The width it starts at: what the arrow keys step from, and what a double click returns to.
+  React.useLayoutEffect(() => {
+    if (isMobile || state === "collapsed" || initial.current !== null) return
+    const measured = parts().container?.getBoundingClientRect().width
+    if (measured) {
+      initial.current = Math.round(measured)
+      setWidth(Math.round(measured))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMobile, state])
+
+  if (isMobile) return null
+
+  return (
+    <div
+      ref={ref}
+      role="separator"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-label={t.resizeSidebar}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={Math.round(current())}
+      data-slot="sidebar-resize-handle"
+      data-sidebar="resize-handle"
+      className={cn(
+        "pk-sidebar-resize-handle absolute inset-y-0 z-20 w-2 min-w-0! touch-none group-data-[side=left]:-end-1 group-data-[side=right]:-start-1 group-data-[state=collapsed]:hidden",
+        className
+      )}
+      onPointerDown={(event) => {
+        onPointerDown?.(event)
+        if (event.defaultPrevented || event.button !== 0) return
+        const { wrapper, container, side } = parts()
+        if (!wrapper || !container) return
+        event.preventDefault()
+        const handle = event.currentTarget
+        handle.setPointerCapture(event.pointerId)
+        wrapper.setAttribute("data-resizing", "")
+        const edge = container.getBoundingClientRect()
+        let last = edge.width
+        const move = (e: PointerEvent) => {
+          last = apply(bound(side === "left" ? e.clientX - edge.left : edge.right - e.clientX))
+        }
+        const up = () => {
+          wrapper.removeAttribute("data-resizing")
+          handle.removeEventListener("pointermove", move)
+          handle.removeEventListener("pointerup", up)
+          handle.removeEventListener("pointercancel", up)
+          if (last !== edge.width) onValueCommitted?.(last)
+        }
+        handle.addEventListener("pointermove", move)
+        handle.addEventListener("pointerup", up)
+        handle.addEventListener("pointercancel", up)
+      }}
+      onKeyDown={(event) => {
+        onKeyDown?.(event)
+        if (event.defaultPrevented) return
+        const grow = parts().side === "left" ? 1 : -1
+        const next =
+          event.key === "ArrowRight"
+            ? current() + step * grow
+            : event.key === "ArrowLeft"
+              ? current() - step * grow
+              : event.key === "Home"
+                ? min
+                : event.key === "End"
+                  ? max
+                  : null
+        if (next === null) return
+        event.preventDefault()
+        const committed = apply(bound(next))
+        onValueCommitted?.(committed)
+      }}
+      onDoubleClick={(event) => {
+        onDoubleClick?.(event)
+        if (event.defaultPrevented || initial.current === null) return
+        const committed = apply(initial.current)
+        onValueCommitted?.(committed)
+      }}
+      {...props}
+    />
+  )
+}
+
 export {
   Sidebar,
   SidebarContent,
@@ -816,4 +956,6 @@ export {
   SidebarTrigger,
   useSidebar,
   sidebarMenuButtonVariants,
+  // app shell build-out
+  SidebarResizeHandle,
 }

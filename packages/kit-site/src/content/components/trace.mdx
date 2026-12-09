@@ -305,6 +305,95 @@ Render the tool calls of your own message, mapping each call's state to a row: a
   previewClassName="h-auto"
 />
 
+## Activity Group
+
+A run of steps between two pieces of a reply folds under one head. Once settled, the head says what happened and how long it took; while it runs, it names the current step, so a collapsed group still shows what the agent is doing. The steps inside are [Reasoning](/docs/components/reasoning) and [Tool](/docs/components/tool) lines.
+
+<ComponentPreview
+  name="trace-activity-group"
+  previewClassName="h-auto"
+/>
+
+## More Patterns
+
+The patterns of shadcn/ui's AI Elements, each built from `Trace` parts.
+
+### Chain of Thought
+
+<ComponentPreview
+  name="chain-of-thought-basic"
+  previewClassName="h-auto"
+/>
+
+### Sources
+
+<ComponentPreview
+  name="sources-basic"
+  previewClassName="h-auto"
+/>
+
+### Inline Citation
+
+<ComponentPreview
+  name="inline-citation-demo"
+  previewClassName="h-auto"
+/>
+
+### Task
+
+<ComponentPreview
+  name="task-basic"
+  previewClassName="h-auto"
+/>
+
+### Queue
+
+<ComponentPreview
+  name="queue-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="queue-descriptions"
+  previewClassName="h-auto"
+/>
+
+### Terminal
+
+<ComponentPreview
+  name="terminal-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="terminal-error"
+  previewClassName="h-auto"
+/>
+
+### Test Results
+
+<ComponentPreview
+  name="test-results-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="test-results-suites"
+  previewClassName="h-auto"
+/>
+
+### Stack Trace
+
+<ComponentPreview
+  name="stack-trace-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="stack-trace-frames"
+  previewClassName="h-auto"
+/>
+
 ## Accessibility
 
 `Trace` adds no roles of its own. Each line gets its semantics from the element that wraps it.

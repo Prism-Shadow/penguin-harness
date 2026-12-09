@@ -1,0 +1,66 @@
+---
+title: Segmented
+description: A 2- to 5-way choice drawn as one control, with the chosen option raised.
+base: base
+component: true
+---
+
+<ComponentPreview name="segmented-demo" />
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes: it is not on npm yet, and it needs its style sheet, the `style-penguin` class and its providers.
+
+## Usage
+
+```tsx
+import { Segmented, SegmentedItem } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Segmented defaultValue="system" aria-label="Theme">
+  <SegmentedItem value="light">Light</SegmentedItem>
+  <SegmentedItem value="dark">Dark</SegmentedItem>
+  <SegmentedItem value="system">System</SegmentedItem>
+</Segmented>
+```
+
+Use it for a short, exclusive choice that changes a view or a setting at once: a theme, a time range, a channel. It is a radio group (Base UI's [Radio Group](https://base-ui.com/react/components/radio)) with the look of the default `TabsList`: exactly one option is on, the group is one tab stop that rests on the chosen option, and the arrow keys choose the next one. For a row of buttons that can all be off, or several on, use `ToggleGroup`. Name the group with `aria-label` or `aria-labelledby`. For a choice between panels of content, use `Tabs`; for more than five options, a `Select`.
+
+The options share the width evenly while there is room. In a row too narrow for them, a label wraps onto a second line rather than being cut or pushing the control past its container. Add `className="w-full"` to fill the row.
+
+## Icons
+
+<ComponentPreview name="segmented-icons" />
+
+An icon-only option needs an `aria-label`.
+
+## Sizes
+
+<ComponentPreview name="segmented-sizes" />
+
+## Full width and disabled
+
+<ComponentPreview name="segmented-full-width" />
+
+## API Reference
+
+### Segmented
+
+Accepts the props of Base UI's `RadioGroup`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `string` | - | The chosen option, controlled. |
+| `defaultValue` | `string` | - | The chosen option, uncontrolled. |
+| `onValueChange` | `(value: string) => void` | - | Called when another option is chosen. |
+| `size` | `"sm" \| "default" \| "lg"` | `"default"` | 28, 32 or 36px tall. |
+
+### SegmentedItem
+
+Accepts the props of Base UI's `Radio.Root`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `string` | - | The option's value. |
+| `disabled` | `boolean` | `false` | |
