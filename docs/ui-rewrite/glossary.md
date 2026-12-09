@@ -81,6 +81,12 @@ Status:
 | collapsible | **折叠面板** | noun: the Collapsible component | — |  | proposed |
 | callout | **提示块** | noun: an Alert used in page content; pair as 提示块 Alert | — |  | proposed |
 | banner | **横幅** | noun: AlertBanner, a notice that owns a row | — |  | proposed |
+| field | **字段** | noun: a form field and the Field component; pair as 字段 Field | 栏位 / 表单项 for a field |  | proposed |
+| dialog | **对话框** | noun: the Dialog component; pair as 对话框 Dialog | 弹窗 / 弹框 for a dialog |  | proposed |
+| empty state | **空状态** | noun: the Empty component and what a view shows with nothing in it | 空白页 / 缺省页 for an empty state |  | proposed |
+| skeleton | **骨架屏** | noun: the Skeleton component, a placeholder in the shape of the content | 骨架图 / 占位图 for a skeleton |  | proposed |
+| read-only | **只读** | adjective: a value that can be read and copied but not changed | 唯读 for read-only |  | proposed |
+| keyboard shortcut | **快捷键** | noun: a key or key combination that runs an action | 热键 for a keyboard shortcut |  | proposed |
 <!-- /glossary:terms -->
 
 ## Typography
@@ -226,6 +232,12 @@ compare the same English string's Chinese.
 | collapsible | 折叠面板 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
 | callout | 提示块 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
 | banner | 横幅 | Agrees | Added with the Patterns pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/choosing-a-surface.zh.mdx` |
+| field | 字段 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/forms.zh.mdx` |
+| dialog | 对话框 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/destructive-actions.zh.mdx` |
+| empty state | 空状态 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/empty-states.zh.mdx` |
+| skeleton | 骨架屏 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/loading.zh.mdx` |
+| read-only | 只读 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/disabled-and-read-only.zh.mdx` |
+| keyboard shortcut | 快捷键 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/keyboard-shortcuts.zh.mdx` |
 <!-- /glossary:original -->
 
 Other checks of the original:
