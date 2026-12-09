@@ -49,6 +49,55 @@ interface KitStrings {
   clear: string
   /** Button that removes a combobox chip; followed by the chip's text when it is plain text. */
   remove: string
+  // content build-out
+  /** Name of a Mermaid diagram. */
+  diagram: string
+  /** Shown over a diagram's source when Mermaid cannot draw it and gives no message. */
+  diagramError: string
+  /** Name of a citation marker; `{marker}` is replaced by its number or label. */
+  citationSource: string
+  /** FindField: the input's placeholder and name. */
+  find: string
+  previousMatch: string
+  nextMatch: string
+  closeFind: string
+  /** FindField: no match for the query. */
+  noResults: string
+  /** FindField: the counter read aloud; `{index}` and `{count}` are replaced. */
+  matchCount: string
+  /** Diff: the change summary read aloud; `{added}` and `{removed}` are replaced. */
+  diffStat: string
+  /** Diff: a fold of unchanged lines; `{count}` is replaced. */
+  unchangedLines: string
+  /** LogView: the button that scrolls back to the newest line and follows it again. */
+  jumpToLatest: string
+  codeEditor: string
+  /** HtmlPreview: the two views and the frame's name. */
+  preview: string
+  source: string
+  htmlPreview: string
+  qrCode: string
+  qrCodeExpired: string
+  refresh: string
+  /** Video controls. */
+  play: string
+  pause: string
+  mute: string
+  unmute: string
+  volume: string
+  seek: string
+  fullscreen: string
+  exitFullscreen: string
+  playbackSpeed: string
+  videoError: string
+  /** EmojiPicker. */
+  searchEmoji: string
+  noEmojiFound: string
+  skinTone: string
+  /** ClampedText. */
+  expandText: string
+  collapseText: string
+  matchCase: string
 }
 
 type KitLocale = "en" | "zh"
@@ -86,6 +135,42 @@ const en: KitStrings = {
   showOptions: "Show options",
   clear: "Clear",
   remove: "Remove",
+  // content build-out
+  diagram: "Diagram",
+  diagramError: "The diagram could not be drawn",
+  citationSource: "Source {marker}",
+  find: "Find",
+  previousMatch: "Previous match",
+  nextMatch: "Next match",
+  closeFind: "Close find",
+  noResults: "No results",
+  matchCount: "{index} of {count}",
+  diffStat: "{added} added, {removed} removed",
+  unchangedLines: "{count} unchanged lines",
+  jumpToLatest: "Jump to latest",
+  codeEditor: "Code editor",
+  preview: "Preview",
+  source: "Source",
+  htmlPreview: "HTML preview",
+  qrCode: "QR code",
+  qrCodeExpired: "QR code expired",
+  refresh: "Refresh",
+  play: "Play",
+  pause: "Pause",
+  mute: "Mute",
+  unmute: "Unmute",
+  volume: "Volume",
+  seek: "Seek",
+  fullscreen: "Full screen",
+  exitFullscreen: "Exit full screen",
+  playbackSpeed: "Playback speed",
+  videoError: "The video could not be played",
+  searchEmoji: "Search emoji",
+  noEmojiFound: "No emoji found",
+  skinTone: "Skin tone",
+  expandText: "Expand",
+  collapseText: "Collapse",
+  matchCase: "Match case",
 }
 
 const zh: KitStrings = {
@@ -121,6 +206,42 @@ const zh: KitStrings = {
   showOptions: "显示选项",
   clear: "清除",
   remove: "移除",
+  // content build-out
+  diagram: "图表",
+  diagramError: "图表无法绘制",
+  citationSource: "来源 {marker}",
+  find: "查找",
+  previousMatch: "上一个匹配项",
+  nextMatch: "下一个匹配项",
+  closeFind: "关闭查找",
+  noResults: "无结果",
+  matchCount: "第 {index} 项，共 {count} 项",
+  diffStat: "新增 {added} 行，删除 {removed} 行",
+  unchangedLines: "{count} 行未改动",
+  jumpToLatest: "跳到最新",
+  codeEditor: "代码编辑器",
+  preview: "预览",
+  source: "源代码",
+  htmlPreview: "HTML 预览",
+  qrCode: "二维码",
+  qrCodeExpired: "二维码已过期",
+  refresh: "刷新",
+  play: "播放",
+  pause: "暂停",
+  mute: "静音",
+  unmute: "取消静音",
+  volume: "音量",
+  seek: "播放进度",
+  fullscreen: "全屏",
+  exitFullscreen: "退出全屏",
+  playbackSpeed: "播放速度",
+  videoError: "视频无法播放",
+  searchEmoji: "搜索表情",
+  noEmojiFound: "没有找到表情",
+  skinTone: "肤色",
+  expandText: "展开",
+  collapseText: "收起",
+  matchCase: "区分大小写",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */

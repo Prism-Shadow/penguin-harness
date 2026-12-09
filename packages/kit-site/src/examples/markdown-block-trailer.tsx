@@ -1,0 +1,35 @@
+import { Attachment, AttachmentContent, AttachmentMedia, AttachmentTitle, Markdown } from "@prismshadow/penguin-kit"
+import { FileIcon } from "lucide-react"
+
+const source = `I wrote the report to [usage-2026-12.csv](files/usage-2026-12.csv). The totals match last month's.
+
+- The raw export is in [export.json](files/export.json).
+- Nothing else changed.`
+
+// Defined once, outside the component: the trailer is asked again whenever its identity changes.
+function trailer(hrefs: string[]) {
+  const files = hrefs.filter((href) => href.startsWith("files/"))
+  if (files.length === 0) return null
+  return (
+    <div className="my-2 flex flex-wrap gap-2">
+      {files.map((href) => (
+        <Attachment key={href}>
+          <AttachmentMedia>
+            <FileIcon />
+          </AttachmentMedia>
+          <AttachmentContent>
+            <AttachmentTitle>{href.slice("files/".length)}</AttachmentTitle>
+          </AttachmentContent>
+        </Attachment>
+      ))}
+    </div>
+  )
+}
+
+export function MarkdownBlockTrailer() {
+  return (
+    <Markdown className="w-full max-w-xl" blockTrailer={trailer}>
+      {source}
+    </Markdown>
+  )
+}

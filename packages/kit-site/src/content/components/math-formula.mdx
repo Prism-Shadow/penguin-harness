@@ -1,0 +1,71 @@
+---
+title: Math Formula
+description: Typesets a TeX formula with KaTeX, inline or on its own line.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="math-formula-demo"
+  previewClassName="h-auto"
+/>
+
+`MathFormula` typesets TeX with [KaTeX](https://katex.org). KaTeX and its style sheet are imported the first time a formula mounts, so a page without math never downloads them. Until then, the TeX source shows in its place. [Markdown](/docs/components/markdown) renders its `$$` math through it.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+
+## Usage
+
+```tsx showLineNumbers
+import { MathFormula } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<MathFormula>{"e^{i\\pi} + 1 = 0"}</MathFormula>
+```
+
+## Examples
+
+### Inline
+
+The default variant sits in running text at the text's size.
+
+<ComponentPreview
+  name="math-formula-inline"
+  previewClassName="h-auto"
+/>
+
+### Block
+
+`variant="block"` centres the formula on its own line, in KaTeX's display mode. A formula wider than its container scrolls sideways.
+
+<ComponentPreview
+  name="math-formula-block"
+  previewClassName="h-auto"
+/>
+
+### Invalid Source
+
+A formula that does not parse shows its source with a wavy underline, and KaTeX's message as its `title`. Nothing the author wrote is lost.
+
+<ComponentPreview
+  name="math-formula-invalid"
+  previewClassName="h-auto"
+/>
+
+## Accessibility
+
+- KaTeX renders a MathML copy next to the visible formula, so screen readers read the math.
+- Untrusted commands (`\href`, `\url`, `\includegraphics`) are disabled, and sizes are capped, so a formula from a model cannot add links or blow up the layout.
+
+## API Reference
+
+### MathFormula
+
+| Prop        | Type                  | Default    | Description                                            |
+| ----------- | --------------------- | ---------- | ------------------------------------------------------ |
+| `children`  | `string`              | -          | The TeX source.                                        |
+| `variant`   | `"inline" \| "block"` | `"inline"` | In running text, or centred on its own line.           |
+| `className` | `string`              | -          | Additional classes to apply to the formula.            |

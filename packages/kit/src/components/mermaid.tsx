@@ -1,0 +1,190 @@
+"use client"
+
+import * as React from "react"
+import { cn } from "../lib/utils"
+import { useKitStrings } from "./kit-provider"
+
+import { CodeBlock, CodeBlockContent, CodeBlockHeader, CodeBlockTitle } from "./code-block"
+import { Skeleton } from "./skeleton"
+
+/**
+ * Mermaid's look, from the kit's tokens: nodes on the card surface with an ink edge, edges and
+ * arrowheads in muted ink, notes in a muted fill. The SVG sits in the page, so these variables
+ * follow the color mode and the theme without a second render.
+ */
+const THEME_CSS = [
+  ".titleText, .flowchartTitleText, .statediagramTitleText, .classTitleText, .pieTitleText, .sectionTitle, .legend text, .tick text, .taskTextOutsideRight, .taskTextOutsideLeft { fill: var(--foreground); }",
+  ".grid .tick { stroke: var(--border); }",
+  ".today { stroke: var(--destructive); }",
+  ".node rect, .node circle, .node ellipse, .node polygon, .node path, .entityBox, g.classGroup rect, g.stateGroup rect { fill: var(--card); stroke: var(--input); }",
+  ".cluster rect, .statediagram-cluster rect { fill: var(--muted); stroke: var(--border); }",
+  ".statediagram-cluster .inner { fill: var(--card); }",
+  ".divider, .statediagram-state .divider, g.classGroup line { stroke: var(--input); }",
+  ".nodeLabel, .label, .label text, .label span, .cluster-label text, .cluster-label span, .cluster text, .cluster span, g.classGroup text, g.stateGroup text, .stateLabel text, .state-title { color: var(--foreground); fill: var(--foreground); }",
+  ".node circle.state-start, .node .fork-join, .node circle.state-end { fill: var(--foreground); stroke: var(--foreground); }",
+  ".end-state-inner { fill: var(--foreground); stroke: var(--card); }",
+  ".edgePath .path, .flowchart-link, .relation, .transition, .relationshipLine { stroke: var(--muted-foreground); }",
+  ".arrowheadPath { fill: var(--muted-foreground); }",
+  ".marker { fill: var(--muted-foreground); stroke: var(--muted-foreground) !important; }",
+  ".edgeLabel, .edgeLabel p, .edgeLabel span, .labelBkg { background-color: var(--card); color: var(--foreground); }",
+  ".edgeLabel rect, .edgeLabel .label rect, .relationshipLabelBox { fill: var(--card); }",
+  ".edgeLabel .label text, .edgeLabel text { fill: var(--foreground); }",
+  ".actor { fill: var(--card); stroke: var(--input); }",
+  "text.actor, text.actor tspan, .actor-man text { fill: var(--foreground); }",
+  ".actor-line { stroke: var(--input); }",
+  ".actor-man line, .actor-man circle { fill: var(--card); stroke: var(--muted-foreground); }",
+  ".messageLine0, .messageLine1 { stroke: var(--muted-foreground); }",
+  ".messageText { fill: var(--foreground); }",
+  'marker[id$="arrowhead"] path, marker[id$="crosshead"] path, marker[id$="filled-head"] path { fill: var(--muted-foreground); stroke: var(--muted-foreground); }',
+  '[id$="sequencenumber"] { fill: var(--muted-foreground); }',
+  ".sequenceNumber { fill: var(--card); }",
+  ".labelBox { fill: var(--muted); stroke: var(--input); }",
+  ".labelText, .labelText tspan, .loopText, .loopText tspan { fill: var(--foreground); }",
+  ".loopLine { stroke: var(--input); fill: var(--input); }",
+  ".activation0, .activation1, .activation2 { fill: var(--muted); stroke: var(--input); }",
+  ".note, .state-note, .statediagram-note rect { fill: var(--muted); stroke: var(--border); }",
+  ".noteText, .noteText tspan, .state-note text, .statediagram-note text, .statediagram-note .nodeLabel { fill: var(--foreground); color: var(--foreground); }",
+  ".pieCircle { stroke: var(--card); }",
+  ".pieOuterCircle { stroke: var(--border); }",
+  ".slice { fill: var(--card-foreground); }",
+].join("\n")
+
+type MermaidApi = (typeof import("mermaid"))["default"]
+
+let loading: Promise<MermaidApi> | undefined
+
+/** Mermaid, imported and configured on first use; a failed import is retried next time. */
+function loadMermaid() {
+  loading ??= import("mermaid").then(
+    ({ default: mermaid }) => {
+      mermaid.initialize({
+        startOnLoad: false,
+        // Mermaid passes its SVG through DOMPurify and ignores click directives.
+        securityLevel: "strict",
+        theme: "base",
+        suppressErrorRendering: true,
+        fontFamily: "var(--font-sans)",
+        themeVariables: {
+          fontFamily: "var(--font-sans)",
+          pie1: "var(--chart-1)",
+          pie2: "var(--chart-2)",
+          pie3: "var(--chart-3)",
+          pie4: "var(--chart-4)",
+          pie5: "var(--chart-5)",
+        },
+        themeCSS: THEME_CSS,
+      })
+      return mermaid
+    },
+    (error: unknown) => {
+      loading = undefined
+      throw error
+    }
+  )
+  return loading
+}
+
+let renders = 0
+// Mermaid renders through shared scratch elements, so renders run one at a time.
+let queue: Promise<unknown> = Promise.resolve()
+
+function renderMermaid(source: string) {
+  const next = queue.then(async () => {
+    const mermaid = await loadMermaid()
+    renders += 1
+    const id = `pk-mermaid-${renders}`
+    try {
+      const { svg } = await mermaid.render(id, source)
+      return svg
+    } finally {
+      document.getElementById(id)?.remove()
+      document.getElementById(`d${id}`)?.remove()
+    }
+  })
+  queue = next.catch(() => {})
+  return next
+}
+
+function sourceOf(children: React.ReactNode) {
+  if (typeof children === "string") return children
+  if (Array.isArray(children)) return children.filter((c) => typeof c === "string").join("")
+  return ""
+}
+
+type DrawState = { source: string; svg: string } | { source: string; error: string }
+
+/**
+ * A Mermaid diagram from its source. Mermaid loads the first time a diagram mounts. A diagram
+ * that does not parse shows its source with Mermaid's message, so nothing the author wrote is lost.
+ */
+function Mermaid({
+  className,
+  children,
+  ...props
+}: Omit<React.ComponentProps<"figure">, "children"> & {
+  /** The diagram's source. */
+  children?: React.ReactNode
+}) {
+  const t = useKitStrings()
+  const source = sourceOf(children).trim()
+  const [drawn, setDrawn] = React.useState<DrawState>()
+
+  React.useEffect(() => {
+    let alive = true
+    renderMermaid(source).then(
+      (svg) => alive && setDrawn({ source, svg }),
+      (error: unknown) =>
+        alive &&
+        setDrawn({
+          source,
+          error: error instanceof Error ? error.message : String(error),
+        })
+    )
+    return () => {
+      alive = false
+    }
+  }, [source])
+
+  const current = drawn?.source === source ? drawn : undefined
+  // Held stable: a new object would make React rebuild the SVG and drop a selection inside it.
+  const html = React.useMemo(
+    () => (current && "svg" in current ? { __html: current.svg } : undefined),
+    [current]
+  )
+  const error = current && "error" in current ? current.error : undefined
+
+  return (
+    <figure
+      data-slot="mermaid"
+      data-state={html ? "ready" : error ? "error" : "loading"}
+      aria-label={t.diagram}
+      aria-busy={!current || undefined}
+      className={cn("pk-mermaid relative min-w-0", className)}
+      {...props}
+    >
+      {html ? (
+        <div
+          data-slot="mermaid-diagram"
+          role="img"
+          aria-label={t.diagram}
+          className="pk-mermaid-diagram min-w-0 scroll-fade-x scrollbar-thin overflow-x-auto [&>svg]:mx-auto [&>svg]:h-auto [&>svg]:max-w-full"
+          dangerouslySetInnerHTML={html}
+        />
+      ) : error !== undefined ? (
+        <CodeBlock variant="destructive" size="sm" data-slot="mermaid-error">
+          <CodeBlockHeader>
+            {/* Mermaid's first line says where ("Parse error on line 3:"); the rest is in the title. */}
+            <CodeBlockTitle title={error || undefined}>
+              {error.split("\n")[0]?.replace(/:$/, "") || t.diagramError}
+            </CodeBlockTitle>
+          </CodeBlockHeader>
+          <CodeBlockContent wrap>{source}</CodeBlockContent>
+        </CodeBlock>
+      ) : (
+        <Skeleton data-slot="mermaid-skeleton" className="pk-mermaid-skeleton h-40 w-full" />
+      )}
+    </figure>
+  )
+}
+
+export { Mermaid }

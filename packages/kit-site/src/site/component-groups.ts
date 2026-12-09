@@ -55,7 +55,7 @@ export const componentGroups: { id: string; title: { en: string; zh: string }; s
       "direction",
     ],
   },
-  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block"] },
+  { id: "content", title: { en: "Content", zh: "内容" }, slugs: ["code-block", "markdown", "diff", "log-view", "code-editor", "mermaid", "math-formula", "html-preview", "find-bar", "citation", "qr-code", "video", "emoji-picker"] },
   {
     id: "chat",
     title: { en: "Chat and agent", zh: "对话与智能体" },

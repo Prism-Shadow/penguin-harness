@@ -1968,4 +1968,312 @@
   .pk-tabs-trigger-ui-sdk {
     @apply group-data-[variant=default]/tabs-list:data-[selected]:shadow-sm group-data-[variant=line]/tabs-list:data-[selected]:shadow-none;
   }
+
+
+  /* content build-out */
+  /* MARK: Typography */
+  /* shadcn/ui's typography recipes, applied to plain elements inside the reading box. :where()
+     keeps every rule at zero specificity, so a class on a child wins. Blockquotes are not italic:
+     CJK has no italic, and a synthesized slant reads as a rendering fault. */
+  .pk-typography {
+    @apply text-foreground;
+
+    &:where(.pk-typography-size-default) {
+      @apply text-[15px] leading-[1.7];
+    }
+
+    &:where(.pk-typography-size-sm) {
+      @apply text-sm leading-relaxed;
+    }
+
+    & :where(h1, h2, h3, h4, h5, h6):not([data-slot]) {
+      @apply scroll-m-20 font-heading font-semibold text-pretty text-foreground;
+    }
+
+    & :where(h1) {
+      @apply mt-8 mb-4 text-3xl leading-tight tracking-tight;
+    }
+
+    & :where(h2) {
+      @apply mt-8 mb-3 border-b pb-2 text-2xl leading-snug tracking-tight;
+    }
+
+    & :where(h3) {
+      @apply mt-6 mb-2 text-xl leading-snug;
+    }
+
+    & :where(h4) {
+      @apply mt-5 mb-2 text-base leading-snug;
+    }
+
+    & :where(h5, h6) {
+      @apply mt-4 mb-1.5 text-sm leading-snug;
+    }
+
+    &:where(.pk-typography-size-sm) :where(h1) {
+      @apply mt-6 mb-3 text-xl;
+    }
+
+    &:where(.pk-typography-size-sm) :where(h2) {
+      @apply mt-6 mb-2 pb-1.5 text-lg;
+    }
+
+    &:where(.pk-typography-size-sm) :where(h3) {
+      @apply mt-5 mb-1.5 text-base;
+    }
+
+    &:where(.pk-typography-size-sm) :where(h4, h5, h6) {
+      @apply mt-4 mb-1 text-sm;
+    }
+
+    & :where(p) {
+      @apply my-4;
+    }
+
+    &:where(.pk-typography-size-sm) :where(p) {
+      @apply my-3;
+    }
+
+    & :where(a:not([data-slot])) {
+      @apply rounded-xs font-medium text-foreground underline decoration-foreground/30 underline-offset-4 outline-none hover:decoration-foreground focus-visible:bg-ring/15 focus-visible:decoration-ring focus-visible:decoration-2;
+    }
+
+    & :where(strong) {
+      @apply font-semibold;
+    }
+
+    & :where(blockquote) {
+      @apply my-4 border-l-2 ps-4 text-muted-foreground;
+    }
+
+    & :where(ul, ol) {
+      @apply my-4 ms-6;
+    }
+
+    & :where(ul) {
+      @apply list-disc;
+    }
+
+    & :where(ol) {
+      @apply list-decimal;
+    }
+
+    & :where(li) {
+      @apply mt-1.5 ps-1 marker:text-muted-foreground;
+    }
+
+    & :where(li > ul, li > ol) {
+      @apply my-1.5;
+    }
+
+    /* A GFM task list: the checkbox takes the bullet's place. */
+    & :where(ul.contains-task-list) {
+      @apply ms-1 list-none;
+    }
+
+    & :where(li.task-list-item > input[type="checkbox"]) {
+      @apply me-2 size-3.5 translate-y-0.5 accent-primary;
+    }
+
+    & :where(:not(pre) > code:not([data-slot])) {
+      @apply rounded-sm bg-muted px-[0.3em] py-[0.15em] font-mono text-[0.875em] font-medium wrap-anywhere;
+    }
+
+    & :where(hr) {
+      @apply my-8 border-t;
+    }
+
+    & :where(img, video) {
+      @apply my-4 max-w-full rounded-xl;
+    }
+
+    & :where(kbd:not([data-slot])) {
+      @apply rounded-sm border bg-muted px-1 font-mono text-[0.8125em];
+    }
+
+    & :where(table:not([data-slot])) {
+      @apply w-full border-collapse text-sm;
+    }
+
+    & :where(th:not([data-slot]), td:not([data-slot])) {
+      @apply border px-3 py-1.5 text-start align-top [&[align=center]]:text-center [&[align=right]]:text-end;
+    }
+
+    & :where(th:not([data-slot])) {
+      @apply bg-muted/50 font-semibold;
+    }
+
+    & :where(tr:not([data-slot]):nth-child(even) td) {
+      @apply bg-muted/30;
+    }
+
+    & :where(dl) {
+      @apply my-4;
+    }
+
+    & :where(dt) {
+      @apply mt-3 font-semibold;
+    }
+
+    & :where(dd) {
+      @apply ms-4 text-muted-foreground;
+    }
+
+    /* Footnotes (GFM): small, under a rule. */
+    & :where(section.footnotes) {
+      @apply mt-8 border-t pt-4 text-sm text-muted-foreground;
+    }
+
+    & :where(sup) {
+      @apply leading-none;
+    }
+
+    /* The box brings its own inset: its first and last block take no outer margin. */
+    & > :where(:first-child) {
+      @apply mt-0;
+    }
+
+    & > :where(:last-child) {
+      @apply mb-0;
+    }
+
+    /* Kit blocks inside prose keep their own look and take the paragraph rhythm. */
+    & > :where([data-slot]) {
+      @apply my-4;
+    }
+
+    &:where(.pk-typography-size-sm) > :where([data-slot]) {
+      @apply my-3;
+    }
+  }
+
+  .pk-heading {
+    @apply text-foreground;
+  }
+
+  .pk-heading-level-1 {
+    @apply text-4xl leading-tight tracking-tight text-balance;
+  }
+
+  .pk-heading-level-2 {
+    @apply text-3xl leading-tight tracking-tight;
+  }
+
+  .pk-heading-level-3 {
+    @apply text-2xl leading-snug tracking-tight;
+  }
+
+  .pk-heading-level-4 {
+    @apply text-xl leading-snug;
+  }
+
+  .pk-heading-level-5 {
+    @apply text-base leading-snug;
+  }
+
+  .pk-heading-level-6 {
+    @apply text-sm leading-snug;
+  }
+
+  .pk-text-variant-default {
+    @apply leading-7;
+  }
+
+  .pk-text-variant-lead {
+    @apply text-xl leading-relaxed text-muted-foreground;
+  }
+
+  .pk-text-variant-large {
+    @apply text-lg font-semibold;
+  }
+
+  .pk-text-variant-small {
+    @apply text-sm leading-none font-medium;
+  }
+
+  .pk-text-variant-muted {
+    @apply text-sm text-muted-foreground;
+  }
+
+  .pk-text-variant-caption {
+    @apply text-xs leading-snug text-muted-foreground;
+  }
+
+  .pk-inline-code {
+    @apply rounded-sm bg-muted px-[0.3em] py-[0.15em] text-[0.875em] font-medium;
+  }
+
+  .pk-clamped-text-toggle {
+    @apply h-auto min-h-0 px-0 py-0.5;
+  }
+
+  /* MARK: Markdown */
+  /* A GFM table cell is free text, so it wraps (DESIGN.md §Long content: tables). */
+  .pk-markdown-table-head,
+  .pk-markdown-table-cell {
+    @apply min-w-24 align-top whitespace-normal wrap-break-word;
+  }
+
+  /* The streaming caret: a thin bar after the last text while the reply arrives. */
+  .pk-markdown[data-streaming] {
+    & > :where(p, h1, h2, h3, h4, h5, h6, blockquote):last-child::after,
+    & > :where(ul, ol):last-child > li:last-child::after {
+      @apply ms-0.5 inline-block h-[1.1em] w-0.5 translate-y-[0.15em] animate-pulse rounded-full bg-foreground/60 content-[''];
+    }
+  }
+
+  /* MARK: Citation */
+  .pk-citation-trigger {
+    @apply ms-0.5 h-4 min-w-4 rounded-sm bg-muted px-1 text-[0.6875rem] leading-4 font-medium text-muted-foreground no-underline transition-colors hover:bg-highlight hover:text-foreground data-[popup-open]:bg-highlight data-[popup-open]:text-foreground;
+  }
+
+  .pk-citation-content {
+    @apply gap-2 p-3;
+  }
+
+  .pk-citation-source {
+    @apply gap-0.5;
+  }
+
+  .pk-citation-host {
+    @apply text-xs text-muted-foreground;
+  }
+
+  .pk-citation-title {
+    @apply rounded-xs text-sm leading-snug font-medium text-foreground underline-offset-4 hover:underline focus-visible:bg-ring/15 focus-visible:underline focus-visible:decoration-ring focus-visible:decoration-2;
+  }
+
+  .pk-citation-quote {
+    @apply border-s-2 ps-2.5 text-xs leading-relaxed text-muted-foreground;
+  }
+
+  /* MARK: Math Formula */
+  .pk-math-formula-variant-block {
+    @apply py-1 text-center;
+
+    & :where(.katex-display) {
+      @apply m-0;
+    }
+  }
+
+  .pk-math-formula-source {
+    @apply text-[0.875em] text-muted-foreground;
+  }
+
+  .pk-math-formula[data-invalid] .pk-math-formula-source {
+    @apply text-destructive underline decoration-wavy decoration-destructive/50;
+  }
+
+  .pk-math-formula-variant-block .pk-math-formula-source {
+    @apply block text-start whitespace-pre-wrap;
+  }
+
+  /* MARK: Mermaid */
+  .pk-mermaid-diagram {
+    @apply rounded-xl border bg-card px-4 py-3;
+  }
+
+  .pk-mermaid-skeleton {
+    @apply rounded-xl;
+  }
 }

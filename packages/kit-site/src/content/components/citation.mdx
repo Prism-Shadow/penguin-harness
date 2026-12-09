@@ -1,0 +1,96 @@
+---
+title: Citation
+description: An inline marker for a source that opens a card with its title, host and a quote.
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="citation-demo"
+  previewClassName="h-auto"
+/>
+
+`Citation` marks a claim with its source: a small number in the text that opens a card on hover or keyboard focus. It is built on [Hover Card](/docs/components/hover-card). [Markdown](/docs/components/markdown) turns `[1]` markers into citations when you pass `citations`.
+
+## Installation
+
+This component ships in `@prismshadow/penguin-kit`, so there is nothing to copy. Add the kit as [Installation](/docs/installation) describes.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Citation,
+  CitationContent,
+  CitationQuote,
+  CitationSource,
+  CitationTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Citation>
+  <CitationTrigger href="https://example.com/post">1</CitationTrigger>
+  <CitationContent>
+    <CitationSource href="https://example.com/post" title="The post" />
+    <CitationQuote>The passage the answer relies on.</CitationQuote>
+  </CitationContent>
+</Citation>
+```
+
+## Composition
+
+```text
+Citation
+├── CitationTrigger
+└── CitationContent
+    ├── CitationSource
+    └── CitationQuote
+```
+
+## Examples
+
+### Label
+
+The marker can be a short label instead of a number, such as the source's site. A long label ends in an ellipsis.
+
+<ComponentPreview
+  name="citation-label"
+  previewClassName="h-auto"
+/>
+
+## Accessibility
+
+- `CitationTrigger` is a link to the source, so it works with no pointer at all. A number or label is named "Source 1".
+- The card opens on keyboard focus as well as on hover, and closes on Escape.
+- A link to another site opens in a new tab with `rel="noreferrer"`.
+
+## API Reference
+
+### Citation
+
+The root. It accepts the props of [`HoverCard`](/docs/components/hover-card).
+
+### CitationTrigger
+
+The marker. A link (`a`) that opens the card.
+
+| Prop       | Type              | Default | Description                                  |
+| ---------- | ----------------- | ------- | -------------------------------------------- |
+| `href`     | `string`          | -       | The source URL.                              |
+| `children` | `React.ReactNode` | -       | The number or a short label.                 |
+
+### CitationContent
+
+The card. It accepts the props of `HoverCardContent`.
+
+### CitationSource
+
+| Prop       | Type              | Default | Description                                            |
+| ---------- | ----------------- | ------- | ------------------------------------------------------ |
+| `href`     | `string`          | -       | The source URL; its host shows above the title.        |
+| `title`    | `React.ReactNode` | -       | The source's title, linking to it. Falls back to the URL. |
+
+### CitationQuote
+
+A `blockquote` for the quoted passage, up to four lines.
