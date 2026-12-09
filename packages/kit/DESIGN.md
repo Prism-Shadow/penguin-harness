@@ -51,7 +51,7 @@ Rules:
 - Neutrals are achromatic (chroma 0 to 0.005). A blue or navy cast on a neutral is a bug.
 - Primary actions are `primary`. There is one primary action per view. That one action may take the brand color instead, if the view wants a brand accent at all.
 - Status color appears only where it carries meaning: an icon, a dot or a word. Never a stripe, a colored outline round a card, an underline or a large tinted panel (an alert keeps the card surface too).
-- A code well (CodeBlock, Diff, LogView, CodeEditor, HtmlPreview) has the hairline `border`, and CodeBlock the `code` fill. A destructive or waiting block keeps that neutral hairline; only its icon takes the status hue.
+- CodeBlock is AI Elements' well: the `code` fill, no border, a 1px ring of `foreground` at 5%, 16px padding. The other code wells (Diff, LogView, CodeEditor, HtmlPreview) have the hairline `border`. A destructive or waiting block keeps that neutral edge; only its icon takes the status hue.
 - A status alert keeps the card surface and ink text; only its icon takes the status hue. The default alert's icon is ink, not a status color. A status badge is a 12% tint with its text mixed 30% toward ink, which keeps it above 4.5:1 in both modes.
 - **Mix status colors toward ink in oklab, never oklch.** `color-mix(in oklch, …)` interpolates hue the short way round the wheel, and ink's hue (or a neutral's undefined hue) is far from the status hue, so the mix swings: warning toward ink in oklch came out pink (hue 5.8) and destructive magenta. In oklab the mix stays on the line between the two colors. The same holds for any `color-mix` in the kit.
 - Status text straight on its own 10% tint (`text-success` on `bg-success/10`) is below 4.5:1 in light for success, info, brand-ink and warning; mix the text toward ink as the badge does. A destructive control's hover deepens the fill, so its text steps 20% toward ink.
@@ -91,6 +91,7 @@ Rules:
 | Kbd, inline code, command palette item (as shadcn/ui's) | `radius-sm` (6px) |
 | Popover, menu, select list, combobox list | `radius-lg` (10px) |
 | Card, dialog, alert dialog | `radius-xl` (14px) |
+| Code well (CodeBlock; the docs site's code) | `radius-2xl` (18px); `radius-xl` nested in a tool or an approval |
 | Badge, avatar, switch, slider thumb | full (pill) |
 | Chips and actions inside a conversation: suggestion, approval, replay; the composer toolbar's controls | full (pill), 14px/500, padded 0 12px |
 
