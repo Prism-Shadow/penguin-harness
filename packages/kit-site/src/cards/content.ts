@@ -96,7 +96,7 @@ const zh: CardContent = {
     title: "模型用量",
     description: "本周，所有会话。",
     total: "184 万",
-    totalLabel: "tokens",
+    totalLabel: "Token",
     bars: [
       { label: "上下文窗口", value: 62 },
       { label: "每周额度", value: 38 },
