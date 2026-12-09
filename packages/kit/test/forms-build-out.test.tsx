@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 
 import { hexToHsv, hsvToHex, normalizeHex } from "../src/components/color-picker"
 import { DatePicker } from "../src/components/date-picker"
-import { acceptsFile } from "../src/components/file-upload"
+import { acceptsFile, FileUpload, FileUploadOverlay } from "../src/components/file-upload"
 import { formatHotkey } from "../src/components/hotkey-input"
 import { KitProvider } from "../src/components/kit-provider"
 import { Segmented, SegmentedItem } from "../src/components/segmented"
@@ -79,5 +79,23 @@ describe("rendering", () => {
       <DatePicker mode="range" name="period" defaultValue={{ from: "2026-11-01", to: "2026-11-16" }} />
     )
     expect(range).toContain('value="2026-11-01..2026-11-16"')
+  })
+})
+
+describe("FileUploadOverlay", () => {
+  it("renders nothing until files are dragged, unless open says so", () => {
+    const closed = renderToStaticMarkup(
+      <FileUpload>
+        <FileUploadOverlay title="Attach to message" />
+      </FileUpload>
+    )
+    expect(closed).not.toContain("file-upload-overlay")
+    const open = renderToStaticMarkup(
+      <FileUpload>
+        <FileUploadOverlay open title="Attach to message" />
+      </FileUpload>
+    )
+    expect(open).toContain('data-slot="file-upload-overlay"')
+    expect(open).toContain("Attach to message")
   })
 })
