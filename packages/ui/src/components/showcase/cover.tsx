@@ -1,49 +1,78 @@
 /**
  * A cover: the 16:9 box a showcase card, the selected carousel and a product page lead with.
  *
- * Every subject wears the same one by default (2026-12-08): one calm, uniform field — the
- * theme's muted surface, the same for every plugin — with the subject's icon on a tile in the
- * middle. No hue per subject, no motif, no corner mark and no artwork: a row of covers reads as
- * one calm band in which only the icons differ, and the cover is drawn here from nothing but the
- * icon, so it shows offline and in every theme. A subject without an icon, or whose icon does not
- * load, gets the uniform plugin glyph on the same tile; a picture icon (a raster, not a line
- * glyph) fills the tile.
+ * A subject whose own UI is distinctive may wear a real screenshot of it (`shot`, opt-in). The
+ * screenshot fills the frame — cropped to it, its top edge kept, under a hairline edge — with
+ * nothing drawn around it; one that does not load gives way to the icon cover, so a broken
+ * picture never shows.
  *
- * The one exception is opt-in: a subject whose own UI is distinctive may wear a real screenshot
- * of it (`shot`). The screenshot fills the same frame — cropped to it, its top edge kept, under a
- * hairline edge — with nothing drawn around it; one that does not load gives way to the icon
- * tile, so a broken picture never shows.
+ * Every other subject wears its app icon, large and centred on a soft field tinted with the
+ * icon's own key colour — the way an app store fronts an app with no screenshot by its icon, never
+ * by a monochrome glyph. Which icon, in order:
  *
- * The box keeps its ratio and measures itself (container units), so the tile keeps its
- * proportion from a rail thumbnail to a page hero.
+ * - **our artwork** (`art`, a plugin we ship, from the icon registry): the full-colour icon on
+ *   its tile, the field tinted with its hue;
+ * - **the subject's own picture** (`icon`, a raster or coloured image): the finished mark fills
+ *   the tile, on the calm untinted field;
+ * - **its own monochrome SVG** (`icon` with `tint`): masked in the default ink on the default
+ *   white tile, as the App Center draws a third party's line icon;
+ * - **nothing, or an image that fails to load**: the default app icon (`DEFAULT_APP_ART`).
  *
- * Shared by the Web App and the public sites: the look is showcase.css, which names no palette
- * of either and which each host's stylesheet imports (theme.css, site.css) together with its map
- * of the `--showcase-*` properties onto its own tokens. A `ui-showcase` host (hooks.ts).
+ * The box keeps its ratio and measures itself (container units), so the tile keeps its proportion
+ * from a rail thumbnail to a page hero.
+ *
+ * Shared by the Web App and the public sites: the look is showcase.css, which names no palette of
+ * either and which each host's stylesheet imports (theme.css, site.css) together with its map of
+ * the `--showcase-*` properties onto its own tokens. The icon's colours are the icon's own
+ * (`app-art-palette.ts`), the same on both. A `ui-showcase` host (hooks.ts).
  */
-import { useState } from "react";
-import { ICONS } from "../icons/icons";
+import { useState, type CSSProperties } from "react";
 import { ImageIcon, type ImageIconSource } from "../icons/image-icon/image-icon";
+import { AppArtSvg } from "../icons/app-tile-icon/app-art-svg";
+import { appArtHue, type AppArt } from "../icons/app-tile-icon/app-art";
+import { appTileMaterial } from "../icons/app-tile-icon/app-tile-material";
+import { APP_TILE_ART_FRACTION } from "../icons/app-tile-icon/app-tile-icon";
+import { DEFAULT_APP_ART } from "../icons/app-tile-icon/default-app-icon";
 
 export interface CoverProps {
-  /** The subject's icon, on the tile; absent, null or broken, the plugin glyph stands there. */
+  /** Our artwork for the subject (`pluginArtOf`): drawn in preference to any image. */
+  art?: AppArt | null | undefined;
+  /** The subject's own icon, when it has no artwork of ours; absent, null or broken, the default. */
   icon?: ImageIconSource | null;
   /**
-   * A real screenshot of the subject's UI, worn in place of the icon tile; absent, null or
-   * broken, the icon tile stands. `eager` loads it at once (a page's hero), else lazily.
+   * A real screenshot of the subject's UI, worn in place of the icon; absent, null or broken, the
+   * icon stands. `eager` loads it at once (a page's hero), else lazily.
    */
   shot?: { src: string; eager?: boolean } | null;
   className?: string;
 }
 
-const PUZZLE = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
-    <path d={ICONS.puzzle} strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
-);
+/** An artwork's icon filling the cover's tile: the tile's material, the drawing over it. */
+function ArtTile({ art, image }: { art: AppArt; image?: ImageIconSource | null | undefined }) {
+  const material = appTileMaterial(art.tile);
+  const drawing = <AppArtSvg art={art} size="fill" fraction={APP_TILE_ART_FRACTION} lift />;
+  return (
+    <span
+      className="showcase-art-tile"
+      data-part="tile"
+      data-kind="app"
+      data-app-hue={art.tile}
+      style={material}
+    >
+      {image != null ? (
+        // A line icon's own margin is the grid's, so the mask takes the grid's box.
+        <span className="showcase-art-mask">
+          <ImageIcon icon={image} size="fill" fallback={drawing} />
+        </span>
+      ) : (
+        drawing
+      )}
+    </span>
+  );
+}
 
-export function Cover({ icon, shot, className = "" }: CoverProps) {
-  // The src that failed, not a flag: a new screenshot gets its own try.
+export function Cover({ art, icon, shot, className = "" }: CoverProps) {
+  // The src that failed, not a flag: a new screenshot or picture gets its own try.
   const [failed, setFailed] = useState<string | null>(null);
   if (shot != null && shot.src !== "" && failed !== shot.src) {
     return (
@@ -65,25 +94,33 @@ export function Cover({ icon, shot, className = "" }: CoverProps) {
       </div>
     );
   }
+  const picture = art == null && icon != null && !icon.tint && failed !== icon.url ? icon : null;
+  const drawn = art ?? DEFAULT_APP_ART;
+  const field: CSSProperties | undefined =
+    picture === null ? ({ "--showcase-cover-hue": appArtHue(drawn) } as CSSProperties) : undefined;
   return (
-    <div className={`showcase showcase-cover ui-showcase ${className}`} data-part="cover">
+    <div
+      className={`showcase showcase-cover ui-showcase ${className}`}
+      data-part="cover"
+      data-kind={picture === null ? "icon" : "picture"}
+      style={field}
+    >
       <div className="showcase-art" data-part="art" aria-hidden>
-        <span className="showcase-art-tile" data-part="tile">
-          {icon != null && !icon.tint ? (
-            // A picture icon is already a finished mark: it fills the tile, as an app icon does.
-            <span className="showcase-art-picture">
-              <ImageIcon
-                icon={icon}
-                size="fill"
-                fallback={<span className="showcase-art-icon">{PUZZLE}</span>}
-              />
-            </span>
-          ) : (
-            <span className="showcase-art-icon">
-              <ImageIcon icon={icon} size="fill" fallback={PUZZLE} />
-            </span>
-          )}
-        </span>
+        {picture !== null ? (
+          // A picture icon is already a finished mark: it fills the tile, as an app icon does.
+          <span className="showcase-art-tile" data-part="tile" data-kind="picture">
+            <img
+              className="showcase-art-picture"
+              src={picture.url}
+              alt=""
+              draggable={false}
+              decoding="async"
+              onError={() => setFailed(picture.url)}
+            />
+          </span>
+        ) : (
+          <ArtTile art={drawn} image={art == null && icon?.tint === true ? icon : null} />
+        )}
       </div>
     </div>
   );

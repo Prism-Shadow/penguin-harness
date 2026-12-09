@@ -1,0 +1,20 @@
+# Every app and plugin gets a full-colour, phone-style icon, and a plugin without a screenshot wears its icon as its cover
+
+- **Date:** 2026-12-09
+- **Type:** feat
+- **Scope:** `ui`, `web`, `landing`
+- **PR:** [#2093](https://github.com/Prism-Shadow/penguin-harness/pull/2093)
+
+[中文版](2026-12-09-app-icons-ios.zh.md)
+
+The app icons are redrawn after a phone's home screen. Each app now has its own designed, full-colour icon instead of a coloured line drawing on a mostly white or silver tile.
+
+- **The style:** each icon is one crafted object, large and centred, in two or three tones of one or two hues, plus at most one small accent. The light comes from the top. The object casts one soft shadow in the tile's own shade. Nothing is thinner than two grid units, so every icon still reads at 20 px.
+- **The tiles:** about half the icons sit on a saturated tile with a white object; the other half sit on the white tile with a vivid object.
+  - Saturated: Agents blue, the plugin market green, memory purple, the cost centre yellow, AI Slides orange, messaging sky, traces teal, and the terminal and the model library graphite.
+  - White: the App Center, Files, Schedules, the browser, machines, the task manager, storage, the image studio, the support desk and the Self-Evolution Workbench.
+  - There are ten tiles in all: white, graphite and eight saturated hues.
+- **Fixed colours:** an icon's colours are now its own, the same in every theme and mode, like a phone app's icon. They come from one palette in the UI package (`app-art-palette.ts`), with ten pigment ramps of six tones each and the ten tiles. The theme still gives the icon its corner and the shadow it casts on the page. The themed `--ui-app-tile-ink`, `--ui-app-hue-*` and `--ui-app-ink-*` tokens are removed; only `--ui-app-tile-shadow` and `-shadow-sm` remain.
+- **The drawings:** every system app, every plugin we ship and the default app icon are redrawn. A layer now names its paint directly: one colour, a top-to-bottom pair, or a radial pair for a sphere. A layer may also bleed to the tile's edge. The sidebar's round mark and the bare line glyph come from the same registry as before. The RSI toolkits share one toolbox, each in its own colour, as the four sandbox backends share one shield.
+- **Covers:** a plugin without a screenshot cover now wears its app icon, large in the middle of a field tinted with the icon's own hue. This replaces the monochrome glyph on a plain field, in both the in-app plugin market's cards and the landing site's plugin pages. Our plugins show their full-colour drawing; another scope's plugin never takes ours, even if its short name matches. A third party's picture icon fills the tile on the untinted field, its monochrome SVG is masked on the default app tile, and with no icon it shows the default app icon. The four screenshot covers stay.
+- **Site entry:** the UI package's site entry now exports `AppTileIcon`, `appArtOf`, `pluginArtOf` and `DEFAULT_APP_ART`, so a public page can draw an app as the product does. `site.css` sets the tile shadow.

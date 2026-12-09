@@ -283,16 +283,15 @@ it("marks an app's row with its App Center tile and drawing: the default app ico
   await launch(key("board"));
   await until(() => row(key("board")) !== null);
   const mark = row(key("board"))!.querySelector<HTMLElement>("[data-app-favicon]")!;
-  // The drawing's main shape, its first body layer.
-  const body = (el: Element) =>
-    el.querySelector('[data-app-art] [data-art-role="body"]')?.getAttribute("d");
+  // The drawing's main shape, its first layer.
+  const body = (el: Element) => el.querySelector("[data-app-art] path")?.getAttribute("d");
 
   expect(mark.dataset.appId).toBe(tile.dataset.appId);
   expect(mark.dataset.appHue).toBe(tile.dataset.appHue);
   expect(mark.style.background).toBe(tile.style.background);
   expect(body(mark)).toBe(body(tile));
   // A third party's app with no icon of its own wears the default app icon, never a letter.
-  expect(body(mark)).toBe(DEFAULT_APP_ART.layers.find((l) => l.role === "body")!.d);
+  expect(body(mark)).toBe(DEFAULT_APP_ART.layers[0]!.d);
   expect(mark.textContent).toBe("");
 });
 

@@ -15,16 +15,19 @@
  */
 import { AppArtSvg } from "./app-art-svg";
 import { appTileMaterial } from "./app-tile-material";
-import { DEFAULT_APP_ART, DEFAULT_APP_INK } from "./default-app-icon";
+import { DEFAULT_APP_ART } from "./default-app-icon";
 import { ImageIcon, type ImageIconSource } from "../image-icon/image-icon";
 import type { AppArt } from "./app-art";
 
 /**
- * The artwork's edge on a disc `size` px wide: most of it, as large as a row's size allows, its
- * subject (the grid's 4–44) still inside the circle.
+ * The share of the disc the artwork's grid fills: most of it, as large as a row's size allows,
+ * its subject (the grid's 4–44) still inside the circle.
  */
+export const APP_FAVICON_ART_FRACTION = 0.84;
+
+/** The edge of the artwork's grid on a disc `size` px wide: where a line icon's box goes. */
 export function appFaviconArtPx(size: number): number {
-  return Math.round(size * 0.84);
+  return Math.round(size * APP_FAVICON_ART_FRACTION);
 }
 
 export interface AppFaviconIconProps {
@@ -45,7 +48,7 @@ export interface AppFaviconIconProps {
 export function AppFaviconIcon({ art, size, appId, image, className = "" }: AppFaviconIconProps) {
   const drawn = art ?? DEFAULT_APP_ART;
   const ownImage = art === undefined && image?.tint === true ? image : null;
-  const artwork = <AppArtSvg art={drawn} size={appFaviconArtPx(size)} compact />;
+  const artwork = <AppArtSvg art={drawn} size={size} fraction={APP_FAVICON_ART_FRACTION} compact />;
   return (
     <span
       aria-hidden
@@ -57,7 +60,8 @@ export function AppFaviconIcon({ art, size, appId, image, className = "" }: AppF
         width: size,
         height: size,
         borderRadius: "50%",
-        ...appTileMaterial(drawn.tile, DEFAULT_APP_INK),
+        ...appTileMaterial(drawn.tile),
+        overflow: "hidden",
         boxShadow: "var(--ui-app-tile-shadow-sm)",
       }}
     >

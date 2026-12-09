@@ -29,6 +29,7 @@ export * from "./components/icons/app-tile-icon/app-glyph-icon";
 export * from "./components/icons/app-tile-icon/app-favicon-icon";
 export * from "./components/icons/app-tile-icon/default-app-icon";
 export * from "./components/icons/app-tile-icon/app-art";
+export * from "./components/icons/app-tile-icon/app-art-palette";
 export * from "./components/icons/app-tile-icon/app-art-svg";
 export * from "./components/icons/app-tile-icon/app-art-registry";
 export * from "./components/icons/logos/provider-logo";

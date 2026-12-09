@@ -364,7 +364,7 @@ export const en: GalleryStrings = {
     iconMarks: "Marks drawn as components",
     appIcons: "App icons",
     appIconsAside:
-      "Each app is one drawing: three tones of one hue and at most one accent, lit from above. Most apps sit on a light neutral tile (white, silver), the machine room on graphite, a few on a saturated blue, green or amber tile; the sidebar draws the same drawing on a small disc, every other surface its line glyph. An app with no icon of its own wears the default app icon, never a letter",
+      "Each app is its own full-colour icon, as on a phone's home screen: one crafted object in two or three tones, lit from above and lifted off its tile by a soft shadow. About half sit on a saturated tile with a white object, half on the white tile with a vivid one, in fixed colours that do not change with the theme; the sidebar draws the same drawing on a small disc, every other surface its line glyph. An app with no icon of its own wears the default app icon, never a letter",
     appIconForm: { tile: "App Center", favicon: "Sidebar", bare: "Elsewhere" },
     appIconDefault: "Default app icon",
     appIconSheet: "App icon sheet",
@@ -2612,18 +2612,18 @@ export const en: GalleryStrings = {
       placeholder: "Type a message…",
     },
     showcase: {
-      generated: "One cover",
+      generated: "Icon covers",
       generatedHint:
-        "Every plugin wears the same cover: the theme's one calm field with the plugin's own icon on a tile in the middle; no hue, no motif, no corner mark.",
-      logoOnly: "Three kinds of icon",
+        "A plugin without a screenshot wears its full-colour app icon, large in the middle of a field tinted with the icon's own hue; no motif, no corner mark.",
+      logoOnly: "A third party's icon",
       logoOnlyHint:
-        "A monochrome line icon sits in the middle of the tile in the ink around it; a picture icon fills the tile; without an icon, or once it fails to load, the plugin glyph.",
+        "A third party's monochrome line icon is masked on the default app tile; a picture icon fills the tile on the untinted field; without an icon, or once it fails to load, the default app icon.",
       lineIcon: "Line icon",
       pictureIcon: "Picture icon",
       noIcon: "No icon",
       screenshotCover: "Screenshot cover",
       screenshotCoverHint:
-        "A plugin whose UI is distinctive may wear a real screenshot of it: the screenshot fills the same frame, top-aligned under a hairline edge; if it fails to load, the icon tile stands.",
+        "A plugin whose UI is distinctive may wear a real screenshot of it: the screenshot fills the same frame, top-aligned under a hairline edge; if it fails to load, the icon cover stands.",
       screenshot: "Screenshot",
       screenshotBroken: "Screenshot fails to load",
       layoutLabel: "Layout",

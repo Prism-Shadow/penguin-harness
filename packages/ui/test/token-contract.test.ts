@@ -488,8 +488,9 @@ describe("the theme-identities revision of the contract (2026-09-19)", () => {
     // (2026-10-11), plus the accent's tint under the person's own words (2026-10-19), plus a
     // link-style control's line at rest (2026-10-26) and the page's duration, enter and exit motion (2026-11-19),
     // plus the app tile's ink and two shadows, its palette's six two-stop tiles and the five
-    // inks of a mark on a light tile (2026-12-08).
-    expect(TOKEN_NAMES.length).toBe(274);
+    // inks of a mark on a light tile (2026-12-08), less the ink, the tiles and the inks again
+    // when an app icon's colours became its own rather than the theme's (2026-12-09).
+    expect(TOKEN_NAMES.length).toBe(256);
   });
 
   it("adds the structure group behind the tree and field hooks (round 2)", () => {

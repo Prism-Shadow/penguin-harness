@@ -301,34 +301,36 @@ reads each set's filled table, so one key covers both states.
 A first letter on a coloured shape is the fallback this product does not use (owner 2026-12-08).
 An app, plugin app or workbench with no artwork of its own wears the default app icon
 (`DEFAULT_APP_ART`, its line glyph `DEFAULT_APP_GLYPH`) in its surface's form — the App Center
-tile and the sidebar's disc on the default white tile in blue (`DEFAULT_APP_HUE`,
-`DEFAULT_APP_INK`), bare elsewhere; `AppTileIcon`, `AppFaviconIcon` and `AppGlyphIcon` draw it
+tile and the sidebar's disc on the white tile (`DEFAULT_APP_HUE`), grey blocks with one lifted
+in blue, bare elsewhere; `AppTileIcon`, `AppFaviconIcon` and `AppGlyphIcon` draw it
 when `art` / `glyph` is left out. A person is `UserAvatar`'s person glyph disc, an Agent its mascot (`AgentAvatar`), a
 user-defined provider group the cube on its hashed tint (`ProviderLogo`), a website the glyph of
 what it is for. An uploaded picture, where one exists, stays. Where several of a kind stand side
 by side, the name beside or over each tells them apart — never a letter.
 
-**App icons are calm: mostly neutral tiles, a few in colour.** After a phone launcher's tactile
-icons (owner 2026-12-08: "配色有点太花了"), the app palette (`APP_HUES`) is three neutral tiles —
-white, silver, graphite — and three accent tiles — blue, green, amber. Most apps sit on white or
-silver in one ink (`APP_INKS`: the three accents, graphite, and a red kept for a small accent,
-never a tile); graphite and the accent tiles carry a white drawing, and only the few most used
-apps get an accent tile. In dark mode the light tiles are toned down to the surface, never glaring.
+**App icons are full colour, phone style, and their colours are their own.** After iOS and
+ColorOS 17 (owner 2026-12-09: "色调太单一了…像iOS一样的图标风格…更加精致"), about half the apps
+sit on a saturated tile with a white object and half on the white tile with a vivid object. The
+colours come from one fixed palette, `app-art-palette.ts` — ten pigment ramps of six tones and ten
+tiles (white, graphite and eight saturated hues) — and are the same in every theme and mode, like a
+phone app's icon; the theme gives only the corner and the shadow the icon casts on the page
+(`--ui-app-tile-shadow` / `-sm`). This is the one approved gradient exception (deslop rule 20 lists
+the palette as a hex home); never read a theme token for an icon's colour.
 
-**Each app is one drawing, designed on its own** (owner 2026-12-09: every plugin's icon crafted).
-An `AppArt` (`packages/ui/src/components/icons/app-tile-icon/`) is 2–5 path layers on a 48-unit
-grid, the subject inside 4–44, lit from above; each layer has a role that picks its paint —
-`body` (the ink's two-tone gradient), `tint` (its light tone), `face` (a near-white plane),
-`detail` (its deep tone, small), `accent` (at most one: blue, green, amber or red). Shapes are
-chunky, never hairlines; one metaphor per app; silhouettes stay apart at 16–20 px and in
-greyscale. Material — the tile gradient, highlight, shadow — belongs to the tile, never to the
-drawing, and every colour is derived from the existing app tokens with `color-mix` (no new
-tokens). The tile (`AppTileIcon`) and the sidebar disc (`AppFaviconIcon`, compact: `fine` layers
-drop out, or the artwork's own bolder `mark` where it would still blur at 14 px) draw the same
-artwork; amber planes take the amber tile's stops, as a darkened yellow reads brown; every other surface draws its line glyph (`art.glyph`, or a
-system app's contribution glyph). The artwork lives in one registry, `app-art-registry.ts` —
-`APP_ART` by app id, `PLUGIN_ART` by our plugin's short name; `packages/web/src/lib/app-marks.ts`
-only turns an entry into its app id. A new app or plugin of ours gets a drawing there with a
+**Each app is one drawing, designed on its own.** An `AppArt`
+(`packages/ui/src/components/icons/app-tile-icon/`) names its tile and its main pigment and stacks
+path layers on a 48-unit grid: one crafted object, large and centred, two or three tones of one or
+two hues plus at most one small accent, lit from the top. A layer names its paint — one colour, a
+top-to-bottom pair or a `{ radial }` pair for a sphere (helpers in `art-paints.ts`: `lit`, `deep`,
+`pale`, `porcelain`, `gloss`) — and may bleed to the tile's edge. No stroke under 2 units; one
+metaphor per app; silhouettes stay apart at 16–20 px and in greyscale. The tile (`AppTileIcon`, the
+object casting a soft shadow in the tile's shade from 28 px up) and the sidebar disc
+(`AppFaviconIcon`, compact: `fine` layers drop out, or the artwork's own bolder `mark` where it
+would still blur at 14 px) draw the same artwork; every other surface draws its line glyph
+(`art.glyph`, or a system app's contribution glyph). A plugin without a screenshot cover wears the
+same icon, large on a field tinted with its hue (`Cover`'s `art`). The artwork lives in one
+registry, `app-art-registry.ts` — `APP_ART` by app id, `PLUGIN_ART` by our plugin's short name;
+`packages/web/src/lib/app-marks.ts` only turns an entry into its app id. A new app or plugin of ours gets a drawing there with a
 one-line brief above it; check it on the gallery's contact sheet (Foundations › Icons) at every
 size, in all three forms, light and dark, and the greyscale row. A third party's app or plugin
 gets no drawing: a monochrome SVG icon (`tint`) is masked on the default tile, anything else
