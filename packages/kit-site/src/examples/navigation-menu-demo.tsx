@@ -17,42 +17,11 @@ import {
   navigationMenuTriggerStyle,
 } from "@prismshadow/penguin-kit"
 
-const components: { title: string; href: string; description: string }[] = [
-  {
-    title: "Alert Dialog",
-    href: "/docs/primitives/alert-dialog",
-    description:
-      "A modal dialog that interrupts the user with important content and expects a response.",
-  },
-  {
-    title: "Hover Card",
-    href: "/docs/primitives/hover-card",
-    description:
-      "For sighted users to preview content available behind a link.",
-  },
-  {
-    title: "Progress",
-    href: "/docs/primitives/progress",
-    description:
-      "Displays an indicator showing the completion progress of a task, typically displayed as a progress bar.",
-  },
-  {
-    title: "Scroll-area",
-    href: "/docs/primitives/scroll-area",
-    description: "Visually or semantically separates content.",
-  },
-  {
-    title: "Tabs",
-    href: "/docs/primitives/tabs",
-    description:
-      "A set of layered sections of content—known as tab panels—that are displayed one at a time.",
-  },
-  {
-    title: "Tooltip",
-    href: "/docs/primitives/tooltip",
-    description:
-      "A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.",
-  },
+const machines: { title: string; href: string; description: string }[] = [
+  { title: "gpu-runner-eu-1", href: "#machines/gpu-runner-eu-1", description: "Online, 2 sessions" },
+  { title: "mac-studio", href: "#machines/mac-studio", description: "Idle" },
+  { title: "build-02", href: "#machines/build-02", description: "Online, 1 session" },
+  { title: "build-box", href: "#machines/build-box", description: "Offline since 09:12" },
 ]
 
 export default function NavigationMenuDemo() {
@@ -60,39 +29,35 @@ export default function NavigationMenuDemo() {
     <NavigationMenu>
       <NavigationMenuList>
         <NavigationMenuItem>
-          <NavigationMenuTrigger>Getting started</NavigationMenuTrigger>
+          <NavigationMenuTrigger>Agents</NavigationMenuTrigger>
           <NavigationMenuContent>
-            <ul className="w-96">
-              <ListItem href="/docs" title="Introduction">
-                Base UI components with the shadcn/ui API.
+            <ul className="w-72 sm:w-96">
+              <ListItem href="#agents/reviewer" title="Code reviewer">
+                Runs on every pull request
               </ListItem>
-              <ListItem href="/docs/installation" title="Installation">
-                How to install dependencies and structure your app.
+              <ListItem href="#agents/release-notes" title="Release notes">
+                Paused since Monday
               </ListItem>
-              <ListItem href="/docs/components/typography" title="Typography">
-                Styles for headings, paragraphs and lists.
+              <ListItem href="#agents/triage" title="Triage">
+                3 sessions running
               </ListItem>
             </ul>
           </NavigationMenuContent>
         </NavigationMenuItem>
-        <NavigationMenuItem className="hidden md:flex">
-          <NavigationMenuTrigger>Components</NavigationMenuTrigger>
+        <NavigationMenuItem>
+          <NavigationMenuTrigger>Machines</NavigationMenuTrigger>
           <NavigationMenuContent>
-            <ul className="grid w-[400px] gap-2 md:w-[500px] md:grid-cols-2 lg:w-[600px]">
-              {components.map((component) => (
-                <ListItem
-                  key={component.title}
-                  title={component.title}
-                  href={component.href}
-                >
-                  {component.description}
+            <ul className="grid w-72 gap-2 sm:w-[400px] sm:grid-cols-2">
+              {machines.map((machine) => (
+                <ListItem key={machine.title} title={machine.title} href={machine.href}>
+                  {machine.description}
                 </ListItem>
               ))}
             </ul>
           </NavigationMenuContent>
         </NavigationMenuItem>
         <NavigationMenuItem>
-          <NavigationMenuTrigger>With icon</NavigationMenuTrigger>
+          <NavigationMenuTrigger>Plugins</NavigationMenuTrigger>
           <NavigationMenuContent>
             <ul className="grid w-[200px]">
               <li>
@@ -101,8 +66,16 @@ export default function NavigationMenuDemo() {
                     <a href="#" className="flex-row items-center gap-2" />
                   }
                 >
+                  <CircleCheckIcon />
+                  Installed
+                </NavigationMenuLink>
+                <NavigationMenuLink
+                  render={
+                    <a href="#" className="flex-row items-center gap-2" />
+                  }
+                >
                   <CircleAlertIcon />
-                  Backlog
+                  3 updates
                 </NavigationMenuLink>
                 <NavigationMenuLink
                   render={
@@ -110,15 +83,7 @@ export default function NavigationMenuDemo() {
                   }
                 >
                   <CircleDashedIcon />
-                  To do
-                </NavigationMenuLink>
-                <NavigationMenuLink
-                  render={
-                    <a href="#" className="flex-row items-center gap-2" />
-                  }
-                >
-                  <CircleCheckIcon />
-                  Done
+                  Disabled
                 </NavigationMenuLink>
               </li>
             </ul>
@@ -126,7 +91,7 @@ export default function NavigationMenuDemo() {
         </NavigationMenuItem>
         <NavigationMenuItem>
           <NavigationMenuLink
-            render={<a href="/docs" />}
+            render={<a href="#docs" />}
             className={navigationMenuTriggerStyle()}
           >
             Docs

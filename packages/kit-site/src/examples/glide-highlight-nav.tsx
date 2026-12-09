@@ -5,7 +5,7 @@ const links = ["Overview", "Sessions", "Agents", "Machines", "Settings"]
 export default function GlideHighlightNav() {
   return (
     <nav aria-label="Workspace">
-      <GlideHighlight className="flex flex-wrap gap-1">
+      <GlideHighlight restSelector="[aria-current=page]" className="flex flex-wrap gap-1">
         {links.map((l, i) => (
           <a
             key={l}

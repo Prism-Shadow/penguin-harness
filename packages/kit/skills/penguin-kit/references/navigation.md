@@ -269,7 +269,7 @@ Pagination
 
 ## Navigation Menu
 
-A collection of links for navigating websites.
+Top-level links that open panels of destinations, for an app or site header.
 
 - Exports: `NavigationMenu`, `NavigationMenuContent`, `NavigationMenuIndicator`, `NavigationMenuItem`, `NavigationMenuLink`, `NavigationMenuList`, `NavigationMenuTrigger`, `navigationMenuTriggerStyle`, `NavigationMenuPositioner`
 - Base UI: https://base-ui.com/react/components/navigation-menu

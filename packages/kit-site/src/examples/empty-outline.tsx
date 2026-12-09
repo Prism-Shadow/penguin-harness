@@ -4,7 +4,6 @@ import {
   Button,
   Empty,
   EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -18,9 +17,6 @@ export default function EmptyOutline() {
           <ServerIcon />
         </EmptyMedia>
         <EmptyTitle>No machines connected</EmptyTitle>
-        <EmptyDescription>
-          Connect a machine so agents can run commands on it.
-        </EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button variant="outline" size="sm">

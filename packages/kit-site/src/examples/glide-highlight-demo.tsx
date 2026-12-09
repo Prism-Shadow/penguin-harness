@@ -11,15 +11,15 @@ const projects = [
 
 export default function GlideHighlightDemo() {
   return (
-    <GlideHighlight render={<ItemGroup />} className="w-full max-w-sm">
-      {projects.map((p) => (
-        <Item key={p.name} size="sm" render={<a href="#" />}>
+    <GlideHighlight render={<ItemGroup />} restSelector="[aria-current=page]" className="w-full max-w-sm">
+      {projects.map((p, i) => (
+        <Item key={p.name} size="sm" render={<a href="#" aria-current={i === 1 ? "page" : undefined} />}>
           <ItemMedia variant="icon">
             <FolderIcon />
           </ItemMedia>
           <ItemContent>
             <ItemTitle>{p.name}</ItemTitle>
-            <ItemDescription>{p.path}</ItemDescription>
+            <ItemDescription className="font-mono">{p.path}</ItemDescription>
           </ItemContent>
           <ItemActions>
             <ChevronRightIcon className="text-muted-foreground size-4" />

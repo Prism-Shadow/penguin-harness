@@ -18,9 +18,9 @@ export function ItemIcon() {
           <ShieldAlertIcon />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>Security alert</ItemTitle>
+          <ItemTitle>Approval waiting</ItemTitle>
           <ItemDescription>
-            New login detected from unknown device.
+            Wants to run <code className="font-mono">git push origin main</code>
           </ItemDescription>
         </ItemContent>
         <ItemActions>

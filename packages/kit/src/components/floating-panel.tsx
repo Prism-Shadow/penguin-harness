@@ -43,7 +43,8 @@ type FloatingPanelPlacement = "bottom-right" | "bottom-left" | "top-right" | "to
 /**
  * The panel, pinned to the viewport corner `placement` names. Size it with `className`
  * (`w-96 h-[28rem]` by default); its `min-*` and `max-*` sizes bound the resize. `resizable={false}`
- * removes the grip.
+ * removes the grip. `container` portals it into an element of yours instead of `<body>`; with
+ * `className="absolute"` it then pins to that element's corner, not the viewport's.
  */
 function FloatingPanelContent({
   className,
@@ -51,18 +52,21 @@ function FloatingPanelContent({
   placement = "bottom-right",
   resizable = true,
   showCloseButton = true,
+  container,
   ref,
   ...props
 }: FloatingPanelPrimitive.Popup.Props & {
   placement?: FloatingPanelPlacement
   resizable?: boolean
   showCloseButton?: boolean
+  /** Where the panel is portalled; `<body>` by default. */
+  container?: FloatingPanelPrimitive.Portal.Props["container"]
 }) {
   const t = useKitStrings()
   const popupRef = React.useRef<HTMLDivElement>(null)
   const composedRef = useComposedRefs(popupRef, ref)
   return (
-    <FloatingPanelPrimitive.Portal data-slot="floating-panel-portal">
+    <FloatingPanelPrimitive.Portal data-slot="floating-panel-portal" container={container}>
       <FloatingPanelPrimitive.Popup
         ref={composedRef}
         data-slot="floating-panel-content"

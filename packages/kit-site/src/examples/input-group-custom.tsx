@@ -13,7 +13,7 @@ export default function InputGroupCustom() {
           data-slot="input-group-control"
           aria-label="Instructions for the agent"
           className="flex field-sizing-content max-h-48 min-h-16 w-full resize-none rounded-md bg-transparent px-3 py-2.5 text-base transition-[color,box-shadow] outline-none md:text-sm"
-          placeholder="Describe the task. The box grows as you type."
+          placeholder="Describe the task"
         />
         <InputGroupAddon align="block-end">
           <InputGroupButton className="ml-auto" size="sm" variant="default">

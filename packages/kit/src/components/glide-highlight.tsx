@@ -16,16 +16,22 @@ type Box = { x: number; y: number; width: number; height: number }
  *
  * An Item's own hover fill is turned off inside it, so there is one fill, not two; other items
  * should have none of their own (a plain link, a ghost button without `hover:bg-*`).
+ *
+ * With `restSelector` the fill rests on the item it matches (the current page's link) while the
+ * pointer is away, and glides back to it on leave, instead of fading out.
  */
 function GlideHighlight({
   className,
   children,
   itemSelector = "[data-slot=item], a, button",
+  restSelector,
   render,
   ...props
 }: useRender.ComponentProps<"div"> & {
   /** Which descendants the fill moves to. */
   itemSelector?: string
+  /** The item the fill rests on while the pointer is away, such as `[aria-current=page]`. */
+  restSelector?: string
 }) {
   const root = React.useRef<HTMLElement | null>(null)
   const [box, setBox] = React.useState<Box | null>(null)
@@ -48,9 +54,17 @@ function GlideHighlight({
     })
   }
   const leave = () => {
+    const resting = restSelector ? root.current?.querySelector(restSelector) : null
+    if (resting) return moveTo(resting)
     setInstant(true)
     setBox(null)
   }
+  // Rest on the item from the start.
+  React.useEffect(() => {
+    const resting = restSelector ? root.current?.querySelector(restSelector) : null
+    if (resting) moveTo(resting)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restSelector])
 
   const highlight = (
     <span

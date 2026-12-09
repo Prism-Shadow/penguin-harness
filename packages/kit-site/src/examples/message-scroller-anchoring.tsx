@@ -10,12 +10,10 @@ import {
   Card,
   CardAction,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
   Empty,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -72,9 +70,12 @@ const script: ChatMessage[] = [
   },
 ]
 
+/** Two turns are already sent, so the stage shows the anchoring at rest. */
+const SEED = 4
+
 export function MessageScrollerAnchoring() {
   const [anchorRole, setAnchorRole] = React.useState<AnchorRole>("user")
-  const [count, setCount] = React.useState(0)
+  const [count, setCount] = React.useState(SEED)
   const messages = script.slice(0, count)
   const nextMessage = script[count]
 
@@ -83,17 +84,14 @@ export function MessageScrollerAnchoring() {
       <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
         <CardHeader className="border-b">
           <CardTitle>Anchoring turns</CardTitle>
-          <CardDescription>
-            Choose which role settles near the top edge.
-          </CardDescription>
           <CardAction>
             <Button
               type="button"
               variant="outline"
               size="icon"
               aria-label="Reset anchored turns"
-              disabled={count === 0}
-              onClick={() => setCount(0)}
+              disabled={count === SEED}
+              onClick={() => setCount(SEED)}
             >
               <RotateCwIcon />
             </Button>
@@ -107,9 +105,6 @@ export function MessageScrollerAnchoring() {
                   <MessageCircleDashedIcon />
                 </EmptyMedia>
                 <EmptyTitle>No messages yet</EmptyTitle>
-                <EmptyDescription>
-                  Send the first message to see the selected role anchor.
-                </EmptyDescription>
               </EmptyHeader>
             </Empty>
           ) : (
@@ -139,7 +134,7 @@ export function MessageScrollerAnchoring() {
               const next = value[0]
               if (next === "user" || next === "assistant") {
                 setAnchorRole(next)
-                setCount(0)
+                setCount(SEED)
               }
             }}
           >
@@ -158,10 +153,6 @@ export function MessageScrollerAnchoring() {
           </Button>
         </CardFooter>
       </Card>
-      <div className="mx-auto max-w-xs px-0.5 text-center text-xs text-muted-foreground">
-        Pick the anchor role, then send messages to compare where turns
-        settle.
-      </div>
     </div>
   )
 }

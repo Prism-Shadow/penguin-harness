@@ -21,20 +21,20 @@ export function ItemAvatar() {
       <Item variant="outline">
         <ItemMedia>
           <Avatar className="size-10">
-            <AvatarImage src={`${import.meta.env.BASE_URL}avatars/10.png`} />
-            <AvatarFallback>ER</AvatarFallback>
+            <AvatarImage src={`${import.meta.env.BASE_URL}avatars/10.png`} alt="" />
+            <AvatarFallback>AW</AvatarFallback>
           </Avatar>
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>Evil Rabbit</ItemTitle>
-          <ItemDescription>Last seen 5 months ago</ItemDescription>
+          <ItemTitle>Ada Wu</ItemTitle>
+          <ItemDescription>Last active 5 months ago</ItemDescription>
         </ItemContent>
         <ItemActions>
           <Button
             size="icon-sm"
             variant="outline"
             className="rounded-full"
-            aria-label="Invite"
+            aria-label="Add to the Project"
           >
             <Plus />
           </Button>
@@ -44,29 +44,29 @@ export function ItemAvatar() {
         <ItemMedia>
           <div className="flex -space-x-2 *:data-[slot=avatar]:ring-2 *:data-[slot=avatar]:ring-background *:data-[slot=avatar]:grayscale">
             <Avatar className="hidden sm:flex">
-              <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="@shadcn" />
-              <AvatarFallback>CN</AvatarFallback>
+              <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="Mira Chen" />
+              <AvatarFallback>MC</AvatarFallback>
             </Avatar>
             <Avatar className="hidden sm:flex">
               <AvatarImage
                 src={`${import.meta.env.BASE_URL}avatars/03.png`}
-                alt="@maxleiter"
+                alt="Leo Park"
               />
-              <AvatarFallback>LR</AvatarFallback>
+              <AvatarFallback>LP</AvatarFallback>
             </Avatar>
             <Avatar>
               <AvatarImage
                 src={`${import.meta.env.BASE_URL}avatars/10.png`}
-                alt="@evilrabbit"
+                alt="Ada Wu"
               />
-              <AvatarFallback>ER</AvatarFallback>
+              <AvatarFallback>AW</AvatarFallback>
             </Avatar>
           </div>
         </ItemMedia>
         <ItemContent>
           <ItemTitle>No team members</ItemTitle>
           <ItemDescription>
-            Invite your team to collaborate on this project.
+            No one else can see this Project yet.
           </ItemDescription>
         </ItemContent>
         <ItemActions>

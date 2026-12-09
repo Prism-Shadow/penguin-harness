@@ -285,7 +285,7 @@ Reference: [references/overlays.md](references/overlays.md)
 - **Sheet** ([sheet](references/overlays.md#sheet)): Extends the Dialog component to display content that complements the main content of the screen.
 - **Drawer** ([drawer](references/overlays.md#drawer)): A drawer component for React.
 - **Popover** ([popover](references/overlays.md#popover)): Displays rich content in a portal, triggered by a button.
-- **Hover Card** ([hover-card](references/overlays.md#hover-card)): For sighted users to preview content available behind a link.
+- **Hover Card** ([hover-card](references/overlays.md#hover-card)): Preview what a link points to when the pointer rests on it.
 - **Tooltip** ([tooltip](references/overlays.md#tooltip)): A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.
 - **Dropdown Menu** ([dropdown-menu](references/overlays.md#dropdown-menu)): Displays a menu to the user — such as a set of actions or functions — triggered by a button.
 - **Context Menu** ([context-menu](references/overlays.md#context-menu)): Displays a menu of actions triggered by a right click.
@@ -301,7 +301,7 @@ Reference: [references/navigation.md](references/navigation.md)
 - **Collapsible** ([collapsible](references/navigation.md#collapsible)): An interactive component which expands/collapses a panel.
 - **Breadcrumb** ([breadcrumb](references/navigation.md#breadcrumb)): Displays the path to the current resource using a hierarchy of links.
 - **Pagination** ([pagination](references/navigation.md#pagination)): Pagination with page navigation, next and previous links.
-- **Navigation Menu** ([navigation-menu](references/navigation.md#navigation-menu)): A collection of links for navigating websites.
+- **Navigation Menu** ([navigation-menu](references/navigation.md#navigation-menu)): Top-level links that open panels of destinations, for an app or site header.
 - **Sidebar** ([sidebar](references/navigation.md#sidebar)): A composable, themeable and customizable sidebar component.
 - **Resizable** ([resizable](references/navigation.md#resizable)): Accessible resizable panel groups and layouts with keyboard support.
 - **Scroll Area** ([scroll-area](references/navigation.md#scroll-area)): Augments native scroll functionality for custom, cross-browser styling.

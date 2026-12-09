@@ -1,6 +1,5 @@
 import {
   Field,
-  FieldDescription,
   FieldGroup,
   FieldLabel,
   FieldLegend,
@@ -11,23 +10,20 @@ import { Input } from "@prismshadow/penguin-kit"
 export function FieldFieldset() {
   return (
     <FieldSet className="w-full max-w-sm">
-      <FieldLegend>Address information</FieldLegend>
-      <FieldDescription>
-        We need your address to deliver your order.
-      </FieldDescription>
+      <FieldLegend>SSH connection</FieldLegend>
       <FieldGroup>
         <Field>
-          <FieldLabel htmlFor="street">Street address</FieldLabel>
-          <Input id="street" type="text" placeholder="123 Main St" />
+          <FieldLabel htmlFor="ssh-host">Host</FieldLabel>
+          <Input id="ssh-host" type="text" placeholder="10.0.4.12" />
         </Field>
         <div className="grid grid-cols-2 gap-4">
           <Field>
-            <FieldLabel htmlFor="city">City</FieldLabel>
-            <Input id="city" type="text" placeholder="New York" />
+            <FieldLabel htmlFor="ssh-user">User</FieldLabel>
+            <Input id="ssh-user" type="text" placeholder="mira" />
           </Field>
           <Field>
-            <FieldLabel htmlFor="zip">Postal code</FieldLabel>
-            <Input id="zip" type="text" placeholder="90502" />
+            <FieldLabel htmlFor="ssh-port">Port</FieldLabel>
+            <Input id="ssh-port" type="text" inputMode="numeric" placeholder="22" />
           </Field>
         </div>
       </FieldGroup>

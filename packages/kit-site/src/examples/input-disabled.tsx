@@ -12,10 +12,10 @@ export function InputDisabled() {
       <Input
         id="input-demo-disabled"
         type="email"
-        placeholder="Email"
+        defaultValue="mira@example.com"
         disabled
       />
-      <FieldDescription>This field is currently disabled.</FieldDescription>
+      <FieldDescription>Set by your organization; an admin can change it.</FieldDescription>
     </Field>
   )
 }
