@@ -59,6 +59,8 @@ export function CodeView({
         tabIndex={0}
         data-language={lang}
         data-line-numbers={numbered || undefined}
+        // Over 25 lines the block stops at 32rem and scrolls, with a fade at its foot (app.css).
+        data-tall={rows.length > 25 || undefined}
       >
         <code>
           {rows.map((line, i) => (
