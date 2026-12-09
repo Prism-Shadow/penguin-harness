@@ -1,7 +1,3 @@
-"use client"
-
-import * as React from "react"
-
 import { Suggestion, Suggestions } from "@prismshadow/penguin-kit"
 
 const suggestions = [
@@ -14,15 +10,11 @@ const suggestions = [
 ]
 
 export function SuggestionsDemo() {
-  const [sent, setSent] = React.useState<string | null>(null)
   return (
-    <div className="flex w-full max-w-lg flex-col gap-3">
-      <Suggestions>
-        {suggestions.map((suggestion) => (
-          <Suggestion key={suggestion} suggestion={suggestion} onClick={setSent} />
-        ))}
-      </Suggestions>
-      <p className="text-muted-foreground text-sm">{sent ? `Sent: ${sent}` : "Pick a suggestion to send it."}</p>
-    </div>
+    <Suggestions className="w-full max-w-lg">
+      {suggestions.map((suggestion) => (
+        <Suggestion key={suggestion} suggestion={suggestion} />
+      ))}
+    </Suggestions>
   )
 }

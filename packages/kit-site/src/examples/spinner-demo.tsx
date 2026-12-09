@@ -14,10 +14,10 @@ export function SpinnerDemo() {
           <Spinner />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle className="line-clamp-1">Processing payment...</ItemTitle>
+          <ItemTitle className="line-clamp-1">Indexing 1,204 files…</ItemTitle>
         </ItemContent>
         <ItemContent className="flex-none justify-end">
-          <span className="text-sm">$100.00</span>
+          <span className="text-sm tabular-nums">62%</span>
         </ItemContent>
       </Item>
     </div>
