@@ -1,0 +1,71 @@
+---
+title: Empty states
+titleZh: 空状态
+description: Say in one line what’s missing, and offer the action that fills it.
+descriptionZh: 用一句话说明缺什么，并给出填补它的操作。
+covers: First use, no results, all done
+coversZh: 首次使用、无结果、全部完成
+group: general
+order: 4
+---
+
+<Hero name="empty-states" />
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 只写一句话，再给出填补空白的操作；概念放到文档里。
+- 搜索或筛选后为空时，写明搜了什么，并提供清除。
+- 全部处理完时，直接说明，不放添加按钮。
+- 空状态周围保留页面的标题和控件。
+- 日常工作的视图里用图标，不用插画。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="empty-one-line">
+
+一句话，加上填补它的操作。
+
+</Do>
+<Dont art="empty-essay">
+
+一段话讲概念，却没有可以按的操作。
+
+</Dont>
+<Do art="empty-no-results-named">
+
+写明搜了什么，并给出退路。
+
+</Do>
+<Dont art="empty-no-data">
+
+「暂无数据」像是出了错，也没说搜了什么。
+
+</Dont>
+<Do art="empty-keeps-controls">
+
+筛选还在，可以直接改。
+
+</Do>
+<Dont art="empty-replaces-page">
+
+标题和筛选都不见了，筛选没法再改。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [空状态 Empty](/docs/components/empty)
+- [搜索框 Search input](/docs/components/search-input)
+- [搜索与筛选](/patterns/search-and-filter)
+- [新手引导](/patterns/onboarding)
+- [服务降级](/patterns/degraded-service)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-empty-search" label="无结果的示例" />

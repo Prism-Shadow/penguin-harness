@@ -38,6 +38,7 @@ import {
   ToolTitle,
 } from "@prismshadow/penguin-kit"
 
+import { generalArt, generalHeroes, generalThumbs } from "./pattern-art-general"
 import { agentArt, agentHeroes, agentThumbs } from "./pattern-art-agent"
 import { usePrefs } from "./prefs"
 
@@ -88,7 +89,7 @@ function MiniWindow({ children, className }: { children?: React.ReactNode; class
 }
 
 /** Rows of a list, for the page behind a surface. */
-function Rows({ n = 4 }: { n?: number }) {
+export function Rows({ n = 4 }: { n?: number }) {
   return (
     <>
       {Array.from({ length: n }, (_, i) => (
@@ -339,7 +340,7 @@ function FilterOptions() {
   )
 }
 
-const art: Record<string, () => React.ReactNode> = {
+const ownArt: Record<string, () => React.ReactNode> = {
   "surface-filter-popover": () => (
     <SessionList>
       <div className={cn(floating, "absolute top-10 right-3 flex w-44 flex-col gap-2 rounded-lg p-2.5 text-xs")}>
@@ -588,6 +589,8 @@ const art: Record<string, () => React.ReactNode> = {
   },
   ...agentArt,
 }
+
+const art: Record<string, () => React.ReactNode> = { ...ownArt, ...generalArt }
 
 /** A toast drawn in place: the kit's toast look, without the toast manager. */
 export function StaticToast({
@@ -923,6 +926,7 @@ const heroes: Record<string, () => React.ReactNode> = {
   "tool-approval": ApprovalHero,
   "choosing-a-surface": SurfacesHero,
   "notification-hierarchy": NotificationsHero,
+  ...generalHeroes,
   ...agentHeroes,
 }
 
@@ -930,6 +934,7 @@ const thumbs: Record<string, () => React.ReactNode> = {
   "tool-approval": ApprovalThumb,
   "choosing-a-surface": SurfacesThumb,
   "notification-hierarchy": NotificationsThumb,
+  ...generalThumbs,
   ...agentThumbs,
 }
 

@@ -1,0 +1,45 @@
+---
+title: Truncate
+description: One line of text cut with an ellipsis, at the end or in the middle, with the full text on hover.
+descriptionZh: 单行文本用省略号截断，截在末尾或中间，悬停可看全文。
+base: base
+component: true
+---
+
+<ComponentPreview name="truncate-demo" />
+
+A path cut in the middle keeps its file name. While the text is cut it carries the full text as a `title`; screen readers and copy always get all of it.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { Truncate } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Truncate position="middle">packages/kit/src/components/confirmation.tsx</Truncate>
+```
+
+Give it a parent with a width: a flex row needs `min-w-0` on the item that holds it.
+
+## Names and IDs
+
+Cut a name at the end, where it says the least. Cut an ID in the middle and keep its last characters, so two IDs stay apart.
+
+<ComponentPreview name="truncate-end" />
+
+## API Reference
+
+### Truncate
+
+| Prop       | Type                    | Default | Description |
+| ---------- | ----------------------- | ------- | ----------- |
+| `children` | `string`                | -       | The text. |
+| `position` | `"end" \| "middle"`     | `"end"` | Where the cut goes. |
+| `tail`     | `number \| "segment"`   | -       | With `"middle"`, what always shows at the end: a number of characters, or the last path segment. Without it, a path keeps its last segment and any other text its last 6 characters. |
+
+For several lines, use [Clamped Text](/docs/components/clamped-text).

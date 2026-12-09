@@ -1,0 +1,79 @@
+---
+title: Status
+titleZh: 状态
+description: Show a state with an icon and a word, and keep color for what needs the person.
+descriptionZh: 状态用图标加文字表示，颜色只留给需要人处理的事。
+covers: Icons, words, color, roll-up
+coversZh: 图标、文字、颜色、汇总
+group: general
+order: 9
+---
+
+<Hero name="status" />
+
+<Anatomy>
+
+1. 分组汇总
+2. 运行中的保持安静
+3. 图标和文字
+4. 每种状态各有形状
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 每种状态色都配上图标和文字。
+- 运行中的事保持安静，颜色留给需要人处理的事。
+- 同一状态在各处用同一个词：行、分组、筛选。
+- 分组显示其中最紧急的状态。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="status-icon-word">
+
+每种状态都有形状和文字。
+
+</Do>
+<Dont art="status-dot-only">
+
+三个圆点，只能靠颜色区分。
+
+</Dont>
+<Do art="status-calm">
+
+颜色只在图标上。
+
+</Do>
+<Dont art="status-loud">
+
+每一行都很醒目，失败的那行反而不突出。
+
+</Dont>
+<Do art="status-rollup">
+
+Project 显示有一个会话在等待审批。
+
+</Do>
+<Dont art="status-rollup-hidden">
+
+折叠的 Project 只显示「运行中」，审批被藏了起来。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [状态 Status](/docs/components/status)
+- [徽标 Badge](/docs/components/badge)
+- [Spinner](/docs/components/spinner)
+- [通知](/patterns/notification-hierarchy)
+- [工具审批](/patterns/tool-approval)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-status-rollup" label="汇总状态的示例" />

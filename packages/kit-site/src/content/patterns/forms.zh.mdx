@@ -1,0 +1,80 @@
+---
+title: Forms
+titleZh: 表单
+description: Check on submit, and put each error under its field with the fix.
+descriptionZh: 提交时校验，错误写在字段下面，并说明怎么改。
+covers: Hints, optional fields, errors, submit
+coversZh: 提示文字、可选字段、错误、提交
+group: general
+order: 3
+---
+
+<Hero name="forms" />
+
+<Anatomy>
+
+1. 写明规则的提示文字
+2. 说明改法的错误
+3. 标出「可选」
+4. 提交按钮始终可用
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 字段的规则写在提示文字里，输入前就能看到。
+- 标出可选字段，而不是必填字段。
+- 提交时校验整张表单，输入时不校验。
+- 在字段下面说明哪里不对、怎么改。
+- 提交按钮保持可用，按下后指出缺了什么。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="forms-error-fix">
+
+错误说明了该填的范围。
+
+</Do>
+<Dont art="forms-error-vague">
+
+错误只说不对，没说怎样才对。
+
+</Dont>
+<Do art="forms-submit-enabled">
+
+按下「连接机器」后，指出缺了什么。
+
+</Do>
+<Dont art="forms-submit-disabled">
+
+「连接机器」是灰的，却没有说明原因。
+
+</Dont>
+<Do art="forms-hint-visible">
+
+输入时，规则一直留在字段上方。
+
+</Do>
+<Dont art="forms-hint-placeholder">
+
+规则只写在占位符里，填了值就看不到了。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [字段 Field](/docs/components/field)
+- [输入框 Input](/docs/components/input)
+- [按钮 Button](/docs/components/button)
+- [通知](/patterns/notification-hierarchy)
+- [禁用与只读](/patterns/disabled-and-read-only)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-form-validation" label="提交时校验的示例" />

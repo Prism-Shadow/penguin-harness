@@ -1,0 +1,71 @@
+---
+title: Loading
+titleZh: 加载
+description: Show nothing for a short wait, and more the longer it runs.
+descriptionZh: 等待很短就什么都不显示，越久显示得越多。
+covers: Skeleton, spinner, progress, background
+coversZh: 骨架屏、Spinner、进度条、后台运行
+group: general
+order: 5
+---
+
+<Hero name="loading" />
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 等待不到 1 秒时，什么都不显示。
+- 按即将出现的内容画骨架屏；操作的 Spinner 放在控件里。
+- 超过 3 秒，显示进度，并说明正在做什么。
+- 超过 10 秒，让人可以离开，完成后再告知。
+- 预留内容的位置，内容到来时页面不跳动。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="loading-skeleton">
+
+行还没到，形状先到了。
+
+</Do>
+<Dont art="loading-page-spinner">
+
+Spinner 看不出形状，行一到页面就跳。
+
+</Dont>
+<Do art="loading-button">
+
+Spinner 在按钮里，其余部分照常可用。
+
+</Do>
+<Dont art="loading-blocking">
+
+为了一次保存，遮住了整张表单。
+
+</Dont>
+<Do art="loading-progress">
+
+说明已完成多少、还剩多少。
+
+</Do>
+<Dont art="loading-please-wait">
+
+「请稍候」既没说进行到哪了，也没说还要多久。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [骨架屏 Skeleton](/docs/components/skeleton)
+- [Spinner](/docs/components/spinner)
+- [进度条 Progress](/docs/components/progress)
+- [分阶段进度 Staged progress](/docs/components/staged-progress)
+- [服务降级](/patterns/degraded-service)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-loading-delay" label="延迟显示骨架屏的示例" />

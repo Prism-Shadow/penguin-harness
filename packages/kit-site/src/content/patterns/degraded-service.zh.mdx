@@ -1,0 +1,70 @@
+---
+title: Degraded service
+titleZh: 服务降级
+description: Keep what still works usable, and mark only the part that failed.
+descriptionZh: 其余部分照常可用，只标出出错的部分。
+covers: Offline, provider down, partial failure
+coversZh: 离线、Provider 无响应、部分失败
+group: general
+order: 6
+---
+
+<Hero name="degraded-service" />
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 仍然正常的部分留在屏幕上，照常可用。
+- 持续的故障在受影响区域的顶部用横幅说明，并写明原因。
+- 加载失败的部分就地标出，并提供「重试」。
+- 保留用户输入的内容，服务恢复后再发出。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="degraded-partial">
+
+一台机器出错，另外两台照常显示。
+
+</Do>
+<Dont art="degraded-whole-page">
+
+一个部分出错，整页都不能用了。
+
+</Dont>
+<Do art="degraded-queued">
+
+消息先留着，并说明什么时候发出。
+
+</Do>
+<Dont art="degraded-lost">
+
+消息发送失败，之后也不会再发。
+
+</Dont>
+<Do art="degraded-cause">
+
+横幅写明是哪个 Provider，以及什么暂停了。
+
+</Do>
+<Dont art="degraded-vague">
+
+「网络错误」没说清为什么有两个会话暂停了。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [提示块 Alert](/docs/components/alert)
+- [Toast](/docs/components/toast)
+- [状态 Status](/docs/components/status)
+- [通知](/patterns/notification-hierarchy)
+- [加载](/patterns/loading)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-degraded-retry" label="就地重试的示例" />

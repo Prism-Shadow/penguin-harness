@@ -1393,6 +1393,144 @@
         "summary": "Added with the Cost and usage pattern.",
         "example": "packages/kit-site/src/content/patterns/cost-and-usage.zh.mdx"
       }
+    },
+    {
+      "id": "field",
+      "en": "field",
+      "zh": "字段",
+      "context": "noun: a form field and the Field component; pair as 字段 Field",
+      "enPattern": "\\bfields?\\b",
+      "accept": [
+        "字段",
+        "Field",
+        "输入框"
+      ],
+      "forbidden": [
+        {
+          "pattern": "栏位|表单项",
+          "label": "栏位 / 表单项 for a field"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/forms.zh.mdx"
+      }
+    },
+    {
+      "id": "dialog",
+      "en": "dialog",
+      "zh": "对话框",
+      "context": "noun: the Dialog component; pair as 对话框 Dialog",
+      "enPattern": "\\bdialogs?\\b",
+      "accept": [
+        "对话框",
+        "Dialog"
+      ],
+      "forbidden": [
+        {
+          "pattern": "弹窗|弹框",
+          "label": "弹窗 / 弹框 for a dialog"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/destructive-actions.zh.mdx"
+      }
+    },
+    {
+      "id": "empty-state",
+      "en": "empty state",
+      "zh": "空状态",
+      "context": "noun: the Empty component and what a view shows with nothing in it",
+      "enPattern": "\\bempty states?\\b",
+      "accept": [
+        "空状态",
+        "Empty"
+      ],
+      "forbidden": [
+        {
+          "pattern": "空白页|缺省页",
+          "label": "空白页 / 缺省页 for an empty state"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/empty-states.zh.mdx"
+      }
+    },
+    {
+      "id": "skeleton",
+      "en": "skeleton",
+      "zh": "骨架屏",
+      "context": "noun: the Skeleton component, a placeholder in the shape of the content",
+      "enPattern": "\\bskeletons?\\b",
+      "accept": [
+        "骨架屏",
+        "骨架",
+        "Skeleton"
+      ],
+      "forbidden": [
+        {
+          "pattern": "骨架图|占位图",
+          "label": "骨架图 / 占位图 for a skeleton"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/loading.zh.mdx"
+      }
+    },
+    {
+      "id": "read-only",
+      "en": "read-only",
+      "zh": "只读",
+      "context": "adjective: a value that can be read and copied but not changed",
+      "enPattern": "\\bread-only\\b",
+      "accept": [
+        "只读"
+      ],
+      "forbidden": [
+        {
+          "pattern": "唯读",
+          "label": "唯读 for read-only"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/disabled-and-read-only.zh.mdx"
+      }
+    },
+    {
+      "id": "keyboard-shortcut",
+      "en": "keyboard shortcut",
+      "zh": "快捷键",
+      "context": "noun: a key or key combination that runs an action",
+      "enPattern": "\\bkeyboard shortcuts?\\b",
+      "accept": [
+        "快捷键"
+      ],
+      "forbidden": [
+        {
+          "pattern": "热键",
+          "label": "热键 for a keyboard shortcut"
+        }
+      ],
+      "status": "proposed",
+      "original": {
+        "agrees": "yes",
+        "summary": "Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13).",
+        "example": "packages/kit-site/src/content/patterns/keyboard-shortcuts.zh.mdx"
+      }
     }
   ],
   "typography": [

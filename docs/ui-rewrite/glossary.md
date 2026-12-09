@@ -91,6 +91,12 @@ Status:
 | needs you | **需要你处理** | status of a background task that waits for the person | — |  | proposed |
 | background (task) | **后台** | a run the person left; the action is 转到后台 (Run in background) | — |  | proposed |
 | limit (cost) | **上限** | the most a session or run may spend; at it the run pauses | 限额 for a cost limit |  | proposed |
+| field | **字段** | noun: a form field and the Field component; pair as 字段 Field | 栏位 / 表单项 for a field |  | proposed |
+| dialog | **对话框** | noun: the Dialog component; pair as 对话框 Dialog | 弹窗 / 弹框 for a dialog |  | proposed |
+| empty state | **空状态** | noun: the Empty component and what a view shows with nothing in it | 空白页 / 缺省页 for an empty state |  | proposed |
+| skeleton | **骨架屏** | noun: the Skeleton component, a placeholder in the shape of the content | 骨架图 / 占位图 for a skeleton |  | proposed |
+| read-only | **只读** | adjective: a value that can be read and copied but not changed | 唯读 for read-only |  | proposed |
+| keyboard shortcut | **快捷键** | noun: a key or key combination that runs an action | 热键 for a keyboard shortcut |  | proposed |
 <!-- /glossary:terms -->
 
 ## Typography
@@ -246,6 +252,12 @@ compare the same English string's Chinese.
 | needs you | 需要你处理 | Agrees | Added with the Background tasks pattern. | `packages/kit-site/src/content/patterns/background-tasks.zh.mdx` |
 | background (task) | 后台 | Agrees | Added with the Background tasks pattern. | `packages/kit-site/src/content/patterns/background-tasks.zh.mdx` |
 | limit (cost) | 上限 | Agrees | Added with the Cost and usage pattern. | `packages/kit-site/src/content/patterns/cost-and-usage.zh.mdx` |
+| field | 字段 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/forms.zh.mdx` |
+| dialog | 对话框 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/destructive-actions.zh.mdx` |
+| empty state | 空状态 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/empty-states.zh.mdx` |
+| skeleton | 骨架屏 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/loading.zh.mdx` |
+| read-only | 只读 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/disabled-and-read-only.zh.mdx` |
+| keyboard shortcut | 快捷键 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/keyboard-shortcuts.zh.mdx` |
 <!-- /glossary:original -->
 
 Other checks of the original:

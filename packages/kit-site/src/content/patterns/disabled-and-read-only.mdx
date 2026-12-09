@@ -1,0 +1,79 @@
+---
+title: Disabled and read-only
+titleZh: 禁用与只读
+description: Say why a control is off, and show what can’t change as text.
+descriptionZh: 说明控件为什么不可用，不能改的值显示为文字。
+covers: Disabled, hidden, read-only, copy
+coversZh: 禁用、隐藏、只读、复制
+group: general
+order: 7
+---
+
+<Hero name="disabled-and-read-only" />
+
+<Anatomy>
+
+1. Disabled control
+2. What makes it available
+3. Read-only value, as text
+4. Copy
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Hide what the person can never use; disable what one change makes available.
+- Beside a disabled control, say what makes it available.
+- Show a value that can’t be changed as text, not as a dimmed field.
+- Keep a read-only value selectable, and offer Copy.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="disabled-reason">
+
+The line under it says how to change the model.
+
+</Do>
+<Dont art="disabled-no-reason">
+
+The control is grey, and nothing says why.
+
+</Dont>
+<Do art="readonly-text">
+
+The ID reads at full contrast.
+
+</Do>
+<Dont art="readonly-dimmed">
+
+A dimmed field is hard to read.
+
+</Dont>
+<Do art="disabled-hidden">
+
+The menu lists only what this person can do.
+
+</Do>
+<Dont art="disabled-all-shown">
+
+Three items this person can never use crowd the menu.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Button](/docs/components/button)
+- [Field](/docs/components/field)
+- [Copy button](/docs/components/copy-button)
+- [Truncate](/docs/components/truncate)
+- [Forms](/patterns/forms)
+
+## Code
+
+<PatternCode example="pattern-disabled-reason" label="The disabled-with-reason example" />

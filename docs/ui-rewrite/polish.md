@@ -128,3 +128,16 @@ These are left after the Design review loop (rounds 1–7, branch `design/guidel
 
 - **§Voice is missing two Chinese rules.** It should carry 你, never 您, and no 。 at the end of a label, button or short status. Today these rules live only in the glossary typography section, so `writing.md` (which is §Voice verbatim) doesn't have them.
 - **`--duration-toast` and `--duration-drawer-enter`.** These two are still defined in `tokens.css` and listed in DESIGN.md §Motion, but after the motion rework no overlay uses them. The Tokens page and `tokens.md` skip them. Remove them, or say what they are still for.
+## General patterns (forms … long content), left after review round 4
+
+The loop stopped at the 4-round cap. Rounds went P1 5/5 → 1/3 → 0/2 → 0/0 (visual/norms); round 4 P2s were fixed, these stay. Reviews: `.review/patterns-general/r{1..4}/review-{visual,norms}.md`.
+
+- **Do/don’t frames end at different heights when one caption wraps** (shared `DoDont` template; a subgrid would fix it). Shots: `.review/patterns-general/r4/patterns_destructive-actions/light-en-1440.png`, `…/patterns_empty-states/light-en-1440.png`.
+- **Kit `Status` `stopped` is a square and its default word is Stopped.** The degraded pages pass Paused/Offline; a square reads as a checkbox in a list row. Shot: `.review/patterns-general/r4/states/degraded-service-2-light-en-1440.png`.
+- **Truncate middle cut leaves a gap after the ellipsis** (text-overflow on the head span stops at a glyph boundary). Shot: `.review/patterns-general/r4/patterns_long-content/light-en-1440.png`.
+- **`formatHotkey` keeps the stored order and `HotkeyInput` records `mod` first,** so a rebound ⇧⌘O prints ⌘⇧O; the kit should sort modifiers per platform (Apple ⌃⌥⇧⌘, Windows Ctrl+Alt+Shift).
+- **DESIGN.md R5’s example “Upload image ⌘U”** uses a key the keyboard-shortcuts note reserves for the browser.
+- **No glossary rows for Tooltip (工具提示 vs 提示) and Spinner.**
+- **zh page descriptions break inside words at 390** (shared template), e.g. the Forms description.
+- **Finished notes disagree with the new ones:** notification-hierarchy writes the undo toast `Archived {name}` (destructive-actions quotes the name), and tool-approval’s queue reads “项等待审批” where Status uses “项待审批”.
+- **P3 nits from round 4:** empty-states pair 2/3 and disabled pair 2 still differ in a button besides their point; the destructive “Loses a lot” dialog sits over a Sessions list; the loading stage jumps from the list card to the indexing card; “mac-mini” breaks at its hyphen at 390; the Disabled thumbnail reads as grey lines; examples lack the 500 ms loading minimum, the Retry -ing label and `Empty` in the search no-results state; the workspace delete description lacks “This can’t be undone.”
