@@ -53,15 +53,6 @@ The kit doesn't wrap Recharts, so the Recharts docs apply as they are.
 
 Pass `isAnimationActive={false}` to every series, as the examples here do, so charts don't animate in when the page loads. To animate data updates on one series, leave animation on for it and set `animationDuration={200}` and `animationEasing="ease-out"`; it will also animate in on load.
 
-## Coming from Recharts v2
-
-Chart code written for Recharts v2 (older shadcn/ui charts) needs these changes:
-
-- Use `var(--chart-1)` instead of `hsl(var(--chart-1))` when you reference chart tokens from your CSS variables.
-- Use `ChartTooltip.defaultIndex` for initial tooltip state only. Keep persistent active shapes in your own chart state.
-- Remove `layout` from `<Bar>` when the parent `<BarChart>` already defines it.
-- Keep a height, `min-h-*`, or `aspect-*` on `ChartContainer` so `ResponsiveContainer` can measure on first render.
-
 ## Installation
 
 `@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
@@ -565,3 +556,11 @@ This prop adds keyboard access and screen reader support to your charts.
 <LineChart accessibilityLayer />
 ```
 
+## Coming from Recharts v2
+
+Chart code written for Recharts v2 (older shadcn/ui charts) needs these changes:
+
+- Use `var(--chart-1)` instead of `hsl(var(--chart-1))` when you reference chart tokens from your CSS variables.
+- Use `ChartTooltip.defaultIndex` for initial tooltip state only. Keep persistent active shapes in your own chart state.
+- Remove `layout` from `<Bar>` when the parent `<BarChart>` already defines it.
+- Keep a height, `min-h-*`, or `aspect-*` on `ChartContainer` so `ResponsiveContainer` can measure on first render.
