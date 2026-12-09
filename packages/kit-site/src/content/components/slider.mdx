@@ -56,3 +56,5 @@ Use the `disabled` prop to disable the slider.
 ## API Reference
 
 See the [Base UI Slider](https://base-ui.com/react/components/slider#api-reference) documentation.
+
+`aria-label` names each thumb (numbered when there are several), or pass `getAriaLabel`. For a value that reads better as words than as a number, pass `aria-valuetext` (handed to the thumb, where screen readers read it) or `getAriaValueText(formattedValue, value, index)`: the video seek bar reads "0:42 / 3:10".

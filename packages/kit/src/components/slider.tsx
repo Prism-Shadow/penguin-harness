@@ -8,10 +8,15 @@ function Slider({
   min = 0,
   max = 100,
   getAriaLabel,
+  getAriaValueText,
+  "aria-valuetext": ariaValueText,
   ...props
 }: SliderPrimitive.Root.Props & {
   /** Names each thumb by index; defaults to the slider's own `aria-label`, numbered when there are several thumbs. */
   getAriaLabel?: (index: number) => string
+  /** Each thumb's value as read aloud ("0:42 / 3:10"); `aria-valuetext` on the slider is handed to its thumb too. */
+  getAriaValueText?: (formattedValue: string, value: number, index: number) => string
+  "aria-valuetext"?: string
 }) {
   const _values = Array.isArray(value)
     ? value
@@ -53,6 +58,8 @@ function Slider({
             data-slot="slider-thumb"
             key={index}
             getAriaLabel={thumbLabel}
+            getAriaValueText={getAriaValueText}
+            aria-valuetext={ariaValueText}
             aria-labelledby={thumbLabel ? undefined : ariaLabelledBy}
             className="pk-slider-thumb block shrink-0 select-none disabled:pointer-events-none disabled:opacity-50"
           />

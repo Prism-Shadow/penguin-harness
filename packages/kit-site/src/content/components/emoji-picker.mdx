@@ -11,7 +11,7 @@ component: true
   previewClassName="h-auto"
 />
 
-`EmojiPicker` picks an emoji: an agent's icon, a reaction, a label. It is built on [frimousse](https://frimousse.liveblocks.io): a search field, a virtualized grid grouped by category, and a footer with the emoji under the pointer and a skin tone choice. The emoji data comes from Emojibase, fetched once and cached, in the kit's locale, so a Chinese page searches with Chinese names.
+`EmojiPicker` picks an emoji: an agent's icon, a reaction, a label. It is built on [frimousse](https://frimousse.liveblocks.io): a search field, a virtualized grid grouped by category, and a footer with the emoji under the pointer and a skin tone choice. The emoji data, from [Emojibase](https://emojibase.dev), ships with the kit in English and Chinese and loads the first time a picker opens: the picker works offline and asks no third party for anything. It follows the kit's locale, so a Chinese page searches with Chinese names. Emoji newer than the system can draw are left out. For another locale, frimousse fetches the data from the jsDelivr CDN (`cdn.jsdelivr.net/npm/emojibase-data`); pass `emojibaseUrl` to fetch it from your own host instead.
 
 ## Installation
 
@@ -61,13 +61,14 @@ The usual place for a picker is a [Popover](/docs/components/popover) on a butto
 | Key                 | Action                                      |
 | ------------------- | ------------------------------------------- |
 | Typing in search    | Filters the grid                            |
-| Arrow keys          | Move through the grid                       |
+| Arrow keys          | Move through the grid (↓ from the search starts at the first emoji) |
 | `Enter`             | Picks the active emoji                      |
 
 ## Accessibility
 
 - The search field is labelled "Search emoji" and the skin tone button "Skin tone".
-- The emoji under the pointer or the keyboard is named in the footer.
+- The search field drives the grid: it is a combobox whose popup is the grid (named "Emoji"), and the emoji the arrow keys reach is its active descendant, so a screen reader reads its name as it moves. The grid is not a second tab stop. Rows and cells carry 1-based `aria-rowindex` and `aria-colindex`.
+- The active emoji has the focus ring while the keyboard is in the picker, and is named in the footer.
 
 ## API Reference
 
@@ -78,6 +79,8 @@ The usual place for a picker is a [Popover](/docs/components/popover) on a butto
 | `onEmojiSelect` | `(emoji: { emoji, label }) => void` | -                | Called when an emoji is picked.                     |
 | `locale`        | `string`                           | The kit's locale  | The language of names and search.                   |
 | `columns`       | `number`                           | `9`               | Emoji per row.                                      |
+| `emojibaseUrl`  | `string`                           | -                 | Fetch the Emojibase data from this host (`${emojibaseUrl}/${locale}/data.json`) instead of the bundled copy. |
+| `resolveEmojiData` | `EmojiDataResolver`             | The bundled data  | Supply the data yourself (frimousse's resolver).    |
 | `skinTone`      | `SkinTone`                         | -                 | The skin tone, controlled.                          |
 | `className`     | `string`                           | -                 | Classes such as a height (`h-80` by default).       |
 

@@ -264,7 +264,7 @@ import {
 <NumberInput defaultValue={20} min={1} max={100} aria-label="Max turns" />
 ```
 
-Built on Base UI's [Number Field](https://base-ui.com/react/components/number-field). The value is a number, or `null` while the box is empty. ↑ and ↓ step by `step`, Shift by `largeStep`, Alt by `smallStep`; the buttons stop at `min` and `max`. `format` takes `Intl.NumberFormatOptions` (currency, percent, units), in the page's language.
+Built on Base UI's [Number Field](https://base-ui.com/react/components/number-field). The value is a number, or `null` while the box is empty. ↑ and ↓ step by `step`, Shift (or PageUp and PageDown) by `largeStep`, Alt by `smallStep`; the buttons stop at `min` and `max`. `format` takes `Intl.NumberFormatOptions` (currency, percent, units), in the page's language.
 
 Without children it renders `[−] [value] [+]` and passes `aria-label` and `placeholder` to the box. With parts, label the input itself so a `FieldLabel htmlFor` reaches it:
 

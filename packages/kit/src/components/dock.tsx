@@ -111,8 +111,10 @@ function DockTabList({ className, ...props }: TabsPrimitive.List.Props) {
 
 /**
  * One tab: its icon and name, and, with `onClose`, a close button beside it. The close button is a
- * sibling of the tab, not inside it (a button in a button is invalid), and is skipped by Tab: with
- * the tab focused, Delete closes it; a middle click closes it too.
+ * sibling of the tab, not inside it (a button in a button is invalid). It is for the pointer: a
+ * tab list may only hold tabs, so it is hidden from assistive technology and skipped by Tab. The
+ * keyboard closes the focused tab with Delete (announced as the tab's shortcut); a middle click
+ * closes it too. After a close, focus moves to the neighbouring tab instead of being lost.
  */
 function DockTab({
   className,
@@ -124,28 +126,56 @@ function DockTab({
 }: TabsPrimitive.Tab.Props & {
   /** Shows the close button, and is what it, Delete and a middle click call. */
   onClose?: () => void
-  /** The close button's name; "Close tab: <the tab's text>" by default. */
+  /** The close button's tooltip; "Close <the tab's text>" by default. */
   closeLabel?: string
 }) {
   const t = useKitStrings()
-  const text = textOf(children)
+  // The tab's name: its text, beside any icon.
+  const text =
+    textOf(children) ??
+    (React.Children.toArray(children)
+      .filter((c) => typeof c === "string" || typeof c === "number")
+      .join("")
+      .trim() || undefined)
+  const self = React.useRef<HTMLDivElement>(null)
+  const label = closeLabel ?? (text ? `${t.close} ${text}` : t.closeTab)
+
+  /** Closes the tab, then focuses the tab after it (or before it, for the last one). */
+  const close = () => {
+    if (!onClose) return
+    const tabs = Array.from(
+      self.current?.closest("[role=tablist]")?.querySelectorAll<HTMLElement>("[role=tab]") ?? []
+    )
+    const mine = self.current?.querySelector<HTMLElement>("[role=tab]")
+    const index = mine ? tabs.indexOf(mine) : -1
+    const neighbour = index >= 0 ? (tabs[index + 1] ?? tabs[index - 1]) : undefined
+    const hadFocus = self.current?.contains(document.activeElement) ?? false
+    onClose()
+    if (!hadFocus || !neighbour) return
+    requestAnimationFrame(() => {
+      const lost = !document.activeElement || document.activeElement === document.body
+      if (neighbour.isConnected && lost) neighbour.focus()
+    })
+  }
+
   return (
-    <div data-slot="dock-tab" className={cn("pk-dock-tab group/dock-tab relative flex shrink-0 items-center", className)}>
+    <div ref={self} data-slot="dock-tab" className={cn("pk-dock-tab group/dock-tab relative flex shrink-0 items-center", className)}>
       <TabsPrimitive.Tab
         data-slot="dock-tab-trigger"
         value={value}
         title={text}
+        aria-keyshortcuts={onClose ? "Delete" : undefined}
         className="pk-dock-tab-trigger flex h-full min-w-0 items-center outline-none [&_svg]:pointer-events-none [&_svg]:shrink-0"
         onKeyDown={(event) => {
           if (onClose && (event.key === "Delete" || event.key === "Backspace")) {
             event.preventDefault()
-            onClose()
+            close()
           }
         }}
         onAuxClick={(event) => {
           if (onClose && event.button === 1) {
             event.preventDefault()
-            onClose()
+            close()
           }
         }}
         {...props}
@@ -158,9 +188,12 @@ function DockTab({
         <button
           type="button"
           tabIndex={-1}
+          aria-hidden
           data-slot="dock-tab-close"
-          aria-label={closeLabel ?? (text ? `${t.closeTab}: ${text}` : t.closeTab)}
-          onClick={onClose}
+          aria-label={label}
+          title={label}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={close}
           className="pk-dock-tab-close flex shrink-0 items-center justify-center"
         >
           <XIcon />

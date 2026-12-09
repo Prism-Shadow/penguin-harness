@@ -6,9 +6,9 @@ import {
   DescriptionListTerm,
 } from "@prismshadow/penguin-kit"
 
-export function DescriptionListBordered() {
+export function DescriptionListOutline() {
   return (
-    <DescriptionList variant="bordered" className="w-full max-w-md">
+    <DescriptionList variant="outline" className="w-full max-w-md">
       <DescriptionListItem>
         <DescriptionListTerm>Status</DescriptionListTerm>
         <DescriptionListDetails>

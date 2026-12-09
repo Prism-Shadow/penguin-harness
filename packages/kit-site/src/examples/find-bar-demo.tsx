@@ -25,11 +25,17 @@ export function FindBarDemo() {
 
   return (
     <div className="flex w-full max-w-xl flex-col gap-3">
-      <FindBar {...find}>
+      <FindBar {...find} aria-label="Find in the log">
         <FindBarInput />
         <FindBarControls />
       </FindBar>
-      <div ref={content} className="h-72 overflow-y-auto rounded-xl border p-4">
+      <div
+        ref={content}
+        tabIndex={0}
+        role="region"
+        aria-label="Log"
+        className="h-72 overflow-y-auto rounded-xl border p-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
         <Markdown size="sm">{handbook}</Markdown>
       </div>
     </div>

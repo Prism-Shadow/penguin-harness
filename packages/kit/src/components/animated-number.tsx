@@ -7,7 +7,7 @@ import { useKitLocale } from "./kit-provider"
 type AnimatedNumberProps = Omit<React.ComponentProps<"span">, "children"> & {
   /** The number to show. Changing it counts the display up or down to the new value. */
   value: number
-  /** Length of one count, in milliseconds. */
+  /** Length of one count, in milliseconds. Defaults to the `--duration-enter` token (200ms). */
   duration?: number
   /** `Intl.NumberFormat` options, such as `{ style: "percent" }` or `{ notation: "compact" }`. */
   format?: Intl.NumberFormatOptions
@@ -17,7 +17,45 @@ type AnimatedNumberProps = Omit<React.ComponentProps<"span">, "children"> & {
   formatter?: (value: number) => string
 }
 
-const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
+/** A CSS `cubic-bezier(x1, y1, x2, y2)` as a function of time (Newton's method, then bisection). */
+function cubicBezier(x1: number, y1: number, x2: number, y2: number) {
+  const a = (p1: number, p2: number) => 1 - 3 * p2 + 3 * p1
+  const b = (p1: number, p2: number) => 3 * p2 - 6 * p1
+  const c = (p1: number) => 3 * p1
+  const at = (t: number, p1: number, p2: number) => ((a(p1, p2) * t + b(p1, p2)) * t + c(p1)) * t
+  const slope = (t: number, p1: number, p2: number) => 3 * a(p1, p2) * t * t + 2 * b(p1, p2) * t + c(p1)
+  return (x: number) => {
+    if (x <= 0 || x >= 1) return x <= 0 ? 0 : 1
+    let t = x
+    for (let i = 0; i < 8; i++) {
+      const dx = at(t, x1, x2) - x
+      const d = slope(t, x1, x2)
+      if (Math.abs(dx) < 1e-6) return at(t, y1, y2)
+      if (Math.abs(d) < 1e-6) break
+      t -= dx / d
+    }
+    let lo = 0
+    let hi = 1
+    t = x
+    while (hi - lo > 1e-6) {
+      if (at(t, x1, x2) < x) lo = t
+      else hi = t
+      t = (lo + hi) / 2
+    }
+    return at(t, y1, y2)
+  }
+}
+
+/** The kit's one curve, `--ease-out`: cubic-bezier(0.23, 1, 0.32, 1). */
+const easeOut = cubicBezier(0.23, 1, 0.32, 1)
+
+/** `--duration-enter` from the style sheet, in ms (200 when it cannot be read). */
+function enterDuration() {
+  if (typeof window === "undefined") return 200
+  const raw = getComputedStyle(document.documentElement).getPropertyValue("--duration-enter").trim()
+  const ms = raw.endsWith("ms") ? parseFloat(raw) : raw.endsWith("s") ? parseFloat(raw) * 1000 : NaN
+  return Number.isFinite(ms) ? ms : 200
+}
 
 function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
@@ -30,7 +68,7 @@ function prefersReducedMotion() {
  */
 function AnimatedNumber({
   value,
-  duration = 500,
+  duration: durationProp,
   format,
   locales,
   formatter,
@@ -58,6 +96,7 @@ function AnimatedNumber({
   const frame = React.useRef(0)
 
   React.useEffect(() => {
+    const duration = durationProp ?? enterDuration()
     const start = from.current
     if (start === value || duration <= 0 || prefersReducedMotion()) {
       from.current = value
@@ -74,7 +113,7 @@ function AnimatedNumber({
     }
     frame.current = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame.current)
-  }, [value, duration])
+  }, [value, durationProp])
 
   return (
     <span

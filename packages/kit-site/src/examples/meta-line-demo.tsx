@@ -4,7 +4,8 @@ import { MetaLine, MetaLineItem } from "@prismshadow/penguin-kit"
 
 export function MetaLineDemo() {
   return (
-    <div className="flex w-full max-w-sm items-center gap-3">
+    // A plugin row in a narrow card: the last item gives way first, with an ellipsis.
+    <div className="bg-card flex w-full max-w-sm items-center gap-3 rounded-xl border p-3">
       <div className="bg-muted flex size-10 shrink-0 items-center justify-center rounded-lg">
         <PuzzleIcon className="text-muted-foreground size-5" />
       </div>

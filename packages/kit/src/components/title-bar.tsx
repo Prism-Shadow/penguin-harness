@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { cva } from "class-variance-authority"
+import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -29,13 +30,15 @@ function TitleBar({
   className,
   platform,
   ...props
-}: React.ComponentProps<"header"> & {
+}: React.ComponentProps<"div"> & {
   /** Whose window it is: decides which end the system's own controls take. */
   platform?: TitleBarPlatform
 }) {
   return (
     <TitleBarContext.Provider value={platform}>
-      <header
+      {/* Window chrome, not the page's banner: a div, so it does not add a second banner landmark
+          beside the app's own header. */}
+      <div
         data-slot="title-bar"
         data-platform={platform}
         className={cn(
@@ -49,9 +52,13 @@ function TitleBar({
 }
 
 /** The window's or the page's name: takes the free space and ends in an ellipsis. */
-function TitleBarTitle({ className, ...props }: React.ComponentProps<"div">) {
+function TitleBarTitle({ className, ref, ...props }: React.ComponentProps<"div">) {
+  // Cut short, it carries its full text as a tooltip.
+  const titleRef = useOverflowTitle<HTMLDivElement>({ title: props.title })
+  const composedRef = useComposedRefs(titleRef, ref)
   return (
     <div
+      ref={composedRef}
       data-slot="title-bar-title"
       className={cn("pk-title-bar-title min-w-0 flex-1 truncate", className)}
       {...props}

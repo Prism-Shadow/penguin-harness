@@ -7,9 +7,14 @@ import { cn } from "../lib/utils"
 
 import { useKitStrings } from "./kit-provider"
 
+/** The id the consumer gave `NumberInputInput`, so the buttons' `aria-controls` points at it. */
+const NumberInputIdContext = React.createContext<{ id?: string; setId: (id?: string) => void }>({
+  setId: () => {},
+})
+
 /**
  * A number box with a minus and a plus, on Base UI's NumberField: the arrow keys step by `step`,
- * Shift by `largeStep`, Alt by `smallStep`; the buttons stop at `min` and `max`; the value is a
+ * Shift (or PageUp and PageDown) by `largeStep`, Alt by `smallStep`; the buttons stop at `min` and `max`; the value is a
  * number (or `null` while empty) formatted with `format` (`Intl.NumberFormatOptions`).
  *
  * Without children it renders the standard row, `[−] [value] [+]`. Pass parts to rearrange it or
@@ -29,7 +34,10 @@ function NumberInput({
   /** The default row's placeholder. */
   placeholder?: string
 }) {
+  const [inputId, setInputId] = React.useState<string>()
+  const ids = React.useMemo(() => ({ id: inputId, setId: setInputId }), [inputId])
   return (
+    <NumberInputIdContext.Provider value={ids}>
     <NumberFieldPrimitive.Root
       data-slot="number-input"
       className={cn("pk-number-input flex w-full min-w-0 flex-col gap-1", className)}
@@ -47,6 +55,7 @@ function NumberInput({
         </NumberInputGroup>
       )}
     </NumberFieldPrimitive.Root>
+    </NumberInputIdContext.Provider>
   )
 }
 
@@ -60,10 +69,29 @@ function NumberInputGroup({ className, ...props }: NumberFieldPrimitive.Group.Pr
   )
 }
 
-function NumberInputInput({ className, ...props }: NumberFieldPrimitive.Input.Props) {
+function NumberInputInput({ className, onKeyDown, ...props }: NumberFieldPrimitive.Input.Props) {
+  const { setId } = React.useContext(NumberInputIdContext)
+  React.useLayoutEffect(() => {
+    setId(props.id)
+    return () => setId(undefined)
+  }, [props.id, setId])
   return (
     <NumberFieldPrimitive.Input
       data-slot="number-input-input"
+      onKeyDown={(event) => {
+        onKeyDown?.(event)
+        // PageUp and PageDown step by `largeStep`, as Shift with the arrows does (APG spinbutton).
+        if (event.defaultPrevented || (event.key !== "PageUp" && event.key !== "PageDown")) return
+        event.preventDefault()
+        event.currentTarget.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: event.key === "PageUp" ? "ArrowUp" : "ArrowDown",
+            shiftKey: true,
+            bubbles: true,
+            cancelable: true,
+          })
+        )
+      }}
       className={cn(
         "pk-number-input-input w-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed",
         className
@@ -80,10 +108,12 @@ function NumberInputDecrement({
   ...props
 }: NumberFieldPrimitive.Decrement.Props) {
   const t = useKitStrings()
+  const controls = React.useContext(NumberInputIdContext).id
   return (
     <NumberFieldPrimitive.Decrement
       data-slot="number-input-decrement"
       aria-label={ariaLabel ?? t.decrement}
+      {...(controls ? { "aria-controls": controls } : {})}
       className={cn(
         "pk-number-input-button pk-number-input-decrement flex shrink-0 items-center justify-center outline-none select-none disabled:pointer-events-none [&_svg]:pointer-events-none",
         className
@@ -102,10 +132,12 @@ function NumberInputIncrement({
   ...props
 }: NumberFieldPrimitive.Increment.Props) {
   const t = useKitStrings()
+  const controls = React.useContext(NumberInputIdContext).id
   return (
     <NumberFieldPrimitive.Increment
       data-slot="number-input-increment"
       aria-label={ariaLabel ?? t.increment}
+      {...(controls ? { "aria-controls": controls } : {})}
       className={cn(
         "pk-number-input-button pk-number-input-increment flex shrink-0 items-center justify-center outline-none select-none disabled:pointer-events-none [&_svg]:pointer-events-none",
         className

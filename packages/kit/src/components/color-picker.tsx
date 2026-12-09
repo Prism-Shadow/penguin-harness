@@ -149,12 +149,17 @@ function ColorPicker({
 function ColorPickerTrigger({
   className,
   children,
+  "aria-label": ariaLabel,
   ...props
 }: React.ComponentProps<typeof PopoverTrigger>) {
   const { value, disabled } = useColorPicker()
+  // The visible hex starts the name ("#3b82f6, Label colour"), so a voice user can say what they
+  // see and a screen reader hears the current colour (WCAG 2.5.3).
+  const name = ariaLabel && children == null ? `${value}, ${ariaLabel}` : ariaLabel
   return (
     <PopoverTrigger
       data-slot="color-picker-trigger"
+      aria-label={name}
       disabled={disabled}
       className={cn(
         "pk-color-picker-trigger inline-flex min-w-0 items-center outline-none disabled:pointer-events-none disabled:opacity-50",

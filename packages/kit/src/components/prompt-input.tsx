@@ -470,6 +470,13 @@ function PromptInputSubmit({
   const { hasText, files } = usePromptInput()
   const busy = status === "submitted" || status === "streaming"
   const stops = busy && onStop !== undefined
+  // The first state (enabled once the box's starting text is read) is drawn at once: nothing
+  // animates on load. Later changes fade as usual.
+  const [settled, setSettled] = React.useState(false)
+  React.useEffect(() => {
+    const frame = requestAnimationFrame(() => setSettled(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
   const label = stops ? t.stop : t.send
   const icon =
     status === "submitted" ? (
@@ -483,6 +490,7 @@ function PromptInputSubmit({
     <InputGroupButton
       data-slot="prompt-input-submit"
       data-status={status}
+      data-initial={settled ? undefined : ""}
       variant={variant}
       size={size}
       aria-label={label}

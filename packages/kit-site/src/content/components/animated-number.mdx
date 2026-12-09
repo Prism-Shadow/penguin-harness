@@ -39,7 +39,7 @@ import { AnimatedNumber } from "@prismshadow/penguin-kit"
 | Prop        | Type                          | Default          | Description                                                  |
 | ----------- | ----------------------------- | ---------------- | ------------------------------------------------------------ |
 | `value`     | `number`                      | -                | The number to show.                                          |
-| `duration`  | `number`                      | `500`            | Length of one count, in milliseconds.                        |
+| `duration`  | `number`                      | `--duration-enter` (200) | Length of one count, in milliseconds. It moves on the kit's `--ease-out` curve. |
 | `format`    | `Intl.NumberFormatOptions`    | -                | How to format the number.                                    |
 | `locales`   | `Intl.LocalesArgument`        | the kit locale   | The locale of the digits.                                    |
 | `formatter` | `(value: number) => string`   | -                | Formats the in-flight value yourself. Wins over `format`.    |

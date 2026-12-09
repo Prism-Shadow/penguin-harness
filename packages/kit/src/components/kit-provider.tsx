@@ -101,6 +101,9 @@ interface KitStrings {
   endDate: string
   /** TagInput's placeholder. */
   addTag: string
+  /** TagInput's announcements; `{tag}` is replaced. */
+  tagAdded: string
+  tagRemoved: string
   // chat & agent build-out
   /** PromptInputSubmit while there is something to send. */
   send: string
@@ -172,7 +175,7 @@ interface KitStrings {
   closeWindow: string
   /** SidebarResizeHandle's accessible name. */
   resizeSidebar: string
-  /** DockTab's close button, followed by the tab's text: "Close tab: README.md". */
+  /** DockTab's close button when the tab has no text (with text it is "Close README.md"). */
   closeTab: string
   /** FloatingPanel's resize grip. */
   resizePanel: string
@@ -205,6 +208,8 @@ interface KitStrings {
   citation: string
   /** SortableList's drag handle, and its screen reader announcements. `{item}`, `{position}` and `{count}` are replaced. */
   dragToReorder: string
+  /** The handle of a named item; `{item}` is replaced. */
+  dragToReorderItem: string
   sortableGrabbed: string
   sortableMoved: string
   sortableDropped: string
@@ -254,11 +259,16 @@ interface KitStrings {
   videoError: string
   /** EmojiPicker. */
   searchEmoji: string
+  /** EmojiPicker: the grid's name. */
+  emoji: string
   noEmojiFound: string
   skinTone: string
   matchCase: string
   /** Diff: two identical texts. */
   noChanges: string
+  /** Markdown: a task list item's state, read before its text. */
+  taskDone: string
+  taskToDo: string
 }
 
 type KitLocale = "en" | "zh"
@@ -331,6 +341,8 @@ const en: KitStrings = {
   startDate: "Start date",
   endDate: "End date",
   addTag: "Add…",
+  tagAdded: "Added {tag}",
+  tagRemoved: "Removed {tag}",
   // chat & agent build-out
   send: "Send",
   stop: "Stop",
@@ -395,6 +407,7 @@ const en: KitStrings = {
   openSource: "Open source",
   citation: "Source",
   dragToReorder: "Drag to reorder",
+  dragToReorderItem: "Drag to reorder: {item}",
   sortableGrabbed: "Picked up {item}. Use the arrow keys to move it, Space to drop it, Escape to cancel.",
   sortableMoved: "{item} moved to position {position} of {count}.",
   sortableDropped: "{item} dropped at position {position} of {count}.",
@@ -431,10 +444,13 @@ const en: KitStrings = {
   playbackSpeed: "Playback speed",
   videoError: "The video could not be played",
   searchEmoji: "Search emoji",
+  emoji: "Emoji",
   noEmojiFound: "No emoji found",
   skinTone: "Skin tone",
   matchCase: "Match case",
   noChanges: "No changes",
+  taskDone: "Done:",
+  taskToDo: "To do:",
 }
 
 const zh: KitStrings = {
@@ -505,6 +521,8 @@ const zh: KitStrings = {
   startDate: "开始日期",
   endDate: "结束日期",
   addTag: "添加…",
+  tagAdded: "已添加 {tag}",
+  tagRemoved: "已移除 {tag}",
   // chat & agent build-out
   send: "发送",
   stop: "停止",
@@ -569,6 +587,7 @@ const zh: KitStrings = {
   openSource: "打开来源",
   citation: "来源",
   dragToReorder: "拖动以排序",
+  dragToReorderItem: "拖动以排序：{item}",
   sortableGrabbed: "已拿起{item}。用方向键移动，按空格键放下，按 Esc 取消。",
   sortableMoved: "{item}已移到第 {position} 位，共 {count} 项。",
   sortableDropped: "{item}已放在第 {position} 位，共 {count} 项。",
@@ -605,10 +624,13 @@ const zh: KitStrings = {
   playbackSpeed: "播放速度",
   videoError: "视频无法播放",
   searchEmoji: "搜索表情",
+  emoji: "表情",
   noEmojiFound: "没有找到表情",
   skinTone: "肤色",
   matchCase: "区分大小写",
   noChanges: "没有改动",
+  taskDone: "已完成：",
+  taskToDo: "待办：",
 }
 
 /** The built-in dictionaries. Spread one to start a custom set: `{ ...kitStrings.en, close: "Dismiss" }`. */

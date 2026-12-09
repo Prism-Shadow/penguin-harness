@@ -33,7 +33,8 @@ describe("Dock", () => {
         </DockTabList>
       </Dock>
     )
-    expect(html).toContain('aria-label="Close tab: README.md"')
+    expect(html).toContain('aria-label="Close README.md"')
+    expect(html).toContain('aria-keyshortcuts="Delete"')
     expect(html).toContain('tabindex="-1"')
   })
 })

@@ -26,7 +26,7 @@
     @apply list-decimal pl-6;
   }
   .kit-prose code:not(pre code) {
-    @apply bg-muted rounded-sm px-[0.3em] py-[0.15em] font-mono text-[0.86em] wrap-anywhere;
+    @apply bg-muted inline-block max-w-full rounded-sm px-[0.3em] py-[0.15em] align-baseline font-mono text-[0.86em] leading-snug wrap-anywhere;
   }
   .kit-h2 {
     @apply font-heading mt-12 mb-3 scroll-mt-20 text-xl font-semibold tracking-tight first:mt-0;

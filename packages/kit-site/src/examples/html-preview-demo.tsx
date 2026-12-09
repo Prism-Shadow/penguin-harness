@@ -10,10 +10,10 @@ const html = `<!doctype html>
 <html>
   <head>
     <style>
-      body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; color: #1d2433; }
+      body { font: 15px/1.5 system-ui, sans-serif; margin: 24px; }
       h1 { font-size: 20px; margin: 0 0 8px; }
-      .bar { height: 10px; border-radius: 5px; background: #e6ebf2; overflow: hidden; }
-      .bar > div { height: 100%; width: 64%; background: #2f6fde; }
+      .bar { height: 10px; border-radius: 5px; background: light-dark(#e6ebf2, #2a2f3a); overflow: hidden; }
+      .bar > div { height: 100%; width: 64%; background: light-dark(#2f6fde, #6b9cf5); }
     </style>
   </head>
   <body>

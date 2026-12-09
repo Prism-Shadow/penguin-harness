@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { useScrollFocusable } from "../lib/scroll"
 import { cn } from "../lib/utils"
 import { useKitStrings } from "./kit-provider"
 
@@ -163,13 +164,7 @@ function Mermaid({
       {...props}
     >
       {html ? (
-        <div
-          data-slot="mermaid-diagram"
-          role="img"
-          aria-label={t.diagram}
-          className="pk-mermaid-diagram min-w-0 scroll-fade-x scrollbar-thin overflow-x-auto [&>svg]:mx-auto [&>svg]:h-auto [&>svg]:max-w-full"
-          dangerouslySetInnerHTML={html}
-        />
+        <MermaidDiagram html={html} label={t.diagram} />
       ) : error !== undefined ? (
         <CodeBlock variant="destructive" size="sm" data-slot="mermaid-error">
           <CodeBlockHeader>
@@ -184,6 +179,32 @@ function Mermaid({
         <Skeleton data-slot="mermaid-skeleton" className="pk-mermaid-skeleton h-40 w-full" />
       )}
     </figure>
+  )
+}
+
+/** Smallest scale a diagram is drawn at to fit its column; below it, the diagram scrolls instead. */
+const MIN_SCALE = 0.7
+
+/**
+ * The drawn SVG. It shrinks to fit a narrow column, but never below MIN_SCALE of its own size, so
+ * its labels stay readable: past that it scrolls sideways, and is a tab stop while it does.
+ */
+function MermaidDiagram({ html, label }: { html: { __html: string }; label: string }) {
+  const ref = useScrollFocusable<HTMLDivElement>()
+  React.useLayoutEffect(() => {
+    const svg = ref.current?.querySelector("svg")
+    const width = svg?.viewBox.baseVal?.width
+    if (svg && width) svg.style.minWidth = `${Math.round(width * MIN_SCALE)}px`
+  }, [html, ref])
+  return (
+    <div
+      ref={ref}
+      data-slot="mermaid-diagram"
+      role="img"
+      aria-label={label}
+      className="pk-mermaid-diagram min-w-0 scroll-fade-x scrollbar-thin overflow-x-auto [&>svg]:mx-auto [&>svg]:h-auto [&>svg]:max-w-full"
+      dangerouslySetInnerHTML={html}
+    />
   )
 }
 

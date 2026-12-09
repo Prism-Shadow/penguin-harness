@@ -245,7 +245,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Data Table** ([data-table](references/data-display.md#data-table)): Powerful table and datagrids built using TanStack Table.
 - **Badge** ([badge](references/data-display.md#badge)): Displays a badge or a component that looks like a badge.
 - **Avatar** ([avatar](references/data-display.md#avatar)): An image element with a fallback for representing the user.
-- **Typography** ([typography](references/data-display.md#typography)): Styles for headings, paragraphs, lists, etc.
+- **Typography** ([typography](references/data-display.md#typography)): Type recipes for headings, body text, lists, quotes, tables and code, in the kit's faces.
 - **Empty** ([empty](references/data-display.md#empty)): Use the Empty component to display an empty state.
 - **Skeleton** ([skeleton](references/data-display.md#skeleton)): Use to show a placeholder while content is loading.
 - **Chart** ([chart](references/data-display.md#chart)): Charts built on Recharts, styled by the kit.

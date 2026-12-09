@@ -234,7 +234,7 @@ export default function ContentStress() {
         <div className="flex flex-wrap items-start gap-4">
           <QRCode value={c.qr} />
           <Video className="w-full max-w-sm">
-            <VideoMedia src="/videos/sample.mp4" preload="metadata" />
+            <VideoMedia src="/videos/sample.mp4" poster="/videos/sample-poster.jpg" preload="metadata" />
             <VideoControls />
           </Video>
         </div>

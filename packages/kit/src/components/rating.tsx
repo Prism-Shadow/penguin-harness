@@ -22,7 +22,7 @@ const ratingVariants = cva("pk-rating inline-flex w-fit items-center", {
 
 /**
  * A row of stars for a 1–`max` score. It is a radio group: one tab stop, the arrow keys move the
- * score, and each star is named "3 of 5". Hovering previews a score; `readOnly` shows one without
+ * score (Home and End to the first and last star), and each star is named "3 of 5". Hovering previews a score; `readOnly` shows one without
  * taking input. The value is a number, `0` while nothing is picked.
  */
 function Rating({
@@ -35,6 +35,7 @@ function Rating({
   readOnly,
   disabled,
   icon,
+  onKeyDown,
   ...props
 }: Omit<RadioGroupPrimitive.Props<number>, "value" | "defaultValue" | "onValueChange" | "children"> &
   VariantProps<typeof ratingVariants> & {
@@ -65,6 +66,16 @@ function Rating({
       readOnly={readOnly}
       disabled={disabled}
       onPointerLeave={() => setHover(null)}
+      onKeyDown={(event) => {
+        onKeyDown?.(event)
+        if (still || event.defaultPrevented || (event.key !== "Home" && event.key !== "End")) return
+        const items = event.currentTarget.querySelectorAll<HTMLElement>("[data-slot=rating-item]")
+        const target = items[event.key === "Home" ? 0 : items.length - 1]
+        if (!target) return
+        event.preventDefault()
+        target.focus()
+        target.click()
+      }}
       className={cn(ratingVariants({ size }), className)}
       {...props}
     >

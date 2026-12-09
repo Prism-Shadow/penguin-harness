@@ -70,4 +70,4 @@ Accept the props of a `<div>` and a `<ul>`.
 
 ### TocLink
 
-An `<a>`. Its `href` names the section: `#id`.
+An `<a>`. Its `href` names the section: `#id`. Use `render` to put your router's link in its place, e.g. `<TocLink href="#install" render={<RouterLink to="#install" />}>`; the current one gets `aria-current="location"` and `data-active`.

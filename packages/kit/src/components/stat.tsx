@@ -6,7 +6,7 @@ import { truncateText } from "../lib/text"
 import { cn } from "../lib/utils"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./tooltip"
 
-const statVariants = cva("pk-stat flex min-w-0 flex-col", {
+const statVariants = cva("pk-stat @container/stat flex min-w-0 flex-col", {
   variants: {
     variant: {
       default: "pk-stat-variant-default",
@@ -62,19 +62,22 @@ function StatLabel({ className, children, ...props }: React.ComponentProps<"div"
   )
 }
 
-/** The value. Put a `StatUnit` after the number for a smaller unit or suffix. */
+/**
+ * The value. Put a `StatUnit` after the number for a smaller unit or suffix. A number never wraps
+ * inside itself: it steps down a size in a narrow stat, and the unit moves to the next line whole.
+ */
 function StatValue({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="stat-value"
-      className={cn("pk-stat-value flex min-w-0 flex-wrap items-baseline wrap-anywhere", className)}
+      className={cn("pk-stat-value flex min-w-0 flex-wrap items-baseline whitespace-nowrap", className)}
       {...props}
     />
   )
 }
 
 function StatUnit({ className, ...props }: React.ComponentProps<"span">) {
-  return <span data-slot="stat-unit" className={cn("pk-stat-unit", className)} {...props} />
+  return <span data-slot="stat-unit" className={cn("pk-stat-unit min-w-0 whitespace-normal wrap-anywhere", className)} {...props} />
 }
 
 /** One quiet line under the value: what the number is measured against, or how it moved. */

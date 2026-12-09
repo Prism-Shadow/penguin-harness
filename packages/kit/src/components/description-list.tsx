@@ -10,7 +10,7 @@ const descriptionListVariants = cva("pk-description-list grid min-w-0 content-st
     },
     variant: {
       default: "pk-description-list-variant-default",
-      bordered: "pk-description-list-variant-bordered",
+      outline: "pk-description-list-variant-outline",
     },
     size: {
       default: "pk-description-list-size-default",

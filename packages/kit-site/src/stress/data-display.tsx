@@ -159,7 +159,7 @@ function DescriptionListSection() {
     <Section id="description-list" title={c.title}>
       <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
         {list({})}
-        {list({ variant: "bordered" })}
+        {list({ variant: "outline" })}
         {list({ orientation: "vertical", size: "sm" })}
       </div>
     </Section>
@@ -191,7 +191,7 @@ function MetaLineSection() {
             <PuzzleIcon className="text-muted-foreground size-5" />
           </div>
           <div className="flex min-w-0 flex-col gap-1">
-            <div className="truncate text-sm font-medium">{c.name}</div>
+            <div className="truncate text-sm font-medium" title={c.name}>{c.name}</div>
             <MetaLine>
               <MetaLineItem>{c.facts[0]}</MetaLineItem>
               <MetaLineItem>
@@ -252,7 +252,7 @@ function StatusSection() {
           <Status status="pending">{c.custom}</Status>
           <div className="flex min-w-0 items-center gap-2 text-sm">
             <StatusIcon status="running" />
-            <span className="min-w-0 truncate">{c.machine}</span>
+            <span className="min-w-0 truncate" title={c.machine}>{c.machine}</span>
             <StatusDot status="success" aria-label={c.custom} className="ms-auto" />
           </div>
         </div>
@@ -711,7 +711,7 @@ function ClampedTextSection() {
           <ClampedTextContent>{text}</ClampedTextContent>
           <ClampedTextTrigger />
         </ClampedText>
-        <ClampedText lines={1} defaultExpanded className="min-w-0 text-sm">
+        <ClampedText lines={1} defaultOpen className="min-w-0 text-sm">
           <ClampedTextContent>{text}</ClampedTextContent>
           <ClampedTextTrigger />
         </ClampedText>

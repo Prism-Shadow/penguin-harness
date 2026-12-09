@@ -224,27 +224,60 @@ function FindBar({
   matchCase,
   onMatchCaseChange,
   onKeyDown,
+  onFocus,
+  finalFocus,
   ...props
-}: Omit<React.ComponentProps<typeof InputGroup>, keyof FindBarState> & FindBarState) {
+}: Omit<React.ComponentProps<typeof InputGroup>, keyof FindBarState> &
+  FindBarState & {
+    /**
+     * Where focus goes once `onClose` has closed the bar, if it was inside. By default, the element
+     * that had focus before the bar did, if it is still on the page.
+     */
+    finalFocus?: React.RefObject<HTMLElement | null>
+  }) {
+  const t = useKitStrings()
+  const before = React.useRef<HTMLElement | null>(null)
+  const close = React.useMemo(
+    () =>
+      onClose &&
+      (() => {
+        const root = document.activeElement?.closest("[data-slot=find-bar]")
+        onClose()
+        if (!root) return
+        // Once the bar is gone, focus returns instead of falling to the page.
+        requestAnimationFrame(() => {
+          const lost = !document.activeElement || document.activeElement === document.body
+          const target = finalFocus?.current ?? before.current
+          if (lost && target?.isConnected) target.focus()
+        })
+      }),
+    [onClose, finalFocus]
+  )
   const value = React.useMemo(
-    () => ({ query, onQueryChange, index, count, onNext, onPrevious, onClose, matchCase, onMatchCaseChange }),
-    [query, onQueryChange, index, count, onNext, onPrevious, onClose, matchCase, onMatchCaseChange]
+    () => ({ query, onQueryChange, index, count, onNext, onPrevious, onClose: close, matchCase, onMatchCaseChange }),
+    [query, onQueryChange, index, count, onNext, onPrevious, close, matchCase, onMatchCaseChange]
   )
   return (
     <FindBarContext.Provider value={value}>
       <InputGroup
         role="search"
+        aria-label={t.find}
         data-slot="find-bar"
         data-find-skip
         className={cn("pk-find-bar", className)}
+        onFocus={(event) => {
+          onFocus?.(event)
+          const from = event.relatedTarget as HTMLElement | null
+          if (from && !event.currentTarget.contains(from)) before.current = from
+        }}
         onKeyDown={(event) => {
           onKeyDown?.(event)
           if (event.defaultPrevented || event.nativeEvent.isComposing) return
           // Escape closes the find and goes no further: a dialog around it stays open.
-          if (event.key === "Escape" && onClose) {
+          if (event.key === "Escape" && close) {
             event.preventDefault()
             event.stopPropagation()
-            onClose()
+            close()
           }
         }}
         {...props}

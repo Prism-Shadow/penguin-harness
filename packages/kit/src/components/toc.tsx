@@ -1,6 +1,8 @@
 "use client"
 
 import * as React from "react"
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useRender } from "@base-ui/react/use-render"
 import { useControllableState } from "../lib/controlled"
 import { useComposedRefs, useOverflowTitle } from "../lib/text"
 import { cn } from "../lib/utils"
@@ -65,9 +67,16 @@ function Toc({
   latest.current = { onValueChange, active }
 
   React.useEffect(() => {
-    if (valueProp !== undefined) return
     const nav = navRef.current
     if (!nav) return
+    // The first current link is marked at once; from then on the change of link fades.
+    // Two frames: the first marked link has to be painted before transitions are turned on.
+    const settle = () =>
+      requestAnimationFrame(() => requestAnimationFrame(() => (nav.dataset.settled = "")))
+    if (valueProp !== undefined) {
+      settle()
+      return
+    }
     const root: ScrollRoot = container?.() ?? window
     let frame = 0
     const update = () => {
@@ -81,6 +90,7 @@ function Toc({
           setActive(next)
           latest.current.onValueChange?.(next)
         }
+        if (!("settled" in nav.dataset)) settle()
       })
     }
     update()
@@ -140,24 +150,31 @@ function TocItem({
   )
 }
 
-/** A link to a section: `href="#id"`. The current section's link is marked with `aria-current`. */
-function TocLink({ className, href, ref, ...props }: React.ComponentProps<"a">) {
+/**
+ * A link to a section: `href="#id"`. The current section's link is marked with `aria-current`.
+ * `render` swaps the anchor for a router's link (`render={<RouterLink to="#install" />}`).
+ */
+function TocLink({ className, href, ref, render, ...props }: useRender.ComponentProps<"a">) {
   const active = React.useContext(TocContext)
   const titleRef = useOverflowTitle<HTMLAnchorElement>({ title: props.title })
   const composedRef = useComposedRefs(ref, titleRef)
   const id = href?.startsWith("#") ? decodeURIComponent(href.slice(1)) : undefined
   const current = id != null && id === active
-  return (
-    <a
-      ref={composedRef}
-      data-slot="toc-link"
-      href={href}
-      data-active={current ? "" : undefined}
-      aria-current={current ? "location" : undefined}
-      className={cn("pk-toc-link relative block truncate", className)}
-      {...props}
-    />
-  )
+  return useRender({
+    defaultTagName: "a",
+    render,
+    ref: composedRef,
+    props: mergeProps<"a">(
+      {
+        href,
+        "aria-current": current ? "location" : undefined,
+        className: cn("pk-toc-link relative block truncate", className),
+      },
+      props
+    ),
+    state: { slot: "toc-link", active: current },
+    stateAttributesMapping: { active: (value: boolean) => (value ? { "data-active": "" } : null) },
+  })
 }
 
 export { Toc, TocTitle, TocList, TocItem, TocLink }

@@ -12,8 +12,10 @@ type Drag = { id: string; from: number; mode: "pointer" | "keyboard" }
 type SortableContextValue = {
   order: string[]
   drag: Drag | null
-  start: (id: string, mode: Drag["mode"]) => void
+  start: (id: string, mode: Drag["mode"], clientY?: number) => void
   moveTo: (index: number) => void
+  /** Pointer mode: the item follows the pointer, and the list reorders under it. */
+  pointerMove: (clientY: number) => void
   drop: () => void
   cancel: () => void
   listRef: React.RefObject<HTMLUListElement | null>
@@ -70,6 +72,46 @@ function SortableList({
   const order = draft ?? value
 
   const labelOf = React.useCallback((id: string) => labels.current.get(id)?.() || id, [])
+
+  // Pointer drags move the DOM directly: the picked item follows the pointer with a transform, and
+  // the items it passes slide into their new rows (FLIP). Keyboard moves stay instant.
+  const pointer = React.useRef<{ id: string; startY: number; startTop: number; y: number } | null>(null)
+  const before = React.useRef(new Map<string, number>())
+  const rows = () =>
+    Array.from(listRef.current?.querySelectorAll<HTMLElement>(":scope > [data-slot=sortable-item]") ?? [])
+  const rowOf = (id: string) => rows().find((row) => row.dataset.sortableId === id)
+  const follow = () => {
+    const p = pointer.current
+    const el = p && rowOf(p.id)
+    if (!p || !el) return
+    el.style.transition = "none"
+    el.style.transform = `translateY(${p.startTop + (p.y - p.startY) - el.offsetTop}px)`
+  }
+  const settle = (id: string) => {
+    const el = rowOf(id)
+    if (!el) return
+    el.style.transition = "transform var(--duration-enter) var(--ease-out)"
+    el.style.transform = ""
+    el.addEventListener("transitionend", () => (el.style.transition = ""), { once: true })
+  }
+
+  React.useLayoutEffect(() => {
+    if (before.current.size === 0) return
+    for (const row of rows()) {
+      const id = row.dataset.sortableId!
+      const old = before.current.get(id)
+      if (old === undefined || id === pointer.current?.id) continue
+      const delta = old - row.offsetTop
+      if (!delta) continue
+      row.style.transition = "none"
+      row.style.transform = `translateY(${delta}px)`
+      void row.offsetHeight
+      row.style.transition = "transform var(--duration-state) var(--ease-out)"
+      row.style.transform = ""
+    }
+    before.current.clear()
+    follow()
+  })
   const register = React.useCallback((id: string, label: () => string) => {
     labels.current.set(id, label)
     return () => {
@@ -83,9 +125,12 @@ function SortableList({
     listRef,
     labelOf,
     register,
-    start(id, mode) {
+    start(id, mode, clientY) {
       const from = value.indexOf(id)
       if (from < 0) return
+      const el = rowOf(id)
+      pointer.current =
+        mode === "pointer" && el && clientY !== undefined ? { id, startY: clientY, startTop: el.offsetTop, y: clientY } : null
       setDrag({ id, from, mode })
       setDraft(value)
       if (mode === "keyboard") setAnnouncement(fill(t.sortableGrabbed, { item: labelOf(id) }))
@@ -95,12 +140,29 @@ function SortableList({
       const from = draft.indexOf(drag.id)
       const to = Math.max(0, Math.min(draft.length - 1, index))
       if (from === to) return
+      if (drag.mode === "pointer") for (const row of rows()) before.current.set(row.dataset.sortableId!, row.offsetTop)
       setDraft(moveItem(draft, from, to))
       if (drag.mode === "keyboard")
         setAnnouncement(fill(t.sortableMoved, { item: labelOf(drag.id), position: to + 1, count: draft.length }))
     },
+    pointerMove(clientY) {
+      const p = pointer.current
+      if (!p || !drag || !draft) return
+      p.y = clientY
+      follow()
+      // Where the picked item's middle now is, among the other rows' middles (layout positions,
+      // which transforms do not move).
+      const el = rowOf(p.id)
+      if (!el) return
+      const middle = p.startTop + (p.y - p.startY) + el.offsetHeight / 2
+      const others = rows().filter((row) => row !== el)
+      const target = others.filter((row) => row.offsetTop + row.offsetHeight / 2 < middle).length
+      ctx.moveTo(target)
+    },
     drop() {
       if (!drag || !draft) return
+      if (pointer.current) settle(pointer.current.id)
+      pointer.current = null
       const to = draft.indexOf(drag.id)
       if (drag.mode === "keyboard")
         setAnnouncement(fill(t.sortableDropped, { item: labelOf(drag.id), position: to + 1, count: draft.length }))
@@ -113,6 +175,8 @@ function SortableList({
     },
     cancel() {
       if (!drag) return
+      if (pointer.current) settle(pointer.current.id)
+      pointer.current = null
       if (drag.mode === "keyboard")
         setAnnouncement(fill(t.sortableCanceled, { item: labelOf(drag.id), position: drag.from + 1 }))
       setDrag(null)
@@ -214,22 +278,9 @@ function SortableItemHandle({
     if (grabbed && ctx.drag?.mode === "keyboard" && document.activeElement !== ref.current) ref.current?.focus()
   })
 
-  const onPointerMove = (event: PointerEvent) => {
-    const list = ctx.listRef.current
-    if (!list) return
-    const rows = Array.from(list.querySelectorAll<HTMLElement>(":scope > [data-slot=sortable-item]"))
-    let target = rows.length - 1
-    for (let i = 0; i < rows.length; i++) {
-      const rect = rows[i].getBoundingClientRect()
-      if (event.clientY < rect.top + rect.height / 2) {
-        target = i
-        break
-      }
-    }
-    latestMove.current(target)
-  }
-  const latestMove = React.useRef(ctx.moveTo)
-  latestMove.current = ctx.moveTo
+  const onPointerMove = (event: PointerEvent) => latestMove.current(event.clientY)
+  const latestMove = React.useRef(ctx.pointerMove)
+  latestMove.current = ctx.pointerMove
   const latestDrop = React.useRef(ctx.drop)
   latestDrop.current = ctx.drop
 
@@ -238,7 +289,7 @@ function SortableItemHandle({
       ref={ref}
       type="button"
       data-slot="sortable-item-handle"
-      aria-label={props["aria-label"] ?? (id ? `${t.dragToReorder}: ${ctx.labelOf(id)}` : t.dragToReorder)}
+      aria-label={props["aria-label"] ?? (id ? t.dragToReorderItem.replace("{item}", ctx.labelOf(id)) : t.dragToReorder)}
       aria-pressed={grabbed}
       aria-describedby={props["aria-describedby"]}
       className={cn("pk-sortable-item-handle flex shrink-0 items-center justify-center", className)}
@@ -247,7 +298,7 @@ function SortableItemHandle({
         if (event.defaultPrevented || event.button !== 0 || !id || ctx.drag) return
         event.preventDefault()
         ref.current?.focus({ preventScroll: true })
-        ctx.start(id, "pointer")
+        ctx.start(id, "pointer", event.clientY)
         const up = () => {
           window.removeEventListener("pointermove", onPointerMove)
           window.removeEventListener("pointerup", up)

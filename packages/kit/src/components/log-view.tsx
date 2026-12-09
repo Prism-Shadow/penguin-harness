@@ -209,9 +209,13 @@ function LogViewContent({
           ))}
         </div>
       </div>
-      {!following && lines.length > 0 && (
+      {/* Kept mounted so it can fade and slide in and out, as MessageScroller's button does. */}
+      {lines.length > 0 && (
         <Button
           data-slot="log-view-jump"
+          data-active={!following}
+          inert={following}
+          aria-hidden={following || undefined}
           variant="outline"
           size="xs"
           className="pk-log-view-jump absolute end-3 bottom-3"

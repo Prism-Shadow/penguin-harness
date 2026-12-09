@@ -2,6 +2,8 @@
 
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
+import { useScrollFocusable } from "../lib/scroll"
+import { useComposedRefs } from "../lib/text"
 import { cn } from "../lib/utils"
 
 type Katex = (typeof import("katex"))["default"]
@@ -55,6 +57,7 @@ function MathFormula({
   className,
   variant = "inline",
   children,
+  ref,
   ...props
 }: Omit<React.ComponentProps<"span">, "children"> &
   VariantProps<typeof mathFormulaVariants> & {
@@ -100,10 +103,14 @@ function MathFormula({
     [current]
   )
   const Tag = mode === "block" ? "div" : "span"
+  // A block formula wider than its column scrolls; while it does it is a tab stop (WCAG 2.1.1).
+  const scrollRef = useScrollFocusable<HTMLElement>(mode === "block" ? props.tabIndex : -1)
+  const composedRef = useComposedRefs<HTMLElement>(mode === "block" ? scrollRef : undefined, ref as React.Ref<HTMLElement>)
 
   if (html) {
     return (
       <Tag
+        ref={composedRef}
         data-slot="math-formula"
         data-variant={mode}
         className={cn(mathFormulaVariants({ variant: mode }), className)}
@@ -117,6 +124,7 @@ function MathFormula({
 
   return (
     <Tag
+      ref={composedRef}
       data-slot="math-formula"
       data-variant={mode}
       data-pending={current ? undefined : ""}

@@ -1973,13 +1973,13 @@
   }
 
   .pk-code-block-variant-default {
-    @apply border border-input text-foreground dark:bg-input-fill/30;
+    @apply border border-border bg-code text-foreground;
   }
 
   .pk-code-block-variant-destructive {
-    /* Status on a thin bar only (DESIGN.md §Color): the output keeps the code surface and ink
-       text, and a 2px destructive bar on the leading edge marks it as failed. */
-    @apply border border-input text-foreground dark:bg-input-fill/30 shadow-[inset_2px_0_0_0_var(--destructive)] rtl:shadow-[inset_-2px_0_0_0_var(--destructive)];
+    /* Status on a line only (DESIGN.md §Color): the output keeps the code surface and ink text,
+       and a destructive-tinted hairline marks it as failed. No side stripe (principle 3). */
+    @apply border border-destructive/50 bg-code text-foreground;
   }
 
   .pk-code-block-header {
@@ -2113,7 +2113,12 @@
 
   /* MARK: Copy Button */
   .pk-copy-button-icon {
-    @apply transition-[scale,opacity] duration-(--duration-state);
+    @apply transition-[scale,opacity] duration-(--duration-state) ease-(--ease-out);
+  }
+
+  .pk-copy-button:not([data-copied]) .pk-copy-button-check-icon,
+  .pk-copy-button[data-copied] .pk-copy-button-copy-icon {
+    @apply scale-50 opacity-0;
   }
 
   /* MARK: Segmented */
@@ -2189,11 +2194,12 @@
   }
 
   .pk-tag-input-item {
-    @apply bg-muted text-foreground h-[calc(--spacing(5.25))] gap-1 rounded-sm px-1.5 text-xs font-medium whitespace-nowrap has-data-[slot=tag-input-item-remove]:pr-0 [&>svg:not([class*='size-'])]:size-3.5;
+    @apply bg-muted text-foreground h-[calc(--spacing(5.25))] gap-1 rounded-sm px-1.5 text-xs font-medium whitespace-nowrap has-data-[slot=tag-input-item-remove]:pr-0 has-[[data-slot=tag-input-item-remove]:focus-visible]:ring-2 has-[[data-slot=tag-input-item-remove]:focus-visible]:ring-ring [&>svg:not([class*='size-'])]:size-3.5;
   }
 
+  /* Focused from the keyboard, the whole tag is ringed (the × alone is too small to see it on). */
   .pk-tag-input-item-remove {
-    @apply -ml-1 size-5 opacity-50 hover:opacity-100 [&_svg:not([class*='size-'])]:size-3;
+    @apply -ml-1 size-5 opacity-50 hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-0 [&_svg:not([class*='size-'])]:size-3;
   }
 
   .pk-tag-input-input {
@@ -2242,8 +2248,9 @@
     @apply gap-0.5 data-disabled:opacity-50;
   }
 
+  /* An empty star is a muted outline (3:1 or more on the page), a filled one is solid ink. */
   .pk-rating-item {
-    @apply text-input-fill rounded-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-filled:text-foreground [&_svg]:fill-current [&_svg]:stroke-[1.5];
+    @apply text-muted-foreground rounded-sm transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-filled:text-foreground [&_svg]:fill-transparent [&_svg]:stroke-[1.5] data-filled:[&_svg]:fill-current;
   }
 
   .pk-rating-size-default .pk-rating-item {
@@ -2485,7 +2492,7 @@
   }
 
   .pk-prompt-input-submit {
-    @apply disabled:opacity-100 disabled:bg-input-fill disabled:text-muted-foreground;
+    @apply data-initial:transition-none disabled:opacity-100 disabled:bg-input-fill disabled:text-muted-foreground;
   }
 
   .pk-prompt-input-speech-button {
@@ -2624,9 +2631,10 @@
 
   /* MARK: Confirmation */
   .pk-confirmation {
-    /* Status on a thin bar only (DESIGN.md §Color): the block keeps the card surface and ink
-       text, and a 2px warning bar on the leading edge marks it as waiting on the person. */
-    @apply gap-3 rounded-xl border bg-card p-3 text-sm text-card-foreground data-requested:shadow-[inset_2px_0_0_0_var(--warning)] rtl:data-requested:shadow-[inset_-2px_0_0_0_var(--warning)];
+    /* Status on a line and an icon only (DESIGN.md §Color): the block keeps the card surface and
+       ink text; a warning-tinted hairline and the shield icon mark it as waiting on the person.
+       No side stripe: it would bend round the corners as an ornament (principle 3). */
+    @apply gap-3 rounded-xl border bg-card p-3 text-sm text-card-foreground data-requested:border-warning/50;
   }
 
   .pk-confirmation:not([data-requested]) {
@@ -2698,8 +2706,10 @@
     @apply size-5 rounded-full bg-muted text-xs [&_svg:not([class*='size-'])]:size-3.5 *:data-[slot=avatar]:size-5;
   }
 
+  /* The name is who the agent is: the description gives way first, and the name truncates only
+     past three fifths of the chip. */
   .pk-subagent-chip-name {
-    @apply font-medium;
+    @apply max-w-3/5 shrink-0 font-medium;
   }
 
   .pk-subagent-chip-tag {
@@ -2736,7 +2746,7 @@
   }
 
   .pk-changes-list {
-    @apply divide-y [&>[data-slot=collapsible]]:border-t-0 [&_.pk-changes-fold>div>*]:border-t;
+    @apply divide-y [&>[role=list]]:divide-y [&_.pk-changes-fold]:border-t-0 [&_.pk-changes-fold>div>*]:border-t;
   }
 
   .pk-changes-item {
@@ -3032,7 +3042,7 @@
   }
 
   .pk-floating-panel-body {
-    @apply p-4;
+    @apply p-4 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
   .pk-floating-panel-footer {
@@ -3046,20 +3056,23 @@
   /* MARK: FloatingBall */
   /* At rest the ball springs to its edge on --ease-out; while a pointer drags it, it follows with no
      transition. */
+  /* A released ball settles on the overlay's enter timing; tucking slides it past its edge and fades
+     it on the exit timing, and restoring slides it back in. A drag follows the pointer at once. */
   .pk-floating-ball-wrapper {
-    @apply transition-[transform,opacity] duration-300 ease-out data-dragging:transition-none data-tuck-zone:opacity-60;
+    @apply transition-[transform,opacity] duration-(--duration-enter) ease-(--ease-out) data-dragging:transition-none data-tuck-zone:opacity-60 data-tucked:pointer-events-none data-tucked:opacity-0 data-tucked:duration-(--duration-exit);
   }
 
   .pk-floating-ball-trigger {
-    @apply bg-primary text-primary-foreground focus-visible:ring-ring focus-visible:ring-offset-background size-12 rounded-full shadow-lg outline-none transition-[background-color,scale] duration-150 hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-offset-2 active:not-focus-visible:scale-98 in-data-dragging:cursor-grabbing [&_svg:not([class*='size-'])]:size-5;
+    @apply bg-primary text-primary-foreground focus-visible:ring-ring focus-visible:ring-offset-background size-12 rounded-full shadow-lg outline-none [transition:background-color_var(--duration-state)_var(--ease-out),scale_var(--duration-press)_var(--ease-out)] hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-offset-2 active:not-focus-visible:scale-98 in-data-dragging:cursor-grabbing [&_svg:not([class*='size-'])]:size-5;
   }
 
   .pk-floating-ball-tuck {
     @apply bg-popover text-muted-foreground hover:text-foreground focus-visible:ring-ring size-5 rounded-full border opacity-0 shadow-sm outline-none transition-opacity group-hover/floating-ball:opacity-100 group-focus-within/floating-ball:opacity-100 focus-visible:ring-2 in-data-dragging:opacity-0 [&_svg]:size-3;
   }
 
+  /* The handle appears once the ball has left (it fades in after the exit). */
   .pk-floating-ball-handle {
-    @apply bg-primary/80 hover:bg-primary focus-visible:ring-ring w-3.5 shadow-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 data-[side=left]:rounded-r-full data-[side=right]:rounded-l-full;
+    @apply bg-primary/80 hover:bg-primary focus-visible:ring-ring w-3.5 shadow-md outline-none [transition:background-color_var(--duration-state)_var(--ease-out),opacity_var(--duration-state)_var(--ease-out)_var(--duration-exit)] starting:opacity-0 focus-visible:ring-2 focus-visible:ring-offset-2 data-[side=left]:rounded-r-full data-[side=right]:rounded-l-full;
   }
 }
 
@@ -3095,15 +3108,15 @@
   }
 
   /* Bordered: a ruled list inside a hairline box, the rows' padding spaces them. */
-  .pk-description-list-variant-bordered {
+  .pk-description-list-variant-outline {
     @apply gap-y-0 rounded-xl border;
   }
 
-  .pk-description-list-variant-bordered .pk-description-list-item {
+  .pk-description-list-variant-outline .pk-description-list-item {
     @apply px-4 py-2.5 not-last:border-b;
   }
 
-  .pk-description-list-variant-bordered.pk-description-list-size-sm .pk-description-list-item {
+  .pk-description-list-variant-outline.pk-description-list-size-sm .pk-description-list-item {
     @apply px-3 py-2;
   }
 
@@ -3208,7 +3221,7 @@
 
   /* A single reading keeps proportional figures (DESIGN.md §Typography). */
   .pk-stat-value {
-    @apply font-heading gap-x-1 text-2xl leading-tight font-semibold;
+    @apply font-heading gap-x-1 text-2xl leading-tight font-semibold tabular-nums @max-[11rem]/stat:text-xl @max-[8rem]/stat:text-lg;
   }
 
   .pk-stat-unit {
@@ -3639,6 +3652,11 @@
     @apply text-muted-foreground hover:text-foreground focus-visible:ring-ring rounded-sm py-1 ps-[calc(0.75rem+var(--toc-depth,0)*0.75rem)] pe-1 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset;
   }
 
+  /* Until the first current link is marked, links do not fade (nothing animates on load). */
+  .pk-toc:not([data-settled]) .pk-toc-link {
+    @apply transition-none;
+  }
+
   .pk-toc-link[data-active] {
     @apply text-foreground font-medium before:bg-brand before:absolute before:inset-y-1 before:-start-px before:w-0.5 before:rounded-full;
   }
@@ -3673,7 +3691,7 @@
   /* MARK: Citation */
   /* A small numbered chip riding the text; it never changes the line's height. */
   .pk-citation-trigger {
-    @apply bg-muted text-muted-foreground hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground focus-visible:ring-ring mx-0.5 h-4 min-w-4 cursor-pointer rounded-sm px-1 text-[10px] leading-none font-medium tabular-nums outline-none focus-visible:ring-2;
+    @apply bg-muted text-muted-foreground hover:bg-accent hover:text-foreground data-popup-open:bg-accent data-popup-open:text-foreground focus-visible:ring-ring ms-0.5 h-4 min-w-4 cursor-pointer rounded-sm px-1 text-[10px] leading-none font-medium tabular-nums outline-none focus-visible:ring-2;
   }
 
   .pk-citation-content {
@@ -3710,7 +3728,7 @@
     @apply gap-1;
   }
 
-  .pk-clamped-text:not([data-expanded]) > .pk-clamped-text-content,
+  .pk-clamped-text:not([data-open]) > .pk-clamped-text-content,
   .pk-clamped-text-content[data-measuring] {
     @apply overflow-hidden [display:-webkit-box] [-webkit-box-orient:vertical] [-webkit-line-clamp:var(--clamped-text-lines)];
   }
@@ -3824,8 +3842,10 @@
       @apply me-2 size-3.5 translate-y-0.5 accent-primary;
     }
 
+    /* A chip of code moves to the next line whole; only one longer than the line wraps, inside
+       its own box. So 'penguin-kit' never splits at its hyphen. */
     & :where(:not(pre) > code:not([data-slot])) {
-      @apply rounded-sm bg-muted px-[0.3em] py-[0.15em] font-mono text-[0.875em] font-medium wrap-anywhere;
+      @apply inline-block max-w-full rounded-sm bg-muted px-[0.3em] py-[0.15em] align-baseline font-mono text-[0.875em] leading-snug font-medium wrap-anywhere;
     }
 
     & :where(hr) {
@@ -3948,8 +3968,9 @@
     @apply text-xs leading-snug text-muted-foreground;
   }
 
+  /* Moves to the next line whole; only a chip longer than the line wraps, inside its own box. */
   .pk-inline-code {
-    @apply rounded-sm bg-muted px-[0.3em] py-[0.15em] text-[0.875em] font-medium;
+    @apply inline-block max-w-full rounded-sm bg-muted px-[0.3em] py-[0.15em] align-baseline text-[0.875em] leading-snug font-medium;
   }
 
   /* MARK: Markdown */
@@ -3969,7 +3990,7 @@
 
   /* MARK: Math Formula */
   .pk-math-formula-variant-block {
-    @apply py-1 text-center;
+    @apply rounded-sm py-1 text-center outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
 
     & :where(.katex-display) {
       @apply m-0;
@@ -3990,7 +4011,7 @@
 
   /* MARK: Mermaid */
   .pk-mermaid-diagram {
-    @apply rounded-xl border bg-card px-4 py-3;
+    @apply rounded-xl border bg-card px-4 py-3 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
   .pk-mermaid-skeleton {
@@ -4002,7 +4023,7 @@
      deleted colours, with a +/− sign so the change never rests on colour; changed words a
      stronger wash. Red appears only here (DESIGN.md §Color). */
   .pk-diff {
-    @apply rounded-lg border border-input text-sm text-foreground dark:bg-input-fill/30;
+    @apply rounded-lg border border-border text-sm text-foreground dark:bg-input-fill/30;
   }
 
   .pk-diff-header {
@@ -4030,7 +4051,7 @@
   }
 
   .pk-diff-content {
-    @apply py-1.5 text-[0.8125rem] leading-relaxed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    @apply py-1.5 text-[0.8125rem] leading-relaxed outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
   .pk-diff-line {
@@ -4097,7 +4118,7 @@
   /* The code-block surface, dense: 12px lines on a fixed 20px rhythm, so an unwrapped log needs
      no measuring. Earlier lines are muted; the line a running job is on can stand out in ink. */
   .pk-log-view {
-    @apply rounded-lg border border-input text-foreground dark:bg-input-fill/30 has-[[role=log]:focus-visible]:ring-2 has-[[role=log]:focus-visible]:ring-ring has-[[role=log]:focus-visible]:ring-offset-2 has-[[role=log]:focus-visible]:ring-offset-background;
+    @apply rounded-lg border border-border text-foreground dark:bg-input-fill/30 has-[[role=log]:focus-visible]:ring-2 has-[[role=log]:focus-visible]:ring-ring has-[[role=log]:focus-visible]:ring-offset-2 has-[[role=log]:focus-visible]:ring-offset-background;
   }
 
   .pk-log-view-header {
@@ -4128,8 +4149,9 @@
     @apply me-3 w-(--log-view-digits) text-end text-(--code-number) tabular-nums;
   }
 
+  /* Enters and leaves like MessageScroller's scroll button; the scroll itself is instant. */
   .pk-log-view-jump {
-    @apply bg-popover shadow-md;
+    @apply bg-popover shadow-md [transition:translate_var(--duration-enter)_var(--ease-out),scale_var(--duration-enter)_var(--ease-out),opacity_var(--duration-enter)_var(--ease-out),background-color_var(--duration-state)_var(--ease-out)] data-[active=false]:pointer-events-none data-[active=false]:translate-y-2 data-[active=false]:scale-95 data-[active=false]:opacity-0 data-[active=false]:[transition-duration:var(--duration-exit)];
   }
 
   /* MARK: Find Bar */
@@ -4160,7 +4182,7 @@
   /* MARK: Code Editor */
   /* The code-block surface with an input's focus ring: it is a field. */
   .pk-code-editor {
-    @apply min-h-24 rounded-lg border border-input text-[0.8125rem] dark:bg-input-fill/30 has-[.cm-focused]:ring-2 has-[.cm-focused]:ring-ring has-[.cm-focused]:ring-offset-2 has-[.cm-focused]:ring-offset-background;
+    @apply min-h-24 rounded-lg border border-border text-[0.8125rem] dark:bg-input-fill/30 has-[.cm-focused]:ring-2 has-[.cm-focused]:ring-ring has-[.cm-focused]:ring-offset-2 has-[.cm-focused]:ring-offset-background;
   }
 
   .pk-code-editor-fallback {
@@ -4169,7 +4191,7 @@
 
   /* MARK: Html Preview */
   .pk-html-preview {
-    @apply rounded-lg border border-input text-foreground dark:bg-input-fill/30;
+    @apply rounded-lg border border-border text-foreground dark:bg-input-fill/30;
   }
 
   .pk-html-preview-header {
@@ -4184,14 +4206,16 @@
     @apply -my-1 -me-1.5 gap-1;
   }
 
+  /* The frame never matches :focus-visible, so the ring is drawn on its wrapper while it has focus;
+     the source draws the same inset ring when it has keyboard focus. */
   .pk-html-preview-content {
-    @apply max-h-[32rem] min-h-32 overflow-hidden;
+    @apply max-h-[32rem] min-h-32 overflow-hidden data-frame-focused:outline-2 data-frame-focused:outline-solid data-frame-focused:-outline-offset-2 data-frame-focused:outline-ring has-[>pre:focus-visible]:outline-2 has-[>pre:focus-visible]:outline-solid has-[>pre:focus-visible]:-outline-offset-2 has-[>pre:focus-visible]:outline-ring;
   }
 
   /* A page is drawn on white, as a browser would: the author wrote it for a page, not for the
      app's dark canvas. */
   .pk-html-preview-frame {
-    @apply h-64 bg-white [color-scheme:light];
+    @apply h-64 bg-background;
   }
 
   .pk-html-preview-source {
@@ -4263,8 +4287,10 @@
     @apply bg-popover px-3 pt-3 pb-1.5 text-xs font-medium text-muted-foreground;
   }
 
+  /* While the keyboard is in the picker the active emoji also gets the focus ring: the fill alone
+     is too faint to follow in dark. */
   .pk-emoji-picker-emoji {
-    @apply rounded-md text-lg data-active:bg-highlight;
+    @apply rounded-md text-lg data-active:bg-highlight in-[[data-slot=emoji-picker]:has([data-slot=emoji-picker-search]:focus-visible)]:data-active:ring-2 in-[[data-slot=emoji-picker]:has([data-slot=emoji-picker-search]:focus-visible)]:data-active:ring-ring in-[[data-slot=emoji-picker]:has([data-slot=emoji-picker-search]:focus-visible)]:data-active:ring-inset;
   }
 
   .pk-emoji-picker-loading,

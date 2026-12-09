@@ -87,7 +87,7 @@ function TimelineLanes({ className, ref, tabIndex, ...props }: React.ComponentPr
       ref={composedRef}
       tabIndex={tabIndex}
       data-slot="timeline-lanes"
-      className={cn("pk-timeline-lanes scroll-fade-x flex flex-col overflow-x-auto overscroll-x-contain outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring", className)}
+      className={cn("pk-timeline-lanes scroll-fade-x flex flex-col overflow-x-auto overscroll-x-contain outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring", className)}
       {...props}
     />
   )

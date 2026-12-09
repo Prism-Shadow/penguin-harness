@@ -1,8 +1,8 @@
 export function TypographyBlockquote() {
   return (
     <blockquote className="mt-6 border-l-2 pl-6 italic">
-      “After all,” he said, “everyone enjoys a good joke, so
-      it’s only fair that they should pay for the privilege.”
+      “I stopped approving commands I couldn’t read. Now every card shows
+      me the command, and I say yes faster.”
     </blockquote>
   )
 }

@@ -22,6 +22,7 @@ export function FindBarCustom() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-3">
       <FindBar
+        aria-label="Find in the list"
         query={query}
         onQueryChange={(next) => {
           setQuery(next)

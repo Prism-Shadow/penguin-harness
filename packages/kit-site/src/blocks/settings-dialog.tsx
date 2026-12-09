@@ -134,8 +134,8 @@ const copy = {
 
 const models = [
   { label: "Claude Opus 5.5", value: "opus" },
-  { label: "Claude Sonnet 5", value: "sonnet" },
-  { label: "Claude Haiku 5", value: "haiku" },
+  { label: "Claude Sonnet 5.5", value: "sonnet" },
+  { label: "Claude Haiku 5.5", value: "haiku" },
 ]
 
 export default function SettingsDialog() {
@@ -197,7 +197,7 @@ export default function SettingsDialog() {
               tabIndex={0}
               role="region"
               aria-label={t.region(label)}
-              className="scroll-hint-b min-h-0 flex-1 overflow-y-auto px-6 py-6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              className="scroll-hint-b min-h-0 flex-1 overflow-y-auto px-6 py-6 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
             >
               <FieldGroup className="max-w-xl">
                 <Field>

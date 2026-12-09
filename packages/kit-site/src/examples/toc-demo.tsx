@@ -16,8 +16,14 @@ export function TocDemo() {
   const scroller = React.useRef<HTMLDivElement>(null)
   const container = React.useCallback(() => scroller.current, [])
   return (
-    <div className="flex h-72 w-full max-w-xl gap-6">
-      <div ref={scroller} tabIndex={0} className="flex-1 overflow-y-auto rounded-lg border p-4 text-sm outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+    <div className="flex w-full max-w-xl flex-col-reverse gap-4 sm:h-72 sm:flex-row sm:gap-6">
+      <div
+        ref={scroller}
+        tabIndex={0}
+        role="region"
+        aria-label="Guide"
+        className="h-56 overflow-y-auto sm:h-auto sm:flex-1 rounded-lg border p-4 text-sm outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      >
         {sections.map((section) => (
           <section key={section.id} className="flex flex-col gap-2 pb-16">
             <h3 id={section.id} className="font-semibold">
@@ -29,7 +35,7 @@ export function TocDemo() {
           </section>
         ))}
       </div>
-      <Toc container={container} offset={24} className="w-40 shrink-0">
+      <Toc container={container} offset={24} aria-label="Guide contents" className="shrink-0 sm:w-40">
         <TocTitle />
         <TocList>
           {sections.map((section) => (
