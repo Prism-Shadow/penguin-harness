@@ -54,10 +54,10 @@ const copy = {
 export default function LandingFeatureGrid() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
   return (
-    <section className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-12 px-4 py-16 sm:px-8 sm:py-24">
+    <main className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-12 px-4 py-16 sm:px-8 sm:py-24">
       <header className="flex max-w-2xl flex-col gap-3">
         <p className="text-muted-foreground text-sm font-medium">{t.eyebrow}</p>
-        <h2 className="font-heading text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl">{t.heading}</h2>
+        <h1 className="font-heading text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl">{t.heading}</h1>
         <p className="text-muted-foreground text-base sm:text-lg">{t.lead}</p>
       </header>
       <ul className="grid grid-cols-1 gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
@@ -74,6 +74,6 @@ export default function LandingFeatureGrid() {
           )
         })}
       </ul>
-    </section>
+    </main>
   )
 }

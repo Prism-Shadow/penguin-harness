@@ -160,7 +160,7 @@ export default function SettingsPage() {
   const ids = Object.keys(t.sections) as SectionId[]
 
   return (
-    <div className="mx-auto flex min-h-svh w-full max-w-5xl flex-col gap-6 p-4 sm:p-8">
+    <main className="mx-auto flex min-h-svh w-full max-w-5xl flex-col gap-6 p-4 sm:p-8">
       <header className="flex flex-col gap-1">
         <h1 className="font-heading text-2xl font-semibold tracking-tight">{t.title}</h1>
         <p className="text-muted-foreground text-sm">{t.lead}</p>
@@ -334,6 +334,6 @@ export default function SettingsPage() {
           </Section>
         </div>
       </div>
-    </div>
+    </main>
   )
 }

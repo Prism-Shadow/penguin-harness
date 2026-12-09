@@ -152,11 +152,11 @@ export default function DockStartPage() {
   const side = isMobile ? "bottom" : "right"
 
   return (
-    <div className="flex h-svh flex-col p-3 sm:p-6">
+    <main className="flex h-svh flex-col p-3 sm:p-6">
       <div className={cn("bg-card flex min-h-0 flex-1 overflow-hidden rounded-xl border shadow-sm", side === "bottom" ? "flex-col" : "flex-row")}>
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b px-3">
-            <span className="min-w-0 truncate text-sm font-medium">{t.session}</span>
+            <h1 className="min-w-0 truncate text-sm font-medium">{t.session}</h1>
             <Tooltip>
               <TooltipTrigger render={<Toggle size="sm" aria-label={t.dock} pressed={open} onPressedChange={setOpen} />}>
                 <PanelRightIcon />
@@ -207,6 +207,6 @@ export default function DockStartPage() {
           ))}
         </Dock>
       </div>
-    </div>
+    </main>
   )
 }

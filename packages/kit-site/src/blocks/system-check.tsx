@@ -85,7 +85,9 @@ export default function SystemCheck() {
     <main className="flex min-h-svh items-start justify-center p-4 sm:p-10">
       <Card className="w-full max-w-2xl">
         <CardHeader>
-          <CardTitle role="heading" aria-level={1}>System check</CardTitle>
+          <CardTitle>
+            <h1>System check</h1>
+          </CardTitle>
           <CardDescription>
             {waiting} of {checks.length} need you before agents can use this Mac.
           </CardDescription>

@@ -73,7 +73,7 @@ const copy = {
 export default function LandingHero() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
   return (
-    <section className="mx-auto flex min-h-svh w-full max-w-6xl flex-col items-center gap-12 px-4 py-16 sm:px-8 sm:py-24 lg:flex-row lg:gap-16">
+    <main className="mx-auto flex min-h-svh w-full max-w-6xl flex-col items-center gap-12 px-4 py-16 sm:px-8 sm:py-24 lg:flex-row lg:gap-16">
       <div className="flex w-full max-w-xl min-w-0 flex-col items-center lg:flex-1 gap-6 text-center lg:items-start lg:text-start">
         <Badge variant="outline" className="h-6 gap-1.5 px-2">
           <span className="font-semibold">{t.badge}</span>
@@ -130,6 +130,6 @@ export default function LandingHero() {
           </ItemGroup>
         </CardContent>
       </Card>
-    </section>
+    </main>
   )
 }

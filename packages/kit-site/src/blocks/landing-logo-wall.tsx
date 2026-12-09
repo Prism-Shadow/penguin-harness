@@ -42,8 +42,8 @@ const copy = {
 export default function LandingLogoWall() {
   const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
   return (
-    <section className="mx-auto flex min-h-svh w-full max-w-5xl flex-col items-center justify-center gap-8 px-4 py-16 sm:px-8">
-      <h2 className="text-muted-foreground text-center text-sm font-medium text-balance">{t.heading}</h2>
+    <main className="mx-auto flex min-h-svh w-full max-w-5xl flex-col items-center justify-center gap-8 px-4 py-16 sm:px-8">
+      <h1 className="text-muted-foreground text-center text-sm font-medium text-balance">{t.heading}</h1>
       <ul aria-label={t.label} className="grid w-full grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-4">
         {logos.map(({ name, icon: Icon }) => (
           <li key={name} className="text-muted-foreground flex items-center justify-center gap-2">
@@ -52,6 +52,6 @@ export default function LandingLogoWall() {
           </li>
         ))}
       </ul>
-    </section>
+    </main>
   )
 }
