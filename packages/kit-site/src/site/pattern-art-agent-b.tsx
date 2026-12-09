@@ -1116,8 +1116,10 @@ const verificationArt: Record<string, () => React.ReactNode> = {
 
 const questionItems = [{ name: "database" }] as const
 
-/** The question as it sits in the conversation: a Questionnaire of one item. */
-function Question({ pins = false, className }: { pins?: boolean; className?: string }) {
+/** The question as it sits in the conversation: a Questionnaire of one item. `compact` keeps the
+ *  title and the two choices, for a picture about where the question sits rather than what it
+ *  holds. */
+function Question({ pins = false, compact = false, className }: { pins?: boolean; compact?: boolean; className?: string }) {
   const t = useT()
   return (
     <Questionnaire
@@ -1128,34 +1130,45 @@ function Question({ pins = false, className }: { pins?: boolean; className?: str
     >
       <QuestionnaireItem name="database" className="relative">
         <QuestionnaireTitle>{t("Which database should the migration run on?", "迁移要在哪个数据库上运行？")}</QuestionnaireTitle>
-        <QuestionnaireDescription className="relative">
-          {pins ? <Pin n={1} className="top-1/2 -left-12 -translate-y-1/2" /> : null}
-          <code className={mono}>DATABASE_URL</code>
-          {t(" isn’t set, so I can’t tell.", " 没有设置，我无法判断。")}
-        </QuestionnaireDescription>
+        {compact ? null : (
+          <QuestionnaireDescription className="relative">
+            {pins ? <Pin n={1} className="top-1/2 -left-12 -translate-y-1/2" /> : null}
+            <code className={mono}>DATABASE_URL</code>
+            {t(" isn’t set, so I can’t tell.", " 没有设置，我无法判断。")}
+          </QuestionnaireDescription>
+        )}
         <QuestionnaireChoices className="relative">
           {pins ? <Pin n={2} className="top-3 -left-12" /> : null}
           <QuestionnaireChoice value="postgres" defaultChecked>
             Postgres
-            <QuestionnaireChoiceDescription className="break-keep">
-              {t("As in ", "与 ")}
-              <code className={mono}>docker-compose.yml</code>
-              {t("", " 一致")}
-            </QuestionnaireChoiceDescription>
+            {compact ? null : (
+              <QuestionnaireChoiceDescription className="break-keep">
+                {t("As in ", "与 ")}
+                <code className={mono}>docker-compose.yml</code>
+                {t("", " 一致")}
+              </QuestionnaireChoiceDescription>
+            )}
           </QuestionnaireChoice>
           <QuestionnaireChoice value="sqlite">
             SQLite
-            <QuestionnaireChoiceDescription>{t("Only for local runs", "仅限本地运行")}</QuestionnaireChoiceDescription>
+            {compact ? null : (
+              <QuestionnaireChoiceDescription>{t("Only for local runs", "仅限本地运行")}</QuestionnaireChoiceDescription>
+            )}
           </QuestionnaireChoice>
-          <span className="relative">
-            {pins ? <Pin n={3} className="top-1/2 -left-12 -translate-y-1/2" /> : null}
-            <QuestionnaireInput aria-label={t("Another database", "其他数据库")} placeholder={t("Something else…", "其他…")} />
-          </span>
+          {compact ? null : (
+            <span className="relative">
+              {pins ? <Pin n={3} className="top-1/2 -left-12 -translate-y-1/2" /> : null}
+              <QuestionnaireInput aria-label={t("Another database", "其他数据库")} placeholder={t("Something else…", "其他…")} />
+            </span>
+          )}
         </QuestionnaireChoices>
       </QuestionnaireItem>
-      <QuestionnaireActions className="relative flex-wrap items-center">
+      {/* Below sm the actions wrap instead of running past the card. */}
+      <QuestionnaireActions className="relative flex flex-wrap items-center justify-end sm:grid">
         {pins ? <Pin n={4} className="top-1/2 -left-12 -translate-y-1/2" /> : null}
-        <QuestionnaireSkip className="whitespace-nowrap">{t("Skip, use Postgres", "跳过，用 Postgres")}</QuestionnaireSkip>
+        {compact ? null : (
+          <QuestionnaireSkip className="whitespace-nowrap">{t("Skip, use Postgres", "跳过，用 Postgres")}</QuestionnaireSkip>
+        )}
         <QuestionnaireSubmit>{t("Continue", "继续")}</QuestionnaireSubmit>
       </QuestionnaireActions>
     </Questionnaire>
@@ -1164,14 +1177,40 @@ function Question({ pins = false, className }: { pins?: boolean; className?: str
 
 function AskingHero() {
   return (
-    <div className="flex w-full max-w-md flex-col gap-4 pl-12 sm:pl-0">
+    <div className="flex w-full max-w-md flex-col gap-4 pl-8 sm:pl-0">
       <Question pins />
     </div>
   )
 }
 
 const askingArt: Record<string, () => React.ReactNode> = {
-  "ask-choices": () => <Question />,
+  "ask-choices": function AskAnswered() {
+    // The result of the one click: the question folds into its answer, and the agent goes on.
+    const t = useT()
+    return (
+      <div className="flex w-full flex-col gap-3 text-sm">
+        <div className="bg-card ring-foreground/10 flex flex-col gap-1 rounded-xl px-4 py-3 ring-1">
+          <span className="text-muted-foreground text-xs">{t("Which database should the migration run on?", "迁移要在哪个数据库上运行？")}</span>
+          <span className="flex flex-wrap items-center gap-x-1.5">
+            <CircleCheckIcon aria-hidden="true" className="text-success size-4 shrink-0" />
+            <span className="font-medium">Postgres</span>
+            <span className="text-muted-foreground break-keep">
+              {t("· As in ", "· 与 ")}
+              <code className={mono}>docker-compose.yml</code>
+              {t("", " 一致")}
+            </span>
+          </span>
+        </div>
+        <Trace>
+          <Tool state="input-available">
+            <ToolHeader>
+              <ToolTitle>{t("Running the migration on Postgres", "正在 Postgres 上运行迁移")}</ToolTitle>
+            </ToolHeader>
+          </Tool>
+        </Trace>
+      </div>
+    )
+  },
   "ask-open": function AskOpen() {
     const t = useT()
     return (
@@ -1195,7 +1234,7 @@ const askingArt: Record<string, () => React.ReactNode> = {
   "ask-inline": () => (
     <div className="bg-card flex w-full flex-col gap-3 rounded-lg border p-3 text-sm">
       <MigrationTurns />
-      <Question />
+      <Question compact />
     </div>
   ),
   "ask-dialog": () => (
@@ -1206,7 +1245,7 @@ const askingArt: Record<string, () => React.ReactNode> = {
       </div>
       <span className={scrim} />
       <div className="relative col-start-1 row-start-1 px-4 pt-16 pb-4">
-        <Question className={dialogSurface} />
+        <Question compact className={dialogSurface} />
       </div>
     </div>
   ),
