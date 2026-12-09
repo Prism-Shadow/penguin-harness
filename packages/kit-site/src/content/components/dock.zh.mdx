@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:aa050e8d07b8 */}
+{/* en: sha256:571767d6a6ca */}
 
 <ComponentPreview name="dock-demo" />
 
@@ -94,12 +94,12 @@ export function Workbench() {
 | 属性 | 类型 | 默认值 |
 | --------------- | ------------------------- | ---------- |
 | `side` | `"bottom" \| "right"` | `"bottom"` |
-| `open` | `boolean` |  |
+| `open` | `boolean` | - |
 | `defaultOpen` | `boolean` | `true` |
-| `onOpenChange` | `(open: boolean) => void` |  |
-| `value` | `string` |  |
-| `defaultValue` | `string` |  |
-| `onValueChange` | `(value: string) => void` |  |
+| `onOpenChange` | `(open: boolean) => void` | - |
+| `value` | `string` | - |
+| `defaultValue` | `string` | - |
+| `onValueChange` | `(value: string) => void` | - |
 
 `value`、`defaultValue` 和 `onValueChange` 决定显示哪个标签页。它接受 Base UI [`Tabs.Root`](https://base-ui.com/react/components/tabs) 的属性。
 
@@ -117,8 +117,8 @@ export function Workbench() {
 
 | 属性 | 类型 | 默认值 |
 | ------------ | ------------ | -------------------------- |
-| `value` | `string` |  |
-| `onClose` | `() => void` |  |
+| `value` | `string` | - |
+| `onClose` | `() => void` | - |
 | `closeLabel` | `string` | `"Close <tab text>"` |
 
 传入图标和名称作为 children。过长的名称会被截断。设置 `onClose` 后，标签页会带一个关闭按钮；在聚焦的标签页上按 Delete，或用鼠标中键点击，也会关闭它。
@@ -135,7 +135,7 @@ export function Workbench() {
 
 | 属性 | 类型 | 默认值 |
 | ------------- | --------- | ------- |
-| `value` | `string` |  |
+| `value` | `string` | - |
 | `keepMounted` | `boolean` | `true` |
 
 一个标签页的内容，自己滚动。隐藏时仍保持挂载，所以终端的滚动记录和未保存的草稿不会丢失。
@@ -147,7 +147,7 @@ export function Workbench() {
 | `min` | `number` | `120` |
 | `max` | `number` | `720` |
 | `step` | `number` | `16` |
-| `onValueChange` | `(size: number) => void` |  |
-| `onValueCommitted` | `(size: number) => void` |  |
+| `onValueChange` | `(size: number) => void` | - |
+| `onValueCommitted` | `(size: number) => void` | - |
 
 拖动它，或聚焦后用方向键，调整 Dock 的尺寸。拖动结束或用按键调整后，`onValueCommitted` 会报告以 px 为单位的尺寸。保存下来，再作为 `--dock-size` 传回。

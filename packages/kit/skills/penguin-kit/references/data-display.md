@@ -479,7 +479,7 @@ const data = [
 ]
 
 const config = {
-  value: { label: "Visitors", color: "var(--chart-1)" },
+  value: { label: "Sessions", color: "var(--chart-1)" },
 } satisfies ChartConfig
 
 export function MyChart() {

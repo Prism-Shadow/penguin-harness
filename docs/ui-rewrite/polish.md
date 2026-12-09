@@ -224,6 +224,18 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 - **Subagent component pages** (`subagent-tree.mdx`, `subagent-chip.mdx`) changed one line each for the visible status word. If their Chinese pages were written meanwhile, they need a re-stamp.
 - **Cost-per-agent pair** (sub-agents 3) is still the Do with one column removed; it was not on the rework list.
 
+## V3 R2 components a (accordion to dropdown-menu)
+
+- **Code block highlight under the scroll fade** (V3R2-ca-015): the highlighted-line band fades with the content under the right-edge mask. Keeping it solid means masking only the text layer, a change to the shared `scroll-fade-x` utility.
+- **App shell hero shows no sidebar at 1440** (V3R2-ca-016): taste, accepted by the reviewer.
+- **Chat header avatar shows initials** (V3R2-ca-020): an agent mark or model icon waits on the Simple Icons swap now under way.
+- **Context ring text wraps before a comma after inline code** (V3R2-ca-021), and drawer had the same: a no-break between a code chip and the punctuation that follows belongs in the shared inline-code style (`mdx-components.tsx`). Drawer's line was rephrased; context's was left.
+- **Color picker popover sits off-centre in the open hero** (V3R2-ca-022): the popover aligns to its trigger's start; centring it needs a hero-only stage layout.
+- **Upstream leads that restate their heading** (V3R2-ca-030): the Basic, Icons, Avatar and Complex leads were cut; leads that name a prop ("Use the `multiple` prop…", "You can also…") remain on accordion, alert dialog, avatar, carousel, chart, combobox, data table and drawer.
+- **Data table at 390**: the session title truncates and the cost and actions columns sit off-screen behind a sideways scroll. Hiding Machine below `sm` or stacking rows is a demo-layout decision.
+- **Unused code-block examples**: `code-block-height`, `code-block-show-more` and `code-block-typeset` are no longer previewed on the page after the Long Code and In a Conversation merge (V3R2-ca-012).
+- **Demo dates stay English on zh pages**: the date demos format with date-fns in English; a zh date format needs a locale hook the demos don't have.
+
 ## V3 R2 components c (plan to video)
 
 - **Stat demo descriptions wrap at 1440** ("12 more than / last week", cc-011). The tiles hit `--stat-min` in a three-up group; the `%` gap is fixed, the wrap is left as the narrow-tile behaviour the kit documents.

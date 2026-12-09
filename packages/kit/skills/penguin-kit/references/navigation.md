@@ -82,9 +82,9 @@ import {
 ```tsx
 <Accordion defaultValue={["item-1"]}>
   <AccordionItem value="item-1">
-    <AccordionTrigger>Is it accessible?</AccordionTrigger>
+    <AccordionTrigger>What counts toward the budget?</AccordionTrigger>
     <AccordionContent>
-      Yes. It adheres to the WAI-ARIA design pattern.
+      Input and output tokens on every model, at each model’s own price.
     </AccordionContent>
   </AccordionItem>
 </Accordion>

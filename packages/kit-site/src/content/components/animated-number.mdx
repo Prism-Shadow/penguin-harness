@@ -8,7 +8,7 @@ component: true
 
 <ComponentPreview name="animated-number-demo" />
 
-The first value appears at once; later changes count up or down on fixed-width digits, so the number doesn't jitter. With reduced motion on, every change is instant. Screen readers hear only the final value.
+Use it for a figure that changes while people watch, such as a session’s cost or token count. The first value appears at once; later changes count to the new value.
 
 ## Installation
 
@@ -29,6 +29,10 @@ import { AnimatedNumber } from "@prismshadow/penguin-kit"
 Pass `Intl.NumberFormat` options to `format`. For anything else, pass a `formatter` function.
 
 <ComponentPreview name="animated-number-format" />
+
+## Accessibility
+
+Digits keep a fixed width, so the number doesn’t jitter as it counts. With reduced motion on, every change is instant. Screen readers hear only the final value.
 
 ## API Reference
 

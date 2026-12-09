@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:2b3e7e1ead7e */}
+{/* en: sha256:513d6d1113b9 */}
 
 <ComponentPreview
   name="code-block-demo"
@@ -175,23 +175,12 @@ const [wrap, setWrap] = React.useState(false)
   previewClassName="h-auto"
 />
 
-## 高度 \{#height\}
+## 长代码 \{#long-code\}
 
-在 `CodeBlockContent` 上用 `max-h-*` 类名限制高度，内容在代码块里滚动。
-
-<ComponentPreview
-  name="code-block-height"
-  previewClassName="h-auto"
-/>
-
-限高且换行的代码块滚动时，上下边缘会渐隐。不换行时，加上 `scroll-fade-y` 也有同样的渐隐。
-
-## 展开 \{#show-more\}
-
-收起时限制内容高度，并在 `CodeBlockFooter` 里放一个「展开」按钮。
+在 `CodeBlockContent` 上用 `max-h-*` 类名限制高度，内容在代码块里滚动。限高且换行的代码块滚动时，上下边缘会渐隐；不换行的代码块加上 `scroll-fade-y` 也有同样的渐隐。要让读者看到更多，在 `CodeBlockFooter` 里放一个「展开」按钮，展开时提高高度上限而不是去掉它，长文件就不会占满整页。
 
 <ComponentPreview
-  name="code-block-show-more"
+  name="code-block-show-more-scroll"
   previewClassName="h-auto"
 />
 
@@ -201,7 +190,7 @@ const id = React.useId()
 
 <CodeBlockContent
   id={id}
-  className={expanded ? undefined : "max-h-64 overflow-y-hidden scroll-fade-y"}
+  className={expanded ? "max-h-96 scroll-fade-y" : "max-h-64 scroll-fade-y overflow-y-hidden"}
 >
   {code}
 </CodeBlockContent>
@@ -218,18 +207,9 @@ const id = React.useId()
 </CodeBlockFooter>
 ```
 
-### 最大高度 \{#max-height\}
-
-为了不让长代码块占满整页，展开时提高高度上限，而不是去掉它。
-
-<ComponentPreview
-  name="code-block-show-more-scroll"
-  previewClassName="h-auto"
-/>
-
 ## 尺寸 \{#size\}
 
-工具输出和 [Trace](/docs/components/code-block#trace) 输出用 `size="sm"`。
+工具输出和 [Trace](/docs/components/code-block#in-a-conversation) 输出用 `size="sm"`。
 
 <ComponentPreview
   name="code-block-size"
@@ -245,15 +225,6 @@ const id = React.useId()
   previewClassName="h-auto"
 />
 
-## Trace \{#trace\}
-
-把 `size="sm"` 的 `CodeBlock` 放进 `TraceCollapsibleContent`。给 `CodeBlockContent` 加上 `wrap` 和 `max-h-64`，长输出就会换行并滚动。
-
-<ComponentPreview
-  name="code-block-trace"
-  previewClassName="h-auto"
-/>
-
 ## 标签页 \{#tabs\}
 
 用 [Tabs](/docs/components/tabs) 展示多个文件，每个 `TabsContent` 里放一个 `CodeBlock`。
@@ -263,21 +234,19 @@ const id = React.useId()
   previewClassName="h-auto"
 />
 
-## 消息 \{#message\}
+## 在对话里 \{#in-a-conversation\}
 
-在 [Message](/docs/components/message) 里的段落之间放一个 `CodeBlock`。
+`CodeBlock` 放在 [Message](/docs/components/message) 的段落之间或正文排版里，都保留自己的样式。
 
 <ComponentPreview
   name="code-block-chat"
   previewClassName="h-auto"
 />
 
-## 正文中 \{#in-prose\}
-
-`CodeBlock` 在正文排版里保留自己的样式。
+在 [Trace](/docs/components/trace) 里，把 `size="sm"` 的 `CodeBlock` 放进 `TraceCollapsibleContent`，并给 `CodeBlockContent` 加上 `wrap` 和 `max-h-64`，长输出就会换行并滚动。
 
 <ComponentPreview
-  name="code-block-typeset"
+  name="code-block-trace"
   previewClassName="h-auto"
 />
 

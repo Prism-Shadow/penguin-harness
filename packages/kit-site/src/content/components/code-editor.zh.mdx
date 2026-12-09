@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:21763fb692c1 */}
+{/* en: sha256:d47c621cdd53 */}
 
 <ComponentPreview
   name="code-editor-demo"
@@ -48,7 +48,7 @@ const [value, setValue] = React.useState(source)
 
 ### 自动换行和占位文字 \{#wrap-and-placeholder\}
 
-编辑提示词这样的文字时，用 `wrap`、`lineNumbers={false}` 和 `placeholder`。
+长行（例如 YAML 值或很长的命令）可以开启 `wrap` 自动换行；编辑器为空时显示 `placeholder`。普通文字请用 [Textarea](/docs/components/textarea)。
 
 <ComponentPreview
   name="code-editor-wrap"

@@ -26,7 +26,7 @@ export function DatePickerDemo() {
           />
         }
       >
-        {date ? format(date, "PPP") : <span>Pick a date</span>}
+        {date ? format(date, "MMM d, yyyy") : <span>Pick a date</span>}
         <ChevronDownIcon data-icon="inline-end" />
       </PopoverTrigger>
       <PopoverContent aria-label="Choose a date" className="w-auto p-0" align="start">

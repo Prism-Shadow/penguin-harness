@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { format } from "date-fns"
 import { CalendarIcon } from "lucide-react"
 
 import {
@@ -73,11 +74,7 @@ function parseDate(input: string, now = new Date()): Date | undefined {
 
 function formatDate(date: Date | undefined) {
   if (!date) return ""
-  return date.toLocaleDateString("en-US", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  })
+  return format(date, "MMM d, yyyy")
 }
 
 export function DatePickerNaturalLanguage() {
@@ -140,7 +137,7 @@ export function DatePickerNaturalLanguage() {
       </InputGroup>
       <FieldDescription>
         The cleanup session starts on{" "}
-        <span className="font-medium text-foreground">{formatDate(date)}</span>.
+        <span className="font-medium whitespace-nowrap text-foreground">{formatDate(date)}</span>.
       </FieldDescription>
     </Field>
   )

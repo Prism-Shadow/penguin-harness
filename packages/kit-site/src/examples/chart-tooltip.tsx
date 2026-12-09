@@ -31,10 +31,10 @@ export function ChartTooltipDemo() {
           </defs>
         </svg>
         <TooltipDemo
-          label="Page Views"
+          label="Sessions"
           payload={[
             { name: "Desktop", value: 186, fill: "var(--chart-1)" },
-            { name: "Mobile", value: 80, fill: "var(--chart-2)" },
+            { name: "Web", value: 80, fill: "var(--chart-2)" },
           ]}
           className="w-[8rem]"
         />
@@ -64,11 +64,11 @@ export function ChartTooltipDemo() {
           </defs>
         </svg>
         <TooltipDemo
-          label="Browser"
+          label="Tokens"
           hideLabel
           payload={[
-            { name: "Chrome", value: 1286, fill: "var(--chart-3)" },
-            { name: "Firefox", value: 1000, fill: "var(--chart-4)" },
+            { name: "Input", value: 1286, fill: "var(--chart-1)" },
+            { name: "Output", value: 1000, fill: "var(--chart-2)" },
           ]}
           indicator="dashed"
           className="w-[8rem]"
@@ -76,8 +76,8 @@ export function ChartTooltipDemo() {
       </div>
       <div className="hidden! md:flex!">
         <TooltipDemo
-          label="Page Views"
-          payload={[{ name: "Desktop", value: 12486, fill: "var(--chart-3)" }]}
+          label="Sessions"
+          payload={[{ name: "Desktop", value: 12486, fill: "var(--chart-1)" }]}
           className="w-[9rem]"
           indicator="line"
         />
@@ -87,9 +87,9 @@ export function ChartTooltipDemo() {
           Indicator
         </div>
         <TooltipDemo
-          label="Browser"
+          label="Tokens"
           hideLabel
-          payload={[{ name: "Chrome", value: 1286, fill: "var(--chart-1)" }]}
+          payload={[{ name: "Input", value: 1286, fill: "var(--chart-1)" }]}
           indicator="dot"
           className="w-[8rem]"
         />

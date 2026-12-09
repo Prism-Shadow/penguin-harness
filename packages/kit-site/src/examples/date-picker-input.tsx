@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { format } from "date-fns"
 import { CalendarIcon } from "lucide-react"
 
 import { Calendar } from "@prismshadow/penguin-kit"
@@ -22,11 +23,7 @@ function formatDate(date: Date | undefined) {
     return ""
   }
 
-  return date.toLocaleDateString("en-US", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  })
+  return format(date, "MMM d, yyyy")
 }
 
 function isValidDate(date: Date | undefined) {
@@ -39,7 +36,7 @@ function isValidDate(date: Date | undefined) {
 export function DatePickerInput() {
   const [open, setOpen] = React.useState(false)
   const [date, setDate] = React.useState<Date | undefined>(
-    new Date("2025-06-01")
+    () => new Date()
   )
   const [month, setMonth] = React.useState<Date | undefined>(date)
   const [value, setValue] = React.useState(formatDate(date))
@@ -51,7 +48,7 @@ export function DatePickerInput() {
         <InputGroupInput
           id="date-required"
           value={value}
-          placeholder="June 01, 2025"
+          placeholder={formatDate(new Date())}
           onChange={(e) => {
             const date = new Date(e.target.value)
             setValue(e.target.value)

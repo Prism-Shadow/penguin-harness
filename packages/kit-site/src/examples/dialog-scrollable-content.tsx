@@ -28,7 +28,7 @@ export function DialogScrollableContent() {
   return (
     <Dialog>
       <DialogTrigger render={<Button variant="outline" />}>
-        Scrollable content
+        Read the release notes
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>

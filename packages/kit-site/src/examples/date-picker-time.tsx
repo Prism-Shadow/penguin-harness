@@ -32,7 +32,7 @@ export function DatePickerTime() {
               />
             }
           >
-            {date ? format(date, "PPP") : "Select date"}
+            {date ? format(date, "MMM d, yyyy") : "Select date"}
             <ChevronDownIcon data-icon="inline-end" />
           </PopoverTrigger>
           <PopoverContent aria-label="Choose a date" className="w-auto overflow-hidden p-0" align="start">

@@ -26,12 +26,12 @@ import {
 ```tsx
 <Alert>
   <InfoIcon />
-  <AlertTitle>Heads up!</AlertTitle>
+  <AlertTitle>Session finished</AlertTitle>
   <AlertDescription>
-    You can add components and dependencies to your app using the cli.
+    Fix the flaky upload test: 3 files changed.
   </AlertDescription>
   <AlertAction>
-    <Button variant="outline">Enable</Button>
+    <Button variant="outline">Review</Button>
   </AlertAction>
 </Alert>
 ```
