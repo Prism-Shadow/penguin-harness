@@ -242,14 +242,16 @@
   --info: oklch(0.53 0.14 248);
   --info-foreground: oklch(0.985 0.005 248);
 
-  /* Series colours: a calm neutral ramp that starts at primary, as shadcn/ui's neutral theme
-     does. A single series reads as chart-1 at low fill opacity; a chart that has to tell five
-     series apart at a glance passes its own colours in its ChartConfig. */
-  --chart-1: oklch(0.205 0 0);
-  --chart-2: oklch(0.439 0 0);
-  --chart-3: oklch(0.556 0 0);
-  --chart-4: oklch(0.708 0 0);
-  --chart-5: oklch(0.87 0 0);
+  /* Series colours: one cool ramp on the glacier hue (248, the focus ring's), as ui.shadcn.com
+     draws its charts in one blue. Neighbouring series alternate strong and pale (chart-1 vs
+     chart-2: ΔL 0.25, 2.6:1), so two stacked areas never blur into one; chart-1 is the strong
+     step, 4.8:1 on white, so a single series is readable as a line. A chart that has to tell
+     five series apart by hue passes its own colours in its ChartConfig. */
+  --chart-1: oklch(0.55 0.15 248);
+  --chart-2: oklch(0.8 0.08 248);
+  --chart-3: oklch(0.68 0.12 248);
+  --chart-4: oklch(0.45 0.12 248);
+  --chart-5: oklch(0.9 0.04 248);
 
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: var(--foreground);
@@ -320,11 +322,12 @@
   --info: oklch(0.72 0.12 248);
   --info-foreground: oklch(0.18 0.03 248);
 
-  --chart-1: oklch(0.922 0 0);
-  --chart-2: oklch(0.708 0 0);
-  --chart-3: oklch(0.556 0 0);
-  --chart-4: oklch(0.439 0 0);
-  --chart-5: oklch(0.371 0 0);
+  /* Dark: the same ramp, the strong step lifted (8.9:1 on the canvas), the pale step deepened. */
+  --chart-1: oklch(0.75 0.12 248);
+  --chart-2: oklch(0.5 0.13 248);
+  --chart-3: oklch(0.62 0.14 248);
+  --chart-4: oklch(0.86 0.07 248);
+  --chart-5: oklch(0.4 0.1 248);
 
   --sidebar: oklch(0.205 0 0);
   --sidebar-accent: var(--accent);
