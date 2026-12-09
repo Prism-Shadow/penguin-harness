@@ -1,7 +1,7 @@
 import * as React from "react"
 import { Link, useParams } from "react-router"
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
-import { Button } from "@prismshadow/penguin-kit"
+import { buttonVariants } from "@prismshadow/penguin-kit"
 
 import { DocsToc } from "../site/docs-toc"
 import { mdxComponents } from "../site/mdx-components"
@@ -83,18 +83,18 @@ export function DocsPage({ kind }: { kind: "component" | "doc" }) {
         {prev || next ? (
           <nav aria-label={t.pager} className="mt-16 flex items-center justify-between border-t pt-6">
             {prev ? (
-              <Button variant="ghost" nativeButton={false} render={<Link to={prev.to} />}>
+              <Link to={prev.to} className={buttonVariants({ variant: "ghost" })}>
                 <ChevronLeftIcon />
                 {prev.title}
-              </Button>
+              </Link>
             ) : (
               <span />
             )}
             {next ? (
-              <Button variant="ghost" nativeButton={false} render={<Link to={next.to} />}>
+              <Link to={next.to} className={buttonVariants({ variant: "ghost" })}>
                 {next.title}
                 <ChevronRightIcon />
-              </Button>
+              </Link>
             ) : null}
           </nav>
         ) : null}
