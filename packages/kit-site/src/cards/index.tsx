@@ -80,7 +80,6 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { usePrefs } from "../site/prefs"
-import { useScrollFocusable } from "../site/scroll-focus"
 import { content } from "./content"
 
 function Sessions() {
@@ -133,7 +132,6 @@ function Sessions() {
 }
 
 function Approval() {
-  const preRef = useScrollFocusable<HTMLPreElement>()
   const c = useContent()
   return (
     <Card data-card="approval">
@@ -145,7 +143,8 @@ function Approval() {
         <CardDescription>{c.approval.description}</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <pre ref={preRef} className="bg-code text-code-foreground overflow-x-auto rounded-md border px-3 py-2.5 font-mono text-[12.5px] leading-relaxed">
+        {/* The whole command wraps: a person approves what they can read, the trailing flags included. */}
+        <pre className="bg-code text-code-foreground rounded-md border px-3 py-2.5 font-mono text-[12.5px] leading-relaxed whitespace-pre-wrap wrap-anywhere">
           <code>{c.approval.command}</code>
         </pre>
         <p className="text-muted-foreground text-sm">{c.approval.reason}</p>

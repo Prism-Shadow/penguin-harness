@@ -20,7 +20,7 @@ export function CodeView({
   lang?: string
   /** A file name shown over the code (a fence's `title="package.json"`). */
   title?: string
-  /** `false` turns the line numbers off (a fence's `nonumbers`); the block then fades at its right edge while it scrolls. */
+  /** `false` turns the line numbers off (a fence's `nonumbers`). */
   numbered?: boolean
   className?: string
 }) {
@@ -45,7 +45,7 @@ export function CodeView({
 
   return (
     <div
-      className={cn("group/code relative", title && "kit-code-titled", className)}
+      className={cn("kit-code group/code relative", title && "kit-code-titled", className)}
       data-single-line={(!title && rows.length === 1) || undefined}
     >
       {title ? (
@@ -55,7 +55,7 @@ export function CodeView({
         </div>
       ) : null}
       <pre
-        className={cn("kit-code-plain", lang === "text" && "whitespace-pre-wrap", numberedProp === false && "scroll-fade-e")}
+        className={cn("kit-code-plain", lang === "text" && "whitespace-pre-wrap")}
         tabIndex={0}
         data-language={lang}
         data-line-numbers={numbered || undefined}
