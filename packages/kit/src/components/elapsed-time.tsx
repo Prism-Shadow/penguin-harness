@@ -122,7 +122,9 @@ type CountdownProps = Omit<React.ComponentProps<"time">, "children"> & {
 /**
  * The time left until `to`, ticking once a second and stopping at zero. Its box is as wide as the
  * first, widest reading, so `10` ticking down to `9` moves nothing after it, neither the words
- * that follow nor a button at the line's end. Not a live region: announce the phase changes
+ * that follow nor a button at the line's end. A `clock` reading keeps one width and aligns to the
+ * end; any other starts at the start, so the spare width of `9s` falls after it, not inside the
+ * sentence before it. Not a live region: announce the phase changes
  * yourself ("Retrying now"), never the seconds.
  */
 function Countdown({ to, format = "clock", onComplete, className, style, ...props }: CountdownProps) {
@@ -159,7 +161,7 @@ function Countdown({ to, format = "clock", onComplete, className, style, ...prop
     <time
       data-slot="countdown"
       dateTime={isoDuration(shown)}
-      className={cn("pk-countdown inline-block text-end tabular-nums", className)}
+      className={cn("pk-countdown inline-block tabular-nums", format === "clock" ? "text-end" : "text-start", className)}
       style={{ minWidth: `${width}ch`, ...style }}
       {...props}
     >
