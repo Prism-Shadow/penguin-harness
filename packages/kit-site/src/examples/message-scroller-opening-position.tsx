@@ -25,24 +25,34 @@ import { Tabs, TabsList, TabsTrigger } from "@prismshadow/penguin-kit"
 
 const messages = [
   {
+    id: "open-0",
+    role: "user",
+    text: "Check build-box-02 before tonight’s release.",
+  },
+  {
+    id: "open-0-reply",
+    role: "assistant",
+    text: "CPU and RAM are normal, but the disk is at 100% and last night’s backup did not run. The release build needs about 20 GB of free space, so it would fail too.",
+  },
+  {
     id: "open-1",
     role: "user",
-    text: "This is the first message the user sent in the conversation.",
+    text: "Why did the nightly backup on build-box-02 skip?",
   },
   {
     id: "open-2",
     role: "assistant",
-    text: "Workspace creation rose 8%, but first invite completion only rose 2%.",
+    text: "The volume hit 100% at 02:00, so the job exited with disk quota exceeded.",
   },
   {
     id: "open-3",
     role: "user",
-    text: "This is the last message the user sent in the conversation.",
+    text: "Which snapshots can I delete?",
   },
   {
     id: "open-4",
     role: "assistant",
-    text: "Start with the invite step. Teams are creating workspaces but waiting to add collaborators.\n\nRecommended follow-up:\n\n1. Compare invite drop-off by account size.\n2. Check whether users who skip invites still return within 24 hours.\n3. Review the empty-state copy on the first project screen.\n4. Segment activation by template, since template users may not need invites right away.\n\nIf that pattern holds, the next experiment should make collaboration useful earlier instead of prompting for invites harder.",
+    text: "The 64 snapshots older than 30 days are outside the retention policy, 412 GB in all.\n\n1. Delete them.\n2. Rerun tonight’s backup.\n3. Alert at 90% disk use.\n\nDeleting them brings the volume down to 58%. Tonight’s backup needs about 90 GB, so it fits with room to spare.\n\nI can delete them now and start the backup by hand, or leave both for the 02:00 run. Deleting needs your approval either way, because the snapshots can’t be restored afterwards.",
   },
 ] satisfies Array<{
   id: string

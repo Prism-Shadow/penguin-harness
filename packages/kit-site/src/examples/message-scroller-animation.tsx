@@ -121,7 +121,7 @@ const script: ChatMessage[] = [
   {
     id: "anim-1-assistant",
     role: "assistant",
-    text: "Two sessions are waiting. `Fix the flaky upload test` wants to run `gh pr create` on build-01, and `Migrate the docs site` wants to write 14 files under `packages/docs`.\n\nBoth have been waiting for less than ten minutes.",
+    text: "Two sessions are waiting. `Fix the flaky upload test` wants to run `gh pr create` on build-box-02, and `Migrate the docs site` wants to write 14 files under `packages/docs`.\n\nBoth have been waiting for less than ten minutes.",
   },
   {
     id: "anim-2-user",

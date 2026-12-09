@@ -109,7 +109,7 @@ const script: ChatMessage[] = [
   {
     id: "turn-1-assistant",
     role: "assistant",
-    text: "I ran the upload suite 40 times on build-01 and it failed 7 times, always in `resumes after a dropped connection`.\n\nThe test drops the connection after 200 ms and expects the retry to start within a second. On CI the retry waits for the full backoff, which starts at 1.5 seconds, so the assertion times out before the retry begins.",
+    text: "I ran the upload suite 40 times on build-box-02 and it failed 7 times, always in `resumes after a dropped connection`.\n\nThe test drops the connection after 200 ms and expects the retry to start within a second. On CI the retry waits for the full backoff, which starts at 1.5 seconds, so the assertion times out before the retry begins.",
   },
   {
     id: "turn-2-user",
@@ -129,7 +129,7 @@ const script: ChatMessage[] = [
   {
     id: "turn-3-assistant",
     role: "assistant",
-    text: "I changed the test to pass `backoffMs: 50` to the uploader directly instead of reading the environment, and left `.env.ci` alone.\n\nThe suite passed 40 runs out of 40 on build-01. The change is on the branch `fix/upload-test-backoff`, ready for review.",
+    text: "I changed the test to pass `backoffMs: 50` to the uploader directly instead of reading the environment, and left `.env.ci` alone.\n\nThe suite passed 40 runs out of 40 on build-box-02. The change is on the branch `fix/upload-test-backoff`, ready for review.",
   },
   {
     id: "turn-4-user",

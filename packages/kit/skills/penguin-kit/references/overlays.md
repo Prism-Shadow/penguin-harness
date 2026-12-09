@@ -535,7 +535,7 @@ ContextMenu
 
 ## Menubar
 
-A visually persistent menu common in desktop applications that provides quick access to a consistent set of commands.
+A desktop app’s row of window menus.
 
 - Exports: `Menubar`, `MenubarPortal`, `MenubarMenu`, `MenubarTrigger`, `MenubarContent`, `MenubarGroup`, `MenubarSeparator`, `MenubarLabel`, `MenubarItem`, `MenubarShortcut`, `MenubarCheckboxItem`, `MenubarRadioGroup`, `MenubarRadioItem`, `MenubarSub`, `MenubarSubTrigger`, `MenubarSubContent`
 - Base UI: https://base-ui.com/react/components/menubar

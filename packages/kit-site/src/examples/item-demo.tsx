@@ -15,7 +15,7 @@ export function ItemDemo() {
     <div className="flex w-full max-w-md flex-col gap-6">
       <Item variant="outline">
         <ItemContent>
-          <ItemTitle>gpu-runner-eu-1</ItemTitle>
+          <ItemTitle>build-box-02</ItemTitle>
           <ItemDescription>Connected over SSH · 2 sessions</ItemDescription>
         </ItemContent>
         <ItemActions>

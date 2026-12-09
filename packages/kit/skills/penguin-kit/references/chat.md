@@ -141,11 +141,6 @@ import {
 </Message>
 ```
 
-**Note:** `Message` owns the row layout—avatar, alignment, header, and footer.
-Render the visible message surface inside it with
-[`Bubble`](chat.md#bubble). For the scroll container around a
-conversation, use [`MessageScroller`](chat.md#message-scroller).
-
 ### Composition
 
 Use the following composition to build a message:

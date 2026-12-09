@@ -38,11 +38,14 @@ function MessageScroller({
 
 function MessageScrollerViewport({
   className,
+  "aria-label": ariaLabel,
   ...props
 }: React.ComponentProps<typeof MessageScrollerPrimitive.Viewport>) {
+  const t = useKitStrings()
   return (
     <MessageScrollerPrimitive.Viewport
       data-slot="message-scroller-viewport"
+      aria-label={ariaLabel ?? t.messages}
       className={cn(
         "pk-message-scroller-viewport size-full min-h-0 min-w-0 scroll-fade-y scrollbar-thin scrollbar-gutter-stable overflow-y-auto overscroll-contain contain-content data-autoscrolling:scrollbar-thumb-transparent data-autoscrolling:scrollbar-track-transparent data-pending-scroll:invisible",
         className

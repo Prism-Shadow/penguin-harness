@@ -73,7 +73,7 @@ export default function InputGroupButtonExample() {
         <InputGroupInput
           id="input-machine-address"
           aria-label="Machine address"
-          defaultValue="build-01.local:7391"
+          defaultValue="build-box-02.local:7391"
         />
         <InputGroupAddon align="inline-end">
           <InputGroupButton

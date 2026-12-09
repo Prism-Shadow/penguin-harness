@@ -9,7 +9,7 @@ component: true
 <ComponentPreview
   name="message-scroller-demo"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
 `MessageScroller` handles a chat's scrolling:
@@ -126,12 +126,12 @@ Mark the row that starts a turn, usually the user's message, with `scrollAnchor`
 />
 ```
 
-Any row can be an anchor, such as a marker or a handoff event. In this example the user's message is anchored. Switch the anchor to the assistant's message to see the difference.
+Any row can be an anchor, such as a marker or a handoff event. In this example the user's message is anchored. Switch the anchor to the agent's message to see the difference.
 
 <ComponentPreview
   name="message-scroller-anchoring"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
 ### Group Chat
@@ -149,7 +149,7 @@ In a group chat, anchor the message that asks the model to respond, or a marker 
 <ComponentPreview
   name="message-scroller-group-chat"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
 ### Keeping Context Visible
@@ -168,7 +168,7 @@ Adjust the amount in the example below.
 <ComponentPreview
   name="message-scroller-previous-context"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
 ### Following the Live Edge
@@ -186,7 +186,7 @@ With turn anchoring, the view holds still while the reply fills the space below 
 <ComponentPreview
   name="message-scroller-streaming"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
 `scrollToEnd` and `MessageScrollerButton` return to the bottom, and with `autoScroll` they resume following. While that scroll runs, the root and viewport have `data-autoscrolling`.
@@ -204,7 +204,7 @@ Use `"last-anchor"` to reopen a saved conversation at the last turn, such as the
 <ComponentPreview
   name="message-scroller-opening-position"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
   hideCode
 />
 
@@ -244,7 +244,7 @@ When older messages load above, the reader stays where they are. This is on by d
 <ComponentPreview
   name="message-scroller-load-history"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
 Give rows a stable `messageId` so the scroller knows which row to keep in place.
@@ -262,14 +262,14 @@ const MotionMessageScrollerItem = motion.create(MessageScrollerItem)
 <ComponentPreview
   name="message-scroller-animation"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
 Animate only transform and opacity; height, margin or padding fight the scroller. Skip the entrance under reduced motion.
 
 ### Jumping to Messages
 
-Use `useMessageScroller` for search results, permalinks or an outline. It works in any component inside the provider, even outside the frame.
+Use `useMessageScroller` for search results, permalinks or an outline. It works in any component inside `MessageScrollerProvider`, even outside the frame.
 
 ```tsx
 import { useMessageScroller } from "@prismshadow/penguin-kit"
@@ -282,7 +282,7 @@ const { scrollToMessage, scrollToEnd, scrollToStart } = useMessageScroller()
 <ComponentPreview
   name="message-scroller-commands"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
   hideCode
 />
 
@@ -303,7 +303,7 @@ const { currentAnchorId, visibleMessageIds } = useMessageScrollerVisibility()
 <ComponentPreview
   name="message-scroller-visibility"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
   hideCode
 />
 
@@ -324,10 +324,10 @@ const { start, end } = useMessageScrollerScrollable()
 <ComponentPreview
   name="message-scroller-scrollable"
   className="rounded-[34px] sm:rounded-4xl"
-  previewClassName="h-auto theme-blue p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
 />
 
-`!end` means the reader is at the bottom, and `!start` means they are at the top. Any component inside the provider can read it.
+`!end` means the reader is at the bottom, and `!start` means they are at the top. Any component inside `MessageScrollerProvider` can read it.
 
 <ComponentPreview
   name="message-scroller-state"
@@ -403,7 +403,7 @@ function VirtualizedTranscript({
 
 ## Accessibility
 
-The viewport is a region named "Messages" that keyboard users can focus and scroll. Screen readers announce new rows, not each streamed token.
+The viewport is a region named "Messages", in the [`KitProvider`](/docs/i18n) language, that keyboard users can focus and scroll. Screen readers announce new rows, not each streamed token.
 
 ```tsx
 <MessageScrollerContent aria-busy={status === "streaming"}>

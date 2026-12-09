@@ -43,7 +43,7 @@ export function ItemImage() {
               <img src={file.src} alt="" width={32} height={32} className="object-cover" />
             </ItemMedia>
             <ItemContent>
-              <ItemTitle className="line-clamp-1 font-mono">{file.name}</ItemTitle>
+              <ItemTitle className="font-mono">{file.name}</ItemTitle>
               <ItemDescription>{file.session}</ItemDescription>
             </ItemContent>
             <ItemContent className="flex-none text-center">

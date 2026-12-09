@@ -8,12 +8,10 @@ component: true
 
 <ComponentPreview
   name="message-demo"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
-The `Message` component lays out a single message in a conversation. It handles the avatar, alignment, header, and footer around the message surface.
-
-For AI apps, you can render reasoning steps, tool calls and assistant messages using the `Message` component.
+`Message` owns the row layout: avatar, alignment, header and footer. Render the visible message surface inside it with [`Bubble`](/docs/components/bubble). For the scroll container around a conversation, use [`MessageScroller`](/docs/components/message-scroller).
 
 ## Installation
 
@@ -56,11 +54,6 @@ import {
 </Message>
 ```
 
-**Note:** `Message` owns the row layout—avatar, alignment, header, and footer.
-Render the visible message surface inside it with
-[`Bubble`](/docs/components/bubble). For the scroll container around a
-conversation, use [`MessageScroller`](/docs/components/message-scroller).
-
 ## Composition
 
 Use the following composition to build a message:
@@ -96,7 +89,7 @@ Use `MessageAvatar` to render an avatar next to the message. Set `align="end"` o
 
 <ComponentPreview
   name="message-avatar"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 | align   | Description                                         |
@@ -110,7 +103,7 @@ Use `MessageGroup` to stack consecutive messages from the same sender. Render an
 
 <ComponentPreview
   name="message-group"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 ## Header and Footer
@@ -119,7 +112,7 @@ Use `MessageHeader` for a sender name and `MessageFooter` for metadata such as a
 
 <ComponentPreview
   name="message-header-footer"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 ## Actions
@@ -128,14 +121,14 @@ Place message-level actions in `MessageFooter`, such as copy, retry, or feedback
 
 <ComponentPreview
   name="message-actions"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 ## Attachment
 
 <ComponentPreview
   name="message-attachment"
-  previewClassName="h-auto theme-blue"
+  previewClassName="h-auto"
 />
 
 ## Editing

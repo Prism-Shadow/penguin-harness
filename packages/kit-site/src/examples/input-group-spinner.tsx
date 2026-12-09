@@ -18,7 +18,7 @@ export default function InputGroupSpinner() {
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder="Connecting to build-01…" />
+        <InputGroupInput placeholder="Connecting to build-box-02…" />
         <InputGroupAddon>
           <Spinner />
         </InputGroupAddon>

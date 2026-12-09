@@ -351,7 +351,7 @@ import { SparklesIcon } from "lucide-react"
 ```tsx
 <div className="relative h-svh">
   <FloatingBall>
-    <FloatingBallTrigger aria-label="Ask the assistant">
+    <FloatingBallTrigger aria-label="Ask the agent">
       <SparklesIcon />
     </FloatingBallTrigger>
   </FloatingBall>

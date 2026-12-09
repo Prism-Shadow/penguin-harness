@@ -29,13 +29,13 @@ export function InputForm() {
           <Input
             id="form-name"
             type="text"
-            placeholder="Mira Chen"
+            placeholder="Mia Lin"
             required
           />
         </Field>
         <Field>
           <FieldLabel htmlFor="form-email">Email</FieldLabel>
-          <Input id="form-email" type="email" placeholder="mira@example.com" />
+          <Input id="form-email" type="email" placeholder="mia@example.com" />
           <FieldDescription>
             Invoices are sent here.
           </FieldDescription>

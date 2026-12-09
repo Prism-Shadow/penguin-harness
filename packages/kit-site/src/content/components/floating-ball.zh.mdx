@@ -6,11 +6,11 @@ base: base
 component: true
 ---
 
-{/* en: sha256:0625381979ce */}
+{/* en: sha256:c8c1b07cbd36 */}
 
 <ComponentPreview name="floating-ball-demo" />
 
-用于常驻页面上方的快捷入口，比如助手。拖动悬浮球，松手后它会吸附到较近的一侧。把它拖到边缘或按它的 ×，就会收成一个把手；点把手再把它拿回来。
+用于常驻页面上方的快捷入口，比如向 Agent 提问。拖动悬浮球，松手后它会吸附到较近的一侧。把它拖到边缘或按它的 ×，就会收成一个把手；点把手再把它拿回来。
 
 `FloatingBall` 铺满最近的定位祖先元素，点击会穿透到页面。
 
@@ -28,7 +28,7 @@ import { SparklesIcon } from "lucide-react"
 ```tsx showLineNumbers
 <div className="relative h-svh">
   <FloatingBall>
-    <FloatingBallTrigger aria-label="Ask the assistant">
+    <FloatingBallTrigger aria-label="Ask the agent">
       <SparklesIcon />
     </FloatingBallTrigger>
   </FloatingBall>

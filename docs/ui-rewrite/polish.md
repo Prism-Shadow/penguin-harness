@@ -279,3 +279,9 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 - **Dock's tab strip clips its last tab at 390** with no fade, so the half globe icon reads as a stray "(". A fade at the scrolling edge is a kit change to the dock tab list.
 - **Date demos stay English on zh pages** (still): `format(date, "MMM d, yyyy")` and "In 2 days" on date-picker. Needs a locale hook the demos don't have.
 - **Two stages leave empty space at rest**: the dock "Right, in the app shell" terminal (about 1000px at 390) and the closed collapsible.
+
+## V3 R3 components b (editable-text to permission-rule)
+
+- **Mermaid diagrams on one page set text at different sizes** (V3R3-b-007): each SVG scales to fit the stage, so the wide flowchart reads smaller than the states diagram. One size for all would mean `useMaxWidth: false` plus horizontal scroll for wide diagrams, a kit change of its own. The overlapping labels and the heavier arrowheads are fixed.
+- **Three demos outside this slice still end a placeholder in "..."** ("Ask the agent to change your code..." in `prompt-input-demo`, `prompt-input-input-group` and `suggestion-demo`).
+- **Item image thumbnails are still office photos** (R2-b-016). `public/images/login-error.svg`, drawn for the Message attachment demo, could stand in for `login-error.png` there.

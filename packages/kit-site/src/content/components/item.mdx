@@ -1,14 +1,14 @@
 ---
 title: Item
-description: A versatile component for displaying content with media, title, description, and actions.
-descriptionZh: "展示媒体、标题、描述和操作的通用组件。"
+description: A row with media, a title, a description and actions.
+descriptionZh: "由图标、标题、描述和操作组成的一行。"
 base: base
 component: true
 ---
 
 <ComponentPreview name="item-demo" />
 
-The `Item` component is a straightforward flex container that can house nearly any type of content. Use it to display a title, description, and actions. Group it with the `ItemGroup` component to create a list of items.
+Use `Item` for rows with no form control; for a checkbox or input, use [`Field`](/docs/components/field). Group items into a list with `ItemGroup`.
 
 ## Installation
 
@@ -64,12 +64,6 @@ ItemGroup
     ├── ItemActions
     └── ItemFooter
 ```
-
-## Item vs Field
-
-Use `Field` if you need to display a form input such as a checkbox, input, radio, or select.
-
-If you only need to display content such as a title, description, and actions, use `Item`.
 
 ## Variant
 

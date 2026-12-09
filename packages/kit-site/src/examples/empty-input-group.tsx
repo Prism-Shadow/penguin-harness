@@ -23,7 +23,7 @@ export default function EmptyInputGroup() {
       </EmptyHeader>
       <EmptyContent>
         <InputGroup className="sm:w-3/4">
-          <InputGroupInput placeholder="Try searching for pages..." />
+          <InputGroupInput placeholder="Try searching for pages…" />
           <InputGroupAddon>
             <SearchIcon />
           </InputGroupAddon>

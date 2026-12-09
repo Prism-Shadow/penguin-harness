@@ -8,7 +8,7 @@ component: true
 
 <ComponentPreview name="floating-ball-demo" />
 
-Use it for a shortcut that stays over the page, such as an assistant. Drag the ball and it snaps to the nearer side. Drop it on an edge, or press its ×, to tuck it into a handle; the handle brings it back.
+Use it for a shortcut that stays over the page, such as asking the agent. Drag the ball and it snaps to the nearer side. Drop it on an edge, or press its ×, to tuck it into a handle; the handle brings it back.
 
 `FloatingBall` fills its nearest positioned ancestor and lets clicks through to the page.
 
@@ -26,7 +26,7 @@ import { SparklesIcon } from "lucide-react"
 ```tsx showLineNumbers
 <div className="relative h-svh">
   <FloatingBall>
-    <FloatingBallTrigger aria-label="Ask the assistant">
+    <FloatingBallTrigger aria-label="Ask the agent">
       <SparklesIcon />
     </FloatingBallTrigger>
   </FloatingBall>

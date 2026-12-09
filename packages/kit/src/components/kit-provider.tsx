@@ -45,6 +45,8 @@ interface KitStrings {
   previousSlide: string
   nextSlide: string
   scrollToEnd: string
+  /** MessageScrollerViewport: the name of the scrolling region. */
+  messages: string
   scrollToStart: string
   skip: string
   submit: string
@@ -333,6 +335,7 @@ const en: KitStrings = {
   previousSlide: "Previous slide",
   nextSlide: "Next slide",
   scrollToEnd: "Scroll to end",
+  messages: "Messages",
   scrollToStart: "Scroll to start",
   skip: "Skip",
   submit: "Submit",
@@ -534,6 +537,7 @@ const zh: KitStrings = {
   previousSlide: "上一张",
   nextSlide: "下一张",
   scrollToEnd: "滚动到底部",
+  messages: "消息",
   scrollToStart: "滚动到顶部",
   skip: "跳过",
   submit: "提交",

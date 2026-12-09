@@ -63,36 +63,6 @@
     },
     {
       "check": "43",
-      "file": "packages/kit-site/src/examples/message-attachment.tsx",
-      "lang": "en",
-      "text": "Done. Here&apos;s the PDF with the image added as the cover page."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/message-attachment.tsx",
-      "lang": "en",
-      "text": "Here&apos;s the image. Can you add it to the PDF? Use it for the cover page."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/message-demo.tsx",
-      "lang": "en",
-      "text": "It&apos;s 4:55 PM. On a Friday."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/message-demo.tsx",
-      "lang": "en",
-      "text": "It&apos;s a one-line change."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/message-demo.tsx",
-      "lang": "en",
-      "text": "It&apos;s always a one-line change&nbsp;😭"
-    },
-    {
-      "check": "43",
       "file": "packages/kit-site/src/examples/message-scroller-commands.tsx",
       "lang": "en",
       "text": "Fix it so the test doesn't depend on the environment."

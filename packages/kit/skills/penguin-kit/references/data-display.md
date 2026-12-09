@@ -57,7 +57,7 @@ Card
 
 ## Item
 
-A versatile component for displaying content with media, title, description, and actions.
+A row with media, a title, a description and actions.
 
 - Exports: `Item`, `ItemMedia`, `ItemContent`, `ItemActions`, `ItemGroup`, `ItemSeparator`, `ItemTitle`, `ItemDescription`, `ItemHeader`, `ItemFooter`, `itemVariants`, `itemMediaVariants`
 - Full page, every example's source inline: `/docs/components/item.md` on the kit site
@@ -382,7 +382,7 @@ Use `size="sm"` for a chat message.
 
 ## Empty
 
-Use the Empty component to display an empty state.
+What a list or panel shows when there’s nothing in it yet.
 
 - Exports: `Empty`, `EmptyHeader`, `EmptyTitle`, `EmptyDescription`, `EmptyContent`, `EmptyMedia`, `emptyMediaVariants`
 - Full page, every example's source inline: `/docs/components/empty.md` on the kit site

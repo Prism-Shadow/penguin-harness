@@ -1,16 +1,16 @@
 ---
 title: Item
-description: A versatile component for displaying content with media, title, description, and actions.
-descriptionZh: "展示媒体、标题、描述和操作的通用组件。"
+description: A row with media, a title, a description and actions.
+descriptionZh: "由图标、标题、描述和操作组成的一行。"
 base: base
 component: true
 ---
 
-{/* en: sha256:84eee7271023 */}
+{/* en: sha256:67d828a5796b */}
 
 <ComponentPreview name="item-demo" />
 
-`Item` 是一个简单的 flex 容器，几乎能装下任何内容。用它显示标题、描述和操作。用 `ItemGroup` 把多个 `Item` 组成列表。
+行里没有表单控件时用 `Item`；有复选框或输入框时用 [`Field`](/docs/components/field)。用 `ItemGroup` 把多个 `Item` 组成列表。
 
 ## 安装 \{#installation\}
 
@@ -66,12 +66,6 @@ ItemGroup
     ├── ItemActions
     └── ItemFooter
 ```
-
-## Item 与 Field \{#item-vs-field\}
-
-要显示表单控件（比如复选框、输入框、单选框或选择框），用 `Field`。
-
-只需显示标题、描述和操作这类内容时，用 `Item`。
 
 ## 变体 \{#variant\}
 

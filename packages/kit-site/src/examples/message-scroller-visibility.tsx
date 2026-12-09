@@ -41,7 +41,7 @@ const script: ChatMessage[] = [
   {
     id: "turn-1-assistant",
     role: "assistant",
-    text: "I ran the upload suite 40 times on build-01 and it failed 7 times, always in `resumes after a dropped connection`.\n\nThe test drops the connection after 200 ms and expects the retry to start within a second. On CI the retry waits for the full backoff, which starts at 1.5 seconds, so the assertion times out before the retry begins.",
+    text: "I ran the upload suite 40 times on build-box-02 and it failed 7 times, always in `resumes after a dropped connection`.\n\nThe test drops the connection after 200 ms and expects the retry to start within a second. On CI the retry waits for the full backoff, which starts at 1.5 seconds, so the assertion times out before the retry begins.",
   },
   {
     id: "turn-2-user",
@@ -61,7 +61,7 @@ const script: ChatMessage[] = [
   {
     id: "turn-3-assistant",
     role: "assistant",
-    text: "I changed the test to pass `backoffMs: 50` to the uploader directly instead of reading the environment, and left `.env.ci` alone.\n\nThe suite passed 40 runs out of 40 on build-01. The change is on the branch `fix/upload-test-backoff`, ready for review.\n\nBefore you merge, compare the retry timing in the new test with the backoff in `.env.ci`. The test no longer reads that file, so a later change to the production backoff will not show up here, which is what you want, but it also means this test stops catching a backoff that is far too slow.\n\nIf that matters, I can add a separate check that reads `.env.ci` and fails when the first retry would start later than two seconds. It would run in a few milliseconds and keep the two concerns apart.",
+    text: "I changed the test to pass `backoffMs: 50` to the uploader directly instead of reading the environment, and left `.env.ci` alone.\n\nThe suite passed 40 runs out of 40 on build-box-02. The change is on the branch `fix/upload-test-backoff`, ready for review.\n\nBefore you merge, compare the retry timing in the new test with the backoff in `.env.ci`. The test no longer reads that file, so a later change to the production backoff will not show up here, which is what you want, but it also means this test stops catching a backoff that is far too slow.\n\nIf that matters, I can add a separate check that reads `.env.ci` and fails when the first retry would start later than two seconds. It would run in a few milliseconds and keep the two concerns apart.",
   },
   {
     id: "turn-4-user",

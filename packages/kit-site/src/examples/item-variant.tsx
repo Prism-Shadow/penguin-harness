@@ -16,7 +16,7 @@ export function ItemVariant() {
           <ServerIcon />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>gpu-runner-eu-1</ItemTitle>
+          <ItemTitle>build-box-02</ItemTitle>
           <ItemDescription>2 sessions running</ItemDescription>
         </ItemContent>
       </Item>
@@ -25,8 +25,8 @@ export function ItemVariant() {
           <ServerIcon />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>mac-studio</ItemTitle>
-          <ItemDescription>Idle</ItemDescription>
+          <ItemTitle>This Mac</ItemTitle>
+          <ItemDescription>1 session running, 1 waiting</ItemDescription>
         </ItemContent>
       </Item>
       <Item variant="muted">
@@ -34,8 +34,8 @@ export function ItemVariant() {
           <ServerIcon />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>build-box</ItemTitle>
-          <ItemDescription>Offline since 09:12</ItemDescription>
+          <ItemTitle>gpu-runner</ItemTitle>
+          <ItemDescription>Offline, last seen 2 days ago</ItemDescription>
         </ItemContent>
       </Item>
     </div>

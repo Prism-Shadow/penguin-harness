@@ -96,6 +96,7 @@ Status:
 | skeleton | **骨架屏** | noun: the Skeleton component, a placeholder in the shape of the content | 骨架图 / 占位图 for a skeleton |  | proposed |
 | read-only | **只读** | adjective: a value that can be read and copied but not changed | 唯读 for read-only |  | proposed |
 | keyboard shortcut | **快捷键** | noun: a key or key combination that runs an action | 热键 for a keyboard shortcut |  | proposed |
+| sandbox | **沙箱** | noun: an isolated place where a session or a preview runs | 沙盒 for a sandbox |  | proposed |
 <!-- /glossary:terms -->
 
 ## Typography
@@ -256,6 +257,7 @@ compare the same English string's Chinese.
 | skeleton | 骨架屏 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/loading.zh.mdx` |
 | read-only | 只读 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/disabled-and-read-only.zh.mdx` |
 | keyboard shortcut | 快捷键 | Agrees | Added with the General pattern pages, which pair each component name with this word (DESIGN.md R13). | `packages/kit-site/src/content/patterns/keyboard-shortcuts.zh.mdx` |
+| sandbox | 沙箱 | Agrees | Added when a Field demo said 沙盒 beside 沙箱 on the same page; the demos and HTML Preview already say 沙箱. | `packages/kit-site/src/examples/zh.json "Run sessions in a sandbox"` |
 <!-- /glossary:original -->
 
 Other checks of the original:

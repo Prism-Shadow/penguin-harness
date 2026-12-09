@@ -1,6 +1,7 @@
 import { Mermaid } from "@prismshadow/penguin-kit"
 
 const source = `stateDiagram-v2
+  direction LR
   [*] --> Queued
   Queued --> Running
   Running --> Waiting: Needs approval

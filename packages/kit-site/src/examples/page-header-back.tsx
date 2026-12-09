@@ -21,7 +21,7 @@ export default function PageHeaderBack() {
       </Button>
       <PageHeader>
         <PageHeaderContent>
-          <PageHeaderTitle>gpu-runner-eu-1</PageHeaderTitle>
+          <PageHeaderTitle>build-box-02</PageHeaderTitle>
           <PageHeaderDescription>Connected over SSH · 2 sessions running</PageHeaderDescription>
         </PageHeaderContent>
         <PageHeaderActions>

@@ -149,7 +149,7 @@ By default it is an icon button named “Copy”. Wrap it in a `Tooltip` that sa
 
 ## Kbd
 
-Used to display textual user input from keyboard.
+A key or shortcut, drawn as a keycap.
 
 - Exports: `Kbd`, `KbdGroup`
 - Full page, every example's source inline: `/docs/components/kbd.md` on the kit site
