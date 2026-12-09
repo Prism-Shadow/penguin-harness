@@ -39,7 +39,9 @@ export default defineConfig([
       penguin: "../cli/dist/penguin.js",
       // `penguin plugin build` runs core's penguin-kit as a script of its own, found beside the CLI
       // bundle; it resolves the compiler beside itself, from the typescript staged in dist/.
-      "penguin-kit": "../core/dist/penguin-kit/cli.js",
+      // Bundled from core's source, not its dist: core's own penguin-kit bundle already carries the
+      // CJS banner, and this config's second copy would be a duplicate declaration.
+      "penguin-kit": "../core/src/penguin-kit/cli.ts",
     },
     format: ["esm"],
     target: "node24",
