@@ -48,7 +48,7 @@ export function ModelSelectorDemo() {
 
   return (
     <ModelSelector value={value} onValueChange={setValue}>
-      <ModelSelectorTrigger variant="outline" aria-label={`Model: ${current.name}`}>
+      <ModelSelectorTrigger variant="outline">
         <ModelSelectorLogo provider={current.provider} />
         <ModelSelectorName>{current.name}</ModelSelectorName>
       </ModelSelectorTrigger>

@@ -1,0 +1,298 @@
+// @vitest-environment jsdom
+import * as React from "react"
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeAll, describe, expect, it } from "vitest"
+import { Citation, CitationContent, CitationTitle, CitationTrigger } from "../src/components/citation"
+import {
+  Confirmation,
+  ConfirmationAccepted,
+  ConfirmationAction,
+  ConfirmationActions,
+  ConfirmationTitle,
+} from "../src/components/confirmation"
+import {
+  Context,
+  ContextContent,
+  ContextContentBody,
+  ContextInputUsage,
+  ContextOutputUsage,
+  ContextTrigger,
+} from "../src/components/context"
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "../src/components/input-group"
+import {
+  ModelSelector,
+  ModelSelectorContent,
+  ModelSelectorInput,
+  ModelSelectorList,
+  ModelSelectorName,
+  ModelSelectorTrigger,
+} from "../src/components/model-selector"
+import { Plan, PlanAction, PlanContent, PlanDescription, PlanHeader, PlanTitle, PlanTrigger } from "../src/components/plan"
+import {
+  PromptInput,
+  PromptInputBody,
+  PromptInputSpeechButton,
+  PromptInputSubmit,
+  PromptInputTextarea,
+} from "../src/components/prompt-input"
+import { Tool, ToolHeader, ToolOutput } from "../src/components/tool"
+
+// review round f1: the chat parts take AI SDK Elements' anatomy (F1-api-001/002/004/005/006/007/018)
+// and name, focus and announce what they show (F1-a11y-006/008/011/021).
+
+declare global {
+  // eslint-disable-next-line no-var
+  var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+
+let root: Root | null = null
+let host: HTMLDivElement | null = null
+
+beforeAll(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  Element.prototype.scrollIntoView ??= () => {}
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver
+})
+
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = null
+  host = null
+  document.body.innerHTML = ""
+})
+
+function render(node: React.ReactNode) {
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+  act(() => root!.render(node))
+  return host
+}
+
+function rerender(node: React.ReactNode) {
+  act(() => root!.render(node))
+}
+
+describe("Confirmation focus (F1-a11y-006)", () => {
+  function Approval({ state, onAllow }: { state: "approval-requested" | "approval-responded"; onAllow?: () => unknown }) {
+    return (
+      <Confirmation state={state} approval={{ approved: state === "approval-responded" ? true : undefined }}>
+        <ConfirmationTitle>Push to origin/main?</ConfirmationTitle>
+        <ConfirmationAccepted>Allowed.</ConfirmationAccepted>
+        <ConfirmationActions>
+          <ConfirmationAction onClick={onAllow}>Allow once</ConfirmationAction>
+        </ConfirmationActions>
+      </Confirmation>
+    )
+  }
+
+  it("keeps the focus on a busy action, then moves it to the announced outcome", async () => {
+    let settle: () => void = () => {}
+    const pending = new Promise<void>((resolve) => (settle = resolve))
+    const el = render(<Approval state="approval-requested" onAllow={() => pending} />)
+    const button = el.querySelector<HTMLButtonElement>('[data-slot="confirmation-action"]')!
+    act(() => button.focus())
+    act(() => button.click())
+    expect(button.getAttribute("aria-disabled")).toBe("true")
+    expect(button.disabled).toBe(false)
+    expect(document.activeElement).toBe(button)
+
+    await act(async () => {
+      settle()
+      await pending
+    })
+    rerender(<Approval state="approval-responded" />)
+    const outcome = el.querySelector<HTMLElement>('[data-slot="confirmation-accepted"]')!
+    expect(outcome.getAttribute("role")).toBe("status")
+    expect(document.activeElement).toBe(outcome)
+  })
+
+  it("leaves the focus alone when the decision came from elsewhere", () => {
+    const outside = document.createElement("button")
+    document.body.append(outside)
+    render(<Approval state="approval-requested" />)
+    act(() => outside.focus())
+    rerender(<Approval state="approval-responded" />)
+    expect(document.activeElement).toBe(outside)
+  })
+})
+
+describe("Tool (F1-api-004, F1-api-005)", () => {
+  it("names the call from `type` and takes `state` on the header", () => {
+    const el = render(
+      <Tool>
+        <ToolHeader type="tool-web_search" state="output-error" />
+      </Tool>
+    )
+    expect(el.querySelector('[data-slot="tool-title"]')!.textContent).toBe("web_search")
+    expect(el.querySelector('[data-slot="tool"]')!.getAttribute("data-state")).toBe("output-error")
+    expect(el.querySelector('[data-slot="tool-header"]')!.getAttribute("type")).toBe("button")
+  })
+
+  it("prefers `title`, and the root's state over the header's", () => {
+    const el = render(
+      <Tool state="output-available">
+        <ToolHeader type="dynamic-tool" toolName="search" title="Searched the web" state="input-streaming" />
+      </Tool>
+    )
+    expect(el.querySelector('[data-slot="tool-title"]')!.textContent).toBe("Searched the web")
+    expect(el.querySelector('[data-slot="tool-status-icon"]')!.getAttribute("data-state")).toBe("output-available")
+  })
+
+  it("renders a React element output as is and plain data as JSON", () => {
+    const el = render(
+      <>
+        <ToolOutput output={<img alt="chart" src="data:," />} />
+        <ToolOutput output={{ hits: 2 }} />
+      </>
+    )
+    expect(el.querySelector('img[alt="chart"]')).not.toBeNull()
+    expect(el.textContent).not.toContain('"props"')
+    expect(el.textContent).toContain('"hits": 2')
+  })
+})
+
+describe("PromptInput (F1-api-006, F1-api-007, F1-a11y-021)", () => {
+  it("lets the caller's variant and size win on submit and speech buttons", () => {
+    const el = render(
+      <PromptInput>
+        <PromptInputBody>
+          <PromptInputTextarea />
+        </PromptInputBody>
+        <PromptInputSpeechButton variant="outline" size="sm" />
+        <PromptInputSubmit variant="secondary" size="sm">
+          Send
+        </PromptInputSubmit>
+      </PromptInput>
+    )
+    const submit = el.querySelector('[data-slot="prompt-input-submit"]')!
+    expect(submit.getAttribute("data-size")).toBe("sm")
+    expect(submit.className).toContain("pk-button-variant-secondary")
+    expect(submit.getAttribute("type")).toBe("submit")
+    expect(el.querySelector('[data-slot="prompt-input-speech-button"]')!.getAttribute("data-size")).toBe("sm")
+  })
+
+  it("names the text body without relying on the placeholder", () => {
+    const el = render(
+      <PromptInput>
+        <PromptInputTextarea placeholder="Ask anything" />
+      </PromptInput>
+    )
+    expect(el.querySelector("textarea")!.getAttribute("aria-label")).toBe("Message")
+  })
+
+  it("keeps a caller's own name", () => {
+    const el = render(
+      <PromptInput>
+        <PromptInputTextarea aria-label="Reply to Ada" />
+      </PromptInput>
+    )
+    expect(el.querySelector("textarea")!.getAttribute("aria-label")).toBe("Reply to Ada")
+  })
+})
+
+describe("ModelSelector (F1-a11y-008, F1-a11y-011, F1-a11y-021)", () => {
+  it("names the popup and the search box, and starts the trigger's name with what it shows", () => {
+    render(
+      <ModelSelector defaultOpen>
+        <ModelSelectorTrigger>
+          <ModelSelectorName>GPT-5</ModelSelectorName>
+        </ModelSelectorTrigger>
+        <ModelSelectorContent>
+          <ModelSelectorInput placeholder="Find" />
+          <ModelSelectorList />
+        </ModelSelectorContent>
+      </ModelSelector>
+    )
+    const popup = document.querySelector('[data-slot="model-selector-content"]')!
+    expect(popup.getAttribute("aria-label")).toBe("Choose a model")
+    expect(document.querySelector('[data-slot="model-selector-input"]')!.getAttribute("aria-label")).toBe("Search models")
+    const trigger = document.querySelector('[data-slot="model-selector-trigger"]')!
+    expect(trigger.hasAttribute("aria-label")).toBe(false)
+    expect(trigger.textContent).toBe("GPT-5, model")
+  })
+})
+
+describe("Context (F1-api-002, F1-a11y-011)", () => {
+  it("takes AI SDK Elements' props and names its popup", () => {
+    const el = render(
+      <Context usedTokens={40_000} maxTokens={200_000} usage={{ inputTokens: 30_000, outputTokens: 0 }} defaultOpen>
+        <ContextTrigger />
+        <ContextContent>
+          <ContextContentBody>
+            <ContextInputUsage />
+            <ContextOutputUsage />
+          </ContextContentBody>
+        </ContextContent>
+      </Context>
+    )
+    expect(el.querySelector('[data-slot="context-trigger"]')!.textContent).toContain("20%")
+    const popup = document.querySelector('[data-slot="context-content"]')!
+    expect(popup.getAttribute("aria-label")).toBe("Context window")
+    expect(popup.querySelector('[data-slot="context-input-usage"]')!.textContent).toContain("Input")
+    expect(popup.querySelector('[data-slot="context-output-usage"]')).toBeNull()
+  })
+})
+
+describe("Citation (F1-a11y-011)", () => {
+  it("labels the card with its title", () => {
+    render(
+      <Citation index={1} href="https://example.com" defaultOpen>
+        <CitationTrigger />
+        <CitationContent>
+          <CitationTitle>Emperor penguin</CitationTitle>
+        </CitationContent>
+      </Citation>
+    )
+    const popup = document.querySelector<HTMLElement>('[data-slot="citation-content"]')!
+    const title = document.querySelector<HTMLElement>('[data-slot="citation-title"]')!
+    expect(popup.getAttribute("aria-labelledby")).toBe(title.id)
+  })
+})
+
+describe("Plan (F1-api-001)", () => {
+  it("renders AI SDK Elements' anatomy with the action outside the line's button", () => {
+    const el = render(
+      <Plan>
+        <PlanHeader>
+          <PlanTitle>Plan</PlanTitle>
+          <PlanDescription>2 of 4 done</PlanDescription>
+          <PlanAction>
+            <PlanTrigger />
+            <button type="button">Run</button>
+          </PlanAction>
+        </PlanHeader>
+        <PlanContent>steps</PlanContent>
+      </Plan>
+    )
+    const line = el.querySelector('[data-slot="plan-header-trigger"]')!
+    expect(line.tagName).toBe("BUTTON")
+    expect(line.querySelector("button")).toBeNull()
+    expect(line.querySelector("p")).toBeNull()
+    expect(line.textContent).toContain("2 of 4 done")
+    expect(el.querySelector('[data-slot="plan-action"] button')!.textContent).toBe("Run")
+  })
+})
+
+describe("InputGroup dimming (F1-a11y-004)", () => {
+  it("marks no disabled state on the group for a disabled button inside it", () => {
+    // The look is CSS (`:has(> [data-slot=input-group-control]:disabled)`); this guards the
+    // structure that selector relies on: the control is a direct child carrying the slot.
+    const el = render(
+      <InputGroup>
+        <InputGroupInput disabled />
+        <InputGroupAddon>
+          <InputGroupButton disabled>Go</InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
+    )
+    const group = el.querySelector('[data-slot="input-group"]')!
+    expect(group.querySelector(':scope > [data-slot="input-group-control"]:disabled')).not.toBeNull()
+  })
+})

@@ -28,6 +28,7 @@ import {
   InputGroupTextarea,
 } from "./input-group"
 import { useKitStrings } from "./kit-provider"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select"
 
 /** A file staged in the composer. `url` is an object URL for images, revoked when it leaves. */
 type PromptInputFile = {
@@ -100,9 +101,15 @@ function PromptInput({
   maxFiles,
   onFilesRejected,
   defaultFiles,
+  globalDrop = false,
   ref,
   ...props
 }: Omit<React.ComponentProps<"form">, "onSubmit"> & {
+  /**
+   * Stage files dropped anywhere on the page, not only on the composer (AI SDK Elements'
+   * prop). A drop that another drop zone already handled (`preventDefault`) is left alone.
+   */
+  globalDrop?: boolean
   /** Files staged when the composer mounts (a restored draft). */
   defaultFiles?: File[]
   onSubmit?: (
@@ -190,6 +197,25 @@ function PromptInput({
   }, [])
 
   const openFileDialog = React.useCallback(() => fileInputRef.current?.click(), [])
+
+  React.useEffect(() => {
+    if (!globalDrop) return
+    const carriesFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes("Files")
+    const onDragOver = (event: DragEvent) => {
+      if (carriesFiles(event)) event.preventDefault()
+    }
+    const onDrop = (event: DragEvent) => {
+      if (event.defaultPrevented || !carriesFiles(event)) return
+      event.preventDefault()
+      if (event.dataTransfer?.files.length) addFiles(event.dataTransfer.files)
+    }
+    document.addEventListener("dragover", onDragOver)
+    document.addEventListener("drop", onDrop)
+    return () => {
+      document.removeEventListener("dragover", onDragOver)
+      document.removeEventListener("drop", onDrop)
+    }
+  }, [globalDrop, addFiles])
 
   const context = React.useMemo<PromptInputContextValue>(
     () => ({
@@ -286,6 +312,14 @@ function PromptInputHeader({
   )
 }
 
+/**
+ * A plain wrapper for the text body, as in AI SDK Elements. It takes no box (`display:
+ * contents`), so the textarea inside lays out as a direct part of the composer.
+ */
+function PromptInputBody({ className, ...props }: React.ComponentProps<"div">) {
+  return <div data-slot="prompt-input-body" className={cn("pk-prompt-input-body contents", className)} {...props} />
+}
+
 const supportsFieldSizing =
   typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("field-sizing", "content")
 
@@ -303,6 +337,7 @@ function PromptInputTextarea({
   ref,
   ...props
 }: React.ComponentProps<typeof InputGroupTextarea>) {
+  const t = useKitStrings()
   const context = usePromptInput()
   const { setHasText, textareaRef, controlledText, addFiles } = context
   controlledText.current = props.value !== undefined
@@ -327,6 +362,7 @@ function PromptInputTextarea({
       ref={composedRef}
       name={name}
       data-slot="prompt-input-textarea"
+      aria-label={props["aria-labelledby"] || props.id ? undefined : t.message}
       rows={1}
       className={cn("pk-prompt-input-textarea field-sizing-content", className)}
       onChange={(event) => {
@@ -419,6 +455,8 @@ function PromptInputButton({
 function PromptInputSubmit({
   status = "ready",
   onStop,
+  variant = "default",
+  size = "icon-sm",
   className,
   children,
   disabled,
@@ -443,13 +481,13 @@ function PromptInputSubmit({
     )
   return (
     <InputGroupButton
-      {...props}
       data-slot="prompt-input-submit"
       data-status={status}
+      variant={variant}
+      size={size}
+      aria-label={label}
+      {...props}
       type={stops ? "button" : "submit"}
-      variant="default"
-      size="icon-sm"
-      aria-label={props["aria-label"] ?? label}
       disabled={stops ? false : (disabled ?? (busy || (!hasText && files.length === 0)))}
       onClick={(event) => {
         onClick?.(event)
@@ -589,32 +627,66 @@ function PromptInputActionAddAttachments({
   )
 }
 
-type PromptInputRecordStatus = "idle" | "recording" | "waiting"
+/** A select in the toolbar (a mode, a model). The kit's Select, with a quiet toolbar trigger. */
+const PromptInputSelect: typeof Select = Select
+
+function PromptInputSelectTrigger({
+  size = "sm",
+  className,
+  ...props
+}: React.ComponentProps<typeof SelectTrigger>) {
+  return (
+    <SelectTrigger
+      data-slot="prompt-input-select-trigger"
+      size={size}
+      className={cn("pk-prompt-input-select-trigger shrink-0", className)}
+      {...props}
+    />
+  )
+}
+
+function PromptInputSelectContent(props: React.ComponentProps<typeof SelectContent>) {
+  return <SelectContent data-slot="prompt-input-select-content" {...props} />
+}
+
+function PromptInputSelectItem(props: React.ComponentProps<typeof SelectItem>) {
+  return <SelectItem data-slot="prompt-input-select-item" {...props} />
+}
+
+function PromptInputSelectValue(props: React.ComponentProps<typeof SelectValue>) {
+  return <SelectValue data-slot="prompt-input-select-value" {...props} />
+}
+
+type PromptInputSpeechStatus = "idle" | "recording" | "waiting"
 
 /**
  * The dictation button, one square that keeps its place for a whole dictation: the microphone
  * at rest, a check while it records (a press finishes), a spinner while the microphone opens or
- * the recording is transcribed. Waiting keeps focus but takes no press.
+ * the recording is transcribed. Waiting keeps focus but takes no press. AI SDK Elements' button
+ * runs the browser's speech recognition itself; this one only shows `status`, so the recording
+ * and the transcription stay the app's.
  */
-function PromptInputRecordButton({
+function PromptInputSpeechButton({
   status = "idle",
+  variant,
+  size = "icon-sm",
   className,
   onClick,
   disabled,
   children,
   ...props
-}: React.ComponentProps<typeof InputGroupButton> & { status?: PromptInputRecordStatus }) {
+}: React.ComponentProps<typeof InputGroupButton> & { status?: PromptInputSpeechStatus }) {
   const t = useKitStrings()
   const waiting = status === "waiting"
   const label = status === "recording" ? t.finishRecording : waiting ? t.transcribing : t.dictate
   return (
     <InputGroupButton
-      {...props}
-      data-slot="prompt-input-record-button"
+      data-slot="prompt-input-speech-button"
       data-status={status}
-      variant={status === "recording" ? "secondary" : "ghost"}
-      size="icon-sm"
-      aria-label={props["aria-label"] ?? label}
+      variant={variant ?? (status === "recording" ? "secondary" : "ghost")}
+      size={size}
+      aria-label={label}
+      {...props}
       aria-busy={waiting || undefined}
       aria-disabled={waiting || undefined}
       disabled={status === "idle" ? disabled : false}
@@ -625,7 +697,7 @@ function PromptInputRecordButton({
         }
         onClick?.(event)
       }}
-      className={cn("pk-prompt-input-record-button shrink-0", className)}
+      className={cn("pk-prompt-input-speech-button shrink-0", className)}
     >
       {children ??
         (status === "recording" ? (
@@ -700,6 +772,7 @@ function PromptInputMicrophoneMeter({
 export {
   PromptInput,
   PromptInputHeader,
+  PromptInputBody,
   PromptInputTextarea,
   PromptInputFooter,
   PromptInputTools,
@@ -712,11 +785,16 @@ export {
   PromptInputActionMenuContent,
   PromptInputActionMenuItem,
   PromptInputActionAddAttachments,
-  PromptInputRecordButton,
+  PromptInputSelect,
+  PromptInputSelectTrigger,
+  PromptInputSelectContent,
+  PromptInputSelectItem,
+  PromptInputSelectValue,
+  PromptInputSpeechButton,
   PromptInputMicrophoneMeter,
   usePromptInput,
   type PromptInputFile,
   type PromptInputMessage,
   type PromptInputStatus,
-  type PromptInputRecordStatus,
+  type PromptInputSpeechStatus,
 }

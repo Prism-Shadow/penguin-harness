@@ -60,6 +60,49 @@ Tool
 
 ## Examples
 
+### From AI SDK parts
+
+`ToolHeader` takes AI SDK Elements' props, so a message part passes straight through: `type` (`tool-web_search`, or `dynamic-tool` with `toolName`) names the call when there is no `title` and no children, and `state` sets the call's state when `Tool` has none. A React element given as `output` is shown as is.
+
+<ComponentPreview
+  name="tool-ai-sdk"
+  previewClassName="h-auto"
+/>
+
+```tsx showLineNumbers
+import {
+  Tool,
+  ToolContent,
+  ToolHeader,
+  ToolInput,
+  ToolOutput,
+  type ToolState,
+  type ToolType,
+} from "@prismshadow/penguin-kit"
+
+// A tool part of an AI SDK message (`ToolUIPart`), narrowed to what the parts read.
+type ToolPart = {
+  type: ToolType
+  toolCallId: string
+  state: ToolState
+  input?: unknown
+  output?: unknown
+  errorText?: string
+}
+
+export function ToolPartView({ part }: { part: ToolPart }) {
+  return (
+    <Tool>
+      <ToolHeader type={part.type} state={part.state} />
+      <ToolContent>
+        <ToolInput input={part.input} />
+        <ToolOutput output={part.output} errorText={part.errorText} />
+      </ToolContent>
+    </Tool>
+  )
+}
+```
+
 ### Approval
 
 A call in `approval-requested` waits on a person. Put a [Confirmation](/docs/components/confirmation) under it, outside the collapsible part, so the decision is on screen whether the line is open or not.
@@ -91,11 +134,18 @@ A `TraceCollapsible`.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `state` | `"input-streaming" \| "input-available" \| "approval-requested" \| "approval-responded" \| "output-available" \| "output-error" \| "output-denied"` | `"output-available"` | Where the call is. |
+| `state` | `"input-streaming" \| "input-available" \| "approval-requested" \| "approval-responded" \| "output-available" \| "output-error" \| "output-denied"` | `"output-available"` | Where the call is. Wins over `ToolHeader`'s `state`. |
 
 ### ToolHeader
 
 A `TraceCollapsibleTrigger` holding a `TraceLine` that starts with `ToolStatusIcon`. Running states shimmer the title.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `type` | `` `tool-${string}` \| "dynamic-tool" `` | - | The AI SDK part type; `tool-web_search` shows "web_search" when there is no `title` and no children. |
+| `toolName` | `string` | - | The name shown for a `dynamic-tool`. |
+| `title` | `ReactNode` | - | The title, instead of the one `type` gives. Children replace both. |
+| `state` | Tool state | - | The call's state, when `Tool` has none. |
 
 ### ToolTitle, ToolDescription
 
@@ -105,7 +155,7 @@ A `TraceCollapsibleTrigger` holding a `TraceLine` that starts with `ToolStatusIc
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `input` | `unknown` | - | The parameters, shown as JSON. Children replace the code block. |
+| `input` | `unknown` | - | The parameters, shown as JSON (a React element as is). Children replace the code block. |
 
 ### ToolOutput
 
@@ -113,7 +163,7 @@ Renders nothing without `output`, `errorText` or children.
 
 | Prop | Type | Default | Description |
 | --- | --- | --- | --- |
-| `output` | `unknown` | - | The result; a string as is, anything else as JSON. Children render it your way. |
+| `output` | `unknown` | - | The result: a React element as is, a string as text, anything else as JSON. Children render it your way. |
 | `errorText` | `string` | - | The error, in a destructive code block. |
 
 ### ToolStatusIcon

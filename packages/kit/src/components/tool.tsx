@@ -32,19 +32,28 @@ type ToolState =
   | "output-error"
   | "output-denied"
 
-const ToolContext = React.createContext<{ state: ToolState }>({ state: "output-available" })
+const ToolContext = React.createContext<{
+  state: ToolState
+  reportState?: (state: ToolState | undefined) => void
+}>({ state: "output-available" })
 
 function useToolState() {
   return React.useContext(ToolContext).state
 }
 
-/** A tool call: one Trace line from input to output that expands to its parameters and result. */
+/**
+ * A tool call: one Trace line from input to output that expands to its parameters and result.
+ * The state goes on the root (`<Tool state={part.state}>`) or, as in AI SDK Elements, on the
+ * header (`<ToolHeader type={part.type} state={part.state} />`); the root's wins.
+ */
 function Tool({
-  state = "output-available",
+  state: stateProp,
   className,
   ...props
 }: React.ComponentProps<typeof TraceCollapsible> & { state?: ToolState }) {
-  const context = React.useMemo(() => ({ state }), [state])
+  const [reported, setReported] = React.useState<ToolState | undefined>(undefined)
+  const state = stateProp ?? reported ?? "output-available"
+  const context = React.useMemo(() => ({ state, reportState: setReported }), [state])
   return (
     <ToolContext.Provider value={context}>
       <TraceCollapsible
@@ -110,27 +119,55 @@ function ToolStatusIcon({ className, ...props }: React.ComponentProps<"span">) {
   )
 }
 
+/** The AI SDK part type of a tool call: `tool-<name>`, or `dynamic-tool` with a `toolName`. */
+type ToolType = `tool-${string}` | "dynamic-tool"
+
 /**
  * The line: the state's mark, then your `ToolTitle` and `ToolDescription`. Running states
  * shimmer the title; an error turns it to ink and the mark destructive.
+ *
+ * It also takes AI SDK Elements' props: `type` (`tool-web_search`, or `dynamic-tool` with
+ * `toolName`) names the call when there is no `title` and no children, and `state` sets the
+ * call's state when the root has none.
  */
 function ToolHeader({
   className,
   children,
+  type,
+  toolName,
+  title,
+  state: stateProp,
   ...props
-}: React.ComponentProps<typeof TraceCollapsibleTrigger>) {
-  const state = useToolState()
+}: Omit<React.ComponentProps<typeof TraceCollapsibleTrigger>, "type" | "title"> & {
+  type?: ToolType
+  toolName?: string
+  title?: React.ReactNode
+  state?: ToolState
+}) {
+  const parent = React.useContext(ToolContext)
+  const { reportState } = parent
+  React.useLayoutEffect(() => {
+    if (!stateProp || !reportState) return
+    reportState(stateProp)
+    return () => reportState(undefined)
+  }, [stateProp, reportState])
+  const state = reportState ? parent.state : (stateProp ?? parent.state)
+  const context = React.useMemo(() => ({ ...parent, state }), [parent, state])
+  const name =
+    title ?? (type === "dynamic-tool" ? toolName : type ? type.split("-").slice(1).join("-") : undefined)
   return (
-    <TraceCollapsibleTrigger
-      data-slot="tool-header"
-      className={cn("pk-tool-header", className)}
-      {...props}
-    >
-      <TraceLine status={toolLineStatus(state)}>
-        <ToolStatusIcon />
-        {children}
-      </TraceLine>
-    </TraceCollapsibleTrigger>
+    <ToolContext.Provider value={context}>
+      <TraceCollapsibleTrigger
+        data-slot="tool-header"
+        className={cn("pk-tool-header", className)}
+        {...props}
+      >
+        <TraceLine status={toolLineStatus(state)}>
+          <ToolStatusIcon />
+          {children ?? (name != null && name !== "" ? <ToolTitle>{name}</ToolTitle> : null)}
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+    </ToolContext.Provider>
   )
 }
 
@@ -157,6 +194,18 @@ function ToolContent({
   )
 }
 
+/** A React element is shown as is; anything else as text, objects as JSON. */
+function ToolValue({ value }: { value: unknown }) {
+  if (React.isValidElement(value)) return value
+  return (
+    <CodeBlock size="sm">
+      <CodeBlockContent wrap className="max-h-64">
+        {stringify(value)}
+      </CodeBlockContent>
+    </CodeBlock>
+  )
+}
+
 function stringify(value: unknown) {
   if (typeof value === "string") return value
   try {
@@ -180,7 +229,7 @@ function ToolSection({
   )
 }
 
-/** The call's parameters: `input` as JSON in a small code block, or your own children. */
+/** The call's parameters: `input` as JSON in a small code block (a React element as is), or your own children. */
 function ToolInput({
   input,
   children,
@@ -190,20 +239,15 @@ function ToolInput({
   const t = useKitStrings()
   return (
     <ToolSection data-slot="tool-input" label={t.toolParameters} className={className} {...props}>
-      {children ?? (
-        <CodeBlock size="sm">
-          <CodeBlockContent wrap className="max-h-64">
-            {stringify(input)}
-          </CodeBlockContent>
-        </CodeBlock>
-      )}
+      {children ?? <ToolValue value={input} />}
     </ToolSection>
   )
 }
 
 /**
  * The call's result. `errorText` shows in a failed code block; `output` shows as text (objects
- * as JSON), or pass children to render it your way (a diff, an image, a table).
+ * as JSON, a React element as is, as AI SDK Elements does), or pass children to render it your
+ * way (a diff, an image, a table).
  */
 function ToolOutput({
   output,
@@ -228,13 +272,7 @@ function ToolOutput({
           </CodeBlockContent>
         </CodeBlock>
       ) : (
-        (children ?? (
-          <CodeBlock size="sm">
-            <CodeBlockContent wrap className="max-h-64">
-              {stringify(output)}
-            </CodeBlockContent>
-          </CodeBlock>
-        ))
+        (children ?? <ToolValue value={output} />)
       )}
     </ToolSection>
   )
@@ -251,4 +289,5 @@ export {
   ToolOutput,
   useToolState,
   type ToolState,
+  type ToolType,
 }

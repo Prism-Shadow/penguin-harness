@@ -165,7 +165,7 @@ shadcn/ui's AI components and the AI SDK Elements anatomy are the reference for 
 | Questionnaire | S | 2 | a2ui choice and form |
 | Marker | S | 2 | P TranscriptNote |
 | Suggestions | L | 2 | L FollowUp |
-| ContextUsage | L P | 1 | L TokenTag, P ContextRing, P TokenDonut |
+| Context | L P | 1 | L TokenTag, P ContextRing, P TokenDonut |
 | ModelSelect | P | 1 | |
 | SubagentChip | P | 2 | |
 | Changes | P | 2 | P ChangesCard (the files a task touched) |
