@@ -159,7 +159,7 @@ function DescriptionListSection() {
     <Section id="description-list" title={c.title}>
       <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
         {list({})}
-        {list({ variant: "bordered" })}
+        {list({ variant: "outline" })}
         {list({ orientation: "vertical", size: "sm" })}
       </div>
     </Section>

@@ -2934,15 +2934,15 @@
   }
 
   /* Bordered: a ruled list inside a hairline box, the rows' padding spaces them. */
-  .pk-description-list-variant-bordered {
+  .pk-description-list-variant-outline {
     @apply gap-y-0 rounded-xl border;
   }
 
-  .pk-description-list-variant-bordered .pk-description-list-item {
+  .pk-description-list-variant-outline .pk-description-list-item {
     @apply px-4 py-2.5 not-last:border-b;
   }
 
-  .pk-description-list-variant-bordered.pk-description-list-size-sm .pk-description-list-item {
+  .pk-description-list-variant-outline.pk-description-list-size-sm .pk-description-list-item {
     @apply px-3 py-2;
   }
 
