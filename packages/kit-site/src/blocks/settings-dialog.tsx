@@ -127,7 +127,7 @@ export default function SettingsDialog() {
               tabIndex={0}
               role="region"
               aria-label={`${current.label} settings`}
-              className="scroll-hint-b min-h-0 flex-1 overflow-y-auto px-6 py-6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+              className="scroll-hint-b min-h-0 flex-1 overflow-y-auto px-6 py-6 focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring"
             >
               <FieldGroup className="max-w-xl">
                 <Field>

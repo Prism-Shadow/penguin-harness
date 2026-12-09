@@ -3867,7 +3867,7 @@
   }
 
   .pk-diff-content {
-    @apply py-1.5 text-[0.8125rem] leading-relaxed focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring;
+    @apply py-1.5 text-[0.8125rem] leading-relaxed outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring;
   }
 
   .pk-diff-line {

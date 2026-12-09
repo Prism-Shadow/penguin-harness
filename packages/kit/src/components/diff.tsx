@@ -355,7 +355,7 @@ function DiffContent({
       data-wrap={wraps || undefined}
       dir="ltr"
       className={cn(
-        "pk-diff-content min-h-0 min-w-0 scroll-fade-x scrollbar-thin overflow-auto text-start font-mono outline-none",
+        "pk-diff-content min-h-0 min-w-0 scroll-fade-x scrollbar-thin overflow-auto text-start font-mono",
         className
       )}
       {...props}
