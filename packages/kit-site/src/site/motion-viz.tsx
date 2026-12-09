@@ -1,6 +1,6 @@
 import * as React from "react"
 import { PlayIcon, RotateCcwIcon } from "lucide-react"
-import { Button } from "@prismshadow/penguin-kit"
+import { Button, Label, Switch } from "@prismshadow/penguin-kit"
 
 import { usePrefs } from "./prefs"
 
@@ -118,21 +118,24 @@ export function SpringCurves() {
 }
 
 const copy = {
-  en: { play: "Play", back: "Back" },
-  zh: { play: "播放", back: "返回" },
+  en: { play: "Play", back: "Back", reduce: "Reduce motion" },
+  zh: { play: "播放", back: "返回", reduce: "减弱动态效果" },
 }
 
 /**
  * One Play button and a track per spring: every dot crosses its track at once on its spring's CSS
  * curve and settle time, so the springs are compared in one run; Play again sends them back.
  * `--ease-out` over `--duration-state`, what a press or a state change uses, is the grey reference.
- * The dashed line is the end of the travel.
+ * The dashed line is the end of the travel. "Reduce motion" shows what that setting does: every
+ * dot jumps to the end.
  */
 export function SpringRace() {
   const { lang } = usePrefs()
   const t = copy[lang]
   const curves = useCurves()
   const [at, setAt] = React.useState(false)
+  const [reduce, setReduce] = React.useState(false)
+  const reduceId = React.useId()
   const tracks = [
     ...curves.map((c) => ({
       name: `${c.family}.${c.speed}`,
@@ -145,11 +148,15 @@ export function SpringRace() {
   ]
   return (
     <div className="my-6 flex flex-col gap-4" data-spring-race={at ? "end" : "start"}>
-      <div>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
         <Button variant="outline" size="sm" onClick={() => setAt((a) => !a)}>
           {at ? <RotateCcwIcon /> : <PlayIcon />}
           {at ? t.back : t.play}
         </Button>
+        <div className="flex items-center gap-2">
+          <Switch id={reduceId} size="sm" checked={reduce} onCheckedChange={setReduce} />
+          <Label htmlFor={reduceId}>{t.reduce}</Label>
+        </div>
       </div>
       <ul className="flex flex-col gap-2.5">
         {tracks.map((track) => (
@@ -168,7 +175,7 @@ export function SpringRace() {
                   style={{
                     translate: at ? "100% 0" : "0 0",
                     transitionProperty: "translate",
-                    transitionDuration: track.duration,
+                    transitionDuration: reduce ? "0s" : track.duration,
                     transitionTimingFunction: track.ease,
                   }}
                   data-track={track.name}

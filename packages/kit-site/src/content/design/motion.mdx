@@ -13,13 +13,13 @@ The expressive springs overshoot, so they are for landing pages only.
 
 ## Try them \{#try\}
 
-Press Play to send every dot along its spring. The grey row is `--ease-out`, for presses and state changes.
+Press Play to send every dot along its spring; with Reduce motion on, they jump to the end. The grey row is `--ease-out`, for presses and state changes.
 
 <SpringRace />
 
 ## Where it moves \{#patterns\}
 
-### Presence and layout \{#presence\}
+### Rows in and out \{#presence\}
 
 Remove a row and the rest close the gap; add one back before it has gone and it returns from where it is.
 
@@ -47,7 +47,7 @@ Revise the plan and a new step opens a gap between two others; Reorder slides th
 
 Switch tabs: the underline slides. The segmented control only changes fill.
 
-<ComponentPreview name="motion-tabs" />
+<ComponentPreview name="motion-tabs" caption="Arrow through the segmented control: nothing travels." />
 
 ### Streaming message \{#streaming\}
 
@@ -91,6 +91,6 @@ For a drag, or a value that changes many times a second, use the JS presets, suc
 - Anything the person can trigger can be interrupted, and reverses from where it is.
 - Frequent keyboard actions, like the command palette or arrowing through a menu, don't animate.
 - Animate `transform` and `opacity`, and name the properties in every transition.
-- With reduced motion, changes happen at once and overlays only fade.
+- With reduced motion, changes happen at once.
 
 <FullRules />

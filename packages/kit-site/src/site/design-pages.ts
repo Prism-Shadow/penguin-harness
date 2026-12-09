@@ -32,7 +32,7 @@ const page = (slug: string, en: string, zh: string, den: string, dzh: string, se
 
 export const designPages: DesignPage[] = [
   page("index", "Overview", "概览", "How PenguinHarness looks, reads and moves, for people and for agents.", "PenguinHarness 的外观、文字和动效，写给人，也写给 Agent。"),
-  page("principles", "Principles", "原则", "What every screen is judged against.", "每个界面都以此为准。", ["(intro)", "Brief", "Principles", "Things that are wrong here"]),
+  page("principles", "Principles", "原则", "One job: show what each agent is doing, and let the person step in fast.", "只有一件事：让人看清每个 Agent 在做什么，并能随时介入。", ["(intro)", "Brief", "Principles", "Things that are wrong here"]),
   page("color", "Color", "颜色", "Neutral surfaces. Color is for status and the logo.", "中性色的表面，颜色只给状态和标志。", ["Color"]),
   page("typography", "Typography", "排版", "Geist and Geist Mono, 13–14px in product UI.", "Geist 与 Geist Mono，产品界面用 13–14px。", ["Typography"]),
   page("shape", "Shape and elevation", "形状与层级", "Radius and shadow show how deep a surface sits.", "圆角和阴影表示表面所处的深度。", ["Shape", "Elevation"]),

@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { RotateCcwIcon } from "lucide-react"
 
 import { Button, Suggestion, Suggestions } from "@prismshadow/penguin-kit"
 
@@ -16,6 +17,7 @@ export function MotionSuggestions() {
         ))}
       </Suggestions>
       <Button variant="ghost" size="sm" className="w-fit" onClick={() => setLeft(all)} data-motion-action="reset">
+        <RotateCcwIcon />
         Bring them back
       </Button>
     </div>

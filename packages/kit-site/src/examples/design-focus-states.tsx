@@ -10,7 +10,7 @@ export function DesignFocusStates() {
         <Button variant="outline" tabIndex={-1} className="ring-ring ring-offset-background ring-2 ring-offset-2">
           Allow once
         </Button>
-        <figcaption className="text-muted-foreground text-xs">A control: a 2px ring, 2px out</figcaption>
+        <figcaption className="text-muted-foreground text-xs">Control</figcaption>
       </figure>
       <figure className="flex flex-col items-start gap-3">
         <Input
@@ -19,7 +19,7 @@ export function DesignFocusStates() {
           tabIndex={-1}
           className="border-ring ring-ring/30 ring-offset-ring ring-3 ring-offset-1"
         />
-        <figcaption className="text-muted-foreground text-xs">A text field: the border turns blue, with a soft halo</figcaption>
+        <figcaption className="text-muted-foreground text-xs">Text field</figcaption>
       </figure>
     </div>
   )
