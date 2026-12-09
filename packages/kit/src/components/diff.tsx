@@ -208,8 +208,10 @@ function renderText(line: DiffLine, tokens: Token[] | undefined) {
       const to = points[i + 1]!
       const text = token.content.slice(from - start, to - start)
       const marked = line.words.some(([a, b]) => from >= a && to <= b)
+      // A changed word is set in the foreground: the syntax colours are only guaranteed 4.5:1 on
+      // the code fills, not on the stronger word mark (F1-a11y-005).
       const span = (
-        <span key={key++} style={style(token)}>
+        <span key={key++} style={marked ? { ...style(token), color: undefined } : style(token)}>
           {text}
         </span>
       )
