@@ -357,7 +357,7 @@ import {
 ```tsx
 <Reasoning isStreaming>
   <ReasoningTrigger />
-  <ReasoningContent>The dev script runs next dev with no flags.</ReasoningContent>
+  <ReasoningContent>The dev script runs vite with no --port.</ReasoningContent>
 </Reasoning>
 ```
 
