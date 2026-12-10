@@ -17,13 +17,8 @@
  * they do not (window-band.css). Neither names a concept of the app: the caller passes the words.
  */
 import { ICON_SIZE } from "../../../icon-scale";
-import {
-  IconGlyph,
-  MinusIcon,
-  SquareIcon,
-  SquareStackIcon,
-  XIcon,
-} from "../../../primitives/lucide-icons";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
 
 export interface WindowBandButtonProps {
   /** The control's accessible name. */
@@ -56,7 +51,7 @@ export function WindowBandButton({
       onClick={onClick}
       className={`flex size-[28px] shrink-0 items-center justify-center rounded-md text-fg-muted transition-colors duration-150 enabled:hover:bg-fg/7 enabled:hover:text-fg disabled:opacity-40 ${className}`}
     >
-      <IconGlyph d={glyph} size={ICON_SIZE.navRow} />
+      <GlyphIcon d={glyph} size={ICON_SIZE.navRow} />
     </button>
   );
 }
@@ -95,7 +90,7 @@ export function WindowControls({
         onClick={onMinimize}
         className={`${CAPTION} hover:bg-fg/7 hover:text-fg active:bg-fg/12`}
       >
-        <MinusIcon size={ICON_SIZE.iconButton} />
+        <GlyphIcon d={ICONS.minus} size={ICON_SIZE.iconButton} />
       </button>
       <button
         type="button"
@@ -104,11 +99,7 @@ export function WindowControls({
         onClick={onToggleMaximize}
         className={`${CAPTION} hover:bg-fg/7 hover:text-fg active:bg-fg/12`}
       >
-        {maximized ? (
-          <SquareStackIcon size={ICON_SIZE.iconButton} />
-        ) : (
-          <SquareIcon size={ICON_SIZE.iconButton} />
-        )}
+        <GlyphIcon d={maximized ? ICONS.squareStack : ICONS.square} size={ICON_SIZE.iconButton} />
       </button>
       {/* The close cross carries no hint: it is the window's own, beside nothing else it could
           dismiss, and its name says all a hint would. */}
@@ -118,7 +109,7 @@ export function WindowControls({
         onClick={onClose}
         className={`${CAPTION} hover:bg-tone-danger-emphasis hover:text-tone-danger-emphasis-fg active:bg-tone-danger-emphasis/80`}
       >
-        <XIcon size={ICON_SIZE.iconButton} />
+        <GlyphIcon d={ICONS.cross} size={ICON_SIZE.iconButton} />
       </button>
     </div>
   );

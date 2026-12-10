@@ -11,18 +11,7 @@
  * the dialog while its write is in flight.
  */
 import { useState } from "react";
-import {
-  Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Input,
-  useFormDraft,
-  useGuardedClose,
-} from "@prismshadow/penguin-ui/primitives";
+import { Button, Input, Modal, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import * as api from "./api";
 import { apiErrorText, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { S } from "./strings";
@@ -63,60 +52,12 @@ export function HomepageDialog({
   };
 
   return (
-    <Dialog open onClose={requestClose}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{S.builtinBrowser.homepageTitle}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <div className="flex flex-col gap-3">
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              {S.builtinBrowser.homepageIntro}
-            </p>
-            <Input
-              size="sm"
-              autoFocus
-              data-testid="builtin-browser-homepage-input"
-              label={S.builtinBrowser.homepageAddress}
-              hint={
-                target === null
-                  ? S.builtinBrowser.homepageHintEmpty
-                  : S.builtinBrowser.homepageHintOpens(target)
-              }
-              placeholder={S.builtinBrowser.homepagePlaceholder}
-              spellCheck={false}
-              value={text}
-              disabled={saving}
-              onChange={(e) => setText(e.target.value)}
-              onFocus={(e) => e.target.select()}
-              onKeyDown={(e) => {
-                if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-                e.preventDefault();
-                void save();
-              }}
-            />
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                size="sm"
-                disabled={currentPage === null || saving}
-                onClick={() => {
-                  if (currentPage !== null) setText(currentPage);
-                }}
-              >
-                {S.builtinBrowser.homepageUseCurrent}
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={text === "" || saving}
-                onClick={() => setText("")}
-              >
-                {S.builtinBrowser.homepageClear}
-              </Button>
-            </div>
-          </div>
-        </DialogBody>
-        <DialogFooter>
+    <Modal
+      open
+      title={S.builtinBrowser.homepageTitle}
+      onClose={requestClose}
+      footer={
+        <>
           <Button size="sm" onClick={requestClose} disabled={saving}>
             {S.common.cancel}
           </Button>
@@ -128,8 +69,53 @@ export function HomepageDialog({
           >
             {saving ? S.common.saving : S.common.save}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p className="text-xs text-gray-500 dark:text-gray-400">{S.builtinBrowser.homepageIntro}</p>
+        <Input
+          size="sm"
+          autoFocus
+          data-testid="builtin-browser-homepage-input"
+          label={S.builtinBrowser.homepageAddress}
+          hint={
+            target === null
+              ? S.builtinBrowser.homepageHintEmpty
+              : S.builtinBrowser.homepageHintOpens(target)
+          }
+          placeholder={S.builtinBrowser.homepagePlaceholder}
+          spellCheck={false}
+          value={text}
+          disabled={saving}
+          onChange={(e) => setText(e.target.value)}
+          onFocus={(e) => e.target.select()}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+            e.preventDefault();
+            void save();
+          }}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            disabled={currentPage === null || saving}
+            onClick={() => {
+              if (currentPage !== null) setText(currentPage);
+            }}
+          >
+            {S.builtinBrowser.homepageUseCurrent}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={text === "" || saving}
+            onClick={() => setText("")}
+          >
+            {S.builtinBrowser.homepageClear}
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }

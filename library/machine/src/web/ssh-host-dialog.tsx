@@ -25,24 +25,19 @@ import type {
   MachinesResponse,
   SshHostRequest,
   SshHostResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-machine/contract";
 import {
-  AlertStrip,
   Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  FieldLabel,
   Input,
-  Label,
+  Modal,
+  NoticeStrip,
   PasswordInput,
   Segmented,
   toastSuccess,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import { api, ApiError, S, apiErrorText, failureNode } from "@prismshadow/penguin-web/internal";
 
 export type HostField = "alias" | "hostName" | "user" | "port" | "identityFile" | "password";
@@ -252,7 +247,7 @@ export function HostFields({
         />
       </div>
       <div data-option="sign-in" role="group" aria-label={m.signIn}>
-        <Label>{m.signIn}</Label>
+        <FieldLabel>{m.signIn}</FieldLabel>
         <Segmented
           cols={2}
           options={[
@@ -358,39 +353,38 @@ export function SshHostDialog({
   };
 
   return (
-    <Dialog open onClose={requestClose}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{m.editTitle}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <div className="space-y-3">
-            {locked && (
-              <AlertStrip tone="attention" className="rounded-md border px-3 py-2 text-xs">
-                {m.foreign}
-              </AlertStrip>
-            )}
-            <HostFields
-              form={form}
-              errors={errors}
-              onChange={change}
-              onSignIn={signIn}
-              passwordSaved={saved}
-              fixedName
-              locked={locked}
-              autoFocus={locked ? null : "hostName"}
-            />
-          </div>
-        </DialogBody>
-        <DialogFooter>
+    <Modal
+      open
+      title={m.editTitle}
+      onClose={requestClose}
+      footer={
+        <>
           <Button size="sm" disabled={busy} onClick={requestClose}>
             {S.common.cancel}
           </Button>
           <Button size="sm" variant="primary" disabled={!canSave} onClick={() => void submit()}>
             {busy ? S.common.saving : S.common.save}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        {locked && (
+          <NoticeStrip tone="attention" className="rounded-md border px-3 py-2 text-xs">
+            {m.foreign}
+          </NoticeStrip>
+        )}
+        <HostFields
+          form={form}
+          errors={errors}
+          onChange={change}
+          onSignIn={signIn}
+          passwordSaved={saved}
+          fixedName
+          locked={locked}
+          autoFocus={locked ? null : "hostName"}
+        />
+      </div>
+    </Modal>
   );
 }

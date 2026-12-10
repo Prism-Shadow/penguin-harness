@@ -4,7 +4,7 @@
  * gone nor out of reach — the machine is named, from the machines list when it knows it, else as
  * the answer named it.
  */
-import { EmptyState } from "@prismshadow/penguin-ui/primitives";
+import { EmptyState } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 
 export function RouteRefusedNotice({

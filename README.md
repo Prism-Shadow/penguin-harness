@@ -4,7 +4,7 @@
 
 <h1 align="center">PenguinHarness</h1>
 
-<p align="center"><strong>Unified and Stable RSI Framework</strong><br />Fully automatic optimization: <strong>any model&nbsp;· any algorithm&nbsp;· any benchmark</strong></p>
+<p align="center"><strong>Self-Evolving Harness OS for RSI</strong><br />The unified self-evolving foundation for agent apps, dozens of times cheaper.</p>
 
 <p align="center">
   <a href="https://penguin.ooo/download">
@@ -43,244 +43,121 @@
 
 <p align="center">English | <a href="README.zh.md">简体中文</a></p>
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/Prism-Shadow/penguin-harness-community/main/assets/blog-assets/penguinharness-0-2-14-start-page-en.png" alt="The PenguinHarness start page: agents, RSI algorithms and Benchmarks, and the examples" width="900" />
-</p>
+https://github.com/user-attachments/assets/dd5a9885-9e2e-4219-bf0a-534856528e71
 
-## Why PenguinHarness
+## Why PenguinHarness?
 
-PenguinHarness is an open-source framework for agent self-evolution (recursive self-improvement, RSI). The model stays fixed; the harness evolves: prompts, Skills, tools and hooks. It runs on your computer or server as a desktop app, a Web App, a CLI and an SDK.
+PenguinHarness is a Harness OS: your agent apps run on one base that shares model tokens and Agent Memory, and they improve themselves while the model stays fixed, in a desktop app, a Web App, a CLI and an SDK.
 
-- **Every RSI algorithm in one framework.** Default, OPRO, APE, ACE, AWM, SkillAdam, SkillOpt, OpenSkill and TRACE ship as plugins and run on the same built-in Benchmarks, scoreboard and snapshots.
-- **One sentence builds an agent app.** Describe what you need, and an agent writes the app, its page and its run instructions.
-- **Cheap to run.** A deliberately small toolset, tuned for open models: on our data-analysis suite, the best accuracy at 1/70 of Claude Code's cost.
+- 🧩 **Harness OS**: Manage **many agent apps** on one base that schedules model tokens and Agent Memory for all of them.
 
-## Self-evolution
+- 🔁 **Self-evolving**: **20+ RSI algorithms** out of the box tune an agent from one sentence for under US$2, on a harness **dozens of times cheaper** to run.
 
-Pick an algorithm, pick a Benchmark, and an agent improves another agent round by round. Every candidate is a new version, snapshotted before it changes, and every score lands in the Self-Evolution Workbench.
+- ✨ **One sentence, one app**: Describe an **agent app** and it lands in your App Center, then **hot-reloads** as you ask for changes.
 
-| Toolkit | Algorithm |
-| --- | --- |
-| `default-rsi-toolkit` | Trial, reflect, improve: one hypothesis and one change per round |
-| `opro-rsi-toolkit` | [OPRO](https://arxiv.org/abs/2309.03409): new instructions from the history of scored ones |
-| `ape-rsi-toolkit` | [APE](https://arxiv.org/abs/2211.01910): candidate instructions induced from examples |
-| `ace-rsi-toolkit` | [ACE](https://arxiv.org/abs/2510.04618): lessons from Traces curated into a playbook |
-| `awm-rsi-toolkit` | [AWM](https://arxiv.org/abs/2409.07429): workflows induced from successful runs |
-| `skilladam-rsi-toolkit` | [SkillAdam](https://arxiv.org/abs/2609.08944): evolving issue tracker and adaptive Skill edit budget |
-| `skillopt-rsi-toolkit` | [SkillOpt](https://arxiv.org/abs/2605.23904): bounded Skill edits, score-based selection and cross-epoch reflection |
-| `openskill-rsi-toolkit` | [OpenSkill](https://arxiv.org/abs/2606.06741): external research and independent virtual tests before frozen-State evaluation |
-| `trace-rsi-toolkit` | [TRACE](https://arxiv.org/abs/2608.22793): skill-bank evolution from contrasting trajectories, with consistency measurement |
-| `rrsi-rsi-toolkit` | [RRSI](https://arxiv.org/abs/2609.24972): annealed edit budget, a leakage Critic before any measurement, a Pruner for what stopped earning, and a noise-floored selection rule |
+## Features
 
-The Self-Evolution Workbench of every new Project's default agent includes seventeen Benchmarks, run as Harbor tasks in Docker: PenguinHarness Benchmark Sec A to Sec E (from rag-bench-essential, DeepSWE, AutomationBench, Terminal-Bench-Science and Terminal-Bench) and a Train/Test pair for each of GDPEVO Essential's six scenarios. More are in [penguin-harness-benchmark](https://github.com/Prism-Shadow/penguin-harness-benchmark).
+| Feature | What it does | Docs |
+| --- | --- | --- |
+| Browser automation | Agents drive the desktop app's built-in browser or your own Chrome, reading pages as text. | [Built-in Browser](https://penguin.ooo/docs/builtin-browser) |
+| Computer use | Agents work in the computer's desktop apps: they read windows, click, type and take screenshots. | [Computer Use](https://penguin.ooo/docs/computer-use) |
+| App Center | Every agent app opens from one grid of tiles, which you arrange into folders. | [The App Center](https://penguin.ooo/docs/web-app#the-app-center) |
+| Apps from one sentence | An agent builds the app you describe; each change reloads it at once and is kept as a version you can restore. | [Workbenches](https://penguin.ooo/docs/agents#workbenches) |
+| Plugin market | Install and share plugins of Skills, hook packages, MCP servers and apps. | [Skills & Plugins](https://penguin.ooo/docs/skills) |
+| Self-Evolution Workbench | An Optimizer and parallel Evaluators improve an agent on Benchmarks and keep a version only when it scores higher. | [Self-Evolution Workbench](https://penguin.ooo/docs/self-evolution-workbench) |
+| RSI algorithms | 20+ self-evolution algorithms, such as OPRO, APE and ACE, improve an agent's prompts, Skills, tools and hooks while the model stays fixed. | [Self-Improvement](https://penguin.ooo/docs/self-improvement) |
+| Goal mode | Give an agent an objective, and it keeps working round after round until the goal is done, blocked or out of budget. | [Goal Mode](https://penguin.ooo/docs/goal-mode) |
+| Company mode | A Project's agents run as a company for weeks, on a calendar, a ticket board and channels, with you on its board. | [Company Mode](https://penguin.ooo/docs/company-mode) |
+| Remote machines | Connect other machines; their agents and conversations sit beside the local ones and run there. | [Agents on machines](https://penguin.ooo/docs/agents#agents-on-machines) |
+| Memory | Agents keep what they learn across conversations; you can view, edit, export and import it. | [Memory](https://penguin.ooo/docs/agents#memory-tab) |
+| Vault | API keys and other variables reach an agent's commands; the model sees only their names. | [Vault](https://penguin.ooo/docs/agents#vault-tab) |
+| Tools and MCP | A deliberately small built-in toolset, approval modes and MCP servers. | [Tools & Approval](https://penguin.ooo/docs/tools) |
+| Agent Sandbox | Confines an agent's commands, hooks, MCP servers and file tools to a file and network policy. | [Sandbox](https://penguin.ooo/docs/settings#sandbox) |
+| Scheduled tasks | Send a prompt to an agent at a set time, once or on a repeating period. | [Scheduled tasks](https://penguin.ooo/docs/schedules) |
+| Chat-app bots | Connect a conversation to a bot on Feishu, Telegram, QQ or WeChat. | [Remote control](https://penguin.ooo/docs/remote-control) |
+| Models | 1000+ models from the built-in provider catalog and custom OpenAI-protocol endpoints, chosen per conversation. | [Models & Providers](https://penguin.ooo/docs/models) |
+| Cost Center | Tokens, costs and failed requests by agent, model and time range. | [Cost Center](https://penguin.ooo/docs/usage) |
+| Agent API | A program talks to an agent over HTTP and reads the run as an AMSP stream. | [Agent API](https://penguin.ooo/docs/agent-api) |
+| SDK and CLI | Embed the engine with `@prismshadow/penguin-core`, or run tasks from the `penguin` command. | [SDK](https://penguin.ooo/docs/quickstart-sdk), [CLI](https://penguin.ooo/docs/cli) |
 
-<p align="center">
-  <img src="https://raw.githubusercontent.com/Prism-Shadow/penguin-harness-community/main/assets/blog-assets/penguinharness-0-2-14-benchmark-detail-en.png" alt="A Benchmark's score chart: three agents climbing across versions" width="820" />
-</p>
+### Browser automation
 
-**Demo:** a decision agent is evaluated, revises its working method once, and is retested on the same model. Its score goes from 84 to 100, and the cost of every run is on screen.
+Agents drive **the desktop app's built-in browser or your own Chrome** (through the [PenguinHarness Browser](https://chromewebstore.google.com/detail/penguinharness-browser/dodgfhpcbmkjfcbgnoidablfgjjhhmgp) extension), reading pages as text so each step costs **few tokens**. ([Tutorial](https://penguin.ooo/blog/let-agents-use-the-browser))
 
-https://github.com/user-attachments/assets/7925b4b5-db78-4e00-b209-89deca394e34
+![An agent reads the PenguinHarness blog in the Browser panel](https://raw.githubusercontent.com/Prism-Shadow/penguin-harness-community/main/assets/blog-assets/penguinharness-0-2-14-browser-en.png)
 
-## One sentence, one app
+### App Center and plugin market
 
-```text
-Build a legal review agent with a simple workspace where users upload contracts, track the review, and download a report with risky clauses, explanations, and suggested revisions.
-```
+Every agent app lives in **one App Center**, and the **plugin market** installs and shares apps, Skills and hooks. ([Docs](https://penguin.ooo/docs/skills))
 
-The result: a legal review app. Users upload contracts, follow each file's review, and download a report of risky clauses with explanations and suggested revisions. Five sample reviews cost $0.0423 in model calls.
+![The App Center: models, plugins, machines, the Self-Evolution Workbench and agent apps](https://raw.githubusercontent.com/Prism-Shadow/penguin-harness-community/main/assets/blog-assets/penguinharness-0-2-20-app-center-en.png)
 
-https://github.com/user-attachments/assets/28c0ef95-1dfa-47be-bad0-7326ccdf4e7c
+### Self-Evolution Workbench
 
-## What agents can do
+An Optimizer and parallel Evaluators **improve an agent's prompts and Skills** on Benchmarks and keep a version **only when it scores higher**. ([Docs](https://penguin.ooo/docs/self-evolution-workbench))
 
-<table>
-  <tr>
-    <td width="50%" valign="top">
-      <b>Browser automation</b><br />
-      Agents drive your own Chrome through the PenguinHarness Browser extension, or the desktop app's built-in browser. They read pages as text and act through short scripts, so a step costs few tokens. <a href="https://penguin.ooo/blog/let-agents-use-the-browser">Tutorial</a><br /><br />
-      <img src="https://raw.githubusercontent.com/Prism-Shadow/penguin-harness-community/main/assets/blog-assets/penguinharness-0-2-14-browser-en.png" alt="An agent reads the PenguinHarness blog in the Browser panel" />
-    </td>
-    <td width="50%" valign="top">
-      <b>Workbenches</b><br />
-      Every agent can have its own hot-reloaded workbench: ask for one and the agent writes the page and its server code. The workbench appears as a tab beside the agent's chat. <a href="https://penguin.ooo/blog/build-agent-apps-with-workflows">Tutorial</a><br /><br />
-      <img src="https://raw.githubusercontent.com/Prism-Shadow/penguin-harness-community/main/assets/blog-assets/penguinharness-0-2-14-workflow-en.png" alt="A legal agent's Contract desk page" />
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <b>Remote machines</b><br />
-      Add a machine the server reaches over ssh. Conversations in a Workspace on that machine run on it, in the same window. <a href="https://penguin.ooo/blog/run-agents-on-remote-machines">Tutorial</a><br /><br />
-      <img src="https://raw.githubusercontent.com/Prism-Shadow/penguin-harness-community/main/assets/blog-assets/penguinharness-0-2-14-machines-en.png" alt="A conversation running on the machine devbox" />
-    </td>
-    <td width="50%" valign="top">
-      <b>Agent API</b><br />
-      One unified API connects any agent to any external app: send input over HTTP and read the run back as a stream of AMSP events. <a href="https://penguin.ooo/blog/call-agents-with-the-agent-api">Tutorial</a><br /><br />
-      <img src="https://raw.githubusercontent.com/Prism-Shadow/penguin-harness-community/main/assets/blog-assets/penguinharness-0-2-14-agent-api-en.png" alt="An agent's Try it panel after one run" />
-    </td>
-  </tr>
-</table>
+![A Benchmark's score chart: three agents climbing across versions](https://raw.githubusercontent.com/Prism-Shadow/penguin-harness-community/main/assets/blog-assets/penguinharness-0-2-14-benchmark-detail-en.png)
 
-Replies can also carry UI: choices, forms, steps, Mermaid diagrams and live widgets ([A2UI](https://penguin.ooo/blog/penguinharness-0-2-15)).
+### Dozens of times cheaper
 
-## Results
+**Best accuracy** on complex data analysis at **1/70 of Claude Code's cost**, and a tie with OpenAI Codex on coding at **1/58 of its cost**.
 
-Each harness on the model it is usually paired with, on the same tasks:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/readme/benchmark-dark.svg" />
+  <img src="assets/readme/benchmark-light.svg" alt="Benchmark: PenguinHarness leads the data-analysis suite and ties OpenAI Codex on coding, at a small fraction of both rivals' cost" />
+</picture>
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/readme/benchmark-dark.svg" />
-    <img src="assets/readme/benchmark-light.svg" alt="Benchmark: PenguinHarness leads the data-analysis suite and ties OpenAI Codex on coding, at a small fraction of both rivals' cost" width="920" />
-  </picture>
-</p>
+## Supported Models
 
-## Built-in plugins
-
-Agents can also write and optimize their own Skills ([docs](https://penguin.ooo/docs/skills)).
-
-| Category             | Plugins                                                                       |
-| -------------------- | ----------------------------------------------------------------------------- |
-| Agent Self-Evolution | `rsi-workbench`, `default-rsi-toolkit`, `opro-rsi-toolkit`, `ape-rsi-toolkit`, `ace-rsi-toolkit`, `awm-rsi-toolkit`, `skilladam-rsi-toolkit`, `skillopt-rsi-toolkit`, `openskill-rsi-toolkit`, `trace-rsi-toolkit`, `rrsi-rsi-toolkit` |
-| Office Productivity  | `a2ui`, `data-analysis`, `use-firecrawl`, `browser-automation`, `use-bento-slides`, `goal`, `trace-lookup`, `agent-company`, `penguin-support` |
-| Software Development | `software-development` |
-| AI App Development   | `agent-development`, `model-development`, `skill-porting` |
-
-A2UI, External Plugin Porting and Firecrawl ship with the product from [PenguinHarness Apps](https://github.com/Prism-Shadow/penguin-harness-apps). Its other workbenches and Skills can be installed through the plugin marketplace.
-
-## Supported models
-
-These are the model families we focus on supporting. The app's **Models** page lists each variant and its providers.
-
-### Closed-source models
+These are the model families we focus on supporting. The app's **Models** page lists every variant and provider; custom OpenAI-protocol endpoints cover 1000+ more.
 
 | Model | Providers |
 | --- | --- |
-| GPT 6.1 | OpenAI, OpenRouter |
+| GPT 6.2 | OpenAI, OpenRouter |
 | Claude 5.5 | Anthropic, OpenRouter, OpenCode Go |
 | Gemini 4 | Google Gemini, OpenRouter, Penguin Go, OpenCode Go |
 | Grok 4.7 | OpenRouter, OpenCode Go |
-| Qwen3.8 Max | Qwen Token Plan, Qwen Pay-As-You-Go, OpenRouter, TokenDance, OpenCode Go |
+| Qwen 4 Max | TokenDance, JellyToken, OpenCode Go |
+| DeepSeek V4.1 | DeepSeek, OpenRouter, Fireworks AI, SiliconFlow, Atlas Cloud, Runcrate, JellyToken, TokenDance, Penguin Go, OpenCode Go, Qwen Token Plan, Qwen Pay-As-You-Go, ModelScope |
+| Kimi K3.1 | Moonshot AI, OpenRouter, TokenDance, OpenCode Go |
+| GLM 5.4 | Z.AI, OpenRouter, TokenDance, Qwen Pay-As-You-Go |
+| MiniMax M4 | MiniMax, OpenRouter, TokenDance, Qwen Pay-As-You-Go |
+| Hy4 | OpenRouter, TokenDance, OpenCode Go, SiliconFlow |
 
-### Open-source models
+## Installation
 
-| Model | Providers |
-| --- | --- |
-| DeepSeek V4.1 | DeepSeek, OpenRouter, Fireworks AI, Atlas Cloud, TokenDance, Penguin Go, OpenCode Go, Qwen Token Plan, Qwen Pay-As-You-Go, ModelScope |
-| Kimi K3 | Moonshot AI, OpenRouter, Fireworks AI, TokenDance, OpenCode Go, Qwen Pay-As-You-Go |
-| GLM 5.3 | Z.AI, OpenRouter, TokenDance, OpenCode Go |
-| Hunyuan 4 | OpenRouter, TokenDance, OpenCode Go |
-| MiMo v2.6 | OpenRouter, TokenDance, OpenCode Go |
+**Desktop app**: download it from [penguin.ooo/download](https://penguin.ooo/download) (macOS 11+, Windows 10+, Linux x64). It opens signed in and needs no terminal.
 
-OpenCode Go offers Claude Haiku 5.5; Fable 5.1, Opus 5.5 and Sonnet 5.5 are available through Anthropic and OpenRouter. Hunyuan 4 uses `hy4-preview`.
-
-Custom OpenAI-protocol endpoints also work, covering 1000+ online and local models.
-
-## Install
-
-### Desktop app
-
-Download the installer from [penguin.ooo/download](https://penguin.ooo/download): macOS 11+ (dmg), Windows 10+ (exe) or Linux x64 (AppImage, deb). The app opens signed in and needs no terminal.
-
-### CLI and server
-
-| Platform | Install command |
-| --- | --- |
-| Linux / macOS | `curl -fsSL https://penguin.ooo/install.sh \| sh` |
-| Windows (PowerShell) | `irm https://penguin.ooo/install.ps1 \| iex` |
-| npm (Node >= 24) | `npm install -g @prismshadow/penguin-cli` |
-
-Then run `penguin web`. It serves the Web App at `http://127.0.0.1:7364` and prints a first-login link until a password is set; models are configured on the **Models** page. The desktop app and the CLI share `~/.penguin/data`.
-
-### Docker
+**Server and CLI**:
 
 ```bash
-docker run -d --name penguin -p 127.0.0.1:7364:7364 -v penguin-data:/data hiyouga/penguinharness:0.2.21
-docker logs penguin       # the first-login link, openable as it stands on this machine
+curl -fsSL https://penguin.ooo/install.sh | sh    # Linux / macOS
+irm https://penguin.ooo/install.ps1 | iex         # Windows (PowerShell)
+npm install -g @prismshadow/penguin-cli           # npm, Node >= 24
 ```
 
-The image serves on port 7364 with its data on the `/data` volume, for `linux/amd64` and `linux/arm64`; `latest` follows changes to the image's runtime or build inputs on `main`, and each release is also tagged with its version. The example listens on loopback only. For a network-facing deployment, Compose and upgrades, see the [Docker quickstart](https://penguin.ooo/docs/quickstart-docker).
+[Docker](https://penguin.ooo/docs/quickstart-docker) and [offline install](https://penguin.ooo/docs/quickstart-cli#offline-install) are in the docs.
 
-<details>
-<summary><b>Offline install (air-gapped machines)</b></summary>
-
-Every <a href="https://github.com/Prism-Shadow/penguin-harness/releases">GitHub Release</a> attaches exactly one package per target — Linux and macOS in x64 / arm64, Windows in x64, plus a runtime-less universal package. The same file serves online and offline installation. Each package seals the program payload, its SHA256 checksum and the platform's installer. Download the one file on a networked machine, copy it to the target, extract once and run the bundled installer — no network, no separate checksum file to carry (the sealed SHA256 is always verified).
-
-**Linux (on arm64, use `penguin-linux-arm64.tar.gz`):**
+## Quick Start
 
 ```bash
-mkdir penguin-install
-tar -xzf penguin-linux-x64.tar.gz -C penguin-install
-./penguin-install/install.sh
+penguin web     # the Web App at http://127.0.0.1:7364, with a first-login link
+penguin chat    # a conversation in the terminal
+penguin run -m "Analyze data.csv and summarize quarterly sales"   # one task
 ```
 
-**macOS (Apple silicon shown; on Intel, use `penguin-darwin-x64.tar.gz`):**
-
-```bash
-mkdir penguin-install
-tar -xzf penguin-darwin-arm64.tar.gz -C penguin-install
-./penguin-install/install.sh
-```
-
-**Windows (unzip, then double-click `install.cmd` — or run it in PowerShell):**
-
-```powershell
-Expand-Archive penguin-win32-x64.zip -DestinationPath penguin-install
-cd penguin-install
-.\install.cmd
-```
-
-</details>
-
-### Chrome extension (optional)
-
-[PenguinHarness Browser](https://chromewebstore.google.com/detail/penguinharness-browser/dodgfhpcbmkjfcbgnoidablfgjjhhmgp) lets agents drive the tabs you hand them in your own Chrome.
-
-## CLI and SDK
-
-The same engine, scriptable, and made to be driven by agents:
-
-```bash
-penguin config model add --provider deepseek --model-id deepseek-flash --api-key sk-... --set-default
-penguin run -m "Create hello.txt containing Hello, Penguin"   # one-shot task
-penguin chat       # interactive REPL (/compact, /clear, /exit, Ctrl-C to interrupt)
-penguin server     # headless service (same API the Web App uses)
-```
-
-```ts
-import { createAgent, isCompleteModelMessage, userText } from "@prismshadow/penguin-core";
-
-const agent = await createAgent({ agentId: "default_agent" });
-const session = await agent.createSession({ workspaceDir: process.cwd() });
-
-for await (const output of session.run([userText("Create hello.txt containing hi")], {
-  approve: async () => "allow", // per-tool-call approval
-})) {
-  if (isCompleteModelMessage(output) && output.payload.type === "text") {
-    console.log(output.payload.text);
-  }
-}
-```
-
-## Roadmap
-
-- [x] Public release of the benchmark suite
-- [x] Desktop app
-- [x] Windows support
-- [x] Agent company and templates
-- [ ] Company-level self-evolution
-- [ ] OpenShell integration (permission-governed shell)
-- More to come…
+Add a model on the **Models** page. The desktop app and the CLI share `~/.penguin/data`. To embed the engine, see the [SDK quick start](https://penguin.ooo/docs/quickstart-sdk).
 
 ## Development
 
 ```bash
 pnpm install && pnpm build   # build first: core's exports point at dist/
-pnpm dev                     # backend + web app together (prefixed logs, deps built once)
+pnpm dev                     # backend + web app together
 ```
 
-Working on this repository with a coding agent: its development Skills are in `.agents/skills/` (`penguin-harness-dev`, `penguin-harness-frontend`, `penguin-harness-manual-test`, `penguin-harness-writing`). Claude Code loads them with no install, through the `.claude` → `.agents` symlink; for another agent, link or copy `.agents/skills/*` into the directory it reads Skills from.
+Every design decision is an RFC in [`rfcs/`](rfcs/), indexed at [penguin.ooo/rfcs](https://penguin.ooo/rfcs/). Using a coding agent? The development Skills for this repository are in [`.agents/skills/`](.agents/skills/); Claude Code loads them through the `.claude` symlink.
 
-See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for the full workspace guide: dev commands, quality gates, repo layout, and the changelog rule.
+See [CONTRIBUTING.md](.github/CONTRIBUTING.md) for the dev commands, quality gates, repo layout and changelog rule.
 
 ## Contributors
 

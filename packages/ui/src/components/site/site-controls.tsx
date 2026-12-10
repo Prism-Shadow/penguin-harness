@@ -1,12 +1,8 @@
 /** Controlled site preferences: persistence and translated labels belong to the host. */
 import { useEffect, useState } from "react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "../../primitives/dropdown-menu";
 import { CheckLineIcon } from "../icons/marks/marks";
-import { MenuRow } from "../overlays/menu/menu";
+import { Dropdown } from "../overlays/dropdown/dropdown";
+import { Menu, MenuRow } from "../overlays/menu/menu";
 import { GitHubIcon, GlobeIcon, SunIcon, MoonIcon, MonitorIcon } from "./site-icons";
 
 export type SiteThemeMode = "light" | "dark" | "system";
@@ -52,8 +48,12 @@ export function SiteLanguageMenu({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <DropdownMenu open={open} setOpen={setOpen}>
-      <DropdownMenuTrigger>
+    <Dropdown
+      open={open}
+      setOpen={setOpen}
+      portal={{ direction: "down", align: "right" }}
+      menuClass="site-ui site-ui-language-panel"
+      button={
         <button
           type="button"
           className="site-ui-language-trigger"
@@ -66,15 +66,11 @@ export function SiteLanguageMenu({
           <GlobeIcon className="h-[18px] w-[18px]" />
           <span className="hidden sm:inline">{labels[value]}</span>
         </button>
-      </DropdownMenuTrigger>
+      }
+    >
       {/* The rows bring their own line check: the menu's own is drawn in every theme's icon set,
           which the sites never show and would otherwise ship. */}
-      <DropdownMenuContent
-        portal={{ direction: "down", align: "right" }}
-        menuClass="site-ui site-ui-language-panel"
-        label={labels.label}
-        density="md"
-      >
+      <Menu label={labels.label} density="md">
         {(["en", "zh", "system"] as const).map((option) => (
           <MenuRow
             key={option}
@@ -89,8 +85,8 @@ export function SiteLanguageMenu({
             }}
           />
         ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </Menu>
+    </Dropdown>
   );
 }
 

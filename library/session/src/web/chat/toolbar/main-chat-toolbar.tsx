@@ -1,5 +1,14 @@
 import { renderMainSessionDetails } from "./main-session-details";
-import { Heading } from "@prismshadow/penguin-ui";
+import {
+  Dot,
+  Dropdown,
+  GlyphIcon,
+  Heading,
+  ICONS,
+  ICON_GAP,
+  ICON_SIZE,
+  StatChip,
+} from "@prismshadow/penguin-ui";
 import {
   CostPartsRows,
   S,

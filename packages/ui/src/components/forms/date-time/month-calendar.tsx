@@ -28,10 +28,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { ChevronLeftIcon, ChevronRightIcon } from "../../../primitives/lucide-icons";
 import type { DateStrings } from "../../../strings";
 import { IconButton } from "../../actions/button/button";
 import { ChevronFlip } from "../../icons/chevron/chevron";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
 import {
   addMonths,
   clampDate,
@@ -295,7 +296,7 @@ export function MonthCalendar({
             disabled={noEarlier}
             onClick={() => goTo(addMonths(focus, -1), false)}
           >
-            <ChevronLeftIcon size={ICON_SIZE.iconButton} />
+            <GlyphIcon d={ICONS.chevronLeft} size={ICON_SIZE.iconButton} />
           </IconButton>
           <IconButton
             size="sm"
@@ -304,7 +305,7 @@ export function MonthCalendar({
             disabled={noLater}
             onClick={() => goTo(addMonths(focus, 1), false)}
           >
-            <ChevronRightIcon size={ICON_SIZE.iconButton} />
+            <GlyphIcon d={ICONS.chevronRight} size={ICON_SIZE.iconButton} />
           </IconButton>
         </span>
       </div>

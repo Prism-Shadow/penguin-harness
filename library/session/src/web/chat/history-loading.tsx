@@ -29,13 +29,16 @@
 import { useState } from "react";
 import type { HistoryProgress } from "@prismshadow/penguin-server/api";
 import {
+  GlyphIcon,
+  ICONS,
+  ICON_SIZE,
   RetryStatus,
+  Skeleton,
+  Spinner,
   TransferProgress,
   useCountdown,
   useElapsedPast,
 } from "@prismshadow/penguin-ui";
-import { HourglassIcon } from "@prismshadow/penguin-ui/icons";
-import { ICON_SIZE, Skeleton, Spinner } from "@prismshadow/penguin-ui/primitives";
 import { HistoryMachineRetry } from "./history-machine-retry";
 import {
   S,
@@ -209,7 +212,7 @@ export function HistoryLoading({
 
 /** The waiting mark in the transfer line's slot: the retry row's own hourglass, in its tone. */
 const WAITING_MARK = (
-  <HourglassIcon size={ICON_SIZE.inlineGlyph} className="text-tone-attention-fg" />
+  <GlyphIcon d={ICONS.hourglass} size={ICON_SIZE.inlineGlyph} className="text-tone-attention-fg" />
 );
 
 /**

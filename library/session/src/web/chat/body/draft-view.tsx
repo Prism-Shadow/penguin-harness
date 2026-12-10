@@ -81,10 +81,8 @@ import {
   type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ComposerBanner } from "@prismshadow/penguin-ui";
-import { Alert, AlertDescription } from "@prismshadow/penguin-ui/primitives";
+import { ComposerBanner, Notice } from "@prismshadow/penguin-ui";
 import type {
-  AgentModelConfigDto,
   AgentSummary,
   ApprovalMode,
   ChatDefaultsDto,
@@ -92,8 +90,9 @@ import type {
   ModelsResponse,
   SessionCreateRequest,
   SessionSandbox,
-  TaskInputPart,
 } from "@prismshadow/penguin-server/api";
+import type { AgentModelConfigDto } from "@prismshadow/penguin-library-agent/types";
+import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 
 import { ChatInput } from "../chat-input";
 import type { ComposerControl } from "../chat-input";
@@ -1001,13 +1000,13 @@ export function DraftView({
   const composer = (
     <>
       {models && chatModels.length === 0 && (
-        <Alert
+        <Notice
           tone="attention"
           role="status"
           action={{ label: S.project.goToModels, onClick: () => navigate("/models") }}
         >
-          <AlertDescription>{S.project.noChatModels}</AlertDescription>
-        </Alert>
+          {S.project.noChatModels}
+        </Notice>
       )}
       <ChatInput
         {...(uploads ? { draftUploads: uploads } : {})}

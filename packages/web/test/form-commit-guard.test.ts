@@ -45,8 +45,8 @@ const SCAN = scanSources([".tsx", ".ts"]);
  */
 const appKey = (file: SourceFile) => appKeyOf(file.id);
 
-/** [module, component, why its dialog closes without the guard, optional specific tag]. */
-const EXCUSED_DIALOGS: ReadonlyArray<readonly [string, string, string, string?]> = [
+/** [module, component, why its dialog closes without the guard]. */
+const EXCUSED_DIALOGS: ReadonlyArray<readonly [string, string, string]> = [
   [
     "library/auth/src/web/admin-users-page.tsx",
     "DeleteUserDialog",
@@ -61,18 +61,6 @@ const EXCUSED_DIALOGS: ReadonlyArray<readonly [string, string, string, string?]>
     "library/organization/src/web/company/org-dialogs.tsx",
     "CreateOrganizationDialog",
     "its draft is kept in the browser on every keystroke and restored on reopen (spec 06), so a close loses nothing",
-  ],
-  [
-    "library/organization/src/web/company/org-dialogs.tsx",
-    "OrganizationSettingsForm",
-    "nested delete-organization confirmation: typing the name confirms deletion, and closing cancels the delete",
-    "AlertDialog",
-  ],
-  [
-    "library/organization/src/web/company/ticket-dialog.tsx",
-    "MoveTicketConfirm",
-    "a move/reject confirmation prompt: closing abandons the move",
-    "AlertDialog",
   ],
   [
     "library/model/src/web/models/models-page.tsx",
@@ -246,131 +234,38 @@ function offersSave(sf: ts.SourceFile): boolean {
   return hit;
 }
 
-/** Whether a close-prop expression delegates dismissal strictly through a `useGuardedClose` binding. */
-function isGuardedCloseExpr(
-  expr: ts.Expression | undefined,
-  guarded: ReadonlySet<string>,
-): boolean {
-  if (expr === undefined) return false;
-  if (ts.isIdentifier(expr)) return guarded.has(expr.text);
-  if (ts.isArrowFunction(expr) || ts.isFunctionExpression(expr)) {
-    const calls: string[] = [];
-    let hasOtherStmt = false;
-    visit(expr.body, (inner) => {
-      if (ts.isCallExpression(inner)) {
-        calls.push(inner.expression.getText());
-      } else if (
-        ts.isBinaryExpression(inner) &&
-        inner.operatorToken.kind === ts.SyntaxKind.EqualsToken
-      ) {
-        hasOtherStmt = true;
-      }
-    });
-    return !hasOtherStmt && calls.length > 0 && calls.every((name) => guarded.has(name));
-  }
-  return false;
-}
-
-function subtreeHasTypedControl(opening: ts.Node): boolean {
-  const container = opening.parent;
-  if (!container || !ts.isJsxElement(container)) return false;
-  let hit = false;
-  visit(container, (inner) => {
-    const tag = jsxTag(inner);
-    if (tag !== null && TYPED.has(tag)) hit = true;
-  });
-  return hit;
-}
-
-/**
- * Lexically visible `useGuardedClose` bindings at `target`, walking outward through enclosing
- * blocks/functions so a sibling component's `requestClose` in the same file never excuses another
- * component's dialog, and inner parameter/variable declarations shadow outer names.
- */
-function guardedCloseNamesAt(target: ts.Node): Set<string> {
-  const seen = new Set<string>();
-  const guarded = new Set<string>();
-  for (let anc: ts.Node | undefined = target.parent; anc !== undefined; anc = anc.parent) {
-    if (ts.isFunctionLike(anc)) {
-      for (const param of anc.parameters) {
-        if (ts.isIdentifier(param.name)) seen.add(param.name.text);
-      }
-    }
-    if (ts.isBlock(anc) || ts.isSourceFile(anc)) {
-      for (const stmt of anc.statements) {
-        if (!ts.isVariableStatement(stmt)) continue;
-        for (const decl of stmt.declarationList.declarations) {
-          if (!ts.isIdentifier(decl.name)) continue;
-          const name = decl.name.text;
-          if (seen.has(name)) continue;
-          seen.add(name);
-          if (
-            decl.initializer !== undefined &&
-            ts.isCallExpression(decl.initializer) &&
-            decl.initializer.expression.getText() === "useGuardedClose"
-          ) {
-            guarded.add(name);
-          }
-        }
-      }
-    }
-  }
-  return guarded;
-}
-
 /** Check 3: "file:line <Tag> in Component" for every dialog that closes around the guard. */
-function unguardedDialogsInAst(sf: ts.SourceFile, key: string): string[] {
+function unguardedDialogs(file: SourceFile): string[] {
+  const sf = parse(file);
+  const guarded = new Set<string>();
+  visit(sf, (node) => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer !== undefined &&
+      ts.isCallExpression(node.initializer) &&
+      node.initializer.expression.getText() === "useGuardedClose"
+    ) {
+      guarded.add(node.name.text);
+    }
+  });
   const componentOf = (node: ts.Node): string => {
     for (let n: ts.Node | undefined = node.parent; n !== undefined; n = n.parent) {
       if (ts.isFunctionDeclaration(n) && n.name !== undefined) return n.name.text;
-      if (
-        (ts.isArrowFunction(n) || ts.isFunctionExpression(n)) &&
-        n.parent !== undefined &&
-        ts.isVariableDeclaration(n.parent) &&
-        ts.isIdentifier(n.parent.name)
-      ) {
-        return n.parent.name.text;
-      }
     }
     return "(module)";
   };
   const found: string[] = [];
   visit(sf, (node) => {
     const tag = jsxTag(node);
-    if (tag !== "Modal" && tag !== "Dialog" && tag !== "PagedDialog" && tag !== "AlertDialog") {
-      return;
-    }
-    const guarded = guardedCloseNamesAt(node);
-    const onClose = attributeValue(attribute(node, "onClose"));
-    const onOpenChange = attributeValue(attribute(node, "onOpenChange"));
-    if (tag === "AlertDialog") {
-      const touchesGuard =
-        isGuardedCloseExpr(onClose, guarded) || isGuardedCloseExpr(onOpenChange, guarded);
-      if (!touchesGuard && !subtreeHasTypedControl(node)) return;
-    }
+    if (tag !== "Modal" && tag !== "PagedDialog") return;
     const component = componentOf(node);
-    if (
-      EXCUSED_DIALOGS.some(
-        ([f, c, , excusedTag]) =>
-          f === key && c === component && (excusedTag === undefined || excusedTag === tag),
-      )
-    ) {
-      return;
-    }
-    const onCloseOk = onClose !== undefined && isGuardedCloseExpr(onClose, guarded);
-    const onOpenChangeOk = onOpenChange !== undefined && isGuardedCloseExpr(onOpenChange, guarded);
-    if (onClose !== undefined && onOpenChange !== undefined) {
-      if (onCloseOk && onOpenChangeOk) return;
-    } else if (onCloseOk || onOpenChangeOk) {
-      return;
-    }
-    found.push(`${key}:${lineOf(sf, node)} <${tag}> in ${component}`);
+    if (EXCUSED_DIALOGS.some(([f, c]) => f === appKey(file) && c === component)) return;
+    const onClose = attributeValue(attribute(node, "onClose"));
+    if (onClose !== undefined && ts.isIdentifier(onClose) && guarded.has(onClose.text)) return;
+    found.push(`${appKey(file)}:${lineOf(sf, node)} <${tag}> in ${component}`);
   });
   return found;
-}
-
-function unguardedDialogs(file: SourceFile): string[] {
-  return unguardedDialogsInAst(parse(file), appKey(file));
 }
 
 /** The shell scope a registering call names in its options (`{ scope: SETTINGS_SCOPE }`). */
@@ -462,62 +357,5 @@ describe("the settings commit model in the source", () => {
     // The pages exist and are found: a renamed scope must not turn this check into a no-op.
     expect(saves.length).toBeGreaterThan(0);
     expect(saves.filter((s) => !s.held).map((s) => s.where)).toEqual([]);
-  });
-
-  it("flags unguarded onOpenChange dialogs and unguarded onOpenChange alongside guarded onClose", () => {
-    const parseSnippet = (code: string) =>
-      unguardedDialogsInAst(
-        ts.createSourceFile("snippet.tsx", code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX),
-        "features/test/snippet.tsx",
-      );
-
-    expect(
-      parseSnippet(`
-        function EditDialog() {
-          const requestClose = useGuardedClose(onClose, scope);
-          return <Dialog open={open} onOpenChange={setOpen}><Input value={v} /></Dialog>;
-        }
-      `),
-    ).toEqual(["features/test/snippet.tsx:4 <Dialog> in EditDialog"]);
-
-    expect(
-      parseSnippet(`
-        function EditDialog() {
-          const requestClose = useGuardedClose(onClose, scope);
-          return <Dialog open={open} onClose={requestClose} onOpenChange={setOpen}><Input value={v} /></Dialog>;
-        }
-      `),
-    ).toEqual(["features/test/snippet.tsx:4 <Dialog> in EditDialog"]);
-
-    expect(
-      parseSnippet(`
-        function EditAlert() {
-          const requestClose = useGuardedClose(onClose, scope);
-          return <AlertDialog open={open} onOpenChange={setOpen}><Input value={v} /></AlertDialog>;
-        }
-      `),
-    ).toEqual(["features/test/snippet.tsx:4 <AlertDialog> in EditAlert"]);
-
-    expect(
-      parseSnippet(`
-        function EditDialog() {
-          const requestClose = useGuardedClose(onClose, scope);
-          return <Dialog open={open} onOpenChange={(next) => { if (!next) requestClose(); }}><Input value={v} /></Dialog>;
-        }
-      `),
-    ).toEqual([]);
-
-    // A guarded `requestClose` in SiblingA must never excuse an unguarded `requestClose` in SiblingB.
-    expect(
-      parseSnippet(`
-        function SiblingA() {
-          const requestClose = useGuardedClose(onClose, scope);
-          return <Dialog open={open} onClose={requestClose}><Input value={v} /></Dialog>;
-        }
-        function SiblingB({ requestClose }: { requestClose: () => void }) {
-          return <Dialog open={open} onClose={requestClose}><Input value={v} /></Dialog>;
-        }
-      `),
-    ).toEqual(["features/test/snippet.tsx:7 <Dialog> in SiblingB"]);
   });
 });

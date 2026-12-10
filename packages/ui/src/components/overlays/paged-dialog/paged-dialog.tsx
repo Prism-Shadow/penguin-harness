@@ -15,9 +15,9 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { CloseButton } from "../../actions/close-button/close-button";
 import { ICON_GAP } from "../../../icon-scale";
-import { Dialog, DialogContent } from "../../../primitives/dialog";
 import { NavList, NavRow } from "../../navigation/nav-list/nav-list";
 import { InfoPopover } from "../info-popover/info-popover";
+import { Modal } from "../modal/modal";
 
 export interface PagedDialogItem<K extends string> {
   key: K;
@@ -106,64 +106,62 @@ export function PagedDialog<K extends string>({
   }, [open, active]);
 
   return (
-    <Dialog open={open} onClose={onClose}>
-      <DialogContent ariaLabel={title} widthClass="sm:max-w-4xl">
-        <div className="flex h-[min(40rem,85vh)] flex-col sm:flex-row">
-          {/* Rail: vertical on desktop, a horizontal scroller above the pane on narrow screens. */}
-          <NavList
-            ref={railRef}
-            label={title}
-            orientation="responsive"
-            className="shrink-0 border-b border-line-muted p-2 sm:w-44 sm:overflow-y-auto sm:border-b-0 sm:border-r sm:p-3"
-          >
-            {groups.map((group) => (
-              <div key={group.key} className="contents sm:mt-3 sm:block sm:first:mt-0">
-                {showGroupHeadings && group.label !== undefined && (
-                  // ui-eyebrow: the group label's rung (size, weight, tracking and case are the
-                  // theme's); only the spacing and the ink are this rail's.
-                  <p className="ui-eyebrow hidden px-2.5 pb-1 text-fg-subtle sm:block">
-                    {group.label}
-                  </p>
-                )}
-                {group.items.map((item) => (
-                  <NavRow
-                    key={item.key}
-                    label={item.label}
-                    tooltip={item.label}
-                    glyph={item.icon}
-                    {...(item.badge !== undefined ? { badge: item.badge } : {})}
-                    {...(item.ariaLabel !== undefined ? { ariaLabel: item.ariaLabel } : {})}
-                    active={item.key === active}
-                    onClick={() => onSelect(item.key)}
-                  />
-                ))}
-              </div>
-            ))}
-          </NavList>
+    <Modal open={open} onClose={onClose} title={title} headerless bare widthClass="sm:max-w-4xl">
+      <div className="flex h-[min(40rem,85vh)] flex-col sm:flex-row">
+        {/* Rail: vertical on desktop, a horizontal scroller above the pane on narrow screens. */}
+        <NavList
+          ref={railRef}
+          label={title}
+          orientation="responsive"
+          className="shrink-0 border-b border-line-muted p-2 sm:w-44 sm:overflow-y-auto sm:border-b-0 sm:border-r sm:p-3"
+        >
+          {groups.map((group) => (
+            <div key={group.key} className="contents sm:mt-3 sm:block sm:first:mt-0">
+              {showGroupHeadings && group.label !== undefined && (
+                // ui-eyebrow: the group label's rung (size, weight, tracking and case are the
+                // theme's); only the spacing and the ink are this rail's.
+                <p className="ui-eyebrow hidden px-2.5 pb-1 text-fg-subtle sm:block">
+                  {group.label}
+                </p>
+              )}
+              {group.items.map((item) => (
+                <NavRow
+                  key={item.key}
+                  label={item.label}
+                  tooltip={item.label}
+                  glyph={item.icon}
+                  {...(item.badge !== undefined ? { badge: item.badge } : {})}
+                  {...(item.ariaLabel !== undefined ? { ariaLabel: item.ariaLabel } : {})}
+                  active={item.key === active}
+                  onClick={() => onSelect(item.key)}
+                />
+              ))}
+            </div>
+          ))}
+        </NavList>
 
-          {/* min-h-0: stacked under the rail on narrow screens, a flex item's automatic minimum
-              height is its content's, so without it the pane outgrows the sheet and the body's
-              own scroller never scrolls — the bottom of a long page is cut off out of reach. */}
-          <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-            <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-4 sm:px-6 sm:pt-5">
-              <h2 className={`flex min-w-0 items-center ${ICON_GAP.row} text-lg font-semibold`}>
-                {activeItem?.heading ?? activeLabel}
-                {activeItem?.info !== undefined && (
-                  <InfoPopover label={activeLabel}>{activeItem.info}</InfoPopover>
-                )}
-              </h2>
-              <CloseButton onClose={onClose} label={closeLabel} />
-            </div>
-            {/* The pane is the dialog's one scroller for the page: the rail and the heading stay
-                put while a long page scrolls under them. Its bottom padding is the distance
-                PagedDialogFoot reaches back over; the two change together. */}
-            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3 sm:px-6 sm:pb-6">
-              {children}
-            </div>
+        {/* min-h-0: stacked under the rail on narrow screens, a flex item's automatic minimum
+            height is its content's, so without it the pane outgrows the sheet and the body's
+            own scroller never scrolls — the bottom of a long page is cut off out of reach. */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex shrink-0 items-center justify-between gap-2 px-4 pt-4 sm:px-6 sm:pt-5">
+            <h2 className={`flex min-w-0 items-center ${ICON_GAP.row} text-lg font-semibold`}>
+              {activeItem?.heading ?? activeLabel}
+              {activeItem?.info !== undefined && (
+                <InfoPopover label={activeLabel}>{activeItem.info}</InfoPopover>
+              )}
+            </h2>
+            <CloseButton onClose={onClose} label={closeLabel} />
+          </div>
+          {/* The pane is the dialog's one scroller for the page: the rail and the heading stay
+              put while a long page scrolls under them. Its bottom padding is the distance
+              PagedDialogFoot reaches back over; the two change together. */}
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-3 sm:px-6 sm:pb-6">
+            {children}
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </Modal>
   );
 }
 

@@ -18,8 +18,8 @@
  */
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
-import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
-import { Alert, AlertDescription } from "@prismshadow/penguin-ui/primitives";
+import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
+import { Notice } from "@prismshadow/penguin-ui";
 import {
   api,
   APP_CENTER_PATH,
@@ -148,7 +148,7 @@ export function LegacyBenchmarkOffer({
     void navigate(windowAddress(DEFAULT_APP, at), { replace: true });
   };
   return (
-    <Alert
+    <Notice
       tone="attention"
       className="mb-4"
       action={{
@@ -164,7 +164,7 @@ export function LegacyBenchmarkOffer({
           ),
       }}
     >
-      <AlertDescription>{S.appCenter.legacyBenchmark.notice}</AlertDescription>
-    </Alert>
+      {S.appCenter.legacyBenchmark.notice}
+    </Notice>
   );
 }

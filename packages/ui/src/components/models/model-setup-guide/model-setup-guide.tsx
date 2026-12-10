@@ -10,14 +10,7 @@
 import type { ReactNode } from "react";
 import { Button } from "../../actions/button/button";
 import { ProviderLogo } from "../../icons/logos/provider-logo";
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "../../../primitives/dialog";
+import { Modal } from "../../overlays/modal/modal";
 
 /** A provider the guide offers to connect. */
 export interface SetupProvider {
@@ -57,53 +50,52 @@ export function ModelSetupGuide({
   closeLabel,
 }: ModelSetupGuideProps) {
   return (
-    <Dialog open={open} onClose={onClose}>
-      <DialogContent widthClass="sm:max-w-lg">
-        <DialogHeader {...(closeLabel !== undefined ? { closeLabel } : {})}>
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <div className="space-y-4">
-            <div className="text-sm text-fg-muted">{body}</div>
-            <div className="divide-y divide-line-muted">
-              {providers.map((provider) => (
-                <div
-                  key={provider.id}
-                  data-setup-provider={provider.id}
-                  className="flex items-center gap-3 py-3 first:pt-0"
-                >
-                  <ProviderLogo provider={provider.id} className="h-5 w-5 shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium">{provider.label}</p>
-                    {provider.description !== undefined && (
-                      <p className="mt-0.5 text-xs text-fg-subtle">{provider.description}</p>
-                    )}
-                  </div>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    loading={provider.busy === true}
-                    onClick={provider.onConnect}
-                  >
-                    {provider.connectLabel}
-                  </Button>
-                </div>
-              ))}
-              <div className="flex items-center gap-3 py-3 last:pb-0">
-                <p className="min-w-0 flex-1 text-sm text-fg-muted">{keyText}</p>
-                <Button size="sm" onClick={keyAction.onClick}>
-                  {keyAction.label}
-                </Button>
+    <Modal
+      open={open}
+      title={title}
+      onClose={onClose}
+      widthClass="sm:max-w-lg"
+      {...(closeLabel !== undefined ? { closeLabel } : {})}
+      footer={
+        <Button size="sm" onClick={onClose}>
+          {laterLabel}
+        </Button>
+      }
+    >
+      <div className="space-y-4">
+        <div className="text-sm text-fg-muted">{body}</div>
+        <div className="divide-y divide-line-muted">
+          {providers.map((provider) => (
+            <div
+              key={provider.id}
+              data-setup-provider={provider.id}
+              className="flex items-center gap-3 py-3 first:pt-0"
+            >
+              <ProviderLogo provider={provider.id} className="h-5 w-5 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">{provider.label}</p>
+                {provider.description !== undefined && (
+                  <p className="mt-0.5 text-xs text-fg-subtle">{provider.description}</p>
+                )}
               </div>
+              <Button
+                size="sm"
+                variant="primary"
+                loading={provider.busy === true}
+                onClick={provider.onConnect}
+              >
+                {provider.connectLabel}
+              </Button>
             </div>
+          ))}
+          <div className="flex items-center gap-3 py-3 last:pb-0">
+            <p className="min-w-0 flex-1 text-sm text-fg-muted">{keyText}</p>
+            <Button size="sm" onClick={keyAction.onClick}>
+              {keyAction.label}
+            </Button>
           </div>
-        </DialogBody>
-        <DialogFooter>
-          <Button size="sm" onClick={onClose}>
-            {laterLabel}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      </div>
+    </Modal>
   );
 }

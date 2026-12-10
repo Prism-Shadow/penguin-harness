@@ -15,7 +15,7 @@
  * too long for it is cut, and shows whole on hover through the app's tooltip layer.
  */
 import { useId, useState } from "react";
-import { Button, Checkbox, Label, SearchInput } from "@prismshadow/penguin-ui/primitives";
+import { Button, Checkbox, FieldLabel, SearchInput } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** From this many listed models on, a filter box stands above the rows. */
@@ -60,7 +60,7 @@ export function ImportPickList({
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <span id={titleId} className="flex min-w-0 items-baseline gap-2">
-          <Label block={false}>{S.models.groupImportPickTitle}</Label>
+          <FieldLabel block={false}>{S.models.groupImportPickTitle}</FieldLabel>
           <span className="text-xs text-fg-muted">
             {S.models.groupImportPickCount(picked.size, ids.length)}
           </span>

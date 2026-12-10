@@ -31,8 +31,16 @@ import {
   type ReactNode,
 } from "react";
 
-import { ApprovalButtons, StreamingCaret, Text } from "@prismshadow/penguin-ui";
-import { Button, Card, CopyButton, Input, Segmented } from "@prismshadow/penguin-ui/primitives";
+import {
+  ApprovalButtons,
+  Button,
+  Card,
+  CopyButton,
+  Input,
+  Segmented,
+  StreamingCaret,
+  Text,
+} from "@prismshadow/penguin-ui";
 import {
   formatBytes,
   S,

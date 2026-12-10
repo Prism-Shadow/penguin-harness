@@ -364,7 +364,13 @@ export const en: GalleryStrings = {
     iconMarks: "Marks drawn as components",
     appIcons: "App icons",
     appIconsAside:
-      "A system app: its page's glyph on the app icon's shape, the same shape at every size",
+      "Each app is its own full-colour icon, as on a phone's home screen: one crafted object in two or three tones, lit from above and lifted off its tile by a soft shadow. About half sit on a saturated tile with a white object, half on the white tile with a vivid one, in fixed colours that do not change with the theme; the sidebar draws the same drawing on a small disc, every other surface its line glyph. An app with no icon of its own wears the default app icon, never a letter",
+    appIconForm: { tile: "App Center", favicon: "Sidebar", bare: "Elsewhere" },
+    appIconDefault: "Default app icon",
+    appIconSheet: "App icon sheet",
+    appIconSheetAside: (n) => `${n} icons at 128 / 64 / 32 / 20 / 16 / 14 px`,
+    appIconGrey: "Greyscale at 20 px",
+    appIconGreyAside: "Colour taken away, outline only: no two icons should read as one",
     durations: "Durations × easings",
     reducedNote: "Reduced motion: every change shows its end state at once.",
     liveSignal: "Live signals",
@@ -1385,7 +1391,8 @@ export const en: GalleryStrings = {
       appIcon: "App icon shape",
       appIconAside:
         "One rounded square for every app and folder; its corner scales with the icon, so a small icon is the same shape as a large one. Switch the theme to see each theme's corner",
-      appIconLetter: "Letter tile",
+      userPicture: "An uploaded picture",
+      appIconDefault: "Default app icon",
       appIconFolder: "Folder",
       userNames: ["admin", "Demo admin"],
       agents: [
@@ -1990,7 +1997,7 @@ export const en: GalleryStrings = {
     layout: {
       page: "Page and header",
       pageHint:
-        "A page header has one display title and no eyebrow; the way back sits above the title, the actions at the end of its row.",
+        "A page header has one display title and no eyebrow; the way back sits above the title, the actions at the end of its row, the page search first among them.",
       pageTitle: "Agents",
       pageInfo: "Each agent has its own prompt, tools, skills and memory.",
       pageDescription: "4 agents in this project.",
@@ -2083,9 +2090,9 @@ export const en: GalleryStrings = {
       appsRunning: "Running",
       appsBuilding: "Building",
       appsFailed: "Failed to load",
-      appsRestore: "Restore",
-      appsMinimize: "Minimize",
-      appsSettings: "View in agent settings",
+      appsFullScreen: "Full screen",
+      appsReload: "Reload",
+      appsClose: "Close",
       launch: "Launch tiles",
       launchHint:
         "What things are opened with: the app's icon over its name, two lines at most, shared by the dock's start page and the App Center. On the start page every tile is the theme glyph on the neutral tile, as in the \"+\" menu; an app's own icon appears only in the App Center. The grid takes its columns from its own width and fills its rows as evenly as it can; a short bottom dock sets icon and name side by side in rows. The arrow keys move the focus across the grid, and Enter opens.",
@@ -2195,6 +2202,18 @@ export const en: GalleryStrings = {
       log: "Log",
       logHint: "A job still running: its latest line in the body ink.",
       logLabel: "Update output",
+      steps: "Step line and log fold",
+      stepsHint:
+        "A run's steps, one per line: done, under way, failed, still to come; a step's name never changes while it runs. Under it, the log folded until asked, copied whole once open. Machine jobs and plugin installs share both.",
+      stepNames: [
+        "Download the package",
+        "Start its server module",
+        "Add to Writer",
+        "Prepare the app",
+      ],
+      stepFailed: "npm did not answer: registry.example.com could not be reached.",
+      showLog: "Show log",
+      copyLog: "Copy log",
       cards: "Entity cards",
       cardsHint:
         "The card's body is one button that opens the detail, with the controls outside it; once the card is wide enough the controls show their words, before that only their glyphs, the word as the tooltip. Below, the same cards in a 360 px column.",
@@ -2471,6 +2490,14 @@ export const en: GalleryStrings = {
       boxServerStopped: (alias: string) => `The server on ${alias} is stopped`,
       boxNote: "Messages can't be sent until it's back. What you've typed is kept.",
       boxRefreshing: (alias: string) => `${alias} is back. Updating the conversation`,
+      boxWorking: (alias: string) => `Restarting the server on ${alias}`,
+      boxWorkingStep: "Waiting for the server to start",
+      inDock: "On the dock's panels",
+      inDockHint:
+        "At the same moment the dock says what the input box says: the same cover stands over the panels' content (every panel, while the tab strip and the hide and close buttons stay usable), and each panel stays where it was, not drawn, so a terminal's scrollback and unsaved text are kept; a muted line says the panels resume once it's back. It leaves the moment the machine is back, and the panels carry on.",
+      dockNote: "The panels resume once it's back.",
+      dockPane:
+        "$ tail -f build.log\n[12:04:11] building packages/ui …\n[12:04:19] building packages/web …",
       inChat: "In a conversation",
       inChatHint:
         'A model request being retried is a line of text in the conversation, the shape of "[Aborted]": a bracketed label, the attempt and the countdown, the cause in short with the HTTP status in parentheses, then bracketed text actions on the same line. Retry now and Stop retrying while it waits, Details on every state. A ladder that ran out, or was stopped during a wait, reads "[Failed]" and offers Retry as the last line; an error no retry can fix reads "[Error]". The provider\'s own words are in the details, not on the line. Earlier messages that failed to load get the same kind of line at the top.',
@@ -2597,18 +2624,20 @@ export const en: GalleryStrings = {
       placeholder: "Type a message…",
     },
     showcase: {
-      generated: "Generated covers",
+      generated: "Icon covers",
       generatedHint:
-        "Every hue with every motif: a shipped plugin's own icon on the tile, the product's logo in the corner.",
-      logoOnly: "Without an icon",
+        "A plugin without a screenshot wears its full-colour app icon, large in the middle of a field tinted with the icon's own hue; no motif, no corner mark.",
+      logoOnly: "A third party's icon",
       logoOnlyHint:
-        "A plugin with no icon of its own: the product's logo takes the tile and is not repeated in the corner; one per motif.",
-      states: "States",
-      statesHint:
-        "A picture on its way lays its own tone down first and no generated drawing; one that loads fades in over it; one that fails gives way to the generated cover.",
-      loading: "Loading: the picture's tone",
-      loaded: "Loaded",
-      fallback: "Failed: the generated cover",
+        "A third party's monochrome line icon is drawn in white on a saturated tile its address picks; a picture icon fills the tile on the untinted field; without an icon, or once it fails to load, the default app icon.",
+      lineIcon: "Line icon",
+      pictureIcon: "Picture icon",
+      noIcon: "No icon",
+      screenshotCover: "Screenshot cover",
+      screenshotCoverHint:
+        "A plugin whose UI is distinctive may wear a real screenshot of it: the screenshot fills the same frame, top-aligned under a hairline edge; if it fails to load, the icon cover stands.",
+      screenshot: "Screenshot",
+      screenshotBroken: "Screenshot fails to load",
       layoutLabel: "Layout",
       cardView: "Card view",
       listView: "List view",
@@ -2616,7 +2645,16 @@ export const en: GalleryStrings = {
       cardsHint:
         "Short words, overlong words with the machine it came from, a card with tags, facts and two controls, one with none of them, the Web App market's card with its version chip and a bar of two one-line text actions (the second one disabled, its reason on hover), and the placeholder while a list is read. The icons at the top end switch every grid on this board between cards and the list.",
       marketCaption:
-        "The Web App market's cards: in the list each is one row — its icon tile, the title over the description, then the install action (Install, or how many Agents have it) and Quick start on the same row — two rows abreast wherever two fit.",
+        "The Web App market's card view: one action per card — Install while no Agent has the plugin, Open once one does.",
+      storeList: "Store list",
+      storeListHint:
+        "The Web App plugin market's default view: each row is the app icon, the name, one line of description, an optional quiet meta line and exactly one action at its end (Install / Open / Installed); the rest of the row opens the detail. Two columns wherever two fit. Below, the install guide's step trail: done, current and ahead.",
+      storeOpen: "Open",
+      storeInstalled: "Installed",
+      storeMeta: (agents: number) =>
+        `v0.2.18 · used by ${agents} ${agents === 1 ? "agent" : "agents"}`,
+      stepTrailCaption: "The install guide's step trail, at its second step",
+      steps: ["About", "Location", "Install", "Done"],
       shortTitle: "Goal Mode",
       shortDescription: "Loop the session on an objective until it is done.",
       longTitle:
@@ -2631,7 +2669,6 @@ export const en: GalleryStrings = {
       barTitle: "Bento Slides",
       barDescription: "From one sentence to a deck ready to present.",
       barInstall: "Install",
-      barInstalledOn: (n: number) => `Installed on ${n} ${n === 1 ? "Agent" : "Agents"}`,
       barQuickHint: "Install it on this agent first",
       tagSelected: "Selected",
       tagCategory: "Office Productivity",

@@ -15,12 +15,9 @@
  * never offers a step that goes nowhere.
  */
 import type { ReactNode } from "react";
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  PanelLeftOpenIcon,
-} from "../../../primitives/lucide-icons";
 import { useUiStrings } from "../../../strings";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
 
 export type PagerVariant = "compact" | "labelled";
 
@@ -110,7 +107,7 @@ export function Pager({
         onClick={() => step(-1)}
         className={COMPACT_STEP}
       >
-        <ChevronLeftIcon size={12} />
+        <GlyphIcon d={ICONS.chevronLeft} size={12} />
       </button>
       {position}
       <button
@@ -121,7 +118,7 @@ export function Pager({
         onClick={() => step(1)}
         className={COMPACT_STEP}
       >
-        <ChevronRightIcon size={12} />
+        <GlyphIcon d={ICONS.chevronRight} size={12} />
       </button>
       {lastPageLabel && pageCount > 1 && (
         <button
@@ -132,7 +129,7 @@ export function Pager({
           onClick={() => onChange(pageCount - 1)}
           className={`${COMPACT_STEP} ${page === pageCount - 1 ? "invisible" : ""}`}
         >
-          <PanelLeftOpenIcon size={12} />
+          <GlyphIcon d={ICONS.chevronRightPipe} size={12} />
         </button>
       )}
     </div>

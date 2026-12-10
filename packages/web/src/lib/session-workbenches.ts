@@ -56,6 +56,18 @@ export function sessionWorkbenchPage(
   };
 }
 
+/** The tool a Session tool's page id names (`sessionWorkbenchPage`'s id); null for any other page. */
+export function sessionWorkbenchKindOfPage(pageId: string): SessionWorkbenchKind | null {
+  const kind = /^app:session-tool\/([^/]+)\//.exec(pageId)?.[1];
+  if (kind === undefined) return null;
+  try {
+    const decoded = decodeURIComponent(kind);
+    return isSessionWorkbenchKind(decoded) ? decoded : null;
+  } catch {
+    return null;
+  }
+}
+
 export function sessionWorkbenchKindAt(path: string): SessionWorkbenchKind | null {
   const kind = path.split("?", 1)[0]?.match(/^\/session-tools\/([^/]+)$/)?.[1];
   return kind && isSessionWorkbenchKind(kind) ? kind : null;

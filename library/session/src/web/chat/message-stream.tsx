@@ -19,14 +19,15 @@ import {
 
 import { A2uiActionsProvider } from "@prismshadow/penguin-ui/a2ui";
 import {
+  EmptyState,
+  GlyphIcon,
+  ICONS,
   MessageBubble,
   ReportIssueAction,
   TextAction,
   exceptionReport,
   isReportable,
 } from "@prismshadow/penguin-ui";
-import { ArrowDownIcon } from "@prismshadow/penguin-ui/icons";
-import { EmptyState } from "@prismshadow/penguin-ui/primitives";
 import { useNavigate } from "react-router";
 import {
   FIND_LOAD_OLDER_EVENT,
@@ -379,8 +380,9 @@ export function MessageStream({
   findRegion?: string;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  // The Router's navigate, handed to the rendered links: an internal route (/chat/<sessionId>,
-  // /org…) is one the Router made, with its history entry and its unsaved-form guard.
+  // The Router's navigate, handed to the rendered links: an internal route (any page of the live
+  // page table — a conversation, /org…, a workbench) is one the Router made, with its history
+  // entry and its unsaved-form guard.
   const navigate = useNavigate();
   // A search of this region opens its collapsed work groups (lib/find-expand.ts).
   const revealedForFind = useRegionRevealed(scrollRef);
@@ -751,7 +753,7 @@ export function MessageStream({
           onClick={jumpToLatest}
           className="anim-pop absolute bottom-3 left-1/2 z-raised -translate-x-1/2 rounded-full border border-gray-300 bg-white p-1.5 text-gray-500 shadow-sm transition-colors duration-150 hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100"
         >
-          <ArrowDownIcon size={16} />
+          <GlyphIcon d={ICONS.arrowDown} size={16} />
         </button>
       )}
     </div>

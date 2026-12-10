@@ -1,8 +1,6 @@
 import { useState, type ReactNode } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { AgentAvatar, PickerDialog } from "@prismshadow/penguin-ui";
-import { AnvilIcon, BookOpenIcon } from "@prismshadow/penguin-ui/icons";
-import { ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
+import { AgentAvatar, GlyphIcon, ICON_SIZE, ICONS, PickerDialog } from "@prismshadow/penguin-ui";
 import {
   useAgentAvatarSrc,
   S,
@@ -107,7 +105,7 @@ export function AgentSelect({
               data-tooltip={S.skills.skillCount(agent.skillCount)}
               data-tooltip-extra
             >
-              <BookOpenIcon size={ICON_SIZE.inlineGlyph} />
+              <GlyphIcon d={ICONS.bookOpen} size={ICON_SIZE.inlineGlyph} />
               <span aria-hidden>{agent.skillCount}</span>
             </span>
             <span
@@ -116,7 +114,7 @@ export function AgentSelect({
               data-tooltip={S.workbenches.count(agent.workbenchCount ?? 0)}
               data-tooltip-extra
             >
-              <AnvilIcon size={ICON_SIZE.inlineGlyph} />
+              <GlyphIcon d={ICONS.anvil} size={ICON_SIZE.inlineGlyph} />
               <span aria-hidden>{agent.workbenchCount ?? 0}</span>
             </span>
           </>

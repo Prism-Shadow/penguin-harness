@@ -39,15 +39,20 @@
  */
 import { useEffect, type ReactNode } from "react";
 
-import type { OrgEmployeeItem, OrgEmployeeState } from "@prismshadow/penguin-server/api";
-import { Dot, Legend, useRowContextMenu, type ToneName } from "@prismshadow/penguin-ui";
-import { AlertCircleIcon, FolderIcon, MoreHorizontalIcon } from "@prismshadow/penguin-ui/icons";
+import type {
+  OrgEmployeeItem,
+  OrgEmployeeState,
+} from "@prismshadow/penguin-library-organization/types";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
+  Dot,
+  Dropdown,
+  GlyphIcon,
+  ICONS,
   ICON_SIZE,
-} from "@prismshadow/penguin-ui/primitives";
+  Legend,
+  useRowContextMenu,
+  type ToneName,
+} from "@prismshadow/penguin-ui";
 
 import {
   S,
@@ -61,6 +66,7 @@ import {
 
 import { EmployeeAvatar } from "./employee-avatar";
 import { budgetTone } from "./finance-tree";
+import { INVALID_ICON } from "./shared";
 import { CHART_NODE_H, CHART_NODE_W, workspaceTail } from "./org-chart-tree";
 import { employeeStateTone } from "./chart-view";
 
@@ -205,10 +211,10 @@ export function ChartCard({
           >
             {flag !== undefined ? (
               <span className={toneInk.danger}>
-                <AlertCircleIcon size={10} />
+                <GlyphIcon d={INVALID_ICON} size={10} />
               </span>
             ) : (
-              <FolderIcon size={10} />
+              <GlyphIcon d={ICONS.folder} size={10} />
             )}
             <span className="truncate">
               {missing ? S.company.chart.agentMissing : workspaceTail(employee.workspace)}
@@ -242,14 +248,15 @@ export function ChartCard({
           that follows, instead of toggling. Placement comes from the gesture's anchor, not
           from the wrapper — a secondary click hangs the same panel off the pointer. */}
       <div className="absolute top-1.5 right-1.5">
-        <DropdownMenu
+        <Dropdown
           open={ctx.open}
-          onOpenChange={ctx.setOpen}
+          setOpen={ctx.setOpen}
+          portal={{ direction: "down", align: "left" }}
           anchorRect={ctx.anchor}
           anchorOwner={ctx.anchorOwner}
           returnFocus={ctx.returnFocus}
-        >
-          <DropdownMenuTrigger>
+          menuClass="w-48"
+          button={
             <button
               type="button"
               data-tooltip={S.company.chart.nodeMenu}
@@ -268,20 +275,15 @@ export function ChartCard({
                 ctx.open ? "opacity-100" : "opacity-70"
               }`}
             >
-              <MoreHorizontalIcon size={ICON_SIZE.groupHeaderAction} filled />
+              <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.groupHeaderAction} filled />
             </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            portal={{ direction: "down", align: "left" }}
-            menuClass="w-48"
-            density="sm"
-          >
-            {menu(() => {
-              ctx.returnFocus()?.focus();
-              ctx.close();
-            })}
-          </DropdownMenuContent>
-        </DropdownMenu>
+          }
+        >
+          {menu(() => {
+            ctx.returnFocus()?.focus();
+            ctx.close();
+          })}
+        </Dropdown>
       </div>
     </div>
   );

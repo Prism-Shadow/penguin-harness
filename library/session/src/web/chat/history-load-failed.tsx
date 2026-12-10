@@ -18,8 +18,7 @@
  */
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
-import { ICONS, exceptionReport, isReportable } from "@prismshadow/penguin-ui";
-import { LoadFailed } from "@prismshadow/penguin-ui/primitives";
+import { ICONS, LoadFailed, exceptionReport, isReportable } from "@prismshadow/penguin-ui";
 import { HistoryMachineRetry } from "./history-machine-retry";
 import { S, machineForSession, machineLink, useMachines } from "@prismshadow/penguin-web/internal";
 

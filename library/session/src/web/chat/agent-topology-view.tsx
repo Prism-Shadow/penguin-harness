@@ -24,9 +24,16 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { AgentAvatar, DurationSlot, StatusIcon, Text } from "@prismshadow/penguin-ui";
-import { MinusIcon, PlusIcon } from "@prismshadow/penguin-ui/icons";
-import { Button, ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
+import {
+  AgentAvatar,
+  Button,
+  DurationSlot,
+  GlyphIcon,
+  ICONS,
+  ICON_SIZE,
+  StatusIcon,
+  Text,
+} from "@prismshadow/penguin-ui";
 import {
   S,
   ZOOM_MAX,
@@ -286,7 +293,7 @@ export function AgentTopologyView({
         disabled={current.scale <= ZOOM_MIN}
         onClick={() => zoomStep(-1)}
       >
-        <MinusIcon size={ICON_SIZE.rowLead} />
+        <GlyphIcon d={ICONS.minus} size={ICON_SIZE.rowLead} />
       </Button>
       <button
         type="button"
@@ -305,7 +312,7 @@ export function AgentTopologyView({
         disabled={current.scale >= ZOOM_MAX}
         onClick={() => zoomStep(1)}
       >
-        <PlusIcon size={ICON_SIZE.rowLead} />
+        <GlyphIcon d={ICONS.plus} size={ICON_SIZE.rowLead} />
       </Button>
     </div>
   );

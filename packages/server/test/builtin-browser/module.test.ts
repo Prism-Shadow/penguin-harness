@@ -7,7 +7,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { BuiltinBrowserStatus } from "../../src/api/types.js";
-import { userChannelKey } from "../../src/http/routes/events.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import {
   apiClient,
   createDesktopApp,

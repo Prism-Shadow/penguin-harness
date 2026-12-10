@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
-import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui/primitives";
+import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import { S, api, onPluginConfigSaved, toastApiError } from "@prismshadow/penguin-web/internal";
 import {
   compactionTally,

@@ -31,14 +31,7 @@
  * the call site — so no extra row appears in the happy path.
  */
 import { useState } from "react";
-import { ChevronDown } from "@prismshadow/penguin-ui";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-  Spinner,
-} from "@prismshadow/penguin-ui/primitives";
+import { ChevronDown, Dropdown, Menu, MenuRadioItem, Spinner } from "@prismshadow/penguin-ui";
 // This menu is an OptionMenu by hand (its trigger lives inside the base URL field, which
 // OptionMenu cannot do), so it takes its rows from the Menu family rather than re-spelling
 // them — a change to the family reaches it.
@@ -106,8 +99,15 @@ export function ProtocolSuffixMenu({
       ? (follow?.label ?? S.models.protocolUnset)
       : (S.models.protocolNames[value] ?? value);
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen} className="flex">
-      <DropdownMenuTrigger>
+    <Dropdown
+      open={open}
+      setOpen={setOpen}
+      className="flex"
+      // Right-aligned under the field's right edge, where the trigger sits; Dropdown still
+      // clamps the panel into the viewport, so a phone-width dialog keeps every row on screen.
+      menuClass="w-72 max-w-[calc(100vw-2rem)] origin-top-right"
+      portal={{ direction: "down", align: "right" }}
+      button={
         <button
           type="button"
           aria-haspopup="menu"
@@ -131,53 +131,45 @@ export function ProtocolSuffixMenu({
               resize the trigger, or the input's reserved padding would jump mid-detection. */}
           {detecting ? <Spinner size="xs" label={S.models.detecting} /> : <ChevronDown size={10} />}
         </button>
-      </DropdownMenuTrigger>
-      {/* Right-aligned under the field's right edge, where the trigger sits; DropdownMenu still
-          clamps the panel into the viewport, so a phone-width dialog keeps every row on screen. */}
-      <DropdownMenuContent
-        density="sm"
-        menuClass="w-72 max-w-[calc(100vw-2rem)] origin-top-right"
-        portal={{ direction: "down", align: "right" }}
-      >
+      }
+    >
+      <Menu density="sm">
         {follow !== undefined && (
-          <DropdownMenuRadioItem
+          <MenuRadioItem
             checked={value === null}
             onSelect={() => {
               setOpen(false);
               follow.onPick();
             }}
+            label={follow.label}
             description={follow.description}
-          >
-            {follow.label}
-          </DropdownMenuRadioItem>
+          />
         )}
         {stored !== null && (
-          <DropdownMenuRadioItem
+          <MenuRadioItem
             checked
             onSelect={() => setOpen(false)}
+            label={S.models.protocolNames[stored] ?? stored}
             description={
               <span className="font-mono">{protocolPathForModel("custom", stored)}</span>
             }
-          >
-            {S.models.protocolNames[stored] ?? stored}
-          </DropdownMenuRadioItem>
+          />
         )}
         {PROTOCOL_CLIENT_TYPES.map((t) => (
-          <DropdownMenuRadioItem
+          <MenuRadioItem
             key={t}
             checked={t === value}
             onSelect={() => {
               setOpen(false);
               onPick(t);
             }}
+            label={S.models.protocolNames[t] ?? t}
             // The path this protocol appends: the same string the trigger shows, so the menu
             // explains what the suffix in the field means.
             description={<span className="font-mono">{protocolPathForModel("custom", t)}</span>}
-          >
-            {S.models.protocolNames[t] ?? t}
-          </DropdownMenuRadioItem>
+          />
         ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </Menu>
+    </Dropdown>
   );
 }

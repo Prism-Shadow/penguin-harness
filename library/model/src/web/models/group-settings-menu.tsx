@@ -15,19 +15,18 @@
  */
 import { useRef, useState } from "react";
 import type { ModelProviderInfo } from "../../model-catalog/index";
-import { SettingsIcon } from "@prismshadow/penguin-ui/icons";
 import {
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuList,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  Dropdown,
+  GlyphIcon,
+  ICONS,
   ICON_SIZE,
-} from "@prismshadow/penguin-ui/primitives";
+  Menu,
+  MenuItem,
+  MenuLabel,
+  MenuRadioItem,
+  MenuSeparator,
+} from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import { HEADER_SQUARE } from "./group-header";
 import { MODEL_GROUP_SORTS, type ModelGroupSort } from "./model-sort";
@@ -51,10 +50,10 @@ export function GroupSettingsMenu({
   settings?: { onOpen: () => void; disabled: boolean } | undefined;
 }) {
   return (
-    <DropdownMenuList density="sm" label={gearName(provider)}>
-      <DropdownMenuLabel>{S.models.sortHeading}</DropdownMenuLabel>
+    <Menu density="sm" label={gearName(provider)}>
+      <MenuLabel>{S.models.sortHeading}</MenuLabel>
       {MODEL_GROUP_SORTS.map((mode) => (
-        <DropdownMenuRadioItem
+        <MenuRadioItem
           key={mode}
           label={S.models.sortModes[mode]}
           checked={mode === sort}
@@ -63,15 +62,15 @@ export function GroupSettingsMenu({
       ))}
       {settings !== undefined && (
         <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
+          <MenuSeparator />
+          <MenuItem
             label={S.models.groupSettingsEntry}
             disabled={settings.disabled}
             onSelect={settings.onOpen}
           />
         </>
       )}
-    </DropdownMenuList>
+    </Menu>
   );
 }
 
@@ -103,8 +102,13 @@ export function GroupSettingsControl({
     document.activeElement instanceof HTMLElement &&
     document.activeElement.matches(":focus-visible");
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen} className="flex shrink-0">
-      <DropdownMenuTrigger>
+    <Dropdown
+      open={open}
+      setOpen={setOpen}
+      className="flex shrink-0"
+      menuClass="w-48 max-w-[calc(100vw-2rem)] origin-top-right"
+      portal={{ direction: "down", align: "right" }}
+      button={
         <Button
           size="icon"
           variant="ghost"
@@ -118,34 +122,29 @@ export function GroupSettingsControl({
             setOpen(!open);
           }}
         >
-          <SettingsIcon size={ICON_SIZE.groupHeaderAction} />
+          <GlyphIcon d={ICONS.gear} size={ICON_SIZE.groupHeaderAction} />
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        bare
-        menuClass="w-48 max-w-[calc(100vw-2rem)] origin-top-right"
-        portal={{ direction: "down", align: "right" }}
-      >
-        <GroupSettingsMenu
-          provider={provider}
-          sort={sort}
-          onSort={(next) => {
-            close(fromKeyboard());
-            onSort(next);
-          }}
-          settings={
-            onSettings === undefined
-              ? undefined
-              : {
-                  disabled: busy,
-                  onOpen: () => {
-                    close(true);
-                    onSettings();
-                  },
-                }
-          }
-        />
-      </DropdownMenuContent>
-    </DropdownMenu>
+      }
+    >
+      <GroupSettingsMenu
+        provider={provider}
+        sort={sort}
+        onSort={(next) => {
+          close(fromKeyboard());
+          onSort(next);
+        }}
+        settings={
+          onSettings === undefined
+            ? undefined
+            : {
+                disabled: busy,
+                onOpen: () => {
+                  close(true);
+                  onSettings();
+                },
+              }
+        }
+      />
+    </Dropdown>
   );
 }

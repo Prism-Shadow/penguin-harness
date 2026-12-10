@@ -1,15 +1,6 @@
 import { useRef, useState } from "react";
-import { ICONS } from "@prismshadow/penguin-ui";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  toastSuccess,
-} from "@prismshadow/penguin-ui/primitives";
-import type { PluginIndexEntry } from "@prismshadow/penguin-server/api";
+import { ConfirmModal, ICONS, toastSuccess } from "@prismshadow/penguin-ui";
+import type { PluginIndexEntry } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   notifyPluginsChanged,
@@ -115,55 +106,39 @@ export function PackageUpdateDialog({
     agents: false,
   });
   return (
-    <AlertDialog
+    <ConfirmModal
       open
+      title={S.plugins.updatePackageTo(release.to)}
+      tone="primary"
+      glyph={ICONS.rotateCw}
+      confirmLabel={S.skills.updateAction}
+      cancelLabel={S.common.cancel}
+      busy={busy}
+      onConfirm={() => void update()}
       onClose={() => {
         if (!writing.current) onClose();
       }}
     >
-      <AlertDialogContent
-        title={S.plugins.updatePackageTo(release.to)}
-        tone="primary"
-        glyph={ICONS.rotateCw}
-      >
-        <AlertDialogBody>
-          <p>{S.plugins.packageUpdateBody(title, release.from, release.to)}</p>
-          {!release.libraryOnly && <p>{S.plugins.applyConfirmWarning(true)}</p>}
-          {busy && (
-            <div className="space-y-2" role="status">
-              <InstallProgress
-                plan={plan}
-                phase="running"
-                stage={stage}
-                progress={progress}
-                label={S.plugins.installModel.progressLabel(title)}
-                valueText={installStepWords(progress, stage)}
-              />
-              <p className="flex items-baseline justify-between gap-3">
-                <span className="min-w-0 break-words">{installStepWords(progress, stage)}</span>
-                {installAmount(progress) !== null && (
-                  <span className="shrink-0 tabular-nums text-fg-muted">
-                    {installAmount(progress)}
-                  </span>
-                )}
-              </p>
-            </div>
-          )}
-        </AlertDialogBody>
-        <AlertDialogFooter>
-          <AlertDialogCancel
-            disabled={busy}
-            onClick={() => {
-              if (!writing.current) onClose();
-            }}
-          >
-            {S.common.cancel}
-          </AlertDialogCancel>
-          <AlertDialogAction disabled={busy} onClick={() => void update()}>
-            {S.skills.updateAction}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+      <p>{S.plugins.packageUpdateBody(title, release.from, release.to)}</p>
+      {!release.libraryOnly && <p>{S.plugins.applyConfirmWarning(true)}</p>}
+      {busy && (
+        <div className="space-y-2" role="status">
+          <InstallProgress
+            plan={plan}
+            phase="running"
+            stage={stage}
+            progress={progress}
+            label={S.plugins.installModel.progressLabel(title)}
+            valueText={installStepWords(progress, stage)}
+          />
+          <p className="flex items-baseline justify-between gap-3">
+            <span className="min-w-0 break-words">{installStepWords(progress, stage)}</span>
+            {installAmount(progress) !== null && (
+              <span className="shrink-0 tabular-nums text-fg-muted">{installAmount(progress)}</span>
+            )}
+          </p>
+        </div>
+      )}
+    </ConfirmModal>
   );
 }

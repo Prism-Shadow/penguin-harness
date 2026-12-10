@@ -6,13 +6,12 @@
  * name or a mark keep their import, with the drawn form of the glyph beside them.
  */
 import type { ReactNode } from "react";
-import { IconGlyph } from "@prismshadow/penguin-ui/icons";
-import { ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
+import { GlyphIcon, ICON_SIZE } from "@prismshadow/penguin-ui";
 import { panelGlyphPath, panelLabel, type PanelId } from "./panel-registry";
 
 export { panelGlyphPath, panelLabel };
 
 /** The panel's mark, drawn at `size` (an id with no definition yet draws the puzzle piece). */
 export function panelGlyph(id: PanelId, size: number = ICON_SIZE.iconButton): ReactNode {
-  return <IconGlyph d={panelGlyphPath(id)} size={size} />;
+  return <GlyphIcon d={panelGlyphPath(id)} size={size} />;
 }

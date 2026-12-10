@@ -1173,11 +1173,10 @@ describe("engine trace round-trip", () => {
         handoffNote: HANDOFF_NOTE,
       },
       openNextContext: () => ({ llm: llm2 }),
-      buildHandoff: async (template) => {
+      buildHandoff: async (template, closing) => {
         const path = trace.currentPath();
-        return userText(
-          buildCompactionHandoff(await readTrace(path), { tracePath: path, template }),
-        );
+        const file = [...(await readTrace(path)), closing];
+        return userText(buildCompactionHandoff(file, { tracePath: path, template }));
       },
     });
     const approve: ApproveFn = async () => "allow";
@@ -1263,11 +1262,10 @@ describe("engine trace round-trip", () => {
         handoffNote: HANDOFF_NOTE,
       },
       openNextContext: () => ({ llm: llm2 }),
-      buildHandoff: async (template) => {
+      buildHandoff: async (template, closing) => {
         const path = trace.currentPath();
-        return userText(
-          buildCompactionHandoff(await readTrace(path), { tracePath: path, template }),
-        );
+        const file = [...(await readTrace(path)), closing];
+        return userText(buildCompactionHandoff(file, { tracePath: path, template }));
       },
     });
     const approve: ApproveFn = async () => "allow";

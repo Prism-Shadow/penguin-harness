@@ -26,10 +26,18 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { Navigate, Outlet, useNavigate, useParams } from "react-router";
-import type { OrganizationSummary } from "@prismshadow/penguin-server/api";
-import { Heading, PageFrame, PageHeader } from "@prismshadow/penguin-ui";
-import { Building2Icon } from "@prismshadow/penguin-ui/icons";
-import { Button, EmptyState, ICON_SIZE, Skeleton } from "@prismshadow/penguin-ui/primitives";
+import type { OrganizationSummary } from "@prismshadow/penguin-library-organization/types";
+import {
+  Button,
+  EmptyState,
+  GlyphIcon,
+  Heading,
+  ICONS,
+  ICON_SIZE,
+  PageFrame,
+  PageHeader,
+  Skeleton,
+} from "@prismshadow/penguin-ui";
 import {
   S,
   useProject,
@@ -137,7 +145,7 @@ function OrgEmptyLanding() {
     <OrgCenteredFrame>
       <div className="mx-auto max-w-2xl py-8 text-center md:py-14">
         <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-300">
-          <Building2Icon size={ICON_SIZE.sectionMark + 6} />
+          <GlyphIcon d={ICONS.building} size={ICON_SIZE.sectionMark + 6} />
         </span>
         <Heading level={1} display className="mt-4">
           {S.company.landingTitle}

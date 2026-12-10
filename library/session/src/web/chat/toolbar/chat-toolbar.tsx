@@ -5,15 +5,16 @@
  */
 import type { ReactNode, RefObject } from "react";
 import type { SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
-import { ActivityIcon, Heading, StatChip } from "@prismshadow/penguin-ui";
-import { InfoIcon, PulseIcon } from "@prismshadow/penguin-ui/icons";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
+  ActivityIcon,
+  Dropdown,
+  GlyphIcon,
+  Heading,
+  ICONS,
   ICON_GAP,
   ICON_SIZE,
-} from "@prismshadow/penguin-ui/primitives";
+  StatChip,
+} from "@prismshadow/penguin-ui";
 import {
   S,
   STAT_ICONS,
@@ -113,8 +114,11 @@ export function ChatToolbar({
           count while any process is alive) and clicking them opens the details card; narrow
           viewports collapse the whole thing to the single info icon. There is no separate
           info icon while the chips are visible. */}
-      <DropdownMenu open={infoOpen} onOpenChange={setInfoOpen}>
-        <DropdownMenuTrigger>
+      <Dropdown
+        open={infoOpen}
+        setOpen={setInfoOpen}
+        menuClass="right-0 top-full mt-1 w-96 max-w-[calc(100vw-1.5rem)] origin-top-right"
+        button={
           <button
             type="button"
             data-tooltip={S.chat.infoPanel}
@@ -165,24 +169,20 @@ export function ChatToolbar({
                   data-tooltip={S.chat.backgroundTasks(backgroundCount)}
                   className={`flex shrink-0 items-center ${ICON_GAP.tight} font-mono text-xs ${toneInk.busy}`}
                 >
-                  <PulseIcon />
+                  <GlyphIcon d={ICONS.pulse} />
                   {backgroundCount}
                 </span>
               )}
             </span>
             {/* Narrow: the info icon alone (the chips would crowd the title out). */}
             <span className="flex h-7 w-7 items-center justify-center text-gray-500 sm:hidden dark:text-gray-400">
-              <InfoIcon size={ICON_SIZE.navRow} />
+              <GlyphIcon d={ICONS.info} size={ICON_SIZE.navRow} />
             </span>
           </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          bare
-          menuClass="right-0 top-full mt-1 w-96 max-w-[calc(100vw-1.5rem)] origin-top-right"
-        >
-          {children}
-        </DropdownMenuContent>
-      </DropdownMenu>
+        }
+      >
+        {children}
+      </Dropdown>
     </div>
   );
 }

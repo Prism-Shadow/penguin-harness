@@ -17,8 +17,7 @@
  */
 import { useId, useState } from "react";
 import { FONT_CREDITS, ICON_CREDITS } from "@prismshadow/penguin-ui/fonts-credits";
-import { Chevron, Text, type ThemeId } from "@prismshadow/penguin-ui";
-import { ICON_GAP } from "@prismshadow/penguin-ui/primitives";
+import { type ThemeId, Chevron, ICON_GAP, Text } from "@prismshadow/penguin-ui";
 
 import { S } from "../../lib/strings";
 

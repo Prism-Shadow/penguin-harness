@@ -16,19 +16,14 @@
  */
 import type { ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { AlertStrip } from "../../../primitives/alert";
-import {
-  AlertCircleIcon,
-  InfoIcon,
-  PenLineIcon,
-  PlusGlyphIcon,
-  ServerIcon,
-} from "../../../primitives/lucide-icons";
 import { Button } from "../../actions/button/button";
 import { Pill } from "../../feedback/pill/pill";
+import { NoticeStrip } from "../../feedback/notice/notice-strip";
 import { Checkbox } from "../../forms/checkbox/checkbox";
 import { SearchInput } from "../../forms/search-input/search-input";
-import { Tabs, TabsList, TabsTrigger } from "../../navigation/tabs/tabs";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
+import { Tabs } from "../../navigation/tabs/tabs";
 import type { TabItem } from "../../navigation/tabs/tabs";
 
 export interface AddMachineShellProps<K extends string = string> {
@@ -56,35 +51,21 @@ export function AddMachineShell<K extends string>({
     <div className="space-y-4">
       <p className="text-sm">{intro}</p>
       <div>
-        <Tabs
-          value={tab}
-          onValueChange={(next) => {
-            const match = tabs.find((item) => item.key === next);
-            if (match !== undefined) onTab(match.key);
-          }}
-        >
-          <TabsList>
-            {tabs.map((item) => (
-              <TabsTrigger key={item.key} value={item.key} badge={item.badge}>
-                {item.label}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        <Tabs items={tabs} active={tab} onChange={onTab} />
         <div role="tabpanel" aria-label={active?.label ?? tab} data-tab={tab} className="pt-4">
           {children}
         </div>
       </div>
       {error !== null && (
-        <AlertStrip
+        <NoticeStrip
           tone="attention"
           className="flex items-start gap-1.5 rounded-md border px-3 py-2 text-sm"
         >
           <span data-slot="icon" className="mt-1 shrink-0">
-            <AlertCircleIcon size={ICON_SIZE.inlineGlyph} />
+            <GlyphIcon d={ICONS.alertCircle} size={ICON_SIZE.inlineGlyph} />
           </span>
           <span>{error}</span>
-        </AlertStrip>
+        </NoticeStrip>
       )}
     </div>
   );
@@ -124,7 +105,7 @@ export function MachineHostRow({
         }`}
       >
         <Checkbox checked={checked} onChange={onToggle} aria-label={alias} />
-        <ServerIcon size={ICON_SIZE.rowLead} className="shrink-0 text-fg-subtle" />
+        <GlyphIcon d={ICONS.server} size={ICON_SIZE.rowLead} className="shrink-0 text-fg-subtle" />
         <span className="flex min-w-0 flex-1 items-baseline gap-2">
           <span className="truncate font-mono text-sm">
             {segments.length === 0
@@ -170,11 +151,15 @@ export function MachineHostList({
     return (
       <div data-empty="no-hosts" className="flex flex-col items-start gap-3 py-2">
         <p className="flex items-start gap-2 text-sm text-fg-muted">
-          <InfoIcon size={ICON_SIZE.inlineGlyph} className="mt-1 shrink-0 text-fg-subtle" />
+          <GlyphIcon
+            d={ICONS.info}
+            size={ICON_SIZE.inlineGlyph}
+            className="mt-1 shrink-0 text-fg-subtle"
+          />
           {exhausted.text}
         </p>
         <Button size="sm" variant="secondary" data-action="to-manual" onClick={exhausted.onAction}>
-          <PenLineIcon size={ICON_SIZE.inlineGlyph} />
+          <GlyphIcon d={ICONS.penLine} size={ICON_SIZE.inlineGlyph} />
           {exhausted.actionLabel}
         </Button>
       </div>
@@ -248,7 +233,7 @@ export function AddMachineFooter({
         data-action="add"
         onClick={onSubmit}
       >
-        <PlusGlyphIcon size={ICON_SIZE.inlineGlyph} />
+        <GlyphIcon d={ICONS.plus} size={ICON_SIZE.inlineGlyph} />
         {submitLabel}
       </Button>
     </>

@@ -1,29 +1,25 @@
 import { useEffect, useState, type ReactNode } from "react";
+import type { CommandPolicyDto } from "@prismshadow/penguin-server/api";
 import type {
   CommandPolicyActionDto,
-  CommandPolicyDto,
   CommandPolicyRuleDto,
-} from "@prismshadow/penguin-server/api";
-import { PagedDialogFoot, Pager } from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-library-machine/contract";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
   Button,
+  ConfirmModal,
   FieldLegend,
   Input,
+  PagedDialogFoot,
+  Pager,
   Segmented,
   SettingRow,
   Switch,
-  Waiting,
   toastError,
   toastSuccess,
   useFormDraft,
   useSaving,
-} from "@prismshadow/penguin-ui/primitives";
+  Waiting,
+} from "@prismshadow/penguin-ui";
 import {
   ApiError,
   S,
@@ -432,23 +428,18 @@ export function SecurityPolicySection({
           )}
         </>
       )}
-      <AlertDialog open={confirmRestore} onClose={() => setConfirmRestore(false)}>
-        <AlertDialogContent title={S.project.commandPolicyRestore}>
-          <AlertDialogBody>
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              {S.project.commandPolicyRestoreConfirm}
-            </p>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setConfirmRestore(false)}>
-              {S.common.cancel}
-            </AlertDialogCancel>
-            <AlertDialogAction onClick={restoreDefaults}>
-              {S.project.commandPolicyRestore}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmModal
+        open={confirmRestore}
+        title={S.project.commandPolicyRestore}
+        onClose={() => setConfirmRestore(false)}
+        onConfirm={restoreDefaults}
+        confirmLabel={S.project.commandPolicyRestore}
+        cancelLabel={S.common.cancel}
+      >
+        <p className="text-sm text-gray-600 dark:text-gray-300">
+          {S.project.commandPolicyRestoreConfirm}
+        </p>
+      </ConfirmModal>
     </div>
   );
 }

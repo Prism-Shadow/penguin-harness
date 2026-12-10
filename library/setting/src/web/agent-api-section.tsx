@@ -10,17 +10,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type { ServerSettingsResponse } from "@prismshadow/penguin-server/api";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  SettingsGroup,
-  SettingsSection,
-  ToggleRow,
-} from "@prismshadow/penguin-ui/primitives";
+import { ConfirmModal, SettingsGroup, SettingsSection, ToggleRow } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toneInk, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
 
@@ -45,28 +35,23 @@ export function AgentApiServerOffConfirm({
   onSettled: (outcome: { enabled: boolean } | { error: unknown }) => void;
 }) {
   return (
-    <AlertDialog open={open} onClose={onClose}>
-      <AlertDialogContent title={S.settings.agentApiOffTitle}>
-        <AlertDialogBody>
-          <p className="text-sm text-fg-muted">{S.settings.agentApiOffConfirm}</p>
-        </AlertDialogBody>
-        <AlertDialogFooter>
-          <AlertDialogCancel onClick={onClose}>{S.common.cancel}</AlertDialogCancel>
-          <AlertDialogAction
-            onClick={() => {
-              onClose();
-              onWriting();
-              switchOffAgentApiServer().then(
-                (res) => onSettled({ enabled: res.settings.agentApiEnabled }),
-                (error: unknown) => onSettled({ error }),
-              );
-            }}
-          >
-            {S.settings.agentApiOff}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmModal
+      open={open}
+      title={S.settings.agentApiOffTitle}
+      onClose={onClose}
+      onConfirm={() => {
+        onClose();
+        onWriting();
+        switchOffAgentApiServer().then(
+          (res) => onSettled({ enabled: res.settings.agentApiEnabled }),
+          (error: unknown) => onSettled({ error }),
+        );
+      }}
+      confirmLabel={S.settings.agentApiOff}
+      cancelLabel={S.common.cancel}
+    >
+      <p className="text-sm text-fg-muted">{S.settings.agentApiOffConfirm}</p>
+    </ConfirmModal>
   );
 }
 

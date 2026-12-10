@@ -6,8 +6,7 @@ import {
   renderMainSessionList,
 } from "@prismshadow/penguin-library-session/web";
 import { sectionsIn } from "../../lib/sidebar-modes";
-import { NavRow, SidebarFrame, SidebarNavArea } from "@prismshadow/penguin-ui";
-import { Segmented } from "@prismshadow/penguin-ui/primitives";
+import { NavRow, Segmented, SidebarFrame, SidebarNavArea } from "@prismshadow/penguin-ui";
 import { S } from "../../lib/strings";
 
 import { NEW_CHAT_ICON } from "../../lib/main-sidebar-persistence";

@@ -63,16 +63,13 @@ import type {
 } from "react";
 import type { Components } from "react-markdown";
 import { ICON_SIZE } from "../../../icon-scale";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "../../../primitives/dropdown-menu";
-import { AlignLeftIcon, SearchIcon } from "../../../primitives/lucide-icons";
 import { useUiStrings } from "../../../strings";
 import { filesActionClass } from "../../files/files-frame/files-frame";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
 import { useMeasuredWidth } from "../../layout/measure/use-measured-width";
 import { navRowClass } from "../../navigation/nav-list/nav-list";
+import { Dropdown } from "../../overlays/dropdown/dropdown";
 import { clearHighlights, indexRegions, paintHits, revealHit } from "../find/find-dom";
 import type { FindHit } from "../find/find-dom";
 import { FindField } from "../find/find-field";
@@ -479,12 +476,13 @@ export function ReaderTools({
   return (
     <span className={`flex shrink-0 items-center gap-1 ${className}`}>
       {outline && (
-        <DropdownMenu
+        <Dropdown
           open={reader.outlineOpen}
           setOpen={reader.setOutlineOpen}
+          portal={{ direction: "down", align: "right" }}
           className="shrink-0"
-        >
-          <DropdownMenuTrigger>
+          menuClass="w-64 max-h-[60vh] overflow-y-auto p-1"
+          button={
             <button
               type="button"
               aria-label={t.outline}
@@ -493,19 +491,14 @@ export function ReaderTools({
               onClick={() => reader.setOutlineOpen(!reader.outlineOpen)}
               className={filesActionClass}
             >
-              <AlignLeftIcon size={ICON_SIZE.iconButton} />
+              <GlyphIcon d={ICONS.textLines} size={ICON_SIZE.iconButton} />
             </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            bare
-            portal={{ direction: "down", align: "right" }}
-            menuClass="w-64 max-h-[60vh] overflow-y-auto p-1"
-          >
-            <nav aria-label={t.outline}>
-              <OutlineRows reader={reader} onChosen={() => reader.setOutlineOpen(false)} />
-            </nav>
-          </DropdownMenuContent>
-        </DropdownMenu>
+          }
+        >
+          <nav aria-label={t.outline}>
+            <OutlineRows reader={reader} onChosen={() => reader.setOutlineOpen(false)} />
+          </nav>
+        </Dropdown>
       )}
       {!reader.findOpen && (
         <button
@@ -517,7 +510,7 @@ export function ReaderTools({
           onClick={reader.openFind}
           className={filesActionClass}
         >
-          <SearchIcon size={ICON_SIZE.iconButton} />
+          <GlyphIcon d={ICONS.search} size={ICON_SIZE.iconButton} />
         </button>
       )}
     </span>

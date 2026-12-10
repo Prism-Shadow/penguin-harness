@@ -7,8 +7,8 @@
  * `data-verb` names each button for whatever reads the markup.
  */
 import { ICON_SIZE } from "../../../icon-scale";
-import { IconGlyph } from "../../../primitives/lucide-icons";
 import { Button } from "../../actions/button/button";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 
 /** One verb: its key, word and glyph, whether it is the primary, and whether it waits. */
 export interface MachineToolbarItem<V extends string = string> {
@@ -51,7 +51,7 @@ export function MachineToolbar<V extends string>({
             disabled={busy || item.held}
             onClick={() => onAct(item.verb)}
           >
-            <IconGlyph d={item.glyph} size={ICON_SIZE.inlineGlyph} />
+            <GlyphIcon d={item.glyph} size={ICON_SIZE.inlineGlyph} />
             {item.label}
           </Button>
         ))}

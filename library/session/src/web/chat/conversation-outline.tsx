@@ -43,13 +43,7 @@ import {
   type RefObject,
 } from "react";
 
-import { Dot } from "@prismshadow/penguin-ui";
-import { PanelLeftTextIcon } from "@prismshadow/penguin-ui/icons";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "@prismshadow/penguin-ui/primitives";
+import { Dot, Dropdown, GlyphIcon, ICONS } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import {
   type OutlineEntry,
@@ -420,8 +414,14 @@ export function OutlineMenuButton({
   };
 
   return (
-    <DropdownMenu open={open} onOpenChange={setOpenComputing}>
-      <DropdownMenuTrigger>
+    <Dropdown
+      open={open}
+      setOpen={setOpenComputing}
+      // Portaled: it drops over the docks, and nothing in the Chat window or laid over it may
+      // cover it.
+      portal={{ direction: "down", align: "right" }}
+      menuClass="w-72 max-w-[calc(100vw-1.5rem)]"
+      button={
         <button
           type="button"
           data-tooltip={S.chat.outlineTitle}
@@ -429,58 +429,51 @@ export function OutlineMenuButton({
           onClick={() => setOpenComputing(!open)}
           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-500 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
         >
-          <PanelLeftTextIcon size={15} />
+          <GlyphIcon d={ICONS.panelLeftText} size={15} />
         </button>
-      </DropdownMenuTrigger>
-      {/* Portaled: it drops over the docks, and nothing in the Chat window or laid over it may
-          cover it. */}
-      <DropdownMenuContent
-        bare
-        portal={{ direction: "down", align: "right" }}
-        menuClass="w-72 max-w-[calc(100vw-1.5rem)]"
-      >
-        <div className="max-h-[60vh] overflow-y-auto py-1">
-          {entries.map((entry) => {
-            const answer = answerPreview(entry, entries, running, 80);
-            const active = entry.anchorId === activeId;
-            return (
-              <button
-                key={entry.anchorId}
-                type="button"
-                data-outline-menu-entry={entry.anchorId}
-                aria-current={active || undefined}
-                onClick={() => {
-                  jumpToAnchor(scrollRef.current, entry.anchorId);
-                  setOpen(false);
-                }}
-                className={`block w-full px-3 py-1.5 text-left transition-colors duration-150 ${
-                  active
-                    ? "bg-gray-100 dark:bg-gray-800"
-                    : "hover:bg-gray-50 dark:hover:bg-gray-800/60"
+      }
+    >
+      <div className="max-h-[60vh] overflow-y-auto py-1">
+        {entries.map((entry) => {
+          const answer = answerPreview(entry, entries, running, 80);
+          const active = entry.anchorId === activeId;
+          return (
+            <button
+              key={entry.anchorId}
+              type="button"
+              data-outline-menu-entry={entry.anchorId}
+              aria-current={active || undefined}
+              onClick={() => {
+                jumpToAnchor(scrollRef.current, entry.anchorId);
+                setOpen(false);
+              }}
+              className={`block w-full px-3 py-1.5 text-left transition-colors duration-150 ${
+                active
+                  ? "bg-gray-100 dark:bg-gray-800"
+                  : "hover:bg-gray-50 dark:hover:bg-gray-800/60"
+              }`}
+            >
+              <span
+                className={`block truncate text-sm ${
+                  entry.question === ""
+                    ? "italic text-gray-500 dark:text-gray-400"
+                    : "font-medium text-gray-800 dark:text-gray-200"
                 }`}
               >
-                <span
-                  className={`block truncate text-sm ${
-                    entry.question === ""
-                      ? "italic text-gray-500 dark:text-gray-400"
-                      : "font-medium text-gray-800 dark:text-gray-200"
-                  }`}
-                >
-                  {entry.question || S.chat.outlineNoText}
+                {entry.question || S.chat.outlineNoText}
+              </span>
+              {answer !== "" && (
+                <span className="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400">
+                  {entry.answer === "" && (
+                    <Dot tone="success" pulse className="mr-1.5 align-middle" />
+                  )}
+                  {answer}
                 </span>
-                {answer !== "" && (
-                  <span className="mt-0.5 block truncate text-xs text-gray-500 dark:text-gray-400">
-                    {entry.answer === "" && (
-                      <Dot tone="success" pulse className="mr-1.5 align-middle" />
-                    )}
-                    {answer}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </DropdownMenuContent>
-    </DropdownMenu>
+              )}
+            </button>
+          );
+        })}
+      </div>
+    </Dropdown>
   );
 }

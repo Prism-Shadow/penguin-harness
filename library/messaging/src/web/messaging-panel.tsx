@@ -23,12 +23,7 @@
  * conversation. Hiding the dock takes nothing away and asks nothing.
  */
 import { useEffect } from "react";
-import {
-  Button,
-  Skeleton,
-  guardLeave,
-  useUnsavedChanges,
-} from "@prismshadow/penguin-ui/primitives";
+import { Button, Skeleton, guardLeave, useUnsavedChanges } from "@prismshadow/penguin-ui";
 import { S, setCloseGuard } from "@prismshadow/penguin-web/internal";
 import { tabKey } from "@prismshadow/penguin-web/internal-hub";
 import {

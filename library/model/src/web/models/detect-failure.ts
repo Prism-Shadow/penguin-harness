@@ -5,7 +5,7 @@
  * failure and offers 「[报告问题]」. The probed URLs stay out of the report: they are the
  * person's base URL.
  */
-import { toastError } from "@prismshadow/penguin-ui/primitives";
+import { toastError } from "@prismshadow/penguin-ui";
 import { toldFailure, S, toastApiError, toastFailure } from "@prismshadow/penguin-web/internal";
 /** Why the detection came to nothing: a check, no protocol answered, or a failed request. */
 export type DetectMiss = "check" | "none" | { error: unknown };

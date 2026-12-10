@@ -32,38 +32,29 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 
+import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
   AgentCreateRequest,
-  AgentSummary,
   PluginItem,
   SkillMetadataItem,
-} from "@prismshadow/penguin-server/api";
-import { ICONS, MenuSelectBody } from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-library-plugin/types";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
   Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  ConfirmModal,
   FieldError,
   FieldHint,
+  FieldLabel,
   FormPicker,
+  ICONS,
   InfoPopover,
   Input,
-  Label,
+  MenuSelectBody,
+  Modal,
   Textarea,
   discardUnsaved,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, SEMANTIC_ID_PATTERN, failureNode } from "@prismshadow/penguin-web/internal";
 import {
@@ -352,208 +343,12 @@ function CreateAgentForm({
 
   return (
     <>
-      <Dialog open onClose={requestClose}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{S.agent.createTitle}</DialogTitle>
-          </DialogHeader>
-          <DialogBody>
-            <div className="space-y-3">
-              {/* Where the Agent is created, first: everything below is read from that server. Only
-                once there is a machine to pick. */}
-              {machines.length > 0 && (
-                <div>
-                  <div className="mb-1 flex items-center gap-1">
-                    <Label block={false}>{S.agent.createLocation}</Label>
-                    <InfoPopover label={S.agent.createLocation}>
-                      {S.agent.createLocationInfo}
-                    </InfoPopover>
-                  </div>
-                  {/* The dialog's own dropdown, as wide as the Plugins field's, over a one-choice menu. */}
-                  <FormPicker
-                    size="sm"
-                    open={locationOpen}
-                    setOpen={setLocationOpen}
-                    label={
-                      location === null ? S.agent.createLocationHere : (machineLabel ?? location)
-                    }
-                    ariaLabel={S.agent.createLocation}
-                    disabled={busy}
-                    menuClass="w-[26rem]"
-                  >
-                    <MenuSelectBody
-                      options={[{ value: HERE, label: S.agent.createLocationHere }, ...machines]}
-                      value={location ?? HERE}
-                      onPick={(next) => {
-                        setLocationOpen(false);
-                        if (next === (location ?? HERE)) return;
-                        form.patch({
-                          location: next === HERE ? null : next,
-                          plugins: null,
-                          skillsDir: "",
-                          dirSkills: [],
-                        });
-                      }}
-                    />
-                  </FormPicker>
-                </div>
-              )}
-              {/* The name comes first and the id is derived from it: an id is the harder half to
-            invent, and naming the Agent is where anyone starts anyway. */}
-              <Input
-                label={S.common.name}
-                size="sm"
-                value={name}
-                onChange={(e) => form.patch({ name: e.target.value })}
-                hint={S.agent.nameHint}
-                autoFocus
-              />
-              <SemanticIdField
-                projectId={projectId}
-                kind="agent"
-                label={S.agent.id}
-                hint={S.agent.idHint}
-                generateHint={S.agent.idGenerateHint}
-                value={agentId}
-                source={name.trim() || description}
-                error={idError}
-                disabled={busy}
-                onChange={(next) => {
-                  form.patch({ agentId: next });
-                  setRefused(undefined);
-                }}
-              />
-              <Textarea
-                label={S.agent.description}
-                size="sm"
-                rows={3}
-                value={description}
-                onChange={(e) => form.patch({ description: e.target.value })}
-              />
-              {/* Seed plugins: the form-variant picker (same trigger as the schedule dialog's
-          model and workspace pickers) over the shared multi-select panel, so a dialog field
-          and the composer's dropdown offer one list with one set of row semantics. */}
-              <div>
-                <Label>{S.agent.createPlugins}</Label>
-                <FormPicker
-                  size="sm"
-                  open={pluginsOpen}
-                  setOpen={setPluginsOpen}
-                  label={
-                    plugins.length === 0
-                      ? S.agent.createPluginsPlaceholder
-                      : S.agent.createPluginsPicked(plugins.length)
-                  }
-                  muted={plugins.length === 0}
-                  ariaLabel={S.agent.createPlugins}
-                  disabled={busy}
-                  menuClass="w-[26rem]"
-                >
-                  <SkillPickList
-                    skills={library ?? []}
-                    selected={plugins}
-                    onToggle={(pluginName) =>
-                      setDraft((d) => ({
-                        ...d,
-                        plugins: toggleSkillName(d.plugins ?? libraryDefaults, pluginName),
-                      }))
-                    }
-                    onSelectAll={(names) =>
-                      setDraft((d) => ({
-                        ...d,
-                        plugins: addSkillNames(d.plugins ?? libraryDefaults, names),
-                      }))
-                    }
-                    onSelectNone={(names) =>
-                      setDraft((d) => ({
-                        ...d,
-                        plugins: removeSkillNames(d.plugins ?? libraryDefaults, names),
-                      }))
-                    }
-                    emptyHint={library === null ? S.common.loading : S.agent.createPluginsEmpty}
-                    searchPlaceholder={S.plugins.searchPlaceholder}
-                  />
-                </FormPicker>
-                {libraryError ? (
-                  <FieldError>{libraryError}</FieldError>
-                ) : (
-                  <FieldHint>{S.agent.createPluginsHint}</FieldHint>
-                )}
-              </div>
-              {/* Skills a checkout already carries: pick the project directory, then pick from what
-          its .agents/skills / .claude/skills hold. Separate from the library field because a
-          directory Skill may share a library plugin's Skill name and still be the one installed. */}
-              <div>
-                <Label>{S.agent.createDirSkills}</Label>
-                <WorkspaceSelect
-                  // Keyed by the location: a picker browsing one server is not reused for another.
-                  key={location ?? HERE}
-                  projectId={projectId ?? ""}
-                  workspace={skillsDir}
-                  onChange={(next) => form.patch({ skillsDir: next })}
-                  machineId={location}
-                  chooseMachine={false}
-                  variant="form"
-                  fieldLabel={S.agent.createDirSkills}
-                  emptyLabel={S.agent.createDirSkillsPick}
-                  clearLabel={S.agent.createDirSkillsClear}
-                />
-                {skillsDir && dirSkills !== null && dirSkills.length > 0 && (
-                  <div className="mt-2">
-                    <FormPicker
-                      size="sm"
-                      open={dirSkillsOpen}
-                      setOpen={setDirSkillsOpen}
-                      label={
-                        pickedDirSkills.length === 0
-                          ? S.agent.createSkillsPlaceholder
-                          : S.agent.createSkillsPicked(pickedDirSkills.length)
-                      }
-                      muted={pickedDirSkills.length === 0}
-                      ariaLabel={S.agent.createDirSkills}
-                      disabled={busy}
-                      menuClass="w-[26rem]"
-                    >
-                      <SkillPickList
-                        skills={dirSkills}
-                        selected={pickedDirSkills}
-                        onToggle={(skillName) =>
-                          setDraft((d) => ({
-                            ...d,
-                            dirSkills: toggleSkillName(d.dirSkills, skillName),
-                          }))
-                        }
-                        onSelectAll={(names) =>
-                          setDraft((d) => ({ ...d, dirSkills: addSkillNames(d.dirSkills, names) }))
-                        }
-                        onSelectNone={(names) =>
-                          setDraft((d) => ({
-                            ...d,
-                            dirSkills: removeSkillNames(d.dirSkills, names),
-                          }))
-                        }
-                        emptyHint={S.agent.createDirSkillsEmpty}
-                      />
-                    </FormPicker>
-                  </div>
-                )}
-                {dirSkillsError ? (
-                  <FieldError>{dirSkillsError}</FieldError>
-                ) : (
-                  <FieldHint>
-                    {!skillsDir
-                      ? S.agent.createDirSkillsHint
-                      : dirSkills === null
-                        ? S.common.loading
-                        : dirSkills.length === 0
-                          ? S.agent.createDirSkillsEmpty
-                          : S.agent.createDirSkillsFound(dirSkills.length)}
-                  </FieldHint>
-                )}
-              </div>
-            </div>
-          </DialogBody>
-          <DialogFooter>
+      <Modal
+        open
+        title={S.agent.createTitle}
+        onClose={requestClose}
+        footer={
+          <>
             {onImport !== undefined && (
               <p className="mr-auto flex flex-wrap items-center gap-x-2 text-xs text-fg-muted">
                 <span>{S.agent.createFromFileHint}</span>
@@ -573,41 +368,224 @@ function CreateAgentForm({
             >
               {S.common.create}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          {/* Where the Agent is created, first: everything below is read from that server. Only
+            once there is a machine to pick. */}
+          {machines.length > 0 && (
+            <div>
+              <div className="mb-1 flex items-center gap-1">
+                <FieldLabel block={false}>{S.agent.createLocation}</FieldLabel>
+                <InfoPopover label={S.agent.createLocation}>
+                  {S.agent.createLocationInfo}
+                </InfoPopover>
+              </div>
+              {/* The dialog's own dropdown, as wide as the Plugins field's, over a one-choice menu. */}
+              <FormPicker
+                size="sm"
+                open={locationOpen}
+                setOpen={setLocationOpen}
+                label={location === null ? S.agent.createLocationHere : (machineLabel ?? location)}
+                ariaLabel={S.agent.createLocation}
+                disabled={busy}
+                menuClass="w-[26rem]"
+              >
+                <MenuSelectBody
+                  options={[{ value: HERE, label: S.agent.createLocationHere }, ...machines]}
+                  value={location ?? HERE}
+                  onPick={(next) => {
+                    setLocationOpen(false);
+                    if (next === (location ?? HERE)) return;
+                    form.patch({
+                      location: next === HERE ? null : next,
+                      plugins: null,
+                      skillsDir: "",
+                      dirSkills: [],
+                    });
+                  }}
+                />
+              </FormPicker>
+            </div>
+          )}
+          {/* The name comes first and the id is derived from it: an id is the harder half to
+            invent, and naming the Agent is where anyone starts anyway. */}
+          <Input
+            label={S.common.name}
+            size="sm"
+            value={name}
+            onChange={(e) => form.patch({ name: e.target.value })}
+            hint={S.agent.nameHint}
+            autoFocus
+          />
+          <SemanticIdField
+            projectId={projectId}
+            kind="agent"
+            label={S.agent.id}
+            hint={S.agent.idHint}
+            generateHint={S.agent.idGenerateHint}
+            value={agentId}
+            source={name.trim() || description}
+            error={idError}
+            disabled={busy}
+            onChange={(next) => {
+              form.patch({ agentId: next });
+              setRefused(undefined);
+            }}
+          />
+          <Textarea
+            label={S.agent.description}
+            size="sm"
+            rows={3}
+            value={description}
+            onChange={(e) => form.patch({ description: e.target.value })}
+          />
+          {/* Seed plugins: the form-variant picker (same trigger as the schedule dialog's
+          model and workspace pickers) over the shared multi-select panel, so a dialog field
+          and the composer's dropdown offer one list with one set of row semantics. */}
+          <div>
+            <FieldLabel>{S.agent.createPlugins}</FieldLabel>
+            <FormPicker
+              size="sm"
+              open={pluginsOpen}
+              setOpen={setPluginsOpen}
+              label={
+                plugins.length === 0
+                  ? S.agent.createPluginsPlaceholder
+                  : S.agent.createPluginsPicked(plugins.length)
+              }
+              muted={plugins.length === 0}
+              ariaLabel={S.agent.createPlugins}
+              disabled={busy}
+              menuClass="w-[26rem]"
+            >
+              <SkillPickList
+                skills={library ?? []}
+                selected={plugins}
+                onToggle={(pluginName) =>
+                  setDraft((d) => ({
+                    ...d,
+                    plugins: toggleSkillName(d.plugins ?? libraryDefaults, pluginName),
+                  }))
+                }
+                onSelectAll={(names) =>
+                  setDraft((d) => ({
+                    ...d,
+                    plugins: addSkillNames(d.plugins ?? libraryDefaults, names),
+                  }))
+                }
+                onSelectNone={(names) =>
+                  setDraft((d) => ({
+                    ...d,
+                    plugins: removeSkillNames(d.plugins ?? libraryDefaults, names),
+                  }))
+                }
+                emptyHint={library === null ? S.common.loading : S.agent.createPluginsEmpty}
+                searchPlaceholder={S.plugins.searchPlaceholder}
+                noMatchHint={S.chat.pluginsNoMatch}
+              />
+            </FormPicker>
+            {libraryError ? (
+              <FieldError>{libraryError}</FieldError>
+            ) : (
+              <FieldHint>{S.agent.createPluginsHint}</FieldHint>
+            )}
+          </div>
+          {/* Skills a checkout already carries: pick the project directory, then pick from what
+          its .agents/skills / .claude/skills hold. Separate from the library field because a
+          directory Skill may share a library plugin's Skill name and still be the one installed. */}
+          <div>
+            <FieldLabel>{S.agent.createDirSkills}</FieldLabel>
+            <WorkspaceSelect
+              // Keyed by the location: a picker browsing one server is not reused for another.
+              key={location ?? HERE}
+              projectId={projectId ?? ""}
+              workspace={skillsDir}
+              onChange={(next) => form.patch({ skillsDir: next })}
+              machineId={location}
+              chooseMachine={false}
+              variant="form"
+              fieldLabel={S.agent.createDirSkills}
+              emptyLabel={S.agent.createDirSkillsPick}
+              clearLabel={S.agent.createDirSkillsClear}
+            />
+            {skillsDir && dirSkills !== null && dirSkills.length > 0 && (
+              <div className="mt-2">
+                <FormPicker
+                  size="sm"
+                  open={dirSkillsOpen}
+                  setOpen={setDirSkillsOpen}
+                  label={
+                    pickedDirSkills.length === 0
+                      ? S.agent.createSkillsPlaceholder
+                      : S.agent.createSkillsPicked(pickedDirSkills.length)
+                  }
+                  muted={pickedDirSkills.length === 0}
+                  ariaLabel={S.agent.createDirSkills}
+                  disabled={busy}
+                  menuClass="w-[26rem]"
+                >
+                  <SkillPickList
+                    skills={dirSkills}
+                    selected={pickedDirSkills}
+                    onToggle={(skillName) =>
+                      setDraft((d) => ({
+                        ...d,
+                        dirSkills: toggleSkillName(d.dirSkills, skillName),
+                      }))
+                    }
+                    onSelectAll={(names) =>
+                      setDraft((d) => ({ ...d, dirSkills: addSkillNames(d.dirSkills, names) }))
+                    }
+                    onSelectNone={(names) =>
+                      setDraft((d) => ({
+                        ...d,
+                        dirSkills: removeSkillNames(d.dirSkills, names),
+                      }))
+                    }
+                    emptyHint={S.agent.createDirSkillsEmpty}
+                  />
+                </FormPicker>
+              </div>
+            )}
+            {dirSkillsError ? (
+              <FieldError>{dirSkillsError}</FieldError>
+            ) : (
+              <FieldHint>
+                {!skillsDir
+                  ? S.agent.createDirSkillsHint
+                  : dirSkills === null
+                    ? S.common.loading
+                    : dirSkills.length === 0
+                      ? S.agent.createDirSkillsEmpty
+                      : S.agent.createDirSkillsFound(dirSkills.length)}
+              </FieldHint>
+            )}
+          </div>
+        </div>
+      </Modal>
       {/* A picked plugin with a stdio MCP server: the command it runs on this server, before the
           Agent exists. The compact card has no title bar, so the body asks. */}
       {stdioConfirmOpen && (
-        <AlertDialog open onClose={() => setStdioConfirmOpen(false)}>
-          <AlertDialogContent
-            title={S.agent.createStdioQuestion(name.trim() || id)}
-            tone="primary"
-            glyph={ICONS.terminalPrompt}
-          >
-            <AlertDialogBody>
-              <div className="space-y-3">
-                <p className="text-sm font-medium">
-                  {S.agent.createStdioQuestion(name.trim() || id)}
-                </p>
-                <StdioDisclosure plugins={stdioSeeds} machine={machineLabel} />
-              </div>
-            </AlertDialogBody>
-            <AlertDialogFooter>
-              <AlertDialogCancel onClick={() => setStdioConfirmOpen(false)}>
-                {S.common.cancel}
-              </AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => {
-                  setStdioConfirmOpen(false);
-                  void create(true);
-                }}
-              >
-                {S.common.create}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+        <ConfirmModal
+          open
+          title={S.agent.createStdioQuestion(name.trim() || id)}
+          tone="primary"
+          glyph={ICONS.terminalPrompt}
+          confirmLabel={S.common.create}
+          cancelLabel={S.common.cancel}
+          onClose={() => setStdioConfirmOpen(false)}
+          onConfirm={() => {
+            setStdioConfirmOpen(false);
+            void create(true);
+          }}
+        >
+          <div className="space-y-3">
+            <p className="text-sm font-medium">{S.agent.createStdioQuestion(name.trim() || id)}</p>
+            <StdioDisclosure plugins={stdioSeeds} machine={machineLabel} />
+          </div>
+        </ConfirmModal>
       )}
     </>
   );

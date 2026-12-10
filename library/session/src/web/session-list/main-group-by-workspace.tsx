@@ -1,7 +1,5 @@
-import { GroupHeader, ICONS } from "@prismshadow/penguin-ui";
-import { PlusGlyphIcon } from "@prismshadow/penguin-ui/icons";
-import { Fold, ICON_SIZE, Waiting } from "@prismshadow/penguin-ui/primitives";
-import { GROUP_ACTION_CLASS, S, nameOnMachine } from "@prismshadow/penguin-web/internal";
+import { Fold, GroupHeader, ICONS, ICON_SIZE, Waiting } from "@prismshadow/penguin-ui";
+import { GROUP_ACTION_CLASS, Icon, S, nameOnMachine } from "@prismshadow/penguin-web/internal";
 
 import { GroupBlock } from "./main-group-block";
 import { GroupPinButton } from "./main-group-pin-button";
@@ -103,7 +101,7 @@ export function renderMainGroupByWorkspace(scope: MainSidebarState) {
                       }
                       className={GROUP_ACTION_CLASS}
                     >
-                      <PlusGlyphIcon size={ICON_SIZE.groupHeaderAction} />
+                      <Icon d={ICONS.plus} size={ICON_SIZE.groupHeaderAction} />
                     </button>
                     {/* A group that is one directory (not the merged temporary group), whether
                               it was added by hand or formed by its conversations, here or on a

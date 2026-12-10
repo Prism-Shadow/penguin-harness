@@ -16,10 +16,10 @@
 import { useId } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { MinusIcon, PlusGlyphIcon } from "../../../primitives/lucide-icons";
-import { Label } from "../../../primitives/label";
 import { IconButton } from "../../actions/button/button";
-import { FieldError, FieldHint } from "../field/field";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
+import { FieldError, FieldHint, FieldLabel } from "../field/field";
 import { Input } from "../input/input";
 import type { ControlSize } from "../input/input";
 import { rangeText, stepBlocked, stepNumber } from "./number-step";
@@ -93,9 +93,9 @@ export function NumberInput({
   return (
     <div className="min-w-0" data-control="number-input">
       {label != null && (
-        <Label htmlFor={controlId} required={required}>
+        <FieldLabel htmlFor={controlId} required={required}>
           {label}
-        </Label>
+        </FieldLabel>
       )}
       <div className="flex items-center gap-1.5">
         <div className="min-w-0 flex-1">
@@ -125,7 +125,7 @@ export function NumberInput({
           onClick={() => onChange(stepNumber(value, bounds, -1))}
           className={STEP_BUTTON[size]}
         >
-          <MinusIcon size={ICON_SIZE.iconButton} />
+          <GlyphIcon d={ICONS.minus} size={ICON_SIZE.iconButton} />
         </IconButton>
         <IconButton
           label={stepLabels.up}
@@ -134,7 +134,7 @@ export function NumberInput({
           onClick={() => onChange(stepNumber(value, bounds, 1))}
           className={STEP_BUTTON[size]}
         >
-          <PlusGlyphIcon size={ICON_SIZE.iconButton} />
+          <GlyphIcon d={ICONS.plus} size={ICON_SIZE.iconButton} />
         </IconButton>
       </div>
       {bad ? (

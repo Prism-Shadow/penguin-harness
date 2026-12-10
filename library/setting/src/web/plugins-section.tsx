@@ -31,7 +31,7 @@
  * draws which group is plugin-config-groups.ts, so each group is drawn in exactly one place.
  */
 import { useEffect, useRef, useState } from "react";
-import type { PluginConfigEntry } from "@prismshadow/penguin-server/api";
+import type { PluginConfigEntry } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -60,18 +60,13 @@ import { cardsOn, type GroupPage } from "./plugin-config-groups";
 import { withLiveParts } from "./plugin-config-live";
 import { SandboxBackendPrompt } from "./sandbox-backend-prompt";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertStrip,
+  ConfirmModal,
+  NoticeStrip,
   SettingsSection,
   guardLeave,
-  toastError,
   toastSuccess,
-} from "@prismshadow/penguin-ui/primitives";
+  toastError,
+} from "@prismshadow/penguin-ui";
 
 /**
  * Brings one card into view once the list has loaded — an opening that names a card (the
@@ -439,9 +434,9 @@ export function PluginsSection({
         <div className={partClass}>
           {picker}
           {machine !== null && loadError !== null && (
-            <AlertStrip tone="attention" as="p" className="rounded-md px-3 py-2 text-xs">
+            <NoticeStrip tone="attention" as="p" className="rounded-md px-3 py-2 text-xs">
               {S.plugins.machineUnreadable(nameOf(machine), loadError)}
-            </AlertStrip>
+            </NoticeStrip>
           )}
           <FocusCard focus={focus} ready={entries.length > 0} />
           {plugin !== undefined &&
@@ -476,33 +471,27 @@ export function PluginsSection({
           ))}
         </div>
       )}
-      <AlertDialog open={pendingAction !== null} onClose={() => setPendingAction(null)}>
-        <AlertDialogContent title={S.settings.pluginActionTitle} tone="primary">
-          <AlertDialogBody>
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              {pendingAction !== null
-                ? S.settings.pluginActionConfirm(
-                    pendingAction.title,
-                    machine === null ? null : nameOf(machine),
-                  )
-                : ""}
-            </p>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setPendingAction(null)}>
-              {S.common.cancel}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (pendingAction !== null) void runAction(pendingAction.entry, pendingAction.id);
-                setPendingAction(null);
-              }}
-            >
-              {S.settings.pluginActionRun}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmModal
+        open={pendingAction !== null}
+        title={S.settings.pluginActionTitle}
+        tone="primary"
+        onClose={() => setPendingAction(null)}
+        onConfirm={() => {
+          if (pendingAction !== null) void runAction(pendingAction.entry, pendingAction.id);
+          setPendingAction(null);
+        }}
+        confirmLabel={S.settings.pluginActionRun}
+        cancelLabel={S.common.cancel}
+      >
+        <p className="text-sm text-gray-600 dark:text-gray-300">
+          {pendingAction !== null
+            ? S.settings.pluginActionConfirm(
+                pendingAction.title,
+                machine === null ? null : nameOf(machine),
+              )
+            : ""}
+        </p>
+      </ConfirmModal>
       <SandboxBackendPrompt
         jobId={offered?.jobId}
         pkgs={offered?.pkgs ?? null}

@@ -9,7 +9,7 @@
  * every change to the machines list, a running job's log lines among them.
  */
 import { useNavigate } from "react-router";
-import { Alert, AlertDescription } from "@prismshadow/penguin-ui/primitives";
+import { Notice } from "@prismshadow/penguin-ui";
 import { S, useMachines } from "@prismshadow/penguin-web/internal";
 
 import { machineRestartNeeded } from "./machine-away";
@@ -21,13 +21,13 @@ export function MachineRestartNotice({ machineId }: { machineId: string }) {
   if (machine === null) return null;
   const words = S.chat.machineRestartNeeded;
   return (
-    <Alert
+    <Notice
       tone="attention"
       role="status"
       className="mb-2"
       action={{ label: words.open, onClick: () => navigate("/machines") }}
     >
-      <AlertDescription>{words.body(machine.alias)}</AlertDescription>
-    </Alert>
+      {words.body(machine.alias)}
+    </Notice>
   );
 }

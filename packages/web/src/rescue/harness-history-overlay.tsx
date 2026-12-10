@@ -12,8 +12,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { CloseIcon, useDialogLayer } from "@prismshadow/penguin-ui";
-import { AlertStrip, Badge, Skeleton } from "@prismshadow/penguin-ui/primitives";
+import { Badge, CloseIcon, NoticeStrip, Skeleton, useDialogLayer } from "@prismshadow/penguin-ui";
 import type {
   HarnessHistoryEntry,
   IfaceChange,
@@ -310,9 +309,9 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
           <div className="mx-auto max-w-6xl">
             {error !== null && (
-              <AlertStrip tone="danger" className="mt-4 rounded-md border px-3 py-2 text-sm">
+              <NoticeStrip tone="danger" className="mt-4 rounded-md border px-3 py-2 text-sm">
                 {error}
-              </AlertStrip>
+              </NoticeStrip>
             )}
 
             {history === null ? (
@@ -466,12 +465,12 @@ export function HarnessHistoryOverlay({ open, onClose }: { open: boolean; onClos
                         ) : diff.state === "loading" || diff.state === "idle" ? (
                           <Skeleton className="mt-2 h-9 w-full" />
                         ) : diff.state === "error" ? (
-                          <AlertStrip
+                          <NoticeStrip
                             tone="danger"
                             className="mt-2 rounded-md border px-3 py-2 text-sm"
                           >
                             {diff.failure}
-                          </AlertStrip>
+                          </NoticeStrip>
                         ) : diff.diff.modules.length + diff.diff.ifaces.length === 0 &&
                           diff.diff.types.added +
                             diff.diff.types.removed +

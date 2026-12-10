@@ -25,12 +25,9 @@
 import { useCallback } from "react";
 import { createPortal } from "react-dom";
 import type { ReactNode } from "react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  type MenuDensity,
-} from "../../../primitives/dropdown-menu";
+import { Dropdown } from "../dropdown/dropdown";
 import { FOCUSABLE_SELECTOR } from "../esc-layers/esc-layers";
+import { Menu, type MenuDensity } from "../menu/menu";
 import type { AnchorRect } from "../portal-panel/context-menu";
 import { useRowContextMenu, type ContextMenuRowProps } from "../portal-panel/use-row-context-menu";
 
@@ -134,24 +131,22 @@ export function ContextMenu({
         !disabled &&
         typeof document !== "undefined" &&
         createPortal(
-          <DropdownMenu
+          <Dropdown
             open
             setOpen={ctx.setOpen}
+            portal={{ direction: "down", align: "left" }}
             anchorRect={ctx.anchor}
             anchorOwner={anchorOwner}
             returnFocus={returnFocus}
             className="contents"
+            menuClass="origin-top-left"
+            menuStyle={{ width }}
+            button={null}
           >
-            <DropdownMenuContent
-              portal={{ direction: "down", align: "left" }}
-              menuClass="origin-top-left"
-              menuStyle={{ width }}
-              label={label}
-              density={density}
-            >
+            <Menu label={label} density={density}>
               {items(close)}
-            </DropdownMenuContent>
-          </DropdownMenu>,
+            </Menu>
+          </Dropdown>,
           document.body,
         )}
     </>

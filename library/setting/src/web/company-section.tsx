@@ -14,17 +14,7 @@
  * server at once — and the knob stays on until the answer is yes; turning it on does not ask.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  SettingsGroup,
-  SettingsSection,
-  ToggleRow,
-} from "@prismshadow/penguin-ui/primitives";
+import { ConfirmModal, SettingsGroup, SettingsSection, ToggleRow } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toneInk, useAuth, toastApiError, failureNode } from "@prismshadow/penguin-web/internal";
 import { writeCompanyMode } from "./company-mode-write";
@@ -104,28 +94,19 @@ export function CompanySection() {
         {/* The reason the switch went back, under the row it went back on. */}
         {error !== undefined && <p className={`mt-2 text-xs ${toneInk.danger}`}>{error}</p>}
       </div>
-      <AlertDialog open={confirmOff} onClose={() => setConfirmOff(false)}>
-        <AlertDialogContent title={S.settings.companyModeOffTitle}>
-          <AlertDialogBody>
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              {S.settings.companyModeOffBody}
-            </p>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setConfirmOff(false)}>
-              {S.common.cancel}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                setConfirmOff(false);
-                switchOffCompanyMode();
-              }}
-            >
-              {S.settings.companyModeOff}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmModal
+        open={confirmOff}
+        title={S.settings.companyModeOffTitle}
+        onClose={() => setConfirmOff(false)}
+        onConfirm={() => {
+          setConfirmOff(false);
+          switchOffCompanyMode();
+        }}
+        confirmLabel={S.settings.companyModeOff}
+        cancelLabel={S.common.cancel}
+      >
+        <p className="text-sm text-gray-600 dark:text-gray-300">{S.settings.companyModeOffBody}</p>
+      </ConfirmModal>
     </SettingsSection>
   );
 }

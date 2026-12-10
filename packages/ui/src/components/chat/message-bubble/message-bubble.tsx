@@ -29,9 +29,10 @@
  * Ordinary words still break only when a token cannot fit on a line.
  */
 import type { ReactNode } from "react";
-import { UserIcon } from "../../../primitives/lucide-icons";
 import { CopyButton } from "../../actions/copy-button/copy-button";
 import { ClampedText } from "../../content/clamped-text/clamped-text";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
 
 /** How far a bubble may reach across the transcript. */
 const WIDTH = "max-w-[88%] md:max-w-[75%]";
@@ -93,7 +94,7 @@ export function MessageBubble({
           className={`ui-edge flex ${WIDTH} flex-col gap-1.5 rounded-md border border-line-emphasis bg-accent-tint px-3 py-1.5`}
         >
           <div className="flex items-start gap-1.5">
-            <UserIcon className="mt-1 shrink-0 text-fg-subtle" />
+            <GlyphIcon d={ICONS.user} className="mt-1 shrink-0 text-fg-subtle" />
             <p className="wrap-anywhere font-sans whitespace-pre-wrap text-sm leading-relaxed text-fg">
               {label !== undefined && (
                 <span className="mr-1.5 text-xs font-semibold text-fg">{label}</span>

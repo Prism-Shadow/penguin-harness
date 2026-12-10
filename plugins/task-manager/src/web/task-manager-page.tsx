@@ -14,32 +14,25 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Chevron,
-  ContextMenu,
-  ICONS,
-  PageFrame,
-  PageHeader,
-  StatusIcon,
-} from "@prismshadow/penguin-ui";
-import {
-  IconGlyph,
-  MessageCircleTextIcon,
-  ServerIcon,
-  UserIcon,
-} from "@prismshadow/penguin-ui/icons";
-import {
   Button,
   Card,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
+  Chevron,
+  ContextMenu,
   EmptyState,
   Fold,
+  GlyphIcon,
+  ICONS,
   ICON_SIZE,
+  MenuItem,
+  MenuSeparator,
+  PageFrame,
+  PageHeader,
   Pill,
   Segmented,
   Skeleton,
+  StatusIcon,
   toastSuccess,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import {
   apiErrorText,
   formatBytes,
@@ -351,7 +344,11 @@ export function TaskManagerPage() {
       <Card padding="sm" className="mb-4">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <ServerIcon size={ICON_SIZE.inlineGlyph} className="shrink-0 text-fg-muted" />
+            <GlyphIcon
+              d={ICONS.server}
+              size={ICON_SIZE.inlineGlyph}
+              className="shrink-0 text-fg-muted"
+            />
             <span className="font-medium text-fg-muted">{words.machine}</span>
             <span className="font-mono text-sm font-semibold text-fg">{tree.machine}</span>
             <span className="text-fg-subtle">
@@ -571,7 +568,11 @@ function FlatSessionTable({
         className={`${TREE_ROW_CLASS} border-b border-line-muted bg-surface-muted`}
       >
         <div className="flex min-w-48 flex-1 flex-wrap items-center gap-2">
-          <MessageCircleTextIcon size={ICON_SIZE.inlineGlyph} className="shrink-0 text-fg-muted" />
+          <GlyphIcon
+            d={ICONS.bubbleLines}
+            size={ICON_SIZE.inlineGlyph}
+            className="shrink-0 text-fg-muted"
+          />
           <span className="font-semibold text-fg">{words.sessionCount}</span>
           <span className="tabular-nums text-fg-subtle">
             ({words.sessionBreakdown(runningCount, shownIdleCount, idleTotal)})
@@ -633,7 +634,11 @@ function UserSection({
         className={`${TREE_ROW_CLASS} border-b border-line-muted bg-surface-muted`}
       >
         <div className="flex min-w-48 flex-1 flex-wrap items-center gap-2">
-          <UserIcon size={ICON_SIZE.inlineGlyph} className="shrink-0 text-fg-muted" />
+          <GlyphIcon
+            d={ICONS.user}
+            size={ICON_SIZE.inlineGlyph}
+            className="shrink-0 text-fg-muted"
+          />
           <span className="font-mono text-fg-muted">{machine}</span>
           <span className="text-fg-subtle">&gt;</span>
           <span className="font-mono font-semibold text-fg">{user.userId}</span>
@@ -751,7 +756,7 @@ function SessionGroup({
       >
         <div className="flex min-w-48 flex-1 items-center gap-2 pl-3">
           <Chevron open={open} size={12} className="text-fg-muted" />
-          <IconGlyph d={icon} size={ICON_SIZE.inlineGlyph} className="shrink-0 text-fg-muted" />
+          <GlyphIcon d={icon} size={ICON_SIZE.inlineGlyph} className="shrink-0 text-fg-muted" />
           <span className="truncate font-semibold text-fg">{title}</span>
           {meta !== undefined && <span className="min-w-0 truncate text-fg-muted">{meta}</span>}
         </div>
@@ -843,58 +848,53 @@ function SessionRow({
         label={sessionTitle}
         items={(close) => (
           <>
-            <DropdownMenuItem
+            <MenuItem
               glyph={ICONS.bubbleLines}
+              label={words.openSession}
               onSelect={() => {
                 close();
                 openSession();
               }}
-            >
-              {words.openSession}
-            </DropdownMenuItem>
-            <DropdownMenuItem
+            />
+            <MenuItem
               glyph={ICONS.externalLink}
+              label={words.openInNewTab}
               onSelect={() => {
                 close();
                 if (typeof window !== "undefined") {
                   window.open(sessionPath, "_blank", "noopener,noreferrer");
                 }
               }}
-            >
-              {words.openInNewTab}
-            </DropdownMenuItem>
+            />
             {hasProcesses && (
-              <DropdownMenuItem
+              <MenuItem
                 glyph={ICONS.terminalPrompt}
+                label={open ? words.collapseProcesses : words.expandProcesses}
                 onSelect={() => {
                   close();
                   toggleProcesses();
                 }}
-              >
-                {open ? words.collapseProcesses : words.expandProcesses}
-              </DropdownMenuItem>
+              />
             )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
+            <MenuSeparator />
+            <MenuItem
               glyph={ICONS.copy}
+              label={words.copySessionId}
               onSelect={() => {
                 close();
                 copyId();
               }}
-            >
-              {words.copySessionId}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
+            />
+            <MenuSeparator />
+            <MenuItem
               glyph={ICONS.archive}
+              label={words.killSession}
               danger
               onSelect={() => {
                 close();
                 handleKillSession();
               }}
-            >
-              {words.killSession}
-            </DropdownMenuItem>
+            />
           </>
         )}
       >
@@ -1089,101 +1089,92 @@ function ProcessRow({
         <>
           {subagentSessionPath !== null && (
             <>
-              <DropdownMenuItem
+              <MenuItem
                 glyph={ICONS.bubbleLines}
+                label={words.openSession}
                 onSelect={() => {
                   close();
                   openSubagentSession();
                 }}
-              >
-                {words.openSession}
-              </DropdownMenuItem>
-              <DropdownMenuItem
+              />
+              <MenuItem
                 glyph={ICONS.externalLink}
+                label={words.openInNewTab}
                 onSelect={() => {
                   close();
                   if (typeof window !== "undefined") {
                     window.open(subagentSessionPath, "_blank", "noopener,noreferrer");
                   }
                 }}
-              >
-                {words.openInNewTab}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
+              />
+              <MenuSeparator />
             </>
           )}
           {process.status !== "exited" ? (
             <>
-              <DropdownMenuItem
+              <MenuItem
                 glyph={ICONS.stopCircle}
+                label={words.signalSigterm}
                 onSelect={() => {
                   close();
                   sendSignal("SIGTERM");
                 }}
-              >
-                {words.signalSigterm}
-              </DropdownMenuItem>
-              <DropdownMenuItem
+              />
+              <MenuItem
                 glyph={ICONS.zap}
+                label={words.signalSigint}
                 onSelect={() => {
                   close();
                   sendSignal("SIGINT");
                 }}
-              >
-                {words.signalSigint}
-              </DropdownMenuItem>
-              <DropdownMenuItem
+              />
+              <MenuItem
                 glyph={ICONS.refresh}
+                label={words.signalSighup}
                 onSelect={() => {
                   close();
                   sendSignal("SIGHUP");
                 }}
-              >
-                {words.signalSighup}
-              </DropdownMenuItem>
-              <DropdownMenuItem
+              />
+              <MenuItem
                 glyph={ICONS.trash}
+                label={words.signalSigkill}
                 danger
                 onSelect={() => {
                   close();
                   sendSignal("SIGKILL");
                 }}
-              >
-                {words.signalSigkill}
-              </DropdownMenuItem>
+              />
             </>
           ) : (
-            <DropdownMenuItem
+            <MenuItem
               glyph={ICONS.trash}
+              label={words.removeExitedProcess}
               danger
               onSelect={() => {
                 close();
                 sendSignal("SIGTERM", true);
               }}
-            >
-              {words.removeExitedProcess}
-            </DropdownMenuItem>
+            />
           )}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
+          <MenuSeparator />
+          <MenuItem
             glyph={ICONS.copy}
+            label={words.copyProcessCommand}
             onSelect={() => {
               close();
               copyCommand();
             }}
-          >
-            {words.copyProcessCommand}
-          </DropdownMenuItem>
+          />
           {process.pid !== null && (
-            <DropdownMenuItem
+            <MenuItem
               glyph={ICONS.hash}
+              label={words.copyProcessPid}
               onSelect={() => {
                 close();
                 copyPid();
               }}
-            >
-              {words.copyProcessPid}
-            </DropdownMenuItem>
+            />
           )}
         </>
       )}

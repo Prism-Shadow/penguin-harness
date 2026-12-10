@@ -1,6 +1,6 @@
 # @prismshadow/penguin-ui
 
-The React components, design tokens and four themes of the
+The React components, design tokens and three themes of the
 [PenguinHarness](https://github.com/Prism-Shadow/penguin-harness) Web App, published as ES modules
 with a precompiled stylesheet.
 
@@ -16,57 +16,6 @@ npm install @prismshadow/penguin-ui react react-dom
 
 React 19 (`react` and `react-dom` `^19.1.0`) is a peer dependency. The package is ESM only and is
 meant for a bundler (Vite, webpack, esbuild and so on). Types ship with it.
-
-## Primitives and icons
-
-New UI code imports compound primitives from `@prismshadow/penguin-ui/primitives` and named line
-icons from `@prismshadow/penguin-ui/icons`:
-
-```tsx
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  Input,
-  Label,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-  cn,
-} from "@prismshadow/penguin-ui/primitives";
-import { PlusIcon, SearchIcon, SettingsIcon } from "@prismshadow/penguin-ui/icons";
-```
-
-Every primitive delegates to the same `--ui-*` token classes, theme hooks (`ui-frame`, `ui-glass`,
-`ui-scrim`, `ui-edge`), Esc-layer stack and portal positioning as the root `@prismshadow/penguin-ui`
-entry, which remains available for domain widgets and existing callers:
-
-- `@prismshadow/penguin-ui/primitives`: compound `Dialog*`, `AlertDialog*`, `DropdownMenu*`,
-  `Card*`, `Alert*` / `AlertStrip`, `Tabs*`, `Table*` (`Table`, `TableHeader`, `TableRow`,
-  `TableHead`, `TableBody`, `TableCell`), `Button`, `IconButton`, `Badge`, `Pill`, `Label`,
-  `Separator`, `Field`, `Input`, `Textarea`, `PasswordInput`, `SearchInput`, `Select`,
-  `OptionMenu`, `Checkbox`, `RadioGroup`, `Switch`, `Segmented`, `Slider`, `DateField`,
-  `TimeField`, `DateTimeField`, `DateRangeField`, `Fold`, `HelpFold`, `InfoPopover`, `Tooltip`,
-  `Drawer`, `Sheet`, `EmptyState`, `Skeleton`, `Spinner`, `Waiting`, `ProgressBar`, `KeyValue`,
-  and `cn()`.
-- `@prismshadow/penguin-ui/icons`: 156 unique glyphs exposed as typed `*Icon` components
-  (`PlusIcon`, `SearchIcon`, `Trash2Icon`, …) plus `IconGlyph` and `ICON_SIZE` / `ICON_GAP`.
 
 ## Chat Markdown
 
@@ -107,9 +56,7 @@ import "@prismshadow/penguin-ui/styles.css";
 It is already compiled, so your project needs no Tailwind. It holds:
 
 - Tailwind's base reset (preflight). It applies to the whole page, not only to the components.
-- The `--ui-*` design tokens of the four themes, plus semantic variable aliases (`--background`,
-  `--foreground`, `--card`, `--popover`, `--primary`, `--secondary`, `--muted`, `--destructive`,
-  `--border`, `--input`, `--ring`).
+- The `--ui-*` design tokens of the three themes.
 - Every utility class the components use, and only those. Style your own markup with your own CSS
   that reads the `--ui-*` custom properties, for example `color: var(--ui-fg-muted)`.
 - The components' own CSS, and KaTeX's styles with its woff2 fonts for math in Markdown.
@@ -138,7 +85,7 @@ settings rows) applies where `data-theme-base="modern"` says the pack builds on 
 
 | On `<html>` | Values | When absent |
 | --- | --- | --- |
-| `data-theme` | `modern` (Frost), `geek` (Console), `github` (Primer), `doodle` (Doodle) | Frost's values |
+| `data-theme` | `modern` (Frost), `geek` (Console), `github` (Primer) | Frost's values |
 | `data-theme-base` | `modern` with Frost and any pack built on it (`BUILTIN_PACKS`, `base`) | none of Frost's recipes |
 | `class` | `dark` for dark mode | light mode |
 | `data-accent` | an accent preset the active theme lists (`ACCENT_PRESETS`) | the theme's own accent |

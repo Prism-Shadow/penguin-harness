@@ -12,7 +12,7 @@
 import { Fragment, type ReactNode } from "react";
 
 import type { CostParts } from "@prismshadow/penguin-server/api";
-import { InfoPopover } from "@prismshadow/penguin-ui/primitives";
+import { InfoPopover } from "@prismshadow/penguin-ui";
 import { formatMoney, formatPercent, humanizeDuration, humanizeTokens } from "../../lib/format";
 import { S } from "../../lib/strings";
 import type { Currency } from "../../state/theme";

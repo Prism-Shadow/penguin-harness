@@ -16,21 +16,18 @@
  * duplicates the bridge-modal flows.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import type { MemoryFolderFile, SessionInfo } from "@prismshadow/penguin-server/api";
+import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import type { MemoryFolderFile } from "@prismshadow/penguin-library-agent/types";
 import {
   CodeSurface,
+  GlyphIcon,
   ICONS,
+  ICON_SIZE,
   Md,
+  Waiting,
   bodyWithoutFrontmatter,
   languageForFileName,
 } from "@prismshadow/penguin-ui";
-import {
-  ArrowLeftCenteredIcon,
-  IconGlyph,
-  PaperclipIcon,
-  SquareArrowOutUpRightIcon,
-} from "@prismshadow/penguin-ui/icons";
-import { ICON_SIZE, Waiting } from "@prismshadow/penguin-ui/primitives";
 import {
   S,
   api,
@@ -177,11 +174,11 @@ export function ChatMemoryView({
             data-tooltip={S.chat.memoryBack}
             className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-gray-400 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-gray-800 dark:hover:text-gray-200"
           >
-            <ArrowLeftCenteredIcon size={ICON_SIZE.iconButton} />
+            <GlyphIcon d={ICONS.arrowLeftCentered} size={ICON_SIZE.iconButton} />
             <span className="sr-only">{S.chat.memoryBack}</span>
           </button>
           <span data-tooltip={glyph.title} className="shrink-0 text-gray-400">
-            <IconGlyph d={glyph.d} size={ICON_SIZE.rowLead} />
+            <GlyphIcon d={glyph.d} size={ICON_SIZE.rowLead} />
             <span className="sr-only">{glyph.title}</span>
           </span>
           <p className="min-w-0 flex-1 truncate font-mono text-sm font-semibold">
@@ -281,7 +278,7 @@ export function ChatMemoryView({
                 data-tooltip={S.memory.fileCount(row.fileCount)}
                 className="flex shrink-0 items-center gap-1 font-sans text-xs font-normal tabular-nums text-gray-400 dark:text-gray-500"
               >
-                <PaperclipIcon size={ICON_SIZE.inlineGlyph} />
+                <GlyphIcon d={ICONS.paperclip} size={ICON_SIZE.inlineGlyph} />
                 <span aria-hidden="true">{row.fileCount}</span>
                 <span className="sr-only">{S.memory.fileCount(row.fileCount)}</span>
               </span>
@@ -318,7 +315,7 @@ export function ChatMemoryView({
             data-tooltip={S.chat.openAgentMemory}
             className="flex min-w-0 items-center gap-1 rounded-md px-1.5 py-1 text-xs text-gray-500 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-800 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
           >
-            <SquareArrowOutUpRightIcon size={ICON_SIZE.inlineGlyph} />
+            <GlyphIcon d={ICONS.boxArrowOut} size={ICON_SIZE.inlineGlyph} />
             <span className="truncate">{S.chat.openAgentMemory}</span>
           </button>
         )}
@@ -339,7 +336,7 @@ export function ChatMemoryView({
             <div key={`${group.scope} ${group.scopeKey}`} className="pb-2">
               <div className="flex items-center gap-2 px-3.5 py-1.5">
                 <span className="shrink-0 text-gray-400">
-                  <IconGlyph d={SCOPE_ICON[group.scope]} size={ICON_SIZE.inlineGlyph} />
+                  <GlyphIcon d={SCOPE_ICON[group.scope]} size={ICON_SIZE.inlineGlyph} />
                 </span>
                 <p
                   className="min-w-0 flex-1 truncate text-xs text-gray-500 dark:text-gray-400"

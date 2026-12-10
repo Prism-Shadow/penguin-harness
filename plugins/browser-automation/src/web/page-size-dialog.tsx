@@ -7,16 +7,7 @@
  * starts from the tab's fixed size, or the common laptop size while it fits the panel.
  */
 import { useState, type KeyboardEvent } from "react";
-import {
-  Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Input,
-} from "@prismshadow/penguin-ui/primitives";
+import { Button, Input, Modal } from "@prismshadow/penguin-ui";
 import type { Size } from "./geometry";
 import { PAGE_SIZE_PRESETS, pageEdge, resizeTab } from "./page-size";
 import { S } from "./strings";
@@ -54,49 +45,14 @@ export function PageSizeDialog({
   };
 
   return (
-    <Dialog
+    <Modal
       open
+      title={S.builtinBrowser.customSizeTitle}
       onClose={() => {
         if (!saving) onClose();
       }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{S.builtinBrowser.customSizeTitle}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <div className="flex flex-col gap-3">
-            <p className="text-xs text-fg-muted">{S.builtinBrowser.customSizeIntro}</p>
-            <div className="flex items-start gap-3">
-              <Input
-                size="sm"
-                autoFocus
-                inputMode="numeric"
-                data-testid="builtin-browser-size-width"
-                label={S.builtinBrowser.sizeWidth}
-                hint={S.builtinBrowser.sizeHint}
-                value={width}
-                disabled={saving}
-                onChange={(e) => setWidth(e.target.value)}
-                onFocus={(e) => e.target.select()}
-                onKeyDown={submitOnEnter}
-              />
-              <Input
-                size="sm"
-                inputMode="numeric"
-                data-testid="builtin-browser-size-height"
-                label={S.builtinBrowser.sizeHeight}
-                hint={S.builtinBrowser.sizeHint}
-                value={height}
-                disabled={saving}
-                onChange={(e) => setHeight(e.target.value)}
-                onFocus={(e) => e.target.select()}
-                onKeyDown={submitOnEnter}
-              />
-            </div>
-          </div>
-        </DialogBody>
-        <DialogFooter>
+      footer={
+        <>
           <Button size="sm" onClick={onClose} disabled={saving}>
             {S.common.cancel}
           </Button>
@@ -108,8 +64,39 @@ export function PageSizeDialog({
           >
             {S.builtinBrowser.sizeApply}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-3">
+        <p className="text-xs text-fg-muted">{S.builtinBrowser.customSizeIntro}</p>
+        <div className="flex items-start gap-3">
+          <Input
+            size="sm"
+            autoFocus
+            inputMode="numeric"
+            data-testid="builtin-browser-size-width"
+            label={S.builtinBrowser.sizeWidth}
+            hint={S.builtinBrowser.sizeHint}
+            value={width}
+            disabled={saving}
+            onChange={(e) => setWidth(e.target.value)}
+            onFocus={(e) => e.target.select()}
+            onKeyDown={submitOnEnter}
+          />
+          <Input
+            size="sm"
+            inputMode="numeric"
+            data-testid="builtin-browser-size-height"
+            label={S.builtinBrowser.sizeHeight}
+            hint={S.builtinBrowser.sizeHint}
+            value={height}
+            disabled={saving}
+            onChange={(e) => setHeight(e.target.value)}
+            onFocus={(e) => e.target.select()}
+            onKeyDown={submitOnEnter}
+          />
+        </div>
+      </div>
+    </Modal>
   );
 }

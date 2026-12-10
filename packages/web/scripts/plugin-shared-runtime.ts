@@ -32,16 +32,6 @@ export const SHARED_RUNTIME_ENTRIES: readonly SharedRuntimeEntry[] = [
   { specifier: "react/jsx-runtime", chunkKey: "shared-react-jsx-runtime", cjs: true },
   { specifier: "@prismshadow/penguin-ui", chunkKey: "shared-penguin-ui", cjs: false },
   {
-    specifier: "@prismshadow/penguin-ui/primitives",
-    chunkKey: "shared-penguin-ui-primitives",
-    cjs: false,
-  },
-  {
-    specifier: "@prismshadow/penguin-ui/icons",
-    chunkKey: "shared-penguin-ui-icons",
-    cjs: false,
-  },
-  {
     specifier: "@prismshadow/penguin-core/kernel",
     chunkKey: "shared-penguin-core-kernel",
     cjs: false,

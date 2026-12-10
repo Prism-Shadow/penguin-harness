@@ -1,18 +1,13 @@
 import { useState, type ReactNode } from "react";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
   Button,
+  ConfirmModal,
   FieldError,
   Input,
   SettingRow,
   useFormDraft,
   useSaving,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -134,20 +129,17 @@ export function GeneralSection({
           </SettingRow>
         ))}
 
-      {/* Delete confirmation (shared AlertDialog, stacked above the settings dialog). */}
-      <AlertDialog open={confirmDelete} onClose={() => setConfirmDelete(false)}>
-        <AlertDialogContent title={S.project.deleteProject}>
-          <AlertDialogBody>
-            <p className="text-sm text-gray-600 dark:text-gray-300">{S.project.deleteConfirm}</p>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setConfirmDelete(false)}>
-              {S.common.cancel}
-            </AlertDialogCancel>
-            <AlertDialogAction onClick={() => void doDelete()}>{S.common.delete}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {/* Delete confirmation (shared ConfirmModal, stacked above the settings dialog). */}
+      <ConfirmModal
+        open={confirmDelete}
+        title={S.project.deleteProject}
+        onClose={() => setConfirmDelete(false)}
+        onConfirm={() => void doDelete()}
+        confirmLabel={S.common.delete}
+        cancelLabel={S.common.cancel}
+      >
+        <p className="text-sm text-gray-600 dark:text-gray-300">{S.project.deleteConfirm}</p>
+      </ConfirmModal>
     </div>
   );
 }

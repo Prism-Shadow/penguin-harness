@@ -5,7 +5,7 @@
  * under its panel's name (`DockPanelTitle`), which the placeholder wears as its title.
  */
 import { createContext, useContext } from "react";
-import { EmptyState } from "@prismshadow/penguin-ui/primitives";
+import { EmptyState } from "@prismshadow/penguin-ui";
 import { S } from "./strings";
 
 /** The display name of the panel a body is rendered as, provided by the dock around each body. */

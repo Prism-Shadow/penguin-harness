@@ -12,13 +12,7 @@
  * notifications and the platform granted them here.
  */
 import { useState, useSyncExternalStore } from "react";
-import {
-  PrefRow,
-  Segmented,
-  SettingsGroup,
-  ToggleRow,
-  guardLeave,
-} from "@prismshadow/penguin-ui/primitives";
+import { PrefRow, Segmented, SettingsGroup, ToggleRow, guardLeave } from "@prismshadow/penguin-ui";
 import {
   S,
   enableNotifications,

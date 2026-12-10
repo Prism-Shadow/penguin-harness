@@ -14,22 +14,24 @@ import type {
   OrgStatus,
   OrgTicketPriority,
   OrgTicketStatus,
-} from "@prismshadow/penguin-server/api";
-import { ICONS, Ring, type ToneName } from "@prismshadow/penguin-ui";
-import { ArrowUpRightIcon } from "@prismshadow/penguin-ui/icons";
+} from "@prismshadow/penguin-library-organization/types";
 import {
-  Alert,
-  AlertDescription,
   Badge,
   FieldError,
+  FieldLabel,
+  GlyphIcon,
+  ICONS,
   ICON_SIZE,
   InfoPopover,
   Input,
-  Label,
+  Notice,
   Pill,
   ProgressBar,
+  Ring,
+  UserAvatar,
   type BadgeStyle,
-} from "@prismshadow/penguin-ui/primitives";
+  type ToneName,
+} from "@prismshadow/penguin-ui";
 
 import { S, formatMoney, formatPercent, toneDot, toneInk } from "@prismshadow/penguin-web/internal";
 import type { Currency } from "@prismshadow/penguin-web/internal";
@@ -74,7 +76,7 @@ export function JumpButton({
       aria-label={label}
       className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-500 dark:hover:bg-gray-800 dark:hover:text-gray-200 ${className}`}
     >
-      <ArrowUpRightIcon size={ICON_SIZE.inlineGlyph} />
+      <GlyphIcon d={ICONS.arrowUpRight} size={ICON_SIZE.inlineGlyph} />
     </button>
   );
 }
@@ -185,19 +187,17 @@ export function ErrorLine({
   className?: string;
 }) {
   return (
-    <Alert
+    <Notice
       tone="danger"
       role="alert"
       className={className}
       retry={{ label: S.common.retry, onClick: onRetry }}
     >
-      <AlertDescription>
-        <span className="font-medium">{message}</span>
-        {detail !== undefined && detail !== message && (
-          <span className="ml-2 opacity-80">{detail}</span>
-        )}
-      </AlertDescription>
-    </Alert>
+      <span className="font-medium">{message}</span>
+      {detail !== undefined && detail !== message && (
+        <span className="ml-2 opacity-80">{detail}</span>
+      )}
+    </Notice>
   );
 }
 
@@ -350,9 +350,9 @@ export function InfoFieldLabel({
 }) {
   return (
     <span className="mb-1 flex items-center gap-1">
-      <Label block={false} required={required} htmlFor={htmlFor}>
+      <FieldLabel block={false} required={required} htmlFor={htmlFor}>
         {label}
-      </Label>
+      </FieldLabel>
       <InfoPopover label={label}>{info}</InfoPopover>
     </span>
   );
@@ -397,7 +397,7 @@ export function MoneyPerMonthInput({
       {info !== undefined ? (
         <InfoFieldLabel label={label} info={info} htmlFor={controlId} />
       ) : (
-        <Label htmlFor={controlId}>{label}</Label>
+        <FieldLabel htmlFor={controlId}>{label}</FieldLabel>
       )}
       <div className="flex items-center gap-2">
         <Input
@@ -477,7 +477,7 @@ export function principalLabel(principal: string, names: ReadonlyMap<string, str
   }
 }
 
-/** A principal as an avatar plus its name (agents get their tile; people a plain initial disc). */
+/** A principal as an avatar plus its name (agents get their tile; people the default person disc). */
 export function PrincipalChip({
   principal,
   names,
@@ -494,13 +494,7 @@ export function PrincipalChip({
       {p.kind === "agent" ? (
         <EmployeeAvatar id={p.id} size={size} className="shrink-0 rounded" />
       ) : (
-        <span
-          aria-hidden
-          style={{ width: size, height: size, fontSize: Math.round(size * 0.6) }}
-          className="flex shrink-0 items-center justify-center rounded-full bg-gray-900 font-bold text-white dark:bg-gray-200 dark:text-gray-900"
-        >
-          {label.slice(0, 1).toUpperCase()}
-        </span>
+        <UserAvatar size={size} />
       )}
       <span className="truncate">{label}</span>
     </span>

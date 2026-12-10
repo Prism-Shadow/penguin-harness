@@ -18,22 +18,15 @@
 import { useState, type ReactNode } from "react";
 
 import { useNavigate } from "react-router";
-import { UserAvatar } from "@prismshadow/penguin-ui";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuList,
-  DropdownMenuTrigger,
+  ConfirmModal,
+  Dropdown,
   ICON_GAP,
+  Menu,
+  MenuItem,
+  UserAvatar,
   type DropdownPortal,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 
 import { S } from "../../lib/strings";
 import { useAuth } from "../../state/auth";
@@ -69,112 +62,93 @@ export function UserMenu({
 
   return (
     <>
-      <DropdownMenu
+      <Dropdown
         open={open}
-        onOpenChange={setOpen}
+        setOpen={setOpen}
+        button={trigger({ open, toggle: () => setOpen(!open) })}
         {...(className !== undefined ? { className } : {})}
+        {...(menuClass !== undefined ? { menuClass } : {})}
+        {...(portal !== undefined ? { portal } : {})}
         {...(anchorRect !== undefined ? { anchorRect } : {})}
         {...(anchorOwner !== undefined ? { anchorOwner } : {})}
       >
-        <DropdownMenuTrigger>{trigger({ open, toggle: () => setOpen(!open) })}</DropdownMenuTrigger>
-        <DropdownMenuContent
-          bare
-          {...(menuClass !== undefined ? { menuClass } : {})}
-          {...(portal !== undefined ? { portal } : {})}
-        >
-          <div className="py-1">
-            {/* Whose account this is. Not a row: nothing here is actionable, and the avatar plus
-                the name is what makes the rows below unambiguous on the collapsed rail, where the
-                anchor carries no text at all. The id shows under the nickname only when one is
-                set — otherwise the two lines would repeat each other. */}
-            {user && (
-              <div
-                className={`mb-1 flex items-center ${ICON_GAP.menu} border-b border-gray-100 px-3.5 pb-2.5 dark:border-gray-800`}
-              >
-                <UserAvatar
-                  userId={user.userId}
-                  {...(user.displayName !== undefined ? { displayName: user.displayName } : {})}
-                  {...(user.avatar !== undefined ? { avatar: user.avatar } : {})}
-                />
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{user.displayName ?? user.userId}</p>
-                  {user.displayName !== undefined && (
-                    <p className="truncate text-xs text-gray-500 dark:text-gray-400">
-                      {user.userId}
-                    </p>
-                  )}
-                </div>
+        <div className="py-1">
+          {/* Whose account this is. Not a row: nothing here is actionable, and the avatar plus
+              the name is what makes the rows below unambiguous on the collapsed rail, where the
+              anchor carries no text at all. The id shows under the nickname only when one is
+              set — otherwise the two lines would repeat each other. */}
+          {user && (
+            <div
+              className={`mb-1 flex items-center ${ICON_GAP.menu} border-b border-gray-100 px-3.5 pb-2.5 dark:border-gray-800`}
+            >
+              <UserAvatar {...(user.avatar !== undefined ? { avatar: user.avatar } : {})} />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium">{user.displayName ?? user.userId}</p>
+                {user.displayName !== undefined && (
+                  <p className="truncate text-xs text-gray-500 dark:text-gray-400">{user.userId}</p>
+                )}
               </div>
-            )}
-            {/* Settings dialog: everyone gets the row — the dialog always has the
-                personal pages, and the server-global ones inside it stay gated by the
-                section registry rather than by this row. The preference rows that used to
-                stack here live on its pages now. */}
-            <DropdownMenuList>
-              <DropdownMenuItem
+            </div>
+          )}
+          {/* Settings dialog: everyone gets the row — the dialog always has the
+              personal pages, and the server-global ones inside it stay gated by the
+              section registry rather than by this row. The preference rows that used to
+              stack here live on its pages now. */}
+          <Menu>
+            <MenuItem
+              label={S.settings.title}
+              onSelect={() => {
+                setOpen(false);
+                // No page named: the dialog opens on the viewer's first.
+                requestSettings();
+              }}
+            />
+            {/* App info entry: version, links, release notes, licences, and the update flow for
+                the sessions that can update — directly under the settings entry rather than on
+                a page inside it. One row for both backends (the server release here, the
+                shell's own updater in the desktop window); while the update flow moves or
+                waits, its status line says where it stands. It opens the App info dialog,
+                where the flow is explained and acted on; the dialog is mounted by the app
+                layout, so it outlives this menu. Shown to every session, including one that
+                can update nothing (a browser signed into a desktop-mode server, see
+                updateModeFor): the version, the notes and the licences are everyone's. */}
+            <AppInfoRow
+              onOpen={() => {
+                setOpen(false);
+                openAppInfo();
+              }}
+            />
+            {/* Hidden in desktop mode: the window IS the session — logging out would
+                strand the user on a login page whose password was never shown. */}
+            {!desktopMode && (
+              <MenuItem
+                danger
                 onSelect={() => {
                   setOpen(false);
-                  // No page named: the dialog opens on the viewer's first.
-                  requestSettings();
+                  setConfirmingLogout(true);
                 }}
-              >
-                {S.settings.title}
-              </DropdownMenuItem>
-              {/* App info entry: version, links, release notes, licences, and the update flow for
-                  the sessions that can update — directly under the settings entry rather than on
-                  a page inside it. One row for both backends (the server release here, the
-                  shell's own updater in the desktop window); while the update flow moves or
-                  waits, its status line says where it stands. It opens the App info dialog,
-                  where the flow is explained and acted on; the dialog is mounted by the app
-                  layout, so it outlives this menu. Shown to every session, including one that
-                  can update nothing (a browser signed into a desktop-mode server, see
-                  updateModeFor): the version, the notes and the licences are everyone's. */}
-              <AppInfoRow
-                onOpen={() => {
-                  setOpen(false);
-                  openAppInfo();
-                }}
+                label={S.auth.logout}
               />
-              {/* Hidden in desktop mode: the window IS the session — logging out would
-                  strand the user on a login page whose password was never shown. */}
-              {!desktopMode && (
-                <DropdownMenuItem
-                  danger
-                  onSelect={() => {
-                    setOpen(false);
-                    setConfirmingLogout(true);
-                  }}
-                >
-                  {S.auth.logout}
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuList>
-          </div>
-        </DropdownMenuContent>
-      </DropdownMenu>
+            )}
+          </Menu>
+        </div>
+      </Dropdown>
       {/* Signing out is confirmed first: the row sits in a menu of harmless entries, and a
           slip would end the session and land on the login page. Mounted outside the dropdown,
           so it outlives the menu that opened it. */}
-      <AlertDialog open={confirmingLogout} onClose={() => setConfirmingLogout(false)}>
-        <AlertDialogContent title={S.auth.logoutConfirmTitle}>
-          <AlertDialogBody>
-            <p className="text-sm text-gray-600 dark:text-gray-300">{S.auth.logoutConfirmBody}</p>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setConfirmingLogout(false)}>
-              {S.common.cancel}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                setConfirmingLogout(false);
-                void logout().then(() => navigate("/login"));
-              }}
-            >
-              {S.auth.logout}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmModal
+        open={confirmingLogout}
+        title={S.auth.logoutConfirmTitle}
+        confirmLabel={S.auth.logout}
+        cancelLabel={S.common.cancel}
+        onClose={() => setConfirmingLogout(false)}
+        onConfirm={() => {
+          setConfirmingLogout(false);
+          void logout().then(() => navigate("/login"));
+        }}
+      >
+        <p className="text-sm text-gray-600 dark:text-gray-300">{S.auth.logoutConfirmBody}</p>
+      </ConfirmModal>
     </>
   );
 }

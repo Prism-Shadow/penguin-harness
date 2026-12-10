@@ -5,7 +5,7 @@
  */
 import type { RefObject } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui/primitives";
+import { Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ComposerReference } from "@prismshadow/penguin-web/internal";
 

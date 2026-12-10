@@ -2,18 +2,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
   Badge,
   Button,
   Checkbox,
+  ConfirmModal,
   EmptyState,
   SearchInput,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import {
   S,
   closeSessionResources,
@@ -21,11 +16,13 @@ import {
   isSessionWorkbenchKind,
   listSessionResourceCounts,
   listSessions,
+  machineLink,
   mixAgents,
   parseSessionWorkbenchPage,
   sessionWorkbenchEntries,
   sessionWorkbenchPage,
   useMachineAgents,
+  useMachines,
   usePageWorkspace,
   useProject,
 } from "@prismshadow/penguin-web/internal";
@@ -96,12 +93,34 @@ function BoundSession({
   open.current = workspace?.openBesideSession;
   const [error, setError] = useState("");
   const { sessionId, machineId, projectId } = address;
+  // A Session on a machine the machines account reads as out of reach is not asked for: the page
+  // says where the machine stands, by its alias, and asks once the account reads it back.
+  const machines = useMachines();
+  const entry =
+    machineId === null
+      ? undefined
+      : machines.state?.machines.find((m) => !m.local && m.machineId === machineId);
+  const link =
+    entry === undefined || machineId === null
+      ? null
+      : machineLink(machines.state, machines.settled, machineId);
+  const awayHeadline =
+    entry === undefined ||
+    link === null ||
+    link === "connected" ||
+    link === "unknown" ||
+    link === "missing"
+      ? null
+      : S.chat.machineAway[link](entry.alias);
+  const held = awayHeadline !== null;
   useEffect(() => {
     let active = true;
     if (projectId !== project || !open.current) {
       setError(S.dock.toolUnavailable);
       return;
     }
+    if (held) return;
+    setError("");
     void getSession(sessionId, machineId).then(
       ({ session }) => {
         if (!active) return;
@@ -109,10 +128,13 @@ function BoundSession({
           setError(S.dock.toolUnavailable);
           return;
         }
+        // The tool's own address docks it beside its Session again; nobody asked for it just
+        // now, so a dock the user put away stays away.
         open.current?.(
           sessionId,
           sessionWorkbenchPage(kind, { projectId, machineId, sessionId }, title),
           { projectId, machineId, session },
+          { returning: true },
         );
       },
       (e) => {
@@ -122,10 +144,10 @@ function BoundSession({
     return () => {
       active = false;
     };
-  }, [project, projectId, sessionId, machineId, kind, title]);
+  }, [project, projectId, sessionId, machineId, kind, title, held]);
   return (
     <p className="p-4" role="status">
-      {error || S.common.loading}
+      {awayHeadline ?? (error || S.common.loading)}
     </p>
   );
 }
@@ -523,38 +545,27 @@ function SessionPicker({
           {S.dock.moreSessions}
         </Button>
       )}
-      <AlertDialog
+      <ConfirmModal
         open={confirm !== null}
+        title={S.dock.closeSelected}
+        confirmLabel={S.common.close}
+        cancelLabel={S.common.cancel}
+        tone="danger"
+        busy={busy}
         onClose={() => {
           if (!busy) setConfirm(null);
         }}
+        onConfirm={() => void close()}
       >
-        <AlertDialogContent title={S.dock.closeSelected} tone="danger">
-          <AlertDialogBody>
-            <p>{kind === "terminal" ? S.dock.terminalImpact : S.dock.browserImpact}</p>
-            <ul>
-              {confirm?.map((r) => (
-                <li key={idOf(r)}>
-                  {r.session.title || r.session.sessionId} ({r.host}) {countLabel(r.count ?? 0)}
-                </li>
-              ))}
-            </ul>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              onClick={() => {
-                if (!busy) setConfirm(null);
-              }}
-              disabled={busy}
-            >
-              {S.common.cancel}
-            </AlertDialogCancel>
-            <AlertDialogAction onClick={() => void close()} disabled={busy}>
-              {S.common.close}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        <p>{kind === "terminal" ? S.dock.terminalImpact : S.dock.browserImpact}</p>
+        <ul>
+          {confirm?.map((r) => (
+            <li key={idOf(r)}>
+              {r.session.title || r.session.sessionId} ({r.host}) {countLabel(r.count ?? 0)}
+            </li>
+          ))}
+        </ul>
+      </ConfirmModal>
     </section>
   );
 }

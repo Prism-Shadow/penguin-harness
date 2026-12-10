@@ -23,7 +23,7 @@ import type { SourceFile } from "./helpers/roots";
 const SCAN = scanSources();
 
 /** Components whose whole job is to render a field's or a section's title. */
-const TITLE_ELEMENTS = new Set(["FieldLabel", "Label", "DialogTitle", "CardTitle", "AlertTitle"]);
+const TITLE_ELEMENTS = new Set(["FieldLabel"]);
 
 /**
  * The "?" right of a statistic's total. Its anchor is a reading — a value in an element of its

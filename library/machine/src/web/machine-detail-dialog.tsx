@@ -38,47 +38,36 @@
  * `MachineDetailBody` is a pure function of its props. The dialog around it adds the one read the
  * machines list does not carry: the host block (the list is the ssh config's aliases only).
  */
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
-import type { MachineInfo, MachineJob, SshHostResponse } from "@prismshadow/penguin-server/api";
+import type {
+  MachineInfo,
+  MachineJob,
+  SshHostResponse,
+} from "@prismshadow/penguin-library-machine/contract";
+import type { ToldFailure } from "@prismshadow/penguin-ui";
 import {
-  Chevron,
-  Dot,
-  FailureText,
-  LogView,
-  MachineStatusPill,
-  MachineToolbar as MachineToolbarView,
-  RetryStatus,
-  type ToldFailure,
-} from "@prismshadow/penguin-ui";
-import {
-  CheckIcon,
-  HourglassIcon,
-  IconGlyph,
-  RotateCcwIcon,
-  ServerIcon,
-  XCircleIcon,
-} from "@prismshadow/penguin-ui/icons";
-import {
-  Alert,
-  AlertDescription,
-  AlertStrip,
-  AlertTitle,
   Button,
   CopyButton,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  ICON_GAP,
+  Dot,
+  FailureText,
+  GlyphIcon,
+  ICONS,
   ICON_SIZE,
   KeyValue,
   KeyValueRow,
+  LogFold as LogFoldView,
+  MachineStatusPill,
+  MachineToolbar as MachineToolbarView,
+  Modal,
+  Notice,
+  NoticeStrip,
   Pill,
+  RetryStatus,
   RuledSection,
   Spinner,
-} from "@prismshadow/penguin-ui/primitives";
+  StepLine,
+} from "@prismshadow/penguin-ui";
 import {
   api,
   dismissNotice,
@@ -110,7 +99,6 @@ import {
   type Fact,
   type JobStep,
   type MachineChip,
-  type StepState,
   type ToolbarItem,
   type ToolbarVerb,
 } from "./machine-detail-view";
@@ -187,7 +175,7 @@ function MachineTile() {
       style={{ width: TILE_PX, height: TILE_PX }}
       className="flex shrink-0 items-center justify-center rounded-lg bg-surface-muted text-fg-muted"
     >
-      <ServerIcon size={TILE_GLYPH_PX} />
+      <GlyphIcon d={ICONS.server} size={TILE_GLYPH_PX} />
     </span>
   );
 }
@@ -217,7 +205,7 @@ const FACT_LABEL_WIDTH: Record<"zh" | "en", string> = {
 function FactLabel({ icon, label, width }: { icon: string; label: string; width: string }) {
   return (
     <span className={`inline-flex items-center gap-1.5 ${width}`}>
-      <IconGlyph d={icon} size={ICON_SIZE.inlineGlyph} className="ui-icon-decor text-fg-subtle" />
+      <GlyphIcon d={icon} size={ICON_SIZE.inlineGlyph} className="ui-icon-decor text-fg-subtle" />
       {label}
     </span>
   );
@@ -302,88 +290,30 @@ function FactRow({
   );
 }
 
-/** Each step's mark, drawn in a box of one size so the names line up whatever the mark. */
-function StepMark({ step }: { step: JobStep }) {
-  switch (step.state) {
-    case "done":
-      return <CheckIcon size={ICON_SIZE.rowLead} className="text-fg-subtle" />;
-    case "current":
-      return <Spinner size="sm" tone="success" label={step.name} />;
-    case "failed":
-      return <XCircleIcon size={ICON_SIZE.rowLead} className={toneInk.danger} />;
-    case "pending":
-      return <Dot tone="neutral" />;
-  }
-}
-
-/** The step's name in its ink: a failed step's words stay in the body ink — only its mark is red. */
-const STEP_INK: Record<StepState, string> = {
-  done: "text-fg-muted",
-  current: "text-fg",
-  failed: "text-fg",
-  pending: "text-fg-subtle",
-};
-
-/** The job's steps, one per line, each marked by where the job stands. */
+/** The job's steps, one per line, each marked by where the job stands (the shared step line). */
 export function JobSteps({ steps }: { steps: readonly JobStep[] }) {
   return (
-    <ol className="space-y-1.5 text-sm">
-      {steps.map((step) => (
-        <li
-          key={step.phase}
-          data-step={step.phase}
-          data-state={step.state}
-          aria-current={step.state === "current" ? "step" : undefined}
-          className="flex items-center gap-2"
-        >
-          <span
-            style={{ width: ICON_SIZE.rowLead, height: ICON_SIZE.rowLead }}
-            className="inline-flex shrink-0 items-center justify-center"
-          >
-            <StepMark step={step} />
-          </span>
-          <span className={STEP_INK[step.state]}>{step.name}</span>
-        </li>
-      ))}
-    </ol>
+    <StepLine
+      steps={steps.map((step) => ({ key: step.phase, name: step.name, state: step.state }))}
+    />
   );
 }
 
 /**
- * The job's log behind a fold: a row naming itself with the app's collapse chevron, over a panel
- * that stays in the DOM and is `hidden` while closed (the WAI-ARIA disclosure pattern). Open from
- * the start while the job runs; closed or opened, it stays so while the dialog is open.
+ * The job's log behind the shared fold: open from the start while the job runs; closed or
+ * opened, it stays so while the dialog is open.
  */
 export function LogFold({ job }: { job: MachineJob }) {
-  const [open, setOpen] = useState(() => job.running);
-  const panelId = useId();
   return (
-    <div className="mt-3 border-t border-line pt-2">
-      <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => setOpen((was) => !was)}
-          className={`flex items-center ${ICON_GAP.tight} rounded-sm text-xs font-semibold text-fg-muted transition-colors duration-150 hover:text-fg`}
-        >
-          <Chevron open={open} size={ICON_SIZE.chevronDense} />
-          {S.machines.detail.showLog}
-        </button>
-        {/* The whole log, as a code block copies its code: the button the code block wears. */}
-        {open && (
-          <CopyButton size="sm" text={job.log.join("\n")} label={S.machines.detail.copyLog} />
-        )}
-      </div>
-      <div id={panelId} hidden={!open} className="pt-3">
-        <LogView
-          lines={job.log}
-          highlightLast={job.running}
-          maxHeight="sm"
-          label={S.machines.detail.logLabel}
-        />
-      </div>
-    </div>
+    <LogFoldView
+      className="mt-3 border-t border-line pt-2"
+      lines={job.log}
+      running={job.running}
+      defaultOpen={job.running}
+      toggleLabel={S.machines.detail.showLog}
+      copyLabel={S.machines.detail.copyLog}
+      logLabel={S.machines.detail.logLabel}
+    />
   );
 }
 
@@ -402,7 +332,7 @@ function CheckRow({ line }: { line: CheckLine }) {
         {line.glyph === null ? (
           <Dot tone="neutral" />
         ) : (
-          <IconGlyph d={line.glyph} size={ICON_SIZE.rowLead} className={toneInk[line.tone]} />
+          <GlyphIcon d={line.glyph} size={ICON_SIZE.rowLead} className={toneInk[line.tone]} />
         )}
       </span>
       <span className="min-w-0">
@@ -513,44 +443,37 @@ function ConfigSync({
         data-config-sync={view.ok ? "ok" : "failed"}
         className="mt-1.5 flex items-start gap-1.5 text-xs text-fg-muted"
       >
-        {view.ok ? (
-          <CheckIcon size={ICON_SIZE.inlineGlyph} className="mt-0.5 shrink-0 text-fg-subtle" />
-        ) : (
-          <XCircleIcon
-            size={ICON_SIZE.inlineGlyph}
-            className={`mt-0.5 shrink-0 ${toneInk.danger}`}
-          />
-        )}
+        <GlyphIcon
+          d={view.ok ? ICONS.check : ICONS.xCircle}
+          size={ICON_SIZE.inlineGlyph}
+          className={`mt-0.5 shrink-0 ${view.ok ? "text-fg-subtle" : toneInk.danger}`}
+        />
         <span className="min-w-0 break-words whitespace-pre-line">
           {failure === null ? view.line : <FailureText failure={toldFailure(view.line, failure)} />}
         </span>
       </p>
       {view.envOnly && envOnlyDismissed === false && (
-        <Alert
+        <Notice
           tone="attention"
           className="mt-3"
           {...(onDismissEnvOnly !== undefined ? { dismiss: { onClick: onDismissEnvOnly } } : {})}
         >
-          <AlertDescription>
-            <span data-env-only="">{c.envOnly}</span>
-          </AlertDescription>
-        </Alert>
+          <span data-env-only="">{c.envOnly}</span>
+        </Notice>
       )}
       {view.skipped.length > 0 && skippedDismissed === false && (
-        <Alert
+        <Notice
           tone="attention"
           className="mt-3"
+          title={c.skippedTitle}
           {...(onDismissSkipped !== undefined ? { dismiss: { onClick: onDismissSkipped } } : {})}
         >
-          <AlertTitle>{c.skippedTitle}</AlertTitle>
-          <AlertDescription>
-            <ul data-skipped="" className="mt-1 list-disc space-y-1 pl-5 break-words">
-              {view.skipped.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-          </AlertDescription>
-        </Alert>
+          <ul data-skipped="" className="mt-1 list-disc space-y-1 pl-5 break-words">
+            {view.skipped.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </Notice>
       )}
     </>
   );
@@ -586,9 +509,9 @@ export function MachineDetailBody({
   return (
     <div className="space-y-6">
       {error !== null && (
-        <AlertStrip tone="danger" className="rounded-md border px-3 py-2 text-sm">
+        <NoticeStrip tone="danger" className="rounded-md border px-3 py-2 text-sm">
           {error}
-        </AlertStrip>
+        </NoticeStrip>
       )}
 
       <div className="space-y-3">
@@ -673,14 +596,18 @@ export function MachineDetailBody({
         <RuledSection level={3} title={d.progress}>
           {view.kind === "queued" && (
             <p className="mb-2 flex items-center gap-1.5 text-sm text-fg-muted">
-              <HourglassIcon size={ICON_SIZE.inlineGlyph} className={toneInk.attention} />
+              <GlyphIcon
+                d={ICONS.hourglass}
+                size={ICON_SIZE.inlineGlyph}
+                className={toneInk.attention}
+              />
               {m.queued}
             </p>
           )}
           {view.kind !== "done" && <JobSteps steps={view.steps} />}
           {view.kind === "done" && (
             <p className="flex items-center gap-1.5 text-sm text-fg-muted">
-              <CheckIcon size={ICON_SIZE.inlineGlyph} className="text-fg-subtle" />
+              <GlyphIcon d={ICONS.check} size={ICON_SIZE.inlineGlyph} className="text-fg-subtle" />
               {d.lastJobDone}
             </p>
           )}
@@ -724,7 +651,7 @@ export function MachineDetailBody({
                 disabled={busy}
                 onClick={() => onAct("use")}
               >
-                <RotateCcwIcon size={ICON_SIZE.inlineGlyph} />
+                <GlyphIcon d={ICONS.rotateCcw} size={ICON_SIZE.inlineGlyph} />
                 {d.retry}
               </Button>
               {view.canReplaceProgram && (
@@ -822,24 +749,17 @@ export function MachineDetailDialog({
     return () => clearInterval(timer);
   }, []);
   return (
-    <Dialog open onClose={onClose}>
-      <DialogContent widthClass="sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>{alias}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <MachineDetailBody
-            {...body}
-            host={host}
-            now={Date.now()}
-            envOnlyDismissed={envOnlyDismissed}
-            onDismissEnvOnly={() => dismissNotice(envOnlyId, envOnly)}
-            skippedDismissed={skippedDismissed}
-            onDismissSkipped={() => dismissNotice(skippedId, skipped)}
-          />
-        </DialogBody>
-      </DialogContent>
-    </Dialog>
+    <Modal open title={alias} onClose={onClose} widthClass="sm:max-w-3xl">
+      <MachineDetailBody
+        {...body}
+        host={host}
+        now={Date.now()}
+        envOnlyDismissed={envOnlyDismissed}
+        onDismissEnvOnly={() => dismissNotice(envOnlyId, envOnly)}
+        skippedDismissed={skippedDismissed}
+        onDismissSkipped={() => dismissNotice(skippedId, skipped)}
+      />
+    </Modal>
   );
 }
 

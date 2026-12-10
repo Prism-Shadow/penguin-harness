@@ -3,7 +3,7 @@
  * it feel immediate. Components call these; none of them throws.
  */
 import type { BrowserBackend, BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
-import { toastAttention, toastSuccess } from "@prismshadow/penguin-ui/primitives";
+import { toastAttention, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "./api";
 import { ApiError, apiErrorText, openPanel, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { S } from "./strings";

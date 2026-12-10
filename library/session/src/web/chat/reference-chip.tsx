@@ -4,8 +4,7 @@
  * never the text the message will carry. The composer draws one per staged reference, above its
  * text body.
  */
-import { Chip, ICONS } from "@prismshadow/penguin-ui";
-import { IconGlyph } from "@prismshadow/penguin-ui/icons";
+import { Chip, GlyphIcon, ICONS } from "@prismshadow/penguin-ui";
 import { S, excerptLabel, lineSuffix } from "@prismshadow/penguin-web/internal";
 import type { ComposerReference } from "@prismshadow/penguin-web/internal";
 
@@ -63,7 +62,7 @@ export function ReferenceChip({
       label={name}
       suffix={lines}
       glyph={
-        <IconGlyph
+        <GlyphIcon
           d={REFERENCE_ICON[reference.kind]}
           size={13}
           className="shrink-0 text-fg-muted"

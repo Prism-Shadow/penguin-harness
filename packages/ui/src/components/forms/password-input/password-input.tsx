@@ -7,8 +7,9 @@
  * is rendered below the box by this component.
  */
 import { useId, useState } from "react";
-import { EyeIcon, EyeOffIcon } from "../../../primitives/lucide-icons";
 import { useUiStrings } from "../../../strings";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
 import { Field } from "../field/field";
 import { Input } from "../input/input";
 import type { InputProps } from "../input/input";
@@ -81,11 +82,7 @@ export function PasswordInput({
             size === "sm" ? "w-8" : "w-10"
           }`}
         >
-          {visible ? (
-            <EyeOffIcon size={size === "sm" ? 14 : 16} />
-          ) : (
-            <EyeIcon size={size === "sm" ? 14 : 16} />
-          )}
+          <GlyphIcon d={visible ? ICONS.eyeOff : ICONS.eye} size={size === "sm" ? 14 : 16} />
         </button>
       </div>
     </Field>

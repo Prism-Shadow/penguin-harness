@@ -13,8 +13,7 @@
 import { useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { TraceTaskStats } from "@prismshadow/penguin-server/api";
-import { ICONS } from "@prismshadow/penguin-ui";
-import { Input, Pill } from "@prismshadow/penguin-ui/primitives";
+import { ICONS, Input, Pill } from "@prismshadow/penguin-ui";
 import { S, type Currency } from "@prismshadow/penguin-web/internal";
 import { roundFactsOf, roundFactsShort, roundFactsText } from "./round-facts";
 import { TracePicker } from "./trace-picker";

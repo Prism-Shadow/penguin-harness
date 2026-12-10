@@ -12,14 +12,7 @@
 import { useEffect, useState } from "react";
 import { type ModelProviderInfo, providerInfo } from "../../model-catalog/index";
 
-import { ChevronDown, ProviderLogo } from "@prismshadow/penguin-ui";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuList,
-  DropdownMenuTrigger,
-} from "@prismshadow/penguin-ui/primitives";
+import { ChevronDown, Dropdown, Menu, MenuItem, ProviderLogo } from "@prismshadow/penguin-ui";
 import {
   S,
   formatDateTime,
@@ -103,13 +96,10 @@ export function BalanceMenu({
 }) {
   return (
     <>
-      <DropdownMenuList density="sm">
-        <DropdownMenuItem
-          label={pinned ? S.models.unpinBalance : S.models.pinBalance}
-          onSelect={onPin}
-        />
-        <DropdownMenuItem label={S.models.balanceRefresh} onSelect={onRefresh} />
-      </DropdownMenuList>
+      <Menu density="sm">
+        <MenuItem label={pinned ? S.models.unpinBalance : S.models.pinBalance} onSelect={onPin} />
+        <MenuItem label={S.models.balanceRefresh} onSelect={onRefresh} />
+      </Menu>
       <p className="border-t border-line-muted px-3 py-1.5 text-xs text-fg-muted">{updated}</p>
     </>
   );
@@ -137,8 +127,13 @@ export function GroupBalance({
   const { text, title, updated } = balanceView(state, provider.label, currency);
   const refreshing = state?.loading === true && state.answer !== undefined;
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen} className="flex shrink-0">
-      <DropdownMenuTrigger>
+    <Dropdown
+      open={open}
+      setOpen={setOpen}
+      className="flex shrink-0"
+      menuClass="w-56 max-w-[calc(100vw-2rem)] origin-top-right"
+      portal={{ direction: "down", align: "right" }}
+      button={
         <button
           type="button"
           aria-haspopup="menu"
@@ -150,26 +145,21 @@ export function GroupBalance({
           <span className="sr-only"> · {title}</span>
           <ChevronDown size={10} />
         </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        bare
-        menuClass="w-56 max-w-[calc(100vw-2rem)] origin-top-right"
-        portal={{ direction: "down", align: "right" }}
-      >
-        <BalanceMenu
-          pinned={pinned}
-          updated={updated}
-          onPin={() => {
-            setOpen(false);
-            setPinnedBalance(pinned ? null : { projectId, provider: provider.id });
-          }}
-          onRefresh={() => {
-            setOpen(false);
-            void requestBalance(projectId, provider.id, true);
-          }}
-        />
-      </DropdownMenuContent>
-    </DropdownMenu>
+      }
+    >
+      <BalanceMenu
+        pinned={pinned}
+        updated={updated}
+        onPin={() => {
+          setOpen(false);
+          setPinnedBalance(pinned ? null : { projectId, provider: provider.id });
+        }}
+        onRefresh={() => {
+          setOpen(false);
+          void requestBalance(projectId, provider.id, true);
+        }}
+      />
+    </Dropdown>
   );
 }
 

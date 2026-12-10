@@ -3,14 +3,7 @@ import type { WorkspaceEntryHost, WorkspaceTarget } from "@prismshadow/penguin-w
 import { useContext, useState } from "react";
 
 import { MainRowExtensions } from "./index";
-import { ICONS } from "@prismshadow/penguin-ui";
-import { MoreHorizontalIcon } from "@prismshadow/penguin-ui/icons";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@prismshadow/penguin-ui/primitives";
+import { Dropdown, GlyphIcon, ICONS, Menu, MenuItem } from "@prismshadow/penguin-ui";
 
 export function GroupOverflowMenu({
   target,
@@ -32,14 +25,19 @@ export function GroupOverflowMenu({
     fn();
   };
   return (
-    <DropdownMenu open={open} onOpenChange={setOpen} className="shrink-0">
-      <DropdownMenuTrigger>
-        {/* No hover pill on this trigger (user: color, not background, should carry the
+    <Dropdown
+      open={open}
+      setOpen={setOpen}
+      portal={{ direction: "down", align: "right" }}
+      menuClass="w-max min-w-32"
+      className="shrink-0"
+      button={
+        /* No hover pill on this trigger (user: color, not background, should carry the
            hover hint) — feedback is the glyph deepening in light / brightening in dark,
            the session-row ellipsis treatment. Geometry: the same h-7 w-7 square as the
            sibling "+" and the LAST action in the header, flush at GroupHeader's px-1
            inset — which equals the session rows' pr-1, so with the row trigger's 16px
-           glyph the dot columns line up with the rows' trailing slot below. */}
+           glyph the dot columns line up with the rows' trailing slot below. */
         <button
           type="button"
           data-tooltip={S.chat.workspaceMenu}
@@ -50,30 +48,27 @@ export function GroupOverflowMenu({
           className="flex h-7 w-7 shrink-0 items-center justify-center text-gray-500 transition-colors duration-150 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-100"
         >
           {/* Filled: the stroked dots read too faint at this size. */}
-          <MoreHorizontalIcon size={16} filled />
+          <GlyphIcon d={ICONS.ellipsis} size={16} filled />
         </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        portal={{ direction: "down", align: "right" }}
-        menuClass="w-max min-w-32"
-        density="sm"
-      >
+      }
+    >
+      <Menu density="sm">
         {extensions.rows.workspaceEntries.map((entry) => (
-          <DropdownMenuItem
+          <MenuItem
             key={entry.id}
             glyph={glyphOf(entry.icon)}
+            label={entry.label()}
             onSelect={item(() => entry.run(target, host))}
-          >
-            {entry.label()}
-          </DropdownMenuItem>
+          />
         ))}
-        <DropdownMenuItem glyph={ICONS.pencil} onSelect={item(onRename)}>
-          {S.chat.renameWorkspace}
-        </DropdownMenuItem>
-        <DropdownMenuItem glyph={ICONS.trash} danger onSelect={item(onDelete)}>
-          {S.chat.deleteWorkspace}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        <MenuItem glyph={ICONS.pencil} label={S.chat.renameWorkspace} onSelect={item(onRename)} />
+        <MenuItem
+          glyph={ICONS.trash}
+          label={S.chat.deleteWorkspace}
+          danger
+          onSelect={item(onDelete)}
+        />
+      </Menu>
+    </Dropdown>
   );
 }

@@ -19,18 +19,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { ICONS } from "@prismshadow/penguin-ui";
-import { SparklesIcon } from "@prismshadow/penguin-ui/icons";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  Button,
-  toastError,
-} from "@prismshadow/penguin-ui/primitives";
+import { Button, ConfirmModal, GlyphIcon, ICONS, toastError } from "@prismshadow/penguin-ui";
 import {
   apiErrorText,
   failureOf,
@@ -161,35 +150,21 @@ export function useWorkbenchRepair(): {
   };
   const modal =
     pending === null ? null : (
-      <AlertDialog
+      <ConfirmModal
         open
+        title={S.plugins.repairTitle(pending.name)}
+        tone="primary"
+        glyph={ICONS.wand}
+        confirmLabel={S.plugins.repairOpen}
+        cancelLabel={S.common.cancel}
+        busy={busy}
         onClose={() => {
           if (!busy) setPending(null);
         }}
+        onConfirm={confirm}
       >
-        <AlertDialogContent
-          title={S.plugins.repairTitle(pending.name)}
-          tone="primary"
-          glyph={ICONS.wand}
-        >
-          <AlertDialogBody>
-            <p>{S.plugins.repairBody(pending.name)}</p>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              disabled={busy}
-              onClick={() => {
-                if (!busy) setPending(null);
-              }}
-            >
-              {S.common.cancel}
-            </AlertDialogCancel>
-            <AlertDialogAction disabled={busy} onClick={confirm}>
-              {S.plugins.repairOpen}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        <p>{S.plugins.repairBody(pending.name)}</p>
+      </ConfirmModal>
     );
   return { repair: setPending, modal, busy };
 }
@@ -207,7 +182,7 @@ export function WorkbenchRepairButton({ target }: { target: FailedWorkbench }) {
         // by its address.
         disabled={currentProject === null}
         loading={busy}
-        leading={<SparklesIcon />}
+        leading={<GlyphIcon d={ICONS.sparkles} />}
         onClick={() => repair(target)}
       >
         {S.plugins.repair}

@@ -3,9 +3,7 @@
  * drag handle.
  */
 import { useLayoutEffect, useRef } from "react";
-import { ICONS } from "@prismshadow/penguin-ui";
-import { IconGlyph, MenuIcon } from "@prismshadow/penguin-ui/icons";
-import { ICON_SIZE, Textarea } from "@prismshadow/penguin-ui/primitives";
+import { GlyphIcon, ICONS, ICON_SIZE, Textarea } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** The one box every icon control in a table row takes, so a row's icons line up. */
@@ -41,7 +39,7 @@ export function IconToggle({
       onClick={onPress}
       className={`${ICON_BUTTON} ${pressed ? "!text-fg" : ""}`}
     >
-      <IconGlyph d={glyph} size={ICON_SIZE.iconButton} filled={pressed} />
+      <GlyphIcon d={glyph} size={ICON_SIZE.iconButton} filled={pressed} />
     </button>
   );
 }
@@ -193,7 +191,7 @@ export function RowGrip({
       onLostPointerCapture={() => end(true)}
       className={`${ICON_BUTTON} cursor-grab touch-none active:cursor-grabbing`}
     >
-      <MenuIcon size={ICON_SIZE.iconButton} />
+      <GlyphIcon d={ICONS.menu} size={ICON_SIZE.iconButton} />
     </button>
   );
 }

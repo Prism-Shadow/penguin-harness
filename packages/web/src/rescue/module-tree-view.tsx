@@ -4,7 +4,7 @@
  * Pure rendering over the table — the same data the CI page draws.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { AlertStrip, Badge, Skeleton, type BadgeStyle } from "@prismshadow/penguin-ui/primitives";
+import { Badge, NoticeStrip, Skeleton, type BadgeStyle } from "@prismshadow/penguin-ui";
 
 import * as api from "../api/endpoints";
 import { S } from "../lib/strings";
@@ -221,9 +221,9 @@ export function ModuleTreeView({ hash }: { hash: string }) {
   }, [table]);
   if (error !== null)
     return (
-      <AlertStrip tone="danger" className="mt-2 rounded-md border px-3 py-2 text-sm">
+      <NoticeStrip tone="danger" className="mt-2 rounded-md border px-3 py-2 text-sm">
         {error}
-      </AlertStrip>
+      </NoticeStrip>
     );
   if (table === null) return <Skeleton className="mt-2 h-9 w-full" />;
   return (

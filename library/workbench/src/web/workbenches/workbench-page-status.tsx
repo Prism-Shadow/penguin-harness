@@ -11,9 +11,8 @@
  * none — it sits outside the shell, with no Project to open a chat in.
  */
 import { useMemo, type ReactNode } from "react";
-import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
-import { FailureText } from "@prismshadow/penguin-ui";
-import { Button } from "@prismshadow/penguin-ui/primitives";
+import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
+import { Button, FailureText } from "@prismshadow/penguin-ui";
 import {
   toldFailure,
   S,

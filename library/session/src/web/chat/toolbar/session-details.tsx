@@ -5,7 +5,7 @@
  */
 import type { ReactNode } from "react";
 import type { AgentSummary, SessionInfo } from "@prismshadow/penguin-server/api";
-import { CopyButton } from "@prismshadow/penguin-ui/primitives";
+import { CopyButton } from "@prismshadow/penguin-ui";
 import {
   S,
   agentDisplayName,

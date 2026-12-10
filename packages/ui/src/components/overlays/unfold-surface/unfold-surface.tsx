@@ -38,7 +38,8 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import type { HTMLAttributes, ReactNode, Ref } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
 import { IconButton } from "../../actions/button/button";
-import { ArrowLeftCenteredIcon } from "../../../primitives/lucide-icons";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
 import { useWindowShown } from "../../shell/app-window/app-window";
 import { useEscLayer } from "../esc-layers/esc-layers";
 import { foldedClip, previewTransform, unfoldPlacement, type Rect } from "./unfold-geometry";
@@ -301,7 +302,7 @@ export function UnfoldSurface({
           className="sticky top-0 z-raised flex items-center gap-2 bg-surface px-3 pt-3"
         >
           <IconButton label={backLabel} variant="ghost" size="sm" onClick={back}>
-            <ArrowLeftCenteredIcon size={ICON_SIZE.iconButton} />
+            <GlyphIcon d={ICONS.arrowLeftCentered} size={ICON_SIZE.iconButton} />
           </IconButton>
           <h2 id={titleId} className="truncate font-semibold text-fg">
             {title}

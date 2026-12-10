@@ -15,8 +15,9 @@
 import { InlineIconButton } from "../button/inline-icon-button";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { CheckGlyphIcon, CopyIcon } from "../../../primitives/lucide-icons";
 import { useUiStrings } from "../../../strings";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
 
 /** How long the copied state (the check icon) stays after a click. */
 const COPIED_MS = 1500;
@@ -100,7 +101,7 @@ export function useCopied(): { copied: boolean; flash: (text: string) => void } 
 
 /** The glyph pair every copy affordance shows: the copy icon, swapping to the check while copied. */
 export function CopyCheckGlyph({ copied, size }: { copied: boolean; size?: number }) {
-  return copied ? <CheckGlyphIcon size={size} /> : <CopyIcon size={size} />;
+  return <GlyphIcon d={copied ? ICONS.check : ICONS.copy} size={size} />;
 }
 
 /**

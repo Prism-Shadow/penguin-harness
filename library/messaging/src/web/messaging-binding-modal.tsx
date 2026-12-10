@@ -15,18 +15,8 @@
  * asks about the other's. For a conversation on a machine out of reach the editor reads nothing
  * and the dialog stays open on the machine's last answer, read-only, with Save disabled.
  */
-import type { MessagingChannel } from "@prismshadow/penguin-server/api";
-import {
-  Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  useGuardedClose,
-  useUnsavedChanges,
-} from "@prismshadow/penguin-ui/primitives";
+import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
+import { Button, Modal, useGuardedClose, useUnsavedChanges } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import {
   MessagingBindingBody,
@@ -67,24 +57,12 @@ export function MessagingBindingModal({
   const requestClose = useGuardedClose(onClose, MESSAGING_DIALOG_SCOPE, { locked: b.busy });
 
   return (
-    <Dialog open onClose={requestClose}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{S.messaging.dialogTitle}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <div className="space-y-3">
-            <MessagingBindingBody b={b} />
-            {/* The Save action lives in the footer; the collapsed FAQ trails the body. */}
-            {b.form !== null && (
-              <MessagingBindingHelp
-                channel={b.form.channel}
-                machineAlias={b.location?.alias ?? null}
-              />
-            )}
-          </div>
-        </DialogBody>
-        <DialogFooter>
+    <Modal
+      open
+      title={S.messaging.dialogTitle}
+      onClose={requestClose}
+      footer={
+        <>
           <Button size="sm" disabled={b.busy} onClick={requestClose}>
             {S.common.close}
           </Button>
@@ -97,8 +75,16 @@ export function MessagingBindingModal({
           >
             {b.busy ? S.common.saving : S.common.save}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <MessagingBindingBody b={b} />
+        {/* The Save action lives in the footer; the collapsed FAQ trails the body. */}
+        {b.form !== null && (
+          <MessagingBindingHelp channel={b.form.channel} machineAlias={b.location?.alias ?? null} />
+        )}
+      </div>
+    </Modal>
   );
 }

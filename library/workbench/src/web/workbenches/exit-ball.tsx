@@ -5,9 +5,7 @@
  * (exit-ball-state.ts), read once on mount and written on every change the reader makes.
  */
 import { useState } from "react";
-import { FloatingBall } from "@prismshadow/penguin-ui";
-import { Minimize2Icon } from "@prismshadow/penguin-ui/icons";
-import { ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
+import { FloatingBall, GlyphIcon, ICONS, ICON_SIZE } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import { readExitBall, writeExitBall } from "./exit-ball-state";
 
@@ -28,7 +26,7 @@ export function WorkbenchExitBall({ label, onExit }: WorkbenchExitBallProps) {
         setPlacement(next);
       }}
       onActivate={onExit}
-      glyph={<Minimize2Icon size={ICON_SIZE.launcherEntry} />}
+      glyph={<GlyphIcon d={ICONS.cornersIn} size={ICON_SIZE.launcherEntry} />}
       label={label}
       tuckLabel={S.workbenches.exitBallTuck}
       showLabel={S.workbenches.exitBallShow}

@@ -14,7 +14,7 @@
 import type { DragEvent as ReactDragEvent, ReactNode } from "react";
 import { useUiStrings } from "../../../strings";
 import { Chevron } from "../../icons/chevron/chevron";
-import { IconGlyph } from "../../../primitives/lucide-icons";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { setDragPreview } from "../../overlays/drag-preview/drag-preview";
 import { Fold } from "../../layout/fold/fold";
 import { ICON_SIZE } from "../../../icon-scale";
@@ -257,7 +257,7 @@ export function GroupHeader({
         className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-md px-1.5 text-left transition-colors duration-150 hover:bg-fg/5"
       >
         {glyph !== undefined ? (
-          <IconGlyph
+          <GlyphIcon
             d={glyph}
             size={ICON_SIZE.groupHeaderGlyph}
             decor="group"

@@ -15,17 +15,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type { UsageErrorItem, UsageErrors } from "@prismshadow/penguin-server/api";
-import { Pager } from "@prismshadow/penguin-ui";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  Badge,
-  toastSuccess,
-} from "@prismshadow/penguin-ui/primitives";
+import { Badge, ConfirmModal, Pager, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -416,26 +406,23 @@ export function ErrorsPanel({
 
       {/* The confirm names the filtered set the delete will actually take, and says plainly
           that nothing brings it back — the rows are the only record these errors ever had. */}
-      <AlertDialog open={confirmingClear} onClose={() => setConfirmingClear(false)}>
-        <AlertDialogContent title={S.usage.errorsClearTitle} tone="danger">
-          <AlertDialogBody>
-            <div className="space-y-1.5 text-sm text-gray-700 dark:text-gray-300">
-              <p className="break-words">{errorsClearScopeText(filters, preset, total)}</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                {S.usage.errorsClearIrreversible}
-              </p>
-            </div>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setConfirmingClear(false)} disabled={clearing}>
-              {S.common.cancel}
-            </AlertDialogCancel>
-            <AlertDialogAction onClick={() => void runClear()} disabled={clearing}>
-              {S.usage.errorsClear}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmModal
+        open={confirmingClear}
+        tone="danger"
+        title={S.usage.errorsClearTitle}
+        confirmLabel={S.usage.errorsClear}
+        cancelLabel={S.common.cancel}
+        busy={clearing}
+        onClose={() => setConfirmingClear(false)}
+        onConfirm={() => void runClear()}
+      >
+        <div className="space-y-1.5 text-sm text-gray-700 dark:text-gray-300">
+          <p className="break-words">{errorsClearScopeText(filters, preset, total)}</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400">
+            {S.usage.errorsClearIrreversible}
+          </p>
+        </div>
+      </ConfirmModal>
     </div>
   );
 }

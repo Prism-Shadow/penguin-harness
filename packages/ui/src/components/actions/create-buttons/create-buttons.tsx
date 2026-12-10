@@ -8,8 +8,9 @@
  * Both labels are the caller's: the app names the two paths ("Create with AI" / "Create
  * manually", or an object's own verb, "Import with AI").
  */
-import { HandIcon, WandSparklesIcon } from "../../../primitives/lucide-icons";
 import { Button } from "../button/button";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
 
 export interface CreateButtonsProps {
   onAi: () => void;
@@ -44,7 +45,7 @@ export function CreateButtons({
   return (
     <div className={`flex flex-wrap items-center gap-2 ${className ?? ""}`}>
       <Button size={size} variant="primary" disabled={disabled} onClick={onAi}>
-        <WandSparklesIcon />
+        <GlyphIcon d={ICONS.wand} />
         {aiLabel}
       </Button>
       {onManual !== undefined && (
@@ -54,7 +55,7 @@ export function CreateButtons({
           disabled={disabled === true || manualDisabled === true}
           onClick={onManual}
         >
-          <HandIcon />
+          <GlyphIcon d={ICONS.hand} />
           {manualLabel}
         </Button>
       )}

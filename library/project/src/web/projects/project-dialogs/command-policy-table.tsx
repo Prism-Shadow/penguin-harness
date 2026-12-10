@@ -16,9 +16,16 @@
  * page turn moves no column.
  */
 import type { ReactNode } from "react";
-import type { CommandPolicyRuleDto } from "@prismshadow/penguin-server/api";
-import { AlertTriangleIcon, PencilIcon, Trash2Icon } from "@prismshadow/penguin-ui/icons";
-import { Badge, ICON_GAP, ICON_SIZE, IconButton, Switch } from "@prismshadow/penguin-ui/primitives";
+import type { CommandPolicyRuleDto } from "@prismshadow/penguin-library-machine/contract";
+import {
+  Badge,
+  GlyphIcon,
+  ICONS,
+  ICON_GAP,
+  ICON_SIZE,
+  IconButton,
+  Switch,
+} from "@prismshadow/penguin-ui";
 import { S, toneInk } from "@prismshadow/penguin-web/internal";
 /** Rules on one page of the table. */
 export const RULES_PER_PAGE = 10;
@@ -127,7 +134,7 @@ export function RuleTable({
                     className={`shrink-0 ${toneInk.attention}`}
                     aria-label={S.project.commandPolicyPatternMark}
                   >
-                    <AlertTriangleIcon size={ICON_SIZE.rowLead} />
+                    <GlyphIcon d={ICONS.triangleAlert} size={ICON_SIZE.rowLead} />
                   </span>
                 )}
               </div>
@@ -177,7 +184,7 @@ export function RuleTable({
                       disabled={locked || editing !== null}
                       onClick={() => onEdit(i)}
                     >
-                      <PencilIcon size={ICON_SIZE.iconButton} />
+                      <GlyphIcon d={ICONS.pencil} size={ICON_SIZE.iconButton} />
                     </IconButton>
                     <IconButton
                       variant="ghost"
@@ -187,7 +194,7 @@ export function RuleTable({
                       disabled={locked || editing !== null}
                       onClick={() => onDelete(i)}
                     >
-                      <Trash2Icon size={ICON_SIZE.iconButton} />
+                      <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
                     </IconButton>
                   </span>
                 )}

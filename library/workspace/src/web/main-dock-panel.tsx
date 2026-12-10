@@ -2,8 +2,7 @@ import { useContext } from "react";
 import { PageIdentity, S, useChatSession } from "@prismshadow/penguin-web/internal";
 import { panelLabel } from "@prismshadow/penguin-library-session/web";
 import type { DockPanelBodyProps, PanelId } from "@prismshadow/penguin-library-session/web";
-import { ICONS } from "@prismshadow/penguin-ui";
-import { EmptyState } from "@prismshadow/penguin-ui/primitives";
+import { EmptyState, ICONS } from "@prismshadow/penguin-ui";
 
 import { WorkspaceBrowser } from "./index";
 function draftPlaceholder(id: PanelId) {

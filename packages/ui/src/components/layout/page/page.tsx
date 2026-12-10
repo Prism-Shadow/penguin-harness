@@ -9,10 +9,11 @@
  * theme's h1 rung. A page header never carries an eyebrow: the title is the page's name, not a
  * group label over it.
  */
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
-import { ArrowLeftIcon } from "../../../primitives/lucide-icons";
 import { Button } from "../../actions/button/button";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
 import { InfoPopover } from "../../overlays/info-popover/info-popover";
 
 /**
@@ -29,10 +30,22 @@ const WIDTH: Record<PageWidth, string> = {
   full: "min-w-0",
 };
 
+/** The app's page inset, on the scroller, outside the column, so every page's edges line up. */
+const PAGE_INSET = "p-4 md:p-6";
+
 export interface PageFrameProps {
   width?: PageWidth;
   /** On the scroller: e.g. a stable scrollbar gutter for a page whose filters change its height. */
   className?: string;
+  /**
+   * The scroller's inset in place of the page's own, for a page that also sits in a narrow pane
+   * and steps its inset by a container query there.
+   */
+  padding?: string;
+  /** The scroller, for a page that listens or measures on it. */
+  ref?: Ref<HTMLDivElement>;
+  /** Marks on the scroller, for a test or a caller that finds it. */
+  [data: `data-${string}`]: string | boolean | undefined;
   /** On the column inside it: e.g. a vertical rhythm between the page's blocks. */
   contentClassName?: string;
   children?: ReactNode;
@@ -43,10 +56,13 @@ export function PageFrame({
   width = "lg",
   className = "",
   contentClassName = "",
+  padding = PAGE_INSET,
+  ref,
   children,
+  ...marks
 }: PageFrameProps) {
   return (
-    <div className={`h-full overflow-y-auto p-4 md:p-6 ${className}`}>
+    <div ref={ref} {...marks} className={`h-full overflow-y-auto ${padding} ${className}`}>
       <div className={`${WIDTH[width]} ${contentClassName}`}>{children}</div>
     </div>
   );
@@ -101,7 +117,7 @@ export function PageHeader({
         <Button
           variant="ghost"
           size="sm"
-          leading={<ArrowLeftIcon size={ICON_SIZE.rowLead} />}
+          leading={<GlyphIcon d={ICONS.arrowLeft} size={ICON_SIZE.rowLead} />}
           onClick={back.onClick}
           className="-ml-2 mb-3"
         >

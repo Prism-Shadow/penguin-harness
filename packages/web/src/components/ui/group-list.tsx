@@ -4,15 +4,13 @@
  * icon, and the group pager in the sidebar's words. The rows themselves — the group header, the
  * lazy folder, the "more" row and the pager — are the shared UI package's.
  */
-import { ICONS, Pager } from "@prismshadow/penguin-ui";
-import { IconGlyph } from "@prismshadow/penguin-ui/icons";
-import { ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
+import { GlyphIcon, ICONS, ICON_SIZE, Pager } from "@prismshadow/penguin-ui";
 import { S } from "../../lib/strings";
 import type { SessionSortMode } from "../../lib/session-order";
 
 /** The grouped lists' line icon: GlyphIcon at the nav-row rung, which is what these rows are. */
 export function Icon({ d, size = ICON_SIZE.navRow }: { d: string; size?: number }) {
-  return <IconGlyph d={d} size={size} />;
+  return <GlyphIcon d={d} size={size} />;
 }
 
 /** Grouping mode of a Session list (persisted; Workspace is the default). */

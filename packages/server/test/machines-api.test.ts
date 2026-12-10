@@ -23,13 +23,17 @@
  * - Given installed machines, status is probed only when asked, once per round, and a stopped
  *   server or an unreachable machine is an answer; a restart follows an install only where a
  *   server was running, and is done when its App answers, not when its port does.
+ * - Given a successful Windows install and an unreachable status probe, the install job still
+ *   succeeds. On Linux the same probe failure is reported as a restart failure.
  * - Given a connect, the remembered port is the one used, a dead server is started, a live one
  *   is left alone, and a held session is re-held at start() and at the App's boot — never
  *   after a disconnect.
  * - Given a model edit during a sync, it is written once afterwards, never dropped; what travels
- *   is every group connection and every row, a bare preset included.
+ *   is every group connection and every row, a bare preset included. A sync asked for after its
+ *   App is gone settles without reading the closed store.
  * - Given a Project config sync, the command policy and the new-chat defaults travel with the
- *   models — the machine keeps its own workspace, and its own default Agent when it lacks ours —
+ *   models — a policy block that never says `enabled = true` goes over switched off, the machine
+ *   keeps its own workspace, and its own default Agent when it lacks ours —
  *   and a value from this server's environment is named as not carried; a part the machine refuses
  *   is said and the rest still lands. Sync config checks the build first and refuses a machine on
  *   another build, writing nothing, and one not connected; a command policy saved here reaches the
@@ -52,9 +56,15 @@
  * - Given a machine kept connected that does not come back, five failures in a row stop the
  *   automatic attempts, and an ssh refusal no retry mends stops them at the first, with no check;
  *   the look-over then tries nothing. A person's Retry runs one attempt at once: a stopped streak
- *   counts from the first again, a waiting one keeps its count, one running is left alone, and a
- *   host that answers again ends the streak connected. A machine not kept connected, one a job is
- *   working on and an unknown host are refused before anything runs; a connected one is left alone.
+ *   counts from the first again, a waiting one keeps its count, one running is left alone — unless
+ *   it has run past what an attempt takes: then it is cut, uncounted, and a fresh one runs — and a
+ *   host that answers again ends the streak connected. An attempt that hangs with nothing said is
+ *   cut at its own deadline and counted. An attempt that comes due while this server's own settle
+ *   for a stream holds the machine cuts that settle and runs, and one that was not yet due when a
+ *   look found the machine held still runs at its moment; a read of the list after the process's
+ *   timers fell behind the clock runs the attempt whose moment passed. A machine not kept
+ *   connected, one a job is working on and an unknown host are refused before anything runs; a
+ *   connected one is left alone.
  * - Given a person's Stop retrying, a waiting streak stops at once and nothing runs after it
  *   until a Retry, which counts from the first again; an attempt already under way is cut and not
  *   counted, a job pressed then starts at once, and a Retry runs a new attempt at once.
@@ -525,6 +535,54 @@ describe("machines API", () => {
       await admin.post(`/api/projects/${PROJECT}/machines/probe`);
       expect(dialects).toEqual([null, "win32", "win32"]);
     });
+
+    it.each(["win32", "linux"] as const)(
+      "handles an unreachable post-install status probe on %s",
+      async (platform) => {
+        const stopServer = vi.fn(async () => ({ ok: true as const }));
+        const startServer = vi.fn(async () => ({ ok: true as const }));
+        const dialects: (string | null)[] = [];
+        await boot({
+          install: async () => ({
+            kind: "installed",
+            output: "done",
+            identity: { ...IDENTITY, platform },
+          }),
+          probe: async (_target, _layout, _run, dialect) => {
+            dialects.push(dialect ?? null);
+            return {
+              state: {
+                kind: "unreachable" as const,
+                detail: "'sh' is not recognized as an internal or external command",
+              },
+              machineId: null,
+            };
+          },
+          stopServer,
+          startServer,
+        });
+        await admin.post(`/api/projects/${PROJECT}/machines/ssh:nas/install`);
+        await waitFor(() => t.deps.machines.job()?.running === false);
+
+        expect(t.deps.machines.job()?.result).toMatchObject(
+          platform === "win32"
+            ? { ok: true, installed: "installed", version: "9.9.9" }
+            : {
+                ok: false,
+                step: "restart its server",
+                message: expect.stringContaining("restart was not attempted"),
+              },
+        );
+        expect(machinesRepo.get("ssh:nas")).toMatchObject({
+          platform,
+          version: "9.9.9",
+          installedAt: "2026-08-24T12:00:00.000Z",
+        });
+        expect(dialects).toEqual([null, platform]);
+        expect(stopServer).not.toHaveBeenCalled();
+        expect(startServer).not.toHaveBeenCalled();
+      },
+    );
 
     it("re-running an install keeps the machine id the record already carried", async () => {
       await boot({
@@ -1759,6 +1817,14 @@ describe("machines API", () => {
         remote.close();
       }
     });
+
+    it("a sync asked for after its App is gone settles without reading the closed store", async () => {
+      // Every caller fires the sync and forgets it, so a request that outlives its App (a hot
+      // push, a shutdown) must not end in a rejection no one handles.
+      const gone = await createTestApp();
+      await gone.cleanup();
+      await expect(gone.deps.machines.syncConfigEverywhere(PROJECT)).resolves.toBeUndefined();
+    });
   });
 
   describe("syncing the Project config", () => {
@@ -1826,7 +1892,10 @@ describe("machines API", () => {
       );
       return { writes, answers, port, close: () => server.close() };
     };
-    /** This server's Project: a model keyed from its environment, a policy and new-chat defaults of its own. */
+    /**
+     * This server's Project: a model keyed from its environment, a policy and new-chat defaults
+     * of its own. The policy's block stores rules but no `enabled`, which is off.
+     */
     const bootOn = async (remote: Awaited<ReturnType<typeof machineServer>>) => {
       await boot({
         loadConfig: async () =>
@@ -1835,7 +1904,7 @@ describe("machines API", () => {
               { provider: "deepseek", model_id: "deepseek-v4-flash", api_key: "sk-x" },
               { provider: "openai", model_id: "gpt-5" },
             ],
-            command_policy: { enabled: false, rules: [{ name: "no-rm", pattern: "rm -rf" }] },
+            command_policy: { rules: [{ name: "no-rm", pattern: "rm -rf" }] },
             default_chat: { agent_id: "ours", workspace: "/home/me/here", thinking_level: "high" },
           }) as never,
         env: () => ({ OPENAI_API_KEY: "sk-env-0123456789" }),
@@ -1861,7 +1930,7 @@ describe("machines API", () => {
       return t.deps.machines.job()!;
     };
 
-    it("carries the command policy and the new-chat defaults, keeping the machine's own workspace and, when it lacks ours, its default Agent", async () => {
+    it("carries the command policy, off unless it says enabled = true, and the new-chat defaults, keeping the machine's own workspace and, when it lacks ours, its default Agent", async () => {
       const remote = await machineServer({
         refuse: (method, url, body) =>
           method === "PUT" &&
@@ -3010,9 +3079,10 @@ describe("machines API", () => {
      * attempt or connect; the connection check asks through `runOn`, never the probe. A probe
      * whose work is cut answers at once, as the transport's own cut does.
      */
-    const host = async (now: () => Date) => {
+    const host = async (now: () => Date, over: Partial<MachinesEffects> = {}) => {
       const far = { said: REFUSED as string | null, probes: 0, hold: null as Promise<void> | null };
       await boot({
+        ...over,
         now,
         probe: async (target) => {
           far.probes += 1;
@@ -3110,6 +3180,112 @@ describe("machines API", () => {
         attempts: 4,
         nextAt: at(clock.now.getTime() + 240_000),
       });
+    });
+
+    it("an attempt that hangs without a word is cut at its own deadline and counted, and the next wait follows", async () => {
+      const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
+      const far = await host(() => clock.now, { reconnectQuietMs: 50 });
+      await lookOver(clock, 1);
+      // The link now drops everything: the probe never answers on its own.
+      far.hold = new Promise(() => {});
+      clock.now = new Date(clock.now.getTime() + 30_000);
+      await t.deps.machines.autoConnect();
+      expect(far.probes).toBe(2);
+      expect(nas()?.reconnect).toMatchObject({
+        attempts: 2,
+        nextAt: at(clock.now.getTime() + 60_000),
+        lastError: expect.stringMatching(/stopped answering/),
+      });
+    });
+
+    it("Retry while an attempt has run past what one takes cuts it uncounted and runs a fresh one; a young attempt is left alone", async () => {
+      const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
+      const far = await host(() => clock.now);
+      await lookOver(clock, 1);
+      far.hold = new Promise(() => {});
+      clock.now = new Date(clock.now.getTime() + 30_000);
+      const running = t.deps.machines.autoConnect();
+      await waitFor(() => far.probes === 2);
+      // Pressed as it starts: it is the attempt the press asks for.
+      expect((await admin.post(RECONNECT)).status).toBe(200);
+      expect(far.probes).toBe(2);
+      // Forty seconds on, it still runs: a press now starts a fresh one at once.
+      far.hold = null;
+      clock.now = new Date(clock.now.getTime() + 40_000);
+      const pressed = await admin.post(RECONNECT);
+      const answered = ((await pressed.json()) as MachinesResponse).machines.find(
+        (m) => m.id === "ssh:nas",
+      )?.reconnect;
+      expect(answered).toMatchObject({ attempts: 1, nextAt: null });
+      await running;
+      await waitFor(() => far.probes === 3 && typeof nas()?.reconnect?.nextAt === "string");
+      // The cut attempt was not counted; the fresh one was.
+      expect(nas()?.reconnect).toMatchObject({
+        attempts: 2,
+        nextAt: at(clock.now.getTime() + 60_000),
+      });
+    });
+
+    it("an attempt that comes due while a stream's settle holds the machine cuts the settle and runs", async () => {
+      const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
+      const far = await host(() => clock.now);
+      await lookOver(clock, 1);
+      // A stream that found no socket asks for a settle, which asks a machine that does not answer.
+      far.hold = new Promise(() => {});
+      expect(t.deps.machines.settleForStream("NASmachineID0000")?.kind).toBe("upgrading");
+      await waitFor(() => far.probes === 2);
+      far.hold = null;
+      clock.now = new Date(clock.now.getTime() + 30_000);
+      await t.deps.machines.autoConnect();
+      expect(far.probes).toBe(3);
+      expect(nas()?.reconnect).toMatchObject({
+        attempts: 2,
+        nextAt: at(clock.now.getTime() + 60_000),
+      });
+    });
+
+    it("a look that finds the machine held before its attempt is due leaves that attempt's moment armed: it runs then, with no look-over", async () => {
+      // The attempts' timers are real, so this clock runs with real time, `shift` ahead of it.
+      let shift = 0;
+      const far = await host(() => new Date(Date.now() + shift));
+      await t.deps.machines.autoConnect();
+      expect(nas()?.reconnect?.attempts).toBe(1);
+      // A stream's settle holds the machine while the look-over passes, six seconds before the
+      // attempt is due.
+      let release!: () => void;
+      far.hold = new Promise((resolve) => {
+        release = resolve;
+      });
+      t.deps.machines.settleForStream("NASmachineID0000");
+      await waitFor(() => far.probes === 2);
+      shift += 24_000;
+      await t.deps.machines.autoConnect();
+      far.hold = null;
+      release();
+      // Nothing else looks at it: the attempt runs at its moment all the same.
+      await waitFor(() => far.probes === 3 && typeof nas()?.reconnect?.nextAt === "string", 10_000);
+      expect(nas()?.reconnect?.attempts).toBe(2);
+    }, 15_000);
+
+    it("a read of the list after this process's timers fell behind the clock runs the attempt whose moment passed", async () => {
+      const clock = { now: new Date("2026-08-24T12:00:00.000Z") };
+      const far = await host(() => clock.now);
+      await t.deps.machines.start();
+      expect(far.probes).toBeGreaterThan(0);
+      const before = far.probes;
+      const next = nas()?.reconnect?.nextAt;
+      expect(next).toEqual(at(clock.now.getTime() + 30_000));
+      // The laptop slept through the wait: the clock moved on, the attempt's timer did not fire.
+      clock.now = new Date(clock.now.getTime() + 10 * 60_000);
+      const read = await admin.get("/api/projects/default_project/machines");
+      const answered = ((await read.json()) as MachinesResponse).machines.find(
+        (m) => m.id === "ssh:nas",
+      )?.reconnect;
+      expect(answered).toMatchObject({ attempts: 1, nextAt: null });
+      await waitFor(
+        () => far.probes === before + 1 && typeof nas()?.reconnect?.nextAt === "string",
+      );
+      expect(nas()?.reconnect?.attempts).toBe(2);
     });
 
     const STOP = "/api/projects/default_project/machines/ssh:nas/stop-reconnecting";

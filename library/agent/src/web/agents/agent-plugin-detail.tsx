@@ -21,19 +21,16 @@
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { FactList, FactRow, ICONS } from "@prismshadow/penguin-ui";
 import {
   Badge,
   Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  FactList,
+  FactRow,
+  ICONS,
+  Modal,
   Pill,
   RuledSection,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useRead,
@@ -59,6 +56,7 @@ import {
 import type { AgentPluginActions } from "./agent-plugin-actions";
 import {
   AgentStatusMark,
+  agentStatusHint,
   ModuleActionButton,
   agentPluginActions,
   type AgentModule,
@@ -323,28 +321,26 @@ export function AgentPluginDetail({
   ) : undefined;
   if (row === undefined) {
     return (
-      <Dialog open onClose={onClose}>
-        <DialogContent widthClass="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-          </DialogHeader>
-          <DialogBody>
-            <div className="space-y-1.5 text-sm">
-              <AgentStatusMark status={entry.status} />
-              <p className="text-fg-muted">{S.agentPlugins.statusHint[entry.status]}</p>
-            </div>
-            {parts}
-          </DialogBody>
-          {footer.length > 0 && <DialogFooter>{footer}</DialogFooter>}
-        </DialogContent>
-      </Dialog>
+      <Modal
+        open
+        title={title}
+        onClose={onClose}
+        widthClass="sm:max-w-2xl"
+        {...(footer.length > 0 ? { footer: <>{footer}</> } : {})}
+      >
+        <div className="space-y-1.5 text-sm">
+          <AgentStatusMark entry={entry} />
+          <p className="text-fg-muted">{agentStatusHint(entry)}</p>
+        </div>
+        {parts}
+      </Modal>
     );
   }
   return (
     <PluginDetailModal
       row={row}
       machineId={target.machineId}
-      head={{ status: <AgentStatusMark status={entry.status} />, categoryTitle, usedBy: null }}
+      head={{ status: <AgentStatusMark entry={entry} />, categoryTitle, usedBy: null }}
       art={artOf(market, row)}
       selected={isSelected(market, row)}
       afterAbout={parts}

@@ -21,12 +21,8 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { ModelInfo, ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
-import {
-  DefaultModelsDialog,
-  type DefaultModelRow,
-  type DefaultModelSection,
-} from "@prismshadow/penguin-ui";
-import { toastError } from "@prismshadow/penguin-ui/primitives";
+import { DefaultModelsDialog, toastError } from "@prismshadow/penguin-ui";
+import type { DefaultModelRow, DefaultModelSection } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   MULTIMODAL_TOOLS_PACKAGE,

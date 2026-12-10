@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-ui",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "type": "module",
   "description": "PenguinHarness UI: the React components, design tokens and four themes of the PenguinHarness Web App, with a precompiled stylesheet and optional fonts.",
   "license": "Apache-2.0",
@@ -32,6 +32,7 @@
     "./testing": "./src/testing/index.ts",
     "./pack-rules": "./src/testing/pack-rules.ts",
     "./site": "./src/site.ts",
+    "./site-text": "./src/components/site/markdown-text.ts",
     "./site.css": {
       "style": "./src/site.css",
       "default": "./src/site.css"
@@ -125,14 +126,6 @@
       ".": {
         "types": "./dist/index.d.ts",
         "import": "./dist/index.js"
-      },
-      "./primitives": {
-        "types": "./dist/primitives.d.ts",
-        "import": "./dist/primitives.js"
-      },
-      "./icons": {
-        "types": "./dist/icons.d.ts",
-        "import": "./dist/icons.js"
       },
       "./a2ui": {
         "types": "./dist/a2ui.d.ts",

@@ -14,7 +14,8 @@
  */
 import type { Ref } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { MicIcon } from "../../../primitives/lucide-icons";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
 import { CheckIcon } from "../../icons/marks/marks";
 import { Spinner } from "../../icons/spinner/spinner";
 
@@ -68,7 +69,7 @@ export function RecordButton({
           <Spinner size="sm" label={label} />
         </span>
       ) : (
-        <MicIcon size={ICON_SIZE.iconButton} />
+        <GlyphIcon d={ICONS.microphone} size={ICON_SIZE.iconButton} />
       )}
     </button>
   );

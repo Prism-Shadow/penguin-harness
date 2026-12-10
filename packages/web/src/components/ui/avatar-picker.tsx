@@ -15,17 +15,7 @@
  */
 import { useState, type ChangeEvent } from "react";
 
-import { HiddenFileInput } from "@prismshadow/penguin-ui";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  Button,
-  buttonClass,
-} from "@prismshadow/penguin-ui/primitives";
+import { Button, ConfirmModal, HiddenFileInput, buttonClass } from "@prismshadow/penguin-ui";
 import {
   avatarDataUrlFromImage,
   loadAvatarImage,
@@ -117,28 +107,19 @@ export function AvatarPicker({ hasPicture, busy, run, save, onError }: AvatarPic
         {S.profile.restoreDefault}
       </Button>
       <AvatarCropDialog image={cropping} busy={busy} onCancel={endCrop} onConfirm={onCropped} />
-      <AlertDialog open={confirming} onClose={() => setConfirming(false)}>
-        <AlertDialogContent title={restoreLabel}>
-          <AlertDialogBody>
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              {S.profile.avatarResetConfirm}
-            </p>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setConfirming(false)}>
-              {S.common.cancel}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                setConfirming(false);
-                restore();
-              }}
-            >
-              {S.profile.restoreDefault}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmModal
+        open={confirming}
+        title={restoreLabel}
+        onClose={() => setConfirming(false)}
+        onConfirm={() => {
+          setConfirming(false);
+          restore();
+        }}
+        confirmLabel={S.profile.restoreDefault}
+        cancelLabel={S.common.cancel}
+      >
+        <p className="text-sm text-gray-600 dark:text-gray-300">{S.profile.avatarResetConfirm}</p>
+      </ConfirmModal>
     </>
   );
 }

@@ -22,9 +22,16 @@
 import { useMemo, type ReactNode } from "react";
 
 import type { Components, Options } from "react-markdown";
-import { ICONS, Md, MdExtensionsProvider, type MdExtensions } from "@prismshadow/penguin-ui";
-import { IconGlyph } from "@prismshadow/penguin-ui/icons";
-import { CopiedStatus, ICON_SIZE, useCopied } from "@prismshadow/penguin-ui/primitives";
+import {
+  CopiedStatus,
+  GlyphIcon,
+  ICONS,
+  ICON_SIZE,
+  Md,
+  MdExtensionsProvider,
+  useCopied,
+} from "@prismshadow/penguin-ui";
+import type { MdExtensions } from "@prismshadow/penguin-ui";
 import { S, STAT_ICONS } from "@prismshadow/penguin-web/internal";
 
 import {
@@ -54,7 +61,7 @@ export function PathCapsule({ path, label }: { path: string; label?: string }) {
         // centres itself instead of dragging the baseline down to its own bottom edge.
         className="inline-flex max-w-full items-baseline gap-1 rounded bg-gray-100 px-1 text-gray-700 transition-colors duration-150 hover:bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400/40 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
       >
-        <IconGlyph
+        <GlyphIcon
           d={glyph}
           size={ICON_SIZE.inlineGlyph}
           className="self-center text-gray-500 dark:text-gray-400"

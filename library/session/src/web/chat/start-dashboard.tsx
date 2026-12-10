@@ -1,20 +1,23 @@
 import { Fragment, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
+import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 
-import { Heading, ICONS, PenguinLogo, TextAction } from "@prismshadow/penguin-ui";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
+  AppGlyphIcon,
+  Dropdown,
+  Heading,
   ICON_SIZE,
+  ICONS,
+  MenuItem,
+  PenguinLogo,
   SearchInput,
-} from "@prismshadow/penguin-ui/primitives";
+  TextAction,
+} from "@prismshadow/penguin-ui";
 import {
   PENGUIN_LOGO_URL,
   S,
   VersionStamp,
+  appGlyphOf,
   openAppInfo,
   useLocale,
   useProject,
@@ -22,7 +25,6 @@ import {
   useVersionInfo,
   versionBadgeFor,
 } from "@prismshadow/penguin-web/internal";
-import { SkillIcon } from "@prismshadow/penguin-web/internal-hub";
 
 import { EXAMPLE_TASKS, type ExampleTaskId } from "./example-tasks";
 import { PromptActionRow, type PromptAction } from "./prompt-action-row";
@@ -279,26 +281,30 @@ function AppPickList({
             const title = appShortcutTitle(app, locale);
             const on = exampleText !== null && promptOf(app) === exampleText;
             return (
-              <DropdownMenuItem
+              <MenuItem
                 key={`${app.agentId}/${app.workbenchId}`}
                 density="sm"
                 aria-pressed={on}
                 checked={on}
                 onSelect={() => onPick(app)}
                 glyph={
-                  <SkillIcon
-                    icon={app.icon}
-                    fallback={ICONS.appWindow}
+                  // The app's bare mark, as every app entry outside the App Center draws it.
+                  <AppGlyphIcon
+                    glyph={appGlyphOf(app)}
+                    image={app.icon ?? null}
                     size={ICON_SIZE.inlineGlyph}
-                    className="shrink-0 text-fg-subtle"
+                    className="text-fg-subtle"
                   />
                 }
-              >
-                <span>{title}</span>{" "}
-                <span className="text-fg-subtle">
-                  {app.agentName} / {app.workbenchId}
-                </span>
-              </DropdownMenuItem>
+                label={
+                  <>
+                    <span>{title}</span>{" "}
+                    <span className="text-fg-subtle">
+                      {app.agentName} / {app.workbenchId}
+                    </span>
+                  </>
+                }
+              />
             );
           })
         )}
@@ -353,29 +359,25 @@ function ExamplesSection({
         glyph: current ? ICONS.check : TASK_GLYPHS[id],
         run: () => setOpenMenu(open ? null : id),
         wrap: (button) => (
-          <DropdownMenu
+          <Dropdown
+            button={button}
             open={open}
-            onOpenChange={(next) => setOpenMenu(next ? id : null)}
+            setOpen={(next) => setOpenMenu(next ? id : null)}
+            portal={{ direction: "down", align: "left" }}
+            menuClass="w-[26rem]"
             className="min-w-0 max-w-full"
           >
-            <DropdownMenuTrigger>{button}</DropdownMenuTrigger>
-            <DropdownMenuContent
-              bare
-              portal={{ direction: "down", align: "left" }}
-              menuClass="w-[26rem]"
-            >
-              <AppPickList
-                list={list}
-                locale={locale}
-                exampleText={exampleText}
-                promptOf={promptOf}
-                onPick={(app) => {
-                  setOpenMenu(null);
-                  fill(promptOf(app), task.skills);
-                }}
-              />
-            </DropdownMenuContent>
-          </DropdownMenu>
+            <AppPickList
+              list={list}
+              locale={locale}
+              exampleText={exampleText}
+              promptOf={promptOf}
+              onPick={(app) => {
+                setOpenMenu(null);
+                fill(promptOf(app), task.skills);
+              }}
+            />
+          </Dropdown>
         ),
       };
     }

@@ -5,7 +5,7 @@
  * offersChangePassword for the full rule).
  */
 import { useState } from "react";
-import { Button, PrefRow, SettingsGroup } from "@prismshadow/penguin-ui/primitives";
+import { Button, PrefRow, SettingsGroup } from "@prismshadow/penguin-ui";
 import { S, ChangePasswordDialog } from "@prismshadow/penguin-web/internal";
 
 export function AccountSection() {

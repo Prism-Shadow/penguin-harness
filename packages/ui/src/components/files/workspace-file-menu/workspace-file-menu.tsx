@@ -17,8 +17,8 @@
  * The rows are the Menu rows at the small density, the one every overflow and context menu in
  * the app uses, so they read the same as the Session row's menu.
  */
-import { DropdownMenuItem, DropdownMenuList } from "../../../primitives/dropdown-menu";
 import { ICONS } from "../../icons/icons";
+import { Menu, MenuItem } from "../../overlays/menu/menu";
 
 /** The one Workspace entry a menu is acting on. */
 export interface FileMenuTarget {
@@ -55,8 +55,8 @@ function NewRows({
 }) {
   return (
     <>
-      <DropdownMenuItem glyph={ICONS.filePlus} label={labels.newTextFile} onSelect={onNewFile} />
-      <DropdownMenuItem glyph={ICONS.folderPlus} label={labels.newFolder} onSelect={onNewFolder} />
+      <MenuItem glyph={ICONS.filePlus} label={labels.newTextFile} onSelect={onNewFile} />
+      <MenuItem glyph={ICONS.folderPlus} label={labels.newFolder} onSelect={onNewFolder} />
     </>
   );
 }
@@ -72,9 +72,9 @@ export function WorkspaceNewMenuRows({
   onNewFolder: () => void;
 }) {
   return (
-    <DropdownMenuList density="sm">
+    <Menu density="sm">
       <NewRows labels={labels} onNewFile={onNewFile} onNewFolder={onNewFolder} />
-    </DropdownMenuList>
+    </Menu>
   );
 }
 
@@ -123,21 +123,17 @@ export function WorkspaceFileMenuRows({
   onClose: () => void;
 }) {
   return (
-    <DropdownMenuList density="sm">
-      <DropdownMenuItem
-        glyph={ICONS.copy}
-        label={labels.copyPath}
-        onSelect={() => onCopyPath(target)}
-      />
+    <Menu density="sm">
+      <MenuItem glyph={ICONS.copy} label={labels.copyPath} onSelect={() => onCopyPath(target)} />
       {onAddToChat !== undefined && (
-        <DropdownMenuItem
+        <MenuItem
           glyph={ICONS.messagePlus}
           label={labels.addToChat}
           onSelect={() => onAddToChat(target)}
         />
       )}
       {onAddSelection !== undefined && (
-        <DropdownMenuItem
+        <MenuItem
           glyph={ICONS.messagePlus}
           label={labels.addSelectionToChat}
           onSelect={onAddSelection}
@@ -152,13 +148,13 @@ export function WorkspaceFileMenuRows({
               onNewFolder={() => onNewFolder(target.path)}
             />
           )}
-          <DropdownMenuItem
+          <MenuItem
             glyph={ICONS.upload}
             label={labels.uploadHere}
             onSelect={() => onUploadInto(target.path)}
           />
           {onRename !== undefined && (
-            <DropdownMenuItem
+            <MenuItem
               glyph={ICONS.penLine}
               label={labels.rename}
               onSelect={() => onRename(target)}
@@ -167,7 +163,7 @@ export function WorkspaceFileMenuRows({
         </>
       ) : (
         <>
-          <DropdownMenuItem
+          <MenuItem
             glyph={ICONS.download}
             label={labels.download}
             href={downloadHref(target.path)}
@@ -178,14 +174,14 @@ export function WorkspaceFileMenuRows({
               and the destructive one is last of all — the furthest row from where the pointer
               lands, in the red every other overflow menu gives a delete. */}
           {onRename !== undefined && (
-            <DropdownMenuItem
+            <MenuItem
               glyph={ICONS.penLine}
               label={labels.rename}
               onSelect={() => onRename(target)}
             />
           )}
           {onDelete !== undefined && (
-            <DropdownMenuItem
+            <MenuItem
               glyph={ICONS.trash}
               label={labels.delete}
               danger
@@ -194,6 +190,6 @@ export function WorkspaceFileMenuRows({
           )}
         </>
       )}
-    </DropdownMenuList>
+    </Menu>
   );
 }

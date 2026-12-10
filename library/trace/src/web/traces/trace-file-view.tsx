@@ -62,15 +62,16 @@ import type {
   TraceTaskStats,
   TraceToolSpan,
 } from "@prismshadow/penguin-server/api";
-import { Chevron, Text } from "@prismshadow/penguin-ui";
 import {
+  Chevron,
   Fold,
   ICON_SIZE,
   InfoPopover,
   Pill,
   RuledSection,
   Skeleton,
-} from "@prismshadow/penguin-ui/primitives";
+  Text,
+} from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   openHistoryStream,

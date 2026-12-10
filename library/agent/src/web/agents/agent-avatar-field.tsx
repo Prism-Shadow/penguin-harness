@@ -17,8 +17,13 @@
  */
 import { useState } from "react";
 
-import { AgentAvatar, USER_AVATAR_SIZE } from "@prismshadow/penguin-ui";
-import { FieldLegend, toastError, toastSuccess } from "@prismshadow/penguin-ui/primitives";
+import {
+  AgentAvatar,
+  FieldLegend,
+  USER_AVATAR_SIZE,
+  toastError,
+  toastSuccess,
+} from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { AvatarPicker, S, toastApiError } from "@prismshadow/penguin-web/internal";
 /**

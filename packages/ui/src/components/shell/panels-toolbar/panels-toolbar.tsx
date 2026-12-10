@@ -10,8 +10,8 @@
  */
 import type { HTMLAttributes } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { IconGlyph } from "../../../primitives/lucide-icons";
 import { Dot } from "../../icons/dot/dot";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 
 export interface PanelsToolbarToggle {
   /** Stable id: the toggle's test id is `dock-toggle-<key>`. */
@@ -60,7 +60,7 @@ export function PanelsToolbar({ toggles, className = "", ...rest }: PanelsToolba
                 : "text-fg-muted hover:bg-control-hover hover:text-fg"
           }`}
         >
-          <IconGlyph d={toggle.glyph} size={ICON_SIZE.iconButton} />
+          <GlyphIcon d={toggle.glyph} size={ICON_SIZE.iconButton} />
           {toggle.badge === true && <Dot tone="attention" />}
         </button>
       ))}

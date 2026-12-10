@@ -14,8 +14,9 @@
  */
 import type { ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { Maximize2Icon, MinusIcon, XIcon } from "../../../primitives/lucide-icons";
 import { IconButton } from "../../actions/button/button";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
 
 export interface AppWindowBarProps {
   /** The app's icon at the bar's start, one rung above a line glyph, as an avatar sits. */
@@ -54,16 +55,16 @@ export function AppWindowBar({
         )}
         {onMinimize !== undefined && (
           <IconButton variant="ghost" size="sm" label={labels.minimize} onClick={onMinimize}>
-            <MinusIcon size={ICON_SIZE.iconButton} />
+            <GlyphIcon d={ICONS.minus} size={ICON_SIZE.iconButton} />
           </IconButton>
         )}
         {onFullScreen !== undefined && (
           <IconButton variant="ghost" size="sm" label={labels.fullScreen} onClick={onFullScreen}>
-            <Maximize2Icon size={ICON_SIZE.iconButton} />
+            <GlyphIcon d={ICONS.cornersOut} size={ICON_SIZE.iconButton} />
           </IconButton>
         )}
         <IconButton variant="ghost" size="sm" label={labels.close} onClick={onClose}>
-          <XIcon size={ICON_SIZE.iconButton} />
+          <GlyphIcon d={ICONS.cross} size={ICON_SIZE.iconButton} />
         </IconButton>
       </div>
     </div>

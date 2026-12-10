@@ -9,16 +9,7 @@
  */
 import { useState } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { WandSparklesIcon } from "@prismshadow/penguin-ui/icons";
-import {
-  Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@prismshadow/penguin-ui/primitives";
+import { Button, GlyphIcon, ICONS, Modal } from "@prismshadow/penguin-ui";
 import { S, agentDisplayName } from "@prismshadow/penguin-web/internal";
 import { AiCreatePanel, composeAiPrompt } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { scheduleExamples } from "./schedule-suggestions";
@@ -59,26 +50,13 @@ function ScheduleAiDialog({
   };
 
   return (
-    <Dialog open={open} onClose={onClose}>
-      <DialogContent widthClass="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>{S.schedule.aiCreateTitle}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">
-            {S.schedule.aiCreateInSessionDesc}
-          </p>
-          <AiCreatePanel
-            value={value}
-            onChange={setValue}
-            examples={scheduleExamples("session")}
-            tail={tail}
-            agents={agents}
-            agentId={agentId}
-            byLine={agent !== null ? S.schedule.byAgentInSession(agentDisplayName(agent)) : null}
-          />
-        </DialogBody>
-        <DialogFooter>
+    <Modal
+      open={open}
+      title={S.schedule.aiCreateTitle}
+      onClose={onClose}
+      widthClass="sm:max-w-xl"
+      footer={
+        <>
           <Button size="sm" onClick={onClose}>
             {S.common.cancel}
           </Button>
@@ -88,11 +66,24 @@ function ScheduleAiDialog({
             glyph in place; a second copy control here would answer with a toast instead.
           */}
           <Button size="sm" variant="primary" disabled={!filled} onClick={go}>
-            <WandSparklesIcon />
+            <GlyphIcon d={ICONS.wand} />
             {S.schedule.editInSession}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">
+        {S.schedule.aiCreateInSessionDesc}
+      </p>
+      <AiCreatePanel
+        value={value}
+        onChange={setValue}
+        examples={scheduleExamples("session")}
+        tail={tail}
+        agents={agents}
+        agentId={agentId}
+        byLine={agent !== null ? S.schedule.byAgentInSession(agentDisplayName(agent)) : null}
+      />
+    </Modal>
   );
 }

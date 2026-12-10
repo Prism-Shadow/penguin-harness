@@ -15,21 +15,18 @@
  */
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
-import { FailureText, Link } from "@prismshadow/penguin-ui";
-import { CheckCircle2Icon, DownloadIcon, PuzzleIcon } from "@prismshadow/penguin-ui/icons";
 import {
   Button,
   CopyButton,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  FailureText,
+  GlyphIcon,
+  ICONS,
   ICON_GAP,
   ICON_SIZE,
+  Link,
+  Modal,
   Spinner,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import { S } from "./strings";
 import { toneInk } from "@prismshadow/penguin-web-plugin";
 import { browserState, subscribeBrowser } from "./browser-store";
@@ -165,13 +162,13 @@ export function PairingSteps({ origin }: { origin: string }) {
       <li>
         <p>{S.builtinBrowser.pairStepInstall}</p>
         <Link href={EXTENSION_STORE_URL} external variant="standalone" className="mt-1 text-xs">
-          <PuzzleIcon size={ICON_SIZE.inlineGlyph} />
+          <GlyphIcon d={ICONS.puzzle} size={ICON_SIZE.inlineGlyph} />
           {S.builtinBrowser.pairStore}
         </Link>
         {/* The zip is the way round a store the network cannot reach: a quieter second option. */}
         <p className="mt-2 text-xs text-fg-muted">{S.builtinBrowser.pairStepInstallZip}</p>
         <Link href={EXTENSION_DOWNLOAD_URL} external variant="standalone" className="mt-1 text-xs">
-          <DownloadIcon size={ICON_SIZE.inlineGlyph} />
+          <GlyphIcon d={ICONS.download} size={ICON_SIZE.inlineGlyph} />
           {S.builtinBrowser.pairDownload}
         </Link>
       </li>
@@ -200,7 +197,7 @@ export function PairingStatus({ connected }: { connected: boolean }) {
       role="status"
       className={`mr-auto flex items-center ${ICON_GAP.row} text-xs ${toneInk.success}`}
     >
-      <CheckCircle2Icon size={ICON_SIZE.rowLead} />
+      <GlyphIcon d={ICONS.checkCircle} size={ICON_SIZE.rowLead} />
       {S.builtinBrowser.pairConnected}
     </p>
   ) : (
@@ -240,19 +237,20 @@ export function PairingDialog({ open, onClose }: { open: boolean; onClose: () =>
   }, [connected, onClose]);
 
   return (
-    <Dialog open={open} onClose={onClose}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{S.builtinBrowser.pairTitle}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>{open && <PairingSteps origin={window.location.origin} />}</DialogBody>
-        <DialogFooter>
+    <Modal
+      open={open}
+      title={S.builtinBrowser.pairTitle}
+      onClose={onClose}
+      footer={
+        <>
           <PairingStatus connected={connected} />
           <Button size="sm" onClick={onClose}>
             {S.common.close}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      {open && <PairingSteps origin={window.location.origin} />}
+    </Modal>
   );
 }

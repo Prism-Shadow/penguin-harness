@@ -16,8 +16,8 @@
  */
 import { useState } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { IconGlyph } from "../../../primitives/lucide-icons";
 import { Chevron } from "../../icons/chevron/chevron";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { Fold } from "../../layout/fold/fold";
 import { namedHint } from "../../overlays/tooltip/tooltip";
 
@@ -100,17 +100,17 @@ export function ChangesCard({
     <>
       {row.glyphLabel !== undefined ? (
         <span data-tooltip={row.glyphLabel} className="shrink-0 text-fg-subtle">
-          <IconGlyph d={row.glyph} size={ICON_SIZE.rowLead} />
+          <GlyphIcon d={row.glyph} size={ICON_SIZE.rowLead} />
           <span className="sr-only">{row.glyphLabel}</span>
         </span>
       ) : (
-        <IconGlyph d={row.glyph} size={ICON_SIZE.rowLead} className="shrink-0 text-fg-subtle" />
+        <GlyphIcon d={row.glyph} size={ICON_SIZE.rowLead} className="shrink-0 text-fg-subtle" />
       )}
       <PathLabel path={row.path} />
       <span className="min-w-0 flex-1" />
       {row.mark !== undefined && (
         <span {...namedHint(row.mark.label)} className="shrink-0 text-fg-subtle">
-          <IconGlyph d={row.mark.glyph} size={ICON_SIZE.inlineGlyph} />
+          <GlyphIcon d={row.mark.glyph} size={ICON_SIZE.inlineGlyph} />
         </span>
       )}
     </>
@@ -146,7 +146,7 @@ export function ChangesCard({
         data-slot="head"
         className="flex items-center gap-2 border-b border-line-muted bg-surface-muted px-3 py-2"
       >
-        <IconGlyph d={glyph} size={ICON_SIZE.rowLead} className="shrink-0 text-fg-subtle" />
+        <GlyphIcon d={glyph} size={ICON_SIZE.rowLead} className="shrink-0 text-fg-subtle" />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{title}</span>
         {action !== undefined && (
           <button

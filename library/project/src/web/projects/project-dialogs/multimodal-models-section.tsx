@@ -1,12 +1,5 @@
 import { useNavigate } from "react-router";
-import { DefaultModelSections } from "@prismshadow/penguin-ui";
-import {
-  Alert,
-  AlertDescription,
-  Button,
-  Spinner,
-  useSaving,
-} from "@prismshadow/penguin-ui/primitives";
+import { Button, DefaultModelSections, Notice, Spinner, useSaving } from "@prismshadow/penguin-ui";
 import {
   MULTIMODAL_TOOLS_PACKAGE,
   sameModelRef,
@@ -47,14 +40,12 @@ export function MultimodalModelsSection({
 
   const error = toolsError || tableError;
   const loadError = error && (
-    <Alert tone="attention">
-      <AlertDescription>
-        {error}
-        <Button size="xs" onClick={reload}>
-          {S.common.retry}
-        </Button>
-      </AlertDescription>
-    </Alert>
+    <Notice tone="attention">
+      {error}
+      <Button size="xs" onClick={reload}>
+        {S.common.retry}
+      </Button>
+    </Notice>
   );
   if (!table || !bindings || !sections) return loadError || <Spinner label={S.common.loading} />;
 

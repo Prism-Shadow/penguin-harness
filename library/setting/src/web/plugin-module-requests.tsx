@@ -29,20 +29,19 @@ import type {
   PluginItem,
   PluginModuleRequest,
   PluginModuleRequestsResponse,
-} from "@prismshadow/penguin-server/api";
-import { ICONS, ListRow, SettingsList, StatusMark, type ToneName } from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-library-plugin/types";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertStrip,
   Button,
+  ConfirmModal,
+  ICONS,
+  ListRow,
+  NoticeStrip,
+  SettingsList,
+  StatusMark,
   toastAttention,
   toastSuccess,
-} from "@prismshadow/penguin-ui/primitives";
+  type ToneName,
+} from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import {
@@ -134,9 +133,9 @@ export function PluginModuleRequests({
   // rather than showing an empty list.
   if (ledger.value === null && ledger.error !== null) {
     return (
-      <AlertStrip tone="attention" as="p" className="rounded-md px-3 py-2 text-xs">
+      <NoticeStrip tone="attention" as="p" className="rounded-md px-3 py-2 text-xs">
         {S.settings.moduleRequests.unreadable(machineName ?? null, ledger.error)}
-      </AlertStrip>
+      </NoticeStrip>
     );
   }
 
@@ -265,41 +264,24 @@ export function PluginModuleRequests({
           );
         })}
       </SettingsList>
-      <AlertDialog
+      <ConfirmModal
         open={stopping !== null}
+        title={stopping === null ? "" : words.stopTitle(titleOf(stopping))}
+        tone="danger"
+        confirmLabel={words.stop}
+        cancelLabel={S.common.cancel}
+        busy={busy !== null}
         onClose={() => {
           if (busy === null) setStopping(null);
         }}
+        onConfirm={() => {
+          if (stopping !== null) void decide(stopping, "decline");
+        }}
       >
-        <AlertDialogContent
-          title={stopping === null ? "" : words.stopTitle(titleOf(stopping))}
-          tone="danger"
-        >
-          <AlertDialogBody>
-            <p className="text-sm text-fg-muted">
-              {stopping === null ? "" : words.stopBody(titleOf(stopping))}
-            </p>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              disabled={busy !== null}
-              onClick={() => {
-                if (busy === null) setStopping(null);
-              }}
-            >
-              {S.common.cancel}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              disabled={busy !== null}
-              onClick={() => {
-                if (stopping !== null) void decide(stopping, "decline");
-              }}
-            >
-              {words.stop}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        <p className="text-sm text-fg-muted">
+          {stopping === null ? "" : words.stopBody(titleOf(stopping))}
+        </p>
+      </ConfirmModal>
     </>
   );
 }

@@ -34,14 +34,6 @@ vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
   };
 });
 
-vi.mock("@prismshadow/penguin-ui/primitives", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui/primitives")>();
-  return {
-    ...actual,
-    toastError: (text: string) => toasts.push(`error: ${text}`),
-  };
-});
-
 afterEach(() => {
   toasts.length = 0;
 });

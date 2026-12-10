@@ -13,8 +13,8 @@
  */
 import type { ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { IconGlyph } from "../../../primitives/lucide-icons";
 import { Count } from "../../feedback/badge/badge";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ChevronDown } from "../../icons/marks/marks";
 
 export interface ToolbarTriggerProps {
@@ -65,7 +65,7 @@ export function ToolbarTrigger({
   const pill = label !== undefined && label !== null;
   const mark =
     typeof glyph === "string" ? (
-      <IconGlyph d={glyph} {...(pill ? {} : { size: ICON_SIZE.iconButton })} className="shrink-0" />
+      <GlyphIcon d={glyph} {...(pill ? {} : { size: ICON_SIZE.iconButton })} className="shrink-0" />
     ) : (
       glyph
     );

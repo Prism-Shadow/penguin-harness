@@ -14,14 +14,7 @@
  */
 import { useEffect } from "react";
 import { useStore } from "zustand/react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-} from "../../../primitives/alert-dialog";
+import { ConfirmModal } from "../../overlays/confirm-modal/confirm-modal";
 import { answerDiscard, registerUnsavedHost, unsavedStore, watchUnload } from "./unsaved-changes";
 
 export interface UnsavedChangesHostProps {
@@ -45,16 +38,16 @@ export function UnsavedChangesHost({
   useEffect(() => registerUnsavedHost(), []);
   useEffect(() => watchUnload(window), []);
   return (
-    <AlertDialog open={asking} onClose={() => answerDiscard(false)}>
-      <AlertDialogContent title={title} tone="danger">
-        <AlertDialogBody>
-          <p className="text-sm text-fg-muted">{body}</p>
-        </AlertDialogBody>
-        <AlertDialogFooter>
-          <AlertDialogCancel onClick={() => answerDiscard(false)}>{keepLabel}</AlertDialogCancel>
-          <AlertDialogAction onClick={() => answerDiscard(true)}>{discardLabel}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmModal
+      open={asking}
+      title={title}
+      tone="danger"
+      confirmLabel={discardLabel}
+      cancelLabel={keepLabel}
+      onConfirm={() => answerDiscard(true)}
+      onClose={() => answerDiscard(false)}
+    >
+      <p className="text-sm text-fg-muted">{body}</p>
+    </ConfirmModal>
   );
 }

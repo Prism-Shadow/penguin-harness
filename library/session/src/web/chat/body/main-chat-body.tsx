@@ -1,6 +1,5 @@
 import { Activity, type ReactNode } from "react";
-import { WallpaperSurface } from "@prismshadow/penguin-ui";
-import { Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui/primitives";
+import { WallpaperSurface, Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
@@ -12,6 +11,7 @@ import {
   OFFLINE_CONTEXT,
   OfflineHistoryNote,
   OfflineSessionHistory,
+  dockMachineCover,
   offlineItems,
 } from "../offline-session-history";
 import { HistoryLoadFailed } from "../history-load-failed";
@@ -20,6 +20,7 @@ import { RequestFailureDialog } from "../request-failure-dialog";
 import { MachineRestartNotice } from "../machine-restart-notice";
 import {
   ChatDockArea,
+  DockCoverProvider,
   DockPanel,
   DockLauncher,
   measureComposer,
@@ -86,8 +87,12 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
   // While the live read cannot show (held for the machine, reading again now that it is back,
   // given up), the copy stands in — in the same stream, so the reader stays where they were.
   const showCopy = copy !== null && !liveReady;
+  // The same machine, said the same way, over the dock's panels while it is out of reach.
   return (
-    <>
+    <DockCoverProvider
+      cover={dockMachineCover(offline, liveReady)}
+      sessionId={scope.draft ? null : scope.routeSessionId}
+    >
       <ChatDockProvider value={chatDock}>
         <ChatDockArea
           mounts={showDocks ? [rightMount, bottomMount] : null}
@@ -341,6 +346,6 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
           </div>
         </ChatDockArea>
       </ChatDockProvider>
-    </>
+    </DockCoverProvider>
   );
 }

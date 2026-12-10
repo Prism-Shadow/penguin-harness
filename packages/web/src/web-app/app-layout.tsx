@@ -18,8 +18,7 @@ import { PageWorkspace } from "../lib/page-workspace";
 import { usePageWorkspace } from "../lib/page-workspace-context";
 import * as dock from "@prismshadow/penguin-library-session/web";
 import { PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace";
-import { AppShell, MobileTopBar, UpdateDot } from "@prismshadow/penguin-ui";
-import { Alert, AlertDescription, Drawer } from "@prismshadow/penguin-ui/primitives";
+import { AppShell, Drawer, MobileTopBar, Notice, UpdateDot } from "@prismshadow/penguin-ui";
 import * as api from "../api/endpoints";
 import { nagsAboutInitialPassword } from "../lib/account-menu";
 import { useSidebarWidth } from "../lib/sidebar-width";
@@ -231,14 +230,14 @@ function ShellLayout({ renderRoute }: LayoutProps) {
           once hydrated prefs confirm it was never dismissed, so it does not flash-then-vanish on
           load. */}
       {passwordBannerRelevant && passwordBannerDismissed === false && (
-        <Alert
+        <Notice
           variant="banner"
           tone="attention"
           action={{ label: S.account.changeNow, onClick: () => setChangePasswordOpen(true) }}
           dismiss={{ ariaLabel: S.common.close, onClick: dismissPasswordBanner }}
         >
-          <AlertDescription>{S.account.initialPasswordBanner}</AlertDescription>
-        </Alert>
+          {S.account.initialPasswordBanner}
+        </Notice>
       )}
 
       <PageArea

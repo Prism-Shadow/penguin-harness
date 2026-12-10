@@ -6,9 +6,7 @@
  * agent as a whole (the settings tab opens a new Session). Picking one opens the AI creation
  * dialog with that prompt filled in, and the same rows are the dialog's clickable examples.
  */
-import { ICONS } from "@prismshadow/penguin-ui";
-import { IconGlyph } from "@prismshadow/penguin-ui/icons";
-import { ICON_GAP, ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
+import { GlyphIcon, ICONS, ICON_GAP, ICON_SIZE } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { AiExample } from "@prismshadow/penguin-library-agent/web/ai-create";
 
@@ -88,7 +86,7 @@ export function ScheduleSuggestions({
               className={`flex w-full items-start ${ICON_GAP.menu} rounded-md px-2 py-1.5 text-left transition-colors duration-150 hover:bg-control-hover`}
             >
               <span className="mt-0.5 shrink-0 text-gray-400 dark:text-gray-500">
-                <IconGlyph d={s.icon} size={ICON_SIZE.rowLead} />
+                <GlyphIcon d={s.icon} size={ICON_SIZE.rowLead} />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-baseline gap-1.5">

@@ -23,8 +23,7 @@
  * (machine-relay.ts). The panel is this window's own browser for it, as for a local Session.
  */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useWindowShown } from "@prismshadow/penguin-ui";
-import { Button, EmptyState, Waiting } from "@prismshadow/penguin-ui/primitives";
+import { Button, EmptyState, Waiting, useWindowShown } from "@prismshadow/penguin-ui";
 import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 import { showWorkbenchGroup } from "./dock-scope";
 import { ManagedBrowserPages } from "./managed-browser-pages";

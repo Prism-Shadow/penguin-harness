@@ -1,17 +1,12 @@
 import { useState } from "react";
 import {
   Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   Input,
+  Modal,
   Textarea,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import {
   SHORTCUT_PROMPT_MAX,
@@ -54,56 +49,54 @@ export function ShortcutDialog({
   };
 
   return (
-    <Dialog open onClose={requestClose}>
-      <DialogContent widthClass="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>
-            {editing ? S.chat.shortcuts.editTitle : S.chat.shortcuts.createTitle}
-          </DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <div className="space-y-3">
-            <Input
-              size="sm"
-              label={S.chat.shortcuts.titleLabel}
-              hint={S.chat.shortcuts.titleHint(SHORTCUT_TITLE_MAX)}
-              error={
-                draftError === "titleTooLong"
-                  ? S.chat.shortcuts.titleTooLong(SHORTCUT_TITLE_MAX)
-                  : undefined
-              }
-              value={draft.title}
-              autoFocus
-              maxLength={SHORTCUT_TITLE_MAX}
-              onChange={(e) => form.patch({ title: e.target.value })}
-            />
-            <Textarea
-              label={S.chat.shortcuts.promptLabel}
-              info={S.chat.shortcuts.promptInfo}
-              infoLabel={S.common.moreInfoAbout(S.chat.shortcuts.promptLabel)}
-              hint={S.chat.shortcuts.promptHint(SHORTCUT_PROMPT_MAX)}
-              error={
-                draftError === "promptTooLong"
-                  ? S.chat.shortcuts.promptTooLong(SHORTCUT_PROMPT_MAX)
-                  : undefined
-              }
-              value={draft.prompt}
-              rows={8}
-              size="sm"
-              maxLength={SHORTCUT_PROMPT_MAX}
-              onChange={(e) => form.patch({ prompt: e.target.value })}
-            />
-          </div>
-        </DialogBody>
-        <DialogFooter>
+    <Modal
+      open
+      title={editing ? S.chat.shortcuts.editTitle : S.chat.shortcuts.createTitle}
+      onClose={requestClose}
+      widthClass="sm:max-w-lg"
+      footer={
+        <>
           <Button size="sm" disabled={busy} onClick={requestClose}>
             {S.common.cancel}
           </Button>
           <Button size="sm" variant="primary" disabled={!canSave} onClick={() => void save()}>
             {S.common.save}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <Input
+          size="sm"
+          label={S.chat.shortcuts.titleLabel}
+          hint={S.chat.shortcuts.titleHint(SHORTCUT_TITLE_MAX)}
+          error={
+            draftError === "titleTooLong"
+              ? S.chat.shortcuts.titleTooLong(SHORTCUT_TITLE_MAX)
+              : undefined
+          }
+          value={draft.title}
+          autoFocus
+          maxLength={SHORTCUT_TITLE_MAX}
+          onChange={(e) => form.patch({ title: e.target.value })}
+        />
+        <Textarea
+          label={S.chat.shortcuts.promptLabel}
+          info={S.chat.shortcuts.promptInfo}
+          infoLabel={S.common.moreInfoAbout(S.chat.shortcuts.promptLabel)}
+          hint={S.chat.shortcuts.promptHint(SHORTCUT_PROMPT_MAX)}
+          error={
+            draftError === "promptTooLong"
+              ? S.chat.shortcuts.promptTooLong(SHORTCUT_PROMPT_MAX)
+              : undefined
+          }
+          value={draft.prompt}
+          rows={8}
+          size="sm"
+          maxLength={SHORTCUT_PROMPT_MAX}
+          onChange={(e) => form.patch({ prompt: e.target.value })}
+        />
+      </div>
+    </Modal>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
-import { EmptyState, Spinner } from "@prismshadow/penguin-ui/primitives";
+import { EmptyState, Spinner } from "@prismshadow/penguin-ui";
 import {
   getSession,
   apiErrorText,

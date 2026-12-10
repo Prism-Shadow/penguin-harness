@@ -1,8 +1,8 @@
 import { useEffect, useId, useState } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
-import { Chevron } from "@prismshadow/penguin-ui";
 import {
   Button,
+  Chevron,
   ICON_GAP,
   ICON_SIZE,
   SettingsGroup,
@@ -13,7 +13,7 @@ import {
   toastSuccess,
   useFormDraft,
   useSaving,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import {
   getVoicePolish,
   patchVoicePolish,

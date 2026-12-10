@@ -10,11 +10,7 @@
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "../../primitives/dropdown-menu";
+import { Dropdown } from "../overlays/dropdown/dropdown";
 
 export function SiteMenuButton({
   label,
@@ -37,8 +33,12 @@ export function SiteMenuButton({
   const [open, setOpen] = useState(false);
   const shown = open && !disabled;
   return (
-    <DropdownMenu open={shown} setOpen={setOpen}>
-      <DropdownMenuTrigger>
+    <Dropdown
+      open={shown}
+      setOpen={setOpen}
+      portal={{ direction: "down", align: "right" }}
+      menuClass="site-ui site-ui-menu-panel"
+      button={
         <button
           type="button"
           aria-label={label}
@@ -59,15 +59,10 @@ export function SiteMenuButton({
             </span>
           )}
         </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        bare
-        portal={{ direction: "down", align: "right" }}
-        menuClass="site-ui site-ui-menu-panel"
-      >
-        {children}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      }
+    >
+      {children}
+    </Dropdown>
   );
 }
 

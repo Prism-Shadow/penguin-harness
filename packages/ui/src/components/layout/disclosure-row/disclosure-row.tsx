@@ -17,9 +17,9 @@
  */
 import { useContext, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { IconGlyph } from "../../../primitives/lucide-icons";
 import { useUiStrings } from "../../../strings";
 import { Chevron } from "../../icons/chevron/chevron";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import type { RunState } from "../../icons/status-icon/status-icon";
 import { WallpaperBackdrop } from "../../shell/app-shell/wallpaper";
 import { Fold } from "../fold/fold";
@@ -149,7 +149,7 @@ export function activityState(state: RunState): ActivityMark["state"] {
 export function ActivityMarkSlot({ mark }: { mark: ReactNode }) {
   return (
     <span data-slot="mark" className="flex shrink-0">
-      {typeof mark === "string" ? <IconGlyph d={mark} className="text-fg-subtle" /> : mark}
+      {typeof mark === "string" ? <GlyphIcon d={mark} className="text-fg-subtle" /> : mark}
     </span>
   );
 }

@@ -18,8 +18,7 @@
  * The usage and its polling live in storage-state.ts; this renders it.
  */
 import { useEffect, useState } from "react";
-import { UsageBar } from "@prismshadow/penguin-ui";
-import { Button, SettingRow, SettingsGroup, Spinner } from "@prismshadow/penguin-ui/primitives";
+import { Button, SettingRow, SettingsGroup, Spinner, UsageBar } from "@prismshadow/penguin-ui";
 import {
   formatDateTime,
   formatRelativeLong,

@@ -25,9 +25,8 @@ import type {
   PluginConfigEntry,
   PluginConfigField,
   PluginConfigTableColumn,
-} from "@prismshadow/penguin-server/api";
-import { layer } from "@prismshadow/penguin-ui";
-import { Button, InfoPopover } from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-library-plugin/types";
+import { Button, InfoPopover, layer } from "@prismshadow/penguin-ui";
 import { S, toneInk, localizedText, type Locale } from "@prismshadow/penguin-web/internal";
 import type { TableDraft } from "./plugin-config-draft";
 import { Cell, rowHelp, type DrawnRow } from "./plugin-config-field-cell";

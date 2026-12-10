@@ -37,45 +37,35 @@ import type {
   OrgTicketPriority,
   OrgTicketStatus,
   OrgTicketUpdateRequest,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-organization/types";
 
-import { Chevron, Text } from "@prismshadow/penguin-ui";
 import {
-  Alert,
-  AlertDescription,
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
   Button,
+  Chevron,
   CloseButton,
+  ConfirmModal,
   CopyButton,
   DateField,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  FieldLabel,
   ICON_GAP,
   ICON_SIZE,
   Input,
   KeyValue,
   KeyValueRow,
-  Label,
+  Modal,
+  Notice,
   RuledSection,
   Segmented,
   Select,
   Skeleton,
+  Text,
   Textarea,
   guardLeave,
   toastSuccess,
   useFormDraft,
   useGuardedClose,
   useUnsavedChanges,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import {
   api,
   S,
@@ -475,579 +465,551 @@ function TicketDialog({
   return (
     // Headerless and bare: the header below carries the back control and the priority chip
     // beside the title, and the body owns its own scroller so the footer stays on screen.
-    <Dialog open onClose={requestClose}>
-      <DialogContent
-        ariaLabel={detail?.title ?? S.company.tickets.detail}
-        widthClass="sm:max-w-3xl"
-      >
-        <div className="flex max-h-[85vh] flex-col">
-          <div className="flex shrink-0 items-center gap-2 border-b border-gray-200 px-4 py-3 dark:border-gray-800">
-            {canGoBack && (
-              <Button size="sm" variant="ghost" onClick={() => leaveSection(onBack)}>
-                {S.company.tickets.back}
-              </Button>
+    <Modal
+      open
+      title={detail?.title ?? S.company.tickets.detail}
+      onClose={requestClose}
+      headerless
+      bare
+      widthClass="sm:max-w-3xl"
+    >
+      <div className="flex max-h-[85vh] flex-col">
+        <div className="flex shrink-0 items-center gap-2 border-b border-gray-200 px-4 py-3 dark:border-gray-800">
+          {canGoBack && (
+            <Button size="sm" variant="ghost" onClick={() => leaveSection(onBack)}>
+              {S.company.tickets.back}
+            </Button>
+          )}
+          {/* The priority sits on the title's line, one size under it: it is read with the
+              title, and a chip of its own line would push the ticket's first words down. */}
+          <h2 className="flex min-w-0 flex-1 items-center gap-2 text-base font-semibold">
+            <span className="min-w-0 truncate">{detail?.title ?? S.company.tickets.detail}</span>
+            {detail !== null && (
+              <span className="shrink-0">
+                <PriorityBadge priority={detail.priority} />
+              </span>
             )}
-            {/* The priority sits on the title's line, one size under it: it is read with the
-                title, and a chip of its own line would push the ticket's first words down. */}
-            <h2 className="flex min-w-0 flex-1 items-center gap-2 text-base font-semibold">
-              <span className="min-w-0 truncate">{detail?.title ?? S.company.tickets.detail}</span>
-              {detail !== null && (
-                <span className="shrink-0">
-                  <PriorityBadge priority={detail.priority} />
-                </span>
-              )}
-            </h2>
-            <CloseButton onClose={requestClose} />
-          </div>
+          </h2>
+          <CloseButton onClose={requestClose} />
+        </div>
 
-          <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-4 sm:px-6">
-            {error !== null && detail === null ? (
-              <Alert
-                tone="danger"
-                role="alert"
-                retry={{ label: S.common.retry, onClick: () => void load() }}
-              >
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            ) : detail === null || !contextReady ? (
-              <div className="space-y-6">
-                <div className="flex gap-2">
-                  <Skeleton className="h-5 w-14 rounded-full" />
-                  <Skeleton className="h-5 w-10 rounded-full" />
-                  <Skeleton className="h-5 w-40" />
-                </div>
-                <Skeleton className="h-28" />
-                <Skeleton className="h-20" />
-                <Skeleton className="h-20" />
+        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-4 py-4 sm:px-6">
+          {error !== null && detail === null ? (
+            <Notice
+              tone="danger"
+              role="alert"
+              retry={{ label: S.common.retry, onClick: () => void load() }}
+            >
+              {error}
+            </Notice>
+          ) : detail === null || !contextReady ? (
+            <div className="space-y-6">
+              <div className="flex gap-2">
+                <Skeleton className="h-5 w-14 rounded-full" />
+                <Skeleton className="h-5 w-10 rounded-full" />
+                <Skeleton className="h-5 w-40" />
               </div>
-            ) : (
-              <>
-                {/* Identity line: status, the blocked mark, the id with its copy, the cost. */}
-                <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
-                  <TicketStatusBadge status={detail.status} />
-                  {blocked && (
-                    <BlockedBadge
-                      reason={detail.blocked ?? ""}
-                      {...(detail.blockedBy !== undefined ? { by: detail.blockedBy } : {})}
-                    />
-                  )}
-                  <span className="inline-flex items-center gap-1 font-mono">
-                    {detail.ticketId}
-                    <CopyButton
-                      text={detail.ticketId}
-                      label={S.company.tickets.copyId}
-                      size="sm"
-                      className="shrink-0"
-                    />
-                  </span>
-                  <span className="ml-auto tabular-nums">
-                    {S.company.tickets.cost}{" "}
-                    <span className="font-medium text-gray-700 dark:text-gray-200">
-                      {formatMoney(detail.cost, currency)}
-                    </span>
-                    {" · "}
-                    {S.company.tickets.rolledUpCost}{" "}
-                    <span className="font-medium text-gray-700 dark:text-gray-200">
-                      {formatMoney(detail.rolledUpCost, currency)}
-                    </span>
-                  </span>
-                </div>
-                {detail.invalid !== undefined && (
-                  <Alert tone="danger">
-                    <AlertDescription>{detail.invalid}</AlertDescription>
-                  </Alert>
-                )}
+              <Skeleton className="h-28" />
+              <Skeleton className="h-20" />
+              <Skeleton className="h-20" />
+            </div>
+          ) : (
+            <>
+              {/* Identity line: status, the blocked mark, the id with its copy, the cost. */}
+              <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 dark:text-gray-400">
+                <TicketStatusBadge status={detail.status} />
                 {blocked && (
-                  <Alert tone="attention">
-                    <AlertDescription>
-                      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span>
-                          <span className="font-medium">{S.company.tickets.blockedReason}:</span>{" "}
-                          <PathText text={detail.blocked ?? ""} scope={{ projectId }} />
-                        </span>
-                        {detail.blockedBy !== undefined && (
-                          <span className="inline-flex items-center gap-1.5">
-                            <span>{S.company.tickets.blockedBy}:</span>
-                            <PrincipalChip principal={detail.blockedBy} names={names} />
-                          </span>
-                        )}
-                      </span>
-                    </AlertDescription>
-                  </Alert>
+                  <BlockedBadge
+                    reason={detail.blocked ?? ""}
+                    {...(detail.blockedBy !== undefined ? { by: detail.blockedBy } : {})}
+                  />
                 )}
+                <span className="inline-flex items-center gap-1 font-mono">
+                  {detail.ticketId}
+                  <CopyButton
+                    text={detail.ticketId}
+                    label={S.company.tickets.copyId}
+                    size="sm"
+                    className="shrink-0"
+                  />
+                </span>
+                <span className="ml-auto tabular-nums">
+                  {S.company.tickets.cost}{" "}
+                  <span className="font-medium text-gray-700 dark:text-gray-200">
+                    {formatMoney(detail.cost, currency)}
+                  </span>
+                  {" · "}
+                  {S.company.tickets.rolledUpCost}{" "}
+                  <span className="font-medium text-gray-700 dark:text-gray-200">
+                    {formatMoney(detail.rolledUpCost, currency)}
+                  </span>
+                </span>
+              </div>
+              {detail.invalid !== undefined && <Notice tone="danger">{detail.invalid}</Notice>}
+              {blocked && (
+                <Notice tone="attention">
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span>
+                      <span className="font-medium">{S.company.tickets.blockedReason}:</span>{" "}
+                      <PathText text={detail.blocked ?? ""} scope={{ projectId }} />
+                    </span>
+                    {detail.blockedBy !== undefined && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>{S.company.tickets.blockedBy}:</span>
+                        <PrincipalChip principal={detail.blockedBy} names={names} />
+                      </span>
+                    )}
+                  </span>
+                </Notice>
+              )}
 
-                {/* Summary: the header fields as a definition list, a form while editing. */}
-                <RuledSection
-                  level={3}
-                  title={S.company.tickets.summary}
-                  actions={sectionActions("summary")}
-                >
-                  {editing === "summary" && summaryDraft !== null ? (
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                      <div className="md:col-span-2">
-                        <Input
-                          size="sm"
-                          label={S.company.tickets.ticketTitle}
-                          required
-                          value={summaryDraft.title}
-                          onChange={(e) =>
-                            setSummaryDraft({ ...summaryDraft, title: e.target.value })
-                          }
-                        />
-                      </div>
-                      <Select
-                        size="sm"
-                        label={S.company.tickets.owner}
-                        value={summaryDraft.owner}
-                        onChange={(e) =>
-                          setSummaryDraft({ ...summaryDraft, owner: e.target.value })
-                        }
-                      >
-                        {ownerOptions.map((o) => (
-                          <option key={o.value} value={o.value}>
-                            {o.label}
-                          </option>
-                        ))}
-                      </Select>
-                      <Select
-                        size="sm"
-                        label={S.company.tickets.parent}
-                        value={summaryDraft.parent}
-                        onChange={(e) =>
-                          setSummaryDraft({ ...summaryDraft, parent: e.target.value })
-                        }
-                      >
-                        <option value="">{S.company.tickets.noParent}</option>
-                        {tickets
-                          .filter((t) => t.ticketId !== detail.ticketId)
-                          .map((t) => (
-                            <option key={t.ticketId} value={t.ticketId}>
-                              {t.title}
-                            </option>
-                          ))}
-                      </Select>
-                      <div>
-                        <Label>{S.company.tickets.priority}</Label>
-                        <Segmented
-                          options={PRIORITIES.map((p) => ({ value: p, label: p }))}
-                          value={summaryDraft.priority}
-                          onChange={(priority) => setSummaryDraft({ ...summaryDraft, priority })}
-                          cols={3}
-                        />
-                      </div>
-                      <DateField
-                        size="sm"
-                        label={S.company.tickets.due}
-                        value={summaryDraft.due}
-                        onChange={(due) => setSummaryDraft({ ...summaryDraft, due })}
-                      />
-                      <div className="md:col-span-2">
-                        <Input
-                          size="sm"
-                          label={S.company.tickets.notify}
-                          value={summaryDraft.notify}
-                          hint={S.company.tickets.notifyHint}
-                          info={S.company.tickets.notifyInfo}
-                          className="font-mono"
-                          onChange={(e) =>
-                            setSummaryDraft({ ...summaryDraft, notify: e.target.value })
-                          }
-                        />
-                      </div>
-                    </div>
-                  ) : (
-                    <KeyValue>
-                      {row(
-                        S.company.tickets.owner,
-                        <PrincipalChip principal={detail.owner} names={names} />,
-                      )}
-                      {row(
-                        S.company.tickets.parent,
-                        detail.parent !== undefined ? (
-                          <TitleButton
-                            hint={titledHint(titles.get(detail.parent), detail.parent)}
-                            className="truncate"
-                            onClick={() => openTicket(detail.parent!)}
-                          >
-                            {titles.get(detail.parent) ?? detail.parent}
-                          </TitleButton>
-                        ) : (
-                          <span className="text-gray-400 dark:text-gray-500">
-                            {S.company.tickets.noParent}
-                          </span>
-                        ),
-                      )}
-                      {row(
-                        S.company.tickets.notify,
-                        detail.notify.length === 0 ? (
-                          <span className="text-gray-400 dark:text-gray-500">{S.common.none}</span>
-                        ) : (
-                          <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-                            {detail.notify.map((p) => (
-                              <PrincipalChip key={p} principal={p} names={names} />
-                            ))}
-                          </span>
-                        ),
-                      )}
-                      {row(
-                        S.company.tickets.due,
-                        detail.due !== undefined ? (
-                          <span
-                            className={`font-mono tabular-nums ${
-                              isOverdue(detail.due, todayKey) &&
-                              detail.status !== "done" &&
-                              detail.status !== "rejected"
-                                ? toneInk.danger
-                                : ""
-                            }`}
-                          >
-                            {detail.due}
-                            {isOverdue(detail.due, todayKey) &&
-                              detail.status !== "done" &&
-                              detail.status !== "rejected" &&
-                              ` · ${S.company.tickets.overdue}`}
-                          </span>
-                        ) : (
-                          <span className="text-gray-400 dark:text-gray-500">
-                            {S.company.tickets.noDue}
-                          </span>
-                        ),
-                      )}
-                      {created !== null &&
-                        row(
-                          S.common.created,
-                          <span className="font-mono tabular-nums">{created}</span>,
-                        )}
-                    </KeyValue>
-                  )}
-                </RuledSection>
-
-                <RuledSection
-                  level={3}
-                  title={S.company.tickets.goal}
-                  actions={sectionActions("goal")}
-                >
-                  {textSection("goal", detail.goal, S.company.tickets.noGoal)}
-                </RuledSection>
-
-                <RuledSection
-                  level={3}
-                  title={S.company.tickets.acceptance}
-                  actions={sectionActions("acceptance")}
-                >
-                  {textSection(
-                    "acceptance",
-                    detail.acceptanceCriteria,
-                    S.company.tickets.noAcceptance,
-                  )}
-                </RuledSection>
-
-                {/* Progress: the sentences as written, oldest first, plus the one-line append.
-                  Who wrote one and when is a history entry, not a chip on the sentence; the
-                  bullets are md-compact so a one-line note reads as a line, not a paragraph. */}
-                <RuledSection level={3} title={S.company.tickets.progress}>
-                  {detail.progress.length === 0 ? (
-                    <p className="text-xs text-gray-400 dark:text-gray-500">
-                      {S.company.tickets.progressEmpty}
-                    </p>
-                  ) : (
-                    <ul className="md-body md-compact list-disc pl-5 text-sm text-gray-800 marker:text-gray-400 dark:text-gray-100 dark:marker:text-gray-500">
-                      {detail.progress.map((p, i) => (
-                        <li key={`${i}-${p}`}>
-                          <PathMarkdown text={p} scope={{ projectId }} />
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <div className="mt-3 flex items-center gap-2">
-                    <div className="min-w-0 flex-1">
+              {/* Summary: the header fields as a definition list, a form while editing. */}
+              <RuledSection
+                level={3}
+                title={S.company.tickets.summary}
+                actions={sectionActions("summary")}
+              >
+                {editing === "summary" && summaryDraft !== null ? (
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <div className="md:col-span-2">
                       <Input
                         size="sm"
-                        aria-label={S.company.tickets.addProgress}
-                        placeholder={S.company.tickets.progressPlaceholder}
-                        value={progressText}
-                        onChange={(e) => setProgressText(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" && !e.nativeEvent.isComposing) addProgress();
-                        }}
+                        label={S.company.tickets.ticketTitle}
+                        required
+                        value={summaryDraft.title}
+                        onChange={(e) =>
+                          setSummaryDraft({ ...summaryDraft, title: e.target.value })
+                        }
                       />
                     </div>
-                    <Button size="sm" disabled={busy || !progressText.trim()} onClick={addProgress}>
-                      {S.company.tickets.addProgress}
-                    </Button>
-                  </div>
-                </RuledSection>
-
-                <RuledSection
-                  level={3}
-                  title={S.company.tickets.result}
-                  actions={sectionActions("result")}
-                >
-                  {textSection("result", detail.result, S.company.tickets.noResult)}
-                </RuledSection>
-
-                {/* The child tickets, folded: a plain list, each opened by clicking its title. */}
-                <Fold
-                  title={S.company.tickets.children}
-                  summary={
-                    counts === null || counts.childrenEmpty
-                      ? S.common.none
-                      : `${counts.children} · ${S.company.tickets.rolledUpCost} ${formatMoney(detail.rolledUpCost, currency)}`
-                  }
-                >
-                  {children.length === 0 ? (
-                    <p className="text-xs text-gray-400 dark:text-gray-500">
-                      {S.company.tickets.childrenEmpty}
-                    </p>
-                  ) : (
-                    <ul className="space-y-1">
-                      {children.map((c) => (
-                        <li
-                          key={c.ticketId}
-                          className="flex items-center gap-2 px-2 py-1.5 text-sm"
-                        >
-                          <span className="flex min-w-0 flex-1">
-                            <TitleButton
-                              hint={titledHint(c.title, c.ticketId)}
-                              className="truncate"
-                              onClick={() => openTicket(c.ticketId)}
-                            >
-                              {c.title}
-                            </TitleButton>
-                          </span>
-                          {"status" in c && <TicketStatusBadge status={c.status} />}
-                          {"owner" in c && (
-                            <span className="shrink-0 text-xs text-gray-600 dark:text-gray-300">
-                              <PrincipalChip principal={c.owner} names={names} />
-                            </span>
-                          )}
-                          {"cost" in c && (
-                            <span
-                              className="shrink-0 font-mono text-xs tabular-nums text-gray-400 dark:text-gray-500"
-                              data-tooltip={S.company.tickets.cost}
-                            >
-                              {formatMoney(c.cost, currency)}
-                            </span>
-                          )}
-                        </li>
+                    <Select
+                      size="sm"
+                      label={S.company.tickets.owner}
+                      value={summaryDraft.owner}
+                      onChange={(e) => setSummaryDraft({ ...summaryDraft, owner: e.target.value })}
+                    >
+                      {ownerOptions.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
                       ))}
-                    </ul>
-                  )}
-                </Fold>
+                    </Select>
+                    <Select
+                      size="sm"
+                      label={S.company.tickets.parent}
+                      value={summaryDraft.parent}
+                      onChange={(e) => setSummaryDraft({ ...summaryDraft, parent: e.target.value })}
+                    >
+                      <option value="">{S.company.tickets.noParent}</option>
+                      {tickets
+                        .filter((t) => t.ticketId !== detail.ticketId)
+                        .map((t) => (
+                          <option key={t.ticketId} value={t.ticketId}>
+                            {t.title}
+                          </option>
+                        ))}
+                    </Select>
+                    <div>
+                      <FieldLabel>{S.company.tickets.priority}</FieldLabel>
+                      <Segmented
+                        options={PRIORITIES.map((p) => ({ value: p, label: p }))}
+                        value={summaryDraft.priority}
+                        onChange={(priority) => setSummaryDraft({ ...summaryDraft, priority })}
+                        cols={3}
+                      />
+                    </div>
+                    <DateField
+                      size="sm"
+                      label={S.company.tickets.due}
+                      value={summaryDraft.due}
+                      onChange={(due) => setSummaryDraft({ ...summaryDraft, due })}
+                    />
+                    <div className="md:col-span-2">
+                      <Input
+                        size="sm"
+                        label={S.company.tickets.notify}
+                        value={summaryDraft.notify}
+                        hint={S.company.tickets.notifyHint}
+                        info={S.company.tickets.notifyInfo}
+                        className="font-mono"
+                        onChange={(e) =>
+                          setSummaryDraft({ ...summaryDraft, notify: e.target.value })
+                        }
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <KeyValue>
+                    {row(
+                      S.company.tickets.owner,
+                      <PrincipalChip principal={detail.owner} names={names} />,
+                    )}
+                    {row(
+                      S.company.tickets.parent,
+                      detail.parent !== undefined ? (
+                        <TitleButton
+                          hint={titledHint(titles.get(detail.parent), detail.parent)}
+                          className="truncate"
+                          onClick={() => openTicket(detail.parent!)}
+                        >
+                          {titles.get(detail.parent) ?? detail.parent}
+                        </TitleButton>
+                      ) : (
+                        <span className="text-gray-400 dark:text-gray-500">
+                          {S.company.tickets.noParent}
+                        </span>
+                      ),
+                    )}
+                    {row(
+                      S.company.tickets.notify,
+                      detail.notify.length === 0 ? (
+                        <span className="text-gray-400 dark:text-gray-500">{S.common.none}</span>
+                      ) : (
+                        <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+                          {detail.notify.map((p) => (
+                            <PrincipalChip key={p} principal={p} names={names} />
+                          ))}
+                        </span>
+                      ),
+                    )}
+                    {row(
+                      S.company.tickets.due,
+                      detail.due !== undefined ? (
+                        <span
+                          className={`font-mono tabular-nums ${
+                            isOverdue(detail.due, todayKey) &&
+                            detail.status !== "done" &&
+                            detail.status !== "rejected"
+                              ? toneInk.danger
+                              : ""
+                          }`}
+                        >
+                          {detail.due}
+                          {isOverdue(detail.due, todayKey) &&
+                            detail.status !== "done" &&
+                            detail.status !== "rejected" &&
+                            ` · ${S.company.tickets.overdue}`}
+                        </span>
+                      ) : (
+                        <span className="text-gray-400 dark:text-gray-500">
+                          {S.company.tickets.noDue}
+                        </span>
+                      ),
+                    )}
+                    {created !== null &&
+                      row(
+                        S.common.created,
+                        <span className="font-mono tabular-nums">{created}</span>,
+                      )}
+                  </KeyValue>
+                )}
+              </RuledSection>
 
-                {/* The sessions this ticket was worked in, folded, each opened by clicking its
+              <RuledSection
+                level={3}
+                title={S.company.tickets.goal}
+                actions={sectionActions("goal")}
+              >
+                {textSection("goal", detail.goal, S.company.tickets.noGoal)}
+              </RuledSection>
+
+              <RuledSection
+                level={3}
+                title={S.company.tickets.acceptance}
+                actions={sectionActions("acceptance")}
+              >
+                {textSection(
+                  "acceptance",
+                  detail.acceptanceCriteria,
+                  S.company.tickets.noAcceptance,
+                )}
+              </RuledSection>
+
+              {/* Progress: the sentences as written, oldest first, plus the one-line append.
+                  Who wrote one and when is a history entry, not a chip on the sentence; the
+                  bullets are md-compact so a one-line note reads as a line, not a paragraph. */}
+              <RuledSection level={3} title={S.company.tickets.progress}>
+                {detail.progress.length === 0 ? (
+                  <p className="text-xs text-gray-400 dark:text-gray-500">
+                    {S.company.tickets.progressEmpty}
+                  </p>
+                ) : (
+                  <ul className="md-body md-compact list-disc pl-5 text-sm text-gray-800 marker:text-gray-400 dark:text-gray-100 dark:marker:text-gray-500">
+                    {detail.progress.map((p, i) => (
+                      <li key={`${i}-${p}`}>
+                        <PathMarkdown text={p} scope={{ projectId }} />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <div className="mt-3 flex items-center gap-2">
+                  <div className="min-w-0 flex-1">
+                    <Input
+                      size="sm"
+                      aria-label={S.company.tickets.addProgress}
+                      placeholder={S.company.tickets.progressPlaceholder}
+                      value={progressText}
+                      onChange={(e) => setProgressText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.nativeEvent.isComposing) addProgress();
+                      }}
+                    />
+                  </div>
+                  <Button size="sm" disabled={busy || !progressText.trim()} onClick={addProgress}>
+                    {S.company.tickets.addProgress}
+                  </Button>
+                </div>
+              </RuledSection>
+
+              <RuledSection
+                level={3}
+                title={S.company.tickets.result}
+                actions={sectionActions("result")}
+              >
+                {textSection("result", detail.result, S.company.tickets.noResult)}
+              </RuledSection>
+
+              {/* The child tickets, folded: a plain list, each opened by clicking its title. */}
+              <Fold
+                title={S.company.tickets.children}
+                summary={
+                  counts === null || counts.childrenEmpty
+                    ? S.common.none
+                    : `${counts.children} · ${S.company.tickets.rolledUpCost} ${formatMoney(detail.rolledUpCost, currency)}`
+                }
+              >
+                {children.length === 0 ? (
+                  <p className="text-xs text-gray-400 dark:text-gray-500">
+                    {S.company.tickets.childrenEmpty}
+                  </p>
+                ) : (
+                  <ul className="space-y-1">
+                    {children.map((c) => (
+                      <li key={c.ticketId} className="flex items-center gap-2 px-2 py-1.5 text-sm">
+                        <span className="flex min-w-0 flex-1">
+                          <TitleButton
+                            hint={titledHint(c.title, c.ticketId)}
+                            className="truncate"
+                            onClick={() => openTicket(c.ticketId)}
+                          >
+                            {c.title}
+                          </TitleButton>
+                        </span>
+                        {"status" in c && <TicketStatusBadge status={c.status} />}
+                        {"owner" in c && (
+                          <span className="shrink-0 text-xs text-gray-600 dark:text-gray-300">
+                            <PrincipalChip principal={c.owner} names={names} />
+                          </span>
+                        )}
+                        {"cost" in c && (
+                          <span
+                            className="shrink-0 font-mono text-xs tabular-nums text-gray-400 dark:text-gray-500"
+                            data-tooltip={S.company.tickets.cost}
+                          >
+                            {formatMoney(c.cost, currency)}
+                          </span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Fold>
+
+              {/* The sessions this ticket was worked in, folded, each opened by clicking its
                   title. They are opened from here and nowhere else: starting one and attaching
                   one belong to the owner's desk and to the CLI, not to a reader of the board. */}
-                <Fold
-                  title={S.company.tickets.sessions}
-                  summary={
-                    counts === null || counts.sessionsEmpty
-                      ? S.common.none
-                      : S.company.tickets.sessionsCount(counts.sessions)
-                  }
-                >
-                  {detail.sessionItems.length === 0 ? (
-                    <p className="text-xs text-gray-400 dark:text-gray-500">{S.common.none}</p>
-                  ) : (
-                    <ul className="space-y-1">
-                      {detail.sessionItems.map((s) => (
-                        <li
-                          key={s.sessionId}
-                          className="flex items-center gap-2 px-2 py-1.5 text-sm"
-                        >
-                          <PrincipalChip principal={agentPrincipal(s.agentId)} names={names} />
-                          <span className="flex min-w-0 flex-1">
-                            {s.agentId === "" ? (
-                              // The ticket still names a session whose row is gone (its Agent
-                              // was deleted, say): the server answers it with no Agent, and
-                              // there is nothing to open, so it is plain text and never
-                              // becomes a Temporary entry.
-                              <span
-                                className="truncate text-gray-400 dark:text-gray-500"
-                                data-tooltip={titledHint(s.title, s.sessionId)}
-                                data-tooltip-content="text"
-                              >
-                                {s.title ?? s.sessionId}
-                              </span>
-                            ) : (
-                              <TitleButton
-                                hint={titledHint(s.title, s.sessionId)}
-                                className="truncate text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-gray-100"
-                                onClick={() => leaveSection(() => openSession(s))}
-                              >
-                                {s.title ?? s.sessionId}
-                              </TitleButton>
-                            )}
-                          </span>
-                          {s.lastActiveAt !== undefined && (
-                            <span className="shrink-0 font-mono text-xs tabular-nums text-gray-400 dark:text-gray-500">
-                              {formatDateTime(s.lastActiveAt)}
+              <Fold
+                title={S.company.tickets.sessions}
+                summary={
+                  counts === null || counts.sessionsEmpty
+                    ? S.common.none
+                    : S.company.tickets.sessionsCount(counts.sessions)
+                }
+              >
+                {detail.sessionItems.length === 0 ? (
+                  <p className="text-xs text-gray-400 dark:text-gray-500">{S.common.none}</p>
+                ) : (
+                  <ul className="space-y-1">
+                    {detail.sessionItems.map((s) => (
+                      <li key={s.sessionId} className="flex items-center gap-2 px-2 py-1.5 text-sm">
+                        <PrincipalChip principal={agentPrincipal(s.agentId)} names={names} />
+                        <span className="flex min-w-0 flex-1">
+                          {s.agentId === "" ? (
+                            // The ticket still names a session whose row is gone (its Agent
+                            // was deleted, say): the server answers it with no Agent, and
+                            // there is nothing to open, so it is plain text and never
+                            // becomes a Temporary entry.
+                            <span
+                              className="truncate text-gray-400 dark:text-gray-500"
+                              data-tooltip={titledHint(s.title, s.sessionId)}
+                              data-tooltip-content="text"
+                            >
+                              {s.title ?? s.sessionId}
                             </span>
+                          ) : (
+                            <TitleButton
+                              hint={titledHint(s.title, s.sessionId)}
+                              className="truncate text-gray-600 hover:text-gray-900 dark:text-gray-300 dark:hover:text-gray-100"
+                              onClick={() => leaveSection(() => openSession(s))}
+                            >
+                              {s.title ?? s.sessionId}
+                            </TitleButton>
                           )}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </Fold>
-
-                {/* Every write the ticket file recorded, newest first. */}
-                <Fold
-                  title={S.company.tickets.history}
-                  summary={history.length === 0 ? S.common.none : `${history.length}`}
-                >
-                  {history.length === 0 ? (
-                    <p className="text-xs text-gray-400 dark:text-gray-500">
-                      {S.company.tickets.historyEmpty}
-                    </p>
-                  ) : (
-                    <ol className="space-y-1.5 text-xs">
-                      {history.map((h) => {
-                        const parts: ReactNode[] = [
-                          // A ticket converted from the format that predates the history has no
-                          // time on its first entry; the line then starts with who did it.
-                          ...(h.at === ""
-                            ? []
-                            : [
-                                <span
-                                  key="at"
-                                  className="shrink-0 font-mono tabular-nums text-gray-400 dark:text-gray-500"
-                                  data-tooltip={h.at}
-                                >
-                                  {formatDateTime(h.at)}
-                                </span>,
-                              ]),
-                          <span key="by" className="text-gray-700 dark:text-gray-200">
-                            {historyPrincipal(h.by)}
-                          </span>,
-                          <span key="action" className="text-gray-500 dark:text-gray-400">
-                            {S.company.tickets.historyActions[h.action] ?? h.action}
-                          </span>,
-                        ];
-                        return (
-                          <li
-                            key={h.key}
-                            className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-gray-600 dark:text-gray-300"
-                          >
-                            {parts.map((part, i) => (
-                              <Fragment key={i}>
-                                {i > 0 && (
-                                  <span aria-hidden className="text-gray-300 dark:text-gray-600">
-                                    ·
-                                  </span>
-                                )}
-                                {part}
-                              </Fragment>
-                            ))}
-                          </li>
-                        );
-                      })}
-                    </ol>
-                  )}
-                </Fold>
-              </>
-            )}
-          </div>
-
-          {/* Footer: block / unblock on the left, the move on the right. */}
-          {detail !== null && (
-            <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-gray-200 px-4 py-3 dark:border-gray-800">
-              {blocked ? (
-                <Button size="sm" disabled={busy} onClick={() => setConfirmUnblock(true)}>
-                  {S.company.tickets.unblock}
-                </Button>
-              ) : (
-                <Button size="sm" disabled={busy} onClick={() => setBlockOpen(true)}>
-                  {S.company.tickets.block}
-                </Button>
-              )}
-              <div className="ml-auto flex items-center gap-2">
-                <div className="w-36">
-                  <Select
-                    size="sm"
-                    aria-label={S.company.tickets.moveTitle}
-                    value={moveTarget}
-                    onChange={(e) => setMoveTarget(e.target.value)}
-                  >
-                    <option value="">{S.company.tickets.moveTo}</option>
-                    {TICKET_COLUMNS.filter((s) => s !== detail.status).map((s) => (
-                      <option key={s} value={s}>
-                        {S.company.tickets.columns[s] ?? s}
-                      </option>
+                        </span>
+                        {s.lastActiveAt !== undefined && (
+                          <span className="shrink-0 font-mono text-xs tabular-nums text-gray-400 dark:text-gray-500">
+                            {formatDateTime(s.lastActiveAt)}
+                          </span>
+                        )}
+                      </li>
                     ))}
-                  </Select>
-                </div>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={busy || moveTarget === ""}
-                  onClick={() => {
-                    const to = TICKET_COLUMNS.find((s) => s === moveTarget);
-                    if (to !== undefined) setPendingMove(to);
-                  }}
-                >
-                  {S.company.tickets.move}
-                </Button>
-              </div>
-            </div>
+                  </ul>
+                )}
+              </Fold>
+
+              {/* Every write the ticket file recorded, newest first. */}
+              <Fold
+                title={S.company.tickets.history}
+                summary={history.length === 0 ? S.common.none : `${history.length}`}
+              >
+                {history.length === 0 ? (
+                  <p className="text-xs text-gray-400 dark:text-gray-500">
+                    {S.company.tickets.historyEmpty}
+                  </p>
+                ) : (
+                  <ol className="space-y-1.5 text-xs">
+                    {history.map((h) => {
+                      const parts: ReactNode[] = [
+                        // A ticket converted from the format that predates the history has no
+                        // time on its first entry; the line then starts with who did it.
+                        ...(h.at === ""
+                          ? []
+                          : [
+                              <span
+                                key="at"
+                                className="shrink-0 font-mono tabular-nums text-gray-400 dark:text-gray-500"
+                                data-tooltip={h.at}
+                              >
+                                {formatDateTime(h.at)}
+                              </span>,
+                            ]),
+                        <span key="by" className="text-gray-700 dark:text-gray-200">
+                          {historyPrincipal(h.by)}
+                        </span>,
+                        <span key="action" className="text-gray-500 dark:text-gray-400">
+                          {S.company.tickets.historyActions[h.action] ?? h.action}
+                        </span>,
+                      ];
+                      return (
+                        <li
+                          key={h.key}
+                          className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-gray-600 dark:text-gray-300"
+                        >
+                          {parts.map((part, i) => (
+                            <Fragment key={i}>
+                              {i > 0 && (
+                                <span aria-hidden className="text-gray-300 dark:text-gray-600">
+                                  ·
+                                </span>
+                              )}
+                              {part}
+                            </Fragment>
+                          ))}
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </Fold>
+            </>
           )}
         </div>
 
-        <MoveTicketConfirm
-          move={
-            detail === null || pendingMove === null
-              ? null
-              : { title: detail.title, to: pendingMove }
-          }
-          busy={busy}
-          onClose={() => (busy ? undefined : setPendingMove(null))}
-          onConfirm={commitMove}
-        />
-        <AlertDialog
-          open={confirmUnblock}
-          onClose={() => (busy ? undefined : setConfirmUnblock(false))}
-        >
-          <AlertDialogContent title={S.company.tickets.unblock} tone="primary">
-            <AlertDialogBody>
-              <p className="text-sm text-gray-600 dark:text-gray-300">
-                {S.company.tickets.unblockConfirm(detail?.title ?? "")}
-              </p>
-            </AlertDialogBody>
-            <AlertDialogFooter>
-              <AlertDialogCancel
-                onClick={() => (busy ? undefined : setConfirmUnblock(false))}
-                disabled={busy}
-              >
-                {S.common.cancel}
-              </AlertDialogCancel>
-              <AlertDialogAction
+        {/* Footer: block / unblock on the left, the move on the right. */}
+        {detail !== null && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-gray-200 px-4 py-3 dark:border-gray-800">
+            {blocked ? (
+              <Button size="sm" disabled={busy} onClick={() => setConfirmUnblock(true)}>
+                {S.company.tickets.unblock}
+              </Button>
+            ) : (
+              <Button size="sm" disabled={busy} onClick={() => setBlockOpen(true)}>
+                {S.company.tickets.block}
+              </Button>
+            )}
+            <div className="ml-auto flex items-center gap-2">
+              <div className="w-36">
+                <Select
+                  size="sm"
+                  aria-label={S.company.tickets.moveTitle}
+                  value={moveTarget}
+                  onChange={(e) => setMoveTarget(e.target.value)}
+                >
+                  <option value="">{S.company.tickets.moveTo}</option>
+                  {TICKET_COLUMNS.filter((s) => s !== detail.status).map((s) => (
+                    <option key={s} value={s}>
+                      {S.company.tickets.columns[s] ?? s}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <Button
+                size="sm"
+                variant="primary"
+                disabled={busy || moveTarget === ""}
                 onClick={() => {
-                  if (detail === null) return;
-                  setConfirmUnblock(false);
-                  void run(async () => {
-                    await api.unblockOrgTicket(projectId, orgId, detail.ticketId);
-                  });
+                  const to = TICKET_COLUMNS.find((s) => s === moveTarget);
+                  if (to !== undefined) setPendingMove(to);
                 }}
-                disabled={busy}
               >
-                {S.common.confirm}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-        {blockOpen && detail !== null && (
-          <BlockTicketDialog
-            busy={busy}
-            onClose={() => setBlockOpen(false)}
-            onBlock={(body) => {
-              setBlockOpen(false);
-              void run(async () => {
-                await api.blockOrgTicket(projectId, orgId, detail.ticketId, body);
-              });
-            }}
-          />
+                {S.company.tickets.move}
+              </Button>
+            </div>
+          </div>
         )}
-      </DialogContent>
-    </Dialog>
+      </div>
+
+      <MoveTicketConfirm
+        move={
+          detail === null || pendingMove === null ? null : { title: detail.title, to: pendingMove }
+        }
+        busy={busy}
+        onClose={() => (busy ? undefined : setPendingMove(null))}
+        onConfirm={commitMove}
+      />
+      <ConfirmModal
+        open={confirmUnblock}
+        title={S.company.tickets.unblock}
+        tone="primary"
+        confirmLabel={S.common.confirm}
+        cancelLabel={S.common.cancel}
+        busy={busy}
+        onClose={() => (busy ? undefined : setConfirmUnblock(false))}
+        onConfirm={() => {
+          if (detail === null) return;
+          setConfirmUnblock(false);
+          void run(async () => {
+            await api.unblockOrgTicket(projectId, orgId, detail.ticketId);
+          });
+        }}
+      >
+        <p className="text-sm text-gray-600 dark:text-gray-300">
+          {S.company.tickets.unblockConfirm(detail?.title ?? "")}
+        </p>
+      </ConfirmModal>
+      {blockOpen && detail !== null && (
+        <BlockTicketDialog
+          busy={busy}
+          onClose={() => setBlockOpen(false)}
+          onBlock={(body) => {
+            setBlockOpen(false);
+            void run(async () => {
+              await api.blockOrgTicket(projectId, orgId, detail.ticketId, body);
+            });
+          }}
+        />
+      )}
+    </Modal>
   );
 }
 
@@ -1068,33 +1030,12 @@ function BlockTicketDialog({
   const { reason, by } = form.draft;
   const requestClose = useGuardedClose(onClose, form.scope, { locked: busy });
   return (
-    <Dialog open onClose={requestClose}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{S.company.tickets.blockTitle}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <div className="space-y-3">
-            <Input
-              size="sm"
-              label={S.company.tickets.blockedReason}
-              required
-              value={reason}
-              info={S.company.tickets.blockReasonHint}
-              autoFocus
-              onChange={(e) => form.patch({ reason: e.target.value })}
-            />
-            <Input
-              size="sm"
-              label={S.company.tickets.blockedBy}
-              value={by}
-              info={S.company.tickets.blockByHint}
-              className="font-mono"
-              onChange={(e) => form.patch({ by: e.target.value })}
-            />
-          </div>
-        </DialogBody>
-        <DialogFooter>
+    <Modal
+      open
+      title={S.company.tickets.blockTitle}
+      onClose={requestClose}
+      footer={
+        <>
           <Button size="sm" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
@@ -1108,9 +1049,29 @@ function BlockTicketDialog({
           >
             {S.company.tickets.block}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <Input
+          size="sm"
+          label={S.company.tickets.blockedReason}
+          required
+          value={reason}
+          info={S.company.tickets.blockReasonHint}
+          autoFocus
+          onChange={(e) => form.patch({ reason: e.target.value })}
+        />
+        <Input
+          size="sm"
+          label={S.company.tickets.blockedBy}
+          value={by}
+          info={S.company.tickets.blockByHint}
+          className="font-mono"
+          onChange={(e) => form.patch({ by: e.target.value })}
+        />
+      </div>
+    </Modal>
   );
 }
 
@@ -1143,47 +1104,39 @@ export function MoveTicketConfirm({
   }, [movedTitle, movedTo]);
   const needsReason = move !== null && moveNeedsReason(move.to);
   return (
-    <AlertDialog open={move !== null} onClose={onClose}>
-      <AlertDialogContent
-        title={S.company.tickets.moveTitle}
-        tone={move?.to === "rejected" ? "danger" : "primary"}
-      >
-        <AlertDialogBody>
-          <div className="space-y-2">
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              {move !== null
-                ? S.company.tickets.moveConfirm(
-                    move.title,
-                    S.company.tickets.columns[move.to] ?? move.to,
-                  )
-                : ""}
-            </p>
-            {needsReason && (
-              <Input
-                size="sm"
-                label={S.company.tickets.rejectReason}
-                required
-                value={reason}
-                info={S.company.tickets.rejectReasonHint}
-                autoFocus
-                onChange={(e) => setReason(e.target.value)}
-              />
-            )}
-          </div>
-        </AlertDialogBody>
-        <AlertDialogFooter>
-          <AlertDialogCancel onClick={onClose} disabled={busy}>
-            {S.common.cancel}
-          </AlertDialogCancel>
-          <AlertDialogAction
-            onClick={() => onConfirm(reason)}
-            disabled={busy || (needsReason && reason.trim() === "")}
-          >
-            {S.common.confirm}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmModal
+      open={move !== null}
+      title={S.company.tickets.moveTitle}
+      tone={move?.to === "rejected" ? "danger" : "primary"}
+      confirmLabel={S.common.confirm}
+      cancelLabel={S.common.cancel}
+      confirmDisabled={needsReason && reason.trim() === ""}
+      busy={busy}
+      onClose={onClose}
+      onConfirm={() => onConfirm(reason)}
+    >
+      <div className="space-y-2">
+        <p className="text-sm text-gray-600 dark:text-gray-300">
+          {move !== null
+            ? S.company.tickets.moveConfirm(
+                move.title,
+                S.company.tickets.columns[move.to] ?? move.to,
+              )
+            : ""}
+        </p>
+        {needsReason && (
+          <Input
+            size="sm"
+            label={S.company.tickets.rejectReason}
+            required
+            value={reason}
+            info={S.company.tickets.rejectReasonHint}
+            autoFocus
+            onChange={(e) => setReason(e.target.value)}
+          />
+        )}
+      </div>
+    </ConfirmModal>
   );
 }
 

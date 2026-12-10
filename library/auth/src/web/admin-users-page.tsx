@@ -15,18 +15,13 @@ import type { UserInfo } from "@prismshadow/penguin-server/api";
 import {
   Badge,
   Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   Input,
+  Modal,
   PasswordInput,
   Waiting,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -201,41 +196,12 @@ function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () =
   };
 
   return (
-    <Dialog open onClose={requestClose}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{S.admin.createUser}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <div className="space-y-3">
-            <Input
-              label={S.common.username}
-              required
-              size="sm"
-              value={form.draft.userId}
-              onChange={(e) => edit({ userId: e.target.value })}
-              error={refused.userId ?? (idBroken ? S.auth.usernameHint : undefined)}
-              hint={S.auth.usernameHint}
-              autoFocus
-            />
-            <PasswordInput
-              label={S.admin.initialPassword}
-              required
-              size="sm"
-              value={password}
-              onChange={(e) => edit({ password: e.target.value })}
-              error={refused.password}
-              autoComplete="new-password"
-              hint={S.auth.passwordHint}
-            />
-            {USERNAME_PATTERN.test(id) && (
-              <p className="text-xs text-gray-400 dark:text-gray-500">
-                {S.admin.defaultProjectNote(`${id}-default_project`)}
-              </p>
-            )}
-          </div>
-        </DialogBody>
-        <DialogFooter>
+    <Modal
+      open
+      title={S.admin.createUser}
+      onClose={requestClose}
+      footer={
+        <>
           <Button size="sm" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
@@ -247,9 +213,37 @@ function CreateUserForm({ onClose, onDone }: { onClose: () => void; onDone: () =
           >
             {S.common.create}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <Input
+          label={S.common.username}
+          required
+          size="sm"
+          value={form.draft.userId}
+          onChange={(e) => edit({ userId: e.target.value })}
+          error={refused.userId ?? (idBroken ? S.auth.usernameHint : undefined)}
+          hint={S.auth.usernameHint}
+          autoFocus
+        />
+        <PasswordInput
+          label={S.admin.initialPassword}
+          required
+          size="sm"
+          value={password}
+          onChange={(e) => edit({ password: e.target.value })}
+          error={refused.password}
+          autoComplete="new-password"
+          hint={S.auth.passwordHint}
+        />
+        {USERNAME_PATTERN.test(id) && (
+          <p className="text-xs text-gray-400 dark:text-gray-500">
+            {S.admin.defaultProjectNote(`${id}-default_project`)}
+          </p>
+        )}
+      </div>
+    </Modal>
   );
 }
 
@@ -281,31 +275,12 @@ function ResetPasswordForm({ user, onClose }: { user: UserInfo; onClose: () => v
   };
 
   return (
-    <Dialog open onClose={requestClose}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{S.admin.resetPasswordTitle(user.userId)}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <div className="space-y-3">
-            <PasswordInput
-              label={S.admin.initialPassword}
-              required
-              size="sm"
-              value={password}
-              onChange={(e) => {
-                form.setDraft(e.target.value);
-                setRefused(undefined);
-              }}
-              error={refused}
-              autoComplete="new-password"
-              hint={S.auth.passwordHint}
-              autoFocus
-            />
-            <p className="text-xs text-gray-400 dark:text-gray-500">{S.admin.resetPasswordNote}</p>
-          </div>
-        </DialogBody>
-        <DialogFooter>
+    <Modal
+      open
+      title={S.admin.resetPasswordTitle(user.userId)}
+      onClose={requestClose}
+      footer={
+        <>
           <Button size="sm" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
@@ -317,9 +292,27 @@ function ResetPasswordForm({ user, onClose }: { user: UserInfo; onClose: () => v
           >
             {S.common.save}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <PasswordInput
+          label={S.admin.initialPassword}
+          required
+          size="sm"
+          value={password}
+          onChange={(e) => {
+            form.setDraft(e.target.value);
+            setRefused(undefined);
+          }}
+          error={refused}
+          autoComplete="new-password"
+          hint={S.auth.passwordHint}
+          autoFocus
+        />
+        <p className="text-xs text-gray-400 dark:text-gray-500">{S.admin.resetPasswordNote}</p>
+      </div>
+    </Modal>
   );
 }
 
@@ -357,20 +350,12 @@ function DeleteUserDialog({
   };
 
   return (
-    <Dialog open={user !== null} onClose={onClose}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{user ? S.admin.deleteUserTitle(user.userId) : ""}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <div className="space-y-2">
-            <p className="text-sm text-red-600 dark:text-red-400">
-              {user ? S.admin.deleteUserConfirm(user.userId) : ""}
-            </p>
-            {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
-          </div>
-        </DialogBody>
-        <DialogFooter>
+    <Modal
+      open={user !== null}
+      title={user ? S.admin.deleteUserTitle(user.userId) : ""}
+      onClose={onClose}
+      footer={
+        <>
           <Button size="sm" onClick={onClose} disabled={busy}>
             {S.common.cancel}
           </Button>
@@ -383,8 +368,15 @@ function DeleteUserDialog({
               {S.common.delete}
             </Button>
           )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="space-y-2">
+        <p className="text-sm text-red-600 dark:text-red-400">
+          {user ? S.admin.deleteUserConfirm(user.userId) : ""}
+        </p>
+        {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
+      </div>
+    </Modal>
   );
 }

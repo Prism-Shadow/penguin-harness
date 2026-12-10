@@ -16,7 +16,8 @@
  */
 import type { KeyboardEvent as ReactKeyboardEvent, Ref } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { ChevronDownIcon, ChevronUpIcon } from "../../../primitives/lucide-icons";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
 import { CloseIcon } from "../../icons/marks/marks";
 
 export interface FindFieldLabels {
@@ -130,7 +131,7 @@ export function FindField({
         data-tooltip={hints.previous ?? labels.previous}
         className={`${ICON_BUTTON} ${ICON_INK}`}
       >
-        <ChevronUpIcon size={ICON_SIZE.iconButton} />
+        <GlyphIcon d={ICONS.chevronUp} size={ICON_SIZE.iconButton} />
       </button>
       <button
         type="button"
@@ -141,7 +142,7 @@ export function FindField({
         data-tooltip={hints.next ?? labels.next}
         className={`${ICON_BUTTON} ${ICON_INK}`}
       >
-        <ChevronDownIcon size={ICON_SIZE.iconButton} />
+        <GlyphIcon d={ICONS.chevronDown} size={ICON_SIZE.iconButton} />
       </button>
       {onCaseSensitiveChange !== undefined && (
         <button

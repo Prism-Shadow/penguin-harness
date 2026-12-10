@@ -98,9 +98,8 @@ import type {
   RecalledMessageResponse,
   SessionSandbox,
   SessionStatus,
-  SkillMetadataItem,
-  TaskInputPart,
 } from "@prismshadow/penguin-server/api";
+import type { SkillMetadataItem, TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import {
   AgentAvatar,
   AttachmentFile,
@@ -111,33 +110,24 @@ import {
   Chip,
   ChipRow,
   ComposerCard,
+  ConfirmModal,
+  Dropdown,
+  GlyphIcon,
   ICONS,
+  ICON_SIZE,
   MenuSelect,
+  Notice,
   MenuTitle,
   PickerList,
   ProviderLogo,
   SendButton,
   SlashMenuRows,
-  type TagInputChip,
-} from "@prismshadow/penguin-ui";
-import { SlidersVerticalIcon, TargetArrowIcon, Undo2Icon } from "@prismshadow/penguin-ui/icons";
-import {
-  Alert,
-  AlertDescription,
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-  ICON_SIZE,
   noAutofill,
   toastError,
   toastInfo,
-} from "@prismshadow/penguin-ui/primitives";
+  type MenuSelectOption,
+  type TagInputChip,
+} from "@prismshadow/penguin-ui";
 
 import {
   BOOK_ICON,
@@ -302,7 +292,7 @@ function SteerModeRow({
   );
   return (
     <div className="flex w-full items-center gap-2 px-3 py-1 text-xs">
-      <SlidersVerticalIcon className="shrink-0 text-gray-400 dark:text-gray-500" />
+      <GlyphIcon d={ICONS.sliders} className="shrink-0 text-gray-400 dark:text-gray-500" />
       <span className="min-w-0 flex-1 truncate text-gray-600 dark:text-gray-400">
         {S.chat.steerModeLabel}
       </span>
@@ -530,7 +520,7 @@ function QueuedMessageLine({
           onClick={onRecall}
           className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-gray-500 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-800 disabled:cursor-not-allowed disabled:opacity-40 dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-200"
         >
-          <Undo2Icon size={13} />
+          <GlyphIcon d={ICONS.undo} size={13} />
         </button>
       )}
     </div>
@@ -2240,13 +2230,14 @@ export function ChatInput({
 
   /** The goal chip's budget: a value button whose editor opens as a fixed upward popover. */
   const goalBudgetPicker = (
-    <DropdownMenu
+    <Dropdown
       open={goalBudgetOpen}
-      onOpenChange={setGoalBudgetEditorOpen}
+      setOpen={setGoalBudgetEditorOpen}
       onEscape={cancelGoalBudget}
       className="min-w-0"
-    >
-      <DropdownMenuTrigger>
+      portal={{ direction: "up", align: "left" }}
+      menuClass="w-64 origin-bottom"
+      button={
         <button
           type="button"
           aria-label={goalBudgetSummary}
@@ -2257,69 +2248,64 @@ export function ChatInput({
           <span className="truncate">{goalBudgetSummary}</span>
           <ChevronDown size={ICON_SIZE.caretDense} />
         </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        bare
-        portal={{ direction: "up", align: "left" }}
-        menuClass="w-64 origin-bottom"
-      >
-        <div className="px-3 py-2">
-          <label
-            htmlFor="goal-budget-input"
-            className="block text-xs font-medium text-gray-700 dark:text-gray-200"
-          >
-            {S.chat.goalBudgetLabel}
-          </label>
-          <div className="mt-1.5 flex items-center gap-1.5">
-            <input
-              id="goal-budget-input"
-              autoFocus
-              value={goalBudgetDraft}
-              onChange={(e) => setGoalBudgetDraft(e.target.value)}
-              onFocus={(e) => e.currentTarget.select()}
-              onKeyDown={(e) => {
-                // Escape is handled at the window level (Dropdown onEscape →
-                // cancelGoalBudget), so it cancels no matter where focus sits.
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  saveGoalBudget();
-                }
-              }}
-              placeholder={S.chat.goalBudgetPlaceholder}
-              aria-invalid={goalBudgetDraftInvalid}
-              aria-describedby="goal-budget-hint"
-              {...noAutofill}
-              className={`min-w-0 flex-1 rounded-md border bg-white px-2 py-1 font-mono text-xs leading-5 placeholder:text-gray-400 focus:outline-none focus:ring-2 dark:bg-gray-950 dark:placeholder:text-gray-500 ${
-                goalBudgetDraftInvalid
-                  ? "border-red-400 text-red-600 focus:border-red-500 focus:ring-red-400/20 dark:border-red-500 dark:text-red-400"
-                  : "border-gray-300 text-gray-800 focus:border-gray-500 focus:ring-gray-400/20 dark:border-gray-700 dark:text-gray-100 dark:focus:border-gray-500"
-              }`}
-            />
-            <button
-              type="button"
-              aria-label={S.chat.goalBudgetSave}
-              data-tooltip={S.chat.goalBudgetSave}
-              disabled={goalBudgetDraftInvalid}
-              onClick={saveGoalBudget}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-gray-900 text-white transition-colors duration-150 hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-35 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-white"
-            >
-              <CheckIcon size={14} />
-            </button>
-          </div>
-          <p
-            id="goal-budget-hint"
-            className={`mt-1.5 text-xs leading-4 ${
+      }
+    >
+      <div className="px-3 py-2">
+        <label
+          htmlFor="goal-budget-input"
+          className="block text-xs font-medium text-gray-700 dark:text-gray-200"
+        >
+          {S.chat.goalBudgetLabel}
+        </label>
+        <div className="mt-1.5 flex items-center gap-1.5">
+          <input
+            id="goal-budget-input"
+            autoFocus
+            value={goalBudgetDraft}
+            onChange={(e) => setGoalBudgetDraft(e.target.value)}
+            onFocus={(e) => e.currentTarget.select()}
+            onKeyDown={(e) => {
+              // Escape is handled at the window level (Dropdown onEscape →
+              // cancelGoalBudget), so it cancels no matter where focus sits.
+              if (e.key === "Enter") {
+                e.preventDefault();
+                e.stopPropagation();
+                saveGoalBudget();
+              }
+            }}
+            placeholder={S.chat.goalBudgetPlaceholder}
+            aria-invalid={goalBudgetDraftInvalid}
+            aria-describedby="goal-budget-hint"
+            {...noAutofill}
+            className={`min-w-0 flex-1 rounded-md border bg-white px-2 py-1 font-mono text-xs leading-5 placeholder:text-gray-400 focus:outline-none focus:ring-2 dark:bg-gray-950 dark:placeholder:text-gray-500 ${
               goalBudgetDraftInvalid
-                ? "text-red-500 dark:text-red-400"
-                : "text-gray-400 dark:text-gray-500"
+                ? "border-red-400 text-red-600 focus:border-red-500 focus:ring-red-400/20 dark:border-red-500 dark:text-red-400"
+                : "border-gray-300 text-gray-800 focus:border-gray-500 focus:ring-gray-400/20 dark:border-gray-700 dark:text-gray-100 dark:focus:border-gray-500"
             }`}
+          />
+          <button
+            type="button"
+            aria-label={S.chat.goalBudgetSave}
+            data-tooltip={S.chat.goalBudgetSave}
+            disabled={goalBudgetDraftInvalid}
+            onClick={saveGoalBudget}
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-gray-900 text-white transition-colors duration-150 hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-35 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-white"
           >
-            {goalBudgetDraftInvalid ? S.chat.goalBudgetInvalid : S.chat.goalBudgetHint}
-          </p>
+            <CheckIcon size={14} />
+          </button>
         </div>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        <p
+          id="goal-budget-hint"
+          className={`mt-1.5 text-xs leading-4 ${
+            goalBudgetDraftInvalid
+              ? "text-red-500 dark:text-red-400"
+              : "text-gray-400 dark:text-gray-500"
+          }`}
+        >
+          {goalBudgetDraftInvalid ? S.chat.goalBudgetInvalid : S.chat.goalBudgetHint}
+        </p>
+      </div>
+    </Dropdown>
   );
 
   return (
@@ -2330,12 +2316,15 @@ export function ChatInput({
           Dropped files go through addDroppedFiles into the same intake as the "+" menu. */}
       {variant === "session" && <FileDropZone onFiles={addDroppedFiles} />}
       {(slashOpen || agentSwitchOpen) && (
-        <DropdownMenu
+        <Dropdown
+          button={null}
           open
           anchorElement={textareaRef}
           returnFocus={() => textareaRef.current}
+          portal={{ direction: "up", align: "left" }}
           focusOnOpen={agentSwitchOpen}
-          onOpenChange={() => {
+          menuClass="w-80 overscroll-contain"
+          setOpen={() => {
             if (agentSwitchOpen) {
               setAgentSwitchOpen(false);
               textareaRef.current?.focus();
@@ -2344,32 +2333,25 @@ export function ChatInput({
             }
           }}
         >
-          <DropdownMenuTrigger>{null}</DropdownMenuTrigger>
-          <DropdownMenuContent
-            bare
-            portal={{ direction: "up", align: "left" }}
-            menuClass="w-80 overscroll-contain"
-          >
-            {agentSwitchOpen ? (
-              <>
-                <MenuTitle>{S.chat.switchAgentTitle}</MenuTitle>
-                <AgentMenuList
-                  agents={agents}
-                  {...(currentAgentId !== undefined ? { currentAgentId } : {})}
-                  onPick={pickHandoffTarget}
-                  avatarSrc={(agentId) => avatarSrc(agentId, agentsMachineId)}
-                />
-              </>
-            ) : (
-              <SlashMenuRows
-                items={slashMatches.map((c) => ({ command: c.cmd, description: c.desc }))}
-                active={Math.min(slashIndex, slashMatches.length - 1)}
-                onActiveChange={setSlashIndex}
-                onRun={(i) => slashMatches[i]?.run()}
+          {agentSwitchOpen ? (
+            <>
+              <MenuTitle>{S.chat.switchAgentTitle}</MenuTitle>
+              <AgentMenuList
+                agents={agents}
+                {...(currentAgentId !== undefined ? { currentAgentId } : {})}
+                onPick={pickHandoffTarget}
+                avatarSrc={(agentId) => avatarSrc(agentId, agentsMachineId)}
               />
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+            </>
+          ) : (
+            <SlashMenuRows
+              items={slashMatches.map((c) => ({ command: c.cmd, description: c.desc }))}
+              active={Math.min(slashIndex, slashMatches.length - 1)}
+              onActiveChange={setSlashIndex}
+              onRun={(i) => slashMatches[i]?.run()}
+            />
+          )}
+        </Dropdown>
       )}
 
       {/* /model handoff picker (session state): the same model-picker dialog the draft's model
@@ -2399,7 +2381,7 @@ export function ChatInput({
         // The shared notice: its buttons keep their labels whole, so where the sentence would
         // be left a few characters a line beside them (a phone at a large text size), they
         // drop to a row of their own instead.
-        <Alert
+        <Notice
           tone="attention"
           className="anim-fade mb-1"
           dismiss={{
@@ -2418,24 +2400,22 @@ export function ChatInput({
               }
             : {})}
         >
-          <AlertDescription>
-            {attention.kind === "refused" ? (
-              <RefusedHandoffNotice message={attention.message} onDetails={onShowRefusal} />
-            ) : (
-              S.chat.contextWindowUnderThreshold(
-                humanizeTokens(attention.window),
-                humanizeTokens(attention.threshold),
-              )
-            )}
-          </AlertDescription>
-        </Alert>
+          {attention.kind === "refused" ? (
+            <RefusedHandoffNotice message={attention.message} onDetails={onShowRefusal} />
+          ) : (
+            S.chat.contextWindowUnderThreshold(
+              humanizeTokens(attention.window),
+              humanizeTokens(attention.threshold),
+            )
+          )}
+        </Notice>
       )}
 
       {/* Goal mode on an Agent without the goal plugin: the goal could not start, so Send is held
           and the plugin is offered right here — installed on the Agent this composer sends to.
           `attention`, like the threshold notice above: it waits on the user. */}
       {goalOn && (goalGate.status === "missing" || goalGate.status === "installing") && (
-        <Alert
+        <Notice
           tone="attention"
           glyph={GOAL_ICON}
           role="status"
@@ -2446,8 +2426,8 @@ export function ChatInput({
             busy: goalGate.status === "installing",
           }}
         >
-          <AlertDescription>{S.chat.goalPluginMissing}</AlertDescription>
-        </Alert>
+          {S.chat.goalPluginMissing}
+        </Notice>
       )}
 
       {/* When the model doesn't support viewing images directly: images still upload as usual,
@@ -2616,7 +2596,7 @@ export function ChatInput({
                 goalOn ? (
                   <Chip
                     label={S.chat.goalMode}
-                    glyph={<TargetArrowIcon size={13} className="text-fg-muted" />}
+                    glyph={<GlyphIcon d={GOAL_ICON} size={13} className="text-fg-muted" />}
                     tooltip={S.chat.goalModeDesc}
                     tooltipExtra
                     removeLabel={S.chat.goalRemove}
@@ -2939,31 +2919,22 @@ export function ChatInput({
           </>
         }
       />
-      <AlertDialog open={pendingFill !== null} onClose={() => setPendingFill(null)}>
-        <AlertDialogContent
-          title={clearingFill ? S.chat.clearTypedTitle : S.chat.replaceTypedTitle}
-          tone="primary"
-        >
-          <AlertDialogBody>
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              {clearingFill ? S.chat.clearTypedBody : S.chat.replaceTypedBody}
-            </p>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setPendingFill(null)}>
-              {S.common.cancel}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                if (pendingFill !== null) applyFill(pendingFill.prompt, pendingFill.pinnedSkills);
-                setPendingFill(null);
-              }}
-            >
-              {clearingFill ? S.chat.clearTyped : S.chat.replaceTyped}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmModal
+        open={pendingFill !== null}
+        title={clearingFill ? S.chat.clearTypedTitle : S.chat.replaceTypedTitle}
+        tone="primary"
+        onClose={() => setPendingFill(null)}
+        onConfirm={() => {
+          if (pendingFill !== null) applyFill(pendingFill.prompt, pendingFill.pinnedSkills);
+          setPendingFill(null);
+        }}
+        confirmLabel={clearingFill ? S.chat.clearTyped : S.chat.replaceTyped}
+        cancelLabel={S.common.cancel}
+      >
+        <p className="text-sm text-gray-600 dark:text-gray-300">
+          {clearingFill ? S.chat.clearTypedBody : S.chat.replaceTypedBody}
+        </p>
+      </ConfirmModal>
     </div>
   );
 }

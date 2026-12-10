@@ -4,8 +4,8 @@
  * conflict, a limit) reads exactly as a plain `toastError` does; `toastError(text)` itself is for
  * a check the page made before any request.
  */
+import { toastError } from "@prismshadow/penguin-ui";
 import type { Failure } from "@prismshadow/penguin-ui";
-import { toastError } from "@prismshadow/penguin-ui/primitives";
 import { failureOf } from "./failure";
 import type { FailureContext } from "./failure";
 

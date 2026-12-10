@@ -24,7 +24,8 @@
  */
 import type { ReactNode, RefObject } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { ChevronLeftIcon, PanelLeftIcon } from "../../../primitives/lucide-icons";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
 import { useMeasuredWidth } from "../../layout/measure/use-measured-width";
 import { SplitPane } from "../../layout/resize-handle/split-pane";
 import { Breadcrumbs } from "../../navigation/breadcrumbs/breadcrumbs";
@@ -136,7 +137,7 @@ export function FilesToolbar({
               onClick={onBack}
               className={filesActionClass}
             >
-              <ChevronLeftIcon size={ICON_SIZE.iconButton} />
+              <GlyphIcon d={ICONS.chevronLeft} size={ICON_SIZE.iconButton} />
             </button>
           </Tooltip>
         )}
@@ -149,7 +150,7 @@ export function FilesToolbar({
             onClick={() => onTreeVisibleChange(!treeVisible)}
             className={filesToggleClass(treeVisible)}
           >
-            <PanelLeftIcon size={ICON_SIZE.iconButton} />
+            <GlyphIcon d={ICONS.panelLeft} size={ICON_SIZE.iconButton} />
           </button>
         )}
         {/* `flex-1` over a zero basis, so the strip measures the room the actions leave it and

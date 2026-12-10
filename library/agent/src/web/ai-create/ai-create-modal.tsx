@@ -6,16 +6,7 @@
  * dialog starts from `initialValue` again.
  */
 import { useState } from "react";
-import { WandSparklesIcon } from "@prismshadow/penguin-ui/icons";
-import {
-  Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@prismshadow/penguin-ui/primitives";
+import { Button, GlyphIcon, ICONS, Modal } from "@prismshadow/penguin-ui";
 import { S, pickDefaultAgent } from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "./ai-bridge";
 import { AiCreatePanel, type AiCreatePanelProps } from "./ai-create-panel";
@@ -83,26 +74,13 @@ function AiCreateDialog({
   };
 
   return (
-    <Dialog open={open} onClose={onClose}>
-      <DialogContent widthClass="sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          {description !== undefined && (
-            <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">{description}</p>
-          )}
-          <AiCreatePanel
-            {...panel}
-            agents={agents}
-            value={value}
-            onChange={setValue}
-            agentId={agentId}
-            onAgentChange={setPicked}
-            {...(tail !== undefined ? { tail } : {})}
-          />
-        </DialogBody>
-        <DialogFooter>
+    <Modal
+      open={open}
+      title={title}
+      onClose={onClose}
+      widthClass="sm:max-w-xl"
+      footer={
+        <>
           <Button size="sm" onClick={onClose}>
             {S.common.cancel}
           </Button>
@@ -112,11 +90,24 @@ function AiCreateDialog({
             the next screen. Disabled until there is a prompt and an agent to take it.
           */}
           <Button size="sm" variant="primary" disabled={!ready} onClick={go}>
-            <WandSparklesIcon />
+            <GlyphIcon d={ICONS.wand} />
             {S.aiCreate.editInChat}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      {description !== undefined && (
+        <p className="mb-3 text-sm text-gray-600 dark:text-gray-300">{description}</p>
+      )}
+      <AiCreatePanel
+        {...panel}
+        agents={agents}
+        value={value}
+        onChange={setValue}
+        agentId={agentId}
+        onAgentChange={setPicked}
+        {...(tail !== undefined ? { tail } : {})}
+      />
+    </Modal>
   );
 }

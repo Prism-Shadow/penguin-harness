@@ -14,26 +14,24 @@
  * (lib/account-sync/theme-packs.ts), so they never blank out, reorder or flicker while it loads.
  */
 import { useState, type ChangeEvent } from "react";
-import type { ThemeInvalidDetails, ThemePackDto } from "@prismshadow/penguin-server/api";
-import { DownloadIcon, HiddenFileInput, UploadIcon } from "@prismshadow/penguin-ui";
-import { Trash2Icon } from "@prismshadow/penguin-ui/icons";
+import type { ThemeInvalidDetails, ThemePackDto } from "@prismshadow/penguin-library-setting/types";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
+  ConfirmModal,
+  DownloadIcon,
+  GlyphIcon,
+  HiddenFileInput,
+  ICONS,
   ICON_GAP,
   ICON_SIZE,
   IconButton,
   Pill,
   SettingRow,
   SettingsGroup,
+  UploadIcon,
   buttonClass,
   toastError,
   toastSuccess,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -234,7 +232,7 @@ export function ThemePacksSection() {
                   title={T.remove}
                   onClick={() => setRemoving(entry)}
                 >
-                  <Trash2Icon size={ICON_SIZE.iconButton} />
+                  <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
                 </IconButton>
               )}
             </SettingRow>
@@ -252,41 +250,32 @@ export function ThemePacksSection() {
           <SettingRow title={T.importTitle} description={T.adminOnly} />
         )}
       </SettingsGroup>
-      <AlertDialog open={replacing !== null} onClose={() => setReplacing(null)}>
-        <AlertDialogContent
-          title={replacing !== null ? T.replaceTitle(replacing.name) : ""}
-          tone="primary"
-        >
-          <AlertDialogBody>
-            <p className="text-sm text-fg-muted">
-              {replacing !== null ? T.replaceBody(replacing.name) : ""}
-            </p>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setReplacing(null)}>
-              {S.common.cancel}
-            </AlertDialogCancel>
-            <AlertDialogAction onClick={confirmReplace}>{T.replace}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-      <AlertDialog open={removing !== null} onClose={() => setRemoving(null)}>
-        <AlertDialogContent title={removing !== null ? T.removeTitle(nameOf(removing)) : ""}>
-          <AlertDialogBody>
-            <p className="text-sm text-fg-muted">
-              {removing !== null ? T.removeBody(nameOf(removing)) : ""}
-            </p>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={removeBusy} onClick={() => setRemoving(null)}>
-              {S.common.cancel}
-            </AlertDialogCancel>
-            <AlertDialogAction disabled={removeBusy} onClick={() => void confirmRemove()}>
-              {T.remove}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmModal
+        open={replacing !== null}
+        title={replacing !== null ? T.replaceTitle(replacing.name) : ""}
+        tone="primary"
+        onClose={() => setReplacing(null)}
+        onConfirm={confirmReplace}
+        confirmLabel={T.replace}
+        cancelLabel={S.common.cancel}
+      >
+        <p className="text-sm text-fg-muted">
+          {replacing !== null ? T.replaceBody(replacing.name) : ""}
+        </p>
+      </ConfirmModal>
+      <ConfirmModal
+        open={removing !== null}
+        title={removing !== null ? T.removeTitle(nameOf(removing)) : ""}
+        busy={removeBusy}
+        onClose={() => setRemoving(null)}
+        onConfirm={() => void confirmRemove()}
+        confirmLabel={T.remove}
+        cancelLabel={S.common.cancel}
+      >
+        <p className="text-sm text-fg-muted">
+          {removing !== null ? T.removeBody(nameOf(removing)) : ""}
+        </p>
+      </ConfirmModal>
     </>
   );
 }

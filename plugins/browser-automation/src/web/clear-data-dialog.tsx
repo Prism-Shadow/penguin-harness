@@ -5,16 +5,7 @@
  */
 import { browserState } from "./browser-store";
 import { useEffect, useState } from "react";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  Checkbox,
-  toastSuccess,
-} from "@prismshadow/penguin-ui/primitives";
+import { Checkbox, ConfirmModal, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "./api";
 import type { BuiltinBrowserStorage } from "./api";
 import { apiErrorText, toastApiError } from "@prismshadow/penguin-web-plugin";
@@ -76,32 +67,29 @@ export function ClearDataDialog({ open, onClose }: { open: boolean; onClose: () 
   };
 
   return (
-    <AlertDialog open={open} onClose={onClose}>
-      <AlertDialogContent title={S.builtinBrowser.clearTitle}>
-        <AlertDialogBody>
-          <p className="text-sm text-gray-600 dark:text-gray-300">{S.builtinBrowser.clearBody}</p>
-          <div className="mt-3 flex flex-col gap-1.5">
-            {KINDS.map((kind) => (
-              <Checkbox
-                key={kind}
-                checked={chosen.has(kind)}
-                disabled={busy}
-                onChange={(on) => toggle(kind, on)}
-                label={kindLabel(kind)}
-                className="text-gray-700 dark:text-gray-300"
-              />
-            ))}
-          </div>
-        </AlertDialogBody>
-        <AlertDialogFooter>
-          <AlertDialogCancel onClick={onClose} disabled={busy}>
-            {S.common.cancel}
-          </AlertDialogCancel>
-          <AlertDialogAction onClick={() => void run()} disabled={busy || chosen.size === 0}>
-            {S.builtinBrowser.clearConfirm}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+    <ConfirmModal
+      open={open}
+      title={S.builtinBrowser.clearTitle}
+      onClose={onClose}
+      onConfirm={() => void run()}
+      confirmLabel={S.builtinBrowser.clearConfirm}
+      cancelLabel={S.common.cancel}
+      confirmDisabled={chosen.size === 0}
+      busy={busy}
+    >
+      <p className="text-sm text-gray-600 dark:text-gray-300">{S.builtinBrowser.clearBody}</p>
+      <div className="mt-3 flex flex-col gap-1.5">
+        {KINDS.map((kind) => (
+          <Checkbox
+            key={kind}
+            checked={chosen.has(kind)}
+            disabled={busy}
+            onChange={(on) => toggle(kind, on)}
+            label={kindLabel(kind)}
+            className="text-gray-700 dark:text-gray-300"
+          />
+        ))}
+      </div>
+    </ConfirmModal>
   );
 }

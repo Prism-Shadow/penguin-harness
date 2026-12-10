@@ -13,11 +13,7 @@
  */
 import type { ReactNode } from "react";
 import { ChevronDown } from "../../icons/marks/marks";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuTrigger,
-} from "../../../primitives/dropdown-menu";
+import { Dropdown } from "../../overlays/dropdown/dropdown";
 import { controlBase } from "../field/field";
 import { sizeClass } from "../input/input";
 import type { ControlSize } from "../input/input";
@@ -106,13 +102,14 @@ export function FormPicker({
   children: ReactNode;
 }) {
   return (
-    <DropdownMenu open={open} setOpen={setOpen}>
-      <DropdownMenuTrigger>
-        <FormPickerTrigger {...trigger} expanded={open} onClick={() => setOpen(!open)} />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent bare menuClass={menuClass} portal={{ direction: "down", align: "left" }}>
-        {children}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Dropdown
+      open={open}
+      setOpen={setOpen}
+      menuClass={menuClass}
+      portal={{ direction: "down", align: "left" }}
+      button={<FormPickerTrigger {...trigger} expanded={open} onClick={() => setOpen(!open)} />}
+    >
+      {children}
+    </Dropdown>
   );
 }

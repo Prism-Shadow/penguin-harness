@@ -32,32 +32,34 @@ import type {
   OrgBudgetAlert,
   OrgEmployeeState,
   OrgFinanceResponse,
-} from "@prismshadow/penguin-server/api";
-import { Chevron, CloseIcon, ICONS, StatTile } from "@prismshadow/penguin-ui";
-import { CheckGlyphIcon, PencilIcon } from "@prismshadow/penguin-ui/icons";
+} from "@prismshadow/penguin-library-organization/types";
 import {
   Badge,
   Button,
   Card,
   CardHeader,
-  CardTitle,
+  Chevron,
+  CloseIcon,
   EmptyState,
+  GlyphIcon,
+  ICONS,
   ICON_GAP,
   ICON_SIZE,
   InfoPopover,
   Segmented,
+  StatTile,
   Table,
   TableBody,
   TableCell,
   TableHead,
-  TableHeader,
+  TableHeaderCell,
   TableRow,
   guardLeave,
   noAutofill,
   toastError,
   toastSuccess,
   useUnsavedChanges,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import {
   api,
   S,
@@ -172,11 +174,7 @@ function FinanceCard({
 }) {
   return (
     <Card as="section" className={className}>
-      <CardHeader>
-        <CardTitle level={2} {...(info !== undefined ? { info } : {})}>
-          {title}
-        </CardTitle>
-      </CardHeader>
+      <CardHeader title={title} {...(info !== undefined ? { info } : {})} level={2} />
       {children}
     </Card>
   );
@@ -259,7 +257,7 @@ export function BudgetEditor({
           onClick={commit}
           className={iconButtonClass}
         >
-          <CheckGlyphIcon size={ICON_SIZE.inlineGlyph} />
+          <GlyphIcon d={STAT_ICONS.check} size={ICON_SIZE.inlineGlyph} />
         </button>
         <button
           type="button"
@@ -551,20 +549,18 @@ export function FinancePage() {
         <div className="mt-4 grid grid-cols-1 gap-4 2xl:grid-cols-2">
           <FinanceCard title={S.company.finance.spendTree} info={S.company.finance.spendTreeInfo}>
             <Table size="sm" framed={false} tableClassName="min-w-[20rem]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{S.company.overview.employees}</TableHead>
-                  <TableHead>{S.company.status}</TableHead>
-                  <TableHead align="right">
-                    <span className={`inline-flex items-center ${ICON_GAP.tight}`}>
-                      {S.company.finance.cumulativeBudget}
-                      <InfoPopover label={S.company.finance.cumulativeBudget}>
-                        {S.company.finance.cumulativeInfo}
-                      </InfoPopover>
-                    </span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
+              <TableHead>
+                <TableHeaderCell>{S.company.overview.employees}</TableHeaderCell>
+                <TableHeaderCell>{S.company.status}</TableHeaderCell>
+                <TableHeaderCell align="right">
+                  <span className={`inline-flex items-center ${ICON_GAP.tight}`}>
+                    {S.company.finance.cumulativeBudget}
+                    <InfoPopover label={S.company.finance.cumulativeBudget}>
+                      {S.company.finance.cumulativeInfo}
+                    </InfoPopover>
+                  </span>
+                </TableHeaderCell>
+              </TableHead>
               <TableBody>
                 {rows.map(({ employee, depth }) => {
                   const editing = editingId === employee.agentId;
@@ -673,7 +669,8 @@ export function FinancePage() {
                                     ? S.company.noBudget
                                     : formatMoney(employee.budget, currency)}
                                 </span>
-                                <PencilIcon
+                                <GlyphIcon
+                                  d={ICONS.pencil}
                                   size={ICON_SIZE.inlineGlyph}
                                   className="text-gray-300 transition-colors duration-150 group-hover:text-gray-600 dark:text-gray-600 dark:group-hover:text-gray-300"
                                 />
@@ -696,20 +693,18 @@ export function FinancePage() {
               </p>
             ) : (
               <Table size="sm" framed={false} tableClassName="min-w-[17rem]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{S.nav.org.tickets}</TableHead>
-                    <TableHead>{S.company.status}</TableHead>
-                    <TableHead align="right">
-                      <span className={`inline-flex items-center ${ICON_GAP.tight}`}>
-                        {S.company.finance.rolledUp}
-                        <InfoPopover label={S.company.finance.rolledUp}>
-                          {S.company.finance.rolledUpInfo}
-                        </InfoPopover>
-                      </span>
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
+                <TableHead>
+                  <TableHeaderCell>{S.nav.org.tickets}</TableHeaderCell>
+                  <TableHeaderCell>{S.company.status}</TableHeaderCell>
+                  <TableHeaderCell align="right">
+                    <span className={`inline-flex items-center ${ICON_GAP.tight}`}>
+                      {S.company.finance.rolledUp}
+                      <InfoPopover label={S.company.finance.rolledUp}>
+                        {S.company.finance.rolledUpInfo}
+                      </InfoPopover>
+                    </span>
+                  </TableHeaderCell>
+                </TableHead>
                 <TableBody>
                   {ticketRows.map(({ ticket, depth, children }) => {
                     const owner = owners.get(ticket.ticketId);

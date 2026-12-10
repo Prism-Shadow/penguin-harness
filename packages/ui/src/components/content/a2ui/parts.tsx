@@ -8,10 +8,10 @@
  */
 import type { ReactNode } from "react";
 import type { A2uiOption } from "@prismshadow/a2ui";
-import { Alert, AlertDescription } from "../../../primitives/alert";
-import { IconGlyph } from "../../../primitives/lucide-icons";
 import { ICONS } from "../../icons/icons";
 import { Pill } from "../../feedback/pill/pill";
+import { Notice } from "../../feedback/notice/notice";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { useUiStrings } from "../../../strings";
 import type { A2uiStrings } from "../../../strings";
 import { CodeBlock } from "../code-block/code-block";
@@ -77,7 +77,7 @@ export function A2uiNote({
         data-tooltip={name}
         className={`flex h-[1lh] shrink-0 items-center ${look.ink}`}
       >
-        <IconGlyph d={look.glyph} />
+        <GlyphIcon d={look.glyph} />
       </span>
       <span className="min-w-0">
         <span className="sr-only">{`${name}: `}</span>
@@ -202,9 +202,9 @@ export function A2uiInvalid({
   const strings = useUiStrings().a2ui;
   return (
     <div className="a2ui-block my-3" data-a2ui="invalid">
-      <Alert tone="attention" variant="inline" glyph={ICONS.alertCircle}>
-        <AlertDescription>{strings.cannotShow(reason)}</AlertDescription>
-      </Alert>
+      <Notice tone="attention" variant="inline" glyph={ICONS.alertCircle}>
+        {strings.cannotShow(reason)}
+      </Notice>
       <CodeBlock language={language} code={source} />
     </div>
   );

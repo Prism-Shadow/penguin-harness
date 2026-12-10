@@ -13,7 +13,7 @@
 import type { ReactNode } from "react";
 import type { ToneName } from "../../../tokens";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
-import { IconGlyph } from "../../../primitives/lucide-icons";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 
 const INK: Readonly<Record<ToneName, string>> = {
   success: "text-tone-success-fg",
@@ -55,7 +55,7 @@ export function StatTile({
           className={`mb-1.5 flex items-center ${ICON_GAP.row} text-xs text-fg-muted`}
         >
           {icon !== undefined && (
-            <IconGlyph d={icon} size={ICON_SIZE.inlineGlyph} className={ink} />
+            <GlyphIcon d={icon} size={ICON_SIZE.inlineGlyph} className={ink} />
           )}
           <span className="truncate">{label}</span>
         </p>

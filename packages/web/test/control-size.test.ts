@@ -136,44 +136,31 @@ function literalChunks(node: ts.Node, out: string[] = []): string[] {
 function findLooseFooterButtons(files: readonly JsxSource[] = tsxFiles()): string[] {
   const loose: string[] = [];
   for (const file of files) {
-    if (
-      (!file.text.includes("footer") && !file.text.includes("DialogFooter")) ||
-      !file.text.includes("Button")
-    ) {
-      continue;
-    }
+    if (!file.text.includes("footer") || !file.text.includes("Button")) continue;
     const source = parse(file);
-    const checkButtonsIn = (root: ts.Node): void => {
-      const walk = (inner: ts.Node): void => {
-        if (jsxTag(inner) === "Button") {
-          const attrs = (inner as ts.JsxSelfClosingElement | ts.JsxOpeningElement).attributes
-            .properties;
-          const size = attrs.find(
-            (attr) => ts.isJsxAttribute(attr) && attr.name.getText() === "size",
-          );
-          // The rung has to be `sm`, not merely stated: `size="md"` in a footer is the
-          // very drift this check exists for, and a missing prop takes Button's md default.
-          const rung =
-            size !== undefined && ts.isJsxAttribute(size) && size.initializer !== undefined
-              ? size.initializer.getText()
-              : "<none>";
-          if (rung !== '"sm"') {
-            const line = source.getLineAndCharacterOfPosition(inner.getStart(source)).line + 1;
-            loose.push(`${file.id}:${line} ${rung}`);
-          }
-        }
-        ts.forEachChild(inner, walk);
-      };
-      walk(root);
-    };
     const visit = (node: ts.Node): void => {
       if (ts.isJsxAttribute(node) && node.name.getText() === "footer" && node.initializer) {
-        checkButtonsIn(node.initializer);
-      } else if (
-        ts.isJsxElement(node) &&
-        node.openingElement.tagName.getText() === "DialogFooter"
-      ) {
-        for (const child of node.children) checkButtonsIn(child);
+        const walk = (inner: ts.Node): void => {
+          if (jsxTag(inner) === "Button") {
+            const attrs = (inner as ts.JsxSelfClosingElement | ts.JsxOpeningElement).attributes
+              .properties;
+            const size = attrs.find(
+              (attr) => ts.isJsxAttribute(attr) && attr.name.getText() === "size",
+            );
+            // The rung has to be `sm`, not merely stated: `size="md"` in a footer is the
+            // very drift this check exists for, and a missing prop takes Button's md default.
+            const rung =
+              size !== undefined && ts.isJsxAttribute(size) && size.initializer !== undefined
+                ? size.initializer.getText()
+                : "<none>";
+            if (rung !== '"sm"') {
+              const line = source.getLineAndCharacterOfPosition(inner.getStart(source)).line + 1;
+              loose.push(`${file.id}:${line} ${rung}`);
+            }
+          }
+          ts.forEachChild(inner, walk);
+        };
+        walk(node.initializer);
       }
       ts.forEachChild(node, visit);
     };
@@ -347,11 +334,6 @@ describe("control font size", () => {
     expect(scan("<Modal footer={<Button>Save</Button>} />")).toEqual(["t.tsx:1 <none>"]);
     expect(scan('<Modal footer={<Button size="md">Save</Button>} />')).toEqual(['t.tsx:1 "md"']);
     expect(scan('<Modal footer={<Button size="sm">Save</Button>} />')).toEqual([]);
-    expect(scan("<DialogFooter><Button>Save</Button></DialogFooter>")).toEqual(["t.tsx:1 <none>"]);
-    expect(scan('<DialogFooter><Button size="md">Save</Button></DialogFooter>')).toEqual([
-      't.tsx:1 "md"',
-    ]);
-    expect(scan('<DialogFooter><Button size="sm">Save</Button></DialogFooter>')).toEqual([]);
     expect(scan("<Button>Save</Button>")).toEqual([]);
     expect(scan("<div>{/* footer <Button /> */}<span>Save</span></div>")).toEqual([]);
   });

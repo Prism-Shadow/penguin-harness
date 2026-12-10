@@ -15,8 +15,7 @@
  */
 import { useId, type ReactNode } from "react";
 
-import { Chevron } from "@prismshadow/penguin-ui";
-import { ICON_GAP, ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
+import { Chevron, ICON_GAP, ICON_SIZE } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** A block of a model dialog below its identity fields. */

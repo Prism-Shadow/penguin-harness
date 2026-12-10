@@ -66,20 +66,19 @@ import type {
   MessagingChannel,
   MessagingRuntimeStatus,
   MessagingUnreachableMachine,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-messaging/vocabulary";
 import {
-  Alert,
-  AlertDescription,
   Button,
+  FieldLabel,
   HelpFold,
   InfoPopover,
-  Label,
+  Notice,
   Segmented,
   Switch,
   toastError,
   toastInfo,
   toastSuccess,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -642,7 +641,7 @@ function DeliveryOptionRow({
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="flex items-center gap-1.5">
-        <Label block={false}>{label}</Label>
+        <FieldLabel block={false}>{label}</FieldLabel>
         <InfoPopover label={label}>{help}</InfoPopover>
       </span>
       <Switch aria-label={label} checked={checked} disabled={disabled} onChange={onChange} />
@@ -659,9 +658,9 @@ function DeliveryOptionRow({
 function BindingWhere({ b }: { b: MessagingBindingEditorState }) {
   if (b.access.reason !== null) {
     return (
-      <Alert tone="attention" role="status">
-        <AlertDescription>{b.access.reason}</AlertDescription>
-      </Alert>
+      <Notice tone="attention" role="status">
+        {b.access.reason}
+      </Notice>
     );
   }
   if (b.location === null || !b.access.live) return null;

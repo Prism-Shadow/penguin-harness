@@ -17,8 +17,8 @@
  * user can see.
  */
 import { useState } from "react";
-import type { SkillMetadataItem } from "@prismshadow/penguin-server/api";
-import { DropdownMenuItem, ICON_SIZE, SearchInput } from "@prismshadow/penguin-ui/primitives";
+import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
+import { ICON_SIZE, MenuItem, SearchInput } from "@prismshadow/penguin-ui";
 import { S, filterSkills, localizedShortText, useLocale } from "@prismshadow/penguin-web/internal";
 import { SkillIcon } from "./skill-icon-view";
 
@@ -38,6 +38,7 @@ export function SkillPickList({
   onSelectNone,
   emptyHint,
   searchPlaceholder,
+  noMatchHint,
 }: {
   skills: PickableItem[];
   /** Selected skill names. */
@@ -50,6 +51,8 @@ export function SkillPickList({
   emptyHint: string;
   /** The search box's placeholder and accessible name; "search skills" unless the rows are something else. */
   searchPlaceholder?: string;
+  /** Shown when the search matches nothing; "no matching skills" unless the rows are something else. */
+  noMatchHint?: string;
 }) {
   const { locale } = useLocale();
   const [query, setQuery] = useState("");
@@ -96,12 +99,12 @@ export function SkillPickList({
         {skills.length === 0 ? (
           <p className="px-3 py-1.5 text-xs text-gray-400">{emptyHint}</p>
         ) : filtered.length === 0 ? (
-          <p className="px-3 py-1.5 text-xs text-gray-400">{S.chat.skillsNoMatch}</p>
+          <p className="px-3 py-1.5 text-xs text-gray-400">{noMatchHint ?? S.chat.skillsNoMatch}</p>
         ) : (
           filtered.map((s) => {
             const on = selected.includes(s.name);
             return (
-              <DropdownMenuItem
+              <MenuItem
                 key={s.name}
                 density="sm"
                 aria-pressed={on}
@@ -116,14 +119,17 @@ export function SkillPickList({
                     className="shrink-0 text-gray-400 dark:text-gray-500"
                   />
                 }
-              >
-                {/* The name, then the short description (falls back to the full description if
-                    missing, per the UI language), muted, which gives way when the row runs out. */}
-                <span className="font-mono">{s.name}</span>{" "}
-                <span className="text-gray-400 dark:text-gray-500">
-                  {localizedShortText(locale, s)}
-                </span>
-              </DropdownMenuItem>
+                // The name, then the short description (falls back to the full description if
+                // missing, per the UI language), muted, which gives way when the row runs out.
+                label={
+                  <>
+                    <span className="font-mono">{s.name}</span>{" "}
+                    <span className="text-gray-400 dark:text-gray-500">
+                      {localizedShortText(locale, s)}
+                    </span>
+                  </>
+                }
+              />
             );
           })
         )}

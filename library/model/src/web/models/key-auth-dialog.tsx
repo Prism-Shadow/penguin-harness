@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { DefaultModelOffer } from "@prismshadow/penguin-server/api";
 import type {
-  DefaultModelOffer,
   PlatformAuthFlowErrorCode,
   PlatformAuthFlowStatusResponse,
   PlatformAuthStartResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-model/platform-auth-flow";
 import {
   type KeyAuthEndpoints,
   ApiError,
@@ -13,16 +13,7 @@ import {
   failureNode,
   toldNode,
 } from "@prismshadow/penguin-web/internal";
-import {
-  Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Spinner,
-} from "@prismshadow/penguin-ui/primitives";
+import { Button, Modal, Spinner } from "@prismshadow/penguin-ui";
 const POLL_MS = 3_000;
 
 type Phase = "starting" | "ready" | "waiting" | "applying" | "failed" | "done";
@@ -290,44 +281,41 @@ export function KeyAuthDialog({
     );
 
   return (
-    <Dialog open onClose={close}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{S.models.oauthTitle(providerLabel)}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <div className="space-y-3">
-            <p className="text-sm text-gray-700 dark:text-gray-300">
-              {phase === "done" ? texts.appliedBody(applied) : texts.intro(count)}
-            </p>
-            {(phase === "starting" || phase === "waiting" || phase === "applying") && (
-              <p className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-                <Spinner size="xs" label={S.common.loading} />
-                {phase === "starting"
-                  ? S.models.platformKeyStarting
-                  : phase === "applying"
-                    ? S.models.platformKeyApplying
-                    : S.models.oauthWaiting}
-              </p>
-            )}
-            {error !== null && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
-          </div>
-        </DialogBody>
-        <DialogFooter>
-          {phase === "done" ? (
+    <Modal
+      open
+      title={S.models.oauthTitle(providerLabel)}
+      onClose={close}
+      footer={
+        phase === "done" ? (
+          <Button size="sm" onClick={close}>
+            {S.common.close}
+          </Button>
+        ) : (
+          <>
             <Button size="sm" onClick={close}>
-              {S.common.close}
+              {S.common.cancel}
             </Button>
-          ) : (
-            <>
-              <Button size="sm" onClick={close}>
-                {S.common.cancel}
-              </Button>
-              {primary}
-            </>
-          )}
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+            {primary}
+          </>
+        )
+      }
+    >
+      <div className="space-y-3">
+        <p className="text-sm text-gray-700 dark:text-gray-300">
+          {phase === "done" ? texts.appliedBody(applied) : texts.intro(count)}
+        </p>
+        {(phase === "starting" || phase === "waiting" || phase === "applying") && (
+          <p className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
+            <Spinner size="xs" label={S.common.loading} />
+            {phase === "starting"
+              ? S.models.platformKeyStarting
+              : phase === "applying"
+                ? S.models.platformKeyApplying
+                : S.models.oauthWaiting}
+          </p>
+        )}
+        {error !== null && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
+      </div>
+    </Modal>
   );
 }

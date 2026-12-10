@@ -21,31 +21,21 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 
+import type { AgentModelConfigDto } from "@prismshadow/penguin-library-agent/types";
 import type {
-  AgentModelConfigDto,
   OrgEmployeeItem,
   OrgHireRequest,
-  PluginItem,
-} from "@prismshadow/penguin-server/api";
-import { ICONS } from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-library-organization/types";
+import type { PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
   Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  ConfirmModal,
   FieldError,
+  FieldLabel,
   FormPicker,
+  ICONS,
   Input,
-  Label,
+  Modal,
   RuledSection,
   Segmented,
   Select,
@@ -55,7 +45,7 @@ import {
   useFormDraft,
   useGuardedClose,
   useUnsavedChanges,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import {
   api,
   ApiError,
@@ -293,168 +283,13 @@ function HireForm({
 
   return (
     <>
-      <Dialog open onClose={requestClose}>
-        <DialogContent widthClass="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>{S.company.chart.hireTitle(manager.name)}</DialogTitle>
-          </DialogHeader>
-          <DialogBody>
-            <div className="space-y-6">
-              <RuledSection level={3} title={S.company.chart.hireAgentSection}>
-                <div className="space-y-3">
-                  <div>
-                    <Label>{S.company.chart.hireSource}</Label>
-                    <Segmented
-                      options={[
-                        { value: "existing" as const, label: S.company.chart.hireExisting },
-                        { value: "new" as const, label: S.company.chart.hireNew },
-                      ]}
-                      value={source}
-                      onChange={(next) => form.patch({ source: next })}
-                      cols={2}
-                    />
-                  </div>
-                  {source === "existing" ? (
-                    <div>
-                      <InfoFieldLabel
-                        label={S.company.chart.agent}
-                        info={S.company.chart.agentHint}
-                        required
-                      />
-                      <Select
-                        size="sm"
-                        aria-label={S.company.chart.agent}
-                        required
-                        value={agentId}
-                        onChange={(e) => form.patch({ agentId: e.target.value })}
-                      >
-                        {candidates.length === 0 ? (
-                          <option value="">{S.company.chart.noAgentsLeft}</option>
-                        ) : (
-                          candidates.map((a) => (
-                            <option key={a.agentId} value={a.agentId}>
-                              {agentDisplayName(a)} ({a.agentId})
-                            </option>
-                          ))
-                        )}
-                      </Select>
-                    </div>
-                  ) : (
-                    <>
-                      <Input
-                        label={S.company.chart.agentId}
-                        required
-                        size="sm"
-                        value={newId}
-                        className="font-mono"
-                        hint={S.company.chart.agentIdHint}
-                        {...(idBroken ? { error: S.company.chart.agentIdHint } : {})}
-                        onChange={(e) => form.patch({ newId: e.target.value })}
-                      />
-                      <Input
-                        label={S.company.chart.agentName}
-                        size="sm"
-                        value={newName}
-                        info={S.company.chart.agentNameHint}
-                        onChange={(e) => form.patch({ newName: e.target.value })}
-                      />
-                      <Textarea
-                        label={S.company.chart.agentDescription}
-                        size="sm"
-                        rows={2}
-                        value={newDescription}
-                        onChange={(e) => form.patch({ newDescription: e.target.value })}
-                      />
-                      <div>
-                        <InfoFieldLabel
-                          label={S.company.chart.plugins}
-                          info={S.company.chart.pluginsHint}
-                        />
-                        <FormPicker
-                          open={pluginsOpen}
-                          setOpen={setPluginsOpen}
-                          label={
-                            plugins.length === 0
-                              ? S.company.chart.pluginsPlaceholder
-                              : S.company.chart.pluginsPicked(plugins.length)
-                          }
-                          muted={plugins.length === 0}
-                          ariaLabel={S.company.chart.plugins}
-                          disabled={busy}
-                          menuClass="w-[26rem]"
-                        >
-                          <SkillPickList
-                            skills={library ?? []}
-                            selected={plugins}
-                            onToggle={(name) =>
-                              form.patch({ plugins: toggleSkillName(plugins, name) })
-                            }
-                            onSelectAll={(names) =>
-                              form.patch({ plugins: addSkillNames(plugins, names) })
-                            }
-                            onSelectNone={(names) =>
-                              form.patch({ plugins: removeSkillNames(plugins, names) })
-                            }
-                            emptyHint={
-                              library === null ? S.common.loading : S.company.chart.pluginsEmpty
-                            }
-                            searchPlaceholder={S.plugins.searchPlaceholder}
-                          />
-                        </FormPicker>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </RuledSection>
-              <RuledSection level={3} title={S.company.chart.hirePositionSection}>
-                <div className="space-y-3">
-                  <Input
-                    label={S.company.chart.employeeName}
-                    size="sm"
-                    value={employeeName}
-                    maxLength={64}
-                    hint={S.company.chart.employeeNameHireHint}
-                    onChange={(e) => form.patch({ employeeName: e.target.value })}
-                  />
-                  <Input
-                    label={S.company.chart.employeeTitle}
-                    required
-                    size="sm"
-                    value={title}
-                    placeholder={S.company.chart.employeeTitlePlaceholder}
-                    onChange={(e) => form.patch({ title: e.target.value })}
-                  />
-                  <Textarea
-                    label={S.company.chart.duties}
-                    size="sm"
-                    rows={2}
-                    value={duties}
-                    info={S.company.chart.dutiesHint}
-                    onChange={(e) => form.patch({ duties: e.target.value })}
-                  />
-                  <Input
-                    label={S.company.chart.workspace}
-                    size="sm"
-                    value={workspace}
-                    className="font-mono"
-                    hint={S.company.chart.workspaceHint}
-                    placeholder={hireAgentId}
-                    onChange={(e) => form.patch({ workspace: e.target.value })}
-                  />
-                  <MoneyPerMonthInput
-                    label={S.company.chart.budget}
-                    currency={currency}
-                    value={budget}
-                    placeholder={S.company.noBudget}
-                    info={S.company.chart.budgetHint}
-                    {...(budgetBroken ? { error: S.company.chart.budgetHint } : {})}
-                    onChange={(text) => form.patch({ budget: text })}
-                  />
-                </div>
-              </RuledSection>
-            </div>
-          </DialogBody>
-          <DialogFooter>
+      <Modal
+        open
+        title={S.company.chart.hireTitle(manager.name)}
+        onClose={requestClose}
+        widthClass="sm:max-w-lg"
+        footer={
+          <>
             <Button size="sm" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>
@@ -466,41 +301,183 @@ function HireForm({
             >
               {S.company.chart.hire}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </>
+        }
+      >
+        <div className="space-y-6">
+          <RuledSection level={3} title={S.company.chart.hireAgentSection}>
+            <div className="space-y-3">
+              <div>
+                <FieldLabel>{S.company.chart.hireSource}</FieldLabel>
+                <Segmented
+                  options={[
+                    { value: "existing" as const, label: S.company.chart.hireExisting },
+                    { value: "new" as const, label: S.company.chart.hireNew },
+                  ]}
+                  value={source}
+                  onChange={(next) => form.patch({ source: next })}
+                  cols={2}
+                />
+              </div>
+              {source === "existing" ? (
+                <div>
+                  <InfoFieldLabel
+                    label={S.company.chart.agent}
+                    info={S.company.chart.agentHint}
+                    required
+                  />
+                  <Select
+                    size="sm"
+                    aria-label={S.company.chart.agent}
+                    required
+                    value={agentId}
+                    onChange={(e) => form.patch({ agentId: e.target.value })}
+                  >
+                    {candidates.length === 0 ? (
+                      <option value="">{S.company.chart.noAgentsLeft}</option>
+                    ) : (
+                      candidates.map((a) => (
+                        <option key={a.agentId} value={a.agentId}>
+                          {agentDisplayName(a)} ({a.agentId})
+                        </option>
+                      ))
+                    )}
+                  </Select>
+                </div>
+              ) : (
+                <>
+                  <Input
+                    label={S.company.chart.agentId}
+                    required
+                    size="sm"
+                    value={newId}
+                    className="font-mono"
+                    hint={S.company.chart.agentIdHint}
+                    {...(idBroken ? { error: S.company.chart.agentIdHint } : {})}
+                    onChange={(e) => form.patch({ newId: e.target.value })}
+                  />
+                  <Input
+                    label={S.company.chart.agentName}
+                    size="sm"
+                    value={newName}
+                    info={S.company.chart.agentNameHint}
+                    onChange={(e) => form.patch({ newName: e.target.value })}
+                  />
+                  <Textarea
+                    label={S.company.chart.agentDescription}
+                    size="sm"
+                    rows={2}
+                    value={newDescription}
+                    onChange={(e) => form.patch({ newDescription: e.target.value })}
+                  />
+                  <div>
+                    <InfoFieldLabel
+                      label={S.company.chart.plugins}
+                      info={S.company.chart.pluginsHint}
+                    />
+                    <FormPicker
+                      open={pluginsOpen}
+                      setOpen={setPluginsOpen}
+                      label={
+                        plugins.length === 0
+                          ? S.company.chart.pluginsPlaceholder
+                          : S.company.chart.pluginsPicked(plugins.length)
+                      }
+                      muted={plugins.length === 0}
+                      ariaLabel={S.company.chart.plugins}
+                      disabled={busy}
+                      menuClass="w-[26rem]"
+                    >
+                      <SkillPickList
+                        skills={library ?? []}
+                        selected={plugins}
+                        onToggle={(name) => form.patch({ plugins: toggleSkillName(plugins, name) })}
+                        onSelectAll={(names) =>
+                          form.patch({ plugins: addSkillNames(plugins, names) })
+                        }
+                        onSelectNone={(names) =>
+                          form.patch({ plugins: removeSkillNames(plugins, names) })
+                        }
+                        emptyHint={
+                          library === null ? S.common.loading : S.company.chart.pluginsEmpty
+                        }
+                        searchPlaceholder={S.plugins.searchPlaceholder}
+                        noMatchHint={S.chat.pluginsNoMatch}
+                      />
+                    </FormPicker>
+                  </div>
+                </>
+              )}
+            </div>
+          </RuledSection>
+          <RuledSection level={3} title={S.company.chart.hirePositionSection}>
+            <div className="space-y-3">
+              <Input
+                label={S.company.chart.employeeName}
+                size="sm"
+                value={employeeName}
+                maxLength={64}
+                hint={S.company.chart.employeeNameHireHint}
+                onChange={(e) => form.patch({ employeeName: e.target.value })}
+              />
+              <Input
+                label={S.company.chart.employeeTitle}
+                required
+                size="sm"
+                value={title}
+                placeholder={S.company.chart.employeeTitlePlaceholder}
+                onChange={(e) => form.patch({ title: e.target.value })}
+              />
+              <Textarea
+                label={S.company.chart.duties}
+                size="sm"
+                rows={2}
+                value={duties}
+                info={S.company.chart.dutiesHint}
+                onChange={(e) => form.patch({ duties: e.target.value })}
+              />
+              <Input
+                label={S.company.chart.workspace}
+                size="sm"
+                value={workspace}
+                className="font-mono"
+                hint={S.company.chart.workspaceHint}
+                placeholder={hireAgentId}
+                onChange={(e) => form.patch({ workspace: e.target.value })}
+              />
+              <MoneyPerMonthInput
+                label={S.company.chart.budget}
+                currency={currency}
+                value={budget}
+                placeholder={S.company.noBudget}
+                info={S.company.chart.budgetHint}
+                {...(budgetBroken ? { error: S.company.chart.budgetHint } : {})}
+                onChange={(text) => form.patch({ budget: text })}
+              />
+            </div>
+          </RuledSection>
+        </div>
+      </Modal>
       {/* Only a new Agent whose picked plugin brings a stdio MCP server asks before the hire: that
           server runs a command on this server whenever a session of the Agent starts, said here
           before the Agent is created, as Create Agent asks. Any other hire writes at once. The
           compact card has no title bar, so the body asks. */}
-      <AlertDialog
+      <ConfirmModal
         open={stdioConfirmOpen}
+        title={S.company.chart.hireStdioQuestion(hireName)}
+        tone="primary"
+        glyph={ICONS.terminalPrompt}
+        confirmLabel={S.company.chart.hire}
+        cancelLabel={S.common.cancel}
+        busy={busy}
         onClose={() => (busy ? undefined : setStdioConfirmOpen(false))}
+        onConfirm={() => void hire(true)}
       >
-        <AlertDialogContent
-          title={S.company.chart.hireStdioQuestion(hireName)}
-          tone="primary"
-          glyph={ICONS.terminalPrompt}
-        >
-          <AlertDialogBody>
-            <div className="space-y-3">
-              <p className="text-sm font-medium">{S.company.chart.hireStdioQuestion(hireName)}</p>
-              <StdioDisclosure plugins={stdioSeeds} />
-            </div>
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel
-              onClick={() => (busy ? undefined : setStdioConfirmOpen(false))}
-              disabled={busy}
-            >
-              {S.common.cancel}
-            </AlertDialogCancel>
-            <AlertDialogAction onClick={() => void hire(true)} disabled={busy}>
-              {S.company.chart.hire}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        <div className="space-y-3">
+          <p className="text-sm font-medium">{S.company.chart.hireStdioQuestion(hireName)}</p>
+          <StdioDisclosure plugins={stdioSeeds} />
+        </div>
+      </ConfirmModal>
     </>
   );
 }
@@ -662,113 +639,12 @@ export function EmployeeEditDialog({
 
   return (
     <>
-      <Dialog open={edit !== null} onClose={requestClose}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-          </DialogHeader>
-          <DialogBody>
-            {edit === "budget" && (
-              <div className="space-y-3">
-                <CurrentValue
-                  value={
-                    employee.budget === undefined
-                      ? S.company.noBudget
-                      : formatMoney(employee.budget, currency)
-                  }
-                />
-                <MoneyPerMonthInput
-                  label={S.company.chart.budget}
-                  currency={currency}
-                  value={value}
-                  placeholder={S.company.noBudget}
-                  info={S.company.chart.budgetHint}
-                  {...(shownProblem !== undefined ? { error: shownProblem } : {})}
-                  autoFocus
-                  onChange={setValue}
-                />
-                <div className="flex justify-end">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy || value.trim() === ""}
-                    onClick={() => setValue("")}
-                  >
-                    {S.company.chart.clearBudget}
-                  </Button>
-                </div>
-              </div>
-            )}
-            {edit === "reportsTo" && (
-              <div className="space-y-3">
-                <CurrentValue
-                  value={employee.reportsTo === null ? "—" : managerName(employee.reportsTo)}
-                />
-                <div>
-                  <InfoFieldLabel
-                    label={S.company.chart.manager}
-                    info={S.company.chart.reportsToHint}
-                    required
-                  />
-                  <Select
-                    size="sm"
-                    aria-label={S.company.chart.manager}
-                    required
-                    value={value}
-                    {...(shownProblem !== undefined ? { error: shownProblem } : {})}
-                    onChange={(e) => setValue(e.target.value)}
-                  >
-                    {managers.map((m) => (
-                      <option key={m.agentId} value={m.agentId}>
-                        {m.name} · {m.title}
-                      </option>
-                    ))}
-                  </Select>
-                  {managers.length === 0 && (
-                    <FieldError>{S.company.chart.reportsToCycle}</FieldError>
-                  )}
-                </div>
-              </div>
-            )}
-            {edit === "thinkingLevel" && (
-              <div className="space-y-3">
-                <CurrentValue
-                  value={
-                    levels === null
-                      ? "…"
-                      : levels.own === ""
-                        ? S.company.chart.thinkingLevelDefault(levelName(levels.effective))
-                        : levelName(levels.own)
-                  }
-                />
-                <div>
-                  <InfoFieldLabel
-                    label={S.chat.thinkingLevel}
-                    info={S.company.chart.thinkingLevelInfo}
-                  />
-                  <Select
-                    size="sm"
-                    aria-label={S.chat.thinkingLevel}
-                    value={value}
-                    disabled={levels === null}
-                    onChange={(e) => setValue(e.target.value)}
-                  >
-                    {SELECTABLE_THINKING_LEVELS.map((level) => (
-                      <option key={level} value={level}>
-                        {levelName(level)}
-                      </option>
-                    ))}
-                  </Select>
-                </div>
-                {levels !== null && levels.pinned !== "" && (
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {S.company.chart.thinkingLevelPinned(levelName(levels.pinned))}
-                  </p>
-                )}
-              </div>
-            )}
-          </DialogBody>
-          <DialogFooter>
+      <Modal
+        open={edit !== null}
+        title={title}
+        onClose={requestClose}
+        footer={
+          <>
             <Button size="sm" onClick={requestClose} disabled={busy}>
               {S.common.cancel}
             </Button>
@@ -780,9 +656,107 @@ export function EmployeeEditDialog({
             >
               {S.common.save}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </>
+        }
+      >
+        {edit === "budget" && (
+          <div className="space-y-3">
+            <CurrentValue
+              value={
+                employee.budget === undefined
+                  ? S.company.noBudget
+                  : formatMoney(employee.budget, currency)
+              }
+            />
+            <MoneyPerMonthInput
+              label={S.company.chart.budget}
+              currency={currency}
+              value={value}
+              placeholder={S.company.noBudget}
+              info={S.company.chart.budgetHint}
+              {...(shownProblem !== undefined ? { error: shownProblem } : {})}
+              autoFocus
+              onChange={setValue}
+            />
+            <div className="flex justify-end">
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy || value.trim() === ""}
+                onClick={() => setValue("")}
+              >
+                {S.company.chart.clearBudget}
+              </Button>
+            </div>
+          </div>
+        )}
+        {edit === "reportsTo" && (
+          <div className="space-y-3">
+            <CurrentValue
+              value={employee.reportsTo === null ? "—" : managerName(employee.reportsTo)}
+            />
+            <div>
+              <InfoFieldLabel
+                label={S.company.chart.manager}
+                info={S.company.chart.reportsToHint}
+                required
+              />
+              <Select
+                size="sm"
+                aria-label={S.company.chart.manager}
+                required
+                value={value}
+                {...(shownProblem !== undefined ? { error: shownProblem } : {})}
+                onChange={(e) => setValue(e.target.value)}
+              >
+                {managers.map((m) => (
+                  <option key={m.agentId} value={m.agentId}>
+                    {m.name} · {m.title}
+                  </option>
+                ))}
+              </Select>
+              {managers.length === 0 && <FieldError>{S.company.chart.reportsToCycle}</FieldError>}
+            </div>
+          </div>
+        )}
+        {edit === "thinkingLevel" && (
+          <div className="space-y-3">
+            <CurrentValue
+              value={
+                levels === null
+                  ? "…"
+                  : levels.own === ""
+                    ? S.company.chart.thinkingLevelDefault(levelName(levels.effective))
+                    : levelName(levels.own)
+              }
+            />
+            <div>
+              <InfoFieldLabel
+                label={S.chat.thinkingLevel}
+                info={S.company.chart.thinkingLevelInfo}
+              />
+              <Select
+                size="sm"
+                aria-label={S.chat.thinkingLevel}
+                value={value}
+                disabled={levels === null}
+                onChange={(e) => setValue(e.target.value)}
+              >
+                {SELECTABLE_THINKING_LEVELS.map((level) => (
+                  <option key={level} value={level}>
+                    {levelName(level)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            {levels !== null && levels.pinned !== "" && (
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {S.company.chart.thinkingLevelPinned(levelName(levels.pinned))}
+              </p>
+            )}
+          </div>
+        )}
+      </Modal>
     </>
   );
 }
@@ -856,51 +830,50 @@ function EmployeeProfileForm({
   };
 
   return (
-    <Dialog open onClose={requestClose}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{S.company.chart.profileTitle(employee.name)}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <div className="space-y-3">
-            <div className="flex items-center gap-3">
-              <EmployeeAvatar id={employee.agentId} size={48} className="rounded-lg" />
-              <AvatarPicker
-                hasPicture={employee.avatarRev !== undefined}
-                busy={busy}
-                run={(work) => run(work)}
-                save={async (avatar) => {
-                  await api.putOrgEmployeeAvatar(projectId, orgId, employee.agentId, avatar);
-                }}
-                onError={(message) => setError(message ?? undefined)}
-              />
-            </div>
-            <Input
-              label={S.company.chart.employeeName}
-              size="sm"
-              value={name}
-              maxLength={64}
-              disabled={busy}
-              placeholder={employee.agentId}
-              hint={S.company.chart.employeeNameHint(employee.agentId)}
-              {...(error !== undefined ? { error } : {})}
-              onChange={(e) => {
-                form.setDraft(e.target.value);
-                setError(undefined);
-              }}
-            />
-          </div>
-        </DialogBody>
-        <DialogFooter>
+    <Modal
+      open
+      title={S.company.chart.profileTitle(employee.name)}
+      onClose={requestClose}
+      footer={
+        <>
           <Button size="sm" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
           <Button size="sm" variant="primary" disabled={busy || !form.dirty} onClick={save}>
             {S.common.save}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <div className="flex items-center gap-3">
+          <EmployeeAvatar id={employee.agentId} size={48} className="rounded-lg" />
+          <AvatarPicker
+            hasPicture={employee.avatarRev !== undefined}
+            busy={busy}
+            run={(work) => run(work)}
+            save={async (avatar) => {
+              await api.putOrgEmployeeAvatar(projectId, orgId, employee.agentId, avatar);
+            }}
+            onError={(message) => setError(message ?? undefined)}
+          />
+        </div>
+        <Input
+          label={S.company.chart.employeeName}
+          size="sm"
+          value={name}
+          maxLength={64}
+          disabled={busy}
+          placeholder={employee.agentId}
+          hint={S.company.chart.employeeNameHint(employee.agentId)}
+          {...(error !== undefined ? { error } : {})}
+          onChange={(e) => {
+            form.setDraft(e.target.value);
+            setError(undefined);
+          }}
+        />
+      </div>
+    </Modal>
   );
 }
 
@@ -991,34 +964,12 @@ function DeskRenewForm({
   };
 
   return (
-    <Dialog open onClose={requestClose}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{S.company.chart.renewDeskTitle(employee.name)}</DialogTitle>
-        </DialogHeader>
-        <DialogBody>
-          <div className="space-y-3">
-            {/* What confirming does sits behind the field's "?": the title and the button already
-                say a new desk session opens, and the only field is the workspace it writes. */}
-            <Input
-              label={S.company.chart.workspace}
-              required
-              size="sm"
-              value={workspace}
-              className="font-mono"
-              placeholder="."
-              hint={S.company.chart.workspaceHint}
-              info={S.company.chart.renewDeskExplain}
-              {...(error !== undefined ? { error } : {})}
-              autoFocus
-              onChange={(e) => {
-                form.setDraft(e.target.value);
-                setError(undefined);
-              }}
-            />
-          </div>
-        </DialogBody>
-        <DialogFooter>
+    <Modal
+      open
+      title={S.company.chart.renewDeskTitle(employee.name)}
+      onClose={requestClose}
+      footer={
+        <>
           <Button size="sm" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
@@ -1030,8 +981,29 @@ function DeskRenewForm({
           >
             {S.company.chart.renewDesk}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        {/* What confirming does sits behind the field's "?": the title and the button already
+            say a new desk session opens, and the only field is the workspace it writes. */}
+        <Input
+          label={S.company.chart.workspace}
+          required
+          size="sm"
+          value={workspace}
+          className="font-mono"
+          placeholder="."
+          hint={S.company.chart.workspaceHint}
+          info={S.company.chart.renewDeskExplain}
+          {...(error !== undefined ? { error } : {})}
+          autoFocus
+          onChange={(e) => {
+            form.setDraft(e.target.value);
+            setError(undefined);
+          }}
+        />
+      </div>
+    </Modal>
   );
 }

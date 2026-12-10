@@ -1,7 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronDown } from "@prismshadow/penguin-ui";
-import { IconGlyph } from "@prismshadow/penguin-ui/icons";
-import { Button, ICON_SIZE, IconButton } from "@prismshadow/penguin-ui/primitives";
+import { Button, ChevronDown, GlyphIcon, IconButton, ICON_SIZE } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 
 export interface PromptAction {
@@ -43,7 +41,7 @@ export function PromptButton({ action }: { action: PromptAction }) {
       className="h-9 min-w-0 max-w-full gap-2 rounded-[var(--ui-radius-pill)] !px-3.5 aria-current:border-accent aria-current:bg-accent-muted aria-current:text-accent aria-expanded:bg-control-hover"
       leading={
         action.glyph ? (
-          <IconGlyph
+          <GlyphIcon
             d={action.glyph}
             size={ICON_SIZE.rowLead}
             className={
@@ -88,7 +86,7 @@ export function PromptActionRow({
           onClick={manage.run}
           className="size-9 shrink-0 rounded-[var(--ui-radius-pill)] text-fg-muted hover:text-fg"
         >
-          <IconGlyph d={manage.glyph!} size={ICON_SIZE.rowLead} />
+          <GlyphIcon d={manage.glyph!} size={ICON_SIZE.rowLead} />
         </IconButton>
       )}
     </div>

@@ -15,7 +15,7 @@ import type {
   MemoryFileInfo,
   MemoryFolderFile,
   MemoryScopeInfo,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-agent/types";
 import { type MemoryChangeRow, memoryRowKey } from "@prismshadow/penguin-web/internal";
 import {
   buildMemoryList,

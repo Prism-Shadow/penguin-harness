@@ -51,9 +51,16 @@ import {
   workbenchLoadFailure,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { LoadFailedActions } from "@prismshadow/penguin-web/internal-hub";
-import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
-import { GlyphAction, ICONS, ListRow, openReport, toldReport } from "@prismshadow/penguin-ui";
-import { Button, Switch } from "@prismshadow/penguin-ui/primitives";
+import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
+import {
+  Button,
+  GlyphAction,
+  ICONS,
+  ListRow,
+  Switch,
+  openReport,
+  toldReport,
+} from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { ChatOrZipImportDialog } from "./chat-or-zip-import-dialog";
 import { buildWorkbenchImportPrompt } from "./workbench-import";
@@ -224,7 +231,9 @@ export function useWorkbenchRows(options: WorkbenchRowsOptions): {
       <ListRow
         key={`workbench:${workbench.id}`}
         as="li"
-        leading={<WorkbenchMark workbench={workbench} pluginIcon={source?.icon} />}
+        leading={
+          <WorkbenchMark workbench={workbench} plugin={source?.name} pluginIcon={source?.icon} />
+        }
         title={title}
         onClick={open}
         onBodyClick={cardBodyClick(open)}

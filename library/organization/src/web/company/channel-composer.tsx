@@ -53,16 +53,14 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 
-import { WallpaperSurface } from "@prismshadow/penguin-ui";
 import {
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuTrigger,
+  Dropdown,
   ICON_GAP,
+  MenuLabel,
   noAutofill,
-} from "@prismshadow/penguin-ui/primitives";
+  WallpaperSurface,
+} from "@prismshadow/penguin-ui";
 import { S, fitTextarea } from "@prismshadow/penguin-web/internal";
 
 import { PrincipalChip } from "./shared";
@@ -362,15 +360,16 @@ export function ChannelComposer({
   return (
     <div className="shrink-0 border-t border-gray-200 pt-3 dark:border-gray-800">
       <div className={`flex items-end ${ICON_GAP.menu}`}>
-        <DropdownMenu
+        <Dropdown
           className="min-w-0 flex-1"
           open={panelOpen}
-          onOpenChange={(v) => {
+          setOpen={(v) => {
             if (!v) setDismissed(tokenKey);
           }}
+          portal={{ direction: "up", align: "left" }}
+          menuClass="w-80"
           focusOnOpen={false}
-        >
-          <DropdownMenuTrigger>
+          button={
             <WallpaperSurface
               variant="panel"
               className="relative rounded-md bg-white dark:bg-gray-900"
@@ -473,43 +472,42 @@ export function ChannelComposer({
                 className={`relative block max-h-40 min-h-10 w-full resize-none border-gray-300 bg-transparent placeholder:text-gray-400 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-400/30 disabled:opacity-60 dark:border-gray-700 dark:placeholder:text-gray-500 ${BOX_METRICS}`}
               />
             </WallpaperSurface>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent bare portal={{ direction: "up", align: "left" }} menuClass="w-80">
-            <div id={listId} role="listbox" aria-label={S.company.channels.mentionPanel}>
-              {rows.map(({ c, i, head }) => (
-                <div key={c.principal}>
-                  {head && <DropdownMenuLabel>{kindTitle(c.kind)}</DropdownMenuLabel>}
-                  {/* An option rather than a MenuItem: the row must not take focus from the box
-                      (mouse-down is swallowed) and the walk is the box's own. Its inset is the menu
-                      rows', so it lines up under the group's label. */}
-                  <button
-                    type="button"
-                    role="option"
-                    id={`${listId}-${c.principal}`}
-                    aria-selected={i === highlight}
-                    onMouseDown={(e) => e.preventDefault()}
-                    onMouseEnter={() => setHighlight(i)}
-                    onClick={() => pick(c)}
-                    className={`flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-xs transition-colors duration-150 ${
-                      i === highlight ? "bg-line-muted" : ""
-                    }`}
-                  >
-                    <span className="min-w-0 truncate">
-                      <PrincipalChip principal={c.principal} names={names} />
-                    </span>
-                    <span className="shrink-0 text-xs text-fg-subtle">
-                      {c.kind === "all"
-                        ? S.company.channels.mentionAllDesc
-                        : c.kind === "employee"
-                          ? (c.detail ?? "")
-                          : ""}
-                    </span>
-                  </button>
-                </div>
-              ))}
-            </div>
-          </DropdownMenuContent>
-        </DropdownMenu>
+          }
+        >
+          <div id={listId} role="listbox" aria-label={S.company.channels.mentionPanel}>
+            {rows.map(({ c, i, head }) => (
+              <div key={c.principal}>
+                {head && <MenuLabel>{kindTitle(c.kind)}</MenuLabel>}
+                {/* An option rather than a MenuItem: the row must not take focus from the box
+                    (mouse-down is swallowed) and the walk is the box's own. Its inset is the menu
+                    rows', so it lines up under the group's label. */}
+                <button
+                  type="button"
+                  role="option"
+                  id={`${listId}-${c.principal}`}
+                  aria-selected={i === highlight}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseEnter={() => setHighlight(i)}
+                  onClick={() => pick(c)}
+                  className={`flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-xs transition-colors duration-150 ${
+                    i === highlight ? "bg-line-muted" : ""
+                  }`}
+                >
+                  <span className="min-w-0 truncate">
+                    <PrincipalChip principal={c.principal} names={names} />
+                  </span>
+                  <span className="shrink-0 text-xs text-fg-subtle">
+                    {c.kind === "all"
+                      ? S.company.channels.mentionAllDesc
+                      : c.kind === "employee"
+                        ? (c.detail ?? "")
+                        : ""}
+                  </span>
+                </button>
+              </div>
+            ))}
+          </div>
+        </Dropdown>
         {/* `items-end` on the row plus a fixed height here: the button stays welded to the
             box's bottom edge as the box grows for a multi-line draft. */}
         <Button

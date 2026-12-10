@@ -34,21 +34,23 @@ import { SystemAgentApps } from "./system-agent-settings";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
+import type { WorkbenchesResponse } from "@prismshadow/penguin-server/api";
 import type {
   AgentPluginsInstallResponse,
   PluginGroupItem,
-  WorkbenchInfo,
-  WorkbenchesResponse,
-} from "@prismshadow/penguin-server/api";
-import { SettingsList, SubPageBar, useMarkedRow } from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-library-plugin/types";
+import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import {
-  AlertStrip,
   Button,
   HelpFold,
+  NoticeStrip,
   SearchInput,
+  SettingsList,
+  SubPageBar,
   ToggleRow,
   toastSuccess,
-} from "@prismshadow/penguin-ui/primitives";
+  useMarkedRow,
+} from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useAgentLocation,
@@ -256,6 +258,7 @@ export function PluginsTab({
           lists.installed,
           lists.workbenches.workbenches,
           agent?.pluginUpdates ?? [],
+          agent?.pluginsAhead ?? [],
         );
 
   /** Which plugin each part came from, for the rows' marks and their removals' notes. */
@@ -524,12 +527,12 @@ export function PluginsTab({
       </HelpFold>
 
       {lists === null && error !== null && (
-        <AlertStrip tone="danger">
+        <NoticeStrip tone="danger">
           {error}
           <Button variant="secondary" size="sm" onClick={() => void load()}>
             {S.common.retry}
           </Button>
-        </AlertStrip>
+        </NoticeStrip>
       )}
 
       {!(lists === null && error !== null) && body[subPage]()}

@@ -34,8 +34,7 @@
  */
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 
-import { usePrefersReducedMotion } from "@prismshadow/penguin-ui";
-import { Tooltip } from "@prismshadow/penguin-ui/primitives";
+import { Tooltip, usePrefersReducedMotion } from "@prismshadow/penguin-ui";
 import { revealDistancePx, revealDurationMs, titleDisclosure } from "../../lib/title-reveal";
 
 export function Truncated({

@@ -23,13 +23,20 @@
 @import "@prismshadow/penguin-ui/themes/doodle/index.css";
 @import "@prismshadow/penguin-ui/fonts.css";
 
+/* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
+@layer base {
+  :where(:root[data-workbench-frame]) body {
+    background-color: transparent;
+  }
+}
+
 /* Tailwind scans the Vite root only: the package's components carry class strings too. The test
    helpers are excluded, so the class patterns they spell never enter the app's sheet. */
 @source "../../ui/src";
 @source not "../../ui/src/testing";
 /* A shipped plugin's web half is compiled with the app (plugin-web.gen.ts) and keeps its source
    under its package's src/web/, so its class strings are scanned there. */
-@source "../../../plugins/*/src/web/**/*.{ts,tsx}";
+@source "../../../plugins/*/src/web";
 /* The domains' web halves moved to their packages' src/web/ (compiled in by the app), so their
    class strings are scanned there too — the gallery's frames load this same entry, and are
    covered by it as well. A file glob: a directory glob (`…/src/web`) matches directories, and

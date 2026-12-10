@@ -26,22 +26,21 @@ import type {
   PluginConfigField,
   PluginStatusReport,
   PluginStatusSummary,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
 import {
+  Button,
   Checklist,
   ChecklistRow,
+  GlyphIcon,
+  ICON_GAP,
+  ICON_SIZE,
+  ICONS,
   InstalledVersion,
+  Pill,
+  RuledSection,
   StatusStrip,
   type ToneName,
 } from "@prismshadow/penguin-ui";
-import { ShieldCheckIcon } from "@prismshadow/penguin-ui/icons";
-import {
-  Button,
-  ICON_GAP,
-  ICON_SIZE,
-  Pill,
-  RuledSection,
-} from "@prismshadow/penguin-ui/primitives";
 import { S, localizedText } from "@prismshadow/penguin-web/internal";
 import type { Locale } from "@prismshadow/penguin-web/internal";
 import { AdvancedFold } from "./advanced-fold";
@@ -239,7 +238,7 @@ export function PluginGroupPage({
         <RuledSection
           title={
             <span className={`inline-flex items-center ${ICON_GAP.row}`}>
-              <ShieldCheckIcon size={ICON_SIZE.inlineGlyph} />
+              <GlyphIcon d={ICONS.shieldCheck} size={ICON_SIZE.inlineGlyph} />
               {words.security}
             </span>
           }

@@ -8,10 +8,10 @@ import {
   Button,
   Input,
   SettingsSection,
-  toastSuccess,
   useFormDraft,
   useSaving,
-} from "@prismshadow/penguin-ui/primitives";
+  toastSuccess,
+} from "@prismshadow/penguin-ui";
 import {
   S,
   SETTINGS_SCOPE,

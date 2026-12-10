@@ -1,7 +1,7 @@
 import { SessionElapsed, sessionElapsedSplit } from "../session-stats";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { CopyButton } from "@prismshadow/penguin-ui/primitives";
+import { CopyButton } from "@prismshadow/penguin-ui";
 import {
   S,
   humanizeDuration,

@@ -12,25 +12,18 @@
 import { useState, type ReactNode, type Ref } from "react";
 
 import type { BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
-import { CloseIcon, ICONS, WallpaperSurface } from "@prismshadow/penguin-ui";
 import {
-  AlertTriangleIcon,
-  ArrowLeftCenteredIcon,
-  ArrowRightIcon,
-  BotIcon,
-  HouseIcon,
-  MoreHorizontalIcon,
-  RefreshCwIcon,
-} from "@prismshadow/penguin-ui/icons";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  WallpaperSurface,
+  CloseIcon,
+  Dropdown,
+  GlyphIcon,
+  ICONS,
   ICON_SIZE,
+  Menu,
+  MenuItem,
+  MenuSeparator,
   Tooltip,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import { S } from "./strings";
 import { toneInk } from "@prismshadow/penguin-web-plugin";
 import { AddressBar } from "./address-bar";
@@ -118,7 +111,7 @@ export function AgentBusyMark({ activity }: { activity: BrowserActivity | null }
         data-testid="builtin-browser-agent-busy"
         className={`flex h-7 w-7 shrink-0 items-center justify-center ${toneInk.busy}`}
       >
-        <BotIcon size={ICON_SIZE.iconButton} />
+        <GlyphIcon d={ICONS.robot} size={ICON_SIZE.iconButton} />
       </span>
     </Tooltip>
   );
@@ -139,14 +132,14 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
         disabled={tab?.canGoBack !== true}
         onClick={props.onBack}
       >
-        <ArrowLeftCenteredIcon size={ICON_SIZE.iconButton} />
+        <GlyphIcon d={ICONS.arrowLeftCentered} size={ICON_SIZE.iconButton} />
       </ToolButton>
       <ToolButton
         label={S.builtinBrowser.forward}
         disabled={tab?.canGoForward !== true}
         onClick={props.onForward}
       >
-        <ArrowRightIcon size={ICON_SIZE.iconButton} />
+        <GlyphIcon d={ICONS.arrowRightCentered} size={ICON_SIZE.iconButton} />
       </ToolButton>
       {tab?.loading === true ? (
         <ToolButton label={S.builtinBrowser.stop} onClick={props.onStop}>
@@ -158,12 +151,12 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
           disabled={tab === null}
           onClick={props.onReload}
         >
-          <RefreshCwIcon size={ICON_SIZE.rowLead} />
+          <GlyphIcon d={ICONS.refresh} size={ICON_SIZE.rowLead} />
         </ToolButton>
       )}
       {props.onHome !== null && (
         <ToolButton label={S.builtinBrowser.home} onClick={props.onHome}>
-          <HouseIcon size={ICON_SIZE.rowLead} />
+          <GlyphIcon d={ICONS.house} size={ICON_SIZE.rowLead} />
         </ToolButton>
       )}
       {/* Keyed by tab: switching tabs drops a half-typed address instead of carrying it over. */}
@@ -183,13 +176,17 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
             data-testid="builtin-browser-load-warning"
             className={`flex h-7 w-7 shrink-0 items-center justify-center ${toneInk.attention}`}
           >
-            <AlertTriangleIcon size={ICON_SIZE.iconButton} />
+            <GlyphIcon d={ICONS.triangleAlert} size={ICON_SIZE.iconButton} />
           </span>
         </Tooltip>
       )}
       {props.pageSize}
-      <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
-        <DropdownMenuTrigger>
+      <Dropdown
+        open={menuOpen}
+        setOpen={setMenuOpen}
+        portal={{ direction: "down", align: "right" }}
+        menuClass="w-56"
+        button={
           <ToolButton
             label={S.builtinBrowser.more}
             tooltipSuppressed={menuOpen}
@@ -197,36 +194,43 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen(!menuOpen)}
           >
-            <MoreHorizontalIcon size={ICON_SIZE.rowLead} filled />
+            <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.rowLead} filled />
           </ToolButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          portal={{ direction: "down", align: "right" }}
-          menuClass="w-56"
-          density="sm"
-        >
-          <DropdownMenuItem glyph={ICONS.download} onSelect={item(props.onImport)}>
-            {S.builtinBrowser.importAction}
-          </DropdownMenuItem>
-          <DropdownMenuItem glyph={ICONS.trash} onSelect={item(props.onClearData)}>
-            {S.builtinBrowser.clearDataAction}
-          </DropdownMenuItem>
-          <DropdownMenuItem glyph={ICONS.house} onSelect={item(props.onSetHomepage)}>
-            {S.builtinBrowser.setHomepageAction}
-          </DropdownMenuItem>
-          {(props.onOpenExternal !== null || props.hostsPage) && <DropdownMenuSeparator />}
+        }
+      >
+        <Menu density="sm">
+          <MenuItem
+            glyph={ICONS.download}
+            label={S.builtinBrowser.importAction}
+            onSelect={item(props.onImport)}
+          />
+          <MenuItem
+            glyph={ICONS.trash}
+            label={S.builtinBrowser.clearDataAction}
+            onSelect={item(props.onClearData)}
+          />
+          <MenuItem
+            glyph={ICONS.house}
+            label={S.builtinBrowser.setHomepageAction}
+            onSelect={item(props.onSetHomepage)}
+          />
+          {(props.onOpenExternal !== null || props.hostsPage) && <MenuSeparator />}
           {props.onOpenExternal !== null && (
-            <DropdownMenuItem glyph={ICONS.externalLink} onSelect={item(props.onOpenExternal)}>
-              {S.builtinBrowser.openExternal}
-            </DropdownMenuItem>
+            <MenuItem
+              glyph={ICONS.externalLink}
+              label={S.builtinBrowser.openExternal}
+              onSelect={item(props.onOpenExternal)}
+            />
           )}
           {props.hostsPage && (
-            <DropdownMenuItem glyph={ICONS.angleBrackets} onSelect={item(props.onDevTools)}>
-              {S.builtinBrowser.devTools}
-            </DropdownMenuItem>
+            <MenuItem
+              glyph={ICONS.angleBrackets}
+              label={S.builtinBrowser.devTools}
+              onSelect={item(props.onDevTools)}
+            />
           )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+        </Menu>
+      </Dropdown>
     </WallpaperSurface>
   );
 }

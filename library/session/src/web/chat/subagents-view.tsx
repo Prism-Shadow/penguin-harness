@@ -19,11 +19,18 @@ import type {
   SessionInfo,
   SessionPatchRequest,
   SubagentRuntimeInfo,
-  TaskInputPart,
 } from "@prismshadow/penguin-server/api";
-import { AgentAvatar, Pager, StatusIcon } from "@prismshadow/penguin-ui";
-import { SquareArrowOutUpRightIcon } from "@prismshadow/penguin-ui/icons";
-import { CopyButton, EmptyState, ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
+import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
+import {
+  AgentAvatar,
+  CopyButton,
+  EmptyState,
+  GlyphIcon,
+  ICONS,
+  ICON_SIZE,
+  Pager,
+  StatusIcon,
+} from "@prismshadow/penguin-ui";
 import {
   ApiError,
   S,
@@ -380,7 +387,7 @@ export function SubagentsView({
               onClick={openAsSession}
               className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-500 dark:hover:bg-gray-800 dark:hover:text-gray-200"
             >
-              <SquareArrowOutUpRightIcon size={ICON_SIZE.rowLead} />
+              <GlyphIcon d={ICONS.boxArrowOut} size={ICON_SIZE.rowLead} />
             </button>
           </div>
           <div className="min-h-0 flex-1">

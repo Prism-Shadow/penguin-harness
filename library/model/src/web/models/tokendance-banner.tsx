@@ -10,8 +10,7 @@
  */
 import { useState } from "react";
 import { providerInfo } from "../../model-catalog/index";
-import { ProviderLogo } from "@prismshadow/penguin-ui";
-import { Button, CloseButton, ICON_GAP } from "@prismshadow/penguin-ui/primitives";
+import { Button, CloseButton, ICON_GAP, ProviderLogo } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** The group the banner connects: it is TokenDance's by name, so it names the group too. */

@@ -28,35 +28,26 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
-import type { Failure } from "@prismshadow/penguin-ui";
-import { PlugIcon, PuzzleIcon } from "@prismshadow/penguin-ui/icons";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
   Button,
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
+  ConfirmModal,
+  GlyphIcon,
+  ICONS,
   ICON_SIZE,
   InfoPopover,
+  Modal,
   SettingsEmpty,
   Table,
   TableBody,
   TableCell,
   TableHead,
-  TableHeader,
+  TableHeaderCell,
   TableRow,
   toastSuccess,
-} from "@prismshadow/penguin-ui/primitives";
+} from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import type { AgentMcpServerItem, McpServerTestResponse } from "@prismshadow/penguin-server/api";
+import type { McpServerTestResponse } from "@prismshadow/penguin-server/api";
+import type { AgentMcpServerItem } from "@prismshadow/penguin-library-plugin/types";
 import {
   S,
   apiErrorText,
@@ -71,6 +62,7 @@ import {
 import { McpServerMarks } from "@prismshadow/penguin-web/internal-hub";
 import { permissionOf, transportOf } from "./mcp-servers-form";
 import { McpServerDialog } from "./mcp-server-dialog";
+import type { Failure } from "@prismshadow/penguin-ui";
 
 /** Table cell summary: the spawn line for stdio, the URL for http/sse. */
 function targetOf(entry: MCPServerConfig): string {
@@ -270,34 +262,32 @@ export function McpServersSection({
         <SettingsEmpty>{S.agent.mcpEmpty}</SettingsEmpty>
       ) : (
         <Table tableClassName="min-w-[520px]">
-          <TableHeader>
-            <TableRow>
-              <TableHead>{S.agent.mcpName}</TableHead>
-              <TableHead>{S.agent.mcpTransport}</TableHead>
-              <TableHead>{S.agent.mcpPermission}</TableHead>
-              <TableHead>{S.agent.mcpTarget}</TableHead>
-              {/* What a server waits for (vault keys, a sign-in): a column only while one does (no headline). */}
-              {showStatus && <TableHead />}
-              {/* Bulk-test badge column appears only once results exist (no headline). */}
-              {showBadges && <TableHead />}
-              {/* Bulk test lives in the table's own header bar, over the actions column: a
-                  tighter cell than a column name's, so the button does not heighten the bar. It
-                  tests every row, so it says so — with the plug glyph and "Test all" — rather than
-                  reading as the title of a column whose rows carry no test of their own (a single
-                  server is tested from its edit dialog). */}
-              <th scope="col" className="px-3 py-1 text-right font-normal whitespace-nowrap">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={busy || testAllRunning}
-                  onClick={() => setTestAllOpen(true)}
-                >
-                  <PlugIcon size={ICON_SIZE.iconButton} />
-                  {testAllRunning ? S.agent.mcpTestPending : S.agent.mcpTestAll}
-                </Button>
-              </th>
-            </TableRow>
-          </TableHeader>
+          <TableHead>
+            <TableHeaderCell>{S.agent.mcpName}</TableHeaderCell>
+            <TableHeaderCell>{S.agent.mcpTransport}</TableHeaderCell>
+            <TableHeaderCell>{S.agent.mcpPermission}</TableHeaderCell>
+            <TableHeaderCell>{S.agent.mcpTarget}</TableHeaderCell>
+            {/* What a server waits for (vault keys, a sign-in): a column only while one does (no headline). */}
+            {showStatus && <TableHeaderCell />}
+            {/* Bulk-test badge column appears only once results exist (no headline). */}
+            {showBadges && <TableHeaderCell />}
+            {/* Bulk test lives in the table's own header bar, over the actions column: a
+                tighter cell than a column name's, so the button does not heighten the bar. It
+                tests every row, so it says so — with the plug glyph and "Test all" — rather than
+                reading as the title of a column whose rows carry no test of their own (a single
+                server is tested from its edit dialog). */}
+            <th scope="col" className="px-3 py-1 text-right font-normal whitespace-nowrap">
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy || testAllRunning}
+                onClick={() => setTestAllOpen(true)}
+              >
+                <GlyphIcon d={ICONS.plug} size={ICON_SIZE.iconButton} />
+                {testAllRunning ? S.agent.mcpTestPending : S.agent.mcpTestAll}
+              </Button>
+            </th>
+          </TableHead>
           <TableBody>
             {servers.map((entry, index) => (
               <TableRow key={entry.name}>
@@ -312,7 +302,7 @@ export function McpServersSection({
                         data-tooltip-content="text"
                         className="inline-flex text-fg-subtle"
                       >
-                        <PuzzleIcon size={ICON_SIZE.inlineGlyph} />
+                        <GlyphIcon d={ICONS.puzzle} size={ICON_SIZE.inlineGlyph} />
                       </span>
                     )}
                   </span>
@@ -400,17 +390,12 @@ export function McpServersSection({
       )}
 
       {/* Bulk-test confirm (the group speed-test idiom): explain what will run, then go. */}
-      <Dialog open={testAllOpen} onClose={() => setTestAllOpen(false)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{S.agent.mcpTest}</DialogTitle>
-          </DialogHeader>
-          <DialogBody>
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              {S.agent.mcpTestAllConfirm(servers.length)}
-            </p>
-          </DialogBody>
-          <DialogFooter>
+      <Modal
+        open={testAllOpen}
+        title={S.agent.mcpTest}
+        onClose={() => setTestAllOpen(false)}
+        footer={
+          <>
             <Button size="sm" onClick={() => setTestAllOpen(false)}>
               {S.common.cancel}
             </Button>
@@ -424,32 +409,32 @@ export function McpServersSection({
             >
               {S.agent.mcpTestAllStart}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </>
+        }
+      >
+        <p className="text-sm text-gray-600 dark:text-gray-300">
+          {S.agent.mcpTestAllConfirm(servers.length)}
+        </p>
+      </Modal>
 
-      <AlertDialog open={deleting !== null} onClose={() => setDeleting(null)}>
-        <AlertDialogContent title={S.agent.mcpDeleteTitle}>
-          <AlertDialogBody>
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              {deleting !== null ? S.agent.mcpDeleteConfirm(servers[deleting]?.name ?? "") : ""}
-            </p>
-            {deleting !== null && servers[deleting]?.plugin !== undefined && (
-              <p className="mt-2 text-xs text-fg-muted">
-                {S.agent.mcpRemoveFromPlugin(pluginTitle(servers[deleting]!.plugin!))}
-              </p>
-            )}
-          </AlertDialogBody>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy} onClick={() => setDeleting(null)}>
-              {S.common.cancel}
-            </AlertDialogCancel>
-            <AlertDialogAction disabled={busy} onClick={() => void confirmDelete()}>
-              {S.common.delete}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmModal
+        open={deleting !== null}
+        title={S.agent.mcpDeleteTitle}
+        busy={busy}
+        onClose={() => setDeleting(null)}
+        onConfirm={() => void confirmDelete()}
+        confirmLabel={S.common.delete}
+        cancelLabel={S.common.cancel}
+      >
+        <p className="text-sm text-gray-600 dark:text-gray-300">
+          {deleting !== null ? S.agent.mcpDeleteConfirm(servers[deleting]?.name ?? "") : ""}
+        </p>
+        {deleting !== null && servers[deleting]?.plugin !== undefined && (
+          <p className="mt-2 text-xs text-fg-muted">
+            {S.agent.mcpRemoveFromPlugin(pluginTitle(servers[deleting]!.plugin!))}
+          </p>
+        )}
+      </ConfirmModal>
     </div>
   );
 }

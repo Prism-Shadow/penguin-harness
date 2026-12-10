@@ -6,15 +6,15 @@
  */
 import { useState } from "react";
 import type { BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
-import { MonitorIcon } from "@prismshadow/penguin-ui/icons";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
+  Dropdown,
+  GlyphIcon,
+  ICONS,
   ICON_SIZE,
-} from "@prismshadow/penguin-ui/primitives";
+  Menu,
+  MenuItem,
+  MenuSeparator,
+} from "@prismshadow/penguin-ui";
 import { ToolButton } from "./browser-toolbar";
 import type { Size } from "./geometry";
 import { PageSizeDialog } from "./page-size-dialog";
@@ -42,8 +42,12 @@ export function PageSizeMenu({
 
   return (
     <>
-      <DropdownMenu open={open} onOpenChange={setOpen}>
-        <DropdownMenuTrigger>
+      <Dropdown
+        open={open}
+        setOpen={setOpen}
+        portal={{ direction: "down", align: "right" }}
+        menuClass="w-52"
+        button={
           <ToolButton
             label={label}
             on={size !== null}
@@ -54,24 +58,20 @@ export function PageSizeMenu({
             data-testid="builtin-browser-page-size"
             onClick={() => setOpen(!open)}
           >
-            <MonitorIcon size={ICON_SIZE.iconButton} />
+            <GlyphIcon d={ICONS.monitor} size={ICON_SIZE.iconButton} />
           </ToolButton>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent
-          portal={{ direction: "down", align: "right" }}
-          menuClass="w-52"
-          density="sm"
-          label={S.builtinBrowser.pageSize}
-        >
-          <DropdownMenuItem
+        }
+      >
+        <Menu density="sm" label={S.builtinBrowser.pageSize}>
+          <MenuItem
             role="menuitemradio"
             checked={size === null}
             label={S.builtinBrowser.fitPanel}
             onSelect={choose(null)}
           />
-          <DropdownMenuSeparator />
+          <MenuSeparator />
           {PAGE_SIZE_PRESETS.map((choice) => (
-            <DropdownMenuItem
+            <MenuItem
               key={`${choice.width}x${choice.height}`}
               role="menuitemradio"
               checked={sameSize(choice, size)}
@@ -79,8 +79,8 @@ export function PageSizeMenu({
               onSelect={choose(choice)}
             />
           ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
+          <MenuSeparator />
+          <MenuItem
             role="menuitemradio"
             checked={size !== null && !preset}
             label={S.builtinBrowser.customSize}
@@ -92,8 +92,8 @@ export function PageSizeMenu({
               setCustom(true);
             }}
           />
-        </DropdownMenuContent>
-      </DropdownMenu>
+        </Menu>
+      </Dropdown>
       {custom && tab !== null && (
         <PageSizeDialog tabId={tab.id} initial={size} onClose={() => setCustom(false)} />
       )}

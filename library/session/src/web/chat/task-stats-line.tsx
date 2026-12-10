@@ -28,19 +28,15 @@
  */
 import { useState } from "react";
 import type { TracePosition } from "@prismshadow/penguin-server/api";
-import { StatChip } from "@prismshadow/penguin-ui";
-import { GitBranchIcon } from "@prismshadow/penguin-ui/icons";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogBody,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
+  ConfirmModal,
   CopyButton,
+  GlyphIcon,
+  ICONS,
   InlineIconButton,
   Spinner,
-} from "@prismshadow/penguin-ui/primitives";
+  StatChip,
+} from "@prismshadow/penguin-ui";
 import {
   S,
   STAT_ICONS,
@@ -179,34 +175,32 @@ export function TaskStatsLine({
             onClick={() => setConfirmingFork(true)}
             className="shrink-0"
           >
-            {forking ? <Spinner size="sm" label={S.common.loading} /> : <GitBranchIcon />}
+            {forking ? (
+              <Spinner size="sm" label={S.common.loading} />
+            ) : (
+              <GlyphIcon d={ICONS.gitBranch} />
+            )}
           </InlineIconButton>
-          <AlertDialog open={confirmingFork} onClose={() => setConfirmingFork(false)}>
-            <AlertDialogContent title={S.chat.forkSession} tone="primary">
-              <AlertDialogBody>
-                <p className="text-sm text-fg-muted">{S.chat.forkSessionConfirmBody}</p>
-              </AlertDialogBody>
-              <AlertDialogFooter>
-                <AlertDialogCancel onClick={() => setConfirmingFork(false)} disabled={forking}>
-                  {S.common.cancel}
-                </AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={() => {
-                    setConfirmingFork(false);
-                    setForking(true);
-                    void onFork({
-                      assistantText,
-                      ...(atMs !== undefined ? { atMs } : {}),
-                      ...(forkPosition !== undefined ? { position: forkPosition } : {}),
-                    }).finally(() => setForking(false));
-                  }}
-                  disabled={forking}
-                >
-                  {S.chat.forkSessionConfirmAction}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          <ConfirmModal
+            open={confirmingFork}
+            title={S.chat.forkSession}
+            tone="primary"
+            confirmLabel={S.chat.forkSessionConfirmAction}
+            cancelLabel={S.common.cancel}
+            busy={forking}
+            onClose={() => setConfirmingFork(false)}
+            onConfirm={() => {
+              setConfirmingFork(false);
+              setForking(true);
+              void onFork({
+                assistantText,
+                ...(atMs !== undefined ? { atMs } : {}),
+                ...(forkPosition !== undefined ? { position: forkPosition } : {}),
+              }).finally(() => setForking(false));
+            }}
+          >
+            <p className="text-sm text-fg-muted">{S.chat.forkSessionConfirmBody}</p>
+          </ConfirmModal>
         </>
       )}
     </div>

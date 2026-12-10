@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-auth",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "The auth domain: the Users, AuthSessions, Auth and Admin mechanisms, the SessionVia vocabulary, the UserInfo view, the users/auth_sessions repos, and what an account keeps beside its preferences (the UserDraftsStore and BackgroundImageStore mechanisms and their repos). A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -28,9 +28,37 @@
       "types": "./dist/account-data.d.ts",
       "import": "./dist/account-data.js"
     },
+    "./account-settings": {
+      "types": "./dist/account-settings.d.ts",
+      "import": "./dist/account-settings.js"
+    },
+    "./admin-routes": {
+      "types": "./dist/admin-routes.d.ts",
+      "import": "./dist/admin-routes.js"
+    },
+    "./admin-service": {
+      "types": "./dist/admin-service.d.ts",
+      "import": "./dist/admin-service.js"
+    },
+    "./auth-routes": {
+      "types": "./dist/auth-routes.d.ts",
+      "import": "./dist/auth-routes.js"
+    },
+    "./me-routes": {
+      "types": "./dist/me-routes.d.ts",
+      "import": "./dist/me-routes.js"
+    },
+    "./ports": {
+      "types": "./dist/ports.d.ts",
+      "import": "./dist/ports.js"
+    },
     "./auth": {
       "types": "./dist/auth.d.ts",
       "import": "./dist/auth.js"
+    },
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "import": "./dist/cli/index.js"
     },
     "./cookie-name": {
       "types": "./dist/cookie-name.d.ts",

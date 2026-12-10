@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
-import { Segmented } from "@prismshadow/penguin-ui/primitives";
+import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
+import { Segmented } from "@prismshadow/penguin-ui";
 import type { LocatedShortcut } from "./arrangement";
 import {
   S,

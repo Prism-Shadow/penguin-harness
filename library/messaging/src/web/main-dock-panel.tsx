@@ -1,5 +1,4 @@
-import { ICONS } from "@prismshadow/penguin-ui";
-import { EmptyState } from "@prismshadow/penguin-ui/primitives";
+import { EmptyState, ICONS } from "@prismshadow/penguin-ui";
 import { S, useChatSession } from "@prismshadow/penguin-web/internal";
 import { panelLabel } from "@prismshadow/penguin-web/internal-hub";
 import type { DockPanelBodyProps, PanelId } from "@prismshadow/penguin-web/internal-hub";

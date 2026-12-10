@@ -26,12 +26,15 @@
  */
 import { useEffect, useState } from "react";
 import {
+  Count,
+  ICON_SIZE,
   ICONS,
   PagedDialog,
+  guardLeave,
+  useGuardedClose,
   type PagedDialogGroup,
   type PagedDialogItem,
 } from "@prismshadow/penguin-ui";
-import { Count, ICON_SIZE, guardLeave, useGuardedClose } from "@prismshadow/penguin-ui/primitives";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
 
 import {

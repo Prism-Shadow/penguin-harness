@@ -22,8 +22,9 @@
  */
 import type { ButtonHTMLAttributes, CSSProperties, ReactNode, Ref } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
-import { ChevronLeftIcon, ChevronRightIcon } from "../../../primitives/lucide-icons";
 import { Dot } from "../../icons/dot/dot";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../../icons/icons";
 import { menuPanelClass, menuRowClass, menuRowTone } from "../../overlays/menu-panel/menu-panel";
 import { CloseIcon } from "../../icons/marks/marks";
 
@@ -345,11 +346,10 @@ export function LauncherEdgeHandle({
           : "ui-glass border-line/80 bg-surface/75 text-fg-muted opacity-80 backdrop-blur-md hover:bg-surface/95 hover:text-fg hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       } ${shape} ${className}`}
     >
-      {side === "right" ? (
-        <ChevronLeftIcon size={ICON_SIZE.launcherHandle} />
-      ) : (
-        <ChevronRightIcon size={ICON_SIZE.launcherHandle} />
-      )}
+      <GlyphIcon
+        d={side === "right" ? ICONS.chevronLeft : ICONS.chevronRight}
+        size={ICON_SIZE.launcherHandle}
+      />
     </button>
   );
 }
