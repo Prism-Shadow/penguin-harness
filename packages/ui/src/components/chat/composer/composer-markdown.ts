@@ -10,13 +10,15 @@
  *   `+ `, `1. `, `1) `) with an optional task box (`[ ]`, `[x]`), and fenced code (three or more
  *   backticks or tildes) up to its closing fence.
  * - Inline: code spans (a backtick run closed by a run of the same length), `**strong**`,
- *   `*emphasis*`, `***both***`, `~~strike~~` and `[label](url)`. A `*` run counts only when the
- *   characters outside it are not letters or digits, so `2*3*4` and `x**2 + y**2` stay plain.
- *   `_` never marks emphasis (`snake_case`, `__init__`). A backslash escape stays plain.
+ *   `*emphasis*`, `***both***` and `[label](url)`. A `*` run counts only when the characters
+ *   outside it are not letters or digits, so `2*3*4` and `x**2 + y**2` stay plain. `_` never
+ *   marks emphasis (`snake_case`, `__init__`). A backslash escape stays plain.
+ * - Tildes inline are always plain: the Web App draws no strikethrough anywhere, because a tilde
+ *   writes a range or "about" (`1~3`, `~5 min`), so `~~old~~` stays as typed.
  */
 
 export type MarkdownMark =
-  "marker" | "heading" | "quote" | "strong" | "emphasis" | "strike" | "code" | "codeBlock" | "link";
+  "marker" | "heading" | "quote" | "strong" | "emphasis" | "code" | "codeBlock" | "link";
 
 export interface MarkdownRun {
   text: string;
@@ -127,7 +129,7 @@ function inline(
       i += 2;
       continue;
     }
-    if (ch === "`" || ch === "*" || ch === "~") {
+    if (ch === "`" || ch === "*") {
       const width = runLength(text, i, ch);
       const close = opens(text, i, width) ? closer(i + width, ch, width) : -1;
       if (close > i + width) {
@@ -158,25 +160,23 @@ function inline(
 }
 
 function spanMarks(ch: string, width: number): MarkdownMark[] {
-  if (ch === "~") return ["strike"];
   if (width === 1) return ["emphasis"];
   if (width === 2) return ["strong"];
   return ["strong", "emphasis"];
 }
 
-/** Whether the run of `width` at `at` can open a span: code always, emphasis and strike when flanked. */
+/** Whether the run of `width` at `at` can open a span: code always, emphasis when flanked. */
 function opens(text: string, at: number, width: number): boolean {
   const ch = text[at];
   if (ch === "`") return true;
   if (isSpace(text[at + width])) return false;
-  if (ch === "~") return width === 2;
   return width <= 3 && !isWord(text[at - 1]);
 }
 
 /**
  * The start of the first run of exactly `width` `ch`s at or after `from` that can close a span,
- * or -1. A closing `*` or `~` run follows a character that is neither a space nor a backslash, and
- * a closing `*` run is not followed by a letter or digit.
+ * or -1. A closing `*` run follows a character that is neither a space nor a backslash, and is
+ * not followed by a letter or digit.
  */
 function findCloser(text: string, from: number, ch: string, width: number): number {
   for (let j = from; j < text.length; j++) {
@@ -192,7 +192,7 @@ function closes(text: string, at: number, ch: string, width: number): boolean {
   if (ch === "`") return true;
   const before = text[at - 1];
   if (isSpace(before) || before === "\\") return false;
-  return ch === "~" || !isWord(text[at + width]);
+  return !isWord(text[at + width]);
 }
 
 function runLength(text: string, at: number, ch: string): number {

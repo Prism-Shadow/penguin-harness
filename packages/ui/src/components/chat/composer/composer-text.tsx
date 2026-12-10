@@ -38,7 +38,6 @@ const MARK_CLASS: Record<MarkdownMark, string> = {
   quote: "text-fg-muted",
   strong: "text-fg-emphasis [-webkit-text-stroke:0.04em_currentColor]",
   emphasis: "text-fg-emphasis",
-  strike: "line-through decoration-fg-muted",
   code: "rounded-sm bg-fill-neutral",
   codeBlock: "bg-fill-neutral",
   link: "text-link",

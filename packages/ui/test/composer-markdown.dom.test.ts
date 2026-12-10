@@ -7,7 +7,7 @@
  *   the caller as a draft or a recalled message — is what the caller holds, character for
  *   character: no Markdown is parsed and written back.
  * - Given Markdown in the draft, the highlight repeats the text exactly, marks headings, strong
- *   text and code, and leaves code, paths and sums plain.
+ *   text and code, and leaves code, paths, sums and tildes plain (no strikethrough).
  * - Given an IME composition, the highlight stands aside until it ends.
  */
 import { act, createElement, useState } from "react";
@@ -106,6 +106,14 @@ describe("the composer's Markdown highlight", () => {
     expect(layer()?.textContent).toBe(draft);
     expect(marked("emphasis")).toEqual([]);
     expect(marked("strong")).toEqual([]);
+  });
+
+  it("draws tildes as plain text, never struck through", async () => {
+    const draft = "~~old~~ plan, 1~3 days, ~5 min, a~~b~~c";
+    await mount(harness(draft).element);
+    expect(layer()?.textContent).toBe(draft);
+    expect(layer()?.querySelectorAll("[data-mark]")).toHaveLength(0);
+    expect(layer()?.querySelectorAll('[class*="line-through"]')).toHaveLength(0);
   });
 
   it("is not drawn while there is nothing to highlight", async () => {
