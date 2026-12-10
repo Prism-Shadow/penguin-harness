@@ -2809,7 +2809,7 @@ File contents push the answer out of view.
 The person sees why the test failed without a click.
 **Don’t**
 
-The person has to open it to see why it failed.
+The failure is folded away, so the person has to ask what broke.
 
 ### Related
 
@@ -3308,7 +3308,7 @@ Group: Agent. Let the person rate, retry or branch without losing the response t
 After a retry, the arrows bring the first response back.
 **Don’t**
 
-Retry replaced the first response for good.
+Retry replaced the first response, and the person can’t get it back.
 **Do**
 
 One tap says why, and the reason is optional.

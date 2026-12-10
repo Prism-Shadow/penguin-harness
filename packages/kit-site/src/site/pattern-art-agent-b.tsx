@@ -755,11 +755,16 @@ const toolArt: Record<string, () => React.ReactNode> = {
       <FailedTests />
     </Trace>
   ),
+  // The failure folded away: the person has to ask what broke.
   "tool-failure-closed": function ToolFailureClosed() {
+    const t = useT()
     return (
-      <Trace className="w-full">
-        <FailedTests open={false} />
-      </Trace>
+      <div className="flex w-full flex-col gap-4">
+        <Trace className="w-full">
+          <FailedTests open={false} />
+        </Trace>
+        <UserSays>{t("Which test failed, and why?", "哪个测试失败了？为什么？")}</UserSays>
+      </div>
     )
   },
 }
@@ -1415,7 +1420,16 @@ const feedbackArt: Record<string, () => React.ReactNode> = {
       />
     )
   },
-  "feedback-replaced": () => <Answer />,
+  // Retry took the first response away: the person comes back for it and can't get it.
+  "feedback-replaced": function FeedbackReplaced() {
+    const t = useT()
+    return (
+      <div className="flex w-full flex-col gap-4">
+        <Answer />
+        <UserSays>{t("The first answer had the code. Where did it go?", "第一个回复里有代码，去哪了？")}</UserSays>
+      </div>
+    )
+  },
   "feedback-reason-inline": () => (
     <Answer rated="down">
       <ReasonChips />
