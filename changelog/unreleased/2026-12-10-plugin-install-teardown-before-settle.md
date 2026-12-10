@@ -3,6 +3,7 @@
 - **Date:** 2026-12-10
 - **Type:** fix
 - **Scope:** `library/plugin`, `cli`
+- **PR:** [#2123](https://github.com/Prism-Shadow/penguin-harness/pull/2123)
 
 [中文版](2026-12-10-plugin-install-teardown-before-settle.zh.md)
 
