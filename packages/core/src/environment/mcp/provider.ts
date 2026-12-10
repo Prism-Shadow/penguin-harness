@@ -49,9 +49,11 @@ import type { McpServerConnectResult, AmspRecord } from "@prismshadow/amsp/recor
 import { VERSION, userAgent } from "../../index.js";
 import type {
   ConfinedSpawn,
+  JsonValue,
   MCPServerConfig,
   SpawnConfiner,
   ToolDefinition,
+  ToolDefinitionConfig,
   ToolPermission,
 } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolResult } from "../tools/types.js";
@@ -238,6 +240,125 @@ export function renderCallToolResult(result: CallToolResult): { text: string; im
   return { text, images };
 }
 
+/** Maximum UTF-8 serialized byte size of an MCP structured result in CodeMode projection (2 MiB). */
+export const MAX_MCP_STRUCTURED_RESULT_BYTES = 2 * 1024 * 1024;
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/**
+ * Sanitizes one MCP content block for mixed-content structured projection, stripping raw
+ * base64 / binary blobs while preserving structural metadata (`type`, `mimeType`, `uri`, `text`).
+ */
+function sanitizeMcpContentBlock(block: unknown): JsonValue {
+  if (!isPlainRecord(block)) {
+    return { type: "unknown" };
+  }
+  const type = typeof block["type"] === "string" ? block["type"] : "unknown";
+  switch (type) {
+    case "text":
+      return {
+        type: "text",
+        text: typeof block["text"] === "string" ? block["text"] : "",
+      };
+    case "image":
+      return {
+        type: "image",
+        mimeType:
+          typeof block["mimeType"] === "string" ? block["mimeType"] : "application/octet-stream",
+      };
+    case "audio":
+      return {
+        type: "audio",
+        mimeType:
+          typeof block["mimeType"] === "string" ? block["mimeType"] : "application/octet-stream",
+      };
+    case "resource_link":
+      return {
+        type: "resource_link",
+        uri: String(block["uri"] ?? ""),
+        ...(typeof block["name"] === "string" ? { name: block["name"] } : {}),
+        ...(typeof block["description"] === "string" ? { description: block["description"] } : {}),
+        ...(typeof block["mimeType"] === "string" ? { mimeType: block["mimeType"] } : {}),
+      };
+    case "resource": {
+      const resource = isPlainRecord(block["resource"]) ? block["resource"] : {};
+      return {
+        type: "resource",
+        resource: {
+          uri: String(resource["uri"] ?? "unknown"),
+          ...(typeof resource["mimeType"] === "string" ? { mimeType: resource["mimeType"] } : {}),
+          ...(typeof resource["text"] === "string" ? { text: resource["text"] } : {}),
+        },
+      };
+    }
+    default:
+      return { type };
+  }
+}
+
+/**
+ * Projects an MCP `CallToolResult` into the CodeMode structured contract (PRFC-0044 §3.5 / §4.5):
+ * 1. `isError === true` rejects with `mcp_tool_error`.
+ * 2. When `structuredContent` is present, it takes priority.
+ * 3. When all content blocks are text blocks, merges them into a single newline-joined string.
+ * 4. When content blocks are mixed or non-text, preserves the block array with raw base64/binary stripped.
+ * 5. Rejects serialized payloads exceeding 2 MiB with `result_too_large`.
+ */
+export function projectMcpCallToolResult(
+  result: CallToolResult,
+  toolName = "mcp_tool",
+):
+  | { ok: true; status: "completed"; structured: JsonValue }
+  | {
+      ok: false;
+      status: "fatal";
+      error: { code: "mcp_tool_error" | "result_too_large"; message: string };
+    } {
+  if (result.isError === true) {
+    const rendered = renderCallToolResult(result);
+    const message =
+      rendered.text !== "" ? rendered.text : "[tool reported an error with no message]";
+    return {
+      ok: false,
+      status: "fatal",
+      error: { code: "mcp_tool_error", message },
+    };
+  }
+
+  let structured: JsonValue;
+  if (result.structuredContent !== undefined) {
+    structured = result.structuredContent as JsonValue;
+  } else {
+    const blocks = Array.isArray(result.content) ? result.content : [];
+    if (blocks.length === 0) {
+      structured = "";
+    } else if (
+      blocks.every((b) => isPlainRecord(b) && b["type"] === "text" && typeof b["text"] === "string")
+    ) {
+      structured = blocks.map((b) => (b as { text: string }).text).join("\n");
+    } else {
+      structured = blocks.map(sanitizeMcpContentBlock);
+    }
+  }
+
+  const serialized = JSON.stringify(structured);
+  const byteLength = Buffer.byteLength(serialized ?? "null", "utf8");
+  if (byteLength > MAX_MCP_STRUCTURED_RESULT_BYTES) {
+    return {
+      ok: false,
+      status: "fatal",
+      error: {
+        code: "result_too_large",
+        message: `MCP tool "${toolName}" structured result (${byteLength} bytes) exceeds the 2 MiB limit (${MAX_MCP_STRUCTURED_RESULT_BYTES} bytes).`,
+      },
+    };
+  }
+
+  return { ok: true, status: "completed", structured };
+}
+
 export class McpToolProvider {
   /** The servers of the current model context to connect (config order, vault references filled in); replaced by `reconfigure`. */
   private servers: ResolvedMCPServer[] = [];
@@ -279,6 +400,22 @@ export class McpToolProvider {
   async listTools(): Promise<ToolDefinition[]> {
     await this.ensure();
     return this.defs;
+  }
+
+  /** Connects the pending servers (once per phase) and returns the full local `ToolDefinitionConfig` of every discovered MCP tool (including `outputSchema` and `permission`). */
+  async listToolConfigs(): Promise<ToolDefinitionConfig[]> {
+    await this.ensure();
+    return this.listToolDefinitions();
+  }
+
+  /** Returns the full local `ToolDefinitionConfig` of every currently discovered MCP tool (synchronous snapshot). */
+  listToolDefinitions(): ToolDefinitionConfig[] {
+    return Array.from(this.byName.values()).map((w) => w.definition);
+  }
+
+  /** Returns the local `ToolDefinitionConfig` of a discovered MCP tool by name (undefined before discovery or for unknown names). */
+  getToolConfig(name: string): ToolDefinitionConfig | undefined {
+    return this.byName.get(name)?.definition;
   }
 
   /**
@@ -640,6 +777,12 @@ export class McpToolProvider {
     // without one, readOnlyHint is an untrusted hint and only an explicit true relaxes to "r".
     const permission: ToolPermission =
       server.permission ?? (tool.annotations?.readOnlyHint === true ? "r" : "rw");
+    const outputSchema = isPlainRecord((tool as { outputSchema?: unknown }).outputSchema)
+      ? ((tool as { outputSchema?: Record<string, unknown> }).outputSchema as Record<
+          string,
+          unknown
+        >)
+      : undefined;
     return {
       name,
       definition: {
@@ -647,6 +790,7 @@ export class McpToolProvider {
         description,
         parameters: tool.inputSchema as Record<string, unknown>,
         permission,
+        ...(outputSchema !== undefined ? { outputSchema } : {}),
         ...(server.timeoutMs !== undefined ? { timeoutMs: server.timeoutMs } : {}),
         ...(server.maxOutputLength !== undefined
           ? { maxOutputLength: server.maxOutputLength }
@@ -665,10 +809,13 @@ export class McpToolProvider {
             throw redactError(err, values);
           });
         const rendered = renderCallToolResult(result);
-        const failed = result.isError === true;
+        const projected = projectMcpCallToolResult(result, name);
+        const failed = result.isError === true || (ctx.projection === "codemode" && !projected.ok);
         const text =
           rendered.text === "" && failed && rendered.images.length === 0
-            ? "[tool reported an error with no message]"
+            ? !projected.ok
+              ? projected.error.message
+              : "[tool reported an error with no message]"
             : rendered.text;
         if (text !== "") {
           yield partialToolCallOutput({
@@ -680,6 +827,7 @@ export class McpToolProvider {
         return {
           status: failed ? "fatal" : "completed",
           ...(rendered.images.length > 0 ? { images: rendered.images } : {}),
+          ...(projected.ok ? { structured: projected.structured } : { error: projected.error }),
         };
       },
     };

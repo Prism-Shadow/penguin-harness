@@ -48,8 +48,8 @@
  * Docs: /docs/tools § "File tools".
  */
 import { modelVisiblePath } from "../../internal/model-visible-path.js";
+import { secretStoreHit } from "../../internal/protected-paths.js";
 import path from "node:path";
-import { realpath } from "node:fs/promises";
 import { describeFsError, errorCode, localFsPort } from "./fs-port.js";
 import type { FsPort } from "./fs-port.js";
 import { imageUrlMessage, partialToolCallOutput, userText } from "@prismshadow/amsp/records";
@@ -65,6 +65,7 @@ import { formatSize, isHttpUrl, loadImage, looksLikeImageFile } from "./image-so
 import { missingPathHint } from "./path-hint.js";
 import { describeArgumentError } from "./tool-arguments.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
+import { withBuiltinCodemodeMetadata } from "../../codemode/catalog.js";
 
 /** Tool name constant (used only within this tool module, never exposed to Environment). */
 export const READ_FILE_NAME = "read_file";
@@ -103,36 +104,6 @@ const NO_VISION_MODEL_MESSAGE =
   "images; ask the user to pick a vision model in the model settings (vision_model) " +
   "to enable image reading.";
 
-/**
- * Secret stores the system prompt bans the model from reading; read_file refuses them by
- * basename regardless of directory. The tool needs its own guard because `permission: "r"`
- * makes it auto-approved under read-only approval (the shell tool stays rw-gated).
- */
-const SECRET_BASENAMES = new Set([".vault.toml", ".project_config.toml"]);
-
-/**
- * The secret-store name a path hits, or null. Checks the LOWERCASED basename of both the
- * lexical path and its realpath: a case-insensitive filesystem (macOS/Windows) opens
- * ".VAULT.TOML" as .vault.toml, and a symlink's own name says nothing about what it
- * dereferences to — either would slip past a plain case-sensitive basename check. On a
- * case-sensitive filesystem the lowercase compare can refuse a differently-cased sibling
- * that is NOT the secret store; for a guard, that false positive is the right trade.
- */
-async function secretStoreHit(resolved: string): Promise<string | null> {
-  let target = resolved;
-  try {
-    target = await realpath(resolved);
-  } catch {
-    // Missing file / permission error: the lexical name is still checked below, and the
-    // read path reports the real error afterwards.
-  }
-  for (const name of [path.basename(resolved), path.basename(target)]) {
-    const lower = name.toLowerCase();
-    if (SECRET_BASENAMES.has(lower)) return lower;
-  }
-  return null;
-}
-
 /** Renders one `cat -n` style line: 6-column right-aligned line number, tab, content. */
 export function numberedLine(lineNo: number, content: string): string {
   const capped =
@@ -162,6 +133,7 @@ function coerceCount(
 interface ScanOutcome {
   /** Decoded window lines (trailing \r already stripped), in order starting at `offset`. */
   lines: string[];
+  endings: string[];
   /** Total line count — exact when `totalKnown`, otherwise a lower bound (lines seen before the scan cap). */
   total: number;
   totalKnown: boolean;
@@ -191,6 +163,7 @@ async function scanWindow(
   const end = offset + limit - 1;
   const out: ScanOutcome = {
     lines: [],
+    endings: [],
     total: 0,
     totalKnown: false,
     sawCRLF: false,
@@ -213,11 +186,12 @@ async function scanWindow(
     currentBytes += take;
   };
 
-  const finishLine = (): void => {
+  const finishLine = (ending: string): void => {
     if (inWindow()) {
       let text = Buffer.concat(currentParts).toString("utf8");
       if (text.endsWith("\r")) text = text.slice(0, -1);
       out.lines.push(text);
+      out.endings.push(ending);
     }
     completedLines += 1;
     currentParts = [];
@@ -245,7 +219,7 @@ async function scanWindow(
     const bytesRead = chunk.length;
     if (bytesRead === 0) {
       // EOF: a final line without a trailing newline still counts.
-      if (currentHasBytes) finishLine();
+      if (currentHasBytes) finishLine("");
       out.total = completedLines;
       out.totalKnown = true;
       return out;
@@ -264,7 +238,7 @@ async function scanWindow(
           currentHasBytes = true;
           if (inWindow()) appendRun(chunk, from, i);
         }
-        finishLine();
+        finishLine(prevByte === 0x0d ? "\r\n" : "\n");
         from = i + 1;
       }
       prevByte = b;
@@ -301,6 +275,37 @@ async function* readImageSource(
   delta: (output: string) => AmspRecord,
 ): AsyncGenerator<AmspRecord, ToolResult | void> {
   const { signal } = ctx;
+  const fs = ctx.fs ?? localFsPort;
+
+  // CodeMode projection (PRFC-0044 §3.5 / §4.5): only probe and validate the image format,
+  // returning `{ kind: "image", mimeType }` without base64 injection or visionDescriber calls.
+  if (ctx.projection === "codemode") {
+    if (isHttpUrl(source) && describer !== undefined && configuredDescriber(describer) === null) {
+      yield delta(NO_VISION_MODEL_MESSAGE);
+      return {
+        status: "fatal",
+        error: { code: "no_vision_model", message: NO_VISION_MODEL_MESSAGE },
+      };
+    }
+    const res = await loadImage(source, ctx.workspaceDir, signal, fs, fs.sandboxed);
+    if (!res.ok) {
+      if (res.reason === "aborted") return { status: "aborted" };
+      yield delta(res.message);
+      return {
+        status: "fatal",
+        error: { code: res.reason, message: res.message },
+      };
+    }
+    yield delta(`${res.mime}, ${formatSize(res.bytes.length)}`);
+    return {
+      status: "completed",
+      structured: {
+        kind: "image",
+        mimeType: res.mime,
+      },
+    };
+  }
+
   let proxy: ConfiguredDescriber | null = null;
   if (describer !== undefined) {
     proxy = configuredDescriber(describer);
@@ -308,16 +313,21 @@ async function* readImageSource(
       // Checked before loading: an unreadable image is not what stands between this session
       // and image reading, the missing vision model is.
       yield delta(NO_VISION_MODEL_MESSAGE);
-      return { status: "fatal" };
+      return {
+        status: "fatal",
+        error: { code: "no_vision_model", message: NO_VISION_MODEL_MESSAGE },
+      };
     }
   }
 
-  const fs = ctx.fs ?? localFsPort;
   const res = await loadImage(source, ctx.workspaceDir, signal, fs, fs.sandboxed);
   if (!res.ok) {
     if (res.reason === "aborted") return { status: "aborted" };
     yield delta(res.message);
-    return { status: "fatal" };
+    return {
+      status: "fatal",
+      error: { code: res.reason, message: res.message },
+    };
   }
   const dataUrl = `data:${res.mime};base64,${res.bytes.toString("base64")}`;
 
@@ -368,10 +378,12 @@ async function* readImageSource(
       outcome && "errorMessage" in outcome && outcome.errorMessage
         ? `: ${outcome.errorMessage}`
         : "";
-    yield delta(
-      `${streamedAny ? "\n" : ""}Vision model (${proxy.modelId}) request ${outcome?.status ?? "failed"}${detail}`,
-    );
-    return { status: "fatal" };
+    const errMsg = `${streamedAny ? "\n" : ""}Vision model (${proxy.modelId}) request ${outcome?.status ?? "failed"}${detail}`;
+    yield delta(errMsg);
+    return {
+      status: "fatal",
+      error: { code: "vision_failed", message: errMsg.trim() },
+    };
   }
   if (!streamedAny) yield delta("[vision model returned no text]");
 }
@@ -388,9 +400,10 @@ export function createReadFileTool(
   services?: EnvironmentServices,
 ): BuiltinTool {
   const describer = services?.visionDescriber;
+  const enrichedDefinition = withBuiltinCodemodeMetadata(definition, READ_FILE_NAME);
   return {
-    name: definition.name,
-    definition,
+    name: enrichedDefinition.name,
+    definition: enrichedDefinition,
     async *execute(
       args: Record<string, unknown>,
       ctx: ToolExecutionContext,
@@ -401,33 +414,33 @@ export function createReadFileTool(
 
       const filePath = args["file_path"];
       if (typeof filePath !== "string" || filePath.length === 0) {
-        yield delta(
-          describeArgumentError(definition, args, { argument: "file_path", kind: "missing" }),
-        );
-        return { status: "fatal" };
+        const message = describeArgumentError(definition, args, {
+          argument: "file_path",
+          kind: "missing",
+        });
+        yield delta(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       const offsetArg = coerceCount(args["offset"], 1);
       if (!offsetArg.ok) {
-        yield delta(
-          describeArgumentError(definition, args, {
-            argument: "offset",
-            kind: "invalid",
-            detail: `expected a number (got ${JSON.stringify(args["offset"])})`,
-          }),
-        );
-        return { status: "fatal" };
+        const message = describeArgumentError(definition, args, {
+          argument: "offset",
+          kind: "invalid",
+          detail: `expected a number (got ${JSON.stringify(args["offset"])})`,
+        });
+        yield delta(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       const offset = Math.max(1, offsetArg.value);
       const limitArg = coerceCount(args["limit"], DEFAULT_READ_FILE_LIMIT);
       if (!limitArg.ok || limitArg.value <= 0) {
-        yield delta(
-          describeArgumentError(definition, args, {
-            argument: "limit",
-            kind: "invalid",
-            detail: `expected a positive number (got ${JSON.stringify(args["limit"])})`,
-          }),
-        );
-        return { status: "fatal" };
+        const message = describeArgumentError(definition, args, {
+          argument: "limit",
+          kind: "invalid",
+          detail: `expected a positive number (got ${JSON.stringify(args["limit"])})`,
+        });
+        yield delta(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       const limit = limitArg.value;
 
@@ -447,22 +460,24 @@ export function createReadFileTool(
       // secretStoreHit resolves symlinks and compares case-insensitively — the lexical
       // basename alone is bypassable via ".VAULT.TOML" (case-insensitive filesystems) or
       // a symlink pointing at the store.
-      const secretHit = await secretStoreHit(resolved);
+      const dataRoot = services?.codemodeExecutor?.dataRoot;
+      const secretHit = await secretStoreHit(
+        resolved,
+        dataRoot === undefined ? undefined : { dataRoot },
+      );
       if (secretHit !== null) {
-        yield delta(
-          `Refusing to read "${filePath}": ${secretHit} holds the user's secrets and must never enter the conversation.`,
-        );
-        return { status: "fatal" };
+        const message = `Refusing to read "${filePath}": ${secretHit} holds the user's secrets and must never enter the conversation.`;
+        yield delta(message);
+        return { status: "fatal", error: { code: "protected_path", message } };
       }
 
       let size: number;
       try {
         const st = await fs.stat(resolved);
         if (st.isDirectory) {
-          yield delta(
-            `Cannot read "${filePath}": it is a directory. Pass the path of a file inside it.`,
-          );
-          return { status: "fatal" };
+          const message = `Cannot read "${filePath}": it is a directory. Pass the path of a file inside it.`;
+          yield delta(message);
+          return { status: "fatal", error: { code: "is_directory", message } };
         }
         size = st.size;
       } catch (err) {
@@ -472,17 +487,27 @@ export function createReadFileTool(
         // so it gets the same diagnosis instead of a raw errno message.
         if (code === "ENOENT" || code === "ENOTDIR") {
           const hint = await missingPathHint(resolved, fs);
-          yield delta(
-            `File not found: "${filePath}". Absolute paths are supported; relative paths resolve against the workspace (${modelVisiblePath(ctx.workspaceDir)}).${hint}`,
-          );
+          const message = `File not found: "${filePath}". Absolute paths are supported; relative paths resolve against the workspace (${modelVisiblePath(ctx.workspaceDir)}).${hint}`;
+          yield delta(message);
+          return { status: "fatal", error: { code: "not_found", message } };
         } else {
-          yield delta(`Failed to read "${filePath}": ${describeFsError(err, sandboxed)}`);
+          const message = `Failed to read "${filePath}": ${describeFsError(err, sandboxed)}`;
+          yield delta(message);
+          return { status: "fatal", error: { code: code ?? "read_failed", message } };
         }
-        return { status: "fatal" };
       }
       if (signal?.aborted) return { status: "aborted" };
       if (size === 0) {
         yield delta(`"${filePath}" is an empty file (0 lines).`);
+        if (ctx.projection === "codemode") {
+          return {
+            structured: {
+              kind: "text",
+              content: "",
+              truncated: false,
+            },
+          };
+        }
         return;
       }
 
@@ -496,30 +521,29 @@ export function createReadFileTool(
         scan = await scanWindow(resolved, offset, limit, fs, signal);
       } catch (err) {
         if (signal?.aborted) return { status: "aborted" };
-        yield delta(`Failed to read "${filePath}": ${describeFsError(err, sandboxed)}`);
-        return { status: "fatal" };
+        const message = `Failed to read "${filePath}": ${describeFsError(err, sandboxed)}`;
+        yield delta(message);
+        return { status: "fatal", error: { code: errorCode(err) ?? "read_failed", message } };
       }
       if (scan.aborted || signal?.aborted) return { status: "aborted" };
       if (scan.binary) {
-        yield delta(
-          `"${filePath}" looks like a binary file (contains NUL bytes) and is not a supported image (png/jpeg/gif/webp). Use shell commands to inspect it.`,
-        );
-        return { status: "fatal" };
+        const message = `"${filePath}" looks like a binary file (contains NUL bytes) and is not a supported image (png/jpeg/gif/webp). Use shell commands to inspect it.`;
+        yield delta(message);
+        return { status: "fatal", error: { code: "binary_file", message } };
       }
       if (scan.capBeforeWindow) {
         const mb = Math.round(READ_FILE_SCAN_CAP_BYTES / (1024 * 1024));
-        yield delta(
+        const message =
           `Stopped after scanning ${mb} MB of "${filePath}" without reaching the requested window ` +
-            `(scanned ${scan.total} line${scan.total === 1 ? "" : "s"}). The offset is too deep or the file has extremely long ` +
-            `lines — use shell commands (e.g. sed -n '${offset},${offset + limit - 1}p') for this file.`,
-        );
-        return { status: "fatal" };
+          `(scanned ${scan.total} line${scan.total === 1 ? "" : "s"}). The offset is too deep or the file has extremely long ` +
+          `lines — use shell commands (e.g. sed -n '${offset},${offset + limit - 1}p') for this file.`;
+        yield delta(message);
+        return { status: "fatal", error: { code: "scan_cap_exceeded", message } };
       }
       if (scan.totalKnown && offset > scan.total) {
-        yield delta(
-          `Offset ${offset} is past the end of "${filePath}" (${scan.total} line${scan.total === 1 ? "" : "s"} total).`,
-        );
-        return { status: "fatal" };
+        const message = `Offset ${offset} is past the end of "${filePath}" (${scan.total} line${scan.total === 1 ? "" : "s"} total).`;
+        yield delta(message);
+        return { status: "fatal", error: { code: "offset_out_of_range", message } };
       }
 
       // Render the window, self-budgeted below the tool's output cap so the trailing notes
@@ -530,23 +554,35 @@ export function createReadFileTool(
           : DEFAULT_OUTPUT_BUDGET;
       const contentBudget = Math.max(1, budget - NOTE_RESERVE);
       const rows: string[] = [];
+      const rawRows: string[] = [];
       let used = 0;
       let shownEnd = offset - 1;
       let budgetTrimmed = false;
+      let lineTruncated = false;
       for (let i = 0; i < scan.lines.length; i += 1) {
-        const row = numberedLine(offset + i, scan.lines[i]!);
+        const rawLine = scan.lines[i]!;
+        const cappedRawLine =
+          rawLine.length > MAX_LINE_LENGTH
+            ? `${rawLine.slice(0, MAX_LINE_LENGTH)}… [line truncated]`
+            : rawLine;
+        const row = numberedLine(offset + i, rawLine);
         const cost = row.length + (rows.length > 0 ? 1 : 0);
         if (used + cost > contentBudget) {
           if (rows.length === 0) {
             // Even the first row overflows a (tiny custom) budget: hard-cut it so the notes survive.
             rows.push(row.slice(0, contentBudget));
+            rawRows.push(cappedRawLine.slice(0, contentBudget));
             shownEnd = offset + i;
           }
           budgetTrimmed = true;
           break;
         }
+        if (rawLine.length > MAX_LINE_LENGTH) {
+          lineTruncated = true;
+        }
         used += cost;
         rows.push(row);
+        rawRows.push(cappedRawLine + scan.endings[i]);
         shownEnd = offset + i;
       }
 
@@ -562,6 +598,16 @@ export function createReadFileTool(
         );
       }
       yield delta(rows.join("\n"));
+      if (ctx.projection === "codemode") {
+        return {
+          structured: {
+            kind: "text",
+            content: rawRows.join(""),
+            truncated: moreRemains || lineTruncated,
+            ...(moreRemains ? { nextOffset: shownEnd + 1 } : {}),
+          },
+        };
+      }
       return;
     },
   };

@@ -38,6 +38,7 @@ import { approvalHint, leaveSubagentUnattended } from "./run-subagent.js";
 import { collectWindow } from "./subagent/collect.js";
 import { clampYield } from "./background/index.js";
 import { describeArgumentError } from "./tool-arguments.js";
+import { withBuiltinCodemodeMetadata } from "../../codemode/catalog.js";
 
 /** Tool name constant. */
 export const INPUT_SUBAGENT_NAME = "input_subagent";
@@ -47,9 +48,10 @@ export function createInputSubagentTool(
   services?: EnvironmentServices,
 ): BuiltinTool {
   const manager = services?.subagentSessions;
+  const enrichedDefinition = withBuiltinCodemodeMetadata(definition, INPUT_SUBAGENT_NAME);
   return {
     name: INPUT_SUBAGENT_NAME,
-    definition,
+    definition: enrichedDefinition,
     async *execute(
       args: Record<string, unknown>,
       ctx: ToolExecutionContext,
@@ -59,16 +61,19 @@ export function createInputSubagentTool(
         partialToolCallOutput({ eventType: "delta", output, toolCallId });
 
       if (!manager) {
-        yield delta("[input_subagent unavailable: no subagent session manager configured]");
-        return { status: "fatal" };
+        const message = "[input_subagent unavailable: no subagent session manager configured]";
+        yield delta(message);
+        return { status: "fatal", error: { code: "service_unavailable", message } };
       }
 
       const subagentId = args["subagent_id"];
       if (typeof subagentId !== "string" || subagentId.length === 0) {
-        yield delta(
-          describeArgumentError(definition, args, { argument: "subagent_id", kind: "missing" }),
-        );
-        return { status: "fatal" };
+        const message = describeArgumentError(definition, args, {
+          argument: "subagent_id",
+          kind: "missing",
+        });
+        yield delta(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       const prompt = typeof args["prompt"] === "string" ? (args["prompt"] as string) : "";
       const empty = prompt.trim().length === 0;
@@ -92,9 +97,38 @@ export function createInputSubagentTool(
           if (signal?.aborted) return { status: "aborted" };
           if (result.action) yield delta(result.action + "\n");
           if (result.text) yield delta(result.text);
+          const hostedAction: "steered" | "started" | "aborted" | "polled" =
+            args["abort"] === true && empty
+              ? "aborted"
+              : result.action?.includes("steering")
+                ? "steered"
+                : !empty
+                  ? result.running
+                    ? "steered"
+                    : "started"
+                  : args["abort"] === true
+                    ? "aborted"
+                    : "polled";
           return {
             status: "completed",
             note: `[subagent ${result.running ? "still running" : "idle"} with subagent_id ${subagentId}]`,
+            structured: result.running
+              ? {
+                  action: hostedAction,
+                  running: true,
+                  subagent_id: subagentId,
+                  session_id: resolved.sessionId,
+                  summary: result.text ?? "",
+                  pending_approvals: 0,
+                }
+              : {
+                  action: hostedAction,
+                  running: false,
+                  subagent_id: subagentId,
+                  session_id: resolved.sessionId,
+                  status: "completed",
+                  summary: result.text ?? "",
+                },
           };
         }
         const clue = resolved ?? manager.localTarget(subagentId);
@@ -102,17 +136,15 @@ export function createInputSubagentTool(
         if (!session) {
           const runner = services?.subagentRunner;
           if (clue?.agentId === null) {
-            yield delta(
-              `[input_subagent error: the original child for ${subagentId} is missing and cannot be resumed]`,
-            );
-            return { status: "fatal" };
+            const message = `[input_subagent error: the original child for ${subagentId} is missing and cannot be resumed]`;
+            yield delta(message);
+            return { status: "fatal", error: { code: "subagent_missing", message } };
           }
           if (clue && runner) {
             if (!manager.bySessionId(clue.sessionId) && !manager.makeRoom()) {
-              yield delta(
-                `[input_subagent error: all subagent slots are busy; retry when one becomes idle]`,
-              );
-              return { status: "fatal" };
+              const message = `[input_subagent error: all subagent slots are busy; retry when one becomes idle]`;
+              yield delta(message);
+              return { status: "fatal", error: { code: "capacity_exhausted", message } };
             }
             session =
               (await manager.restore(
@@ -129,24 +161,28 @@ export function createInputSubagentTool(
           }
         }
       } catch (err) {
-        yield delta(`[input_subagent error: ${err instanceof Error ? err.message : String(err)}]`);
-        return { status: "fatal" };
+        const message = err instanceof Error ? err.message : String(err);
+        yield delta(`[input_subagent error: ${message}]`);
+        return { status: "fatal", error: { code: "subagent_error", message } };
       }
       if (!session) {
-        yield delta(
+        const message =
           `[input_subagent error: unknown subagent_id ${subagentId} ` +
-            `(no accessible subagent Session has this ID or suffix)]`,
-        );
-        return { status: "fatal" };
+          `(no accessible subagent Session has this ID or suffix)]`;
+        yield delta(message);
+        return { status: "fatal", error: { code: "unknown_subagent_id", message } };
       }
       ctx.onSubagentSession?.(session.sessionId);
 
       if (signal?.aborted) return { status: "aborted" };
 
+      let action: "steered" | "started" | "aborted" | "polled" = "polled";
+
       // Abort the child's CURRENT run (per-run scope; the session survives). Waiting for the
       // aborted round to settle keeps the follow-up prompt path below deterministic — the
       // wait is bounded by this call's own signal (timeout/interruption).
       if (args["abort"] === true) {
+        action = "aborted";
         if (session.abortRun()) {
           yield delta(`[aborting subagent ${subagentId}'s current run]\n`);
           while (session.running && signal?.aborted !== true) await session.waitWake(200);
@@ -164,24 +200,26 @@ export function createInputSubagentTool(
       let startedRound = false;
       if (!empty) {
         if (session.steer([userText(prompt, "parent_agent")])) {
+          action = "steered";
           yield delta(`[steering message queued for subagent ${subagentId}]\n`);
         } else if (!session.running) {
           // startRun expresses edge cases like already-disposed via throw, collapsed here into failed (the tool never throws outward).
           try {
             session.startRun([userText(prompt, "parent_agent")]);
             startedRound = true;
+            action = "started";
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             yield delta(`[input_subagent error: ${message}]`);
-            return { status: "fatal" };
+            return { status: "fatal", error: { code: "subagent_error", message } };
           }
         } else {
           // Running, but the handle predates steering (an older embedder's SubagentRunner).
-          yield delta(
+          const message =
             `[input_subagent error: subagent ${subagentId} is still running; ` +
-              `poll with an empty prompt to collect progress first]`,
-          );
-          return { status: "fatal" };
+            `poll with an empty prompt to collect progress first]`;
+          yield delta(message);
+          return { status: "fatal", error: { code: "subagent_busy", message } };
         }
       }
 
@@ -201,6 +239,7 @@ export function createInputSubagentTool(
       if (signal?.aborted) return { status: "aborted" };
       const latest = session.lastAssistantText;
       if (latest !== null) yield delta(latest);
+      const summary = latest ?? "";
       if (session.running && startedRound) {
         // The round this call started outlives its window: the call is about to return, so
         // the child is handed everything an unattended round needs. The session may be a
@@ -221,20 +260,46 @@ export function createInputSubagentTool(
           note:
             `[subagent still running with subagent_id ${subagentId}; its completion will ` +
             `arrive as a [background_task_done] user message — no need to poll]`,
+          structured: {
+            action,
+            running: true,
+            subagent_id: subagentId,
+            session_id: session.sessionId,
+            summary,
+            pending_approvals: session.pendingApprovals,
+          },
         };
       }
       if (session.running) {
         return {
           status: "completed",
           note: `[subagent still running with subagent_id ${subagentId}]` + approvalHint(session),
+          structured: {
+            action,
+            running: true,
+            subagent_id: subagentId,
+            session_id: session.sessionId,
+            summary,
+            pending_approvals: session.pendingApprovals,
+          },
         };
       }
       // This round of work has ended: report the end state; the session is kept (can be resumed), not removed from the registry.
       const result = resultForSubagentExit(session.exit);
       const idleHint = `[subagent idle with subagent_id ${subagentId}; send a follow-up prompt to continue]`;
+      const termStatus = result.status ?? "completed";
       return {
         ...result,
         note: result.note !== undefined ? `${result.note} ${idleHint}` : idleHint,
+        structured: {
+          action,
+          running: false,
+          subagent_id: subagentId,
+          session_id: session.sessionId,
+          status: termStatus,
+          summary,
+          ...(result.note !== undefined ? { error: result.note } : {}),
+        },
       };
     },
   };

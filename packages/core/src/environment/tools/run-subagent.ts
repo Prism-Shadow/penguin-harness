@@ -45,6 +45,7 @@ import {
 import { collectWindow } from "./subagent/collect.js";
 import { clampYield, collectUntil, reportLabel, tailForReport } from "./background/index.js";
 import { describeArgumentError } from "./tool-arguments.js";
+import { withBuiltinCodemodeMetadata } from "../../codemode/catalog.js";
 
 /** Tool name constant (used only within this tool module, never exposed to Environment). */
 export const SUBAGENT_NAME = "run_subagent";
@@ -62,9 +63,10 @@ export function createSubagentTool(
 ): BuiltinTool {
   const runner = services?.subagentRunner;
   const manager = services?.subagentSessions;
+  const enrichedDefinition = withBuiltinCodemodeMetadata(definition, SUBAGENT_NAME);
   return {
     name: SUBAGENT_NAME,
-    definition,
+    definition: enrichedDefinition,
     detachable: true,
     async *execute(
       args: Record<string, unknown>,
@@ -78,19 +80,23 @@ export function createSubagentTool(
       // Missing arguments / unconfigured services both collapse to an explanatory output rather
       // than throwing (consistent with other tools).
       if (!runner) {
-        yield* fail("[run_subagent unavailable: no subagent runner configured]");
-        return { status: "fatal" };
+        const message = "[run_subagent unavailable: no subagent runner configured]";
+        yield* fail(message);
+        return { status: "fatal", error: { code: "service_unavailable", message } };
       }
       if (!manager || manager.isDisposed) {
-        yield* fail("[run_subagent unavailable: no subagent session manager available]");
-        return { status: "fatal" };
+        const message = "[run_subagent unavailable: no subagent session manager available]";
+        yield* fail(message);
+        return { status: "fatal", error: { code: "service_unavailable", message } };
       }
       const prompt = typeof args.prompt === "string" ? args.prompt : "";
       if (prompt.trim().length === 0) {
-        yield* fail(
-          describeArgumentError(definition, args, { argument: "prompt", kind: "missing" }),
-        );
-        return { status: "fatal" };
+        const message = describeArgumentError(definition, args, {
+          argument: "prompt",
+          kind: "missing",
+        });
+        yield* fail(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       const agentId = typeof args.agent_id === "string" ? args.agent_id : undefined;
       const modelId = typeof args.model_id === "string" ? args.model_id : undefined;
@@ -98,10 +104,10 @@ export function createSubagentTool(
       // A model is referenced by the complete (provider, model_id) pair — never half of one.
       // Caught here rather than in createSession so the model is told which half it left out.
       if ((modelId === undefined) !== (provider === undefined)) {
-        yield* fail(
-          "[run_subagent error: `model_id` and `provider` must be given together (a model reference is the pair), or both omitted to inherit the parent session's model]",
-        );
-        return { status: "fatal" };
+        const message =
+          "[run_subagent error: `model_id` and `provider` must be given together (a model reference is the pair), or both omitted to inherit the parent session's model]";
+        yield* fail(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       // Thinking-level override: an explicit value must be one of the selectable tiers — a typo
       // must fail loudly rather than silently running the child at an inherited level the caller
@@ -111,11 +117,11 @@ export function createSubagentTool(
         rawThinkingLevel !== undefined &&
         !(SUBAGENT_THINKING_LEVELS as readonly unknown[]).includes(rawThinkingLevel)
       ) {
-        yield* fail(
+        const message =
           `[run_subagent error: invalid \`thinking_level\` ${JSON.stringify(rawThinkingLevel)}; ` +
-            `use one of ${SUBAGENT_THINKING_LEVELS.join(" / ")}, or omit it to inherit the parent session's level]`,
-        );
-        return { status: "fatal" };
+          `use one of ${SUBAGENT_THINKING_LEVELS.join(" / ")}, or omit it to inherit the parent session's level]`;
+        yield* fail(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       const thinkingLevel = rawThinkingLevel as ThinkingLevelName | undefined;
       const background = args.run_in_background === true;
@@ -130,10 +136,10 @@ export function createSubagentTool(
       // Concurrency cap (running child Agents are never evicted): reject spawning if there's no
       // room.
       if (!manager.makeRoom()) {
-        yield* fail(
-          "[run_subagent error: too many background subagents; poll or finish existing ones first]",
-        );
-        return { status: "fatal" };
+        const message =
+          "[run_subagent error: too many background subagents; poll or finish existing ones first]";
+        yield* fail(message);
+        return { status: "fatal", error: { code: "capacity_exhausted", message } };
       }
 
       // Spawn the child Session (precheck errors such as exceeding the depth limit or a
@@ -162,8 +168,9 @@ export function createSubagentTool(
         ctx.onSubagentSession?.(session.sessionId);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        yield* fail(`[run_subagent error: ${message}]`);
-        return { status: "fatal" };
+        const formatted = `[run_subagent error: ${message}]`;
+        yield* fail(formatted);
+        return { status: "fatal", error: { code: "spawn_error", message } };
       }
 
       // run_in_background: no collect window — register immediately, arm the completion
@@ -195,6 +202,13 @@ export function createSubagentTool(
           note:
             `[subagent running in background with subagent_id ${id}; its completion will arrive ` +
             `as a user message — no need to poll. Use input_subagent to interact (abort: true stops its current run). Session ID: ${session.sessionId}]`,
+          structured: {
+            running: true,
+            subagent_id: id,
+            session_id: session.sessionId,
+            summary: "",
+            pending_approvals: session.pendingApprovals,
+          },
         };
       }
 
@@ -203,18 +217,28 @@ export function createSubagentTool(
       // A detach is not on this listener: it leaves the child running, which is the point.
       const onAbort = (): void => session.kill();
       let registered = false;
+      let collectedSummary = "";
       signal?.addEventListener("abort", onAbort, { once: true });
       const windowSignal = collectUntil(signal, detachSignal);
       try {
         session.startRun([userText(prompt, "parent_agent")]);
-        yield* collectWindow(session, {
+        for await (const rec of collectWindow(session, {
           yieldMs,
           toolCallId,
           ...(windowSignal ? { signal: windowSignal } : {}),
           ...(approve ? { approve } : {}),
-        });
+        })) {
+          if (!rec.origin || rec.origin.length === 0) {
+            const p = rec.payload as { type?: string; event_type?: string; output?: string };
+            if (p.type === "partial_tool_call_output" && p.event_type === "delta" && p.output) {
+              collectedSummary += p.output;
+            }
+          }
+          yield rec;
+        }
 
         if (signal?.aborted) return { status: "aborted" };
+        const summary = session.lastAssistantText ?? collectedSummary;
         if (session.running) {
           // Still running: register as a background session, returning subagent_id for
           // input_subagent to continue accessing it.
@@ -239,6 +263,14 @@ export function createSubagentTool(
                 `[background_task_done] user message. Move on to other work, or end the turn if ` +
                 `nothing else is pending; input_subagent with abort: true still stops its current ` +
                 `run if the user asks. Session ID: ${session.sessionId}]`,
+              structured: {
+                running: true,
+                subagent_id: id,
+                session_id: session.sessionId,
+                summary,
+                pending_approvals: session.pendingApprovals,
+                detached: true,
+              },
             };
           }
           return {
@@ -247,6 +279,13 @@ export function createSubagentTool(
               `[subagent running with subagent_id ${id}; use input_subagent to poll for progress ` +
               `or send a follow-up prompt. Session ID: ${session.sessionId}]` +
               approvalHint(session),
+            structured: {
+              running: true,
+              subagent_id: id,
+              session_id: session.sessionId,
+              summary,
+              pending_approvals: session.pendingApprovals,
+            },
           };
         }
         // Finished within the window: report the terminal state; releasing the child session is
@@ -254,7 +293,19 @@ export function createSubagentTool(
         const completed = resultForSubagentExit(session.exit);
         const address = manager.remember(session);
         const identity = `[subagent idle with subagent_id ${address}; Session ID: ${session.sessionId}]`;
-        return { ...completed, note: completed.note ? completed.note + " " + identity : identity };
+        const termStatus = completed.status ?? "completed";
+        return {
+          ...completed,
+          note: completed.note ? completed.note + " " + identity : identity,
+          structured: {
+            running: false,
+            subagent_id: address,
+            session_id: session.sessionId,
+            status: termStatus,
+            summary,
+            ...(completed.note !== undefined ? { error: completed.note } : {}),
+          },
+        };
       } finally {
         signal?.removeEventListener("abort", onAbort);
         if (!registered) session.kill();

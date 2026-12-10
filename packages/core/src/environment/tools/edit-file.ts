@@ -34,6 +34,7 @@ import type { FsPort } from "./fs-port.js";
 import { buildReplacementHunks, renderHunk } from "./diff.js";
 import { missingPathHint } from "./path-hint.js";
 import { describeArgumentError } from "./tool-arguments.js";
+import { withBuiltinCodemodeMetadata } from "../../codemode/catalog.js";
 
 /** Tool name constant (used only within this tool module, never exposed to Environment). */
 export const EDIT_FILE_NAME = "edit_file";
@@ -56,6 +57,50 @@ function countOccurrences(haystack: string, needle: string): number {
     index = haystack.indexOf(needle, index + needle.length);
   }
   return count;
+}
+
+/** Computes an edit against a supplied snapshot. Used by direct edits and CodeMode previews. */
+export function replaceFileText(
+  content: string,
+  filePath: string,
+  oldString: string,
+  newString: string,
+  replaceAll: boolean,
+  maxBytes = Number.POSITIVE_INFINITY,
+): { kind: "fatal"; text: string } | { kind: "ok"; next: string; replaced: number } {
+  const occurrences = countOccurrences(content, oldString);
+  if (occurrences === 0) {
+    const crlfHint = content.includes("\r\n")
+      ? " Note: the file uses CRLF (\\r\\n) line endings — a multi-line old_string must include the \\r characters."
+      : "";
+    return {
+      kind: "fatal",
+      text: `old_string not found in "${filePath}". Make sure it matches the file content exactly, including whitespace and indentation.${crlfHint}`,
+    };
+  }
+  if (occurrences > 1 && !replaceAll) {
+    return {
+      kind: "fatal",
+      text: `old_string occurs ${occurrences} times in "${filePath}". Add surrounding context to make it unique, or set replace_all to true to replace every occurrence.`,
+    };
+  }
+  const replaced = replaceAll ? occurrences : 1;
+  if (
+    Number.isFinite(maxBytes) &&
+    Buffer.byteLength(content) +
+      replaced * (Buffer.byteLength(newString) - Buffer.byteLength(oldString)) >
+      maxBytes
+  ) {
+    return { kind: "fatal", text: `The edited file exceeds the ${maxBytes}-byte preview limit.` };
+  }
+  const start = content.indexOf(oldString);
+  return {
+    kind: "ok",
+    next: replaceAll
+      ? content.split(oldString).join(newString)
+      : content.slice(0, start) + newString + content.slice(start + oldString.length),
+    replaced,
+  };
 }
 
 /** What the locked section leaves for the generator to report once the file's lock is released. */
@@ -110,31 +155,10 @@ async function applyEdit(params: {
   }
   if (signal?.aborted) return { kind: "aborted" };
 
-  const occurrences = countOccurrences(content, oldString);
-  if (occurrences === 0) {
-    // A CRLF file is the classic silent mismatch: text copied from read_file's display
-    // has bare \n while the file has \r\n — say so explicitly.
-    const crlfHint = content.includes("\r\n")
-      ? " Note: the file uses CRLF (\\r\\n) line endings — a multi-line old_string must include the \\r characters."
-      : "";
-    return {
-      kind: "fatal",
-      text: `old_string not found in "${filePath}". Make sure it matches the file content exactly, including whitespace and indentation.${crlfHint}`,
-    };
-  }
-  if (occurrences > 1 && !replaceAll) {
-    return {
-      kind: "fatal",
-      text: `old_string occurs ${occurrences} times in "${filePath}". Add surrounding context to make it unique, or set replace_all to true to replace every occurrence.`,
-    };
-  }
-
-  const replaceStart = content.indexOf(oldString);
-  const newContent = replaceAll
-    ? content.split(oldString).join(newString)
-    : content.slice(0, replaceStart) + newString + content.slice(replaceStart + oldString.length);
+  const replacement = replaceFileText(content, filePath, oldString, newString, replaceAll);
+  if (replacement.kind === "fatal") return replacement;
   try {
-    await fs.writeFileAtomic(resolved, Buffer.from(newContent, "utf8"), {
+    await fs.writeFileAtomic(resolved, Buffer.from(replacement.next, "utf8"), {
       ...(fileMode !== undefined ? { mode: fileMode } : {}),
       followSymlinks: true,
     });
@@ -146,7 +170,7 @@ async function applyEdit(params: {
     };
   }
 
-  return { kind: "ok", content, replaced: replaceAll ? occurrences : 1 };
+  return { kind: "ok", content, replaced: replacement.replaced };
 }
 
 /**
@@ -156,9 +180,10 @@ async function applyEdit(params: {
  * from ToolConfig (description/arguments/permissions/limits).
  */
 export function createEditFileTool(definition: ToolDefinitionConfig): BuiltinTool {
+  const enrichedDefinition = withBuiltinCodemodeMetadata(definition, EDIT_FILE_NAME);
   return {
-    name: definition.name,
-    definition,
+    name: enrichedDefinition.name,
+    definition: enrichedDefinition,
     async *execute(
       args: Record<string, unknown>,
       ctx: ToolExecutionContext,
@@ -169,43 +194,48 @@ export function createEditFileTool(definition: ToolDefinitionConfig): BuiltinToo
 
       const filePath = args["file_path"];
       if (typeof filePath !== "string" || filePath.length === 0) {
-        yield delta(
-          describeArgumentError(definition, args, { argument: "file_path", kind: "missing" }),
-        );
-        return { status: "fatal" };
+        const message = describeArgumentError(definition, args, {
+          argument: "file_path",
+          kind: "missing",
+        });
+        yield delta(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       const oldString = args["old_string"];
       if (typeof oldString !== "string") {
-        yield delta(
-          describeArgumentError(definition, args, { argument: "old_string", kind: "missing" }),
-        );
-        return { status: "fatal" };
+        const message = describeArgumentError(definition, args, {
+          argument: "old_string",
+          kind: "missing",
+        });
+        yield delta(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       if (oldString.length === 0) {
-        yield delta(
-          describeArgumentError(
-            definition,
-            args,
-            { argument: "old_string", kind: "missing" },
-            {
-              hint: `${definition.name} replaces existing text; to create a file or rewrite it wholesale, use write_file.`,
-            },
-          ),
+        const message = describeArgumentError(
+          definition,
+          args,
+          { argument: "old_string", kind: "missing" },
+          {
+            hint: `${definition.name} replaces existing text; to create a file or rewrite it wholesale, use write_file.`,
+          },
         );
-        return { status: "fatal" };
+        yield delta(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       const newString = args["new_string"];
       if (typeof newString !== "string") {
-        yield delta(
-          describeArgumentError(definition, args, { argument: "new_string", kind: "missing" }),
-        );
-        return { status: "fatal" };
+        const message = describeArgumentError(definition, args, {
+          argument: "new_string",
+          kind: "missing",
+        });
+        yield delta(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       if (oldString === newString) {
-        yield delta(
-          "old_string and new_string are identical — nothing to change. Make new_string the desired replacement text.",
-        );
-        return { status: "fatal" };
+        const message =
+          "old_string and new_string are identical — nothing to change. Make new_string the desired replacement text.";
+        yield delta(message);
+        return { status: "fatal", error: { code: "identical_strings", message } };
       }
       const replaceAll = args["replace_all"] === true;
 
@@ -243,7 +273,7 @@ export function createEditFileTool(definition: ToolDefinitionConfig): BuiltinToo
       if (outcome.kind === "aborted") return { status: "aborted" };
       if (outcome.kind === "fatal") {
         yield delta(outcome.text);
-        return { status: "fatal" };
+        return { status: "fatal", error: { code: "edit_failed", message: outcome.text } };
       }
       const { content, replaced } = outcome;
 
@@ -264,12 +294,14 @@ export function createEditFileTool(definition: ToolDefinitionConfig): BuiltinToo
       const out: string[] = [
         `Replaced ${replaced} occurrence${replaced === 1 ? "" : "s"} in "${filePath}".`,
       ];
+      const diffParts: string[] = [];
       let used = out[0]!.length;
       let shownSites = 0;
       for (const { hunk, sites } of hunks) {
         const rendered = renderHunk(hunk);
         if (used + 1 + rendered.length > budget - NOTE_RESERVE) break;
         out.push(rendered);
+        diffParts.push(rendered);
         used += 1 + rendered.length;
         shownSites += sites;
       }
@@ -277,8 +309,16 @@ export function createEditFileTool(definition: ToolDefinitionConfig): BuiltinToo
       if (omitted > 0) {
         out.push(`…and ${omitted} more replacement${omitted === 1 ? "" : "s"}`);
       }
+      const diffText = diffParts.join("\n");
       yield delta(out.join("\n"));
-      return;
+      return {
+        structured: {
+          file_path: filePath,
+          replaced,
+          ...(diffText.length > 0 ? { diff: diffText } : {}),
+          ...(omitted > 0 ? { omitted_replacements: omitted } : {}),
+        },
+      };
     },
   };
 }
