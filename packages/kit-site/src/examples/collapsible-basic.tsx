@@ -22,7 +22,7 @@ export function CollapsibleBasic() {
           </CollapsibleTrigger>
           <CollapsibleContent className="flex flex-col items-start gap-2 p-2.5 pt-0 text-sm">
             <div>
-              Started on build-01 with the default model. 14 tool calls, 2
+              Started on build-box-02 with the default model. 14 tool calls, 2
               waiting for approval.
             </div>
             <Button size="xs">Open session</Button>

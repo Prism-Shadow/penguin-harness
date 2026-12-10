@@ -11,14 +11,16 @@ import {
   CarouselNext,
   CarouselPrevious,
   type CarouselApi,
+  cn,
 } from "@prismshadow/penguin-kit"
 
+import { machines as demoMachines } from "../blocks/demo-data"
+
+// The three machines from the shared demo data; host names take the code face, This Mac does not.
 const machines = [
-  { name: "build-01", detail: "3 sessions running" },
-  { name: "build-02", detail: "Idle" },
-  { name: "gpu-west", detail: "1 session running" },
-  { name: "laptop", detail: "Offline since 09:12" },
-  { name: "staging", detail: "2 approvals waiting" },
+  { name: "This Mac", host: false, detail: "1 session running, 1 waiting" },
+  { name: demoMachines.buildBox.name, host: true, detail: "2 sessions running" },
+  { name: demoMachines.gpuRunner.name, host: true, detail: "Offline, last seen 2 days ago" },
 ]
 
 /** Advances every `delay` ms, pauses while hovered and stops for good once the reader takes over. */
@@ -71,7 +73,7 @@ export default function CarouselPlugin() {
             <div className="p-1">
               <Card>
                 <CardContent className="flex aspect-square flex-col items-center justify-center gap-1 p-6 text-center">
-                  <span className="font-mono text-lg font-semibold sm:text-2xl">
+                  <span className={cn("text-lg font-semibold sm:text-2xl", machine.host && "font-mono")}>
                     {machine.name}
                   </span>
                   <span className="text-sm text-muted-foreground">

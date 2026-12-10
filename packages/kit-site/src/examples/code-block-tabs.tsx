@@ -22,7 +22,7 @@ const files = [
     language: "ts",
     code: `export default {
   model: "default",
-  machine: "build-01",
+  machine: "build-box-02",
   approvals: { run_command: "ask", read_file: "allow" },
 }`,
   },

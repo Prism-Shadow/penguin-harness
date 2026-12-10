@@ -29,8 +29,10 @@ import {
   DropdownMenuTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { machines } from "../blocks/demo-data"
+
 export default function ButtonGroupDemo() {
-  const [machine, setMachine] = React.useState("build-box-01")
+  const [machine, setMachine] = React.useState(machines.buildBox.name)
 
   return (
     <ButtonGroup>
@@ -84,14 +86,14 @@ export default function ButtonGroupDemo() {
                     value={machine}
                     onValueChange={setMachine}
                   >
-                    <DropdownMenuRadioItem value="build-box-01">
-                      build-box-01
+                    <DropdownMenuRadioItem value="local">
+                      This Mac
                     </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="build-box-02">
-                      build-box-02
+                    <DropdownMenuRadioItem value={machines.buildBox.name}>
+                      {machines.buildBox.name}
                     </DropdownMenuRadioItem>
-                    <DropdownMenuRadioItem value="mia-macbook">
-                      mia-macbook
+                    <DropdownMenuRadioItem value={machines.gpuRunner.name} disabled>
+                      {machines.gpuRunner.name}
                     </DropdownMenuRadioItem>
                   </DropdownMenuRadioGroup>
                 </DropdownMenuSubContent>

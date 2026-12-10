@@ -79,13 +79,13 @@ export default function CardRtl() {
             <form className="flex flex-col gap-6">
               <div className="grid gap-2">
                 <Label htmlFor="rtl-machine-name">{t.name}</Label>
-                <Input id="rtl-machine-name" defaultValue="build-01" dir="ltr" className="text-end" />
+                <Input id="rtl-machine-name" defaultValue="build-box-02" dir="ltr" className="text-end" />
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="rtl-machine-address">{t.address}</Label>
                 <Input
                   id="rtl-machine-address"
-                  defaultValue="10.0.4.12:7391"
+                  defaultValue="10.0.4.18:7391"
                   dir="ltr"
                   className="text-end"
                 />

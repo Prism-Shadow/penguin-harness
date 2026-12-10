@@ -60,7 +60,7 @@ const blocks: {
     lineNumbers: true,
     highlight: [2, 3, 4],
     code: `export default {
-  machine: "build-01",
+  machine: "build-box-02",
   approvals: {
     run_command: "ask",
     read_file: "allow",
