@@ -2559,10 +2559,10 @@ The person sees the `npm test` output is gone.
 Nothing says what the agent no longer sees.
 **Do**
 
-`AGENTS.md` comes through word for word, so the agent still runs `pnpm test`.
+`AGENTS.md` comes through word for word, so the agent still runs `npm test`.
 **Don’t**
 
-`AGENTS.md` was summarized, and the agent now runs `npm test`.
+`AGENTS.md` was summarized, and the agent now runs `pnpm test`.
 
 ### Related
 

@@ -223,7 +223,7 @@ function CompactionGroups({ pinRules = true, pins = false }: { pinRules?: boolea
           {t(" output, 3 runs", " 的输出，共 3 次")}
         </CompactionItem>
         <CompactionItem value={18_000}>
-          <code className={mono}>pnpm-lock.yaml</code>
+          <code className={mono}>package-lock.json</code>
         </CompactionItem>
       </CompactionGroup>
     </CompactionContent>
@@ -251,10 +251,10 @@ function ContextHero() {
                   <ToolTitle>
                     {t("Ran", "运行了")} <code className={mono}>npm test</code>
                   </ToolTitle>
-                  <ToolDescription>{t("2 failed", "2 个失败")}</ToolDescription>
+                  <ToolDescription>{t("1 failed", "1 个失败")}</ToolDescription>
                 </ToolHeader>
               </Tool>
-              <p className="text-sm">{t("Two tests still fail. I’ll read the token refresh code next.", "还有两个测试失败，接下来我看令牌刷新的代码。")}</p>
+              <p className="text-sm">{t("One test still fails. I’ll read the token refresh code next.", "还有一个测试失败，接下来我看令牌刷新的代码。")}</p>
             </Trace>
           ) : id === "compacting" ? (
             <Trace>
@@ -340,7 +340,7 @@ const contextArt: Record<string, () => React.ReactNode> = {
         <Tool state="output-available">
           <ToolHeader>
             <ToolTitle>
-              {t("Ran", "运行了")} <code className={mono}>pnpm test</code>
+              {t("Ran", "运行了")} <code className={mono}>npm test</code>
             </ToolTitle>
           </ToolHeader>
         </Tool>
@@ -365,12 +365,12 @@ const contextArt: Record<string, () => React.ReactNode> = {
         <Tool state="output-error" defaultOpen>
           <ToolHeader>
             <ToolTitle>
-              {t("Ran", "运行了")} <code className={mono}>npm test</code>
+              {t("Ran", "运行了")} <code className={mono}>pnpm test</code>
             </ToolTitle>
             <ToolDescription>{t("Failed", "失败")}</ToolDescription>
           </ToolHeader>
           <ToolContent>
-            <ToolOutput output={"$ npm test\nzsh: command not found: npm"} />
+            <ToolOutput output={"$ pnpm test\nzsh: command not found: pnpm"} />
           </ToolContent>
         </Tool>
       </Trace>
@@ -1270,9 +1270,9 @@ function MigrationTurns() {
         <p>
           {t("I wrote ", "我写好了 ")}
           <code className={mono}>drop_sessions_old.sql</code>
-          {t(". It runs on the database in ", "，它会在 ")}
+          {t(". ", "。")}
           <code className={mono}>DATABASE_URL</code>
-          {t(".", " 指向的数据库上运行。")}
+          {t(" isn’t set, so I can’t tell where it runs.", " 没有设置，我不知道该在哪里运行。")}
         </p>
       </AgentSays>
     </>
@@ -1500,15 +1500,18 @@ function SubagentsThumb() {
 }
 
 function ToolResultsThumb() {
+  // The token-refresh run from demo-data: one test fails, the rest pass.
+  const t = useT()
+  const passed = tokenRefresh.tests - 1
   return (
     <ThumbCard>
       <span className="flex items-center gap-1.5">
         <OctagonXIcon aria-hidden="true" className="text-destructive size-3" />
-        <span className="font-mono text-[9px] leading-none">pnpm test</span>
+        <span className="font-mono text-[9px] leading-none">npm test</span>
       </span>
       <span className="bg-code ring-foreground/5 flex flex-col gap-0.5 rounded-md p-1.5 font-mono text-[8px] leading-tight ring-1">
-        <span className="text-muted-foreground">✓ 41 passed</span>
-        <span className="text-destructive">✗ 2 failed</span>
+        <span className="text-muted-foreground">✓ {t(`${passed} passed`, `${passed} 个通过`)}</span>
+        <span className="text-destructive">✗ {t("1 failed", "1 个失败")}</span>
       </span>
     </ThumbCard>
   )
