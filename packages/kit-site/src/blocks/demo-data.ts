@@ -519,15 +519,12 @@ export function tokensLabel(n: number, lang: Lang) {
   return lang === "zh" ? `${Math.round(n / 10_000)} 万` : `${(n / 1_000_000).toFixed(2).replace(/0$/, "")}M`
 }
 
-// Facts added by the round 7 demo-data audit of the components plan–video pages, one block per auditor.
-// audit-A facts
 /** The per-session budget a run pauses at, and where it warns: the dollars are `sessionLimits.budget`; the costliest session, Migrate settings forms to Field, is at $3.71 and 412K tokens, under both. */
 export const sessionBudget = { cost: sessionLimits.budget, tokens: 500_000, warnPercent: 80 }
 /** How far the 0.2.20 download has got: the status page's "Downloading 0.2.20, 64%". */
 export const updateDownloadPercent = 64
 /** The context the composer demos show: Claude Opus 5.5's 200K window, 42.6K of it used by messages, tools and the system prompt. */
 export const composerContext = { max: contextWindowK * 1000, messages: 31_200, tools: 9_800, system: 1_600 }
-// audit-B facts
 /** Where the penguin-harness project lives on This Mac: the workspace its sessions run in. */
 export const workspacePath = projectPath("penguin-harness")
 /** The latest reply in the Field migration (Claude Opus 5.5): its input and output tokens and its speed in tokens a second. */
@@ -536,7 +533,6 @@ export const lastReply = { session: "migrate" as SessionId, input: 12_400, outpu
 export const lastReplyCost = cents(((lastReply.input + lastReply.output) * models.opus.rate) / 1_000_000)
 /** How long the flaky-e2e session thought before it settled on fixing the test, in seconds: Thought for 12s. */
 export const fixFlakyThoughtSeconds = 12
-// audit-C facts
 /** Today's date, for a `dateTime` attribute: Tuesday, June 30, 2026. */
 export const todayISO = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
 /** The month's spend by agent, summed over the projects: $57.00, $39.00, $8.40 ($104.40 in all). */
@@ -569,13 +565,11 @@ export const fixFlakyAgents = {
 } as const
 /** How long the tool calls the tool demos show took: the Field migration's `git status` and its `pnpm test` so far, an e2e run so far, and the command timeout in seconds. */
 export const toolTimes = { gitStatus: "0.4s", pnpmTest: "12s", e2e: "4m 12s", timeoutSeconds: 120 }
-// audit-D facts
 /** The Node.js the repo runs on, as `node --version` prints it without the v: the trace demos run it. */
 export const nodeVersion = toolchain.node
 /** The commit the flaky-e2e session made before it asked to push: its spec and sidebar changes. */
 export const fixFlakyCommit = { hash: "4f9c2e1" }
-// Facts added by the round 8 demo-data audit of the components plan–video pages, one block per auditor.
-// audit8-A facts
+// The site, pairing and release documents.
 /** The product's site, which the share links and the install script also live on. */
 export const siteUrl = "https://penguin.ooo"
 /** The landing page's download page, for the desktop app. */
@@ -587,7 +581,7 @@ export const releaseDocs = [
   { name: `release-notes-${versions.app}.md`, bytes: 6_200 },
   { name: `release-checklist-${versions.nextRelease}.md`, bytes: 2_400 },
 ]
-// audit8-B facts
+// What sessions thought, and the app's settings and shortcuts.
 /** What the flaky-e2e session found before it changed session-list.tsx and its spec: why the test fails, and the fix in both files. */
 export const fixFlakyThought = {
   en: "The session list test fails only when a refresh lands between the click and the selection: the refresh rebuilds the list and drops the selected row. The list should keep its selection across a refresh, and the test should wait for the list to settle before it clicks.",
@@ -605,7 +599,7 @@ export const defaultThinkingLevel = "High"
 export const notifyChannels = ["Desktop", "Email", "Telegram"]
 /** The app's keyboard shortcuts, as the menu, command and sheet demos show them. */
 export const appShortcuts = { searchSessions: "⌘K", newSession: "⌘N", resume: "⌘↵", archive: "⌘⌫", copyLink: "⌘L", rename: "F2" }
-// audit8-C facts
+// Test failures, and the steps of connecting, setting up and updating machines.
 /** The flaky-e2e spec's failing test, as the test results show it: it times out at 5000 ms on line 45 of `sessions.fixFlaky.files[1]`. */
 export const fixFlakyFailure = { test: "keeps the selection after a refresh", line: 45, timeoutMs: 5000 }
 /** The steps of connecting a machine by its address: connecting gpu-runner fails there, as it is offline. */
@@ -616,7 +610,7 @@ export const setupSteps = ["Check the machine", "Download the runtime", "Start t
 export const updateStages = ["Checking", "Downloading", "Starting"]
 /** How far the runtime download to gpu-runner got before the machine went offline, 2 days ago, in percent. */
 export const gpuRunnerDownloadPercent = 62
-// audit8-D facts
+// What each session's runs did.
 /**
  * The Field migration on build-box-02, beyond `migrateEvents`. Its checks, in order: `pnpm lint` failed with 2 errors
  * in the settings page, the build after it transformed 1342 modules in 4.21 s, and `pnpm test` is the run it asked for.
