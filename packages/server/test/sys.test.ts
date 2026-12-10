@@ -51,9 +51,9 @@ function makeSelfSigned(dir: string, name: string, args: string[]) {
     "1",
     "-nodes",
     "-subj",
-    "/CN=127.0.0.1",
+    "/CN=localhost",
     "-addext",
-    "subjectAltName=IP:127.0.0.1",
+    "subjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1",
   ]);
   return { keyPem: fs.readFileSync(keyFile, "utf8"), certPem: fs.readFileSync(certFile, "utf8") };
 }

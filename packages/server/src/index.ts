@@ -114,8 +114,10 @@ class PenguinServer {
   private bareMode = false;
   /** Assigned by startSysSurface() when running with the `/api/v1/sys/*` control surface. */
   private sysSurface: SysSurface | null = null;
-  /** Single-flight latch for in-place bare -> Full Mode promotion on the same port. */
-  private promoteInFlight: Promise<void> | null = null;
+  /** Single-flight latch for Full Mode boot (both cold start and in-place bare -> Full promote). */
+  private fullBootInFlight: Promise<void> | null = null;
+  /** True only after this process has written PENGUIN_PORT_FILE (guards cleanup on failed bind). */
+  private wrotePortFile = false;
   /** Assigned by listen(). */
   private httpServer!: ReturnType<typeof serve>;
   /** Resolves with the port the OS actually bound, once the listener is up. */
@@ -208,13 +210,16 @@ class PenguinServer {
 
   /**
    * Boots the full platform (data root migration, carried image sync, HMR host, plugins, DB,
-   * admin seed, Hono App). Called directly in Full Mode or in-place via `promoteToFull()`.
-   * Publishes `this.app` and desktop IPC listeners only after every startup step succeeds.
+   * admin seed, Hono App). Tracked in `fullBootInFlight` so early SIGTERM waits for it.
    */
-  async bootFullPlatform(opts: { exitOnMigrationFailure?: boolean } = {}): Promise<void> {
-    await this.migrateDataRoot(opts.exitOnMigrationFailure ?? true);
-    await this.syncCarriedImage();
-    await this.bootHmrAndApp();
+  async bootFullPlatform(): Promise<void> {
+    const run = (async () => {
+      await this.migrateDataRoot(true);
+      await this.syncCarriedImage();
+      await this.bootHmrAndApp();
+    })();
+    this.fullBootInFlight = run;
+    await run;
   }
 
   private async bootHmrAndApp(): Promise<void> {
@@ -245,19 +250,29 @@ class PenguinServer {
   async promoteToFull(): Promise<void> {
     if (this.shuttingDown) throw new Error("Server is shutting down");
     if (this.app !== undefined) return;
-    if (this.promoteInFlight !== null) return this.promoteInFlight;
+    if (this.fullBootInFlight !== null) return this.fullBootInFlight;
     let bootStarted = false;
     const run = (async () => {
       await this.migrateDataRoot(false);
       await this.syncCarriedImage();
+      if (this.shuttingDown) throw new Error("Server is shutting down");
       bootStarted = true;
       await this.bootHmrAndApp();
     })();
-    this.promoteInFlight = run;
+    this.fullBootInFlight = run;
     try {
       await run;
     } catch (err) {
-      if (!bootStarted) this.promoteInFlight = null;
+      if (!bootStarted) {
+        this.fullBootInFlight = null;
+      } else if (this.deps !== undefined) {
+        try {
+          this.deps.hmr.dispose();
+          this.deps.channels.dispose();
+        } catch {
+          // Best-effort cleanup of half-booted background effects on terminal promote failure.
+        }
+      }
       throw err;
     }
   }
@@ -451,6 +466,9 @@ class PenguinServer {
       );
       attachUpgradeSeam(this.ipv6Loopback as unknown as HttpServer, this.upgradeSeamDeps());
     }
+    if (this.isBareMode()) {
+      this.writePortAnnouncement(this.config.port);
+    }
   }
 
   /**
@@ -535,6 +553,12 @@ class PenguinServer {
     );
   }
 
+  private writePortAnnouncement(port: number): void {
+    if (this.config.portFile === null || this.wrotePortFile) return;
+    writePortFile(this.config.portFile, port);
+    this.wrotePortFile = true;
+  }
+
   /**
    * Announces the port (PENGUIN_PORT_FILE), the last step of startup. The port is bound
    * long before this — a client that arrives early is answered rather than refused — but
@@ -544,8 +568,8 @@ class PenguinServer {
    */
   async announce(): Promise<void> {
     const port = await this.bound;
-    if (this.config.portFile !== null) {
-      writePortFile(this.config.portFile, port);
+    if (this.app !== undefined) {
+      this.writePortAnnouncement(port);
     }
     if (this.tlsOptions !== null) {
       process.stdout.write(
@@ -724,7 +748,8 @@ class PenguinServer {
     const base = platformUpgradeDeps(this.deps!.hmr, (line: string) => console.log(line));
     return {
       ...base,
-      reserved: (pathname: string) => base.reserved(pathname) || isSysPath(pathname),
+      reserved: (pathname: string) =>
+        base.reserved(pathname) || (this.sysSurface !== null && isSysPath(pathname)),
     };
   }
 
@@ -757,9 +782,9 @@ class PenguinServer {
     this.shuttingDown = true;
     console.log(`Received ${signal}, shutting down…`);
     await this.sysSurface?.dispose();
-    if (this.promoteInFlight !== null) {
+    if (this.fullBootInFlight !== null) {
       const settled = await Promise.race([
-        this.promoteInFlight.then(
+        this.fullBootInFlight.then(
           () => true,
           () => true,
         ),
@@ -806,7 +831,7 @@ class PenguinServer {
   /** Removes the instance lock and port file (best-effort; runs on both exit paths). */
   private cleanupInstanceFiles(): void {
     releaseServerLock(this.config.root);
-    if (this.config.portFile === null) return;
+    if (!this.wrotePortFile || this.config.portFile === null) return;
     try {
       fs.rmSync(this.config.portFile, { force: true });
     } catch {

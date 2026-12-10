@@ -226,10 +226,19 @@ export function createSysSurface(
   const instanceId = crypto.randomBytes(8).toString("hex");
   const allowedHosts = new Set(normalizeAllowedHosts(bootstrap.allowedHosts));
   const activeChildren = new Set<ChildProcess>();
+  const signaledChildren = new WeakSet<ChildProcess>();
   const activeSockets = new Set<net.Socket>();
   const activeWs = new Set<WebSocket>();
   const isPromoted = deps.isPromoted ?? (() => false);
   let disposed = false;
+
+  const termChild = (proc: ChildProcess): void => {
+    proc.stdin?.destroy();
+    if (proc.exitCode === null && proc.signalCode === null && !signaledChildren.has(proc)) {
+      signaledChildren.add(proc);
+      proc.kill("SIGTERM");
+    }
+  };
 
   function authorize(headers: {
     origin: string | null | undefined;
@@ -267,10 +276,7 @@ export function createSysSurface(
       activeWs.delete(ws);
       if (closed) return;
       closed = true;
-      if (child !== null) {
-        child.stdin?.destroy();
-        if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
-      }
+      if (child !== null) termChild(child);
     };
     ws.on("close", cleanup);
     ws.on("error", cleanup);
@@ -369,6 +375,7 @@ export function createSysSurface(
   const app = new Hono();
   app.use("*", async (c, next) => {
     c.header("Cache-Control", "no-store");
+    if (disposed) return c.json({ error: "server_shutting_down" }, 503);
     const check = authorize({
       origin: c.req.header("origin"),
       host: c.req.header("host"),
@@ -470,10 +477,7 @@ export function createSysSurface(
             }),
         ),
       );
-      for (const proc of live) {
-        proc.stdin?.destroy();
-        proc.kill("SIGTERM");
-      }
+      for (const proc of live) termChild(proc);
       await Promise.race([
         exited,
         new Promise<void>((resolve) => setTimeout(resolve, DISPOSE_KILL_GRACE_MS).unref()),
