@@ -3,6 +3,7 @@
 - **Date:** 2026-12-10
 - **Type:** fix
 - **Scope:** `model-catalog`
+- **PR:** [#2127](https://github.com/Prism-Shadow/penguin-harness/pull/2127)
 
 [中文版](2026-12-10-tokendance-deepseek-responses.zh.md)
 
