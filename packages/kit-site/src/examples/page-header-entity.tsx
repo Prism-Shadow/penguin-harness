@@ -13,6 +13,8 @@ import {
   PageHeaderTitle,
 } from "@prismshadow/penguin-kit"
 
+import { agents, models } from "../blocks/demo-data"
+
 export default function PageHeaderEntity() {
   return (
     <PageHeader className="w-full max-w-3xl">
@@ -25,11 +27,11 @@ export default function PageHeaderEntity() {
       </PageHeaderMedia>
       <PageHeaderContent>
         <PageHeaderTitle>
-          Release notes writer
-          <Badge variant="secondary">v0.3.1</Badge>
+          Reviewer
+          <Badge variant="secondary">{models[agents.reviewer.model].name}</Badge>
         </PageHeaderTitle>
         <PageHeaderDescription>
-          Drafts release notes from merged pull requests and the changelog.
+          Reviews every pull request before it merges.
         </PageHeaderDescription>
       </PageHeaderContent>
       <PageHeaderActions>

@@ -7,13 +7,15 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Input } from "@prismshadow/penguin-kit"
 
+import { person } from "../blocks/demo-data"
+
 export default function FieldInput() {
   return (
     <FieldSet className="w-full max-w-xs">
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor="username">Username</FieldLabel>
-          <Input id="username" type="text" placeholder="mira_chen" />
+          <Input id="username" type="text" placeholder={person.username} />
           <FieldDescription>3–20 characters; letters, digits and _</FieldDescription>
         </Field>
         <Field>

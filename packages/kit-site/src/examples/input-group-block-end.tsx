@@ -12,15 +12,17 @@ import {
   InputGroupTextarea,
 } from "@prismshadow/penguin-kit"
 
+import { weeklyBudget } from "../blocks/demo-data"
+
 export function InputGroupBlockEnd() {
   return (
     <FieldGroup className="max-w-sm">
       <Field>
-        <FieldLabel htmlFor="block-end-input">Daily budget</FieldLabel>
+        <FieldLabel htmlFor="block-end-input">Weekly budget</FieldLabel>
         <InputGroup className="h-auto">
-          <InputGroupInput id="block-end-input" placeholder="25.00" />
+          <InputGroupInput id="block-end-input" placeholder={weeklyBudget.limit.toFixed(2)} />
           <InputGroupAddon align="block-end">
-            <InputGroupText>USD per day</InputGroupText>
+            <InputGroupText>USD per week</InputGroupText>
           </InputGroupAddon>
         </InputGroup>
       </Field>

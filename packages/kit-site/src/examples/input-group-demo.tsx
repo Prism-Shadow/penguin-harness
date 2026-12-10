@@ -6,6 +6,8 @@ import {
   InputGroupInput,
 } from "@prismshadow/penguin-kit"
 
+import { sessionList } from "../blocks/demo-data"
+
 export function InputGroupDemo() {
   return (
     <InputGroup className="max-w-xs">
@@ -13,7 +15,7 @@ export function InputGroupDemo() {
       <InputGroupAddon>
         <Search />
       </InputGroupAddon>
-      <InputGroupAddon align="inline-end">12 results</InputGroupAddon>
+      <InputGroupAddon align="inline-end">{`${sessionList.length} results`}</InputGroupAddon>
     </InputGroup>
   )
 }

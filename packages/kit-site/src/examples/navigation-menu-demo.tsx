@@ -17,10 +17,13 @@ import {
   navigationMenuTriggerStyle,
 } from "@prismshadow/penguin-kit"
 
+import { machines as demo, pluginUpdates } from "../blocks/demo-data"
+
+// The three machines from the shared demo data, with their sessions.
 const machines: { title: string; href: string; description: string }[] = [
-  { title: "This Mac", href: "#machines/this-mac", description: "Online, 2 sessions" },
-  { title: "build-box-02", href: "#machines/build-box-02", description: "Online, 2 sessions" },
-  { title: "gpu-runner", href: "#machines/gpu-runner", description: "Offline for 2 days" },
+  { title: "This Mac", href: "#machines/this-mac", description: `Online, ${demo.local.sessions} sessions` },
+  { title: demo.buildBox.name, href: "#machines/build-box-02", description: `Online, ${demo.buildBox.sessions} sessions` },
+  { title: demo.gpuRunner.name, href: "#machines/gpu-runner", description: "Offline for 2 days" },
 ]
 
 export default function NavigationMenuDemo() {
@@ -31,14 +34,14 @@ export default function NavigationMenuDemo() {
           <NavigationMenuTrigger>Agents</NavigationMenuTrigger>
           <NavigationMenuContent>
             <ul className="w-72 sm:w-96">
-              <ListItem href="#agents/reviewer" title="Code reviewer">
+              <ListItem href="#agents/coder" title="Coder">
+                Writes and runs the code
+              </ListItem>
+              <ListItem href="#agents/reviewer" title="Reviewer">
                 Runs on every pull request
               </ListItem>
-              <ListItem href="#agents/release-notes" title="Release notes">
-                Paused since Monday
-              </ListItem>
-              <ListItem href="#agents/triage" title="Triage">
-                3 sessions running
+              <ListItem href="#agents/planner" title="Planner">
+                Breaks a task into steps
               </ListItem>
             </ul>
           </NavigationMenuContent>
@@ -74,7 +77,7 @@ export default function NavigationMenuDemo() {
                   }
                 >
                   <CircleAlertIcon />
-                  3 updates
+                  {`${pluginUpdates} updates`}
                 </NavigationMenuLink>
                 <NavigationMenuLink
                   render={

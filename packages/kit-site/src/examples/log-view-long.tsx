@@ -4,7 +4,7 @@ const levels = ["INFO", "INFO", "INFO", "DEBUG", "WARN"]
 const lines = Array.from(
   { length: 100_000 },
   (_, i) =>
-    `2026-12-09T10:${String(Math.floor(i / 60) % 60).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}Z ${levels[i % levels.length]} request ${i + 1} handled in ${(i * 7) % 230}ms`
+    `2026-06-30T10:${String(Math.floor(i / 60) % 60).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}Z ${levels[i % levels.length]} request ${i + 1} handled in ${(i * 7) % 230}ms`
 )
 
 export function LogViewLong() {

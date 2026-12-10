@@ -5,6 +5,8 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Input } from "@prismshadow/penguin-kit"
 
+import { person } from "../blocks/demo-data"
+
 export function InputField() {
   return (
     <Field>
@@ -12,7 +14,7 @@ export function InputField() {
       <Input
         id="input-field-username"
         type="text"
-        placeholder="mira_chen"
+        placeholder={person.username}
       />
       <FieldDescription>3–20 characters; letters, digits and _</FieldDescription>
     </Field>

@@ -14,6 +14,8 @@ import {
   Status,
 } from "@prismshadow/penguin-kit"
 
+import { agentList, plugins } from "../blocks/demo-data"
+
 export function EntityCardDemo() {
   return (
     <EntityCard className="w-full max-w-md">
@@ -26,11 +28,11 @@ export function EntityCardDemo() {
         <EntityCardDescription>Draws bar, line and pie charts from data in the conversation.</EntityCardDescription>
         <EntityCardFooter>
           <MetaLine>
-            <MetaLineItem>v2.4.1</MetaLineItem>
+            <MetaLineItem>{`v${plugins.charts.version}`}</MetaLineItem>
             <MetaLineItem>
               <Status status="success">Installed</Status>
             </MetaLineItem>
-            <MetaLineItem>Used by 3 agents</MetaLineItem>
+            <MetaLineItem>{`Used by ${agentList.length} agents`}</MetaLineItem>
           </MetaLine>
         </EntityCardFooter>
       </EntityCardContent>

@@ -12,11 +12,13 @@ import {
   EntityCardTitle,
 } from "@prismshadow/penguin-kit"
 
+import { plugins as catalog } from "../blocks/demo-data"
+
 const plugins = [
-  { name: "Web search", description: "Searches the web and cites its sources.", icon: GlobeIcon, tags: ["Search"], installed: true },
-  { name: "Notes", description: "Reads and writes notes in your vault.", icon: NotebookPenIcon, tags: ["Files", "Writing"], installed: false },
-  { name: "Shell", description: "Runs commands on the session’s machine, with approval.", icon: TerminalIcon, tags: ["Tools"], installed: true },
-  { name: "Docs", description: "Answers from your team’s handbook.", icon: BookOpenIcon, tags: ["Search"], installed: false },
+  { name: "Web search", description: "Searches the web and cites its sources.", icon: GlobeIcon, tags: ["Search"], installed: catalog.webSearch.installed },
+  { name: "Notes", description: "Reads and writes notes in your vault.", icon: NotebookPenIcon, tags: ["Files", "Writing"], installed: catalog.notes.installed },
+  { name: "Shell", description: "Runs commands on the session’s machine, with approval.", icon: TerminalIcon, tags: ["Tools"], installed: catalog.shell.installed },
+  { name: "Docs", description: "Answers from your team’s handbook.", icon: BookOpenIcon, tags: ["Search"], installed: catalog.docs.installed },
 ]
 
 export function EntityCardGrid() {

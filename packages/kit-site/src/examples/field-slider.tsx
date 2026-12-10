@@ -9,8 +9,10 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Slider } from "@prismshadow/penguin-kit"
 
+import { monthlyBudget } from "../blocks/demo-data"
+
 export default function FieldSlider() {
-  const [value, setValue] = React.useState([200])
+  const [value, setValue] = React.useState([monthlyBudget])
 
   return (
     <Field className="w-full max-w-xs">

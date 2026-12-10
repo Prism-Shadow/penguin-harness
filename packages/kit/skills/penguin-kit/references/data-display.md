@@ -128,8 +128,8 @@ import { GlideHighlight, Item, ItemGroup } from "@prismshadow/penguin-kit"
 
 ```tsx
 <GlideHighlight render={<ItemGroup />}>
-  <Item render={<a href="/projects/1" />}>Project one</Item>
-  <Item render={<a href="/projects/2" />}>Project two</Item>
+  <Item render={<a href="/projects/penguin-harness" />}>penguin-harness</Item>
+  <Item render={<a href="/projects/theme-pack" />}>theme-pack</Item>
 </GlideHighlight>
 ```
 

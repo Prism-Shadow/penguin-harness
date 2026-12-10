@@ -4,7 +4,7 @@ import { Icon } from "@prismshadow/penguin-kit"
 
 const plugins = [
   { name: "Charts", src: `${import.meta.env.BASE_URL}images/plugin-mark.svg` },
-  { name: "Weather", src: `${import.meta.env.BASE_URL}images/missing.svg` },
+  { name: "Web search", src: `${import.meta.env.BASE_URL}images/missing.svg` },
   { name: "Notes", src: undefined },
 ]
 
