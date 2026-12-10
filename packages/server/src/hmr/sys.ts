@@ -11,6 +11,8 @@
  * - Post-auth boundary: the sole authenticated control-plane client already holds host `spawn`
  *   authority, so post-auth endpoints avoid arbitrary rate/size caps and rely on standard Node/ws
  *   streams (`createWebSocketStream` + `pipeline`) and `child_process` lifecycle events.
+ *   Keepalive is a stateless periodic RFC 6455 Ping for NAT traversal (Node `ws` auto-replies to
+ *   client Pings); stdin writes do not pause the WebSocket so client Close frames stay readable.
  *   `WS /api/v1/sys/forward` is a pure raw TCP byte tunnel (no in-band text control frames).
  * - Bare HMR push binds directly to `probeEndpoint` and `blobEndpoint` (never `upgradeEndpoint`).
  */
@@ -23,7 +25,7 @@ import type { ServerOptions as HttpsServerOptions } from "node:https";
 import net from "node:net";
 import os from "node:os";
 import { pipeline } from "node:stream";
-import type { Duplex } from "node:stream";
+import type { Duplex, Readable } from "node:stream";
 import tls from "node:tls";
 import { Hono } from "hono";
 import { HMR_BLOBS_PATH, HMR_PROBE_PATH } from "@prismshadow/penguin-hmr";
@@ -53,7 +55,6 @@ export const K8S_CHANNEL = {
 const MAX_BOOTSTRAP_BYTES = 256 * 1024;
 const WS_HIGH_WATER = 256 * 1024;
 const WS_PING_INTERVAL_MS = 20_000;
-const WS_MAX_STALLED_TICKS = 3;
 const DISPOSE_KILL_GRACE_MS = 500;
 const DEFAULT_ALLOWED_HOSTS = ["127.0.0.1", "localhost", "[::1]"] as const;
 const STRIPPED_ENV_KEYS = new Set(["PENGUIN_DESKTOP_TOKEN", "PENGUIN_SEED_ADMIN_PASSWORD"]);
@@ -108,17 +109,35 @@ export function sysHttpsServerOptions(bootstrap: SysBootstrapConfig): HttpsServe
 
 function parseAuthority(raw: string): { host: string; hostname: string; hasPort: boolean } | null {
   const trimmed = raw.trim();
-  if (trimmed === "" || /[\s/@\\?#]/.test(trimmed)) return null;
-  const hasPort = trimmed.startsWith("[") ? trimmed.includes("]:") : trimmed.includes(":");
+  if (
+    trimmed === "" ||
+    trimmed.includes("@") ||
+    trimmed.includes("\\") ||
+    trimmed.endsWith("/") ||
+    trimmed.endsWith("?") ||
+    trimmed.endsWith("#")
+  ) {
+    return null;
+  }
+  let url: URL;
   try {
-    const url = new URL(`https://${trimmed}`);
-    if (url.username !== "" || url.password !== "" || url.pathname !== "/") return null;
-    const hostname = url.hostname.toLowerCase();
-    const port = url.port || (hasPort ? "443" : "");
-    return { host: port ? `${hostname}:${port}` : hostname, hostname, hasPort };
+    url = new URL(`https://${trimmed}`);
   } catch {
     return null;
   }
+  if (
+    url.username !== "" ||
+    url.password !== "" ||
+    url.pathname !== "/" ||
+    url.search !== "" ||
+    url.hash !== ""
+  ) {
+    return null;
+  }
+  const hasPort = url.port !== "" || trimmed.endsWith(":443");
+  const hostname = url.hostname.toLowerCase();
+  const port = url.port || (hasPort ? "443" : "");
+  return { host: port ? `${hostname}:${port}` : hostname, hostname, hasPort };
 }
 
 function normalizeAllowedHosts(raw: unknown): string[] {
@@ -202,15 +221,9 @@ function refuseUpgrade(socket: Duplex, status: number): void {
 function buildChildEnv(extra?: Record<string, string>): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) {
-    if (v === undefined || STRIPPED_ENV_KEYS.has(k)) continue;
-    env[k] = v;
+    if (v !== undefined && !STRIPPED_ENV_KEYS.has(k)) env[k] = v;
   }
-  if (extra !== undefined && typeof extra === "object" && !Array.isArray(extra)) {
-    for (const [k, v] of Object.entries(extra)) {
-      if (typeof v === "string") env[k] = v;
-    }
-  }
-  return env;
+  return extra ? Object.assign(env, extra) : env;
 }
 
 function parseQueryBool(raw: string | null): boolean | null {
@@ -253,15 +266,6 @@ function parseSpawnQuery(url: URL): ParsedSpawnQuery | null {
   return { file: command[0]!, args: command.slice(1), stdin, stdout, stderr, cwd, env };
 }
 
-function offersSubprotocol(req: IncomingMessage, expected: string): boolean {
-  const raw = req.headers["sec-websocket-protocol"];
-  if (typeof raw !== "string") return false;
-  return raw
-    .split(",")
-    .map((part) => part.trim())
-    .includes(expected);
-}
-
 function sendK8sStatus(ws: WebSocket, status: Record<string, unknown>): void {
   if (ws.readyState !== ws.OPEN) return;
   ws.send(Buffer.concat([Buffer.from([K8S_CHANNEL.ERR]), Buffer.from(JSON.stringify(status))]), {
@@ -277,57 +281,17 @@ function signalExitCode(signal: NodeJS.Signals | null): number {
   return 1;
 }
 
-function attachWsKeepalive(ws: WebSocket, socket: Duplex): () => void {
-  const rawSock = socket as net.Socket;
-  let awaitingPong = false;
-  let lastWritten = rawSock.bytesWritten ?? 0;
-  let stalledTicks = 0;
-  const markPeerAlive = () => {
-    awaitingPong = false;
-    stalledTicks = 0;
-  };
-  ws.on("pong", markPeerAlive);
-  ws.on("message", markPeerAlive);
+/** Stateless RFC 6455 Ping for NAT traversal; Node `ws` auto-replies to peer Pings. */
+function startNatPing(ws: WebSocket): () => void {
   const timer = setInterval(() => {
-    if (ws.readyState !== ws.OPEN) return;
-    const written = rawSock.bytesWritten ?? 0;
-    // While backpressured (paused reads or queued outbound frames), allow active transfers to
-    // proceed, but terminate sockets making zero write progress for WS_MAX_STALLED_TICKS ticks.
-    if (ws.isPaused || ws.bufferedAmount > 0) {
-      if (written !== lastWritten) {
-        lastWritten = written;
-        stalledTicks = 0;
-      } else if (++stalledTicks >= WS_MAX_STALLED_TICKS) {
-        ws.terminate();
-      }
-      return;
-    }
-    lastWritten = written;
-    stalledTicks = 0;
-    if (awaitingPong) {
-      ws.terminate();
-      return;
-    }
-    awaitingPong = true;
-    try {
-      ws.ping();
-    } catch {
-      ws.terminate();
-    }
+    if (ws.readyState === ws.OPEN) ws.ping(undefined, undefined, () => {});
   }, WS_PING_INTERVAL_MS);
   timer.unref();
   return () => clearInterval(timer);
 }
 
-type ChildOutputStream = NodeJS.ReadableStream & {
-  pause(): unknown;
-  resume(): unknown;
-  isPaused(): boolean;
-  destroy(): unknown;
-};
-
 function pipeChildOutput(
-  stream: ChildOutputStream,
+  stream: Readable,
   ws: WebSocket,
   channel: number,
   resumeOutputs: () => void,
@@ -350,12 +314,14 @@ export function createSysSurface(
   const token = bootstrap.token;
   const allowedHosts = new Set(normalizeAllowedHosts(bootstrap.allowedHosts));
   const activeChildren = new Set<ChildProcess>();
-  const signaledChildren = new WeakSet<ChildProcess>();
+  const terminating = new WeakMap<ChildProcess, Promise<void>>();
   const activeSockets = new Set<net.Socket>();
   const isPromoted = deps.isPromoted ?? (() => false);
   let disposed = false;
 
-  const terminateChild = (proc: ChildProcess): void => {
+  const terminateChild = (proc: ChildProcess): Promise<void> => {
+    const existing = terminating.get(proc);
+    if (existing !== undefined) return existing;
     proc.stdin?.destroy();
     const destroyOutputs = () => {
       proc.stdout?.destroy();
@@ -363,27 +329,32 @@ export function createSysSurface(
     };
     if (proc.exitCode !== null || proc.signalCode !== null) {
       destroyOutputs();
-      return;
+      return Promise.resolve();
     }
-    if (signaledChildren.has(proc)) return;
-    signaledChildren.add(proc);
-    // Drain and discard outputs during the SIGTERM grace window to avoid premature SIGPIPE.
+    // Drain outputs during SIGTERM grace so the child can exit cleanly without SIGPIPE.
     proc.stdout?.removeAllListeners("data");
     proc.stderr?.removeAllListeners("data");
     proc.stdout?.resume();
     proc.stderr?.resume();
     proc.kill("SIGTERM");
-    const killer = setTimeout(() => {
-      if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
-      destroyOutputs();
-    }, DISPOSE_KILL_GRACE_MS);
-    killer.unref();
-    const onDone = () => {
-      clearTimeout(killer);
-      destroyOutputs();
-    };
-    proc.once("exit", onDone);
-    proc.once("error", onDone);
+    const done = new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(killer);
+        proc.off("exit", finish);
+        proc.off("error", finish);
+        destroyOutputs();
+        resolve();
+      };
+      const killer = setTimeout(() => {
+        if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
+        finish();
+      }, DISPOSE_KILL_GRACE_MS);
+      killer.unref();
+      proc.once("exit", finish);
+      proc.once("error", finish);
+    });
+    terminating.set(proc, done);
+    return done;
   };
 
   function authorize(headers: {
@@ -421,17 +392,17 @@ export function createSysSurface(
   function handleSpawn(ws: WebSocket, socket: Duplex, spec: ParsedSpawnQuery): void {
     let proc: ChildProcess | null = null;
     let closed = false;
-    let stopKeepalive: (() => void) | null = null;
+    let stopPing: (() => void) | null = null;
     let detachSocketDrain: (() => void) | null = null;
 
     const cleanup = () => {
-      stopKeepalive?.();
-      stopKeepalive = null;
+      stopPing?.();
+      stopPing = null;
       detachSocketDrain?.();
       detachSocketDrain = null;
       if (closed) return;
       closed = true;
-      if (proc !== null) terminateChild(proc);
+      if (proc !== null) void terminateChild(proc);
     };
     ws.on("close", cleanup);
     ws.on("error", cleanup);
@@ -464,21 +435,12 @@ export function createSysSurface(
       return;
     }
 
-    stopKeepalive = attachWsKeepalive(ws, socket);
+    stopPing = startNatPing(ws);
     activeChildren.add(proc);
     proc.once("exit", () => activeChildren.delete(proc!));
+    proc.stdin?.on("error", () => {});
 
-    let stdinPausedWs = false;
-    const resumeWs = () => {
-      if (!stdinPausedWs) return;
-      stdinPausedWs = false;
-      if (ws.readyState === ws.OPEN || ws.readyState === ws.CLOSING) ws.resume();
-    };
-    proc.stdin?.on("drain", resumeWs);
-    proc.stdin?.on("close", resumeWs);
-    proc.stdin?.on("error", resumeWs);
-
-    const outputs: ChildOutputStream[] = [];
+    const outputs: Readable[] = [];
     const resumeOutputs = () => {
       if (ws.bufferedAmount < WS_HIGH_WATER / 2) {
         for (const stream of outputs) {
@@ -502,7 +464,6 @@ export function createSysSurface(
       if (closed || ws.readyState !== ws.OPEN) return;
       closed = true;
       sendK8sStatus(ws, { metadata: {}, status: "Failure", message: err.message });
-      resumeWs();
       ws.close(1000);
     });
 
@@ -515,23 +476,23 @@ export function createSysSurface(
         sendK8sStatus(ws, { metadata: {}, status: "Success" });
       } else {
         const exitCode = typeof code === "number" ? code : signalExitCode(signal);
-        if (Number.isInteger(exitCode) && exitCode >= 1 && exitCode <= 255) {
-          sendK8sStatus(ws, {
-            metadata: {},
-            status: "Failure",
-            message: `command terminated with non-zero exit code: ${exitCode}`,
-            reason: "NonZeroExitCode",
-            details: { causes: [{ reason: "ExitCode", message: String(exitCode) }] },
-          });
-        } else {
-          sendK8sStatus(ws, {
-            metadata: {},
-            status: "Failure",
-            message: `command terminated with exit code: ${exitCode}`,
-          });
-        }
+        sendK8sStatus(
+          ws,
+          Number.isInteger(exitCode) && exitCode >= 1 && exitCode <= 255
+            ? {
+                metadata: {},
+                status: "Failure",
+                message: `command terminated with non-zero exit code: ${exitCode}`,
+                reason: "NonZeroExitCode",
+                details: { causes: [{ reason: "ExitCode", message: String(exitCode) }] },
+              }
+            : {
+                metadata: {},
+                status: "Failure",
+                message: `command terminated with exit code: ${exitCode}`,
+              },
+        );
       }
-      resumeWs();
       ws.close(1000);
     });
 
@@ -547,10 +508,7 @@ export function createSysSurface(
           !proc!.stdin.destroyed &&
           !proc!.stdin.writableEnded
         ) {
-          if (!proc!.stdin.write(buf.subarray(1))) {
-            stdinPausedWs = true;
-            ws.pause();
-          }
+          proc!.stdin.write(buf.subarray(1));
         }
       } else if (buf[0] === K8S_CHANNEL.CLOSE) {
         if (buf.length !== 2) {
@@ -562,10 +520,10 @@ export function createSysSurface(
     });
   }
 
-  function handleForward(ws: WebSocket, socket: Duplex, url: URL): void {
-    const stopKeepalive = attachWsKeepalive(ws, socket);
+  function handleForward(ws: WebSocket, url: URL): void {
+    const stopPing = startNatPing(ws);
     ws.on("error", () => {});
-    ws.once("close", stopKeepalive);
+    ws.once("close", stopPing);
     if (disposed) return void ws.close(1001, "server_shutdown");
     const port = Number(url.searchParams.get("port"));
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -647,16 +605,16 @@ export function createSysSurface(
         });
         if (!check.ok) return void refuseUpgrade(socket, check.status);
         if (url.pathname === SYS_SPAWN_PATH) {
-          if (!offersSubprotocol(req, K8S_CHANNEL_V5_PROTOCOL)) {
-            return void refuseUpgrade(socket, 400);
-          }
-          const spec = parseSpawnQuery(url);
+          const offered = (req.headers["sec-websocket-protocol"] ?? "")
+            .split(",")
+            .some((p) => p.trim() === K8S_CHANNEL_V5_PROTOCOL);
+          const spec = offered ? parseSpawnQuery(url) : null;
           if (spec === null) return void refuseUpgrade(socket, 400);
           spawnWss.handleUpgrade(req, socket, head, (ws) => handleSpawn(ws, socket, spec));
           return;
         }
         if (url.pathname === SYS_FORWARD_PATH) {
-          forwardWss.handleUpgrade(req, socket, head, (ws) => handleForward(ws, socket, url));
+          forwardWss.handleUpgrade(req, socket, head, (ws) => handleForward(ws, url));
           return;
         }
         refuseUpgrade(socket, 404);
@@ -671,34 +629,7 @@ export function createSysSurface(
       }
       spawnWss.close();
       forwardWss.close();
-
-      const live = [...activeChildren].filter(
-        (proc) => proc.exitCode === null && proc.signalCode === null,
-      );
-      if (live.length === 0) return;
-      const exited = Promise.all(
-        live.map(
-          (proc) =>
-            new Promise<void>((resolve) => {
-              if (proc.exitCode !== null || proc.signalCode !== null) return void resolve();
-              const done = () => {
-                proc.off("exit", done);
-                proc.off("error", done);
-                resolve();
-              };
-              proc.once("exit", done);
-              proc.once("error", done);
-            }),
-        ),
-      );
-      for (const proc of live) terminateChild(proc);
-      await Promise.race([
-        exited,
-        new Promise<void>((resolve) => setTimeout(resolve, DISPOSE_KILL_GRACE_MS).unref()),
-      ]);
-      for (const proc of live) {
-        if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
-      }
+      await Promise.all([...activeChildren].map(terminateChild));
     },
   };
 }
