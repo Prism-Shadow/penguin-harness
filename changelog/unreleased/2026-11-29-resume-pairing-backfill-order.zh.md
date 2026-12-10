@@ -1,4 +1,4 @@
-# 会话恢复时将 tool_call_output 与配对回填占位按调用顺序置于用户文本之前
+# 恢复后的轮次先发工具结果，并按调用顺序排列
 
 - **Date:** 2026-11-29
 - **Type:** fix
@@ -8,9 +8,9 @@
 
 [English](2026-11-29-resume-pairing-backfill-order.md)
 
-在 `resumeTrace` 中将恢复的 `tool_call_output` 记录与内存合成的配对回填占位按已提交 `tool_call` 的声明顺序排在非 `tool_call_output` 用户消息之前，确保恢复后的 `carryOver` 与重建的 `history` 中所有 `tool_result` 块按 `tool_use` 调用顺序紧跟在上一轮 `assistant` 消息之后。
+`resumeTrace` 按运行中的引擎的发送顺序排列一轮的输入：先是已落盘的工具输出（按调用顺序），再是没有输出的调用的占位，最后是用户文本。此前补发内容会把未应答的文本排在占位之前，Anthropic Messages API 会以 HTTP 400 拒绝；重建的历史则按工具完成的先后保留输出，恢复后的 Session 从第一次并行工具调用起就无法命中 Prompt 缓存。
 
 ## 细节
 
-- 在 `packages/core/src/trace/resume.ts` 中新增 `orderTurnInput`，按已提交 `tool_call` 的声明序号排列已落盘的 `tool_call_output` 记录与合成的回填占位并置于后续用户消息之前（避免每轮重复扫描已配对的历史调用），同时用于末尾 `carryOver` 组装与后续已完成轮次的结构修复。
-- 在 `packages/core/test/replay.test.ts` 中补充回归测试。
+- `packages/core/src/trace/resume.ts` 中的 `orderTurnInput` 同时用于补发内容与每个已提交轮次的重建输入。
+- 测试：`packages/core/test/replay.test.ts`（补发与历史的顺序）与 `packages/core/test/prompt-cache-lifecycle.test.ts`（并行工具乱序完成后恢复的 Session 能读回完整前缀）。

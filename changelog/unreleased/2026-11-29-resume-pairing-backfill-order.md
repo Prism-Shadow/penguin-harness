@@ -1,4 +1,4 @@
-# Order tool_call_output and pairing backfill by call order ahead of user text on resume
+# A resumed turn sends its tool results first, in call order
 
 - **Date:** 2026-11-29
 - **Type:** fix
@@ -8,9 +8,9 @@
 
 [中文版](2026-11-29-resume-pairing-backfill-order.zh.md)
 
-Ordered recovered `tool_call_output` records and synthesized pairing-backfill placeholders by committed `tool_call` declaration order ahead of non-`tool_call_output` user messages in `resumeTrace`, so resumed `carryOver` and reconstructed `history` keep all `tool_result` blocks in `tool_use` call order immediately after the preceding `assistant` turn.
+`resumeTrace` orders a turn's input the way the live engine sends it: the tool outputs on disk in the order the calls were made, then the placeholders for calls that have none, then user text. The carry-over used to put unanswered text ahead of a placeholder, which Anthropic's Messages API refuses with HTTP 400, and the rebuilt history kept outputs in the order the tools finished, so a resumed Session missed the prompt cache from the first parallel tool round on.
 
 ## Details
 
-- Added `orderTurnInput` in `packages/core/src/trace/resume.ts` to sort persisted `tool_call_output` records and synthesized backfill placeholders by committed `tool_call` declaration rank ahead of trailing user messages without rescanning answered historical calls, and applied it to both `carryOver` assembly and mid-Trace structural repair.
-- Added regression tests in `packages/core/test/replay.test.ts`.
+- `orderTurnInput` in `packages/core/src/trace/resume.ts` orders both the carry-over and each committed turn's rebuilt input.
+- Tests: `packages/core/test/replay.test.ts` (carry-over and history order) and `packages/core/test/prompt-cache-lifecycle.test.ts` (a Session resumed after parallel tools finished out of order reads the whole prefix back).

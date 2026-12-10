@@ -472,8 +472,8 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
         });
         // Structural repair (best-effort): a tool_call committed earlier but still unpaired — its
         // matching output was once sent as synthesized carry-over but **never written to Trace**
-        // — resynthesize a placeholder alongside this turn's tool outputs (ahead of any user
-        // text or images) to keep the injected history structurally valid.
+        // — resynthesize a placeholder behind this turn's persisted outputs and ahead of any
+        // user text or images, to keep the injected history structurally valid.
         const snapshotOutputIds = new Set(
           eligible.map(toolCallOutputId).filter((id): id is string => id !== null),
         );
@@ -665,35 +665,21 @@ function lastRequestTotalOf(messages: AmspRecord[]): number {
 }
 
 /**
- * Places all `tool_call_output` items (persisted outputs and synthesized backfill placeholders),
- * ordered by `committedCallRanks` declaration order, ahead of non-`tool_call_output` user
- * messages, matching `ContextEngine`'s declaration-ordered tool results (`outputsByCall`),
- * interrupted resend ordering (`[...structured, flattened]`), and provider APIs that require
- * `tool_result` items immediately after `tool_use` items.
+ * A turn's input in the order the live engine sends it: the outputs persisted for committed
+ * calls, in call order (tools finish in any order and are written as they finish; the model is
+ * answered in the order it asked); then the placeholders for calls that have none, in call
+ * order — the engine's carry-over puts them behind the real outputs too; then everything else.
+ * A provider takes tool results only at the head of the user turn that follows the calls.
  */
 function orderTurnInput<T extends AmspRecord>(
   records: T[],
   backfill: T[],
   committedCallRanks: ReadonlyMap<string, number>,
 ): T[] {
-  const rankedOutputs: { record: T; rank: number }[] = [];
+  const outputs: T[] = [];
   const rest: T[] = [];
-  for (const m of records) {
-    const id = toolCallOutputId(m);
-    if (id === null) {
-      rest.push(m);
-    } else {
-      rankedOutputs.push({ record: m, rank: committedCallRanks.get(id)! });
-    }
-  }
-  for (const m of backfill) {
-    rankedOutputs.push({
-      record: m,
-      rank: committedCallRanks.get(toolCallOutputId(m)!)!,
-    });
-  }
-  rankedOutputs.sort((a, b) => a.rank - b.rank);
-  const ordered = rankedOutputs.map((entry) => entry.record);
-  for (const m of rest) ordered.push(m);
-  return ordered;
+  for (const m of records) (toolCallOutputId(m) === null ? rest : outputs).push(m);
+  const rank = (m: T): number => committedCallRanks.get(toolCallOutputId(m)!)!;
+  outputs.sort((a, b) => rank(a) - rank(b));
+  return [...outputs, ...backfill, ...rest];
 }
