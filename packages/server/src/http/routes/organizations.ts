@@ -74,8 +74,7 @@ export class OrgRoutes {
       orgService: this.orgService,
       projectService: this.projectService,
       serverSettingsRepo: this.settings,
-      serveFile: (c, workspace, rel) =>
-        fileContentResponse(c, this.workspaceFiles, workspace, rel),
+      serveFile: (c, workspace, rel) => fileContentResponse(c, this.workspaceFiles, workspace, rel),
       agentDeletion: {
         agentConfigService: {
           exists: (projectId, agentId) => this.agentConfig.exists(projectId, agentId),
