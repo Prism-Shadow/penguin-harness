@@ -22,25 +22,25 @@
  */
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
+import { watchSocket } from "./api-socket.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const P = "password123";
 
 /** The mock model on a Project: one without credentials raises an onboarding overlay over every click. */
-async function configureModels(request, projectId) {
+async function configureModels(request, projectId, modelIds = ["claude-4-8"]) {
   const put = await request.put(`${BASE}/api/projects/${projectId}/models`, {
     data: {
       defaultModel: { provider: "custom", modelId: "claude-4-8" },
-      models: [
-        {
-          provider: "custom",
-          modelId: "claude-4-8",
-          apiKey: "sk-mock",
-          baseUrl: MOCK,
-          contextWindow: 200000,
-        },
-      ],
+      models: modelIds.map((modelId) => ({
+        provider: "custom",
+        modelId,
+        apiKey: "sk-mock",
+        baseUrl: MOCK,
+        contextWindow: 200000,
+      })),
     },
   });
   expect(put.ok(), `put models ${projectId}`).toBeTruthy();
@@ -113,16 +113,22 @@ async function twoProjects(request, user) {
 }
 
 /**
- * Records every browser request that names an Agent under a Project that has no such Agent —
- * in the path (`/api/projects/:p/agents/:a/…`), in an `agentId` query, or in a session-list
- * batch body — and every answer that says `agent_not_found`. Requests about Projects outside
+ * Records every request that names an Agent under a Project that has no such Agent — in the
+ * path (`/api/projects/:p/agents/:a/…`), in an `agentId` query, or in a session-list batch
+ * body — and every answer that says `agent_not_found`. Requests about Projects outside
  * `agentsOf` are not judged.
+ *
+ * Every call now rides the API socket as a frame, where `page.on("request")` cannot see it
+ * (`packages/web/src/api/socket.ts`); the socket is judged too, by the same rule, so this
+ * watch stays exactly as strong as it was over HTTP instead of quietly seeing nothing. The
+ * few calls HTTP still carries (auth, a read retried after a socket timeout) are judged by
+ * the page events as before, so neither transport escapes the watch.
  */
-function watchProjectAgentPairs(page, agentsOf) {
+function watchProjectAgentPairs(page, agentsOf, frames) {
   const bad = [];
   watched = bad;
-  page.on("request", (req) => {
-    const url = new URL(req.url());
+  const judgeRequest = (method, path, body) => {
+    const url = new URL(path, BASE);
     const parts = url.pathname.split("/").map((p) => decodeURIComponent(p));
     // ["", "api", "projects", projectId, kind, rest…]
     if (parts[1] !== "api" || parts[2] !== "projects" || parts[3] === undefined) return;
@@ -132,23 +138,43 @@ function watchProjectAgentPairs(page, agentsOf) {
     if (parts[4] === "agents" && parts[5] !== undefined && parts[5] !== "") named.push(parts[5]);
     const queried = url.searchParams.get("agentId");
     if (queried) named.push(queried);
-    if (parts[4] === "sessions" && parts[5] === "batch" && req.method() === "POST") {
-      const body = JSON.parse(req.postData() ?? "{}");
-      for (const r of body.requests ?? []) named.push(r.agentId);
+    if (parts[4] === "sessions" && parts[5] === "batch" && method === "POST") {
+      for (const r of body?.requests ?? []) named.push(r.agentId);
     }
     for (const agentId of named) {
       if (!known.has(agentId)) {
-        bad.push(`${req.method()} ${url.pathname}${url.search} names ${agentId} under ${parts[3]}`);
+        bad.push(`${method} ${url.pathname}${url.search} names ${agentId} under ${parts[3]}`);
       }
     }
+  };
+  const judgeAnswer = (method, path, status, body) => {
+    if (status !== 404) return;
+    const text = typeof body === "string" ? body : JSON.stringify(body ?? "");
+    if (text.includes("agent_not_found")) {
+      bad.push(`agent_not_found from ${method} ${new URL(path, BASE).pathname}`);
+    }
+  };
+  page.on("request", (req) => {
+    const url = new URL(req.url());
+    let body;
+    if (req.method() === "POST") {
+      try {
+        body = JSON.parse(req.postData() ?? "{}");
+      } catch {
+        body = undefined;
+      }
+    }
+    judgeRequest(req.method(), `${url.pathname}${url.search}`, body);
   });
   page.on("response", async (res) => {
     if (res.status() !== 404 || !res.url().includes("/api/")) return;
     const body = await res.text().catch(() => "");
-    if (body.includes("agent_not_found")) {
-      bad.push(`agent_not_found from ${res.request().method()} ${new URL(res.url()).pathname}`);
-    }
+    judgeAnswer(res.request().method(), new URL(res.url()).pathname, res.status(), body);
   });
+  frames.onCall((call) => judgeRequest(call.method, call.path, call.body));
+  frames.onAnswer((answer, call) =>
+    judgeAnswer(call.method, call.path, answer.status, answer.body),
+  );
   return bad;
 }
 
@@ -238,7 +264,7 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   // id (agentId is the page state table's key): first uninstall the Default RSI Toolkit's one
   // skill from the current (target) Project via the API, then switch over from the initial
   // Project's plugin library page — before the fix, the old Project's snapshot would overwrite
-  // the freshly fetched data, so "Manage installation" would always show "Installed."
+  // the freshly fetched data, so "Install on Agent" would always show "Installed."
   const del = await page.request.delete(
     `${BASE}/api/projects/${projectId}/agents/default_agent/skills/agent-optimization`,
   );
@@ -248,65 +274,66 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   await byName.first().click();
   await page.getByRole("button", { name: U }).first().click();
   await expect(generalAgent).toBeVisible();
-  await page.getByRole("link", { name: "插件市场" }).click();
+  // The plugin market is a system app: the App Center's tile opens it.
+  await page.getByRole("link", { name: "应用中心" }).click();
+  await page.locator('li[data-app="system_agent/plugins"] > button').click();
   await expect(page).toHaveURL(/\/plugins$/);
-  // The category sections are open on entry. agent-optimization is the Default RSI Toolkit's
-  // only skill.
-  await page.getByRole("button", { name: "管理安装 default-rsi-toolkit" }).click();
-  await expect(page.getByRole("button", { name: "卸载 default_agent" })).toBeVisible();
+  // agent-optimization is the Default RSI Toolkit's only skill. The market row opens its detail,
+  // whose 「已安装到」 lists the Agents that carry it, each with Uninstall; Escape closes it.
+  const openDetail = () =>
+    page.locator('[data-plugin="default-rsi-toolkit"] [data-store-open]').click();
+  const installedOn = page.locator("[data-installed-on]");
+  await openDetail();
+  await expect(installedOn.getByRole("button", { name: /^卸载 / })).toHaveCount(1);
   await page.keyboard.press("Escape");
 
-  // Staying on the plugin library page while switching to target: the same-named default_agent's state must flip to "Install" (not installed).
+  // Staying on the plugin library page while switching to target: the same-named default_agent
+  // no longer carries it, so the row reads Install and the detail lists no Agent.
   await page.getByRole("button", { name: U }).first().click();
   await byName.first().click();
-  await page.getByRole("button", { name: "管理安装 default-rsi-toolkit" }).click();
-  await expect(page.getByRole("button", { name: "安装 default_agent" })).toBeVisible();
+  await expect(
+    page.locator('[data-plugin="default-rsi-toolkit"] [data-market-action="install"]'),
+  ).toBeVisible();
+  await openDetail();
+  await expect(
+    page.getByRole("button", { name: "安装到 Agent default-rsi-toolkit" }),
+  ).toBeVisible();
+  await expect(installedOn).toHaveCount(0);
   await page.keyboard.press("Escape");
 });
-
-/**
- * These tests observe HTTP requests (`page.route`, `waitForResponse`/`waitForRequest`); the API
- * socket would carry those calls as frames, invisible to Playwright. Leave the page on the HTTP
- * transport the assertions are written for.
- */
-async function useHttpTransport(page) {
-  await page.addInitScript(() => {
-    Object.defineProperty(window, "WebSocket", { value: undefined, configurable: true });
-  });
-}
 
 test("a late Agent list of the Project just left never shows under the new one", async ({
   page,
 }) => {
   const { a, agentsOf } = await twoProjects(page.request, userFor("projlate"));
-  const bad = watchProjectAgentPairs(page, agentsOf);
-  await useHttpTransport(page);
+  const frames = await watchSocket(page);
+  const bad = watchProjectAgentPairs(page, agentsOf, frames);
   await page.addInitScript((projectId) => {
     localStorage.setItem("penguin.lastProjectId", projectId);
   }, a);
 
-  // A's first Agent list is held back until after the switch to B has been answered.
-  let held = true;
-  await page.route(
-    (url) => url.pathname === `/api/projects/${a}/agents`,
-    async (route) => {
-      if (held) {
-        held = false;
-        await new Promise((resolve) => setTimeout(resolve, 3_000));
-      }
-      await route.continue();
-    },
-  );
-  const lateAnswer = page.waitForResponse(
-    (res) => new URL(res.url()).pathname === `/api/projects/${a}/agents`,
-  );
+  // Release precisely the first A list after B renders, even on a slow runner.
+  const agentsPath = `/api/projects/${a}/agents`;
+  const firstCall = frames.nextCall((call) => call.path === agentsPath);
+  const gate = Promise.withResolvers();
+  frames.slowDown(async (call) => {
+    if (call.path === agentsPath) {
+      frames.slowDown(null);
+      await gate.promise;
+    }
+    return 0;
+  });
 
-  await page.goto("/agents");
-  await switchProject(page, "Alpha Project", "Beta Project");
   const main = page.getByRole("main");
-  await expect(main.getByText("Beta Agent", { exact: true })).toBeVisible();
-
-  // A's answer lands now, after B's: it must change nothing on screen.
+  await page.goto("/agents");
+  const held = await firstCall;
+  const lateAnswer = frames.nextAnswer((call) => call.id === held.id);
+  try {
+    await switchProject(page, "Alpha Project", "Beta Project");
+    await expect(main.getByText("Beta Agent", { exact: true })).toBeVisible();
+  } finally {
+    gate.resolve();
+  }
   await lateAnswer;
   await page.waitForTimeout(1_500);
   await expect(main.getByText("Beta Agent", { exact: true })).toBeVisible();
@@ -320,8 +347,8 @@ test("on a slow machine, quick Project switches keep each Project's Agents and c
   test.setTimeout(180_000);
   const user = userFor("projslow");
   const { a, b, sessions, agentsOf } = await twoProjects(page.request, user);
-  const bad = watchProjectAgentPairs(page, agentsOf);
-  await useHttpTransport(page);
+  const frames = await watchSocket(page);
+  const bad = watchProjectAgentPairs(page, agentsOf, frames);
   await page.addInitScript(
     ({ a, b, user }) => {
       localStorage.setItem("penguin.lastProjectId", a);
@@ -339,14 +366,7 @@ test("on a slow machine, quick Project switches keep each Project's Agents and c
   const cdp = await page.context().newCDPSession(page);
   await cdp.send("Emulation.setCPUThrottlingRate", { rate: 6 });
   const random = seededRandom(20261015);
-  await page.route(
-    (url) => url.pathname.startsWith("/api/"),
-    async (route) => {
-      const delay = 100 + Math.floor(random() * 700);
-      await new Promise((resolve) => setTimeout(resolve, delay));
-      await route.continue().catch(() => undefined);
-    },
-  );
+  frames.slowDown(() => 100 + Math.floor(random() * 700));
 
   const conversationOf = (projectId) => new RegExp(`/chat/(${sessions[projectId]}|new)$`);
   await page.goto(`/chat/${sessions[a]}`);
@@ -389,8 +409,8 @@ test("on a slow machine, quick Project switches keep each Project's Agents and c
 
   // The cost center, opened on A's Agent by its deep link (an in-app navigation), then B.
   await switchProject(page, "Beta Project", "Alpha Project");
-  const filtered = page.waitForRequest((req) => {
-    const url = new URL(req.url());
+  const filtered = frames.nextCall((call) => {
+    const url = new URL(call.path, BASE);
     return (
       url.pathname === `/api/projects/${a}/usage` &&
       url.searchParams.get("agentId") === "alpha_only"

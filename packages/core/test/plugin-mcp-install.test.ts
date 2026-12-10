@@ -18,13 +18,11 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { parseDocument, parse as parseYaml } from "yaml";
 import type { YAMLSeq } from "yaml";
-import {
-  libraryPlugin,
-  useInstalledPluginPrefix,
-  usePushedPluginLibrary,
-} from "../src/plugins/index.js";
+import { libraryPlugin, useInstalledPluginPrefix, usePushedPluginLibrary } from "../src/index.js";
+import { pluginPackage } from "./helpers/plugin-packages.js";
 import {
   McpServerNameTakenError,
+  agentDir,
   assertPluginMcpServersInstallable,
   installPlugin,
   listInstalledMcpServers,
@@ -57,13 +55,15 @@ async function write(dir: string, files: Record<string, string>): Promise<void> 
 const skill = (name: string) =>
   `---\nname: ${name}\ndescription: Do ${name}.\nversion: 2026.10.01.1\n---\n\nBody.\n`;
 
-/** A plugin package's files: a package.json declaring `servers`, and one skill when `withSkill`. */
-const toolsPackage = (servers: unknown[], withSkill = true): Record<string, string> => ({
-  "package.json": JSON.stringify({
-    name: "@acme/tools",
-    version: "1.0.0",
-    penguin: { mcp_servers: servers },
-  }),
+/** A plugin package's files: a table declaring `servers`, and one skill when `withSkill`. */
+const toolsPackage = (
+  servers: Array<Record<string, unknown>>,
+  withSkill = true,
+): Record<string, string> => ({
+  ...pluginPackage(
+    { name: "@acme/tools" },
+    { mcpServers: servers, ...(withSkill ? { skills: ["tools-guide"] } : {}) },
+  ),
   ...(withSkill ? { "skills/tools-guide/SKILL.md": skill("tools-guide") } : {}),
 });
 
@@ -79,11 +79,14 @@ async function setUp(packages: Record<string, Record<string, string>>): Promise<
       name: "host",
       dependencies: { "@penguinharness/sample": "*" },
     }),
-    "node_modules/@penguinharness/sample/package.json": JSON.stringify({
-      name: "@penguinharness/sample",
-      version: "1.0.0",
-      description: "Sample.",
-    }),
+    ...Object.fromEntries(
+      Object.entries(
+        pluginPackage(
+          { name: "@penguinharness/sample", description: "Sample." },
+          { skills: ["sample"] },
+        ),
+      ).map(([rel, text]) => [`node_modules/@penguinharness/sample/${rel}`, text]),
+    ),
     "node_modules/@penguinharness/sample/skills/sample/SKILL.md": skill("sample"),
   });
   const prefix = path.join(root, "prefix");
@@ -134,21 +137,27 @@ const local = {
 };
 
 describe("a plugin's MCP servers on an Agent", () => {
-  it("appends the plugin's servers with provenance, resolving ${PLUGIN_ROOT} to the package directory and leaving vault references as written", async () => {
+  it("appends the plugin's servers with provenance and its npm version, resolving ${PLUGIN_ROOT} to the package directory and leaving vault references as written", async () => {
     const prefix = await setUp({ "@acme/tools": toolsPackage([cloudflare, local]) });
     await installPlugin(root!, PROJECT, AGENT, libraryPlugin("tools")!);
     const dir = path.join(prefix, "node_modules", "@acme", "tools");
     expect(await storedServers()).toEqual([
-      { name: "cloudflare-api", plugin: "tools", config: cloudflare.config },
+      {
+        name: "cloudflare-api",
+        plugin: "tools",
+        pluginVersion: "1.0.0",
+        config: cloudflare.config,
+      },
       {
         name: "local-tools",
         plugin: "tools",
+        pluginVersion: "1.0.0",
         config: { command: "node", args: [`${dir}/server.mjs`], cwd: dir },
       },
     ]);
     // The skills land beside them, as before.
     await expect(
-      fs.access(path.join(root!, PROJECT, "agents", AGENT, "agent_state", "skills", "tools-guide")),
+      fs.access(path.join(agentDir(root!, PROJECT, AGENT), "agent_state", "skills", "tools-guide")),
     ).resolves.toBeUndefined();
   });
 
@@ -163,20 +172,14 @@ describe("a plugin's MCP servers on an Agent", () => {
     );
     expect(await fs.readFile(configFile(), "utf8")).toBe(before);
     await expect(
-      fs.access(path.join(root!, PROJECT, "agents", AGENT, "agent_state", "skills", "tools-guide")),
+      fs.access(path.join(agentDir(root!, PROJECT, AGENT), "agent_state", "skills", "tools-guide")),
     ).rejects.toThrow();
   });
 
   it("refuses a request whose plugins ship the same server name, naming the plugin that holds it", async () => {
     await setUp({
       "@acme/tools": toolsPackage([cloudflare]),
-      "@acme/cf": {
-        "package.json": JSON.stringify({
-          name: "@acme/cf",
-          version: "1.0.0",
-          penguin: { mcp_servers: [cloudflare] },
-        }),
-      },
+      "@acme/cf": pluginPackage({ name: "@acme/cf" }, { mcpServers: [cloudflare] }),
     });
     await expect(
       assertPluginMcpServersInstallable(root!, PROJECT, AGENT, [
@@ -203,7 +206,7 @@ describe("a plugin's MCP servers on an Agent", () => {
 
     expect(await storedServers()).toEqual([
       { name: "mine", config: { url: "https://own.example.com/mcp" } },
-      { name: "cloudflare-api", plugin: "tools", config: moved.config },
+      { name: "cloudflare-api", plugin: "tools", pluginVersion: "1.0.0", config: moved.config },
     ]);
     expect(await fs.readFile(configFile(), "utf8")).toContain("# my own server");
   });
@@ -216,7 +219,12 @@ describe("a plugin's MCP servers on an Agent", () => {
     expect(await uninstallMcpServer(root!, PROJECT, AGENT, "mine")).toBe(true);
     expect(await uninstallMcpServer(root!, PROJECT, AGENT, "mine")).toBe(false);
     expect(await storedServers()).toEqual([
-      { name: "cloudflare-api", plugin: "tools", config: cloudflare.config },
+      {
+        name: "cloudflare-api",
+        plugin: "tools",
+        pluginVersion: "1.0.0",
+        config: cloudflare.config,
+      },
     ]);
   });
 

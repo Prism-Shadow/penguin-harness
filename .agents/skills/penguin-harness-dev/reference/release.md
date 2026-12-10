@@ -16,7 +16,7 @@ each is worth knowing because they fail at different points of the run:
 - **0.2.14** failed in `Publish npm packages` at its *test* step. The job stamps the tag's version
   into every package it publishes, the sandbox backends included (they sit on their own line at
   0.2.3 in the repo), but not into the server's embedded index of those backends
-  (`packages/server/src/plugin/builtin-index.json`), and `plugin-registry.test.ts` compares the two.
+  (`library/plugin/src/builtin-index.json`), and `plugin-registry.test.ts` compares the two.
   CI never stamped, so it was green. Nothing was published; shipped again as 0.2.15.
 
 A `release/**` branch proves the signed matrix before the tag exists, which is what 0.2.10 bought.
@@ -46,6 +46,30 @@ Since 0.2.15 the npm job's stamping and its test suites live in `scripts/release
 `npm packaging` job runs that same script on every pull request — stamp with the repo's version,
 build, run the suites — so the tree the release tests is one CI already tested. A file that copies a
 package's version is stamped there too; add any new one to the script, not to the workflow.
+
+### The npm job's suites run without the docs bundle
+
+CI's `npm packaging` job runs only `release-npm.sh test-smoke`; the full suites run in the test
+jobs, which build with `PENGUIN_BUILD_JS_ONLY=1` and so build no docs bundle. The npm job runs them
+after a full `pnpm -r build`, which puts the bundle in `packages/server/dist/docs-bundle` and
+`packages/docs/references/dist/docs-bundle` — exactly where a source checkout's server looks. With
+it present, every test server starts the background `$PENGUIN_HOME/docs` sync
+([#2055](https://github.com/Prism-Shadow/penguin-harness/pull/2055)) and leaves it writing past
+dispose, so the tests that delete or measure their data root race it. 0.2.22's npm
+job failed that way on all three attempts: four `hmr-host` teardowns with ENOTEMPTY under
+`docs/reference/interfaces`, and `storage.test.ts` counting ~124 KB of docs under "other".
+
+So the workflow moves both bundle directories aside for `release-npm.sh test` and back before
+publishing, and fails if the server package lost its bundle. That is the condition the release's
+own `validate` gate already tested every suite in, not a narrower one. The release workflow is
+read from the dispatching ref while the scripts come from the tag, so this lives in `release.yml`,
+where a dispatch of main's workflow applies it to an unmoved tag: that is how 0.2.22 reached npm.
+
+A dispatch for a tag whose Release exists skips `validate`, `desktop` and `release`, but reruns
+`mirror-oss` (idempotent: identical objects are skipped), both npm jobs (versions already on npm
+are skipped) and `docker`, which rebuilds and pushes the version's image again — a new digest under
+the same tag, since the build is not reproducible byte for byte. When the image was already pushed,
+dispatch with `-f docker=false`.
 
 ### A package npm has never seen cannot be published by the release
 
@@ -79,15 +103,82 @@ credential, by design.
 A name that is not ready to be public is marked `"private": true` instead. The release skips it,
 and `check-publishable.mjs` fails if a published package depends on it.
 
+## The runner image is a build input
+
+`ubuntu-latest` is a label, and it moves. node-pty publishes prebuilt bindings for darwin and
+win32 only, so on Linux its binding is compiled when it is installed, against the installing
+machine's glibc — and the release used to ship the copy its runner compiled. Through 0.2.18 that
+runner was Ubuntu 24.04 and the binding needed GLIBC_2.34. For 0.2.19 the label had become Ubuntu
+26.04, whose glibc 2.42 versions `cfsetispeed` and `cfsetospeed` anew, and the binding needed
+GLIBC_2.42: every terminal on a Linux machine with an older glibc failed with "version
+`GLIBC_2.42' not found" ([#1900](https://github.com/Prism-Shadow/penguin-harness/issues/1900)).
+0.2.19 and 0.2.20 shipped it, and nothing failed, because every runner that built or tested it had
+that glibc. The desktop's install image was the other half: packed on macOS, it carried no Linux
+binding at all.
+
+Since then:
+
+- `scripts/build-linux-pty.sh` builds both Linux bindings in a pinned
+  `quay.io/pypa/manylinux_2_28_<machine>` image (glibc 2.28, the floor nodejs.org's Node 24
+  needs), once per run, through `.github/workflows/linux-pty.yml`.
+- Every job that packs node-pty stages them first (`scripts/stage-linux-pty.mjs`): into
+  `prebuilds/linux-x64` and `prebuilds/linux-arm64`, and in place of the runner-built
+  `build/Release` binding — before the carried store, the install image or `lib/` is packed.
+- `scripts/check-native-glibc.mjs` reads what ships — the payload tarballs, the carried store, the
+  desktop's `dist/` and plugins — and fails the release, the desktop build and CI's npm packaging
+  when a Linux `*.node` needs glibc newer than 2.28, or when a carrier lacks either binding.
+
+So: check the property that matters on the artifact itself, never by its passing on a runner that
+happens to satisfy it. A new native dependency goes through the same check. Raising the floor is
+a decision with three places to move together: `GLIBC_FLOOR` in the check, the manylinux image in
+the build script, and `TERMINAL_GLIBC` in `packages/server/src/machines/diagnose.ts`.
+
 ## Order
 
 1. Branch `release/<version>` off `main`, in a worktree.
 2. Prepare everything below and push the branch. `desktop-build.yml` runs the full signed
    matrix on any push to `release/**` — that is the point of the branch.
-3. Open the PR, `release: <version> — <one line>`. Merge when the matrix and `ci` are green.
+3. Open the PR, `release: <version> — <one line>`. Its `ci` tests on Linux only, as every pull
+   request's does since [#2082](https://github.com/Prism-Shadow/penguin-harness/pull/2082), while
+   the tag's `validate` job runs the same workflow on Linux, macOS and Windows. So run that
+   matrix on the branch too, right after the push: `gh workflow run ci.yml --ref
+   release/<version> -f platforms=all`. A macOS or Windows failure found there costs a push;
+   found in `validate`, it costs the version number. Merge when the signed matrix, `ci` and that
+   run are green.
 4. Tag `v<version>` on the merge commit. `release.yml` reads
    `changelog/<version>/RELEASE.md` **out of the tag's own checkout** — a RELEASE.md added
    afterwards never reaches the Release page.
+
+## Keep the signed macOS build off the critical path
+
+The Apple-signed and notarized macOS build is the longest job in both runs that matter, and it runs
+twice per release: once on the `release/<version>` push (`desktop-build.yml`), once from the tag
+(`release.yml`). 0.2.20's tag run spent 75 minutes in it; 0.2.21's spent 78, inside a 4 h 54 min
+run — validate about 1 h 15 min, `Publish npm packages` 14 min, the signed macOS build 78 min, the
+`release` job 14 min, then the Docker image 80 min. What users wait for is the installers: the
+Release page, with every installer on it, appears when the `release` job ends (about 3 h 20 min
+into 0.2.21's run). The Docker image builds after that and delays nothing a desktop user sees, so
+its length is not worth optimising. Plan the day around the two signed builds:
+
+- **Before branching, check what the tag will need.** `node scripts/check-publishable.mjs
+  --registry --strict` passes (no npm name the release has never published), `npm view
+  @prismshadow/penguin-cli dist-tags.latest` shows the previous release, and the last nightly
+  `desktop-build.yml` run on `main` signed successfully. A nightly macOS job *cancelled* by a newer
+  push to `main` is not a signing failure; one that failed in a signing or notarization step is,
+  and it fails the release the same way.
+- **Push `release/<version>` once, complete.** Every push to `release/**` restarts the full signed
+  matrix, and the workflow has no path filter, so a prose-only follow-up costs another 75–80
+  minutes before the PR may merge. Finish the changelog fold, the version bump, `RELEASE.md`, the
+  release-notes entry and the blog post first; take the screenshots against a local build; then
+  push the branch. Push again only to fix something the matrix or `ci` found.
+- **Work while it signs.** Polish prose, review the blog pages, or prepare the next change during
+  the matrix; wait on the run with one long watcher (`gh run watch <id>`), not short polls.
+- **Tag as soon as the release PR merges**, on the merge commit. The tag run repeats the signed
+  build; nothing in it can be pre-warmed from the branch run.
+- **When a job fails, rerun only that job** (`gh run rerun <id> --failed`). npm publishing and the
+  OSS mirror are idempotent, and a re-run on the same tag skips what already exists. Re-running the
+  whole workflow repeats the signed build for nothing, and moving the tag is never an option (see
+  above).
 
 ## What changes
 
@@ -97,18 +188,38 @@ and `check-publishable.mjs` fails if a published package depends on it.
 | `changelog/<version>/RELEASE.md` | New. The Release body, verbatim. Shape below. |
 | `CHANGELOG.md`, `CHANGELOG.zh.md` | One line at the top, linking `changelog/<version>/`. |
 | `packages/web/src/lib/release-notes-data.ts` | One entry at the top: the version, the release line's date, and 2–5 short user-facing lines in zh and in en (App Store "What's New" register, no internal names). The App info dialog renders it; it is edited here and nowhere else. |
-| `README.md`, `README.zh.md` | The Docker example pins the exact version (`hiyouga/penguinharness:<version>`). |
-| `package.json`, `packages/*/package.json`, `plugins/*/package.json` | Version, in lockstep. |
+| `package.json`, `packages/*/package.json`, `library/*/package.json`, `plugins/*/package.json` | Version, in lockstep, except the plugins in `scripts/lib/own-version-plugins.mjs`. |
 | `packages/core/src/index.ts` | `export const VERSION`. |
+| `library/plugin/src/builtin-market.json` | Refreshed from the community repository's `main` (`Prism-Shadow/penguin-harness-community`, a fresh checkout): `node scripts/sync-market-assets.mjs <community checkout>` copies `assets/plugins/market.json` over `builtin-market.json`, dropping each plugin's legacy `cover` (ignored by the server; see `changelog/0.2.22/2026-12-08-backward-compatibility.md`) and keeping its `coverShot`, the opt-in screenshot cover. Then `pnpm exec prettier --write library/plugin/src/builtin-market.json`, so only the formatting differs. The server answers with this copy until the published document arrives; the landing site falls back to it. Run the server's `plugin-market.test.ts` afterwards: a copy the server refuses fails it. No picture ships: covers are drawn by the page unless an entry names a `coverShot`, and the server fetches icons and screenshots. The copy is the community document's: a `coverShot` set only here is lost on the next sync, so set it in the community document. |
 | `packages/landing/content/blog/penguinharness-<v-with-dashes>.{en,zh}.md` | The post pair. |
-| `packages/landing/test/blog.test.ts` | The new slug joins the expected list. |
 
 **Anything whose version already differs is a decision, not a sweep.** Bump what sits on the
 previous release's number without thinking about it. For the rest, decide and record the decision
 in the PR body:
 
 - `plugins/sandbox-*` track their own line deliberately — leave them. The release stamps the
-  tag's version on them when it publishes, as on every plugin.
+  tag's version on them when it publishes, as on every plugin but the next case.
+- A plugin listed in `scripts/lib/own-version-plugins.mjs` (`computer-use`) carries its own
+  version — leave it. The stamp and the npm chain skip it; the release job attaches its tarball to
+  the Release (`scripts/pack-own-plugins.mjs`), and `publish-own-plugins` publishes that file to
+  npm once the repository variable `NPM_TRUSTED_PUBLISHING` is `true`. Its version moves in the
+  pull request that changes the package (`check-plugin-versions.mjs`), never at release.
+- An external built-in plugin (a `@penguinharness/*` package from another repository, pinned in
+  `packages/server`, `packages/cli` and `packages/desktop`; `plugins/README.md`) is not on the
+  release's line at all. The stamp and `check-plugin-versions.mjs` leave it alone and the release
+  publishes nothing for it; its version moves only through a pin-raising pull request after its
+  own release is registered in the plugin index. The pin takes one of two forms, and the pull
+  request follows it:
+  - a GitHub Release asset URL in `devDependencies`, what the RSI toolkits and
+    `@penguinharness/rsi-workbench` use: change the URL in each host that pins it and run
+    `pnpm install`. pnpm's `minimumReleaseAge` reads a registry version's publish time, which a URL
+    does not have, so this form needs no `minimumReleaseAgeExclude` entry;
+  - an exact npm version in `dependencies`: change the three versions, move its
+    `<name>@<version>` entry in `minimumReleaseAgeExclude` (`pnpm-workspace.yaml`) to the new
+    version, and run `pnpm install`.
+
+  The build fetches its locked tarball, so a release run needs GitHub or npm (or the index's
+  github channel) the way it needs the registry for the native dependencies.
 - A package created mid-cycle at whatever number its author typed is the other case. `packages/hmr`
   arrived from #656 at 0.2.9 and was pulled into lockstep at 0.2.12: it is `private: true` and never
   published, so nothing ships wrong either way, and a package inside `packages/*` sitting three
@@ -141,19 +252,13 @@ frontmatter, one lead paragraph, then a `##` section per highlight with its scre
 migrations that need a restart, plugins that must be installed on existing Agents, renamed flags,
 routes that moved. Say what breaks and what to do, one bullet each.
 
-Images are written `/blog-assets/<name>` and resolved by `blogAssetUrl`; never paste the raw
-host. Screenshots are named `penguinharness-<v-with-dashes>-<feature>-<lang>.png` and **shot once
-per UI language** — the post pair references `-en.png` and `-zh.png` separately.
-
-The assets live in the sibling `Prism-Shadow/penguin-harness-community` repo under
-`blog-assets/`, not here.
+Images follow `reference/authoring.md`'s host, path and language-suffix rule; a release's
+screenshots are named `penguinharness-<v-with-dashes>-<feature>-<lang>.png`.
 
 ## Screenshots
 
-Captured, not mocked: drive the app through the Playwright harness in `packages/web/e2e/` with
-its mock LLM against a scratch `PENGUIN_HOME` — never `~/.penguin`, which is real data. Shoot at
-`deviceScaleFactor: 2` and crop to the feature rather than the window. Check every frame for what
-must not ship: absolute paths carrying a home directory, API keys, and mock-model filler text.
+Capture follows `reference/authoring.md`'s rule ("Blog posts, and where their images live"); the
+release's filenames are in "The blog post" above.
 
 ## Polishing the prose
 
@@ -167,7 +272,7 @@ is enabled on a given key: a 403 `model_access_denied`, or a 401 `invalid_model`
 user which model to use rather than picking one. `glm-5.3-flash` reasons before it answers, so its
 reasoning counts against `max_tokens`: a small cap returns `finish_reason: length` with no text.
 
-`scripts/polish-release-prose.mjs` beside this file carries the instruction and does the call:
+`scripts/polish-release-prose.mjs` carries the instruction and does the call:
 
 ```sh
 TOKENDANCE_KEY_FILE=~/.config/tokendance-key \
@@ -178,28 +283,11 @@ It prints to stdout; `--write` rewrites the file, `--model <id>` overrides the d
 
 The register to ask for is **VS Code's release notes**: a developer writing for developers, plain
 and unhyped, each section leading with what changed in one sentence, concrete nouns and numbers
-carrying the weight. The instruction that produces it:
-
-> You are editing the release notes of PenguinHarness, an open-source TypeScript harness for AI
-> agents. The audience is developers deciding whether to upgrade.
->
-> Voice and shape — follow VS Code's release notes:
-> - A developer writing for developers. Plain, direct, unhyped.
-> - Lead each section with what changed, in one sentence. Then the detail that makes it usable.
-> - Concrete nouns, numbers, defaults, limits, flags and file names carry the weight. Adjectives do not.
-> - Short paragraphs. One idea each. Prefer a sentence over a clause pile.
-> - No marketing register: no "powerful", "seamless", "revolutionary", "we are excited to".
-> - No second-person cheerleading and no rhetorical questions.
->
-> Hard constraints:
-> - Preserve every technical fact exactly: names, numbers, versions, paths, flags, defaults,
->   limits, error codes, command lines. Never invent one, never round one, never drop one.
-> - Preserve the Markdown structure as given: heading levels and order, image references and their
->   alt text, code fences and their contents, link targets. Edit prose only.
-> - Keep the input's language. English in, English out. Chinese in, Chinese out. Do not translate.
-> - If a sentence is already good, leave it alone. Polishing is not rewriting.
->
-> Return only the polished Markdown. No preamble, no commentary, no fences around the whole document.
+carrying the weight. The full instruction is the `INSTRUCTION` constant in
+`.agents/skills/penguin-harness-dev/scripts/polish-release-prose.mjs`; read it there rather than
+copying it here, because it also carries the hard rules a shorter version misses — spaced em
+dashes, "a clause is a fact too", "a list stays a list", no heading the document did not have, and
+the full banned-word list.
 
 **Read the result against the source before taking it**, and check it mechanically first. Over one
 release the model, told plainly not to, still: added an `# H1` title the document did not have,

@@ -3,7 +3,7 @@
  * Each machine's Agents (lib/machine-agent-lists.ts), as the Agents page, the plugin market and
  * the session list read them.
  *
- * One list across servers (`mixAgents`), as the Agents page and Manage installs show it:
+ * One list across servers (`mixAgents`), as the Agents page and Install on Agent show it:
  * - A machine's Agents fall where their creation puts them among this server's: no machine goes
  *   first.
  * - Agents created at the same moment go by id, then this server's first, then by machine name.
@@ -21,7 +21,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { setActiveStrings, zh } from "../src/lib/strings";
+import { S, setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import {
   mixAgents,
@@ -29,6 +29,7 @@ import {
   useMachineAgents,
 } from "../src/lib/machine-agent-lists";
 import type { MachineAgents } from "../src/lib/machine-agent-lists";
+import { remoteAgentsEmpty } from "../src/lib/machine-link";
 import { publishMachinesChanged } from "../src/state/machines";
 import { useProject } from "../src/state/project";
 import { PROJECT_ID, agentServer, mountAgentApp } from "./helpers/agent-app";
@@ -71,6 +72,19 @@ describe("mixAgents", () => {
       [machine("zeta", [agent("b", at), agent("a", at)]), machine("alpha", [agent("b", at)])],
     );
     expect(read(rows)).toEqual(["a@zeta", "b", "b@alpha", "b@zeta"]);
+  });
+
+  it("retains each host's plugin count for the same Agent id, including an unreported older host", () => {
+    const same = agent("default_agent");
+    const rows = mixAgents(
+      [{ ...same, pluginCount: 0 }],
+      [machine("alpha", [{ ...same, pluginCount: 2 }]), machine("beta", [same])],
+    );
+    expect(rows.map(({ agent, on }) => [on?.machine.label ?? "local", agent.pluginCount])).toEqual([
+      ["local", 0],
+      ["alpha", 2],
+      ["beta", undefined],
+    ]);
   });
 
   it("puts an Agent with no creation time last", () => {
@@ -183,6 +197,25 @@ describe("each machine's Agent list", () => {
     await run(() => publishMachineAgentsChanged("gpu1"));
     await waitFor(() => shown("gpu-box")?.startsWith("not live") === true);
     expect(shown("gpu-box")).toMatch(/^not live \(.*gpu1 did not answer\): default_agent,helper$/);
+    expect(listReads(server, "gpu1")).toBe(2);
+  });
+
+  it("takes a web page a machine answered for a failure, and keeps the list it had", async () => {
+    const server = await openProbe([GPU]);
+    await waitFor(() => shown("gpu-box") === "live: default_agent,helper");
+
+    // Something in front of the machine serves a page instead of forwarding the read. The page
+    // rides the socket as text, and the client judges it as it judges any answer that is not the
+    // server's: the machine did not answer, with the page's sentence as the reason. What the
+    // probe renders is its last known Agents — a string never reaches the list where a list of
+    // Agents belongs (the `.map` in the probe is the render that would break).
+    server.pageNext("gpu1", /\/agents$/);
+    await run(() => publishMachineAgentsChanged("gpu1"));
+    const page = S.errors.notTheServer.page(200);
+    await waitFor(() => shown("gpu-box")?.startsWith("not live") === true);
+    expect(shown("gpu-box")).toBe(
+      `not live (${remoteAgentsEmpty("connected", page)}): default_agent,helper`,
+    );
     expect(listReads(server, "gpu1")).toBe(2);
   });
 

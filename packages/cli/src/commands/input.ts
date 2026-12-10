@@ -9,50 +9,67 @@
  * `[latest]` line on stderr — see resolveSessionTarget), which makes bare `penguin
  * session input` the answer to "what did my agent last say".
  *
- * With `-m`: a running session gets the text as steering (POST /steer, delivered between
- * turns); an idle one gets a new task (POST /tasks). The default waits and renders the
- * stream until the turn completes; `--timeout` bounds the wait with soft-yield
- * semantics — on expiry the command detaches (exit 0, the task keeps running
+ * With `-m`: one POST /tasks with `steerIfBusy`, whatever the session is doing — an idle one
+ * starts a new task, a running one takes the text as steering (delivered between turns), and
+ * one compacting or between runs queues it behind the run under way. The default waits and
+ * renders the stream until the turn completes — for a queued message, the run it starts;
+ * Ctrl-C while it is still queued withdraws it rather than stopping the run ahead. A turn that
+ * ends aborted or failed (a fatal or exhausted request, a failed compaction) exits 1, and
+ * `--json` reports `failed` with the record's `error`. `--timeout` bounds the wait with
+ * soft-yield semantics — on expiry the command detaches (exit 0, the task keeps running
  * server-side) instead of erroring. `--timeout 0` is the degenerate window: return
  * immediately after delivery — the one timeout knob covers "don't wait" too.
  *
  * Without `-m`: **poll** — print the session's most recent complete assistant text
- * (an idempotent last-answer snapshot from the messages tail; thinking and tool output
- * are skipped), mirroring `input_subagent`'s empty-prompt semantics. Nothing is queued
- * or steered. A running session is waited on (silently, no rendering) up to the window
- * before the snapshot is taken; still running at expiry prints the current latest text
- * plus the still-running note, exit 0 (`--timeout 0` snapshots immediately).
+ * (an idempotent last-answer snapshot from the messages tail; thinking, tool output and
+ * compaction summaries are skipped), mirroring `input_subagent`'s empty-prompt semantics.
+ * Nothing is queued or steered. A running session is waited on (silently, no rendering) up
+ * to the window before the snapshot is taken; still running at expiry prints the current
+ * latest text plus the still-running note, exit 0 (`--timeout 0` snapshots immediately).
  *
  * The fragment search scopes to the project (PENGUIN_PROJECT_ID / default_project);
  * a full session id needs no scope.
  * Docs: /docs/cli § "penguin session input".
  */
 import type { Command } from "commander";
-import { isModelMessage, type AmspRecord } from "@prismshadow/penguin-core";
-import { toFallbackMarkdown } from "@prismshadow/penguin-core/a2ui";
+import { isEventMessage, isModelMessage, type AmspRecord } from "@prismshadow/penguin-core";
+import type { TaskCreateResponse } from "@prismshadow/penguin-server/api";
+import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import { StreamRenderer, dim } from "../render.js";
 import { parseDurationMs } from "../duration.js";
-import { promptApproval } from "../approval.js";
+import type { Messages } from "@prismshadow/penguin-server/cli";
 import {
+  promptApproval,
   resolveAgentId,
   resolveConnection,
   resolveProjectId,
   ServerClient,
   shortSessionId,
-} from "../client.js";
+} from "@prismshadow/penguin-server/cli";
+
 import { getSessionInfo, getSessionMessages, resolveSessionTarget } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
-import type { Messages } from "../i18n.js";
 
-/** The most recent complete assistant text of the main session (poll's snapshot); null when none exists yet. */
+/**
+ * The most recent complete assistant text of the main session (poll's snapshot); null when none
+ * exists yet. A compaction's summary, between its `compaction_begin` and `compaction_end` (or
+ * the end of the history while one is open), is no answer.
+ */
 export function latestAssistantText(messages: AmspRecord[]): string | null {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const msg = messages[i]!;
-    if ((msg.origin?.length ?? 0) > 0 || !isModelMessage(msg)) continue;
+  let latest: string | null = null;
+  let inCompaction = false;
+  for (const msg of messages) {
+    if ((msg.origin?.length ?? 0) > 0) continue;
+    if (isEventMessage(msg)) {
+      if (msg.payload.type === "compaction_begin") inCompaction = true;
+      if (msg.payload.type === "compaction_end") inCompaction = false;
+      continue;
+    }
+    if (inCompaction || !isModelMessage(msg)) continue;
     const p = msg.payload as { type?: string; role?: string; text?: string };
-    if (p.type === "text" && p.role !== "user" && typeof p.text === "string") return p.text;
+    if (p.type === "text" && p.role !== "user" && typeof p.text === "string") latest = p.text;
   }
-  return null;
+  return latest;
 }
 
 /** Registers `input` under the `penguin session` group (see session.ts). */
@@ -130,27 +147,20 @@ export function registerInputCommand(session: Command, t: Messages): void {
       }
 
       const text = String(opts.message);
-      // Running -> steer; idle -> task. The status read races the run ending, so the
-      // steer path falls back to a task on 409 (the same fallback the Web applies).
-      const post = async (running: boolean): Promise<void> => {
-        if (running) {
-          try {
-            await client.request("POST", `/api/sessions/${sessionId}/steer`, { text });
-            return;
-          } catch {
-            // 409 not_running (the task just ended): fall through to a normal task.
-          }
-        }
-        await client.request("POST", `/api/sessions/${sessionId}/tasks`, {
+      // One request whatever the Session is doing, as the chat sends its messages: idle, it
+      // starts a Task; running, the run takes it as steering; compacting or between runs, it
+      // waits in the queue for the run ahead to end. Choosing between /steer and /tasks on a
+      // status read raced the Session changing state, and a compacting one took neither.
+      const post = (): Promise<TaskCreateResponse> =>
+        client.request<TaskCreateResponse>("POST", `/api/sessions/${sessionId}/tasks`, {
           input: [{ type: "text", text }],
+          steerIfBusy: true,
         });
-      };
 
       if (timeoutMs === 0) {
         // The zero window: deliver and return — no subscription, no rendering. The
         // still-running note carries the id for the later poll/follow.
-        const info = await getSessionInfo(client, sessionId);
-        await post(info.status !== "idle");
+        await post();
         if (json) out.write(`${JSON.stringify({ sessionId, status: "running" })}\n`);
         else out.write(`${dim(t.client.stillRunning(shortSessionId(sessionId)))}\n`);
         return;
@@ -160,16 +170,29 @@ export function registerInputCommand(session: Command, t: Messages): void {
       const renderer = json ? undefined : new StreamRenderer(out, t);
       const texts: string[] = [];
       let interrupted = false;
+      /** The message's follow-up id while it waits in the queue; null otherwise. */
+      let queuedId: string | null = null;
+      let withdrawn = false;
       const onSigint = () => {
         if (interrupted) return;
         interrupted = true;
         if (!json) out.write(`\n${t.taskInterrupted()}\n`);
-        void client.request("POST", `/api/sessions/${sessionId}/abort`).catch(() => undefined);
+        const abort = (): void => {
+          void client.request("POST", `/api/sessions/${sessionId}/abort`).catch(() => undefined);
+        };
+        if (queuedId === null) return abort();
+        // Still queued: the run under way is somebody else's, so only the message goes. Refused,
+        // it has just started, and the run under way is its own.
+        const followUp = `/api/sessions/${sessionId}/follow-ups/${encodeURIComponent(queuedId)}`;
+        client.request("DELETE", followUp).then(() => {
+          withdrawn = true;
+          stream.close();
+        }, abort);
       };
       process.on("SIGINT", onSigint);
       try {
-        const state = await stream.waitReady();
-        await post(state !== "idle");
+        await stream.waitReady();
+        const delivered = await post();
         // The soft-yield clock starts once the message is delivered.
         const result = await watchTask(stream, {
           client,
@@ -181,6 +204,17 @@ export function registerInputCommand(session: Command, t: Messages): void {
             texts.push(chunk);
           },
           ...(timeoutMs !== undefined ? { deadlineMs: Date.now() + timeoutMs } : {}),
+          ...(delivered.queued === true && delivered.steered !== true
+            ? {
+                queued: {
+                  text,
+                  knownIds: stream.queuedAtReady,
+                  onQueued: (id: string | null) => {
+                    queuedId = id;
+                  },
+                },
+              }
+            : {}),
         });
         if (result.timedOut) {
           // Soft yield: detach, task keeps running server-side, exit 0.
@@ -193,16 +227,20 @@ export function registerInputCommand(session: Command, t: Messages): void {
           }
           return;
         }
+        // Withdrawn from the queue, the message ran nothing: whatever streamed was the run ahead's.
+        const end = withdrawn || result.withdrawn === true ? null : result.end;
+        const status = end?.status ?? "aborted";
         if (json) {
           out.write(
             `${JSON.stringify({
               sessionId,
-              status: result.aborted ? "aborted" : "completed",
-              text: texts.join("\n"),
+              status,
+              text: end === null ? "" : texts.join("\n"),
+              ...(end?.status === "failed" ? { error: end.error } : {}),
             })}\n`,
           );
         }
-        if (result.aborted) process.exitCode = 1;
+        if (status !== "completed") process.exitCode = 1;
       } finally {
         process.off("SIGINT", onSigint);
         stream.close();

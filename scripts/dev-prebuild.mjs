@@ -7,10 +7,17 @@
  * restart; but the CLI imports modules of packages/server at runtime (the lock, the token
  * minting, the version report…) from the server's dist, which the dev server itself, running
  * its source under tsx, never builds — so the prestep builds the server too, JavaScript only
- * (PENGUIN_BUILD_JS_ONLY, see packages/server/tsup.config.ts). Before it comes packages/hmr,
- * which that build inlines and the dev server imports; the server's build script also
+ * (PENGUIN_BUILD_JS_ONLY, see packages/server/tsup.config.ts). Before it come packages/hmr and
+ * packages/theme-pack, which that build inlines and the dev server imports (theme-pack as source,
+ * through an injected copy its build refreshes); the server's build script also
  * regenerates the interface table (src/ifaces.json) the dev server reads. packages/cli is
  * built as well: its dist is what the shim falls back to when the source cannot run (no tsx).
+ * So are the plugin packages that carry content (every `@penguinharness/*` but the sandbox
+ * backends, which the hot push and the desktop build stage themselves): their `build` writes the
+ * ifaces.json the plugin library reads what a plugin carries from, and a dev server reading the
+ * library without one fails at the first read.
+ *
+ * The A2UI package builds with them because the Web App and server import its grammar from dist.
  *
  * dev:server and dev:web must build packages/core before starting
  * (never start on stale deps — see the 2026-07-17 design changelog entry), and every dev
@@ -34,8 +41,8 @@
  *   re-invocation (from packages/server's dev script) is a no-op. The window is
  *   deliberately tiny so a human edit-then-restart cycle always rebuilds.
  *
- * Usage: `node scripts/dev-prebuild.mjs` (install + build core/hmr/server/cli) or
- * `node scripts/dev-prebuild.mjs --install-only` (dev:docs / dev:landing — no workspace
+ * Usage: `node scripts/dev-prebuild.mjs` (install + build the server/cli workspace dependency
+ * closure and plugins) or `node scripts/dev-prebuild.mjs --install-only` (dev:docs / dev:landing — no workspace
  * deps to build, but installs must still be current).
  */
 import { createHash } from "node:crypto";
@@ -117,7 +124,7 @@ function readText(file) {
 }
 
 /**
- * Content fingerprint of the injected workspace deps' build output (plugins + core dist):
+ * Content fingerprint of the injected workspace deps' build output (plugins and the core and A2UI dists):
  * every file's bytes are hashed — chunk renames alone would not do, because tsup's entry
  * outputs keep stable filenames and hold entry-resident code, so an equal-length change
  * there would slip past a path+size check. mtimes are deliberately excluded (tsup runs
@@ -126,7 +133,7 @@ function readText(file) {
  */
 function injectedDistFingerprint() {
   const parts = [];
-  for (const rel of ["packages/core/dist"]) {
+  for (const rel of ["packages/core/dist", "packages/a2ui/dist"]) {
     const base = path.join(ROOT, rel);
     try {
       for (const entry of readdirSync(base, { recursive: true, withFileTypes: true })) {
@@ -185,76 +192,104 @@ function ensureInstalled() {
   return true;
 }
 
-let announced = false;
-while (!tryAcquire()) {
-  if (!announced) console.log("[dev-prebuild] another dev prestep is running; waiting...");
-  announced = true;
-  await sleep(500);
-}
-for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
-  process.on(sig, () => {
-    release();
-    process.exit(1);
-  });
-}
+/**
+ * The pnpm filter arguments that select the server and CLI workspace dependency closure plus the
+ * content plugin packages for `dev-prebuild`, excluding `@prismshadow/penguin-ui` (read from
+ * source in the workspace; only the production web bundle copies its build output) and the native
+ * sandbox backends (staged by the hot push and the desktop build).
+ */
+export const DEV_PREBUILD_FILTERS = [
+  "--filter",
+  "@prismshadow/penguin-server...",
+  "--filter",
+  "@prismshadow/penguin-cli...",
+  "--filter",
+  "!@prismshadow/penguin-ui",
+  "--filter",
+  "@penguinharness/*",
+  "--filter",
+  "!@penguinharness/sandbox-*",
+];
 
-let exitCode = 1;
-try {
-  if (!ensureInstalled()) {
-    exitCode = 1;
-  } else if (INSTALL_ONLY) {
-    exitCode = 0;
-  } else {
-    let stampAge = Infinity;
-    try {
-      stampAge = Date.now() - statSync(BUILD_STAMP).mtimeMs;
-    } catch {
-      // no stamp yet — build
-    }
-    if (stampAge < SKIP_WINDOW_MS) {
-      console.log("[dev-prebuild] deps were just built by a concurrent invocation; skipping.");
-      // The concurrent builder normally refreshed the cache too, but verify against the
-      // current output anyway — the check is two directory walks and a hash, and it keeps
-      // the invariant unconditional: after any successful prestep, the Vite dep cache
-      // matches the injected deps actually on disk.
-      refreshViteCache();
+if (
+  process.argv[1] !== undefined &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+) {
+  let announced = false;
+  while (!tryAcquire()) {
+    if (!announced) console.log("[dev-prebuild] another dev prestep is running; waiting...");
+    announced = true;
+    await sleep(500);
+  }
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+    process.on(sig, () => {
+      release();
+      process.exit(1);
+    });
+  }
+
+  let exitCode = 1;
+  try {
+    if (!ensureInstalled()) {
+      exitCode = 1;
+    } else if (INSTALL_ONLY) {
       exitCode = 0;
     } else {
-      console.log(
-        "[dev-prebuild] building core, the server modules the CLI imports, and the CLI...",
-      );
-      // One pnpm invocation, so they run in dependency order: the CLI bundle inlines core,
-      // and the server build inlines hmr, so each has to be rebuilt before its consumer.
-      // Through each package's `build` script, not tsup directly: that is the script
-      // syncInjectedDepsAfterScripts names, so the CLI's injected copy of the server is
-      // refreshed with the output.
-      const res = spawnSync(
-        "pnpm",
-        [
-          ...["core", "hmr", "server", "cli"].flatMap((pkg) => [
-            "--filter",
-            `@prismshadow/penguin-${pkg}`,
-          ]),
-          "build",
-        ],
-        {
+      let stampAge = Infinity;
+      try {
+        stampAge = Date.now() - statSync(BUILD_STAMP).mtimeMs;
+      } catch {
+        // no stamp yet — build
+      }
+      if (stampAge < SKIP_WINDOW_MS) {
+        console.log("[dev-prebuild] deps were just built by a concurrent invocation; skipping.");
+        // The concurrent builder normally refreshed the cache too, but verify against the
+        // current output anyway — the check is two directory walks and a hash, and it keeps
+        // the invariant unconditional: after any successful prestep, the Vite dep cache
+        // matches the injected deps actually on disk.
+        refreshViteCache();
+        exitCode = 0;
+      } else {
+        console.log(
+          "[dev-prebuild] building the server and CLI workspace dependencies, the CLI, and the plugins' tables...",
+        );
+        // One pnpm invocation over `@prismshadow/penguin-server...` and `@prismshadow/penguin-cli...`,
+        // so every workspace dependency they import (core, amsp, skills, library/*, a2ui, hmr,
+        // theme-pack) builds in dependency order before its consumer. theme-pack is TypeScript
+        // source the server reads through its injected copy; the build is what refreshes that copy,
+        // so a dev server sees an edit to the validator. Through each package's `build` script, not
+        // tsup directly: that is the script syncInjectedDepsAfterScripts names, so the CLI's
+        // injected copy of the server is refreshed with the output.
+        const res = spawnSync("pnpm", [...DEV_PREBUILD_FILTERS, "build"], {
           cwd: ROOT,
           stdio: "inherit",
           // shell on Windows: pnpm is a .cmd shim there (see ensureInstalled).
           shell: process.platform === "win32",
           // The server's declarations take most of its build and nothing at runtime reads
-          // them; the other packages' configs ignore this.
+          // them; the other packages' configs ignore this. Core keeps its declarations even
+          // in a runtime build: the packages built after it here (hmr, the CLI, the library)
+          // bundle against them from its dist.
           env: { ...process.env, PENGUIN_BUILD_JS_ONLY: "1" },
-        },
-      );
-      if (res.status === 0) {
-        writeFileSync(BUILD_STAMP, String(Date.now()));
-        refreshViteCache();
+        });
+        // The preinstalled plugins' server modules (the agent browser's among them) load from the
+        // builtin prefix beside the server's entry, as an installed server's do: stage it from the
+        // builds just made (scripts/stage-dev-plugins.mjs).
+        const staged =
+          res.status === 0
+            ? spawnSync(process.execPath, [path.join(ROOT, "scripts", "stage-dev-plugins.mjs")], {
+                cwd: ROOT,
+                stdio: "inherit",
+              })
+            : res;
+        if (staged.status === 0) {
+          writeFileSync(BUILD_STAMP, String(Date.now()));
+          refreshViteCache();
+        }
+        exitCode = staged.status ?? 1;
       }
-      exitCode = res.status ?? 1;
     }
+  } finally {
+    release();
   }
-} finally {
-  release();
+  process.exit(exitCode);
 }
-process.exit(exitCode);

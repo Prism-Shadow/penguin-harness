@@ -62,11 +62,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { VERSION, compareVersions, normalizeVersion, userAgent } from "@prismshadow/penguin-core";
 import type { Command } from "commander";
-import type { InstallerSource, Messages } from "../i18n.js";
+import type { CliMessages, InstallerSource } from "../messages/index.js";
+import { terminalInput } from "@prismshadow/penguin-server/cli";
+import { Bind, Component } from "@prismshadow/penguin-core/kernel";
+import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
 
 // The version helpers live in core (internal/version.ts) so the server's update-check
 // endpoint shares them; re-exported because they are part of this module's public,
 // unit-tested surface.
+
+/** The node the host located for a key, typed with this package's commander. */
+const node = (command: CliCommandProgram): Command => command as Command;
 export { compareVersions, normalizeVersion };
 
 /** Repository the released artifacts come from — the same repo install.sh downloads from. */
@@ -318,7 +324,10 @@ export function parseOssLatestManifest(value: unknown): ResolvedRelease | null {
  * arrives with no useful body from an unauthenticated client), any other HTTP status, and a body
  * that parses but carries no usable `tag_name`.
  */
-export async function fetchLatestVersion(t: Messages, fetcher: FetchLike = fetch): Promise<string> {
+export async function fetchLatestVersion(
+  t: CliMessages,
+  fetcher: FetchLike = fetch,
+): Promise<string> {
   let res: Response;
   try {
     res = await fetcher(LATEST_RELEASE_API, {
@@ -343,7 +352,7 @@ export async function fetchLatestVersion(t: Messages, fetcher: FetchLike = fetch
 
 /** Resolves and validates the OSS latest pointer; callers decide whether failure is strict. */
 export async function fetchOssLatestRelease(
-  t: Messages,
+  t: CliMessages,
   fetcher: FetchLike = fetch,
 ): Promise<ResolvedRelease> {
   try {
@@ -364,7 +373,7 @@ export async function fetchOssLatestRelease(
 export async function resolveRelease(
   source: DownloadSource,
   requestedRelease: string | undefined,
-  t: Messages,
+  t: CliMessages,
   fetcher: FetchLike = fetch,
 ): Promise<ResolvedRelease> {
   if (requestedRelease) {
@@ -432,8 +441,8 @@ export async function downloadInstaller(
 }
 
 /** Interactive y/N confirmation; SIGINT and stream close both count as "no", so it can never hang. */
-function confirmYes(prompt: string): Promise<boolean> {
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
+function confirmYes(prompt: string, input: NodeJS.ReadableStream): Promise<boolean> {
+  const rl = createInterface({ input, output: process.stdout });
   return new Promise<boolean>((resolve) => {
     let done = false;
     const finish = (value: boolean) => {
@@ -542,7 +551,7 @@ export function planUpdate(input: {
 }
 
 /** The line printed for a refusal — one message per reason, no fallthrough. */
-function refusalMessage(plan: Extract<UpdatePlan, { action: "refuse" }>, t: Messages): string {
+function refusalMessage(plan: Extract<UpdatePlan, { action: "refuse" }>, t: CliMessages): string {
   switch (plan.reason) {
     case "source":
       return t.update.sourceCheckout();
@@ -559,10 +568,8 @@ function refusalMessage(plan: Extract<UpdatePlan, { action: "refuse" }>, t: Mess
   }
 }
 
-export function registerUpdateCommand(program: Command, t: Messages): void {
-  program
-    .command("update")
-    .description(t.update.desc)
+export function registerUpdateCommand(update: Command, t: CliMessages): void {
+  update
     .option("--check", t.update.check)
     .option("--release <tag>", t.update.releaseOpt)
     .option("-y, --yes", t.update.yes)
@@ -693,15 +700,50 @@ export function confirmationMode(
   return interactive ? "prompt" : "needs-yes";
 }
 
-/** Confirmation gate: `--yes` skips it; a non-TTY stdin must pass `--yes` rather than hang. */
-async function confirmUpgrade(yes: boolean | undefined, t: Messages): Promise<boolean> {
-  const mode = confirmationMode(yes, Boolean(process.stdin.isTTY && process.stdout.isTTY));
-  if (mode === "proceed") return true;
-  if (mode === "needs-yes") {
-    process.stdout.write(`${t.update.needsYes()}\n`);
+/**
+ * Confirmation gate: `--yes` skips it; a non-TTY input must pass `--yes` rather than hang. The
+ * input is the terminal: stdin, or the console where the runtime was given no stdin
+ * (console-input.ts).
+ */
+async function confirmUpgrade(yes: boolean | undefined, t: CliMessages): Promise<boolean> {
+  if (yes) return true;
+  const input = terminalInput();
+  try {
+    const mode = confirmationMode(yes, Boolean(input.stream.isTTY && process.stdout.isTTY));
+    if (mode === "needs-yes") {
+      process.stdout.write(`${t.update.needsYes()}\n`);
+      return false;
+    }
+    if (await confirmYes(t.update.confirm(), input.stream)) return true;
+    process.stdout.write(`${t.update.cancelled()}\n`);
     return false;
+  } finally {
+    input.release();
   }
-  if (await confirmYes(t.update.confirm())) return true;
-  process.stdout.write(`${t.update.cancelled()}\n`);
-  return false;
+}
+
+/** `penguin update`. */
+@Component({
+  contributes: {
+    "CliCommandsModule.commands": [
+      {
+        id: "cli.update",
+        key: "update",
+        summary: {
+          en: "Upgrade this PenguinHarness install in place",
+          zh: "原地升级当前的 PenguinHarness 安装",
+        },
+      },
+    ],
+  },
+})
+export class UpdateCommand {
+  @Bind("cli.update") command!: CliCommandCode<CliMessages>;
+  setup() {
+    this.command = {
+      register: (command, ctx) => {
+        registerUpdateCommand(node(command), ctx.messages);
+      },
+    };
+  }
 }

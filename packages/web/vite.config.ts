@@ -10,13 +10,24 @@
  * package's vite 7 plugin types, hence the separate file to avoid the clash).
  *
  * `penguinUi()` emits the licence texts of the shared UI package's bundled fonts beside the build
- * (`fonts-licenses/`). It is imported by relative path on purpose — see its module doc.
+ * (`fonts-licenses/`) and copies the package's built Workbench runtime in as `workbench-runtime/`,
+ * which the server serves to TSX Workbench pages: build `@prismshadow/penguin-ui` before this
+ * package. It is imported by relative path on purpose — see its module doc.
+ *
+ * The dev server sends the server's page Content-Security-Policy (`WEB_APP_CSP`, imported by
+ * relative path from the http vocabulary package's `page-csp.ts` — the file itself, not the
+ * package's dist entry, so the config bundle inlines the source and no build is needed), which
+ * the server serves from the same constant, so the two cannot drift.
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
-import { penguinUi } from "../ui/src/vite-plugin";
+import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
+import { WEB_APP_CSP } from "../../library/http/src/page-csp";
+import { penguinManifest } from "./scripts/penguin-manifest";
+import { penguinSharedRuntime } from "./scripts/plugin-shared-runtime";
 
 /**
  * Resolves the `/api` proxy target: PENGUIN_API_PROXY replaces it outright, otherwise the
@@ -60,26 +71,14 @@ export function devProxy(env: Record<string, string | undefined> = process.env) 
       // this the proxy answers the handshake itself and the terminal never connects.
       ws: true,
     },
+    "/assets/modules.json": { target, changeOrigin: false },
+    "/assets/modules": { target, changeOrigin: false },
     [MACHINE_API_PATH]: { target, changeOrigin: false },
   };
 }
 
-/**
- * Drops the `woff` and `truetype` fallbacks from a KaTeX stylesheet, leaving each `@font-face` with
- * its woff2 source alone.
- *
- * KaTeX ships twenty faces in three formats and lists all three in every `src`, so Vite — which
- * emits an asset for each URL a stylesheet references — copies sixty font files into the bundle.
- * The forty non-woff2 ones are ~800KB that nothing can request: woff2 has been supported by every
- * browser this SPA runs in since 2016, and the desktop shell is Chromium. A browser somehow without
- * it now falls back to the `serif` at the end of KaTeX's own font stack rather than failing.
- *
- * Exported for the unit test: a silent miss here (a Vite id format change, a KaTeX release that
- * reorders `src`) costs bundle size without breaking anything, so nothing would otherwise notice.
- */
-export function dropNonWoff2FontSources(css: string): string {
-  return css.replace(/\s*,\s*url\([^)]*\.(?:woff|ttf)\)\s*format\("(?:woff|truetype)"\)/g, "");
-}
+// The gallery's config and this package's tests import it from here.
+export { dropNonWoff2FontSources };
 
 /**
  * Applies {@link dropNonWoff2FontSources} to KaTeX's stylesheet before Vite resolves the `url()`s
@@ -98,8 +97,100 @@ function katexWoff2Only(): Plugin {
   };
 }
 
+/**
+ * The domain library packages' web halves, resolved to their TypeScript source: the packages sit
+ * outside this one's dependency graph (their web halves are compiled by this app, not installed
+ * into node_modules), so both bundlers resolve the faces — `@prismshadow/penguin-web/internal`,
+ * its sibling `internal-hub`, and each package's `./web` entry and deep files — through this
+ * table. TypeScript resolves the same specifiers through the matching `paths` in tsconfig.json;
+ * keep the two in step.
+ */
+const LIBRARY_WEB_DOMAINS = [
+  "auth",
+  "agent",
+  "machine",
+  "messaging",
+  "model",
+  "observability",
+  "organization",
+  "plugin",
+  "project",
+  "sandbox",
+  "session",
+  "setting",
+  "terminal",
+  "trace",
+  "workbench",
+  "workspace",
+] as const;
+
+const LEGACY_WEB_FEATURES = ["semantic-id"] as const;
+
+/**
+ * The server's `model-catalog` subpath is a re-export of the model domain's catalog, so the two
+ * names must land on one module: the library files read the catalog's source and the app's own
+ * code reads the server subpath, and two copies of the provider table would disagree the moment
+ * one of them is patched. Alias the subpath to the catalog's TypeScript source (the same file the
+ * server's bundle inlines); the tsconfig `paths` mirror it.
+ */
+const serverModelCatalogAliases = [
+  {
+    find: /^@prismshadow\/penguin-server\/model-catalog$/,
+    replacement: fileURLToPath(
+      new URL("../../library/model/src/model-catalog/index.ts", import.meta.url),
+    ),
+  },
+];
+
+/** The alias table above, as vite's `resolve.alias` entries (shared with vitest.config.ts). */
+export const libraryWebAliases = [
+  {
+    find: /^@prismshadow\/penguin-web\/internal$/,
+    replacement: fileURLToPath(new URL("./src/internal.ts", import.meta.url)),
+  },
+  {
+    find: /^@prismshadow\/penguin-web\/internal-hub$/,
+    replacement: fileURLToPath(new URL("./src/internal-hub.ts", import.meta.url)),
+  },
+  ...LIBRARY_WEB_DOMAINS.flatMap((domain) => [
+    {
+      find: new RegExp(`^@prismshadow/penguin-library-${domain}/web$`),
+      replacement: fileURLToPath(
+        new URL(`../../library/${domain}/src/web/index.ts`, import.meta.url),
+      ),
+    },
+    {
+      find: new RegExp(`^@prismshadow/penguin-library-${domain}/web/(.*)$`),
+      replacement: fileURLToPath(new URL(`../../library/${domain}/src/web/$1`, import.meta.url)),
+    },
+  ]),
+  ...LEGACY_WEB_FEATURES.map((feature) => ({
+    find: new RegExp(`^@prismshadow/penguin-web/features/${feature}$`),
+    replacement: fileURLToPath(new URL(`./src/features/${feature}/index.ts`, import.meta.url)),
+  })),
+  ...serverModelCatalogAliases,
+];
+
 export default defineConfig({
-  plugins: [penguinUi(), react(), tailwindcss(), katexWoff2Only()],
+  resolve: {
+    alias: libraryWebAliases,
+    // A shipped plugin's web half is compiled with the app (src/plugin-web.gen.ts): whichever
+    // directory it resolves its imports from, the app and every plugin share one React, one UI
+    // package (its toasts, tooltips and Esc layers) and one face holding the app's handed-over host.
+    dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
+  },
+  plugins: [
+    penguinManifest(),
+    penguinUi({ workbenchRuntime: true }),
+    penguinSharedRuntime(),
+    react(),
+    tailwindcss(),
+    katexWoff2Only(),
+  ],
+  // The module classes (`module.ts`, web-root.ts) use standard decorators, which no browser
+  // runs yet. The production build lowers them for its browser target; the dev server
+  // transforms for `esnext` by default and would pass them through as a syntax error.
+  esbuild: { target: "es2022", jsx: "automatic" },
   build: {
     // Never inline a font. Vite turns any asset under 4 KB into a data: URI, and a font slice the
     // stylesheet references would then ride inside the one render-blocking CSS file for every
@@ -119,6 +210,8 @@ export default defineConfig({
     // rule (localhost pages only) answered its preflight itself and refused it, so the request
     // never reached the server's pairing route. Off, the preflight is proxied like everything else.
     cors: false,
+    // The server's page policy, so a violation shows during development, not first in a build.
+    headers: { "Content-Security-Policy": WEB_APP_CSP },
     proxy: devProxy(),
   },
 });

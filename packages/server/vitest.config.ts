@@ -42,7 +42,8 @@
  * (test/setup/weighted-shards.ts, weights in test/shard-weights.json).
  */
 import { availableParallelism } from "node:os";
-import { defineConfig } from "vitest/config";
+import { fileURLToPath } from "node:url";
+import { coverageConfigDefaults, defineConfig } from "vitest/config";
 import { WeightedShards } from "./test/setup/weighted-shards";
 
 /**
@@ -62,7 +63,182 @@ const WORKERS =
   process.platform === "darwin" ? Math.max(1, Math.min(4, availableParallelism())) : 2;
 
 export default defineConfig({
+  // The browser suites that boot the App load the browser-automation plugin from its sources
+  // (test/builtin-browser/plugin.ts), which reach this package through its published face; a
+  // package cannot resolve its own name, so the two subpaths point at their sources. The
+  // workspace packages point at their sources for a different reason: each ships to this
+  // package as an injected snapshot — a file: copy under .pnpm, not a symlink into its
+  // sources — so left to node resolution, their dist runs under the raw Node loader beside
+  // the run's module graph, and every workspace package they import is a second physical
+  // copy under .pnpm too. Shared state and identity then split in two: the plugin library
+  // host the setup file names (test/setup/library-host.ts) is invisible to that copy, the
+  // fixture libraries the tests push are invisible to the library the routes hold, and the
+  // error classes the routes catch never match the instances the library throws. Pointing
+  // the imports at the sources keeps the whole domain — the libraries, core, and hmr's
+  // manifest — on the run's one module graph, where the symlinked workspace packages
+  // already are. core's two non-mirroring subpaths are pinned to their files before the
+  // bare name: the entries match in order, and the bare name would otherwise swallow them
+  // into src/plugin-index and src/model-connection, which do not exist.
+  resolve: {
+    alias: [
+      {
+        find: /^@prismshadow\/penguin-server\/plugin$/,
+        replacement: fileURLToPath(new URL("./src/plugin/index.ts", import.meta.url)),
+      },
+      {
+        find: /^@prismshadow\/penguin-server\/api$/,
+        replacement: fileURLToPath(new URL("./src/api/types.ts", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-platform",
+        replacement: fileURLToPath(new URL("../../library/platform/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-core/plugin-index",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/plugin/index-document.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@prismshadow/penguin-core/model-connection",
+        replacement: fileURLToPath(
+          new URL("../../packages/core/src/state/model-connection.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@prismshadow/penguin-core",
+        replacement: fileURLToPath(new URL("../../packages/core/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-hmr",
+        replacement: fileURLToPath(new URL("../../packages/hmr/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-ui/chat-markdown",
+        replacement: fileURLToPath(
+          new URL("../../packages/ui/src/markdown/index.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@prismshadow/penguin-ui/pack-rules",
+        replacement: fileURLToPath(
+          new URL("../../packages/ui/src/testing/pack-rules.ts", import.meta.url),
+        ),
+      },
+      {
+        find: "@prismshadow/penguin-ui",
+        replacement: fileURLToPath(new URL("../../packages/ui/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-theme-pack",
+        replacement: fileURLToPath(new URL("../../packages/theme-pack/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-agent",
+        replacement: fileURLToPath(new URL("../../library/agent/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-agent-api",
+        replacement: fileURLToPath(new URL("../../library/agent-api/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-auth",
+        replacement: fileURLToPath(new URL("../../library/auth/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-benchmark",
+        replacement: fileURLToPath(new URL("../../library/benchmark/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-cli",
+        replacement: fileURLToPath(new URL("../../library/cli/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-db",
+        replacement: fileURLToPath(new URL("../../library/db/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-http",
+        replacement: fileURLToPath(new URL("../../library/http/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-machine",
+        replacement: fileURLToPath(new URL("../../library/machine/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-messaging",
+        replacement: fileURLToPath(new URL("../../library/messaging/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-model",
+        replacement: fileURLToPath(new URL("../../library/model/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-observability",
+        replacement: fileURLToPath(new URL("../../library/observability/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-organization",
+        replacement: fileURLToPath(new URL("../../library/organization/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-plugin",
+        replacement: fileURLToPath(new URL("../../library/plugin/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-project",
+        replacement: fileURLToPath(new URL("../../library/project/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-session",
+        replacement: fileURLToPath(new URL("../../library/session/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-setting",
+        replacement: fileURLToPath(new URL("../../library/setting/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-trace",
+        replacement: fileURLToPath(new URL("../../library/trace/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-workbench",
+        replacement: fileURLToPath(new URL("../../library/workbench/src", import.meta.url)),
+      },
+      {
+        find: "@prismshadow/penguin-library-workspace",
+        replacement: fileURLToPath(new URL("../../library/workspace/src", import.meta.url)),
+      },
+    ],
+    // The moved domain services live in workspace packages whose injected copies carry their
+    // own node_modules: without this, a library import of core evaluates a second copy beside
+    // the one the test setup names the plugin library's host on, and the two copies' module
+    // state (the named host, the kernel's interface tables) stops being shared.
+    dedupe: ["@prismshadow/penguin-core"],
+  },
   test: {
+    server: {
+      deps: {
+        // The setting domain library (an externalized node_modules package) imports the
+        // theme-pack and the UI package's pack rules, whose package exports are TypeScript
+        // sources; left external, the run's Node loader reaches them and refuses the
+        // extension. Inlining the libraries lets vite transform the chain the way it
+        // transforms this package's own imports. The project and model domain libraries
+        // join them for a second reason: their sources import core, and an externalized
+        // package's imports are resolved by Node — which finds core inside the injected
+        // copy's own node_modules, a second core evaluation whose module state (the named
+        // plugin library host, the kernel's interface tables) the setup file's naming on
+        // the vite-resolved copy never reaches. Inline puts those imports back through
+        // vite's resolver, whose dedupe entry below keeps one core copy.
+        inline: [
+          /@prismshadow\/penguin-library-setting/,
+          /@prismshadow\/penguin-library-project/,
+          /@prismshadow\/penguin-library-model/,
+          /@prismshadow\/penguin-theme-pack/,
+          /@prismshadow\/penguin-ui/,
+        ],
+      },
+    },
     environment: "node",
     maxWorkers: WORKERS,
     sequence: { sequencer: WeightedShards },
@@ -74,11 +250,15 @@ export default defineConfig({
     // Everything a run writes under the OS temp directory stays in one directory of its own,
     // which teardown reports on and removes; every file sweeps the temp roots it was handed.
     globalSetup: ["test/setup/run-temp-dir.ts"],
-    setupFiles: ["test/setup/temp-roots.ts"],
-    // `vitest run --coverage` maps every file under src/, loaded by a test or not.
+    setupFiles: ["test/setup/temp-roots.ts", "test/setup/library-host.ts"],
+    // `vitest run --coverage` maps every file under src/, loaded by a test or not, and the
+    // domain library sources the server compiles in (outside this package's root, so
+    // coverage must be allowed to collect them).
     coverage: {
       provider: "v8",
-      include: ["src/**"],
+      include: ["src/**", "../../library/*/src/**"],
+      exclude: [...coverageConfigDefaults.exclude, "**/library/*/src/web/**"],
+      allowExternal: true,
       // CI uploads these even after a failure; preserve the diagnostics for that run.
       reportOnFailure: true,
     },

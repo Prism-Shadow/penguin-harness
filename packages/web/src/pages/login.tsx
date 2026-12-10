@@ -8,10 +8,12 @@
  * It is also where a rejected sign-in link lands: the server redirects a spent or invalid claim here
  * with `?claimFailed=`, and the page raises a dialog over the form saying how to get a working link.
  */
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import {
   Button,
+  CopyButton,
+  HelpFold,
   Input,
   Modal,
   Notice,
@@ -20,15 +22,19 @@ import {
   Segmented,
 } from "@prismshadow/penguin-ui";
 import { PENGUIN_LOGO_URL } from "../lib/brand-logo";
+import { isElectronRenderer } from "../lib/desktop-renderer";
 import { S } from "../lib/strings";
-import { apiErrorText } from "../lib/api-error";
 import { useDocumentTitle } from "../lib/use-document-title";
 import { useAuth } from "../state/auth";
-import { useLocale } from "../state/locale";
-import type { LangPref } from "../state/locale";
-import { useTheme } from "../state/theme";
-import type { ThemeMode } from "../state/theme";
+import { useLocale, type LangPref } from "../state/locale";
+
+import { useTheme, type ThemeMode } from "../state/theme";
+
 import { LoginCircuit } from "./login-circuit";
+import { failureNode } from "../lib/failure";
+
+/** The offline rescue for a forgotten admin password; a command, so it is the same in every language. */
+const RESET_ADMIN_COMMAND = "penguin server reset-admin-password";
 
 /** Which advice a failed claim asks for; the server decides it from the deployment, not from the token. */
 type ClaimFailure = "desktop" | "server";
@@ -44,10 +50,16 @@ export function LoginPage() {
   const { mode, setMode } = useTheme();
   const { lang, setLang } = useLocale();
   const navigate = useNavigate();
+  // The desktop shell prints no first-login link and signs its window in on every launch, so
+  // its window gets that advice instead of the console's. The user agent cannot change while
+  // the page is open, so this never flips under the reader.
+  const [desktopWindow] = useState(() => isElectronRenderer(navigator.userAgent));
   const [userId, setUserId] = useState("");
   const [password, setPassword] = useState("");
   // Per-field required errors sit next to their input; `form` holds the auth failure (wrong user/password), which isn't specific to one field.
-  const [errors, setErrors] = useState<{ userId?: string; password?: string; form?: string }>({});
+  const [errors, setErrors] = useState<{ userId?: string; password?: string; form?: ReactNode }>(
+    {},
+  );
   const [busy, setBusy] = useState(false);
   const clearErrors = () => setErrors((p) => (p.userId || p.password || p.form ? {} : p));
 
@@ -77,7 +89,7 @@ export function LoginPage() {
       await login(userId.trim(), password);
       navigate("/chat", { replace: true });
     } catch (e) {
-      setErrors({ form: apiErrorText(e) });
+      setErrors({ form: failureNode(e, { what: "signing in failed" }) });
     } finally {
       setBusy(false);
     }
@@ -98,10 +110,10 @@ export function LoginPage() {
     // relative + overflow-hidden: the circuit-trace background fills this page and clips lines that go out
     // of bounds; the form area uses relative positioning to sit above the background (otherwise the
     // absolutely positioned SVG would render in front of the static content).
-    <div className="relative flex min-h-full items-center justify-center overflow-hidden p-4 pt-[calc(env(titlebar-area-height,0px)+1rem)]">
+    <div className="relative flex min-h-full items-center justify-center overflow-hidden p-4 pt-[calc(var(--window-band-height,0px)+1rem)]">
       <LoginCircuit />
       {/* Language / theme settings: compact segmented control in the top-right corner (stacks vertically on narrow screens to avoid competing with the form for width). */}
-      <div className="absolute right-4 top-[calc(env(titlebar-area-height,0px)+1rem)] flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+      <div className="absolute right-4 top-[calc(var(--window-band-height,0px)+1rem)] flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
         <div aria-label={S.settings.language}>
           <Segmented options={langOptions} value={lang} onChange={setLang} />
         </div>
@@ -161,12 +173,49 @@ export function LoginPage() {
             </Button>
           </form>
 
-          <p className="mt-4 text-center text-xs text-gray-400 dark:text-gray-500">
-            {S.auth.defaultAdminNote}
-          </p>
-          <p className="mt-1.5 text-center text-xs text-gray-400 dark:text-gray-500">
-            {S.auth.forgotAdminNote}
-          </p>
+          {desktopWindow ? (
+            <p className="mt-4 text-center text-xs text-fg-muted">{S.auth.firstLoginDesktop}</p>
+          ) : (
+            <>
+              <p className="mt-4 text-center text-xs text-fg-muted">
+                {S.auth.firstLoginNote.before}
+                <strong className="font-semibold text-fg">{S.auth.firstLoginNote.emphasis}</strong>
+                {S.auth.firstLoginNote.after}
+              </p>
+              {/* Collapsed by default: a reader who is locked out comes looking for it, and
+                  everyone else signs in without reading it. */}
+              <HelpFold
+                title={S.auth.forgotPassword}
+                flush
+                className="mt-2 flex flex-col items-center"
+              >
+                <div className="space-y-1 text-center">
+                  <p>{S.auth.forgotAdminSteps.before}</p>
+                  {/* The command on a line of its own, so it never splits a sentence. At phone
+                      width it wraps only between its words: a hyphen is a break opportunity too,
+                      and "reset-admin-" over "password" reads as two commands. */}
+                  <p>
+                    <code className="font-mono text-fg">
+                      {RESET_ADMIN_COMMAND.split(" ").map((word, i) => (
+                        <Fragment key={word}>
+                          {i > 0 && " "}
+                          <span className="whitespace-nowrap">{word}</span>
+                        </Fragment>
+                      ))}
+                    </code>{" "}
+                    <CopyButton
+                      text={RESET_ADMIN_COMMAND}
+                      label={S.auth.copyCommand}
+                      size="sm"
+                      className="align-middle"
+                    />
+                  </p>
+                  <p>{S.auth.forgotAdminSteps.after}</p>
+                  <p>{S.auth.forgotOtherAccounts}</p>
+                </div>
+              </HelpFold>
+            </>
+          )}
         </div>
       </div>
       {/* Over the form, never instead of it: the link is one way in and the password form is the

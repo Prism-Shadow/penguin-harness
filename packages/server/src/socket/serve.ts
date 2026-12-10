@@ -26,12 +26,17 @@
 import type { WebSocket } from "ws";
 import { API_SOCKET_PATH, sessionKindPath } from "../api/types.js";
 import { declined } from "../hmr/hono-seam.js";
-import { CALL_HEADERS, parseClientFrame } from "./frames.js";
-import type { CallFrame, ServerFrame } from "./frames.js";
-import { StreamAnswer } from "./stream-answer.js";
+import {
+  CALL_HEADERS,
+  CREDIT_FLOW,
+  parseClientFrame,
+} from "@prismshadow/penguin-library-http/socket-frames";
+import type { CallFrame, ServerFrame } from "@prismshadow/penguin-library-http/socket-frames";
+import { StreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
+import { HEARTBEAT_MS } from "@prismshadow/penguin-library-http/heartbeat";
 
 /** Same cadence as the SSE heartbeat: a peer that answers no ping within two beats is gone. */
-export const HEARTBEAT_MS = 20_000;
+export { HEARTBEAT_MS };
 /** A client this far behind on a stream is fast-forwarded (its stream ends with reason "lagging") rather than buffered without bound. */
 export const HIGH_WATER_BYTES = 4 * 1024 * 1024;
 
@@ -66,11 +71,16 @@ function callable(path: string): boolean {
 }
 
 export interface ApiSocketDeps {
+  /**
+   * Whether the login the handshake authenticated still exists and has not expired; asking never
+   * renews it. Re-asked before every call and on every beat, as the SSE heartbeat re-asks it.
+   */
+  sessionIsLive: () => boolean;
   /** The platform's routes, entered as the socket's user (Http.fetchAs). */
   fetch: (request: Request) => Promise<Response>;
   /** The same routes, for a call that asks for an event stream: its answer rides the Request in (stream-answer.ts). */
   fetchStream: (request: Request, answer: StreamAnswer) => Promise<Response>;
-  /** The origin in-process requests are addressed to: the public origin the client opened the socket on (http/public-origin.ts), port included. */
+  /** The origin in-process requests are addressed to: the public origin the client opened the socket on (@prismshadow/penguin-library-http/public-origin), port included. */
   origin: string;
   log: (line: string) => void;
 }
@@ -96,9 +106,40 @@ const errorBody = (code: string, message: string) => ({ error: { code, message }
 export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
   /** In-flight calls by id; a streaming call stays here until its answer is over. */
   const inflight = new Map<number, AbortController>();
+  /** The stream answers among them, for the acks a credit-flow call is paced by. */
+  const answers = new Map<number, StreamAnswer>();
   let alive = true;
+  let revoked = false;
+  /** Ends the socket for good, its calls and streams with it. */
+  const end = (code: number, reason: string): false => {
+    revoked = true;
+    for (const controller of inflight.values()) controller.abort();
+    ws.close(code, reason);
+    return false;
+  };
+  // A signed-out login ends the socket, its calls and streams with it: HTTP would refuse its
+  // next request, and so does this transport of the same routes.
+  const authorized = (): boolean => {
+    if (revoked) return false;
+    let live: boolean;
+    try {
+      live = deps.sessionIsLive();
+    } catch (err) {
+      // No answer about the login at all. It is asked from the frame handler and the beat, where
+      // a throw would be uncaught and end the process, so the socket ends instead — as an
+      // internal error, not a revocation: the client reconnects, and its handshake asks again.
+      deps.log(
+        `[socket] the login could not be checked: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return end(1011, "the login could not be checked");
+    }
+    return live || end(1008, "login expired or revoked");
+  };
 
   const send = (frame: ServerFrame): void => {
+    // A route or its response body can have waited since admission. Recheck before
+    // committing a response; later stream data uses the existing revocation heartbeat.
+    if ("status" in frame && !authorized()) return;
     if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(frame));
   };
 
@@ -113,6 +154,7 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
   // connection that used to hold an SSE slot forever is exactly what this exists for. And a
   // heartbeat FRAME: a browser cannot see pings, so this is what its own watchdog hears.
   const heartbeat = setInterval(() => {
+    if (!authorized()) return;
     if (!alive) {
       ws.terminate();
       return;
@@ -125,8 +167,18 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
   ws.on("pong", () => {
     alive = true;
   });
+  // A peer that pings us hears this socket: the hub pings a machine only while it still hears
+  // that machine's link. On a slow link our own ping waits behind everything queued ahead of it
+  // (a page's worth of history is most of a beat at 10 KB/s), so its pong can come back later
+  // than a beat while the peer is receiving all along — dropping it then would cut a live link.
+  // A dead link carries no pings, so the check above still ends it; a browser cannot send
+  // protocol pings, so nothing changes for one.
+  ws.on("ping", () => {
+    alive = true;
+  });
 
   ws.on("message", (data, isBinary) => {
+    if (!authorized()) return;
     alive = true; // traffic is proof of life too
     if (isBinary) return ws.close(1003, "binary frames are reserved");
     const parsed = parseClientFrame(data.toString());
@@ -136,16 +188,24 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
       inflight.get(frame.id)?.abort();
       return;
     }
+    if ("ack" in frame) {
+      answers.get(frame.id)?.ack(frame.ack);
+      return;
+    }
     if (inflight.has(frame.id)) return ws.close(1002, `call id ${frame.id} is in flight`);
     const controller = new AbortController();
     inflight.set(frame.id, controller);
-    void dispatch(frame, controller).finally(() => inflight.delete(frame.id));
+    void dispatch(frame, controller).finally(() => {
+      inflight.delete(frame.id);
+      answers.delete(frame.id);
+    });
   });
 
   ws.on("close", () => {
     clearInterval(heartbeat);
     for (const controller of inflight.values()) controller.abort();
     inflight.clear();
+    answers.clear();
   });
   ws.on("error", (err) => deps.log(`[socket] ${err.message}`));
 
@@ -178,8 +238,11 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
     // answer the stream directly (stream-answer.ts). Every other call is made as any call
     // is, and whatever Response comes back is framed below.
     const answer = (headers["accept"] ?? "").includes("text/event-stream")
-      ? new StreamAnswer(id, send, controller, () => ws.bufferedAmount > HIGH_WATER_BYTES)
+      ? new StreamAnswer(id, send, controller, () => ws.bufferedAmount > HIGH_WATER_BYTES, {
+          credit: headers["x-flow"] === CREDIT_FLOW,
+        })
       : null;
+    if (answer !== null) answers.set(id, answer);
     let res: Response;
     try {
       res = await (answer === null ? deps.fetch(request) : deps.fetchStream(request, answer));
@@ -200,11 +263,11 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
       await res.body?.cancel().catch(() => undefined);
       return;
     }
-    await answerOnce(id, res);
+    await answerOnce(id, res, controller.signal);
   }
 
   /** Frames a Response a route answered without streaming, as any call's answer. */
-  async function answerOnce(id: number, res: Response): Promise<void> {
+  async function answerOnce(id: number, res: Response, signal: AbortSignal): Promise<void> {
     if (isDeclined(res)) {
       // Not the platform's to answer: not this transport's to carry either.
       httpRequired(id);
@@ -214,6 +277,9 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
     // (a download) does not ride this transport — the client falls back to HTTP on 415.
     const type = res.headers.get("content-type") ?? "";
     const text = await res.text().catch(() => "");
+    // Released while the body was read (a cancel, the socket closing): the caller has given
+    // the call up, and an answer now would be a wrong one — a 200 with whatever was read.
+    if (signal.aborted) return;
     let parsed: unknown = null;
     if (text !== "") {
       if (type.includes("json")) {

@@ -1,6 +1,5 @@
 /** Shared section shell: anchor id + centered header (eyebrow / title / subtitle) + content. */
 import type { ReactNode } from "react";
-import { useReveal } from "../lib/reveal";
 
 export function Section({
   id,
@@ -11,6 +10,10 @@ export function Section({
   className = "",
 }: {
   id?: string;
+  /**
+   * A short line above the title: on the home page, the visitor's question the section answers,
+   * so the title can be the answer.
+   */
   eyebrow?: string;
   title?: string;
   /** A list renders one line per entry (deliberate breaks, e.g. the 1×/100× pair); a string wraps naturally. */
@@ -18,14 +21,13 @@ export function Section({
   children: ReactNode;
   className?: string;
 }) {
-  const ref = useReveal<HTMLElement>();
   return (
-    <section ref={ref} className={`px-4 py-16 sm:px-6 sm:py-24 ${className}`}>
+    <section className={`px-4 py-16 sm:px-6 sm:py-24 ${className}`}>
       <div id={id} className={`mx-auto max-w-6xl ${id ? "section-anchor" : ""}`}>
-        {(eyebrow || title || subtitle) && (
+        {(title || subtitle) && (
           <div className="mx-auto mb-10 max-w-4xl text-center sm:mb-14">
             {eyebrow && (
-              <p className="mb-2 text-sm font-semibold tracking-wide text-brand-600 uppercase dark:text-brand-300">
+              <p className="mb-3 text-sm font-semibold text-balance break-keep text-brand-600 [overflow-wrap:break-word] sm:text-base dark:text-brand-300">
                 {eyebrow}
               </p>
             )}
@@ -40,7 +42,12 @@ export function Section({
                 {typeof subtitle === "string"
                   ? subtitle
                   : subtitle.map((line) => (
-                      <span key={line} className="block">
+                      // A short deliberate line: CJK breaks at spaces and punctuation, never one
+                      // character onto a line of its own.
+                      <span
+                        key={line}
+                        className="block text-balance break-keep [overflow-wrap:break-word]"
+                      >
                         {line}
                       </span>
                     ))}

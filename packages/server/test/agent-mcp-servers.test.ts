@@ -25,6 +25,7 @@ import type {
   AgentSkillsResponse,
 } from "../src/api/types.js";
 import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
+import { contentTable } from "./plugin-fixtures.js";
 import type { TestApp } from "./helpers.js";
 
 const AGENT = "/api/projects/default_project/agents/default_agent";
@@ -67,11 +68,11 @@ describe("a plugin's MCP servers on an Agent", () => {
     );
     await fs.writeFile(
       path.join(dir, "package.json"),
-      JSON.stringify({
-        name: "@acme/cf",
-        version: "0.1.2",
-        penguin: { mcp_servers: [cloudflare, local] },
-      }),
+      JSON.stringify({ name: "@acme/cf", version: "0.1.2" }),
+    );
+    await fs.writeFile(
+      path.join(dir, "ifaces.json"),
+      contentTable("@acme/cf", { skills: ["cf-guide"], mcpServers: [cloudflare, local] }),
     );
     await fs.writeFile(
       path.join(dir, "skills", "cf-guide", "SKILL.md"),
@@ -92,6 +93,7 @@ describe("a plugin's MCP servers on an Agent", () => {
         transport: "http",
         target: "https://mcp.cloudflare.com/mcp",
         plugin: "cf",
+        pluginVersion: "0.1.2",
         missingKeys: ["CLOUDFLARE_API_TOKEN"],
         signIn: false,
       },
@@ -100,6 +102,7 @@ describe("a plugin's MCP servers on an Agent", () => {
         transport: "stdio",
         target: `node ${dir}/server.mjs --verbose`,
         plugin: "cf",
+        pluginVersion: "0.1.2",
         missingKeys: [],
         signIn: false,
       },
@@ -121,6 +124,7 @@ describe("a plugin's MCP servers on an Agent", () => {
     expect(config.config.mcpServers[0]).toEqual({
       name: "cloudflare-api",
       plugin: "cf",
+      pluginVersion: "0.1.2",
       config: cloudflare.config,
     });
     expect(JSON.stringify([listed, config])).not.toContain(DUMMY_TOKEN);
@@ -150,11 +154,11 @@ describe("a plugin's MCP servers on an Agent", () => {
     );
     await fs.writeFile(
       path.join(twin, "package.json"),
-      JSON.stringify({
-        name: "@acme/cf-twin",
-        version: "0.1.0",
-        penguin: { mcp_servers: [cloudflare] },
-      }),
+      JSON.stringify({ name: "@acme/cf-twin", version: "0.1.0" }),
+    );
+    await fs.writeFile(
+      path.join(twin, "ifaces.json"),
+      contentTable("@acme/cf-twin", { mcpServers: [cloudflare] }),
     );
 
     const res = await admin.post("/api/projects/default_project/agents", {

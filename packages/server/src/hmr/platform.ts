@@ -43,60 +43,77 @@ import {
   initialDoc,
   moduleDefOf,
   upgrade,
+  wire,
 } from "@prismshadow/penguin-core/kernel";
 import type { HmrHost, PlatformBundle } from "@prismshadow/penguin-hmr";
 import { TerminalManager } from "../terminal/manager.js";
-import type { TerminalSession } from "../terminal/session.js";
+import type { TerminalSession } from "@prismshadow/penguin-library-terminal/session";
 import {
   MACHINE_SESSION_IFACE,
   SESSION_GROUP,
   SESSION_SHAPE_ID,
-} from "../machines/transport/index.js";
-import type { HeldSession } from "../machines/transport/index.js";
-import type { RemoteTerminals } from "../machines/terminal-relay.js";
-import { identityFrom } from "../terminal/identity.js";
-import { bindTerminalStream } from "../terminal/stream.js";
-import { isApiSocketRef } from "../socket/ref.js";
-import type { AttachedStream } from "../socket/ref.js";
+} from "@prismshadow/penguin-library-machine/transport";
+import type { HeldSession } from "@prismshadow/penguin-library-machine/transport";
+import type { RemoteTerminals } from "@prismshadow/penguin-library-machine/terminal-relay";
+import { identityFrom } from "@prismshadow/penguin-library-terminal/identity";
+import { bindTerminalStream } from "@prismshadow/penguin-library-terminal/stream";
+import { isApiSocketRef } from "@prismshadow/penguin-library-terminal/socket-ref";
+import type { AttachedStream } from "@prismshadow/penguin-library-terminal/socket-ref";
 import { serveApiSocket } from "../socket/serve.js";
-import { carryStreamAnswer } from "../socket/stream-answer.js";
+import { carryStreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
 import { Hono } from "hono";
-import type { AppEnv } from "../auth/middleware.js";
-import { AgentStateStore } from "../runtime/agent-state.js";
-import type { SessionManager } from "../runtime/session-manager.js";
-import { terminalRoutes } from "../terminal/routes.js";
-import type { Identity } from "../terminal/identity.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { AgentStateStore } from "@prismshadow/penguin-library-session/runtime/agent-state";
+import type { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
+import { terminalRoutes } from "@prismshadow/penguin-library-terminal/routes";
+import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
 import { platformDef } from "../platform.js";
-import { SandboxModule } from "../sandbox/service.js";
+import { SandboxModule } from "@prismshadow/penguin-library-sandbox/module";
 import ifaceTable from "../ifaces.json" with { type: "json" };
 import { declined, seamHttp } from "./hono-seam.js";
 import {
   PENGUIN_FAMILY,
   RESOURCE_IFACES_RESOURCE_ID,
+  HMR_CHANNELS_RESOURCE_ID,
   HMR_TEST_PLUGINS_RESOURCE_ID,
   claimHmrCapabilities,
   Log,
 } from "./capabilities.js";
+import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { Interfaces, MembersOf, ReassemblyChange } from "./capabilities.js";
-import { PLUGINS_RESOURCE_ID, pluginHostFrom } from "../plugin/host.js";
-import type { PluginHost } from "../plugin/host.js";
-import { loadPluginHost } from "../plugin/loader.js";
+import { PLUGINS_RESOURCE_ID, pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
+import type { DocsSync } from "../services/docs-sync.js";
+import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
+import { loadPluginHost, pluginBases } from "../plugin/loader.js";
+import { listPreinstalledOnce } from "../services/preinstall-once.js";
+import { relistSystemAppModules } from "@prismshadow/penguin-library-plugin/system-app-relist";
+import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
+import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
+import { migrateToRsiWorkbench } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
+import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
 import {
+  LayoutMigrationError,
   useInstalledPluginPrefix,
+  useLibraryHost,
   usePushedPluginLibrary,
   userText,
 } from "@prismshadow/penguin-core";
-import { pluginsPrefix } from "../plugin/install.js";
+import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
+import { serverPackageDir } from "../plugin/library-host.js";
 import { pushedLibraryDir } from "./asset-archives.js";
-import { UnsatisfiedPluginsError, bootWithoutUnsatisfied } from "../plugin/unsatisfied.js";
-import type { PluginSelection } from "../plugin/unsatisfied.js";
+import {
+  UnsatisfiedPluginsError,
+  bootWithoutUnsatisfied,
+} from "@prismshadow/penguin-library-plugin/unsatisfied";
+import type { PluginSelection } from "@prismshadow/penguin-library-plugin/unsatisfied";
 import { takePushSlip } from "./push-plugins.js";
 import type { PushSlip } from "./push-plugins.js";
-import type { Errors } from "../mechanisms/observability.js";
-import type { UnsatisfiedPlugin } from "../api/types.js";
-import { migrate } from "../db/migrations/index.js";
-import { MachinesRepo } from "../db/repos/machines.js";
-import type { Auth } from "../mechanisms/identity.js";
+import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { ServerEvent, UnsatisfiedPlugin } from "../api/types.js";
+import { migrate } from "@prismshadow/penguin-library-db/migrations";
+import { migrateDataRoot } from "../layout/migrate-data-root.js";
+import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
+import type { Auth } from "@prismshadow/penguin-library-auth";
 
 /**
  * This server's hot host: the mechanism (@prismshadow/penguin-hmr) with the api ITS platforms
@@ -120,7 +137,7 @@ export interface PlatformApi extends Park {
    * runtime's ws transport authenticates an upgrade, then hands the socket over with the
    * reference it authenticated — a pty's session, or the API socket's user — for the
    * platform's protocol to drive. `url` is the upgrade's own: its public origin (the browser's
-   * scheme, host and port; http/public-origin.ts) with the path and query it asked for.
+   * scheme, host and port; @prismshadow/penguin-library-http/public-origin) with the path and query it asked for.
    */
   terminals(): TerminalManager;
   attachStream(ws: WebSocket, ref: AttachedStream, url: URL, log: (l: string) => void): void;
@@ -250,7 +267,7 @@ interface HandedAgentState {
 /** Registry id of the handed-over Agent state — in the `agent:` group, so a build that does not declare the group stops the runs behind it. */
 const AGENT_STATE_RESOURCE_ID = "agent:state";
 /** The AgentState interface's key in the generated table. */
-const AGENT_STATE_IFACE = "@prismshadow/penguin-server#AgentState";
+const AGENT_STATE_IFACE = "@prismshadow/penguin-library-session#AgentState";
 /**
  * What a Session whose Task a swap had to stop is started again with. The stopped turn
  * itself comes back through core's carry-over (`[turn_aborted]`); this only says why.
@@ -346,7 +363,7 @@ async function createInner(
   if (claim.kind === "refused") {
     throw new Error(
       `this runtime publishes no business capabilities this platform can claim ` +
-        `(${claim.reason}) — update the installation itself; a push replaces the ` +
+        `(${claim.reason}) — upgrade the Desktop app or server installation; a push replaces the ` +
         `platform, never the runtime`,
     );
   }
@@ -361,6 +378,28 @@ async function createInner(
     const { deferred } = migrate(caps.db, { swapPath: true });
     if (deferred.length > 0) {
       console.log(`[platform] left for the runtime's next restart: ${deferred.join(", ")}`);
+    }
+  }
+  // The data root's layout, for the same reason as the tables: this platform reads Projects under
+  // `<root>/projects/`, and a runtime from before that layout never moved them there. Before the
+  // plugin loader and every node, which read the Projects; a root already migrated (the runtime
+  // ran it at start) costs one listing. A migration that stops fails this boot: a push is then
+  // refused with its sentence and the previous platform keeps serving.
+  if (caps !== null) {
+    try {
+      await migrateDataRoot(caps.config.root, caps.db, (line) => console.log(line));
+    } catch (err) {
+      // Here the folder Windows would not move is most often held by what a hot update keeps
+      // running — the terminals and the commands agents started, working inside a Workspace —
+      // and the person reading this needs to hear that a restart ends them.
+      if (err instanceof LayoutMigrationError && err.code === "folder_in_use") {
+        throw new LayoutMigrationError(
+          err.code,
+          `${err.message} The server keeps its current version; restarting it ends its ` +
+            `terminals and commands.`,
+        );
+      }
+      throw err;
     }
   }
   // Resource-interface reconciliation, BEFORE anything is adopted: integrate the groups
@@ -422,10 +461,49 @@ async function createInner(
   // The skill/hook plugin LIBRARY is the one this build was made with, when the push carried
   // it: a machine installed before a plugin existed otherwise never offers it, and a feature
   // that seeds an Agent with it (company mode's CEO, `agent-company`) fails on every attempt.
+  // Otherwise it is the one the server package was installed with: its own dependencies name
+  // the plugin packages (core no longer does), so it names itself the library's host.
   if (caps !== null) usePushedPluginLibrary(pushedLibraryDir(caps.hmr.assetsDir()));
+  useLibraryHost(serverPackageDir());
   // And it lists what an admin installed on this server: the packages of Skills, hooks or MCP
   // servers in the data root's plugin prefix, beside the ones the build ships.
   if (caps !== null) useInstalledPluginPrefix(pluginsPrefix(caps.config.root));
+
+  // A Project may list a plugin for one machine only (`[plugins.<machineId>]`); this server's
+  // own id says which of those tables are its own.
+  const machineId = caps === null ? null : new MachinesRepo(caps.db).ownId();
+  // The preinstalled built-in modules this build ships reach the Projects the server already
+  // had, once (PRFC-0030) — before the closure below is read, so this generation boots with
+  // them and no re-assembly follows. Like the migrations above, it comes before any node.
+  if (caps !== null && machineId !== null) {
+    // Before the tree, so built by hand over the same database the tree's repos use.
+    const ledger = wire(PluginModuleRequestsRepo, { db: caps.db });
+    const bases = pluginBases(caps.config.root, caps.hmr.assetsDir());
+    const now = () => new Date().toISOString();
+    const log = (line: string) => console.log(line);
+    await listPreinstalledOnce({
+      preinstalls: wire(PluginModulePreinstallsRepo, { db: caps.db }),
+      ledger,
+      root: caps.config.root,
+      bases,
+      machineId,
+      now,
+      log,
+    });
+    // A module behind a system app is listed again wherever a hand edit took it out, every boot.
+    await relistSystemAppModules({ ledger, root: caps.config.root, bases, machineId, now, log });
+  }
+  // The Projects from before the Self-Evolution Workbench came from its own package: their
+  // in-repo workbench copies and their Benchmarks move to it, once per Project. After the layout
+  // migration and the library above, before any workbench loads and seeds an empty data folder.
+  if (caps !== null) {
+    await migrateToRsiWorkbench({
+      ledger: wire(ProjectDataMigrationsRepo, { db: caps.db }),
+      root: caps.config.root,
+      now: () => new Date().toISOString(),
+      log: (line) => console.log(line),
+    });
+  }
 
   // Plugins are modules (see ../plugin/), and WHICH ones this App runs is configuration it
   // reads for ITSELF: the closure over the root's Projects, loaded here rather than handed
@@ -434,14 +512,7 @@ async function createInner(
   const plugins =
     caps === null
       ? pluginHostFrom(ctx.resources)
-      : await loadPluginHost(
-          ctx.resources,
-          caps.config.root,
-          caps.hmr.assetsDir(),
-          // A Project may list a plugin for one machine only (`[plugins.<machineId>]`); this
-          // server's own id says which of those tables are its own.
-          new MachinesRepo(caps.db).ownId(),
-        );
+      : await loadPluginHost(ctx.resources, caps.config.root, caps.hmr.assetsDir(), machineId);
   // Plus whatever a test stood up in process, which no closure could name (see the id).
   const injected = ctx.resources.claim<PluginHost | null>(HMR_TEST_PLUGINS_RESOURCE_ID);
   if (injected != null && typeof injected.entries === "function") {
@@ -524,7 +595,10 @@ async function createInner(
     const what = disabled
       ? `left out of this generation: ${reason}`
       : `runs without the contributions this platform has no slot for: ${reason}`;
-    console.warn(`[platform] plugin '${specifier}' ${what}`);
+    // A plugin left out of this generation failed to load — an error. One that runs without
+    // some of its contributions is only said, not complained about.
+    if (disabled) console.error(`[platform] plugin '${specifier}' ${what}`);
+    else console.log(`[platform] plugin '${specifier}' ${what}`);
     errors?.record({
       source: "plugin",
       code: `unsatisfied:${specifier}`,
@@ -626,6 +700,13 @@ async function createInner(
   // The imported plugin objects, handed to whoever boots next — parked state, registered
   // at the commit so a create() that threw leaves the previous App's host in place.
   ctx.resources.register(PLUGINS_RESOURCE_ID, plugins);
+  // Hot-update $PENGUIN_HOME/docs for the active plugin set of this generation (non-blocking).
+  const docsSync = business?.api<DocsSync>("DocsModule", "docsSync") ?? null;
+  if (docsSync !== null) {
+    void docsSync.sync().catch((err) => {
+      console.warn(`[docs] sync failed: ${err instanceof Error ? err.message : String(err)}`);
+    });
+  }
   // What an accepted push ran without, for its answer.
   if (push !== null) push.unsatisfied = unsatisfied;
 
@@ -734,6 +815,17 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
     };
     let inner: Instance<PlatformApi>;
     let op: Promise<unknown> = Promise.resolve();
+    /**
+     * Tells every signed-in tab to re-read GET /api/contributions: a re-assembly changes which
+     * plugin modules run, and the web draws a plugin's web half by that list. Sent once the new
+     * App is the one answering, so the re-read sees it.
+     */
+    const announceContributions = (): void => {
+      const changed: ServerEvent = { type: "contributions_changed" };
+      ctx.resources
+        .claim<ChannelHub | undefined>(HMR_CHANNELS_RESOURCE_ID)
+        ?.broadcast("user:", changed, "server_event");
+    };
     let closed = false;
     /** True while a re-assembly holds the inner instance mid-swap. */
     let swapping = false;
@@ -753,6 +845,7 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
           });
           if (result.status === "ok") {
             inner = result.instance;
+            announceContributions();
             return true;
           }
           if (result.status === "failed") {
@@ -823,7 +916,17 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
       http: (request) => inner.api.http(request),
       terminals: () => inner.api.terminals(),
       attachStream: (ws, ref, url, log) => {
-        if (!isApiSocketRef(ref)) return inner.api.attachStream(ws, ref, url, log);
+        if (!isApiSocketRef(ref)) {
+          // A malformed API ref must not fall through to terminal handling; 4026 signals host
+          // upgrade required distinctly from 1008 (session revoked) so clients stop reconnecting.
+          if ("apiSocket" in ref && ref.apiSocket === true) {
+            return ws.close(
+              4026,
+              "API socket requires a host upgrade; update the Desktop app or server",
+            );
+          }
+          return inner.api.attachStream(ws, ref, url, log);
+        }
         // The API socket: served here, as the user the handshake authenticated, with every
         // call entering the inner App of the moment — a re-assembly under an open socket is
         // invisible to it. A bare kernel has no routes to enter.
@@ -851,6 +954,7 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
           return http.fetchAs(userId, request);
         };
         serveApiSocket(ws, {
+          sessionIsLive: ref.sessionIsLive,
           fetch: entered,
           fetchStream: (request, answer) => entered(carryStreamAnswer(request, answer)),
           origin: `${url.protocol}//${url.host}`,

@@ -2,51 +2,64 @@
  * The demo world the mocked API answers from, built for one language at a time: a signed-in
  * admin, one Project with two Agents and its built-in General Agent, their conversations (the
  * General Agent's is a self-evolution round on the docs Agent, rsi-transcript.ts), the model
- * table, the plugin library and what is installed, thirty days of usage, the docs Agent's
- * Benchmark, a draft and the built-in Benchmarks, schedules, the machines, the memory and vault
- * of the docs Agent, a small Workspace and the server's settings. Every row is typed by the server's own DTOs, so the compiler is what keeps this
- * data in step with the app that reads it.
+ * table, the plugin library and what is installed, thirty days of usage, the default Agent's
+ * Self-Evolution Workbench data (the docs Agent's Benchmark, a draft, the seeded Benchmarks and
+ * the tasks the page started), schedules, the machines, the memory and vault of the docs Agent, a
+ * small Workspace and the server's settings. Every row is typed by the server's own DTOs, and the
+ * workbench's by its handler's (the pinned package's `lib/api.ts`), so the compiler is what keeps
+ * this data in step with the app and the page that read it.
  */
 import type {
   AgentApiSettings,
-  AgentConfigResponse,
+  AppCenterResponse,
   AgentSummary,
-  BenchmarkCaseSummary,
-  BenchmarkEvaluation,
-  BenchmarkSummary,
-  CaseMaterial,
   ChatDefaultsDto,
   CommandPolicyDto,
-  DirListResponse,
-  HookItem,
-  InstalledPluginsResponse,
-  MachinesResponse,
   MeResponse,
   MemberInfo,
-  MemoryFileResponse,
-  MemoryOverviewResponse,
   ModelEffectiveConnection,
   ModelInfo,
   ModelsResponse,
-  PluginConfigEntry,
-  PluginIndexResponse,
-  PluginLibraryResponse,
-  ProjectScheduleItem,
   ProviderConnectionDto,
   ProjectSummary,
   ProxyProbeTargetsResponse,
   ServerSettings,
   SessionContextResponse,
   SessionInfo,
-  SkillMetadataItem,
   UiPrefs,
   UpdateCheckResponse,
   UsageErrorItem,
   UserInfo,
-  VaultResponse,
   VersionResponse,
-  WorkspaceFileEntry,
 } from "@prismshadow/penguin-server/api";
+import type {
+  AgentConfigResponse,
+  MemoryFileResponse,
+  MemoryFolderFile,
+  MemoryOverviewResponse,
+  VaultResponse,
+} from "@prismshadow/penguin-library-agent/types";
+import type {
+  DirListResponse,
+  InstalledPluginsResponse,
+  MachinesResponse,
+} from "@prismshadow/penguin-library-machine/contract";
+import type {
+  HookItem,
+  PluginModuleRequest,
+  PluginModuleStatus,
+  MarketPopularity,
+  PluginArt,
+  PluginConfigEntry,
+  PluginIndexResponse,
+  PluginItem,
+  PluginLibraryResponse,
+  PluginMarketResponse,
+  SkillMetadataItem,
+} from "@prismshadow/penguin-library-plugin/types";
+import type { ProjectScheduleItem } from "@prismshadow/penguin-library-session/schedules";
+import type { WorkbenchInfo, AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
+import type { WorkspaceFileEntry } from "@prismshadow/penguin-library-workspace/types";
 // The built-in catalog, as the app reads it (the same built module the app imports): the model
 // table and the group tables are what it seeds a Project with, so the app's "add new models"
 // badge stays quiet, and each row's effective connection is resolved by the same function the
@@ -59,19 +72,29 @@ import {
   presetProviderTable,
 } from "../../../../server/dist/model-catalog.js";
 import { effectiveConnection } from "../../../../core/dist/state/model-connection.js";
-// The built-in Benchmarks as core writes them into a new Project: their cards and their cases.
-import {
-  BENCHMARK_REPO,
-  BENCHMARK_RUN_RULES,
-  BUILTIN_BENCHMARKS,
-  HARBOR_AGENT,
-  HARBOR_VERSION,
-} from "../../../../core/dist/state/builtin-benchmarks-data.js";
+import type {
+  BenchmarkCaseSummary,
+  BenchmarkEvaluation,
+  BenchmarkSummary,
+  CaseMaterial,
+  TaskRecord,
+} from "./rsi-workbench-contract";
+import { EXAMPLE_BENCHMARK_ID, SEED_BENCHMARKS } from "./benchmark-seeds";
+import type { SeedBenchmark } from "./benchmark-seeds";
 // The AMSP wire types, by path: the gallery reads them as types only and takes no dependency.
 import type { AmspRecord } from "../../../../amsp/src/types";
 import { harnessTimeline, orgDeskTimeline, SWITCHED_MODEL } from "./harness-transcript";
 import { IDS } from "./ids";
-import { agentEvaluationPlugin, rsiToolkitPlugins } from "./library-plugins";
+import {
+  goalPlugin,
+  marketPlugins,
+  penguinSupportPlugin,
+  rsiToolkitPlugins,
+  rsiWorkbenchPlugin,
+  shippedIcon,
+} from "./library-plugins";
+// The market's curation as this build embeds it: its paths are the gallery's static files.
+import builtinMarket from "../../../../../library/plugin/src/builtin-market.json";
 import {
   docsAgentsMd,
   RSI_ROUND,
@@ -92,8 +115,88 @@ import type { ModelRef } from "./transcripts";
 // Helpers
 // ---------------------------------------------------------------------------------------------
 
-/** One built-in Benchmark, as core's data module holds it. */
-type BuiltinBenchmark = (typeof BUILTIN_BENCHMARKS)[number];
+/** The seeded Benchmarks but the Example, whose history the demo keeps in example-benchmark.json. */
+const BUILTIN_BENCHMARKS = SEED_BENCHMARKS.filter((seed) => seed.id !== EXAMPLE_BENCHMARK_ID);
+
+/** The curation document's shape (plugin/builtin-market.json): paths relative to its folder. */
+interface MarketDocument {
+  hero: string[];
+  selected: string[];
+  popularity?: MarketPopularity;
+  plugins: Record<
+    string,
+    {
+      icon?: string;
+      screenshots?: Array<{ src: string; thumb?: string; caption?: string; captionZh?: string }>;
+      coverShot?: string;
+    }
+  >;
+}
+
+/**
+ * A local copy of the community repository's `assets/plugins/` (packages/ui-gallery/market-assets/,
+ * never committed): the screenshots and icons, for whoever wants the gallery's market with every
+ * picture. The build ships none.
+ */
+const LOCAL_PICTURES = import.meta.glob<string>("../../../market-assets/**/*.{webp,png,jpg}", {
+  eager: true,
+  query: "?url",
+  import: "default",
+});
+
+/** A path of the document as a URL the gallery serves, or undefined when it has no such picture. */
+function pictureUrl(path: string): string | undefined {
+  return LOCAL_PICTURES[`../../../market-assets/${path}`];
+}
+
+/**
+ * GET /api/plugins/market as the server answers from the document this build embeds, with its
+ * popularity figures (placeholders, as the document's are for now). The server serves each
+ * picture from its own route; the gallery has none, so a picture is the local copy of the
+ * community assets, and one it lacks is left out, as on a server that could not fetch it.
+ */
+function marketFixture(): PluginMarketResponse {
+  const doc = builtinMarket as MarketDocument;
+  const art: Record<string, PluginArt> = {};
+  for (const [name, entry] of Object.entries(doc.plugins)) {
+    const icon = entry.icon === undefined ? undefined : pictureUrl(entry.icon);
+    const screenshots = (entry.screenshots ?? []).flatMap((shot) => {
+      const url = pictureUrl(shot.src);
+      const thumbUrl = shot.thumb === undefined ? undefined : pictureUrl(shot.thumb);
+      if (url === undefined) return [];
+      return [
+        {
+          url,
+          ...(thumbUrl !== undefined ? { thumbUrl } : {}),
+          ...(shot.caption !== undefined ? { caption: shot.caption } : {}),
+          ...(shot.captionZh !== undefined ? { captionZh: shot.captionZh } : {}),
+        },
+      ];
+    });
+    const shot = entry.screenshots?.find((s) => s.src === entry.coverShot);
+    const coverUrl = shot === undefined ? undefined : pictureUrl(shot.src);
+    const coverThumb = shot?.thumb === undefined ? undefined : pictureUrl(shot.thumb);
+    art[name] = {
+      ...(coverUrl !== undefined
+        ? {
+            coverShot: {
+              url: coverUrl,
+              ...(coverThumb !== undefined ? { thumbUrl: coverThumb } : {}),
+            },
+          }
+        : {}),
+      ...(icon !== undefined ? { icon: { url: icon } } : {}),
+      ...(screenshots.length > 0 ? { screenshots } : {}),
+    };
+  }
+  return {
+    hero: doc.hero,
+    selected: doc.selected,
+    art,
+    source: "embedded",
+    ...(doc.popularity !== undefined ? { popularity: doc.popularity } : {}),
+  };
+}
 
 /**
  * What a model is used with, as GET /models reports it: its own values, else its group's
@@ -154,6 +257,13 @@ export const DEFAULT_MODEL: ModelRef = {
 // Rows
 // ---------------------------------------------------------------------------------------------
 
+/** A file a demo memory keeps in its folder, with its text: what the file route reads back. */
+export interface DemoKeptFile {
+  scopeKey: string;
+  file: MemoryFolderFile;
+  content: string;
+}
+
 export interface DemoFixtures {
   lang: Lang;
   now: number;
@@ -171,17 +281,56 @@ export interface DemoFixtures {
   schedules: ProjectScheduleItem[];
   library: PluginLibraryResponse;
   pluginFiles: Record<string, Record<string, string>>;
-  installed: Record<string, { skills: SkillMetadataItem[]; hooks: HookItem[] }>;
+  /**
+   * Installed parts and the workbench settings for each Agent in this demo, and the workbenches
+   * library plugins installed on it (`pluginWorkbenches`, the Agent's plugin listing).
+   */
+  installed: Record<
+    string,
+    {
+      skills: SkillMetadataItem[];
+      hooks: HookItem[];
+      workbenches?: WorkbenchInfo[];
+      pluginWorkbenches?: Array<{ name: string; plugin: string; version: string }>;
+      workbenchesOff?: boolean;
+    }
+  >;
   installedPlugins: InstalledPluginsResponse;
+  /**
+   * How the library's server modules stand on the demo's server, and the administrator's ledger
+   * of requests to run them: none by default — the demo library has no plugin that is both — so
+   * a suite or a frame that wants the section populated puts its rows here.
+   */
+  pluginModules: PluginModuleStatus[];
+  pluginModuleRequests: PluginModuleRequest[];
   pluginIndex: PluginIndexResponse;
+  /**
+   * What an install of a market package the server does not hold yet does in the demo
+   * (install-stream.ts), by specifier: the library plugin that lands, or the failure the
+   * download ends in.
+   */
+  marketInstalls: Record<string, DemoMarketInstall>;
+  /** The market's curation: the selected plugins, which may lead, and their art. */
+  market: PluginMarketResponse;
   readmes: Record<string, string>;
+  /** The default Agent's Self-Evolution Workbench: its Benchmarks, their cases and files. */
   benchmarks: BenchmarkSummary[];
   benchmarkCases: Record<string, BenchmarkCaseSummary[]>;
   caseFiles: Record<string, Record<CaseMaterial, Record<string, string>>>;
+  /** The tasks its page started, as its handler records them; oldest first. */
+  benchmarkTasks: TaskRecord[];
   machines: MachinesResponse;
   version: VersionResponse;
   update: UpdateCheckResponse;
-  memory: Record<string, { overview: MemoryOverviewResponse; files: MemoryFileResponse[] }>;
+  memory: Record<
+    string,
+    {
+      overview: MemoryOverviewResponse;
+      files: MemoryFileResponse[];
+      /** The files the topics keep in their folders (`<topic>/<path>`), each with its text. */
+      folderFiles: DemoKeptFile[];
+    }
+  >;
   vault: Record<string, VaultResponse>;
   /** Each Agent's public API settings, keyed by Agent id; an Agent missing here never had them set. */
   agentApi: Record<string, AgentApiSettings>;
@@ -194,6 +343,8 @@ export interface DemoFixtures {
   context: SessionContextResponse;
   usage: UsageDay[];
   usageErrors: UsageErrorItem[];
+  /** The App Center: a tile in each build state, and a folder in the viewer's arrangement. */
+  appCenter: AppCenterResponse;
 }
 
 /** One day of one Agent on one model, the grain the usage routes aggregate from. */
@@ -209,9 +360,29 @@ export interface UsageDay {
   requests: number;
   completed: number;
   aborted: number;
+  /**
+   * A plugin's tool requests (`<package>:<operation>`): requests and cost like the rest, but
+   * their Tokens stay out of the Token figures. Absent on a chat turn's day.
+   */
+  purpose?: string;
 }
 
-export function buildFixtures(lang: Lang, now: number): DemoFixtures {
+const MEETING_NOTES = "@penguinharness/meeting-notes";
+const PDF_TOOLKIT = "@penguinharness/pdf-toolkit";
+
+/** A market package's scripted install: how large its download is, and how it ends. */
+export interface DemoMarketInstall {
+  /** The download's size in bytes. */
+  bytes: number;
+  /** The library plugin the install lands, with what Agents can use of it. */
+  lands?: PluginItem;
+  /** The library category the landed plugin joins. */
+  category?: string;
+  /** The download stops this far in (0 to 1) and the install fails with these words. */
+  fails?: { at: number; message: string };
+}
+
+export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFixtures {
   const L = <T>(zh: T, en: T): T => (lang === "zh" ? zh : en);
   const ago = (days: number, minutes = 0) => now - days * DAY - minutes * 60_000;
 
@@ -251,6 +422,7 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
         "回答关于 Claude Code 文档的问题，每条结论都引用语料库里的真实文件。",
         "Answers questions about the Claude Code docs, citing a real corpus file for every claim.",
       ),
+      author: "user",
       createdAt: iso(ago(90)),
       // The self-evolution round's accepted candidate: its version, written when the round edited it.
       updatedAt: iso(rsi.evaluatedAt),
@@ -265,7 +437,7 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
       workbenchCount: 0,
       skillCount: 3,
       hookCount: 1,
-      pluginUpdates: [{ name: IDS.plugins.registry, version: "2026.09.20.1" }],
+      pluginUpdates: embedded ? [] : [{ name: IDS.plugins.registry, version: "2026.09.20.1" }],
       memoryCount: 4,
       // Its API is on: see `agentApi` below.
       apiEnabled: true,
@@ -277,6 +449,8 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
         "从变更日志起草发布说明，中英各一份。",
         "Drafts release notes from the changelog, in both languages.",
       ),
+      // Made by the general agent through "Create with AI", so the list shows a second group.
+      author: "agent",
       createdAt: iso(ago(40)),
       updatedAt: iso(ago(6)),
       activeSessionCount: 0,
@@ -284,7 +458,7 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
       sessionActivity: activity(11, 2),
       toolCount: 4,
       version: 3,
-      kernelOutdated: true,
+      kernelOutdated: !embedded,
       vaultKeyCount: 0,
       scheduleCount: 1,
       workbenchCount: 0,
@@ -294,7 +468,7 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
       memoryCount: 0,
       apiEnabled: false,
     },
-    // The Project's built-in Agent, with the self-evolution toolkits installed: it ran the round.
+    // The Project's built-in Agent, with the Default RSI Toolkit it used for the round.
     {
       agentId: IDS.agents.general,
       name: L("通用智能体", "General Agent"),
@@ -337,6 +511,7 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
     config: {
       name: agent.name,
       description: agent.description,
+      author: agent.author ?? "user",
       version: agent.version,
       kernelVersion: agent.kernelOutdated ? "2026-08-20" : "2026-09-11",
       kernelLatest: "2026-09-11",
@@ -344,7 +519,16 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
       systemPrompt,
       maxTurns: 40,
       model: { maxTokens: 32_000, thinkingLevel: "medium", timeoutMs: 120_000 },
-      compaction: { maxContextLength: 800_000, maxSessionTurns: 60, mode: "summarize" },
+      compaction: {
+        maxContextLength: 800_000,
+        maxSessionTurns: 60,
+        mode: "summarize",
+        maxRounds: 8,
+        reminder:
+          "Tool round {{ROUNDS_USED}} done. Reply with the summary as soon as the hand-off files are written.",
+        handoffNote:
+          "No summary of the earlier conversation could be written.\n\n{{ERROR}}\n\n{{USER_MESSAGES}}\n\n{{LAST_TURN}}\n\nTrace file: {{TRACE_PATH}}",
+      },
       memory: {
         enabled: true,
         prompt: "# Memory\n\n{{USER_MEMORY_INDEX}}",
@@ -780,85 +964,32 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
     shortDescriptionZh: zh,
     version,
   });
-  // The self-evolution toolkits and the evaluator are the shipped packages' own listings; the
-  // other groups are the demo's.
+  // The self-evolution toolkits, the Self-Evolution Workbench and the market's plugins are the
+  // shipped packages' own listings, in their cards' categories; the demo adds a few of its own,
+  // and the server's order holds: categories in the library's order, plugins by name within each.
   const toolkits = rsiToolkitPlugins();
-  const evaluationPlugin = agentEvaluationPlugin();
+  const workbenchPlugin = rsiWorkbenchPlugin();
+  const supportPlugin = penguinSupportPlugin();
+  const market = marketPlugins();
+  const byName = (plugins: PluginItem[]) =>
+    [...plugins].sort((a, b) => a.name.localeCompare(b.name));
   const library: PluginLibraryResponse = {
     groups: [
-      { id: "rsi", title: "Agent Self-Evolution", titleZh: "Agent 自进化", plugins: toolkits },
       {
-        id: "developer",
-        title: "Developer",
-        titleZh: "开发",
-        plugins: [
-          {
-            name: IDS.plugins.registry,
-            description:
-              "Answer questions about Claude Code from its documentation, with citations.",
-            descriptionZh: "基于 Claude Code 文档回答问题，并给出引用。",
-            shortDescription: "Claude Code docs, with citations",
-            shortDescriptionZh: "带引用的 Claude Code 文档问答",
-            version: "0.2.13",
-            package: `@penguinharness/${IDS.plugins.registry}`,
-            source: "builtin",
-            skills: [
-              skill(
-                "claude-code-expert",
-                "检索并引用 Claude Code 文档",
-                "Search and cite the Claude Code docs",
-                "2026.09.20.1",
-              ),
-              skill("docs-sync", "从上游同步文档语料库", "Sync the docs corpus from upstream"),
-            ],
-            hooks: [],
-            mcpServers: [],
-          },
-          {
-            name: "penguin-sdk",
-            description:
-              "Build with the PenguinHarness SDK: the Session, Agent State and AMSP record APIs.",
-            descriptionZh: "使用 PenguinHarness SDK 开发：Session、Agent State 与 AMSP 记录接口。",
-            version: "0.2.13",
-            package: "@penguinharness/penguin-sdk",
-            source: "builtin",
-            skills: [
-              skill("penguin-sdk", "PenguinHarness SDK 用法", "How to use the PenguinHarness SDK"),
-            ],
-            hooks: [],
-            mcpServers: [],
-          },
-          {
-            name: "web-design",
-            description: "Design and build web pages that do not read as templated defaults.",
-            descriptionZh: "设计并实现不像模板默认值的网页。",
-            version: "0.2.13",
-            package: "@penguinharness/web-design",
-            source: "builtin",
-            skills: [skill("web-design", "网页视觉设计", "Web visual design")],
-            hooks: [],
-            mcpServers: [],
-          },
-        ],
+        id: "rsi",
+        title: "Agent Self-Evolution",
+        titleZh: "Agent 自进化",
+        plugins: byName([...toolkits, workbenchPlugin]),
       },
       {
-        id: "office",
+        id: "office-productivity",
         title: "Office Productivity",
         titleZh: "办公效率",
-        plugins: [
-          {
-            name: "goal",
-            description:
-              "Run a Session round after round until an objective is met, within a token budget.",
-            descriptionZh: "在 Token 预算内一轮轮推进，直到达成目标。",
-            version: "0.2.13",
-            package: "@penguinharness/goal",
-            source: "builtin",
-            skills: [],
-            hooks: ["stop"],
-            hookVersion: "2026.09.02.1",
-            mcpServers: [],
-          },
+        plugins: byName([
+          ...market.office,
+          ...market.studios,
+          goalPlugin(),
+          supportPlugin,
           {
             name: "continual-learning",
             description: "Write what a Session learned into the Agent's memory when it ends.",
@@ -889,13 +1020,43 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
             hooks: [],
             mcpServers: [],
           },
-        ],
+        ]),
+      },
+      {
+        id: "software-development",
+        title: "Software Development",
+        titleZh: "软件开发",
+        plugins: byName([
+          ...market.software,
+          {
+            name: IDS.plugins.registry,
+            description:
+              "Answer questions about Claude Code from its documentation, with citations.",
+            descriptionZh: "基于 Claude Code 文档回答问题，并给出引用。",
+            shortDescription: "Claude Code docs, with citations",
+            shortDescriptionZh: "带引用的 Claude Code 文档问答",
+            version: "0.2.13",
+            package: `@penguinharness/${IDS.plugins.registry}`,
+            source: "builtin",
+            skills: [
+              skill(
+                "claude-code-expert",
+                "检索并引用 Claude Code 文档",
+                "Search and cite the Claude Code docs",
+                "2026.09.20.1",
+              ),
+              skill("docs-sync", "从上游同步文档语料库", "Sync the docs corpus from upstream"),
+            ],
+            hooks: [],
+            mcpServers: [],
+          },
+        ]),
       },
       {
         id: "ai-app-development",
         title: "AI App Development",
         titleZh: "AI 应用开发",
-        plugins: [evaluationPlugin],
+        plugins: byName(market.aiApp),
       },
     ],
   };
@@ -907,6 +1068,27 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
         "#!/usr/bin/env node\n// BM25 over corpus/*.md\n",
       "skills/docs-sync/SKILL.md":
         "---\nname: docs-sync\nversion: 2026.09.11.1\ndescription: Sync the docs corpus from upstream\n---\n\n# Docs sync\n",
+    },
+    // The market's detail shots open these: a Skill's head, and a workbench's manifest and page.
+    a2ui: {
+      "skills/a2ui/SKILL.md":
+        "---\nname: a2ui\nversion: 2026.11.04.1\ndescription: Make a reply easier to read and act on with rich blocks inside ordinary Markdown.\n---\n\n# A2UI interactive answers\n\nWrite a block as a fenced code block whose info string names it: `choice`, `form`, `steps`, `callout`, `chart`, `weather`, `clock`.\n\nRun `scripts/check.mjs` on the draft before sending it.\n",
+      "skills/a2ui/scripts/check.mjs":
+        "#!/usr/bin/env node\n// Validates every block of a draft reply and prints a self-review rubric.\n",
+    },
+    "penguin-support": {
+      "skills/penguin-support/SKILL.md":
+        "---\nname: penguin-support\nversion: 2026.10.14.2\ndescription: Answer PenguinHarness product questions from the official documentation and source code.\n---\n\n# PenguinHarness support\n\nSearch the docs first, then the source; cite every answer.\n",
+      "workbenches/support/package.json":
+        '{\n  "name": "penguin-support-workbench",\n  "penguin": { "version": "2026.11.04.1", "appCenter": { "show": true } }\n}\n',
+      "workbenches/support/ui/index.html":
+        '<!doctype html>\n<title>Support</title>\n<main id="app"></main>\n<script type="module" src="app.js"></script>\n',
+    },
+    "bento-studio": {
+      "workbenches/studio/package.json":
+        '{\n  "name": "bento-studio-workbench",\n  "penguin": { "version": "2026.11.14.1", "appCenter": { "show": true } }\n}\n',
+      "workbenches/studio/ui/index.html":
+        '<!doctype html>\n<title>AI PPT Workbench</title>\n<main id="deck"></main>\n<script type="module" src="app.js"></script>\n',
     },
     goal: {
       "hooks/hooks.json":
@@ -920,7 +1102,7 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
     .find((plugin) => plugin.name === IDS.plugins.registry)!;
   const docsSkills = registryPlugin.skills.map((s) => ({
     ...s,
-    version: s.name === "claude-code-expert" ? "2026.09.11.1" : s.version,
+    version: !embedded && s.name === "claude-code-expert" ? "2026.09.11.1" : s.version,
   }));
   const installed: DemoFixtures["installed"] = {
     [IDS.agents.docs]: {
@@ -944,12 +1126,31 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
       ],
       hooks: [],
     },
-    // Every toolkit and the evaluator, each Skill wearing its plugin's icon, as an install writes it.
+    // The default Agent carries one toolkit and the Self-Evolution Workbench with its Skills.
+    // Support belongs to its own Agent.
     [IDS.agents.general]: {
-      skills: [...toolkits, evaluationPlugin].flatMap((plugin) =>
+      skills: [
+        ...toolkits.filter((plugin) => plugin.name === "default-rsi-toolkit"),
+        workbenchPlugin,
+      ].flatMap((plugin) =>
         plugin.skills.map((s) => ({ ...s, ...(plugin.icon ? { icon: plugin.icon } : {}) })),
       ),
       hooks: [],
+      pluginWorkbenches: (workbenchPlugin.workbenches ?? []).map((w) => ({
+        ...w,
+        plugin: workbenchPlugin.name,
+      })),
+    },
+    penguin_support: {
+      skills: supportPlugin.skills.map((s) => ({
+        ...s,
+        ...(supportPlugin.icon ? { icon: supportPlugin.icon } : {}),
+      })),
+      hooks: [],
+      pluginWorkbenches: (supportPlugin.workbenches ?? []).map((w) => ({
+        ...w,
+        plugin: supportPlugin.name,
+      })),
     },
   };
 
@@ -997,10 +1198,14 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
     machineId: "demo-machine-0001",
     restartPending: false,
   };
+  if (embedded)
+    installedPlugins.plugins = installedPlugins.plugins.filter((plugin) => !plugin.unsatisfied);
   // The sandbox backends' cards: their rows carry the bilingual descriptions and the shield
-  // icons the packages' own package.json (its `penguin` block) and icon hold.
+  // icons the packages' own cards (declared in each backend's src/index.ts) and icons hold.
   const shield = (inner: string) =>
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5.2c0 4.4-3 8.2-7 9.8-4-1.6-7-5.4-7-9.8V6l7-3z" />${inner}</svg>`;
+    shippedIcon(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5.2c0 4.4-3 8.2-7 9.8-4-1.6-7-5.4-7-9.8V6l7-3z" />${inner}</svg>`,
+    );
   const pluginIndex: PluginIndexResponse = {
     plugins: [
       {
@@ -1047,9 +1252,72 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
         categories: ["messaging"],
         updatedAt: Math.floor(ago(40) / 1000),
       },
+      // Not on the server yet, with a Skill for Agents: the market's whole install, from the
+      // registry check to choosing an Agent.
+      {
+        name: MEETING_NOTES,
+        version: "0.3.1",
+        description:
+          "Turns a meeting recording or transcript into minutes with decisions and action items.",
+        descriptionZh: "把会议录音或文字稿整理成纪要，列出决定和待办。",
+        shortDescription: "Minutes, decisions and action items from a meeting.",
+        shortDescriptionZh: "从一场会议整理出纪要、决定和待办。",
+        authors: ["PenguinHarness"],
+        license: "MIT",
+        keywords: ["meetings", "notes"],
+        categories: ["office-productivity"],
+        updatedAt: Math.floor(ago(6) / 1000),
+        offline: { version: "0.3.1", library: true, modules: true },
+      },
+      // The same, whose download stops part-way: the install that fails and offers a retry.
+      ...(embedded
+        ? []
+        : [
+            {
+              name: PDF_TOOLKIT,
+              version: "1.4.0",
+              description: "Reads, splits, merges and fills in PDF files.",
+              descriptionZh: "读取、拆分、合并和填写 PDF 文件。",
+              shortDescription: "Read, split, merge and fill in PDFs.",
+              shortDescriptionZh: "读取、拆分、合并和填写 PDF。",
+              authors: ["PenguinHarness"],
+              license: "MIT",
+              keywords: ["pdf", "documents"],
+              categories: ["office-productivity"],
+              updatedAt: Math.floor(ago(11) / 1000),
+              offline: { version: "1.4.0", library: true, modules: false },
+            },
+          ]),
     ],
     failures: [],
     pending: [],
+  };
+  const marketInstalls: Record<string, DemoMarketInstall> = {
+    [MEETING_NOTES]: {
+      bytes: 8_600_000,
+      category: "office-productivity",
+      lands: {
+        name: "meeting-notes",
+        description:
+          "Turns a meeting recording or transcript into minutes with decisions and action items.",
+        descriptionZh: "把会议录音或文字稿整理成纪要，列出决定和待办。",
+        shortDescription: "Minutes, decisions and action items from a meeting.",
+        shortDescriptionZh: "从一场会议整理出纪要、决定和待办。",
+        version: "0.3.1",
+        package: MEETING_NOTES,
+        source: "installed",
+        skills: [skill("meeting-notes", "整理会议纪要", "Write up a meeting's minutes")],
+        hooks: [],
+        mcpServers: [],
+      },
+    },
+    [PDF_TOOLKIT]: {
+      bytes: 11_900_000,
+      fails: {
+        at: 0.62,
+        message: `${PDF_TOOLKIT}@1.4.0 could not be downloaded from its release channel: the connection closed before the file was complete.`,
+      },
+    },
   };
   const readmes: Record<string, string> = {
     "@penguinharness/sandbox-bwrap":
@@ -1174,101 +1442,21 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
     ),
   ];
 
-  // The built-in Benchmarks, as core writes them into a new Project: every case is a Harbor task
-  // whose statement and rubric are text only. The writer is core's (builtin-benchmarks.ts), kept
-  // private there beside the file system, so the two texts are spelled again here, word for word.
-  const builtinCaseId = (index: number, task: string) =>
-    `CASE-${String(index).padStart(3, "0")}-${task}`;
-  const taskPath = (bench: BuiltinBenchmark) => `benchmarks/${bench.repoDir}/tasks`;
-  const repoLink = (bench: BuiltinBenchmark, kind: "tree" | "blob", rel: string) =>
-    `${BENCHMARK_REPO}/${kind}/${bench.ref}/${rel}`;
-  const shellWord = (text: string) => `'${text.replace(/'/g, "'\\''")}'`;
-  const builtinStatement = (
-    bench: BuiltinBenchmark,
-    item: BuiltinBenchmark["cases"][number],
-  ): string => {
-    const offline = bench.agentNetwork === "no-network";
-    const facts = [
-      `- Benchmark: ${bench.title} — ${bench.source} · Category: ${item.category}` +
-        (item.expertHours !== undefined ? ` · Expert estimate: ${item.expertHours} h` : ""),
-      `- Task: \`${item.task}\` in ${repoLink(bench, "tree", `${taskPath(bench)}/${item.task}`)}`,
-      `- Upstream: ${bench.upstream.url} (${bench.upstream.license})` +
-        (item.upstreamTask !== undefined ? `, ${item.upstreamTask}` : ""),
-      `- Container: ${item.cpus} CPU, ${item.memoryMb / 1024} GB RAM, CPU only · Agent network: ` +
-        (offline ? "none, except the model provider's API host" : "public") +
-        ` · Verifier: ${bench.verifier}`,
-    ];
-    const command = [
-      'export PYTHONPATH="$PWD/agents"',
-      `uvx --from harbor==${HARBOR_VERSION} harbor run -p ${taskPath(bench)} -i ${item.task} \\`,
-      `  -a ${HARBOR_AGENT} -m <provider>/<model_id> \\`,
-      "  --ak thinking=<level> --ak penguin_version=<penguin version> \\",
-      `  --ak run_timeout=${bench.runTimeout} --ak max_turns=${bench.maxTurns} \\`,
-      ...(bench.timeBudgetNote !== undefined
-        ? [`  --ak time_budget_note=${shellWord(bench.timeBudgetNote)} \\`]
-        : []),
-      ...(offline ? ["  --allow-agent-host <model provider API host> \\"] : []),
-      ...(bench.sharedNetwork
-        ? ["  --extra-docker-compose tools/docker/shared-network.yaml \\"]
-        : []),
-      "  --agent-setup-timeout-multiplier 2.5 -k 1 -n 1 --job-name <job name> -o <jobs dir> -y",
-    ];
-    return [
-      `# ${item.title}`,
-      "",
-      item.summary,
-      "",
-      ...facts,
-      "",
-      "## How this case is run",
-      "",
-      "This case does not run in a Workspace. It is a Harbor task: the evaluator runs it in Docker " +
-        `with Harbor ${HARBOR_VERSION} and the PenguinHarness adapter from the repository above, ` +
-        `following that repository's rules for agents — ${repoLink(bench, "blob", BENCHMARK_RUN_RULES)} — ` +
-        `from the root of a checkout at commit \`${bench.ref}\`:`,
-      "",
-      "```bash",
-      ...command,
-      "```",
-      "",
-      `Caps: the agent is stopped at ${bench.runTimeout} and after ${bench.maxTurns} turns. Run at ` +
-        "most four trials at a time on one machine. Prerequisites on the evaluating machine: Docker " +
-        `with Compose v2; uv; network access to ${bench.downloads}, nodejs.org, the npm registry and ` +
-        "the model provider; the model under test configured in this machine's PenguinHarness with " +
-        "its API key saved (the adapter copies that one entry into the container, outside the " +
-        "trial's log directory)." +
-        (bench.note !== undefined ? ` ${bench.note}` : ""),
-      "",
-      "The score is the verifier's reward × 100: " +
-        (bench.grader?.scale ??
-          "a pass (1) scores 100, a fail (0) scores 0, and a fractional reward r scores 100·r") +
-        ". An evaluation from the Evaluation Center keeps every trial under this Benchmark's " +
-        "`.jobs/` directory and records its Session id as `harbor:<trial name>`.",
-      "",
-      ...(bench.results !== undefined
-        ? [
-            `Measured results of PenguinHarness on these tasks: ${repoLink(bench, "blob", bench.results)}`,
-            "",
-          ]
-        : []),
-    ].join("\n");
-  };
-  const builtinRubric = (bench: BuiltinBenchmark) =>
-    `# Scoring rubric (max 100 points)\n\n- 100 pts: the Harbor verifier's reward for this trial (\`/logs/verifier/reward.txt\` or the \`reward\` key of \`reward.json\`) multiplied by 100. The task's own ${bench.grader !== undefined ? "grader decides" : "tests decide"}; there is no manual judging and no partial credit beyond what the verifier itself reports.\n`;
-
   /**
    * The one built-in Benchmark the docs Agent has been through: one Harbor trial per case, the
    * verifier passing three of them. A run's Session id names its trial (`harbor:<trial>`).
    */
-  const harborBaseline = (bench: BuiltinBenchmark): BenchmarkEvaluation => {
+  const harborBaseline = (bench: SeedBenchmark): BenchmarkEvaluation => {
     const rnd = seeded(4040);
     const cases = bench.cases.map((item, i) => {
       const score = i === 0 || i === 3 || i === 7 ? 100 : 0;
-      const trial = `${item.task.slice(0, 22)}__${Math.floor(rnd() * 36 ** 7)
+      const trial = `${item.id.replace(/^CASE-\d+-/, "").slice(0, 22)}__${Math.floor(
+        rnd() * 36 ** 7,
+      )
         .toString(36)
         .padStart(7, "0")}`;
       return caseRecord(
-        builtinCaseId(i + 1, item.task),
+        item.id,
         score,
         Math.round((0.04 + rnd() * 0.06) * 10_000) / 10_000,
         420_000 + Math.round(rnd() * 600_000),
@@ -1319,15 +1507,16 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
       evaluations: [],
       agentIds: [],
     },
-    // Built in, as a new Project gets them: English titles in either locale, like the product's.
+    // Seeded, as the workbench's first load writes them into its data folder.
     ...BUILTIN_BENCHMARKS.map((bench): BenchmarkSummary => ({
       id: bench.id,
       title: bench.title,
-      description: bench.description,
-      descriptionZh: bench.descriptionZh,
-      runs: 1,
-      status: "published",
-      version: bench.version,
+      ...(bench.titleZh !== undefined ? { titleZh: bench.titleZh } : {}),
+      ...(bench.description !== undefined ? { description: bench.description } : {}),
+      ...(bench.descriptionZh !== undefined ? { descriptionZh: bench.descriptionZh } : {}),
+      runs: bench.runs ?? 1,
+      status: bench.status,
+      ...(bench.version !== undefined ? { version: bench.version } : {}),
       origin: { kind: "builtin" },
       caseCount: bench.cases.length,
       evaluations: bench.id === IDS.benchmarks.builtin ? [harborBaseline(bench)] : [],
@@ -1344,9 +1533,9 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
       { id: "CASE-002-breaking", title: L("列出破坏性变更", "List the breaking changes") },
     ],
   };
-  for (const bench of BUILTIN_BENCHMARKS) {
-    benchmarkCases[bench.id] = bench.cases.map((item, i) => ({
-      id: builtinCaseId(i + 1, item.task),
+  for (const bench of SEED_BENCHMARKS) {
+    benchmarkCases[bench.id] = bench.cases.map((item) => ({
+      id: item.id,
       title: item.title,
     }));
   }
@@ -1364,15 +1553,27 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
       };
     }
   }
-  // A Harbor case is text only: what the task is, where its folder is, and how it is launched.
-  for (const bench of BUILTIN_BENCHMARKS) {
-    bench.cases.forEach((item, i) => {
-      caseFiles[`${bench.id}/${builtinCaseId(i + 1, item.task)}`] = {
-        statement: { "README.md": builtinStatement(bench, item) },
-        rubric: { "README.md": builtinRubric(bench) },
+  // A seeded case is text only: what the task is, where its folder is, and how it is launched.
+  for (const bench of SEED_BENCHMARKS) {
+    bench.cases.forEach((item) => {
+      caseFiles[`${bench.id}/${item.id}`] = {
+        statement: { "README.md": item.statement },
+        rubric: { "README.md": item.rubric },
       };
     });
   }
+  // The self-evolution round was started from the workbench: Optimize on the docs Agent's
+  // Benchmark, as the page records the conversation it opened (rsi-transcript.ts).
+  const benchmarkTasks: TaskRecord[] = [
+    {
+      sessionId: IDS.sessions.optimize,
+      kind: "optimize",
+      benchmarkId: RSI_ROUND.benchmarkId,
+      agentId: IDS.agents.general,
+      approvalMode: "allow-all",
+      createdAt: iso(rsi.startedAt),
+    },
+  ];
 
   const machines: MachinesResponse = {
     machines: [
@@ -1478,6 +1679,7 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
     description: string,
     content: string,
     days: number,
+    kept: DemoKeptFile[] = [],
   ): MemoryFileResponse => ({
     scopeKey,
     file: {
@@ -1487,10 +1689,43 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
       updatedAt: dayKey(ago(days)),
       size: content.length,
       modifiedAt: iso(ago(days)),
+      files: kept.map((k) => k.file),
     },
     content,
   });
+  /** A file a topic keeps in its folder: `filePath` is `<topic>/<path>`. */
+  const keptFile = (
+    scopeKey: string,
+    filePath: string,
+    content: string,
+    days: number,
+  ): DemoKeptFile => ({
+    scopeKey,
+    file: { path: filePath, size: content.length, modifiedAt: iso(ago(days)) },
+    content,
+  });
   const workspaceScope = "docs-expert-4f2a9c";
+  // The corpus topic keeps the checker it describes, a folder of its own beside it.
+  const corpusFiles = [
+    keptFile(
+      workspaceScope,
+      "corpus-layout/broken-links.py",
+      [
+        "# Usage: python3 broken-links.py <docs-dir>",
+        "# Prints every relative Markdown link under <docs-dir> whose target file is missing.",
+        "import pathlib, re, sys",
+        "",
+        "root = pathlib.Path(sys.argv[1])",
+        'link = re.compile(r"\\]\\(([^)#\\s]+\\.md)")',
+        'for page in sorted(root.rglob("*.md")):',
+        '    for target in link.findall(page.read_text(encoding="utf-8")):',
+        "        if not (page.parent / target).exists():",
+        '            print(f"{page.relative_to(root)}: {target}")',
+        "",
+      ].join("\n"),
+      2,
+    ),
+  ];
   const memory: DemoFixtures["memory"] = {
     [IDS.agents.docs]: {
       overview: {
@@ -1539,10 +1774,12 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
           "corpus-layout.md",
           L("语料库结构", "Corpus layout"),
           L("corpus/ 下按上游仓库分目录。", "corpus/ is split by upstream repository."),
-          `---\nname: ${L("语料库结构", "Corpus layout")}\nupdated_at: ${dayKey(ago(2))}\n---\n\ncorpus/claude-code-docs/ · corpus/penguin-docs/\n`,
+          `---\nname: ${L("语料库结构", "Corpus layout")}\nupdated_at: ${dayKey(ago(2))}\n---\n\ncorpus/claude-code-docs/ · corpus/penguin-docs/\n\n${L("检查失效链接：", "Check for broken links:")} [broken-links.py](corpus-layout/broken-links.py) — python3 broken-links.py <docs-dir>\n`,
           2,
+          corpusFiles,
         ),
       ],
+      folderFiles: corpusFiles,
     },
     [IDS.agents.notes]: {
       overview: {
@@ -1552,6 +1789,7 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
         scopes: [{ scopeKey: "user", kind: "user", fileCount: 0, hasIndex: false }],
       },
       files: [],
+      folderFiles: [],
     },
     [IDS.agents.general]: {
       overview: {
@@ -1561,6 +1799,7 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
         scopes: [{ scopeKey: "user", kind: "user", fileCount: 0, hasIndex: false }],
       },
       files: [],
+      folderFiles: [],
     },
   };
 
@@ -1679,10 +1918,11 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
       enabled: true,
     },
     {
-      name: "no-force-push",
+      name: "git-push-force",
       pattern: "git\\s+push\\s+.*--force",
-      description: L("强制推送", "Force pushing"),
+      description: L("强制推送会改写共享历史", "A force-push rewrites shared history"),
       enabled: true,
+      action: "ask",
     },
     {
       name: "no-curl-pipe-sh",
@@ -1828,18 +2068,24 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
     const busy = day % 7 !== 0 && day % 7 !== 6;
     const scale = busy ? 1 : 0.25;
     const docsRequests = Math.round((6 + rnd() * 14) * scale);
+    const cacheRead = Math.round(docsRequests * (18_000 + rnd() * 9_000));
+    const cacheWrite = Math.round(docsRequests * (2_000 + rnd() * 1_500));
+    const output = Math.round(docsRequests * (900 + rnd() * 700));
+    const failed = rnd() < 0.15 ? 1 : 0;
+    const aborted = rnd() < 0.1 ? 1 : 0;
     usage.push({
       date,
       agentId: IDS.agents.docs,
       sessionId: day === 0 ? IDS.sessions.done : IDS.sessions.older[day % 4]!,
       provider: DEFAULT_MODEL.provider,
       modelId: DEFAULT_MODEL.modelId,
-      cacheRead: Math.round(docsRequests * (18_000 + rnd() * 9_000)),
-      cacheWrite: Math.round(docsRequests * (2_000 + rnd() * 1_500)),
-      output: Math.round(docsRequests * (900 + rnd() * 700)),
+      cacheRead,
+      cacheWrite,
+      output,
       requests: docsRequests,
-      completed: docsRequests - (rnd() < 0.15 ? 1 : 0),
-      aborted: rnd() < 0.1 ? 1 : 0,
+      // An aborted request is not a completed one: the success rate leaves it out of both sides.
+      completed: docsRequests - failed - aborted,
+      aborted,
     });
     if (day % 3 === 0) {
       const notesRequests = Math.round((2 + rnd() * 5) * scale);
@@ -1855,6 +2101,42 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
         requests: notesRequests,
         completed: notesRequests,
         aborted: 0,
+      });
+    }
+    // The docs Agent's tool requests through the multimodal-tools plugin: an image every few
+    // days, web searches on the busy ones (MMSP counts a search as 1,000 prompt tokens).
+    if (day % 4 === 1) {
+      const images = 1 + Math.round(rnd() * 2);
+      usage.push({
+        date,
+        agentId: IDS.agents.docs,
+        sessionId: IDS.sessions.older[day % 4]!,
+        provider: "openai",
+        modelId: "gpt-image-2.5-flare",
+        cacheRead: 0,
+        cacheWrite: images * 120,
+        output: images * 4_200,
+        requests: images,
+        completed: images,
+        aborted: 0,
+        purpose: "@penguinharness/multimodal-tools:t2i",
+      });
+    }
+    if (busy && day % 2 === 0) {
+      const searches = 2 + Math.round(rnd() * 4);
+      usage.push({
+        date,
+        agentId: IDS.agents.docs,
+        sessionId: day === 0 ? IDS.sessions.done : IDS.sessions.older[day % 4]!,
+        provider: "deepseek",
+        modelId: "deepseek-search",
+        cacheRead: 0,
+        cacheWrite: searches * 1_000,
+        output: 0,
+        requests: searches,
+        completed: searches,
+        aborted: 0,
+        purpose: "@penguinharness/multimodal-tools:search",
       });
     }
   }
@@ -1889,6 +2171,61 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
     },
   ];
 
+  const shortcut = (
+    agent: AgentSummary,
+    workbenchId: string,
+    title: string,
+    titleZh: string,
+    build: AppCenterShortcut["build"] = "ready",
+    error?: string,
+  ): AppCenterShortcut => ({
+    agentId: agent.agentId,
+    agentName: agent.name ?? agent.agentId,
+    workbenchId,
+    title,
+    titleZh,
+    path: `/app/${IDS.project}/${agent.agentId}/${workbenchId}`,
+    build,
+    ...(error !== undefined ? { error } : {}),
+  });
+  const [docsAgent, notesAgent, generalAgent] = [agents[0]!, agents[1]!, agents[2]!];
+  const releaseApps = [shortcut(notesAgent, "changelog-board", "Changelog board", "变更看板")];
+  if (!embedded)
+    releaseApps.push(
+      shortcut(
+        notesAgent,
+        "release-calendar",
+        "Release calendar",
+        "发布日历",
+        "failed",
+        "src/index.ts:12:7 TS2322 Type 'string' is not assignable to type 'number'.",
+      ),
+    );
+  const appCenter: AppCenterResponse = {
+    shortcuts: [
+      shortcut(docsAgent, "corpus-search", "Corpus search", "语料检索"),
+      shortcut(docsAgent, "citation-check", "Citation check", "引用核对", "building"),
+      ...releaseApps,
+      shortcut(generalAgent, "daily-todos", "Daily to-dos", "每日待办"),
+      shortcut(generalAgent, "expenses", "Expense log", "报销登记"),
+    ],
+    layout: {
+      v: 1,
+      items: [
+        { type: "app", app: `${docsAgent.agentId}/corpus-search` },
+        {
+          type: "folder",
+          id: "release",
+          name: L("发布", "Release"),
+          apps: releaseApps.map((app) => `${app.agentId}/${app.workbenchId}`),
+        },
+        { type: "app", app: `${docsAgent.agentId}/citation-check` },
+        { type: "app", app: `${generalAgent.agentId}/daily-todos` },
+        { type: "app", app: `${generalAgent.agentId}/expenses` },
+      ],
+    },
+  };
+
   return {
     lang,
     now,
@@ -1920,6 +2257,8 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
       proxyUrl: null,
       attachmentMaxMb: 100,
       attachmentTotalMb: 120,
+      terminalMaxOpen: 12,
+      browserMaxOpen: 20,
       companyMode: false,
       browserExtensionsEnabled: true,
       agentApiEnabled: true,
@@ -1942,11 +2281,16 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
     pluginFiles,
     installed,
     installedPlugins,
+    pluginModules: [],
+    pluginModuleRequests: [],
     pluginIndex,
+    marketInstalls,
+    market: marketFixture(),
     readmes,
     benchmarks,
     benchmarkCases,
     caseFiles,
+    benchmarkTasks,
     machines,
     version,
     update,
@@ -1961,7 +2305,8 @@ export function buildFixtures(lang: Lang, now: number): DemoFixtures {
     dirs,
     context,
     usage,
-    usageErrors,
+    usageErrors: embedded ? [] : usageErrors,
+    appCenter,
   };
 }
 

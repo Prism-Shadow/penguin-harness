@@ -3,14 +3,15 @@
  * Carries cross-Session notifications (reserved for automated tasks); sends a `hello` handshake event on connect.
  */
 import { Hono } from "hono";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { sseEndpoint, streamRevocation } from "../sse.js";
-import type { ChannelHub } from "../../runtime/channel.js";
+import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { Channels } from "../../hmr/capabilities.js";
-import { LiveStreams } from "../../auth/live-streams.js";
-import { Auth } from "../../mechanisms/identity.js";
+import { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import { Auth } from "@prismshadow/penguin-library-auth";
+import { userChannelKey } from "../user-channel.js";
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface EventsRouteDeps {
@@ -21,10 +22,9 @@ export interface EventsRouteDeps {
   auth: Auth;
 }
 
-/** The user channel's key in ChannelHub. */
-export function userChannelKey(userId: string): string {
-  return `user:${userId}`;
-}
+// The user channel's key lives in its own module (the plugin face exports it); re-exported for
+// the services and routes that name it beside the stream.
+export { userChannelKey };
 
 export function eventsRoutes(deps: EventsRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();

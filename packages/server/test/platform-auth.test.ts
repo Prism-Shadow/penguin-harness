@@ -1,10 +1,8 @@
 /**
- * Penguin Go key delivery: the platform's device authorization, as the models page drives it
- * through /api/projects/:p/platform-auth, and the catalog sync that follows.
+ * Penguin Go key delivery, through the routes: the platform's device authorization, as the
+ * models page drives it through /api/projects/:p/platform-auth, and the catalog sync that
+ * follows.
  *
- * - A delivery is accepted only for this client with a connection API key; its models are
- *   normalized to their list price with the promotion stored beside it, and a delivery with a
- *   malformed model (no output length, a negative or non-USD price) is refused.
  * - Given a Project whose Penguin Go group has no key, the owner's authorization writes the
  *   delivered key once, as the group's key every model of the group uses, and adds the
  *   delivered models the group lacks with their list price, routing and promotion (a member is
@@ -12,6 +10,9 @@
  *   holds receives the platform's price and promotion; nothing of the account or the key itself
  *   is answered back. In a group where no model uses the key yet (every one keyed on its own, and
  *   nothing new delivered), the key still lands and the flow completes with a count of 0.
+ * - The group's first key offers its DeepSeek V4.1 Flash as the default
+ *   (connect-default-offer.test.ts has the rule) on the completed flow, and leaves the default as
+ *   it was; a delivery that brings back the row the user deleted offers nothing.
  * - Given an existing model, a later sync refreshes its list price and promotion, including a
  *   promotion-only change or an ended promotion, and reports that update. An unchanged sync
  *   is a no-op.
@@ -27,10 +28,11 @@
  * - Disconnect (clearing the group key) leaves every model in place, none using the key, and a
  *   sync asks for authorization again.
  * - The platform's start backoff reaches the caller as a 429 with Retry-After.
- * - A stored key the platform rejects asks for reauthorization and applies nothing.
- * - A failed write retries with the key already claimed, without polling the platform again.
- * - A rate-limited poll stays pending and polls again only after the platform's backoff.
- * - A flow the user cancels while a poll is in flight applies nothing.
+ *
+ * No test reaches the network: the platform is the suite's fetch fake, standing in for the
+ * global fetch. The delivery's validation and the flow's single-delivery local retry (a
+ * rejected stored key, a failed write, a rate-limited poll, a cancel in flight) are the model
+ * domain package's suite.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
@@ -40,12 +42,16 @@ import type {
   PlatformModelSyncResponse,
   ProjectCreateResponse,
 } from "../src/api/types.js";
-import { PlatformAuthService, platformConnection } from "../src/services/platform-auth-service.js";
-import { fakeFetch, jsonResponse, stubFetch } from "./fixtures/fetch.js";
+import { jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const json = (status: number, body: unknown): Response => jsonResponse(body, status);
+
+/** Penguin Go's DeepSeek V4.1 Flash, which the group's first key offers as the default. */
+const PENGUIN_GO_FLASH = { provider: "penguin-go", modelId: "deepseek-flash" };
+/** A new Project's default model. */
+const DEEPSEEK_FLASH = { provider: "deepseek", modelId: "deepseek-flash" };
 
 const deliveryBody = {
   status: "claimed",
@@ -115,91 +121,6 @@ const syncCatalog = (models: unknown[] = deliveryBody.connection.models) => ({
   models,
 });
 
-describe("Penguin Go key delivery validation", () => {
-  it("accepts only the expected client and connection API key", () => {
-    const connection = platformConnection(deliveryBody);
-    expect(connection).toMatchObject({
-      apiKey: "sk-penguin-go-secret-0001",
-      catalog: {
-        models: [
-          {
-            modelId: "gemini-3.8-flash",
-            clientType: "mmsp",
-            // A promoted model normalizes to its list price, which is what a Project stores,
-            // and the fraction off it; the billed price is only checked against the two.
-            pricing: {
-              unit: "usd_per_mtok",
-              cacheRead: 0,
-              cacheWrite: 1.25,
-              output: 10,
-            },
-            discount: 0.5,
-          },
-          {
-            modelId: "deepseek-future",
-            clientType: "mmsp",
-            pricing: { unit: "usd_per_mtok", cacheRead: 0.03, cacheWrite: 0.15, output: 0.6 },
-          },
-        ],
-      },
-    });
-    expect(connection.catalog.models[0]).not.toHaveProperty("listPricing");
-    expect(connection.catalog.models[1]).not.toHaveProperty("discount");
-    expect(() => platformConnection({ ...deliveryBody, client: { id: "another-client" } })).toThrow(
-      "another client",
-    );
-    expect(() =>
-      platformConnection({
-        ...deliveryBody,
-        connection: { ...deliveryBody.connection, apiKey: "" },
-      }),
-    ).toThrow("invalid API key");
-    expect(() =>
-      platformConnection({
-        ...deliveryBody,
-        connection: {
-          ...deliveryBody.connection,
-          models: [{ ...deliveryBody.connection.models[0], maxOutputTokens: 0 }],
-        },
-      }),
-    ).toThrow("maximum output length");
-    expect(() =>
-      platformConnection({
-        ...deliveryBody,
-        connection: {
-          ...deliveryBody.connection,
-          models: [
-            {
-              ...deliveryBody.connection.models[0]!,
-              pricing: {
-                ...deliveryBody.connection.models[0]!.pricing,
-                output: -1,
-              },
-            },
-          ],
-        },
-      }),
-    ).toThrow("invalid effective output price");
-    expect(() =>
-      platformConnection({
-        ...deliveryBody,
-        connection: {
-          ...deliveryBody.connection,
-          models: [
-            {
-              ...deliveryBody.connection.models[0]!,
-              pricing: {
-                ...deliveryBody.connection.models[0]!.pricing,
-                unit: "cny_per_mtok",
-              },
-            },
-          ],
-        },
-      }),
-    ).toThrow("unsupported effective pricing unit");
-  });
-});
-
 describe("Penguin Go key authorization routes", () => {
   let t: TestApp;
   let owner: ReturnType<typeof apiClient>;
@@ -224,6 +145,10 @@ describe("Penguin Go key authorization routes", () => {
         })
       ).json()) as ProjectCreateResponse
     ).project.projectId;
+    // The default its owner chose (a new Project starts with none).
+    expect(
+      (await owner.put(`/api/projects/${projectId}/models/default`, DEEPSEEK_FLASH)).status,
+    ).toBe(200);
     expect(
       (await owner.post(`/api/projects/${projectId}/members`, { userId: "penguin_api_member" }))
         .status,
@@ -329,11 +254,17 @@ describe("Penguin Go key authorization routes", () => {
     const done = (await (
       await owner.get(`${base()}/${started.flowId}/status`)
     ).json()) as PlatformAuthFlowStatusResponse;
-    // Every model of the group uses the key: the presets and the delivered ones alike.
-    expect(done).toEqual({ status: "completed", applied: deliveredCount });
+    // Every model of the group uses the key: the presets and the delivered ones alike. The
+    // group's first key offers its DeepSeek V4.1 Flash as the default, and moves nothing.
+    expect(done).toEqual({
+      status: "completed",
+      applied: deliveredCount,
+      defaultOffer: { model: PENGUIN_GO_FLASH, current: DEEPSEEK_FLASH },
+    });
     expect(JSON.stringify(done)).not.toContain("sk-penguin");
 
     const after = await models();
+    expect(after.defaultModel).toEqual(DEEPSEEK_FLASH);
     const penguinGoModels = after.models.filter((model) => model.provider === "penguin-go");
     expect(penguinGoModels).toHaveLength(deliveredCount);
     expect(after.providers["penguin-go"]?.apiKeyMasked).toBe("sk-p…0001");
@@ -396,7 +327,12 @@ describe("Penguin Go key authorization routes", () => {
       held.some((h) => h.modelId === model.modelId),
     );
 
-    expect(await authorize()).toEqual({ status: "completed", applied: 0 });
+    // The table PUT above dropped the default's row, so the offer names no current default.
+    expect(await authorize()).toEqual({
+      status: "completed",
+      applied: 0,
+      defaultOffer: { model: PENGUIN_GO_FLASH },
+    });
     const after = await models();
     expect(after.providers["penguin-go"]?.apiKeyMasked).toBe("sk-p…0001");
     expect(
@@ -404,6 +340,35 @@ describe("Penguin Go key authorization routes", () => {
         .filter((model) => model.provider === "penguin-go")
         .map((model) => model.effective.apiKeySource),
     ).toEqual(own.map(() => "model"));
+  });
+
+  it("a delivery that brings back the DeepSeek V4.1 Flash the user deleted offers no default", async () => {
+    const kept = (await models()).models.filter(
+      (model) => !(model.provider === "penguin-go" && model.modelId === PENGUIN_GO_FLASH.modelId),
+    );
+    expect(
+      (
+        await owner.put(`/api/projects/${projectId}/models`, {
+          models: kept.map(({ provider, modelId }) => ({ provider, modelId })),
+        })
+      ).status,
+    ).toBe(200);
+    deliveredModels = [
+      ...deliveryBody.connection.models,
+      { ...deliveryBody.connection.models[1]!, modelId: PENGUIN_GO_FLASH.modelId },
+    ];
+
+    const done = await authorize();
+
+    expect(done.status).toBe("completed");
+    expect(done.defaultOffer).toBeUndefined();
+    const after = await models();
+    expect(after.defaultModel).toEqual(DEEPSEEK_FLASH);
+    expect(
+      after.models.some(
+        (model) => model.provider === "penguin-go" && model.modelId === PENGUIN_GO_FLASH.modelId,
+      ),
+    ).toBe(true);
   });
 
   it("refreshes an existing model's price and promotion and adds newly listed models", async () => {
@@ -698,125 +663,5 @@ describe("Penguin Go key authorization routes", () => {
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("7");
     expect(await response.json()).toMatchObject({ error: { code: "platform_rate_limited" } });
-  });
-});
-
-describe("single-delivery local retry", () => {
-  it("requires reauthorization when the stored platform key is rejected", async () => {
-    const applyCatalog = vi.fn();
-    const service = new PlatformAuthService({
-      origin: "https://token.penguin.ooo",
-      getKey: async () => "revoked-key",
-      applyCatalog,
-      fetchImpl: fakeFetch(() => json(401, { error: "Invalid API key" })).fetch,
-    });
-
-    await expect(service.sync("p1")).rejects.toMatchObject({
-      status: 409,
-      code: "platform_reauthorization_required",
-    });
-    expect(applyCatalog).not.toHaveBeenCalled();
-  });
-
-  /** The platform's two device-flow endpoints: `start` succeeds, `poll` answers as told. */
-  const platform = (poll: (n: number) => Response | Promise<Response>, now = () => Date.now()) => {
-    let polls = 0;
-    const fake = fakeFetch((call) => {
-      if (new URL(call.url).pathname.endsWith("/start")) {
-        return json(201, { expiresAt: new Date(now() + 60_000).toISOString() });
-      }
-      // The claim is read from the answer itself: a redirect must never be followed to it.
-      expect(call.init?.redirect).toBe("manual");
-      polls += 1;
-      return poll(polls);
-    });
-    return { fetch: fake.fetch, polls: () => polls };
-  };
-
-  it("reuses the key after a failed write without polling the platform again", async () => {
-    let applies = 0;
-    const flow = platform(() => json(200, deliveryBody));
-    const service = new PlatformAuthService({
-      origin: "https://token.penguin.ooo",
-      getKey: async () => undefined,
-      applyCatalog: async () => {
-        applies += 1;
-        if (applies === 1) throw new Error("disk busy");
-        return { added: 0, updated: 0, applied: 5 };
-      },
-      fetchImpl: flow.fetch,
-    });
-    const started = await service.start({ projectId: "p1", userId: "u1" });
-    expect(
-      await service.status({ flowId: started.flowId, projectId: "p1", userId: "u1" }),
-    ).toMatchObject({ status: "apply_failed", error: "apply_failed" });
-    expect(
-      await service.retryApply({ flowId: started.flowId, projectId: "p1", userId: "u1" }),
-    ).toMatchObject({ status: "completed", applied: 5, changed: true });
-    expect(flow.polls()).toBe(1);
-    expect(applies).toBe(2);
-  });
-
-  it("keeps a rate-limited poll pending and retries after the platform backoff", async () => {
-    let now = 1_000;
-    const flow = platform(
-      (n) =>
-        n === 1
-          ? json(429, { error: "rate_limited", retryAfterSeconds: 2 })
-          : json(200, deliveryBody),
-      () => now,
-    );
-    const service = new PlatformAuthService({
-      origin: "https://token.penguin.ooo",
-      now: () => now,
-      getKey: async () => undefined,
-      applyCatalog: async () => ({ added: 0, updated: 0, applied: 5 }),
-      fetchImpl: flow.fetch,
-    });
-    const started = await service.start({ projectId: "p1", userId: "u1" });
-
-    expect(await service.status({ flowId: started.flowId, projectId: "p1", userId: "u1" })).toEqual(
-      { status: "pending" },
-    );
-    now += 1_999;
-    expect(await service.status({ flowId: started.flowId, projectId: "p1", userId: "u1" })).toEqual(
-      { status: "pending" },
-    );
-    expect(flow.polls()).toBe(1);
-
-    now += 1;
-    expect(
-      await service.status({ flowId: started.flowId, projectId: "p1", userId: "u1" }),
-    ).toMatchObject({ status: "completed", applied: 5, changed: true });
-    expect(flow.polls()).toBe(2);
-  });
-
-  it("does not apply a claimed key when the user cancels while polling", async () => {
-    let releasePoll!: (response: Response) => void;
-    let markPollStarted!: () => void;
-    const pollStarted = new Promise<void>((resolve) => {
-      markPollStarted = resolve;
-    });
-    const applyCatalog = vi.fn(async () => ({ added: 0, updated: 0, applied: 5 }));
-    const service = new PlatformAuthService({
-      origin: "https://token.penguin.ooo",
-      getKey: async () => undefined,
-      applyCatalog,
-      fetchImpl: platform(() => {
-        markPollStarted();
-        return new Promise<Response>((resolve) => {
-          releasePoll = resolve;
-        });
-      }).fetch,
-    });
-    const started = await service.start({ projectId: "p1", userId: "u1" });
-    const status = service.status({ flowId: started.flowId, projectId: "p1", userId: "u1" });
-    await pollStarted;
-
-    service.cancel({ flowId: started.flowId, projectId: "p1", userId: "u1" });
-    releasePoll(json(200, deliveryBody));
-
-    await expect(status).resolves.toEqual({ status: "cancelled" });
-    expect(applyCatalog).not.toHaveBeenCalled();
   });
 });

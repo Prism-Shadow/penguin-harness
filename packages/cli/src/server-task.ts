@@ -14,26 +14,25 @@
  * with it on a dropped connection; `resync_required` (buffer evicted) prints a dim
  * notice — the messages endpoint still holds the full history for `penguin session log`.
  */
-import {
-  isEventMessage,
-  isHookContinue,
-  isHookInput,
-  isModelMessage,
-} from "@prismshadow/penguin-core";
 import type { ApprovalDecision, AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
-import type { GoalServerEvent } from "@prismshadow/penguin-server/api";
-import { ServerClient } from "./client.js";
-import type { SseFrame } from "./client.js";
-import { dim, humanizeTokens } from "./render.js";
+import { isHookContinue, isHookInput, isModelMessage } from "@prismshadow/penguin-core";
+
+import type { GoalServerEvent, SseFrame, Messages } from "@prismshadow/penguin-server/cli";
+import { ServerClient, humanizeTokens } from "@prismshadow/penguin-server/cli";
+
 import type { StreamRenderer } from "./render.js";
-import type { Messages } from "./i18n.js";
+import { dim } from "./render.js";
+import { TaskOutcome, type TaskEnd } from "./task-outcome.js";
 
 /** Server events the watcher understands (structural subset of the server's ServerEvent union). */
 interface ServerEventFrame {
   type: string;
   state?: "idle" | "running" | "compacting";
+  contextWindow?: number | string;
   toolCall?: AmspRecord<ToolCallPayload>;
   origin?: string[];
+  /** The follow-ups queued behind the run, oldest first (`task_state`). */
+  pendingFollowUps?: Array<{ id: string; text: string }>;
 }
 
 /** The server's goal_finished event: how the goal ended and its counters (the server maps the goal hook's stop event to it). */
@@ -45,6 +44,14 @@ export interface GoalOutcome {
   /** Rounds actually run (the wrap-up round counts). */
   rounds: number;
   tokensUsed: number;
+}
+
+/** A channel event id, `<epoch>-<seq>`; null for anything else. */
+function parseEventId(id: string): { epoch: string; seq: number } | null {
+  const sep = id.lastIndexOf("-");
+  if (sep <= 0) return null;
+  const seq = Number.parseInt(id.slice(sep + 1), 10);
+  return Number.isInteger(seq) ? { epoch: id.slice(0, sep), seq } : null;
 }
 
 /**
@@ -59,6 +66,10 @@ export class SessionStream {
   private readonly abort = new AbortController();
   private iterator: AsyncGenerator<SseFrame> | null = null;
   private attempts = 0;
+  /** Frames up to this event id, within its epoch, were read before the history was: see skipThrough. */
+  private through: { epoch: string; seq: number } | null = null;
+  /** The ids of the follow-ups queued when `waitReady` returned (its snapshot's). */
+  queuedAtReady: ReadonlySet<string> = new Set();
 
   private static readonly MAX_RECONNECTS = 5;
 
@@ -71,6 +82,31 @@ export class SessionStream {
   close(): void {
     this.closed = true;
     this.abort.abort();
+  }
+
+  /**
+   * From here on, `next()` passes over the record frames and `task_state` events published up
+   * to `cursor` (the history read's run-form live tail, `<epoch>-<seq>`): the history, the
+   * run's records and its `status` already hold them. Other server events still come through
+   * (the subscription's pending approvals among them), as does anything of another epoch — a
+   * server that restarted holds no run from before. A frame passed over still moves the
+   * reconnect position.
+   */
+  skipThrough(cursor: string): void {
+    this.through = parseEventId(cursor);
+  }
+
+  private covered(frame: SseFrame): boolean {
+    if (this.through === null || frame.id === undefined) return false;
+    const id = parseEventId(frame.id);
+    if (id === null || id.epoch !== this.through.epoch) return false;
+    if (id.seq > this.through.seq) {
+      this.through = null; // ids only grow: nothing later is covered
+      return false;
+    }
+    if (frame.event === undefined) return true;
+    if (frame.event !== "server_event") return false;
+    return (JSON.parse(frame.data) as { type?: string }).type === "task_state";
   }
 
   /** The next frame, reconnecting through connection drops; null once closed. */
@@ -93,6 +129,7 @@ export class SessionStream {
         }
         this.attempts = 0;
         if (value.id !== undefined) this.lastEventId = value.id;
+        if (this.covered(value)) continue;
         return value;
       } catch (err) {
         if (this.closed) return null;
@@ -122,7 +159,10 @@ export class SessionStream {
       if (frame === null) throw new Error(this.t.client.streamLost("closed before ready"));
       if (frame.event !== "server_event") continue;
       const ev = JSON.parse(frame.data) as ServerEventFrame;
-      if (ev.type === "task_state" && ev.state !== undefined) return ev.state;
+      if (ev.type === "task_state" && ev.state !== undefined) {
+        this.queuedAtReady = new Set((ev.pendingFollowUps ?? []).map((f) => f.id));
+        return ev.state;
+      }
     }
   }
 }
@@ -150,14 +190,29 @@ export interface WatchTaskOptions {
    * aborted. Absent = wait indefinitely.
    */
   deadlineMs?: number;
+  /**
+   * The message was queued behind the run under way (`queued: true` from POST /tasks): that run,
+   * and any queued ahead of it, are not the watched Task. The watch passes over them until the
+   * follow-up carrying `text` — one not among `knownIds`, the queue at `waitReady` — has left
+   * the queue, then watches the run it started. `onQueued` hears its id once it is known, and
+   * null once it has left the queue. The server starts a queued message only from `idle`, so one
+   * that leaves the queue while the run ahead goes on was withdrawn, by this command or anyone.
+   */
+  queued?: {
+    text: string;
+    knownIds: ReadonlySet<string>;
+    onQueued?: (followUpId: string | null) => void;
+  };
 }
 
 /** Result of one watched task. */
 export interface WatchTaskResult {
-  /** The task ended with a main-session abort event (user interrupt / LLM failure). */
-  aborted: boolean;
+  /** How the Task ended (see task-outcome.ts); `completed` when the watch detached or the stream closed first. */
+  end: TaskEnd;
   /** The `deadlineMs` budget expired before the task ended: the watch detached, the task runs on. */
   timedOut: boolean;
+  /** The queued message (`WatchTaskOptions.queued`) left the queue without starting a run. */
+  withdrawn?: true;
   /** Goal-mode outcome (absent when the stream ended before the terminal event). */
   goal?: GoalOutcome;
 }
@@ -189,14 +244,24 @@ export async function nextFrameOrDeadline(
 /**
  * Consumes the stream until the task ends (`task_state` returns to idle). Call it AFTER
  * `waitReady()` and after POSTing the task/steer — every `task_state` seen here is a
- * flip, so the first `idle` is the end.
+ * flip, so the first `idle` is the end (for a queued message, the first one after its run
+ * started; see `WatchTaskOptions.queued`).
  */
 export async function watchTask(
   stream: SessionStream,
   opts: WatchTaskOptions,
 ): Promise<WatchTaskResult> {
   const { t, renderer } = opts;
-  let aborted = false;
+  // The Session this run is of: a switch's handoff names it before any session_meta does.
+  renderer?.followSession(opts.sessionId);
+  let tally = new TaskOutcome();
+  const queued = opts.queued;
+  // A queued message waits behind other runs: until its own starts, nothing seen is its.
+  let waiting = queued !== undefined;
+  let queuedId: string | undefined;
+  /** The state of the last `task_state` that still listed the queued message. */
+  let queuedIn: string | undefined;
+  let withdrawn = false;
   let timedOut = false;
   let outcome: GoalOutcome | undefined;
   let round = 0;
@@ -244,7 +309,38 @@ export async function watchTask(
     if (frame === null) break;
     if (frame.event === "server_event") {
       const ev = JSON.parse(frame.data) as ServerEventFrame;
-      if (ev.type === "task_state" && ev.state === "idle") break;
+      if (ev.type === "task_state" && waiting && queued !== undefined) {
+        const pending = ev.pendingFollowUps ?? [];
+        const mine = pending.find((f) =>
+          queuedId !== undefined
+            ? f.id === queuedId
+            : !queued.knownIds.has(f.id) && f.text === queued.text,
+        );
+        if (mine !== undefined) {
+          if (queuedId === undefined) queued.onQueued?.(mine.id);
+          queuedId = mine.id;
+          queuedIn = ev.state;
+          continue;
+        }
+        // Not in the queue. Until it has been seen there, a state may predate the POST: only an
+        // idle with nothing queued at all says it is past. Once seen, it starts only out of an
+        // idle that still listed it, into its own run; leaving the queue otherwise, it was
+        // withdrawn.
+        if (queuedId === undefined && (pending.length > 0 || ev.state !== "idle")) continue;
+        queued.onQueued?.(null);
+        if (queuedIn !== "idle" || ev.state === "idle") {
+          withdrawn = true;
+          break;
+        }
+        waiting = false;
+        tally = new TaskOutcome();
+        continue;
+      }
+      if (ev.type === "task_state") {
+        if (ev.contextWindow !== undefined) renderer?.setContextWindow(ev.contextWindow);
+        if (ev.state === "idle") break;
+      }
+      if (waiting) continue;
       if (ev.type === "approval_request") answerApproval(ev);
       if (ev.type === "goal_finished") {
         const finished = ev as unknown as GoalFinishedEvent;
@@ -256,10 +352,9 @@ export async function watchTask(
       continue;
     }
     if (frame.event !== undefined) continue; // unknown named events: skip
+    if (waiting) continue;
     const msg = JSON.parse(frame.data) as AmspRecord;
-    if (isEventMessage(msg) && msg.payload.type === "abort" && (msg.origin?.length ?? 0) === 0) {
-      aborted = true;
-    }
+    tally.add(msg);
     if (opts.goal) {
       // A hook's input is a round boundary: round 1's protocol message (sent right behind
       // the objective), then every stop-hook continue, each announced by the hook's
@@ -268,13 +363,21 @@ export async function watchTask(
       if (isHookContinue(msg)) continued = true;
       if (isHookInput(msg) && (round === 0 || continued)) {
         continued = false;
-        if (round > 0) renderer?.endTask(Date.now() - segmentStartedAt);
-        round++;
-        segmentStartedAt = Date.now();
-        opts.goal.out.write(`${dim(t.goalRound(round))}\n`);
+        const now = Date.now();
+        const elapsed = round > 0 ? now - segmentStartedAt : undefined;
+        const label = dim(t.goalRound(++round));
+        segmentStartedAt = now;
+        if (renderer) renderer.printGoalRound(label, elapsed);
+        else opts.goal.out.write(`${label}\n`);
       }
     }
-    if (opts.onAssistantText && (msg.origin?.length ?? 0) === 0 && isModelMessage(msg)) {
+    // A compaction's summary is no reply of the run's.
+    if (
+      opts.onAssistantText &&
+      !tally.compacting &&
+      (msg.origin?.length ?? 0) === 0 &&
+      isModelMessage(msg)
+    ) {
       const p = msg.payload as { type?: string; role?: string; text?: string };
       if (p.type === "text" && p.role !== "user" && typeof p.text === "string") {
         opts.onAssistantText(p.text);
@@ -290,5 +393,11 @@ export async function watchTask(
       `${dim(t.goalFinished(outcome.outcome, outcome.rounds, humanizeTokens(outcome.tokensUsed)))}\n`,
     );
   }
-  return { aborted, timedOut, ...(outcome !== undefined ? { goal: outcome } : {}) };
+  const end: TaskEnd = timedOut || waiting ? { status: "completed" } : tally.end();
+  return {
+    end,
+    timedOut,
+    ...(withdrawn ? { withdrawn: true as const } : {}),
+    ...(outcome !== undefined ? { goal: outcome } : {}),
+  };
 }

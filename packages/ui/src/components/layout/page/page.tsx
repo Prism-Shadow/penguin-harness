@@ -1,14 +1,15 @@
 /**
  * A page of the app: `PageFrame` is the scrolling column a page sits in, at the width it reads
  * best at, and `PageHeader` its title row — the page's one display title with its "?", a line
- * under it, the page's actions at the end, and an optional way back above it.
+ * under it, the page's actions at the end, an optional way back above it, and for a page about
+ * one thing, that thing's mark (an avatar) before the title and its line.
  *
  * The title is the page's one `h1`, carrying the display hook (`ui-display`) so a theme restyles
  * every page title at once. It keeps the app's page-title size (`text-xl`, semibold), not the
  * theme's h1 rung. A page header never carries an eyebrow: the title is the page's name, not a
  * group label over it.
  */
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
 import { Button } from "../../actions/button/button";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
@@ -29,10 +30,22 @@ const WIDTH: Record<PageWidth, string> = {
   full: "min-w-0",
 };
 
+/** The app's page inset, on the scroller, outside the column, so every page's edges line up. */
+const PAGE_INSET = "p-4 md:p-6";
+
 export interface PageFrameProps {
   width?: PageWidth;
   /** On the scroller: e.g. a stable scrollbar gutter for a page whose filters change its height. */
   className?: string;
+  /**
+   * The scroller's inset in place of the page's own, for a page that also sits in a narrow pane
+   * and steps its inset by a container query there.
+   */
+  padding?: string;
+  /** The scroller, for a page that listens or measures on it. */
+  ref?: Ref<HTMLDivElement>;
+  /** Marks on the scroller, for a test or a caller that finds it. */
+  [data: `data-${string}`]: string | boolean | undefined;
   /** On the column inside it: e.g. a vertical rhythm between the page's blocks. */
   contentClassName?: string;
   children?: ReactNode;
@@ -43,10 +56,13 @@ export function PageFrame({
   width = "lg",
   className = "",
   contentClassName = "",
+  padding = PAGE_INSET,
+  ref,
   children,
+  ...marks
 }: PageFrameProps) {
   return (
-    <div className={`h-full overflow-y-auto p-4 md:p-6 ${className}`}>
+    <div ref={ref} {...marks} className={`h-full overflow-y-auto ${padding} ${className}`}>
       <div className={`${WIDTH[width]} ${contentClassName}`}>{children}</div>
     </div>
   );
@@ -55,6 +71,8 @@ export function PageFrame({
 export interface PageHeaderProps {
   /** The page's name. */
   title: ReactNode;
+  /** The mark of the one thing the page is about — an avatar — before the title and its line. */
+  media?: ReactNode;
   /** One line under the title: what the page holds, or the entity's id. */
   description?: ReactNode;
   /** What the page is for, disclosed by a "?" beside the title. */
@@ -74,6 +92,7 @@ export interface PageHeaderProps {
  */
 export function PageHeader({
   title,
+  media,
   description,
   info,
   actions,
@@ -81,6 +100,17 @@ export function PageHeader({
   children,
   className = "",
 }: PageHeaderProps) {
+  const heading = (
+    <div className="min-w-0">
+      <h1 className={`ui-display flex min-w-0 items-center ${ICON_GAP.row} text-xl font-semibold`}>
+        {title}
+        {info !== undefined && (
+          <InfoPopover label={typeof title === "string" ? title : undefined}>{info}</InfoPopover>
+        )}
+      </h1>
+      {description !== undefined && <p className="mt-1 text-sm text-fg-muted">{description}</p>}
+    </div>
+  );
   return (
     <div className={`mb-4 min-w-0 ${className}`}>
       {back !== undefined && (
@@ -95,19 +125,14 @@ export function PageHeader({
         </Button>
       )}
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <h1
-            className={`ui-display flex min-w-0 items-center ${ICON_GAP.row} text-xl font-semibold`}
-          >
-            {title}
-            {info !== undefined && (
-              <InfoPopover label={typeof title === "string" ? title : undefined}>
-                {info}
-              </InfoPopover>
-            )}
-          </h1>
-          {description !== undefined && <p className="mt-1 text-sm text-fg-muted">{description}</p>}
-        </div>
+        {media === undefined ? (
+          heading
+        ) : (
+          <div className={`flex min-w-0 items-center ${ICON_GAP.card}`}>
+            <div className="flex shrink-0 items-center">{media}</div>
+            {heading}
+          </div>
+        )}
         {actions !== undefined && (
           <div className="flex min-w-0 max-w-full grow flex-wrap items-center justify-end gap-2 sm:grow-0">
             {actions}

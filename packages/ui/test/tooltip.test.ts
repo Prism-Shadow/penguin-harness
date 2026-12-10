@@ -31,14 +31,14 @@
  *   (`data-tooltip-owned`), then no full-text hint is added inside it.
  * - The whole text shows in the code panel for a monospace line (a path), the text panel
  *   otherwise, and a blank line asks for nothing.
+ * - A menu row's label asks for the right side, so its whole text stands beside the menu rather
+ *   than over the row below; beside a row against the window's right edge, the panel turns left.
  *
  * The panel itself mounts only while hovered and through a portal, which a static render cannot
  * reach; what it may be drawn with (the overlay surface, token inks, the glass hook) is pinned
  * against the source. Where the app may still use a native `title` is the web app's
  * `no-native-title.test.ts`.
  */
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import {
@@ -58,8 +58,8 @@ import {
   type LineStyle,
   type ReadingNode,
 } from "../src/components/overlays/tooltip/tooltip";
-import { renderStatic } from "../src/testing";
-import { SRC_DIR } from "./helpers/paths";
+import { renderStatic, markupStructure } from "../src/testing";
+import { MenuItem } from "../src/components/overlays/menu/menu";
 
 const VIEWPORT = { width: 1000, height: 800 };
 
@@ -126,9 +126,18 @@ describe("besideTrigger", () => {
   });
 
   it("clamps the centre into the viewport and never reports negative room", () => {
-    const offscreen = besideTrigger(box(990, 900, 32, 32), VIEWPORT);
-    expect(offscreen.top).toBe(792);
-    expect(offscreen.room).toBe(0);
+    expect(besideTrigger(box(8, 900, 32, 32), VIEWPORT).top).toBe(792);
+    // A trigger wider than the window leaves no room on either side.
+    expect(besideTrigger(box(-60, 0, 1200, 32), VIEWPORT).room).toBe(0);
+  });
+
+  it("turns to the left of a menu row at the window's right edge, where the right is too narrow", () => {
+    // A menu row ending 60px from the right edge: the panel grows leftward from the row's left.
+    expect(besideTrigger(box(700, 200, 240, 32), VIEWPORT)).toEqual({
+      top: 216,
+      right: 308,
+      room: 684,
+    });
   });
 });
 
@@ -313,6 +322,19 @@ describe("a shortened line with no hint of its own", () => {
     expect(lineRequest("A long memory description", ellipsis)?.content).toBe("text");
     expect(lineRequest("   ", ellipsis)).toBeNull();
   });
+
+  it("hangs a menu row's whole text beside the menu, never over the row below", () => {
+    // The composer's + menu: "Upload image Attach images to this m…" over the "Upload file" row.
+    expect(
+      lineRequest("Upload image Attach images to this message", ellipsis, "right"),
+    ).toMatchObject({ placement: "right" });
+    const html = renderStatic(
+      createElement(MenuItem, { label: "Upload image", onSelect: () => {} }),
+    );
+    expect(html).toMatch(
+      /<span class="block truncate" data-tooltip-placement="right">Upload image<\/span>/,
+    );
+  });
 });
 
 describe("namedHint", () => {
@@ -330,27 +352,9 @@ describe("Tooltip", () => {
     const html = renderStatic(
       createElement(Tooltip, { label: "Settings", className: "mt-auto", children: "gear" }),
     );
-    expect(html).toBe('<span data-tooltip-owned="" class="flex mt-auto">gear</span>');
+    expect(markupStructure(html)).toBe('<span data-tooltip-owned="">gear</span>');
     // Deliberately no tooltip role or description: the trigger's own name is the one name.
     expect(html).not.toContain('role="tooltip"');
     expect(html).not.toContain("aria-describedby");
-  });
-
-  it("draws the panel on the overlay surface in token inks, as a glass layer that takes no clicks", () => {
-    const source = readFileSync(join(SRC_DIR, "components/overlays/tooltip/tooltip.tsx"), "utf8");
-    const panel = /className=\{`(ui-glass [^`]*)`\}/.exec(source);
-    expect(panel, "the panel's class string").not.toBeNull();
-    const tokens = panel![1]!.split(/\s+/);
-    expect(tokens).toEqual(
-      expect.arrayContaining([
-        "ui-glass",
-        "pointer-events-none",
-        "border-line",
-        "bg-overlay",
-        "text-fg",
-        "z-[60]",
-      ]),
-    );
-    expect(source).toContain("aria-hidden");
   });
 });

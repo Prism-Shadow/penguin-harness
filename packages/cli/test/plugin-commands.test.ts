@@ -10,21 +10,53 @@
  *   top-level directory without node_modules or .git, and posted to the zip route.
  * - A package of MCP servers alone is a plugin too: it is posted, and the summary names each
  *   server with its transport and target — the URL it reaches, or the command it runs.
- * - A directory the library would refuse, one that is no plugin at all, or one past the server's
- *   caps is reported and nothing is posted.
+ * - A directory the library would refuse, one never built (no ifaces.json), one whose table
+ *   declares nothing a plugin carries, or one past the server's caps is reported and nothing is
+ *   posted.
  * - Another version on the server answers 409: the CLI says how to replace it, and
  *   `--overwrite` sends the same package again with `overwrite`.
+ * - A local `.tgz` as npm packs it (every path under `package/`) is unpacked and installs as its
+ *   directory would: zipped under one directory and posted to the zip route.
+ * - A tarball with a path that climbs out of the package, or without package.json at its top, is
+ *   reported, nothing is posted, and nothing lands beside the scratch directory.
+ * - `link` takes any kind of plugin, a package of workbenches alone included, and names the way
+ *   onto an agent; a built package that carries nothing is refused before anything is sent.
+ * - `build` writes the package's ifaces.json with the harness's own generator — the package needs
+ *   no node_modules — and says what it carries; it needs a tsconfig.json, and finds the generator
+ *   beside a bundled CLI before core's bin.
+ * - `list` shows a linked package of content once, as a link in the plugin library.
  */
+import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import { strFromU8, unzipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cli } from "../src/index.js";
-import { getMessages } from "../src/i18n.js";
+import { penguinKitScript } from "../src/commands/plugin.js";
+import { getMessages } from "@prismshadow/penguin-server/cli";
 import { FakeServer } from "./fake-server.js";
 
 const t = getMessages("en");
+
+/** The ifaces.json gen-ifaces writes for a package of content: one empty component contributing `contributes`. */
+const table = (packageName: string, contributes: Record<string, unknown[]>) =>
+  JSON.stringify({
+    ifaces: { [`${packageName}#Content`]: { name: "Content", methods: {}, slots: {} } },
+    types: {},
+    modules: {
+      Content: {
+        name: "Content",
+        kind: "component",
+        requires: {},
+        provides: { Content: `${packageName}#Content` },
+        contributes,
+        children: [],
+      },
+    },
+    plugin: { modules: ["Content"], replaces: [] },
+  });
 
 let server: FakeServer;
 let uninstall: () => void;
@@ -74,7 +106,7 @@ describe("penguin plugin install", () => {
       body: { specifier: "https://github.com/acme/notes" },
     });
     expect(out()).toContain(t.plugin.installed("@acme/notes", "1.0.0"));
-    expect(out()).toContain(t.plugin.libraryNext());
+    expect(out()).toContain(t.plugin.libraryNext("@acme/notes"));
   });
 
   it("says a plugin of server modules was loaded for the Project", async () => {
@@ -126,7 +158,14 @@ describe("penguin plugin install <directory>", () => {
       name: "@acme/notes",
       version: "1.0.0",
       description: "Take notes.",
-      penguin: { short_description: "Notes.", category: "office-productivity" },
+    }),
+    "ifaces.json": table("@acme/notes", {
+      "PluginLibraryModule.cards": [
+        { id: "notes.card", shortDescription: "Notes.", category: "office-productivity" },
+      ],
+      "PluginLibraryModule.skills": [
+        { id: "notes.skill.notes", name: "notes", path: "skills/notes" },
+      ],
     }),
     "skills/notes/SKILL.md":
       "---\nname: notes\ndescription: Take notes.\nversion: 2026.10.10.1\n---\n\nBody.\n",
@@ -147,41 +186,44 @@ describe("penguin plugin install <directory>", () => {
     const post = server.requests.find((r) => r.method === "POST");
     expect(post?.path).toBe("/api/projects/proj-1/plugins/installed/archive");
     expect(post?.body).not.toHaveProperty("overwrite");
-    expect(uploaded()).toEqual(["notes/package.json", "notes/skills/notes/SKILL.md"]);
+    expect(uploaded()).toEqual([
+      "notes/ifaces.json",
+      "notes/package.json",
+      "notes/skills/notes/SKILL.md",
+    ]);
     const zip = unzipSync(new Uint8Array(Buffer.from(String(post?.body?.dataBase64), "base64")));
     expect(JSON.parse(strFromU8(zip["notes/package.json"]!))).toMatchObject({
       name: "@acme/notes",
     });
     expect(out()).toContain(t.plugin.installed("@acme/notes", "1.0.0"));
-    expect(out()).toContain(t.plugin.libraryNext());
+    expect(out()).toContain(t.plugin.libraryNext("@acme/notes"));
   });
 
   it("posts a package of MCP servers alone, and names each server with its transport and target", async () => {
     const dir = await packageDir({
-      "package.json": JSON.stringify({
-        name: "@ported/mail",
-        version: "0.1.9",
-        penguin: {
-          mcp_servers: [
-            {
-              name: "gmail",
-              config: {
-                transport: "http",
-                url: "https://gmailmcp.googleapis.com/mcp/v1",
-                oauth: { client_id: "${GMAIL_CLIENT_ID}" },
-              },
+      "package.json": JSON.stringify({ name: "@ported/mail", version: "0.1.9" }),
+      "ifaces.json": table("@ported/mail", {
+        "PluginLibraryModule.mcpServers": [
+          {
+            id: "mail.mcp.gmail",
+            name: "gmail",
+            config: {
+              transport: "http",
+              url: "https://gmailmcp.googleapis.com/mcp/v1",
+              oauth: { client_id: "${GMAIL_CLIENT_ID}" },
             },
-            {
-              name: "mail-local",
-              config: { command: "node", args: ["${PLUGIN_ROOT}/server.mjs", "--stdio"] },
-            },
-          ],
-        },
+          },
+          {
+            id: "mail.mcp.mail-local",
+            name: "mail-local",
+            config: { command: "node", args: ["${PLUGIN_ROOT}/server.mjs", "--stdio"] },
+          },
+        ],
       }),
       "server.mjs": "export {};\n",
     });
     expect(await cli(["plugin", "install", dir, "--project-id", "proj-1"])).toBe(0);
-    expect(uploaded()).toEqual(["mail/package.json", "mail/server.mjs"]);
+    expect(uploaded()).toEqual(["mail/ifaces.json", "mail/package.json", "mail/server.mjs"]);
     expect(out()).toContain(
       t.plugin.mcpServerLine("gmail", "http", "https://gmailmcp.googleapis.com/mcp/v1"),
     );
@@ -190,7 +232,7 @@ describe("penguin plugin install <directory>", () => {
     );
   });
 
-  it("reports a directory the library would refuse, or one that is no plugin, and posts nothing", async () => {
+  it("reports a directory the library would refuse, one never built, or one that is no plugin, and posts nothing", async () => {
     const noVersion = await packageDir({
       ...NOTES,
       "package.json": JSON.stringify({ name: "@acme/notes", description: "Take notes." }),
@@ -199,8 +241,17 @@ describe("penguin plugin install <directory>", () => {
     expect(stderr.join("")).toContain("no release version");
     await fs.rm(work!, { recursive: true, force: true });
 
+    const unbuilt = await packageDir({
+      "package.json": JSON.stringify({ name: "x", version: "1.0.0" }),
+      "skills/x/SKILL.md": "---\nname: x\ndescription: X.\n---\n",
+    });
+    expect(await cli(["plugin", "install", unbuilt])).not.toBe(0);
+    expect(stderr.join("")).toContain(t.plugin.dirNotBuilt(unbuilt));
+    await fs.rm(work!, { recursive: true, force: true });
+
     const empty = await packageDir({
       "package.json": JSON.stringify({ name: "x", version: "1.0.0" }),
+      "ifaces.json": table("x", {}),
     });
     expect(await cli(["plugin", "install", empty])).not.toBe(0);
     expect(stderr.join("")).toContain(t.plugin.dirNotPlugin(empty));
@@ -248,6 +299,219 @@ describe("penguin plugin install <directory>", () => {
   });
 });
 
+/** A gzipped ustar archive of `files`, each path written into its header exactly as given. */
+function tgz(files: Record<string, string>): Buffer {
+  const blocks: Buffer[] = [];
+  for (const [name, text] of Object.entries(files)) {
+    const data = Buffer.from(text);
+    const header = Buffer.alloc(512);
+    header.write(name, 0, 100);
+    header.write("0000644\0", 100);
+    header.write("0000000\0", 108);
+    header.write("0000000\0", 116);
+    header.write(`${data.byteLength.toString(8).padStart(11, "0")}\0`, 124);
+    header.write("00000000000\0", 136);
+    header.write("        ", 148);
+    header.write("0", 156);
+    header.write("ustar\0", 257);
+    header.write("00", 263);
+    let sum = 0;
+    for (const byte of header) sum += byte;
+    header.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148);
+    blocks.push(header, data, Buffer.alloc((512 - (data.byteLength % 512)) % 512));
+  }
+  blocks.push(Buffer.alloc(1024));
+  return gzipSync(Buffer.concat(blocks));
+}
+
+describe("penguin plugin install <file.tgz>", () => {
+  let work: string;
+  beforeEach(async () => {
+    work = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-cli-plugin-tgz-"));
+  });
+  afterEach(async () => {
+    await fs.rm(work, { recursive: true, force: true });
+  });
+
+  const NOTES = {
+    "package/package.json": JSON.stringify({ name: "@acme/notes", version: "1.0.0" }),
+    "package/ifaces.json": table("@acme/notes", {
+      "PluginLibraryModule.skills": [
+        { id: "notes.skill.notes", name: "notes", path: "skills/notes" },
+      ],
+    }),
+    "package/skills/notes/SKILL.md":
+      "---\nname: notes\ndescription: Take notes.\nversion: 2026.10.10.1\n---\n\nBody.\n",
+  };
+
+  /** Writes `files` as a tarball named `name` in the work directory; answers its path. */
+  const packed = async (files: Record<string, string>, name = "acme-notes-1.0.0.tgz") => {
+    const file = path.join(work, name);
+    await fs.writeFile(file, tgz(files));
+    return file;
+  };
+
+  it("unpacks a package tarball and posts it to the zip route as its directory", async () => {
+    const file = await packed(NOTES);
+    expect(await cli(["plugin", "install", file, "--project-id", "proj-1"])).toBe(0);
+    const post = server.requests.find((r) => r.method === "POST");
+    expect(post?.path).toBe("/api/projects/proj-1/plugins/installed/archive");
+    const zip = unzipSync(new Uint8Array(Buffer.from(String(post?.body?.dataBase64), "base64")));
+    expect(Object.keys(zip).sort()).toEqual([
+      "notes/ifaces.json",
+      "notes/package.json",
+      "notes/skills/notes/SKILL.md",
+    ]);
+    expect(out()).toContain(t.plugin.installed("@acme/notes", "1.0.0"));
+  });
+
+  it("refuses a tarball whose path climbs out of the package, or that has no package.json, and posts nothing", async () => {
+    const climbing = await packed(
+      { ...NOTES, "package/../../escaped.txt": "boom" },
+      "climbing.tgz",
+    );
+    expect(await cli(["plugin", "install", climbing])).not.toBe(0);
+    expect(stderr.join("")).toContain(`${climbing} cannot be unpacked`);
+    expect(stderr.join("")).toContain("climbs out of the package");
+    expect(existsSync(path.join(os.tmpdir(), "escaped.txt"))).toBe(false);
+
+    const bare = await packed({ "package/README.md": "# Notes\n" }, "bare.tar.gz");
+    expect(await cli(["plugin", "install", bare])).not.toBe(0);
+    expect(stderr.join("")).toContain(t.plugin.tarballNoManifest(bare));
+    expect(server.requests.filter((r) => r.method === "POST")).toEqual([]);
+  });
+});
+
+/** A workbench-only package, `@acme/desk`, as files of its built package directory. */
+const DESK = {
+  "package.json": JSON.stringify({ name: "@acme/desk", version: "0.1.0" }),
+  "ifaces.json": table("@acme/desk", {
+    "PluginLibraryModule.workbenches": [
+      { id: "desk.workbench.desk", name: "desk", path: "workbenches/desk" },
+    ],
+  }),
+  "workbenches/desk/package.json": JSON.stringify({
+    name: "desk",
+    version: "1.0.0",
+    type: "module",
+    penguin: { version: "2026.11.28.1", modules: [{ name: "Workbench" }] },
+  }),
+  "workbenches/desk/index.ts": "export default { modules: {} };\n",
+};
+
+describe("penguin plugin link", () => {
+  let work: string | null = null;
+  afterEach(async () => {
+    if (work !== null) await fs.rm(work, { recursive: true, force: true });
+    work = null;
+  });
+  const packageDir = async (files: Record<string, string>) => {
+    work = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-cli-link-"));
+    const dir = path.join(work, "desk");
+    for (const [rel, text] of Object.entries(files)) {
+      await fs.mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
+      await fs.writeFile(path.join(dir, rel), text);
+    }
+    return dir;
+  };
+
+  it("links a package of workbenches alone and says how to install it on an agent", async () => {
+    server.plugins.link = (body) => ({
+      status: 201,
+      body: {
+        installed: { name: "@acme/desk", version: null, library: true, modules: false },
+        plugins: [
+          { specifier: "@acme/other", linked: true, linkPath: "/elsewhere/other" },
+          { specifier: "@acme/desk", linked: true, linkPath: String(body.dir) },
+        ],
+      },
+    });
+    const dir = await packageDir(DESK);
+    expect(await cli(["plugin", "link", dir, "--project-id", "proj-1"])).toBe(0);
+    expect(server.requests.find((r) => r.method === "POST")).toMatchObject({
+      path: "/api/projects/proj-1/plugins/installed/link",
+      body: { dir },
+    });
+    expect(out()).toContain(t.plugin.linked(dir));
+    expect(out()).not.toContain("/elsewhere/other");
+    expect(out()).toContain(t.plugin.libraryNext("@acme/desk"));
+  });
+
+  it("refuses a built package that carries nothing, and sends nothing", async () => {
+    const dir = await packageDir({
+      "package.json": JSON.stringify({ name: "x", version: "1.0.0" }),
+      "ifaces.json": table("x", {}),
+    });
+    expect(await cli(["plugin", "link", dir])).not.toBe(0);
+    expect(stderr.join("")).toContain(t.plugin.dirNotPlugin(dir));
+    expect(server.requests.filter((r) => r.method === "POST")).toEqual([]);
+  });
+});
+
+describe("penguin plugin build", () => {
+  let work: string | null = null;
+  afterEach(async () => {
+    if (work !== null) await fs.rm(work, { recursive: true, force: true });
+    work = null;
+  });
+  const packageDir = async (files: Record<string, string>) => {
+    work = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-cli-build-"));
+    const dir = path.join(work, "desk");
+    for (const [rel, text] of Object.entries(files)) {
+      await fs.mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
+      await fs.writeFile(path.join(dir, rel), text);
+    }
+    return dir;
+  };
+
+  it("writes ifaces.json with the harness's own generator, with no node_modules in the package, and says what it carries", async () => {
+    const { "ifaces.json": _table, ...sources } = DESK;
+    const dir = await packageDir({
+      ...sources,
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: { target: "ES2022", module: "NodeNext", strict: true, noEmit: true },
+        include: ["src"],
+      }),
+      "src/index.ts": `import { Component } from "@prismshadow/penguin-core/plugin";
+import type { Plugin } from "@prismshadow/penguin-core/plugin";
+
+@Component({
+  contributes: {
+    "PluginLibraryModule.workbenches": [
+      { id: "desk.workbench.desk", name: "desk", path: "workbenches/desk" },
+    ],
+  },
+})
+export class DeskPlugin {}
+
+export default { modules: [DeskPlugin] } satisfies Plugin;
+`,
+    });
+    expect(await cli(["plugin", "build", dir])).toBe(0);
+    const written = JSON.parse(await fs.readFile(path.join(dir, "ifaces.json"), "utf8"));
+    expect(written.plugin).toEqual({ modules: ["DeskPlugin"], replaces: [] });
+    expect(out()).toContain(t.plugin.built(path.join(dir, "ifaces.json")));
+    expect(out()).toContain(
+      t.plugin.builtCarries([t.plugin.builtWorkbench("desk", "2026.11.28.1")]),
+    );
+    expect(server.requests).toEqual([]);
+  }, 60_000);
+
+  it("refuses a directory without a tsconfig.json, and writes nothing", async () => {
+    const dir = await packageDir({ "package.json": DESK["package.json"] });
+    expect(await cli(["plugin", "build", dir])).not.toBe(0);
+    expect(stderr.join("")).toContain(t.plugin.buildNoTsconfig(dir));
+    await expect(fs.stat(path.join(dir, "ifaces.json"))).rejects.toThrow();
+  });
+
+  it("takes the generator beside a bundled CLI first, else core's bin", async () => {
+    work = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-cli-gen-"));
+    await fs.writeFile(path.join(work, "penguin-kit.js"), "");
+    expect(penguinKitScript(path.join(work, "penguin.js"))).toBe(path.join(work, "penguin-kit.js"));
+    expect(penguinKitScript()).toMatch(/penguin-core[\\/]bin[\\/]penguin-kit\.mjs$/);
+  });
+});
+
 describe("penguin plugin remove and list", () => {
   it("removes a plugin by name, and lists what remains with its state", async () => {
     server.plugins.listed = [
@@ -280,5 +544,32 @@ describe("penguin plugin remove and list", () => {
     // A built-in plugin is the build's, not installed on the server: it is not listed.
     expect(out()).not.toContain("@acme/broken");
     expect(out()).not.toContain("@penguinharness/a2ui");
+  });
+
+  it("lists a linked package of content once, as a link in the plugin library", async () => {
+    server.plugins.listed = [
+      {
+        specifier: "@acme/desk",
+        active: false,
+        builtin: false,
+        modules: [],
+        replaces: [],
+        linked: true,
+        linkPath: "/work/desk",
+        everywhere: false,
+        machines: [],
+        here: false,
+      },
+    ];
+    server.plugins.library = [
+      { name: "desk", package: "@acme/desk", version: "0.1.0", source: "installed" },
+    ];
+    expect(await cli(["plugin", "list"])).toBe(0);
+    const rows = out()
+      .split("\n")
+      .filter((l) => l.includes("@acme/desk"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toContain(t.plugin.kindLink());
+    expect(rows[0]).toContain(t.plugin.inLibrary());
   });
 });

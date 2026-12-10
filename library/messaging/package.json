@@ -1,0 +1,226 @@
+{
+  "name": "@prismshadow/penguin-library-messaging",
+  "version": "0.2.22",
+  "description": "The messaging domain: the MessagingBindings and MessagingConversations mechanisms and their repos, the chat-channel bridge and the channel connectors (feishu, telegram, qq, wechat), and the messaging HTTP surface. A library package - the server imports it; nothing here imports the server.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "library/messaging"
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "src/web",
+    "tsconfig.web.json"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./messaging": {
+      "types": "./dist/messaging.d.ts",
+      "import": "./dist/messaging.js"
+    },
+    "./repos/messaging-bindings": {
+      "types": "./dist/repos/messaging-bindings.d.ts",
+      "import": "./dist/repos/messaging-bindings.js"
+    },
+    "./repos/messaging-conversations": {
+      "types": "./dist/repos/messaging-conversations.d.ts",
+      "import": "./dist/repos/messaging-conversations.js"
+    },
+    "./repos": {
+      "types": "./dist/repos/index.d.ts",
+      "import": "./dist/repos/index.js"
+    },
+    "./account-holders": {
+      "types": "./dist/account-holders.d.ts",
+      "import": "./dist/account-holders.js"
+    },
+    "./account-routes": {
+      "types": "./dist/account-routes.d.ts",
+      "import": "./dist/account-routes.js"
+    },
+    "./bridge": {
+      "types": "./dist/bridge.d.ts",
+      "import": "./dist/bridge.js"
+    },
+    "./channel-specs": {
+      "types": "./dist/channel-specs.d.ts",
+      "import": "./dist/channel-specs.js"
+    },
+    "./connector": {
+      "types": "./dist/connector.d.ts",
+      "import": "./dist/connector.js"
+    },
+    "./enabled-channel": {
+      "types": "./dist/enabled-channel.d.ts",
+      "import": "./dist/enabled-channel.js"
+    },
+    "./error-kind": {
+      "types": "./dist/error-kind.d.ts",
+      "import": "./dist/error-kind.js"
+    },
+    "./feishu-card": {
+      "types": "./dist/feishu-card.d.ts",
+      "import": "./dist/feishu-card.js"
+    },
+    "./feishu-connector": {
+      "types": "./dist/feishu-connector.d.ts",
+      "import": "./dist/feishu-connector.js"
+    },
+    "./feishu-sdk": {
+      "types": "./dist/feishu-sdk.d.ts",
+      "import": "./dist/feishu-sdk.js"
+    },
+    "./markdown": {
+      "types": "./dist/markdown.d.ts",
+      "import": "./dist/markdown.js"
+    },
+    "./mask": {
+      "types": "./dist/mask.d.ts",
+      "import": "./dist/mask.js"
+    },
+    "./media": {
+      "types": "./dist/media.d.ts",
+      "import": "./dist/media.js"
+    },
+    "./ports": {
+      "types": "./dist/ports.d.ts",
+      "import": "./dist/ports.js"
+    },
+    "./qq-api": {
+      "types": "./dist/qq-api.d.ts",
+      "import": "./dist/qq-api.js"
+    },
+    "./qq-connector": {
+      "types": "./dist/qq-connector.d.ts",
+      "import": "./dist/qq-connector.js"
+    },
+    "./qq-markdown": {
+      "types": "./dist/qq-markdown.d.ts",
+      "import": "./dist/qq-markdown.js"
+    },
+    "./qq-scan": {
+      "types": "./dist/qq-scan.d.ts",
+      "import": "./dist/qq-scan.js"
+    },
+    "./recall": {
+      "types": "./dist/recall.d.ts",
+      "import": "./dist/recall.js"
+    },
+    "./reply-files": {
+      "types": "./dist/reply-files.d.ts",
+      "import": "./dist/reply-files.js"
+    },
+    "./routes": {
+      "types": "./dist/routes.d.ts",
+      "import": "./dist/routes.js"
+    },
+    "./scan-flow": {
+      "types": "./dist/scan-flow.d.ts",
+      "import": "./dist/scan-flow.js"
+    },
+    "./scan-routes": {
+      "types": "./dist/scan-routes.d.ts",
+      "import": "./dist/scan-routes.js"
+    },
+    "./task-attachments": {
+      "types": "./dist/task-attachments.d.ts",
+      "import": "./dist/task-attachments.js"
+    },
+    "./telegram-api": {
+      "types": "./dist/telegram-api.d.ts",
+      "import": "./dist/telegram-api.js"
+    },
+    "./telegram-connector": {
+      "types": "./dist/telegram-connector.d.ts",
+      "import": "./dist/telegram-connector.js"
+    },
+    "./telegram-html": {
+      "types": "./dist/telegram-html.d.ts",
+      "import": "./dist/telegram-html.js"
+    },
+    "./vocabulary": {
+      "types": "./dist/vocabulary.d.ts",
+      "import": "./dist/vocabulary.js"
+    },
+    "./wechat-api": {
+      "types": "./dist/wechat-api.d.ts",
+      "import": "./dist/wechat-api.js"
+    },
+    "./wechat-connector": {
+      "types": "./dist/wechat-connector.d.ts",
+      "import": "./dist/wechat-connector.js"
+    },
+    "./wechat-markdown": {
+      "types": "./dist/wechat-markdown.d.ts",
+      "import": "./dist/wechat-markdown.js"
+    },
+    "./wechat-scan": {
+      "types": "./dist/wechat-scan.d.ts",
+      "import": "./dist/wechat-scan.js"
+    },
+    "./web": "./src/web/index.ts",
+    "./web/channels/channel-ids": "./src/web/channels/channel-ids.ts",
+    "./web/channels/feishu/form": "./src/web/channels/feishu/form.ts",
+    "./web/channels/telegram/test-notices": "./src/web/channels/telegram/test-notices.ts",
+    "./web/main-dock-panel": "./src/web/main-dock-panel.tsx",
+    "./web/messaging-binding-cache": "./src/web/messaging-binding-cache.ts",
+    "./web/messaging-binding-editor": "./src/web/messaging-binding-editor.tsx",
+    "./web/messaging-binding-form": "./src/web/messaging-binding-form.ts",
+    "./web/messaging-binding-location": "./src/web/messaging-binding-location.ts",
+    "./web/messaging-binding-modal": "./src/web/messaging-binding-modal.tsx",
+    "./web/messaging-panel": "./src/web/messaging-panel.tsx",
+    "./web/qq-scan-connect": "./src/web/qq-scan-connect.tsx",
+    "./web/session-row-action": "./src/web/session-row-action.tsx",
+    "./web/wechat-scan-connect": "./src/web/wechat-scan-connect.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "build": "tsup"
+  },
+  "dependencies": {
+    "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-db": "workspace:*",
+    "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-session": "workspace:*",
+    "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-library-observability": "workspace:*",
+    "@prismshadow/penguin-library-project": "workspace:*",
+    "@prismshadow/penguin-library-workspace": "workspace:*",
+    "@prismshadow/a2ui": "workspace:*",
+    "hono": "4.13.13",
+    "undici": "^7.29.1",
+    "remark-parse": "^11.0.0",
+    "unified": "^11.0.5",
+    "@prismshadow/penguin-ui": "workspace:*",
+    "@larksuiteoapi/node-sdk": "^1.73.0"
+  },
+  "devDependencies": {
+    "@types/mdast": "^4.0.4",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-router": "^8.3.0",
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "uqr": "^0.1.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true
+}

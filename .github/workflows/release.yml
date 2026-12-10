@@ -18,9 +18,13 @@
 #   multiple versions coexist. Releases up to v0.1.5 shipped raw program
 #   archives under the same names plus *-offline wrappers; the installers keep accepting that
 #   legacy layout for pinned versions.
+# - linux-pty: node-pty's Linux terminal bindings, built in a manylinux_2_28 container
+#   (linux-pty.yml), which release and publish-npm stage before they pack anything; both check
+#   what they ship with scripts/check-native-glibc.mjs (a Linux native module needing glibc newer
+#   than 2.28 fails the run).
 # - publish-npm: publish the whole chain (the @penguinharness/* plugin packages -> @prismshadow/amsp
-#   -> @prismshadow/penguin-core -> @prismshadow/penguin-server -> @prismshadow/penguin-cli) to npm at the
-#   tag version.
+#   -> @prismshadow/a2ui -> @prismshadow/penguin-core ->
+#   @prismshadow/penguin-server -> @prismshadow/penguin-cli) to npm at the tag version.
 #   core serves the penguin-sdk Skill's `npm install`; server ships the built web assets inside
 #   the package (web-dist/, its default web dir falls back to it), so `npm install -g
 #   @prismshadow/penguin-cli` alone yields a working `penguin` incl. the Web UI (needs Node >= 24).
@@ -37,6 +41,15 @@
 #   that failed mid-chain can be re-run as-is after fixing the config.
 #   npm publishing lives here rather than a separate `on: release: published` workflow: the Release is created
 #   by this workflow's GITHUB_TOKEN, and GitHub won't trigger other workflows' release events from that.
+#   The plugins that carry their own version (scripts/lib/own-version-plugins.mjs) are not in this chain.
+# - publish-own-plugins: the plugins that carry their own version. The release job packs each once
+#   (scripts/pack-own-plugins.mjs: two packs, one set of bytes, the same as the offline archive the
+#   builtin prefix carries) and attaches the tarball to the Release; this job downloads those exact
+#   files and publishes them to npm with provenance, skipping a version npm already has. It runs only
+#   when the repository variable NPM_TRUSTED_PUBLISHING is 'true': npm cannot create a name through
+#   trusted publishing, so each plugin's first version is published by hand from the attached tarball
+#   (`npm publish <file> --access public`), its Trusted Publisher is set to this workflow and the
+#   `npm` environment, and only then is the variable turned on.
 # - mirror-oss: download the exact GitHub Release assets, verify their checksums, then mirror the same bytes
 #   to immutable releases/<tag>/ keys in Alibaba Cloud OSS through GitHub OIDC. The GitHub Environment
 #   `oss-production` supplies the provider/role ARNs and OSS settings. latest.json is uploaded last and only
@@ -55,8 +68,13 @@ on:
       tag:
         description: "Release tag (e.g. v0.1.0)"
         required: true
+      docker:
+        description: "Build and push the Docker image (off: a retry whose image is already published)"
+        type: boolean
+        default: true
 
 env:
+  PENGUIN_RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
   # Bundled Node runtime version (official nodejs.org dist, aligned with engines >=24).
   NODE_RUNTIME_VERSION: v24.18.0
   # Bundled POSIX shell for the Windows package: Git for Windows' MinGit, whose usr/bin/sh.exe
@@ -79,6 +97,8 @@ jobs:
     with:
       ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
       full: true
+      # Every platform the release ships, whatever ci.yml runs on pull requests and pushes.
+      platforms: all
     secrets:
       DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
 
@@ -120,8 +140,21 @@ jobs:
     # never sees a name shadowed to empty (the v0.2.2 failure mode).
     secrets: inherit
 
+  # node-pty's Linux bindings, built in a manylinux_2_28 container (linux-pty.yml), for the
+  # release's lib/ and the npm package's carried store; the desktop job builds its own, since
+  # desktop-build.yml also runs alone on release branches. Not gated on the Release existing:
+  # a retried npm publish packs the carried store again.
+  linux-pty:
+    needs: check-release
+    uses: ./.github/workflows/linux-pty.yml
+    permissions:
+      contents: read
+    with:
+      ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+      artifact: linux-pty
+
   release:
-    needs: [check-release, desktop]
+    needs: [check-release, desktop, linux-pty]
     if: needs.check-release.outputs.exists != 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -144,6 +177,19 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # The install compiled node-pty's Linux binding against this runner's glibc. The portable
+      # ones (linux-pty.yml) replace it in the workspace's install, which the carried store below
+      # is packed from, and in lib/ once it is assembled. A tag from before them builds as it did.
+      - name: Download the portable Linux node-pty bindings
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-pty
+          path: linux-pty
+      - name: Stage them into the workspace's node-pty
+        run: |
+          if [ ! -f scripts/stage-linux-pty.mjs ]; then echo "Legacy tag: node-pty ships as installed."; exit 0; fi
+          node scripts/stage-linux-pty.mjs linux-pty
 
       # Inject the release tag into core's VERSION constant (the source for CLI --version and the install-complete
       # message) and both standalone installers. The stamped installers then select the same immutable OSS/GitHub
@@ -259,42 +305,36 @@ jobs:
           node scripts/build-plugins.mjs --out out/penguin/lib/plugins
           test -f out/penguin/lib/plugins/node_modules/@penguinharness/sandbox-bwrap/package.json
 
-      # lib/dist/install-image.gz: this release's harness in the hot push's format, packed by the
-      # push's own packer from the stamped sources. An installed server with nothing pushed to it
-      # installs it on machines (packages/server/src/machines/shipped-image.ts): every command it
-      # runs on a machine goes through the CLI it leaves in that machine's store. One copy serves
-      # every payload below — the bundles are JavaScript, and the machine's own release supplies
-      # its native modules first.
+      # The plugins that carry their own version ship on the Release as their npm tarballs, which
+      # publish-own-plugins later publishes as they are. Packed twice (one set of bytes), at the
+      # version their package.json was committed with, and compared with the offline archives the
+      # prefix above carries: the Release, npm and every build serve the same file. GitHub only:
+      # neither the download manifest nor the OSS mirror lists them.
+      - name: Pack the plugins that carry their own version
+        run: node scripts/pack-own-plugins.mjs --out plugin-artifacts --offline out/penguin/lib/plugins/offline
+
+      - name: Pack corresponding sources for the bundled native Git
+        run: node plugins/agent-state-git/src/pack/stage.mjs --release-sources plugin-artifacts/agent-state-git-sources.tar
+
+      # lib/dist/hmr/: one carried store, generated by the compiled server's own writer.
+      # Startup and machine installs consume it without decoding a second image body.
       - name: Pack the install image
         run: |
-          node scripts/deploy.mjs --out out/penguin/lib/dist/install-image.gz --skip-web-build
-          test -s out/penguin/lib/dist/install-image.gz
+          node scripts/pack-carried-store.mjs out/penguin/lib/dist/hmr
+          test -s out/penguin/lib/dist/hmr/harness.json
 
       # node-pty compiles its terminal binding when it is installed, for the machine installing
-      # it — this runner, linux-x64 — and publishes prebuilds for darwin and win32 only. So the
-      # lib/ every payload shares had no binding for linux-arm64, and every terminal on an arm64
-      # Linux machine failed with "Failed to load native module: pty.node". Built here once for
-      # arm64 under QEMU into prebuilds/linux-arm64, which node-pty's loader tries after
-      # build/Release, so one lib/ serves both Linux architectures (N-API: one binding for every
-      # Node). Scripts are skipped at install and node-gyp is run by name, against the image's
-      # own headers, so neither npm's script policy nor a header download decides the build.
-      - uses: docker/setup-qemu-action@v3
-        with:
-          platforms: arm64
-      - name: Build node-pty for linux-arm64
+      # it, and publishes prebuilds for darwin and win32 only. So the deploy above compiled
+      # lib/'s binding for this runner, against its glibc: from 0.2.19, when `ubuntu-latest`
+      # became Ubuntu 26.04, one that needs GLIBC_2.42, and every terminal failed on a Linux
+      # machine with an older glibc (#1900). The portable bindings (linux-pty.yml, glibc 2.28)
+      # replace it and fill prebuilds/linux-x64 and prebuilds/linux-arm64, which node-pty's
+      # loader tries after build/Release, so one lib/ serves both Linux architectures (N-API:
+      # one binding for every Node).
+      - name: Stage the portable Linux node-pty bindings into lib/
         run: |
-          pty=out/penguin/lib/node_modules/node-pty
-          version="$(node -p "require('./$pty/package.json').version")"
-          mkdir -p "$pty/prebuilds/linux-arm64"
-          docker run --rm --platform linux/arm64 -v "$PWD/$pty/prebuilds/linux-arm64:/out" \
-            "node:${NODE_RUNTIME_VERSION#v}-bookworm" sh -c "
-              set -e
-              cd /tmp && npm init -y >/dev/null
-              npm install --ignore-scripts --no-audit --no-fund node-pty@$version
-              cd node_modules/node-pty
-              node \"\$(npm prefix -g)/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js\" rebuild --nodedir=/usr/local
-              cp build/Release/pty.node /out/pty.node"
-          file "$pty/prebuilds/linux-arm64/pty.node" | grep -q 'ARM aarch64'
+          if [ ! -f scripts/stage-linux-pty.mjs ]; then echo "Legacy tag: node-pty ships as installed."; exit 0; fi
+          node scripts/stage-linux-pty.mjs linux-pty out/penguin/lib/node_modules/node-pty
 
       # Program payloads: linux runtimes use .tar.xz, darwin .tar.gz (nodejs.org naming);
       # node/ is only lightly trimmed (drop share/doc and share/man, keep the rest). Payloads
@@ -318,13 +358,53 @@ jobs:
             fi
             mv "/tmp/node-runtime/$name" out/penguin/node
             rm -rf out/penguin/node/share/doc out/penguin/node/share/man
+            if node -e 'process.exit(require("./packages/core/package.json").dependencies?.["@vscode/ripgrep"] ? 0 : 1)'; then
+              node scripts/ripgrep-payload.mjs --stage out/penguin/lib/node_modules --targets "$os-$arch"
+            fi
             printf '{"schemaVersion":1,"target":"%s"}\n' "$os-$arch" > out/penguin/package-manifest.json
             tar -czf "payloads/$os-$arch.tar.gz" -C out penguin
           done
-          # Universal payload: no bundled runtime, requires system Node >= 24.
+          # Universal payload: no bundled runtime, requires system Node >= 24; carries ripgrep for all five supported targets.
           rm -rf out/penguin/node
+          if node -e 'process.exit(require("./packages/core/package.json").dependencies?.["@vscode/ripgrep"] ? 0 : 1)'; then
+            node scripts/ripgrep-payload.mjs --stage out/penguin/lib/node_modules --targets linux-x64,linux-arm64,darwin-x64,darwin-arm64,win32-x64
+          fi
           printf '{"schemaVersion":1,"target":"universal"}\n' > out/penguin/package-manifest.json
           tar -czf payloads/universal.tar.gz -C out penguin
+
+      # Before anything is published: every Linux native module a payload carries loads on
+      # glibc 2.28, the bundled Node's own floor, and node-pty's portable Linux bindings are in
+      # lib/ and in the carried store (the install image a CLI pushes to Linux machines, from a
+      # Mac too). A runner image change raised the binding's need silently once — 2.34 through
+      # 0.2.18, 2.42 from 0.2.19 (#1900) — and nothing failed; scripts/check-native-glibc.mjs.
+      # The Windows payload is the same lib/ in a zip.
+      - name: Linux native modules load on glibc 2.28
+        run: |
+          if [ ! -f scripts/check-native-glibc.mjs ]; then echo "Legacy tag: nothing to check with."; exit 0; fi
+          has_rg=false
+          if node -e 'process.exit(require("./packages/core/package.json").dependencies?.["@vscode/ripgrep"] ? 0 : 1)'; then has_rg=true; fi
+          for target in linux-x64 linux-arm64 darwin-x64 darwin-arm64 universal; do
+            rg_args=()
+            if [ "$has_rg" = "true" ]; then
+              rg_args+=(
+                --expect 'archives/ripgrep.tgz!node_modules/@vscode/ripgrep-linux-x64/bin/rg'
+                --expect 'archives/ripgrep.tgz!node_modules/@vscode/ripgrep-linux-arm64/bin/rg'
+              )
+              if [ "$target" = "linux-x64" ] || [ "$target" = "universal" ]; then
+                rg_args+=(--expect penguin/lib/node_modules/@vscode/ripgrep-linux-x64/bin/rg)
+              fi
+              if [ "$target" = "linux-arm64" ] || [ "$target" = "universal" ]; then
+                rg_args+=(--expect penguin/lib/node_modules/@vscode/ripgrep-linux-arm64/bin/rg)
+              fi
+            fi
+            node scripts/check-native-glibc.mjs \
+              --expect penguin/lib/node_modules/node-pty/prebuilds/linux-x64/pty.node \
+              --expect penguin/lib/node_modules/node-pty/prebuilds/linux-arm64/pty.node \
+              --expect 'archives/node-pty.tgz!node_modules/node-pty/prebuilds/linux-x64/pty.node' \
+              --expect 'archives/node-pty.tgz!node_modules/node-pty/prebuilds/linux-arm64/pty.node' \
+              "${rg_args[@]}" \
+              "payloads/$target.tar.gz"
+          done
 
       # Windows payload: same lib/ + web/ layout, but a .zip (the native format), the official
       # win-x64 Node runtime — whose zip has node.exe at the ARCHIVE ROOT, not bin/ — and
@@ -354,6 +434,9 @@ jobs:
           # Fail loudly here rather than shipping a package whose shell silently does not exist.
           test -f out/penguin/git/usr/bin/sh.exe
           test -f out/penguin/git/etc/profile
+          if node -e 'process.exit(require("./packages/core/package.json").dependencies?.["@vscode/ripgrep"] ? 0 : 1)'; then
+            node scripts/ripgrep-payload.mjs --stage out/penguin/lib/node_modules --targets win32-x64
+          fi
           printf '{"schemaVersion":1,"target":"win32-x64"}\n' > out/penguin/package-manifest.json
           # The Windows package ships penguin.cmd INSTEAD of the sh launcher: a bare `penguin`
           # on PATH would be picked up by Git Bash and run the wrong thing. The committed file
@@ -501,6 +584,8 @@ jobs:
             desktop-artifacts/*.blockmap
             desktop-artifacts/SHA256SUMS.desktop
             extension-artifacts/*.zip
+            plugin-artifacts/*.tgz
+            plugin-artifacts/agent-state-git-sources.tar
             install.sh
             install.ps1
 
@@ -598,9 +683,9 @@ jobs:
         run: sh scripts/publish-release-to-oss.sh release-assets "$TAG" "${{ steps.latest.outputs.update }}"
 
   publish-npm:
-    needs: [check-release, validate]
+    needs: [check-release, validate, linux-pty]
     if: >-
-      !cancelled() && needs.check-release.result == 'success' &&
+      !cancelled() && needs.check-release.result == 'success' && needs.linux-pty.result == 'success' &&
       (needs.validate.result == 'success' || needs.check-release.outputs.exists == 'true')
     name: Publish npm packages
     runs-on: ubuntu-latest
@@ -638,6 +723,18 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # The carried store packed below ships node-pty's portable Linux bindings, not the one
+      # this install compiled for the runner (see the release job).
+      - name: Download the portable Linux node-pty bindings
+        uses: actions/download-artifact@v4
+        with:
+          name: linux-pty
+          path: linux-pty
+      - name: Stage them into the workspace's node-pty
+        run: |
+          if [ ! -f scripts/stage-linux-pty.mjs ]; then echo "Legacy tag: node-pty ships as installed."; exit 0; fi
+          node scripts/stage-linux-pty.mjs linux-pty
+
       # Version always comes from the tag: package version and core's VERSION constant are injected together (the
       # repo keeps the dev version). All published packages must bump in lockstep -- pnpm publish rewrites every
       # workspace:* dep to the dependency's current version, so the versions must match.
@@ -661,7 +758,51 @@ jobs:
       - name: Build and test
         run: |
           pnpm -r build
-          bash scripts/release-npm.sh test
+          # The harness image the npm channel carries (carried-image.ts): the same store
+          # the tarball packs into lib/dist/, packed from these stamped sources into the
+          # server package's dist/ (its files allowlist ships it). An npm install serving a
+          # PENGUIN_HOME is reconciled against it at every start, so the root holds a
+          # harness.json from its first boot, pushed CLI included.
+          node scripts/pack-carried-store.mjs packages/server/dist/hmr
+          test -s packages/server/dist/hmr/harness.json
+          # The suites run with an empty npm user config, as CI's test jobs run them. setup-node's
+          # registry-url points NPM_CONFIG_USERCONFIG at a file written for the publish steps,
+          # and the `always-auth` line in it makes current npm print a warning first on every
+          # run; a suite that checks npm's failure text then got the warning instead (v0.2.19).
+          # Only this command sees the empty file: the steps below keep setup-node's.
+          : > "$RUNNER_TEMP/suites.npmrc"
+          # The suites also run without the docs bundle, as CI's test jobs run them: those build
+          # with PENGUIN_BUILD_JS_ONLY=1, which makes none. The full build above copies it to the
+          # two places a source checkout's server looks for it, and with it present every test
+          # server starts the background $PENGUIN_HOME/docs sync and leaves it running at
+          # dispose, so tests that delete or measure their data root race those writes. v0.2.22's
+          # npm job failed on exactly that, 5 server tests on every attempt, while CI was green.
+          # No suite reads the bundle. It is moved back, unchanged, before anything is published,
+          # and a server package that had one and lost it fails the job. A tag older than the
+          # bundle has neither directory, and its suites run as they always did.
+          ASIDE="$RUNNER_TEMP/docs-bundle-aside"
+          SERVER_BUNDLE=packages/server/dist/docs-bundle
+          BUNDLES="$SERVER_BUNDLE packages/docs/references/dist/docs-bundle"
+          SERVER_HAD_BUNDLE=false
+          if [ -d "$SERVER_BUNDLE" ]; then SERVER_HAD_BUNDLE=true; fi
+          for d in $BUNDLES; do
+            if [ -d "$d" ]; then mkdir -p "$ASIDE/$(dirname "$d")" && mv "$d" "$ASIDE/$d"; fi
+          done
+          NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/suites.npmrc" bash scripts/release-npm.sh test
+          for d in $BUNDLES; do
+            if [ -d "$ASIDE/$d" ]; then mv "$ASIDE/$d" "$d"; fi
+          done
+          if [ "$SERVER_HAD_BUNDLE" = true ]; then test -s "$SERVER_BUNDLE/bundle-meta.json"; fi
+
+      # The carried store an npm install installs Linux machines from: its Linux native modules
+      # load on glibc 2.28 and it carries both of node-pty's portable Linux bindings (#1900).
+      - name: The carried store's Linux native modules load on glibc 2.28
+        run: |
+          if [ ! -f scripts/check-native-glibc.mjs ]; then echo "Legacy tag: nothing to check with."; exit 0; fi
+          node scripts/check-native-glibc.mjs \
+            --expect 'archives/node-pty.tgz!node_modules/node-pty/prebuilds/linux-x64/pty.node' \
+            --expect 'archives/node-pty.tgz!node_modules/node-pty/prebuilds/linux-arm64/pty.node' \
+            packages/server/dist/hmr
 
       # Copy LICENSE into the package dirs (the files allowlist includes it, so artifacts ship the license)
       # and the built web assets into the server package (web-dist/, in its files allowlist: an npm install
@@ -683,7 +824,9 @@ jobs:
           TAG="${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
           V="${TAG#v}"
           cp LICENSE packages/amsp/LICENSE
+          cp LICENSE packages/a2ui/LICENSE
           cp LICENSE packages/core/LICENSE
+          cp LICENSE packages/ui/LICENSE
           cp LICENSE packages/server/LICENSE
           cp LICENSE packages/cli/LICENSE
           for dir in plugins/*/; do
@@ -692,7 +835,9 @@ jobs:
           rm -rf packages/server/web-dist
           cp -r packages/web/dist packages/server/web-dist
           # The @penguinharness/* plugin packages go first: core declares them as workspace:*
-          # deps, rewritten to their versions at publish time, so they must exist first.
+          # deps, rewritten to their versions at publish time, so they must exist first. The
+          # plugins that carry their own version are publish-own-plugins' to publish.
+          OWN="$(node scripts/lib/own-version-plugins.mjs)"
           for dir in plugins/*/; do
             # Read the name and the private flag out of the manifest rather than assuming them:
             # a name is not always @penguinharness/<dir>, and not every plugin is published (the
@@ -705,15 +850,23 @@ jobs:
               echo "$name is private, not published."
               continue
             fi
+            if printf '%s\n' "$OWN" | grep -qxF -- "$name"; then
+              echo "$name carries its own version: publish-own-plugins publishes it."
+              continue
+            fi
             if [ -n "$(npm view "$name@$V" version 2>/dev/null || true)" ]; then
               echo "$name@$V already on the registry, skipping."
               continue
             fi
             pnpm --filter "$name" publish --access public --no-git-checks
           done
-          # Full names, in dependency order: @prismshadow/amsp is not a penguin-* name, and the
-          # server depends on it, so it goes first.
-          for name in @prismshadow/amsp @prismshadow/penguin-core @prismshadow/penguin-server @prismshadow/penguin-cli; do
+          # Full names, in dependency order: @prismshadow/amsp and @prismshadow/a2ui
+          # are not penguin-* names, and the server and the CLI depend on
+          # them, so they go first. penguin-ui depends on none of them at run time (it bundles the
+          # A2UI grammar and the chat dialect); it goes before the server, which carries its
+          # Workbench runtime inside web-dist/. Only pnpm applies its publishConfig, which points
+          # its exports at dist/ instead of src/.
+          for name in @prismshadow/amsp @prismshadow/a2ui @prismshadow/penguin-core @prismshadow/penguin-ui @prismshadow/penguin-server @prismshadow/penguin-cli; do
             if [ -n "$(npm view "$name@$V" version 2>/dev/null || true)" ]; then
               echo "$name@$V already on the registry, skipping."
               continue
@@ -721,15 +874,92 @@ jobs:
             pnpm --filter "$name" publish --access public --no-git-checks
           done
 
+  # The plugins that carry their own version reach npm as the very tarballs the Release carries, so
+  # npm, the Release and the offline archives serve one set of bytes. Gated like mirror-oss, so a
+  # dispatch of an already-released tag retries the publish from that Release's assets. Skipped
+  # entirely until the repository variable NPM_TRUSTED_PUBLISHING is 'true' (see the header).
+  publish-own-plugins:
+    name: Publish the own-version plugins to npm
+    needs: [check-release, release]
+    if: >-
+      ${{ vars.NPM_TRUSTED_PUBLISHING == 'true' && !cancelled() &&
+          needs.check-release.result == 'success' &&
+          (needs.release.result == 'success' ||
+           (needs.release.result == 'skipped' && needs.check-release.outputs.exists == 'true')) }}
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    environment:
+      name: npm
+      url: https://www.npmjs.com/org/penguinharness
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          registry-url: "https://registry.npmjs.org"
+
+      - name: Assert npm supports trusted publishing (>= 11.5.1)
+        run: |
+          V="$(npm --version)"
+          echo "npm $V"
+          node -e 'const [M, m, p] = process.argv[1].split(".").map(Number); if (M < 11 || (M === 11 && (m < 5 || (m === 5 && p < 1)))) { console.error("npm " + process.argv[1] + " < 11.5.1"); process.exit(1); }' "$V"
+
+      - name: Download the plugin tarballs the Release carries
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          mkdir -p plugin-artifacts
+          # A Release from before this job carries none, and gh fails on a pattern that matches
+          # nothing: the publish step below says so and publishes nothing.
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern 'penguinharness-*.tgz' --dir plugin-artifacts || true
+
+      # Idempotent, as the chain's publish is: a version npm already has is skipped. Its bytes are
+      # compared with the attached tarball's, and a difference is reported, since the plugin then
+      # changed without its version moving. A name npm has never seen fails here with what to do:
+      # trusted publishing cannot create one.
+      - name: Publish the attached tarballs to npm
+        run: |
+          set -- plugin-artifacts/*.tgz
+          if [ ! -f "$1" ]; then
+            echo "The Release carries no plugin tarball; nothing to publish."
+            exit 0
+          fi
+          for file in "$@"; do
+            manifest="$(tar -xzOf "$file" package/package.json)"
+            name="$(printf '%s' "$manifest" | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).name)')"
+            version="$(printf '%s' "$manifest" | node -e 'process.stdout.write(JSON.parse(require("fs").readFileSync(0, "utf8")).version)')"
+            integrity="sha512-$(openssl dgst -sha512 -binary "$file" | base64 -w0)"
+            if [ -z "$(npm view "$name" name 2>/dev/null || true)" ]; then
+              echo "::error::$name has never been published to npm. Publish $(basename "$file") from this Release once by hand (npm publish <file> --access public), set its Trusted Publisher to this workflow and the npm environment, then re-run this job."
+              exit 1
+            fi
+            published="$(npm view "$name@$version" dist.integrity 2>/dev/null || true)"
+            if [ -n "$published" ]; then
+              if [ "$published" != "$integrity" ]; then
+                echo "::warning::$name@$version is on npm as $published, but this Release carries $integrity: the plugin changed without its version moving."
+              fi
+              echo "$name@$version already on the registry, skipping."
+              continue
+            fi
+            # "./" keeps npm from reading `plugin-artifacts/<name>.tgz` as a GitHub `owner/repo`
+            # shorthand: a spec with a slash is a file path only when it starts with ".", "/" or "~/".
+            npm publish "./$file" --provenance --access public
+          done
+
   # The image is built from the tag's source and installs nothing from npm, so this no longer waits
   # for publish-npm. It is gated like mirror-oss, because a dispatch of an already-released tag must
   # still be able to (re)publish the image. A skipped build is accepted only for an existing
-  # immutable release, never when validation blocked a new release.
+  # immutable release, never when validation blocked a new release. A dispatch with docker=false
+  # leaves the image alone: the build is not reproducible byte for byte, so rebuilding a version
+  # whose image was already pushed would move its tag to a new digest.
   docker:
     name: Publish the official Docker image
     needs: [check-release, release]
     if: >-
       ${{ !cancelled() && needs.check-release.result == 'success' &&
+          (github.event_name != 'workflow_dispatch' || inputs.docker) &&
           (needs.release.result == 'success' ||
            (needs.release.result == 'skipped' && needs.check-release.outputs.exists == 'true')) }}
     permissions:

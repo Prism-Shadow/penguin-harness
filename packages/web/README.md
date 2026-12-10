@@ -13,7 +13,7 @@ src/
 │   ├── amsp/       # record stream → view-model reducer + connect-first/dedup controller
 │   └── …           # formatting, i18n dictionaries (zh/en), attachments, helpers
 ├── components/     # ui primitives (modal, drawer, select, …) + app layout
-└── features/       # chat / agents / plugins / skills / models / usage / traces / benchmark / admin
+└── features/       # chat / agents / plugins / skills / models / usage / traces / admin
 ```
 
 DTO types are imported type-only from `@prismshadow/penguin-server/api`; no server code enters the bundle. Rendering rules for streaming partials (start/delta/stop aggregation, complete-message replacement, origin-chain nesting into subagent cards) live in `lib/amsp/stream-model.ts`, which is fully unit-tested.
@@ -33,7 +33,7 @@ The proxy target defaults to `http://127.0.0.1:7368` — the development backend
 pnpm --filter @prismshadow/penguin-web typecheck
 pnpm --filter @prismshadow/penguin-web test        # vitest (pure logic)
 pnpm --filter @prismshadow/penguin-web test:e2e    # Playwright against a mock LLM
-pnpm --filter @prismshadow/penguin-web build       # vite build → dist/
+pnpm --filter @prismshadow/penguin-ui --filter @prismshadow/penguin-web build   # ui's runtime, then vite build → dist/
 ```
 
 ## Production

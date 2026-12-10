@@ -9,15 +9,16 @@ export function checkCIGate(needs) {
   const flags = needs.plan.outputs;
   const gates = {
     style: null,
-    readme: "readme",
     "plugin-versions": "plugins",
+    "linux-pty": "packaging",
     "npm-packaging": "packaging",
     typecheck: "typecheck",
     test: "tests",
     "test-macos": "macos_tests",
     "test-windows": "windows_tests",
     "installer-e2e": "installer",
-    "installer-windows": "installer",
+    "live-provider-e2e": "live_provider",
+    "installer-windows": "windows_installer",
     runtime: "runtime",
     "browser-smoke": "e2e",
   };

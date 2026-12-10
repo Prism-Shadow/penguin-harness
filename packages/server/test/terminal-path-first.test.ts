@@ -35,8 +35,14 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { TerminalSession, type TerminalNotice } from "../src/terminal/session.js";
-import { shellStartupDir, type TerminalPathFirst } from "../src/terminal/shell-startup.js";
+import {
+  TerminalSession,
+  type TerminalNotice,
+} from "@prismshadow/penguin-library-terminal/session";
+import {
+  shellStartupDir,
+  type TerminalPathFirst,
+} from "@prismshadow/penguin-library-terminal/shell-startup";
 import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
 
 /** Real ptys only on POSIX, as in terminal.test.ts. */
