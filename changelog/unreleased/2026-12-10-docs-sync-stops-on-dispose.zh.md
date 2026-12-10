@@ -3,7 +3,7 @@
 - **Date:** 2026-12-10
 - **Type:** fix
 - **Scope:** `server`, `library/docs`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2118](https://github.com/Prism-Shadow/penguin-harness/pull/2118)
 
 [English](2026-12-10-docs-sync-stops-on-dispose.md)
 
