@@ -334,3 +334,10 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 - **Compaction's pinned path breaks inside the file name at 390** (`fi/eld.tsx`) in the code-face chip.
 - **V3R8-ca-004, "Email" is 邮箱 in zh.json.** Right for the form fields that use it (input demos, login, settings), slightly off where Email is a notification channel (segmented, dropdown submenu), which would read 邮件. zh.json keys by the English string, so splitting needs a distinct English label for the channel (for example "Email notifications").
 - **patterns-design r8 audit: the revoked-key error is still OpenRouter's.** Long content and Notifications show `sk-or-v1-8f2c` and “Create a new one in the OpenRouter console”, and forms.md quotes the same; demo-data's providers are Anthropic, OpenAI and Google and it has no API-key fact. Add one (provider and masked key) and read it in both pictures and the agent `.md`.
+
+## V3 R8 components c (plan to video)
+
+- **Table Footer scrolls sideways at 390**: only Session and a sliver of Model show at rest, so the footer total is off screen. Table Demo drops its Model column at that width; the footer demo could do the same, but hiding a column is a layout choice for the Table page's owner.
+- **Tool Demo's `git status` result wraps inside file names at 390** (`field` / `.tsx`, status letters on their own line) because the output block wraps anywhere. Same cause as Compaction's pinned path above.
+- **Tool Action hides "Running" below `sm`** (`max-sm:sr-only`), so at 390 the row reads `pnpm e2e 4m 12s` with no verb. Intended to save room; a status icon in its place would keep the meaning.
+- **Outside this slice, found by the site-wide sweep for V3R8-cc-001:** code-block-languages' notes.txt line doesn't wrap at 1440 (last word cut), item-icon ellipsizes `git push origin fix/session-…` at 390 in en, and item-avatar's stack shows one avatar at 390 under "3 teammates not invited".
