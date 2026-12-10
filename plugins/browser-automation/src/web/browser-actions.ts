@@ -216,3 +216,27 @@ export async function claimGuest(guest: BrowserGuest, tabId: number): Promise<vo
   // request that opened the tab already made it active.
   if (guest.activate) activateBrowserTab(tabId);
 }
+
+/**
+ * Takes control of a tab from the agent whose turn holds it (`user`), or hands it back (`agent`).
+ * The server's lease event moves the shield and the buttons; the answer is applied at once too,
+ * so the click is felt before the event arrives. A refusal (the turn ended meanwhile) is a toast,
+ * followed by a status read that drops the stale lease.
+ */
+export async function switchTabControl(tabId: number, to: "user" | "agent"): Promise<void> {
+  try {
+    const { lease } = await api.controlBuiltinBrowserTab(tabId, to);
+    dispatchBrowser({
+      type: "event",
+      event: {
+        type: "builtin_browser_control",
+        backend: browserState().backend,
+        sessionId: lease.sessionId,
+        lease,
+      },
+    });
+  } catch (err) {
+    toastApiError(err, { text: S.builtinBrowser.controlFailed(apiErrorText(err)) });
+    void refreshBrowserStatus();
+  }
+}

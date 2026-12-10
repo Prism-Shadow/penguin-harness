@@ -15,7 +15,8 @@ export function isBuiltinBrowserEvent(ev: ServerEvent): ev is BuiltinBrowserServ
     ev.type === "builtin_browser_activity" ||
     ev.type === "builtin_browser_metrics" ||
     ev.type === "builtin_browser_backend" ||
-    ev.type === "builtin_browser_extension"
+    ev.type === "builtin_browser_extension" ||
+    ev.type === "builtin_browser_control"
   );
 }
 

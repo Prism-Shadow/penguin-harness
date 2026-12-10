@@ -9,6 +9,7 @@ import type {
   BuiltinBrowserImportRequest,
   BuiltinBrowserImportResult,
   BuiltinBrowserImportSourcesResponse,
+  BuiltinBrowserLease,
   BuiltinBrowserSettings,
   BuiltinBrowserStatus,
   BuiltinBrowserTab,
@@ -17,6 +18,7 @@ import type {
   BrowserBackendResponse,
   BrowserExtensionPairingResponse,
   BrowserExtensionsResponse,
+  BrowserUserInputResponse,
   DesktopBrowserCommand,
   ServerSettingsResponse,
 } from "@prismshadow/penguin-server/api";
@@ -49,6 +51,26 @@ export const putBrowserBackend = (backend: BrowserBackend) =>
   apiFetch<BrowserBackendResponse>(builtinBrowserPath("/backend"), {
     method: "PUT",
     body: { backend },
+    server: null,
+  });
+/** The signed-in user's "Let me use the browser while the Agent drives" (off by default). */
+export const getBrowserUserInput = () =>
+  apiFetch<BrowserUserInputResponse>(builtinBrowserPath("/user-input"), { server: null });
+/** Sets it; the leases of the browsers the user's agents drive follow at once. */
+export const putBrowserUserInput = (allowWhileDriving: boolean) =>
+  apiFetch<BrowserUserInputResponse>(builtinBrowserPath("/user-input"), {
+    method: "PUT",
+    body: { allowWhileDriving },
+    server: null,
+  });
+/**
+ * Takes control of a tab from the agent whose turn holds it (`user`), or hands it back (`agent`);
+ * 409 `not_driven` once no agent holds it.
+ */
+export const controlBuiltinBrowserTab = (tabId: number, to: "user" | "agent") =>
+  apiFetch<{ lease: BuiltinBrowserLease }>(builtinBrowserPath(`/tabs/${tabId}/control`), {
+    method: "POST",
+    body: { to },
     server: null,
   });
 /** A one-time pairing code for the signed-in user (ten minutes, one use; a new one replaces it). */

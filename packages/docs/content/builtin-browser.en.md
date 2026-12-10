@@ -69,7 +69,15 @@ When text in the conversation is selected as well, **Copy** and **Add to convers
 
 ## When an agent uses the browser
 
-While an agent is working in a tab, a slow pulsing ring runs around the page and an icon in the toolbar says so. The agent's commands act on the page through the browser's developer tools, not through your mouse and keyboard, so you can watch without anything moving on your screen. Before an agent types into a page, the keyboard focus moves into that page, the same as when the agent clicks, so its text never lands in the composer or the address bar. If you were typing a message, click back into the composer to go on. Avoid clicking inside the page while the agent is working on it: your clicks change the page under the agent.
+While an agent is working in a tab, a slow pulsing ring runs around the page and an icon in the toolbar says so. The agent's commands act on the page through the browser's developer tools, not through your mouse and keyboard, so you can watch without anything moving on your screen. Before an agent types into a page, the keyboard focus moves into that page, the same as when the agent clicks, so its text never lands in the composer or the address bar. If you were typing a message, click back into the composer to go on.
+
+From the agent's first browser command until its reply ends, the tabs it uses are its own. Its pointer is drawn over the page with a short label saying what it is doing, the toolbar icon stays on between its commands, and switching tabs in the panel does not move it to the tab you chose.
+
+### Take control
+
+By default the page ignores your clicks, scrolling and keys while the agent holds it, so you cannot change the page under it by accident. To act on the page yourself, select **Take control** at the bottom of the page. The agent's turn goes on, but its browser commands wait for you: it says in the conversation what it needs you to do. When you are done, select **Hand back to Agent** in the toolbar. The agent asks you to take control itself for steps that are yours alone, such as a CAPTCHA, a two-factor code or a payment confirmation.
+
+To use the page alongside the agent instead, turn on **Let me use the browser while the Agent drives** in **Plugins › Browser automation**. The agent's pointer and its hold on the tab stay, but nothing blocks your input; what the agent sees change on the page then includes what you did. The setting is yours alone, and an agent cannot change it.
 
 A dialog the page opens while an agent acts is answered for it, so the page does not wait on you: an alert is accepted, and a confirmation or a leave-page dialog is dismissed unless the agent asked to accept it. Dialogs that appear while you browse show as usual.
 
@@ -184,6 +192,7 @@ What reaches the server is what the agent asks of a driven tab, as with the buil
 
 - While the agent works, Chrome shows a bar saying **PenguinHarness Browser started debugging this browser**. It goes away a minute after the agent's last command, and comes back with the next one. **Cancel** on that bar takes every tab back at once; the agent cannot use them again until you hand them over.
 - To take one tab back, drag it out of the Penguin group, close it, or select the extension's icon on it and choose **Release this tab**. The agent's next command on it fails with `tab_released`, and it opens a new tab instead.
+- **Take control** in the extension's popup, or on the tab's card in the Browser panel, lets you use a tab the agent holds while its input is blocked, as in [the built-in browser](#take-control). The agent waits until you select **Hand back to Agent**. While the agent holds a tab, Chrome's debugging bar stays.
 - **Pause** in the extension's popup stops every command until you select **Resume**. The tabs stay where they are.
 - **Revoke** the Chrome in **Settings › Browser**, turn the extension off in `chrome://extensions`, or, in the desktop app, switch back to the built-in browser.
 

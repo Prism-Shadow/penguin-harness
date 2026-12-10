@@ -512,6 +512,12 @@ export interface UiPrefs {
    * everywhere else.
    */
   browserBackend?: BrowserBackend;
+  /**
+   * "Let me use the browser while the Agent drives" (default off). Written only through PUT
+   * /api/builtin-browser/user-input, a person's own gesture (PUT /api/me/prefs refuses it), so an
+   * agent's token cannot lift the block on the user's input or take it away.
+   */
+  browserAllowWhileDriving?: boolean;
   // ----- The Settings pages' preferences, which follow the account to every browser. Each is
   // the value the Web App keeps in that browser's cache (see its lib/account-sync), validated on
   // write by services/account-settings.ts for shape only: the Web App decides what a value
@@ -988,6 +994,8 @@ export type {
   BrowserExtensionPairingResponse,
   BrowserExtensionsResponse,
   BrowserLinkCapabilities,
+  BrowserUserInputResponse,
+  BuiltinBrowserControl,
   BuiltinBrowserCookieSkip,
   BuiltinBrowserCookieSkipReason,
   BuiltinBrowserDialog,
@@ -1000,6 +1008,7 @@ export type {
   BuiltinBrowserImportResult,
   BuiltinBrowserImportSource,
   BuiltinBrowserImportSourcesResponse,
+  BuiltinBrowserLease,
   BuiltinBrowserScanResult,
   BuiltinBrowserScreenshot,
   BuiltinBrowserSettings,

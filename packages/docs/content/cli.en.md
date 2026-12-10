@@ -610,6 +610,8 @@ penguin browser history [<query>] [-n <count>]
 
 `status` prints `status: available` with the backend, then the tab list. The backend is `builtin`, or `chrome` followed by the user's Chrome and the extension's version:
 
+During an agent's turn, once it has used the browser, `status` also prints who operates its pages: `control: agent (you)`, or `control: user: …` once the user took control, with what to do.
+
 ```text
 status: available · backend: chrome (Chrome 130 on macOS, extension 0.2.13)
 tabs: *1203 Your Orders
@@ -689,7 +691,7 @@ note: No visible change on the page.
 ### screenshot and cdp
 
 - `screenshot` writes a PNG to `-o`, by default `screenshot-<time>.png` in the working directory, and prints `screenshot: <path> (<width>x<height>, <size> KB)`. `--full-page` captures the whole page instead of the viewport. With `--json` it prints the response, `{mime, data}` with the image in base64, and writes a file only when `-o` is given.
-- `cdp` sends one Chrome DevTools Protocol command to the tab and prints its result as compact JSON, cut at 8,000 characters (the whole result with `--json`). It reaches what page JavaScript cannot: a file input's files (`DOM.setFileInputFiles`), a cross-origin frame (`Page.createIsolatedWorld`), a closed shadow root. It stays within the tab: the `Target` domain is refused (`cdp_refused`), and `Page.navigate` goes only to a web page or `about:blank` (`invalid_url`). In the user's Chrome more is refused, since the browser's cookies and stores are the user's own: the `Browser`, `Storage`, `Fetch`, `Security`, `Extensions` and `Tethering` domains, the `Network` methods that read or change cookies, clear the cache or intercept requests, `DOM.setFileInputFiles` and `Page.setDownloadBehavior`.
+- `cdp` sends one Chrome DevTools Protocol command to the tab and prints its result as compact JSON, cut at 8,000 characters (the whole result with `--json`). It reaches what page JavaScript cannot: a file input's files (`DOM.setFileInputFiles`), a cross-origin frame (`Page.createIsolatedWorld`), a closed shadow root. It stays within the tab: the `Target` domain is refused (`cdp_refused`), and so is `Input.setIgnoreInputEvents`, which the server sets around the agent's input; and `Page.navigate` goes only to a web page or `about:blank` (`invalid_url`). In the user's Chrome more is refused, since the browser's cookies and stores are the user's own: the `Browser`, `Storage`, `Fetch`, `Security`, `Extensions` and `Tethering` domains, the `Network` methods that read or change cookies, clear the cache or intercept requests, `DOM.setFileInputFiles` and `Page.setDownloadBehavior`.
 
 ### resize
 
@@ -719,6 +721,7 @@ An error is one line on stderr, `error: <code>: <message>`, and the command exit
 - `no_tab` (no tab is open), `no_such_tab`, `tab_crashed` (the tab's page crashed: close it and open the page in a new tab), `too_many_tabs` (the browser holds 20 tabs).
 - `tab_released`: the user took the tab back in their Chrome. Do not retry it; open a new tab.
 - `target_covered`: another element is on top of the one to click, and the message names it (`div.cookie-banner "We use cookies"`); nothing was pressed. `target_missing` (nothing matches the selector), `target_hidden`, `target_disabled`, `target_unstable` (it kept moving), `target_not_editable` (`type` into something that takes no text) and `invalid_selector` say why `click`, `type` or `wait` did nothing.
+- `user_in_control`: the user took control of the browser during the agent's turn. Do not retry: say what the user should do there, and wait until they hand control back.
 - `keyboard_focus_failed`: the built-in browser could not give the tab keyboard focus in the app window, so nothing was typed. `type` reports it as a failed result with this message; a raw `cdp` keyboard command answers with the code. Retry once.
 - `cdp_refused`: a raw command outside what the backend allows (see [screenshot and cdp](#screenshot-and-cdp)).
 - `not_supported`: import or history asked of the user's Chrome; the message says to have the user sign in in the Penguin tab in Chrome instead.

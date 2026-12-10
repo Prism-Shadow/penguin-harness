@@ -1,7 +1,7 @@
 ---
 name: browser-automation
 description: "Operate websites as a person would, in the PenguinHarness agent browser — the desktop app's built-in browser or the user's own Chrome — from the shell with `penguin browser`: open pages, click, type and fill in forms, run JavaScript in the page and pull structured data out of it, signed in with the user's own accounts. Use it only when the user asks for the browser or for actions on a site (sign in and click through, fill in a form, download from their account, scrape pages that need a session or clicking through, drive their Chrome or the built-in browser), or when the task cannot be done without their signed-in session, such as finding their Amazon order. Not for looking things up, research or reading a public page or URL: those go to web search and page fetch (multimodal-tools)."
-version: 2026.12.09.1
+version: 2026.12.09.2
 ---
 
 # Browser automation
@@ -76,11 +76,19 @@ EOF
 - `error: tab_crashed` means the tab's page crashed (often from running out of memory). Retrying in that tab will not work: close it (`penguin browser close <tab-id>`) and open the page again with `penguin browser open <url> --new-tab`.
 - `error: tab_released` (Chrome) means the user took that tab back from you in their Chrome. Never retry it: open a new tab (`penguin browser open <url> --new-tab`), or ask the user to hand the tab over again with the extension's toolbar icon.
 
+## Who operates the browser
+
+From your first browser command until your reply ends, the tabs you use are yours: unless the user turned on "Let me use the browser while the Agent drives", the page ignores their clicks, scrolling and keys meanwhile, and `--tab active` stays on your tab even if they switch tabs in the panel. `penguin browser status` prints `control: agent (you)`.
+
+The user can take control at any time ("Take control"). From then on every browser command answers `error: user_in_control`, and `status` prints `control: user`. Do not retry and do not work around it: say in the conversation what you need them to do there, then wait — check `penguin browser status` now and then, or end your reply asking them to click **Hand back to Agent** when they are done. Your commands work again once they hand back.
+
+Ask the user to take control yourself when a step is theirs alone: a CAPTCHA or "are you a robot" check, a two-factor or one-time code, a payment or purchase confirmation, a passkey or system prompt. Say what to do and that they should hand back when done; then wait as above.
+
 ## Sign-in walls
 
 A redirect to a sign-in page (`/signin`, `/ap/signin`, `accounts.google.com`, a login form in the scan) means the browser is not signed in to that site.
 
-- **Never type the user's passwords, one-time codes or payment details**, and never ask for them in the conversation.
+- **Never type the user's passwords, one-time codes or payment details**, and never ask for them in the conversation. Ask the user to take control and enter them (see Who operates the browser).
 - **Chrome** (`backend: chrome`): the user's own sign-ins usually already apply. When they do not, ask the user to sign in in the Penguin tab in their Chrome, then continue. `import` belongs to the built-in browser and answers `not_supported` here.
 - **Built-in**: ask the user to sign in in the **Browser** panel of the desktop app, then continue from where you stopped.
 - Or, on the built-in browser and with the user's go-ahead, import their sign-in from the browser they normally use:
@@ -117,4 +125,4 @@ Finding and listing Amazon orders — the sign-in check, searching, extracting r
 | `penguin browser history [<query>] [-n 20]` | Pages visited in the built-in browser, and imported history (built-in only) |
 | `--json` on any command | The raw response |
 
-An error is one line, `error: <code>: <message>`, with exit code 1. The codes: `browser_unavailable` (see Before you start; also when the user paused the extension in Chrome — ask them to resume it), `no_tab` (open a page first), `no_such_tab`, `tab_crashed`, `tab_released` (see Rules), `keyboard_focus_failed` (the built-in browser could not give the tab keyboard focus, so nothing was typed; retry once), `cdp_refused` (a raw command outside the tab; the user's Chrome also refuses its cookies, storage and file paths), `not_supported` (import and history on the user's Chrome), `target_covered`, `target_missing`, `target_hidden`, `target_disabled`, `target_unstable`, `target_not_editable`, `invalid_selector` (why click, type or wait did nothing; see Rules), `timeout`, `invalid_url`, `script_error`, `source_not_found`, `import_failed`, `import_declined` (the user did not allow the import in Chrome), `extension_outdated` (the user's extension needs an update), and `invalid_argument` for a command typed wrong.
+An error is one line, `error: <code>: <message>`, with exit code 1. The codes: `browser_unavailable` (see Before you start; also when the user paused the extension in Chrome — ask them to resume it), `no_tab` (open a page first), `no_such_tab`, `tab_crashed`, `tab_released` (see Rules), `keyboard_focus_failed` (the built-in browser could not give the tab keyboard focus, so nothing was typed; retry once), `cdp_refused` (a raw command outside the tab, or `Input.setIgnoreInputEvents`, which belongs to the browser; the user's Chrome also refuses its cookies, storage and file paths), `not_supported` (import and history on the user's Chrome), `target_covered`, `target_missing`, `target_hidden`, `target_disabled`, `target_unstable`, `target_not_editable`, `invalid_selector` (why click, type or wait did nothing; see Rules), `user_in_control` (the user took control: see Who operates the browser), `timeout`, `invalid_url`, `script_error`, `source_not_found`, `import_failed`, `import_declined` (the user did not allow the import in Chrome), `extension_outdated` (the user's extension needs an update), and `invalid_argument` for a command typed wrong.

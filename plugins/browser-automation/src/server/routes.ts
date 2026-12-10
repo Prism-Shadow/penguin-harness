@@ -5,6 +5,8 @@
  *                                      every backend offered to them (never 503)
  *   GET    /backend                    the caller's backend and the ones they may choose
  *   PUT    /backend                    choose one: {backend}; 409 action_in_flight while an agent acts
+ *   GET    /user-input                 the caller's "Let me use the browser while the Agent drives"
+ *   PUT    /user-input                 set it: {allowWhileDriving}; the person's own (403 for the token)
  *   GET    /tabs                       tabs and the active one
  *   POST   /tabs                       open a tab (built-in: a window creates it and claims it;
  *                                      chrome: the extension creates it); with no address it
@@ -13,6 +15,9 @@
  *   POST   /tabs/on-screen             a window names the tab it shows now, or none (built-in)
  *   POST   /tabs/:tab/activate         focus a tab (the user) or switch to it (the agent)
  *   DELETE /tabs/:tab                  close a tab
+ *   POST   /tabs/:tab/control          {to: "user" | "agent"}: take control of the tab's turn lease
+ *                                      from the agent, or hand it back; the person's own (403 for
+ *                                      the token); 409 not_driven when no agent holds the tab
  *   POST   /tabs/:tab/navigate|scan|exec|click|type|wait|screenshot|cdp   the agent's actions; click,
  *                                      type and wait name their element as {selector, index?},
  *                                      {ref} (a scan's `@12`) or, for click, {x, y} (target.ts)
@@ -40,8 +45,11 @@
  * acts for the human driving that session (runtime/session-drivers.ts), whose Chrome it is.
  * The built-in browser and its import, history and data are admins' (403 `admin_required`); on
  * chrome those answer 405 `not_supported`. Choosing a backend and minting a pairing code are the
- * signed-in person's own gestures: the API token gets 403 `human_required` (requireHuman, from
- * the plugin face). An unavailable browser answers 503 `browser_unavailable` with a `reason`
+ * signed-in person's own gestures, and so are the "Let me use the browser while the Agent drives"
+ * setting and taking or handing back control: the API token gets 403 `human_required`
+ * (requireHuman, from the plugin face), so an agent can neither unblock itself nor lock the user
+ * out. While the user holds control, the agent's commands in that Session answer 409
+ * `user_in_control`. An unavailable browser answers 503 `browser_unavailable` with a `reason`
  * beside the code.
  */
 import { Hono } from "hono";
@@ -52,7 +60,9 @@ import type {
   BrowserExtensionPairingResponse,
   BrowserExtensionPairResponse,
   BrowserExtensionsResponse,
+  BrowserUserInputResponse,
   BuiltinBrowserHistoryResponse,
+  BuiltinBrowserLease,
   BuiltinBrowserImportResult,
   BuiltinBrowserImportSourcesResponse,
   BuiltinBrowserScreenshot,
@@ -251,10 +261,8 @@ export function builtinBrowserRoutes(
    */
   const actorOf = (c: Context<AppEnv>, sessionId: string | undefined): Actor => {
     const own = { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin };
-    const actor =
-      c.var.sessionVia === "token" && sessionId !== undefined
-        ? (deps.driverOf?.(sessionId) ?? own)
-        : own;
+    const agentCall = c.var.sessionVia === "token" && sessionId !== undefined;
+    const actor: Actor = agentCall ? { ...(deps.driverOf?.(sessionId) ?? own), agent: true } : own;
     if (sessionId !== undefined && deps.resourceAccess) {
       const project =
         deps.resourceAccess.sessions.findById(sessionId)?.projectId ?? draftProject(sessionId);
@@ -324,6 +332,20 @@ export function builtinBrowserRoutes(
     const actor = { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin };
     return c.json(
       browser.setBackend(actor, backend as BrowserBackend) satisfies BrowserBackendResponse,
+    );
+  });
+
+  app.get("/user-input", (c) =>
+    c.json(browser.userInput(actorOf(c, undefined)) satisfies BrowserUserInputResponse),
+  );
+
+  app.put("/user-input", async (c) => {
+    requireHuman(c);
+    const body = await jsonBody(c);
+    const allow = optBool(body, "allowWhileDriving");
+    if (allow === undefined) throw badRequest("allowWhileDriving is required: true or false.");
+    return c.json(
+      browser.setUserInput(actorOf(c, undefined), allow) satisfies BrowserUserInputResponse,
     );
   });
 
@@ -520,6 +542,15 @@ export function builtinBrowserRoutes(
       sessionIdOf(body) ?? sessionIdQuery(c),
     );
     return c.json({ tab } satisfies { tab: BuiltinBrowserTab });
+  });
+
+  app.post("/tabs/:tab/control", async (c) => {
+    requireHuman(c);
+    const body = await jsonBody(c);
+    const to = body.to;
+    if (to !== "user" && to !== "agent") throw badRequest('to is "user" or "agent".');
+    const lease = await browser.control(actorOf(c, undefined), c.req.param("tab"), to);
+    return c.json({ lease } satisfies { lease: BuiltinBrowserLease });
   });
 
   app.delete("/tabs/:tab", async (c) => {

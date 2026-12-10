@@ -111,7 +111,7 @@ export function registerBrowserCommand(browser: Command, t: BrowserMessages): vo
         `${BASE}/status${sessionQuery()}`,
       );
       if (opts.json === true) printJson(res);
-      else print(renderStatus(res, t));
+      else print(renderStatus(res, t, session().sessionId));
       if (!res.available) process.exitCode = 1;
     }),
   );

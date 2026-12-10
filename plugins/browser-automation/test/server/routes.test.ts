@@ -284,6 +284,8 @@ describe("availability", () => {
       backends: [{ backend: "builtin", available: true }],
       tabs: [tab(4), tab(7)],
       activeTabId: 7,
+      // No agent's turn holds the browser.
+      leases: [],
     });
   });
 

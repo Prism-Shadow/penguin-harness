@@ -26,6 +26,7 @@ import {
   tabReleasedError,
 } from "./link.js";
 import type { BrowserLink } from "./link.js";
+import { userInControlError } from "./lease.js";
 
 /** How long a raw CDP command may take when its caller names no timeout. */
 export const CDP_TIMEOUT_MS = 30_000;
@@ -140,6 +141,8 @@ export function mapLinkError(
       if (err.message === "tab_crashed") return tabCrashedError(tabId);
       if (err.message === "keyboard_focus_failed") return keyboardFocusError(tabId);
       if (err.message === "tab_released") return tabReleasedError(tabId);
+      // A machine's command for a page whose person took control on the hub (machine-relay.ts).
+      if (err.message === "user_in_control") return userInControlError();
       if (err.message === "cdp_refused") {
         return new HttpError(
           403,

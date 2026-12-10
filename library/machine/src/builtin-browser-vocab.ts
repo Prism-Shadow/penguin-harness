@@ -41,6 +41,27 @@ export type BuiltinBrowserAction =
 /** What a pointer gesture (`BuiltinBrowserPointer`) is: the pointer moving, a click where it is, a wheel scroll there. */
 export type BuiltinBrowserPointerKind = "move" | "click" | "wheel";
 
+/** Who operates a leased tab's page now: the Agent driving it, or the user who took control. */
+export type BuiltinBrowserControl = "agent" | "user";
+
+/**
+ * An agent's hold on the browser for one turn of its Session: started by the turn's first browser
+ * action, renewed by each one, ended at the turn's end, when the Session stops, or after about
+ * 30 s without an action (never while the user holds control). It covers every tab the Session
+ * acted in during the turn.
+ */
+export interface BuiltinBrowserLease {
+  sessionId: string;
+  tabIds: number[];
+  control: BuiltinBrowserControl;
+  /**
+   * The driving user's "Let me use the browser while the Agent drives": on, nothing blocks the
+   * user and there is no taking control; off, the user's input is blocked while the Agent holds
+   * control, and they take it with "Take control".
+   */
+  allowWhileDriving: boolean;
+}
+
 /**
  * An agent's pointer gesture in a tab, told just before its input is sent, for a window to draw
  * the agent's cursor along: `points` in the page's viewport CSS pixels, each `at` ms after the
@@ -215,6 +236,24 @@ export type DesktopBrowserCommand =
       sessionId?: string;
       /** With `busy`: a pointer gesture of the action, for the hub's window to draw. */
       pointer?: BuiltinBrowserPointer;
+      /**
+       * `end`: the Session's turn lease on the machine ended (sent with `busy: false` for each
+       * tab it covered), so the hub ends its own. A busy activity starts or renews it; an older
+       * machine never ends one, and the hub's lease then runs out after its idle time.
+       */
+      lease?: "end";
+    }
+  /**
+   * Chrome only. Reply: `{}`. A driven tab's turn lease (BuiltinBrowserLease) as it changes:
+   * `none` once it ended. While a tab is leased the extension keeps its debugger attached (no
+   * idle detach), and while `control` is `agent` without `allowWhileDriving` its popup offers
+   * "Take control"; under `user`, "Hand back to Agent". An older extension answers `unknown_op`.
+   */
+  | {
+      op: "control";
+      tabId: number;
+      control: BuiltinBrowserControl | "none";
+      allowWhileDriving: boolean;
     }
   /**
    * Chrome only, for the built-in browser's import. Reply: `{ cookies: ChromeExtensionCookie[] }`,
@@ -314,6 +353,16 @@ export type BuiltinBrowserServerEvent =
     }
   /** The shell measured the browser's load (see BuiltinBrowserMetrics). */
   | { type: "builtin_browser_metrics"; metrics: BuiltinBrowserMetrics }
+  /**
+   * A Session's turn lease started, changed (a tab added, control taken or handed back, the
+   * setting switched) or ended (`lease: null`). `backend` names whose browser it holds.
+   */
+  | {
+      type: "builtin_browser_control";
+      backend: BrowserBackend;
+      sessionId: string;
+      lease: BuiltinBrowserLease | null;
+    }
   /** The user switched backend (PUT /backend); every window of theirs follows. */
   | { type: "builtin_browser_backend"; backend: BrowserBackend }
   /** The user's Chrome connected, went away, was replaced by another Chrome of theirs, or was revoked. */
@@ -395,6 +444,16 @@ export interface BuiltinBrowserStatus {
   activeTabId: number | null;
   /** The shell's latest measurement of the built-in browser's load; absent before its first one, and on chrome. */
   metrics?: BuiltinBrowserMetrics;
+  /**
+   * The backend's turn leases: with a `sessionId`, that Session's alone (its `control` says
+   * whether the user holds the browser now). Absent from an older server.
+   */
+  leases?: BuiltinBrowserLease[];
+}
+
+/** GET / PUT /api/builtin-browser/user-input: the caller's "Let me use the browser while the Agent drives". */
+export interface BrowserUserInputResponse {
+  allowWhileDriving: boolean;
 }
 
 /** GET / PUT /api/builtin-browser/backend: the caller's backend and the ones they may choose. */
@@ -708,7 +767,12 @@ export type DesktopBrowserEvent =
    * (`detached`), or the page is one Chrome lets no extension attach to (`restricted`). The
    * extension fails that tab's pending commands with the error `tab_released`.
    */
-  | { kind: "tab-released"; tabId: number; reason: "user" | "detached" | "restricted" };
+  | { kind: "tab-released"; tabId: number; reason: "user" | "detached" | "restricted" }
+  /**
+   * The user took control of a leased tab, or handed it back to the Agent: from the extension's
+   * popup (chrome), or — on a machine — told by the hub, whose window the user did it in.
+   */
+  | { kind: "control"; tabId: number; to: BuiltinBrowserControl };
 
 export interface DesktopBrowserEventMessage {
   type: "desktop-browser-event";
