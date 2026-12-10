@@ -6,7 +6,8 @@
  *   runs; given the release's npm script or its native-module check, only npm packaging does.
  * - Given README edits beside a landing edit, when planning CI, then the landing keeps its checks
  *   and the READMEs add none.
- * - Given a core edit, when planning CI, then its transitive consumers and native OS tests run.
+ * - Given a core edit on a run that asks for every platform, when planning CI, then its transitive
+ *   consumers and their native tests on macOS and Windows run.
  * - Given a web edit, when planning CI, then the gallery, landing and desktop are checked too.
  * - Given a web edit, when planning CI, then the web suite runs in two Linux jobs that each run
  *   half of every package's files and build what the web imports, not the web's own bundle nor
@@ -19,8 +20,9 @@
  *   not is left alone.
  * - Given a server edit, each server test job builds the CLI it invokes, while the CLI's own
  *   tests stay in their normal jobs; a CLI-only edit never creates server test jobs.
- * - Given a core edit, when planning CI, then the shard testing the desktop on macOS and Windows
- *   builds the desktop and what it imports, never the web bundle only a packed app reads.
+ * - Given a core edit on a run that asks for every platform, when planning CI, then the shard
+ *   testing the desktop on macOS and Windows builds the desktop and what it imports, never the web
+ *   bundle only a packed app reads.
  * - Given any typecheck, when planning CI, then its build selects the checked packages'
  *   dependencies and never a site bundle or the UI package's build; with a plugin built against
  *   the server's sources among them, it builds the server too, whose build generates files that
@@ -62,13 +64,18 @@
  * - Given the comparison base is absent or unusable, when planning CI, then all packages run.
  * - Given no changes or only changelog text, when planning CI, then no package jobs are needed.
  * - Given a new package, when planning CI, then it receives tests without editing a shard list.
- * - Given a release requests full validation, when planning CI, then every package and OS runs,
- *   macOS and Windows with the browser and site packages in a shard of their own (on Windows,
- *   two halves of it), and the Windows server suite in shards that together cover it once.
- * - Given a pull request, when planning CI, then macOS and Windows run only for OS-sensitive
- *   input — an OS-coupled package's own sources, an OS-named or OS-branched file, a lockfile
- *   change, the installer or runtime paths — while full validation and the ci:full label keep
- *   every OS, as pushes to main and the nightly workflow do.
+ * - Given a release requests full validation on every platform, when planning CI, then every
+ *   package and OS runs, macOS and Windows with the browser and site packages in a shard of their
+ *   own (on Windows, two halves of it), and the Windows server suite in shards that together
+ *   cover it once.
+ * - Given a pull request or a push to main, when planning CI, then no job needs a macOS or Windows
+ *   runner — no macOS or Windows test shard, no Windows installer job, no macOS or Windows runtime
+ *   build — even for OS-sensitive input or full validation; given the nightly schedule, or a run
+ *   that asks for `platforms: all` (a release, a manual run, the ci:full label), then they run; an
+ *   explicit `linux` keeps even the schedule on Linux, and an unknown value fails the plan.
+ * - Given a Linux-only pull request, when planning CI, then the plan marks OS-sensitive input —
+ *   an OS-coupled package's own sources, an OS-named or OS-branched file, a lockfile change, the
+ *   installer or runtime paths — and its summary says how to run macOS and Windows on the branch.
  * - Given an installer-relevant input, when planning CI, then the installer jobs run only for
  *   direct CLI changes and CLI relocks, the lockfile, the packaging scripts that stage what it
  *   bundles, the download page's rules, and the install scripts — not for the packaging path at
@@ -488,8 +495,8 @@ describe("affected CI", { concurrency: false }, () => {
     }
   });
 
-  it("a core edit checks transitive consumers and native behavior on every OS", () => {
-    const plan = changed("packages/core/src/index.js");
+  it("a core edit checks transitive consumers and native behavior on every OS when asked", () => {
+    const plan = changed("packages/core/src/index.js", { platforms: "all" });
     for (const consumer of [
       "core",
       "server",
@@ -527,7 +534,7 @@ describe("affected CI", { concurrency: false }, () => {
   });
 
   it("a core edit tests the desktop on macOS and Windows without building the web bundle", () => {
-    const plan = changed("packages/core/src/index.js");
+    const plan = changed("packages/core/src/index.js", { platforms: "all" });
     for (const matrix of [plan.macos, plan.windows]) {
       const desktop = matrix.include.find((shard) => shard.packages.includes(name("desktop")));
       const selected = built(desktop.build);
@@ -630,7 +637,7 @@ describe("affected CI", { concurrency: false }, () => {
   });
 
   it("server test jobs build the CLI without also running its test suite", () => {
-    const plan = changed("packages/server/src/index.js");
+    const plan = changed("packages/server/src/index.js", { platforms: "all" });
     for (const matrix of [plan.linux, plan.macos, plan.windows]) {
       const jobs = matrix.include.filter((entry) => entry.packages.includes(name("server")));
       assert.ok(jobs.length > 0);
@@ -686,6 +693,11 @@ describe("affected CI", { concurrency: false }, () => {
   it("changing the inline web boot script selects the UI suite that checks its copy", () => {
     const plan = changed("packages/web/index.html");
     assert.ok(members(plan.linux).has(name("ui")));
+  });
+
+  it("changing the docs' Plugins page selects the server suite that checks its plugin table", () => {
+    const plan = changed("packages/docs/content/plugins.zh.md");
+    assert.ok(members(plan.linux).has(name("server")));
   });
 
   it("a new consumer of an implicit dependency is checked without adding another manual edge", () => {
@@ -1055,37 +1067,45 @@ describe("affected CI", { concurrency: false }, () => {
     );
   });
 
-  it("the CLI entry point writes GITHUB_OUTPUT and GITHUB_STEP_SUMMARY cleanly for push and PR events", () => {
+  it("the CLI entry point writes GITHUB_OUTPUT and GITHUB_STEP_SUMMARY for each event's platforms", () => {
     write("library/workspace/src/workspace-files-service.ts", "export const x = 1;\n");
     commit();
     const scriptPath = join(dirname(fileURLToPath(import.meta.url)), "..", "ci-plan.mjs");
-    for (const ev of ["push", "pull_request"]) {
-      const out = join(tmpdir(), `penguin-ci-out-${process.pid}-${ev}.txt`);
-      const sum = join(tmpdir(), `penguin-ci-sum-${process.pid}-${ev}.md`);
-      execFileSync(process.execPath, [scriptPath], {
+    const advice = "gh workflow run ci.yml --ref feature/os -f platforms=all";
+    for (const [event, platforms, crossOS, says] of [
+      ["push", "", false, "Linux only: pull requests and pushes to main test on Linux"],
+      ["pull_request", "", false, advice],
+      ["schedule", "", true, "macOS and Windows run for the affected packages"],
+      ["workflow_dispatch", "all", true, "macOS and Windows run for the affected packages"],
+      ["workflow_dispatch", "linux", false, "Linux only: pull requests and pushes to main"],
+    ]) {
+      const label = `${event}/${platforms || "default"}`;
+      const out = join(tmpdir(), `penguin-ci-out-${process.pid}-${event}-${platforms}.txt`);
+      const sum = join(tmpdir(), `penguin-ci-sum-${process.pid}-${event}-${platforms}.md`);
+      const stdout = execFileSync(process.execPath, [scriptPath], {
         cwd,
         env: {
           ...process.env,
           CI_BASE: base,
           CI_FULL: "false",
-          CI_EVENT: ev,
+          CI_EVENT: event,
+          CI_PLATFORMS: platforms,
+          GITHUB_HEAD_REF: event === "pull_request" ? "feature/os" : "",
           GITHUB_OUTPUT: out,
           GITHUB_STEP_SUMMARY: sum,
         },
         encoding: "utf8",
       });
       const output = readFileSync(out, "utf8");
-      assert.ok(output.includes("macos_tests=true"), `GITHUB_OUTPUT has macos_tests for ${ev}`);
-      assert.ok(
-        output.includes("live_provider=false"),
-        `GITHUB_OUTPUT has live_provider for ${ev}`,
-      );
+      assert.ok(output.includes(`macos_tests=${crossOS}\n`), `macos_tests for ${label}`);
+      assert.ok(output.includes(`windows_tests=${crossOS}\n`), `windows_tests for ${label}`);
+      assert.ok(output.includes("os_sensitive=true\n"), `os_sensitive for ${label}`);
+      assert.ok(output.includes("live_provider=false\n"), `live_provider for ${label}`);
       const summary = readFileSync(sum, "utf8");
-      if (ev === "push") {
-        assert.ok(summary.includes("affected packages on this non-PR event"), summary);
-      } else {
-        assert.ok(summary.includes("OS-sensitive input changed"), summary);
-      }
+      assert.ok(summary.includes(says), `${label}: ${summary}`);
+      // Only a pull request is told how to run the other platforms before it merges.
+      assert.equal(summary.includes(advice), event === "pull_request", label);
+      assert.equal(stdout.includes("::notice"), event === "pull_request", label);
       rmSync(out, { force: true });
       rmSync(sum, { force: true });
     }
@@ -1353,7 +1373,7 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(unrelatedPlan.live_provider, false, "unrelated relock must not run live_provider");
   });
 
-  it("a packaging input alone skips the installer jobs and the cross-OS floor", () => {
+  it("a packaging input alone skips the installer jobs and is not OS-sensitive", () => {
     const manifest = JSON.parse(readFileSync(join(cwd, "library/session/package.json"), "utf8"));
     write("library/session/package.json", JSON.stringify({ ...manifest, version: "1.0.1" }));
     commit();
@@ -1361,8 +1381,7 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(plan.packaging, true, "the manifest feeds what npm packs");
     assert.equal(plan.installer, false, "packaging alone stages nothing the installer bundles");
     const pullRequest = planCI({ cwd, base, event: "pull_request" });
-    assert.equal(pullRequest.macos_tests, false);
-    assert.equal(pullRequest.windows_tests, false);
+    assert.equal(pullRequest.os_sensitive, false);
   });
 
   it("a lockfile change inside one package's own entry checks that package, not the workspace", () => {
@@ -1476,7 +1495,7 @@ describe("affected CI", { concurrency: false }, () => {
     write("README.md", "changed\n");
     const added = addPackage("future-package");
     commit();
-    const plan = planCI({ cwd, base: git("rev-parse", "HEAD"), full: true });
+    const plan = planCI({ cwd, base: git("rev-parse", "HEAD"), full: true, platforms: "all" });
     const expected = new Set([...allPackages, added]);
     assert.deepEqual(new Set(plan.packages), expected);
     expected.delete("@penguinharness/catalog-only");
@@ -1523,72 +1542,160 @@ describe("affected CI", { concurrency: false }, () => {
       "packaging",
       "runtime",
       "installer",
+      "windows_installer",
       "live_provider",
       "e2e",
     ]) {
       assert.equal(plan[job], true, `${job} is required before release`);
     }
+    assert.deepEqual(
+      plan.runtime_matrix.include.map((leg) => leg.os),
+      ["ubuntu-latest", "macos-latest", "windows-latest"],
+    );
   });
 
-  describe("cross-OS layering on pull requests", () => {
-    it("a pull request for the web or the sites skips macOS and Windows", () => {
+  describe("macOS and Windows per event", () => {
+    /** Every job a plan sends to a macOS or Windows runner. */
+    const crossOSJobs = (plan) => [
+      ...plan.macos.include.map((shard) => `test-macos (${shard.shard})`),
+      ...plan.windows.include.map((shard) => `test-windows (${shard.shard})`),
+      ...(plan.windows_installer ? ["installer-windows"] : []),
+      ...(plan.runtime
+        ? plan.runtime_matrix.include
+            .filter((leg) => leg.os !== "ubuntu-latest")
+            .map((leg) => `runtime (${leg.os})`)
+        : []),
+    ];
+
+    it("a pull request or a push runs no macOS or Windows job, even for OS-sensitive input", () => {
+      for (const event of ["pull_request", "push"]) {
+        for (const file of [
+          "packages/core/src/index.js",
+          "packages/cli/src/index.js",
+          "packages/desktop/src/index.js",
+          "library/terminal/src/pty.js",
+        ]) {
+          git("reset", "--hard", "--quiet", base);
+          const plan = changed(file, { event });
+          assert.equal(plan.platforms, "linux");
+          assert.equal(plan.os_sensitive, true, `${file} is OS-sensitive`);
+          assert.deepEqual(crossOSJobs(plan), [], `${event}: ${file}`);
+          assert.equal(plan.macos_tests, false);
+          assert.equal(plan.windows_tests, false);
+          assert.ok(plan.linux.include.length > 0, "Linux still tests the change");
+        }
+        // The Linux installer job and the Linux runtime build still run for their inputs.
+        git("reset", "--hard", "--quiet", base);
+        assert.equal(changed("packages/cli/src/index.js", { event }).installer, true);
+        git("reset", "--hard", "--quiet", base);
+        const desktop = changed("packages/desktop/src/index.js", { event });
+        assert.equal(desktop.runtime, true);
+        assert.deepEqual(
+          desktop.runtime_matrix.include.map((leg) => leg.os),
+          ["ubuntu-latest"],
+        );
+      }
+    });
+
+    it("full validation on a pull request or a push stays on Linux unless the run asks for every platform", () => {
+      for (const event of ["pull_request", "push"]) {
+        const linuxOnly = planCI({ cwd, base, event, full: true });
+        assert.equal(linuxOnly.full, true);
+        assert.equal(linuxOnly.installer, true);
+        assert.deepEqual(crossOSJobs(linuxOnly), []);
+        const every = planCI({ cwd, base, event, full: true, platforms: "all" });
+        assert.equal(every.macos_tests, true);
+        assert.equal(every.windows_tests, true);
+        assert.equal(every.windows_installer, true);
+      }
+    });
+
+    it("the nightly schedule and a run that asks for every platform run macOS and Windows", () => {
+      // schedule: the nightly workflow; workflow_dispatch: a maintainer's manual run on a branch;
+      // pull_request: the ci:full label; push: the release's validation at its tag.
+      for (const request of [
+        { event: "schedule" },
+        { event: "schedule", platforms: "all" },
+        { event: "workflow_dispatch", platforms: "all" },
+        { event: "pull_request", platforms: "all" },
+        { event: "push", platforms: "all" },
+      ]) {
+        git("reset", "--hard", "--quiet", base);
+        const plan = changed("packages/cli/src/index.js", request);
+        const label = JSON.stringify(request);
+        assert.equal(plan.platforms, "all", label);
+        assert.equal(plan.macos_tests, true, label);
+        assert.equal(plan.windows_tests, true, label);
+        assert.equal(plan.windows_installer, true, label);
+        assert.ok(members(plan.macos).has(name("cli")), label);
+        assert.ok(members(plan.windows).has(name("cli")), label);
+        assert.deepEqual(
+          plan.runtime_matrix.include.map((leg) => leg.os),
+          ["ubuntu-latest", "macos-latest", "windows-latest"],
+        );
+      }
+    });
+
+    it("an explicit linux keeps even the schedule on Linux, and an unknown value fails the plan", () => {
+      const scheduled = changed("packages/cli/src/index.js", {
+        event: "schedule",
+        platforms: "linux",
+      });
+      assert.deepEqual(crossOSJobs(scheduled), []);
+      assert.equal(scheduled.installer, true);
+      assert.throws(
+        () => planCI({ cwd, base, event: "schedule", platforms: "macos" }),
+        /Unknown CI platforms: macos/,
+      );
+    });
+
+    it("a pull request for the web or the sites is not OS-sensitive", () => {
       const web = changed("packages/web/src/index.js", { event: "pull_request" });
-      assert.equal(web.macos_tests, false);
-      assert.equal(web.windows_tests, false);
+      assert.equal(web.os_sensitive, false);
       assert.equal(web.tests, true);
       git("reset", "--hard", "--quiet", base);
       const docs = changed("packages/docs/src/index.js", { event: "pull_request" });
-      assert.equal(docs.macos_tests, false);
-      assert.equal(docs.windows_tests, false);
+      assert.equal(docs.os_sensitive, false);
     });
 
-    it("a pull request for an OS-coupled package keeps macOS and Windows", () => {
+    it("a pull request for an OS-coupled package is OS-sensitive", () => {
       const core = changed("packages/core/src/index.js", { event: "pull_request" });
-      assert.equal(core.macos_tests, true);
-      assert.equal(core.windows_tests, true);
+      assert.equal(core.os_sensitive, true);
       git("reset", "--hard", "--quiet", base);
       const sandbox = changed("plugins/sandbox-example/src/index.js", { event: "pull_request" });
-      assert.equal(sandbox.macos_tests, true);
-      assert.equal(sandbox.windows_tests, true);
+      assert.equal(sandbox.os_sensitive, true);
     });
 
-    it("a pull request for the server keeps macOS and Windows only for OS-named files", () => {
+    it("a pull request for the server is OS-sensitive only for OS-named files", () => {
       const plain = changed("packages/server/src/session.js", { event: "pull_request" });
-      assert.equal(plain.macos_tests, false);
-      assert.equal(plain.windows_tests, false);
+      assert.equal(plain.os_sensitive, false);
       git("reset", "--hard", "--quiet", base);
       const pty = changed("packages/server/src/terminal-pty.js", { event: "pull_request" });
-      assert.equal(pty.macos_tests, true);
-      assert.equal(pty.windows_tests, true);
+      assert.equal(pty.os_sensitive, true);
     });
 
-    it("a pull request for a library package skips macOS and Windows on either side", () => {
+    it("a pull request for a library package is not OS-sensitive on either side", () => {
       const serverSide = changed("library/session/src/manager.js", { event: "pull_request" });
-      assert.equal(serverSide.macos_tests, false);
-      assert.equal(serverSide.windows_tests, false);
+      assert.equal(serverSide.os_sensitive, false);
       git("reset", "--hard", "--quiet", base);
       const webSide = changed("library/session/src/web/App.js", { event: "pull_request" });
-      assert.equal(webSide.macos_tests, false);
-      assert.equal(webSide.windows_tests, false);
+      assert.equal(webSide.os_sensitive, false);
     });
 
-    it("a pull request for an OS-branched file keeps macOS and Windows", () => {
+    it("a pull request for an OS-branched file is OS-sensitive", () => {
       const pty = changed("library/terminal/src/pty.js", { event: "pull_request" });
-      assert.equal(pty.macos_tests, true);
-      assert.equal(pty.windows_tests, true);
+      assert.equal(pty.os_sensitive, true);
       git("reset", "--hard", "--quiet", base);
       // The file's name says nothing about the OS; its content branches on it.
       const files = changed("library/workspace/src/workspace-files-service.ts", {
         event: "pull_request",
       });
-      assert.equal(files.macos_tests, true);
-      assert.equal(files.windows_tests, true);
+      assert.equal(files.os_sensitive, true);
       git("reset", "--hard", "--quiet", base);
       const migrate = changed("library/workbench/src/migrate-state.ts", {
         event: "pull_request",
       });
-      assert.equal(migrate.macos_tests, true);
-      assert.equal(migrate.windows_tests, true);
+      assert.equal(migrate.os_sensitive, true);
       for (const rel of [
         "library/machine/src/checkout-image.ts",
         "library/machine/src/commands.ts",
@@ -1597,10 +1704,9 @@ describe("affected CI", { concurrency: false }, () => {
       ]) {
         git("reset", "--hard", "--quiet", base);
         const plan = changed(rel, { event: "pull_request" });
-        assert.equal(plan.macos_tests, true, rel);
-        assert.equal(plan.windows_tests, true, rel);
+        assert.equal(plan.os_sensitive, true, rel);
       }
-      // Content-based OS branch detection: adding OR removing a process.platform branch keeps cross-OS
+      // Content-based detection: adding or removing a process.platform branch is OS-sensitive
       git("reset", "--hard", "--quiet", base);
       write(
         "library/session/src/manager.js",
@@ -1608,30 +1714,122 @@ describe("affected CI", { concurrency: false }, () => {
       );
       commit();
       const dynamicOs = planCI({ cwd, base, event: "pull_request" });
-      assert.equal(dynamicOs.macos_tests, true);
-      assert.equal(dynamicOs.windows_tests, true);
-      // Removing the sole process.platform branch from base must ALSO keep cross-OS checks (R5 MAJOR-3)
+      assert.equal(dynamicOs.os_sensitive, true);
+      // Removing the sole process.platform branch from base is OS-sensitive too
       const withOsBranch = git("rev-parse", "HEAD");
       write("library/session/src/manager.js", "export const isWin = false;\n");
       commit();
       const removedOs = planCI({ cwd, base: withOsBranch, event: "pull_request" });
-      assert.equal(removedOs.macos_tests, true, "removing OS branch must keep macOS checks");
-      assert.equal(removedOs.windows_tests, true, "removing OS branch must keep Windows checks");
+      assert.equal(removedOs.os_sensitive, true, "removing an OS branch is OS-sensitive too");
     });
 
-    it("a lockfile change keeps macOS and Windows on a pull request", () => {
+    it("an observability server change runs the Trace cost-parity suite without a dependency cycle", () => {
+      write(
+        "library/trace/package.json",
+        JSON.stringify({
+          name: name("library-trace"),
+          version: "0.0.0",
+          scripts: { test: "vitest" },
+        }),
+      );
+      write("library/trace/src/index.ts", "export const trace = true;\n");
+      write(
+        "library/observability/package.json",
+        JSON.stringify({
+          name: name("library-observability"),
+          version: "0.0.0",
+          dependencies: { [name("library-trace")]: "workspace:*" },
+          scripts: { test: "vitest" },
+        }),
+      );
+      write("library/observability/src/index.ts", 'export { usage } from "./usage-service.js";\n');
+      write("library/observability/src/usage-service.ts", "export const usage = 1;\n");
+      commit();
+      const withObsBase = git("rev-parse", "HEAD");
+      write("library/observability/src/usage-service.ts", "export const usage = 2;\n");
+      commit();
+      const plan = planCI({ cwd, base: withObsBase, event: "pull_request" });
+      assert.equal(plan.full, false);
+      assert.ok(
+        plan.packages.includes(name("library-trace")),
+        "library/observability server change must select library/trace tests",
+      );
+    });
+
+    it("a workbench shared test-helper edit selects agent-state-git via its test devDependency", () => {
+      write(
+        "plugins/agent-state-git/package.json",
+        JSON.stringify({
+          name: "@penguinharness/agent-state-git",
+          version: "0.1.0",
+          devDependencies: { [name("workbench")]: "workspace:*" },
+          scripts: { test: "vitest run" },
+        }),
+      );
+      write(
+        "library/workbench/test/helpers/agent-state-repo-scenarios.ts",
+        "export const scenarios = 1;\n",
+      );
+      commit();
+      const withHelperBase = git("rev-parse", "HEAD");
+      write(
+        "library/workbench/test/helpers/agent-state-repo-scenarios.ts",
+        "export const scenarios = 2;\n",
+      );
+      commit();
+      const plan = planCI({ cwd, base: withHelperBase, event: "pull_request" });
+      assert.equal(plan.full, false);
+      assert.ok(
+        plan.packages.includes("@penguinharness/agent-state-git"),
+        "editing workbench shared test helper must select plugins/agent-state-git",
+      );
+    });
+
+    it("a lockfile-only change for library/observability still selects library/trace parity tests", () => {
+      write(
+        "library/trace/package.json",
+        JSON.stringify({
+          name: name("library-trace"),
+          version: "0.0.0",
+          scripts: { test: "vitest" },
+        }),
+      );
+      write("library/trace/src/index.ts", "export const trace = true;\n");
+      write(
+        "library/observability/package.json",
+        JSON.stringify({
+          name: name("library-observability"),
+          version: "0.0.0",
+          dependencies: { [name("library-trace")]: "workspace:*" },
+          scripts: { test: "vitest" },
+        }),
+      );
+      write("library/observability/src/index.ts", "export const obs = true;\n");
+      const obsImporterLock = LOCKFILE.replace(
+        "importers:\n",
+        "importers:\n  library/observability:\n    dependencies:\n      left-pad:\n        specifier: ^1.0.0\n        version: 1.0.0\n",
+      );
+      write("pnpm-lock.yaml", obsImporterLock);
+      commit();
+      const lockBase = git("rev-parse", "HEAD");
+      write(
+        "pnpm-lock.yaml",
+        obsImporterLock.replace("        version: 1.0.0\n", "        version: 1.0.1\n"),
+      );
+      commit();
+      const plan = planCI({ cwd, base: lockBase, event: "pull_request" });
+      assert.equal(plan.full, false);
+      assert.ok(
+        plan.packages.includes(name("library-trace")),
+        "lockfile change touching library/observability must select library/trace",
+      );
+    });
+
+    it("a lockfile change is OS-sensitive on a pull request", () => {
       write("pnpm-lock.yaml", LOCKFILE.replace("sha512-left-pad}", "sha512-left-pad-2}"));
       commit();
       const plan = planCI({ cwd, base, event: "pull_request" });
-      assert.equal(plan.macos_tests, true);
-      assert.equal(plan.windows_tests, true);
-    });
-
-    it("full validation and, with it, the ci:full label keep every OS", () => {
-      const plan = changed("packages/web/src/index.js", { event: "pull_request", full: true });
-      assert.equal(plan.macos_tests, true);
-      assert.equal(plan.windows_tests, true);
-      assert.equal(plan.packaging, true);
+      assert.equal(plan.os_sensitive, true);
     });
   });
 });

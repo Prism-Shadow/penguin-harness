@@ -62,7 +62,7 @@ import type {
   MachineJob,
   MachinesResponse,
   SshHostResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-machine/contract";
 import * as ui from "@prismshadow/penguin-ui";
 import { Button, RuledSection } from "@prismshadow/penguin-ui";
 import {
@@ -661,8 +661,11 @@ describe("the Machine dialog", () => {
   it("explains a failure: the step, the far side's words, then Retry — and points at Reinstall only when it may mend it", () => {
     const { tree, html, verbs, onAct } = dialog(stopped, failedJob(stopped, true));
     expect(words(tree)).toContain(NO_ANSWER);
-    const marked = tree.filter((el) => el.type === "li" && el.props["data-state"] === "failed");
-    expect(marked.map((el) => el.props["data-step"])).toEqual(["restart"]);
+    // The step line is the shared package's: its steps are read from the markup it draws.
+    const marked = elementsOf(readMarkup(html)).filter(
+      (el) => el.tag === "li" && el.attrs["data-state"] === "failed",
+    );
+    expect(marked.map((el) => el.attrs["data-step"])).toEqual(["restart"]);
     verbs.get("retry")!.press();
     expect(onAct).toHaveBeenCalledWith("use");
     // One way to reinstall: the toolbar's, which the failure points at in words.

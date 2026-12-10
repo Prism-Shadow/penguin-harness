@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/multimodal-tools",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "type": "module",
   "description": "Generate text, read images, search and fetch the web, generate images, video and speech, and transcribe recordings with the Project's models, through penguin tools.",
   "keywords": [
@@ -41,18 +41,19 @@
     "ifaces.json",
     "LICENSE",
     "README.md",
-    "README.zh.md"
+    "README.zh.md",
+    "docs"
   ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json && tsup",
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"
   },
   "devDependencies": {
-    "@prismshadow/mmsp": "^0.5.12",
+    "@prismshadow/mmsp": "^0.5.13",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/skills": "workspace:*",
     "commander": "^13.0.0",

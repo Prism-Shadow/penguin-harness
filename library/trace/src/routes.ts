@@ -220,11 +220,7 @@ async function serveHistory(
     await out.send("filled", null, "{}");
     return;
   }
-  const owner = {
-    sessionId: row.sessionId,
-    userId,
-    query: `${row.projectId}:${JSON.stringify(query)}`,
-  };
+  const owner = { sessionId: row.sessionId, userId, query: JSON.stringify(query) };
   const resume = resumePoint(lastEventId);
   const held = resume !== null ? windows.find(resume.windowId, owner) : null;
   let window = held;

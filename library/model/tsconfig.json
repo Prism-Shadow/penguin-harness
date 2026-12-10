@@ -3,6 +3,8 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "paths": {
+      "@prismshadow/penguin-library-http/avatar-limits": ["../http/src/avatar-limits.ts"],
+      "@prismshadow/penguin-library-http/mask": ["../http/src/mask.ts"],
       "@prismshadow/penguin-library-agent-api": ["../agent-api/src/index.ts"],
       "@prismshadow/penguin-library-agent-api/agent-api-repo": [
         "../agent-api/src/agent-api-repo.ts"
@@ -14,11 +16,13 @@
       "@prismshadow/penguin-library-db/migrations": ["../db/src/migrations/index.ts"],
       "@prismshadow/penguin-library-db/migrations/runner": ["../db/src/migrations/runner.ts"],
       "@prismshadow/penguin-library-http": ["../http/src/index.ts"],
+      "@prismshadow/penguin-library-http/app-env": ["../http/src/app-env.ts"],
       "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
+      "@prismshadow/penguin-library-http/public-origin": ["../http/src/public-origin.ts"],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
       "@prismshadow/penguin-library-project": ["../project/src/index.ts"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "test"],
   "exclude": ["src/web"]
 }

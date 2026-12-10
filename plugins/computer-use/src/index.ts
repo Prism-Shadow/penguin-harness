@@ -79,6 +79,8 @@ const probes = new Map<string, Probe>();
 @Component({
   contributes: {
     // How the Plugins page and the market show this plugin (read from ifaces.json, never by booting it).
+    "PluginLibraryModule.docs": [{ id: "computer-use.docs", path: "docs" }],
+    "DocsModule.entries": [{ id: "computer-use.server.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "computer-use.card",

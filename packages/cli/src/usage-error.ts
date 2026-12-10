@@ -25,7 +25,6 @@ const USAGE_ERROR_CODES = new Set([
   "commander.invalidArgument",
   "commander.excessArguments",
   "commander.conflictingOption",
-  "penguin.duplicateOption",
 ]);
 
 /**

@@ -11,7 +11,7 @@ import { WebSocket } from "ws";
 import { expect, it } from "vitest";
 import { apiClient, createTestApp, loginAdmin, loginUser, provisionUser } from "./helpers.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
-import { apiSocketPath } from "../src/socket/ref.js";
+import { apiSocketPath } from "../src/api/types.js";
 import type { Reassembly } from "../src/hmr/capabilities.js";
 
 it.each(["call", "subscribe"] as const)(

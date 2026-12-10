@@ -32,6 +32,12 @@
  * has no Workspace set yet (the sidebar's new-workspace button picks one after another from the
  * same place); with one set, it reopens revealing that folder in its parent.
  *
+ * A folder on another machine that cannot be listed because ssh cannot reach that machine (the
+ * machines account reads its link as reconnecting, stopped reconnecting or refused, and the
+ * listing came back `dir_not_found`) is the machine's state, not a missing folder: the machine's
+ * cover (`MachineCover`, the words a remote conversation uses) stands over the list, and the
+ * folder is listed again once ssh reaches the machine.
+ *
  * Its look is the theme's: the places are navigation rows on the muted surface, the list's rows
  * are bands inset from the pane's edges on the same row radius, the address bar and the filter
  * wear the text-control look, and the toolbar is the dialog's head — laid straight into the
@@ -50,11 +56,13 @@ import {
   type ReactNode,
 } from "react";
 
-import type { DesktopPrivacyPane, DirListResponse } from "@prismshadow/penguin-server/api";
+import type { DirListResponse } from "@prismshadow/penguin-library-machine/contract";
+import type { DesktopPrivacyPane } from "@prismshadow/penguin-library-setting/types";
 import {
   Button,
   ChevronDown,
   CloseIcon,
+  CoveredPane,
   Dropdown,
   GlyphIcon,
   ICONS,
@@ -91,8 +99,10 @@ import {
   useMachines,
   toastApiError,
   failureNode,
+  machineLink,
 } from "@prismshadow/penguin-web/internal";
 import type { WorkspaceMachine } from "@prismshadow/penguin-web/internal";
+import { MachineCover, machineAway } from "@prismshadow/penguin-library-session/web";
 import {
   EMPTY_HISTORY,
   TYPE_SELECT_RESET_MS,
@@ -503,6 +513,24 @@ export function WorkspaceFinder({
     const el = crumbsRef.current;
     if (el) el.scrollLeft = el.scrollWidth;
   }, [view.path, open]);
+
+  // A folder ssh could not list while ssh cannot reach the machine: the machine's state, said by
+  // its cover; once ssh reaches it again the folder is listed again. A folder that still cannot
+  // be listed then is missing, and says so.
+  const link =
+    machine === null ? null : machineLink(machinesAccount.state, machinesAccount.settled, machine);
+  const sshAway =
+    link === "reconnecting" || link === "reconnectStopped" || link === "signInRefused";
+  const unlisted = view.error instanceof ApiError && view.error.code === "dir_not_found";
+  const listingAway = unlisted && sshAway;
+  const awayBefore = useRef(false);
+  useEffect(() => {
+    const was = awayBefore.current;
+    awayBefore.current = listingAway;
+    if (was && !listingAway && unlisted && open) load(view.path, { record: false });
+    // Keyed on the reading alone: the machine coming back is what reads the folder again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listingAway]);
 
   // Closed, render nothing: the finder stays mounted to keep its place, and every picker's
   // copy re-renders with the Sessions list, which changes far more often than it is opened.
@@ -1001,6 +1029,21 @@ export function WorkspaceFinder({
   const permissionDenied =
     view.error instanceof ApiError && view.error.code === "dir_permission_denied";
   const hasRows = view.error === null && entries.length > 0;
+  const machineCover = listingAway && machine !== null && (
+    <MachineCover
+      projectId={projectId}
+      reading={{
+        alias:
+          machinesAccount.state?.machines.find((m) => !m.local && m.machineId === machine)?.alias ??
+          machine,
+        connected: false,
+        away: machineAway(machinesAccount.state, machinesAccount.settled, machine),
+        stopped: null,
+        cached: false,
+      }}
+      note={S.files.machineAwayNote}
+    />
+  );
 
   const sideRow = ({
     key,
@@ -1761,27 +1804,29 @@ export function WorkspaceFinder({
             <span className="w-6 shrink-0" aria-hidden />
           </div>
           {newFolderRow}
-          <div
-            ref={listRef}
-            id={listId}
-            // Its empty space is the folder on screen, for the context menu.
-            data-finder-here=""
-            // A listbox only while it holds rows: a message (empty, loading, an error with
-            // its Retry) is not an option, and the pane stays focusable either way so the
-            // keyboard chords keep working from it.
-            role={hasRows ? "listbox" : "region"}
-            tabIndex={0}
-            aria-label={crumbs[crumbs.length - 1]?.label ?? title}
-            aria-busy={loading}
-            {...(selIndex !== -1 ? { "aria-activedescendant": `${listId}-${selIndex}` } : {})}
-            onFocus={() => setListFocused(true)}
-            onBlur={() => setListFocused(false)}
-            className={`min-h-0 flex-1 overflow-y-auto px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fg-subtle/40 ${
-              loading && view.listing !== null ? "opacity-60" : ""
-            }`}
-          >
-            {body}
-          </div>
+          <CoveredPane cover={machineCover} className="min-h-0 flex-1">
+            <div
+              ref={listRef}
+              id={listId}
+              // Its empty space is the folder on screen, for the context menu.
+              data-finder-here=""
+              // A listbox only while it holds rows: a message (empty, loading, an error with
+              // its Retry) is not an option, and the pane stays focusable either way so the
+              // keyboard chords keep working from it.
+              role={hasRows ? "listbox" : "region"}
+              tabIndex={0}
+              aria-label={crumbs[crumbs.length - 1]?.label ?? title}
+              aria-busy={loading}
+              {...(selIndex !== -1 ? { "aria-activedescendant": `${listId}-${selIndex}` } : {})}
+              onFocus={() => setListFocused(true)}
+              onBlur={() => setListFocused(false)}
+              className={`h-full overflow-y-auto px-2 py-1 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-fg-subtle/40 ${
+                loading && view.listing !== null ? "opacity-60" : ""
+              }`}
+            >
+              {body}
+            </div>
+          </CoveredPane>
         </div>
       </div>
       {/* The context menu: `contents` keeps the wrapper out of the layout — the panel is

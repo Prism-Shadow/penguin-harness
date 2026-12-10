@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-landing",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "private": true,
   "type": "module",
   "description": "PenguinHarness landing page (React + Vite + Tailwind CSS): multilingual, light/dark themes, benchmark showcase, and a local Markdown blog, deployed to GitHub Pages via GitHub Actions.",
@@ -17,9 +17,9 @@
     "label-rfc-prs": "artspec sync-prs --force"
   },
   "dependencies": {
-    "@artspec/ui-react": "https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-ui-react-0.2.2.tgz",
+    "@artspec/ui-react": "https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-ui-react-0.3.7.tgz",
     "@prismshadow/penguin-ui": "workspace:*",
-    "artspec": "https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-0.2.2.tgz",
+    "artspec": "https://github.com/Prism-Shadow/artspec/releases/download/v0.3.7/artspec-0.3.7.tgz",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",
@@ -63,7 +63,7 @@
     "@penguinharness/trace-lookup": "workspace:*",
     "@penguinharness/trace-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-trace-rsi-toolkit-0.2.19-rc.2.tgz",
     "@penguinharness/use-bento-slides": "workspace:*",
-    "@penguinharness/use-firecrawl": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/use-firecrawl-0.2.19.tgz",
+    "@penguinharness/use-firecrawl": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.28/use-firecrawl-0.2.20.tgz",
     "@playwright/test": "^1.61.1",
     "@prismshadow/penguin-core": "workspace:*",
     "@tailwindcss/vite": "^4.1.0",

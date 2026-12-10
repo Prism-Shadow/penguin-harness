@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-session",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "The sessions domain: the SessionIndex, SessionDrivers, SessionOrigins and Schedules mechanisms, the ApprovalMode vocabulary, the SessionInfo view, the session index/deletion/archive-page services and the listing rule. A library package - the server imports it; nothing here imports the server. The domain's web half (the chat, session-list and dock pages) lives under src/web/, compiled by the Web App's build.",
   "license": "Apache-2.0",
   "author": {
@@ -48,6 +48,10 @@
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
     },
+    "./runtime-port": {
+      "types": "./dist/runtime-port.d.ts",
+      "import": "./dist/runtime-port.js"
+    },
     "./access": {
       "types": "./dist/access.d.ts",
       "import": "./dist/access.js"
@@ -88,6 +92,10 @@
       "types": "./dist/mtime-gate.d.ts",
       "import": "./dist/mtime-gate.js"
     },
+    "./paging": {
+      "types": "./dist/paging.d.ts",
+      "import": "./dist/paging.js"
+    },
     "./listing": {
       "types": "./dist/listing.d.ts",
       "import": "./dist/listing.js"
@@ -107,6 +115,70 @@
     "./sandbox-ceiling": {
       "types": "./dist/sandbox-ceiling.d.ts",
       "import": "./dist/sandbox-ceiling.js"
+    },
+    "./runtime/agent-state": {
+      "types": "./dist/runtime/agent-state.d.ts",
+      "import": "./dist/runtime/agent-state.js"
+    },
+    "./runtime/approvals": {
+      "types": "./dist/runtime/approvals.d.ts",
+      "import": "./dist/runtime/approvals.js"
+    },
+    "./runtime/channel": {
+      "types": "./dist/runtime/channel.d.ts",
+      "import": "./dist/runtime/channel.js"
+    },
+    "./runtime/fallback-title": {
+      "types": "./dist/runtime/fallback-title.d.ts",
+      "import": "./dist/runtime/fallback-title.js"
+    },
+    "./runtime/goal-events": {
+      "types": "./dist/runtime/goal-events.d.ts",
+      "import": "./dist/runtime/goal-events.js"
+    },
+    "./runtime/goal-plugin": {
+      "types": "./dist/runtime/goal-plugin.d.ts",
+      "import": "./dist/runtime/goal-plugin.js"
+    },
+    "./runtime/input-echo": {
+      "types": "./dist/runtime/input-echo.d.ts",
+      "import": "./dist/runtime/input-echo.js"
+    },
+    "./runtime/listing-view": {
+      "types": "./dist/runtime/listing-view.d.ts",
+      "import": "./dist/runtime/listing-view.js"
+    },
+    "./runtime/live-tail": {
+      "types": "./dist/runtime/live-tail.d.ts",
+      "import": "./dist/runtime/live-tail.js"
+    },
+    "./runtime/prompt-hooks": {
+      "types": "./dist/runtime/prompt-hooks.d.ts",
+      "import": "./dist/runtime/prompt-hooks.js"
+    },
+    "./runtime/session-activity": {
+      "types": "./dist/runtime/session-activity.d.ts",
+      "import": "./dist/runtime/session-activity.js"
+    },
+    "./runtime/session-drivers": {
+      "types": "./dist/runtime/session-drivers.d.ts",
+      "import": "./dist/runtime/session-drivers.js"
+    },
+    "./runtime/session-sources": {
+      "types": "./dist/runtime/session-sources.d.ts",
+      "import": "./dist/runtime/session-sources.js"
+    },
+    "./runtime/stream-error-watcher": {
+      "types": "./dist/runtime/stream-error-watcher.d.ts",
+      "import": "./dist/runtime/stream-error-watcher.js"
+    },
+    "./runtime/title-generator": {
+      "types": "./dist/runtime/title-generator.d.ts",
+      "import": "./dist/runtime/title-generator.js"
+    },
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "import": "./dist/cli/index.js"
     },
     "./web": "./src/web/index.ts",
     "./web/chat": "./src/web/chat/index.ts",
@@ -139,6 +211,7 @@
     "./web/chat/link-actions": "./src/web/chat/link-actions.ts",
     "./web/chat/machine-away": "./src/web/chat/machine-away.ts",
     "./web/chat/machine-cover": "./src/web/chat/machine-cover.tsx",
+    "./web/chat/machine-reach": "./src/web/chat/machine-reach.ts",
     "./web/chat/main-agents-panel": "./src/web/chat/main-agents-panel.tsx",
     "./web/chat/main-memory-panel": "./src/web/chat/main-memory-panel.tsx",
     "./web/chat/memory-changes-card": "./src/web/chat/memory-changes-card.tsx",
@@ -189,6 +262,7 @@
     "./web/dock": "./src/web/dock/index.ts",
     "./web/dock/bottom-dock-size": "./src/web/dock/bottom-dock-size.ts",
     "./web/dock/browse-files": "./src/web/dock/browse-files.ts",
+    "./web/dock/dock-cover": "./src/web/dock/dock-cover.tsx",
     "./web/dock/dock-launcher-state": "./src/web/dock/dock-launcher-state.ts",
     "./web/dock/dock-listeners": "./src/web/dock/dock-listeners.ts",
     "./web/dock/dock-panel": "./src/web/dock/dock-panel.tsx",
@@ -222,7 +296,11 @@
     "./web/schedules/schedule-suggestions": "./src/web/schedules/schedule-suggestions.tsx",
     "./web/schedules/schedule-upsert": "./src/web/schedules/schedule-upsert.ts",
     "./web/schedules/session-row-mark": "./src/web/schedules/session-row-mark.ts",
-    "./web/*": "./src/web/*"
+    "./web/*": "./src/web/*",
+    "./contract": {
+      "types": "./dist/contract.d.ts",
+      "import": "./dist/contract.js"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -230,18 +308,17 @@
     "build": "tsup"
   },
   "dependencies": {
+    "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
-    "@prismshadow/amsp": "workspace:*",
+    "commander": "^13.0.0",
     "hono": "4.13.13",
     "smol-toml": "^1.9.1"
   },
   "devDependencies": {
-    "tsup": "^8.3.0",
-    "typescript": "^5.9.3",
-    "vitest": "^4.1.12",
     "@prismshadow/penguin-ui": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "@types/react": "^19.1.0",
@@ -249,6 +326,9 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-router": "^8.3.0",
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12",
     "zustand": "^5.0.15"
   },
   "engines": {

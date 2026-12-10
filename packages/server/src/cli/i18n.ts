@@ -1,8 +1,10 @@
 /**
  * The CLI's text internationalization (i18n), hosted by the server package: the host's
- * own groups live below; every contribution's groups spread in from its message file. A
- * shipped plugin's CLI module brings its groups with it instead: the CLI adds them to the
- * bundle its commands receive (packages/cli's cli-modules.ts), so this table never names them.
+ * own groups live below; every contribution's groups spread in from its message file — the
+ * server-backed domains' from their packages' `./cli` face, the CLI host's own commands'
+ * from the CLI package (packages/cli's messages/index.ts). A shipped plugin's CLI module
+ * brings its groups with it instead: the CLI adds them to the bundle its commands receive
+ * (packages/cli's cli-modules.ts), so this table never names them.
  *
  * Language comes from the `PENGUIN_LANG` env var (`en` / `zh`), defaulting to English (en) —
  * independent of Project config or CLI options. This module centralizes all user-visible text:
@@ -10,63 +12,98 @@
  */
 
 import {
+  type ChatText,
+  type ExecText,
+  type InputText,
+  type LogText,
+  type LsText,
+  type RenderText,
+  type RunText,
+  type ScheduleText,
   type SessionRuntimeText,
+  type SessionText,
+  chatEn,
+  chatZh,
+  execEn,
+  execZh,
+  inputEn,
+  inputZh,
+  logEn,
+  logZh,
+  lsEn,
+  lsZh,
+  renderEn,
+  renderZh,
+  runEn,
+  runZh,
+  scheduleEn,
+  scheduleZh,
+  sessionEn,
+  sessionZh,
   sessionruntimeEn,
   sessionruntimeZh,
-} from "./session-runtime.messages.js";
-import { type RenderText, renderEn, renderZh } from "./render.messages.js";
-import { type AgentText, agentEn, agentZh } from "./commands/agent.messages.js";
-import { type AuthText, authEn, authZh } from "./commands/auth.messages.js";
-import { type ChatText, chatEn, chatZh } from "./commands/chat.messages.js";
-import { type ConfigText, configEn, configZh } from "./commands/config.messages.js";
-import { type CostText, costEn, costZh } from "./commands/cost.messages.js";
-import { type ExecText, execEn, execZh } from "./commands/exec.messages.js";
-import { type InputText, inputEn, inputZh } from "./commands/input.messages.js";
-import { type LogText, logEn, logZh } from "./commands/log.messages.js";
-import { type LsText, lsEn, lsZh } from "./commands/ls.messages.js";
-import { type PluginText, pluginEn, pluginZh } from "./commands/plugin.messages.js";
-import { type ProjectText, projectEn, projectZh } from "./commands/project.messages.js";
+} from "@prismshadow/penguin-library-session/cli";
+import { type AgentText, agentEn, agentZh } from "@prismshadow/penguin-library-agent/cli";
 import {
+  type AuthText,
   type ResetPasswordText,
+  authEn,
+  authZh,
   resetpasswordEn,
   resetpasswordZh,
-} from "./commands/reset-password.messages.js";
-import { type RunText, runEn, runZh } from "./commands/run.messages.js";
-import { type ServeText, serveEn, serveZh } from "./commands/serve.messages.js";
-import { type SessionText, sessionEn, sessionZh } from "./commands/session.messages.js";
-import { type ScheduleText, scheduleEn, scheduleZh } from "./commands/schedule.messages.js";
-import { type UpdateText, updateEn, updateZh } from "./commands/update.messages.js";
-import { type VersionText, versionEn, versionZh } from "./commands/version.messages.js";
-import type { OrgText } from "./commands/org.messages.js";
-import { orgEn } from "./commands/org-en.messages.js";
-import { orgZh } from "./commands/org-zh.messages.js";
+} from "@prismshadow/penguin-library-auth/cli";
+import {
+  type ConfigText,
+  type ProjectText,
+  configEn,
+  configZh,
+  projectEn,
+  projectZh,
+} from "@prismshadow/penguin-library-project/cli";
+import {
+  type CostText,
+  costEn,
+  costZh,
+} from "@prismshadow/penguin-library-observability/cli/cost.messages";
+import { type PluginText, pluginEn, pluginZh } from "@prismshadow/penguin-library-plugin/cli";
+import { type OrgText, orgEn, orgZh } from "@prismshadow/penguin-library-organization/cli";
 
 import type { CliCommandMessages } from "@prismshadow/penguin-core/cli";
 import {
-  decodeExactSessionId,
-  decodeFragmentSessionRef,
-  fragmentSessionRef,
-  sanitizeTerminalText,
-} from "@prismshadow/penguin-library-cli/client";
-import type { ClientText } from "@prismshadow/penguin-library-cli/messages";
+  serveEn,
+  serveZh,
+  updateEn,
+  updateZh,
+  versionEn,
+  versionZh,
+  type ClientText,
+  type InstallerSource,
+  type ServeText,
+  type UpdateText,
+  type VersionText,
+  type WebProbeFailureKind,
+} from "@prismshadow/penguin-library-cli/messages";
+import { maskApiKey, resolveLanguage, type Language } from "@prismshadow/penguin-library-cli/i18n";
 import { DEFAULT_CHAT_THINKING_LEVELS } from "@prismshadow/penguin-core";
 
-const SAFE_BARE_FRAGMENT_RE = /^[\p{L}\p{N}_.:+-][\p{L}\p{M}\p{N}_.:+-]*$/u;
-
-function formatStillRunningRef(shortId: string): { label: string; arg: string } {
-  const decoded = decodeExactSessionId(shortId) ?? decodeFragmentSessionRef(shortId);
-  if (decoded !== null) {
-    return { label: sanitizeTerminalText(decoded), arg: shortId };
-  }
-  const label = sanitizeTerminalText(shortId);
-  // Direct callers passing a fragment (`"deadbeef"`, `"Mün"`, `"draft one"`, `"O’Brien"`) keep
-  // fragment semantics: safe letter/digit tokens stay bare (or `-- <id>` for leading `-`), while
-  // spaces, control chars, or shell/PowerShell quote characters encode as `frag/<payload>`.
-  if (!SAFE_BARE_FRAGMENT_RE.test(shortId)) {
-    return { label, arg: fragmentSessionRef(shortId) };
-  }
-  return { label, arg: shortId.startsWith("-") ? `-- ${shortId}` : shortId };
-}
+// The language primitives and the masking helper moved to the CLI face; re-exported so this
+// table's existing consumers, and the `@prismshadow/penguin-server/cli` subpath, keep their spelling.
+export {
+  maskApiKey,
+  resolveLanguage,
+  serveEn,
+  serveZh,
+  updateEn,
+  updateZh,
+  versionEn,
+  versionZh,
+  type InstallerSource,
+  type Language,
+  type ServeText,
+  type UpdateText,
+  type VersionText,
+  type WebProbeFailureKind,
+};
 
 /**
  * The selectable thinking tiers as each language lists them, built from the list the flag and
@@ -76,22 +113,6 @@ const listLevels = (separator: string, last: string): string =>
   `${DEFAULT_CHAT_THINKING_LEVELS.slice(0, -1).join(separator)}${last}${DEFAULT_CHAT_THINKING_LEVELS.at(-1)}`;
 const EN_LEVELS = listLevels(", ", ", or ");
 const ZH_LEVELS = listLevels("、", " 或 ");
-
-/** UI language. */
-export type Language = "en" | "zh";
-
-/** Installer locations are localized at the message boundary, not embedded in update logic. */
-export type InstallerSource = "configured" | "oss" | "github";
-
-/** Readiness probe failure classes; selects which hint `webProbeFailed` appends. */
-export type WebProbeFailureKind =
-  "timeout" | "refused" | "reset" | "permission" | "dns" | "unknown";
-
-/** Resolve the language from the env var; `zh` matches exactly, everything else falls back to English (see comment #2). */
-export function resolveLanguage(): Language {
-  const v = (process.env.PENGUIN_LANG ?? "").trim().toLowerCase();
-  return v === "zh" ? "zh" : "en";
-}
 
 /**
  * The whole CLI message table, composed from the per-contribution files: the host's own
@@ -114,12 +135,12 @@ export interface Messages
     ProjectText,
     ResetPasswordText,
     RunText,
-    ServeText,
     SessionText,
     ScheduleText,
+    OrgText,
+    ServeText,
     UpdateText,
     VersionText,
-    OrgText,
     CliCommandMessages {
   // —— Command/option help descriptions ——
   cliDescription: string;
@@ -157,8 +178,6 @@ export interface Messages
     optionMissingArgument(flags: string): string;
     unknownOption(flag: string): string;
     unknownCommand(name: string): string;
-    /** A single-valued option was given more than once (e.g. a leading-dash session id swallowed as a flag). */
-    duplicateOption(flags: string): string;
     /** Everything else commander rejects: its own detail rides verbatim, so nothing is swallowed. */
     other(detail: string): string;
     /** Second line of a usage error: how the command is spelled, and where its full option list is. */
@@ -212,8 +231,6 @@ const en: Messages = {
     optionMissingArgument: (flags) => `option ${flags} needs a value`,
     unknownOption: (flag) => `unknown option ${flag}`,
     unknownCommand: (name) => `unknown command ${name}`,
-    duplicateOption: (flags) =>
-      `option ${flags} cannot be specified more than once (pass -- before a session id that starts with "-", or use the id/... ref shown by \`penguin session ls\`)`,
     other: (detail) => detail,
     hint: (command, usage) =>
       `Usage: ${command} ${usage}  (run \`${command} --help\` for every option)`,
@@ -245,14 +262,11 @@ const en: Messages = {
       "[stream] reconnected past the server's replay buffer; some output may be missing here (penguin session log shows the full history)",
     timeoutInvalid: (value) =>
       `Invalid --timeout value "${value}": expected 30s, 5m, 2h, or a bare number of seconds.`,
-    stillRunning: (shortId, scopeFlags = "") => {
-      const flags = scopeFlags ? ` ${scopeFlags}` : "";
-      const { label, arg } = formatStillRunningRef(shortId);
-      return `[still running] session ${label} continues on the server — follow with \`penguin session log -f${flags} ${arg}\` or poll with \`penguin session input${flags} ${arg}\``;
-    },
+    stillRunning: (shortId) =>
+      `[still running] session ${shortId} continues on the server — follow with \`penguin session log -f ${shortId}\` or poll with \`penguin session input ${shortId}\``,
     callerDefaultsFailed: (sessionId) =>
-      `[caller context] could not read calling session ${sanitizeTerminalText(sessionId)}; using the plain defaults`,
-    latestSession: (sessionId) => `[latest] session ${sanitizeTerminalText(sessionId)}`,
+      `[caller context] could not read calling session ${sessionId}; using the plain defaults`,
+    latestSession: (sessionId) => `[latest] session ${sessionId}`,
     noSessionsYet: (agentId, projectId) =>
       `Agent ${agentId} has no sessions in project ${projectId} yet: start one with \`penguin run -m "..."\` or \`penguin chat\`.`,
   },
@@ -279,9 +293,9 @@ const en: Messages = {
   ...projectEn,
   ...resetpasswordEn,
   ...runEn,
-  ...serveEn,
   ...sessionEn,
   ...scheduleEn,
+  ...serveEn,
   ...updateEn,
   ...versionEn,
   org: orgEn.org,
@@ -314,8 +328,6 @@ const zh: Messages = {
     optionMissingArgument: (flags) => `选项 ${flags} 缺少取值`,
     unknownOption: (flag) => `未知选项 ${flag}`,
     unknownCommand: (name) => `未知命令 ${name}`,
-    duplicateOption: (flags) =>
-      `选项 ${flags} 不能重复指定（以 - 开头的 session id 请前置 --，或使用 \`penguin session ls\` 显示的 id/... 引用）`,
     other: (detail) => detail,
     hint: (command, usage) =>
       `用法：${command} ${usage}（运行 \`${command} --help\` 查看全部选项）`,
@@ -345,14 +357,11 @@ const zh: Messages = {
     streamResynced: () =>
       "[stream] 重连时已超出服务端回放缓冲，此处可能缺少部分输出（penguin session log 可查看完整历史）",
     timeoutInvalid: (value) => `--timeout 值「${value}」无效：应为 30s、5m、2h 或纯数字秒数。`,
-    stillRunning: (shortId, scopeFlags = "") => {
-      const flags = scopeFlags ? ` ${scopeFlags}` : "";
-      const { label, arg } = formatStillRunningRef(shortId);
-      return `[仍在运行] 会话 ${label} 继续在服务端执行——可用 \`penguin session log -f${flags} ${arg}\` 跟随，或 \`penguin session input${flags} ${arg}\` 轮询`;
-    },
+    stillRunning: (shortId) =>
+      `[仍在运行] 会话 ${shortId} 继续在服务端执行——可用 \`penguin session log -f ${shortId}\` 跟随，或 \`penguin session input ${shortId}\` 轮询`,
     callerDefaultsFailed: (sessionId) =>
-      `[调用方上下文] 无法读取调用方会话 ${sanitizeTerminalText(sessionId)}，改用普通缺省值`,
-    latestSession: (sessionId) => `[latest] 会话 ${sanitizeTerminalText(sessionId)}`,
+      `[调用方上下文] 无法读取调用方会话 ${sessionId}，改用普通缺省值`,
+    latestSession: (sessionId) => `[latest] 会话 ${sessionId}`,
     noSessionsYet: (agentId, projectId) =>
       `Agent ${agentId} 在 Project ${projectId} 下还没有任何会话：先用 \`penguin run -m "..."\` 或 \`penguin chat\` 开始一个。`,
   },
@@ -378,9 +387,9 @@ const zh: Messages = {
   ...projectZh,
   ...resetpasswordZh,
   ...runZh,
-  ...serveZh,
   ...sessionZh,
   ...scheduleZh,
+  ...serveZh,
   ...updateZh,
   ...versionZh,
   org: orgZh.org,
@@ -394,12 +403,4 @@ export function getMessages(language: Language): Messages {
 /** Resolve the language from the env var and return its message set (the default used when no explicit `t` is given). */
 export function defaultMessages(): Messages {
   return getMessages(resolveLanguage());
-}
-
-/** Mask an API key: keep only a few trailing characters; return `-` when unconfigured. */
-export function maskApiKey(apiKey: string | undefined): string {
-  if (!apiKey) return "-";
-  // Mask the whole thing when ≤12 chars: `****last4` reveals too much of a short secret (same threshold as the server-side mask).
-  if (apiKey.length <= 12) return "***";
-  return `****${apiKey.slice(-4)}`;
 }

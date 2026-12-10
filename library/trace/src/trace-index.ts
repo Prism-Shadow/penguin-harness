@@ -245,7 +245,6 @@ export class TraceIndexService implements TraceIndex {
         const match = TRACE_FILE_RE.exec(file);
         if (!match) continue;
         const sessionId = match[1]!;
-        if (sessionId === "." || sessionId === "..") continue;
         const fileIndex = Number(match[2]);
         const fileKey = `${sessionId}\0${fileIndex}`;
         let size = 0;
@@ -344,6 +343,11 @@ export class TraceIndexService implements TraceIndex {
   removeAgent(projectId: string, agentId: string): void {
     this.repo.deleteByAgent(projectId, agentId);
     this.seen.delete(`${projectId}\0${agentId}`);
+  }
+
+  /** Keys currently cached in the reconcile gate (test observability alongside `counters`). */
+  seenKeys(): string[] {
+    return [...this.seen.keys()];
   }
 
   /** Project deletion. */

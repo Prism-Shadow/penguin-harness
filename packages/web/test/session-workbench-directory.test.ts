@@ -3,7 +3,8 @@
  * - A bulk close across machines leaves failed groups selected and offers a targeted retry.
  * - Files lists archived workspaces without reading any resource counts.
  * - A Browser count refresh removes the last closed page’s Session, and an empty Session
- *   shortcut still opens its own workbench.
+ *   shortcut still opens its own workbench, docking it beside its Session as a returning tool
+ *   (one that leaves a dock the user put away where it is).
  * - Searching the Browser directory finds an archived child beyond the first page.
  */
 import { act, createElement as h } from "react";
@@ -181,6 +182,7 @@ it("removes the Session when its last page closes and can open that empty Sessio
     "shared",
     expect.objectContaining({ path: expect.stringContaining("machine=remote-a") }),
     { projectId: "project", machineId: "remote-a", session: fixture.row },
+    { returning: true },
   );
 });
 

@@ -42,8 +42,6 @@ import { resolveThinkingLevel } from "../thinking-command.js";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import {
   denyActivePrompt,
-  exactSessionRef,
-  hintSessionRef,
   promptApproval,
   resolveApprovalMode,
   connectionLabel,
@@ -52,15 +50,14 @@ import {
   resolveProjectId,
   resolveSessionRef,
   ServerClient,
+  shortSessionId,
 } from "@prismshadow/penguin-server/cli";
 
 import {
-  activeSessionScopeFlags,
   callerSessionContext,
   checkSessionTitle,
   createServerSession,
   getSessionInfo,
-  hasExplicitProjectScope,
   pinThinkingLevel,
   renameSession,
   resolveWorkspace,
@@ -167,7 +164,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
         const sessionId = await resolveSessionRef(client, projectId, String(opts.session), t);
         session = await getSessionInfo(client, sessionId);
         if (opts.approve !== undefined) {
-          await client.request("PATCH", `/api/sessions/${encodeURIComponent(session.sessionId)}`, {
+          await client.request("PATCH", `/api/sessions/${session.sessionId}`, {
             approvalMode: mode,
           });
         }
@@ -176,10 +173,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
         // values — the run_subagent inheritance, applied to the CLI surface. Per field:
         // explicit flag > caller value > the plain fallback (cwd / Project default /
         // allow-all / no level).
-        const caller = await callerSessionContext(client, t, {
-          projectId,
-          enforceProject: hasExplicitProjectScope(opts),
-        });
+        const caller = await callerSessionContext(client, t);
         session = await createServerSession(client, {
           projectId,
           agentId,
@@ -216,28 +210,12 @@ export function registerRunCommand(run: Command, t: Messages): void {
         ...(goalBudget !== null ? { goal: { budget: goalBudget } } : {}),
       };
 
-      const encodedSessionId = encodeURIComponent(session.sessionId);
-      const boundProject = client.boundSessionProject(session.sessionId);
-      const hintRef = hintSessionRef(session.sessionId, {
-        enforceProject: boundProject !== undefined,
-      });
-      const scope = activeSessionScopeFlags(opts, client.conn, {
-        projectId: session.projectId,
-        ...(boundProject !== undefined ? { boundProject } : {}),
-      });
-
       if (opts.background === true) {
         // POST and leave: the task runs on the server; the id is what `penguin session
         // input` / `penguin session log` address later.
-        await client.request("POST", `/api/sessions/${encodedSessionId}/tasks`, taskBody);
-        const bgId =
-          session.sessionId.trim() !== session.sessionId ||
-          session.sessionId.startsWith("-") ||
-          /[\u0000-\u001f\u007f-\u009f]/.test(session.sessionId)
-            ? exactSessionRef(session.sessionId)
-            : session.sessionId;
+        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
         process.stdout.write(
-          json ? `${JSON.stringify({ sessionId: session.sessionId })}\n` : `${bgId}\n`,
+          json ? `${JSON.stringify({ sessionId: session.sessionId })}\n` : `${session.sessionId}\n`,
         );
         return;
       }
@@ -247,13 +225,15 @@ export function registerRunCommand(run: Command, t: Messages): void {
         // same return-after-POST shape `input --timeout 0` has. `--background` remains
         // the idiomatic fire-and-forget for NEW tasks (it prints the bare session id for
         // scripts); the zero timeout exists for symmetry with the wait budget.
-        await client.request("POST", `/api/sessions/${encodedSessionId}/tasks`, taskBody);
+        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
         if (json) {
           process.stdout.write(
             `${JSON.stringify({ sessionId: session.sessionId, status: "running" })}\n`,
           );
         } else {
-          process.stdout.write(`${dim(t.client.stillRunning(hintRef, scope))}\n`);
+          process.stdout.write(
+            `${dim(t.client.stillRunning(shortSessionId(session.sessionId)))}\n`,
+          );
         }
         return;
       }
@@ -287,13 +267,13 @@ export function registerRunCommand(run: Command, t: Messages): void {
         interrupted = true;
         if (!json) out.write(`\n${t.taskInterrupted()}\n`);
         void client
-          .request("POST", `/api/sessions/${encodedSessionId}/abort`)
+          .request("POST", `/api/sessions/${session.sessionId}/abort`)
           .catch(() => undefined);
       };
       process.on("SIGINT", onSigint);
       try {
         await stream.waitReady();
-        await client.request("POST", `/api/sessions/${encodedSessionId}/tasks`, taskBody);
+        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
         // The soft-yield clock starts once the task is actually posted: the budget bounds
         // the wait for THIS turn, never the connection setup.
         const result = await watchTask(stream, {
@@ -316,7 +296,7 @@ export function registerRunCommand(run: Command, t: Messages): void {
               `${JSON.stringify({ sessionId: session.sessionId, status: "running", text: texts.join("\n") })}\n`,
             );
           } else {
-            out.write(`${dim(t.client.stillRunning(hintRef, scope))}\n`);
+            out.write(`${dim(t.client.stillRunning(shortSessionId(session.sessionId)))}\n`);
           }
           return;
         }

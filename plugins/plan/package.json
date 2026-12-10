@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/plan",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "Discuss goals, trade-offs and architecture before implementing a task.",
   "keywords": [
     "penguin-plugin",
@@ -21,13 +21,14 @@
     "icon.svg",
     "hooks",
     "ifaces.json",
-    "LICENSE"
+    "LICENSE",
+    "docs"
   ],
   "publishConfig": {
     "access": "public"
   },
   "scripts": {
-    "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json"
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs"
   },
   "devDependencies": {
     "@prismshadow/penguin-core": "workspace:*"

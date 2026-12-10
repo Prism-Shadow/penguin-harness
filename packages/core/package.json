@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-core",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "type": "module",
   "engines": {
     "node": ">=24"
@@ -54,20 +54,22 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
+    "penguin-kit": "./bin/penguin-kit.mjs",
+    "pek": "./bin/penguin-kit.mjs",
     "penguin-gen-ifaces": "./bin/gen-ifaces.mjs"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
     "test:e2e": "node ../../scripts/run-with-env.mjs PENGUIN_E2E=1 -- vitest run test/llm.e2e.test.ts",
-    "build": "tsup",
-    "prepack": "node -e \"import('node:fs').then(f => { if (!f.existsSync('dist/gen-ifaces/cli.js')) { console.error('penguin-core: dist/gen-ifaces/cli.js missing; run pnpm build before packing'); process.exit(1); } })\""
+    "build": "node -e \"import('node:fs').then(f => f.rmSync('dist', { recursive: true, force: true }))\" && tsup",
+    "prepack": "node -e \"import('node:fs').then(f => { if (!f.existsSync('dist/penguin-kit/cli.js')) { console.error('penguin-core: dist/penguin-kit/cli.js missing; run pnpm build before packing'); process.exit(1); } })\""
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.3.1",
     "@napi-rs/triples": "^2.2.1",
     "@prismshadow/amsp": "workspace:*",
-    "@prismshadow/mmsp": "^0.5.12",
+    "@prismshadow/mmsp": "^0.5.13",
     "arktype": "^2.2.3",
     "chevrotain": "^13.2.0",
     "detect-libc": "^2.1.2",
@@ -78,6 +80,7 @@
   "devDependencies": {
     "@modelcontextprotocol/node": "^2.1.1",
     "@modelcontextprotocol/server": "^2.3.1",
+    "@prismshadow/penguin-library-toolchain": "workspace:*",
     "@prismshadow/skills": "workspace:*",
     "@types/node": "^24.0.0",
     "@types/semver": "^7.8.0",

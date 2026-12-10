@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-plugin",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "The plugin domain: the plugin library, its install and uninstall paths, the market and registry readers, and the plugin host loader. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -16,7 +16,10 @@
     "dist",
     "LICENSE",
     "src/web",
-    "tsconfig.web.json"
+    "tsconfig.web.json",
+    "src/app-seeds.ts",
+    "src/own-table-listing.ts",
+    "src/system-app-relist.ts"
   ],
   "type": "module",
   "exports": {
@@ -28,6 +31,10 @@
     "./checkout-root": {
       "types": "./dist/checkout-root.d.ts",
       "import": "./dist/checkout-root.js"
+    },
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "import": "./dist/cli/index.js"
     },
     "./cli-command-caller": {
       "types": "./dist/cli-command-caller.d.ts",
@@ -81,10 +88,6 @@
       "types": "./dist/market.d.ts",
       "import": "./dist/market.js"
     },
-    "./market-covers": {
-      "types": "./dist/market-covers.d.ts",
-      "import": "./dist/market-covers.js"
-    },
     "./market-pictures": {
       "types": "./dist/market-pictures.d.ts",
       "import": "./dist/market-pictures.js"
@@ -129,6 +132,10 @@
       "types": "./dist/plugin-modules.d.ts",
       "import": "./dist/plugin-modules.js"
     },
+    "./plugin-modules-service": {
+      "types": "./dist/plugin-modules-service.d.ts",
+      "import": "./dist/plugin-modules-service.js"
+    },
     "./plugin-server-uninstall": {
       "types": "./dist/plugin-server-uninstall.d.ts",
       "import": "./dist/plugin-server-uninstall.js"
@@ -157,6 +164,26 @@
       "types": "./dist/preinstall-once.d.ts",
       "import": "./dist/preinstall-once.js"
     },
+    "./routes/hooks": {
+      "types": "./dist/routes/hooks.d.ts",
+      "import": "./dist/routes/hooks.js"
+    },
+    "./routes/plugin-market": {
+      "types": "./dist/routes/plugin-market.d.ts",
+      "import": "./dist/routes/plugin-market.js"
+    },
+    "./routes/plugin-modules": {
+      "types": "./dist/routes/plugin-modules.d.ts",
+      "import": "./dist/routes/plugin-modules.js"
+    },
+    "./routes/plugins": {
+      "types": "./dist/routes/plugins.d.ts",
+      "import": "./dist/routes/plugins.js"
+    },
+    "./routes/skills": {
+      "types": "./dist/routes/skills.d.ts",
+      "import": "./dist/routes/skills.js"
+    },
     "./registry": {
       "types": "./dist/registry.d.ts",
       "import": "./dist/registry.js"
@@ -164,6 +191,18 @@
     "./registry-fetch": {
       "types": "./dist/registry-fetch.d.ts",
       "import": "./dist/registry-fetch.js"
+    },
+    "./routes/admin-plugin-config": {
+      "types": "./dist/routes/admin-plugin-config.d.ts",
+      "import": "./dist/routes/admin-plugin-config.js"
+    },
+    "./routes/admin-plugins": {
+      "types": "./dist/routes/admin-plugins.d.ts",
+      "import": "./dist/routes/admin-plugins.js"
+    },
+    "./routes/plugins-installed": {
+      "types": "./dist/routes/plugins-installed.d.ts",
+      "import": "./dist/routes/plugins-installed.js"
     },
     "./source": {
       "types": "./dist/source.d.ts",
@@ -205,15 +244,21 @@
     "./web/agent-installs": "./src/web/agent-installs.ts",
     "./web/agent-plugin-groups": "./src/web/agent-plugin-groups.ts",
     "./web/agent-plugin-writes": "./src/web/agent-plugin-writes.ts",
+    "./web/install-history": "./src/web/install-history.ts",
     "./web/install-progress": "./src/web/install-progress.ts",
     "./web/lib/link-segments": "./src/web/lib/link-segments.ts",
     "./web/lib/plugin-source-assist": "./src/web/lib/plugin-source-assist.ts",
+    "./web/market-action": "./src/web/market-action.ts",
+    "./web/market-notice": "./src/web/market-notice.tsx",
+    "./web/market-overflow-menu": "./src/web/market-overflow-menu.tsx",
     "./web/market-rows": "./src/web/market-rows.ts",
     "./web/plugin-card": "./src/web/plugin-card.tsx",
     "./web/plugin-detail": "./src/web/plugin-detail.tsx",
     "./web/plugin-groups": "./src/web/plugin-groups.ts",
     "./web/plugin-import-modal": "./src/web/plugin-import-modal.tsx",
     "./web/plugin-import-prompt": "./src/web/plugin-import-prompt.ts",
+    "./web/plugin-installed-on": "./src/web/plugin-installed-on.tsx",
+    "./web/plugin-kept-data": "./src/web/plugin-kept-data.tsx",
     "./web/plugin-market": "./src/web/plugin-market.ts",
     "./web/plugin-marks": "./src/web/plugin-marks.tsx",
     "./web/plugin-mcp": "./src/web/plugin-mcp.tsx",
@@ -221,6 +266,7 @@
     "./web/plugin-status": "./src/web/plugin-status.ts",
     "./web/plugins-page": "./src/web/plugins-page.tsx",
     "./web/source-failures-notice": "./src/web/source-failures-notice.tsx",
+    "./web/stable-order": "./src/web/stable-order.ts",
     "./web/viewed-machine": "./src/web/viewed-machine.ts",
     "./workspace-prefix": {
       "types": "./dist/workspace-prefix.d.ts",
@@ -241,6 +287,18 @@
     "./feature-resolve": {
       "types": "./dist/feature-resolve.d.ts",
       "import": "./dist/feature-resolve.js"
+    },
+    "./app-seeds": {
+      "types": "./dist/app-seeds.d.ts",
+      "import": "./dist/app-seeds.js"
+    },
+    "./own-table-listing": {
+      "types": "./dist/own-table-listing.d.ts",
+      "import": "./dist/own-table-listing.js"
+    },
+    "./system-app-relist": {
+      "types": "./dist/system-app-relist.d.ts",
+      "import": "./dist/system-app-relist.js"
     }
   },
   "scripts": {

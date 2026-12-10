@@ -202,8 +202,14 @@ it("lists a server module's titled app page as a tile, and not one without a tit
 
 it("never takes a system app from a machine's tiles", async () => {
   await open({ machines: [{ machineId: "gpu1", alias: "gpu-box", agents: [AGENT_ID] }] });
-  await waitFor(() => order().includes(`gpu1:${BOARD}`), 40);
-  expect(order()).toEqual([...ADMIN_SYSTEM, BOARD, `gpu1:${BOARD}`]);
+  // The machine's apps wait in the remote folder, the grid's last tile.
+  expect(order()).toEqual([...ADMIN_SYSTEM, BOARD, "folder"]);
+  await click(document.querySelector<HTMLButtonElement>('li[data-folder="~remote"] > button')!);
+  const machine = () => document.querySelector<HTMLElement>('section[data-machine="gpu1"]');
+  await waitFor(() => machine()?.dataset["state"] === "ready", 40);
+  expect(
+    [...machine()!.querySelectorAll<HTMLElement>("li[data-app]")].map((li) => li.dataset["app"]),
+  ).toEqual([`gpu1:${BOARD}`]);
 });
 
 it("explains workbenches under the system apps while no Agent has one here", async () => {

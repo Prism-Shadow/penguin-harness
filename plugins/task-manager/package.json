@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/task-manager",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "type": "module",
   "description": "See the tree of what runs now — each Agent Workbench page, the Sessions it opened, and the processes those Sessions started — with every page's Token total and every process's CPU and memory. The App Center's Task Manager page, and a Skill that lets an agent read the same tree from the shell.",
   "keywords": [
@@ -37,7 +37,8 @@
     "skills",
     "icon.svg",
     "ifaces.json",
-    "LICENSE"
+    "LICENSE",
+    "docs"
   ],
   "publishConfig": {
     "access": "public"
@@ -45,7 +46,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.server.json --sources src --out ifaces.json && tsup"
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.server.json --sources src --out ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.server.json --project tsconfig.web.json --sources src --out docs"
   },
   "devDependencies": {
     "@prismshadow/penguin-core": "workspace:*",

@@ -2,60 +2,11 @@
  * sessions table repo:
  * Session index, approval mode, and auto-generated title; Session-level routes use this to look up project ownership.
  */
-import { AsyncLocalStorage } from "node:async_hooks";
-import { HttpError } from "@prismshadow/penguin-library-http";
 import type { ApprovalMode, SessionIndex } from "../session.js";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
-
-export interface SessionProjectScope {
-  readonly sessionId: string;
-  readonly projectId: string;
-}
-
-const SESSION_PROJECT_SCOPE_KEY = Symbol.for("penguin-harness.session.project-scope");
-const scopeHolder = globalThis as Record<
-  symbol,
-  AsyncLocalStorage<SessionProjectScope> | undefined
->;
-const sessionProjectScope = (scopeHolder[SESSION_PROJECT_SCOPE_KEY] ??=
-  new AsyncLocalStorage<SessionProjectScope>());
-
-function missingScopedSession(): HttpError {
-  return new HttpError(
-    404,
-    "session_not_found",
-    "Session does not exist or you do not have access.",
-  );
-}
-
-function parseComparableInstantMs(raw: string): number {
-  const normalized = raw
-    .trim()
-    .replace(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)/, "$1T$2")
-    .replace(/\s*([+-]\d{2})$/, "$1:00")
-    .replace(/\s*([+-]\d{2})(\d{2})$/, "$1:$2");
-  return Date.parse(normalized);
-}
-
-function advanceLastActive(existingRaw: string | null | undefined, at: string): string {
-  const existing = existingRaw ?? "";
-  if (existing === "") return at;
-  const existingMs = parseComparableInstantMs(existing);
-  const atMs = parseComparableInstantMs(at);
-  if (Number.isFinite(existingMs) && Number.isFinite(atMs)) {
-    return atMs >= existingMs ? at : existing;
-  }
-  if (Number.isFinite(atMs)) return at;
-  return existing > at ? existing : at;
-}
-
-/** Runs `fn` restricting single-session `SessionsRepo` reads and writes for `sessionId` to `projectId`. */
-export function withSessionProjectScope<T>(sessionId: string, projectId: string, fn: () => T): T {
-  return sessionProjectScope.run({ sessionId, projectId }, fn);
-}
 
 export interface SessionRow {
   sessionId: string;
@@ -174,11 +125,6 @@ function mapRow(r: Record<string, unknown>): SessionRow {
 export class SessionsRepo implements SessionIndex {
   @Use() private readonly db!: Db;
 
-  private scopedProjectFor(sessionId: string): string | undefined {
-    const scope = sessionProjectScope.getStore();
-    return scope !== undefined && scope.sessionId === sessionId ? scope.projectId : undefined;
-  }
-
   insert(row: SessionRow): void {
     this.runInsert("INSERT", row);
   }
@@ -194,22 +140,15 @@ export class SessionsRepo implements SessionIndex {
    * while retaining `fork_count` on the source means deleting an older fork never reuses it.
    */
   insertFork(sourceSessionId: string, row: SessionRow): SessionRow {
-    const scopedProject = this.scopedProjectFor(sourceSessionId);
-    const expectedProject = scopedProject ?? row.projectId;
     this.db.exec("BEGIN IMMEDIATE");
     try {
       const source = this.db
         .prepare(
-          `UPDATE sessions SET fork_count = fork_count + 1 WHERE session_id = ? AND project_id = ?
+          `UPDATE sessions SET fork_count = fork_count + 1 WHERE session_id = ?
            RETURNING title, fork_count`,
         )
-        .get(sourceSessionId, expectedProject) as
-        { title: string | null; fork_count: number } | undefined;
-      if (!source) {
-        throw scopedProject !== undefined
-          ? missingScopedSession()
-          : new Error(`Source Session not found: ${sourceSessionId}`);
-      }
+        .get(sourceSessionId) as { title: string | null; fork_count: number } | undefined;
+      if (!source) throw new Error(`Source Session not found: ${sourceSessionId}`);
 
       const forkTitle = source.title
         ? `${source.title} (${source.fork_count})`
@@ -277,73 +216,36 @@ export class SessionsRepo implements SessionIndex {
 
   /** Flip the has_trace cache once a Trace record exists (discovery hydration); idempotent. */
   markHasTrace(sessionId: string): void {
-    const projectId = this.scopedProjectFor(sessionId);
-    if (projectId !== undefined) {
-      this.db
-        .prepare("UPDATE sessions SET has_trace = 1 WHERE session_id = ? AND project_id = ?")
-        .run(sessionId, projectId);
-      return;
-    }
     this.db.prepare("UPDATE sessions SET has_trace = 1 WHERE session_id = ?").run(sessionId);
   }
 
   /**
-   * A driven run touched this Session: flip the has_trace cache and advance last_active_at
-   * monotonically by parsed instant (canonicalizing imported non-UTC offsets so a later UTC stamp
-   * always advances the row, and recording the owning project so a late run completion after
-   * deletion never touches a replacement row in another project).
+   * A driven run touched this Session: flip the has_trace cache and stamp last_active_at in
+   * ONE statement (drive's run start — one WAL commit instead of two).
+   * `MAX(COALESCE(...))` keeps the stamp monotonic: a backwards clock step (NTP, resume
+   * from suspend) leaves the stored value alone rather than regressing the row.
    */
   markDriven(sessionId: string, at: string): void {
-    const scopedProject = this.scopedProjectFor(sessionId);
-    const current = (
-      scopedProject !== undefined
-        ? this.db
-            .prepare(
-              "SELECT project_id, last_active_at FROM sessions WHERE session_id = ? AND project_id = ?",
-            )
-            .get(sessionId, scopedProject)
-        : this.db
-            .prepare("SELECT project_id, last_active_at FROM sessions WHERE session_id = ?")
-            .get(sessionId)
-    ) as { project_id: string; last_active_at: string | null } | undefined;
-    if (!current) return;
-    const next = advanceLastActive(current.last_active_at, at);
     this.db
       .prepare(
-        "UPDATE sessions SET has_trace = 1, last_active_at = ? WHERE session_id = ? AND project_id = ?",
+        `UPDATE sessions SET has_trace = 1, last_active_at = MAX(COALESCE(last_active_at, ''), ?)
+         WHERE session_id = ?`,
       )
-      .run(next, sessionId, current.project_id);
+      .run(at, sessionId);
   }
 
-  /** Stamp last_active_at alone (drive's run end); monotonic and project-bound like markDriven. */
+  /** Stamp last_active_at alone (drive's run end); monotonic like markDriven. */
   touchLastActive(sessionId: string, at: string): void {
-    const expectedProject = this.scopedProjectFor(sessionId);
-    const current = (
-      expectedProject !== undefined
-        ? this.db
-            .prepare(
-              "SELECT project_id, last_active_at FROM sessions WHERE session_id = ? AND project_id = ?",
-            )
-            .get(sessionId, expectedProject)
-        : this.db
-            .prepare("SELECT project_id, last_active_at FROM sessions WHERE session_id = ?")
-            .get(sessionId)
-    ) as { project_id: string; last_active_at: string | null } | undefined;
-    if (!current) return;
-    const next = advanceLastActive(current.last_active_at, at);
     this.db
-      .prepare("UPDATE sessions SET last_active_at = ? WHERE session_id = ? AND project_id = ?")
-      .run(next, sessionId, current.project_id);
+      .prepare(
+        `UPDATE sessions SET last_active_at = MAX(COALESCE(last_active_at, ''), ?)
+         WHERE session_id = ?`,
+      )
+      .run(at, sessionId);
   }
 
   findById(sessionId: string): SessionRow | null {
-    const projectId = this.scopedProjectFor(sessionId);
-    const r =
-      projectId !== undefined
-        ? this.db
-            .prepare("SELECT * FROM sessions WHERE session_id = ? AND project_id = ?")
-            .get(sessionId, projectId)
-        : this.db.prepare("SELECT * FROM sessions WHERE session_id = ?").get(sessionId);
+    const r = this.db.prepare("SELECT * FROM sessions WHERE session_id = ?").get(sessionId);
     return r ? mapRow(r) : null;
   }
 
@@ -376,14 +278,6 @@ export class SessionsRepo implements SessionIndex {
   }
 
   updateApprovalMode(sessionId: string, mode: ApprovalMode): void {
-    const projectId = this.scopedProjectFor(sessionId);
-    if (projectId !== undefined) {
-      const res = this.db
-        .prepare("UPDATE sessions SET approval_mode = ? WHERE session_id = ? AND project_id = ?")
-        .run(mode, sessionId, projectId);
-      if (Number(res.changes) === 0) throw missingScopedSession();
-      return;
-    }
     this.db
       .prepare("UPDATE sessions SET approval_mode = ? WHERE session_id = ?")
       .run(mode, sessionId);
@@ -391,57 +285,24 @@ export class SessionsRepo implements SessionIndex {
 
   /** Replace the Session's sandbox policy snapshot (applies from its next command). */
   updateSandbox(sessionId: string, sandbox: SandboxSettings): void {
-    const raw = JSON.stringify(sandbox);
-    const projectId = this.scopedProjectFor(sessionId);
-    if (projectId !== undefined) {
-      const res = this.db
-        .prepare("UPDATE sessions SET sandbox = ? WHERE session_id = ? AND project_id = ?")
-        .run(raw, sessionId, projectId);
-      if (Number(res.changes) === 0) throw missingScopedSession();
-      return;
-    }
-    this.db.prepare("UPDATE sessions SET sandbox = ? WHERE session_id = ?").run(raw, sessionId);
+    this.db
+      .prepare("UPDATE sessions SET sandbox = ? WHERE session_id = ?")
+      .run(JSON.stringify(sandbox), sessionId);
   }
 
   /** Pin the session's thinking level (runs without one of their own then use it). */
   updateThinkingLevel(sessionId: string, level: ThinkingLevelName): void {
-    const projectId = this.scopedProjectFor(sessionId);
-    if (projectId !== undefined) {
-      const res = this.db
-        .prepare("UPDATE sessions SET thinking_level = ? WHERE session_id = ? AND project_id = ?")
-        .run(level, sessionId, projectId);
-      if (Number(res.changes) === 0) throw missingScopedSession();
-      return;
-    }
     this.db
       .prepare("UPDATE sessions SET thinking_level = ? WHERE session_id = ?")
       .run(level, sessionId);
   }
 
   updateTitle(sessionId: string, title: string): void {
-    const projectId = this.scopedProjectFor(sessionId);
-    if (projectId !== undefined) {
-      const res = this.db
-        .prepare("UPDATE sessions SET title = ? WHERE session_id = ? AND project_id = ?")
-        .run(title, sessionId, projectId);
-      if (Number(res.changes) === 0) throw missingScopedSession();
-      return;
-    }
     this.db.prepare("UPDATE sessions SET title = ? WHERE session_id = ?").run(title, sessionId);
   }
 
   /** The session's current model after an in-session switch (or a reconcile against its Trace). */
   updateModel(sessionId: string, provider: string, modelId: string): void {
-    const projectId = this.scopedProjectFor(sessionId);
-    if (projectId !== undefined) {
-      const res = this.db
-        .prepare(
-          "UPDATE sessions SET provider = ?, model_id = ? WHERE session_id = ? AND project_id = ?",
-        )
-        .run(provider, modelId, sessionId, projectId);
-      if (Number(res.changes) === 0) throw missingScopedSession();
-      return;
-    }
     this.db
       .prepare("UPDATE sessions SET provider = ?, model_id = ? WHERE session_id = ?")
       .run(provider, modelId, sessionId);
@@ -455,15 +316,6 @@ export class SessionsRepo implements SessionIndex {
    * a user rename or an already-generated title).
    */
   updateTitleIfNull(sessionId: string, title: string): void {
-    const projectId = this.scopedProjectFor(sessionId);
-    if (projectId !== undefined) {
-      this.db
-        .prepare(
-          "UPDATE sessions SET title = ? WHERE session_id = ? AND project_id = ? AND title IS NULL",
-        )
-        .run(title, sessionId, projectId);
-      return;
-    }
     this.db
       .prepare("UPDATE sessions SET title = ? WHERE session_id = ? AND title IS NULL")
       .run(title, sessionId);
@@ -475,50 +327,22 @@ export class SessionsRepo implements SessionIndex {
    * the two is ever set. Chunked like markOrgClient, since a batch names up to 500 ids.
    */
   setListing(sessionIds: readonly string[], listing: "archived" | "kept", at: string): void {
-    const scope = sessionProjectScope.getStore();
     const set =
       listing === "archived"
         ? "archived_at = ?, kept_at = NULL"
         : "archived_at = NULL, kept_at = ?";
-    let changed = 0;
     for (let i = 0; i < sessionIds.length; i += 400) {
       const chunk = sessionIds.slice(i, i + 400);
-      if (scope !== undefined && chunk.includes(scope.sessionId)) {
-        changed += Number(
-          this.db
-            .prepare(
-              `UPDATE sessions SET ${set} WHERE session_id IN (${chunk.map(() => "?").join(", ")}) AND (session_id != ? OR project_id = ?)`,
-            )
-            .run(at, ...chunk, scope.sessionId, scope.projectId).changes,
-        );
-      } else {
-        this.db
-          .prepare(
-            `UPDATE sessions SET ${set} WHERE session_id IN (${chunk.map(() => "?").join(", ")})`,
-          )
-          .run(at, ...chunk);
-      }
-    }
-    if (
-      scope !== undefined &&
-      sessionIds.length === 1 &&
-      sessionIds[0] === scope.sessionId &&
-      changed === 0
-    ) {
-      throw missingScopedSession();
+      this.db
+        .prepare(
+          `UPDATE sessions SET ${set} WHERE session_id IN (${chunk.map(() => "?").join(", ")})`,
+        )
+        .run(at, ...chunk);
     }
   }
 
   /** Self-healing: after rebuilding a broken Session with no Trace, update the primary key to the new id. */
   replaceId(oldSessionId: string, newSessionId: string): void {
-    const projectId = this.scopedProjectFor(oldSessionId);
-    if (projectId !== undefined) {
-      const res = this.db
-        .prepare("UPDATE sessions SET session_id = ? WHERE session_id = ? AND project_id = ?")
-        .run(newSessionId, oldSessionId, projectId);
-      if (Number(res.changes) === 0) throw missingScopedSession();
-      return;
-    }
     this.db
       .prepare("UPDATE sessions SET session_id = ? WHERE session_id = ?")
       .run(newSessionId, oldSessionId);
@@ -535,13 +359,6 @@ export class SessionsRepo implements SessionIndex {
   }
 
   deleteById(sessionId: string): void {
-    const projectId = this.scopedProjectFor(sessionId);
-    if (projectId !== undefined) {
-      this.db
-        .prepare("DELETE FROM sessions WHERE session_id = ? AND project_id = ?")
-        .run(sessionId, projectId);
-      return;
-    }
     this.db.prepare("DELETE FROM sessions WHERE session_id = ?").run(sessionId);
   }
 }

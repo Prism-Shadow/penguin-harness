@@ -56,7 +56,7 @@ function readTokenFile(root: string): string | null {
  * sign-in to a server elsewhere, whose session must not be sent to this one.
  */
 function readStoredSignIn(root: string): string | null {
-  if ((process.env.PENGUIN_SESSION_ID ?? "") !== "") return null;
+  if (process.env.PENGUIN_SESSION_ID?.trim()) return null;
   const session = readSession(root);
   if (session === null) return null;
   try {
@@ -106,12 +106,9 @@ export class ApiError extends Error {
   }
 }
 
-const SESSION_API_PATH_RE = /^\/api\/sessions\/([^/?#]+)(?:\/|\?|$)/;
-
 export class ServerClient {
   private token: string | null;
   private tokenSource: TokenSource;
-  private readonly hostProjectBySession = new Map<string, string>();
 
   constructor(
     readonly conn: Connection,
@@ -130,34 +127,9 @@ export class ServerClient {
     }
   }
 
-  /** Binds `sessionId` to host `projectId` so subsequent `/api/sessions/:id/*` calls never forward across projects or machines. */
-  bindSessionProject(sessionId: string, projectId: string): void {
-    this.hostProjectBySession.set(sessionId, projectId);
-  }
-
-  /** Returns the host `projectId` bound to `sessionId`, if any. */
-  boundSessionProject(sessionId: string): string | undefined {
-    return this.hostProjectBySession.get(sessionId);
-  }
-
-  private sessionScopeHeader(apiPath: string): Record<string, string> {
-    const m = SESSION_API_PATH_RE.exec(apiPath);
-    if (m === null) return {};
-    try {
-      const sessionId = decodeURIComponent(m[1]!);
-      const projectId = this.hostProjectBySession.get(sessionId);
-      return projectId !== undefined
-        ? { "x-penguin-host-project": encodeURIComponent(projectId) }
-        : {};
-    } catch {
-      return {};
-    }
-  }
-
-  private headers(extra: Record<string, string> = {}, apiPath = ""): Record<string, string> {
+  private headers(extra: Record<string, string> = {}): Record<string, string> {
     return {
       ...(this.token !== null ? { authorization: `Bearer ${this.token}` } : {}),
-      ...this.sessionScopeHeader(apiPath),
       ...extra,
     };
   }
@@ -171,10 +143,7 @@ export class ServerClient {
   async request<T>(method: string, apiPath: string, body?: unknown): Promise<T> {
     const res = await this.fetchAuthed(apiPath, {
       method,
-      headers: this.headers(
-        body !== undefined ? { "content-type": "application/json" } : {},
-        apiPath,
-      ),
+      headers: this.headers(body !== undefined ? { "content-type": "application/json" } : {}),
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
     if (!res.ok) throw await this.toError(res);
@@ -190,7 +159,7 @@ export class ServerClient {
   async raw(method: string, apiPath: string, body?: Uint8Array): Promise<Response> {
     const res = await this.fetchAuthed(apiPath, {
       method,
-      headers: this.headers(body ? { "content-type": "application/octet-stream" } : {}, apiPath),
+      headers: this.headers(body ? { "content-type": "application/octet-stream" } : {}),
       ...(body ? { body } : {}),
     });
     if (!res.ok) throw await this.toError(res);
@@ -278,11 +247,7 @@ export class ServerClient {
     return new ApiError(
       res.status,
       code,
-      this.t.client.httpError(
-        res.status,
-        sanitizeTerminalText(code),
-        sanitizeTerminalText(message),
-      ),
+      this.t.client.httpError(res.status, code, message),
       payload,
     );
   }
@@ -294,13 +259,10 @@ export class ServerClient {
    */
   async *sse(apiPath: string, opts: { lastEventId?: string; signal?: AbortSignal } = {}) {
     const res = await this.fetchAuthed(apiPath, {
-      headers: this.headers(
-        {
-          accept: "text/event-stream",
-          ...(opts.lastEventId !== undefined ? { "last-event-id": opts.lastEventId } : {}),
-        },
-        apiPath,
-      ),
+      headers: this.headers({
+        accept: "text/event-stream",
+        ...(opts.lastEventId !== undefined ? { "last-event-id": opts.lastEventId } : {}),
+      }),
       ...(opts.signal ? { signal: opts.signal } : {}),
     });
     if (!res.ok || res.body === null) throw await this.toError(res);
@@ -379,157 +341,10 @@ export async function* parseSseBody(
 // Session references
 // ---------------------------------------------------------------------------
 
-const SAFE_LITERAL_ID_CHAR_RE = /^[A-Za-z0-9_:-]$/;
-const SAFE_BARE_REF_RE = /^[A-Za-z0-9_.:+][A-Za-z0-9_.:+-]*$/;
-
-/** Whether `sessionId` has core's standard `session-YYYY-MM-DD-HH-mm-ss-<8hex>` shape. */
-export function isStandardSessionId(sessionId: string): boolean {
-  return SESSION_ID_RE.test(sessionId);
-}
-
-/** The 8-hex tail of a standard session id — the short form `penguin session ls` prints. */
+/** The 8-hex tail of a session id — the short form `penguin session ls` prints. */
 export function shortSessionId(sessionId: string): string {
-  return SESSION_ID_RE.test(sessionId) ? sessionId.slice(-8) : sessionId;
-}
-
-function encodeRefPayload(value: string): string {
-  let out = "";
-  for (let i = 0; i < value.length; i++) {
-    const ch = value[i]!;
-    if (SAFE_LITERAL_ID_CHAR_RE.test(ch)) {
-      out += ch;
-    } else {
-      const code = value.charCodeAt(i);
-      out +=
-        code <= 0x7f
-          ? `.${code.toString(16).padStart(2, "0")}`
-          : `.u${code.toString(16).padStart(4, "0")}`;
-    }
-  }
-  return out;
-}
-
-function decodeRefPayload(payload: string): string | null {
-  if (payload === "") return null;
-  let out = "";
-  for (let i = 0; i < payload.length;) {
-    const ch = payload[i]!;
-    if (SAFE_LITERAL_ID_CHAR_RE.test(ch)) {
-      out += ch;
-      i += 1;
-      continue;
-    }
-    if (ch !== ".") return null;
-    if (payload[i + 1] === "u") {
-      const hex = payload.slice(i + 2, i + 6);
-      if (!/^[0-9a-fA-F]{4}$/.test(hex)) return null;
-      out += String.fromCharCode(Number.parseInt(hex, 16));
-      i += 6;
-    } else {
-      const hex = payload.slice(i + 1, i + 3);
-      if (!/^[0-9a-fA-F]{2}$/.test(hex)) return null;
-      out += String.fromCharCode(Number.parseInt(hex, 16));
-      i += 3;
-    }
-  }
-  return out;
-}
-
-/**
- * Encodes any stored `sessionId` into `id/<payload>` using only `[A-Za-z0-9_.:-]` (`.` introduces
- * `.XX` for ASCII bytes outside `[A-Za-z0-9_:-]` and `.uXXXX` for code units > 0x7f). Because `/`
- * cannot appear in any stored session ID or Trace filename on Linux, macOS, or Windows, `id/` never
- * collides with existing session IDs (such as `id:review`) and needs no quotes in POSIX shells,
- * PowerShell, or `cmd.exe` (`penguin.cmd`).
- */
-export function exactSessionRef(sessionId: string): string {
-  return `id/${encodeRefPayload(sessionId)}`;
-}
-
-/** Decodes an `id/<payload>` reference back to its exact `sessionId`, or `null` when malformed. */
-export function decodeExactSessionId(ref: string): string | null {
-  if (!ref.startsWith("id/")) return null;
-  const out = decodeRefPayload(ref.slice(3));
-  if (
-    out === null ||
-    out === "" ||
-    out === "." ||
-    out === ".." ||
-    out.includes("/") ||
-    out.includes("\0")
-  ) {
-    return null;
-  }
-  return out;
-}
-
-/**
- * Encodes a session substring fragment into `frag/<payload>` using the same pure-ASCII payload as
- * `exactSessionRef`, preserving fragment matching (unlike `id/<payload>`) while remaining unquoted
- * and literal in POSIX shells, PowerShell, and `cmd.exe`.
- */
-export function fragmentSessionRef(fragment: string): string {
-  return `frag/${encodeRefPayload(fragment)}`;
-}
-
-/** Decodes a `frag/<payload>` reference back to its session fragment, or `null` when malformed. */
-export function decodeFragmentSessionRef(ref: string): string | null {
-  if (!ref.startsWith("frag/")) return null;
-  const out = decodeRefPayload(ref.slice(5));
-  if (out === null || out === "" || out.includes("/") || out.includes("\0")) {
-    return null;
-  }
-  return out;
-}
-
-/** Escapes C0/DEL/C1 control characters (`\x00`–`\x1f`, `\x7f`–`\x9f`) so untrusted/adopted IDs never emit raw terminal escapes. */
-export function sanitizeTerminalText(value: string): string {
-  let out = "";
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) {
-      out += `\\x${code.toString(16).padStart(2, "0")}`;
-    } else {
-      out += value[i]!;
-    }
-  }
-  return out;
-}
-
-/**
- * Formats a stored `sessionId` for CLI display (`session ls` full-ID rows and ambiguity
- * candidates): bare ASCII IDs that do not start with `-` stay verbatim (including `id:review`),
- * while leading-dash, whitespace, metacharacter, control, or non-ASCII IDs use `id/<payload>` so
- * trailing spaces (`id/draft.20` vs `id/draft.20.20`) are visibly distinct and paste cleanly everywhere.
- */
-export function formatSessionRef(sessionId: string): string {
-  return sessionId !== "." && sessionId !== ".." && SAFE_BARE_REF_RE.test(sessionId)
-    ? sessionId
-    : exactSessionRef(sessionId);
-}
-
-/**
- * Formats a full `sessionId` for copy-pastable follow-up commands (`[still running]`, `chat --resume`):
- * uses `id/<payload>` when `enforceProject` is set (the session is bound to a host project) or
- * whenever `sessionId` is non-standard; preserves bare `<full-id>` when a standard session ID
- * remains unbound for the fast path or hub forwarding.
- */
-export function hintSessionRef(sessionId: string, opts?: { enforceProject?: boolean }): string {
-  return !opts?.enforceProject && SESSION_ID_RE.test(sessionId)
-    ? sessionId
-    : exactSessionRef(sessionId);
-}
-
-const SAFE_SERVER_ORIGIN_RE = /^https?:\/\/(?:[A-Za-z0-9._~-]+|\[[0-9A-Fa-f:.]+\])(?::\d+)?$/;
-
-/**
- * Formats a validated HTTP(S) server origin (`http(s)://host[:port]`) for CLI hints across POSIX
- * shells, PowerShell, and `cmd.exe`, or returns `null` when the origin contains non-RFC hostname
- * characters (such as `$` in `https://qa$stage.example`) that could trigger shell expansion.
- */
-export function shellQuoteServerOrigin(origin: string): string | null {
-  if (!SAFE_SERVER_ORIGIN_RE.test(origin)) return null;
-  return origin.includes("[") ? `"${origin}"` : origin;
+  const m = /-([0-9a-f]{8})$/.exec(sessionId);
+  return m === null ? sessionId : m[1]!;
 }
 
 /** Minimal shape of a session row for reference resolution (matches the server's SessionInfo). */
@@ -539,12 +354,9 @@ export interface SessionRef {
 }
 
 /**
- * Resolves a session argument: `id/<payload>` resolves strictly to the decoded exact `sessionId`
- * within `projectId` on the host server; `frag/<payload>` decodes a shell-escaped fragment and
- * searches within `projectId`; a standard full session id passes straight through; anything else
- * is checked over the project's sessions (all agents), preferring an exact `sessionId` match
- * before substring fragments. Sessions resolved from `projectId` are bound on `client` so
- * subsequent `/api/sessions/:id/*` calls enforce that host project too.
+ * Resolves a session argument: a full session id is used as-is; anything else is a
+ * fragment matched as a substring over the project's sessions (all agents). Exactly one
+ * match resolves; zero or several are errors — the ambiguous error lists the candidates.
  */
 export async function resolveSessionRef(
   client: ServerClient,
@@ -553,64 +365,24 @@ export async function resolveSessionRef(
   t: ClientMessages,
 ): Promise<string> {
   const trimmed = ref.trim();
-  if (trimmed === "") throw new Error(t.client.sessionNotFound(trimmed, projectId));
-  const exactOnly = trimmed.startsWith("id/");
-  const encodedFragment = !exactOnly && trimmed.startsWith("frag/");
-  let target: string;
-  if (exactOnly) {
-    const decoded = decodeExactSessionId(trimmed);
-    if (decoded === null) {
-      throw new Error(t.client.sessionNotFound(sanitizeTerminalText(trimmed), projectId));
-    }
-    target = decoded;
-  } else if (encodedFragment) {
-    const decoded = decodeFragmentSessionRef(trimmed);
-    if (decoded === null) {
-      throw new Error(t.client.sessionNotFound(sanitizeTerminalText(trimmed), projectId));
-    }
-    target = decoded;
-  } else {
-    target = trimmed;
-    if (SESSION_ID_RE.test(target)) return target;
-  }
+  if (SESSION_ID_RE.test(trimmed)) return trimmed;
   const { agents } = await client.request<{ agents: Array<{ agentId: string }> }>(
     "GET",
     `/api/projects/${encodeURIComponent(projectId)}/agents`,
   );
   const candidates: string[] = [];
   for (const agent of agents) {
-    let sessions: SessionRef[];
-    try {
-      ({ sessions } = await client.request<{ sessions: SessionRef[] }>(
-        "GET",
-        `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agent.agentId)}/sessions`,
-      ));
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 404 && err.code === "agent_not_found") {
-        continue;
-      }
-      throw err;
-    }
+    const { sessions } = await client.request<{ sessions: SessionRef[] }>(
+      "GET",
+      `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agent.agentId)}/sessions`,
+    );
     for (const s of sessions) {
-      if (s.sessionId === "." || s.sessionId === "..") continue;
-      if (s.sessionId === target) {
-        client.bindSessionProject(s.sessionId, projectId);
-        return s.sessionId;
-      }
-      if (!exactOnly && s.sessionId.includes(target)) candidates.push(s.sessionId);
+      if (s.sessionId.includes(trimmed)) candidates.push(s.sessionId);
     }
   }
-  if (!exactOnly && candidates.length === 1) {
-    const chosen = candidates[0]!;
-    client.bindSessionProject(chosen, projectId);
-    return chosen;
-  }
-  if (exactOnly || candidates.length === 0) {
-    throw new Error(t.client.sessionNotFound(sanitizeTerminalText(target), projectId));
-  }
-  throw new Error(
-    t.client.sessionAmbiguous(sanitizeTerminalText(target), candidates.map(formatSessionRef)),
-  );
+  if (candidates.length === 1) return candidates[0]!;
+  if (candidates.length === 0) throw new Error(t.client.sessionNotFound(trimmed, projectId));
+  throw new Error(t.client.sessionAmbiguous(trimmed, candidates));
 }
 
 // ---------------------------------------------------------------------------

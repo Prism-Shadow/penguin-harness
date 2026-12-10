@@ -5,7 +5,8 @@ description: >-
   page (packages/landing), docs (packages/docs), component gallery (packages/ui-gallery),
   or shared UI package (packages/ui). Always inspect, reuse and extend shared UI first.
   Covers control behavior and cursors, theme tokens, icons, settings commits,
-  bilingual copy, popups, layout, motion, gradients, navigation and responsive forms.
+  bilingual copy, popups, layout, motion, gradients, navigation and responsive forms,
+  and the mandatory real-browser review of every UI change before it is reported.
 ---
 
 # Frontend conventions
@@ -17,6 +18,12 @@ that shape; do not introduce a styling dependency.
 
 This file records the decisions that already exist so they are not re-litigated per PR. Read
 `penguin-harness-dev` for the repo-wide contract (verification chain, changelog, two-repo layout).
+
+**Every UI change ends with a real-browser review**: push the PR, shoot the changed pages on vps4
+across widths, DPR, light and dark, two or more theme packs, zh and en, look at every shot
+yourself, measure each changed control against its nearest sibling page, fix and re-shoot, then
+report with the before and after paths in the PR. `reference/ui-review.md` has the process, the
+checklist and the failures that made it mandatory. Passing tests are not a UI review.
 
 ## Start in the shared UI package
 
@@ -290,6 +297,46 @@ of its list. A lock means access or secrecy and nothing else. A new glyph needs 
 theme's set — the line path, an Octicon, a 16×16 pixel grid and a duotone tint — and `filled`
 reads each set's filled table, so one key covers both states.
 
+**Never render a letter monogram as an icon or an avatar; use the default glyph for that kind.**
+A first letter on a coloured shape is the fallback this product does not use (owner 2026-12-08).
+An app, plugin app or workbench with no artwork of its own wears the default app icon
+(`DEFAULT_APP_ART`, its line glyph `DEFAULT_APP_GLYPH`) in its surface's form — the App Center
+tile and the sidebar's disc on the white tile (`DEFAULT_APP_HUE`), the blank icon's template (a
+pale grey square, its guide circle and corner lines, a blue dot) — one round shape, so it never reads as
+the App Center's four tiles, even at 20px in grey — bare elsewhere; `AppTileIcon`, `AppFaviconIcon` and `AppGlyphIcon` draw it
+when `art` / `glyph` is left out. A person is `UserAvatar`'s person glyph disc, an Agent its mascot (`AgentAvatar`), a
+user-defined provider group the cube on its hashed tint (`ProviderLogo`), a website the glyph of
+what it is for. An uploaded picture, where one exists, stays. Where several of a kind stand side
+by side, the name beside or over each tells them apart — never a letter.
+
+**App icons are full colour, phone style, and their colours are their own.** After iOS and
+ColorOS 17 (owner 2026-12-09: "色调太单一了…像iOS一样的图标风格…更加精致"), about half the apps
+sit on a saturated tile with a white object and half on the white tile with a vivid object. The
+colours come from one fixed palette, `app-art-palette.ts` — ten pigment ramps of six tones and ten
+tiles (white, graphite and eight saturated hues) — and are the same in every theme and mode, like a
+phone app's icon; the theme gives only the corner and the shadow the icon casts on the page
+(`--ui-app-tile-shadow` / `-sm`). This is the one approved gradient exception (deslop rule 20 lists
+the palette as a hex home); never read a theme token for an icon's colour.
+
+**Each app is one drawing, designed on its own.** An `AppArt`
+(`packages/ui/src/components/icons/app-tile-icon/`) names its tile and its main pigment and stacks
+path layers on a 48-unit grid: one crafted object, large and centred, two or three tones of one or
+two hues plus at most one small accent, lit from the top. A layer names its paint — one colour, a
+top-to-bottom pair or a `{ radial }` pair for a sphere (helpers in `art-paints.ts`: `lit`, `deep`,
+`pale`, `porcelain`, `gloss`) — and may bleed to the tile's edge. No stroke under 2 units; one
+metaphor per app; silhouettes stay apart at 16–20 px and in greyscale. The tile (`AppTileIcon`, the
+object casting a soft shadow in the tile's shade from 28 px up) and the sidebar disc
+(`AppFaviconIcon`, compact: `fine` layers drop out, or the artwork's own bolder `mark` where it
+would still blur at 14 px) draw the same artwork; every other surface draws its line glyph
+(`art.glyph`, or a system app's contribution glyph). A plugin without a screenshot cover wears the
+same icon, large on a field tinted with its hue (`Cover`'s `art`). The artwork lives in one
+registry, `app-art-registry.ts` — `APP_ART` by app id, `PLUGIN_ART` by our plugin's short name;
+`packages/web/src/lib/app-marks.ts` only turns an entry into its app id. A new app or plugin of ours gets a drawing there with a
+one-line brief above it; check it on the gallery's contact sheet (Foundations › Icons) at every
+size, in all three forms, light and dark, and the greyscale row. A third party's app or plugin
+gets no drawing: a monochrome SVG icon (`tint`) is its mark in white on a saturated tile picked
+from its id by a stable hash (`markTileOf`), anything else wears the default.
+
 Two marks deliberately live off that grid, because a two-stroke mark aliases when its grid and its
 render size disagree: `ChevronDown` (12×12, stroke 1.5) and `CloseIcon` (14×14, stroke 1.5). Charts,
 sparklines, the topology view, the ring gauges and the login background draw their own geometry and
@@ -534,7 +581,7 @@ A gradient carries the data's shape, a state transition, or — deliberately, an
 emphasis a surface carries; it is never atmosphere, a glow or a wash behind content (owner,
 2026-10-11: "UI 里面使用渐变一定要保持克制"). A surface that must stand apart does it with a flat
 token fill and its rule — Frost's navigation column is frosted glass over one flat field, with no
-wash. The five that stay, each with its job:
+wash. The six that stay, each with its job:
 
 - the running step's label sweep (`ui-activity`, Frost): the one signal that a step is in progress;
 - the streaming reply's veil (`ui-stream`, Frost): the newest lines are the faintest;
@@ -544,7 +591,10 @@ wash. The five that stay, each with its job:
 - the sweep across the brand name in the models page's TokenDance banner (`.banner-shimmer`): a
   deliberate emphasis on the sponsor's name, the one emphasis the banner carries (owner,
   2026-10-12: "这个是着重的"). An emphasis is allowed only like this: asked for, one word, one
-  surface, nothing else moving beside it.
+  surface, nothing else moving beside it;
+- an app icon's tile (`appTileMaterial`, the App Center tile and the sidebar's disc): a soft
+  top-to-bottom light falloff that makes the tile read as a material (owner, 2026-12-08), kept to
+  that one component.
 
 Rule 18 of the de-slop guard (`packages/ui/src/testing/deslop.ts`) fails a gradient in any other
 hook recipe, as a background or a mask. A gradient in app CSS outside a hook is review: name its job
@@ -703,3 +753,5 @@ pnpm format && pnpm format:check
 
 Playwright (`packages/web/e2e/`) only when selectors or flows move. On a shared machine, probe with
 `ss -tln` before picking ports, and never point `PENGUIN_HOME` at `~/.penguin`.
+
+Then the real-browser review in `reference/ui-review.md`, on the pushed branch, before you report.

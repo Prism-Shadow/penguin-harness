@@ -28,7 +28,7 @@ import electronUpdater from "electron-updater";
 import type {
   DesktopUpdateStatus,
   DesktopUpdaterCommandMessage,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-setting/types";
 import { resolveProfile } from "./app-identity.js";
 import { logLine } from "./desktop-log.js";
 import { feedUrlOverride, updateSourceConfig, updateSupport } from "./update-support.js";

@@ -30,7 +30,6 @@ import type { SseRevocation } from "@prismshadow/penguin-library-trace/history-s
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
-import { withSessionProjectScope } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { MachineAnswers } from "./answer-cache.js";
 import type { MachineEventHub } from "./event-hub.js";
 import type { HistoryCaller, MachineHistory } from "./history-routes.js";
@@ -307,31 +306,6 @@ export function machineSessionForward(
  * The route group in front of the Session routes. `/:sessionId/*` matches the Session's own
  * path as well as every path under it.
  */
-function ensureVaryHostProject(headers: Headers): void {
-  const existing = headers.get("vary");
-  if (
-    existing !== null &&
-    existing.split(",").some((part) => part.trim().toLowerCase() === "x-penguin-host-project")
-  ) {
-    return;
-  }
-  headers.append("vary", "x-penguin-host-project");
-}
-
-function finalizeVaryHostProject(c: Context<AppEnv>): void {
-  try {
-    ensureVaryHostProject(c.res.headers);
-  } catch {
-    const headers = new Headers(c.res.headers);
-    ensureVaryHostProject(headers);
-    c.res = new Response(c.res.body, {
-      status: c.res.status,
-      statusText: c.res.statusText,
-      headers,
-    });
-  }
-}
-
 export function sessionForwardRoutes(deps: {
   sessions: Pick<SessionIndex, "findById">;
   access: Pick<Access, "accessibleProjectIds">;
@@ -341,49 +315,9 @@ export function sessionForwardRoutes(deps: {
 }): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   app.use("/:sessionId/*", async (c, next) => {
-    c.header("vary", "x-penguin-host-project", { append: true });
     const sessionId = c.req.param("sessionId");
-    const hostProjectHeader = c.req.header("x-penguin-host-project");
-    if (hostProjectHeader !== undefined) {
-      let expectedProject: string;
-      try {
-        expectedProject = decodeURIComponent(hostProjectHeader);
-      } catch {
-        return c.json(
-          errorBody("session_not_found", "Session does not exist or you do not have access."),
-          { status: 404, headers: { vary: "x-penguin-host-project" } },
-        );
-      }
-      const local = deps.sessions.findById(sessionId);
-      const user = c.var.user;
-      if (local === null || local.projectId !== expectedProject) {
-        return c.json(
-          errorBody("session_not_found", "Session does not exist or you do not have access."),
-          { status: 404, headers: { vary: "x-penguin-host-project" } },
-        );
-      }
-      if (!deps.access.accessibleProjectIds(user.userId).includes(expectedProject)) {
-        if (user.isAdmin === true) {
-          return c.json(errorBody("session_forbidden", "This account may not read this Session."), {
-            status: 403,
-            headers: { vary: "x-penguin-host-project" },
-          });
-        }
-        return c.json(
-          errorBody("session_not_found", "Session does not exist or you do not have access."),
-          { status: 404, headers: { vary: "x-penguin-host-project" } },
-        );
-      }
-      await withSessionProjectScope(sessionId, expectedProject, () => next());
-      finalizeVaryHostProject(c);
-      return;
-    }
     const user = c.var.user;
-    if (!user.isAdmin || deps.sessions.findById(sessionId) !== null) {
-      await next();
-      finalizeVaryHostProject(c);
-      return;
-    }
+    if (!user.isAdmin || deps.sessions.findById(sessionId) !== null) return next();
     const answer = await deps.forward.forward(
       c.req.raw,
       sessionId,
@@ -393,13 +327,7 @@ export function sessionForwardRoutes(deps: {
         ...(deps.revocation !== undefined ? { revocation: () => deps.revocation!(c) } : {}),
       },
     );
-    if (answer !== null) {
-      const headers = new Headers(answer.headers);
-      ensureVaryHostProject(headers);
-      return new Response(answer.body, { status: answer.status, headers });
-    }
-    await next();
-    finalizeVaryHostProject(c);
+    return answer ?? next();
   });
   return app;
 }

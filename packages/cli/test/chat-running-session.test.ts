@@ -184,7 +184,7 @@ describe("chat --resume on a Session that is still running", () => {
     expect(occurrences(chat.printed(), "the fixture is stale.")).toBe(1);
     expect(session.tasks).toEqual([]);
     expect(chat.printed()).not.toContain("task_in_progress");
-    expect(chat.printed()).toContain(`penguin chat --resume id/${SESSION_ID}`);
+    expect(chat.printed()).toContain(`penguin chat --resume ${SESSION_ID}`);
   });
 
   it("sends a line typed meanwhile to the Task as steering", async () => {
@@ -326,7 +326,7 @@ describe("chat --resume on a Session that is still running", () => {
     expect(session.status).toBe("running");
     expect(session.aborts).toBe(0);
     expect(session.steers).toEqual([]);
-    expect(chat.printed()).toContain(`penguin chat --resume id/${SESSION_ID}`);
+    expect(chat.printed()).toContain(`penguin chat --resume ${SESSION_ID}`);
   });
 
   it("asks the approval the Task waits on and sends the answer back", async () => {

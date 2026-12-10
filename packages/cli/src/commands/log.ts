@@ -18,17 +18,13 @@ import type { Command } from "commander";
 import { StreamRenderer, dim, renderHistory } from "../render.js";
 import { parseDurationMs } from "../duration.js";
 import {
-  hintSessionRef,
   resolveAgentId,
   resolveConnection,
   resolveProjectId,
   ServerClient,
+  shortSessionId,
 } from "@prismshadow/penguin-server/cli";
-import {
-  activeSessionScopeFlags,
-  getSessionMessages,
-  resolveSessionTarget,
-} from "../server-session.js";
+import { getSessionMessages, resolveSessionTarget } from "../server-session.js";
 import { SessionStream, nextFrameOrDeadline } from "../server-task.js";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { Messages } from "@prismshadow/penguin-server/cli";
@@ -108,15 +104,7 @@ export function registerLogCommand(session: Command, t: Messages): void {
           if (frame === "timeout") {
             // Soft yield: stop following, exit 0 — the session is untouched.
             if (opts.json !== true) {
-              const boundProject = client.boundSessionProject(sessionId);
-              const scope = activeSessionScopeFlags(opts, client.conn, {
-                projectId,
-                ...(boundProject !== undefined ? { boundProject } : {}),
-              });
-              const hintRef = hintSessionRef(sessionId, {
-                enforceProject: boundProject !== undefined,
-              });
-              out.write(`${dim(t.client.stillRunning(hintRef, scope))}\n`);
+              out.write(`${dim(t.client.stillRunning(shortSessionId(sessionId)))}\n`);
             }
             break;
           }

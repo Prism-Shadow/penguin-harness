@@ -6,14 +6,14 @@
  * breaks where days were skipped), the KPI row's numbers, the alert list grouped by state, and
  * the two row tooltips that carry the figures the tables no longer spend a column on.
  */
+import type { UsageSeriesPoint } from "@prismshadow/penguin-server/api";
 import type {
   OrgBudgetAlert,
   OrgEmployeeState,
   OrgFinanceEmployee,
   OrgFinanceResponse,
   OrgFinanceTicket,
-  UsageSeriesPoint,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-organization/types";
 import type { Tone } from "@prismshadow/penguin-web/internal";
 import { employeeStateTone } from "./chart-view";
 

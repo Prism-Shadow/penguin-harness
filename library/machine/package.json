@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-machine",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "The machines domain: the ssh fleet's transport, the install and connect jobs, the machines service and its routes, the machines page's wire vocabulary, and the browser-extension pairing store. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -75,6 +75,10 @@
     "./handshake": {
       "types": "./dist/handshake.d.ts",
       "import": "./dist/handshake.js"
+    },
+    "./handshake-route": {
+      "types": "./dist/handshake-route.d.ts",
+      "import": "./dist/handshake-route.js"
     },
     "./history-paths": {
       "types": "./dist/history-paths.d.ts",
@@ -280,9 +284,10 @@
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
+    "@prismshadow/penguin-library-workspace": "workspace:*",
     "hono": "4.13.13",
-    "ws": "^8.18.3",
-    "tar": "^7.5.21"
+    "tar": "^7.5.21",
+    "ws": "^8.18.3"
   },
   "devDependencies": {
     "@prismshadow/penguin-hmr": "workspace:*",

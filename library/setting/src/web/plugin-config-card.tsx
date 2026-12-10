@@ -26,7 +26,10 @@
  * a boxed card (plugin-group-page.tsx); what it commits and when is the same.
  */
 import { Fragment, useState } from "react";
-import type { PluginConfigEntry, PluginConfigField } from "@prismshadow/penguin-server/api";
+import type {
+  PluginConfigEntry,
+  PluginConfigField,
+} from "@prismshadow/penguin-library-plugin/types";
 import { Button, toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {

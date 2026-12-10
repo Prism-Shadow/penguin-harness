@@ -27,27 +27,22 @@
  * a full session id needs no scope.
  * Docs: /docs/cli § "penguin session input".
  */
-import { CommanderError, type Command } from "commander";
+import type { Command } from "commander";
 import { isModelMessage, type AmspRecord } from "@prismshadow/penguin-core";
 import { toFallbackMarkdown } from "@prismshadow/a2ui";
 import { StreamRenderer, dim } from "../render.js";
 import { parseDurationMs } from "../duration.js";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import {
-  hintSessionRef,
   promptApproval,
   resolveAgentId,
   resolveConnection,
   resolveProjectId,
   ServerClient,
+  shortSessionId,
 } from "@prismshadow/penguin-server/cli";
 
-import {
-  activeSessionScopeFlags,
-  getSessionInfo,
-  getSessionMessages,
-  resolveSessionTarget,
-} from "../server-session.js";
+import { getSessionInfo, getSessionMessages, resolveSessionTarget } from "../server-session.js";
 import { SessionStream, watchTask } from "../server-task.js";
 
 /** The most recent complete assistant text of the main session (poll's snapshot); null when none exists yet. */
@@ -66,20 +61,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
   session
     .command("input [sessionId]")
     .description(t.input.desc)
-    .option(
-      "-m, --message <text>",
-      t.input.message,
-      (value: string, previous: string | undefined) => {
-        if (previous !== undefined) {
-          throw new CommanderError(
-            1,
-            "penguin.duplicateOption",
-            t.usage.duplicateOption("-m, --message"),
-          );
-        }
-        return value;
-      },
-    )
+    .option("-m, --message <text>", t.input.message)
     .option("--timeout <duration>", t.common.timeout)
     .option("--project-id <id>", t.common.projectId)
     .option("--agent-id <id>", t.common.latestAgentId)
@@ -106,16 +88,6 @@ export function registerInputCommand(session: Command, t: Messages): void {
       );
       if (sessionId === null) return; // no session to act on; the hint is already printed
       const out = process.stdout;
-      const encodedSessionId = encodeURIComponent(sessionId);
-      const boundProject = client.boundSessionProject(sessionId);
-      const hintRef = hintSessionRef(sessionId, {
-        enforceProject: boundProject !== undefined,
-      });
-      const scopeFor = (resolvedProjectId = projectId) =>
-        activeSessionScopeFlags(opts, client.conn, {
-          projectId: resolvedProjectId,
-          ...(boundProject !== undefined ? { boundProject } : {}),
-        });
 
       // —— Poll form (no -m): print the last answer, waiting out a running turn first ——
       if (opts.message === undefined) {
@@ -152,7 +124,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
           if (text !== null) out.write(`${toFallbackMarkdown(text)}\n`);
           else out.write(`${dim(t.input.noReplyYet())}\n`);
           if (status === "running") {
-            out.write(`${dim(t.client.stillRunning(hintRef, scopeFor(info.projectId)))}\n`);
+            out.write(`${dim(t.client.stillRunning(shortSessionId(sessionId)))}\n`);
           }
         }
         return;
@@ -164,13 +136,13 @@ export function registerInputCommand(session: Command, t: Messages): void {
       const post = async (running: boolean): Promise<void> => {
         if (running) {
           try {
-            await client.request("POST", `/api/sessions/${encodedSessionId}/steer`, { text });
+            await client.request("POST", `/api/sessions/${sessionId}/steer`, { text });
             return;
           } catch {
             // 409 not_running (the task just ended): fall through to a normal task.
           }
         }
-        await client.request("POST", `/api/sessions/${encodedSessionId}/tasks`, {
+        await client.request("POST", `/api/sessions/${sessionId}/tasks`, {
           input: [{ type: "text", text }],
         });
       };
@@ -181,7 +153,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
         const info = await getSessionInfo(client, sessionId);
         await post(info.status !== "idle");
         if (json) out.write(`${JSON.stringify({ sessionId, status: "running" })}\n`);
-        else out.write(`${dim(t.client.stillRunning(hintRef, scopeFor(info.projectId)))}\n`);
+        else out.write(`${dim(t.client.stillRunning(shortSessionId(sessionId)))}\n`);
         return;
       }
 
@@ -193,9 +165,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
         if (interrupted) return;
         interrupted = true;
         if (!json) out.write(`\n${t.taskInterrupted()}\n`);
-        void client
-          .request("POST", `/api/sessions/${encodedSessionId}/abort`)
-          .catch(() => undefined);
+        void client.request("POST", `/api/sessions/${sessionId}/abort`).catch(() => undefined);
       };
       process.on("SIGINT", onSigint);
       try {
@@ -220,7 +190,7 @@ export function registerInputCommand(session: Command, t: Messages): void {
               `${JSON.stringify({ sessionId, status: "running", text: texts.join("\n") })}\n`,
             );
           } else {
-            out.write(`${dim(t.client.stillRunning(hintRef, scopeFor()))}\n`);
+            out.write(`${dim(t.client.stillRunning(shortSessionId(sessionId)))}\n`);
           }
           return;
         }
