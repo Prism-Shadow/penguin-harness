@@ -28,14 +28,14 @@ import { nodeFloorRefusal } from "@prismshadow/penguin-core";
 import { packagedPlatform } from "./hmr/platform.js";
 import { answerStartingUpgrades, startingResponse } from "./hmr/starting.js";
 import {
-  createL0SysSurface,
-  isL0SysPath,
-  isL0SysRequest,
-  l0HttpsServerOptions,
-  readL0BootstrapStdin,
-  type L0BootstrapConfig,
-  type L0SysSurface,
-} from "./hmr/l0-sys.js";
+  createSysSurface,
+  isSysPath,
+  isSysRequest,
+  readSysBootstrapStdin,
+  sysHttpsServerOptions,
+  type SysBootstrapConfig,
+  type SysSurface,
+} from "./hmr/sys.js";
 import { liveNode } from "./hmr/live-node.js";
 import { carriedBody, syncCarriedImage } from "./carried-image.js";
 import type { PlatformApi, ServerHmrHost } from "./hmr/platform.js";
@@ -77,8 +77,8 @@ async function main(): Promise<void> {
   await server.ensureSoleInstance();
   server.listen();
   server.installProcessHandlers();
-  if (server.isL0Mode()) {
-    await server.startL0Surface();
+  if (server.isBareMode()) {
+    await server.startSysSurface();
   } else {
     await server.bootFullPlatform();
   }
@@ -106,13 +106,15 @@ class PenguinServer {
   private deps?: ServerBoot;
   /** Assigned by buildApp(). */
   private app?: ReturnType<typeof createApp>;
-  /** TLS options extracted by readBootstrap(); holds cert/key only, never the L0 Bearer token. */
-  private l0TlsOptions: HttpsServerOptions | null = null;
-  /** Handed off once to createL0SysSurface() and cleared immediately so the token stays closure-only. */
-  private pendingL0Bootstrap: L0BootstrapConfig | null = null;
-  /** Assigned by startL0Surface() when PENGUIN_L0_MODE=1. */
-  private l0Surface: L0SysSurface | null = null;
-  /** Single-flight latch for in-place L0 -> Full Mode promotion on the same port. */
+  /** TLS options extracted by readBootstrap(); holds cert/key only, never the Bearer token. */
+  private tlsOptions: HttpsServerOptions | null = null;
+  /** Handed off once to createSysSurface() and cleared immediately so the token stays closure-only. */
+  private pendingBootstrap: SysBootstrapConfig | null = null;
+  /** True when booted with `--bare` (or `{ bare: true }` in bootstrap stdin) without Full Mode. */
+  private bareMode = false;
+  /** Assigned by startSysSurface() when running with the `/api/v1/sys/*` control surface. */
+  private sysSurface: SysSurface | null = null;
+  /** Single-flight latch for in-place bare -> Full Mode promotion on the same port. */
   private promoteInFlight: Promise<void> | null = null;
   /** Assigned by listen(). */
   private httpServer!: ReturnType<typeof serve>;
@@ -169,35 +171,38 @@ class PenguinServer {
     loadDotenv({ quiet: true });
   }
 
-  isL0Mode(): boolean {
-    return process.env.PENGUIN_L0_MODE === "1";
+  isBareMode(): boolean {
+    return this.bareMode;
   }
 
   async readBootstrap(): Promise<void> {
-    if (process.env.PENGUIN_BOOTSTRAP_STDIN === "1") {
-      const cfg = await readL0BootstrapStdin();
-      this.l0TlsOptions = l0HttpsServerOptions(cfg);
-      if (this.isL0Mode()) this.pendingL0Bootstrap = cfg;
-    } else if (this.isL0Mode()) {
-      console.error("PENGUIN_L0_MODE=1 requires PENGUIN_BOOTSTRAP_STDIN=1 with TLS 1.3 + token.");
+    const args = new Set(process.argv.slice(2));
+    const bareArg = args.has("--bare");
+    if (args.has("--bootstrap-stdin")) {
+      const cfg = await readSysBootstrapStdin();
+      this.tlsOptions = sysHttpsServerOptions(cfg);
+      this.bareMode = bareArg || cfg.bare === true;
+      if (this.bareMode) this.pendingBootstrap = cfg;
+    } else if (bareArg) {
+      console.error("--bare requires --bootstrap-stdin with TLS 1.3 credentials and Bearer token.");
       process.exit(1);
     }
   }
 
-  async startL0Surface(): Promise<void> {
+  async startSysSurface(): Promise<void> {
     await this.bound;
-    const bootstrap = this.pendingL0Bootstrap!;
-    this.pendingL0Bootstrap = null;
+    const bootstrap = this.pendingBootstrap!;
+    this.pendingBootstrap = null;
     const host = this.createHost();
-    this.l0Surface = createL0SysSurface(bootstrap, {
+    this.sysSurface = createSysSurface(bootstrap, {
       hmrProbe: (req) => probeEndpoint(host, req),
       hmrBlob: (req) => blobEndpoint(host, req),
       promote: () => this.promoteToFull(),
       isPromoted: () => this.app !== undefined,
     });
-    this.l0Surface.attachUpgrade(this.httpServer as unknown as HttpServer);
+    this.sysSurface.attachUpgrade(this.httpServer as unknown as HttpServer);
     if (this.ipv6Loopback !== null) {
-      this.l0Surface.attachUpgrade(this.ipv6Loopback as unknown as HttpServer);
+      this.sysSurface.attachUpgrade(this.ipv6Loopback as unknown as HttpServer);
     }
   }
 
@@ -233,9 +238,9 @@ class PenguinServer {
   }
 
   /**
-   * Promotes this running single-port server from bare L0 mode to Full Mode in-place.
-   * Pre-boot migration failures leave L0 clean and retryable; once HMR/DB boot begins, a failure
-   * stays latched so callers restart the server rather than retrying on partially booted state.
+   * Promotes this running single-port server from bare mode to Full Mode in-place.
+   * Pre-boot migration failures leave bare mode clean and retryable; once HMR/DB boot begins, a
+   * failure stays latched so callers restart the server rather than retrying on dirty state.
    */
   async promoteToFull(): Promise<void> {
     if (this.shuttingDown) throw new Error("Server is shutting down");
@@ -488,26 +493,26 @@ class PenguinServer {
    * ephemeral one) waits for onListening().
    */
   private scheme(): "https" | "http" {
-    return this.l0TlsOptions !== null ? "https" : "http";
+    return this.tlsOptions !== null ? "https" : "http";
   }
 
   private serveOptions(hostname: string, port: number) {
     return {
       // `env` carries the Node request: app.ts sets an event stream's idle timeout on its socket.
       fetch: (request: Request, env: Parameters<ReturnType<typeof createApp>["fetch"]>[1]) => {
-        if (this.l0Surface !== null && isL0SysRequest(request.url)) {
-          return this.l0Surface.fetch(request);
+        if (this.sysSurface !== null && isSysRequest(request.url)) {
+          return this.sysSurface.fetch(request);
         }
         return (
-          this.app?.fetch(request, env) ?? this.l0Surface?.fetch(request) ?? startingResponse()
+          this.app?.fetch(request, env) ?? this.sysSurface?.fetch(request) ?? startingResponse()
         );
       },
       hostname,
       port,
-      ...(this.l0TlsOptions !== null
+      ...(this.tlsOptions !== null
         ? {
             createServer: https.createServer,
-            serverOptions: this.l0TlsOptions,
+            serverOptions: this.tlsOptions,
           }
         : {}),
     };
@@ -526,7 +531,7 @@ class PenguinServer {
     );
     answerStartingUpgrades(
       this.httpServer as unknown as HttpServer,
-      () => this.app !== undefined || this.l0Surface !== null,
+      () => this.app !== undefined || this.sysSurface !== null,
     );
   }
 
@@ -542,16 +547,16 @@ class PenguinServer {
     if (this.config.portFile !== null) {
       writePortFile(this.config.portFile, port);
     }
-    if (this.l0TlsOptions !== null) {
+    if (this.tlsOptions !== null) {
       process.stdout.write(
-        `PENGUIN_L0_READY ${JSON.stringify({
+        `PENGUIN_SYS_READY ${JSON.stringify({
           ready: true,
-          mode: this.isL0Mode() ? "l0" : "full",
+          mode: this.isBareMode() ? "bare" : "full",
           scheme: "https",
           host: this.config.host,
           port,
           pid: process.pid,
-          instanceId: this.l0Surface?.instanceId ?? null,
+          instanceId: this.sysSurface?.instanceId ?? null,
         })}\n`,
       );
     }
@@ -605,7 +610,7 @@ class PenguinServer {
   private onListening(port: number): void {
     console.log(`penguin-server started: ${this.scheme()}://${this.appHost()}:${port}`);
     console.log(`Data root: ${this.config.root}`);
-    if (!this.isL0Mode()) {
+    if (!this.isBareMode()) {
       console.log(`SQLite: ${this.config.dbPath}`);
       // Named for the same reason the data root is: it is the one path the static tail
       // serves from when no pushed web version is restored, and the only trace of a wrong
@@ -696,13 +701,13 @@ class PenguinServer {
     });
     answerStartingUpgrades(
       loopback as unknown as HttpServer,
-      () => this.app !== undefined || this.l0Surface !== null,
+      () => this.app !== undefined || this.sysSurface !== null,
     );
     // The terminal stream is bound on every listener in buildApp(), this one included, or
     // the terminal only works on whichever address the browser happened to resolve; a
     // loopback opened after buildApp() (never in practice) gets it here.
-    if (this.l0Surface !== null) {
-      this.l0Surface.attachUpgrade(loopback as unknown as HttpServer);
+    if (this.sysSurface !== null) {
+      this.sysSurface.attachUpgrade(loopback as unknown as HttpServer);
     }
     if (this.app !== undefined) {
       attachTerminalWebSocket(loopback as unknown as HttpServer, this.terminalWebSocketDeps());
@@ -719,7 +724,7 @@ class PenguinServer {
     const base = platformUpgradeDeps(this.deps!.hmr, (line: string) => console.log(line));
     return {
       ...base,
-      reserved: (pathname: string) => base.reserved(pathname) || isL0SysPath(pathname),
+      reserved: (pathname: string) => base.reserved(pathname) || isSysPath(pathname),
     };
   }
 
@@ -751,7 +756,7 @@ class PenguinServer {
     if (this.shuttingDown) return;
     this.shuttingDown = true;
     console.log(`Received ${signal}, shutting down…`);
-    await this.l0Surface?.dispose();
+    await this.sysSurface?.dispose();
     if (this.promoteInFlight !== null) {
       const settled = await Promise.race([
         this.promoteInFlight.then(
@@ -762,7 +767,7 @@ class PenguinServer {
       ]);
       if (!settled) {
         this.cleanupInstanceFiles();
-        process.exit(exitCode ?? 1);
+        process.exit(exitCode ?? process.exitCode ?? 1);
       }
     }
     if (this.deps !== undefined) {

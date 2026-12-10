@@ -1,8 +1,8 @@
 /**
- * Minimal L0 TLS 1.3 bootstrap and Sys-over-HTTP/WS control surface (`/api/v1/sys/*`),
+ * Minimal TLS 1.3 bootstrap and Sys-over-HTTP/WS control surface (`/api/v1/sys/*`),
  * wired directly into `packages/server/src/index.ts` (`PenguinServer`).
  *
- * Trust model (`penguin-specs/specs/l0-kernel.vil`):
+ * Trust model:
  * - Pre-auth boundary (strict): pure TCP TLS 1.3 with PQ KEX (`SecP384r1MLKEM1024:MLKEM1024:MLKEM768`)
  *   and `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256`, positive leaf allowlist
  *   (`ECDSA P-384` or `ML-DSA-65`), >= 256-bit Bearer token from one-shot `stdin` retained in
@@ -12,7 +12,7 @@
  *   authority, so post-auth endpoints avoid arbitrary rate/size caps and rely on standard Node/ws
  *   streams (`createWebSocketStream` + `pipeline`) and `child_process` lifecycle events.
  *   `WS /api/v1/sys/forward` is a pure raw TCP byte tunnel (no in-band text control frames).
- * - Bare L0 HMR push binds directly to `probeEndpoint` and `blobEndpoint` (never `upgradeEndpoint`).
+ * - Bare HMR push binds directly to `probeEndpoint` and `blobEndpoint` (never `upgradeEndpoint`).
  */
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -29,68 +29,68 @@ import { HMR_BLOBS_PATH, HMR_PROBE_PATH } from "@prismshadow/penguin-hmr";
 import { createWebSocketStream, WebSocketServer } from "ws";
 import type { RawData, WebSocket } from "ws";
 
-export const L0_SYS_PREFIX = "/api/v1/sys";
-export const L0_SYS_HEALTH_PATH = `${L0_SYS_PREFIX}/health`;
-export const L0_SYS_SPAWN_PATH = `${L0_SYS_PREFIX}/spawn`;
-export const L0_SYS_FORWARD_PATH = `${L0_SYS_PREFIX}/forward`;
-export const L0_SYS_PROMOTE_PATH = `${L0_SYS_PREFIX}/promote`;
+export const SYS_PREFIX = "/api/v1/sys";
+export const SYS_HEALTH_PATH = `${SYS_PREFIX}/health`;
+export const SYS_SPAWN_PATH = `${SYS_PREFIX}/spawn`;
+export const SYS_FORWARD_PATH = `${SYS_PREFIX}/forward`;
+export const SYS_PROMOTE_PATH = `${SYS_PREFIX}/promote`;
 
-export const L0_TLS_GROUPS = "SecP384r1MLKEM1024:MLKEM1024:MLKEM768";
-export const L0_TLS_CIPHERS = "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256";
+export const SYS_TLS_GROUPS = "SecP384r1MLKEM1024:MLKEM1024:MLKEM768";
+export const SYS_TLS_CIPHERS = "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256";
 
 const MAX_BOOTSTRAP_BYTES = 256 * 1024;
 const WS_HIGH_WATER = 256 * 1024;
 const DISPOSE_KILL_GRACE_MS = 500;
 const DEFAULT_ALLOWED_HOSTS = ["127.0.0.1", "localhost", "[::1]"] as const;
-const STRIPPED_ENV_PREFIXES = ["PENGUIN_BOOTSTRAP_", "PENGUIN_L0_"] as const;
 const STRIPPED_ENV_KEYS = new Set(["PENGUIN_DESKTOP_TOKEN", "PENGUIN_SEED_ADMIN_PASSWORD"]);
 
-export interface L0BootstrapConfig {
+export interface SysBootstrapConfig {
   keyPem: string;
   certPem: string;
   token: string;
   allowedHosts?: string[];
+  bare?: boolean;
 }
 
-export interface L0SysSurfaceDeps {
-  /** Direct bare-L0 HMR probe handler (`POST /api/hmr/assets/probe`). */
+export interface SysSurfaceDeps {
+  /** Direct bare-mode HMR probe handler (`POST /api/hmr/assets/probe`). */
   hmrProbe?: (request: Request) => Promise<Response>;
-  /** Direct bare-L0 HMR blob handler (`PUT /api/hmr/blobs/:sha`). */
+  /** Direct bare-mode HMR blob handler (`PUT /api/hmr/blobs/:sha`). */
   hmrBlob?: (request: Request) => Promise<Response>;
-  /** Promotes the running single-port `PenguinServer` from bare L0 mode to Full Mode in-place. */
+  /** Promotes the running single-port `PenguinServer` from bare mode to Full Mode in-place. */
   promote?: () => Promise<void>;
   /** True once the full platform App is live on the same port. */
   isPromoted?: () => boolean;
 }
 
-export interface L0SysSurface {
+export interface SysSurface {
   readonly instanceId: string;
   fetch(request: Request): Promise<Response>;
   attachUpgrade(server: HttpServer): void;
   dispose(): Promise<void>;
 }
 
-export function isL0SysPath(pathname: string): boolean {
-  return pathname === L0_SYS_PREFIX || pathname.startsWith(`${L0_SYS_PREFIX}/`);
+export function isSysPath(pathname: string): boolean {
+  return pathname === SYS_PREFIX || pathname.startsWith(`${SYS_PREFIX}/`);
 }
 
-export function isL0SysRequest(url: string): boolean {
+export function isSysRequest(url: string): boolean {
   try {
-    return isL0SysPath(new URL(url).pathname);
+    return isSysPath(new URL(url).pathname);
   } catch {
     return false;
   }
 }
 
-/** Node `https.createServer` options enforcing TLS 1.3 + PQ-hybrid KEX + AES-256-GCM-SHA384. */
-export function l0HttpsServerOptions(bootstrap: L0BootstrapConfig): HttpsServerOptions {
+/** Node `https.createServer` options enforcing TLS 1.3 + PQ KEX (`SYS_TLS_GROUPS`) + `SYS_TLS_CIPHERS`. */
+export function sysHttpsServerOptions(bootstrap: SysBootstrapConfig): HttpsServerOptions {
   return {
     key: bootstrap.keyPem,
     cert: bootstrap.certPem,
     minVersion: "TLSv1.3",
     maxVersion: "TLSv1.3",
-    ecdhCurve: L0_TLS_GROUPS,
-    ciphers: L0_TLS_CIPHERS,
+    ecdhCurve: SYS_TLS_GROUPS,
+    ciphers: SYS_TLS_CIPHERS,
   };
 }
 
@@ -112,24 +112,22 @@ function parseAuthority(raw: string): { host: string; hostname: string; hasPort:
 function normalizeAllowedHosts(raw: unknown): string[] {
   if (raw === undefined) return [...DEFAULT_ALLOWED_HOSTS];
   if (!Array.isArray(raw) || raw.length === 0) {
-    throw new Error("L0 bootstrap allowedHosts must be a non-empty array of valid authorities");
+    throw new Error("Bootstrap allowedHosts must be a non-empty array of valid authorities");
   }
   return raw.map((entry) => {
     const parsed = typeof entry === "string" ? parseAuthority(entry) : null;
-    if (parsed === null) throw new Error(`L0 bootstrap allowedHosts contains invalid authority`);
+    if (parsed === null) throw new Error("Bootstrap allowedHosts contains invalid authority");
     return parsed.host;
   });
 }
 
 /** Validates token, allowlists P-384 / ML-DSA-65 leaf cert, and checks OpenSSL secure context. */
-export function validateL0Bootstrap(config: Partial<L0BootstrapConfig>): L0BootstrapConfig {
+export function validateSysBootstrap(config: Partial<SysBootstrapConfig>): SysBootstrapConfig {
   if (typeof config.keyPem !== "string" || typeof config.certPem !== "string") {
-    throw new Error("L0 bootstrap requires PEM keyPem and certPem");
+    throw new Error("Bootstrap requires PEM keyPem and certPem");
   }
   if (typeof config.token !== "string" || !/^[\x21-\x7e]{32,}$/.test(config.token)) {
-    throw new Error(
-      "L0 bootstrap token must be printable ASCII (no whitespace), at least 32 chars",
-    );
+    throw new Error("Bootstrap token must be printable ASCII (no whitespace), at least 32 chars");
   }
   const x509 = new crypto.X509Certificate(config.certPem);
   const keyType = x509.publicKey.asymmetricKeyType;
@@ -138,36 +136,37 @@ export function validateL0Bootstrap(config: Partial<L0BootstrapConfig>): L0Boots
   const isMlDsa65 = (keyType as string | undefined)?.toLowerCase() === "ml-dsa-65";
   if (!isP384 && !isMlDsa65) {
     throw new Error(
-      `L0 bootstrap requires an ECDSA P-384 or ML-DSA-65 certificate (got ${keyType ?? "unknown"}${curve ? `/${curve}` : ""})`,
+      `Bootstrap requires an ECDSA P-384 or ML-DSA-65 certificate (got ${keyType ?? "unknown"}${curve ? `/${curve}` : ""})`,
     );
   }
-  const normalized: L0BootstrapConfig = {
+  const normalized: SysBootstrapConfig = {
     keyPem: config.keyPem,
     certPem: config.certPem,
     token: config.token,
     allowedHosts: normalizeAllowedHosts(config.allowedHosts),
+    ...(config.bare === true ? { bare: true } : {}),
   };
-  tls.createSecureContext(l0HttpsServerOptions(normalized));
+  tls.createSecureContext(sysHttpsServerOptions(normalized));
   return normalized;
 }
 
-/** Reads one-shot `{ keyPem, certPem, token, allowedHosts? }` JSON from `stdin`. */
-export async function readL0BootstrapStdin(
+/** Reads one-shot `{ keyPem, certPem, token, allowedHosts?, bare? }` JSON from `stdin`. */
+export async function readSysBootstrapStdin(
   stream: NodeJS.ReadableStream = process.stdin,
-): Promise<L0BootstrapConfig> {
+): Promise<SysBootstrapConfig> {
   const chunks: Buffer[] = [];
   let total = 0;
   for await (const chunk of stream) {
     const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     total += buf.byteLength;
     if (total > MAX_BOOTSTRAP_BYTES) {
-      throw new Error("L0 bootstrap stdin payload exceeds 256 KiB limit");
+      throw new Error("Bootstrap stdin payload exceeds 256 KiB limit");
     }
     chunks.push(buf);
   }
   const raw = Buffer.concat(chunks).toString("utf8").trim();
-  if (raw === "") throw new Error("PENGUIN_BOOTSTRAP_STDIN=1 set but stdin was empty");
-  return validateL0Bootstrap(JSON.parse(raw) as Partial<L0BootstrapConfig>);
+  if (raw === "") throw new Error("--bootstrap-stdin set but stdin was empty");
+  return validateSysBootstrap(JSON.parse(raw) as Partial<SysBootstrapConfig>);
 }
 
 function timingEqualStrings(a: string, b: string): boolean {
@@ -192,7 +191,6 @@ function buildChildEnv(extra?: Record<string, string>): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) {
     if (v === undefined || STRIPPED_ENV_KEYS.has(k)) continue;
-    if (STRIPPED_ENV_PREFIXES.some((p) => k.startsWith(p))) continue;
     env[k] = v;
   }
   if (extra !== undefined && typeof extra === "object" && !Array.isArray(extra)) {
@@ -219,11 +217,11 @@ function pipeChildOutput(
   });
 }
 
-/** Creates the minimal L0 HTTP + WebSocket surface under `/api/v1/sys/*`. */
-export function createL0SysSurface(
-  bootstrap: L0BootstrapConfig,
-  deps: L0SysSurfaceDeps = {},
-): L0SysSurface {
+/** Creates the minimal Sys HTTP + WebSocket surface under `/api/v1/sys/*`. */
+export function createSysSurface(
+  bootstrap: SysBootstrapConfig,
+  deps: SysSurfaceDeps = {},
+): SysSurface {
   const token = bootstrap.token;
   const instanceId = crypto.randomBytes(8).toString("hex");
   const allowedHosts = new Set(normalizeAllowedHosts(bootstrap.allowedHosts));
@@ -379,17 +377,17 @@ export function createL0SysSurface(
     if (!check.ok) return c.json({ error: check.code }, check.status);
     await next();
   });
-  app.get(L0_SYS_HEALTH_PATH, (c) =>
+  app.get(SYS_HEALTH_PATH, (c) =>
     c.json({
       ok: true,
-      mode: isPromoted() ? "full" : "l0",
+      mode: isPromoted() ? "full" : "bare",
       instanceId,
       node: process.version,
       openssl: process.versions.openssl,
       activeSpawns: activeChildren.size,
     }),
   );
-  app.post(L0_SYS_PROMOTE_PATH, async (c) => {
+  app.post(SYS_PROMOTE_PATH, async (c) => {
     if (deps.promote === undefined) return c.json({ error: "promote_unavailable" }, 501);
     try {
       await deps.promote();
@@ -425,7 +423,7 @@ export function createL0SysSurface(
           if (!isPromoted()) refuseUpgrade(socket, 400);
           return;
         }
-        if (!isL0SysPath(url.pathname)) {
+        if (!isSysPath(url.pathname)) {
           if (!isPromoted()) refuseUpgrade(socket, 404);
           return;
         }
@@ -436,11 +434,11 @@ export function createL0SysSurface(
           authorization: req.headers.authorization,
         });
         if (!check.ok) return void refuseUpgrade(socket, check.status);
-        if (url.pathname !== L0_SYS_SPAWN_PATH && url.pathname !== L0_SYS_FORWARD_PATH) {
+        if (url.pathname !== SYS_SPAWN_PATH && url.pathname !== SYS_FORWARD_PATH) {
           return void refuseUpgrade(socket, 404);
         }
         wss.handleUpgrade(req, socket, head, (ws) => {
-          if (url.pathname === L0_SYS_SPAWN_PATH) handleSpawn(ws);
+          if (url.pathname === SYS_SPAWN_PATH) handleSpawn(ws);
           else handleForward(ws, url);
         });
       });

@@ -9,26 +9,26 @@ import tls from "node:tls";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import {
-  createL0SysSurface,
-  L0_SYS_FORWARD_PATH,
-  L0_SYS_HEALTH_PATH,
-  L0_SYS_PROMOTE_PATH,
-  L0_SYS_SPAWN_PATH,
-  L0_TLS_CIPHERS,
-  L0_TLS_GROUPS,
-  l0HttpsServerOptions,
-  validateL0Bootstrap,
-} from "../src/hmr/l0-sys.js";
+  createSysSurface,
+  SYS_FORWARD_PATH,
+  SYS_HEALTH_PATH,
+  SYS_PROMOTE_PATH,
+  SYS_SPAWN_PATH,
+  SYS_TLS_CIPHERS,
+  SYS_TLS_GROUPS,
+  sysHttpsServerOptions,
+  validateSysBootstrap,
+} from "../src/hmr/sys.js";
 
 const TOKEN = "a".repeat(64);
-const hasL0TlsRuntime = (() => {
+const hasPqTlsRuntime = (() => {
   if (spawnSync("openssl", ["version"], { stdio: "ignore" }).status !== 0) return false;
   try {
     tls.createSecureContext({
       minVersion: "TLSv1.3",
       maxVersion: "TLSv1.3",
-      ecdhCurve: L0_TLS_GROUPS,
-      ciphers: L0_TLS_CIPHERS,
+      ecdhCurve: "SecP384r1MLKEM1024",
+      ciphers: "TLS_AES_256_GCM_SHA384",
     });
     return true;
   } catch {
@@ -58,7 +58,103 @@ function makeSelfSigned(dir: string, name: string, args: string[]) {
   return { keyPem: fs.readFileSync(keyFile, "utf8"), certPem: fs.readFileSync(certFile, "utf8") };
 }
 
-describe.runIf(hasL0TlsRuntime)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket control", () => {
+describe("Sys bootstrap token validation and HTTP surface", () => {
+  it("rejects short or non-ASCII tokens before touching TLS", () => {
+    expect(() => validateSysBootstrap({ keyPem: "k", certPem: "c", token: "short" })).toThrow(
+      /32 chars/,
+    );
+    expect(() =>
+      validateSysBootstrap({ keyPem: "k", certPem: "c", token: `${"a".repeat(40)}é` }),
+    ).toThrow(/ASCII/);
+  });
+
+  it("enforces Origin, Host (incl :443 pin), Bearer, direct HMR push routes, and promote isolation", async () => {
+    let promoted = false;
+    let probeHits = 0;
+    let blobHits = 0;
+    const surface = createSysSurface(
+      { keyPem: "", certPem: "", token: TOKEN, allowedHosts: ["127.0.0.1"] },
+      {
+        hmrProbe: async () => {
+          probeHits += 1;
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        },
+        hmrBlob: async () => {
+          blobHits += 1;
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        },
+        promote: async () => {
+          promoted = true;
+        },
+        isPromoted: () => promoted,
+      },
+    );
+    const req = (pathname: string, init: RequestInit = {}) =>
+      surface.fetch(new Request(`https://127.0.0.1${pathname}`, init));
+    const auth = { host: "127.0.0.1:4443", authorization: `Bearer ${TOKEN}` };
+
+    expect((await req(SYS_HEALTH_PATH, { headers: { host: "127.0.0.1" } })).status).toBe(401);
+    expect((await req(SYS_HEALTH_PATH, { headers: { ...auth, origin: "null" } })).status).toBe(403);
+    expect((await req(SYS_HEALTH_PATH, { headers: { ...auth, host: "evil.test" } })).status).toBe(
+      403,
+    );
+
+    const pinned443 = createSysSurface({
+      keyPem: "",
+      certPem: "",
+      token: TOKEN,
+      allowedHosts: ["127.0.0.1:443"],
+    });
+    expect(
+      (
+        await pinned443.fetch(
+          new Request(`https://127.0.0.1${SYS_HEALTH_PATH}`, {
+            headers: { host: "127.0.0.1:8080", authorization: `Bearer ${TOKEN}` },
+          }),
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await pinned443.fetch(
+          new Request(`https://127.0.0.1${SYS_HEALTH_PATH}`, {
+            headers: { host: "127.0.0.1", authorization: `Bearer ${TOKEN}` },
+          }),
+        )
+      ).status,
+    ).toBe(200);
+    await pinned443.dispose();
+
+    const health = await req(SYS_HEALTH_PATH, { headers: auth });
+    expect(health.status).toBe(200);
+    expect(health.headers.get("cache-control")).toBe("no-store");
+    expect(((await health.json()) as { mode: string }).mode).toBe("bare");
+
+    expect((await req("/api/hmr/upgrade", { method: "POST", headers: auth })).status).toBe(404);
+    expect((await req("/api/hmr/assets/probe", { method: "POST", headers: auth })).status).toBe(
+      200,
+    );
+    expect((await req("/api/hmr/blobs/deadbeef", { method: "PUT", headers: auth })).status).toBe(
+      200,
+    );
+    expect({ probeHits, blobHits, promoted }).toEqual({
+      probeHits: 1,
+      blobHits: 1,
+      promoted: false,
+    });
+
+    expect((await req(SYS_PROMOTE_PATH, { method: "POST", headers: auth })).status).toBe(200);
+    expect(
+      ((await (await req(SYS_HEALTH_PATH, { headers: auth })).json()) as { mode: string }).mode,
+    ).toBe("full");
+    expect((await req("/api/hmr/assets/probe", { method: "POST", headers: auth })).status).toBe(
+      404,
+    );
+    await surface.dispose();
+  });
+});
+
+describe.runIf(hasPqTlsRuntime)("Sys TLS 1.3 bootstrap and WebSocket control", () => {
   let tmpDir = "";
   let p384: { keyPem: string; certPem: string };
   let p256: { keyPem: string; certPem: string };
@@ -66,7 +162,7 @@ describe.runIf(hasL0TlsRuntime)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSock
   let otherP384: { keyPem: string; certPem: string };
 
   beforeAll(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "l0-sys-test-"));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "sys-surface-test-"));
     p384 = makeSelfSigned(tmpDir, "p384", [
       "-newkey",
       "ec",
@@ -92,84 +188,22 @@ describe.runIf(hasL0TlsRuntime)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSock
     if (tmpDir !== "") fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it("allowlists P-384, rejects P-256 / RSA / mismatched pairs, and rejects invalid bootstrap config", () => {
-    expect(() => validateL0Bootstrap({ ...p384, token: TOKEN })).not.toThrow();
-    expect(() => validateL0Bootstrap({ ...p256, token: TOKEN })).toThrow(/P-384 or ML-DSA-65/);
-    expect(() => validateL0Bootstrap({ ...rsa, token: TOKEN })).toThrow(/P-384 or ML-DSA-65/);
+  it("allowlists P-384, rejects P-256 / RSA / mismatched pairs, and rejects invalid allowedHosts", () => {
+    expect(() => validateSysBootstrap({ ...p384, token: TOKEN })).not.toThrow();
+    expect(() => validateSysBootstrap({ ...p256, token: TOKEN })).toThrow(/P-384 or ML-DSA-65/);
+    expect(() => validateSysBootstrap({ ...rsa, token: TOKEN })).toThrow(/P-384 or ML-DSA-65/);
     expect(() =>
-      validateL0Bootstrap({ keyPem: p384.keyPem, certPem: otherP384.certPem, token: TOKEN }),
+      validateSysBootstrap({ keyPem: p384.keyPem, certPem: otherP384.certPem, token: TOKEN }),
     ).toThrow();
-    expect(() => validateL0Bootstrap({ ...p384, token: "short" })).toThrow(/32 chars/);
-    expect(() => validateL0Bootstrap({ ...p384, token: TOKEN, allowedHosts: [] })).toThrow(
+    expect(() => validateSysBootstrap({ ...p384, token: TOKEN, allowedHosts: [] })).toThrow(
       /non-empty/,
     );
   });
 
-  it("enforces Origin, Host, Bearer, direct HMR push routes, and promote isolation", async () => {
-    let promoted = false;
-    let probeHits = 0;
-    let blobHits = 0;
-    const surface = createL0SysSurface(
-      { ...p384, token: TOKEN, allowedHosts: ["127.0.0.1"] },
-      {
-        hmrProbe: async () => {
-          probeHits += 1;
-          return new Response(JSON.stringify({ ok: true }), { status: 200 });
-        },
-        hmrBlob: async () => {
-          blobHits += 1;
-          return new Response(JSON.stringify({ ok: true }), { status: 200 });
-        },
-        promote: async () => {
-          promoted = true;
-        },
-        isPromoted: () => promoted,
-      },
-    );
-    const req = (pathname: string, init: RequestInit = {}) =>
-      surface.fetch(new Request(`https://127.0.0.1${pathname}`, init));
-    const auth = { host: "127.0.0.1:4443", authorization: `Bearer ${TOKEN}` };
-
-    expect((await req(L0_SYS_HEALTH_PATH, { headers: { host: "127.0.0.1" } })).status).toBe(401);
-    expect((await req(L0_SYS_HEALTH_PATH, { headers: { ...auth, origin: "null" } })).status).toBe(
-      403,
-    );
-    expect(
-      (await req(L0_SYS_HEALTH_PATH, { headers: { ...auth, host: "evil.test" } })).status,
-    ).toBe(403);
-
-    const health = await req(L0_SYS_HEALTH_PATH, { headers: auth });
-    expect(health.status).toBe(200);
-    expect(health.headers.get("cache-control")).toBe("no-store");
-    expect(((await health.json()) as { mode: string }).mode).toBe("l0");
-
-    expect((await req("/api/hmr/upgrade", { method: "POST", headers: auth })).status).toBe(404);
-    expect((await req("/api/hmr/assets/probe", { method: "POST", headers: auth })).status).toBe(
-      200,
-    );
-    expect((await req("/api/hmr/blobs/deadbeef", { method: "PUT", headers: auth })).status).toBe(
-      200,
-    );
-    expect({ probeHits, blobHits, promoted }).toEqual({
-      probeHits: 1,
-      blobHits: 1,
-      promoted: false,
-    });
-
-    expect((await req(L0_SYS_PROMOTE_PATH, { method: "POST", headers: auth })).status).toBe(200);
-    expect(
-      ((await (await req(L0_SYS_HEALTH_PATH, { headers: auth })).json()) as { mode: string }).mode,
-    ).toBe("full");
-    expect((await req("/api/hmr/assets/probe", { method: "POST", headers: auth })).status).toBe(
-      404,
-    );
-    await surface.dispose();
-  });
-
-  it("runs spawn (catching sync errors) and loopback TCP forward over TLS 1.3", async () => {
-    const bootstrap = validateL0Bootstrap({ ...p384, token: TOKEN, allowedHosts: ["127.0.0.1"] });
-    const surface = createL0SysSurface(bootstrap);
-    const server = https.createServer(l0HttpsServerOptions(bootstrap));
+  it("runs spawn (catching sync errors, stripping secrets) and loopback TCP forward over TLS 1.3", async () => {
+    const bootstrap = validateSysBootstrap({ ...p384, token: TOKEN, allowedHosts: ["127.0.0.1"] });
+    const surface = createSysSurface(bootstrap);
+    const server = https.createServer(sysHttpsServerOptions(bootstrap));
     surface.attachUpgrade(server as unknown as http.Server);
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     const { port } = server.address() as net.AddressInfo;
@@ -178,20 +212,20 @@ describe.runIf(hasL0TlsRuntime)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSock
     await new Promise<void>((r) => echoServer.listen(0, "127.0.0.1", r));
     const echoPort = (echoServer.address() as net.AddressInfo).port;
 
-    const prevL0 = process.env.PENGUIN_L0_MODE;
-    process.env.PENGUIN_L0_MODE = "1";
+    const prevToken = process.env.PENGUIN_DESKTOP_TOKEN;
+    process.env.PENGUIN_DESKTOP_TOKEN = "secret-desktop-token";
     try {
       const wsOpts = {
         ca: p384.certPem,
         minVersion: "TLSv1.3" as const,
-        ecdhCurve: L0_TLS_GROUPS,
-        ciphers: L0_TLS_CIPHERS,
+        ecdhCurve: SYS_TLS_GROUPS,
+        ciphers: SYS_TLS_CIPHERS,
         headers: { Authorization: `Bearer ${TOKEN}`, Host: `127.0.0.1:${port}` },
       };
 
       const out = await new Promise<{ stdout: string; exitCode: number | null }>(
         (resolve, reject) => {
-          const ws = new WebSocket(`wss://127.0.0.1:${port}${L0_SYS_SPAWN_PATH}`, wsOpts);
+          const ws = new WebSocket(`wss://127.0.0.1:${port}${SYS_SPAWN_PATH}`, wsOpts);
           const chunks: Buffer[] = [];
           let exitCode: number | null = null;
           ws.on("open", () => {
@@ -200,7 +234,7 @@ describe.runIf(hasL0TlsRuntime)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSock
                 file: process.execPath,
                 args: [
                   "-e",
-                  "process.stdout.write(String(process.env.PENGUIN_L0_MODE ?? 'stripped'))",
+                  "process.stdout.write(String(process.env.PENGUIN_DESKTOP_TOKEN ?? 'stripped'))",
                 ],
               }),
             );
@@ -218,7 +252,7 @@ describe.runIf(hasL0TlsRuntime)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSock
       expect(out).toEqual({ stdout: "stripped", exitCode: 0 });
 
       const syncErrClose = await new Promise<number>((resolve, reject) => {
-        const ws = new WebSocket(`wss://127.0.0.1:${port}${L0_SYS_SPAWN_PATH}`, wsOpts);
+        const ws = new WebSocket(`wss://127.0.0.1:${port}${SYS_SPAWN_PATH}`, wsOpts);
         ws.on("open", () => ws.send(JSON.stringify({ file: "bad\0bin" })));
         ws.on("close", (code) => resolve(code));
         ws.on("error", reject);
@@ -227,20 +261,20 @@ describe.runIf(hasL0TlsRuntime)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSock
 
       const echoed = await new Promise<string>((resolve, reject) => {
         const ws = new WebSocket(
-          `wss://127.0.0.1:${port}${L0_SYS_FORWARD_PATH}?port=${echoPort}`,
+          `wss://127.0.0.1:${port}${SYS_FORWARD_PATH}?port=${echoPort}`,
           wsOpts,
         );
-        ws.on("open", () => ws.send(Buffer.from("ping-l0"), { binary: true }));
+        ws.on("open", () => ws.send(Buffer.from("ping-sys"), { binary: true }));
         ws.on("message", (data: Buffer) => {
           ws.close();
           resolve(data.toString("utf8"));
         });
         ws.on("error", reject);
       });
-      expect(echoed).toBe("ping-l0");
+      expect(echoed).toBe("ping-sys");
     } finally {
-      if (prevL0 === undefined) delete process.env.PENGUIN_L0_MODE;
-      else process.env.PENGUIN_L0_MODE = prevL0;
+      if (prevToken === undefined) delete process.env.PENGUIN_DESKTOP_TOKEN;
+      else process.env.PENGUIN_DESKTOP_TOKEN = prevToken;
       await surface.dispose();
       await Promise.all([
         new Promise<void>((r) => server.close(() => r())),
