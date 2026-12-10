@@ -22,11 +22,11 @@ export function PlanStreaming() {
         <PlanSteps>
           <PlanStep>
             <PlanStepTitle>
-              Run <code className="font-mono">{uploadStory.spec}</code> until it fails
+              Run <code className="font-mono">{uploadStory.spec.split("/").pop()}</code> until it fails
             </PlanStepTitle>
           </PlanStep>
           <PlanStep>
-            <PlanStepTitle>Wait for the file input before clicking Upload</PlanStepTitle>
+            <PlanStepTitle>Wait for the file input</PlanStepTitle>
           </PlanStep>
         </PlanSteps>
       </PlanContent>

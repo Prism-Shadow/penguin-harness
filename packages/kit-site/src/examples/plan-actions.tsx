@@ -20,6 +20,8 @@ import { uploadStory } from "../blocks/demo-data"
 // The plan of the running session "Fix the flaky upload test" (demo-data `sessions.uploadTest`): the
 // test clicked Upload before the file input mounted, and the check runs it 20 times (`uploadStory`).
 
+const specName = uploadStory.spec.split("/").pop()
+
 export function PlanActions() {
   return (
     <Plan className="max-w-md">
@@ -38,15 +40,15 @@ export function PlanActions() {
         <PlanSteps>
           <PlanStep>
             <PlanStepTitle>
-              Run <code className="font-mono">{uploadStory.spec}</code> until it fails
+              Run <code className="font-mono">{specName}</code> until it fails
             </PlanStepTitle>
           </PlanStep>
           <PlanStep>
-            <PlanStepTitle>Wait for the file input before clicking Upload</PlanStepTitle>
+            <PlanStepTitle>Wait for the file input</PlanStepTitle>
           </PlanStep>
           <PlanStep>
             <PlanStepTitle>
-              Check it with <code className="font-mono">{uploadStory.check.command}</code>
+              {`Run it ${uploadStory.check.runs} times`}
             </PlanStepTitle>
           </PlanStep>
         </PlanSteps>

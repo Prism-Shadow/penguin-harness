@@ -16,7 +16,7 @@ import { uploadStory } from "../blocks/demo-data"
 // The plan of the upload-test session: the fix goes up as a pull request once it passes every run.
 const plan = [
   "Read the upload test",
-  "Wait for the file input before upload",
+  "Wait for the file input",
   `Run the test ${uploadStory.check.runs} times`,
   `Open pull request #${uploadStory.pr.number}`,
 ]

@@ -20,7 +20,7 @@ export function SeparatorList() {
       <Separator />
       <dl className="flex items-center justify-between gap-4">
         <dt className="shrink-0">Workspace</dt>
-        <dd className="text-muted-foreground min-w-0 truncate font-mono">{workspacePath}</dd>
+        <dd className="text-muted-foreground min-w-0 font-mono wrap-anywhere">{workspacePath}</dd>
       </dl>
     </div>
   )

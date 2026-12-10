@@ -28,13 +28,13 @@ export function SubagentBasic() {
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle>Ran <code className="font-mono">grep -rn refresh packages/web/test</code></TraceTitle>
+              <TraceTitle title="grep -rn refresh packages/web/test">Searched for <code className="font-mono">refresh</code></TraceTitle>
             </TraceLine>
             <TraceLine>
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle>Ran <code className="font-mono">sed -n 40,50p packages/web/test/session-list.spec.ts</code></TraceTitle>
+              <TraceTitle title="packages/web/test/session-list.spec.ts">Read <code className="font-mono">session-list.spec.ts</code></TraceTitle>
             </TraceLine>
           </Trace>
           <p>The test fails when a refresh lands between the click and the selection.</p>

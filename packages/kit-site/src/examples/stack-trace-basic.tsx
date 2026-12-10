@@ -19,7 +19,6 @@ const STACK = `TypeError: Cannot read properties of undefined (reading 'title')
     at SessionRow (${listFile}:42:31)
     at SessionList (${listFile}:18:12)
     at renderWithHooks (node_modules/react-dom/cjs/react-dom.development.js:14985:18)
-    at mountIndeterminateComponent (node_modules/react-dom/cjs/react-dom.development.js:17811:13)
     at beginWork (node_modules/react-dom/cjs/react-dom.development.js:19049:16)
     at performUnitOfWork (node_modules/react-dom/cjs/react-dom.development.js:22776:12)
     at workLoopSync (node_modules/react-dom/cjs/react-dom.development.js:22707:5)`

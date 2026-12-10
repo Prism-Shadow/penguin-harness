@@ -28,13 +28,13 @@ export function SubagentRunning() {
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle>Ran <code className="font-mono">grep -rn refresh packages/web/test</code></TraceTitle>
+              <TraceTitle title="grep -rn refresh packages/web/test">Searched for <code className="font-mono">refresh</code></TraceTitle>
             </TraceLine>
             <TraceLine status="running">
               <TraceIcon>
                 <LoaderCircleIcon className="animate-spin" />
               </TraceIcon>
-              <TraceTitle>Running <code className="font-mono">sed -n 40,50p packages/web/test/session-list.spec.ts</code></TraceTitle>
+              <TraceTitle title="packages/web/test/session-list.spec.ts">Reading <code className="font-mono">session-list.spec.ts</code></TraceTitle>
             </TraceLine>
           </Trace>
         </TraceCollapsibleContent>

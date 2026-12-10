@@ -7,7 +7,7 @@ import {
 
 export function ToggleGroupDisabled() {
   return (
-    <ToggleGroup disabled>
+    <ToggleGroup disabled defaultValue={["bold"]}>
       <ToggleGroupItem value="bold" aria-label="Toggle bold">
         <Bold />
       </ToggleGroupItem>
