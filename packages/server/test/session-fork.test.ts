@@ -23,6 +23,8 @@
  *   rewritten too.
  * - An in-session switch's Trace handoff is rewritten to name the fork and the fork's copy of the
  *   file it points at.
+ * - A compaction that handed off carries the hand-off on its end: in the fork it names the fork's
+ *   copies too, and still reads the same as the text the fork's next file opens with.
  * - Concurrent forks get unique Sessions and never overwrite the source.
  * - A user without Project access is not told the endpoint exists.
  */
@@ -64,7 +66,7 @@ import type {
 import { apiClient, createTestApp, provisionUser, writeTraceFile, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { RuntimeSession } from "../src/runtime/session-manager.js";
+import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { rewriteSummaryPaths } from "../src/services/trace-service.js";
 import { fakeSession } from "./fixtures/session.js";
 
@@ -990,6 +992,94 @@ describe("session fork", () => {
     await expect(
       fs.access(path.join(path.dirname(sourceFile), `${forkId}_001.jsonl`)),
     ).resolves.toBeUndefined();
+  });
+
+  it("a compaction's recorded hand-off names the fork's copies, and still matches the text the fork's next file opens with", async () => {
+    const { scratch } = await seedSource();
+    const sourceFile = path.join(
+      tracesDir(t.root, projectId, "default_agent"),
+      "2026-08-14",
+      `${SID}_001.jsonl`,
+    );
+    const plan = modelVisiblePath(path.join(scratch, "handoff", "plan.md"));
+    const note = buildContextSummaryText(
+      `No summary could be written.\nTrace file (JSONL, one record per line): ${sourceFile}\nHand-off file: ${plan}`,
+    );
+    // Shard 1 ends on a compaction its provider refused; shard 2 opens with the hand-off note.
+    await fs.appendFile(
+      sourceFile,
+      [
+        at(
+          "2026-08-14T10:01:05.000Z",
+          compactionBegin({ reason: "context", mode: "summarize", context: 500, turns: 2 }),
+        ),
+        at(
+          "2026-08-14T10:01:05.400Z",
+          compactionEnd({
+            reason: "context",
+            mode: "summarize",
+            status: "completed",
+            errorCode: "rejected",
+            errorMessage: "prompt is too long",
+            handoff: { text: note, tracePath: sourceFile },
+          }),
+        ),
+      ]
+        .map((message) => JSON.stringify(message))
+        .join("\n") + "\n",
+      "utf8",
+    );
+    await writeTraceFile(t.root, projectId, "default_agent", "2026-08-14", SID, 2, [
+      at(
+        "2026-08-14T10:01:05.000Z",
+        sessionMeta({
+          session_id: SID,
+          provider: "custom",
+          model_id: "fork-model",
+          model_context_window: 10_000,
+          system_prompt: `Session ${SID}; scratchpad ${modelVisiblePath(scratch)}`,
+          agent_state: path.join(
+            t.root,
+            "projects",
+            projectId,
+            "agents",
+            "default_agent",
+            "agent_state",
+          ),
+          workspace,
+          source: "user",
+        }),
+      ),
+      at("2026-08-14T10:01:06.000Z", userText(note)),
+      at("2026-08-14T10:01:07.000Z", userText("after the hand-off")),
+      at("2026-08-14T10:01:08.000Z", requestBegin()),
+      at("2026-08-14T10:01:09.000Z", assistantText("carried on")),
+      at("2026-08-14T10:01:10.000Z", requestEnd("completed")),
+      at("2026-08-14T10:01:10.100Z", tokenUsage(counts(300), counts(100))),
+    ]);
+
+    const fork = (await (
+      await api.post(`/api/sessions/${SID}/fork`, { position: { fileIndex: 2, ordinal: 4 } })
+    ).json()) as SessionForkResponse;
+    const forkId = fork.session.sessionId;
+    const shard = async (index: number) =>
+      parseTraceLines(
+        await fs.readFile(
+          path.join(path.dirname(sourceFile), `${forkId}_00${index}.jsonl`),
+          "utf8",
+        ),
+      );
+    const end = (await shard(1)).at(-1)!.payload as {
+      type: string;
+      handoff?: { text: string; trace_path?: string };
+    };
+    const opening = ((await shard(2))[1]!.payload as { text: string }).text;
+    const forkFile = path.join(path.dirname(sourceFile), `${forkId}_001.jsonl`);
+
+    expect(end.type).toBe("compaction_end");
+    expect(end.handoff).toEqual({ text: opening, trace_path: forkFile });
+    expect(opening).toContain(forkFile);
+    expect(opening).not.toContain(SID);
   });
 
   it("gives concurrent forks unique Sessions without overwriting the source", async () => {

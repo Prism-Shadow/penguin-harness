@@ -1,8 +1,9 @@
 import { Fragment, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
+import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 
 import {
+  AppGlyphIcon,
   Dropdown,
   Heading,
   ICON_SIZE,
@@ -16,6 +17,7 @@ import {
   PENGUIN_LOGO_URL,
   S,
   VersionStamp,
+  appGlyphOf,
   openAppInfo,
   useLocale,
   useProject,
@@ -23,7 +25,6 @@ import {
   useVersionInfo,
   versionBadgeFor,
 } from "@prismshadow/penguin-web/internal";
-import { SkillIcon } from "@prismshadow/penguin-web/internal-hub";
 
 import { EXAMPLE_TASKS, type ExampleTaskId } from "./example-tasks";
 import { PromptActionRow, type PromptAction } from "./prompt-action-row";
@@ -287,11 +288,12 @@ function AppPickList({
                 checked={on}
                 onSelect={() => onPick(app)}
                 glyph={
-                  <SkillIcon
-                    icon={app.icon}
-                    fallback={ICONS.appWindow}
+                  // The app's bare mark, as every app entry outside the App Center draws it.
+                  <AppGlyphIcon
+                    glyph={appGlyphOf(app)}
+                    image={app.icon ?? null}
                     size={ICON_SIZE.inlineGlyph}
-                    className="shrink-0 text-fg-subtle"
+                    className="text-fg-subtle"
                   />
                 }
                 label={

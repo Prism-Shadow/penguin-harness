@@ -4,6 +4,7 @@ import {
   addTokenCounts,
   approvalDecision,
   assistantText,
+  compactionEnd,
   emptyTokenCounts,
   isCompleteModelMessage,
   partialText,
@@ -92,6 +93,24 @@ describe("builders", () => {
       "images" in
         partialToolCallOutput({ eventType: "delta", toolCallId: "c", images: [] }).payload,
     ).toBe(false);
+  });
+
+  it("a compaction end that completed without a summary carries the hand-off, the Trace path only when there is one", () => {
+    const degraded = { reason: "context", mode: "summarize", status: "completed" } as const;
+    const text = "[context_summary]\nthe note\n[/context_summary]";
+    expect(
+      compactionEnd({
+        ...degraded,
+        errorCode: "rejected",
+        handoff: { text, tracePath: "/traces/s_001.jsonl" },
+      }).payload,
+    ).toMatchObject({
+      error_code: "rejected",
+      handoff: { text, trace_path: "/traces/s_001.jsonl" },
+    });
+    // A Session that writes no Trace has no file to name; a full summary has no hand-off.
+    expect(compactionEnd({ ...degraded, handoff: { text } }).payload.handoff).toEqual({ text });
+    expect("handoff" in compactionEnd(degraded).payload).toBe(false);
   });
 
   it("adds token counts", () => {

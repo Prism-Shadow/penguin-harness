@@ -20,7 +20,7 @@
 
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
 export * from "./lib/account-sync/cache";
-export { LAUNCHER_HIDDEN_KEY, STEER_MODE_KEY } from "./lib/account-sync/prefs";
+export { LAUNCHER_HIDDEN_KEY, PLUGINS_LAYOUT_KEY, STEER_MODE_KEY } from "./lib/account-sync/prefs";
 export { onCommand } from "./lib/shortcuts/dispatcher";
 export * from "./lib/shortcuts/chord";
 export * from "./api/client";
@@ -241,6 +241,7 @@ export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
 export * from "./lib/page-slot";
 export * from "./lib/page-workspace-context";
+export * from "./lib/page-reload";
 export {
   BUILTIN_PRESETS,
   PERMISSION_LEVEL_GLYPH,
@@ -271,6 +272,7 @@ export type {
 export * from "./lib/plugin-config-event";
 export { randomHex } from "./lib/random-id";
 export * from "./lib/reply-link";
+export * from "./lib/app-route";
 export { inEditable, writeSelectionCopy } from "./lib/selection-copy";
 export {
   LINK_MENU_ITEMS,
@@ -306,6 +308,7 @@ export * from "./lib/session-row-contributions";
 export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-seen";
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
+export * from "./lib/app-marks";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export * from "./lib/shortcuts/types";
@@ -381,6 +384,7 @@ export * from "./lib/use-visual-viewport-height";
 export * from "./lib/shortcuts/terminal-clipboard";
 export * from "./lib/shortcuts/terminal-keys";
 export * from "./lib/terminal-http";
+export * from "./lib/terminal-failure";
 export { SETTINGS_SCOPE } from "@prismshadow/penguin-library-setting/web/lib/unsaved/scopes";
 
 // Leaf bindings for the plugin web half's shared lib layer (moved in S20-S22; the entities

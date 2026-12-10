@@ -2,13 +2,39 @@
  * reply-link.ts: how an href in a conversation's Markdown is sorted (resolveReplyLink) and what a
  * click on each kind does (replyLinkBehavior). The hrefs here are the shapes the renderer
  * actually hands the link adapter — micromark percent-encodes non-ASCII, and react-markdown
- * empties any scheme it does not trust — which md.test.ts pins through the real pipeline.
+ * empties any scheme it does not trust — which md.test.ts pins through the real pipeline. A route
+ * is whatever the live page table answers (lib/app-route.ts); the table here holds the shapes the
+ * App's modules declare.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { MouseEvent } from "react";
 import { NEW_TAB, replyLinkBehavior, resolveReplyLink } from "../src/lib/reply-link";
+import { isAppRoute } from "../src/web-app/match-live-page";
+import type { WebAppPage } from "../src/web-app/page-table";
 
 const WS = "/home/user/workspaces/tmp-1";
+
+const page = (path: string): WebAppPage => ({
+  id: path,
+  key: path,
+  path,
+  frame: "shell",
+  nav: "none",
+  admin: false,
+  released: true,
+  order: 0,
+  Component: () => null,
+});
+/** Home's catch-all, conversations, company mode, an Agent's page and a workbench's pages. */
+const PAGES = [
+  "*",
+  "/chat/:sessionId?",
+  "/org/*",
+  "/agents/:agentId",
+  "/app/:projectId/:agentId/:workbenchId",
+  "/app/:projectId/:agentId/:workbenchId/:tabKey",
+].map(page);
+const ROUTES = (pathname: string) => isAppRoute(PAGES, pathname);
 
 describe("resolveReplyLink", () => {
   it("a relative href is a Workspace file", () => {
@@ -104,20 +130,52 @@ describe("resolveReplyLink", () => {
     expect(resolveReplyLink("%E9%B9", WS)).toEqual({ kind: "none" });
   });
 
-  it("an internal /chat/:sessionId or /org route resolves as a route", () => {
-    expect(resolveReplyLink("/chat/session-2026-11-19-09-52-07-48a86320", WS)).toEqual({
+  it("a path a page of the table answers resolves as a route", () => {
+    expect(
+      resolveReplyLink("/chat/session-2026-11-19-09-52-07-48a86320", WS, null, ROUTES),
+    ).toEqual({
       kind: "route",
       to: "/chat/session-2026-11-19-09-52-07-48a86320",
     });
-    expect(resolveReplyLink("/chat/2556a209", WS)).toEqual({ kind: "route", to: "/chat/2556a209" });
-    expect(resolveReplyLink("/org", WS)).toEqual({ kind: "route", to: "/org" });
-    expect(resolveReplyLink("/org/tickets", WS)).toEqual({
+    expect(resolveReplyLink("/chat/2556a209", WS, null, ROUTES)).toEqual({
+      kind: "route",
+      to: "/chat/2556a209",
+    });
+    expect(resolveReplyLink("/org", WS, null, ROUTES)).toEqual({ kind: "route", to: "/org" });
+    expect(resolveReplyLink("/org/tickets", WS, null, ROUTES)).toEqual({
       kind: "route",
       to: "/org/tickets",
     });
-    expect(resolveReplyLink("/org/tickets?state=open#top", WS)).toEqual({
+    expect(resolveReplyLink("/org/tickets?state=open#top", WS, null, ROUTES)).toEqual({
       kind: "route",
       to: "/org/tickets?state=open#top",
+    });
+    // The conversations page answers its bare path too.
+    expect(resolveReplyLink("/chat", WS, null, ROUTES)).toEqual({ kind: "route", to: "/chat" });
+  });
+
+  it("a workbench page link is a route, its query and hash kept", () => {
+    const task = "/app/proj-1/agent-1/llamaboard/main?at=%2Ftasks%2Frun-7";
+    expect(resolveReplyLink(task, WS, null, ROUTES)).toEqual({ kind: "route", to: task });
+    expect(resolveReplyLink("/app/proj-1/agent-1/llamaboard#top", WS, null, ROUTES)).toEqual({
+      kind: "route",
+      to: "/app/proj-1/agent-1/llamaboard#top",
+    });
+    expect(
+      resolveReplyLink(`http://localhost:17469${task}`, WS, "http://localhost:17469", ROUTES),
+    ).toEqual({ kind: "route", to: task });
+  });
+
+  it("with no page table, no path is a route", () => {
+    expect(resolveReplyLink("/chat/2556a209", WS)).toEqual({ kind: "none" });
+    expect(resolveReplyLink("/app/proj-1/agent-1/llamaboard/main", WS)).toEqual({ kind: "none" });
+  });
+
+  it("a rooted path inside the Workspace is its file, even where a route shares its shape", () => {
+    const ws = "/app/workspace";
+    expect(resolveReplyLink("/app/workspace/out/report.html", ws, null, ROUTES)).toEqual({
+      kind: "file",
+      path: "out/report.html",
     });
   });
 
@@ -125,27 +183,29 @@ describe("resolveReplyLink", () => {
     const origin = "http://localhost:17469";
     // The URL parser's normalization is what the origin comparison reads, so case, default
     // ports and protocol-relative spellings all land on the route; query and hash ride.
-    expect(resolveReplyLink("http://localhost:17469/chat/2556a209", WS, origin)).toEqual({
+    expect(resolveReplyLink("http://localhost:17469/chat/2556a209", WS, origin, ROUTES)).toEqual({
       kind: "route",
       to: "/chat/2556a209",
     });
-    expect(resolveReplyLink("HTTP://LOCALHOST:17469/chat/x?y=1#z", WS, origin)).toEqual({
+    expect(resolveReplyLink("HTTP://LOCALHOST:17469/chat/x?y=1#z", WS, origin, ROUTES)).toEqual({
       kind: "route",
       to: "/chat/x?y=1#z",
     });
-    expect(resolveReplyLink("//localhost:17469/org/tickets", WS, origin)).toEqual({
+    expect(resolveReplyLink("//localhost:17469/org/tickets", WS, origin, ROUTES)).toEqual({
       kind: "route",
       to: "/org/tickets",
     });
-    expect(resolveReplyLink("http://localhost:17469/chat/../chat/x", WS, origin)).toEqual({
+    expect(resolveReplyLink("http://localhost:17469/chat/../chat/x", WS, origin, ROUTES)).toEqual({
       kind: "route",
       to: "/chat/x",
     });
-    expect(resolveReplyLink("HTTP://LOCALHOST/chat/x?y=1#z", WS, "http://localhost")).toEqual({
+    expect(
+      resolveReplyLink("HTTP://LOCALHOST/chat/x?y=1#z", WS, "http://localhost", ROUTES),
+    ).toEqual({
       kind: "route",
       to: "/chat/x?y=1#z",
     });
-    expect(resolveReplyLink("http://localhost:80/chat/x", WS, "http://localhost")).toEqual({
+    expect(resolveReplyLink("http://localhost:80/chat/x", WS, "http://localhost", ROUTES)).toEqual({
       kind: "route",
       to: "/chat/x",
     });
@@ -154,25 +214,25 @@ describe("resolveReplyLink", () => {
   it("an absolute URL on another origin — another deployment's port included — stays external", () => {
     const origin = "http://localhost:17469";
     // Same host, another port: another deployment on this machine is not this app.
-    expect(resolveReplyLink("http://localhost:9200/chat/2556a209", WS, origin)).toEqual({
+    expect(resolveReplyLink("http://localhost:9200/chat/2556a209", WS, origin, ROUTES)).toEqual({
       kind: "external",
     });
-    expect(resolveReplyLink("http://localhost:9200/org/tickets", WS, origin)).toEqual({
+    expect(resolveReplyLink("http://localhost:9200/org/tickets", WS, origin, ROUTES)).toEqual({
       kind: "external",
     });
     // A different spelling of the same machine is a different origin, not this app.
-    expect(resolveReplyLink("http://127.0.0.1:17469/chat/2556a209", WS, origin)).toEqual({
+    expect(resolveReplyLink("http://127.0.0.1:17469/chat/2556a209", WS, origin, ROUTES)).toEqual({
       kind: "external",
     });
     // Another scheme, or no page origin known: a URL carrying its own host is never claimed.
-    expect(resolveReplyLink("https://localhost:17469/chat/2556a209", WS, origin)).toEqual({
+    expect(resolveReplyLink("https://localhost:17469/chat/2556a209", WS, origin, ROUTES)).toEqual({
       kind: "external",
     });
-    expect(resolveReplyLink("http://localhost:17469/chat/2556a209", WS)).toEqual({
+    expect(resolveReplyLink("http://localhost:17469/chat/2556a209", WS, null, ROUTES)).toEqual({
       kind: "external",
     });
     // On its own origin, a URL that is not a route path is still just another page.
-    expect(resolveReplyLink("http://localhost:17469/file.md", WS, origin)).toEqual({
+    expect(resolveReplyLink("http://localhost:17469/file.md", WS, origin, ROUTES)).toEqual({
       kind: "external",
     });
   });
@@ -188,23 +248,23 @@ describe("resolveReplyLink", () => {
       "http://localhost./chat/x",
       "https://example.com/org/tickets",
     ]) {
-      expect(resolveReplyLink(href, WS)).toEqual({ kind: "external" });
+      expect(resolveReplyLink(href, WS, null, ROUTES)).toEqual({ kind: "external" });
     }
   });
 
-  it("a path that is not an app route goes on to the file sorting, as before", () => {
-    // The URL parser normalizes these first: what is left is outside both route families, and
-    // the chat family is one non-empty segment, as the id itself is.
-    expect(resolveReplyLink("/chat/", WS)).toEqual({ kind: "none" });
-    expect(resolveReplyLink("/chat", WS)).toEqual({ kind: "none" });
-    expect(resolveReplyLink("/chat//", WS)).toEqual({ kind: "none" });
-    expect(resolveReplyLink("/chat/x/y", WS)).toEqual({ kind: "none" });
-    expect(resolveReplyLink("/chat/x/../..", WS)).toEqual({ kind: "none" });
-    expect(resolveReplyLink("http://localhost/chat/x/../../etc", WS)).toEqual({
+  it("a path only home's catch-all answers is no route and goes on to the file sorting", () => {
+    // The URL parser normalizes these first; what is left matches no page but `*`.
+    expect(resolveReplyLink("/chat/x/y", WS, null, ROUTES)).toEqual({ kind: "none" });
+    expect(resolveReplyLink("/chat/x/../..", WS, null, ROUTES)).toEqual({ kind: "none" });
+    expect(resolveReplyLink("/etc/hosts", WS, null, ROUTES)).toEqual({ kind: "none" });
+    expect(resolveReplyLink("/app/proj-1", WS, null, ROUTES)).toEqual({ kind: "none" });
+    expect(resolveReplyLink("http://localhost/chat/x/../../etc", WS, null, ROUTES)).toEqual({
       kind: "external",
     });
-    expect(resolveReplyLink("http://localhost/file.md", WS)).toEqual({ kind: "external" });
-    expect(resolveReplyLink(`${WS}/out/pelican-bike.html`, WS)).toEqual({
+    expect(resolveReplyLink("http://localhost/file.md", WS, "http://localhost", ROUTES)).toEqual({
+      kind: "external",
+    });
+    expect(resolveReplyLink(`${WS}/out/pelican-bike.html`, WS, null, ROUTES)).toEqual({
       kind: "file",
       path: "out/pelican-bike.html",
     });
@@ -262,7 +322,12 @@ describe("replyLinkBehavior", () => {
     const openFile = vi.fn();
     const openRoute = vi.fn();
     for (const href of ["../secret.txt", "/etc/hosts", ""]) {
-      const behavior = replyLinkBehavior(href, { workspace: WS, openFile, openRoute });
+      const behavior = replyLinkBehavior(href, {
+        workspace: WS,
+        isRoute: ROUTES,
+        openFile,
+        openRoute,
+      });
       expect(behavior.target).toBeUndefined();
       const event = click();
       behavior.onClick!(event);
@@ -307,6 +372,7 @@ describe("replyLinkBehavior", () => {
     const openRoute = vi.fn();
     const behavior = replyLinkBehavior("/chat/session-2026-11-19-09-52-07-48a86320", {
       workspace: WS,
+      isRoute: ROUTES,
       openFile,
       openRoute,
     });
@@ -318,12 +384,31 @@ describe("replyLinkBehavior", () => {
     expect(openFile).not.toHaveBeenCalled();
   });
 
+  it("a workbench page link navigates in place to its route, query kept", () => {
+    const openFile = vi.fn();
+    const openRoute = vi.fn();
+    const task = "/app/proj-1/agent-1/llamaboard/main?at=%2Ftasks%2Frun-7";
+    const behavior = replyLinkBehavior(task, {
+      workspace: WS,
+      isRoute: ROUTES,
+      openFile,
+      openRoute,
+    });
+    expect(behavior.target).toBeUndefined();
+    const event = click();
+    behavior.onClick!(event);
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(openRoute).toHaveBeenCalledExactlyOnceWith(task);
+    expect(openFile).not.toHaveBeenCalled();
+  });
+
   it("a route on the page's own origin navigates in-place on a plain click and is the browser's on a modified one", () => {
     const openRoute = vi.fn();
     const href = "http://localhost:17469/chat/2556a209";
     const behavior = replyLinkBehavior(href, {
       workspace: WS,
       origin: "http://localhost:17469",
+      isRoute: ROUTES,
       openFile: vi.fn(),
       openRoute,
     });
@@ -344,6 +429,7 @@ describe("replyLinkBehavior", () => {
     const behavior = replyLinkBehavior("http://localhost:9200/chat/2556a209", {
       workspace: WS,
       origin: "http://localhost:17469",
+      isRoute: ROUTES,
       openFile: vi.fn(),
       openRoute,
     });

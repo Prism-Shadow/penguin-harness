@@ -474,10 +474,13 @@ export interface CompactionItem extends RequestFailureFacts {
   /**
    * The text the next context opened with in the summary's place: the row's hand-over section,
    * and with it a completion without a full summary. A compaction that gave no summary opens it
-   * with the hand-off note, or, for a model switch, the Trace hand-over; either joins the
-   * compaction's own row. A switch whose current model could not be reached sent no compaction
-   * request and wrote no compaction pair, so its row is the hand-over's alone: settled
-   * `completed`, with no error pair and no times (see foldContextOpening).
+   * with the hand-off note, or, for a model switch, the Trace hand-over, and says so on its
+   * end (`compaction_end.handoff`), which is where the row takes it from, live and from history
+   * alike. Two rows take it from the text the next context opened with instead (see
+   * foldContextOpening): one whose end was written before that field, and the row of a switch
+   * whose current model could not be reached — it sent no compaction request and wrote no
+   * compaction pair, so its row is the hand-over's alone: settled `completed`, with no error
+   * pair and no times.
    */
   handover?: CompactionHandover;
 }
@@ -2130,12 +2133,20 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       // An end that says something failed keeps what its details report: the model the closing
       // context ran on (the next context's session_meta comes after this end) and the time.
       const facts = degraded || p.status !== "completed" ? failureFacts(model, tsMs) : {};
+      // The hand-off the end carries is the row's hand-over. The same text follows later as
+      // the next context's opening, which then adds nothing (see foldContextOpening).
+      const handover: CompactionHandover | undefined = p.handoff && {
+        text: p.handoff.text,
+        ...(p.handoff.trace_path !== undefined ? { tracePath: p.handoff.trace_path } : {}),
+      };
+      if (handover) model.lastHandoverText = handover.text;
       const item = findLastRunningCompaction(model);
       if (item) {
         item.running = false;
         item.status = p.status;
         if (p.error_code !== undefined) item.errorCode = p.error_code;
         if (p.error_message !== undefined) item.errorMessage = p.error_message;
+        if (handover) item.handover = handover;
         Object.assign(item, facts);
         if (tsMs !== undefined && item.beginTsMs !== undefined) {
           item.durationMs = Math.max(0, tsMs - item.beginTsMs);
@@ -2181,6 +2192,7 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
           status: p.status,
           ...(p.error_code !== undefined ? { errorCode: p.error_code } : {}),
           ...(p.error_message !== undefined ? { errorMessage: p.error_message } : {}),
+          ...(handover ? { handover } : {}),
           ...facts,
         };
         model.items.push(created);
@@ -2371,7 +2383,8 @@ const BETWEEN_ROW_AND_OPENING: ReadonlySet<ChatItem["kind"]> = new Set([
  * an opening that follows a compaction row which completed without a full summary is that row's
  * hand-over. That covers a compaction's hand-off note written in the summary's place, and the
  * Trace hand-over of a model switch whose compaction gave no summary. Between the row and the
- * opening stand at most the next context's MCP connect row and a switch's marker.
+ * opening stand at most the next context's MCP connect row and a switch's marker. A row whose
+ * end carried its hand-off already has it, and keeps it: the opening is that same text.
  *
  * A switch's hand-over also marks the latest marker as handed over by Trace. A switch whose
  * current model could not be reached wrote no compaction pair, so its row is made from the
@@ -2395,13 +2408,8 @@ function foldContextOpening(model: StreamModel, opening: ContextOpening): void {
   let before = at - 1;
   while (before >= 0 && BETWEEN_ROW_AND_OPENING.has(model.items[before]!.kind)) before--;
   const own = model.items[before];
-  if (
-    own?.kind === "compaction" &&
-    !own.running &&
-    own.handover === undefined &&
-    compactionDegraded(own)
-  ) {
-    own.handover = handover;
+  if (own?.kind === "compaction" && !own.running && compactionDegraded(own)) {
+    own.handover ??= handover;
     model.lastHandoverText = opening.text;
     return;
   }

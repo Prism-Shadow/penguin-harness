@@ -13,7 +13,7 @@ import type {
   MemoryFileInfo,
   MemoryFolderFile,
   MemoryScopeInfo,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-agent/types";
 import { isFolderFilePath, memoryRowKey } from "@prismshadow/penguin-web/internal";
 import type {
   MemoryChangeOp,

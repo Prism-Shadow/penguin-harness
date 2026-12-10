@@ -171,7 +171,9 @@ test("a bound terminal row expands the owner's dock and Back restores the source
   const row = apps(page)
     .locator('[data-app-row^="session-tool/terminal/"]')
     .locator("xpath=ancestor::li[1]");
-  await row.getByRole("button", { name: "Open full screen", exact: true }).click();
+  await row.hover();
+  await row.getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Full screen", exact: true }).click();
   const dock = page.getByTestId("dock").filter({ visible: true });
   await expect(dock).toHaveAttribute("data-fullscreen", "full");
   expect(new URL(page.url()).searchParams.get("session")).toBe(owner.slice(5));
@@ -234,7 +236,9 @@ test("dragging a running app previews the right dock that receives it", async ({
   await expect(frame).toBeVisible();
   const document = await (await frame.elementHandle()).contentFrame();
   await document.evaluate(() => (window.dropContinuity = "running"));
-  await action(page, "app:penguin_support/support", "Minimize");
+  // Hide the right dock the app opened in: it keeps running behind its sidebar row.
+  await chat.getByTestId("dock-toggle-right").click();
+  await expect(app).not.toBeVisible();
   const row = apps(page).locator('[data-app-row="penguin_support/support"]');
   const source = await row.boundingBox();
   const host = chat.locator("[data-dock-row]");
@@ -471,11 +475,12 @@ test("machine-qualified chats read their own session and leave an existing same-
     await page.getByRole("button", { name: "Open App Center", exact: true }).click();
     await page.locator('li[data-app="default_agent/slides"] > button').first().click();
     await expect(slot(page, "app:default_agent/slides")).toHaveAttribute("data-pane", "right");
-    await apps(page)
+    const slides = apps(page)
       .locator('[data-app-row="default_agent/slides"]')
-      .locator("xpath=ancestor::li[1]")
-      .getByRole("button", { name: "Open full screen", exact: true })
-      .click();
+      .locator("xpath=ancestor::li[1]");
+    await slides.hover();
+    await slides.getByRole("button", { name: "More actions", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Full screen", exact: true }).click();
     await expect(page).toHaveURL(/\/app\/[^/]+\/default_agent\/slides/);
     await page.getByRole("button", { name: "Exit full screen", exact: true }).click();
     await expect(editor).toHaveValue(text);

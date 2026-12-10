@@ -66,7 +66,7 @@ import {
   tracesDir,
   updatedModel,
 } from "@prismshadow/penguin-core";
-import type { CompactionMode, AmspRecord } from "@prismshadow/penguin-core";
+import type { AmspRecord, CompactionEndPayload, CompactionMode } from "@prismshadow/penguin-core";
 import { promptLabel } from "./trace-prompt-label.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
@@ -191,11 +191,7 @@ function rewriteForkText(
         return `session: ${sessions.fork}${line.slice(`session: ${sessions.source}`.length)}`;
       }
       if (handoff && line.startsWith("trace: ")) {
-        const file = line.slice("trace: ".length);
-        const base = path.basename(file);
-        if (base.startsWith(`${sessions.source}_`)) {
-          return `trace: ${path.join(path.dirname(file), sessions.fork + base.slice(sessions.source.length))}`;
-        }
+        return `trace: ${forkTracePath(line.slice("trace: ".length), sessions)}`;
       }
       const trimmed = line.trim();
       const image = matchAttachedImageLine(trimmed);
@@ -211,6 +207,16 @@ function rewriteForkText(
       return line;
     })
     .join("\n");
+}
+
+/**
+ * A Trace file's path with the source Session's file made the fork's copy of it, which keeps
+ * the date folder and the index; any other path is returned as it is.
+ */
+function forkTracePath(file: string, sessions: { source: string; fork: string }): string {
+  const base = path.basename(file);
+  if (!base.startsWith(`${sessions.source}_`)) return file;
+  return path.join(path.dirname(file), sessions.fork + base.slice(sessions.source.length));
 }
 
 /**
@@ -1251,6 +1257,7 @@ export class TraceService implements Traces {
         };
         return { ...msg, payload };
       }
+      const sessions = { source: sourceSessionId, fork: newSessionId };
       const p = msg.payload as { type?: string; role?: string; text?: unknown };
       if (
         msg.type === "model_msg" &&
@@ -1262,10 +1269,25 @@ export class TraceService implements Traces {
           ...msg,
           payload: {
             ...msg.payload,
-            text: rewriteForkText(p.text, sourceScratchpad, forkScratchpad, {
-              source: sourceSessionId,
-              fork: newSessionId,
-            }),
+            text: rewriteForkText(p.text, sourceScratchpad, forkScratchpad, sessions),
+          },
+        } as AmspRecord;
+      }
+      // A compaction that handed off repeats, on its end, the text the next context opened
+      // with and names the file it closed: both follow the fork exactly as that text does, so
+      // the two still read the same in the fork's files.
+      const handoff = (msg.payload as Partial<CompactionEndPayload>).handoff;
+      if (msg.type === "event_msg" && p.type === "compaction_end" && handoff !== undefined) {
+        return {
+          ...msg,
+          payload: {
+            ...msg.payload,
+            handoff: {
+              text: rewriteForkText(handoff.text, sourceScratchpad, forkScratchpad, sessions),
+              ...(handoff.trace_path !== undefined
+                ? { trace_path: forkTracePath(handoff.trace_path, sessions) }
+                : {}),
+            },
           },
         } as AmspRecord;
       }

@@ -7,7 +7,7 @@
  */
 import { Interface, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Paths } from "../hmr/capabilities.js";
-import type { AgentConfig } from "../mechanisms/agents.js";
+import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import { InstalledAgentSkills } from "@prismshadow/penguin-library-agent/agent-skills";
 
 export { InstalledAgentSkills } from "@prismshadow/penguin-library-agent/agent-skills";

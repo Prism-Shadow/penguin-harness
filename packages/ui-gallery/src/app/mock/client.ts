@@ -122,6 +122,21 @@ export async function apiFetchStream(
 }
 
 /**
+ * The real client's reading of a Response a caller fetched itself (a file read): the error
+ * envelope's code and message, as the router wrote them.
+ */
+export async function responseFailure(response: Response, _url: string): Promise<ApiError> {
+  const body = (await response.json().catch(() => null)) as {
+    error?: { code?: string; message?: string };
+  } | null;
+  return new ApiError(
+    response.status,
+    body?.error?.code ?? "http_error",
+    body?.error?.message ?? `HTTP ${response.status}`,
+  );
+}
+
+/**
  * The real client's `fetch`-shaped entry (api/client.ts), for the few callers that read the
  * Response themselves: the same router's answer, handed back as a Response.
  */

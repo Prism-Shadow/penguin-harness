@@ -11,8 +11,8 @@ import type {
   ModelRefDto,
   ModelsResponse,
   SessionInfo,
-  SkillMetadataItem,
 } from "@prismshadow/penguin-server/api";
+import type { SkillMetadataItem } from "@prismshadow/penguin-library-plugin/types";
 import { machineForSession, refusalHandoff } from "@prismshadow/penguin-web/internal";
 import { sameModelRef, sessionThinkingLevel } from "@prismshadow/penguin-web/internal-hub";
 

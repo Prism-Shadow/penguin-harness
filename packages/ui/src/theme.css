@@ -792,9 +792,8 @@
 
   /* The showcase family (components/showcase/showcase.css) names no token: this maps its
      properties onto the theme's, so a cover card, the selected carousel and a product page take
-     every theme's surfaces, lines, radii, text rungs and icon tints in both modes. A generated
-     cover's field is a wash of its hue over the surface; a dark theme takes a little more of
-     the hue, so the field still reads as a colour against a near-black surface. */
+     every theme's surfaces, lines, radii and text rungs in both modes. A cover's field is the
+     muted surface, its icon tile the surface: one calm pair per theme and mode. */
   .showcase {
     --showcase-surface: var(--ui-surface);
     --showcase-surface-muted: var(--ui-surface-muted);
@@ -811,19 +810,6 @@
     --showcase-text-xs: var(--ui-text-small-size);
     --showcase-font-mono: var(--ui-font-mono);
     --showcase-dur: var(--ui-dur-fast);
-    --showcase-hue-blue: var(--ui-icon-tint-blue);
-    --showcase-hue-violet: var(--ui-icon-tint-violet);
-    --showcase-hue-pink: var(--ui-icon-tint-pink);
-    --showcase-hue-red: var(--ui-icon-tint-red);
-    --showcase-hue-orange: var(--ui-icon-tint-orange);
-    --showcase-hue-amber: var(--ui-icon-tint-amber);
-    --showcase-hue-green: var(--ui-icon-tint-green);
-    --showcase-hue-teal: var(--ui-icon-tint-teal);
-    --showcase-hue-slate: var(--ui-icon-tint-slate);
-    --showcase-field-mix: 14%;
-  }
-  .dark .showcase {
-    --showcase-field-mix: 22%;
   }
 
   /* A notice's tone as one ink every theme's recipe reads: the tone tokens keyed by the hook's

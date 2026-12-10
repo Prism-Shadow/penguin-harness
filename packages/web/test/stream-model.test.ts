@@ -833,6 +833,65 @@ describe("approvals and events", () => {
       expect(row.summaryText).toBe(markerBlock(MARKER_TAGS.summary, "the plan"));
     });
 
+    /** A degraded end that carries its hand-off, as cores that write the field record it. */
+    const recordedEnd = (text: string, tracePath?: string) =>
+      compactionEnd({
+        reason: "manual",
+        mode: "summarize",
+        status: "completed",
+        errorCode: "malformed",
+        errorMessage: "the response contained no usable summary",
+        handoff: { text, ...(tracePath !== undefined ? { tracePath } : {}) },
+      });
+
+    it("an end that carries its hand-off gives the row its hand-over at once, with the Trace file the record names rather than one read out of the note", () => {
+      // A template that words no Trace line: only the record says where the history is.
+      const worded = buildContextSummaryText("No summary. Ask the user where to look.");
+      const m = createStreamModel();
+      pushMessage(m, meta("s1"));
+      pushMessage(m, userText("task 1"));
+      pushMessage(m, requestBegin());
+      pushMessage(m, assistantText("re: task 1"));
+      pushMessage(m, requestEnd("completed"));
+      pushMessage(
+        m,
+        compactionBegin({ reason: "manual", mode: "summarize", context: 1000, turns: 1 }),
+      );
+      pushMessage(m, recordedEnd(worded, TRACE));
+
+      // Live, nothing follows the end until the next message: the row has its section already.
+      const row = items(m).find((i): i is CompactionItem => i.kind === "compaction")!;
+      expect(row.handover).toEqual({ text: worded, tracePath: TRACE });
+      // A Session that writes no Trace names no file.
+      const bare = createStreamModel();
+      pushMessage(bare, recordedEnd(worded));
+      expect(items(bare)[0]).toMatchObject({ handover: { text: worded } });
+      expect((items(bare)[0] as CompactionItem).handover).not.toHaveProperty("tracePath");
+    });
+
+    it("the opening that follows an end carrying its hand-off adds neither a second row nor a bubble", () => {
+      const m = compacted(recordedEnd(note(TRACE), TRACE), userText(note(TRACE)));
+      const texts = items(m).flatMap((i) => (i.kind === "user_text" ? [i.text] : []));
+      expect(texts).toEqual(["task 1", "task 2"]);
+      const rows = items(m).filter((i): i is CompactionItem => i.kind === "compaction");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.handover).toEqual({ text: note(TRACE), tracePath: TRACE });
+    });
+
+    it("a switch's hand-off carried on its compaction's end keeps one row, and the block that follows still marks the divider as handed over by Trace", () => {
+      const block = buildModelSwitchMessage({
+        sessionId: "s1",
+        tracePath: TRACE,
+        prevModelId: "m",
+      });
+      const m = compacted(recordedEnd(block, TRACE), userText(block), "m2");
+      const rows = items(m).filter((i): i is CompactionItem => i.kind === "compaction");
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.handover).toEqual({ text: block, tracePath: TRACE });
+      const marker = items(m).find((i): i is ModelChangeItem => i.kind === "model_change")!;
+      expect(marker.handover).toEqual({ tracePath: TRACE });
+    });
+
     it("a note carried over a switch with nothing to compact still joins its compaction's row, and the marker stays unmarked", () => {
       const m = compacted(degradedEnd, userText(note(TRACE)), "m2");
       expect(items(m).filter((i) => i.kind === "model_change")).toHaveLength(1);

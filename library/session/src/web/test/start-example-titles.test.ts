@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
+import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import { EXAMPLE_TASKS } from "@prismshadow/penguin-library-session/web/chat/example-tasks";
 import { shortPromptTitle } from "@prismshadow/penguin-library-session/web/chat/prompt-action-row";
 import {
