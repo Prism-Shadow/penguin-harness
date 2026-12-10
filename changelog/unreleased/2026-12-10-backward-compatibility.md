@@ -3,6 +3,7 @@
 - **Date:** 2026-12-10
 - **Type:** refactor
 - **Scope:** `server`, `desktop`
+- **PR:** [#2137](https://github.com/Prism-Shadow/penguin-harness/pull/2137)
 - **Issue:** [#2126](https://github.com/Prism-Shadow/penguin-harness/issues/2126)
 
 [中文版](2026-12-10-backward-compatibility.zh.md)

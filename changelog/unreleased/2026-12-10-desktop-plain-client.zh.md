@@ -3,6 +3,7 @@
 - **Date:** 2026-12-10
 - **Type:** fix
 - **Scope:** `desktop`, `server`, `web`, `docs`
+- **PR:** [#2137](https://github.com/Prism-Shadow/penguin-harness/pull/2137)
 - **Issue:** [#2126](https://github.com/Prism-Shadow/penguin-harness/issues/2126)
 - **Breaking:** yes — `/api/me` 不再带 `desktopMode`，`PENGUIN_DESKTOP_TOKEN` 不再生效，桌面应用不再是单用户
 
