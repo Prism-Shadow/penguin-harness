@@ -404,19 +404,24 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
       continue
     }
     let text = chunk.text
+    // An example's source is held out of the text until the end: the passes below (dropping JSX
+    // tags, smart quotes) are for prose, and would strip the example's own elements and curl its
+    // strings. A held fence stands in as a marker with no quote, tag or bracket in it.
+    const held = []
+    const hold = (f) => `\u0000${held.push(f) - 1}\u0000`
     // ComponentPreview, possibly spread over several lines.
     text = text.replace(/<ComponentPreview\b([\s\S]*?)\/>/g, (_, attrs) => {
       const name = attr(attrs, "name")
       if (examples === "omit" || !name) return ""
       const src = exampleSource(name)
-      return src ? fence("tsx", src, `title="${name}.tsx"`) : ""
+      return src ? hold(fence("tsx", src, `title="${name}.tsx"`)) : ""
     })
     // A pattern page's collapsed code: the demo's source.
     text = text.replace(/<PatternCode\b([\s\S]*?)\/>/g, (_, attrs) => {
       const name = attr(attrs, "example")
       if (examples === "omit" || !name) return ""
       const src = exampleSource(name)
-      return src ? fence("tsx", src, `title="${name}.tsx"`) : ""
+      return src ? hold(fence("tsx", src, `title="${name}.tsx"`)) : ""
     })
     text = text.replace(/<KitStringsTable\s*\/>/g, () => {
       if (!kitStrings) return ""
@@ -437,7 +442,7 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
       const name = attr(a, "example")
       const src = name && examples !== "omit" ? exampleSource(name) : null
       const head = `**${kind === "Do" ? labels.do : labels.dont}**\n\n${inner.trim()}`
-      return src ? `${head}\n\n${fence("tsx", src, `title="${name}.tsx"`)}` : head
+      return src ? `${head}\n\n${hold(fence("tsx", src, `title="${name}.tsx"`))}` : head
     })
     text = text.replace(/<Steps\b[^>]*>|<\/Steps>/g, "")
     text = text.replace(/<Step>([\s\S]*?)<\/Step>/g, (_, s) => `**${++step}. ${s.trim()}**`)
@@ -448,7 +453,8 @@ export function mdxToMarkdown(body, { origin = "", examples = "inline", kitStrin
     // [ \t], not \s: under /m a trailing \s* would also eat the blank line after the heading.
     text = text.replace(/^(#{1,6} .*?)[ \t]*\\\{#[\w-]+\\\}[ \t]*$/gm, "$1")
     text = text.replace(/\]\((\/[^)\s]*)\)/g, (_, href) => `](${rewriteLink(href, origin, link)})`)
-    out.push(smart ? smartQuotesMarkdown(text) : text)
+    text = smart ? smartQuotesMarkdown(text) : text
+    out.push(text.replace(/\u0000(\d+)\u0000/g, (_, i) => held[Number(i)]))
   }
   return out
     .join("\n")

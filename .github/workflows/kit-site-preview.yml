@@ -54,8 +54,20 @@ jobs:
       - name: Install the site and its workspace dependencies
         run: pnpm install --frozen-lockfile --filter "@prismshadow/penguin-kit-site..."
 
+      # SITE_URL makes the agent files' links absolute (llms.txt, every .md, the skill) and fills
+      # {{origin}} in their prompts; without it an agent reads "Read /llms.txt" with no host. A
+      # branch other than production is served at its pages.dev alias: the branch name lowercased,
+      # every run of other characters a hyphen, cut to 28 characters.
       - name: Build the site
-        run: pnpm --filter @prismshadow/penguin-kit-site run build
+        run: |
+          if [ "$GITHUB_REF_NAME" = "$PRODUCTION_BRANCH" ]; then
+            SITE_URL="$PRODUCTION_URL"
+          else
+            alias=$(printf '%s' "$GITHUB_REF_NAME" | tr '[:upper:]' '[:lower:]' | sed -E 's/[^a-z0-9]+/-/g; s/^-+//' | cut -c1-28 | sed -E 's/-+$//')
+            SITE_URL="https://$alias.$PAGES_PROJECT.pages.dev"
+          fi
+          echo "SITE_URL=$SITE_URL"
+          SITE_URL="$SITE_URL" pnpm --filter @prismshadow/penguin-kit-site run build
 
       # wrangler runs through npx: cloudflare/wrangler-action installs it with `pnpm add`, which
       # a pnpm workspace root refuses.
