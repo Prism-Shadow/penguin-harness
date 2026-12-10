@@ -25,6 +25,7 @@ import type { Hmr } from "@prismshadow/penguin-hmr";
 import type { Instance } from "@prismshadow/penguin-core/kernel";
 import { nodeFloorRefusal } from "@prismshadow/penguin-core";
 import { packagedPlatform } from "./hmr/platform.js";
+import { docsSyncSettled } from "./services/docs-sync.js";
 import { answerStartingUpgrades, startingResponse } from "./hmr/starting.js";
 import { liveNode } from "./hmr/live-node.js";
 import { carriedBody, syncCarriedImage } from "./carried-image.js";
@@ -636,6 +637,13 @@ class PenguinServer {
     this.deps.hmr.dispose();
     this.deps.channels.dispose();
     this.ipv6Loopback?.close();
+    // The disposed App's $PENGUIN_HOME/docs sync stops before its next file; the write it has
+    // in flight lands before the root's lock is released, so the next server on this root never
+    // starts beside a writer from this one. Capped, like the waits above.
+    await Promise.race([
+      docsSyncSettled(this.config.root),
+      new Promise<void>((resolve) => setTimeout(resolve, 1000).unref()),
+    ]);
     this.httpServer.close(() => {
       this.deps.db.close();
       this.cleanupInstanceFiles();
