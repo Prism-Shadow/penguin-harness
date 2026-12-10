@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:99370da82ad1 */}
+{/* en: sha256:e262501ee22a */}
 
 <ComponentPreview
   name="message-scroller-demo"
@@ -138,12 +138,12 @@ export function Transcript({ messages }: { messages: ChatMessage[] }) {
 
 ### 群聊 \{#group-chat\}
 
-在群聊中，锚定请模型回复的那条消息，或「Marcus 加入了对话」这样的标记。不要锚定输入中提示或历史记录控件。
+在群聊中，锚定请模型回复的那条消息，或「Leo Park 加入了对话」这样的标记。不要锚定输入中提示或历史记录控件。
 
 ```tsx
-<MessageScrollerItem messageId="marcus-joined" scrollAnchor>
+<MessageScrollerItem messageId="leo-joined" scrollAnchor>
   <Marker variant="separator">
-    <MarkerContent>Marcus joined the chat</MarkerContent>
+    <MarkerContent>Leo Park joined the chat</MarkerContent>
   </Marker>
 </MessageScrollerItem>
 ```

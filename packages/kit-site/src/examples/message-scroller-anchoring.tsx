@@ -67,7 +67,7 @@ const script: ChatMessage[] = [
   {
     id: "anchor-3-assistant",
     role: "assistant",
-    text: "Done. The cleanup now exits non-zero when it cannot delete a snapshot, and the backup job posts its exit code to the session.\n\nThe backup finished at 14:12 and the volume is at 38%.",
+    text: "Done. The cleanup now exits non-zero when it cannot delete a snapshot, and the backup job posts its exit code to the session.\n\nThe backup finished at 10:52 and the volume is at 38%.",
   },
 ]
 

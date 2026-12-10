@@ -143,12 +143,12 @@ const script: ChatMessage[] = [
   {
     id: "turn-4-user",
     role: "user",
-    text: "Open a pull request and ask Mia to review it.",
+    text: "Open a pull request and ask Leo to review it.",
   },
   {
     id: "turn-4-assistant",
     role: "assistant",
-    text: "Opening the pull request pushes to GitHub, so `gh pr create` is waiting in your approvals list.\n\nOnce you allow it, I will open the pull request with the 40 test runs attached and request a review from Mia.",
+    text: "I opened the pull request with the 40 test runs attached and asked Leo for a review.\n\nThe branch stays as it is until he replies.",
   },
 ]
 
@@ -163,7 +163,7 @@ export function MessageScrollerDemo() {
         <Card className="mx-auto h-140 w-full max-w-sm gap-0 rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
           <CardHeader className="gap-1 border-b">
             <CardTitle>Fix the flaky upload test</CardTitle>
-            <CardDescription>Running on build-box-02</CardDescription>
+            <CardDescription>Running on This Mac</CardDescription>
             <CardAction>
               <Tooltip>
                 <TooltipTrigger
