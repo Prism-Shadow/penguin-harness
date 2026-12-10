@@ -124,6 +124,9 @@ const CI_ONLY = new Map([
   ["scripts/test/check-native-glibc.test.mjs", null],
   ["scripts/test/stage-linux-pty.test.mjs", null],
   ["scripts/test/elf-fixture.mjs", null],
+  // Run only by nightly.yml's report job, after the fact; its suite runs in style.
+  ["scripts/nightly-report.mjs", null],
+  ["scripts/test/nightly-report.test.mjs", null],
 ]);
 /**
  * Whether a run tests on macOS and Windows beside Linux. Pull requests and pushes to main test on
