@@ -192,6 +192,12 @@ export type ServerEvent =
   /** The model-generated title after the first turn has been persisted (for in-place list updates). */
   | { type: "session_title"; sessionId: string; title: string }
   /**
+   * A plugin's own event to the people of a Project: `plugin` is the package's short name
+   * (the id its module contributions carry, e.g. `company-proposals`), `data` whatever it
+   * publishes. The platform relays it; only the plugin's page reads it.
+   */
+  | { type: "plugin"; plugin: string; data: unknown }
+  /**
    * The user-channel counterpart of `task_state`: the same run-state flip, named by
    * `sessionId`, delivered on GET /api/events.
    *
