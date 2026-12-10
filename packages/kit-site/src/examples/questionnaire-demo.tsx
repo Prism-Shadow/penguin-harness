@@ -42,7 +42,7 @@ const questionnaireItems = [
     description: "Choose a direction or describe another task.",
     input: {
       label: "Another agent feature",
-      placeholder: "Describe another feature…",
+      placeholder: "Describe another task…",
     },
     name: "direction",
     required: true,
