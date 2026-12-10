@@ -19,7 +19,7 @@ export function ToolDemo() {
         </ToolHeader>
         <ToolContent>
           <ToolInput input={{ command: "git status --short", cwd: "~/Developer/penguin-harness" }} />
-          <ToolOutput output={" M packages/web/src/settings/general.tsx\n M packages/web/src/settings/notifications.tsx\n?? packages/web/src/settings/field-row.tsx"} />
+          <ToolOutput output={" M packages/web/src/settings.tsx\n M packages/kit/src/field.tsx\n?? packages/web/src/field-row.tsx"} />
         </ToolContent>
       </Tool>
       <Tool state="input-available">

@@ -14,7 +14,7 @@ import {
 const LINT_OUTPUT = `> @prismshadow/penguin-web@0.2.21 lint
 > eslint .
 
-src/settings/general.tsx
+src/settings.tsx
   14:7  error  'model' is assigned a value but never used  no-unused-vars
 
 src/components/session-view.tsx
