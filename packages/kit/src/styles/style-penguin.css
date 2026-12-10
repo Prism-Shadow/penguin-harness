@@ -4222,10 +4222,10 @@
   .pk-markdown-code-punct {
     @apply whitespace-nowrap;
 
-    /* The chip is an inline-block that can take the whole line, so leave room for the glued mark;
-       otherwise the mark runs past the column and a clipping parent cuts it off. */
+    /* The chip is an inline-block that can take the whole line, so leave room (in the chip's smaller
+       font) for a mark on either side; otherwise it runs past the column and a clipping parent cuts it. */
     & > code {
-      @apply max-w-[calc(100%-1em)] whitespace-normal;
+      @apply max-w-[calc(100%-2.5em)] whitespace-normal;
     }
   }
 

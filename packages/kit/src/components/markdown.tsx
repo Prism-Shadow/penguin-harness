@@ -127,28 +127,48 @@ interface HastNode {
 }
 
 /**
- * rehype plugin: a code chip and the punctuation right after it travel together (a nowrap pair),
- * so a line never opens with `。` or `.` left behind by the chip.
+ * rehype plugin: a code chip and the punctuation around it travel together (one nowrap run), so a
+ * line never opens with `。` or `.` left behind by the chip, nor ends on a `（` or `(` before it.
  */
 function rehypePunctAfterCode() {
+  const OPEN = /[（「『“‘(\[]$/
+  const CLOSE = /^[。，；：！？、」』）”’.,;:!?)\]]/
+  const isPair = (n?: HastNode) =>
+    n?.type === "element" &&
+    n.tagName === "span" &&
+    (n.properties?.className as string[] | undefined)?.includes("pk-markdown-code-punct")
   const walk = (node: HastNode) => {
     if (!node.children || node.tagName === "pre") return
     const out: HastNode[] = []
     for (const child of node.children) {
       const prev = out[out.length - 1]
-      if (
-        child.type === "text" &&
-        prev?.type === "element" &&
-        prev.tagName === "code" &&
-        /^[。，；：！？、」』）.,;:!?)]/.test(child.value ?? "")
-      ) {
+      if (child.type === "element" && child.tagName === "code" && prev?.type === "text" && OPEN.test(prev.value ?? "")) {
+        // An opening mark stays with the chip after it, so a line never ends on 「（」.
+        const v = prev.value!
         out.pop()
+        if (v.length > 1) out.push({ type: "text", value: v.slice(0, -1) })
         out.push({
           type: "element",
           tagName: "span",
           properties: { className: ["pk-markdown-code-punct"] },
-          children: [prev, { type: "text", value: child.value![0] }],
+          children: [{ type: "text", value: v.slice(-1) }, child],
         })
+      } else if (
+        child.type === "text" &&
+        CLOSE.test(child.value ?? "") &&
+        ((prev?.type === "element" && prev.tagName === "code") || (isPair(prev) && prev!.children!.at(-1)?.tagName === "code"))
+      ) {
+        // A closing mark stays with the chip before it, so a line never opens with 「。」.
+        if (isPair(prev)) prev!.children!.push({ type: "text", value: child.value![0] })
+        else {
+          out.pop()
+          out.push({
+            type: "element",
+            tagName: "span",
+            properties: { className: ["pk-markdown-code-punct"] },
+            children: [prev!, { type: "text", value: child.value![0] }],
+          })
+        }
         if (child.value!.length > 1) out.push({ type: "text", value: child.value!.slice(1) })
       } else {
         walk(child)

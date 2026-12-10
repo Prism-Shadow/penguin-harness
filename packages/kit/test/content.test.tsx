@@ -40,6 +40,13 @@ describe("Markdown", () => {
     expect(plain).not.toContain("pk-markdown-code-punct")
   })
 
+  it("keeps an opening mark with the chip after it, and both sides in one run", () => {
+    const en = renderToStaticMarkup(<Markdown>{"On by default (`preserveScrollOnPrepend`)."}</Markdown>)
+    expect(en).toContain('default <span class="pk-markdown-code-punct">(<code>preserveScrollOnPrepend</code>)</span>.')
+    const zh = renderToStaticMarkup(<Markdown>{"链接（`href`）会打开"}</Markdown>)
+    expect(zh).toContain('链接<span class="pk-markdown-code-punct">（<code>href</code>）</span>会打开')
+  })
+
   it("renders a fence that is still open while streaming as a code block", () => {
     const html = renderToStaticMarkup(<Markdown streaming>{"Text\n\n```ts\nconst a = 1"}</Markdown>)
     expect(html).toContain('data-slot="code-block"')
