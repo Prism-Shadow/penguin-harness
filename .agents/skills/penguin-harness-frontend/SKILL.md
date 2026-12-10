@@ -279,6 +279,20 @@ retarget the field's title from the input to the button. `Field` therefore has t
 `info` it wraps in `<label>`; with `info` it splits the title out and associates it by `htmlFor`,
 which is why the control needs an id. The UI package's `test/field.test.ts` guards this.
 
+### How long
+
+Text that stays on the page is one sentence, about 160 characters: the fact the reader needs (a
+command, a path, a limit, a number), not the reasoning behind the design or the motivation for
+the feature. The rest goes behind the "?" or the fold, or to a docs page; a variant appears only
+where the behaviour really differs (the sign-in footer's desktop line is the reference). Never
+explain why the UI is laid out the way it is, and never close with an appeal.
+
+`test/copy-length.test.ts` fails on any dictionary entry past 300 characters (a CJK character
+counts 2.5), so a wall does not ship even behind a disclosure. Agent prompts are exempt by key
+name. Long text that is long because the behaviour is precise (a destructive confirm, a
+permission, a data location, a platform's delivery rules) goes on its `PRECISE` list with a
+reason; shorten such text only by linking to a docs page, never by deleting the precision.
+
 ## Icons
 
 One renderer: `GlyphIcon` from `@prismshadow/penguin-ui`. A 24×24 path stroked at the theme's

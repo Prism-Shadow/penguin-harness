@@ -518,7 +518,7 @@ export const en: Strings = {
     createFailed: "Could not start a terminal",
     /** A create that 404s: the server predates the terminal API (or the shell attached to an older one). */
     noTerminalApi:
-      "this server has no terminal API: the running runtime predates it. A hot push replaces the platform and Web App, but the terminal endpoints are runtime-owned — the runtime itself has to be updated (restarting will not help)",
+      "this server's runtime predates the terminal. Update the runtime itself; a restart or a hot push does not add it",
     status: {
       connecting: "connecting",
       ready: "ready",
@@ -659,14 +659,14 @@ export const en: Strings = {
     archivedTitle: "Archived chats",
     archivedInfo:
       "Chats that are not in the sidebar: the ones you archived, and the ones a program opened (the API, scheduled tasks, penguin run) until you unarchive them. An archived chat shows only its title and time; unarchived, it returns to the sidebar and later runs leave it there.",
-    /** The Shortcuts page's "?": what follows the platform, where bindings live, and the browser's own claims. */
+    /** The Shortcuts page's "?": where bindings live, when a change reaches other browsers, and the browser's own claims. */
     shortcutsInfo:
-      "Shortcuts follow the platform: ⌘ on macOS, Ctrl elsewhere. A change applies at once in every tab of this browser; the account's other browsers and the desktop app pick it up the next time they load. Bindings are stored per account and per platform, so a Mac and a Windows machine each keep their own. A browser tab cannot receive the chords the browser itself reserves (Ctrl+W / ⌘W, for example), so those work in the desktop app only; a chord the browser also uses (Ctrl+P / ⌘P prints) takes over that browser function in a browser tab. The list marks both.",
+      "Saved per account and per platform. A change applies here at once, and in your other browsers and the desktop app on their next load. Chords the browser reserves (Ctrl+W / ⌘W) work only in the desktop app; chords it also uses (Ctrl+P / ⌘P) replace its function in a browser tab. The list marks both.",
     accountTitle: "Account",
     /** Trace import: the two pickers' accessible names, the pick-a-file action, and its outcomes. */
     importTrace: "Import Trace",
     importTraceInfo:
-      "Upload a .jsonl Trace exported from another install and it becomes a conversation of the chosen Agent. Both halves of the destination are picked here: the endpoint is per-Agent — a Trace file's own session_meta cannot name a local Agent, since its agent_state path belongs to the machine that exported it — and the Project is asked for because this dialog does not show which one is open, which also means a Trace can go to a Project other than the open one. Exporting happens in a conversation's Trace panel.",
+      "Upload a .jsonl Trace exported from another install; it becomes a conversation of the Project and Agent picked here, which need not be the open Project. To export one, open a conversation's Trace panel.",
     importTraceProject: "Import into project",
     importTraceAgent: "Import into agent",
     importTracePick: "Choose file",
@@ -676,14 +676,10 @@ export const en: Strings = {
     /** Admin-only sub-page (server-global); its explanation is disclosed at the pane heading. */
     proxyTitle: "Proxy options",
     proxyInfo:
-      "Server-global, and in force the moment it is saved — nothing to restart. Loopback " +
-      "addresses always go direct. The reachability test sends one credential-free GET to each " +
-      "address listed below and measures this server's own outbound hop: any HTTP answer counts " +
-      "as reachable, 401 and 403 included — a refused credential still proves DNS, TCP and TLS " +
-      "all completed — while unreachable means the transport itself failed. It measures the " +
-      "saved settings, since only a save rebuilds the outbound dispatcher; that is why the test " +
-      "sits below Save, and why an edited address has to be saved before testing. Results " +
-      "appear one by one, each as soon as its own answer arrives.",
+      "Server-wide; applies on save, no restart. Loopback addresses always go direct. The " +
+      "reachability test sends each listed address one GET without credentials, over the saved " +
+      "settings (save edits first). Any HTTP answer, 401 and 403 included, means reachable; " +
+      "unreachable means the connection failed.",
     /** The two switches: the server's own outbound traffic / agent command subprocess environments. */
     proxyForApp: "Application uses the proxy",
     proxyForAgent: "Agent environment uses the proxy",
@@ -1257,7 +1253,7 @@ export const en: Strings = {
     loading: "Loading…",
     emptyTitle: "The App Center is empty",
     empty:
-      "A workbench is a page an agent hosts beside the chat, and it can also open full page. A workbench an agent creates appears here once it loads; to keep one off, turn off “Show in the App Center” on its row in the agent's settings.",
+      "A workbench is a page an agent hosts beside the chat. The ones your agents create appear here.",
     /** A tile whose current files failed to load: it still opens, and its menu shows the error. */
     broken: "Failed to load",
     /** A tile whose app is still being built: it opens once the build is done. */
@@ -1910,7 +1906,7 @@ export const en: Strings = {
     commandPolicyEnable: "Enable policy",
     /** Off unless the Project's config turns it on, so the line says what off means. */
     commandPolicyEnableDesc:
-      "Off by default. While it is off, the rules below do nothing and commands follow the approval mode alone; turn it on and a matching command is refused, or waits for a person's go-ahead.",
+      "On: a command that matches a rule below is refused, or waits for a person's go-ahead. Off: only the approval mode applies.",
     commandPolicyRules: "Rules",
     commandPolicyRestore: "Restore defaults",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
@@ -2199,7 +2195,7 @@ export const en: Strings = {
     toolMaxOutput: "Maximum output characters",
     toolCallDescription: "Call description",
     callDescriptionHint:
-      "When enabled, the model writes a short description for each tool call, shown while it runs. Turning this off stops requesting that description. Available only for tools that accept a description.",
+      "The model writes a one-line description of each tool call, shown while it runs. Only tools that accept a description get one.",
     mcpServers: "MCP Servers",
     mcpDesc:
       "Connect external MCP Servers: their tools join this agent's toolset as mcp__<name>__<tool>. Changes in this block save immediately.",
@@ -2496,7 +2492,7 @@ export const en: Strings = {
     addGroup: "Add group",
     addGroupTitle: "Add group",
     addGroupDesc:
-      'User-defined groups share Custom semantics. "Import models" detects (or lets you pick) the endpoint\'s protocol, fetches the models it serves and imports the ones you tick — the base URL, API key and protocol you enter are saved once as the group\'s settings, and every imported model follows them; "Create only" adds models one by one after the group. Groups live on model entries — the group appears once its first model is saved.',
+      '"Import models" detects (or lets you pick) the endpoint\'s protocol and imports the models you tick from its list; they all follow the group\'s base URL, API key and protocol. "Create only" makes the group for you to add models one by one. A group appears once its first model is saved.',
     groupModeCreate: "Create only",
     groupModeImport: "Import models",
     groupImportFetch: "Fetch model list",
@@ -4771,7 +4767,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     failureReport: {
       open: "Details",
       title: "Request failure details",
-      lead: "Most of these failures come from the model provider or the network. If you think PenguinHarness is at fault, filing an issue on GitHub helps improve this open-source project.",
+      lead: "Most of these failures come from the model provider or the network. If PenguinHarness is at fault, please file an issue on GitHub.",
       check:
         "Key-shaped strings are taken out of the report; still check it for anything private before you send it.",
     },
@@ -6303,7 +6299,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     } as Record<string, string>,
     chart: {
       title: "Org Chart",
-      info: "The employee tree is the reporting line: the CEO at the root, every node an employee Agent. The menu in a node's top-right corner opens its desk session and holds the personnel actions, each of which rewrites the chart file. The canvas zooms with the wheel and pans by dragging; click the percentage to fit the whole chart in the window again.",
+      info: "The employee tree is the reporting line: the CEO at the root, every node an employee Agent. A node's top-right menu opens its desk session and holds the personnel actions, each of which rewrites the chart file. Click the percentage to fit the whole chart in the window.",
       empty: "The chart is empty",
       nodeMenu: "Employee actions",
       hire: "Hire a subordinate",
@@ -6402,7 +6398,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     calendar: {
       title: "Calendar",
-      info: "Every employee's calendar events in a month / week / day view. Each event belongs to one employee and sends its prompt to that employee's desk session when due; colours tell employees apart, and past instances show what the trigger did. Calendar events drive employees' desk sessions to check the board and push tickets on time; use New event, top right, to schedule one for an employee.",
+      info: "Every employee's calendar events, by month, week or day. Each event belongs to one employee and sends its prompt to that employee's desk session when due; colours tell employees apart, and past instances show what the trigger did. Use New event, top right, to schedule one for an employee.",
       month: "Month",
       week: "Week",
       day: "Day",
@@ -6485,7 +6481,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     tickets: {
       title: "Tickets",
-      info: "Five columns are a ticket's life: proposed → in progress → review → done / rejected. Click a card to open its detail in place, and drag it to another column to move it (on a touch screen, press and hold the card first); a blocked ticket stays in its column with a badge. A ticket is the organization's unit of work: use New ticket, top right, to create one and name an owner, and the owner's desk session starts a ticket session for it.",
+      info: "Five columns are a ticket's life: proposed → in progress → review → done / rejected. Click a card to open its detail in place, and drag it to another column to move it (on a touch screen, press and hold the card first); a blocked ticket stays in its column with a badge.",
       columns: {
         proposed: "Proposed",
         in_progress: "In progress",
@@ -6802,7 +6798,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
   report: {
     action: "Report",
     title: "Report a problem",
-    lead: "This may be a defect in PenguinHarness, or it may come from the network, a model provider or a connected machine. If you think PenguinHarness is at fault, filing an issue on GitHub helps improve this open-source project.",
+    lead: "This may be a defect in PenguinHarness, or it may come from the network, a model provider or a connected machine. If PenguinHarness is at fault, please file an issue on GitHub.",
     check:
       "Keys, tokens and personal paths are taken out of the report; still check it for anything private before you send it.",
     label: "Report",
