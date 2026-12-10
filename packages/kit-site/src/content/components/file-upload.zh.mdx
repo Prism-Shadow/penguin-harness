@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:1ef05a4161b9 */}
+{/* en: sha256:8b61da64ea4b */}
 
 <ComponentPreview name="file-upload-demo" />
 
@@ -21,7 +21,7 @@ import { FileUpload, FileUploadDropzone } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<FileUpload multiple accept="image/*,.pdf" maxSize={10_000_000} onValueChange={(files) => console.log(files)}>
+<FileUpload multiple accept="image/*,.pdf" maxSize={10 * 1024 * 1024} onValueChange={(files) => console.log(files)}>
   <FileUploadDropzone />
 </FileUpload>
 ```

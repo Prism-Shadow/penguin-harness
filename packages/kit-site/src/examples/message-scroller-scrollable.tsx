@@ -20,20 +20,16 @@ import {
   useMessageScrollerScrollable,
 } from "@prismshadow/penguin-kit"
 
+import { serverTables } from "../blocks/demo-data"
+
 type ChatMessage = {
   id: string
   role: "user" | "assistant"
   text: string
 }
 
-const tables = [
-  { name: "sessions", rows: "18,204" },
-  { name: "machines", rows: "42" },
-  { name: "approvals", rows: "3,911" },
-  { name: "tool_calls", rows: "96,550" },
-  { name: "transcripts", rows: "18,204" },
-  { name: "budgets", rows: "311" },
-]
+// The server database's tables, with their row counts from demo-data.
+const tables = Object.entries(serverTables).map(([name, rows]) => ({ name, rows: rows.toLocaleString("en-US") }))
 
 function remaining(count: number) {
   if (count === 0) return "That was the last table."

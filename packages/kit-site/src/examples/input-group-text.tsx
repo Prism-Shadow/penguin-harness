@@ -6,7 +6,7 @@ import {
   InputGroupTextarea,
 } from "@prismshadow/penguin-kit"
 
-import { weeklyBudget } from "../blocks/demo-data"
+import { instructionsMaxChars, outputTokens, weeklyBudget } from "../blocks/demo-data"
 
 export default function InputGroupTextExample() {
   return (
@@ -30,7 +30,7 @@ export default function InputGroupTextExample() {
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder="8,000" />
+        <InputGroupInput placeholder={outputTokens.default.toLocaleString("en-US")} />
         <InputGroupAddon align="inline-end">
           <InputGroupText>tokens</InputGroupText>
         </InputGroupAddon>
@@ -39,7 +39,7 @@ export default function InputGroupTextExample() {
         <InputGroupTextarea placeholder="Instructions for this Project" />
         <InputGroupAddon align="block-end">
           <InputGroupText className="text-xs text-muted-foreground">
-            2,000 characters left
+            {`${instructionsMaxChars.toLocaleString("en-US")} characters left`}
           </InputGroupText>
         </InputGroupAddon>
       </InputGroup>

@@ -18,12 +18,14 @@ import {
   InputGroupTextarea,
 } from "@prismshadow/penguin-kit"
 
+import { sessions, shareUrl, supportReplyDays } from "../blocks/demo-data"
+
 export function InputGroupInCard() {
   return (
     <Card className="w-full">
       <CardHeader>
         <CardTitle>Send feedback</CardTitle>
-        <CardDescription>We reply by email within 2 days.</CardDescription>
+        <CardDescription>{`We reply by email within ${supportReplyDays} days.`}</CardDescription>
       </CardHeader>
       <CardContent>
         <FieldGroup>
@@ -46,7 +48,7 @@ export function InputGroupInCard() {
               <InputGroupAddon>
                 <InputGroupText>https://</InputGroupText>
               </InputGroupAddon>
-              <InputGroupInput id="website-input" placeholder="penguin.local/s/482" />
+              <InputGroupInput id="website-input" placeholder={shareUrl(sessions.uploadTest).replace("https://", "")} />
               <InputGroupAddon align="inline-end">
                 <ExternalLinkIcon />
               </InputGroupAddon>

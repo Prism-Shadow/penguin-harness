@@ -29,7 +29,7 @@ export function HoverCardSides() {
           <HoverCardContent side={side}>
             <div className="flex flex-col gap-1">
               <h4 className="font-medium">{machines.buildBox.name}</h4>
-              <p className="text-muted-foreground">{`Ubuntu 26.04 · ${machines.buildBox.sessions} sessions running`}</p>
+              <p className="text-muted-foreground">{`${machines.buildBox.meta.en.split(" · ")[0]} · ${machines.buildBox.sessions} sessions running`}</p>
             </div>
           </HoverCardContent>
         </HoverCard>

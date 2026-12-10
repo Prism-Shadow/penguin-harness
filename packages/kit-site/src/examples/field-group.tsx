@@ -13,7 +13,7 @@ export default function FieldGroupExample() {
     <FieldGroup className="w-full max-w-xs">
       <FieldSet>
         <FieldLabel>Responses</FieldLabel>
-        <FieldDescription>Only for replies that take longer than a minute.</FieldDescription>
+        <FieldDescription>Only for replies that finish while you’re away.</FieldDescription>
         <FieldGroup data-slot="checkbox-group">
           <Field orientation="horizontal">
             <Checkbox id="push" defaultChecked disabled />

@@ -11,6 +11,11 @@ import {
   Button,
 } from "@prismshadow/penguin-kit"
 
+import { sessions } from "../blocks/demo-data"
+
+// What deleting demo-data's release-notes session loses.
+const { history } = sessions.releaseNotes
+
 export function PatternSurfaceAlertDialogDelete() {
   return (
     <AlertDialog>
@@ -19,7 +24,7 @@ export function PatternSurfaceAlertDialogDelete() {
         <AlertDialogHeader>
           <AlertDialogTitle>Delete “Draft release notes for 0.3”?</AlertDialogTitle>
           <AlertDialogDescription>
-            The session, its messages and its checkpoints are deleted. This can’t be undone.
+            {`Its ${history!.messages} messages and ${history!.checkpoints} checkpoints will be deleted. This can’t be undone.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

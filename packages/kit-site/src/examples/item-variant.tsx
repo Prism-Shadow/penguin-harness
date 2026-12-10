@@ -8,7 +8,10 @@ import {
   ItemTitle,
 } from "@prismshadow/penguin-kit"
 
-import { machines } from "../blocks/demo-data"
+import { activeSessions, machines, type SessionStatus } from "../blocks/demo-data"
+
+// This Mac's sessions by state: one running, one waiting.
+const onThisMac = (status: SessionStatus) => activeSessions.filter((s) => s.machine === "local" && s.status === status).length
 
 export function ItemVariant() {
   return (
@@ -19,7 +22,7 @@ export function ItemVariant() {
         </ItemMedia>
         <ItemContent>
           <ItemTitle>{machines.buildBox.name}</ItemTitle>
-          <ItemDescription>2 sessions running</ItemDescription>
+          <ItemDescription>{`${machines.buildBox.sessions} sessions running`}</ItemDescription>
         </ItemContent>
       </Item>
       <Item variant="outline">
@@ -28,7 +31,7 @@ export function ItemVariant() {
         </ItemMedia>
         <ItemContent>
           <ItemTitle>This Mac</ItemTitle>
-          <ItemDescription>1 session running, 1 waiting</ItemDescription>
+          <ItemDescription>{`${onThisMac("running")} session running, ${onThisMac("waiting")} waiting`}</ItemDescription>
         </ItemContent>
       </Item>
       <Item variant="muted">
@@ -37,7 +40,7 @@ export function ItemVariant() {
         </ItemMedia>
         <ItemContent>
           <ItemTitle>{machines.gpuRunner.name}</ItemTitle>
-          <ItemDescription>Offline, last seen 2 days ago</ItemDescription>
+          <ItemDescription>{`Offline, last seen ${machines.gpuRunner.lastSeen.en}`}</ItemDescription>
         </ItemContent>
       </Item>
     </div>

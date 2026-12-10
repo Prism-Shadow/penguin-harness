@@ -51,7 +51,7 @@
 | 排队的消息 | Sends when you reconnect | 重新连接后发送 |
 | Provider 无响应 | Anthropic isn’t serving Claude Opus 5.5. Sessions that use it are paused. | Anthropic 暂时无法提供 Claude Opus 5.5，使用它的会话已暂停。 |
 | 已暂停的会话 | Paused | 已暂停 |
-| 部分加载失败 | Couldn’t load the sessions on mac-mini. · Retry | 无法加载 mac-mini 上的会话。 · 重试 |
+| 部分加载失败 | Couldn’t load the sessions on build-box-02. · Retry | 无法加载 build-box-02 上的会话。 · 重试 |
 | 下次重试 | Trying again in 30 s · Retry now | 30 秒后重试 · 立即重试 |
 | 恢复 | 2 messages sent | 已发送 2 条消息 |
 

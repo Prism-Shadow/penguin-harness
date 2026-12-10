@@ -5,6 +5,8 @@ import {
   HoverCardTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { kitComponentCount } from "../blocks/demo-data"
+
 export default function HoverCardDemo() {
   return (
     <HoverCard>
@@ -15,7 +17,7 @@ export default function HoverCardDemo() {
         <div className="font-semibold">@penguin-kit</div>
         <div>The component library behind PenguinHarness.</div>
         <div className="mt-1 text-xs text-muted-foreground">
-          133 components
+          {`${kitComponentCount} components`}
         </div>
       </HoverCardContent>
     </HoverCard>

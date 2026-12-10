@@ -2,7 +2,7 @@ import { Markdown } from "@prismshadow/penguin-kit"
 
 const source = `### Summary
 
-The build passed on This Mac and build-box-02. Two warnings came from \`eslint\`:
+The build passed on build-box-02 after the Vite bump, with warnings from \`eslint\`:
 
 - an unused import in \`session-list.tsx\`
 - a missing dependency in \`useEffect\``

@@ -23,7 +23,7 @@ import { machines as demo, pluginUpdates } from "../blocks/demo-data"
 const machines: { title: string; href: string; description: string }[] = [
   { title: "This Mac", href: "#machines/this-mac", description: `Online, ${demo.local.sessions} sessions` },
   { title: demo.buildBox.name, href: "#machines/build-box-02", description: `Online, ${demo.buildBox.sessions} sessions` },
-  { title: demo.gpuRunner.name, href: "#machines/gpu-runner", description: "Offline for 2 days" },
+  { title: demo.gpuRunner.name, href: "#machines/gpu-runner", description: `Offline, last seen ${demo.gpuRunner.lastSeen.en}` },
 ]
 
 export default function NavigationMenuDemo() {

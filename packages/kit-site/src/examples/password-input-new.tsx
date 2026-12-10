@@ -4,6 +4,8 @@ import * as React from "react"
 
 import { Button, Field, FieldDescription, FieldError, FieldGroup, FieldLabel, PasswordInput } from "@prismshadow/penguin-kit"
 
+import { passwordMinLength } from "../blocks/demo-data"
+
 export default function PasswordInputNew() {
   const [visible, setVisible] = React.useState(false)
   const [next, setNext] = React.useState("")
@@ -22,7 +24,7 @@ export default function PasswordInputNew() {
             value={next}
             onChange={(event) => setNext(event.currentTarget.value)}
           />
-          <FieldDescription>At least 12 characters</FieldDescription>
+          <FieldDescription>{`At least ${passwordMinLength} characters`}</FieldDescription>
         </Field>
         <Field data-invalid={mismatch || undefined}>
           <FieldLabel htmlFor="password-confirm">Confirm password</FieldLabel>
@@ -37,7 +39,7 @@ export default function PasswordInputNew() {
           />
           {mismatch ? <FieldError>The passwords do not match.</FieldError> : null}
         </Field>
-        <Button type="submit" disabled={next.length < 12 || confirm !== next}>
+        <Button type="submit" disabled={next.length < passwordMinLength || confirm !== next}>
           Change password
         </Button>
       </FieldGroup>

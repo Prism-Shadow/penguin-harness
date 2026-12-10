@@ -23,6 +23,11 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Tabs, TabsList, TabsTrigger } from "@prismshadow/penguin-kit"
 
+import { backupStory } from "../blocks/demo-data"
+
+// The backup story from demo-data: build-box-02's backup volume filled up and the nightly backup failed.
+const b = backupStory
+
 const messages = [
   {
     id: "open-0",
@@ -32,7 +37,7 @@ const messages = [
   {
     id: "open-0-reply",
     role: "assistant",
-    text: "CPU and RAM are normal, but the disk is at 100% and last night’s backup did not run. The release build needs about 20 GB of free space, so it would fail too.",
+    text: `CPU and RAM are normal, but the disk is at 100% and last night’s backup did not run. The release build needs about ${b.releaseBuildGB} GB of free space, so it would fail too.`,
   },
   {
     id: "open-1",
@@ -42,7 +47,7 @@ const messages = [
   {
     id: "open-2",
     role: "assistant",
-    text: "The volume hit 100% at 02:00, so the job exited with disk quota exceeded.",
+    text: `The volume hit 100% at ${b.failedAt}, so the job exited with ${b.error}.`,
   },
   {
     id: "open-3",
@@ -52,7 +57,7 @@ const messages = [
   {
     id: "open-4",
     role: "assistant",
-    text: "The 64 snapshots older than 30 days are outside the retention policy, 412 GB in all.\n\n1. Delete them.\n2. Rerun tonight’s backup.\n3. Alert at 90% disk use.\n\nDeleting them brings the volume down to 58%. Tonight’s backup needs about 90 GB, so it fits with room to spare.\n\nI can delete them now and start the backup by hand, or leave both for the 02:00 run. Deleting needs your approval either way, because the snapshots can’t be restored afterwards.",
+    text: `The ${b.oldSnapshots} snapshots older than ${b.retentionDays} days are outside the retention policy, ${b.oldGB} GB in all.\n\n1. Delete them.\n2. Rerun tonight’s backup.\n3. Alert at ${b.alertPercent}% disk use.\n\nDeleting them brings the volume down to ${b.percentAfterCleanup}%. Tonight’s backup needs about ${b.backupGB} GB, so it fits with room to spare.\n\nI can delete them now and start the backup by hand, or leave both for the ${b.failedAt} run. Deleting needs your approval either way, because the snapshots can’t be restored afterwards.`,
   },
 ] satisfies Array<{
   id: string

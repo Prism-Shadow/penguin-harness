@@ -13,7 +13,9 @@ import {
   PopoverTrigger,
 } from "@prismshadow/penguin-kit"
 
-const shareLink = "https://penguin.local/s/fix-flaky-upload-test"
+import { agentHostPort, machines, sessions, shareUrl } from "../blocks/demo-data"
+
+const shareLink = shareUrl(sessions.uploadTest)
 
 export default function InputGroupButtonExample() {
   const [copied, setCopied] = React.useState(false)
@@ -73,7 +75,7 @@ export default function InputGroupButtonExample() {
         <InputGroupInput
           id="input-machine-address"
           aria-label="Machine address"
-          defaultValue="build-box-02.local:7391"
+          defaultValue={`${machines.buildBox.address}:${agentHostPort}`}
         />
         <InputGroupAddon align="inline-end">
           <InputGroupButton

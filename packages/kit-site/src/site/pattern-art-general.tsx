@@ -184,7 +184,8 @@ function Row({ children, end, className }: { children?: React.ReactNode; end?: R
   return (
     <div className={cn("flex min-h-9 items-center justify-between gap-3 border-b px-3 py-2 last:border-b-0", className)}>
       <span className="min-w-0 truncate">{children}</span>
-      {end}
+      {/* The end slot keeps its width: a status word is never cut, the title truncates instead. */}
+      {end ? <span className="flex shrink-0 items-center whitespace-nowrap">{end}</span> : null}
     </div>
   )
 }
@@ -787,6 +788,8 @@ function OfflineSession({
 function ProviderSessions({ banner }: { banner: "named" | "vague" | "none" }) {
   const t = useT()
   const d = useDemo()
+  // The model's name with no-break spaces, so it never splits across lines.
+  const model = models.opus.name.replaceAll(" ", "\u00a0")
   // demo-data's running sessions: the two on Opus pause, the one on Sonnet goes on.
   const rows = (["uploadTest", "bumpVite", "migrate"] as const).map((id) => ({
     name: d.title(id),
@@ -798,7 +801,7 @@ function ProviderSessions({ banner }: { banner: "named" | "vague" | "none" }) {
       {banner === "named" ? (
         <AlertBanner variant="warning">
           <TriangleAlertIcon />
-          <AlertDescription className="break-keep">{t(`${models.opus.provider} isn’t serving ${models.opus.name}. Sessions that use it are paused.`, `${models.opus.provider} 暂时无法提供 ${models.opus.name}，使用它的会话已暂停。`)}</AlertDescription>
+          <AlertDescription className="break-keep">{t(`${models.opus.provider} isn’t serving ${model}. Sessions that use it are paused.`, `${models.opus.provider} 暂时无法提供 ${model}，使用它的会话已暂停。`)}</AlertDescription>
         </AlertBanner>
       ) : banner === "vague" ? (
         <AlertBanner variant="warning">
@@ -814,7 +817,7 @@ function ProviderSessions({ banner }: { banner: "named" | "vague" | "none" }) {
               // Paused, not stopped: the pause mark Cost uses, in the warning tone of a state that
               // waits on something.
               <Status status="pending">
-                <CirclePauseIcon aria-hidden="true" className="pk-status-icon pk-status-tone-pending" />
+                <CirclePauseIcon aria-hidden="true" className="pk-status-icon pk-status-tone-pending shrink-0" />
                 {t("Paused", "已暂停")}
               </Status>
             ) : (
@@ -848,7 +851,18 @@ function MachinesPartial() {
         </span>
         <Alert variant="destructive" className="py-2">
           <OctagonXIcon />
-          <AlertTitle className="font-normal break-keep">{t(`Couldn’t load the sessions on ${box}.`, `无法加载 ${box} 上的会话。`)}</AlertTitle>
+          <AlertTitle className="font-normal break-keep">
+            {/* The machine name never splits at its hyphens. */}
+            {d.lang === "zh" ? (
+              <>
+                无法加载 <span className="whitespace-nowrap">{box}</span> 上的会话。
+              </>
+            ) : (
+              <>
+                Couldn’t load the sessions on <span className="whitespace-nowrap">{box}</span>.
+              </>
+            )}
+          </AlertTitle>
           <AlertAction>
             <Button size="xs" variant="outline" tabIndex={-1}>
               <RefreshCwIcon data-icon="inline-start" />
@@ -1077,6 +1091,7 @@ function UndoScene() {
 function DeleteSessionScene({ vague }: { vague?: boolean }) {
   const t = useT()
   const d = useDemo()
+  const h = sessions[finished[0]].history!
   return (
     <ModalOver
       over={
@@ -1094,7 +1109,7 @@ function DeleteSessionScene({ vague }: { vague?: boolean }) {
         ) : (
           <AlertCard
             title={t(`Delete “${d.title(finished[0])}”?`, `删除「${d.title(finished[0])}」？`)}
-            body={t("Its messages and checkpoints will be deleted. This can’t be undone.", "它的消息和检查点都会被删除，无法恢复。")}
+            body={t(`Its ${h.messages} messages and ${h.checkpoints} checkpoints will be deleted. This can’t be undone.`, `它的 ${h.messages} 条消息和 ${h.checkpoints} 个检查点都会被删除，无法恢复。`)}
           >
             <span className="flex flex-wrap justify-end gap-1.5">
               <Button size="xs" variant="outline" tabIndex={-1}>
@@ -1793,8 +1808,8 @@ function ComposerChips({ all }: { all: boolean }) {
 /* Long content                                                                                  */
 /* -------------------------------------------------------------------------------------------- */
 
-/** The files demo-data's migrate session changed. */
-const changed = sessions.migrate.files!
+/** The files demo-data's Windows-installer session changed: three long paths in one folder. */
+const changed = sessions.windowsInstaller.files!
 
 function FileList({ middle }: { middle: boolean }) {
   const t = useT()
@@ -1846,7 +1861,8 @@ function LogWell({ widen }: { widen?: boolean }) {
   )
 }
 
-const heroPaths = ["packages/kit-site/src/content/patterns/agent/notification-hierarchy.zh.md", "packages/kit-site/src/examples/pattern-destructive-type-name.tsx"]
+/** Two of the files the same session changed, under its title and summary. */
+const heroPaths = changed.slice(0, 2).map((f) => f.path)
 
 function LongHero() {
   const d = useDemo()

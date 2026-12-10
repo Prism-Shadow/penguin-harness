@@ -15,13 +15,10 @@ import {
   Button,
 } from "@prismshadow/penguin-kit"
 
-const files = [
-  { name: "upload.spec.ts", meta: "TS · 2 KB", code: true },
-  { name: "ci-run-418.log", meta: "LOG · 84 KB", code: false },
-  { name: "backoff.ts", meta: "TS · 1 KB", code: true },
-  { name: "env.ci", meta: "ENV · 1 KB", code: false },
-  { name: "retry-notes.md", meta: "MD · 3 KB", code: false },
-]
+import { uploadFiles } from "../blocks/demo-data"
+
+// The upload story's files: the spec, its failure screenshot, its fixture and the Playwright config.
+const files = uploadFiles.map((f) => ({ name: f.name, meta: `${f.kind} · ${f.kb} KB`, code: f.code }))
 
 export function MotionAttachments() {
   const [shown, setShown] = React.useState(files.slice(0, 3))
