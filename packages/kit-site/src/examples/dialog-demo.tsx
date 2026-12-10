@@ -12,7 +12,7 @@ import { Field, FieldGroup } from "@prismshadow/penguin-kit"
 import { Input } from "@prismshadow/penguin-kit"
 import { Label } from "@prismshadow/penguin-kit"
 
-import { agents } from "../blocks/demo-data"
+import { agentList } from "../blocks/demo-data"
 
 export function DialogDemo() {
   return (
@@ -32,7 +32,7 @@ export function DialogDemo() {
             </Field>
             <Field>
               <Label htmlFor="username-1">ID</Label>
-              <Input id="username-1" name="username" defaultValue={agents[0].name.toLowerCase()} />
+              <Input id="username-1" name="username" defaultValue={agentList[0].name.toLowerCase()} />
             </Field>
           </FieldGroup>
           <DialogFooter>

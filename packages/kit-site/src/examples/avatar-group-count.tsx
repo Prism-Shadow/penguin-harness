@@ -6,11 +6,11 @@ import {
   AvatarImage,
 } from "@prismshadow/penguin-kit"
 
-import { person, teammates } from "../blocks/demo-data"
+import { person, teammateList } from "../blocks/demo-data"
 
 // Mia and the first two teammates; the count is the rest of the team.
-const [leo, ana] = teammates
-const rest = teammates.length - 2
+const [first, second] = teammateList
+const rest = teammateList.length - 2
 
 export function AvatarGroupCountExample() {
   return (
@@ -20,15 +20,15 @@ export function AvatarGroupCountExample() {
         <AvatarFallback>{person.initials}</AvatarFallback>
       </Avatar>
       <Avatar>
-        <AvatarImage src={`${import.meta.env.BASE_URL}avatars/03.png`} alt={leo.name} />
-        <AvatarFallback>{leo.initials}</AvatarFallback>
+        <AvatarImage src={`${import.meta.env.BASE_URL}avatars/03.png`} alt={first.name} />
+        <AvatarFallback>{first.initials}</AvatarFallback>
       </Avatar>
       <Avatar>
         <AvatarImage
           src={`${import.meta.env.BASE_URL}avatars/10.png`}
-          alt={ana.name}
+          alt={second.name}
         />
-        <AvatarFallback>{ana.initials}</AvatarFallback>
+        <AvatarFallback>{second.initials}</AvatarFallback>
       </Avatar>
       <AvatarGroupCount>{`+${rest}`}</AvatarGroupCount>
     </AvatarGroup>

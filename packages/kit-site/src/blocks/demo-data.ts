@@ -294,23 +294,6 @@ export const release = { current: "0.2.18", next: "0.3" }
 /** A model's context window, in thousands of tokens: every Claude 5.5 model has 200K. */
 export const contextWindowK = 200
 
-/** The three agents a Project runs, with the model each uses; spendByProject splits by them. */
-export const agents = [
-  { name: "Coder", model: "opus" },
-  { name: "Reviewer", model: "sonnet" },
-  { name: "Planner", model: "haiku" },
-] as const
-
-/** The people Mia shares Projects with. An avatar stack shows the first few and counts the rest. */
-export const teammates = [
-  { name: "Leo Park", initials: "LP" },
-  { name: "Ana Ruiz", initials: "AR" },
-  { name: "Priya Nair", initials: "PN" },
-  { name: "Sam Ito", initials: "SI" },
-  { name: "Noah Berg", initials: "NB" },
-  { name: "Zoe Chen", initials: "ZC" },
-]
-
 /** Minutes since a session last did something, for sorting: yesterday at 18:40 is 16h36m ago. */
 export function minutesAgo(s: Session) {
   const w = s.when
