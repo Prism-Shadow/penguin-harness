@@ -1019,8 +1019,8 @@ export function ChatInput({
   // Goal mode (engaged via the "+" menu or /goal): the text body becomes the objective. It is
   // exclusive with a staged /agent or /model switch (engaging either clears the other). Attached
   // images and selected skills ride the round-1 message exactly as in a normal send: the images
-  // as image input (path lines only on a model without vision), the skills as a [use_skills]
-  // block. Later rounds restate the objective text alone.
+  // as image input (saved to the scratchpad and named by path lines, which is all a model
+  // without vision gets), the skills as a [use_skills] block. Later rounds restate the objective text alone.
   const [goalOn, setGoalOn] = useState(initialGoal === true);
   const [goalBudgetText, setGoalBudgetText] = useState("");
   const [goalBudgetOpen, setGoalBudgetOpen] = useState(false);
