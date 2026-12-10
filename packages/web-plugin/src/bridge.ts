@@ -100,6 +100,11 @@ export interface WebHost {
   formatRelativeLong(iso: string): string;
   /** A byte count in the app's units ("4.9GB"). */
   formatBytes(bytes: number): string;
+  /**
+   * A hook: the app's money formatter for a cost stored in USD, in the currency the viewer chose
+   * (`$1.50`, or `¥10.50` at the app's fixed rate). A change of currency re-renders the caller.
+   */
+  useFormatMoney(): (usd: number) => string;
   /** Calls `listener` with every event on this server's user channel (`/api/events`) until the returned function is called. */
   subscribeUserEvents(listener: (event: UserChannelEvent) => void): () => void;
   toneInk: Readonly<Record<Tone, string>>;
@@ -213,6 +218,10 @@ export function formatRelativeLong(iso: string): string {
 
 export function formatBytes(bytes: number): string {
   return need("formatBytes")(bytes);
+}
+
+export function useFormatMoney(): (usd: number) => string {
+  return need("useFormatMoney")();
 }
 
 export function subscribeUserEvents(listener: (event: UserChannelEvent) => void): () => void {
