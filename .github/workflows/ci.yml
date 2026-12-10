@@ -139,6 +139,8 @@ jobs:
             scripts/test/check-native-glibc.test.mjs
             scripts/test/stage-linux-pty.test.mjs
             scripts/test/nightly-report.test.mjs
+            scripts/test/automated-pr-guard.test.mjs
+            scripts/test/automated-pr-guard-run.test.mjs
           )
           if [ -n "${{ inputs.ref }}" ]; then
             present=()
