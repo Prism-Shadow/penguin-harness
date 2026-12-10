@@ -420,5 +420,36 @@ describe("a composer card's Lexical editor", () => {
     expect(lex.querySelectorAll("h1.composer-lexical-h1")).toHaveLength(2);
     expect(lex.querySelectorAll("code.composer-lexical-code")).toHaveLength(2);
     expect(lex.scrollTop).toBe(360);
+
+    // Pressing Shift+Enter twice at the end of a code block closes it and exits to a new paragraph
+    act(() => {
+      textBody().focus();
+      setNativeValue.call(textBody(), "```ts\nconst ok = a * b == c");
+      textBody().setSelectionRange(27, 27);
+      textBody().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(lex.querySelector("code.composer-lexical-code")?.textContent).toBe(
+      "const ok = a * b == c",
+    );
+    await act(async () => {
+      lex.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      lex.dispatchEvent(
+        new KeyboardEvent("keydown", {
+          key: "Enter",
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    });
+    expect(textBody().value).toBe("```ts\nconst ok = a * b == c\n```\n");
+    expect(lex.querySelectorAll("p.composer-lexical-p")).toHaveLength(1);
   });
 });

@@ -2,7 +2,7 @@
  * Lexical editor configuration, Markdown shortcut registration, and AST ↔ string serialization for
  * `ComposerCard`.
  */
-import { CodeHighlightNode, CodeNode, $isCodeNode } from "@lexical/code";
+import { CodeHighlightNode, CodeNode, $createCodeNode, $isCodeNode } from "@lexical/code";
 import { createEmptyHistoryState, registerHistory } from "@lexical/history";
 import { LinkNode, $isLinkNode } from "@lexical/link";
 import {
@@ -28,12 +28,14 @@ import {
   UNORDERED_LIST,
   $convertFromMarkdownString,
   registerMarkdownShortcuts,
+  type MultilineElementTransformer,
   type TextMatchTransformer,
   type Transformer,
 } from "@lexical/markdown";
 import {
   HeadingNode,
   QuoteNode,
+  $createQuoteNode,
   $isHeadingNode,
   $isQuoteNode,
   registerRichText,
@@ -45,6 +47,7 @@ import {
   KEY_ENTER_COMMAND,
   KEY_ESCAPE_COMMAND,
   PASTE_COMMAND,
+  $createLineBreakNode,
   $createParagraphNode,
   $createRangeSelection,
   $createTextNode,
@@ -133,6 +136,70 @@ const CHECK_LIST_ITEM_SHORTCUT: TextMatchTransformer = {
 };
 
 /**
+ * Fenced code block transformer that requires a closing fence on multi-line Markdown import (so an
+ * unclosed ```` ``` ```` never swallows the rest of the document) while still allowing ```` ```lang ````
+ * + Shift+Enter live shortcut creation.
+ */
+const COMPOSER_CODE: MultilineElementTransformer = {
+  ...CODE,
+  regExpEnd: {
+    optional: true,
+    regExp: /^[ \t]*`{3,}[ \t]*$/,
+  },
+  handleImportAfterStartMatch: ({ lines, rootNode, startLineIndex, startMatch }) => {
+    const fence = startMatch[1] ?? "```";
+    const fenceLength = fence.trim().length;
+    const currentLine = lines[startLineIndex] ?? "";
+    const afterFenceIndex = (startMatch.index ?? 0) + fence.length;
+    const afterFence = currentLine.slice(afterFenceIndex);
+    const singleLineEndRegex = new RegExp(`\`{${fenceLength},}[ \\t]*$`);
+    if (singleLineEndRegex.test(afterFence)) {
+      const endMatch = afterFence.match(singleLineEndRegex);
+      if (endMatch) {
+        const content = afterFence.slice(0, afterFence.lastIndexOf(endMatch[0])).trim();
+        const node = $createCodeNode();
+        if (content !== "") node.append($createTextNode(content));
+        rootNode.append(node);
+        return [true, startLineIndex];
+      }
+    }
+    const multilineEndRegex = new RegExp(`^[ \\t]*\`{${fenceLength},}[ \\t]*$`);
+    for (let i = startLineIndex + 1; i < lines.length; i++) {
+      const line = lines[i]!;
+      if (multilineEndRegex.test(line)) {
+        const endMatch = line.match(multilineEndRegex);
+        const linesInBetween = lines.slice(startLineIndex + 1, i);
+        const meta = startMatch[2] ? currentLine.slice(startMatch[0].length).trim() : "";
+        linesInBetween.unshift(meta ? "" : currentLine.slice(startMatch[0].length));
+        CODE.replace(rootNode, null, startMatch, endMatch, linesInBetween, true);
+        return [true, i];
+      }
+    }
+    if (startLineIndex >= lines.length - 1) {
+      return [false, startLineIndex];
+    }
+    let unclosedEnd = lines.length;
+    for (let i = startLineIndex + 1; i < lines.length; i++) {
+      if (lines[i]!.trim() === "") {
+        const nextLine = lines[i + 1];
+        if (
+          nextLine !== undefined &&
+          (nextLine.trim() === "" || /^\s*(?:#{1,6}\s|>\s|[-*+]\s|\d+\.\s)/.test(nextLine))
+        ) {
+          unclosedEnd = i;
+          break;
+        }
+      }
+    }
+    const linesInBetween = lines.slice(startLineIndex + 1, unclosedEnd);
+    const meta = startMatch[2] ? currentLine.slice(startMatch[0].length).trim() : "";
+    linesInBetween.unshift(meta ? "" : currentLine.slice(startMatch[0].length));
+    CODE.replace(rootNode, null, startMatch, null, linesInBetween, true);
+    return [true, unclosedEnd - 1];
+  },
+};
+
+/**
  * Curated Markdown shortcuts for an AI coding composer (Codex-style):
  * - Block shortcuts: `#`–`######` headings, `>` quote, `- [ ]` / `- [x]` checklist, `-` / `*` / `+`
  *   bullet list, `1.` ordered list, and ```` ```lang ```` fenced code block.
@@ -147,7 +214,7 @@ export const COMPOSER_TRANSFORMERS: Transformer[] = [
   CHECK_LIST,
   UNORDERED_LIST,
   ORDERED_LIST,
-  CODE,
+  COMPOSER_CODE,
   INLINE_CODE,
   BOLD_ITALIC_STAR,
   BOLD_STAR,
@@ -525,6 +592,38 @@ function ensureDomRangeRects(): void {
   proto.getClientRects ??= () => [] as unknown as DOMRectList;
 }
 
+function getOffsetInCodeNode(
+  codeNode: CodeNode,
+  anchorNode: LexicalNode,
+  anchorOffset: number,
+): number {
+  let offset = 0;
+  const children = codeNode.getChildren();
+  if (anchorNode === codeNode) {
+    for (let i = 0; i < Math.min(anchorOffset, children.length); i++) {
+      offset += children[i]!.getTextContentSize();
+    }
+    return offset;
+  }
+  for (const child of children) {
+    if (child === anchorNode || ($isElementNode(child) && child.isParentOf(anchorNode))) {
+      return offset + Math.min(anchorOffset, child.getTextContentSize());
+    }
+    offset += child.getTextContentSize();
+  }
+  return offset;
+}
+
+function replaceCodeNodeText(codeNode: CodeNode, text: string): void {
+  codeNode.clear();
+  if (text === "") return;
+  const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    if (i > 0) codeNode.append($createLineBreakNode());
+    if (lines[i] !== "") codeNode.append($createTextNode(lines[i]!));
+  }
+}
+
 export function isCaretOnLastLine(editorState: EditorState): boolean {
   return editorState.read(() => {
     const root = $getRoot();
@@ -665,6 +764,51 @@ export function mountComposerLexicalEditor(
               p.select();
               return true;
             }
+            if (selection.isCollapsed()) {
+              const codeText = topBlock.getTextContent();
+              const offsetInCode = getOffsetInCodeNode(
+                topBlock,
+                anchorNode,
+                selection.anchor.offset,
+              );
+              const before = codeText.slice(0, offsetInCode);
+              const after = codeText.slice(offsetInCode);
+              const onEmptyLine =
+                /\n[ \t]*$/.test(before) && (after === "" || /^[ \t]*(?:\n|$)/.test(after));
+              if (onEmptyLine) {
+                const cleanBefore = before.replace(/\n[ \t]*$/, "");
+                const cleanAfter = after.replace(/^[ \t]*\n?/, "");
+                replaceCodeNodeText(topBlock, cleanBefore);
+                const nextSibling = topBlock.getNextSibling();
+                let targetParagraph: ElementNode;
+                if (
+                  cleanAfter.trim() === "" &&
+                  $isParagraphNode(nextSibling) &&
+                  nextSibling.getTextContent() === ""
+                ) {
+                  targetParagraph = nextSibling;
+                } else {
+                  targetParagraph = $createParagraphNode();
+                  topBlock.insertAfter(targetParagraph);
+                }
+                if (cleanAfter.trim() !== "") {
+                  const tempContainer = $createQuoteNode();
+                  $convertFromMarkdownString(
+                    normalizeComposerMarkdown(cleanAfter),
+                    COMPOSER_TRANSFORMERS,
+                    tempContainer,
+                    true,
+                  );
+                  let cursorNode: LexicalNode = targetParagraph;
+                  for (const child of tempContainer.getChildren()) {
+                    cursorNode.insertAfter(child);
+                    cursorNode = child;
+                  }
+                }
+                targetParagraph.select();
+                return true;
+              }
+            }
             selection.insertLineBreak();
             return true;
           }
@@ -688,16 +832,40 @@ export function mountComposerLexicalEditor(
           const plain = clipEvent.clipboardData?.getData("text/plain") ?? "";
           if (plain !== "") {
             clipEvent.preventDefault();
+            const sel = $getSelection();
+            const anchorBlock = $isRangeSelection(sel)
+              ? sel.anchor.getNode().getTopLevelElement()
+              : null;
             const snap = serializeComposerState(editor.getEditorState());
-            const trailingFenceClose =
-              snap.text.slice(snap.selectionEnd) === "\n```" &&
-              (/^(?:#{1,6}\s|>\s|[-*+]\s|\d+\.\s|`{3,})/.test(plain) ||
-                /(?:^|\n)`{3,}/.test(plain));
-            const atEnd = trailingFenceClose || snap.selectionEnd >= snap.text.length;
-            const prefix = trailingFenceClose
-              ? `${snap.text}\n`
-              : snap.text.slice(0, snap.selectionStart);
-            const suffix = trailingFenceClose ? "" : snap.text.slice(snap.selectionEnd);
+            const hasMarkdownBlocks =
+              /^\s*(?:#{1,6}\s|>\s|[-*+]\s|\d+\.\s|`{3,})/.test(plain) ||
+              /(?:^|\n)[ \t]*`{3,}/.test(plain);
+            const fenceCloseIdx =
+              $isCodeNode(anchorBlock) && hasMarkdownBlocks
+                ? snap.text.indexOf("\n```", snap.selectionEnd)
+                : -1;
+            if (fenceCloseIdx !== -1) {
+              const codeBefore = snap.text.slice(0, snap.selectionStart).replace(/\n[ \t]*$/, "");
+              const codeAfter = snap.text
+                .slice(snap.selectionEnd, fenceCloseIdx)
+                .replace(/^[ \t]*\n?/, "");
+              const afterFence = snap.text.slice(fenceCloseIdx + 4).replace(/^\n/, "");
+              const tailParts = [plain, codeAfter, afterFence].filter((part) => part !== "");
+              const nextText = `${codeBefore}\n\`\`\`\n${tailParts.join("\n")}`;
+              $setComposerValue(nextText, true);
+              if (codeAfter === "" && afterFence === "") {
+                $getRoot().selectEnd();
+              } else {
+                const caretAfter =
+                  normalizeComposerMarkdown(`${codeBefore}\n\`\`\`\n`).length +
+                  normalizeComposerMarkdown(plain).length;
+                $setComposerSelectionRange(caretAfter, caretAfter);
+              }
+              return true;
+            }
+            const atEnd = snap.selectionEnd >= snap.text.length;
+            const prefix = snap.text.slice(0, snap.selectionStart);
+            const suffix = snap.text.slice(snap.selectionEnd);
             const nextText = prefix + plain + suffix;
             $setComposerValue(nextText, true);
             if (atEnd) {
