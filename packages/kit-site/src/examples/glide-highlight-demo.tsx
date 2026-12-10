@@ -2,12 +2,10 @@ import { ChevronRightIcon, FolderIcon } from "lucide-react"
 
 import { GlideHighlight, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle, Truncate } from "@prismshadow/penguin-kit"
 
-const projects = [
-  { name: "penguin-harness", path: "~/Developer/penguin-harness" },
-  { name: "northwind-api", path: "~/work/northwind-api" },
-  { name: "docs-site", path: "~/Developer/docs-site" },
-  { name: "infra", path: "~/work/infra" },
-]
+import { projectPath, projects as names } from "../blocks/demo-data"
+
+// The three projects from the shared demo data, where they live on This Mac.
+const projects = names.map((name) => ({ name, path: projectPath(name) }))
 
 export default function GlideHighlightDemo() {
   return (

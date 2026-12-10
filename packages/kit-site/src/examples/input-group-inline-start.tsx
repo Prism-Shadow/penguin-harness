@@ -10,12 +10,14 @@ import {
   InputGroupInput,
 } from "@prismshadow/penguin-kit"
 
+import { projectPath, projects } from "../blocks/demo-data"
+
 export function InputGroupInlineStart() {
   return (
     <Field className="max-w-sm">
       <FieldLabel htmlFor="inline-start-input">Workspace path</FieldLabel>
       <InputGroup>
-        <InputGroupInput id="inline-start-input" placeholder="~/code/billing-api"
+        <InputGroupInput id="inline-start-input" placeholder={projectPath(projects[0])}
           className="font-mono"
         />
         <InputGroupAddon align="inline-start">
