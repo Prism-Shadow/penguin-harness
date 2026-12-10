@@ -8,10 +8,10 @@ import {
   CodeBlockTitle,
 } from "@prismshadow/penguin-kit"
 
-const patch = ` export function Greeting({ name }: { name: string }) {
--  return <p>Hello, {name}</p>
-+  return <p className="text-sm text-muted-foreground">
-+    Hello, {name}!
+const patch = ` export function SessionTitle({ title }: { title: string }) {
+-  return <p>{title}</p>
++  return <p className="truncate text-sm font-medium">
++    {title}
 +  </p>
  }`
 
@@ -32,7 +32,7 @@ export function CodeBlockDiff() {
     <div className="w-full max-w-md">
       <CodeBlock>
         <CodeBlockHeader>
-          <CodeBlockTitle>components/greeting.tsx</CodeBlockTitle>
+          <CodeBlockTitle>components/session-title.tsx</CodeBlockTitle>
           <CodeBlockActions>
             <CodeBlockCopyButton value={patch} />
           </CodeBlockActions>

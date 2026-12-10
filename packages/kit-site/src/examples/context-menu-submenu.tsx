@@ -11,6 +11,8 @@ import {
   ContextMenuTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { projects } from "../blocks/demo-data"
+
 export function ContextMenuSubmenu() {
   return (
     <ContextMenu>
@@ -40,9 +42,9 @@ export function ContextMenuSubmenu() {
           <ContextMenuSubTrigger>Move to Project</ContextMenuSubTrigger>
           <ContextMenuSubContent>
             <ContextMenuGroup>
-              <ContextMenuItem>Checkout</ContextMenuItem>
-              <ContextMenuItem>Docs site</ContextMenuItem>
-              <ContextMenuItem>Infra</ContextMenuItem>
+              {projects.map((project) => (
+                <ContextMenuItem key={project}>{project}</ContextMenuItem>
+              ))}
             </ContextMenuGroup>
             <ContextMenuSeparator />
             <ContextMenuGroup>

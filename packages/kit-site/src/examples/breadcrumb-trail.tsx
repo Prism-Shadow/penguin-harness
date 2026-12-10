@@ -2,7 +2,7 @@ import { BreadcrumbTrail, type BreadcrumbTrailItem } from "@prismshadow/penguin-
 
 const path: BreadcrumbTrailItem[] = [
   { label: "Workspace", href: "#" },
-  { label: "northwind", href: "#" },
+  { label: "penguin-harness", href: "#" },
   { label: "packages", href: "#" },
   { label: "kit", href: "#" },
   { label: "src", href: "#" },

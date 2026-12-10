@@ -5,16 +5,16 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const code = `export default {
-  experimental: {
-    reactCompiler: true,
-    viewTransition: true,
+  model: "claude-opus-5.5",
+  machine: "build-box-02",
+  approvals: {
+    run_command: "ask",
+    deploy: "ask",
   },
-  images: {
-    remotePatterns: [{ hostname: "avatars.githubusercontent.com" }],
-  },
+  budget: { daily: 20 },
 }`
 
-const highlighted = [2, 3]
+const highlighted = [4, 5]
 
 export function CodeBlockHighlightedLines() {
   return (

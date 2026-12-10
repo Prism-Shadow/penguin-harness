@@ -13,7 +13,7 @@ export function BubbleGroupDemo() {
       </Bubble>
       <BubbleGroup>
         <Bubble align="end">
-          <BubbleContent>The checkout page is blank in Safari.</BubbleContent>
+          <BubbleContent>The docs landing page is blank in Safari.</BubbleContent>
         </Bubble>
         <Bubble align="end">
           <BubbleContent>It worked before yesterday’s deploy.</BubbleContent>
@@ -27,7 +27,7 @@ export function BubbleGroupDemo() {
       </BubbleGroup>
       <Bubble variant="muted">
         <BubbleContent>
-          I’ll compare the two deploys and run the checkout test in
+          I’ll compare the two deploys and load the landing page in
           Safari.
         </BubbleContent>
       </Bubble>

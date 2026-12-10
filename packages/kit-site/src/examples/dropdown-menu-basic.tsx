@@ -11,6 +11,8 @@ import {
   DropdownMenuTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { projects } from "../blocks/demo-data"
+
 export function DropdownMenuBasic() {
   return (
     <DropdownMenu>
@@ -19,7 +21,7 @@ export function DropdownMenuBasic() {
       </DropdownMenuTrigger>
       <DropdownMenuContent>
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Checkout</DropdownMenuLabel>
+          <DropdownMenuLabel>{projects[0]}</DropdownMenuLabel>
           <DropdownMenuItem>Sessions</DropdownMenuItem>
           <DropdownMenuItem>Machines</DropdownMenuItem>
           <DropdownMenuItem>Settings</DropdownMenuItem>
