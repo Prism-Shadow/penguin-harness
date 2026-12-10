@@ -8,6 +8,7 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  Markdown,
   Message,
   MessageContent,
   MessageScroller,
@@ -101,30 +102,6 @@ function getScrollStatus({ start, end }: { start: boolean; end: boolean }) {
   return "All messages fit"
 }
 
-/** Splits a reply into paragraphs and renders `inline code`. */
-function MessageText({ text }: { text: string }) {
-  return text
-    .split(/\n\s*\n/)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean)
-    .map((paragraph, index) => (
-      <p key={index} className="whitespace-pre-wrap">
-        {paragraph.split(/(`[^`]+`)/).map((piece, pieceIndex) =>
-          /^`[^`]+`$/.test(piece) ? (
-            <code
-              key={pieceIndex}
-              className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]"
-            >
-              {piece.slice(1, -1)}
-            </code>
-          ) : (
-            piece
-          )
-        )}
-      </p>
-    ))
-}
-
 function ChatRow({
   message,
   scrollAnchor,
@@ -145,8 +122,8 @@ function ChatRow({
       <Message align={isUser ? "end" : "start"}>
         <MessageContent>
           <Bubble variant={isUser ? "muted" : "ghost"} align={isUser ? "end" : "start"}>
-            <BubbleContent className="space-y-2">
-              <MessageText text={message.text} />
+            <BubbleContent>
+              <Markdown size="sm">{message.text}</Markdown>
             </BubbleContent>
           </Bubble>
         </MessageContent>

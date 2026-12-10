@@ -17,6 +17,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  Markdown,
   Message,
   MessageContent,
   MessageScroller,
@@ -41,7 +42,7 @@ const script: ChatMessage[] = [
   {
     id: "anchor-1-user",
     role: "user",
-    text: "Check why the nightly backup on build-box-02 did not run.",
+    text: "Check why the nightly backup on `build-box-02` did not run.",
   },
   {
     id: "anchor-1-assistant",
@@ -56,7 +57,7 @@ const script: ChatMessage[] = [
   {
     id: "anchor-2-assistant",
     role: "assistant",
-    text: "That removes 64 snapshots and frees 412 GB. Deleting them cannot be undone, so the command is waiting in your approvals list.\n\nOnce you allow it, I will run the cleanup and then start tonight's backup by hand.",
+    text: "That removes 64 snapshots and frees 412 GB. Deleting them cannot be undone, so the command is waiting in your approvals list.\n\nOnce you allow it, I will run the cleanup and then start tonight’s backup by hand.",
   },
   {
     id: "anchor-3-user",
@@ -157,30 +158,6 @@ export function MessageScrollerAnchoring() {
   )
 }
 
-/** Splits a reply into paragraphs and renders `inline code`. */
-function MessageText({ text }: { text: string }) {
-  return text
-    .split(/\n\s*\n/)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean)
-    .map((paragraph, index) => (
-      <p key={index} className="whitespace-pre-wrap">
-        {paragraph.split(/(`[^`]+`)/).map((piece, pieceIndex) =>
-          /^`[^`]+`$/.test(piece) ? (
-            <code
-              key={pieceIndex}
-              className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]"
-            >
-              {piece.slice(1, -1)}
-            </code>
-          ) : (
-            piece
-          )
-        )}
-      </p>
-    ))
-}
-
 function ChatRow({
   message,
   scrollAnchor,
@@ -201,8 +178,8 @@ function ChatRow({
       <Message align={isUser ? "end" : "start"}>
         <MessageContent>
           <Bubble variant={isUser ? "muted" : "ghost"} align={isUser ? "end" : "start"}>
-            <BubbleContent className="space-y-2">
-              <MessageText text={message.text} />
+            <BubbleContent>
+              <Markdown size="sm">{message.text}</Markdown>
             </BubbleContent>
           </Bubble>
         </MessageContent>

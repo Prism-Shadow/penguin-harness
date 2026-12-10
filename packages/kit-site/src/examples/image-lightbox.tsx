@@ -6,7 +6,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const src = `${import.meta.env.BASE_URL}images/ice-shelf.svg`
-const alt = "An ice shelf under a low sun, with two penguins at the water's edge"
+const alt = "An ice shelf under a low sun, with two penguins at the water’s edge"
 
 export function ImageLightboxDemo() {
   return (

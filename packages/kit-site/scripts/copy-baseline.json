@@ -3,42 +3,6 @@
   "entries": [
     {
       "check": "43",
-      "file": "packages/kit-site/src/examples/empty-avatar.tsx",
-      "lang": "en",
-      "text": "They&apos;ll see it when they&apos;re back."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/entity-card-grid.tsx",
-      "lang": "en",
-      "text": "Answers from your team's handbook."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/entity-card-grid.tsx",
-      "lang": "en",
-      "text": "Runs commands on the session's machine, with approval."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/find-bar-close.tsx",
-      "lang": "en",
-      "text": "To restart the host by hand, stop it from the machine's menu and start it again."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/image-demo.tsx",
-      "lang": "en",
-      "text": "An ice shelf under a low sun, with two penguins at the water's edge"
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/image-lightbox.tsx",
-      "lang": "en",
-      "text": "An ice shelf under a low sun, with two penguins at the water's edge"
-    },
-    {
-      "check": "43",
       "file": "packages/kit-site/src/examples/input-group-label.tsx",
       "lang": "en",
       "text": "We&apos;ll use this to send you notifications"
@@ -54,48 +18,6 @@
       "file": "packages/kit-site/src/examples/input-group-tooltip.tsx",
       "lang": "en",
       "text": "We&apos;ll use this to send you notifications"
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/link-demo.tsx",
-      "lang": "en",
-      "text": "Agents follow the rules in your project&apos;s"
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/message-scroller-commands.tsx",
-      "lang": "en",
-      "text": "Fix it so the test doesn't depend on the environment."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/message-scroller-demo.tsx",
-      "lang": "en",
-      "text": "Fix it so the test doesn't depend on the environment."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/message-scroller-group-chat.tsx",
-      "lang": "en",
-      "text": "It waits a fixed 500 ms for the file input. If @rocky agrees, I'll make it wait for the input instead."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/message-scroller-previous-context.tsx",
-      "lang": "en",
-      "text": "Fix it so the test doesn't depend on the environment."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/message-scroller-streaming.tsx",
-      "lang": "en",
-      "text": "Fix it so the test doesn't depend on the environment."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/message-scroller-visibility.tsx",
-      "lang": "en",
-      "text": "Fix it so the test doesn't depend on the environment."
     },
     {
       "check": "43",

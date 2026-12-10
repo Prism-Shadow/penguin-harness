@@ -48,7 +48,7 @@ const initialItems = [
     type: "message",
     sender: "Mary (Agent)",
     role: "assistant",
-    text: "It waits a fixed 500 ms for the file input. If @rocky agrees, I'll make it wait for the input instead.",
+    text: "It waits a fixed 500 ms for the file input. If @rocky agrees, I’ll make it wait for the input instead.",
   },
   {
     id: "group-3",
