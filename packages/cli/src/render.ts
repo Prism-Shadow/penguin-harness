@@ -84,6 +84,9 @@ import { ToolOutputCollapser, collapseLines } from "./output-collapse.js";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import { defaultMessages, humanizeTokens } from "@prismshadow/penguin-server/cli";
 
+/** The token abbreviation the `cost` command prints; the implementation lives in the server package's CLI module since the message-table move. */
+export { humanizeTokens };
+
 /** The ANSI codes the renderer uses; the plain palette maps every code to "" so all writes degrade to uncolored text with no further branching. */
 export interface Palette {
   readonly dim: string;

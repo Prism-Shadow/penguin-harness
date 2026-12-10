@@ -5,6 +5,8 @@
  */
 import path from "node:path";
 import type {
+  AgentSummary,
+  AgentsResponse,
   MessagesResponse,
   ModelRefDto,
   ModelsResponse,
@@ -21,6 +23,7 @@ import {
   ServerClient,
 } from "@prismshadow/penguin-server/cli";
 import type { AmspRecord } from "@prismshadow/penguin-core";
+import { ServerClient as LocalServerClient } from "./client.js";
 
 import { dim } from "./render.js";
 
@@ -151,6 +154,15 @@ export async function renameSession(
 }
 
 export { getSessionInfo };
+
+/** GET /api/projects/:id/agents — the agents summary the `agent` and `schedule` commands list and resolve ids against. */
+export async function listAgents(
+  client: LocalServerClient,
+  projectId: string,
+): Promise<AgentSummary[]> {
+  const res = await client.request<AgentsResponse>("GET", `/api/projects/${enc(projectId)}/agents`);
+  return res.agents;
+}
 
 /**
  * The session `session log` / `input` / `rename` act on: an explicit reference (full id or
