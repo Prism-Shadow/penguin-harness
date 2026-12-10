@@ -845,7 +845,7 @@ import {
   <MarkerIcon>
     <CheckIcon />
   </MarkerIcon>
-  <MarkerContent>Explored 4 files</MarkerContent>
+  <MarkerContent>Explored 6 files</MarkerContent>
 </Marker>
 ```
 
