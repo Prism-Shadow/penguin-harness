@@ -3,7 +3,7 @@
 - **Date:** 2026-12-10
 - **Type:** fix
 - **Scope:** `release`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2114](https://github.com/Prism-Shadow/penguin-harness/pull/2114)
 
 [English](2026-12-10-release-own-plugin-publish-path.md)
 
