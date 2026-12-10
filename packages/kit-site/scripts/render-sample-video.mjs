@@ -2,7 +2,7 @@
 /**
  * Renders public/videos/sample.mp4 and its poster, sample-poster.jpg, the clip the Video demos play:
  * the flaky-e2e session (demo-data's sessions.fixFlaky) from its failing test to the push it waits
- * on. The page is scripts/sample-video/, built from kit components and demo-data; this records it in
+ * on. The page is scripts/sample-video/ (its bottom quarter stays empty for the player's controls), built from kit components and demo-data; this records it in
  * Chromium and encodes it with ffmpeg. The clip opens on the failing test, and its last frame, the
  * approval, is the poster.
  *

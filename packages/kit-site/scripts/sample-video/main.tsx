@@ -8,12 +8,9 @@ import { BrainIcon, FilePenIcon, GitCommitHorizontalIcon, TerminalIcon } from "l
 
 import {
   Badge,
-  CodeBlock,
-  CodeBlockContent,
   Confirmation,
   ConfirmationAction,
   ConfirmationActions,
-  ConfirmationRequest,
   ConfirmationTitle,
   Trace,
   TraceDescription,
@@ -66,7 +63,7 @@ function Replay() {
   }, [step])
 
   return (
-    <div className="bg-background text-foreground flex h-[360px] w-[640px] flex-col gap-3 overflow-hidden px-8 py-4 text-sm">
+    <div className="bg-background text-foreground flex h-[360px] w-[640px] flex-col gap-2.5 overflow-hidden px-8 pt-3 pb-[92px] text-sm">
       <header className="flex items-center gap-2">
         <span className="font-medium">{session.title.en}</span>
         <Badge variant="secondary" className="font-mono">{branch}</Badge>
@@ -74,7 +71,7 @@ function Replay() {
           {models[session.model].name} · {machineName(machines[session.machine], "en")}
         </span>
       </header>
-      <Trace className="gap-1.5">
+      <Trace className="gap-1">
         <Step show>
           <TraceLine status="error">
             <TraceIcon>
@@ -126,13 +123,8 @@ function Replay() {
       <Step show={step >= 4}>
         <Confirmation state="approval-requested" approval={{}}>
           <ConfirmationTitle>
-            This session wants to push to <code className="font-mono">{branch}</code>. Allow it?
+            Allow <code className="font-mono">{command}</code>?
           </ConfirmationTitle>
-          <ConfirmationRequest>
-            <CodeBlock size="sm">
-              <CodeBlockContent wrap>{command}</CodeBlockContent>
-            </CodeBlock>
-          </ConfirmationRequest>
           <ConfirmationActions>
             <ConfirmationAction decision="deny">Deny</ConfirmationAction>
             <ConfirmationAction decision="allow">Allow once</ConfirmationAction>
