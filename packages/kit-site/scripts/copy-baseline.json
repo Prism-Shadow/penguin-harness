@@ -18,54 +18,6 @@
       "file": "packages/kit-site/src/examples/input-group-tooltip.tsx",
       "lang": "en",
       "text": "We&apos;ll use this to send you notifications"
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/prompt-input-status.tsx",
-      "lang": "en",
-      "text": "Couldn't send, try again"
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/segmented-full-width.tsx",
-      "lang": "en",
-      "text": "You won't hear when a run ends."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/sidebar-resize-handle.tsx",
-      "lang": "en",
-      "text": "Drag the sidebar's edge"
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/spinner-empty.tsx",
-      "lang": "en",
-      "text": "Don&apos;t refresh the page."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/timeline-demo.tsx",
-      "lang": "en",
-      "text": "#4821 Keep the composer's draft when switching sessions."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/toast-details.tsx",
-      "lang": "en",
-      "text": "Couldn't sync the workspace"
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/typography-demo.tsx",
-      "lang": "en",
-      "text": "Every tool call an agent makes is checked against the project's policy before it runs. This release makes that check something a person can follow."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/examples/typography-lead.tsx",
-      "lang": "en",
-      "text": "Every tool call an agent makes is checked against the project's policy before it runs."
     }
   ]
 }

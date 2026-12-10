@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:12a1c734efd1 */}
+{/* en: sha256:8cb40c4f1736 */}
 
 <ComponentPreview
   align="end"
@@ -25,6 +25,7 @@ import {
   Questionnaire,
   QuestionnaireActions,
   QuestionnaireChoice,
+  QuestionnaireChoiceDescription,
   QuestionnaireChoices,
   QuestionnaireDescription,
   QuestionnaireError,
@@ -94,9 +95,9 @@ const items = [
           <QuestionnaireChoice key={choice.value} value={choice.value}>
             <span className="font-medium">{choice.label}</span>
             {"description" in choice ? (
-              <span className="text-muted-foreground">
+              <QuestionnaireChoiceDescription>
                 {choice.description}
-              </span>
+              </QuestionnaireChoiceDescription>
             ) : null}
           </QuestionnaireChoice>
         ))}
@@ -137,6 +138,7 @@ Questionnaire
 │   ├── QuestionnaireDescription
 │   ├── QuestionnaireChoices
 │   │   ├── QuestionnaireChoice
+│   │   │   └── QuestionnaireChoiceDescription
 │   │   └── QuestionnaireInput
 │   └── QuestionnaireError
 └── QuestionnaireActions

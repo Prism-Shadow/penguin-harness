@@ -465,7 +465,7 @@ const en: KitStrings = {
 
   // content build-out
   diagram: "Diagram",
-  diagramError: "The diagram couldn't be drawn",
+  diagramError: "The diagram couldn’t be drawn",
   find: "Find",
   previousMatch: "Previous match",
   nextMatch: "Next match",
@@ -490,7 +490,7 @@ const en: KitStrings = {
   fullscreen: "Full screen",
   exitFullscreen: "Exit full screen",
   playbackSpeed: "Playback speed",
-  videoError: "The video couldn't load. Check the link, then try again.",
+  videoError: "The video couldn’t load. Check the link, then try again.",
   searchEmoji: "Search emoji",
   emoji: "Emoji",
   noEmojiFound: "No emoji found",

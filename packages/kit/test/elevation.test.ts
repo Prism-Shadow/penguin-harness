@@ -40,3 +40,12 @@ describe("alert description wrapping", () => {
     expect(classes).not.toContain("text-pretty")
   })
 })
+
+// V3R6-cc-004: QuestionnaireChoiceDescription split 「什/么。」 at 390. Every multi-line
+// description wraps with text-pretty (DESIGN.md §Long content).
+describe("description wrapping", () => {
+  it.each([".pk-questionnaire-choice-description", ".pk-floating-panel-description"])("%s wraps pretty", (selector) => {
+    const list = css.match(/:is\(([^)]*)\) \{\n\s*@apply text-pretty;/)?.[1] ?? ""
+    expect(list.split(/,\s*/)).toContain(selector)
+  })
+})

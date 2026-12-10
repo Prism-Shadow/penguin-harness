@@ -26,7 +26,7 @@ export function ToastSonner() {
           )
         }
       >
-        Promise without error
+        Promise with no error text
       </Button>
     </div>
   )

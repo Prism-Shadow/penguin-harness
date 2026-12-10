@@ -315,14 +315,14 @@ import {
 
 ```tsx
 const items = [
-  { label: "Light", value: "light" },
-  { label: "Dark", value: "dark" },
-  { label: "System", value: "system" },
+  { label: "This Mac", value: "local" },
+  { label: "build-box-02", value: "build-box-02" },
+  { label: "gpu-runner", value: "gpu-runner" },
 ]
 
 <Select items={items}>
   <SelectTrigger className="w-[180px]">
-    <SelectValue placeholder="Theme" />
+    <SelectValue placeholder="Choose a machine" />
   </SelectTrigger>
   <SelectContent>
     <SelectGroup>

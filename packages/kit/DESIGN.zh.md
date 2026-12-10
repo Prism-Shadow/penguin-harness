@@ -139,13 +139,13 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 - 带状态切换器的文档演示区保持最高那个状态的高度，并把当前状态居中放在其中，与 shadcn/ui 的预览一致。切换器位于演示区顶部，所以切换时页面上什么都不会移动。
 
 ## 长内容
-<!-- en: "Long content" sha256:8afc9453129f -->
+<!-- en: "Long content" sha256:c8da4837c571 -->
 
 每个部件都能容纳中英文、无法断行的路径和邮箱、单字母名称和超大数字，且不会撑宽页面（`/stress` 页面会检查这一点）。为此与 shadcn/ui 外观不同的地方，只改 class；部件名称、props 和默认值仍沿用 shadcn。
 
 - **可能换行的文本会拆开长单词。** Card、Dialog、AlertDialog、Sheet、Alert、Toast 和 Empty 的标题与描述，以及 FieldDescription 和 FieldError，使用 `overflow-wrap: break-word`（`wrap-break-word`），只有当一个单词单独占一行也放不下时才拆开它。不用 `anywhere`：它还会把元素的 min-content 宽度降到一个字符，于是 flex 行或 grid `auto` 轨道里的标题会塌成一条细缝，而不是占据应有的宽度。
 - **按钮换行，不截断。** Button 最宽到容器宽度为止，标签在那里换行；各尺寸设定的是最小高度（24/28/32/36），所以单行按钮不受影响。按钮保持 `shrink-0`，因此 `w-full` 输入框旁的按钮不会被挤压。要让按钮更小，用 `size`，不要用 `h-*`。
-- 换行的按钮标签、Card、Dialog、AlertDialog 和 Sheet 的标题、每一段描述（Card、Dialog、Sheet、Drawer、Empty、Field、Item、Popover，以及各 Agent 部件的描述）和 Reasoning 正文使用 `text-pretty`，因此段落不会以单个字（「状/态。」）或孤零零的短词结尾。
+- 换行的按钮标签、Card、Dialog、AlertDialog 和 Sheet 的标题、每一段描述（Card、Dialog、Sheet、Drawer、Empty、Field、Item、Popover、Toast、FloatingPanel、Questionnaire 的选项，以及各 Agent 部件的描述）和 Reasoning 正文使用 `text-pretty`，因此段落不会以单个字（「状/态。」）或孤零零的短词结尾。
 - **按钮行会换行。** CardFooter 会换行（shadcn 的不会）；DialogFooter 和 AlertDialogFooter 在宽屏上换行、在窄屏上纵向堆叠（即 shadcn 的 `flex-col-reverse sm:flex-row`，再加 `sm:flex-wrap`）。换行用的是普通的 `flex-wrap`：放不下的操作移到下一行，仍靠尾部边缘。不做反向，因为 `flex-wrap-reverse` 会对调交叉轴，调用方的 `flex-col items-start` 就会变成右对齐。其他任何一行 Button 也都用 `flex-wrap`：Button 是 `shrink-0` 且 `max-w-full`，不能换行的一行会溢出其容器。在 EmptyContent 中，换行后的各个操作宽度一致。
 - **弹出项会换行。** 下拉菜单、右键菜单、菜单栏、select、combobox 和 command 的条目，在标签放不进弹出层时换行；快捷键和勾选标记保留各自的空间。条目使用 `overflow-wrap: anywhere`（`wrap-anywhere`），而不是 `break-word`：标签是一个匿名 flex 项，在 `break-word` 下它的 min-content 仍是一整段不可断开的路径（`a/b/c.tsx` 没有断行机会），会超出弹出层。在有固定最大宽度的弹出层里，更小的 min-content 并无害处，文本仍会优先在空格和连字符处断开。放得下的菜单仍按其最宽条目定宽。
 - **单行标签以省略号结尾并带 title**（原则 5，api-spec 7.2）：ItemTitle（ItemDescription 则在两行之后）、Badge、ComboboxChip、SidebarGroupLabel、SidebarMenuBadge、面包屑的各级，以及 select 触发器中的值。

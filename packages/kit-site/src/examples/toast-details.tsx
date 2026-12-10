@@ -13,7 +13,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const error = {
-  title: "Couldn't sync the workspace",
+  title: "Couldn’t sync the workspace",
   description:
     "The server closed the connection while uploading session-2026-12-09.jsonl (14.2 MB). Your local changes are kept; the next sync retries from the last saved checkpoint.",
 }

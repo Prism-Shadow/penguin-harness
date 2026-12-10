@@ -7,6 +7,7 @@ import {
   Questionnaire,
   QuestionnaireActions,
   QuestionnaireChoice,
+  QuestionnaireChoiceDescription,
   QuestionnaireChoices,
   QuestionnaireDescription,
   QuestionnaireError,
@@ -42,7 +43,7 @@ const questionnaireItems = [
     description: "Choose a direction or describe another task.",
     input: {
       label: "Another agent feature",
-      placeholder: "Describe another feature…",
+      placeholder: "Describe another task…",
     },
     name: "direction",
     required: true,
@@ -108,9 +109,9 @@ export function QuestionnaireDemo() {
               <QuestionnaireChoice key={choice.value} value={choice.value}>
                 <span className="font-medium">{choice.label}</span>
                 {"description" in choice ? (
-                  <span className="text-muted-foreground">
+                  <QuestionnaireChoiceDescription>
                     {choice.description}
-                  </span>
+                  </QuestionnaireChoiceDescription>
                 ) : null}
               </QuestionnaireChoice>
             ))}

@@ -8,7 +8,7 @@ const outcome: Record<string, string> = {
   email: "Sent to mia@example.com",
   slack: "Posted to #builds",
   webhook: "POSTed to your endpoint",
-  none: "You won't hear when a run ends.",
+  none: "You won’t hear when a run ends.",
 }
 
 export default function SegmentedFullWidth() {

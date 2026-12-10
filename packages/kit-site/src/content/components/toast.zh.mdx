@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/toast#api-reference
 ---
 
-{/* en: sha256:d1bc9ba66907 */}
+{/* en: sha256:d5a6b570083a */}
 
 
 <ComponentPreview name="toast-demo" />
@@ -80,7 +80,7 @@ const id = toast.add({
 
 ## 跟随 Promise \{#promise\}
 
-用 `toast.promise` 让同一个 Toast 依次显示加载、成功和失败。promise 被 reject 且没有提供 `error` 时，显示「出错了」。
+用 `toast.promise` 让同一个 Toast 依次显示加载、成功和失败。传入的字符串就是 Toast 的标题，与 Sonner 一致。
 
 <ComponentPreview name="toast-promise" />
 
@@ -120,6 +120,8 @@ const id = toast.add({
 | `<Toaster offset>` | 无：Toast 堆叠在距屏幕边缘 1rem 处。 |
 
 <ComponentPreview name="toast-sonner" />
+
+Promise 被拒绝且没有传 `error` 时，显示「出错了」。
 
 ## API 参考 \{#api-reference\}
 
