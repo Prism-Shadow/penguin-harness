@@ -21,6 +21,10 @@
  * - Given a preset with a platform promotion, adding presets preserves it, Restore defaults
  *   clears it, and a subsequent group sync restores it on the platform's own list price.
  * - A later sync also adds newly listed models with their price, routing and promotion.
+ * - The price a sync writes is the platform's whole table: modality tables and the per-call price
+ *   beside the text prices, on a new row and on a listed one alike, replacing the row's table —
+ *   a modality table the platform no longer states goes — and a promotion takes its fraction off
+ *   every price.
  * - An added model stores its protocol and endpoint per field against the group's table as
  *   the file holds it (never the catalog's): a field the table holds is followed — a group
  *   pointed at a proxy takes the new model along, with its key — and one the table lacks is
@@ -447,6 +451,81 @@ describe("Penguin Go key authorization routes", () => {
     const unchanged = await sync();
     expect(unchanged).toMatchObject({ added: 0, updated: 0 });
     expect(unchanged.updatedAt).toBe(added.updatedAt);
+  });
+
+  it("writes the platform's whole price table, modality tables and per-call price included", async () => {
+    expect((await authorize()).status).toBe("completed");
+    const text = { unit: "usd_per_mtok", cacheRead: 0.03, cacheWrite: 0.15, output: 0.6 };
+    currentCatalogModels = [
+      {
+        ...(deliveryBody.connection.models[1] as Record<string, unknown>),
+        // Promoted: the billed table is the list table at half price, price for price.
+        pricing: {
+          ...text,
+          cacheRead: 0.015,
+          cacheWrite: 0.075,
+          output: 0.3,
+          image: { output: 15 },
+          tool: { output: 0.005 },
+        },
+        listPricing: { ...text, image: { output: 30 }, tool: { output: 0.01 } },
+        discount: 0.5,
+      },
+      {
+        ...(deliveryBody.connection.models[1] as Record<string, unknown>),
+        modelId: "deepseek-search-future",
+        displayName: "DeepSeek Search Future",
+        pricing: {
+          unit: "usd_per_mtok",
+          cacheRead: 0,
+          cacheWrite: 0,
+          output: 0,
+          tool: { output: 0.002 },
+        },
+      },
+    ];
+    const synced = await sync();
+    expect(synced).toMatchObject({ added: 1, updated: 1 });
+    expect(synced.models.find((m) => m.modelId === "deepseek-future")).toMatchObject({
+      pricing: {
+        cacheRead: 0.03,
+        cacheWrite: 0.15,
+        output: 0.6,
+        image: { output: 30 },
+        tool: { output: 0.01 },
+      },
+      discount: 0.5,
+    });
+    expect(synced.models.find((m) => m.modelId === "deepseek-search-future")?.pricing).toEqual({
+      cacheRead: 0,
+      cacheWrite: 0,
+      output: 0,
+      tool: { output: 0.002 },
+    });
+    // Billed at the promotion, on every price of the table.
+    expect(
+      (await t.deps.projectConfigService.getPricing(projectId, "penguin-go", "deepseek-future"))
+        ?.peak,
+    ).toMatchObject({ output: 0.3, image: { output: 15 }, tool: { output: 0.005 } });
+    expect((await sync()).updated).toBe(0);
+
+    // The platform drops the image price and the promotion: the row's table is the platform's again.
+    currentCatalogModels = [
+      {
+        ...(deliveryBody.connection.models[1] as Record<string, unknown>),
+        pricing: { ...text, tool: { output: 0.01 } },
+      },
+    ];
+    const dropped = await sync();
+    expect(dropped).toMatchObject({ added: 0, updated: 1 });
+    const row = dropped.models.find((m) => m.modelId === "deepseek-future");
+    expect(row?.pricing).toEqual({
+      cacheRead: 0.03,
+      cacheWrite: 0.15,
+      output: 0.6,
+      tool: { output: 0.01 },
+    });
+    expect(row).not.toHaveProperty("discount");
   });
 
   it("refreshes promotion-only changes and clears an ended promotion without rewriting list prices", async () => {

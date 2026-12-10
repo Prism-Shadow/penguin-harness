@@ -98,6 +98,10 @@
       "types": "./dist/project-config-migrations.d.ts",
       "import": "./dist/project-config-migrations.js"
     },
+    "./seeded-price-migration": {
+      "types": "./dist/seeded-price-migration.d.ts",
+      "import": "./dist/seeded-price-migration.js"
+    },
     "./project-config-seed": {
       "types": "./dist/project-config-seed.d.ts",
       "import": "./dist/project-config-seed.js"

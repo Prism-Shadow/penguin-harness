@@ -98,6 +98,10 @@ import {
   renderProjectConfigToml,
   resolveEntryCredential,
   userText,
+  mapRates,
+  pricingRatesOf,
+  pricingTableOf,
+  sameRates,
 } from "@prismshadow/penguin-core";
 import {
   MODELSCOPE_PROVIDER_ID,
@@ -121,7 +125,6 @@ import {
   presetPromotions,
 } from "@prismshadow/penguin-library-model/model-catalog/seed";
 import { sameClientType, sameEndpoint } from "@prismshadow/penguin-core/model-connection";
-import { mapRates, pricingRatesOf, pricingTableOf, sameRates } from "@prismshadow/penguin-core";
 import type {
   PluginTables,
   CommandPolicyRule,
@@ -148,6 +151,8 @@ import type {
 import { detectModelProtocol } from "./protocol-detect.js";
 import { testToolModel } from "@prismshadow/penguin-library-model/tool-model-test";
 import { migratePenguinGoRoutes } from "./project-config-migrations.js";
+import { migrateSeededPricesOnce } from "./seeded-price-migration.js";
+import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { presetProjectConfig } from "./project-config-seed.js";
 import {
   VISION_PROBE_IMAGE,
@@ -177,23 +182,18 @@ function optNum(v: unknown): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
 }
 
+/**
+ * The platform's whole price table as a row stores it: the three text prices and every modality
+ * table and per-call price it states. Penguin Go's prices are the platform's, so a table it lists
+ * replaces the row's entirely — a modality table the platform does not state goes.
+ */
 function platformPricingTable(pricing: PlatformCatalogPricing): RawTable {
-  return {
-    unit: pricing.unit,
-    cache_read: pricing.cacheRead,
-    cache_write: pricing.cacheWrite,
-    output: pricing.output,
-  };
+  return pricingTableOf(pricing);
 }
 
+/** Whether a stored table is already exactly the one the platform's prices make, modality tables included. */
 function platformPricingMatches(value: unknown, pricing: PlatformCatalogPricing): boolean {
-  const stored = asTable(value);
-  return (
-    stored.unit === pricing.unit &&
-    stored.cache_read === pricing.cacheRead &&
-    stored.cache_write === pricing.cacheWrite &&
-    stored.output === pricing.output
-  );
+  return sameValue(value, platformPricingTable(pricing));
 }
 
 /** A stored `pricing` table as prices (see pricing-table.ts), or undefined when it holds none. */
@@ -819,6 +819,11 @@ export class ProjectConfigService implements ProjectConfigStore {
   @Use() private readonly promotions?: ModelPromotions;
   /** Optional for narrow service tests; OAuth refresh metadata lives in web.db, not TOML. */
   @Use() private readonly providerAuthTokens?: ModelProviderAuthTokens;
+  /**
+   * The one-time migrations ledger, for the seeded-price migration migrateStoredConfigs runs
+   * (seeded-price-migration.ts). Optional for narrow service tests, which then run none.
+   */
+  @Use() private readonly dataMigrations?: ProjectDataMigrations;
   private get root(): string {
     return this.paths.root;
   }
@@ -894,13 +899,33 @@ export class ProjectConfigService implements ProjectConfigStore {
    * the next read that needs it to report. Exists for the one-time migrations alone, so it goes
    * with them at the 0.3.0 release preparation
    * (changelog/0.2.17/2026-10-15-backward-compatibility.md).
+   *
+   * Each file read is then given the seeded-price migration, once per Project as the ledger
+   * records it (seeded-price-migration.ts; kept until 1.0): an unparseable file is not, and is
+   * tried again at the next start, as is one whose write fails.
    */
   async migrateStoredConfigs(): Promise<void> {
     for (const { id } of await listProjectDirs(this.root)) {
+      let table: RawTable | null;
       try {
-        await this.readTable(id);
+        table = await this.readTable(id);
       } catch {
         // An unparseable file: the read that needs it reports it, with its own context.
+        continue;
+      }
+      if (this.dataMigrations === undefined) continue;
+      try {
+        await migrateSeededPricesOnce({
+          ledger: this.dataMigrations,
+          projectId: id,
+          table,
+          write: (next) => this.writeRaw(id, next),
+          now: () => new Date().toISOString(),
+        });
+      } catch (err) {
+        console.error(
+          `[seeded-prices] ${id}: prices not migrated yet, the next start tries again: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
     }
   }
@@ -2325,8 +2350,9 @@ export class ProjectConfigService implements ProjectConfigStore {
    * `[providers.penguin-go]` table in the file (the built-in catalog is not consulted): a field
    * the table holds is followed, the row storing only where it differs from the platform's
    * group value (the relay URL every model shares); a field the table lacks is written on the
-   * row in full. Existing advertised rows receive the platform's list price and promotion (an
-   * ended promotion is cleared); all other metadata and rows absent from the response are kept. Go-managed routes switch to
+   * row in full. Existing advertised rows receive the platform's list price — its whole table,
+   * modality tables and per-call price included, replacing the row's — and promotion (an ended
+   * promotion is cleared); all other metadata and rows absent from the response are kept. Go-managed routes switch to
    * MMSP, including model overrides; user-redirected endpoints retain their configuration.
    *
    * Authorization (`applyKeyToExisting`) also writes the delivered key once, as the group's

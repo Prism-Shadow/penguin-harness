@@ -46,8 +46,8 @@ import {
   sessionMeta,
   tokenUsage,
   withOrigin,
+  tokenCountsOf,
 } from "@prismshadow/penguin-core";
-import { tokenCountsOf } from "@prismshadow/penguin-core";
 import type { SessionMetaPayload, TokenCounts } from "@prismshadow/penguin-core";
 import { ORIGIN_MODELS_MAX, UsageRecorder } from "../src/usage-recorder.js";
 import { ErrorsRepo } from "../src/repos/errors.js";

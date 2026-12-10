@@ -23,12 +23,14 @@ export interface TieredRates {
   offPeak: PricingRates;
 }
 
-/** From packages/server (services/platform-auth-types.ts): the pricing unit row. */
-export interface PlatformCatalogPricing {
+/**
+ * From packages/server (services/platform-auth-types.ts): a platform model's whole price table —
+ * the three text prices and, where the platform states them, its `image` / `video` / `audio`
+ * prices and the per-call `tool` price, the same shape as a row's ModelPricingDto. A Project
+ * stores it as it comes (pricingTableOf).
+ */
+export interface PlatformCatalogPricing extends UsageRates {
   unit: "usd_per_mtok";
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
 }
 
 /**

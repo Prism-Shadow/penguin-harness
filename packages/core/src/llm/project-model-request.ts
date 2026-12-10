@@ -12,12 +12,15 @@
  * How it ended is reported once, through `onEnd`, with the usage the provider reported: the stop
  * event's, or — for a response MMSP rejects after it was paid for (EmptyResponseError,
  * IncompleteStreamError, either directly or inside a remote MMSP server's error envelope) — the
- * usage the error carries. The host records it; core only reports it.
+ * usage the error carries. It comes twice: one number per bucket (`usage`, the shape plugins have
+ * always read) and MMSP's split by modality beside it (`usageByModality`). The host records it;
+ * core only reports it.
  */
 import {
   EmptyResponseError,
   emptyModalityCounts,
   IncompleteStreamError,
+  sumModalityCounts,
   textCounts,
   UpstreamError,
   type AutoLLMClient,
@@ -113,12 +116,37 @@ export interface ProjectModelRequest {
   idleTimeoutMs?: number;
 }
 
+/**
+ * MMSP's usage with each bucket one number: the bucket's Tokens, text, image, video and audio
+ * together. A billed tool call is not a Token and is left out (it is in `usageByModality`); a
+ * bucket the provider did not report is null.
+ */
+export interface ProjectModelUsage {
+  cached_tokens: number | null;
+  prompt_tokens: number | null;
+  thoughts_tokens: number | null;
+  response_tokens: number | null;
+}
+
 /** How one request ended, reported once. */
 export interface ProjectModelRequestEnd {
   /** `aborted`: the caller's signal, or the caller stopped reading; `failed`: anything else that ended it early. */
   status: "completed" | "failed" | "aborted";
-  /** What the provider reported — also for a failed request it was paid for; null when nothing was. */
-  usage: UsageMetadata | null;
+  /** What the provider reported, one number per bucket — also for a failed request it was paid for; null when nothing was. */
+  usage: ProjectModelUsage | null;
+  /** The same usage split by modality, as MMSP reports it (each bucket text / image / video / audio Tokens and billed tool calls); null exactly when `usage` is. */
+  usageByModality: UsageMetadata | null;
+}
+
+/** A usage split by modality, one number per bucket (its Tokens; null stays null). */
+function numericUsage(usage: UsageMetadata): ProjectModelUsage {
+  const n = (b: ModalityCounts | null): number | null => (b === null ? null : sumModalityCounts(b));
+  return {
+    cached_tokens: n(usage.cached_tokens),
+    prompt_tokens: n(usage.prompt_tokens),
+    thoughts_tokens: n(usage.thoughts_tokens),
+    response_tokens: n(usage.response_tokens),
+  };
 }
 
 /**
@@ -242,6 +270,10 @@ export async function* streamProjectModel(
   } finally {
     opts.signal?.removeEventListener("abort", onAbort);
     ac.abort();
-    await onEnd({ status, usage });
+    await onEnd({
+      status,
+      usage: usage === null ? null : numericUsage(usage),
+      usageByModality: usage,
+    });
   }
 }
