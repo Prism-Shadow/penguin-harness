@@ -18,7 +18,9 @@ import {
   MessageScrollerViewport,
 } from "@prismshadow/penguin-kit"
 
-const reply = `The access token lives for 60 minutes, and the refresh starts at the expiry time, so the first request after it fails with 401.
+import { tokenRefresh } from "../blocks/demo-data"
+
+const reply = `The access token lives for ${tokenRefresh.ttlMinutes} minutes, and the refresh starts at the expiry time, so the first request after it fails with 401.
 
 Start the refresh 30 seconds early:
 
@@ -53,7 +55,7 @@ export function PatternStreamingFollow() {
                 <Message align="end">
                   <MessageContent>
                     <Bubble variant="muted" align="end">
-                      <BubbleContent>Why does the session drop after an hour?</BubbleContent>
+                      <BubbleContent>{`Why does the session drop after ${tokenRefresh.ttlMinutes} minutes?`}</BubbleContent>
                     </Bubble>
                   </MessageContent>
                 </Message>

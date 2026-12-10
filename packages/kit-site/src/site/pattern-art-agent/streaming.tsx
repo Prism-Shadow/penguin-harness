@@ -21,7 +21,10 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { Line } from "../pattern-art"
+import { tokenRefresh } from "../../blocks/demo-data"
 import { AgentSays, C, Pane, StateStage, UserSays, useT } from "./common"
+
+const ttl = tokenRefresh.ttlMinutes
 
 /* Streaming: follow the end only while the reader is there; logs, code and diffs as they arrive. */
 
@@ -57,10 +60,10 @@ function Window({ at, jump = true }: { at: "end" | "earlier"; jump?: boolean }) 
   return (
     <Pane className="h-72 overflow-hidden text-sm">
       <div className={cn("flex h-full flex-col gap-4 p-3", at === "end" ? "justify-end" : "justify-start")}>
-        <UserSays>{t("Why does the session drop after an hour?", "为什么会话一小时后就断了？")}</UserSays>
+        <UserSays>{t(`Why does the session drop after ${ttl} minutes?`, `为什么会话 ${ttl} 分钟后就断了？`)}</UserSays>
         <AgentSays>
           <p>
-            {t("The access token lives for 60 minutes. ", "访问令牌的有效期是 60 分钟。")}
+            {t(`The access token lives for ${ttl} minutes. `, `访问令牌的有效期是 ${ttl} 分钟。`)}
             <C>scheduleRefresh</C>
             {t(
               " starts the refresh at the expiry time, so the first request after it fails with 401.",
@@ -98,13 +101,14 @@ function Window({ at, jump = true }: { at: "end" | "earlier"; jump?: boolean }) 
   )
 }
 
+// The counts add up to tokenRefresh.tests (24) once sso.test.ts finishes; the long log below shares them.
 const logLines = [
   "$ npm test -- src/auth",
-  " \u001b[32m✓\u001b[39m session.test.ts (6) 41ms",
-  " \u001b[32m✓\u001b[39m token.test.ts (9) 58ms",
-  " \u001b[32m✓\u001b[39m login.test.ts (4) 112ms",
-  " \u001b[32m✓\u001b[39m logout.test.ts (3) 37ms",
-  " \u001b[32m✓\u001b[39m refresh.test.ts (5) 1.2s",
+  " \u001b[32m✓\u001b[39m session.test.ts (3) 41ms",
+  " \u001b[32m✓\u001b[39m token.test.ts (3) 58ms",
+  " \u001b[32m✓\u001b[39m login.test.ts (2) 112ms",
+  " \u001b[32m✓\u001b[39m logout.test.ts (1) 37ms",
+  " \u001b[32m✓\u001b[39m refresh.test.ts (2) 1.2s",
   " \u001b[2m·\u001b[22m sso.test.ts running…",
 ]
 
@@ -123,17 +127,17 @@ function LogWindow({ children }: { children: React.ReactNode }) {
 
 const longLog = [
   "$ npm test -- src/auth",
-  " ✓ session.test.ts (6) 41ms",
-  " ✓ token.test.ts (9) 58ms",
-  " ✓ login.test.ts (4) 112ms",
-  " ✓ logout.test.ts (3) 37ms",
-  " ✓ refresh.test.ts (5) 1.2s",
-  " ✓ cookie.test.ts (7) 29ms",
-  " ✓ csrf.test.ts (4) 33ms",
-  " ✓ mfa.test.ts (8) 140ms",
-  " ✓ oauth.test.ts (11) 210ms",
-  " ✓ password.test.ts (6) 64ms",
-  " ✓ roles.test.ts (5) 22ms",
+  " ✓ session.test.ts (3) 41ms",
+  " ✓ token.test.ts (3) 58ms",
+  " ✓ login.test.ts (2) 112ms",
+  " ✓ logout.test.ts (1) 37ms",
+  " ✓ refresh.test.ts (2) 1.2s",
+  " ✓ cookie.test.ts (2) 29ms",
+  " ✓ csrf.test.ts (2) 33ms",
+  " ✓ mfa.test.ts (2) 140ms",
+  " ✓ oauth.test.ts (2) 210ms",
+  " ✓ password.test.ts (1) 64ms",
+  " ✓ roles.test.ts (1) 22ms",
   " · sso.test.ts running…",
 ]
 

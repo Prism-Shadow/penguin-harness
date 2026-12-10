@@ -256,6 +256,8 @@ export const tokenRefresh = {
   /** The test that fails until the fix, and the tests under src/auth, all passing once it is fixed. */
   failure: "FAIL src/auth/refresh.test.ts\n  ✕ refreshes 30 s before expiry\n    Expected 1 call, received 0",
   tests: 24,
+  /** How long an access token lives, in minutes: `TOKEN_TTL = 15 * 60` in src/auth/token.ts. The docs still say an hour. */
+  ttlMinutes: 15,
   /** How long the run took, in minutes, and how many steps its trace holds. */
   minutes: 14,
   steps: 86,

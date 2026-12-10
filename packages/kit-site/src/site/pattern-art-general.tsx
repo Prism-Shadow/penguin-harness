@@ -1839,10 +1839,10 @@ function FileList({ middle }: { middle: boolean }) {
   )
 }
 
+// The token-refresh failure from demo-data, with the stack line that runs long.
 const logLines = [
-  `FAIL ${tokenRefresh.files[2].path}`,
-  "  ✕ refreshes 30 s before expiry (31 ms)",
-  "    Expected: \"sk-or-v1-8f2c4d1e9a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0\"",
+  ...tokenRefresh.failure.split("\n"),
+  `    at scheduleRefresh (/home/runner/work/${tokenRefresh.project}/${tokenRefresh.project}/${tokenRefresh.files[0].path}:14:22)`,
 ]
 
 function LogWell({ widen }: { widen?: boolean }) {
@@ -1904,7 +1904,7 @@ function LongHero() {
         <div className="relative">
           <div className="bg-code text-code-foreground ring-foreground/5 scroll-fade-x overflow-hidden rounded-lg p-2 ring-1" lang="en">
             <pre className="font-mono text-[11px] leading-relaxed whitespace-pre">
-              {`FAIL ${tokenRefresh.files[2].path}\n  ✕ refreshes 30 s before expiry (31 ms)\n    Expected: "sk-or-v1-8f2c4d1e9a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0"`}
+              {logLines.join("\n")}
             </pre>
           </div>
           <Pin n={4} className="top-2 -left-12" />

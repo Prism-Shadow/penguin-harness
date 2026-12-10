@@ -31,7 +31,7 @@ export function PatternApprovalRulePreview() {
                 Saves <code className="font-mono">Bash(git log *)</code>, which matches:
               </span>
               <PermissionRuleExamples>
-                <PermissionRuleExample matched>git log -p src/auth.ts</PermissionRuleExample>
+                <PermissionRuleExample matched>git log -p src/auth/refresh.ts</PermissionRuleExample>
                 <PermissionRuleExample>git push</PermissionRuleExample>
                 <PermissionRuleExample>git reset --hard</PermissionRuleExample>
               </PermissionRuleExamples>
