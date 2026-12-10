@@ -3,7 +3,7 @@
 - **Date:** 2026-12-10
 - **Type:** fix
 - **Scope:** `library/plugin`
-- **PR:** PR_URL
+- **PR:** [#2129](https://github.com/Prism-Shadow/penguin-harness/pull/2129)
 - **Issue:** [#2116](https://github.com/Prism-Shadow/penguin-harness/issues/2116)
 
 [中文版](2026-12-10-market-notice-rhythm.zh.md)
