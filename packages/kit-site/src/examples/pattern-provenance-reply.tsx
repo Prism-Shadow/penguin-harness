@@ -17,12 +17,15 @@ import {
   MessageHeader,
 } from "@prismshadow/penguin-kit"
 
-// Who changed each file: the agent, the person, or both.
-const files = [
-  { path: "src/auth/refresh.ts", additions: 2, deletions: 1, by: ["agent"] },
-  { path: "src/api/client.ts", additions: 9, deletions: 2, by: ["agent", "you"] },
-  { path: "src/auth/refresh.test.ts", additions: 42, deletions: 0, by: ["you"] },
-]
+import { tokenRefresh } from "../blocks/demo-data"
+
+// Who changed each file: the agent, the person, or both (demo-data's token-refresh run).
+const files = tokenRefresh.files.map((f) => ({
+  path: f.path,
+  additions: f.added,
+  deletions: f.removed,
+  by: f.by === "both" ? ["agent", "you"] : ["agent"],
+}))
 
 export function PatternProvenanceReply() {
   return (
