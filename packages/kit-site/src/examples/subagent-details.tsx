@@ -27,7 +27,7 @@ export function SubagentDetails() {
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent keepMounted className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-1.5">
-            <Badge variant="secondary">anthropic/claude-sonnet-5-5.5</Badge>
+            <Badge variant="secondary" className="font-mono">anthropic/claude-sonnet-5.5</Badge>
             <Badge variant="outline" className="font-mono">
               runCommand
             </Badge>

@@ -43,7 +43,7 @@ import { sessionModels } from "../blocks/demo-data"
 const providers = [
   {
     name: "Anthropic",
-    models: sessionModels.map(({ id, name }) => ({ id: id as string, name })),
+    models: sessionModels.map(({ id, name, short }) => ({ id: id as string, name, short })),
   },
 ]
 
@@ -84,7 +84,8 @@ export function PromptInputDemo() {
             <ModelSelector value={model} onValueChange={setModel}>
               <ModelSelectorTrigger>
                 <ModelSelectorLogo provider={current.provider}>{brandMark(current.provider)}</ModelSelectorLogo>
-                <ModelSelectorName>{current.name}</ModelSelectorName>
+                {/* The short name, so the chip still says which model on a phone. */}
+                <ModelSelectorName>{current.short}</ModelSelectorName>
               </ModelSelectorTrigger>
               <ModelSelectorContent>
                 <ModelSelectorInput />
