@@ -22,8 +22,8 @@ export function CollapsibleBasic() {
           </CollapsibleTrigger>
           <CollapsibleContent className="flex flex-col items-start gap-2 p-2.5 pt-0 text-sm">
             <div>
-              Started on build-box-02 with the default model. 14 tool calls, 2
-              waiting for approval.
+              Started on build-box-02 with Claude Opus 5.5. 3 files changed,
+              +244 −138.
             </div>
             <Button size="xs">Open session</Button>
           </CollapsibleContent>

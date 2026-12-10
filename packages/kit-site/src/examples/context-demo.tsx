@@ -13,6 +13,8 @@ import {
   ContextTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { contextWindowK, sessionCost, sessions, usd } from "../blocks/demo-data"
+
 const usage = {
   inputTokens: 61_200,
   outputTokens: 14_900,
@@ -25,7 +27,7 @@ export function ContextDemo() {
     // Where it usually sits: in a composer's footer, beside the model.
     <div className="flex w-full max-w-md items-center gap-2 rounded-xl border bg-card px-3 py-2 text-sm">
       <span className="text-muted-foreground min-w-0 flex-1 truncate">Claude Sonnet 5.5 · This Mac</span>
-      <Context usedTokens={84_300} maxTokens={200_000} usage={usage}>
+      <Context usedTokens={84_300} maxTokens={contextWindowK * 1000} usage={usage}>
         <ContextTrigger />
         <ContextContent side="bottom">
           <ContextContentHeader />
@@ -37,7 +39,7 @@ export function ContextDemo() {
           </ContextContentBody>
           <ContextContentFooter>
             <span>Cost so far</span>
-            <span className="text-foreground">$0.42</span>
+            <span className="text-foreground">{usd(sessionCost(sessions.fixFlaky))}</span>
           </ContextContentFooter>
         </ContextContent>
       </Context>

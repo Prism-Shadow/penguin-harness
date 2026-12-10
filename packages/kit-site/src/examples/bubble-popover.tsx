@@ -15,11 +15,16 @@ import {
   PopoverTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { machineName, machines, sessionClock, sessions } from "../blocks/demo-data"
+
+// The session that failed: Bump Base UI to 1.6, on build-box-02 yesterday at 18:40.
+const failed = sessions.bumpBaseUi
+
 export function BubblePopoverDemo() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-4 py-12">
       <Bubble align="end">
-        <BubbleContent>Run the build.</BubbleContent>
+        <BubbleContent>Bump Base UI to 1.6.</BubbleContent>
       </Bubble>
       <Bubble variant="destructive">
         <BubbleContent>The build failed: exit code 1</BubbleContent>
@@ -43,9 +48,7 @@ export function BubblePopoverDemo() {
                   Command failed with exit code 1
                 </PopoverTitle>
                 <PopoverDescription className="text-sm">
-                  <code className="font-mono text-xs">
-                    ENOENT: no such file or directory, open pnpm-lock.yaml
-                  </code>
+                  {`On ${machineName(machines[failed.machine], "en")}, yesterday at ${sessionClock(failed, "en")}.`}
                 </PopoverDescription>
               </PopoverHeader>
             </PopoverContent>

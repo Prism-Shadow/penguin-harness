@@ -1,5 +1,7 @@
 import { Avatar, AvatarBadge, AvatarFallback, AvatarImage, cn } from "@prismshadow/penguin-kit"
 
+import { activeSessions } from "../blocks/demo-data"
+
 // The same id always gets the same tone, so an agent keeps its color through renames.
 const tones = [
   "bg-chart-1/15 text-chart-1",
@@ -43,11 +45,12 @@ function AgentAvatar({
   )
 }
 
+// The Project's three agents. One is running while an active session uses its model.
+const runs = (model: string) => activeSessions.some((s) => s.model === model)
 const agents = [
-  { id: "agent_reviewer", name: "Reviewer", emoji: "🔍", running: true },
-  { id: "agent_planner", name: "Planner", emoji: "🗺️" },
-  { id: "agent_release", name: "Release notes", emoji: "📝" },
-  { id: "agent_tester", name: "Tester", emoji: "🧪" },
+  { id: "agent_coder", name: "Coder", emoji: "🧑‍💻", running: runs("opus") },
+  { id: "agent_reviewer", name: "Reviewer", emoji: "🔍", running: runs("sonnet") },
+  { id: "agent_planner", name: "Planner", emoji: "🗺️", running: runs("haiku") },
 ]
 
 export function AvatarAgent() {
@@ -62,7 +65,7 @@ export function AvatarAgent() {
         <AgentAvatar id="agent_reviewer" name="Reviewer" emoji="🔍" size="sm" />
         <AgentAvatar id="agent_reviewer" name="Reviewer" emoji="🔍" />
         <AgentAvatar id="agent_reviewer" name="Reviewer" emoji="🔍" size="lg" />
-        <AgentAvatar id="agent_builder" name="Builder" emoji="🤖" src={`${import.meta.env.BASE_URL}avatars/02.png`} size="lg" />
+        <AgentAvatar id="agent_coder" name="Coder" emoji="🧑‍💻" src={`${import.meta.env.BASE_URL}avatars/02.png`} size="lg" />
       </div>
     </div>
   )

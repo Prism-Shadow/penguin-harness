@@ -56,6 +56,8 @@ export type Session = {
   tokensK?: number
   /** The files it changed, with lines added and removed: every count of its changes adds these up. */
   files?: { path: string; added: number; removed: number }[]
+  /** The context a compaction took it from and to, in tokens. */
+  compaction?: { before: number; after: number }
   /** For a waiting session, the command it asks to run and why, the same on every screen. */
   waitingFor?: { command: string; reason: Record<Lang, string> }
   unread?: boolean
@@ -75,6 +77,7 @@ const sessionData = {
       { path: "packages/web/src/settings/page.tsx", added: 64, removed: 97 },
       { path: "packages/kit/test/field.test.tsx", added: 52, removed: 0 },
     ],
+    compaction: { before: 182_400, after: 23_900 },
   },
   fixFlaky: {
     id: "ses_3m9x7",
@@ -107,6 +110,7 @@ const sessionData = {
     id: "ses_9t2r5",
     title: { en: "Bump Vite and fix the build", zh: "升级 Vite 并修好构建" },
     project: "penguin-harness", model: "sonnet", machine: "buildBox", status: "running", when: { ago: 3 },
+    files: [{ path: "package.json", added: 2, removed: 2 }],
   },
   releaseNotes: {
     id: "ses_5h0p3",

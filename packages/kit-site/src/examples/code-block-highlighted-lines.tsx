@@ -11,7 +11,7 @@ const code = `export default {
     run_command: "ask",
     deploy: "ask",
   },
-  budget: { daily: 20 },
+  budget: { weekly: 50 },
 }`
 
 const highlighted = [4, 5]

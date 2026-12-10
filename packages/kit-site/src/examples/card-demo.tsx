@@ -33,7 +33,7 @@ export default function CardDemo() {
               <Input
                 id="machine-address"
                 className="font-mono"
-                placeholder="10.0.4.12:7391"
+                placeholder="10.0.4.12"
                 required
               />
             </div>

@@ -6,13 +6,15 @@ import {
   AlertTitle,
 } from "@prismshadow/penguin-kit"
 
+import { usd, weeklyBudget, weeklyBudgetPercent } from "../blocks/demo-data"
+
 export default function AlertColors() {
   return (
     <Alert variant="warning" className="max-w-md">
       <AlertTriangleIcon />
-      <AlertTitle>Budget 90% used</AlertTitle>
+      <AlertTitle>{`Budget ${weeklyBudgetPercent}% used`}</AlertTitle>
       <AlertDescription>
-        Sessions stop at $20 today.
+        {`${usd(weeklyBudget.spent)} of $${weeklyBudget.limit} this week. Sessions stop at the limit.`}
       </AlertDescription>
     </Alert>
   )

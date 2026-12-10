@@ -5,6 +5,8 @@ import {
   AccordionTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { weeklyBudget } from "../blocks/demo-data"
+
 const items = [
   {
     value: "notifications",
@@ -22,7 +24,7 @@ const items = [
     value: "budget",
     trigger: "Budget",
     content:
-      "Set a daily limit for each Project. Sessions stop when the limit is reached.",
+      `Set a weekly limit, $${weeklyBudget.limit} to start with. Sessions stop when the limit is reached.`,
   },
 ]
 

@@ -10,9 +10,9 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const code = `[
-  { "id": "s_412", "status": "running", "cost": 0.84 },
-  { "id": "s_411", "status": "needs-approval", "cost": 0.12 },
-  { "id": "s_409", "status": "done", "cost": 2.31 }
+  { "id": "ses_7q4n2", "status": "running", "cost": 3.71 },
+  { "id": "ses_3m9x7", "status": "waiting", "cost": 0.71 },
+  { "id": "ses_4b8w6", "status": "done", "cost": 2.75 }
 ]`
 
 export function CodeBlockHighlighting() {

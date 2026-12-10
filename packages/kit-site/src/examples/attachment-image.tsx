@@ -12,9 +12,14 @@ import {
   AttachmentTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { uploadStory } from "../blocks/demo-data"
+
+// The screenshot the upload story's failing spec left.
+const screenshot = uploadStory.spec.split("/").pop()!.replace(".spec.ts", "-failure.png")
+
 const images = [
   {
-    name: "screenshot-failure.png",
+    name: screenshot,
     meta: "PNG · 240 KB",
     src: `${import.meta.env.BASE_URL}images/login-error.svg`,
     alt: "The upload page when the test failed",

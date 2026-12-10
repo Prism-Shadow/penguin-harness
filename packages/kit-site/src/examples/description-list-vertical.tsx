@@ -5,23 +5,23 @@ import {
   DescriptionListTerm,
 } from "@prismshadow/penguin-kit"
 
+import { person, sessions } from "../blocks/demo-data"
+
 export function DescriptionListVertical() {
   return (
     <DescriptionList orientation="vertical" className="w-full max-w-xs">
       <DescriptionListItem>
-        <DescriptionListTerm>Commit</DescriptionListTerm>
+        <DescriptionListTerm>Session</DescriptionListTerm>
+        <DescriptionListDetails>Fix flaky e2e in session list</DescriptionListDetails>
+      </DescriptionListItem>
+      <DescriptionListItem>
+        <DescriptionListTerm>Started by</DescriptionListTerm>
+        <DescriptionListDetails>{person.name}</DescriptionListDetails>
+      </DescriptionListItem>
+      <DescriptionListItem>
+        <DescriptionListTerm>Wants to run</DescriptionListTerm>
         <DescriptionListDetails className="font-mono text-xs">
-          7f3a9c2b8e1d4f60a5b9c3e7d2f1a8b47f3a9c2b
-        </DescriptionListDetails>
-      </DescriptionListItem>
-      <DescriptionListItem>
-        <DescriptionListTerm>Author</DescriptionListTerm>
-        <DescriptionListDetails>Mia Lin</DescriptionListDetails>
-      </DescriptionListItem>
-      <DescriptionListItem>
-        <DescriptionListTerm>Message</DescriptionListTerm>
-        <DescriptionListDetails>
-          Keep the composer’s draft when switching sessions
+          {sessions.fixFlaky.waitingFor?.command}
         </DescriptionListDetails>
       </DescriptionListItem>
     </DescriptionList>

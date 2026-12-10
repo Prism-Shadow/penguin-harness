@@ -12,6 +12,8 @@ import { Field, FieldGroup } from "@prismshadow/penguin-kit"
 import { Input } from "@prismshadow/penguin-kit"
 import { Label } from "@prismshadow/penguin-kit"
 
+import { agents } from "../blocks/demo-data"
+
 export function DialogDemo() {
   return (
     <Dialog>
@@ -26,11 +28,11 @@ export function DialogDemo() {
           <FieldGroup>
             <Field>
               <Label htmlFor="name-1">Name</Label>
-              <Input id="name-1" name="name" defaultValue="Release notes writer" />
+              <Input id="name-1" name="name" defaultValue="Coder" />
             </Field>
             <Field>
               <Label htmlFor="username-1">ID</Label>
-              <Input id="username-1" name="username" defaultValue="release-notes" />
+              <Input id="username-1" name="username" defaultValue={agents[0].name.toLowerCase()} />
             </Field>
           </FieldGroup>
           <DialogFooter>

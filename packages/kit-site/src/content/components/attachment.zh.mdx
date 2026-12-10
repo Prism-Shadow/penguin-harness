@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:380d22ad2071 */}
+{/* en: sha256:37d2cbe63d29 */}
 
 <ComponentPreview
   name="attachment-demo"
@@ -40,14 +40,14 @@ import {
 ```tsx
 <Attachment>
   <AttachmentMedia>
-    <FileTextIcon />
+    <FileCodeIcon />
   </AttachmentMedia>
   <AttachmentContent>
-    <AttachmentTitle>build-log.txt</AttachmentTitle>
-    <AttachmentDescription>Text · 18 KB</AttachmentDescription>
+    <AttachmentTitle>upload.spec.ts</AttachmentTitle>
+    <AttachmentDescription>TypeScript · 2 KB</AttachmentDescription>
   </AttachmentContent>
   <AttachmentActions>
-    <AttachmentAction aria-label="Remove build-log.txt">
+    <AttachmentAction aria-label="Remove upload.spec.ts">
       <XIcon />
     </AttachmentAction>
   </AttachmentActions>
@@ -127,7 +127,7 @@ AttachmentGroup
   <Attachment>
     {/* media, content, actions */}
     <DialogTrigger
-      render={<AttachmentTrigger aria-label="Preview screenshot-failure.png" />}
+      render={<AttachmentTrigger aria-label="Preview upload-failure.png" />}
     />
   </Attachment>
   <DialogContent>{/* ... */}</DialogContent>
@@ -143,7 +143,7 @@ AttachmentGroup
 `AttachmentAction` 通常只有图标，所以给每个操作一个 `aria-label`，说明操作和对象。
 
 ```tsx showLineNumbers
-<AttachmentAction aria-label="Remove build-log.txt">
+<AttachmentAction aria-label="Remove upload.spec.ts">
   <XIcon />
 </AttachmentAction>
 ```
@@ -156,10 +156,10 @@ AttachmentGroup
 <AttachmentTrigger
   render={
     <a
-      href="/files/screenshot-failure.png"
+      href="/files/upload-failure.png"
       target="_blank"
       rel="noreferrer"
-      aria-label="Open screenshot-failure.png"
+      aria-label="Open upload-failure.png"
     />
   }
 />

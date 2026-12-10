@@ -87,7 +87,7 @@ export function CardSpacing() {
                 <Input
                   id="machine-address-spacing"
                   className="font-mono"
-                  placeholder="10.0.4.12:7391"
+                  placeholder="10.0.4.12"
                   required
                 />
               </div>

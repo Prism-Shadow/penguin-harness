@@ -59,12 +59,15 @@ import {
   TitleBarTitle,
 } from "@prismshadow/penguin-kit"
 
+import { sessions as demo } from "../blocks/demo-data"
 
+// The active sessions, newest first (now, 3m, 8m). The one waiting for an approval carries the badge.
 const sessions = [
-  { title: "Migrate settings forms to Field", badge: 0 },
-  { title: "Fix the flaky upload test", badge: 1 },
-  { title: "Draft release notes for 0.3", badge: 0 },
+  { title: "Fix the flaky upload test", badge: 0 },
+  { title: "Bump Vite and fix the build", badge: 0 },
+  { title: "Fix flaky e2e in session list", badge: 1 },
 ]
+const waitingFor = demo.fixFlaky.waitingFor!
 
 export default function AppShellDemo() {
   const [maximized, setMaximized] = React.useState(false)
@@ -152,7 +155,7 @@ export default function AppShellDemo() {
                   </BreadcrumbItem>
                   <BreadcrumbSeparator />
                   <BreadcrumbItem>
-                    <BreadcrumbPage>Fix the flaky upload test</BreadcrumbPage>
+                    <BreadcrumbPage>Fix flaky e2e in session list</BreadcrumbPage>
                   </BreadcrumbItem>
                 </BreadcrumbList>
               </Breadcrumb>
@@ -163,7 +166,7 @@ export default function AppShellDemo() {
                   <MessageContent>
                     <Bubble align="end" variant="muted">
                       <BubbleContent>
-                        The upload test fails about one run in five. Find out why.
+                        The session list e2e is flaky. Fix it.
                       </BubbleContent>
                     </Bubble>
                   </MessageContent>
@@ -171,16 +174,16 @@ export default function AppShellDemo() {
                 <Message>
                   <MessageContent className="gap-4 text-sm">
                     <p>
-                      The test clicks Upload before the file input is attached. I
-                      added a wait for the input. To be sure, I want to run the test
-                      20 times.
+                      The test is fixed and passes. Next I want to push it to{" "}
+                      <code className="font-mono">fix/session-list</code> on origin.
+                      Nothing is merged.
                     </p>
                     <Confirmation state="approval-requested" approval={{}}>
                       <ConfirmationTitle>Run a shell command?</ConfirmationTitle>
                       <ConfirmationRequest>
                         <CodeBlock size="sm">
                           <CodeBlockContent wrap>
-                            pnpm test e2e/upload.spec.ts --repeat-each 20
+                            {waitingFor.command}
                           </CodeBlockContent>
                         </CodeBlock>
                       </ConfirmationRequest>

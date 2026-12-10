@@ -48,7 +48,7 @@ export function CodeBlockDemo() {
         <CodeBlockHeader>
           <CodeBlockTitle>
             <FileCodeIcon />
-            src/tools/run-command.ts
+            packages/web/src/run-command.ts
           </CodeBlockTitle>
           <CodeBlockActions>
             <Button

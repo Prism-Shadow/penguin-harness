@@ -4,11 +4,13 @@ import {
   BubbleReactions,
 } from "@prismshadow/penguin-kit"
 
+import { testRun } from "../blocks/demo-data"
+
 export function BubbleReactionsDemo() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-12 py-12">
       <Bubble variant="muted" align="end">
-        <BubbleContent>Add tests for the retry logic.</BubbleContent>
+        <BubbleContent>Add tests for the new Field.</BubbleContent>
         <BubbleReactions
           align="start"
           role="img"
@@ -19,7 +21,8 @@ export function BubbleReactionsDemo() {
       </Bubble>
       <Bubble variant="muted">
         <BubbleContent>
-          Added 6 tests for the retry logic. All 142 tests pass.
+          <code className="font-mono">field.test.tsx</code>
+          {` has the new tests. ${testRun.passed} tests pass, ${testRun.skipped} skipped.`}
         </BubbleContent>
         <BubbleReactions
           role="img"

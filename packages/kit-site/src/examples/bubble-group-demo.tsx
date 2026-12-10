@@ -13,10 +13,10 @@ export function BubbleGroupDemo() {
       </Bubble>
       <BubbleGroup>
         <Bubble align="end">
-          <BubbleContent>The docs landing page is blank in Safari.</BubbleContent>
+          <BubbleContent>Why is the dock blank on Linux?</BubbleContent>
         </Bubble>
         <Bubble align="end">
-          <BubbleContent>It worked before yesterday’s deploy.</BubbleContent>
+          <BubbleContent>It shows fine on macOS.</BubbleContent>
         </Bubble>
         <Bubble align="end">
           <BubbleContent>Find the bug and fix it.</BubbleContent>
@@ -27,8 +27,8 @@ export function BubbleGroupDemo() {
       </BubbleGroup>
       <Bubble variant="muted">
         <BubbleContent>
-          I’ll compare the two deploys and load the landing page in
-          Safari.
+          I’ll start the app on Linux and check what the dock
+          renders.
         </BubbleContent>
       </Bubble>
     </div>

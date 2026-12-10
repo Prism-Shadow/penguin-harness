@@ -9,6 +9,8 @@ import {
   CodeBlockTitle,
 } from "@prismshadow/penguin-kit"
 
+import { sessions } from "../blocks/demo-data"
+
 const code = `  if (!session) {
     throw new Error("No session " + id)
   }
@@ -28,7 +30,7 @@ export function CodeBlockStartLine() {
     <div className="w-full max-w-md">
       <CodeBlock>
         <CodeBlockHeader>
-          <CodeBlockTitle>src/sessions/load.ts</CodeBlockTitle>
+          <CodeBlockTitle>{sessions.fixFlaky.files![0].path}</CodeBlockTitle>
         </CodeBlockHeader>
         <CodeBlockContent lineNumbers startLine={995}>
           {lines.map((line, index) => (

@@ -9,13 +9,10 @@ import {
   ComboboxList,
 } from "@prismshadow/penguin-kit"
 
-const models = [
-  "Claude Sonnet 5.5",
-  "Claude Opus 5.5",
-  "Claude Haiku 5.5",
-  "GPT-5",
-  "Gemini 2.5 Pro",
-] as const
+import { models as modelInfo, sessionModels } from "../blocks/demo-data"
+
+// The session models, the default (Claude Opus 5.5) first, then two other providers.
+const models = [...sessionModels, modelInfo.gpt, modelInfo.gemini].map((model) => model.name)
 
 export function ComboboxDisabled() {
   return (

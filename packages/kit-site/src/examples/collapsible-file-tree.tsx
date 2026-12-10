@@ -23,6 +23,8 @@ export function CollapsibleFileTree() {
             { name: "breadcrumb.tsx" },
             { name: "collapsible.tsx" },
             { name: "dock.tsx" },
+            { name: "field.tsx" },
+            { name: "sidebar.tsx" },
           ],
         },
         {
@@ -46,7 +48,7 @@ export function CollapsibleFileTree() {
     },
     {
       name: "test",
-      items: [{ name: "app-shell.test.tsx" }, { name: "dialog-focus.test.tsx" }],
+      items: [{ name: "app-shell.test.tsx" }, { name: "dialog-focus.test.tsx" }, { name: "field.test.tsx" }],
     },
     { name: "AGENTS.md" },
     { name: "DESIGN.md" },

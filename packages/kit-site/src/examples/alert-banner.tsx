@@ -5,6 +5,8 @@ import { KeyRoundIcon, WifiOffIcon, XIcon } from "lucide-react"
 
 import { AlertAction, AlertBanner, AlertDescription, Button } from "@prismshadow/penguin-kit"
 
+import { machines } from "../blocks/demo-data"
+
 export default function AlertBannerDemo() {
   const [open, setOpen] = React.useState(true)
   return (
@@ -26,8 +28,8 @@ export default function AlertBannerDemo() {
       <AlertBanner variant="destructive">
         <WifiOffIcon />
         <AlertDescription>
-          Lost the connection to <span className="whitespace-nowrap">build-box-02</span>. Sessions on it are
-          paused.
+          Lost the connection to <span className="whitespace-nowrap">{machines.gpuRunner.name}</span>. Last seen 2
+          days ago.
         </AlertDescription>
         <AlertAction>
           <Button size="xs" variant="outline">

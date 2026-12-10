@@ -12,9 +12,15 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Spinner } from "@prismshadow/penguin-kit"
 
+import { sessions, uploadStory } from "../blocks/demo-data"
+
+// The upload story's files (sessions.uploadTest), by name, and the screenshot its failing spec left.
+const [spec, , config] = sessions.uploadTest.files!.map((f) => f.path.split("/").pop()!)
+const screenshot = uploadStory.spec.split("/").pop()!.replace(".spec.ts", "-failure.png")
+
 const images = [
   {
-    name: "screenshot-failure.png",
+    name: screenshot,
     meta: "PNG · 240 KB",
     src: `${import.meta.env.BASE_URL}images/login-error.svg`,
     alt: "The upload page when the test failed",
@@ -48,7 +54,7 @@ export function AttachmentDemo() {
           <Spinner />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>playwright-report.zip</AttachmentTitle>
+          <AttachmentTitle>{config}</AttachmentTitle>
           <AttachmentDescription>Uploading · 64%</AttachmentDescription>
         </AttachmentContent>
         <AttachmentActions>
@@ -62,11 +68,11 @@ export function AttachmentDemo() {
           <FileCodeIcon />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>upload.spec.ts</AttachmentTitle>
+          <AttachmentTitle>{spec}</AttachmentTitle>
           <AttachmentDescription>TypeScript · 2 KB</AttachmentDescription>
         </AttachmentContent>
         <AttachmentActions>
-          <AttachmentAction aria-label="Remove upload.spec.ts">
+          <AttachmentAction aria-label={`Remove ${spec}`}>
             <XIcon />
           </AttachmentAction>
         </AttachmentActions>
