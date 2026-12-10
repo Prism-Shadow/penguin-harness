@@ -97,6 +97,7 @@ import { machineHistory } from "@prismshadow/penguin-library-machine/history-rou
 import type { HistorySync } from "@prismshadow/penguin-library-machine/history-sync";
 import { TraceCache } from "@prismshadow/penguin-library-machine/trace-cache";
 import type { Access } from "@prismshadow/penguin-library-project";
+import { docsSyncSettled } from "../src/services/docs-sync.js";
 
 /** The roots {@link makeTempRoot} handed out that nothing has removed yet. */
 const tempRoots = new Set<string>();
@@ -118,8 +119,13 @@ export async function makeTempRoot(): Promise<string> {
  * own just-closed files (SQLite, trace writers) are still being released — Node's rm retries
  * these codes with a delay. A plain rm was the top cause of ci-windows cascades (cleanup throws →
  * hook timeout → "database is not open" in later files).
+ *
+ * The root's $PENGUIN_HOME/docs sync is awaited first: a booted App starts one whenever a docs
+ * bundle is built, and a disposed one still lands the write it has in flight, which an rm already
+ * walking the tree reports as ENOTEMPTY.
  */
 export async function removeTempRoot(root: string): Promise<void> {
+  await docsSyncSettled(root);
   await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   tempRoots.delete(root);
 }
