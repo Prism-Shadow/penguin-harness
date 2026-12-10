@@ -1,25 +1,18 @@
 ---
 title: Sidebar
-description: The app's side navigation, built from groups and menus, that collapses to icons or slides off-canvas.
-descriptionZh: "可组合、可定制主题的侧边栏组件。"
+description: The app's side navigation, which collapses to icons or slides off-canvas.
+descriptionZh: "应用的侧边导航，可收起为图标或滑出屏幕。"
 base: base
 component: true
 ---
 
 import { ExternalLinkIcon } from "lucide-react"
 
-<figure className="flex flex-col gap-4">
-  <ComponentPreview
-    name="sidebar-demo"
-    type="block"
-    className="w-full"
-  />
-  <figcaption className="text-muted-foreground text-center text-sm">
-    A sidebar that collapses to icons.
-  </figcaption>
-</figure>
-
-Compose a sidebar from these parts. It collapses to icons or slides off-canvas.
+<ComponentPreview
+  name="sidebar-demo"
+  type="block"
+  className="w-full"
+/>
 
 ## Installation
 
@@ -134,7 +127,7 @@ import {
 | --- | --- |
 | **SidebarProvider** | Handles collapsible state and provides sidebar context to child components. |
 | **Sidebar** | The main collapsible sidebar panel. |
-| **SidebarHeader** | Sticky at the top; use for branding, titles, or workspace switchers. |
+| **SidebarHeader** | Sticky at the top; use for branding, titles, or project switchers. |
 | **SidebarFooter** | Sticky at the bottom; use for user menus, settings, or actions. |
 | **SidebarContent** | Scrollable region between the header and footer. |
 | **SidebarGroup** | Groups related navigation with optional label, action, and content areas. |
@@ -262,7 +255,7 @@ export function AppSidebar() {
 
 ## SidebarHeader
 
-Sticks to the top of the sidebar. Put the workspace switcher or the app's name here.
+Sticks to the top of the sidebar. Put the project switcher or the app's name here.
 
 ```tsx showLineNumbers title="components/app-sidebar.tsx"
 <Sidebar>
@@ -271,12 +264,12 @@ Sticks to the top of the sidebar. Put the workspace switcher or the app's name h
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger render={<SidebarMenuButton />}>
-            Select Workspace
+            penguin-harness
             <ChevronDownIcon className="ml-auto" />
           </DropdownMenuTrigger>
           <DropdownMenuContent>
             <DropdownMenuItem>
-              <span>Acme Inc</span>
+              <span>theme-pack</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -296,7 +289,7 @@ Sticks to the bottom of the sidebar. Put the account menu here.
     <SidebarMenu>
       <SidebarMenuItem>
         <SidebarMenuButton>
-          <User2Icon /> Username
+          <User2Icon /> Mia Lin
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
@@ -325,7 +318,7 @@ A section of the sidebar: a `SidebarGroupLabel`, a `SidebarGroupContent` and an 
 <SidebarGroup>
   <SidebarGroupLabel>Application</SidebarGroupLabel>
   <SidebarGroupAction>
-    <PlusIcon /> <span className="sr-only">Add Project</span>
+    <PlusIcon /> <span className="sr-only">Add project</span>
   </SidebarGroupAction>
   <SidebarGroupContent></SidebarGroupContent>
 </SidebarGroup>
@@ -388,7 +381,7 @@ A second button at the end of a menu item.
     <span>Home</span>
   </SidebarMenuButton>
   <SidebarMenuAction>
-    <PlusIcon /> <span className="sr-only">Add Project</span>
+    <PlusIcon /> <span className="sr-only">Add project</span>
   </SidebarMenuAction>
 </SidebarMenuItem>
 ```

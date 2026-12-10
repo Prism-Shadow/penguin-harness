@@ -1,28 +1,21 @@
 ---
 title: Sidebar
-description: A composable, themeable and customizable sidebar component.
-descriptionZh: "应用的侧边导航，由分组和菜单组成，可收起为图标或滑出屏幕。"
+description: The app's side navigation, which collapses to icons or slides off-canvas.
+descriptionZh: "应用的侧边导航，可收起为图标或滑出屏幕。"
 base: base
 component: true
 ---
 
-{/* en: sha256:48f2d5bbbb23 */}
+{/* en: sha256:b3bb36583149 */}
 
 
 import { ExternalLinkIcon } from "lucide-react"
 
-<figure className="flex flex-col gap-4">
-  <ComponentPreview
-    name="sidebar-demo"
-    type="block"
-    className="w-full"
-  />
-  <figcaption className="text-muted-foreground text-center text-sm">
-    一个可以收起为图标的侧边栏。
-  </figcaption>
-</figure>
-
-用这些部件组成侧边栏，可收起为图标或滑出屏幕。
+<ComponentPreview
+  name="sidebar-demo"
+  type="block"
+  className="w-full"
+/>
 
 ## 安装 \{#installation\}
 
@@ -137,7 +130,7 @@ import {
 | --- | --- |
 | **SidebarProvider** | 管理收起状态，并向子组件提供侧边栏 context。 |
 | **Sidebar** | 可收起的侧边栏主体。 |
-| **SidebarHeader** | 固定在顶部；放品牌标识、标题或工作区切换器。 |
+| **SidebarHeader** | 固定在顶部；放品牌标识、标题或项目切换器。 |
 | **SidebarFooter** | 固定在底部；放用户菜单、设置或操作。 |
 | **SidebarContent** | 页头和页脚之间可滚动的区域。 |
 | **SidebarGroup** | 把相关的导航归为一组，可带标签、操作和内容区。 |
@@ -264,7 +257,7 @@ export function AppSidebar() {
 
 ## SidebarHeader
 
-固定在侧边栏顶部，放工作区切换器或应用名称。
+固定在侧边栏顶部，放项目切换器或应用名称。
 
 ```tsx showLineNumbers title="components/app-sidebar.tsx"
 <Sidebar>
@@ -273,12 +266,12 @@ export function AppSidebar() {
       <SidebarMenuItem>
         <DropdownMenu>
           <DropdownMenuTrigger render={<SidebarMenuButton />}>
-            Select Workspace
+            penguin-harness
             <ChevronDownIcon className="ml-auto" />
           </DropdownMenuTrigger>
           <DropdownMenuContent>
             <DropdownMenuItem>
-              <span>Acme Inc</span>
+              <span>theme-pack</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -298,7 +291,7 @@ export function AppSidebar() {
     <SidebarMenu>
       <SidebarMenuItem>
         <SidebarMenuButton>
-          <User2Icon /> Username
+          <User2Icon /> Mia Lin
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
@@ -327,7 +320,7 @@ export function AppSidebar() {
 <SidebarGroup>
   <SidebarGroupLabel>Application</SidebarGroupLabel>
   <SidebarGroupAction>
-    <PlusIcon /> <span className="sr-only">Add Project</span>
+    <PlusIcon /> <span className="sr-only">Add project</span>
   </SidebarGroupAction>
   <SidebarGroupContent></SidebarGroupContent>
 </SidebarGroup>
@@ -390,7 +383,7 @@ export function AppSidebar() {
     <span>Home</span>
   </SidebarMenuButton>
   <SidebarMenuAction>
-    <PlusIcon /> <span className="sr-only">Add Project</span>
+    <PlusIcon /> <span className="sr-only">Add project</span>
   </SidebarMenuAction>
 </SidebarMenuItem>
 ```
