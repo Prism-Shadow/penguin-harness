@@ -10,7 +10,7 @@ links:
   api: https://base-ui.com/react/components/select#api-reference
 ---
 
-{/* en: sha256:c464d16f9cea */}
+{/* en: sha256:8c3a07a7f07f */}
 
 <ComponentPreview name="select-demo" />
 
@@ -35,14 +35,14 @@ import {
 
 ```tsx showLineNumbers
 const items = [
-  { label: "Light", value: "light" },
-  { label: "Dark", value: "dark" },
-  { label: "System", value: "system" },
+  { label: "This Mac", value: "local" },
+  { label: "build-box-02", value: "build-box-02" },
+  { label: "gpu-runner", value: "gpu-runner" },
 ]
 
 <Select items={items}>
   <SelectTrigger className="w-[180px]">
-    <SelectValue placeholder="Theme" />
+    <SelectValue placeholder="Choose a machine" />
   </SelectTrigger>
   <SelectContent>
     <SelectGroup>
@@ -90,7 +90,7 @@ Select
 
 ## 可滚动 \{#scrollable\}
 
-选项很多、可以滚动的选择器。
+选项超过十来个时列表会滚动，边缘有箭头。
 
 <ComponentPreview name="select-scrollable" />
 
