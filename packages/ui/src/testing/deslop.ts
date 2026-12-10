@@ -26,12 +26,20 @@
  * nesting across component boundaries.
  */
 import ts from "typescript";
+import * as namedIcons from "../primitives/lucide-icons";
 import { parseCssRules, stripCssComments } from "./css";
 import { GRADIENT_RECIPES } from "./gradient-recipes";
 import type { CssStyleRule } from "./css";
 import type { SourceFile } from "./source-roots";
 
 export { GRADIENT_RECIPES };
+
+/** Every named icon component exported from `@prismshadow/penguin-ui/icons` (`*Icon` and bare aliases). */
+export const NAMED_ICON_COMPONENTS: ReadonlySet<string> = new Set(
+  Object.entries(namedIcons)
+    .filter(([, value]) => typeof value === "function")
+    .map(([name]) => name),
+);
 
 // ---------------------------------------------------------------------------
 // Rules and policy
@@ -95,7 +103,7 @@ export interface DeslopPolicy {
   readonly layoutMotion?: readonly string[];
   /** Rule 3: keyframe-driven entrances that may run 300 ms or longer. */
   readonly entranceMotion: readonly string[];
-  /** Rule 6: files that may pulse without `.ui-live` — the dot, the skeleton, the streaming caret. */
+  /** Rule 6: files that may pulse without `.ui-live` — the dot, the streaming caret. */
   readonly pulseHomes: readonly string[];
   /** Rule 11: the one file that spins. */
   readonly spinnerHomes: readonly string[];
@@ -618,7 +626,19 @@ const isHexColour = (hex: string) =>
 
 /** The components §3 names: tabular figures (15), mono-free labels (16), no eyebrow (22). */
 export const TABULAR_COMPONENTS: readonly string[] = ["StatChip", "Count", "KeyValue"];
-export const LABEL_COMPONENTS: readonly string[] = ["Button", "NavRow", "Heading", "MenuItem"];
+export const LABEL_COMPONENTS: readonly string[] = [
+  "Button",
+  "NavRow",
+  "Heading",
+  "MenuItem",
+  "DropdownMenuItem",
+  "DropdownMenuRadioItem",
+  "DropdownMenuLabel",
+  "DialogTitle",
+  "CardTitle",
+  "AlertDialogTitle",
+  "TabsTrigger",
+];
 export const PAGE_HEADER_COMPONENTS: readonly string[] = ["PageHeader"];
 
 const BORDER_WIDTH = /^border(?:-(?:2|4|8))?$/;
@@ -831,6 +851,7 @@ const tintedIconCheck: Check = (analysis) =>
         (child) =>
           child.kind === "element" &&
           (/^(?:svg|Glyph|GlyphIcon|Chevron)$|Icon$/.test(child.element.tag) ||
+            (NAMED_ICON_COMPONENTS.has(child.element.tag) && child.element.children.length === 0) ||
             (child.element.intrinsic && child.element.children.length === 0)),
       );
     if (!iconOnly) return [];
@@ -1177,10 +1198,18 @@ const cssTransitionCheck: Check = (analysis, policy) =>
               .map((p) => p.trim())
               .filter((p) => p !== "none" && !p.startsWith("var("))
           : [];
+    // Only the two opt-in shared-element recipes may project their final box and artwork.
+    const layout = inPolicy(analysis.file, policy.layoutMotion ?? []);
+    const sharedBounds = layout && rule.selector === '[data-layout-motion="shared-bounds"]';
+    const sharedArtwork = layout && rule.selector === '[data-layout-motion="shared-artwork"]';
     const refused = refusedTransitionProperties(
-      properties,
+      properties.filter(
+        (property) =>
+          !(sharedBounds && property === "clip-path") &&
+          !(sharedArtwork && property === "transform"),
+      ),
       inPolicy(analysis.file, policy.transformMotion),
-      inPolicy(analysis.file, policy.layoutMotion ?? []),
+      layout,
     );
     return refused.length > 0
       ? [{ line: decl.line, found: `${decl.name}: ${refused.join(", ")}` }]

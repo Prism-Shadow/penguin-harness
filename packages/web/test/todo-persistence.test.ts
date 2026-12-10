@@ -38,7 +38,14 @@ function server() {
   let refuse = false;
   let hold: Promise<void> | undefined;
   const errors: UsageErrorItem[] = [];
-  const bucket: UsageBucket = { total: 0, requests: 0, cost: null, hasUncosted: false };
+  const bucket: UsageBucket = {
+    total: 0,
+    requests: 0,
+    cost: null,
+    hasUncosted: false,
+    toolRequests: 0,
+    toolCost: null,
+  };
   const fetch = stubFetch(async (req) => {
     if (req.path === "/api/me/prefs") {
       if (req.method === "PUT") {
@@ -67,6 +74,7 @@ function server() {
         series: [],
         byAgentSeries: [],
         byModelSeries: [],
+        tools: [],
         agentIds: [],
         models: [],
         errors: {
@@ -108,7 +116,8 @@ async function client() {
   const { MemoryRouter } = await import("react-router");
   const { ThemeProvider } = await import("../src/state/theme");
   const { ProjectProvider } = await import("../src/state/project");
-  const { UsagePage } = await import("../src/features/usage/usage-page");
+  const { UsagePage } =
+    await import("@prismshadow/penguin-library-observability/web/usage/usage-page");
   const { useUpdateBadges } = await import("../src/lib/use-update-badges");
   const { useTodoDismissals, dismissTodo } = await import("../src/lib/todo-dismissals");
   const { Toaster } = await import("@prismshadow/penguin-ui");

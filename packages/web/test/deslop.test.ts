@@ -32,10 +32,11 @@ import {
   type DeslopPolicy,
 } from "../../ui/src/testing/deslop";
 
-import { expectEveryRootScanned, scanSources } from "./helpers/roots";
+import { appKeyOf, expectEveryRootScanned, isAppFile, scanSources } from "./helpers/roots";
 
 const SCAN = scanSources();
-const WEB = SCAN.files.filter((file) => file.root === "web");
+/** The app's files: its own, and every plugin web half it compiles in (allowlisted nowhere). */
+const WEB = SCAN.files.filter(isAppFile);
 
 /**
  * The homes §3 names, as the web app spells them today. It has no Spinner of its own (the
@@ -63,24 +64,23 @@ const POLICY: DeslopPolicy = {
  * it also takes rule 24's middle-dot separators, which were counted when the rule arrived.
  */
 const ALLOWLIST: DeslopAllowlist = {
-  "features/terminal/terminal-appearance.ts": { 9: [1, "W10"] },
+  "library/terminal/src/web/terminal-appearance.ts": { 9: [1, "W10"] },
   "components/account/app-info-dialog.tsx": { 24: [1, "W10"] },
-  "features/agents/agent-settings-page.tsx": { 24: [3, "W10"] },
-  "features/benchmark/benchmark-detail.tsx": { 24: [1, "W10"] },
-  "features/chat/archived-session-stub.tsx": { 24: [1, "W10"] },
-  "features/company/channel-view.tsx": { 24: [1, "W10"] },
-  "features/company/employee-dialogs.tsx": { 24: [1, "W10"] },
-  "features/company/finance-page.tsx": { 24: [1, "W10"] },
-  "features/company/overview-page.tsx": { 24: [1, "W10"] },
-  "features/company/ticket-dialog.tsx": { 24: [3, "W10"] },
-  "features/machines/machine-detail-dialog.tsx": { 24: [1, "W10"] },
-  "features/models/group-balance.tsx": { 24: [2, "W10"] },
-  "features/models/preset-sync.tsx": { 24: [1, "W10"] },
-  "features/plugins/plugin-detail.tsx": { 24: [1, "W10"] },
-  "features/settings/proxy-section.tsx": { 24: [1, "W10"] },
-  "features/traces/trace-panel.tsx": { 24: [2, "W10"] },
-  "lib/strings-en.ts": { 24: [34, "W10"] },
-  "lib/strings.ts": { 24: [34, "W10"] },
+  "library/agent/src/web/agents/agent-settings-page.tsx": { 24: [3, "W10"] },
+  "plugins/browser-automation/src/web/strings.ts": { 24: [6, "W10"] },
+  "library/session/src/web/chat/archived-session-stub.tsx": { 24: [1, "W10"] },
+  "library/organization/src/web/company/channel-view.tsx": { 24: [1, "W10"] },
+  "library/organization/src/web/company/employee-dialogs.tsx": { 24: [1, "W10"] },
+  "library/organization/src/web/company/finance-page.tsx": { 24: [1, "W10"] },
+  "library/organization/src/web/company/overview-page.tsx": { 24: [1, "W10"] },
+  "library/organization/src/web/company/ticket-dialog.tsx": { 24: [3, "W10"] },
+  "library/machine/src/web/machine-detail-dialog.tsx": { 24: [1, "W10"] },
+  "library/model/src/web/models/group-balance.tsx": { 24: [2, "W10"] },
+  "library/model/src/web/models/preset-sync.tsx": { 24: [1, "W10"] },
+  "library/setting/src/web/proxy-section.tsx": { 24: [1, "W10"] },
+  "library/trace/src/web/traces/trace-panel.tsx": { 24: [2, "W10"] },
+  "lib/strings-en.ts": { 24: [25, "W10"] },
+  "lib/strings.ts": { 24: [25, "W10"] },
 };
 
 /**
@@ -95,44 +95,46 @@ const ALLOWLIST: DeslopAllowlist = {
  */
 const TOKENS_ONLY: readonly string[] = [
   "components/find/find-bar.tsx",
-  "features/builtin-browser/browser-tab-strip.tsx",
-  "features/builtin-browser/browser-toolbar.tsx",
-  "features/builtin-browser/chrome-status-row.tsx",
-  "features/builtin-browser/chrome-surface.tsx",
-  "features/builtin-browser/new-tab-page.tsx",
-  "features/builtin-browser/pairing-dialog.tsx",
-  "features/chat/background-done-banner.tsx",
-  "features/chat/compaction-banner.tsx",
-  "features/chat/goal-banner.tsx",
-  "features/chat/handoff-banner.tsx",
-  "features/chat/harness-banner.tsx",
-  "features/chat/mcp-connect-banner.tsx",
-  "features/chat/message-item.tsx",
-  "features/chat/org-trigger-banner.tsx",
-  "features/chat/scheduled-banner.tsx",
-  "features/chat/skills-banner.tsx",
-  "features/chat/task-stats-line.tsx",
-  "features/company/handbook-page.tsx",
-  "features/model-picker/model-picker-modal.tsx",
-  "features/settings/browser-section.tsx",
-  "features/settings/chrome-extension-section.tsx",
-  "features/settings/shortcut-recorder.tsx",
-  "features/settings/shortcuts-section.tsx",
-  "features/settings/trace-import-row.tsx",
-  "features/terminal/terminal-keybar.tsx",
-  "features/workspace/workspace-finder.tsx",
-  "features/workspace/workspace-finder-model.ts",
-  "features/workspace/workspace-select.tsx",
+  "plugins/browser-automation/src/web/browser-section.tsx",
+  "plugins/browser-automation/src/web/browser-tab-strip.tsx",
+  "plugins/browser-automation/src/web/browser-toolbar.tsx",
+  "plugins/browser-automation/src/web/chrome-extension-section.tsx",
+  "plugins/browser-automation/src/web/chrome-status-row.tsx",
+  "plugins/browser-automation/src/web/chrome-surface.tsx",
+  "plugins/browser-automation/src/web/new-tab-page.tsx",
+  "plugins/browser-automation/src/web/pairing-dialog.tsx",
+  "library/session/src/web/chat/background-done-banner.tsx",
+  "library/session/src/web/chat/compaction-banner.tsx",
+  "library/session/src/web/chat/compaction-handover.tsx",
+  "library/session/src/web/chat/goal-banner.tsx",
+  "library/session/src/web/chat/handoff-banner.tsx",
+  "library/session/src/web/chat/harness-banner.tsx",
+  "library/session/src/web/chat/mcp-connect-banner.tsx",
+  "library/session/src/web/chat/message-item.tsx",
+  "library/session/src/web/chat/org-trigger-banner.tsx",
+  "library/session/src/web/chat/scheduled-banner.tsx",
+  "library/session/src/web/chat/skills-banner.tsx",
+  "library/session/src/web/chat/step-group.tsx",
+  "library/session/src/web/chat/task-stats-line.tsx",
+  "library/organization/src/web/company/handbook-page.tsx",
+  "library/model/src/web/model-picker/model-picker-modal.tsx",
+  "library/setting/src/web/shortcut-recorder.tsx",
+  "library/setting/src/web/shortcuts-section.tsx",
+  "library/setting/src/web/trace-import-row.tsx",
+  "library/terminal/src/web/terminal-keybar.tsx",
+  "library/workspace/src/web/workspace-finder.tsx",
+  "library/workspace/src/web/workspace-finder-model.ts",
+  "library/workspace/src/web/workspace-select.tsx",
 ];
 
 const WAVES = /^W(?:1a?|1b|10|[2-9])(?:\+W(?:1a?|1b|10|[2-9]))*$/;
-const relOf = (id: string) => id.slice("packages/web/src/".length);
+const relOf = appKeyOf;
 
 describe("de-slop rules over packages/web/src", () => {
   it("scans every source root, and every listed file is still in the web app", () => {
     expectEveryRootScanned(SCAN);
     const gone = [...Object.keys(ALLOWLIST), ...TOKENS_ONLY].filter(
-      (rel) => !WEB.some((file) => file.rel === rel),
+      (rel) => !WEB.some((file) => relOf(file.id) === rel),
     );
     expect(
       gone,
@@ -154,7 +156,7 @@ describe("de-slop rules over packages/web/src", () => {
     const title = `rule ${rule}: ${DESLOP_RULES[rule]}`;
     if (rule === 20) {
       it(`${title} — over the tokens-only files`, () => {
-        const files = WEB.filter((file) => TOKENS_ONLY.includes(file.rel));
+        const files = WEB.filter((file) => TOKENS_ONLY.includes(relOf(file.id)));
         expect(
           deslopHits(files, rule, { ...POLICY, tokensOnly: true }).map(
             (hit) => `${relOf(hit.file)}:${hit.line}  ${hit.found}`,

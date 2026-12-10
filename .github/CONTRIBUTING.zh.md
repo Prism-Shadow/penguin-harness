@@ -37,11 +37,15 @@ BASE_PATH=/ pnpm build:site   # 完全按 Pages 部署的方式组装落地页 +
 Vite 依赖缓存（`packages/web/node_modules/.vite`）——该缓存仅以 lockfile/配置为键，否则会继续把
 上一版 core 喂给浏览器。`dev:docs` / `dev:landing` 只跑安装检查（`--install-only`）。
 
-该预处理步骤还会构建 `packages/cli`：开发版 server 会把它所在检出的 CLI 交给它运行的 Agent——在
-`<root>/bin/penguin` 写下一个指向 `packages/cli/dist/penguin.js` 的启动脚本，并把该目录置于每条命令
-PATH 的最前。dev server 运行期间没有任何东西会重建那个文件（`tsx watch` 只覆盖 server 自身的源码），
-因此改完 CLI 源码后，要先跑 `pnpm --filter @prismshadow/penguin-cli build`（或重启 `pnpm dev`），
-再让 Agent 去用它。
+预处理步骤会构建 `packages/cli`：构建会生成 CLI 读取的命令表，也留下一份备用的 CLI 构建产物。
+dev server 会在数据根目录的 `bin/` 下写入启动脚本，并把该目录放在 Agent 和终端的 PATH 最前面。
+server 从 TypeScript 源码运行，所以启动脚本优先通过当前检出的 `tsx` 加载器运行
+`packages/cli/src/penguin.ts`：改动 `packages/cli/src` 后，下次调用 CLI 就会读到新源码，无需重启
+server；CLI 从 `packages/server`、`packages/core` 引入的代码仍来自它们的构建产物。
+新增命令或修改命令的 `contributes` 条目后，先运行 `pnpm --filter @prismshadow/penguin-cli gen:ifaces`
+更新生成的命令表，再调用 CLI。无法从源码运行时，启动脚本改用 `packages/cli/dist/penguin.js`；
+从构建产物启动的 server 也优先用它，这时改完 CLI 要运行 `pnpm --filter @prismshadow/penguin-cli build`
+重新构建。
 
 绕开 dev 命令时有一条规则：**通过 pnpm 重新构建 skills/core，并按此顺序**（`pnpm build`，或重启
 `pnpm dev`）——工作区使用注入式依赖（pnpm-workspace.yaml 中的 `injectWorkspacePackages`），因此
@@ -111,8 +115,12 @@ userData 目录随其名称一并搬家，Chromium 配置文件也跟着走，�
 
 ## 质量门禁
 
-PR 和 `main` 推送通过 pnpm 的依赖图选择变更包及其下游，先构建所需依赖，再执行类型检查和测试。
-浏览器与站点测试在 Linux 运行，受影响的原生运行时包还会在 macOS 和 Windows 运行。
+PR 和 `main` 推送通过 pnpm 的依赖图选择变更包及其下游，先构建所需依赖，再执行类型检查和测试，只在 Linux 运行。
+macOS 和 Windows 在每晚的定时工作流（三个平台上的全量检查）和每次发布前运行，浏览器与站点测试只在这次全量检查中才会在这两个平台运行。
+PR 若改动了与操作系统相关的输入（plan 任务的摘要会注明），可在合并前用
+`gh workflow run ci.yml --ref <分支> -f platforms=all` 或 `ci:full` 标签跑一遍 macOS 和 Windows。
+标签只在添加的那一刻对 PR 当时的 head 运行一次；之后有新提交时，先移除再重新添加标签（或执行上面的 `gh workflow run` 命令），才会检查新的 head。
+定时的每晚检查一旦失败，会自动开一个 `nightly-failure` issue，列出失败的任务、所在操作系统和最先出现的错误行；之后再失败只在该 issue 下追加评论，下一次全部通过时自动关闭。始终没有分到托管 Runner 的任务单列为 Runner 容量不足，不算测试失败。
 公共构建脚本、lockfile 或无法归类的输入变更会触发全量检查。plan 任务会列出选择结果及原因。
 
 core、server 和 web 在已有的 Linux 测试运行中统计分支与行覆盖率，各分片上传 LCOV 和 JSON 摘要。
@@ -136,13 +144,16 @@ pnpm test           # 每个包的单元测试
 
 用编码 Agent 在本仓库上开发：[`.agents/skills/penguin-harness-dev/`](../.agents/skills/penguin-harness-dev/SKILL.md)
 收集了那些从外部看最容易搞错的约定——双仓库软链接布局、CI 同链路验证、record-and-ship 契约、模型目录的
-定价规则，以及那些有意为之的接缝。`.claude` 是指向 `.agents` 的软链接，因此 Claude Code 会话与其他任何
-Agent 读到的是同一个目录。
+定价规则，以及那些有意为之的接缝。撰写设计 RFC 与变更日志时，请务必配合内置的
+[ArtificialSpectrum（`artspec`）](https://github.com/Prism-Shadow/artspec) 技能
+[`.agents/skills/artspec-rfcs/`](../.agents/skills/artspec-rfcs/SKILL.md) 与
+[`.agents/skills/artspec-changelog/`](../.agents/skills/artspec-changelog/SKILL.md)。`.claude` 是指向
+`.agents` 的软链接，因此 Claude Code 会话与其他任何 Agent 读到的是同一个目录。
 
 端到端测试（本地可选，较慢）：
 
 ```bash
-npx playwright install chromium                      # 一次即可
+npx playwright install chromium webkit                      # 一次即可
 pnpm --filter @prismshadow/penguin-web test:e2e      # 针对 mock LLM 的浏览器 e2e
 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs  # CI 所跑的部分
 pnpm test:e2e                                        # core 的真实模型 e2e，需要 DEEPSEEK_API_KEY

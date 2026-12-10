@@ -17,6 +17,34 @@ npm install @prismshadow/penguin-ui react react-dom
 React 19 (`react` and `react-dom` `^19.1.0`) is a peer dependency. The package is ESM only and is
 meant for a bundler (Vite, webpack, esbuild and so on). Types ship with it.
 
+## Chat Markdown
+
+The Markdown dialect PenguinHarness reads an Agent's reply in, as one
+[remark](https://github.com/remarkjs/remark) plugin. The Web App's transcript and the chat
+channels a reply is relayed to (Telegram, Feishu, QQ, WeChat) both register it, so the two
+link and bold the same characters.
+
+The dialect is CommonMark plus GFM's tables, task lists, footnotes and strikethrough, with two
+changes, both made while parsing:
+
+- A bare URL is made of the ASCII characters RFC 3986 allows. CJK text, full-width
+  punctuation, emoji and whitespace end it, and GFM's trailing-punctuation rule applies at that
+  end, so in `**http://localhost:7367/**，见下文` the link ends at `/` and the bold closes.
+- Emphasis follows the CJK-friendly flanking rule
+  ([`micromark-extension-cjk-friendly`](https://github.com/tats-u/markdown-cjk-friendly)), so
+  `**粗体（注）**后面` is bold, and a run of two or more `*` right after `. , : ; ! ? ) ] }` may
+  close whatever follows, so `**Confirmed.**Next` is bold too.
+
+```ts
+import { remarkChatMarkdown } from "@prismshadow/penguin-ui/chat-markdown";
+import remarkParse from "remark-parse";
+import { unified } from "unified";
+
+const tree = unified().use(remarkParse).use(remarkChatMarkdown).parse(reply);
+```
+
+It takes the place of `remark-gfm`; a host adds its own passes after it.
+
 ## Styles
 
 Import the stylesheet once, before your own:
@@ -32,6 +60,21 @@ It is already compiled, so your project needs no Tailwind. It holds:
 - Every utility class the components use, and only those. Style your own markup with your own CSS
   that reads the `--ui-*` custom properties, for example `color: var(--ui-fg-muted)`.
 - The components' own CSS, and KaTeX's styles with its woff2 fonts for math in Markdown.
+
+### Filled edges
+
+A flush `<Card padding="none">` keeps row hover colours, images and header fills within its
+rounded border. On a custom frame, put `data-clip-surface=""` on the element that owns the
+border when all of its content belongs inside that shape. This uses `overflow: hidden` to
+preserve the flush card’s block formatting and scroll-container behaviour. A sticky descendant
+will use that box as its nearest scrollport. When a header should stick to the page or an
+outer list, put the marker on a separate paint layer beside the sticky content and leave
+scrolling to the existing scrollport.
+
+For a frame with an overhanging handle or focus ring, keep the frame open and give its
+decorative overlay `border-radius: inherit`. An overlay with painted children can carry
+`data-clip-surface=""` itself. `DropOverlay` does both when placed directly inside the drop
+target.
 
 ## Theme and dark mode
 
@@ -96,3 +139,10 @@ import { highlight } from "@prismshadow/penguin-ui/highlighter";
 
 Apache-2.0. The package bundles KaTeX's stylesheet and fonts (MIT) and icon outlines from Lucide
 (ISC) and Octicons (MIT); their licence texts are in `dist/assets/LICENSES/`.
+
+## A2UI in a reply
+
+`Prose` draws A2UI fences inside Markdown. For a standalone block, import
+`A2uiBlock` from `@prismshadow/penguin-ui/a2ui` and pass its JSON as `source`.
+Both paths use the same renderer registry and `A2uiActionsProvider` for filling the
+composer. Forms and choices are read-only until the host supplies those actions.

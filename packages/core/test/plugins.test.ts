@@ -16,7 +16,8 @@
  *
  * What the operator installed on the server, on a fixture prefix (useInstalledPluginPrefix):
  * - A package of Skills the prefix depends on joins the library as installed, under its name
- *   without the scope, and is never preinstalled.
+ *   without the scope, and is never preinstalled nor installed on every new Agent, whatever its
+ *   card says.
  * - A package of server modules alone (a card and a code entry), a name the build ships, a
  *   package whose table contributes nothing, and what npm installed beside the prefix's own
  *   packages stay out.
@@ -42,6 +43,8 @@
  * Reading, on a fixture library a temp host package carries (usePushedPluginLibrary):
  * - A plugin whose card sets `preinstall: false` stays in the library and out of the preinstalled
  *   set.
+ * - A plugin whose card sets `defaultInstall: true` is in the set every new Agent gets; one without
+ *   it is not, and a card value that is not a boolean fails a shipped package's load.
  * - A plugin is found by its name, a skill by its own name together with the plugin that ships
  *   it; an unknown or illegal name finds nothing.
  * - A hook package lists the manifest it installs, its points as declared, and every hooks/ file.
@@ -62,7 +65,9 @@ import {
   libraryParts,
   libraryPlugin,
   libraryPluginPackage,
+  libraryPluginReadme,
   librarySkill,
+  loadDefaultInstallPlugins,
   loadLibraryPlugins,
   loadPluginGroups,
   loadPreinstalledPlugins,
@@ -70,6 +75,7 @@ import {
   readLibraryPackage,
   readPluginIcon,
   useInstalledPluginPrefix,
+  usePreinstallExclusions,
   usePushedPluginLibrary,
   workspacePluginRoot,
   type LibraryPlugin,
@@ -91,8 +97,10 @@ const fakePlugin = (name: string, category?: string): LibraryPlugin => ({
   description: `Do ${name}.`,
   version: "0.2.13",
   preinstall: true,
+  defaultInstall: false,
   skills: [],
   mcpServers: [],
+  modules: false,
   ...(category !== undefined ? { category } : {}),
 });
 
@@ -129,6 +137,20 @@ describe("groupPlugins", () => {
       ["other", ["y", "z"]],
     ]);
     expect(groups[2]).toMatchObject({ title: "Other", titleZh: "其他" });
+  });
+
+  it("lists Learning & Life as a category of its own, after the app-building ones and before the sandbox backends", () => {
+    const groups = groupPlugins([
+      fakePlugin("sandbox-demo", "sandbox"),
+      fakePlugin("flashcards", "learning-life"),
+      fakePlugin("tooling", "ai-app-development"),
+    ]);
+    expect(groups.map((g) => [g.id, g.plugins.map((p) => p.name)])).toEqual([
+      ["ai-app-development", ["tooling"]],
+      ["learning-life", ["flashcards"]],
+      ["sandbox", ["sandbox-demo"]],
+    ]);
+    expect(groups[1]).toMatchObject({ title: "Learning & Life", titleZh: "学习与生活" });
   });
 });
 
@@ -279,7 +301,7 @@ describe("shipped packages, on a fixture library", () => {
       },
     );
 
-  it("keeps each skill's own dated version through the stamp, gives the hook package its contribution's version and commands, and the plugin its npm version", async () => {
+  it("keeps each skill's own dated version through the stamp, gives the hook package its contribution's version and commands, and the plugin its npm version — recorded on each part as well", async () => {
     await library({
       ...sample({
         card: { descriptionZh: "示例。" },
@@ -296,11 +318,13 @@ describe("shipped packages, on a fixture library", () => {
       ["one", "2026.09.01.2"],
       ["two", "2026.08.15.1"],
     ]);
-    // What an install writes carries the same version, beside the stamped short description.
+    // What an install writes carries the same version, beside the stamped short description
+    // and the plugin's npm version it came with.
     for (const skill of plugin.skills) {
       expect(parseSkillFrontmatter(skill.content)).toMatchObject({
         version: skill.version,
         shortDescription: "Short.",
+        pluginVersion: "3.1.4",
       });
     }
     // The hooks.json an install writes, field for field.
@@ -310,6 +334,7 @@ describe("shipped packages, on a fixture library", () => {
         description: "Sample.",
         description_zh: "示例。",
         version: "2026.09.02.3",
+        plugin_version: "3.1.4",
         stop: [{ command: "stop.mjs", timeout: 30 }],
         pre_tool_use: [],
         user_prompt: [],
@@ -344,6 +369,23 @@ describe("shipped packages, on a fixture library", () => {
       "skills/one/SKILL.md": skillFile("one", "2026.09.01.2"),
     });
     expect(() => libraryPlugin("sample")).toThrow(/skills\/one is not declared/);
+  });
+
+  it("keeps a shipped standalone server module out of Agent lists, installs and package lookups", async () => {
+    const files = pluginPackage(
+      { name: "@penguinharness/sample", main: "./dist/index.js" },
+      { card: { preinstall: true } },
+    );
+    await library({
+      ...files,
+      "dist/index.js": "export default {};",
+      "README.md": "Native engine",
+    });
+    expect(loadLibraryPlugins()).toEqual([]);
+    expect(loadPreinstalledPlugins()).toEqual([]);
+    expect(libraryPlugin("sample")).toBeUndefined();
+    expect(libraryPluginPackage("sample")).toBeUndefined();
+    expect(libraryPluginReadme("sample")).toBeUndefined();
   });
 
   it("refuses a shipped skill without a dated version, and a shipped package that was never built, naming the file", async () => {
@@ -422,6 +464,55 @@ describe("the library's reading, on a fixture library", () => {
 
     expect(loadLibraryPlugins().map((p) => p.name)).toEqual(["auto", "manual"]);
     expect(loadPreinstalledPlugins().map((p) => p.name)).toEqual(["auto"]);
+  });
+
+  it("leaves a plugin an embedder excluded out of the preinstalled set until the exclusion is lifted", async () => {
+    await library({
+      kept: {
+        content: { skills: ["kept"] },
+        files: { "skills/kept/SKILL.md": skillFile("kept", "2026.10.01.1") },
+      },
+      heavy: {
+        content: { skills: ["heavy"] },
+        files: { "skills/heavy/SKILL.md": skillFile("heavy", "2026.10.01.1") },
+      },
+    });
+    try {
+      usePreinstallExclusions(["heavy"]);
+      expect(loadPreinstalledPlugins().map((p) => p.name)).toEqual(["kept"]);
+      expect(loadLibraryPlugins().map((p) => p.name)).toEqual(["heavy", "kept"]);
+    } finally {
+      usePreinstallExclusions([]);
+    }
+    expect(loadPreinstalledPlugins().map((p) => p.name)).toEqual(["heavy", "kept"]);
+  });
+
+  it("puts a plugin whose card sets defaultInstall: true, and only it, in the set every new Agent gets", async () => {
+    await library({
+      plain: {
+        content: { skills: ["plain"] },
+        files: { "skills/plain/SKILL.md": skillFile("plain", "2026.10.01.1") },
+      },
+      mode: {
+        content: { card: { defaultInstall: true, preinstall: false }, skills: ["mode"] },
+        files: { "skills/mode/SKILL.md": skillFile("mode", "2026.10.01.1") },
+      },
+    });
+
+    expect(loadDefaultInstallPlugins().map((p) => p.name)).toEqual(["mode"]);
+    // The two sets are independent: default_agent's is `preinstall`'s.
+    expect(loadPreinstalledPlugins().map((p) => p.name)).toEqual(["plain"]);
+  });
+
+  it("fails a shipped package whose card's defaultInstall is not true or false", async () => {
+    await library({
+      odd: {
+        content: { card: { defaultInstall: "yes" }, skills: ["odd"] },
+        files: { "skills/odd/SKILL.md": skillFile("odd", "2026.10.01.1") },
+      },
+    });
+
+    expect(() => loadLibraryPlugins()).toThrow(/defaultInstall must be true or false/);
   });
 
   it("finds a plugin, and a skill by its own name with the plugin that ships it; an unknown or illegal name finds nothing", async () => {
@@ -534,13 +625,21 @@ describe("packages the operator installed on the server", () => {
     warn.mock.calls.map((call) => String(call[0])).join("\n");
 
   it("lists a package of Skills the operator installed, as installed and never preinstalled", async () => {
-    await setUp(["@acme/notes"], { "@acme/notes": notes("@acme/notes") });
+    await setUp(["@acme/notes"], {
+      "@acme/notes": notes("@acme/notes", { card: { defaultInstall: true } }),
+    });
     expect(loadLibraryPlugins().map((p) => [p.name, p.packageName, p.source])).toEqual([
       ["notes", "@acme/notes", "installed"],
       ["sample", "@penguinharness/sample", undefined],
     ]);
-    expect(libraryPlugin("notes")).toMatchObject({ version: "2.0.0", preinstall: false });
+    expect(libraryPlugin("notes")).toMatchObject({
+      version: "2.0.0",
+      preinstall: false,
+      defaultInstall: false,
+    });
     expect(loadPreinstalledPlugins().map((p) => p.name)).toEqual(["sample"]);
+    // The operator chose it for the server, not for every new Agent, whatever its card says.
+    expect(loadDefaultInstallPlugins()).toEqual([]);
     expect(libraryPluginPackage("notes")).toMatchObject({
       packageName: "@acme/notes",
       version: "2.0.0",
@@ -617,7 +716,15 @@ describe("packages the operator installed on the server", () => {
     });
     const bare = libraryPlugin("bare")!;
     expect(bare).toMatchObject({ name: "bare", version: "0.1.0", description: "" });
-    for (const key of ["title", "shortDescription", "category", "icon", "quickStart", "hooks"]) {
+    for (const key of [
+      "title",
+      "shortDescription",
+      "category",
+      "icon",
+      "quickStart",
+      "onboarding",
+      "hooks",
+    ]) {
       expect(bare, key).not.toHaveProperty(key);
     }
     expect(bare.skills.map((s) => s.name)).toEqual(["bare"]);
@@ -638,6 +745,7 @@ describe("packages the operator installed on the server", () => {
           category: ["office-productivity"],
           title: "Notes",
           quickStart: { prompt: "Take a note.", skills: ["notes", "elsewhere"] },
+          onboarding: "missing-wb",
         },
       }),
     });
@@ -646,7 +754,9 @@ describe("packages the operator installed on the server", () => {
     expect(plugin).not.toHaveProperty("category");
     expect(plugin.quickStart).toEqual({ prompt: "Take a note.", skills: ["notes"] });
     expect(logged(warn)).toContain(".category must be a string; ignored");
+    expect(plugin).not.toHaveProperty("onboarding");
     expect(logged(warn)).toContain("names skills the package does not ship (elsewhere)");
+    expect(logged(warn)).toContain("names a workbench the package does not ship (missing-wb)");
   });
 
   it("lists the skills of a package whose hook package has no dated version, and no hook package", async () => {

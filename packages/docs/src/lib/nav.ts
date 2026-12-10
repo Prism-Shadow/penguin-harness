@@ -49,10 +49,12 @@ export const DOCS_NAV: DocsSectionDef[] = [
       "chat",
       "files",
       "builtin-browser",
+      "computer-use",
       "schedules",
       "remote-control",
       "agents",
       "skills",
+      "plugins",
       "models",
       "usage",
       "settings",
@@ -60,7 +62,7 @@ export const DOCS_NAV: DocsSectionDef[] = [
   },
   {
     id: "advanced",
-    pages: pages("evaluation-center", "self-improvement", "goal-mode", "company-mode"),
+    pages: pages("self-evolution-workbench", "self-improvement", "goal-mode", "company-mode"),
   },
   {
     id: "design",

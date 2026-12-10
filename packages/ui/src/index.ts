@@ -19,14 +19,26 @@ export * from "./layers";
 export * from "./components/icons/icons";
 export * from "./components/icons/glyph-icon/glyph-icon";
 export * from "./components/icons/image-icon/image-icon";
+export * from "./components/icons/app-icon-shape/app-icon-shape";
 export * from "./components/icons/chevron/chevron";
 export * from "./components/icons/marks/marks";
 export * from "./components/icons/spinner/spinner";
+export * from "./components/icons/app-tile-icon/app-tile-icon";
+export * from "./components/icons/app-tile-icon/app-tile-material";
+export * from "./components/icons/app-tile-icon/app-glyph-icon";
+export * from "./components/icons/app-tile-icon/app-favicon-icon";
+export * from "./components/icons/app-tile-icon/default-app-icon";
+export * from "./components/icons/app-tile-icon/app-art";
+export * from "./components/icons/app-tile-icon/app-art-palette";
+export * from "./components/icons/app-tile-icon/mark-tile";
+export * from "./components/icons/app-tile-icon/app-art-svg";
+export * from "./components/icons/app-tile-icon/app-art-registry";
 export * from "./components/icons/logos/provider-logo";
 export * from "./components/icons/logos/penguin-logo";
 export * from "./components/icons/avatars/avatar";
 export * from "./components/icons/avatars/agent-avatar";
 export * from "./components/icons/avatars/agent-palette";
+export * from "./components/icons/avatars/agent-accessory";
 export { AGENT_AVATAR_VARIANT_NAMES } from "./components/icons/avatars/agent-avatar-variants";
 export type { AgentAvatarVariant } from "./components/icons/avatars/agent-avatar-variants";
 export * from "./components/icons/avatars/user-avatar";
@@ -41,12 +53,15 @@ export * from "./components/icons/update-dot/update-dot";
 export * from "./components/feedback/badge/badge";
 export * from "./components/feedback/pill/pill";
 export * from "./components/feedback/skeleton/skeleton";
+export * from "./components/feedback/waiting/waiting";
 export * from "./components/feedback/empty-state/empty-state";
 export * from "./components/feedback/load-failed/load-failed";
+export * from "./components/feedback/away-cover/away-cover";
 
 // W1 — actions.
 export * from "./components/actions/close-button/close-button";
 export * from "./components/actions/button/button";
+export * from "./components/actions/button/inline-icon-button";
 export * from "./components/actions/link/link";
 export * from "./components/actions/text-action/text-action";
 export * from "./components/actions/copy-button/copy-button";
@@ -62,6 +77,7 @@ export * from "./components/forms/field/field";
 export * from "./components/forms/input/input";
 export * from "./components/forms/password-input/password-input";
 export * from "./components/forms/search-input/search-input";
+export * from "./components/forms/page-search/page-search";
 export * from "./components/forms/checkbox/checkbox";
 export * from "./components/forms/radio/radio";
 export * from "./components/forms/choice-group/choice-group";
@@ -104,7 +120,9 @@ export * from "./components/overlays/report-dialog/report-dialog";
 // errors offer one, where reports open from, and the crash notice.
 export * from "./components/report/redact";
 export * from "./components/report/error-report";
-export * from "./components/report/seriousness";
+export * from "./components/report/reportable";
+export * from "./components/report/failure";
+export * from "./components/report/failure-text";
 export * from "./components/report/report-store";
 export * from "./components/report/report-host";
 export * from "./components/report/report-action";
@@ -114,6 +132,8 @@ export * from "./components/overlays/paged-dialog/paged-dialog";
 export * from "./components/overlays/drawer/drawer";
 export * from "./components/overlays/drawer/sheet";
 export * from "./components/overlays/lightbox/lightbox";
+// A surface that unfolds in place from its trigger, as a launcher's folder does.
+export * from "./components/overlays/unfold-surface/unfold-surface";
 // The unsaved-changes guard: the registry every dirty form and every save in flight joins, the
 // hooks that join it and guard a dialog's close, and the host that draws the one discard prompt
 // and the unload guard.
@@ -146,39 +166,23 @@ export * from "./components/content/typography/typography";
 export * from "./components/content/clamped-text/clamped-text";
 export * from "./components/content/diff-viewer/diff-viewer";
 
-// A2UI — the components a model writes into a reply: the ```a2ui block that parses and dispatches
-// through the renderer registry, the four built-in blocks and the six widgets (with the surface
-// they share and the weather drawing; the chart block and the resource board drawn by the basic
-// charts), the actions a host hands them, and the ```mermaid diagram.
-// Mermaid itself is imported on the first diagram, never by this barrel.
-export * from "./components/content/a2ui/actions";
-export * from "./components/content/a2ui/registry";
-export * from "./components/content/a2ui/a2ui-block";
-export * from "./components/content/a2ui/choice-block";
-export * from "./components/content/a2ui/form-block";
-export * from "./components/content/a2ui/steps-block";
-export * from "./components/content/a2ui/callout-block";
-export * from "./components/content/a2ui/mermaid-block";
-export * from "./components/content/a2ui/widget";
-export * from "./components/content/a2ui/weather-art";
-export * from "./components/content/a2ui/weather-block";
-export * from "./components/content/a2ui/clock-block";
-export * from "./components/content/a2ui/countdown-block";
-export * from "./components/content/a2ui/metrics-block";
-export * from "./components/content/a2ui/chart-block";
-export * from "./components/content/a2ui/resources-block";
+export * from "./a2ui";
 
 // W4-A — navigation, notices and readings: the tab bar, the grouped list's header, folder, more
-// row and pager, the create pair, the notice with its variants and the page to-do built on it,
-// the progress bar, the duration slot and its live clock, the beta tag, the disclosure row, and
-// the stat tile and chip.
+// row and pager (with the page number a reader can type over), the create pair, the notice with
+// its variants and the page to-do built on it, the progress bar, the duration slot and its live
+// clock, the beta tag, the disclosure row, and the stat tile and chip.
 export * from "./components/navigation/tabs/tabs";
 export * from "./components/navigation/group-header/group-header";
 export * from "./components/navigation/group-header/pager";
+export * from "./components/navigation/group-header/page-field";
 export * from "./components/actions/create-buttons/create-buttons";
 export * from "./components/feedback/notice/notice";
 export * from "./components/feedback/todo-notice/todo-notice";
 export * from "./components/feedback/progress-bar/progress-bar";
+export * from "./components/feedback/staged-progress/staged-progress";
+// A run's steps one per line, each marked done, under way, failed or still to come.
+export * from "./components/feedback/step-line/step-line";
 export * from "./components/feedback/duration-slot/duration-slot";
 // Retry — the retry and reconnect status every surface shares (trying, waiting with its countdown,
 // gave up, blocked), its one-press buttons, and the second-ticking countdown under them.
@@ -190,6 +194,7 @@ export * from "./components/feedback/retry-status/retry-status";
 export * from "./components/feedback/transfer-progress/transfer-progress";
 export * from "./components/feedback/beta-badge/beta-badge";
 export * from "./components/layout/disclosure-row/disclosure-row";
+export * from "./components/layout/disclosure-row/disclosure-control";
 export * from "./components/data/stat-tile/stat-tile";
 export * from "./components/data/stat-chip/stat-chip";
 
@@ -205,7 +210,11 @@ export * from "./components/layout/entity-header/entity-header";
 export * from "./components/data/list-row/list-row";
 export * from "./components/data/key-value/key-value";
 export * from "./components/data/log-view/log-view";
+// The log well behind a fold, with a copy button for the whole of it.
+export * from "./components/data/log-fold/log-fold";
 export * from "./components/data/table/table";
+// The review before a removal: groups of one-line rows to choose from, with Select all.
+export * from "./components/data/review-list/review-list";
 
 // W4-C — navigation: the nav list and its rows, the rail of a paged dialog or a settings page.
 export * from "./components/navigation/nav-list/nav-list";
@@ -236,6 +245,8 @@ export * from "./components/charts/cartesian/line-chart";
 export * from "./components/charts/pie-chart/pie-chart";
 export * from "./components/charts/scatter-chart/scatter-chart";
 export * from "./components/charts/gauge/gauge";
+// The usage bar: one total split into its parts as a stack, with its legend of sizes.
+export * from "./components/charts/usage-bar/usage-bar";
 
 // W8-B — the command palette: the search box over the caller's actions, and its filter.
 export * from "./components/overlays/command-palette/command-palette";
@@ -265,9 +276,13 @@ export * from "./components/chat/transcript-note/transcript-note";
 export * from "./components/chat/subagent-chip/subagent-chip";
 
 // W6-B — the composer: its card, chip row, toolbar triggers, action button and slash list, the
-// toolbar select, the context ring, the model picker, and the chips with remove buttons.
+// dictation button and its level meter, the toolbar select, the context ring, the model picker,
+// and the chips with remove buttons.
 export * from "./components/chat/composer/composer";
 export * from "./components/chat/composer/toolbar-trigger";
+export * from "./components/chat/composer/record-button";
+export * from "./components/chat/composer/microphone-meter";
+export * from "./components/chat/composer/microphone-levels";
 export * from "./components/chat/menu-select/menu-select";
 export * from "./components/chat/context-ring/context-ring";
 export * from "./components/chat/model-select/model-select";
@@ -296,11 +311,13 @@ export * from "./components/navigation/breadcrumbs/breadcrumbs";
 export * from "./components/content/prose/frontmatter";
 
 // W7-C — the dock: its tab strip and the strip inside a panel, its frame and header buttons, the
-// picker of an empty dock, the toolbar's dock toggles, and the floating launcher's ball and fan.
+// start page of an empty dock and the launch tiles it shares with the App Center, the toolbar's
+// dock toggles, and the floating launcher's ball and fan.
 export * from "./components/navigation/dock-tabs/dock-tabs";
 export * from "./components/navigation/panel-tabs/panel-tabs";
 export * from "./components/shell/dock-frame/dock-frame";
 export * from "./components/shell/dock-picker/dock-picker";
+export * from "./components/shell/launch-grid/launch-grid";
 export * from "./components/shell/panels-toolbar/panels-toolbar";
 export * from "./components/shell/launcher/launcher";
 // The floating ball built on the launcher's ball: drags to an edge and tucks away there.
@@ -308,10 +325,12 @@ export * from "./components/shell/floating-ball/floating-ball";
 export * from "./components/shell/floating-ball/floating-ball-geometry";
 
 // W7-B — the shell: the app window and its columns, the folded rail, the phone's top bar, the
-// pinned sidebar's frame with its nav fold, list header and controls, and the conversation row
-// with the hover actions it shares.
+// pinned sidebar's frame with its list header and controls, the conversation row with the hover
+// actions it shares, and the app list's row.
 export * from "./components/shell/app-shell/app-shell";
+export * from "./components/shell/app-row/app-row";
 export * from "./components/shell/app-window/app-window";
+export * from "./components/shell/app-window/app-window-bar";
 export { WallpaperSurface } from "./components/shell/app-shell/wallpaper";
 export type { WallpaperStyle } from "./components/shell/app-shell/wallpaper";
 export * from "./components/shell/rail/rail";
@@ -332,6 +351,10 @@ export * from "./components/machines/machine-card/machine-card";
 export * from "./components/machines/machine-list/machine-list";
 export * from "./components/machines/machine-toolbar/machine-toolbar";
 export * from "./components/machines/add-machine/add-machine";
+
+// Models: the Project's default-models dialog, and the guide shown before any model has a key.
+export * from "./components/models/default-models-dialog/default-models-dialog";
+export * from "./components/models/model-setup-guide/model-setup-guide";
 
 // Reading and finding: the find-in-page machinery the app's find bar and the Markdown reader share
 // (the text matcher, the DOM index with its highlight paint and reveal, the control row), the
@@ -357,7 +380,29 @@ export * from "./components/data/meta-line/meta-line";
 export * from "./components/feedback/status-mark/status-mark";
 export * from "./components/actions/glyph-action/glyph-action";
 export * from "./components/data/fact-row/fact-row";
+// What a destructive action reaches, in its confirm: named up to a limit, the rest counted.
+export * from "./components/data/impact-list/impact-list";
 export * from "./components/navigation/sub-page-bar/sub-page-bar";
+// Where a short guided flow stands: an installer's steps.
+export * from "./components/navigation/step-trail/step-trail";
+
+// A status page — a plugin's page in Settings: the strip at its head, the version element of a
+// program the subject installs beside itself (with its "Details" fold), and the checklist of its
+// preconditions.
+export * from "./components/layout/status-strip/status-strip";
+export * from "./components/feedback/installed-version/installed-version";
+export * from "./components/data/checklist/checklist";
+
+// The showcase family, shared with the public sites (site.ts): the cover, the cover card and its
+// grid, the selected carousel and its turn-taking, and a product page's parts.
+export * from "./components/showcase/cover";
+export * from "./components/showcase/cover-card";
+export * from "./components/showcase/showcase-layout-toggle";
+export * from "./components/showcase/carousel-rotation";
+export * from "./components/showcase/showcase-carousel";
+export * from "./components/showcase/product-page";
+// The store list: the in-app market's rows, one action each.
+export * from "./components/showcase/store-row";
 
 // Dates and times: the date, time, date-and-time and date-range fields, pickers after iOS's that
 // write the native inputs' formats (`YYYY-MM-DD`, `HH:mm`, `YYYY-MM-DDTHH:mm`).

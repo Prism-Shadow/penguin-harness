@@ -16,8 +16,12 @@
  *
  * Two more params serve the screenshot script and the browser checks, and the gallery's own pages
  * set neither: `wallpaper` (with `wallpaperSettings`) seeds a custom background the same way, and
- * `notices=1` raises the notices a conversation can carry. `window=<platform>` frames the app as
- * the desktop shell's main window (the desktop-window surface sets it).
+ * `notices=1` raises the notices a conversation can carry, and `as=member` signs the demo account
+ * in as a Project member who is no admin. `window=<platform>` frames the app as
+ * the desktop shell's main window (the desktop-window surface sets it). `remote=1` seeds a
+ * conversation on the demo's connected machine and hands the frame `window.galleryMachine(link)`,
+ * which moves that machine's link through the states a conversation on it shows
+ * (mock/remote-machine.ts).
  *
  * A page outside the gallery frames the same document with `embeddedFrameSrc`: it names only the
  * theme, the mode and the language, and adds `embed=1`, which makes the app the guest of that
@@ -25,6 +29,9 @@
  */
 import { BACKGROUND_STORAGE_KEYS, THEME_STORAGE_KEYS } from "../../../ui/src/boot";
 import { LANG_KEY } from "../../../web/src/state/locale-pref";
+
+/** The public frame tells its host that a visitor has taken control. */
+export const DEMO_TAKEN_OVER = "penguin:homepage-demo-taken-over";
 
 /** The frame's document, relative to the gallery's base. */
 export const APP_FRAME_PATH = "/app.html";
@@ -100,6 +107,7 @@ export interface FrameTarget {
   embedded?: boolean;
   /** Play the self-evolution example in an embedded new conversation. */
   autoplay?: "evolution";
+  freshProject?: boolean;
   /**
    * Raise the notices a conversation can carry, which the demo account otherwise keeps down: the
    * initial-password banner across the main column and the context-window notice over the
@@ -107,11 +115,18 @@ export interface FrameTarget {
    */
   notices?: boolean;
   /**
+   * Sign the demo account in as a Project member who is no admin, so the surfaces show what a
+   * member is offered where an admin acts (asking an admin to install a plugin).
+   */
+  member?: boolean;
+  /**
    * Frame the app as the desktop shell's main window on this platform: the frame is handed a
    * stand-in for the shell's window bridge before the app boots, so the app draws its title band
    * (and, off macOS, its window buttons) as it does in the desktop app. The buttons do nothing.
    */
   window?: WindowPlatform;
+  /** Seed a conversation on the connected machine, its link movable from the frame (mock/remote-machine.ts). */
+  remote?: boolean;
 }
 
 /** The frame's URL: the document, then the target and the preferences as query params. */
@@ -124,7 +139,9 @@ export function appFrameSrc(base: string, prefs: FramePrefs, target: FrameTarget
   if (target.embedded) params.set("embed", "1");
   if (target.autoplay) params.set("autoplay", target.autoplay);
   if (target.notices) params.set("notices", "1");
+  if (target.member) params.set("as", "member");
   if (target.window) params.set("window", target.window);
+  if (target.remote) params.set("remote", "1");
   return `${base}${APP_FRAME_PATH}?${params.toString()}`;
 }
 
@@ -141,6 +158,7 @@ export function embeddedFrameSrc(
   prefs: EmbeddedPrefs,
   route: string,
   autoplay?: FrameTarget["autoplay"],
+  freshProject = false,
 ): string {
   const params = new URLSearchParams();
   params.set("route", route);
@@ -148,6 +166,7 @@ export function embeddedFrameSrc(
   params.set("mode", prefs.mode);
   params.set("lang", prefs.lang);
   params.set("embed", "1");
+  if (freshProject) params.set("fresh", "1");
   if (autoplay) params.set("autoplay", autoplay);
   return `${base}${APP_FRAME_PATH}?${params.toString()}`;
 }
@@ -173,8 +192,13 @@ export function parseFrameParams(search: string): FrameParams {
     params.get("autoplay") === "evolution"
       ? { autoplay: "evolution" as const }
       : {}),
+    ...(params.get("fresh") === "1" && params.get("embed") === "1" && route === "/chat/new"
+      ? { freshProject: true }
+      : {}),
     ...(params.get("notices") === "1" ? { notices: true } : {}),
+    ...(params.get("as") === "member" ? { member: true } : {}),
     ...(platform !== undefined ? { window: platform } : {}),
+    ...(params.get("remote") === "1" ? { remote: true } : {}),
   };
 }
 

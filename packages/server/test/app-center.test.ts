@@ -3,19 +3,24 @@
  * own package.json (`penguin.appCenter`), and each viewer's own arrangement of it.
  *
  * The list (GET /api/projects/:p/app-center), read from the files without loading anything:
- * - Given workbenches that declare `show: true` on two Agents, each is one shortcut: the Agents in
- *   list order and by title within an Agent, with the Agent's name, the declared title else the
- *   first tab's else the package name, the tab it opens (declared, else the first), the icon's
- *   route, the full page the declared tab opens and where its build stands; listing them
- *   compiles nothing.
- * - Given a workbench that declares nothing, `show: false`, or a package.json that does not
- *   parse, it has no shortcut.
+ * - Given shown workbenches on two Agents, each is one shortcut: the Agents in list order and by
+ *   title within an Agent, with the Agent's name, the declared title else the first tab's else
+ *   the package name, the tab it opens (declared, else the first), the icon's route, the full
+ *   page the declared tab opens and where its build stands; listing them compiles nothing. A
+ *   workbench is shown when it declares `show: true`, declares nothing, or declares an object
+ *   without `show`.
+ * - Given a workbench that declares `show: false`, or a package.json that does not parse, it has
+ *   no shortcut.
+ * - Given a workbench that declares nothing, its own row reads shown, so its switch is on; the
+ *   switch turns it off by writing `show: false`, and the tile goes.
  * - Given a declaration that does not hold up (not an object, `show` not a boolean, an icon
  *   outside ui/, of a format an icon may not be, missing or over 256 KB, a title over 60
  *   characters, a tab the manifest lacks), the workbench has no shortcut.
  * - Given a workbench whose last load failed, its shortcut reads failed, with the error its
  *   status file records when it records one.
  * - Given a user outside the Project, the list is refused.
+ * - Given a workbench a library plugin installed (its `.plugin.json` receipt), its shortcut names
+ *   that plugin; one written by hand names none.
  *
  * Where a build stands, with a load held inside the workbench's own create():
  * - Given a load under way, the shortcut reads building, even over a failed status file, and
@@ -74,8 +79,8 @@ import type {
   WorkbenchInfo,
   WorkbenchVersion,
 } from "../src/api/types.js";
-import { userChannelKey } from "../src/http/routes/events.js";
-import { readFolder } from "../src/workbenches/store.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
+import { readFolder } from "@prismshadow/penguin-library-workbench/store";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -87,6 +92,8 @@ const BUILDER = "builder";
 const GALLERY = "gallery";
 const BAD_ICONS = "badicons";
 const ICON_ROW = "iconrow";
+const RECEIPTS = "receipts";
+const DEFAULTED = "defaulted";
 
 const tab = (key: string, title: string, titleZh?: string) => ({
   id: `demo.${key}`,
@@ -322,7 +329,6 @@ const REFUSED: Array<[string, Record<string, unknown>, string]> = [
     { layout: { v: 1, items: [folder("tools", "n".repeat(41), ["a/b"])] } },
     "items[0].name",
   ],
-  ["an empty folder", { layout: { v: 1, items: [folder("tools", "Tools", [])] } }, "items[0].apps"],
   [
     "a folder of more than 500 apps",
     { layout: { v: 1, items: [folder("tools", "Tools", appKeys(501))] } },
@@ -364,6 +370,7 @@ describe("the App Center", { timeout: 30_000 }, () => {
   let owner: ReturnType<typeof apiClient>;
   let member: ReturnType<typeof apiClient>;
   let stranger: ReturnType<typeof apiClient>;
+  let preinstalled: Set<string>;
 
   beforeAll(async () => {
     t = await createTestApp();
@@ -372,6 +379,12 @@ describe("the App Center", { timeout: 30_000 }, () => {
     stranger = apiClient(t.app, (await provisionUser(t.app, "stranger")).cookie);
     const project = await owner.post("/api/projects", { projectId: PROJECT, name: "home" });
     expect(project.status, await project.text()).toBe(201);
+    // What the new Project's default Agent ships, read from its folder. Not through the App
+    // Center: listing it starts a watcher on each Agent's workbenches, so the fixtures written
+    // below on this Agent would load (and fail, having no index.ts) 300 ms after their last
+    // write. On a slow runner that happens before the first case, which expects them never built.
+    const shipped = path.join(agentStateDir(t.root, PROJECT, AGENT), "workbenches");
+    preinstalled = new Set((await fs.readdir(shipped)).map((id) => `${AGENT}/${id}`));
     const joined = await owner.post(`/api/projects/${PROJECT}/members`, { userId: "member" });
     expect(joined.status, await joined.text()).toBe(201);
     for (const [agentId, name] of [
@@ -381,6 +394,8 @@ describe("the App Center", { timeout: 30_000 }, () => {
       [GALLERY, "Gallery"],
       [BAD_ICONS, "Bad icons"],
       [ICON_ROW, "Icon row"],
+      [RECEIPTS, "Receipts"],
+      [DEFAULTED, "Defaulted"],
     ] as const) {
       const made = await owner.post(`/api/projects/${PROJECT}/agents`, { agentId, name });
       expect(made.status, await made.text()).toBe(201);
@@ -411,6 +426,12 @@ describe("the App Center", { timeout: 30_000 }, () => {
       packageJson({ name: "headless-pkg", tabs: [], appCenter: { show: true } }),
     );
     await writeWorkbench(t.root, AGENT, "plain", packageJson({}));
+    await writeWorkbench(
+      t.root,
+      AGENT,
+      "titled",
+      packageJson({ tabs: [tab("main", "Main")], appCenter: { title: "Titled" } }),
+    );
     await writeWorkbench(t.root, AGENT, "hidden", packageJson({ appCenter: { show: false } }));
     await writeWorkbench(t.root, AGENT, "garbled", "{ not json");
     for (const [id, appCenter, files] of MALFORMED)
@@ -458,6 +479,26 @@ describe("the App Center", { timeout: 30_000 }, () => {
       const declared = packageJson({ appCenter: { show: true, icon } });
       await writeWorkbench(t.root, BAD_ICONS, id, declared, { [icon]: bytes });
     }
+    // The receipt a library install writes into the folder, naming the plugin it came from.
+    const receipt = JSON.stringify({
+      name: "installed",
+      plugin: "demo-plugin",
+      version: "2026.11.04.1",
+      files: ["package.json"],
+    });
+    await writeWorkbench(
+      t.root,
+      RECEIPTS,
+      "installed",
+      packageJson({ tabs: [tab("main", "Installed")], appCenter: { show: true } }),
+      { ".plugin.json": receipt },
+    );
+    await writeWorkbench(
+      t.root,
+      RECEIPTS,
+      "handmade",
+      packageJson({ tabs: [tab("main", "Handmade")], appCenter: { show: true } }),
+    );
   }, 30_000);
   afterAll(async () => {
     await t.cleanup();
@@ -482,22 +523,29 @@ describe("the App Center", { timeout: 30_000 }, () => {
   };
 
   it("lists one shortcut per shown workbench, Agents in list order and titles in order within one, and compiles nothing to do it", async () => {
-    const listed = (await shortcuts()).filter((s) => s.agentId === AGENT || s.agentId === LATER);
+    const listed = (await shortcuts()).filter(
+      (s) =>
+        (s.agentId === AGENT || s.agentId === LATER) &&
+        !preinstalled.has(`${s.agentId}/${s.workbenchId}`),
+    );
     const boardIcon = new RegExp(`^${iconRoute(AGENT, "board")}\\?rev=[0-9a-f]{12}$`);
     expect(listed).toEqual([
       {
         agentId: AGENT,
         agentName: expect.any(String),
+        packageName: "demo",
         workbenchId: "crm",
         title: "Accounts",
         titleZh: "客户",
         path: `/app/${PROJECT}/${AGENT}/crm`,
         tab: "main",
         build: "ready",
+        showInSidebar: true,
       },
       {
         agentId: AGENT,
         agentName: expect.any(String),
+        packageName: "demo",
         workbenchId: "board",
         title: "Board",
         titleZh: "看板",
@@ -505,33 +553,64 @@ describe("the App Center", { timeout: 30_000 }, () => {
         path: `/app/${PROJECT}/${AGENT}/board/stats`,
         tab: "stats",
         build: "ready",
+        showInSidebar: true,
       },
       {
         agentId: AGENT,
         agentName: expect.any(String),
+        packageName: "headless-pkg",
         workbenchId: "headless",
         title: "headless-pkg",
         path: `/app/${PROJECT}/${AGENT}/headless`,
         build: "ready",
+        showInSidebar: true,
+      },
+      // Declares nothing: shown, titled by its first tab.
+      {
+        agentId: AGENT,
+        agentName: expect.any(String),
+        packageName: "demo",
+        workbenchId: "plain",
+        title: "Main",
+        path: `/app/${PROJECT}/${AGENT}/plain`,
+        tab: "main",
+        build: "ready",
+        showInSidebar: true,
+      },
+      // Declares a title and no `show`: shown.
+      {
+        agentId: AGENT,
+        agentName: expect.any(String),
+        packageName: "demo",
+        workbenchId: "titled",
+        title: "Titled",
+        path: `/app/${PROJECT}/${AGENT}/titled`,
+        tab: "main",
+        build: "ready",
+        showInSidebar: true,
       },
       {
         agentId: LATER,
         agentName: "Aardvark",
+        packageName: "demo",
         workbenchId: "notes",
         title: "Notes",
         path: `/app/${PROJECT}/${LATER}/notes`,
         tab: "notes",
         build: "failed",
         error: "index.ts:1:1 TS1005 ';' expected.",
+        showInSidebar: true,
       },
       {
         agentId: LATER,
         agentName: "Aardvark",
+        packageName: "demo",
         workbenchId: "stalled",
         title: "Stalled",
         path: `/app/${PROJECT}/${LATER}/stalled`,
         tab: "stalled",
         build: "failed",
+        showInSidebar: true,
       },
     ]);
     // A workbench never loaded gains no build.
@@ -539,13 +618,72 @@ describe("the App Center", { timeout: 30_000 }, () => {
     await expect(fs.stat(path.join(dir, ".build"))).rejects.toThrow();
   });
 
-  it.each(["plain", "hidden", "garbled"])(
-    "gives %s no shortcut: it declares nothing to show",
+  it("ships Image Studio as a bilingual shortcut on a new Project's default Agent", async () => {
+    expect(preinstalled.has(`${AGENT}/images`)).toBe(true);
+    expect(await shortcutOf(AGENT, "images")).toMatchObject({
+      title: "Image Studio",
+      titleZh: "图像工作室",
+      path: `/app/${PROJECT}/${AGENT}/images`,
+      tab: "main",
+      build: "ready",
+      icon: { url: expect.stringContaining(iconRoute(AGENT, "images")) },
+    });
+  });
+
+  it.each(["hidden", "garbled"])(
+    "gives %s no shortcut: it is declared off, or declares nothing readable",
     async (id) => {
       expect(await ids()).not.toContain(`${AGENT}/${id}`);
     },
   );
 
+  it("reads an undeclared workbench as shown on its own row, and its switch takes the tile off", async () => {
+    const dir = await writeWorkbench(t.root, DEFAULTED, "quiet", packageJson({}), {
+      "index.ts": HANDLER,
+      "ui/index.html": "<h1>quiet</h1>",
+    });
+    const base = `/api/projects/${PROJECT}/agents/${DEFAULTED}/workbenches`;
+    const listed = (await (await owner.get(base)).json()) as { workbenches: WorkbenchInfo[] };
+    expect(listed.workbenches.find((w) => w.id === "quiet")).toMatchObject({
+      error: null,
+      hints: [],
+      appCenter: { show: true },
+    });
+    expect(await ids()).toContain(`${DEFAULTED}/quiet`);
+
+    const res = await owner.patch(`${base}/quiet/app-center`, { show: false });
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect(((await res.json()) as { workbench: WorkbenchInfo }).workbench.appCenter).toEqual({
+      show: false,
+    });
+    const written = JSON.parse(await fs.readFile(path.join(dir, "package.json"), "utf8"));
+    expect(written.penguin.appCenter).toEqual({ show: false });
+    expect(await ids()).not.toContain(`${DEFAULTED}/quiet`);
+  });
+
+  it("lists explicitly hidden workbenches separately, including disabled ones, without showing or enabling them", async () => {
+    const base = `/api/projects/${PROJECT}/agents/${AGENT}/workbenches/hidden`;
+    const hidden = async () => {
+      const res = await member.get(`/api/projects/${PROJECT}/app-center/hidden`);
+      expect(res.status).toBe(200);
+      return ((await res.json()) as AppCenterResponse).shortcuts.map(
+        (x) => `${x.agentId}/${x.workbenchId}`,
+      );
+    };
+    expect(await hidden()).toContain(`${AGENT}/hidden`);
+    expect(await hidden()).not.toContain(`${DEFAULTED}/plain`);
+    const off = await owner.put(base + "/enabled", { enabled: false });
+    expect(off.status).toBe(200);
+    try {
+      expect(await hidden()).toContain(`${AGENT}/hidden`);
+      expect((await member.patch(base + "/app-center", { show: true })).status).toBe(200);
+      expect(await hidden()).not.toContain(`${AGENT}/hidden`);
+      expect(await ids()).not.toContain(`${AGENT}/hidden`);
+    } finally {
+      await owner.patch(base + "/app-center", { show: false });
+      await owner.put(base + "/enabled", { enabled: true });
+    }
+  });
   it.each(MALFORMED.map(([id]) => id))(
     "gives a workbench whose declaration does not hold up (%s) no shortcut",
     async (id) => {
@@ -555,6 +693,13 @@ describe("the App Center", { timeout: 30_000 }, () => {
 
   it("refuses the list to a user outside the Project", async () => {
     expect((await stranger.get(`/api/projects/${PROJECT}/app-center`)).status).toBe(404);
+  });
+
+  it("names the plugin that installed a workbench, and none for one written by hand", async () => {
+    expect((await shortcutOf(RECEIPTS, "installed"))?.plugin).toBe("demo-plugin");
+    const handmade = await shortcutOf(RECEIPTS, "handmade");
+    expect(handmade?.workbenchId).toBe("handmade");
+    expect(handmade).not.toHaveProperty("plugin");
   });
 
   it("reads building while a load is under way, over a failed status, and ready once it ends; the start is announced once", async () => {
@@ -693,6 +838,7 @@ describe("the App Center", { timeout: 30_000 }, () => {
     const off = await owner.put(`${base}/badge/enabled`, { enabled: false });
     expect(off.status, await off.clone().text()).toBe(200);
     expect(await ids()).not.toContain(`${ICON_ROW}/badge`);
+    expect((await appCenter()).unavailable?.apps).toContain(`${ICON_ROW}/badge`);
     const listed = (await (await owner.get(base)).json()) as { workbenches: WorkbenchInfo[] };
     expect(listed.workbenches.find((w) => w.id === "badge")).toMatchObject({
       enabled: false,
@@ -712,6 +858,7 @@ describe("the App Center", { timeout: 30_000 }, () => {
     // The Agent-wide switch takes every tile of the Agent off.
     expect((await owner.put(`${base}/enabled`, { enabled: false })).status).toBe(200);
     expect(await ids()).not.toContain(`${ICON_ROW}/badge`);
+    expect((await appCenter()).unavailable?.agents).toContain(ICON_ROW);
   });
 
   it("finds no icon for a workbench without one or an unknown workbench, and refuses a user outside the Project", async () => {
@@ -731,6 +878,24 @@ describe("the App Center", { timeout: 30_000 }, () => {
       expect(((await res.json()) as AppCenterLayoutResponse).layout).toEqual(STORED);
       expect((await appCenter()).layout).toEqual(STORED);
       expect((await appCenter(member)).layout).toBeNull();
+    });
+
+    it("promotes an existing singleton in place and drops an empty folder on the next write", async () => {
+      const old = {
+        v: 1,
+        items: [
+          app("agent/first"),
+          folder("only", "Only", ["agent/last"]),
+          folder("empty", "Empty", []),
+        ],
+      };
+      const expected = { v: 1, items: [app("agent/first"), app("agent/last")] };
+      t.deps.prefsRepo.set("owner", JSON.stringify({ appCenterLayouts: { [PROJECT]: old } }));
+      expect((await appCenter()).layout).toEqual(expected);
+      expect(await (await owner.put(layoutRoute, { layout: old })).json()).toEqual({
+        layout: expected,
+      });
+      expect((await storedPrefs()).appCenterLayouts?.[PROJECT]).toEqual(expected);
     });
 
     it.each(REFUSED)("refuses %s, naming the rule, and stores nothing", async (_, body, rule) => {

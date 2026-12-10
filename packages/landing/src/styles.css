@@ -17,6 +17,7 @@
 @source "../../ui/src/components/overlays/menu-panel";
 @source "../../ui/src/components/layout/fold";
 @source "../../ui/src/components/icons/marks";
+@source "../node_modules/@artspec/ui-react/dist";
 
 /* Anchor targets start at the section content, below the sticky header and its breathing room. */
 @layer base {

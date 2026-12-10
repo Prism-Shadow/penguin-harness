@@ -21,6 +21,7 @@ import type {
   BrowserExtensionPairResponse,
   BrowserHello,
   BuiltinBrowserTab,
+  ChromeExtensionCookie,
   DesktopBrowserCommand,
   DesktopBrowserCommandMessage,
   DesktopBrowserEvent,
@@ -32,6 +33,7 @@ export type {
   BrowserBackend,
   BrowserHello,
   BuiltinBrowserTab,
+  ChromeExtensionCookie,
   DesktopBrowserCommand,
   DesktopBrowserCommandMessage,
   DesktopBrowserEvent,
@@ -67,6 +69,7 @@ export const CLOSE_DISABLED = 4009 satisfies BrowserExtensionCloseCode;
 /**
  * The words a refused command answers with, in `reply.error`. `no_such_tab` and `tab_released`
  * mean the same to the server as the shell's: the tab is not one this server may drive.
+ * `import_declined`: the user did not allow `read-cookies` on the consent page.
  */
 export type LinkRefusal =
   | "bad_command"
@@ -75,7 +78,8 @@ export type LinkRefusal =
   | "tab_released"
   | "extension_paused"
   | "cdp_refused"
-  | "bad_url";
+  | "bad_url"
+  | "import_declined";
 
 // --- guards ----------------------------------------------------------------------------------
 
@@ -84,6 +88,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isTabId = (value: unknown): value is number =>
   typeof value === "number" && Number.isSafeInteger(value);
+
+/** One side of a page size: whole px, the way Chrome takes a window's size. */
+const isPixels = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 
 /** The most CDP event names one `cdp` command may ask to relay. */
 const MAX_RELAYED_EVENTS = 64;
@@ -111,6 +119,7 @@ export function parseCommandMessage(data: unknown): ParsedCommand | null {
     case "hello":
     case "tabs":
     case "ping":
+    case "read-cookies":
       return { id, command: { op: command.op } };
     case "cdp": {
       const { tabId, method, params, events } = command;
@@ -141,6 +150,13 @@ export function parseCommandMessage(data: unknown): ParsedCommand | null {
     case "activate-tab":
       if (!isTabId(command.tabId)) return { id, error: "bad_command" };
       return { id, command: { op: command.op, tabId: command.tabId } };
+    case "set-window-size": {
+      const { tabId, width, height } = command;
+      if (!isTabId(tabId) || !isPixels(width) || !isPixels(height)) {
+        return { id, error: "bad_command" };
+      }
+      return { id, command: { op: "set-window-size", tabId, width, height } };
+    }
     default:
       // set-cookies, clear-data and throttle included: this link has no cookie store and no
       // throttling, so it answers them as a shell that never heard of them would.

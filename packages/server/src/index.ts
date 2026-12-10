@@ -25,7 +25,9 @@ import type { Hmr } from "@prismshadow/penguin-hmr";
 import type { Instance } from "@prismshadow/penguin-core/kernel";
 import { nodeFloorRefusal } from "@prismshadow/penguin-core";
 import { packagedPlatform } from "./hmr/platform.js";
-import { startingResponse } from "./hmr/starting.js";
+import { docsSyncSettled } from "./services/docs-sync.js";
+import { answerStartingUpgrades, startingResponse } from "./hmr/starting.js";
+import { liveNode } from "./hmr/live-node.js";
 import { carriedBody, syncCarriedImage } from "./carried-image.js";
 import type { PlatformApi, ServerHmrHost } from "./hmr/platform.js";
 import type { ServerBoot } from "./app.js";
@@ -33,18 +35,22 @@ import { ADMIN_USER_ID } from "./auth/service.js";
 import { resolveServerConfig, type ServerConfig } from "./config.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
 import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
-import { PluginHost } from "./plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { loadPlugins } from "./plugin/loader.js";
-import { attachTerminalWebSocket } from "./terminal/ws.js";
-import { originRule } from "./http/public-origin.js";
-import { attachExtensionWebSocket } from "./builtin-browser/extension-ws.js";
-import type { ExtensionGate } from "./builtin-browser/extension-ws.js";
-import { loopbackHostRoles } from "./services/preview-token.js";
+import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
+import { originRule } from "@prismshadow/penguin-library-http/public-origin";
+import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
+import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview-token";
 import { acquireServerLock, liveServerLock, releaseServerLock } from "./lock.js";
-import { shellPortOf, wireShellUpdatePort } from "./services/desktop-update-port.js";
-import type { Settings } from "./mechanisms/settings.js";
-import type { Errors } from "./mechanisms/observability.js";
-import type { Auth } from "./mechanisms/identity.js";
+import { openDatabase } from "@prismshadow/penguin-library-db";
+import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
+import {
+  shellPortOf,
+  wireShellUpdatePort,
+} from "@prismshadow/penguin-library-setting/desktop-update-port";
+import type { Settings } from "@prismshadow/penguin-library-setting";
+import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { Auth } from "@prismshadow/penguin-library-auth";
 
 /**
  * The startup lifecycle: one line per step, in the order they have to happen.
@@ -60,6 +66,8 @@ async function main(): Promise<void> {
   server.readConfig();
   await server.ensureSoleInstance();
   server.listen();
+  // The data root's layout, before anything reads a Project of it: the lock is held from here.
+  await server.migrateDataRoot();
   // Reconcile only after this process owns the root (the lock was acquired in listen):
   // a start that lost the ownership race exits at ensureSoleInstance before touching the
   // root, so a reconciling copy can never interleave with a live server's push — the
@@ -76,8 +84,10 @@ async function main(): Promise<void> {
       await server.loadPlugins();
       await server.buildDeps(hmr);
       server.applyPersistedProxy();
-      server.buildApp();
+      // Before the App answers: on a fresh root the seed provisions default_project, whose
+      // preinstalled modules re-assemble the App — a window with no modules in the tree.
       await server.seedAdmin();
+      server.buildApp();
       server.installProcessHandlers();
       await server.printFirstLoginNotice();
     },
@@ -117,10 +127,12 @@ class PenguinServer {
 
   private shuttingDown = false;
 
-  /** The current App's auth service — resolved per call, since a hot swap replaces the tree. */
-  private auth(): Auth {
-    return this.deps.tree.api<Auth>("IdentityModule", "Auth");
-  }
+  /**
+   * The current App's auth service — resolved per call, since a hot swap replaces the tree, and
+   * the last one resolved while a swap has the tree disposed (hmr/live-node.ts). Assigned by
+   * buildDeps().
+   */
+  private auth!: () => Auth;
 
   /**
    * The process-level handlers' record of an error. A tree that cannot answer (mid-swap, a
@@ -219,6 +231,37 @@ class PenguinServer {
   }
 
   /**
+   * The data root's one-time layout migration (core's state/layout-migration/, PRFC-0034):
+   * Project folders into `projects/`, Benchmarks into the Evaluation Center's data folder. Run
+   * once the listener is up — the lock is this process's then (onListening) — and before the
+   * platform, so before every route, runtime, file watcher and the plugin loader; meanwhile the
+   * port answers the starting response. web.db is opened for it alone, to rewrite the paths it
+   * stores, and closed again. The platform runs the same migration before it builds anything,
+   * which finds nothing left to do here (layout/migrate-data-root.ts).
+   *
+   * A migration that stops ends the start: its sentence (a Project called `projects`, a folder
+   * that cannot be moved) is printed as an `Error:` line, which the desktop app's start dialog
+   * and a machine's start failure show, and the process exits without serving.
+   */
+  async migrateDataRoot(): Promise<void> {
+    await this.bound;
+    let failure: unknown = null;
+    const db = openDatabase(this.config.dbPath);
+    try {
+      await migrateRootLayout(this.config.root, db, (line) => console.log(line));
+    } catch (err) {
+      failure = err;
+    } finally {
+      db.close();
+    }
+    if (failure === null) return;
+    const name = failure instanceof Error ? failure.name : "Error";
+    console.error(`${name}: ${failure instanceof Error ? failure.message : String(failure)}`);
+    this.cleanupInstanceFiles();
+    process.exit(EXIT_LAYOUT_MIGRATION);
+  }
+
+  /**
    * A SHIM, since the platform loads its own (plugin/loader.ts's loadPluginHost, called from
    * the platform's create()). Which plugins a deployment runs, and how that list is read, is
    * policy — it ships by push, and a machine whose program predates a new rule must still
@@ -264,6 +307,7 @@ class PenguinServer {
 
   async buildDeps(hmr: Hmr<PlatformApi>): Promise<void> {
     this.deps = await bootAppDeps(this.config, [], this.plugins, undefined, this.host, hmr);
+    this.auth = liveNode<Auth>(this.deps, "IdentityModule", "Auth");
   }
 
   /**
@@ -294,25 +338,24 @@ class PenguinServer {
 
   /**
    * Assembles the layer's middleware and routes; from here the listening port answers
-   * with them. The terminal stream is a WebSocket upgrade, which never reaches the fetch
-   * handler — it is bound on each Node listener here, once the platform it asks exists.
+   * with them, and no longer with the starting response. The terminal stream and the
+   * contributed WebSocket endpoints are upgrades, which never reach the fetch handler — they
+   * are bound on each Node listener here, once the platform they ask exists.
+   *
+   * Last of the steps that build anything, after the admin seed: until here the platform may
+   * still be assembling (the seed's re-assembly on a fresh root), and a request that reached it
+   * in that window met a tree with no modules in it.
    */
   buildApp(): void {
     this.app = createApp(this.deps);
     attachTerminalWebSocket(this.httpServer as unknown as HttpServer, this.terminalWebSocketDeps());
-    attachExtensionWebSocket(
-      this.httpServer as unknown as HttpServer,
-      this.extensionWebSocketDeps(),
-    );
+    attachUpgradeSeam(this.httpServer as unknown as HttpServer, this.upgradeSeamDeps());
     if (this.ipv6Loopback !== null) {
       attachTerminalWebSocket(
         this.ipv6Loopback as unknown as HttpServer,
         this.terminalWebSocketDeps(),
       );
-      attachExtensionWebSocket(
-        this.ipv6Loopback as unknown as HttpServer,
-        this.extensionWebSocketDeps(),
-      );
+      attachUpgradeSeam(this.ipv6Loopback as unknown as HttpServer, this.upgradeSeamDeps());
     }
   }
 
@@ -332,6 +375,10 @@ class PenguinServer {
    *
    * The sweep runs unconditionally: a root carried over from a build that stored the
    * plaintext must not keep holding it (see initial-password.ts).
+   *
+   * Part of the startup, so it runs before the App answers (buildApp): on a fresh root the
+   * default_project it provisions lists the preinstalled modules (PRFC-0030), which re-assembles
+   * the App — the running tree is disposed before its successor is built.
    */
   async seedAdmin(): Promise<void> {
     await this.auth().seedAdmin();
@@ -345,9 +392,10 @@ class PenguinServer {
 
   /**
    * Opens the HTTP listener. The port is bound before the platform exists: until buildApp()
-   * it answers the starting response, so a client that arrives early sees "starting" —
-   * and, if it is a browser, comes back on its own — rather than a refused connection.
-   * Everything that needs the port the OS actually handed out (PORT=0 asks for an
+   * it answers the starting response — a request the 503, a WebSocket handshake a close with
+   * 1013 (hmr/starting.ts) — so a client that arrives early sees "starting" and comes back on
+   * its own, rather than a refused connection, and nothing it sends reaches a platform still
+   * being built. Everything that needs the port the OS actually handed out (PORT=0 asks for an
    * ephemeral one) waits for onListening().
    */
   listen(): void {
@@ -367,6 +415,7 @@ class PenguinServer {
       },
       (info) => this.onListening(info.port),
     );
+    answerStartingUpgrades(this.httpServer as unknown as HttpServer, () => this.app !== undefined);
   }
 
   /**
@@ -524,35 +573,23 @@ class PenguinServer {
         `[server] IPv6 loopback listener unavailable (${err.code ?? err.message}); previews via localhost may not resolve.`,
       );
     });
+    answerStartingUpgrades(loopback as unknown as HttpServer, () => this.app !== undefined);
     // The terminal stream is bound on every listener in buildApp(), this one included, or
     // the terminal only works on whichever address the browser happened to resolve; a
     // loopback opened after buildApp() (never in practice) gets it here.
     if (this.app !== undefined) {
       attachTerminalWebSocket(loopback as unknown as HttpServer, this.terminalWebSocketDeps());
-      attachExtensionWebSocket(loopback as unknown as HttpServer, this.extensionWebSocketDeps());
+      attachUpgradeSeam(loopback as unknown as HttpServer, this.upgradeSeamDeps());
     }
   }
 
   /**
-   * The Chrome extension's WebSocket wiring, beside the terminal's on every listener: the
-   * upgrade is checked here, and the socket handed to the current generation's browser module.
+   * The contributed WebSocket endpoints' wiring, beside the terminal's on every listener: each
+   * upgrade goes to the current generation's HTTP surface (`HttpModule.upgrades`), and to the
+   * extension's legacy gate when that generation predates the slot (hmr/upgrade-seam.ts).
    */
-  private extensionWebSocketDeps() {
-    const hmr = this.deps.hmr;
-    return {
-      gate: async (): Promise<ExtensionGate | null> => {
-        const platform = await hmr.ensure();
-        const tree = typeof platform.api.business === "function" ? platform.api.business() : null;
-        if (tree === null || !tree.has("BuiltinBrowserModule")) return null;
-        try {
-          return tree.api<ExtensionGate>("BuiltinBrowserModule", "BrowserExtensionGate");
-        } catch {
-          // A pushed platform from before the extension: no gate, so the upgrade is a 503.
-          return null;
-        }
-      },
-      log: (line: string) => console.log(line),
-    };
+  private upgradeSeamDeps() {
+    return platformUpgradeDeps(this.deps.hmr, (line: string) => console.log(line));
   }
 
   /** Terminal WebSocket wiring, shared by every listener this process opens. */
@@ -600,6 +637,13 @@ class PenguinServer {
     this.deps.hmr.dispose();
     this.deps.channels.dispose();
     this.ipv6Loopback?.close();
+    // The disposed App's $PENGUIN_HOME/docs sync stops before its next file; the write it has
+    // in flight lands before the root's lock is released, so the next server on this root never
+    // starts beside a writer from this one. Capped, like the waits above.
+    await Promise.race([
+      docsSyncSettled(this.config.root),
+      new Promise<void>((resolve) => setTimeout(resolve, 1000).unref()),
+    ]);
     this.httpServer.close(() => {
       this.deps.db.close();
       this.cleanupInstanceFiles();
@@ -629,6 +673,9 @@ const EXIT_ALREADY_RUNNING = 3;
 
 /** Exit code for a Node below the floor (core's node-floor.ts): a plain failure. */
 const EXIT_NODE_BELOW_FLOOR = 1;
+
+/** Exit code for a data root whose layout migration stopped (layout/migrate-data-root.ts). */
+const EXIT_LAYOUT_MIGRATION = 4;
 
 /** Port announcement (PENGUIN_PORT_FILE): tmp + rename, so a polling reader never sees a partial write. */
 function writePortFile(file: string, port: number): void {

@@ -536,6 +536,9 @@ export const TOKEN_GROUPS = [
       "--ui-enter-shift",
       "--ui-enter-scale",
       "--ui-enter-blur",
+      "--ui-page-duration",
+      "--ui-page-enter",
+      "--ui-page-exit",
       "--ui-dur-reveal",
       "--ui-reveal-blur",
       "--ui-dur-layout",
@@ -577,6 +580,15 @@ export const TOKEN_GROUPS = [
       "--ui-icon-tint-teal",
       "--ui-icon-tint-slate",
     ],
+  },
+  {
+    id: "app-tile",
+    title: "App tiles",
+    // What the theme gives every app icon (`AppTileIcon`, `AppFaviconIcon`): the shadow it casts
+    // on the page — a top highlight, a hairline and a soft drop — with a tight twin for tiles
+    // under 28px, where a spread shadow smears. The icon's own colours are fixed, not themed
+    // (`app-art-palette.ts`): an app's icon is its identity, the same in every theme and mode.
+    names: ["--ui-app-tile-shadow", "--ui-app-tile-shadow-sm"],
   },
   {
     id: "focus",

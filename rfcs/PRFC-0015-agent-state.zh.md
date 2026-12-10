@@ -1,14 +1,10 @@
-# PRFC-0015 Agent 状态组件：热更新时移交状态，运行中的 Task 不被打断
+# PRFC-0015 Agent State
 
 [English](PRFC-0015-agent-state.md)
 
-> **来源**：设计仓 [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) 的 `rfcs/PRFC-0015-agent-state.md`——落地于默认分支 `main`（提交 [`ac673a24`](https://github.com/Prism-Shadow/penguin-harness-design/commit/ac673a245eec78d6afca35e260dce28b2a3ab3ac)）。
-> **修订**：v1.0.0（迁入主仓）；本面的约定见 [README.zh.md](README.zh.md)，逐版本改动记在文末 `## Changes`。
-
 - Feature Name: `agent_state`
 - Start Date: 2026-09-21
-- PRFC PR: [Prism-Shadow/penguin-harness-design#209](https://github.com/Prism-Shadow/penguin-harness-design/pull/209)
-- Implementation PR: [Prism-Shadow/penguin-harness#1059](https://github.com/Prism-Shadow/penguin-harness/pull/1059)（状态组件）、[#1060](https://github.com/Prism-Shadow/penguin-harness/pull/1060)（移交）
+- Category: Harness / Agent
 
 ## Summary
 [summary]: #summary
