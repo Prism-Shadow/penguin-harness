@@ -1,0 +1,83 @@
+{
+  "name": "@prismshadow/penguin-library-platform",
+  "version": "0.2.22",
+  "description": "The platform: the Active Session runtime (SessionManager, Scheduler, PreviewToken, and shared agent environment helpers). One package above every domain library, below the server's host assembly — the server imports it; nothing here imports the server.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "library/platform"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./session-manager": {
+      "types": "./dist/session-manager.d.ts",
+      "import": "./dist/session-manager.js"
+    },
+    "./scheduler": {
+      "types": "./dist/scheduler.d.ts",
+      "import": "./dist/scheduler.js"
+    },
+    "./preview-token": {
+      "types": "./dist/preview-token.d.ts",
+      "import": "./dist/preview-token.js"
+    },
+    "./agent-env": {
+      "types": "./dist/agent-env.d.ts",
+      "import": "./dist/agent-env.js"
+    }
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@prismshadow/amsp": "workspace:*",
+    "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-agent": "workspace:*",
+    "@prismshadow/penguin-library-agent-api": "workspace:*",
+    "@prismshadow/penguin-library-auth": "workspace:*",
+    "@prismshadow/penguin-library-db": "workspace:*",
+    "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-machine": "workspace:*",
+    "@prismshadow/penguin-library-messaging": "workspace:*",
+    "@prismshadow/penguin-library-model": "workspace:*",
+    "@prismshadow/penguin-library-observability": "workspace:*",
+    "@prismshadow/penguin-library-organization": "workspace:*",
+    "@prismshadow/penguin-library-plugin": "workspace:*",
+    "@prismshadow/penguin-library-project": "workspace:*",
+    "@prismshadow/penguin-library-sandbox": "workspace:*",
+    "@prismshadow/penguin-library-session": "workspace:*",
+    "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-library-terminal": "workspace:*",
+    "@prismshadow/penguin-library-trace": "workspace:*",
+    "@prismshadow/penguin-library-workbench": "workspace:*",
+    "@prismshadow/penguin-library-workspace": "workspace:*",
+    "hono": "4.13.13"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "tsup": "^8",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true
+}

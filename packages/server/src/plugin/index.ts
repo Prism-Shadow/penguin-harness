@@ -38,9 +38,9 @@ export type {
 export type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 export type { DataLayout } from "../mechanisms/data-layout.js";
 export type { DeletingFolders, DeletingPlace } from "../mechanisms/deleting-folders.js";
-export type { SessionActivity } from "../runtime/session-activity.js";
-export type { ListingView } from "../runtime/listing-view.js";
-export type { AgentConfig } from "../mechanisms/agents.js";
+export type { SessionActivity } from "@prismshadow/penguin-library-session/runtime/session-activity";
+export type { ListingView } from "@prismshadow/penguin-library-session/runtime/listing-view";
+export type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 export type { FileReveal } from "../mechanisms/workspace.js";
 export type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 export type { ShellPort } from "@prismshadow/penguin-library-setting/desktop-update-port";
@@ -54,24 +54,30 @@ export {
 } from "@prismshadow/penguin-library-http/errors";
 export { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
 export { parseNonNegativeInt, readJson } from "@prismshadow/penguin-library-http/validate";
-export { listingViewOfRequest } from "../runtime/listing-view.js";
+export { listingViewOfRequest } from "@prismshadow/penguin-library-session/runtime/listing-view";
 export { FsLimiter } from "@prismshadow/penguin-library-agent/tree-purge";
 export { requireHuman } from "@prismshadow/penguin-library-auth/require-human";
 export { userChannelKey } from "../http/user-channel.js";
-export { ensureInstallId } from "../install-id.js";
+export { ensureInstallId } from "@prismshadow/penguin-library-setting/install-id";
 export { shellPortOf } from "@prismshadow/penguin-library-setting/desktop-update-port";
 export { profileFromEnv } from "@prismshadow/penguin-library-machine/profile";
-export type { Sandbox, SandboxSlots } from "../sandbox/service.js";
-export type { AgentStateEngines, AgentStateEnginesSlots } from "../workbenches/engines.js";
+export type { Sandbox, SandboxSlots } from "@prismshadow/penguin-library-sandbox/service";
+export type {
+  AgentStateEngines,
+  AgentStateEnginesSlots,
+} from "@prismshadow/penguin-library-workbench/engines";
 export type { Terminals } from "../terminal/manager.js";
-export type { Sessions, SessionServiceIface } from "../runtime/session-manager.js";
-export type { PendingApproval } from "../runtime/approvals.js";
+export type {
+  Sessions,
+  SessionServiceIface,
+} from "@prismshadow/penguin-library-platform/session-manager";
+export type { PendingApproval } from "@prismshadow/penguin-library-session/runtime/approvals";
 // A plugin that shows what an Agent's apps run reads the Workbench listing for each page's id
 // (`WorkbenchInfo.pageId`), and the usage rows and priced totals for what a page's Sessions cost.
-export type { Workbenches } from "../mechanisms/workbenches.js";
+export type { Workbenches } from "@prismshadow/penguin-library-workbench";
 export type { UsageStore, UsageQueries } from "@prismshadow/penguin-library-observability";
 export type { AgentService } from "../services/agent-service.js";
-export type { AgentLifecycle } from "../mechanisms/agents.js";
+export type { AgentLifecycle } from "@prismshadow/penguin-library-agent/contract";
 export type { AgentConfigService } from "../services/agent-config-service.js";
 export type { Messaging, MessagingSlots } from "../runtime/messaging/module.js";
 export type {
@@ -125,7 +131,7 @@ export type {
 // What a system app a plugin provides needs of the host (PRFC-0036): its own folders in a
 // Project, Agent tasks started as a person, the read views, the files it serves its page from,
 // the archive guards, and the slots of a Project's creation, the semantic ids and the start page.
-export type { AppData, AppDataPaths } from "../services/app-data.js";
+export type { AppData, AppDataPaths } from "@prismshadow/penguin-library-setting/app-data";
 export type {
   AgentTasks,
   AgentTaskStart,
@@ -139,8 +145,8 @@ export type {
   SemanticIdKinds,
   SemanticIdKindsSlots,
   SemanticIdKindSource,
-} from "../services/semantic-id-kinds.js";
-export type { StartPage, StartPageSlots } from "../http/routes/start-page.js";
+} from "@prismshadow/penguin-library-project/semantic-id-kinds";
+export type { StartPage, StartPageSlots } from "@prismshadow/penguin-library-setting/start-page";
 export type { MachineDial, ProjectMachines, ProjectModels } from "./views.js";
 export type { ProxyTarget } from "@prismshadow/penguin-library-machine/proxy";
 export type { MachineApi } from "@prismshadow/penguin-library-machine/machine-api";

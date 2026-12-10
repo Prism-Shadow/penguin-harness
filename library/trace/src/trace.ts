@@ -1,6 +1,22 @@
 /**
  * The traces mechanisms: what a node may require, declared apart from what implements it.
  */
+import type {
+  ContextFileShare,
+  ContextToolShare,
+  SessionCategory,
+  SessionCategoryCounts,
+  SessionContextParts,
+  TracePosition,
+} from "@prismshadow/penguin-library-session/contract";
+export type {
+  ContextFileShare,
+  ContextToolShare,
+  SessionCategory,
+  SessionCategoryCounts,
+  SessionContextParts,
+  TracePosition,
+} from "@prismshadow/penguin-library-session/contract";
 import type { CompactionMode } from "@prismshadow/amsp";
 import type { ElidedBody } from "@prismshadow/penguin-core/interfaces";
 
@@ -42,8 +58,6 @@ import type {
 /** From packages/server: the trace reading/writing vocabulary — the api DTOs the
  * trace routes return and the service's window/page shapes. The contract names them,
  * so the types live with the contract. */
-
-export type SessionCategory = "active" | "archived";
 
 export interface AgentTracesResponse {
   dates: AgentTraceDateGroup[];
@@ -130,27 +144,6 @@ export interface HistoryStub {
   record: HistoryMessage;
 }
 
-export interface SessionContextParts {
-  systemPrompt: number;
-  toolDefs: number;
-  userMessages: number;
-  assistantMessages: number;
-  toolRequests: number;
-  toolResults: number;
-  /** Sum of the six parts. */
-  total: number;
-  /** Tools ranked by the context their traffic occupies, descending; at most five. */
-  topTools: ContextToolShare[];
-  /** Files ranked by the context their file-tool traffic occupies, descending; at most five. */
-  topFiles: ContextFileShare[];
-  /**
-   * A completed compaction closed the context these figures describe, and the next one has not
-   * been written yet: the composition is of what was compacted away, not of what the model now
-   * carries. The same state in which the chat page's context ring shows `—`.
-   */
-  contextClosed: boolean;
-}
-
 export interface TraceAnalysisResponse {
   /**
    * Sum of all turns' durations (**including compaction turns**, same scope as `tasks` — the
@@ -226,6 +219,12 @@ export interface TraceFileInfo {
   mtime: string;
 }
 
+/** POST …/trace/import's body: the Trace file to import, base64-encoded. */
+export interface TraceImportRequest {
+  /** Base64 of the Trace file content (JSON Lines; the first record must be `session_meta`). */
+  dataBase64: string;
+}
+
 export interface TraceImportResponse {
   /** Session id taken from the imported file's `session_meta`. */
   sessionId: string;
@@ -233,13 +232,6 @@ export interface TraceImportResponse {
   index: number;
   /** Date directory the file landed in (local yyyy-mm-dd from the first record's timestamp, matching the Trace Writer's convention). */
   date: string;
-}
-
-export interface TracePosition {
-  /** Trace shard index (`001` on disk becomes `1`). */
-  fileIndex: number;
-  /** Zero-based record ordinal within the parsed shard. */
-  ordinal: number;
 }
 
 export interface ForkTraceResult {
@@ -636,6 +628,7 @@ export interface CostParts {
   output: number;
 }
 
+/** Duration span of a single LLM Request (request_begin/request_end paired by proximity). */
 export interface RequestSpan {
   beginTs: string;
   endTs?: string;
@@ -662,6 +655,11 @@ export interface RequestSpan {
   thinkingLevel?: string;
 }
 
+/** Per-Task Token / duration figures (aggregated server-side over the **entire** Trace file,
+ * aligned with the Chat page's task-stats). Provided separately instead of letting the
+ * frontend aggregate `requests` + events itself: the frontend's events are paginated (only
+ * the first N), so self-aggregation would mismatch a numerator covering only the first N
+ * against a denominator covering the whole file. */
 export interface TraceTaskStats {
   taskIndex: number;
   /**
@@ -762,6 +760,7 @@ export interface TraceTaskStats {
   toolMs: number;
 }
 
+/** Duration span of a single tool call (complete tool_call message → paired tool_call_output). */
 export interface ToolCallSpan {
   toolCallId: string;
   name: string;
@@ -841,24 +840,6 @@ export interface AgentTraceSessionEntry {
   workspace: string;
   /** Sorted by index ascending (a higher index is newer). */
   files: AgentTraceSessionFile[];
-}
-
-export type SessionCategoryCounts = Record<SessionCategory, number>;
-
-export interface ContextToolShare {
-  name: string;
-  tokens: number;
-}
-
-export interface ContextFileShare {
-  /**
-   * Workspace-relative when the file is inside the Session's Workspace; otherwise absolute, with
-   * the home directory shortened to `~`. Spellings that resolve to the same file are one row.
-   */
-  path: string;
-  tokens: number;
-  /** How many calls of each file tool named the file in this context. */
-  ops: { read: number; edit: number; write: number };
 }
 
 /** Where one returned record was read from. */

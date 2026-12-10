@@ -1,34 +1,34 @@
-# RFC-NNNN 标题
+# PRFC-NNNN 标题
 
-[English](RFC-NNNN-slug.md)
+[English](PRFC-NNNN-slug.md)
 
 - Feature Name: `kebab-case-identifier`
 - Start Date: YYYY-MM-DD
+- Category: Harness / Agent
 
 <!--
-文档头仅保留不变的静态事实，禁止手写 RFC PR、Implementation PR 或 Rev 行。
-
-写作提醒：
-- RFC 是设计讨论，不是实施计划或待办清单。
-- 只记录长期不变的核心概念与契约，不要整段照搬完整 interface 或易变的实现细节。
-- 不要引用 GitHub 代码永久链接（/blob/、/tree/、/commit/）或 ../ 源码路径，除非是指向其他外部规范的永久链接。
-- 每个 PR 在 ## 变更记录 中最多只能新增一个 SemVer 条目（评审期间请原地修改该版本）。
-- PR 描述中须勾选已按照 `artspec-rfcs` 书写 RFC 的复选框。
+文档头仅保留不变的静态事实，禁止手写 PRFC PR、Implementation PR 或 Rev 行。
+Category 必填：填写分类路径（如 Meta、Modules & Plugins、Harness / Agent、Harness / Runtime）或另一个 RFC 编号（如 PRFC-0003）。
+二级标题（## ...）保持英文，与已落地 PRFC 及双语对照阅读对齐。
 -->
 
-## 摘要
+## Summary
 
 用一段话说明本设计提案的核心概念与预期结果。
 
-## 动机
+## Motivation
 
-为什么需要这项设计、要厘清什么问题边界、不做会有什么后果。
+为什么需要这项设计？支持哪些场景？预期达成什么结果？
 
-## 规范
+## Guide-level explanation
 
-核心概念、系统边界、长期契约与关键边界条件。聚焦真正不变的设计，避免粘贴完整实现接口或高频变动的细节。
+假设该能力已经落地，从使用者与贡献者视角介绍心智模型、核心概念与具体示例。
 
-## 不变量
+## Reference-level explanation
+
+长期不变的契约、与其他 RFC 的交互、生命周期语义与关键边界条件。避免粘贴完整接口定义或源码路径。
+
+## Invariants
 
 <!-- 可选：若没有必须跨实现长期成立的性质，请直接省略本节。 -->
 
@@ -38,11 +38,27 @@
 
 简述违背该性质会破坏什么。
 
-## 权衡与备选方案
+## Drawbacks
 
-主要代价、局限及未采纳的替代方案。
+采纳本设计的主要代价或局限是什么？
 
-## 变更记录
+## Rationale and alternatives
+
+为什么这是设计空间里的最优解？否决了哪些替代方案？不做会有什么影响？
+
+## Prior art
+
+其他系统、标准或论文中的相关经验与教训。
+
+## Unresolved questions
+
+合并或稳定前需要解决的开放问题，以及明确划出范围之外的事项。
+
+## Future possibilities
+
+超出本 RFC 范围但可自然演进的后续方向。
+
+## Changes
 
 ### v1.0.0
 

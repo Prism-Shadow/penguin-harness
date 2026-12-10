@@ -1,10 +1,6 @@
 import { useCallback } from "react";
-import type {
-  AgentSummary,
-  InterruptRequest,
-  ModelRefDto,
-  TaskInputPart,
-} from "@prismshadow/penguin-server/api";
+import type { AgentSummary, InterruptRequest, ModelRefDto } from "@prismshadow/penguin-server/api";
+import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import {
   ApiError,
   S,

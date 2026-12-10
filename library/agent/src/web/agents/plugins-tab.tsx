@@ -34,12 +34,12 @@ import { SystemAgentApps } from "./system-agent-settings";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
+import type { WorkbenchesResponse } from "@prismshadow/penguin-server/api";
 import type {
   AgentPluginsInstallResponse,
   PluginGroupItem,
-  WorkbenchInfo,
-  WorkbenchesResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
+import type { WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
 import {
   Button,
   HelpFold,
@@ -258,6 +258,7 @@ export function PluginsTab({
           lists.installed,
           lists.workbenches.workbenches,
           agent?.pluginUpdates ?? [],
+          agent?.pluginsAhead ?? [],
         );
 
   /** Which plugin each part came from, for the rows' marks and their removals' notes. */

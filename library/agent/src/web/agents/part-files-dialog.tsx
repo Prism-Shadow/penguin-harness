@@ -8,7 +8,7 @@
  * hooks.json breaks the part, and an edit to a workbench reloads it and records a version.
  */
 import type { ReactNode } from "react";
-import type { WorkspaceFileEntry } from "@prismshadow/penguin-server/api";
+import type { WorkspaceFileEntry } from "@prismshadow/penguin-library-workspace/types";
 import { Modal } from "@prismshadow/penguin-ui";
 import { DirBrowser } from "@prismshadow/penguin-web/internal-hub";
 import { PART_LEAD, partDir, type PartRef } from "./plugins-subpages";

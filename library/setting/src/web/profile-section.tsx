@@ -108,8 +108,6 @@ export function ProfileSection() {
         <PrefRow label={S.profile.avatar} info={S.profile.avatarInfo}>
           <div className="flex flex-wrap items-center justify-end gap-3">
             <UserAvatar
-              userId={user.userId}
-              {...(user.displayName !== undefined ? { displayName: user.displayName } : {})}
               {...(user.avatar !== undefined ? { avatar: user.avatar } : {})}
               size={USER_AVATAR_SIZE.preview}
             />

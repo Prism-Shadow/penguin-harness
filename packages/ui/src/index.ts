@@ -23,7 +23,16 @@ export * from "./components/icons/app-icon-shape/app-icon-shape";
 export * from "./components/icons/chevron/chevron";
 export * from "./components/icons/marks/marks";
 export * from "./components/icons/spinner/spinner";
-export * from "./components/icons/glyph-app-icon/glyph-app-icon";
+export * from "./components/icons/app-tile-icon/app-tile-icon";
+export * from "./components/icons/app-tile-icon/app-tile-material";
+export * from "./components/icons/app-tile-icon/app-glyph-icon";
+export * from "./components/icons/app-tile-icon/app-favicon-icon";
+export * from "./components/icons/app-tile-icon/default-app-icon";
+export * from "./components/icons/app-tile-icon/app-art";
+export * from "./components/icons/app-tile-icon/app-art-palette";
+export * from "./components/icons/app-tile-icon/mark-tile";
+export * from "./components/icons/app-tile-icon/app-art-svg";
+export * from "./components/icons/app-tile-icon/app-art-registry";
 export * from "./components/icons/logos/provider-logo";
 export * from "./components/icons/logos/penguin-logo";
 export * from "./components/icons/avatars/avatar";
@@ -47,6 +56,7 @@ export * from "./components/feedback/skeleton/skeleton";
 export * from "./components/feedback/waiting/waiting";
 export * from "./components/feedback/empty-state/empty-state";
 export * from "./components/feedback/load-failed/load-failed";
+export * from "./components/feedback/away-cover/away-cover";
 
 // W1 — actions.
 export * from "./components/actions/close-button/close-button";
@@ -67,6 +77,7 @@ export * from "./components/forms/field/field";
 export * from "./components/forms/input/input";
 export * from "./components/forms/password-input/password-input";
 export * from "./components/forms/search-input/search-input";
+export * from "./components/forms/page-search/page-search";
 export * from "./components/forms/checkbox/checkbox";
 export * from "./components/forms/radio/radio";
 export * from "./components/forms/choice-group/choice-group";
@@ -170,6 +181,8 @@ export * from "./components/feedback/notice/notice";
 export * from "./components/feedback/todo-notice/todo-notice";
 export * from "./components/feedback/progress-bar/progress-bar";
 export * from "./components/feedback/staged-progress/staged-progress";
+// A run's steps one per line, each marked done, under way, failed or still to come.
+export * from "./components/feedback/step-line/step-line";
 export * from "./components/feedback/duration-slot/duration-slot";
 // Retry — the retry and reconnect status every surface shares (trying, waiting with its countdown,
 // gave up, blocked), its one-press buttons, and the second-ticking countdown under them.
@@ -197,6 +210,8 @@ export * from "./components/layout/entity-header/entity-header";
 export * from "./components/data/list-row/list-row";
 export * from "./components/data/key-value/key-value";
 export * from "./components/data/log-view/log-view";
+// The log well behind a fold, with a copy button for the whole of it.
+export * from "./components/data/log-fold/log-fold";
 export * from "./components/data/table/table";
 // The review before a removal: groups of one-line rows to choose from, with Select all.
 export * from "./components/data/review-list/review-list";
@@ -368,6 +383,8 @@ export * from "./components/data/fact-row/fact-row";
 // What a destructive action reaches, in its confirm: named up to a limit, the rest counted.
 export * from "./components/data/impact-list/impact-list";
 export * from "./components/navigation/sub-page-bar/sub-page-bar";
+// Where a short guided flow stands: an installer's steps.
+export * from "./components/navigation/step-trail/step-trail";
 
 // A status page — a plugin's page in Settings: the strip at its head, the version element of a
 // program the subject installs beside itself (with its "Details" fold), and the checklist of its
@@ -384,6 +401,8 @@ export * from "./components/showcase/showcase-layout-toggle";
 export * from "./components/showcase/carousel-rotation";
 export * from "./components/showcase/showcase-carousel";
 export * from "./components/showcase/product-page";
+// The store list: the in-app market's rows, one action each.
+export * from "./components/showcase/store-row";
 
 // Dates and times: the date, time, date-and-time and date-range fields, pickers after iOS's that
 // write the native inputs' formats (`YYYY-MM-DD`, `HH:mm`, `YYYY-MM-DDTHH:mm`).

@@ -39,14 +39,6 @@ const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { FAR_SIDE_SCRIPTS } = await import(
   pathToFileURL(path.resolve(pkgDir, "..", "..", "scripts", "far-side-scripts.mjs")).href
 );
-// The market covers ride beside the server bundle too, and nothing imports them either: an app
-// without them starts, and its plugin market draws generated covers until a fetch succeeds.
-const { MARKET_COVERS_NAME, marketCoverFiles } = await import(
-  pathToFileURL(path.resolve(pkgDir, "..", "..", "scripts", "market-covers.mjs")).href
-);
-const coverFiles = marketCoverFiles(path.resolve(pkgDir, "..", "..")).map(
-  (rel) => `dist/${MARKET_COVERS_NAME}/${rel}`,
-);
 const outDir = path.join(pkgDir, "out");
 const ownPkg = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
 const version = ownPkg.version;
@@ -171,12 +163,14 @@ for (const app of dirs) {
     "bin/penguin",
     "bin/penguin.cmd",
     "dist/penguin.js",
+    // `penguin plugin build`'s generator, beside the CLI that runs it (tsup.config.ts): without
+    // it the app builds no plugin package, and nothing else fails.
+    "dist/penguin-kit.js",
     "dist/server.js",
     // The main window's preload, a bundle of its own (tsup.config.ts): without it Windows and
     // Linux windows have no minimize, maximize or close button at all.
     "dist/preload.cjs",
     ...FAR_SIDE_SCRIPTS.map(({ name }) => `dist/${name}`),
-    ...coverFiles,
     "dist/install-image.gz",
     "web-dist/index.html",
     ...pluginFiles,

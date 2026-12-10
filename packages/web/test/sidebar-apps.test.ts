@@ -2,6 +2,7 @@
 /** The real window host and Apps group share one page workspace. */
 import { createElement as h, useEffect } from "react";
 import { afterEach, expect, it } from "vitest";
+import { DEFAULT_APP_ART } from "@prismshadow/penguin-ui";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import * as api from "../src/api/endpoints";
 import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
@@ -32,7 +33,7 @@ import {
   mountAgentApp,
   whereIs,
 } from "./helpers/agent-app";
-import { button, click, menuItem, run, unmountAll } from "./helpers/dom";
+import { button, click, menuItem, pressEscape, run, unmountAll } from "./helpers/dom";
 
 const page = (id: string, key: string, title: string) => ({
   id: `${id}.${key}`,
@@ -222,6 +223,11 @@ const rows = () =>
 /** Opens a row's menu from its "more" button. */
 const openMenu = (appKey: string) =>
   click(row(appKey)!.closest("li")!.querySelector(`button[aria-label="${en.chat.moreActions}"]`)!);
+/** A row's close button, always shown at its end. */
+const closeOf = (appKey: string) =>
+  row(appKey)!
+    .closest("li")!
+    .querySelector<HTMLButtonElement>(`button[aria-label="${en.common.close}"]`)!;
 const menuLabels = () =>
   [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].map((item) =>
     item.textContent?.trim(),
@@ -237,6 +243,8 @@ const news = (agentId = AGENT_ID) =>
       new CustomEvent(WORKBENCH_UPDATED_EVENT, { detail: { projectId: PROJECT_ID, agentId } }),
     ),
   );
+/** Leaves the window in front the way a user does now: Back, to the view it was opened over. */
+const back = (router: { navigate(to: number): unknown }) => run(() => router.navigate(-1));
 const running = (title: string, agent: string | null = null) =>
   en.sidebarApps.rowName(title, agent, en.appCenter.running);
 
@@ -264,6 +272,29 @@ it("leaves installed workbenches out of Apps until this window opens them", asyn
   expect(server.writes().filter((request) => request.path.endsWith("/sidebar"))).toEqual([]);
 });
 
+it("marks an app's row with its App Center tile and drawing: the default app icon for an app with none", async () => {
+  await open([workbench("board")], { at: "/apps" });
+  await until(
+    () => document.querySelector(`li[data-app="${key("board")}"] [data-app-tile]`) !== null,
+  );
+  const tile = document.querySelector<HTMLElement>(
+    `li[data-app="${key("board")}"] [data-app-tile]`,
+  )!;
+  await launch(key("board"));
+  await until(() => row(key("board")) !== null);
+  const mark = row(key("board"))!.querySelector<HTMLElement>("[data-app-favicon]")!;
+  // The drawing's main shape, its first layer.
+  const body = (el: Element) => el.querySelector("[data-app-art] path")?.getAttribute("d");
+
+  expect(mark.dataset.appId).toBe(tile.dataset.appId);
+  expect(mark.dataset.appHue).toBe(tile.dataset.appHue);
+  expect(mark.style.background).toBe(tile.style.background);
+  expect(body(mark)).toBe(body(tile));
+  // A third party's app with no icon of its own wears the default app icon, never a letter.
+  expect(body(mark)).toBe(DEFAULT_APP_ART.layers[0]!.d);
+  expect(mark.textContent).toBe("");
+});
+
 it("opens an app's window over the conversation, lit while in front, and Close returns there", async () => {
   const { router } = await open([workbench("board")]);
   await launch(key("board"));
@@ -289,19 +320,19 @@ it("lights the App Center only while its grid shows, never beside the open app's
   expect(litNav()).toEqual([]);
   expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
 
-  await pageAction("Board", en.appCenter.windowMinimize);
+  await back(router);
   await run(() => router.navigate("/apps"));
   expect(litNav()).toEqual([en.appCenter.title]);
   expect(rows()).toEqual([running("Board")]);
 });
 
-it("minimizes to the conversation with the app running, and its row brings back the same frame", async () => {
+it("leaving the window for the conversation keeps the app running, and its row brings back the same frame", async () => {
   const { router } = await open([workbench("board")]);
   await launch(key("board"));
   await until(() => frameOf("Board") !== null);
   const frame = frameOf("Board")!;
 
-  await pageAction("Board", en.appCenter.windowMinimize);
+  await back(router);
   expect(whereIs(router)).toBe(HERE);
   expect(frame.isConnected).toBe(true);
   expect(reachable(frame)).toBe(false);
@@ -312,17 +343,17 @@ it("minimizes to the conversation with the app running, and its row brings back 
   expect(reachable(frame)).toBe(true);
 });
 
-it("minimizes a restored workspace window back to its remaining conversation", async () => {
+it("leaves a restored workspace window back to its remaining conversation", async () => {
   const { router } = await open([workbench("board")]);
   await launch(key("board"));
   await until(() => frameOf("Board") !== null);
   const frame = frameOf("Board");
-  await pageAction("Board", en.appCenter.windowMinimize);
-  await pageAction("Board", en.pageWorkspace.restore);
-  await pageAction("Board", en.appCenter.windowMinimize);
+  await back(router);
+  await click(row(key("board"))!);
+  await back(router);
   expect(whereIs(router)).toBe(HERE);
   expect(frame?.isConnected).toBe(true);
-  await pageAction("Board", en.pageWorkspace.restore);
+  await click(row(key("board"))!);
   await pageAction("Board", en.common.close);
   expect(whereIs(router)).toBe(HERE);
   expect(frame?.isConnected).toBe(false);
@@ -357,24 +388,59 @@ it("keeps the open app when changing Agents and leaves the next Agent's unopened
   const { router } = await open([workbench("board")], { second: [workbench("notes")] });
   await launch(key("board"));
   await until(() => frameOf("Board") !== null);
-  await pageAction("Board", en.appCenter.windowMinimize);
+  await back(router);
 
   await run(() => router.navigate("/chat/second"));
   await until(() => rows().includes(running("Board", "Helper")));
   expect(rows()).toEqual([running("Board", "Helper")]);
   await openMenu(key("board"));
-  expect(menuLabels()).toEqual([
-    en.pageWorkspace.restore,
-    en.pageWorkspace.separate,
-    en.appCenter.windowFullScreen,
+  // Out of sight, the row's menu still holds full screen and reload; the row brings it back.
+  expect(menuLabels()).toEqual([en.sidebarApps.fullScreen, en.sidebarApps.reload]);
+});
+
+it("offers full screen and reload alone in the row's menu and on a right-click, and closes from its ×", async () => {
+  const { router } = await open([workbench("board")]);
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  const item = row(key("board"))!.closest("li")!;
+  const controls = [...item.querySelectorAll("button")].slice(1);
+  // The close button is the row's last control, after the "more" button the hover reveals.
+  expect(controls.map((b) => b.getAttribute("aria-label"))).toEqual([
+    en.chat.moreActions,
     en.common.close,
-    // The pane draws nothing above the app, so the row's menu manages the workbench too.
-    en.workbenches.reload,
-    en.workbenches.historyAction,
-    en.workbenches.exportWorkbench,
-    en.sidebarApps.viewInSettings,
-    en.workbenches.removeWorkbench,
   ]);
+  // A tab has nothing to minimize: leaving its window for another page keeps the app running.
+  const expected = [en.sidebarApps.fullScreen, en.sidebarApps.reload];
+  await openMenu(key("board"));
+  expect(menuLabels()).toEqual(expected);
+  await pressEscape();
+  await run(() =>
+    row(key("board"))!.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+    ),
+  );
+  expect(menuLabels()).toEqual(expected);
+  await pressEscape();
+
+  await click(controls[1]!);
+  expect(whereIs(router)).toBe(HERE);
+  expect(windowOf("Board")).toBeNull();
+  expect(group()).toBeNull();
+});
+
+it("reloads the app from its row's menu: the same window loads its page afresh", async () => {
+  await open([workbench("board")]);
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  const frame = frameOf("Board")!;
+  const src = frame.getAttribute("src");
+
+  await pageAction("Board", en.sidebarApps.reload);
+  await until(() => frameOf("Board") !== null && frameOf("Board") !== frame);
+  expect(frame.isConnected).toBe(false);
+  expect(frameOf("Board")!.getAttribute("src")).toBe(src);
+  expect(reachable(frameOf("Board")!)).toBe(true);
+  expect(rows()).toEqual([`${running("Board")} (lit)`]);
 });
 
 it("keeps remote and local pages with the same Agent and workbench ID distinct", async () => {
@@ -390,13 +456,12 @@ it("keeps remote and local pages with the same Agent and workbench ID distinct",
   expect(frameOf("Board")!.getAttribute("src")).toContain("/server/m1/");
   expect(row(remote)?.textContent).toContain("Board [SSH: box]");
   expect(row(remote)?.getAttribute("aria-label")).toContain("Board [SSH: box]");
-  await pageAction("Board [SSH: box]", en.appCenter.windowMinimize);
+  await back(router);
   await launch(key("board"));
   await until(() => row(key("board")) !== null);
   await click(button("Switch"));
   expect(rows()).toHaveLength(2);
-  await openMenu(remote);
-  await click(menuItem(en.common.close));
+  await click(closeOf(remote));
   expect(row(remote)).toBeNull();
   expect(row(key("board"))).not.toBeNull();
   expect(server.writes().filter((request) => request.path.endsWith("/sidebar"))).toEqual([]);
@@ -414,7 +479,7 @@ it("keeps an app hidden from the App Center running through a visit there, and e
   ] as const) {
     await launch(key(id));
     await until(() => frameOf(title) !== null);
-    await pageAction(title, en.appCenter.windowMinimize);
+    await back(router);
   }
   const desk = frameOf("Desk")!;
 
@@ -459,15 +524,13 @@ it("lists each opened native app once in Apps and restores its last address", as
   await run(() => router.navigate("/plugins?tab=installed"));
   const app = "system_agent/plugins";
   expect(group()?.querySelectorAll(`[data-app-row="${app}"]`)).toHaveLength(1);
-  await openMenu(app);
-  await click(menuItem(en.appCenter.windowMinimize));
+  // Leaving its page for the App Center keeps the app in Apps, no longer the current one.
+  await run(() => router.navigate("/apps"));
   expect(whereIs(router)).not.toContain("/plugins");
   expect(row(app)?.getAttribute("aria-current")).toBeNull();
-  await openMenu(app);
-  await click(menuItem(en.pageWorkspace.restore));
+  await click(row(app)!);
   expect(whereIs(router)).toBe("/plugins?tab=installed");
-  await openMenu(app);
-  await click(menuItem(en.common.close));
+  await click(closeOf(app));
   expect(row(app)).toBeNull();
   await run(() => router.navigate("/apps"));
   expect(document.querySelector(`li[data-app="${app}"]`)).not.toBeNull();

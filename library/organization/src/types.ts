@@ -143,7 +143,7 @@ export interface OrgEmployeeItem {
   /**
    * Present when the employee has an avatar: the content revision of the image served at
    * `GET …/employees/:agentId/avatar` (append it as `?rev=` — the image is cached for good).
-   * Absent, surfaces draw the letter tile.
+   * Absent, surfaces draw the employee's default avatar (the Agent mascot).
    */
   avatarRev?: string;
   title: string;

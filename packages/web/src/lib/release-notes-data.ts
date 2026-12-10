@@ -9,6 +9,40 @@ import type { ReleaseNote } from "./release-notes";
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "0.2.22",
+    date: "2026-12-10",
+    zh: [
+      "安装插件从「安装」到「打开」一次走完，每一步的进度都看得到，失败后从那一步接着重试。插件市场以列表打开，卸载插件时保留它的工作台数据。",
+      "每个应用和插件都有了全彩图标。应用中心可以搜索，有「最近使用」一行，其他机器的应用放在「远程机器应用」文件夹里。",
+      "让 Agent 做一个应用，它会做成插件包，装到 Agent 上并放进应用中心。",
+      "远程机器连不上时，停靠栏和文件夹会盖上状态卡，等机器回来；机器上的对话显示机器实际计费的费用。",
+      "Project 的命令策略改为默认关闭；如果你依赖它，请在 Project 设置的「安全策略」页打开「启用策略」。",
+    ],
+    en: [
+      "Installing a plugin is one run from Install to Open, with every step shown and Retry picking up where it failed. The plugin market opens as a list, and uninstalling a plugin keeps its workbench data.",
+      "Every app and plugin has a full-colour icon. The App Center has search, a Recently used row, and a Remote machine apps folder for other machines' apps.",
+      "Ask an agent for an app and it builds a plugin package, adds it to the agent and puts it in the App Center.",
+      "When a remote machine is out of reach, the dock and folders wait under a cover until it is back, and a conversation on a machine shows the cost that machine bills.",
+      "The Project command policy is now off by default; if you rely on it, turn on Enable policy in the Security policy tab of Project settings.",
+    ],
+  },
+  {
+    version: "0.2.21",
+    date: "2026-12-04",
+    zh: [
+      "远程机器上的对话可以使用你自己的浏览器：桌面应用的内置浏览器，或你配对的 Chrome。在「机器管理」里把机器更新到本版本即可使用。Agent 浏览器还可以设定固定的页面尺寸。",
+      "自进化工作台改为内置插件，每个 Agent 有自己的 Benchmark；已有的 Benchmark 会在首次启动时迁移过去。",
+      "插件下载的进度显示在右下角的下载面板里；应用中心新增「任务管理器」，显示当前正在运行的内容。",
+      "较旧的 Linux 系统上终端恢复可用，服务端启动时收到连接不再退出，连不上的机器上的对话照常可读，QQ 和微信也能收发图片和文件。",
+    ],
+    en: [
+      "A conversation on a remote machine can use your own browser: the desktop app's built-in browser, or your paired Chrome. Update the machine from Machines to use it. The agent browser can also take a fixed page size.",
+      "The Self-Evolution Workbench now comes as a built-in plugin, and each agent keeps its own Benchmarks; existing Benchmarks move over at the first start.",
+      "Plugin downloads show their progress in a download panel at the bottom right, and the App Center has a Task Manager that shows what is running right now.",
+      "Terminals work again on older Linux systems, the server no longer exits when a connection arrives while it starts, a conversation on an unreachable machine stays readable, and QQ and WeChat carry images and files.",
+    ],
+  },
+  {
     version: "0.2.20",
     date: "2026-11-26",
     zh: [
