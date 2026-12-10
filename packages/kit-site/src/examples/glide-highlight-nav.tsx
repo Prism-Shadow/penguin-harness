@@ -4,8 +4,8 @@ const links = ["Overview", "Sessions", "Agents", "Machines", "Settings"]
 
 export default function GlideHighlightNav() {
   return (
-    <nav aria-label="Workspace">
-      <GlideHighlight restSelector="[aria-current=page]" className="flex flex-wrap gap-1">
+    <nav aria-label="Workspace" className="scroll-fade-x scrollbar-none max-w-full overflow-x-auto">
+      <GlideHighlight restSelector="[aria-current=page]" className="flex w-max gap-1">
         {links.map((l, i) => (
           <a
             key={l}

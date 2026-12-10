@@ -16,7 +16,7 @@ export function ItemDemo() {
       <Item variant="outline">
         <ItemContent>
           <ItemTitle>build-box-02</ItemTitle>
-          <ItemDescription>Connected over SSH · 2 sessions</ItemDescription>
+          <ItemDescription>SSH · 2 sessions</ItemDescription>
         </ItemContent>
         <ItemActions>
           <Button variant="outline" size="sm">

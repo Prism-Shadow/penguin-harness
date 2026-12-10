@@ -21,7 +21,7 @@ import { brandMark } from "../site/brand-mark"
 
 
 const models = [
-  { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", providers: ["Anthropic", "Google"] },
+  { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", providers: ["Anthropic"] },
   { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", providers: ["Anthropic"] },
   { id: "gpt-5", name: "GPT-5", providers: ["OpenAI"] },
 ]

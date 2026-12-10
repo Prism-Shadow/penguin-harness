@@ -58,7 +58,7 @@ export function MessageScrollerScrollable() {
     <div className="mx-auto flex w-full max-w-sm flex-col gap-4">
       <Card className="h-140 w-full gap-0 overflow-hidden rounded-3xl shadow-sm ring-foreground/5 [--card-spacing:--spacing(5)]">
         <CardHeader className="gap-1 border-b">
-          <CardTitle>Scroll status</CardTitle>
+          <CardTitle>Position</CardTitle>
         </CardHeader>
         <MessageScrollerProvider defaultScrollPosition="start">
           <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
