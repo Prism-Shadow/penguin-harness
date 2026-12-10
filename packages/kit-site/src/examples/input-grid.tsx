@@ -5,12 +5,12 @@ export function InputGrid() {
   return (
     <FieldGroup className="grid max-w-sm grid-cols-2">
       <Field>
-        <FieldLabel htmlFor="first-name">First name</FieldLabel>
-        <Input id="first-name" placeholder="Jordan" />
+        <FieldLabel htmlFor="full-name">Name</FieldLabel>
+        <Input id="full-name" placeholder="Mia Lin" />
       </Field>
       <Field>
-        <FieldLabel htmlFor="last-name">Last name</FieldLabel>
-        <Input id="last-name" placeholder="Lee" />
+        <FieldLabel htmlFor="display-name">Display name</FieldLabel>
+        <Input id="display-name" placeholder="Mia" />
       </Field>
     </FieldGroup>
   )

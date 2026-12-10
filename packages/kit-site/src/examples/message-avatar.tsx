@@ -20,14 +20,14 @@ export function MessageAvatarDemo() {
       <Message>
         <MessageAvatar>
           <Avatar>
-            <AvatarImage src="/avatars/03.png" alt="@avatar" />
-            <AvatarFallback>R</AvatarFallback>
+            <AvatarImage src="/avatars/02.png" alt="Agent" />
+            <AvatarFallback>A</AvatarFallback>
           </Avatar>
         </MessageAvatar>
         <MessageContent>
           <Bubble variant="muted">
             <BubbleContent>
-              The build failed during dependency installation.
+              The build failed while installing dependencies.
             </BubbleContent>
           </Bubble>
         </MessageContent>
@@ -35,32 +35,37 @@ export function MessageAvatarDemo() {
       <Message align="end">
         <MessageAvatar>
           <Avatar>
-            <AvatarImage src="/avatars/10.png" alt="@avatar" />
-            <AvatarFallback>R</AvatarFallback>
+            <AvatarImage src="/avatars/10.png" alt="Mia Lin" />
+            <AvatarFallback>ML</AvatarFallback>
           </Avatar>
         </MessageAvatar>
         <MessageContent>
           <Bubble>
-            <BubbleContent>Can you share the exact error?</BubbleContent>
+            <BubbleContent>What’s the exact error?</BubbleContent>
           </Bubble>
         </MessageContent>
       </Message>
       <Message>
         <MessageAvatar>
           <Avatar>
-            <AvatarImage src="/avatars/03.png" alt="@avatar" />
-            <AvatarFallback>R</AvatarFallback>
+            <AvatarImage src="/avatars/02.png" alt="Agent" />
+            <AvatarFallback>A</AvatarFallback>
           </Avatar>
         </MessageAvatar>
         <MessageContent>
           <BubbleGroup>
             <Bubble variant="muted">
-              <BubbleContent>Here’s the error from the logs.</BubbleContent>
+              <BubbleContent>
+                This line in the log:{" "}
+                <code className="font-mono">
+                  ERR_PNPM_FETCH_404 @acme/ui@2.1.0
+                </code>
+              </BubbleContent>
             </Bubble>
             <Bubble variant="muted">
               <BubbleContent>
-                Something went wrong with the build. The libraries are not
-                installed correctly. Try running the build again.
+                That version isn’t in the registry. I’ll pin it to 2.0.4 and
+                rerun.
               </BubbleContent>
             </Bubble>
           </BubbleGroup>

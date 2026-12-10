@@ -95,7 +95,7 @@ export function ModelSelectorDropdownMenu() {
                   <InputGroupButton
                     size="sm"
                     variant="outline"
-                    className="ml-auto"
+                    className="ml-auto min-w-0"
                   />
                 }
               >
@@ -134,7 +134,9 @@ export function ModelSelectorDropdownMenu() {
                   />
                 }
               >
-                <span className="text-muted-foreground">Effort</span>{" "}
+                <span className="text-muted-foreground max-sm:sr-only">
+                  Effort
+                </span>{" "}
                 {currentEffort.name}
                 <ChevronDownIcon />
               </DropdownMenuTrigger>
@@ -162,7 +164,7 @@ export function ModelSelectorDropdownMenu() {
               type="submit"
               size="icon-sm"
               variant="default"
-              className="rounded-full"
+              className="shrink-0 rounded-full"
               disabled={!canSend}
               aria-label="Send"
             >

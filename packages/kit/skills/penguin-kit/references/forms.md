@@ -34,12 +34,12 @@ import {
 ```tsx
 <FieldSet>
   <FieldLegend>Profile</FieldLegend>
-  <FieldDescription>This appears on invoices and emails.</FieldDescription>
+  <FieldDescription>People you share a Project with see this.</FieldDescription>
   <FieldGroup>
     <Field>
       <FieldLabel htmlFor="name">Full name</FieldLabel>
-      <Input id="name" autoComplete="off" placeholder="Mira Chen" />
-      <FieldDescription>This appears on invoices and emails.</FieldDescription>
+      <Input id="name" autoComplete="off" placeholder="Mia Lin" />
+      <FieldDescription>Shown in the sidebar.</FieldDescription>
     </Field>
     <Field>
       <FieldLabel htmlFor="username">Username</FieldLabel>
@@ -47,8 +47,8 @@ import {
       <FieldError>Choose another username.</FieldError>
     </Field>
     <Field orientation="horizontal">
-      <Switch id="newsletter" />
-      <FieldLabel htmlFor="newsletter">Subscribe to the newsletter</FieldLabel>
+      <Switch id="run-email" />
+      <FieldLabel htmlFor="run-email">Email me when a run finishes</FieldLabel>
     </Field>
   </FieldGroup>
 </FieldSet>
@@ -141,7 +141,7 @@ import { Input } from "@prismshadow/penguin-kit"
 
 ## Input Group
 
-Add addons, buttons, and helper content to inputs.
+Icons, text and buttons inside an input’s border.
 
 - Exports: `InputGroup`, `InputGroupAddon`, `InputGroupButton`, `InputGroupText`, `InputGroupInput`, `InputGroupTextarea`, `inputGroupAddonVariants`, `inputGroupButtonVariants`
 - Full page, every example's source inline: `/docs/components/input-group.md` on the kit site

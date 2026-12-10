@@ -99,7 +99,7 @@ export function Transcript({ messages }: { messages: ChatMessage[] }) {
 
 ## Message
 
-Displays a message in a conversation, with optional avatar, header, footer, and alignment.
+Lays out one turn of a chat: the avatar, the side and the sender’s name around a Bubble.
 
 - Exports: `MessageGroup`, `Message`, `MessageAvatar`, `MessageContent`, `MessageFooter`, `MessageHeader`
 - Full page, every example's source inline: `/docs/components/message.md` on the kit site
@@ -129,13 +129,13 @@ import {
 <Message>
   <MessageAvatar>
     <Avatar>
-      <AvatarImage src="/avatars/02.png" alt="@shadcn" />
-      <AvatarFallback>CN</AvatarFallback>
+      <AvatarImage src="/avatars/02.png" alt="Agent" />
+      <AvatarFallback>A</AvatarFallback>
     </Avatar>
   </MessageAvatar>
   <MessageContent>
     <Bubble>
-      <BubbleContent>How can I help you today?</BubbleContent>
+      <BubbleContent>Tests pass. The deploy is waiting for your approval.</BubbleContent>
     </Bubble>
   </MessageContent>
 </Message>
@@ -823,7 +823,7 @@ Questionnaire moves between questions, checks answers and shows progress. Closin
 
 ## Marker
 
-Displays an inline status, system note, bordered row, or labeled separator in a conversation.
+A one-line note between messages, such as a status, an app event or a date.
 
 - Exports: `Marker`, `MarkerIcon`, `MarkerContent`, `markerVariants`
 - Full page, every example's source inline: `/docs/components/marker.md` on the kit site

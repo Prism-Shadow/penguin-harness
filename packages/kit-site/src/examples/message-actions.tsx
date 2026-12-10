@@ -20,7 +20,8 @@ export function MessageActionsDemo() {
         <MessageContent>
           <Bubble variant="muted">
             <BubbleContent>
-              The install failure is coming from the workspace package.
+              The install fails in one package:{" "}
+              <code className="font-mono">packages/shared</code>
             </BubbleContent>
           </Bubble>
           <MessageFooter>
@@ -44,7 +45,7 @@ export function MessageActionsDemo() {
       <Message align="end">
         <MessageContent>
           <Bubble>
-            <BubbleContent>Okay drop me a link. Taking a look…</BubbleContent>
+            <BubbleContent>Send me the log and I’ll take a look.</BubbleContent>
           </Bubble>
           <MessageFooter className="gap-2">
             <span className="font-normal text-destructive">Failed to send</span>
