@@ -41,7 +41,7 @@ const script: ChatMessage[] = [
   {
     id: "anchor-1-user",
     role: "user",
-    text: "Check why the nightly backup on build-02 did not run.",
+    text: "Check why the nightly backup on build-box-02 did not run.",
   },
   {
     id: "anchor-1-assistant",

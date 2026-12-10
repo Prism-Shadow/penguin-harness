@@ -18,10 +18,9 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const machines: { title: string; href: string; description: string }[] = [
-  { title: "gpu-runner-eu-1", href: "#machines/gpu-runner-eu-1", description: "Online, 2 sessions" },
-  { title: "mac-studio", href: "#machines/mac-studio", description: "Idle" },
-  { title: "build-02", href: "#machines/build-02", description: "Online, 1 session" },
-  { title: "build-box", href: "#machines/build-box", description: "Offline since 09:12" },
+  { title: "This Mac", href: "#machines/this-mac", description: "Online, 2 sessions" },
+  { title: "build-box-02", href: "#machines/build-box-02", description: "Online, 2 sessions" },
+  { title: "gpu-runner", href: "#machines/gpu-runner", description: "Offline for 2 days" },
 ]
 
 export default function NavigationMenuDemo() {
