@@ -105,7 +105,7 @@ import {
 
 import { AgentSays, Composer, UserSays } from "./pattern-art-agent/common"
 import { Pin } from "./pattern-art"
-import { tokenRefresh } from "../blocks/demo-data"
+import { testRun, tokenRefresh } from "../blocks/demo-data"
 import { usePrefs } from "./prefs"
 
 /**
@@ -219,11 +219,11 @@ function CompactionGroups({ pinRules = true, pins = false }: { pinRules?: boolea
       <CompactionGroup kind="dropped" className="relative">
         {pins ? <Pin n={3} className="top-0 -left-[4.25rem]" /> : null}
         <CompactionItem value={96_000}>
-          <code className={mono}>npm test</code>
+          <code className={mono}>{testRun.command}</code>
           {t(" output, 3 runs", " 的输出，共 3 次")}
         </CompactionItem>
         <CompactionItem value={18_000}>
-          <code className={mono}>package-lock.json</code>
+          <code className={mono}>pnpm-lock.yaml</code>
         </CompactionItem>
       </CompactionGroup>
     </CompactionContent>
@@ -249,7 +249,7 @@ function ContextHero() {
               <Tool state="output-error">
                 <ToolHeader>
                   <ToolTitle>
-                    {t("Ran", "运行了")} <code className={mono}>npm test</code>
+                    {t("Ran", "运行了")} <code className={mono}>{testRun.command}</code>
                   </ToolTitle>
                   <ToolDescription>{t("1 failed", "1 个失败")}</ToolDescription>
                 </ToolHeader>
@@ -340,7 +340,7 @@ const contextArt: Record<string, () => React.ReactNode> = {
         <Tool state="output-available">
           <ToolHeader>
             <ToolTitle>
-              {t("Ran", "运行了")} <code className={mono}>npm test</code>
+              {t("Ran", "运行了")} <code className={mono}>{testRun.command}</code>
             </ToolTitle>
           </ToolHeader>
         </Tool>
@@ -361,16 +361,16 @@ const contextArt: Record<string, () => React.ReactNode> = {
             </CompactionGroup>
           </CompactionContent>
         </Compaction>
-        {/* The cost shows in the next step: the summary lost the project's own command. */}
+        {/* The cost shows in the next step: the summary lost the project's package manager. */}
         <Tool state="output-error" defaultOpen>
           <ToolHeader>
             <ToolTitle>
-              {t("Ran", "运行了")} <code className={mono}>pnpm test</code>
+              {t("Ran", "运行了")} <code className={mono}>yarn test</code>
             </ToolTitle>
             <ToolDescription>{t("Failed", "失败")}</ToolDescription>
           </ToolHeader>
           <ToolContent>
-            <ToolOutput output={"$ pnpm test\nzsh: command not found: pnpm"} />
+            <ToolOutput output={"$ yarn test\nzsh: command not found: yarn"} />
           </ToolContent>
         </Tool>
       </Trace>
@@ -650,7 +650,7 @@ function FailedTests({ open = true }: { open?: boolean }) {
     <Tool state="output-error" defaultOpen={open}>
       <ToolHeader>
         <ToolTitle>
-          {t("Ran", "运行了")} <code className={mono}>npm test</code>
+          {t("Ran", "运行了")} <code className={mono}>{tokenRefresh.testCommand}</code>
         </ToolTitle>
         <ToolDescription>{t("1 failed", "1 个失败")}</ToolDescription>
       </ToolHeader>
@@ -716,20 +716,22 @@ const toolArt: Record<string, () => React.ReactNode> = {
     return (
       <Trace className="w-full">
         <ReadGroup />
-        <p className="text-sm">{t("The refresh token is never rotated.", "刷新令牌从未轮换。")}</p>
+        <p className="text-sm">{t(tokenRefresh.cause.en, tokenRefresh.cause.zh)}</p>
       </Trace>
     )
   },
   "tool-reads-expanded": function ToolReadsExpanded() {
     const t = useT()
-    const files = [
-      ["src/auth/session.ts", "export function getSession(req) {"],
-      ["src/auth/token.ts", "export const TTL = 15 * 60"],
-      ["src/auth/refresh.ts", "export async function refresh() {"],
-      ["src/auth/index.ts", "export * from \"./session\""],
-      ["src/server.ts", "app.use(session())"],
-      ["package.json", "{ \"name\": \"api\" }"],
-    ]
+    // demo-data's six reads, each with its first line; token.ts holds the TOKEN_TTL Citations cites.
+    const firstLine: Record<string, string> = {
+      "src/auth/refresh.ts": "export function scheduleRefresh(t: Token) {",
+      "src/auth/session.ts": "export function getSession(req) {",
+      "src/auth/token.ts": `export const TOKEN_TTL = ${tokenRefresh.ttlMinutes} * 60`,
+      "src/auth/refresh.test.ts": 'describe("scheduleRefresh", () => {',
+      "src/api/client.ts": "export async function request(path: string) {",
+      "src/api/retry.ts": "export function retryOn401(fn) {",
+    }
+    const files = tokenRefresh.reads.map((f) => [f, firstLine[f]] as const)
     // All six reads, open; the frame cuts them off before the answer, which is the point.
     return (
       <Trace className="max-h-80 w-full overflow-hidden [mask-image:linear-gradient(to_bottom,black_75%,transparent)]">
@@ -771,15 +773,25 @@ const toolArt: Record<string, () => React.ReactNode> = {
 /* Reasoning                                                                                     */
 /* -------------------------------------------------------------------------------------------- */
 
+/** The story's cause and fix (demo-data tokenRefresh): the refresh waits for expiresAt; start it 30 s early. */
 function useThinking() {
   const t = useT()
   return t(
-    "The test expects 200 after the token expires, so the refresh should run first. The middleware checks the expiry before it refreshes, so an expired token is rejected before it can be renewed.",
-    "测试要求令牌过期后仍返回 200，所以应该先刷新。中间件在刷新之前就检查了过期时间，所以过期的令牌还没来得及续期就被拒绝了。"
+    "The test expects a refresh 30 s before expiry and sees none. scheduleRefresh waits for expiresAt, so the first request after it fails with 401.",
+    "测试要求在过期前 30 秒刷新，结果一次也没有。scheduleRefresh 要等到 expiresAt 才刷新，所以过期后的第一个请求返回 401。"
   )
 }
 
 function useAnswer() {
+  const t = useT()
+  return t(
+    "The refresh starts only when the token expires. Start it 30 seconds early.",
+    "刷新要等令牌过期才开始。改成提前 30 秒。"
+  )
+}
+
+/** Feedback's retried answer, the one the person rates “Not correct”: it blames a middleware, which is wrong. */
+function useWrongAnswer() {
   const t = useT()
   return t(
     "The middleware rejects an expired token before it tries to refresh it. Move the refresh above the expiry check.",
@@ -850,8 +862,8 @@ const reasoningArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     const thinking = useThinking()
     const more = t(
-      "The refresh and the check live in two separate middlewares, so moving it means changing their order in the chain.",
-      "刷新和检查分别在两个中间件里，所以要调整它们在链里的顺序。"
+      "The retry in src/api/client.ts then signs the person out instead of waiting for the new token.",
+      "之后 src/api/client.ts 里的重试会直接让用户登出，而不是等新令牌。"
     )
     const answer = useAnswer()
     return (
@@ -1050,8 +1062,8 @@ function Verified() {
   return (
     <>
       <Check icon={<CircleCheckIcon className="text-success" />}>
-        {t("Ran", "运行了")} <code className={mono}>npm test</code>
-        {t(": 24 passed", "：24 个通过")}
+        {t("Ran", "运行了")} <code className={mono}>{tokenRefresh.testCommand}</code>
+        {t(`: ${tokenRefresh.tests} passed`, `：${tokenRefresh.tests} 个通过`)}
       </Check>
       <Check icon={<CircleCheckIcon className="text-success" />}>
         {t("Ran", "运行了")} <code className={mono}>tsc --noEmit</code>
@@ -1065,7 +1077,7 @@ function VerificationSummary({ pins = false }: { pins?: boolean }) {
   const t = useT()
   return (
     <div className="flex w-full flex-col gap-4">
-      <p className="text-sm text-pretty">{t("Expired tokens now refresh before the check.", "过期的令牌现在会先刷新再检查。")}</p>
+      <p className="text-sm text-pretty">{t(tokenRefresh.fix.en, tokenRefresh.fix.zh)}</p>
       <CheckGroup title={t("Verified", "已验证")} pin={pins ? 1 : undefined}>
         <Verified />
       </CheckGroup>
@@ -1102,7 +1114,7 @@ const verificationArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <div className="flex w-full flex-col gap-3">
-        <p className="text-sm">{t("Expired tokens now refresh before the check.", "过期的令牌现在会先刷新再检查。")}</p>
+        <p className="text-sm">{t(tokenRefresh.fix.en, tokenRefresh.fix.zh)}</p>
         <CheckGroup title={t("Verified", "已验证")}>
           <Verified />
         </CheckGroup>
@@ -1113,7 +1125,7 @@ const verificationArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <p className="w-full text-sm text-pretty break-keep">
-        {t("Expired tokens now refresh before the check. I’ve verified that everything works.", "过期的令牌现在会先刷新再检查。我已经验证过，一切正常。")}
+        {t(`${tokenRefresh.fix.en} I’ve verified that everything works.`, `${tokenRefresh.fix.zh}我已经验证过，一切正常。`)}
       </p>
     )
   },
@@ -1321,7 +1333,7 @@ function Answer({
   children?: React.ReactNode
 }) {
   const t = useT()
-  const answer = useAnswer()
+  const answer = useWrongAnswer()
   return (
     <Message className="w-full">
       <MessageContent>
@@ -1507,7 +1519,7 @@ function ToolResultsThumb() {
     <ThumbCard>
       <span className="flex items-center gap-1.5">
         <OctagonXIcon aria-hidden="true" className="text-destructive size-3" />
-        <span className="font-mono text-[9px] leading-none">npm test</span>
+        <span className="font-mono text-[9px] leading-none">{tokenRefresh.testCommand}</span>
       </span>
       <span className="bg-code ring-foreground/5 flex flex-col gap-0.5 rounded-md p-1.5 font-mono text-[8px] leading-tight ring-1">
         <span className="text-muted-foreground">✓ {t(`${passed} passed`, `${passed} 个通过`)}</span>

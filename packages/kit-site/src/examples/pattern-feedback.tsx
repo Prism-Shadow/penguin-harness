@@ -5,9 +5,10 @@ import { ChevronLeftIcon, ChevronRightIcon, CopyIcon, RefreshCcwIcon, ThumbsDown
 
 import { Button, Message, MessageContent, MessageFooter, Suggestion, Suggestions, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit"
 
+// The first answer is right; the retry blames a middleware, the wrong answer a person rates down.
 const answers = [
+  "The refresh starts only when the token expires. Start it 30 seconds early.",
   "The middleware rejects an expired token before it tries to refresh it. Move the refresh above the expiry check.",
-  "Refresh the token in the middleware before checking its expiry; today the check runs first and returns 401.",
 ]
 
 function Action({ label, onClick, pressed, children }: { label: string; onClick?: () => void; pressed?: boolean; children: React.ReactNode }) {

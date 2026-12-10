@@ -6,9 +6,9 @@ import { RotateCcwIcon } from "lucide-react"
 import { Button, Reasoning, ReasoningContent, ReasoningTrigger } from "@prismshadow/penguin-kit"
 
 const thinking =
-  "The test expects 200 after the token expires, so the refresh should run first. The middleware checks the expiry before it refreshes, so an expired token is rejected before it can be renewed."
+  "The test expects a refresh 30 s before expiry and sees none. scheduleRefresh waits for expiresAt, so the first request after it fails with 401."
 const answer =
-  "The middleware rejects an expired token before it tries to refresh it. Move the refresh above the expiry check."
+  "The refresh starts only when the token expires. Start it 30 seconds early."
 
 // Reasoning opens while the thinking streams and folds itself once it ends, so the answer is the
 // first thing to read.
