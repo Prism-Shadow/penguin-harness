@@ -48,7 +48,7 @@ const question = "Why does pnpm install fail in CI?"
 const script: Step[] = [
   {
     type: "reasoning",
-    text: "CI installs with a frozen lockfile, so the install stops when package.json and pnpm-lock.yaml disagree. I should check what the last commit changed, then reproduce the install.",
+    text: "CI installs with a frozen lockfile, so the install stops when `package.json` and `pnpm-lock.yaml` disagree. I should check what the last commit changed, then reproduce the install.",
     ms: 2000,
   },
   { type: "tool", command: "pnpm --version", ms: 700, output: versions.pnpm },
@@ -70,10 +70,15 @@ const script: Step[] = [
   { type: "sleep", ms: 1000 },
   {
     type: "text",
-    text: "The Vite bump changed package.json without updating pnpm-lock.yaml, so the frozen install fails. Run pnpm install locally and commit the lockfile.",
+    text: "The Vite bump changed `package.json` without updating `pnpm-lock.yaml`, so the frozen install fails. Run `pnpm install` locally and commit the lockfile.",
     ms: 1600,
   },
 ]
+
+/** Text with its `code` spans in the code face; a span still streaming in is code already. */
+function withCode(text: string) {
+  return text.split("`").map((part, i) => (i % 2 ? <code key={i} className="font-mono">{part}</code> : part))
+}
 
 const total = script.reduce((sum, step) => sum + step.ms, 0)
 
@@ -143,7 +148,7 @@ function ThinkingRow({ text, running }: { text: string; running: boolean }) {
   return (
     <TraceCollapsible open={open ?? running} onOpenChange={setOpen}>
       <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
-      <TraceCollapsibleContent className="whitespace-pre-wrap">{text}</TraceCollapsibleContent>
+      <TraceCollapsibleContent className="whitespace-pre-wrap">{withCode(text)}</TraceCollapsibleContent>
     </TraceCollapsible>
   )
 }
@@ -269,7 +274,7 @@ export function TraceDemo() {
               )}
             </Trace>
           )}
-          {text && <p>{text}</p>}
+          {text && <p>{withCode(text)}</p>}
         </MessageContent>
       </Message>
       {!playing && (
