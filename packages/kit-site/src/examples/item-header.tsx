@@ -38,7 +38,7 @@ export function ItemHeaderDemo() {
     <div className="flex w-full max-w-xl flex-col gap-6">
       <ItemGroup className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {models.map((model) => (
-          <Item key={model.name} variant="outline">
+          <Item key={model.name} variant="outline" className="sm:content-start">
             {/* Below sm the cards stack, so each one turns into a row with a
                 thumbnail beside the name instead of a full-width image on top. */}
             <ItemMedia variant="image" className="size-12 sm:hidden">
