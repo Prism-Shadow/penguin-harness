@@ -139,10 +139,24 @@ describe.skipIf(process.platform !== "win32")("the installed Windows data locati
     fs.writeFileSync(pointer, "relative", "utf16le");
     expect(() => resolveRoot()).toThrow(/Invalid Windows data location/);
   });
+});
+
+// Setup's move is Windows-only, but the rewrite it triggers at the first start is not: it runs
+// here on every platform so a Linux CI run covers it too.
+describe("relocating Project paths after the data root moved", () => {
+  let scratch: string;
+
+  beforeEach(() => {
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), "penguin-relocate-"));
+  });
+
+  afterEach(() => {
+    fs.rmSync(scratch, { recursive: true, force: true });
+  });
 
   it("relocates config paths and workspace memory for both projects/ and top-level legacy Projects", async () => {
-    const oldData = path.join(control, "data");
-    const newData = path.join(base, "data");
+    const oldData = path.join(scratch, "old", "data");
+    const newData = path.join(scratch, "new", "data");
     const legacyWorkspace = path.join(
       oldData,
       "legacy_proj",
