@@ -291,7 +291,19 @@ export async function extractTarballToDirectory(
     let hasBindingGyp = false;
     const extractedFiles = new Set<string>();
     const openStreams = new Set<WriteStream>();
-    const fileStream = createReadStream(filePath);
+    // Every stream this extraction opened, settled once its descriptor is closed. The promise
+    // settles only after all of them: a WriteStream destroyed before its open completes still
+    // creates its file, so a caller removing `destDir` straight after a refusal would otherwise
+    // race files still being opened and fail with ENOTEMPTY instead of the refusal.
+    const closed: Promise<void>[] = [];
+    const tracked = <S extends NodeJS.EventEmitter>(stream: S): S => {
+      closed.push(new Promise<void>((done) => stream.once("close", () => done())));
+      return stream;
+    };
+    const afterClose = (settle: () => void) => {
+      void Promise.all(closed).then(settle);
+    };
+    const fileStream = tracked(createReadStream(filePath));
 
     const fail = (err: TarballError) => {
       if (settled) return;
@@ -299,7 +311,7 @@ export async function extractTarballToDirectory(
       fileStream.destroy();
       for (const ws of openStreams) ws.destroy();
       openStreams.clear();
-      reject(err);
+      afterClose(() => reject(err));
     };
 
     const maybeFinish = () => {
@@ -318,12 +330,9 @@ export async function extractTarballToDirectory(
         return;
       }
       settled = true;
-      resolve({
-        manifestText:
-          manifestChunks === null ? null : Buffer.concat(manifestChunks).toString("utf8"),
-        hasBindingGyp,
-        files: [...extractedFiles],
-      });
+      const manifestText =
+        manifestChunks === null ? null : Buffer.concat(manifestChunks).toString("utf8");
+      afterClose(() => resolve({ manifestText, hasBindingGyp, files: [...extractedFiles] }));
     };
 
     const parser = new tar.Parser({
@@ -401,7 +410,7 @@ export async function extractTarballToDirectory(
           return;
         }
         const mode = ((entry.mode ?? 0) & 0o111) !== 0 ? 0o755 : 0o644;
-        const ws = createWriteStream(target, { mode });
+        const ws = tracked(createWriteStream(target, { mode }));
         openStreams.add(ws);
         pendingWrites += 1;
 
