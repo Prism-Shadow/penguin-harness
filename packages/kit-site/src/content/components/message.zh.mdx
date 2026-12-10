@@ -1,12 +1,12 @@
 ---
 title: Message
-description: Displays a message in a conversation, with optional avatar, header, footer, and alignment.
-descriptionZh: "在对话中展示一条消息，可选头像、页头、页脚和对齐方式。"
+description: "Lays out one turn of a chat: the avatar, the side and the sender’s name around a Bubble."
+descriptionZh: "排好对话中的一条消息：气泡周围的头像、左右位置和发送者名称。"
 base: base
 component: true
 ---
 
-{/* en: sha256:0d1a59fe4117 */}
+{/* en: sha256:d118561576c5 */}
 
 <ComponentPreview
   name="message-demo"
@@ -44,13 +44,13 @@ import {
 <Message>
   <MessageAvatar>
     <Avatar>
-      <AvatarImage src="/avatars/02.png" alt="@shadcn" />
-      <AvatarFallback>CN</AvatarFallback>
+      <AvatarImage src="/avatars/02.png" alt="Agent" />
+      <AvatarFallback>A</AvatarFallback>
     </Avatar>
   </MessageAvatar>
   <MessageContent>
     <Bubble>
-      <BubbleContent>How can I help you today?</BubbleContent>
+      <BubbleContent>Tests pass. The deploy is waiting for your approval.</BubbleContent>
     </Bubble>
   </MessageContent>
 </Message>
@@ -175,7 +175,7 @@ MessageGroup
     <MarkerIcon>
       <Spinner />
     </MarkerIcon>
-    <MarkerContent>Checking the logs...</MarkerContent>
+    <MarkerContent>Checking the logs…</MarkerContent>
   </Marker>
 </Message>
 ```

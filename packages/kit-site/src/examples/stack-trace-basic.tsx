@@ -11,7 +11,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const STACK = `TypeError: Cannot read properties of undefined (reading 'map')
-    at UserList (app/components/user-list.tsx:15:23)
+    at SessionList (src/components/session-list.tsx:15:23)
     at renderWithHooks (node_modules/react-dom/cjs/react-dom.development.js:14985:18)
     at mountIndeterminateComponent (node_modules/react-dom/cjs/react-dom.development.js:17811:13)
     at beginWork (node_modules/react-dom/cjs/react-dom.development.js:19049:16)

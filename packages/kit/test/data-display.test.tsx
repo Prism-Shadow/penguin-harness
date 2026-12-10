@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { ElapsedTime, formatDuration } from "../src/components/elapsed-time"
+import { Countdown, ElapsedTime, formatDuration } from "../src/components/elapsed-time"
 import { KitProvider } from "../src/components/kit-provider"
 import { fileKind } from "../src/components/file-icon"
 import { StagedProgress, StagedProgressStage } from "../src/components/staged-progress"
@@ -35,6 +35,16 @@ describe("formatDuration", () => {
       </KitProvider>
     )
     expect(html).toContain("1 分 08 秒")
+  })
+})
+
+describe("Countdown", () => {
+  it("aligns a clock to the end and a short reading to the start", () => {
+    const to = Date.now() + 9_000
+    expect(renderToStaticMarkup(<Countdown to={to} />)).toContain("text-end")
+    const short = renderToStaticMarkup(<Countdown to={to} format="short" />)
+    expect(short).toContain("text-start")
+    expect(short).not.toContain("text-end")
   })
 })
 

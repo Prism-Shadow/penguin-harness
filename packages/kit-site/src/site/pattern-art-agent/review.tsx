@@ -48,7 +48,11 @@ function ChangedFiles({ actions = true }: { actions?: boolean }) {
     <Changes>
       <ChangesHeader>
         <FileDiffIcon />
-        <ChangesTitle>{t("3 files changed", "改动了 3 个文件")}</ChangesTitle>
+        {/* Below sm the header shortens to the count, so the noun isn't cut next to the actions. */}
+        <ChangesTitle>
+          <span className="sm:hidden">{t("3 files", "3 个文件")}</span>
+          <span className="max-sm:hidden">{t("3 files changed", "改动了 3 个文件")}</span>
+        </ChangesTitle>
         {actions ? (
           <ChangesAction className="gap-1">
             <Button size="xs" variant="ghost" tabIndex={-1}>

@@ -34,12 +34,12 @@ import {
 ```tsx
 <FieldSet>
   <FieldLegend>Profile</FieldLegend>
-  <FieldDescription>This appears on invoices and emails.</FieldDescription>
+  <FieldDescription>People you share a Project with see this.</FieldDescription>
   <FieldGroup>
     <Field>
       <FieldLabel htmlFor="name">Full name</FieldLabel>
-      <Input id="name" autoComplete="off" placeholder="Mira Chen" />
-      <FieldDescription>This appears on invoices and emails.</FieldDescription>
+      <Input id="name" autoComplete="off" placeholder="Mia Lin" />
+      <FieldDescription>Shown in the sidebar.</FieldDescription>
     </Field>
     <Field>
       <FieldLabel htmlFor="username">Username</FieldLabel>
@@ -47,8 +47,8 @@ import {
       <FieldError>Choose another username.</FieldError>
     </Field>
     <Field orientation="horizontal">
-      <Switch id="newsletter" />
-      <FieldLabel htmlFor="newsletter">Subscribe to the newsletter</FieldLabel>
+      <Switch id="run-email" />
+      <FieldLabel htmlFor="run-email">Email me when a run finishes</FieldLabel>
     </Field>
   </FieldGroup>
 </FieldSet>
@@ -141,7 +141,7 @@ import { Input } from "@prismshadow/penguin-kit"
 
 ## Input Group
 
-Add addons, buttons, and helper content to inputs.
+Icons, text and buttons inside an input’s border.
 
 - Exports: `InputGroup`, `InputGroupAddon`, `InputGroupButton`, `InputGroupText`, `InputGroupInput`, `InputGroupTextarea`, `inputGroupAddonVariants`, `inputGroupButtonVariants`
 - Full page, every example's source inline: `/docs/components/input-group.md` on the kit site
@@ -226,7 +226,7 @@ Props and `ref` go to the `<input>`, so label it with a [Field](forms.md#field) 
 
 ## Textarea
 
-Displays a form textarea or a component that looks like a textarea.
+Multi-line text input, such as a prompt or a commit message.
 
 - Exports: `Textarea`
 - Full page, every example's source inline: `/docs/components/textarea.md` on the kit site
@@ -292,7 +292,7 @@ NumberInput
 
 ## Select
 
-Displays a list of options for the user to pick from—triggered by a button.
+Pick one value from a list that opens from a button, for when the options are too many to show at once.
 
 - Exports: `Select`, `SelectContent`, `SelectGroup`, `SelectItem`, `SelectLabel`, `SelectScrollDownButton`, `SelectScrollUpButton`, `SelectSeparator`, `SelectTrigger`, `SelectValue`
 - Base UI: https://base-ui.com/react/components/select
@@ -528,7 +528,7 @@ import { Checkbox } from "@prismshadow/penguin-kit"
 
 ## Radio Group
 
-A set of checkable buttons—known as radio buttons—where no more than one of the buttons can be checked at a time.
+Pick exactly one of a few options that should all stay in view.
 
 - Exports: `RadioGroup`, `RadioGroupItem`
 - Base UI: https://base-ui.com/react/components/radio-group
@@ -566,7 +566,7 @@ RadioGroup
 
 ## Switch
 
-A control that allows the user to toggle between checked and not checked.
+Turns a setting on or off, and the change takes effect at once.
 
 - Exports: `Switch`
 - Base UI: https://base-ui.com/react/components/switch
@@ -584,7 +584,7 @@ import { Switch } from "@prismshadow/penguin-kit"
 
 ## Slider
 
-An input where the user selects a value from within a given range.
+Set a number in a range by dragging, such as volume or temperature.
 
 - Exports: `Slider`
 - Base UI: https://base-ui.com/react/components/slider

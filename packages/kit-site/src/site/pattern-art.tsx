@@ -849,7 +849,7 @@ function ApprovalHero() {
             <Tool state="output-available">
               <ToolHeader>
                 <ToolTitle>
-                  {t("Run", "运行")} <code className="font-mono">{command}</code>
+                  {t("Ran", "运行了")} <code className="font-mono">{command}</code>
                 </ToolTitle>
               </ToolHeader>
             </Tool>

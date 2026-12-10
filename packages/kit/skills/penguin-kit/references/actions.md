@@ -60,7 +60,7 @@ ButtonGroup
 
 ## Toggle
 
-A two-state button that can be either on or off.
+A button that stays pressed, such as Bold.
 
 - Exports: `Toggle`, `toggleVariants`
 - Base UI: https://base-ui.com/react/components/toggle
@@ -78,7 +78,7 @@ import { Toggle } from "@prismshadow/penguin-kit"
 
 ## Toggle Group
 
-A set of two-state buttons that can be toggled on or off.
+A row of toggles where one or several stay pressed, such as filters or text styles.
 
 - Exports: `ToggleGroup`, `ToggleGroupItem`
 - Base UI: https://base-ui.com/react/components/toggle-group

@@ -26,7 +26,7 @@ const replies: Record<string, string> = {
   "Add a dark mode toggle":
     "Added a ModeToggle to the site header. It calls setTheme from next-themes.",
   "Fix the failing build":
-    "The build failed on a missing import in app/page.tsx. I added it and the build passes.",
+    "The build failed on a missing import in packages/web/src/app.tsx. I added it and the build passes.",
   "Write tests for the form":
     "Added four tests in signup-form.test.tsx. They cover the empty, invalid and valid states.",
   "Upgrade to Next.js 16":

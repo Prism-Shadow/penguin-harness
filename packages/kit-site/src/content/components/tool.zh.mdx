@@ -144,7 +144,7 @@ export function ToolPartView({ part }: { part: ToolPart }) {
 
 一个 `TraceCollapsible`。
 
-| Prop | 类型 | 默认值 | 说明 |
+| 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `state` | `"input-streaming" \| "input-available" \| "approval-requested" \| "approval-responded" \| "output-available" \| "output-error" \| "output-denied" \| "output-cancelled"` | `"output-available"` | 调用进行到哪一步。优先于 `ToolHeader` 的 `state`。 |
 
@@ -152,7 +152,7 @@ export function ToolPartView({ part }: { part: ToolPart }) {
 
 以 `ToolStatusIcon` 开头的那一行。调用进行中时标题会闪烁。
 
-| Prop | 类型 | 默认值 | 说明 |
+| 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `type` | `` `tool-${string}` \| "dynamic-tool" `` | - | AI SDK 消息片段的类型；没有 `title` 也没有 children 时，`tool-web_search` 显示为「web_search」。 |
 | `toolName` | `string` | - | `dynamic-tool` 显示的名称。 |
@@ -169,7 +169,7 @@ export function ToolPartView({ part }: { part: ToolPart }) {
 
 ### ToolInput
 
-| Prop | 类型 | 默认值 | 说明 |
+| 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `input` | `unknown` | - | 参数，以 JSON 显示（React 元素原样显示）。children 会替换代码块。 |
 
@@ -177,7 +177,7 @@ export function ToolPartView({ part }: { part: ToolPart }) {
 
 没有 `output`、`errorText` 或 children 时不渲染任何内容。
 
-| Prop | 类型 | 默认值 | 说明 |
+| 属性 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `output` | `unknown` | - | 结果：React 元素原样显示，字符串作为文字，其他以 JSON 显示。用 children 可以按你的方式渲染。 |
 | `errorText` | `string` | - | 错误信息，显示在危险样式的代码块里。 |

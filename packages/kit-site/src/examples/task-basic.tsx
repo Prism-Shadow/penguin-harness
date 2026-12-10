@@ -26,7 +26,7 @@ export function TaskBasic() {
                 <SearchIcon />
               </TraceIcon>
               <TraceTitle>
-                Searched for <code className="font-mono">app/page.tsx</code>
+                Searched for <code className="font-mono">packages/web/src/app.tsx</code>
               </TraceTitle>
             </TraceLine>
             <a href="#task">
@@ -35,7 +35,7 @@ export function TaskBasic() {
                   <FileTextIcon />
                 </TraceIcon>
                 <TraceTitle>
-                  Read <code className="font-mono">app/page.tsx</code>
+                  Read <code className="font-mono">packages/web/src/app.tsx</code>
                 </TraceTitle>
               </TraceLine>
             </a>
@@ -51,7 +51,7 @@ export function TaskBasic() {
                   <FileTextIcon />
                 </TraceIcon>
                 <TraceTitle>
-                  Read <code className="font-mono">app/layout.tsx</code>
+                  Read <code className="font-mono">packages/web/src/main.tsx</code>
                 </TraceTitle>
               </TraceLine>
             </a>

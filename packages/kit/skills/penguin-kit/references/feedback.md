@@ -50,7 +50,7 @@ Alert (or AlertBanner)
 
 ## Progress
 
-Displays an indicator showing the completion progress of a task, typically displayed as a progress bar.
+How far a task with a known end has got, such as an upload or an install.
 
 - Exports: `Progress`, `ProgressTrack`, `ProgressIndicator`, `ProgressLabel`, `ProgressValue`
 - Base UI: https://base-ui.com/react/components/progress
@@ -135,7 +135,7 @@ With no children, `UsageBar` renders a track alone.
 
 ## Spinner
 
-An indicator that can be used to show a loading state.
+Shows that something is loading, inline or in a button.
 
 - Exports: `LoadingDots`, `Spinner`
 - Full page, every example's source inline: `/docs/components/spinner.md` on the kit site
@@ -152,7 +152,7 @@ import { Spinner } from "@prismshadow/penguin-kit"
 
 ## Toast
 
-A succinct message that is displayed temporarily.
+A short message about something that just happened, which goes away on its own.
 
 - Exports: `Toaster`, `Toast`, `ToastAction`, `ToastClose`, `ToastContent`, `ToastDescription`, `ToastPortal`, `ToastProvider`, `ToastTitle`, `ToastViewport`, `createToastManager`, `toast`, `useToastManager`
 - Types: `ToastCallOptions`, `ToastPosition`, `ToastPromiseOptions`
