@@ -20,7 +20,7 @@ export function PlanActions() {
     <Plan className="max-w-md">
       <PlanHeader>
         <PlanTitle>Plan: add dark mode</PlanTitle>
-        <PlanDescription>3 steps</PlanDescription>
+        <PlanDescription className="hidden sm:inline">3 steps</PlanDescription>
         <PlanAction>
           <PlanTrigger />
           <Button size="xs" variant="outline">
