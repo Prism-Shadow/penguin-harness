@@ -154,9 +154,9 @@
     "@prismshadow/penguin-library-workbench": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "commander": "^13.0.0",
-    "hono": "4.13.13",
+    "hono": "4.13.24",
     "react": "^19.1.0",
-    "react-router": "^8.3.0"
+    "react-router": "^8.5.3"
   },
   "devDependencies": {
     "@types/react": "^19.1.0",

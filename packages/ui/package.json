@@ -61,7 +61,7 @@
   "dependencies": {
     "@shikijs/langs": "^4.3.1",
     "@shikijs/themes": "^4.3.1",
-    "katex": "^0.16.47",
+    "katex": "^0.19.1",
     "mdast-util-gfm-footnote": "^2.1.0",
     "mdast-util-gfm-strikethrough": "^2.0.0",
     "mdast-util-gfm-table": "^2.0.0",

@@ -92,7 +92,7 @@
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "hono": "4.13.13"
+    "hono": "4.13.24"
   },
   "devDependencies": {
     "@types/node": "^24",
@@ -103,7 +103,7 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",
-    "react-router": "^8.3.0",
+    "react-router": "^8.5.3",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"
   },
