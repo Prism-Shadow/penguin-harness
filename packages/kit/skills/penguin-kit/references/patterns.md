@@ -1111,7 +1111,7 @@ It names the query and clears the filters in one press.
 The highlight shows why each row matched, even on a field the list hides.
 **Don’t**
 
-Nothing shows why Release notes matched “auth”.
+Nothing shows why “Bump Vite and fix the build” matched “flaky”.
 
 ### Related
 

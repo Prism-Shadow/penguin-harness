@@ -117,6 +117,7 @@ const sessionData = {
       zh: "排查 Windows 安装程序从 0.2.18 升级后为什么会留下一个空的程序文件夹，以及卸载时是否也会出现同样的问题",
     },
     project: "penguin-harness", model: "opus", machine: "local", status: "done", when: { ago: 45 }, unread: true, channel: true,
+    files: [{ path: "packages/desktop/build/windows-program-directory.nsh", added: 18, removed: 6 }],
     summary: {
       en: "The upgrade removes the old files but not the folder, because the uninstaller of 0.2.18 still holds a handle on it. The new installer waits for that process to exit, then deletes the folder, and logs the path it removed so support can check it.",
       zh: "升级会删掉旧文件，却留下文件夹，因为 0.2.18 的卸载程序还占着它。新的安装程序会等这个进程退出后再删除文件夹，并把删除的路径写进日志，方便支持人员核对。",
@@ -168,12 +169,19 @@ export const tokenRefresh = {
   title: { en: "Fix token refresh", zh: "修复令牌刷新" },
   project: "penguin-harness" as Project,
   model: "opus" as ModelKey,
-  /** The tests under src/auth, all passing once it is fixed. */
+  /** The test that fails until the fix, and the tests under src/auth, all passing once it is fixed. */
+  failure: "FAIL src/auth/refresh.test.ts\n  ✕ refreshes 30 s before expiry\n    Expected 1 call, received 0",
   tests: 24,
   /** How long the run took, in minutes, and how many steps its trace holds. */
   minutes: 14,
   steps: 86,
-  reads: ["src/auth/refresh.ts", "src/auth/session.ts", "src/auth/token.ts", "src/api/client.ts"],
+  /** The branch it works on, and the pull request it opens. */
+  branch: "fix/refresh",
+  pr: 482,
+  /** What it cost, against the session's limit, in dollars: the Cost and Subagents pictures split
+   *  the same $1.64 by kind (0.71 + 0.38 + 0.24 + 0.31) and by agent (0.20 + 0.31 + 0.98 + 0.15). */
+  cost: { spent: 1.64, limit: 2 },
+  reads: ["src/auth/refresh.ts", "src/auth/session.ts", "src/auth/token.ts", "src/auth/refresh.test.ts", "src/api/client.ts", "src/api/retry.ts"],
   files: [
     { path: "src/auth/refresh.ts", added: 2, removed: 1 },
     { path: "src/api/client.ts", added: 9, removed: 2 },

@@ -765,7 +765,7 @@ function OfflineSession({
         ) : delivered ? (
           <>
             <Sent>{t("Open a pull request for it", "为它开一个 PR")}</Sent>
-            <span className="text-sm text-pretty">{t("Opened #482.", "已开 #482。")}</span>
+            <span className="text-sm text-pretty">{t(`Opened #${tokenRefresh.pr}.`, `已开 #${tokenRefresh.pr}。`)}</span>
           </>
         ) : (
           <Sent

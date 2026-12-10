@@ -105,6 +105,7 @@ import {
 
 import { AgentSays, Composer, UserSays } from "./pattern-art-agent/common"
 import { Pin } from "./pattern-art"
+import { tokenRefresh } from "../blocks/demo-data"
 import { usePrefs } from "./prefs"
 
 /**
@@ -613,11 +614,11 @@ const subagentArt: Record<string, () => React.ReactNode> = {
 /* Tool results                                                                                  */
 /* -------------------------------------------------------------------------------------------- */
 
-const testFailure = "FAIL src/auth/session.test.ts\n  ✕ refreshes an expired token (31 ms)\n    Expected: 200\n    Received: 401"
+const testFailure = tokenRefresh.failure
 
 function ReadGroup({ open = false }: { open?: boolean }) {
   const t = useT()
-  const files = ["src/auth/session.ts", "src/auth/token.ts", "src/auth/refresh.ts", "src/auth/index.ts", "src/server.ts", "package.json"]
+  const files = tokenRefresh.reads
   return (
     <TraceCollapsible defaultOpen={open}>
       <TraceCollapsibleTrigger tabIndex={-1}>
@@ -625,7 +626,7 @@ function ReadGroup({ open = false }: { open?: boolean }) {
           <TraceIcon>
             <FileTextIcon />
           </TraceIcon>
-          <TraceTitle>{t("Read 6 files", "读取了 6 个文件")}</TraceTitle>
+          <TraceTitle>{t(`Read ${tokenRefresh.reads.length} files`, `读取了 ${tokenRefresh.reads.length} 个文件`)}</TraceTitle>
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
@@ -666,7 +667,7 @@ function EditedFiles() {
     <Changes className="w-full">
       <ChangesHeader>
         <FileDiffIcon />
-        <ChangesTitle>{t("2 files changed", "改动了 2 个文件")}</ChangesTitle>
+        <ChangesTitle>{t(`${tokenRefresh.files.length} files changed`, `改动了 ${tokenRefresh.files.length} 个文件`)}</ChangesTitle>
         <ChangesAction>
           <Button variant="ghost" size="xs" tabIndex={-1}>
             {t("Review", "审查")}
@@ -674,10 +675,7 @@ function EditedFiles() {
         </ChangesAction>
       </ChangesHeader>
       <ChangesList>
-        {[
-          { path: "src/auth/refresh.ts", a: 12, d: 3 },
-          { path: "src/auth/session.test.ts", a: 4, d: 0 },
-        ].map((f) => (
+        {tokenRefresh.files.map(({ path, added: a, removed: d }) => ({ path, a, d })).map((f) => (
           <ChangesItem key={f.path}>
             <ChangesItemIcon>
               <FilePenIcon />
