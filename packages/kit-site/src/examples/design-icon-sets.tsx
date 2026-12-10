@@ -35,7 +35,7 @@ export function DesignIconSets() {
         <ul className="bg-sidebar text-sidebar-foreground flex flex-col gap-0.5 rounded-lg border p-2 text-sm">
           {/* Controls stay in Kubai's line style; only destinations take a colour. */}
           <li className="text-muted-foreground flex h-8 items-center gap-1 px-2 text-xs font-medium">
-            <span className="min-w-0 flex-1 truncate">Projects</span>
+            <span className="min-w-0 flex-1 truncate">Workspace</span>
             <NavIcon icon={ChevronDownIcon} aria-hidden />
             <NavIcon icon={PlusIcon} aria-hidden />
           </li>
