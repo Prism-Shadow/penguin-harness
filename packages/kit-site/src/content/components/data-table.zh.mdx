@@ -8,7 +8,7 @@ links:
   doc: https://tanstack.com/table/latest/docs/overview
 ---
 
-{/* en: sha256:bd9d83951bc3 */}
+{/* en: sha256:ec4db62c8dfe */}
 
 <ComponentPreview
   name="data-table-demo"
@@ -329,7 +329,7 @@ export const columns = columnHelper.columns([
 ])
 ```
 
-其他单元格和表头也可以用同样的方法格式化。
+其他单元格和表头也按同样的方法格式化。
 
 </Steps>
 
@@ -393,7 +393,7 @@ export const columns = columnHelper.columns([
 ])
 ```
 
-在 `cell` 函数里可以用 `row.original` 访问这一行的数据。比如用 `row.original.id` 向你的 API 发送 DELETE 请求。
+`cell` 函数里的 `row.original` 是这一行的数据，比如要放进 DELETE 请求的 `id`。
 
 </Steps>
 
@@ -789,7 +789,7 @@ export function DataTable<TData extends RowData>({
 
 ### 显示已选行数 \{#show-selected-rows\}
 
-用 `table.getFilteredSelectedRowModel()` API 显示已选的行数。
+用 `table.getFilteredSelectedRowModel()` 统计已选的行数。
 
 ```tsx fragment
 <div className="flex-1 text-sm text-muted-foreground">

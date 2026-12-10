@@ -216,19 +216,17 @@ export function ExampleComboboxMultiple() {
 
 ### Basic
 
-A combobox with a list of models.
-
 <ComponentPreview name="combobox-basic" />
 
 ### Multiple
 
-A combobox with multiple selection using `multiple` and `ComboboxChips`.
+Set `multiple` and show the picks as `ComboboxChips`.
 
 <ComponentPreview name="combobox-multiple" />
 
 ### Clear Button
 
-Use the `showClear` prop to show a clear button. Translate its label in `KitProvider` (see [i18n](/docs/i18n)).
+`showClear` adds a button that clears the value. Translate its label in `KitProvider` (see [i18n](/docs/i18n)).
 
 <ComponentPreview name="combobox-clear" />
 
@@ -240,37 +238,37 @@ Use `ComboboxGroup` and `ComboboxSeparator` to group items.
 
 ### Custom Item Rendering
 
-You can render a custom component inside `ComboboxItem`.
+A `ComboboxItem` can hold any content, not just text.
 
 <ComponentPreview name="combobox-custom" />
 
 ### Invalid
 
-Use the `aria-invalid` prop to make the combobox invalid.
+Set `aria-invalid` when the value fails validation; the input shows the error style.
 
 <ComponentPreview name="combobox-invalid" />
 
 ### Disabled
 
-Use the `disabled` prop to disable the combobox.
+`disabled` blocks typing and picking.
 
 <ComponentPreview name="combobox-disabled" />
 
 ### Auto Highlight
 
-Use the `autoHighlight` prop to automatically highlight the first item on filter.
+Set `autoHighlight` so the first match is highlighted as the reader types, and Enter picks it.
 
 <ComponentPreview name="combobox-auto-highlight" />
 
 ### Popup
 
-You can trigger the combobox from a button or any other component by using the `render` prop. Move the `ComboboxInput` inside the `ComboboxContent`.
+To open the combobox from a button or another component, use the `render` prop and move the `ComboboxInput` inside the `ComboboxContent`.
 
 <ComponentPreview name="combobox-popup" />
 
 ### Input Group
 
-You can add an addon to the combobox by using the `InputGroupAddon` component inside the `ComboboxInput`.
+Put an `InputGroupAddon` inside `ComboboxInput` for an icon or a prefix.
 
 <ComponentPreview name="combobox-input-group" />
 

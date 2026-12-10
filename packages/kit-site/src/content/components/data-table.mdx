@@ -329,7 +329,7 @@ export const columns = columnHelper.columns([
 ])
 ```
 
-You can use the same approach to format other cells and headers.
+Format other cells and headers the same way.
 
 </Steps>
 
@@ -393,7 +393,7 @@ export const columns = columnHelper.columns([
 ])
 ```
 
-You can access the row data using `row.original` in the `cell` function. For example, use `row.original.id` to send a DELETE request to your API.
+In the `cell` function, `row.original` is the row’s data, such as the `id` to send in a DELETE request.
 
 </Steps>
 
@@ -789,7 +789,7 @@ This adds a checkbox to each row and a checkbox in the header to select all rows
 
 ### Show selected rows
 
-You can show the number of selected rows using the `table.getFilteredSelectedRowModel()` API.
+Count the selected rows with `table.getFilteredSelectedRowModel()`.
 
 ```tsx fragment
 <div className="flex-1 text-sm text-muted-foreground">
