@@ -3,7 +3,6 @@
 import * as React from "react"
 import { FindBar, FindBarControls, FindBarInput, Item, ItemContent, ItemGroup, ItemTitle } from "@prismshadow/penguin-kit"
 
-// Session titles from the shared demo data; three of them share "fix".
 const sessions = [
   "Fix the flaky upload test",
   "Fix flaky e2e in session list",

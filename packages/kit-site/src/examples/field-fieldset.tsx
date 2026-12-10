@@ -21,7 +21,7 @@ export function FieldFieldset() {
         <div className="grid grid-cols-2 gap-4">
           <Field>
             <FieldLabel htmlFor="ssh-user">User</FieldLabel>
-            <Input id="ssh-user" type="text" placeholder="mira" />
+            <Input id="ssh-user" type="text" placeholder={newMachine.user} />
           </Field>
           <Field>
             <FieldLabel htmlFor="ssh-port">Port</FieldLabel>
