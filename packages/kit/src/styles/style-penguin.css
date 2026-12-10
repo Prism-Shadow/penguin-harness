@@ -4553,7 +4553,7 @@
   /* MARK: Descriptions */
   /* Descriptions and agent prose wrap with text-wrap: pretty, as titles already do, so no
      paragraph ends on one character ("…状/态。") or one short word. */
-  :is(.pk-card-description, .pk-dialog-description, .pk-sheet-description, .pk-drawer-description, .pk-empty-description, .pk-field-description, .pk-item-description, .pk-popover-description, .pk-attachment-description, .pk-confirmation-description, .pk-plan-description, .pk-chat-header-description, .pk-page-header-description, .pk-section-description, .pk-stat-description, .pk-timeline-description, .pk-entity-card-description, .pk-stepper-description, .pk-citation-description, .pk-reasoning-content) {
+  :is(.pk-card-description, .pk-dialog-description, .pk-sheet-description, .pk-drawer-description, .pk-empty-description, .pk-field-description, .pk-item-description, .pk-popover-description, .pk-attachment-description, .pk-confirmation-description, .pk-plan-description, .pk-chat-header-description, .pk-page-header-description, .pk-section-description, .pk-stat-description, .pk-timeline-description, .pk-entity-card-description, .pk-stepper-description, .pk-citation-description, .pk-questionnaire-choice-description, .pk-floating-panel-description, .pk-reasoning-content) {
     @apply text-pretty;
   }
 }

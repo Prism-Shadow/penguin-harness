@@ -12,7 +12,7 @@ import {
 const events = [
   { title: "Session started", time: "09:41", description: "Claude Opus 5.5 on build-box-02." },
   { title: "Asked to run pnpm test", time: "09:44", description: "Approved by Mia Lin." },
-  { title: "Opened a pull request", time: "10:02", description: "#4821 Keep the composer's draft when switching sessions." },
+  { title: "Opened a pull request", time: "10:02", description: "#4821 Keep the composer’s draft when switching sessions." },
   { title: "Session finished", time: "10:05" },
 ]
 

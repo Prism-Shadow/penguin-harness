@@ -26,7 +26,8 @@ export function TableDemo() {
       <TableHeader>
         <TableRow>
           <TableHead>Session</TableHead>
-          <TableHead>Model</TableHead>
+          {/* On a phone the model gives way, so status and cost fit without scrolling. */}
+          <TableHead className="hidden sm:table-cell">Model</TableHead>
           <TableHead>Status</TableHead>
           <TableHead className="text-right">Cost</TableHead>
         </TableRow>
@@ -34,8 +35,8 @@ export function TableDemo() {
       <TableBody>
         {sessions.map((session) => (
           <TableRow key={session.title}>
-            <TableCell className="font-medium">{session.title}</TableCell>
-            <TableCell>{session.model}</TableCell>
+            <TableCell className="font-medium max-sm:whitespace-normal">{session.title}</TableCell>
+            <TableCell className="hidden sm:table-cell">{session.model}</TableCell>
             <TableCell>{session.status}</TableCell>
             <TableCell className="text-right tabular-nums">{usd(session.cost)}</TableCell>
           </TableRow>
@@ -43,7 +44,8 @@ export function TableDemo() {
       </TableBody>
       <TableFooter>
         <TableRow>
-          <TableCell colSpan={3}>Total</TableCell>
+          <TableCell colSpan={2}>Total</TableCell>
+          <TableCell className="hidden sm:table-cell" />
           <TableCell className="text-right tabular-nums">{usd(sessions.reduce((sum, s) => sum + s.cost, 0))}</TableCell>
         </TableRow>
       </TableFooter>

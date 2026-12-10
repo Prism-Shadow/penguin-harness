@@ -77,7 +77,7 @@ Pass `finalFocus` to `DialogContent` with a ref to the button that raised the to
 
 ## Promise
 
-Use `toast.promise` to move one toast through loading, success and error. A rejected promise with no `error` shows "Something went wrong".
+Use `toast.promise` to move one toast through loading, success and error. A string is the toast's title, as in Sonner.
 
 <ComponentPreview name="toast-promise" />
 
@@ -117,6 +117,8 @@ These Sonner options fail at type-check:
 | `<Toaster offset>` | None: the stack sits 1rem from the screen edge. |
 
 <ComponentPreview name="toast-sonner" />
+
+A rejected promise with no `error` shows "Something went wrong".
 
 ## API Reference
 

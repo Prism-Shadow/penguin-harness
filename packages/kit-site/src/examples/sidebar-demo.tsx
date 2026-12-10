@@ -91,7 +91,7 @@ const data = {
       icon: MessageCircleIcon,
       isActive: true,
       items: [
-        { title: "Running", url: "#" },
+        { title: "Running", url: "#", isActive: true },
         { title: "Waiting for you", url: "#" },
         { title: "Scheduled", url: "#" },
       ],
@@ -219,6 +219,7 @@ function NavMain({
     items?: {
       title: string
       url: string
+      isActive?: boolean
     }[]
   }[]
 }) {
@@ -244,7 +245,7 @@ function NavMain({
               <SidebarMenuSub>
                 {item.items?.map((subItem) => (
                   <SidebarMenuSubItem key={subItem.title}>
-                    <SidebarMenuSubButton render={<a href={subItem.url} />}>
+                    <SidebarMenuSubButton render={<a href={subItem.url} />} isActive={subItem.isActive}>
                       <span>{subItem.title}</span>
                     </SidebarMenuSubButton>
                   </SidebarMenuSubItem>
@@ -273,9 +274,9 @@ function NavProjects({
     <SidebarGroup className="group-data-[collapsible=icon]:hidden">
       <SidebarGroupLabel>Projects</SidebarGroupLabel>
       <SidebarMenu>
-        {projects.map((item, index) => (
+        {projects.map((item) => (
           <SidebarMenuItem key={item.name}>
-            <SidebarMenuButton render={<a href={item.url} />} isActive={index === 0}>
+            <SidebarMenuButton render={<a href={item.url} />}>
               <NavIcon icon={item.icon} />
               <span>{item.name}</span>
             </SidebarMenuButton>

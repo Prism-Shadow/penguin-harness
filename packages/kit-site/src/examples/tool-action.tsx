@@ -11,7 +11,9 @@ export function ToolActionDemo() {
       <Tool state={cancelled ? "output-cancelled" : "input-available"}>
         <ToolHeader>
           <ToolTitle>
-            {cancelled ? "Cancelled" : "Running"} <code className="font-mono">pnpm e2e</code>
+            {/* On a phone the status icon says it; the command is the fact that must fit. */}
+            <span className="max-sm:sr-only">{cancelled ? "Cancelled" : "Running"} </span>
+            <code className="font-mono">pnpm e2e</code>
           </ToolTitle>
           <ToolDescription>4m 12s</ToolDescription>
           {cancelled ? null : (
