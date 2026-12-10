@@ -29,7 +29,7 @@ export function DesignShapeRadius() {
         <Callout className="top-1 left-[calc(100%-4px)]" reach="w-3">
           radius-xl
         </Callout>
-        <span className="text-sm font-medium">Migrate the docs site</span>
+        <span className="text-sm font-medium">Bump Vite and fix the build</span>
         {/* A pill's corner is its round end; the row runs out to the margin line, 8px past the card. */}
         <span className="relative flex w-[calc(100%+1.5rem)] items-center">
           <Badge variant="secondary">Running</Badge>

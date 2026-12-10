@@ -58,7 +58,7 @@ After the decision:
 12. Replace the buttons with one line that says what was decided and for how far: "Allowed for this session", "Allowed in this project, and saved `Bash(npm test *)`".
 13. A question never times out into Allowed. If the run stops first, say the call was not decided.
 14. List every saved rule in one place, with its effect, its pattern and where it is saved. Removing a rule applies from the next call, and offers Undo in a toast.
-15. A mode (accept edits, plan) changes which calls ask, never what a deny rule blocks.
+15. A mode (Allow edits, plan mode) changes which calls ask, never what a deny rule blocks.
 
 ## Copy
 

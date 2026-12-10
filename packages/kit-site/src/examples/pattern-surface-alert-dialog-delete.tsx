@@ -17,9 +17,9 @@ export function PatternSurfaceAlertDialogDelete() {
       <AlertDialogTrigger render={<Button variant="outline">Delete session</Button>} />
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete “Refactor auth”?</AlertDialogTitle>
+          <AlertDialogTitle>Delete “Draft release notes for 0.3”?</AlertDialogTitle>
           <AlertDialogDescription>
-            The session, its 48 messages and its checkpoints are deleted. This can’t be undone.
+            The session, its messages and its checkpoints are deleted. This can’t be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

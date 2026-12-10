@@ -5,8 +5,8 @@ import * as React from "react"
 import { Button, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle, toast } from "@prismshadow/penguin-kit"
 
 const initial = [
-  { id: "auth", title: "Refactor auth", meta: "12 files changed" },
-  { id: "docs", title: "Write the API docs", meta: "3 files changed" },
+  { id: "releaseNotes", title: "Draft release notes for 0.3", meta: "Done · 10:16" },
+  { id: "auditImporter", title: "Audit theme-pack importer", meta: "Done · 08:16" },
 ]
 
 export function PatternNotifyToastUndo() {

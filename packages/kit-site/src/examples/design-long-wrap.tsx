@@ -4,8 +4,8 @@ import * as React from "react"
 
 import { Badge, Button, Item, ItemContent, ItemDescription, ItemTitle, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit"
 
-const title = "Refactor the billing reconciliation pipeline for multi-currency ledgers"
-const path = "~/work/penguin/packages/billing/src/reconciliation/fixtures/ledger.json"
+const title = "Investigate why the Windows installer leaves an empty program folder behind after an upgrade from 0.2.18"
+const path = "~/Developer/penguin-harness/packages/desktop/build/windows-program-directory.nsh"
 
 /** A path offers a line break after each slash, so it breaks between folders, not inside a name. */
 function Path({ children }: { children: string }) {
@@ -35,7 +35,7 @@ export function DesignLongWrap() {
               </TooltipContent>
             </Tooltip>
             <Badge variant="secondary" className="shrink-0">
-              1.2k
+              +18
             </Badge>
           </div>
           <ItemDescription className="line-clamp-none wrap-anywhere">
