@@ -8,7 +8,7 @@ links:
   doc: https://react-day-picker.js.org
 ---
 
-{/* en: sha256:85d125b1a3d7 */}
+{/* en: sha256:7b9665ac6a85 */}
 
 <ComponentPreview
   name="calendar-demo"
@@ -213,6 +213,16 @@ export function ZhCalendar() {
     </KitProvider>
   )
 }
+```
+
+自定义的日期按钮如果在数字旁多显示了内容（比如上面示例里每天下方的费用），日期的名称里也要读出它。`calendarDayLabel(locale, date, modifiers, detail)` 给出 `Calendar` 在各语言下使用的名称，并把 `detail` 放在日期之后：
+
+```tsx showLineNumbers fragment
+<Calendar
+  labels={{
+    labelDayButton: (date, modifiers) => calendarDayLabel(locale, date, modifiers, cost(date)),
+  }}
+/>
 ```
 
 ## API 参考 \{#api-reference\}

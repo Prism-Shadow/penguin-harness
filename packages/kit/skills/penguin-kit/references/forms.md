@@ -792,7 +792,7 @@ When the popover opens, focus goes to the selected day, or today. Pass `initialF
 
 Picks a date or a range from a month grid.
 
-- Exports: `Calendar`, `CalendarDayButton`
+- Exports: `Calendar`, `CalendarDayButton`, `calendarDayLabel`
 - Base UI: https://react-day-picker.js.org
 - Full page, every example's source inline: `/docs/components/calendar.md` on the kit site
 

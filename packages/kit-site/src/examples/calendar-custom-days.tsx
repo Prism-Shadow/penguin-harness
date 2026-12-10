@@ -4,7 +4,7 @@ import * as React from "react"
 import { addDays } from "date-fns"
 import { type DateRange } from "react-day-picker"
 
-import { Calendar, CalendarDayButton } from "@prismshadow/penguin-kit"
+import { Calendar, CalendarDayButton, calendarDayLabel, useKitLocale } from "@prismshadow/penguin-kit"
 import { Card, CardContent } from "@prismshadow/penguin-kit"
 
 // What the agents spent that day: little at the weekend, more on weekdays.
@@ -14,6 +14,7 @@ const cost = (date: Date) =>
     : `$${3 + (date.getDate() % 5)}`
 
 export function CalendarCustomDays() {
+  const locale = useKitLocale()
   const [range, setRange] = React.useState<DateRange | undefined>({
     from: new Date(new Date().getFullYear(), 11, 8),
     to: addDays(new Date(new Date().getFullYear(), 11, 8), 10),
@@ -31,18 +32,9 @@ export function CalendarCustomDays() {
           captionLayout="dropdown"
           className="[--cell-size:--spacing(10)] md:[--cell-size:--spacing(12)]"
           labels={{
-            // The cost is part of each day's name, right after the day number, so the name
-            // contains the visible "1 $4" and screen readers hear the cost too.
+            // The cost is part of each day's name, so screen readers hear it too.
             labelDayButton: (date, modifiers) =>
-              `${modifiers.today ? "Today, " : ""}${date.toLocaleDateString(
-                "en-US",
-                { weekday: "long", month: "long", day: "numeric" }
-              )}, ${cost(date)}${modifiers.selected ? ", selected" : ""}`,
-          }}
-          formatters={{
-            formatMonthDropdown: (date) => {
-              return date.toLocaleString("default", { month: "long" })
-            },
+              calendarDayLabel(locale, date, modifiers, cost(date)),
           }}
           components={{
             DayButton: ({ children, modifiers, day, ...props }) => {
