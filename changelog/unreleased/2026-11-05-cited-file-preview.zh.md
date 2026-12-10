@@ -2,7 +2,7 @@
 
 - **Date:** 2026-11-05
 - **Type:** feature
-- **Scope:** `web`
+- **Scope:** `web`, `library`
 - **PR:** [#1485](https://github.com/Prism-Shadow/penguin-harness/pull/1485)
 - **Issue:** [#1440](https://github.com/Prism-Shadow/penguin-harness/issues/1440)
 
