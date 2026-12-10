@@ -3,7 +3,7 @@
 - **Date:** 2026-12-10
 - **Type:** fix
 - **Scope:** `release`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2117](https://github.com/Prism-Shadow/penguin-harness/pull/2117)
 
 [English](2026-12-10-release-npm-suites-without-docs-bundle.md)
 
