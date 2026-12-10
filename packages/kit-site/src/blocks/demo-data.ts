@@ -7,6 +7,12 @@
 
 export type Lang = "en" | "zh"
 
+/**
+ * Versions: the app runs 0.2.19 and is downloading 0.2.20 (the status page); 0.3 is the next
+ * release, whose notes and checklist are sessions below. The tools are the ones the repo pins.
+ */
+export const versions = { app: "0.2.19", update: "0.2.20", nextRelease: "0.3", pnpm: "10.18.0", vite: "7.3.7" }
+
 /** The person signed in. */
 export const person = { name: "Mia Lin", initials: "ML", email: "mia@example.com" }
 
@@ -181,6 +187,8 @@ export function sessionChanges(s: Session) {
 }
 /** The sessions waiting for an approval. */
 export const waitingSessions = sessionList.filter((s) => s.status === "waiting")
+/** The sessions running now, not waiting: 3. */
+export const runningSessions = sessionList.filter((s) => s.status === "running")
 const activeOn = (machine: MachineKey) => activeSessions.filter((s) => s.machine === machine).length
 
 /** Which day a session belongs to, for lists grouped by day. */
@@ -325,6 +333,15 @@ export type UsagePeriod = ReturnType<typeof usagePeriod>
 export const week = usagePeriod(7)
 /** The last seven days of tokens: what the home Model usage card counts. */
 export const weekTokens = week.tokens
+
+/** Today's cost: the month's cost by today's share of its tokens ($4.85). */
+export const todayCost = costOf(dailyTokensK.slice(-1))
+
+/** The last thirty days: the month the dashboard's 30 days and the month's trends count. */
+export const month = usagePeriod(30)
+
+/** How long the median session ran this month, in minutes: the dashboard's "Median run". */
+export const medianRunMin = 6.4
 
 /** The weekly budget: the last seven days' cost against $50 ($30.62, 61%). */
 export const weeklyBudget = { spent: week.cost, limit: 50 }

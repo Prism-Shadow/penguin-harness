@@ -9,6 +9,10 @@ import {
   StatValue,
 } from "@prismshadow/penguin-kit"
 
+import { medianRunMin, usd, week, weeklyBudget } from "../blocks/demo-data"
+
+const change = week.sessions - week.previous.sessions
+
 export function StatDemo() {
   return (
     <StatGroup className="w-full max-w-2xl [--stat-min:10rem]">
@@ -17,8 +21,10 @@ export function StatDemo() {
           <MessageSquareIcon />
           Sessions
         </StatLabel>
-        <StatValue>128</StatValue>
-        <StatDescription>12 more than last week</StatDescription>
+        <StatValue>{week.sessions}</StatValue>
+        <StatDescription>
+          {change < 0 ? `${-change} fewer than last week` : `${change} more than last week`}
+        </StatDescription>
       </Stat>
       <Stat variant="outline">
         <StatLabel>
@@ -26,9 +32,10 @@ export function StatDemo() {
           Spend
         </StatLabel>
         <StatValue>
-          $42.10<StatUnit>of $50</StatUnit>
+          {usd(weeklyBudget.spent)}
+          <StatUnit>{`of $${weeklyBudget.limit}`}</StatUnit>
         </StatValue>
-        <StatDescription>Resets Monday at 00:00</StatDescription>
+        <StatDescription>Last 7 days</StatDescription>
       </Stat>
       <Stat variant="outline">
         <StatLabel>
@@ -36,7 +43,8 @@ export function StatDemo() {
           Median run
         </StatLabel>
         <StatValue>
-          4.2<StatUnit>min</StatUnit>
+          {medianRunMin}
+          <StatUnit>min</StatUnit>
         </StatValue>
         <StatDescription>Across all machines</StatDescription>
       </Stat>
