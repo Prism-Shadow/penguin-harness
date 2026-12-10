@@ -45,6 +45,7 @@
     "@penguinharness/task-manager": "workspace:*",
     "@penguinharness/trace-lookup": "workspace:*",
     "@penguinharness/use-bento-slides": "workspace:*",
+    "@penguinharness/use-keenable": "workspace:*",
     "@prismshadow/a2ui": "workspace:*",
     "@prismshadow/mmsp": "^0.5.13",
     "@prismshadow/penguin-core": "workspace:*",
