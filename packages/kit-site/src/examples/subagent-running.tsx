@@ -19,7 +19,7 @@ export function SubagentRunning() {
             <TraceIcon>
               <LoaderCircleIcon className="animate-spin" />
             </TraceIcon>
-            <TraceTitle>Running the research agent</TraceTitle>
+            <TraceTitle>Running the Planner agent</TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent keepMounted>
@@ -28,13 +28,13 @@ export function SubagentRunning() {
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle>Ran <code className="font-mono">grep -rn cacheKey scripts</code></TraceTitle>
+              <TraceTitle>Ran <code className="font-mono">grep -rn refresh packages/web/test</code></TraceTitle>
             </TraceLine>
             <TraceLine status="running">
               <TraceIcon>
                 <LoaderCircleIcon className="animate-spin" />
               </TraceIcon>
-              <TraceTitle>Running <code className="font-mono">sed -n 13,15p scripts/optimize-images.ts</code></TraceTitle>
+              <TraceTitle>Running <code className="font-mono">sed -n 40,50p packages/web/test/session-list.spec.ts</code></TraceTitle>
             </TraceLine>
           </Trace>
         </TraceCollapsibleContent>

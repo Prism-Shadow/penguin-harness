@@ -14,8 +14,8 @@ export function TypographyHeadingText() {
         Each machine runs its own agent host. Connect one with{" "}
         <InlineCode>penguin connect</InlineCode> and it appears here.
       </Text>
-      <Text variant="muted">Last checked 2 minutes ago.</Text>
-      <Text variant="caption">Machines that stay offline for 30 days are removed.</Text>
+      <Text variant="muted">gpu-runner was last seen 2 days ago.</Text>
+      <Text variant="caption">A session can’t start on a machine that is offline.</Text>
     </div>
   )
 }

@@ -9,23 +9,36 @@ import {
   TimelineTitle,
 } from "@prismshadow/penguin-kit"
 
+import { migrateEvents, sessionChanges, sessionClock, sessions, todayISO } from "../blocks/demo-data"
+
+// The Field migration so far: it is still running.
+const changes = sessionChanges(sessions.migrate)
 const events = [
-  { title: "Session started", time: "09:41", description: "Claude Opus 5.5 on build-box-02." },
-  { title: "Asked to run pnpm test", time: "09:44", description: "Approved by Mia Lin." },
-  { title: "Opened a pull request", time: "10:02", description: "#4821 Keep the composer’s draft when switching sessions." },
-  { title: "Session finished", time: "10:05" },
+  { id: "started", title: "Session started", time: sessionClock(sessions.migrate, "en"), description: "Claude Opus 5.5 on build-box-02." },
+  {
+    id: "test",
+    title: <>Asked to run <code className="font-mono">pnpm test</code></>,
+    time: migrateEvents.askedToTest,
+    description: "Approved by Mia Lin.",
+  },
+  {
+    id: "files",
+    title: `Changed ${changes.files} files`,
+    time: migrateEvents.changedFiles,
+    description: `+${changes.added} −${changes.removed}`,
+  },
 ]
 
 export function TimelineDemo() {
   return (
     <Timeline className="w-full max-w-md">
       {events.map((event) => (
-        <TimelineItem key={event.title}>
+        <TimelineItem key={event.id}>
           <TimelineIndicator />
           <TimelineContent>
             <TimelineHeader>
               <TimelineTitle>{event.title}</TimelineTitle>
-              <TimelineTime dateTime={`2026-12-09T${event.time}`}>{event.time}</TimelineTime>
+              <TimelineTime dateTime={`${todayISO}T${event.time}`}>{event.time}</TimelineTime>
             </TimelineHeader>
             {event.description ? <TimelineDescription>{event.description}</TimelineDescription> : null}
           </TimelineContent>

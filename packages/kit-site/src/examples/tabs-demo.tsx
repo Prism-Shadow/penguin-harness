@@ -59,7 +59,7 @@ export function TabsDemo() {
             <CardTitle>Settings</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Notifications are muted until 9:00.
+            Notifications are on for approvals.
           </CardContent>
         </Card>
       </TabsContent>

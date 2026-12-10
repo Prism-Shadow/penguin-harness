@@ -13,7 +13,7 @@ export function TypographyProse() {
       </p>
       <ul>
         <li>Reading files is allowed by default.</li>
-        <li>Running commands and deploying always ask.</li>
+        <li>Running commands asks once per session; pushing to main always asks.</li>
       </ul>
       <blockquote>Sessions that are already running keep their old policy.</blockquote>
     </Typography>

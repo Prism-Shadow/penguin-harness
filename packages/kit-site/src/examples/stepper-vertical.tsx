@@ -8,8 +8,8 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const steps = [
-  { title: "Check the machine", description: "macOS 27, 12 cores, 64 GB." },
-  { title: "Download the runtime", description: "84.2 MB of 120 MB." },
+  { title: "Check the machine", description: "This Mac: macOS 27 · 12 cores." },
+  { title: "Download the runtime", description: "PenguinHarness 0.2.19" },
   { title: "Start the service" },
   { title: "Choose a default model" },
 ]

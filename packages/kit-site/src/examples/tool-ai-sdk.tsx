@@ -10,7 +10,7 @@ const part = {
   type: "tool-web_search",
   toolCallId: "call_1",
   state: "output-available",
-  input: { query: "emperor penguin diving depth" },
+  input: { query: "PenguinHarness connect a remote machine over SSH" },
 } as const
 
 export function ToolAiSdk() {
@@ -22,8 +22,8 @@ export function ToolAiSdk() {
         <ToolOutput
           output={
             <ul className="list-disc ps-5 text-sm">
-              <li>Emperor penguins dive to about 500 m.</li>
-              <li>The deepest recorded dive is 564 m.</li>
+              <li>Add the machine’s address under Settings › Machines.</li>
+              <li>A session can’t start on a machine that is offline.</li>
             </ul>
           }
         />

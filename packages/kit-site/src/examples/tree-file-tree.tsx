@@ -9,6 +9,7 @@ interface Entry {
   children?: Entry[]
 }
 
+// The penguin-harness repository, with the files the Field migration changed in packages/kit.
 const files: Entry[] = [
   {
     name: "packages",
@@ -16,17 +17,18 @@ const files: Entry[] = [
       {
         name: "kit",
         children: [
-          { name: "src", children: [{ name: "index.ts" }, { name: "tree.tsx" }] },
+          { name: "src", children: [{ name: "components", children: [{ name: "field.tsx" }] }] },
+          { name: "test", children: [{ name: "field.test.tsx" }] },
           { name: "package.json" },
           { name: "tsconfig.json" },
         ],
       },
     ],
   },
-  { name: ".github", children: [{ name: "release.yml" }] },
-  { name: "pnpm-lock.yaml" },
-  { name: "logo.svg" },
+  { name: ".github", children: [{ name: "workflows", children: [{ name: "release.yml" }] }] },
+  { name: "README.md" },
   { name: "install.sh" },
+  { name: "pnpm-lock.yaml" },
 ]
 
 function Entries({ entries, parent }: { entries: Entry[]; parent: string }) {
@@ -50,18 +52,20 @@ function Entries({ entries, parent }: { entries: Entry[]; parent: string }) {
 }
 
 export function TreeFileTree() {
-  const [selected, setSelected] = React.useState("packages/kit/src/tree.tsx")
+  const [selected, setSelected] = React.useState("packages/kit/src/components/field.tsx")
   return (
     <div className="flex w-full max-w-64 flex-col gap-2">
       <Tree
         aria-label="Repository"
         value={selected}
         onValueChange={setSelected}
-        defaultExpanded={["packages", "packages/kit", "packages/kit/src"]}
+        defaultExpanded={["packages", "packages/kit", "packages/kit/src", "packages/kit/src/components"]}
       >
         <Entries entries={files} parent="" />
       </Tree>
-      <p className="text-muted-foreground truncate text-xs">Selected: {selected}</p>
+      <p className="text-muted-foreground truncate text-xs">
+        Selected: <code className="font-mono">{selected}</code>
+      </p>
     </div>
   )
 }

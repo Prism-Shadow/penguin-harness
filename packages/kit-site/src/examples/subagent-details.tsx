@@ -21,7 +21,7 @@ export function SubagentDetails() {
             <TraceIcon>
               <CircleCheckIcon />
             </TraceIcon>
-            <TraceTitle>Ran the research agent</TraceTitle>
+            <TraceTitle>Ran the Planner agent</TraceTitle>
             <TraceDescription>48s</TraceDescription>
           </TraceLine>
         </TraceCollapsibleTrigger>
@@ -32,22 +32,22 @@ export function SubagentDetails() {
               runCommand
             </Badge>
           </div>
-          <p>Find out why image optimization reruns on every deploy.</p>
+          <p>Find out why the session list e2e is flaky.</p>
           <Trace>
             <TraceLine>
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle>Ran <code className="font-mono">grep -rn cacheKey scripts</code></TraceTitle>
+              <TraceTitle>Ran <code className="font-mono">grep -rn refresh packages/web/test</code></TraceTitle>
             </TraceLine>
             <TraceLine>
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle>Ran <code className="font-mono">sed -n 13,15p scripts/optimize-images.ts</code></TraceTitle>
+              <TraceTitle>Ran <code className="font-mono">sed -n 40,50p packages/web/test/session-list.spec.ts</code></TraceTitle>
             </TraceLine>
           </Trace>
-          <p>The cache is keyed on the commit SHA.</p>
+          <p>The test checks the selection before the list has refreshed.</p>
         </TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>

@@ -1,9 +1,10 @@
 import { Suggestion, Suggestions } from "@prismshadow/penguin-kit"
 
+// Follow-ups after the flaky-e2e session found the failing test.
 const followUps = [
-  "Why does the image step rerun?",
-  "Show me the cache key",
-  "Make it skip unchanged images",
+  "Why does the test time out?",
+  "Show me the failing test",
+  "Run it again",
 ]
 
 export function SuggestionsWrap() {
