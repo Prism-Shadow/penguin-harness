@@ -51,12 +51,6 @@
     },
     {
       "check": "43",
-      "file": "packages/kit-site/src/examples/toast-details.tsx",
-      "lang": "en",
-      "text": "Couldn't sync the workspace"
-    },
-    {
-      "check": "43",
       "file": "packages/kit-site/src/examples/typography-demo.tsx",
       "lang": "en",
       "text": "Every tool call an agent makes is checked against the project's policy before it runs. This release makes that check something a person can follow."
