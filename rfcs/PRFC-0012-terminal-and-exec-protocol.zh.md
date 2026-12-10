@@ -87,16 +87,15 @@ Exec 连接在 WebSocket 升级时必须协商子协议 `v5.channel.k8s.io`。�
 | `2` (`0x02`) | `StreamStdErr` | Server -> Client | 原始 `stderr` 字节。不发送空块。 |
 | `3` (`0x03`) | `StreamErr` | Server -> Client | UTF-8 编码的 Kubernetes `Status` JSON，承载最终退出或启动错误。 |
 | `4` (`0x04`) | `StreamResize` | Client -> Server | `tty=false` 时忽略。 |
-| `255` (`0xFF`) | `StreamClose` | 双向 | 固定 2 字节：`[255, targetChannel]`。在不关闭连接的前提下通知单个通道 EOF。 |
+| `255` (`0xFF`) | `StreamClose` | Client -> Server | 固定 2 字节：`[255, targetChannel]`。在不关闭连接的前提下通知单个通道 EOF（如 `[255, 0]` 关闭 `stdin`）。 |
 
 #### 流生命周期、半关闭与状态编码
 
 - **客户端半关闭**：发送 `[255, 0]` 会干净地关闭子进程 `stdin`（发送 EOF）。半关闭之后再收到的 `StreamStdIn` 帧会被静默忽略。
-- **服务端流关闭**：当子进程 `stdout` 或 `stderr` 到达 EOF 时，服务端严格按 FIFO 顺序在该流全部输出帧之后发送 `[255, 1]` 或 `[255, 2]`。
-- **最终状态**：仅在输出流全部排空且子进程退出后，服务端才在通道 `3` 发送 `Status` 帧，紧接 `[255, 3]`，随后以状态码 `1000` 正常关闭 WebSocket：
+- **服务端流结束与最终状态**：服务端**不**向客户端发送通道 `255` 帧（与上游 Kubernetes `client-go` 保持一致——其解复用循环会把服务端发来的 `255` 视为未知流）。仅在输出流全部排空且子进程退出后，服务端才在通道 `3` 发送 `Status` 帧，随后以状态码 `1000` 正常关闭 WebSocket，由正常关闭向客户端各流读取器投递 EOF：
   - 退出码 `0`：`{"metadata":{},"status":"Success"}`。
   - 非零退出码 `N`（被信号终止按 POSIX 约定映为 `128 + signum`）：`status: "Failure"`、`reason: "NonZeroExitCode"`，并在 `details.causes` 中携带 `"reason": "ExitCode"` 与 `"message": "<N>"`。（注意上游 Kubernetes `StatusCause` 的 JSON 字段名为 `"reason"`，与 `metav1.Status` 保持一致。）
-  - 同步或异步启动错误（例如 `ENOENT`）：在通道 `3` 发送 `status: "Failure"` 及错误说明，随后发 `[255, 3]` 并以 `1000` 关闭，确保客户端拿到结构化错误信息而不是不透明的传输层异常断开。
+  - 同步或异步启动错误（例如 `ENOENT`）：在通道 `3` 发送 `status: "Failure"` 及错误说明，随后以 `1000` 关闭，确保客户端拿到结构化错误信息而不是不透明的传输层异常断开。
 - **背压**：当 WebSocket 出站缓冲超过高水位时，服务端暂停对应的子进程输出流，待缓冲回落至低水位以下再恢复；绝不丢弃任何字节。
 - **传输层保活（RFC 6455 Ping/Pong）**：长时命令常有静默期（如远端下载或静默编译），极易触发 NAT 或代理空闲超时，弱网也常留下半开死连接。Exec 服务端发送标准 [RFC 6455](https://datatracker.ietf.org/doc/html/rfc6455) WebSocket `Ping` 控制帧，在持续收不到 `Pong` 时终止死连接。控制帧位于子协议之下，可无侵入地穿越 NAT 与探测死连接，与 `v5.channel.k8s.io` 保持 100% 兼容（区别于 Terminal 协议需要用应用层 `Ping`/`Pong` 携带时间戳做 RTT 合并计算）。
 - **提前断连与弱网边界**：短暂型（Ephemeral）Exec 刻意将进程生命周期绑定到 WebSocket：若客户端在进程退出前断开或保活超时，服务端销毁 `stdin` 并向子进程发送 `SIGTERM`，防止弱网反复重连在远端堆积孤儿进程。因此，单条 Ephemeral Exec 连接无法在完整 TCP 断线后继续无损运行（若仅延迟杀进程而无服务端缓冲与续传游标，重连依然会丢字节、违背 Exec 的无损不变量）。在弱网上执行长时非幂等任务时，调用方应将步骤设计为幂等/可断点续跑，或在交互场景改用可脱离重连的 Terminal 协议，抑或在需要程序化无损重连时叠加可脱离 Exec 资源层（见 [Future possibilities](#future-possibilities)）。
