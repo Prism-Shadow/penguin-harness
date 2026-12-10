@@ -14,11 +14,13 @@ import {
   type PlanStepStatus,
 } from "@prismshadow/penguin-kit"
 
-// "build‑box‑02" is written with a non-breaking hyphen (U+2011): a machine name never splits.
+import { uploadStory } from "../blocks/demo-data"
+
+// The upload story from demo-data: the check reruns the test until the failure shows.
 const initial = [
   { id: "read", title: "Read the failing test", status: "done" },
-  { id: "repro", title: "Reproduce it on build‑box‑02", status: "running" },
-  { id: "fix", title: "Pass the backoff to the uploader", status: "pending" },
+  { id: "repro", title: `Run it ${uploadStory.check.runs} times`, status: "running" },
+  { id: "fix", title: "Wait for the file input", status: "pending" },
 ] satisfies { id: string; title: string; status: PlanStepStatus }[]
 
 export function MotionPlan() {
@@ -28,7 +30,7 @@ export function MotionPlan() {
     setSteps((s) =>
       s.some((x) => x.id === "env")
         ? s.filter((x) => x.id !== "env")
-        : [...s.slice(0, 2), { id: "env", title: "Compare .env.ci with .env.local", status: "pending" }, ...s.slice(2)]
+        : [...s.slice(0, 2), { id: "env", title: "Find where the file input attaches", status: "pending" }, ...s.slice(2)]
     )
   const reorder = () => setSteps((s) => [...s.slice(0, 1), ...s.slice(1).reverse()])
   return (

@@ -27,22 +27,29 @@ import {
   useMessageScrollerVisibility,
 } from "@prismshadow/penguin-kit"
 
+import { sessionChanges, sessions, uploadStory } from "../blocks/demo-data"
+
 type ChatMessage = {
   id: string
   role: "user" | "assistant"
   text: string
 }
 
+// The upload story from demo-data: how often it fails, the check that reruns it, and the pull request that fixes it.
+const { failsOneIn, check, pr } = uploadStory
+const failures = check.runs / failsOneIn
+const changed = sessionChanges(sessions.uploadTest).files
+
 const script: ChatMessage[] = [
   {
     id: "turn-1-user",
     role: "user",
-    text: "The upload test fails about one run in five on CI. Can you find out why?",
+    text: `The upload test fails about 1 run in ${failsOneIn} on CI. Can you find out why?`,
   },
   {
     id: "turn-1-assistant",
     role: "assistant",
-    text: "I ran the upload suite 40 times on `build-box-02` and it failed 7 times, always in `resumes after a dropped connection`.\n\nThe test drops the connection after 200 ms and expects the retry to start within a second. On CI the retry waits for the full backoff, which starts at 1.5 seconds, so the assertion times out before the retry begins.",
+    text: `I ran \`${check.command}\` and it failed ${failures} times, always at the Upload click.\n\nThe test clicks Upload before the file input is attached, so the click lands on nothing and the upload never starts.`,
   },
   {
     id: "turn-2-user",
@@ -52,17 +59,17 @@ const script: ChatMessage[] = [
   {
     id: "turn-2-assistant",
     role: "assistant",
-    text: "CI loads `.env.ci`, which sets `UPLOAD_BACKOFF_MS` to the production value. Your laptop loads `.env.local`, which sets it to 100.\n\nSo the test is not flaky in the usual sense. It depends on an environment value it never sets itself, and CI picks one that is too slow for its timeout.",
+    text: "Your laptop is usually fast enough to attach the input before the test reaches the click. CI’s runners are slower, so the click often comes first.\n\nSo the test isn’t flaky in the usual sense. It races the page, and CI loses the race more often.",
   },
   {
     id: "turn-3-user",
     role: "user",
-    text: "Fix it so the test doesn’t depend on the environment.",
+    text: "Fix it so the test doesn’t depend on timing.",
   },
   {
     id: "turn-3-assistant",
     role: "assistant",
-    text: "I changed the test to pass `backoffMs: 50` to the uploader directly instead of reading the environment, and left `.env.ci` alone.\n\nThe suite passed 40 runs out of 40 on `build-box-02`. The change is on the branch `fix/upload-test-backoff`, ready for review.\n\nBefore you merge, compare the retry timing in the new test with the backoff in `.env.ci`. The test no longer reads that file, so a later change to the production backoff will not show up here, which is what you want, but it also means this test stops catching a backoff that is far too slow.\n\nIf that matters, I can add a separate check that reads `.env.ci` and fails when the first retry would start later than two seconds. It would run in a few milliseconds and keep the two concerns apart.",
+    text: `The test now waits for the file input before it clicks Upload, and ${check.runs} runs in a row pass.\n\nThe change touches ${changed} files, ready for review.\n\nBefore you merge, note what the wait hides: if the input ever gets slow to attach, this test still passes.\n\nIf that matters, I can add a separate check that fails when the input is slow to appear. It keeps the two concerns apart.`,
   },
   {
     id: "turn-4-user",
@@ -72,7 +79,7 @@ const script: ChatMessage[] = [
   {
     id: "turn-4-assistant",
     role: "assistant",
-    text: "I opened the pull request with the 40 test runs attached and asked Leo for a review.\n\nThe branch stays as it is until he replies.",
+    text: `I opened #${pr.number}: Wait for the file input before upload, and asked Leo for a review.\n\nThe branch stays as it is until he replies.`,
   },
 ]
 
