@@ -947,7 +947,7 @@ function SourceList({ pins = false }: { pins?: boolean }) {
             <GlobeIcon aria-hidden="true" className="text-muted-foreground size-4 shrink-0" />
             <span className="min-w-0">
               {t("Session lifetime", "会话有效期")}
-              <span className="text-muted-foreground"> · docs.acme.dev</span>
+              <span className="text-muted-foreground"> · penguin.ooo</span>
             </span>
             {pins ? <Pin n={3} className="static shrink-0" /> : null}
           </li>
