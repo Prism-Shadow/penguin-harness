@@ -4472,11 +4472,13 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     tool: true,
   },
   {
-    // $0.02 an image, counted as 1,000 image output tokens (MMSP 0.6.0).
+    // $0.02 an image, counted as 1,000 image output tokens, and $0.008 per reference image sent,
+    // counted as 1,000 image prompt tokens (MMSP 0.6.0; OpenRouter's endpoints API lists
+    // `input_image` at $0.008). Its higher-tier $0.035 output price is not modelled.
     provider: "openrouter",
     modelId: "bytedance-seed/seedream-5-5",
     displayName: "Seedream 5.5",
-    pricing: usd(0, 0, 0, { image: { output: 20 } }),
+    pricing: usd(0, 0, 0, { image: { cacheWrite: 8, output: 20 } }),
     supportsVision: false,
     tool: true,
     clientType: "openai-image",

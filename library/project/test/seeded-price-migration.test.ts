@@ -124,7 +124,8 @@ describe("the seeded-price migration", () => {
     });
     expect(await pricingOf(svc, "openrouter", "bytedance-seed/seedream-5-5")).toEqual({
       ...perCall,
-      image: { output: 20 },
+      // The reference images it is sent, priced per image, and the images it makes.
+      image: { cache_write: 8, output: 20 },
     });
     const models = (await svc.readRaw(P)).models as Record<string, unknown>[];
     expect(models.find((m) => m.provider === "deepseek")).toMatchObject({
