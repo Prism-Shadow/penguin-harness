@@ -29,6 +29,7 @@ const HEADING = /^( {0,3})(#{1,6})(?=[ \t]|$)/;
 const QUOTE = /^( {0,3})(>[ \t]?)/;
 const LIST = /^([ \t]*)([-*+]|\d{1,9}[.)])(?=[ \t])/;
 const TASK = /^([ \t]+)(\[[ xX]\])(?=[ \t]|$)/;
+const LINK = /\[([^\]\n]+)\]\(([^)\s]*)\)/y;
 const ESCAPABLE = /[!-/:-@[-`{-~]/;
 const WORD = /[\p{L}\p{N}]/u;
 
@@ -104,6 +105,19 @@ function inline(
 ): void {
   let plainFrom = 0;
   let i = 0;
+  // Whether a closer exists depends only on the closing run itself, so a search that found
+  // none for a run kind finds none from any later point either: remember it, which keeps a line
+  // full of unclosed openers linear.
+  const missing = new Set<string>();
+  const closer = (from: number, ch: string, width: number): number => {
+    const kind = ch + width;
+    if (missing.has(kind)) return -1;
+    const found = findCloser(text, from, ch, width);
+    if (found < 0) missing.add(kind);
+    return found;
+  };
+  // A link needs a `](` after its `[`; past the last one, no `[` is worth matching.
+  const lastLinkMiddle = text.lastIndexOf("](");
   const flush = (to: number) => {
     push(text.slice(plainFrom, to), base);
   };
@@ -113,32 +127,22 @@ function inline(
       i += 2;
       continue;
     }
-    if (ch === "`") {
-      const width = runLength(text, i, "`");
-      const close = findRun(text, i + width, "`", width);
+    if (ch === "`" || ch === "*" || ch === "~") {
+      const width = runLength(text, i, ch);
+      const close = opens(text, i, width) ? closer(i + width, ch, width) : -1;
       if (close > i + width) {
         flush(i);
         push(text.slice(i, i + width), [...base, "marker"]);
-        push(text.slice(i + width, close), [...base, "code"]);
+        if (ch === "`") push(text.slice(i + width, close), [...base, "code"]);
+        else inline(text.slice(i + width, close), [...base, ...spanMarks(ch, width)], push);
         push(text.slice(close, close + width), [...base, "marker"]);
         i = plainFrom = close + width;
       } else i += width;
       continue;
     }
-    if (ch === "*" || ch === "~") {
-      const width = runLength(text, i, ch);
-      const span = ch === "~" ? strikeSpan(text, i, width) : starSpan(text, i, width);
-      if (span !== null) {
-        flush(i);
-        push(text.slice(i, i + width), [...base, "marker"]);
-        inline(text.slice(i + width, span), [...base, ...spanMarks(ch, width)], push);
-        push(text.slice(span, span + width), [...base, "marker"]);
-        i = plainFrom = span + width;
-      } else i += width;
-      continue;
-    }
-    if (ch === "[") {
-      const link = /^\[([^\]\n]+)\]\(([^)\s]*)\)/.exec(text.slice(i));
+    if (ch === "[" && i < lastLinkMiddle) {
+      LINK.lastIndex = i;
+      const link = LINK.exec(text);
       if (link) {
         flush(i);
         push("[", [...base, "marker"]);
@@ -160,44 +164,41 @@ function spanMarks(ch: string, width: number): MarkdownMark[] {
   return ["strong", "emphasis"];
 }
 
-/** Where a `*` run opened at `at` closes, or null when it does not open a span. */
-function starSpan(text: string, at: number, width: number): number | null {
-  if (width > 3 || isWord(text[at - 1]) || isSpace(text[at + width])) return null;
-  for (let j = at + width; j < text.length; j++) {
-    if (text[j] === "\\") {
-      j += 1;
-      continue;
-    }
-    if (text[j] !== "*") continue;
-    const run = runLength(text, j, "*");
-    if (run === width && !isSpace(text[j - 1]) && !isWord(text[j + run])) return j;
-    j += run - 1;
-  }
-  return null;
+/** Whether the run of `width` at `at` can open a span: code always, emphasis and strike when flanked. */
+function opens(text: string, at: number, width: number): boolean {
+  const ch = text[at];
+  if (ch === "`") return true;
+  if (isSpace(text[at + width])) return false;
+  if (ch === "~") return width === 2;
+  return width <= 3 && !isWord(text[at - 1]);
 }
 
-/** Where a `~~` run opened at `at` closes, or null when it does not open a span. */
-function strikeSpan(text: string, at: number, width: number): number | null {
-  if (width !== 2 || isSpace(text[at + width])) return null;
-  const close = findRun(text, at + width, "~", 2);
-  return close > at + width && !isSpace(text[close - 1]) ? close : null;
+/**
+ * The start of the first run of exactly `width` `ch`s at or after `from` that can close a span,
+ * or -1. A closing `*` or `~` run follows a character that is neither a space nor a backslash, and
+ * a closing `*` run is not followed by a letter or digit.
+ */
+function findCloser(text: string, from: number, ch: string, width: number): number {
+  for (let j = from; j < text.length; j++) {
+    if (text[j] !== ch) continue;
+    const run = runLength(text, j, ch);
+    if (run === width && closes(text, j, ch, width)) return j;
+    j += run - 1;
+  }
+  return -1;
+}
+
+function closes(text: string, at: number, ch: string, width: number): boolean {
+  if (ch === "`") return true;
+  const before = text[at - 1];
+  if (isSpace(before) || before === "\\") return false;
+  return ch === "~" || !isWord(text[at + width]);
 }
 
 function runLength(text: string, at: number, ch: string): number {
   let end = at;
   while (text[end] === ch) end++;
   return end - at;
-}
-
-/** The start of the next run of exactly `width` `ch`s at or after `from`, or -1. */
-function findRun(text: string, from: number, ch: string, width: number): number {
-  for (let j = from; j < text.length; j++) {
-    if (text[j] !== ch) continue;
-    const run = runLength(text, j, ch);
-    if (run === width) return j;
-    j += run - 1;
-  }
-  return -1;
 }
 
 function isWord(ch: string | undefined): boolean {

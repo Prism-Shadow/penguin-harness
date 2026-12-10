@@ -14,7 +14,7 @@
  * highlight (no value, or an uncontrolled textarea) and while an IME composition is open, so the
  * composing text and its underline look as the platform draws them.
  */
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, Ref, TextareaHTMLAttributes } from "react";
 import { markdownRuns, type MarkdownMark } from "./composer-markdown";
 
@@ -59,6 +59,8 @@ export function ComposerText({
   const [composing, setComposing] = useState(false);
   const value = typeof text.value === "string" ? text.value : "";
   const highlighted = value !== "" && !composing;
+  // Only a change of text redraws the highlight, not every render of the chat input around it.
+  const drawn = useMemo(() => (highlighted ? highlight(value) : null), [highlighted, value]);
 
   // The layer follows the textarea's text width (a scrollbar narrows it) and scroll position.
   const follow = useCallback(() => {
@@ -115,7 +117,7 @@ export function ComposerText({
           ref={page}
           className={`${TEXT} [overflow-wrap:break-word] whitespace-pre-wrap text-fg`}
         >
-          {highlighted && highlight(value)}
+          {drawn}
         </div>
       </div>
     </div>
