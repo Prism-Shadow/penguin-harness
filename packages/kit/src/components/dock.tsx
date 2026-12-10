@@ -17,6 +17,10 @@ import { useKitStrings } from "./kit-provider"
  * draft survives a close. Its tab panels stay mounted too. While it opens and closes, the inside is
  * laid out at the dock's full size and uncovered, so nothing in it reflows mid-motion. The reader
  * sizes it with a `DockResizeHandle`; the size lives in `--dock-size` on the root.
+ *
+ * In a window narrower than 38rem a right dock lies over the main column instead of beside it, at
+ * most as wide as the window, the way the sidebar becomes a sheet on a phone: beside it, the main
+ * column would have no room. `AppShellBody` is the box it lies in.
  */
 type DockSide = "bottom" | "right"
 
@@ -66,7 +70,7 @@ function Dock({
         inert={!open}
         aria-hidden={open ? undefined : true}
         className={cn(
-          "pk-dock relative flex shrink-0 flex-col overflow-hidden data-[side=bottom]:h-(--dock-size) data-[side=bottom]:w-full data-[side=right]:h-full data-[side=right]:w-(--dock-size) data-[state=closed]:data-[side=bottom]:h-0 data-[state=closed]:data-[side=right]:w-0",
+          "pk-dock relative flex shrink-0 flex-col overflow-hidden data-[side=bottom]:h-(--dock-size) data-[side=bottom]:w-full data-[side=right]:h-full data-[side=right]:w-(--dock-size) data-[state=closed]:data-[side=bottom]:h-0 data-[state=closed]:data-[side=right]:w-0 max-[38rem]:data-[side=right]:absolute max-[38rem]:data-[side=right]:inset-y-0 max-[38rem]:data-[side=right]:end-0 max-[38rem]:data-[side=right]:z-20 max-[38rem]:data-[side=right]:max-w-full",
           className
         )}
         {...props}
@@ -75,7 +79,7 @@ function Dock({
             opens from, so its content is uncovered rather than reflowed. */}
         <div
           data-slot="dock-inner"
-          className="pk-dock-inner flex min-h-0 shrink-0 flex-col in-data-[side=bottom]:h-(--dock-size) in-data-[side=bottom]:w-full in-data-[side=right]:h-full in-data-[side=right]:w-(--dock-size)"
+          className="pk-dock-inner flex min-h-0 shrink-0 flex-col in-data-[side=bottom]:h-(--dock-size) in-data-[side=bottom]:w-full in-data-[side=right]:h-full in-data-[side=right]:w-(--dock-size) max-[38rem]:in-data-[side=right]:max-w-[100vw]"
         >
           {children}
         </div>
