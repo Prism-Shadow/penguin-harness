@@ -8,13 +8,13 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Spinner } from "@prismshadow/penguin-kit"
 
-import { machines, models } from "../blocks/demo-data"
+import { machines, models, repoFileCount, sessions } from "../blocks/demo-data"
 
 export default function InputGroupSpinner() {
   return (
     <div className="grid w-full max-w-sm gap-4">
       <InputGroup>
-        <InputGroupInput placeholder="Indexing 1,204 files…" />
+        <InputGroupInput placeholder={`Indexing ${repoFileCount.toLocaleString("en-US")} files…`} />
         <InputGroupAddon align="inline-end">
           <Spinner />
         </InputGroupAddon>
@@ -26,7 +26,7 @@ export default function InputGroupSpinner() {
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder="Fix the flaky upload test" />
+        <InputGroupInput placeholder={sessions.uploadTest.title.en} />
         <InputGroupAddon align="inline-end">
           <InputGroupText>Saving…</InputGroupText>
           <Spinner />

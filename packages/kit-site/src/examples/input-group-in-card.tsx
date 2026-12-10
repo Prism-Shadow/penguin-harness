@@ -18,14 +18,14 @@ import {
   InputGroupTextarea,
 } from "@prismshadow/penguin-kit"
 
-import { sessions, shareUrl } from "../blocks/demo-data"
+import { sessions, shareUrl, supportReplyDays } from "../blocks/demo-data"
 
 export function InputGroupInCard() {
   return (
     <Card className="w-full">
       <CardHeader>
         <CardTitle>Send feedback</CardTitle>
-        <CardDescription>We reply by email within 2 days.</CardDescription>
+        <CardDescription>{`We reply by email within ${supportReplyDays} days.`}</CardDescription>
       </CardHeader>
       <CardContent>
         <FieldGroup>

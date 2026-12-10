@@ -13,6 +13,8 @@ import {
   type FloatingPanelPlacement,
 } from "@prismshadow/penguin-kit"
 
+import { testRun } from "../blocks/demo-data"
+
 const placements: { value: FloatingPanelPlacement; label: string }[] = [
   { value: "top-left", label: "Top left" },
   { value: "top-right", label: "Top right" },
@@ -39,7 +41,7 @@ export default function FloatingPanelPlacementDemo() {
                   <FloatingPanelTitle>Task output</FloatingPanelTitle>
                 </FloatingPanelHeader>
                 <FloatingPanelBody className="text-muted-foreground font-mono text-xs">
-                  ✓ 128 tests passed
+                  {`✓ ${testRun.passed} tests passed`}
                 </FloatingPanelBody>
               </FloatingPanelContent>
             )}

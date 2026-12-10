@@ -7,7 +7,7 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Input } from "@prismshadow/penguin-kit"
 
-import { passwordMinLength, person } from "../blocks/demo-data"
+import { nameLimits, passwordMinLength, person } from "../blocks/demo-data"
 
 export default function FieldInput() {
   return (
@@ -16,7 +16,7 @@ export default function FieldInput() {
         <Field>
           <FieldLabel htmlFor="username">Username</FieldLabel>
           <Input id="username" type="text" placeholder={person.username} />
-          <FieldDescription>3–20 characters; letters, digits and _</FieldDescription>
+          <FieldDescription>{`${nameLimits.username.min}–${nameLimits.username.max} characters; letters, digits and _`}</FieldDescription>
         </Field>
         <Field>
           <FieldLabel htmlFor="password">Password</FieldLabel>

@@ -35,6 +35,8 @@ import {
   SelectValue,
 } from "@prismshadow/penguin-kit"
 
+import { minutesAgo, sessions } from "../blocks/demo-data"
+
 // Entrances animate transform and opacity only, so the row's measured height never changes and
 // anchoring and auto-scroll have nothing to fight. Reduced motion turns them off. Each preset
 // times itself with the kit's motion-overlay pair (--duration-enter, --ease-out) rather than
@@ -115,6 +117,9 @@ function useScriptedChat(script: ChatMessage[], initialCount = 0) {
   }
 }
 
+// The session waiting for approval in demo-data, and the push it asks to run.
+const push = sessions.fixFlaky.waitingFor!.command
+
 const script: ChatMessage[] = [
   {
     id: "anim-1-user",
@@ -124,7 +129,7 @@ const script: ChatMessage[] = [
   {
     id: "anim-1-assistant",
     role: "assistant",
-    text: "One session is waiting. Fix flaky e2e in session list wants to run `git push origin fix/session-list`.\n\nIt has been waiting for 8 minutes.",
+    text: `One session is waiting. Fix flaky e2e in session list wants to run \`${push}\`.\n\nIt has been waiting for ${minutesAgo(sessions.fixFlaky)} minutes.`,
   },
   {
     id: "anim-2-user",
@@ -134,7 +139,7 @@ const script: ChatMessage[] = [
   {
     id: "anim-2-assistant",
     role: "assistant",
-    text: "Allowed `git push origin fix/session-list` once. The fix is on origin, and the pull request is open with Leo as the reviewer.\n\nNothing is merged until he approves.",
+    text: `Allowed \`${push}\` once. The fix is on origin, and the pull request is open with Leo as the reviewer.\n\nNothing is merged until he approves.`,
   },
   {
     id: "anim-3-user",

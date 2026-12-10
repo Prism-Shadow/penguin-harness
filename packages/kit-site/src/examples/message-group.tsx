@@ -10,6 +10,8 @@ import {
   MessageGroup,
 } from "@prismshadow/penguin-kit"
 
+import { teammates } from "../blocks/demo-data"
+
 export function MessageGroupDemo() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-6 py-12">
@@ -25,13 +27,13 @@ export function MessageGroupDemo() {
         <Message>
           <MessageAvatar>
             <Avatar>
-              <AvatarFallback>MC</AvatarFallback>
+              <AvatarFallback>{teammates.mira.initials}</AvatarFallback>
             </Avatar>
           </MessageAvatar>
           <MessageContent>
             <Bubble variant="muted">
               <BubbleContent>
-                Two packages pin different React versions.
+                <code className="font-mono">packages/web</code> and <code className="font-mono">packages/kit</code> pin different React versions.
               </BubbleContent>
             </Bubble>
           </MessageContent>

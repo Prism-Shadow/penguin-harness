@@ -1,17 +1,22 @@
 import { LogView, LogViewContent, LogViewHeader, LogViewTitle } from "@prismshadow/penguin-kit"
 
+import { kitTestRun } from "../blocks/demo-data"
+
+// The kit's run from demo-data: two test files pass, and one test in the third fails.
+const { passing, failing } = kitTestRun
+const passed = passing.reduce((sum, f) => sum + f.tests, 0) + failing.tests - 1
+
 const lines = [
-  "$ pnpm --filter @prismshadow/penguin-kit test",
+  `$ ${kitTestRun.command}`,
   "",
-  " RUN  v4.1.12 /workspace/packages/kit",
+  ` RUN  v${kitTestRun.vitest} /workspace/packages/kit`,
   "",
-  " \u001b[32m✓\u001b[39m test/badge.test.tsx (3 tests) 18ms",
-  " \u001b[32m✓\u001b[39m test/markdown.test.tsx (12 tests) 64ms",
-  " \u001b[31m✗\u001b[39m test/diff.test.tsx > joins changed words separated by spaces",
+  ...passing.map((f) => ` \u001b[32m✓\u001b[39m ${f.file} (${f.tests} tests) ${f.ms}ms`),
+  ` \u001b[31m✗\u001b[39m ${failing.file} > ${failing.test}`,
   "   \u001b[2mExpected\u001b[22m [[0, 9]] \u001b[2mReceived\u001b[22m [[0, 3], [4, 9]]",
   "",
-  " Test Files  \u001b[31m1 failed\u001b[39m | \u001b[32m2 passed\u001b[39m (3)",
-  "      Tests  \u001b[31m1 failed\u001b[39m | \u001b[32m14 passed\u001b[39m (15)",
+  ` Test Files  \u001b[31m1 failed\u001b[39m | \u001b[32m${passing.length} passed\u001b[39m (${passing.length + 1})`,
+  `      Tests  \u001b[31m1 failed\u001b[39m | \u001b[32m${passed} passed\u001b[39m (${passed + 1})`,
 ]
 
 export function LogViewDemo() {

@@ -30,36 +30,41 @@ import {
   TooltipTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { baseUiBump, machines, minutesAgo, nightlyAudit, sessionClock, sessions } from "../blocks/demo-data"
+
 type ChatMessage = {
   id: string
   role: "user" | "assistant"
   text: string
 }
 
+// The night on build-box-02, from demo-data: the audit, the failed Base UI bump and the two sessions running now.
+const { dependencyAudit: audit, bumpBaseUi, migrate, bumpVite } = sessions
+
 const history: ChatMessage[] = [
   { id: "hist-1-user", role: "user", text: "Summarize what happened on build-box-02 overnight." },
   {
     id: "hist-1-assistant",
     role: "assistant",
-    text: "The nightly dependency audit finished at 02:00. It found two packages with a newer patch release and no advisories.\n\nNothing else ran on `build-box-02` until Migrate settings forms to Field started at 11:02.",
+    text: `The nightly dependency audit finished at ${sessionClock(audit, "en")}. It found ${nightlyAudit.patchUpdates} packages with a newer patch release and no advisories.\n\nNo other session ran on \`build-box-02\` until Migrate settings forms to Field started at ${sessionClock(migrate, "en")}.`,
   },
   { id: "hist-2-user", role: "user", text: "Did the failed Base UI bump run again?" },
   {
     id: "hist-2-assistant",
     role: "assistant",
-    text: "No. Bump Base UI to 1.6 failed yesterday at 18:40 and nobody restarted it.\n\nIts log ends in a type error in `packages/kit/src/components/select.tsx`.",
+    text: `No. Bump Base UI to 1.6 failed yesterday at ${sessionClock(bumpBaseUi, "en")} and nobody restarted it.\n\nIts log ends in \`ERR_PNPM_FETCH_404\`: the registry has no \`@base-ui/react@${baseUiBump.missing}\`.`,
   },
   { id: "hist-3-user", role: "user", text: "What is running on it now?" },
   {
     id: "hist-3-assistant",
     role: "assistant",
-    text: "Two sessions: Migrate settings forms to Field, for 14 minutes, and Bump Vite and fix the build, for 3.\n\nEach has its own checkout, so they don’t share a working tree.",
+    text: `${machines.buildBox.sessions} sessions: Migrate settings forms to Field, for ${minutesAgo(migrate)} minutes, and Bump Vite and fix the build, for ${minutesAgo(bumpVite)}.\n\nEach has its own checkout, so they don’t share a working tree.`,
   },
   { id: "hist-4-user", role: "user", text: "Will the Vite bump hit the same error?" },
   {
     id: "hist-4-assistant",
     role: "assistant",
-    text: "Not likely. The Base UI error came from a changed `Select` type, and the Vite bump doesn’t touch the kit.\n\nIf the build breaks, its log stays on `build-box-02` next to the session.",
+    text: "Not likely. The Base UI bump asked for a version the registry doesn’t have, and the Vite bump doesn’t touch Base UI.\n\nIf the build breaks, its log stays on `build-box-02` next to the session.",
   },
   { id: "hist-5-user", role: "user", text: "Keep an eye on both and tell me if either fails." },
   {

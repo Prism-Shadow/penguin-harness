@@ -8,6 +8,8 @@ import {
   ItemTitle,
 } from "@prismshadow/penguin-kit"
 
+import { minutesAgo, sessions } from "../blocks/demo-data"
+
 export function ItemSizeDemo() {
   return (
     <div className="flex w-full max-w-md flex-col gap-6">
@@ -17,7 +19,7 @@ export function ItemSizeDemo() {
         </ItemMedia>
         <ItemContent>
           <ItemTitle>Migrate settings forms to Field</ItemTitle>
-          <ItemDescription>Running for 14 min</ItemDescription>
+          <ItemDescription>{`Running for ${minutesAgo(sessions.migrate)} min`}</ItemDescription>
         </ItemContent>
       </Item>
       <Item variant="outline" size="sm">

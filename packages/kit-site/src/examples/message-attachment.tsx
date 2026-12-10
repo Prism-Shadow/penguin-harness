@@ -14,6 +14,8 @@ import {
 import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
 import { Message, MessageContent } from "@prismshadow/penguin-kit"
 
+import { loginFix } from "../blocks/demo-data"
+
 export function MessageAttachmentDemo() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-8 py-12">
@@ -23,7 +25,7 @@ export function MessageAttachmentDemo() {
             <AttachmentMedia variant="image">
               <img
                 src="/images/login-error.svg"
-                alt="The login page at 390 pixels wide"
+                alt={`The login page at ${loginFix.widthPx} pixels wide`}
               />
             </AttachmentMedia>
           </Attachment>
@@ -38,7 +40,7 @@ export function MessageAttachmentDemo() {
         <MessageContent>
           <Bubble variant="muted">
             <BubbleContent>
-              Fixed in <code className="font-mono">auth/login.tsx</code>. Here is
+              Fixed in <code className="font-mono">{loginFix.file}</code>. Here is
               the diff.
             </BubbleContent>
           </Bubble>
@@ -47,8 +49,8 @@ export function MessageAttachmentDemo() {
               <FileTextIcon />
             </AttachmentMedia>
             <AttachmentContent>
-              <AttachmentTitle>login-fix.diff</AttachmentTitle>
-              <AttachmentDescription>Diff · 4 KB</AttachmentDescription>
+              <AttachmentTitle>{loginFix.diff.name}</AttachmentTitle>
+              <AttachmentDescription>{`Diff · ${loginFix.diff.kb} KB`}</AttachmentDescription>
             </AttachmentContent>
             <AttachmentActions>
               <AttachmentAction

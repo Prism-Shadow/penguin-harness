@@ -25,7 +25,7 @@ const models = [
     credit: "Michael Oeser on Unsplash",
   },
   {
-    name: "GPT-5 mini",
+    name: "Claude Haiku 5.5",
     description: "Cheapest per token",
     image:
       "https://images.unsplash.com/photo-1602146057681-08560aee8cde?q=80&w=640&auto=format&fit=crop",
