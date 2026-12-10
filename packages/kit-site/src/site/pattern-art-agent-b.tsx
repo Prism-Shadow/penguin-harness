@@ -1478,7 +1478,7 @@ function ContextThumb() {
         <Line className="w-1/2" />
         <span className="flex-1" />
         <svg aria-hidden="true" viewBox="0 0 36 36" className="size-4 shrink-0 -rotate-90">
-          <circle cx="18" cy="18" r="14" fill="none" strokeWidth="5" className="stroke-muted" />
+          <circle cx="18" cy="18" r="14" fill="none" strokeWidth="5" className="stroke-foreground/15" />
           <circle cx="18" cy="18" r="14" fill="none" strokeWidth="5" strokeDasharray="88" strokeDashoffset="18" className="stroke-warning" />
         </svg>
       </span>
