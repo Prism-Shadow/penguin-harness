@@ -12,7 +12,7 @@ const TYPE: { cls: string; label: L; sample: L }[] = [
   { cls: "text-2xl font-semibold tracking-tight", label: { en: "Title", zh: "页面标题" }, sample: { en: "Sessions", zh: "会话" } },
   { cls: "text-base font-medium", label: { en: "Card heading", zh: "卡片标题" }, sample: { en: "Approval needed", zh: "需要审批" } },
   { cls: "text-[15px] leading-relaxed", label: { en: "Body", zh: "正文" }, sample: { en: "The agent wants to run the migration.", zh: "Agent 想运行这次迁移。" } },
-  { cls: "text-sm", label: { en: "UI", zh: "界面文字" }, sample: { en: "Allow once", zh: "允许一次" } },
+  { cls: "text-sm", label: { en: "UI", zh: "界面文字" }, sample: { en: "Allow once", zh: "仅本次允许" } },
   { cls: "text-[13px]", label: { en: "Dense UI", zh: "紧凑界面" }, sample: { en: "Nightly dependency audit", zh: "每晚依赖审计" } },
   { cls: "text-xs text-muted-foreground", label: { en: "Caption", zh: "说明文字" }, sample: { en: "Updated 2 min ago", zh: "2 分钟前更新" } },
   { cls: "font-mono text-[13px]", label: { en: "Code", zh: "代码" }, sample: { en: "pnpm test --filter kit", zh: "pnpm test --filter kit" } },
