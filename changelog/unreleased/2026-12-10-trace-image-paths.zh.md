@@ -3,7 +3,7 @@
 - **Date:** 2026-12-10
 - **Type:** feature
 - **Scope:** `core`, `amsp`, `trace`, `server`, `web`, `docs`
-- **PR:** [#0000](https://github.com/Prism-Shadow/penguin-harness/pull/0000)
+- **PR:** [#2134](https://github.com/Prism-Shadow/penguin-harness/pull/2134)
 - **Issue:** [#2104](https://github.com/Prism-Shadow/penguin-harness/issues/2104)
 
 [English](2026-12-10-trace-image-paths.md)

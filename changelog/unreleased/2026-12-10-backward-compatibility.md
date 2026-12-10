@@ -3,13 +3,13 @@
 - **Date:** 2026-12-10
 - **Type:** process
 - **Scope:** `core`, `trace`, `web`
-- **PR:** [#0000](https://github.com/Prism-Shadow/penguin-harness/pull/0000)
+- **PR:** [#2134](https://github.com/Prism-Shadow/penguin-harness/pull/2134)
 
 [中文版](2026-12-10-backward-compatibility.zh.md)
 
 ## What old shape is tolerated
 
-A Trace written before [#0000](https://github.com/Prism-Shadow/penguin-harness/pull/0000), where a user `image_url` record carries the image as a base64 `data:` URL, on a vision model, with no `[attached image: …]` line in the text. Such a Trace keeps working exactly as before. `GenerativeModel` sends the data URL as it is, so a resumed Session gets the same request bytes. `trace-image` decodes the record, and windowed pages reference it. The chat draws the record's image, because the text has no path line. Nothing is migrated or rewritten: the old records stay inline on disk.
+A Trace written before [#2134](https://github.com/Prism-Shadow/penguin-harness/pull/2134), where a user `image_url` record carries the image as a base64 `data:` URL, on a vision model, with no `[attached image: …]` line in the text. Such a Trace keeps working exactly as before. `GenerativeModel` sends the data URL as it is, so a resumed Session gets the same request bytes. `trace-image` decodes the record, and windowed pages reference it. The chat draws the record's image, because the text has no path line. Nothing is migrated or rewritten: the old records stay inline on disk.
 
 ## Scope
 

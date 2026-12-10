@@ -3,13 +3,13 @@
 - **Date:** 2026-12-10
 - **Type:** process
 - **Scope:** `core`, `trace`, `web`
-- **PR:** [#0000](https://github.com/Prism-Shadow/penguin-harness/pull/0000)
+- **PR:** [#2134](https://github.com/Prism-Shadow/penguin-harness/pull/2134)
 
 [English](2026-12-10-backward-compatibility.md)
 
 ## 兼容的旧形态
 
-[#0000](https://github.com/Prism-Shadow/penguin-harness/pull/0000) 之前写下的 Trace：支持图片的模型上，用户 `image_url` 记录以 base64 `data:` URL 携带图片，文本中没有 `[attached image: …]` 行。这样的 Trace 照旧可用：`GenerativeModel` 原样发送 data URL，恢复后的 Session 请求字节不变；`trace-image` 解码该记录，分窗历史页照常引用它；对话页因文本中没有路径行，画出记录中的图片。不迁移、不改写，旧记录在磁盘上保持内联。
+[#2134](https://github.com/Prism-Shadow/penguin-harness/pull/2134) 之前写下的 Trace：支持图片的模型上，用户 `image_url` 记录以 base64 `data:` URL 携带图片，文本中没有 `[attached image: …]` 行。这样的 Trace 照旧可用：`GenerativeModel` 原样发送 data URL，恢复后的 Session 请求字节不变；`trace-image` 解码该记录，分窗历史页照常引用它；对话页因文本中没有路径行，画出记录中的图片。不迁移、不改写，旧记录在磁盘上保持内联。
 
 ## 生效范围
 
