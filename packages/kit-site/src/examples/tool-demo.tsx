@@ -33,11 +33,11 @@ export function ToolDemo() {
       </Tool>
       <Tool state="output-error">
         <ToolHeader>
-          <ToolTitle>Failed to read <code className="font-mono">src/settings/index.tsx</code></ToolTitle>
+          <ToolTitle>Failed to read <code className="font-mono">src/setting.tsx</code></ToolTitle>
         </ToolHeader>
         <ToolContent>
-          <ToolInput input={{ path: "src/settings/index.tsx" }} />
-          <ToolOutput errorText="ENOENT: no such file or directory, open 'src/settings/index.tsx'" />
+          <ToolInput input={{ path: "src/setting.tsx" }} />
+          <ToolOutput errorText="ENOENT: no such file or directory, open 'src/setting.tsx'" />
         </ToolContent>
       </Tool>
       <Tool state="output-denied">
