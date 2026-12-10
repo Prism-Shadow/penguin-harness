@@ -733,7 +733,7 @@ When part of the product stops working, the rest keeps working. Say what failed,
 |---|---|---|
 | Offline banner | You’re offline. Messages you send now are queued and sent when you reconnect. · Retry now | 你已离线。现在发送的消息会先排队，重新连接后再发出。 · 立即重试 |
 | Queued message | Sends when you reconnect | 重新连接后发送 |
-| Provider down | OpenRouter isn’t responding. Sessions that use it are paused. | OpenRouter 没有响应，使用它的会话已暂停。 |
+| Provider down | Anthropic isn’t serving Claude Opus 5.5. Sessions that use it are paused. | Anthropic 暂时无法提供 Claude Opus 5.5，使用它的会话已暂停。 |
 | Paused session | Paused | 已暂停 |
 | Part failed | Couldn’t load the sessions on mac-mini. · Retry | 无法加载 mac-mini 上的会话。 · 重试 |
 | Next try | Trying again in 30 s · Retry now | 30 秒后重试 · 立即重试 |
@@ -1111,7 +1111,7 @@ It names the query and clears the filters in one press.
 The highlight shows why each row matched, even on a field the list hides.
 **Don’t**
 
-Nothing shows why Release notes matched “auth”.
+Nothing shows why “Bump Vite and fix the build” matched “flaky”.
 
 ### Related
 
@@ -1543,7 +1543,7 @@ The agent’s reply looks like the person’s own message.
 The person sees which files they changed, which the agent did, and which both did.
 **Don’t**
 
-Nothing marks whose edit is whose, so undoing the agent also undid the person’s `config.ts`.
+Nothing marks whose edit is whose, so undoing the agent also undid the person’s `refresh.test.ts`.
 **Do**
 
 The history names the agent beside the person who committed.
@@ -1938,7 +1938,7 @@ After the decision:
 12. Replace the buttons with one line that says what was decided and for how far: “Allowed for this session”, “Allowed in this project, and saved `Bash(npm test *)`”.
 13. A question never times out into Allowed. If the run stops first, say the call was not decided.
 14. List every saved rule in one place, with its effect, its pattern and where it is saved. Removing a rule applies from the next call, and offers Undo in a toast.
-15. A mode (accept edits, plan) changes which calls ask, never what a deny rule blocks.
+15. A mode (Allow edits, plan mode) changes which calls ask, never what a deny rule blocks.
 
 #### Copy
 

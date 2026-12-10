@@ -5,14 +5,15 @@ import { XIcon } from "lucide-react"
 
 import { Badge, Button, SearchInput, Status } from "@prismshadow/penguin-kit"
 
-const words = { pending: "Waiting for approval", running: "Running", success: "Completed" } as const
+const words = { pending: "Waiting for approval", running: "Running", success: "Done" } as const
 type State = keyof typeof words
 
+// demo-data's sessions on This Mac: "flaky" matches two of them.
 const sessions: { name: string; status: State }[] = [
-  { name: "Refactor auth middleware", status: "pending" },
-  { name: "Fix the auth token refresh", status: "running" },
-  { name: "Upgrade Base UI", status: "pending" },
-  { name: "Write release notes", status: "success" },
+  { name: "Fix the flaky upload test", status: "running" },
+  { name: "Fix flaky e2e in session list", status: "pending" },
+  { name: "Draft release notes for 0.3", status: "success" },
+  { name: "Audit theme-pack importer", status: "success" },
 ]
 
 function Highlight({ text, query }: { text: string; query: string }) {
@@ -28,7 +29,7 @@ function Highlight({ text, query }: { text: string; query: string }) {
 }
 
 export function PatternSearchFilter() {
-  const [query, setQuery] = React.useState("auth")
+  const [query, setQuery] = React.useState("flaky")
   const [status, setStatus] = React.useState<State | null>("pending")
   const shown = sessions.filter((s) => s.name.toLowerCase().includes(query.trim().toLowerCase()) && (!status || s.status === status))
   return (

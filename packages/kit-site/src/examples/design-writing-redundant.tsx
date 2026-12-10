@@ -22,7 +22,7 @@ export function DesignWritingRedundant() {
       <Item variant="outline" size="sm" className="flex-col items-start sm:flex-row sm:items-center">
         <ItemContent>
           <ItemTitle>Nightly dependency audit</ItemTitle>
-          <ItemDescription>Done · 12:40</ItemDescription>
+          <ItemDescription>Done · 02:00</ItemDescription>
         </ItemContent>
         <ItemActions>
           <Button variant="outline" size="sm" onClick={() => toast("Session moved successfully")}>

@@ -5,10 +5,15 @@ import { SearchXIcon } from "lucide-react"
 
 import { Button, Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle, SearchInput } from "@prismshadow/penguin-kit"
 
-const sessions = ["Refactor auth", "Fix flaky tests", "Upgrade Base UI", "Write release notes"]
+const sessions = [
+  "Fix flaky e2e in session list",
+  "Migrate settings forms to Field",
+  "Draft release notes for 0.3",
+  "Bump Base UI to 1.6",
+]
 
 export function PatternEmptySearch() {
-  const [query, setQuery] = React.useState("flaky e2e")
+  const [query, setQuery] = React.useState("deploy")
   const shown = sessions.filter((s) => s.toLowerCase().includes(query.trim().toLowerCase()))
   return (
     <div className="flex w-full max-w-sm flex-col rounded-xl border">

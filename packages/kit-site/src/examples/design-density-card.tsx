@@ -3,9 +3,9 @@
 import { Button, cn } from "@prismshadow/penguin-kit"
 
 const rows = [
-  { title: "Fix the flaky upload test", meta: "4 min" },
-  { title: "Migrate the docs site", meta: "12 min" },
-  { title: "Nightly dependency audit", meta: "12:40" },
+  { title: "Fix flaky e2e in session list", meta: "8 min" },
+  { title: "Migrate settings forms to Field", meta: "14 min" },
+  { title: "Draft release notes for 0.3", meta: "10:16" },
 ]
 
 /** A redline band: a hatch in the focus-ring hue, with no solid fill, so it reads as a mark, not a surface. */

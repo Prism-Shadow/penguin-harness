@@ -60,6 +60,8 @@ export type Session = {
   context?: { input: number; output: number; reasoning: number; cached: number }
   /** The context a compaction took it from and to, in tokens. */
   compaction?: { before: number; after: number }
+  /** What it did, in a sentence or two, where a screen shows more than the title. */
+  summary?: Record<Lang, string>
   /** For a waiting session, the command it asks to run and why, the same on every screen. */
   waitingFor?: { command: string; reason: Record<Lang, string> }
   unread?: boolean
@@ -114,6 +116,10 @@ const sessionData = {
     title: { en: "Bump Vite and fix the build", zh: "升级 Vite 并修好构建" },
     project: "penguin-harness", model: "sonnet", machine: "buildBox", status: "running", when: { ago: 3 },
     files: [{ path: "package.json", added: 2, removed: 2 }],
+    summary: {
+      en: "The upgrade made the HMR test flaky; it now waits for the reload before it checks the page.",
+      zh: "升级后 HMR 测试变得不稳定，现在它会等页面重新加载完再检查。",
+    },
   },
   releaseNotes: {
     id: "ses_5h0p3",
@@ -132,6 +138,11 @@ const sessionData = {
       zh: "排查 Windows 安装程序从 0.2.18 升级后为什么会留下一个空的程序文件夹，以及卸载时是否也会出现同样的问题",
     },
     project: "penguin-harness", model: "opus", machine: "local", status: "done", when: { ago: 45 }, unread: true, channel: true,
+    files: [{ path: "packages/desktop/build/windows-program-directory.nsh", added: 18, removed: 6 }],
+    summary: {
+      en: "The upgrade removes the old files but not the folder, because the uninstaller of 0.2.18 still holds a handle on it. The new installer waits for that process to exit, then deletes the folder, and logs the path it removed so support can check it.",
+      zh: "升级会删掉旧文件，却留下文件夹，因为 0.2.18 的卸载程序还占着它。新的安装程序会等这个进程退出后再删除文件夹，并把删除的路径写进日志，方便支持人员核对。",
+    },
   },
   releaseChecklist: {
     id: "ses_6k1m8",
@@ -177,6 +188,37 @@ const sessionData = {
 export type SessionId = keyof typeof sessionData
 /** A session's share link: penguin.ooo/s/ses_3m9x7. */
 export const shareUrl = (s: Session) => `https://penguin.ooo/s/${s.id}`
+
+/**
+ * The run the Agent pattern pictures follow (Tool calls, Plan, Streaming, Interrupting, Review and
+ * undo, Cost, Background tasks, Provenance): the agent fixes the token refresh in penguin-harness.
+ * It is the conversation those pictures zoom into, not a row of the session lists, so it is not in
+ * `sessions` and no count includes it. `reads` are the files it reads; `files` the three it changes,
+ * the same three with the same counts on every picture.
+ */
+export const tokenRefresh = {
+  title: { en: "Fix token refresh", zh: "修复令牌刷新" },
+  project: "penguin-harness" as Project,
+  model: "opus" as ModelKey,
+  /** The test that fails until the fix, and the tests under src/auth, all passing once it is fixed. */
+  failure: "FAIL src/auth/refresh.test.ts\n  ✕ refreshes 30 s before expiry\n    Expected 1 call, received 0",
+  tests: 24,
+  /** How long the run took, in minutes, and how many steps its trace holds. */
+  minutes: 14,
+  steps: 86,
+  /** The branch it works on, and the pull request it opens. */
+  branch: "fix/refresh",
+  pr: 482,
+  /** What it cost, against the session's limit, in dollars: the Cost and Subagents pictures split
+   *  the same $1.64 by kind (0.71 + 0.38 + 0.24 + 0.31) and by agent (0.20 + 0.31 + 0.98 + 0.15). */
+  cost: { spent: 1.64, limit: 2 },
+  reads: ["src/auth/refresh.ts", "src/auth/session.ts", "src/auth/token.ts", "src/auth/refresh.test.ts", "src/api/client.ts", "src/api/retry.ts"],
+  files: [
+    { path: "src/auth/refresh.ts", added: 2, removed: 1 },
+    { path: "src/api/client.ts", added: 9, removed: 2 },
+    { path: "src/auth/refresh.test.ts", added: 42, removed: 0 },
+  ],
+}
 export const sessions: Record<SessionId, Session> = sessionData
 
 const NOW = 11 * 60 + 16

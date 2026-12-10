@@ -65,7 +65,7 @@ export function PatternToolResults() {
             <ToolDescription>1 failed</ToolDescription>
           </ToolHeader>
           <ToolContent>
-            <ToolOutput output={"FAIL src/auth/session.test.ts\n  ✕ refreshes an expired token (31 ms)"} />
+            <ToolOutput output={"FAIL src/auth/refresh.test.ts\n  ✕ refreshes 30 s before expiry"} />
           </ToolContent>
         </Tool>
       </Trace>
@@ -73,7 +73,7 @@ export function PatternToolResults() {
       <Changes>
         <ChangesHeader>
           <FileDiffIcon />
-          <ChangesTitle>2 files changed</ChangesTitle>
+          <ChangesTitle>3 files changed</ChangesTitle>
           <ChangesAction>
             <Button variant="ghost" size="xs">
               Review
@@ -86,14 +86,21 @@ export function PatternToolResults() {
               <FilePenIcon />
             </ChangesItemIcon>
             <ChangesPath path="src/auth/refresh.ts" />
-            <ChangesStat additions={12} deletions={3} />
+            <ChangesStat additions={2} deletions={1} />
           </ChangesItem>
           <ChangesItem>
             <ChangesItemIcon>
               <FilePenIcon />
             </ChangesItemIcon>
-            <ChangesPath path="src/auth/session.test.ts" />
-            <ChangesStat additions={4} deletions={0} />
+            <ChangesPath path="src/api/client.ts" />
+            <ChangesStat additions={9} deletions={2} />
+          </ChangesItem>
+          <ChangesItem>
+            <ChangesItemIcon>
+              <FilePenIcon />
+            </ChangesItemIcon>
+            <ChangesPath path="src/auth/refresh.test.ts" />
+            <ChangesStat additions={42} deletions={0} />
           </ChangesItem>
         </ChangesList>
       </Changes>
