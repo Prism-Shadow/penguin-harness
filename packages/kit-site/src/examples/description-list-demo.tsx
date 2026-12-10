@@ -5,16 +5,21 @@ import {
   DescriptionListTerm,
 } from "@prismshadow/penguin-kit"
 
+import { machines, models, sessionClock, sessions } from "../blocks/demo-data"
+
+// The running session on build-box-02 (sessions.migrate in the shared demo data).
+const session = sessions.migrate
+
 export function DescriptionListDemo() {
   return (
     <DescriptionList className="w-full max-w-md">
       <DescriptionListItem>
         <DescriptionListTerm>Model</DescriptionListTerm>
-        <DescriptionListDetails>Opus 5.5</DescriptionListDetails>
+        <DescriptionListDetails>{models[session.model].name}</DescriptionListDetails>
       </DescriptionListItem>
       <DescriptionListItem>
         <DescriptionListTerm>Machine</DescriptionListTerm>
-        <DescriptionListDetails>build-box-02</DescriptionListDetails>
+        <DescriptionListDetails>{machines.buildBox.name}</DescriptionListDetails>
       </DescriptionListItem>
       <DescriptionListItem>
         <DescriptionListTerm>Workspace</DescriptionListTerm>
@@ -29,11 +34,13 @@ export function DescriptionListDemo() {
       </DescriptionListItem>
       <DescriptionListItem>
         <DescriptionListTerm>Started</DescriptionListTerm>
-        <DescriptionListDetails>Today at 09:41</DescriptionListDetails>
+        <DescriptionListDetails>{`Today at ${sessionClock(session, "en")}`}</DescriptionListDetails>
       </DescriptionListItem>
       <DescriptionListItem>
         <DescriptionListTerm>Tokens</DescriptionListTerm>
-        <DescriptionListDetails>48,210</DescriptionListDetails>
+        <DescriptionListDetails>
+          {((session.tokensK ?? 0) * 1000).toLocaleString("en-US")}
+        </DescriptionListDetails>
       </DescriptionListItem>
     </DescriptionList>
   )
