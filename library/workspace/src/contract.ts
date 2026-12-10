@@ -7,6 +7,7 @@ import type {
   WorkspaceFileContent,
   WorkspaceFileReadOptions,
   WorkspaceFileStat,
+  WorkspaceFileStream,
   WorkspaceFilesResponse,
   WorkspaceSearchResponse,
 } from "./types.js";
@@ -22,6 +23,7 @@ export abstract class WorkspaceFiles {
     rel: string,
     options?: WorkspaceFileReadOptions,
   ): Promise<WorkspaceFileContent>;
+  abstract openRead(workspace: string, rel: string): Promise<WorkspaceFileStream>;
   abstract write(
     workspace: string,
     rel: string,

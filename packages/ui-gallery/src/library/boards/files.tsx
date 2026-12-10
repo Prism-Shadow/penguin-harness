@@ -274,8 +274,7 @@ export function FilesBoard() {
               <WorkspaceFileMenuRows
                 target={{ path: "src/rag.ts", kind: "file" }}
                 labels={menuLabels}
-                downloadHref={() => "#"}
-                downloadName={(path) => path.split("/").pop() ?? path}
+                onDownload={() => {}}
                 onCopyPath={noop}
                 onAddToChat={noop}
                 onUploadInto={noop}
@@ -292,8 +291,7 @@ export function FilesBoard() {
               <WorkspaceFileMenuRows
                 target={{ path: "src", kind: "dir" }}
                 labels={menuLabels}
-                downloadHref={() => "#"}
-                downloadName={(path) => path}
+                onDownload={() => {}}
                 onCopyPath={noop}
                 onAddToChat={noop}
                 onUploadInto={noop}

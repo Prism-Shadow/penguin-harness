@@ -556,7 +556,7 @@ export const en: GalleryStrings = {
       loading: {
         title: "Loading",
         description:
-          "The spinner, the waiting state, the progress bar, the staged bar and the transfer row.",
+          "The spinner, the waiting state, the progress bar, the staged bar, the transfer row and the download panel.",
       },
       streaming: {
         title: "Streaming",
@@ -1149,6 +1149,24 @@ export const en: GalleryStrings = {
       transferFill: "Syncing earlier history",
       transferOlder: "Loading earlier messages…",
       transferBodyLabel: "Loading the full text",
+      downloads: "Download panel",
+      downloadsHint:
+        "One row each for a running, a waiting, a finished and a failed download; folded, only the header stays",
+      downloadsTitle: (n: number) => `Downloads (${n} in progress)`,
+      downloadsList: "Downloads",
+      downloadsFold: "Hide downloads",
+      downloadsUnfold: "Show downloads",
+      downloadsClose: "Close",
+      downloadsClear: "Clear finished",
+      downloadsRunning: "1.2 MB/s, 8 s left",
+      downloadsWaiting: "Waiting",
+      downloadsFailed: "Error 413: The file is over the size limit",
+      downloadsCancel: "Cancel",
+      downloadsRetry: "Retry",
+      downloadsOpen: "Open",
+      downloadsShow: "Show in folder",
+      downloadsRemove: "Remove from list",
+      downloadsFolded: "Folded",
       transferTrying: (n: number) => `The machine is not answering, asking again (attempt ${n})`,
       transferRetryIn: (s: number, n: number) =>
         `The machine is not answering, asking again in ${s} s (attempt ${n})`,

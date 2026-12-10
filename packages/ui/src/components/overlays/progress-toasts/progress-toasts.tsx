@@ -15,12 +15,15 @@
  * is indeterminate (a phase with no amount yet, such as counting).
  *
  * The stack sits at the bottom right — clear of the toasts at the top centre — across the width
- * at phone size, portaled above dialogs like the toasts. It lets the pointer through and only the
+ * at phone size, portaled above dialogs like the toasts. Another card that lives in that corner
+ * (the download panel) is handed in as `after` and drawn under the operations, in the same
+ * column, so the two never cover each other. It lets the pointer through and only the
  * cards take it. A visually hidden polite live region reads each shown card's title, which the
  * caller changes on the transitions that matter (started, finished, failed); the figures update
  * too often to be read out and stay in the bar and the visible line.
  */
 import { useEffect, useRef } from "react";
+import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
@@ -196,9 +199,12 @@ function ProgressCard({ item, onClose }: { item: ProgressItem; onClose: () => vo
 export function ProgressStack({
   items,
   onClose,
+  after = null,
 }: {
   items: readonly ProgressItem[];
   onClose: (id: number) => void;
+  /** A card of the caller's drawn under the operations, in the same column. */
+  after?: ReactNode;
 }) {
   const shown = items.filter((i) => i.shown);
   return (
@@ -212,14 +218,18 @@ export function ProgressStack({
       {shown.map((item) => (
         <ProgressCard key={item.id} item={item} onClose={() => onClose(item.id)} />
       ))}
+      {after}
     </div>
   );
 }
 
-/** The operations' stack: mount once at the app root. */
-export function ProgressToasts() {
+/** The operations' stack: mount once at the app root, with the corner's other card as `after`. */
+export function ProgressToasts({ after = null }: { after?: ReactNode } = {}) {
   const items = useStore(progressStore, (s) => s.items);
   // A static render has no document to portal into, and nothing to show there.
   if (typeof document === "undefined") return null;
-  return createPortal(<ProgressStack items={items} onClose={closeProgress} />, document.body);
+  return createPortal(
+    <ProgressStack items={items} onClose={closeProgress} after={after} />,
+    document.body,
+  );
 }

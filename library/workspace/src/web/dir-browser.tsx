@@ -45,6 +45,7 @@ import {
   withExpanded,
   failureNode,
   useProjectIfAny,
+  startDownload,
 } from "@prismshadow/penguin-web/internal";
 import type { FilesScope, Listings, TreeRow } from "@prismshadow/penguin-web/internal";
 
@@ -156,7 +157,12 @@ function DirBrowserBody({
       const name = baseName(path);
       const kind = previewKindFor(name);
       const url = files.fileUrl(path);
-      const base = { path, name, url, downloadUrl: files.fileUrl(path, true) };
+      const base = {
+        path,
+        name,
+        url,
+        onDownload: () => void startDownload({ url: files.fileUrl(path, true), name }),
+      };
       const request = ++previewRequest.current;
       if (kind === "image" || kind === "pdf") {
         // Served from the machine by URL: out of reach, it waits rather than drawing broken.

@@ -15,7 +15,10 @@
  * - Brotli at quality 6: on these answers it is 5–11 % smaller than gzip at the same speed (well
  *   under a millisecond each), while quality 9 takes ten times as long for 1–3 % less and 11 a
  *   hundred times as long for 10–16 % less. Both run in the thread pool, off the event loop.
- * - An answer that is already encoded is left as it is.
+ * - An answer that is already encoded is left as it is, and so is one addressed by byte (it says
+ *   `Accept-Ranges`, or it is a `206`): a downloaded `.json` file. Compressing it would read the
+ *   whole stream into memory, and its `Content-Length` and `Content-Range` would describe bytes
+ *   that never cross, so a resumed download would splice at the wrong offset.
  */
 import { promisify } from "node:util";
 import zlib from "node:zlib";
@@ -63,6 +66,7 @@ export function jsonCompression(): MiddlewareHandler<AppEnv> {
     const res = c.res;
     if (res.body === null || !isJsonAnswer(res.headers) || res.headers.has("content-encoding"))
       return;
+    if (res.status === 206 || res.headers.has("accept-ranges")) return;
     const encoding = pickEncoding(c.req.header("accept-encoding"));
     if (encoding === null) return;
     const body = new Uint8Array(await res.arrayBuffer());

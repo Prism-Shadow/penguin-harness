@@ -67,7 +67,16 @@ export interface FileBrowserPreview {
   url?: string;
   /** A download link in the header when present. */
   downloadUrl?: string;
+  /**
+   * Downloads the file the caller's way (the app's downloader, which lists it with its
+   * progress): the header's download is then a button rather than the link above.
+   */
+  onDownload?: () => void;
 }
+
+/** The header's download, as a link or as a button. */
+const DOWNLOAD_LOOK =
+  "rounded-control px-2.5 py-1 text-xs font-medium text-fg-muted transition-colors duration-150 hover:bg-line-muted hover:text-fg";
 
 export interface FileBrowserProps<Row extends FileTreeRow> {
   rows: readonly Row[];
@@ -322,14 +331,17 @@ export function FileBrowser<Row extends FileTreeRow>({
           <div className={`min-w-0 flex-1 ${reader.findShown ? "md:hidden" : ""}`}>
             <p className="truncate font-mono text-xs text-fg-muted">{headerLine()}</p>
           </div>
-          {preview !== null && preview.downloadUrl !== undefined && (
-            <a
-              href={preview.downloadUrl}
-              download={preview.name}
-              className="rounded-control px-2.5 py-1 text-xs font-medium text-fg-muted transition-colors duration-150 hover:bg-line-muted hover:text-fg"
-            >
+          {preview !== null && preview.onDownload !== undefined ? (
+            <button type="button" onClick={preview.onDownload} className={DOWNLOAD_LOOK}>
               {downloadLabel}
-            </a>
+            </button>
+          ) : (
+            preview !== null &&
+            preview.downloadUrl !== undefined && (
+              <a href={preview.downloadUrl} download={preview.name} className={DOWNLOAD_LOOK}>
+                {downloadLabel}
+              </a>
+            )
           )}
           <ReaderTools reader={reader} />
           <ReaderFindBar

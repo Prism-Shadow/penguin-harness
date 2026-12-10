@@ -16,6 +16,7 @@ export type {
   WorkspaceFileContent,
   WorkspaceFileReadOptions,
   WorkspaceFileStat,
+  WorkspaceFileStream,
 } from "./workspace-files-service.js";
 export type {
   WorkspaceFileEntry,

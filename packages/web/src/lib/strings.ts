@@ -1712,6 +1712,40 @@ export const zh = {
     taskCompleteBody: (session: string): string => `「${session}」已完成，点击查看`,
   },
 
+  /** The download panel (lib/downloads/): its header, each row's words and actions. */
+  downloads: {
+    title: "下载",
+    /** The header while some are under way. */
+    titleActive: (n: number): string => `下载（${n} 项进行中）`,
+    list: "下载列表",
+    expand: "展开下载列表",
+    collapse: "收起下载列表",
+    close: "关闭",
+    clearFinished: "清除已完成",
+    waiting: "等待中",
+    starting: "正在开始…",
+    cancelled: "已取消",
+    interrupted: "已中断",
+    /** Speed in bytes per second, already formatted (`1.2MB`). */
+    speed: (perSecond: string): string => `${perSecond}/s`,
+    /** The speed and the time left, both already formatted (`1.2MB/s`, `8 秒`). */
+    speedAndLeft: (speed: string, left: string): string => `${speed}，剩余 ${left}`,
+    seconds: (n: number): string => `${n} 秒`,
+    minutes: (n: number): string => `${n} 分钟`,
+    hours: (n: number): string => `${n} 小时`,
+    networkDropped: "网络连接中断",
+    /** A failure the server explained: its status and its words. */
+    failedWith: (status: number, reason: string): string => `错误 ${status}：${reason}`,
+    saveFailed: "无法写入文件",
+    cancel: "取消",
+    retry: "重试",
+    open: "打开",
+    showInFolder: "在文件夹中显示",
+    remove: "从列表中移除",
+    /** The command palette's entry that brings the panel back. */
+    showPanel: "显示下载",
+  },
+
   /**
    * The find bar (components/find/find-bar.tsx) and the searchable regions it queries
    * (lib/find-dom.ts). A region's name is both a result row's tag and the subject of the scope
