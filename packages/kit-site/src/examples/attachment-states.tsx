@@ -26,11 +26,11 @@ export function AttachmentStates() {
           <ClockIcon />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>selected-file.pdf</AttachmentTitle>
+          <AttachmentTitle>upload.spec.ts</AttachmentTitle>
           <AttachmentDescription>Ready to upload</AttachmentDescription>
         </AttachmentContent>
         <AttachmentActions>
-          <AttachmentAction aria-label="Remove selected-file.pdf">
+          <AttachmentAction aria-label="Remove upload.spec.ts">
             <XIcon />
           </AttachmentAction>
         </AttachmentActions>
@@ -40,7 +40,7 @@ export function AttachmentStates() {
           <Spinner />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>design-system.zip</AttachmentTitle>
+          <AttachmentTitle>screenshot-failure.png</AttachmentTitle>
           <AttachmentDescription>Uploading · 64%</AttachmentDescription>
         </AttachmentContent>
         <AttachmentActions>
@@ -54,11 +54,11 @@ export function AttachmentStates() {
           <FileTextIcon />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>market-research.pdf</AttachmentTitle>
-          <AttachmentDescription>Processing document</AttachmentDescription>
+          <AttachmentTitle>playwright-report.zip</AttachmentTitle>
+          <AttachmentDescription>Processing report</AttachmentDescription>
         </AttachmentContent>
         <AttachmentActions>
-          <AttachmentAction aria-label="Remove market-research.pdf">
+          <AttachmentAction aria-label="Remove playwright-report.zip">
             <XIcon />
           </AttachmentAction>
         </AttachmentActions>
@@ -68,7 +68,7 @@ export function AttachmentStates() {
           <FileWarningIcon />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>financial-model.xlsx</AttachmentTitle>
+          <AttachmentTitle>build-log.txt</AttachmentTitle>
           <AttachmentDescription>
             Upload failed. Try again.
           </AttachmentDescription>
@@ -77,7 +77,7 @@ export function AttachmentStates() {
           <AttachmentAction aria-label="Retry upload">
             <RefreshCwIcon />
           </AttachmentAction>
-          <AttachmentAction aria-label="Remove financial-model.xlsx">
+          <AttachmentAction aria-label="Remove build-log.txt">
             <XIcon />
           </AttachmentAction>
         </AttachmentActions>
@@ -87,11 +87,11 @@ export function AttachmentStates() {
           <CheckIcon />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>uploaded-report.pdf</AttachmentTitle>
+          <AttachmentTitle>release-notes-0.3.md</AttachmentTitle>
           <AttachmentDescription>Uploaded · 1.8 MB</AttachmentDescription>
         </AttachmentContent>
         <AttachmentActions>
-          <AttachmentAction aria-label="Remove uploaded-report.pdf">
+          <AttachmentAction aria-label="Remove release-notes-0.3.md">
             <XIcon />
           </AttachmentAction>
         </AttachmentActions>

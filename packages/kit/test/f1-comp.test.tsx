@@ -298,3 +298,17 @@ describe("Diff word marks (F1-vis-comp-013)", () => {
     expect(marks).not.toContain("keyof")
   })
 })
+
+// At 390 the split view wrapped `var(--muted-foreground)` every few characters; each side now keeps
+// a minimum width and the pair scrolls sideways in a narrow container (V3R5-ca 390 pass).
+describe("DiffContent split view", () => {
+  it("gives each side a minimum width so narrow containers scroll", () => {
+    const html = renderToStaticMarkup(
+      <Diff before={"a\n"} after={"b\n"}>
+        <DiffContent view="split" />
+      </Diff>
+    )
+    expect(html).toContain("minmax(14rem,1fr)")
+    expect(html).not.toContain("minmax(0,1fr)_auto_auto")
+  })
+})

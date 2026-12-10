@@ -138,7 +138,7 @@ export function DatePickerNaturalLanguage() {
         </InputGroupAddon>
       </InputGroup>
       <FieldDescription>
-        The cleanup session starts on{" "}
+        The cleanup session starts on{locale === "zh" ? null : " "}
         <span className="font-medium whitespace-nowrap text-foreground">{formatDate(date, locale)}</span>
         {locale === "zh" ? "。" : "."}
       </FieldDescription>

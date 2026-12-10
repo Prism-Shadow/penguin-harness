@@ -12,8 +12,9 @@
     @apply h-(--accordion-panel-height) motion-panel text-sm;
   }
 
+  /* Pretty, so a Chinese answer does not end on one character alone (「价。」). */
   .pk-accordion-content-inner {
-    @apply pt-0 pb-2.5;
+    @apply pt-0 pb-2.5 text-pretty;
   }
 
   /* MARK: Alert */
@@ -1774,7 +1775,7 @@
   }
 
   .pk-bubble-content {
-    @apply rounded-[22px] border border-transparent px-3 py-2.5 text-sm leading-relaxed [button,a]:outline-none [button,a]:focus-visible:ring-2 [button,a]:focus-visible:ring-offset-2 [button,a]:focus-visible:ring-offset-background [button,a]:focus-visible:ring-ring group-data-[align=end]/bubble:self-end;
+    @apply rounded-[22px] border border-transparent px-3 py-2.5 text-sm leading-relaxed text-pretty [button,a]:outline-none [button,a]:focus-visible:ring-2 [button,a]:focus-visible:ring-offset-2 [button,a]:focus-visible:ring-offset-background [button,a]:focus-visible:ring-ring group-data-[align=end]/bubble:self-end;
   }
 
   .pk-bubble-variant-default {

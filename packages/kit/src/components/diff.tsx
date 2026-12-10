@@ -258,7 +258,9 @@ function Sign({ kind }: { kind: DiffLine["kind"] | "empty" }) {
 
 /**
  * The lines. `view="unified"` interleaves removed and added lines in one column; `view="split"`
- * puts the old file on the left and the new on the right, and wraps long lines so both fit.
+ * puts the old file on the left and the new on the right, and wraps long lines so both fit. Each side
+ * keeps at least 14rem; in a narrower container the two scroll sideways instead of wrapping every
+ * few characters.
  */
 function DiffContent({
   className,
@@ -383,7 +385,7 @@ function DiffContent({
           className={cn(
             "pk-diff-lines grid",
             view === "split"
-              ? "grid-cols-[auto_auto_minmax(0,1fr)_auto_auto_minmax(0,1fr)]"
+              ? "grid-cols-[auto_auto_minmax(14rem,1fr)_auto_auto_minmax(14rem,1fr)]"
               : wraps
                 ? "grid-cols-[auto_auto_auto_minmax(0,1fr)]"
                 : "min-w-max grid-cols-[auto_auto_auto_1fr]"

@@ -299,3 +299,8 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 - **Scroll Area keeps shadcn's demos**: the horizontal one shows three Unsplash photos with their photographers' credits, and the vertical one lists `v1.2.0-beta.N` tags. Releases (`v0.3.N`) and session screenshots would fit the product; the photos need replacing as assets.
 - **Slider's vertical demo is labelled Bass and Treble** for assistive tech only. Nothing on screen shows it.
 - Closes the R3 b entry: the "..." placeholders in `prompt-input-demo`, `prompt-input-input-group`, `suggestion-demo`, `prompt-input-select` and `spinner-input-group` now end in "…".
+
+## V3 R5 components a (accordion to dropdown-menu)
+
+- **Terminal-style blocks wrap inside names at 390**: code-block's lint output breaks `message-/list.tsx` and the dock terminal breaks `--repeat-each` from its `20`. Both wrap on purpose (the `wrap` toggle is on), and a wrapping terminal breaks where the browser can. The non-wrapping variants scroll instead.
+- **Chinese dates read spaced on screen but are unspaced in the DOM** (「2026年12月12日」): the browser's `text-autospace` adds the gap. The rt scan and AutoCorrect see the literal string; no change needed unless we drop autospace.

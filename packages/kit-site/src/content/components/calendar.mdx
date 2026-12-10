@@ -213,6 +213,16 @@ export function ZhCalendar() {
 }
 ```
 
+A custom day button that shows more than the number, such as the cost under each day in the demo above, should say it in the day's name too. `calendarDayLabel(locale, date, modifiers, detail)` gives the name `Calendar` uses in each language, with your detail after the date:
+
+```tsx showLineNumbers fragment
+<Calendar
+  labels={{
+    labelDayButton: (date, modifiers) => calendarDayLabel(locale, date, modifiers, cost(date)),
+  }}
+/>
+```
+
 ## API Reference
 
 See the [React DayPicker](https://react-day-picker.js.org) documentation for more information on the `Calendar` component.
