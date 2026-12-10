@@ -11,8 +11,13 @@
  * row navigates to `/chat/<sessionId>`; right-clicking (or Shift+F10 / long press) opens the
  * session context menu; clicking the process toggle expands or folds its active tool calls and
  * background commands.
+ *
+ * CPU and memory are sampled only while an administrator has turned collection on (the plugin's
+ * setting, off by default; `systemUsage` in the answer). While it is off the two columns are not
+ * drawn, and a notice under the summary offers an administrator to turn it on in place; a member
+ * is told who can.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import {
   Button,
   Card,
@@ -25,6 +30,7 @@ import {
   ICON_SIZE,
   MenuItem,
   MenuSeparator,
+  Notice,
   PageFrame,
   PageHeader,
   Pill,
@@ -49,7 +55,7 @@ import type {
   TaskTreeResponse,
   TaskUserInfo,
 } from "../types";
-import { getTaskTree, killTaskSession, signalTaskProcess } from "./api";
+import { enableSystemUsage, getTaskTree, killTaskSession, signalTaskProcess } from "./api";
 import { S } from "./strings";
 import { formatCost, formatCpu, formatMemory, formatTokens, touchesTaskTree } from "./task-format";
 
@@ -79,6 +85,66 @@ const COL_STATUS = "w-14 sm:w-16";
 const COL_TOKENS = "w-14 sm:w-20";
 const COL_CPU = "w-11 sm:w-14";
 const COL_MEMORY = "w-14 sm:w-16";
+
+/**
+ * Whether the CPU and memory columns are drawn: false while the server collects no figures. A
+ * server older than the setting sends no `systemUsage` and sampled wherever it could.
+ */
+const UsageShown = createContext(true);
+
+/** A row's CPU and memory cells, or nothing while collection is off. */
+function UsageCells({ cpu, memory }: { cpu: number | null; memory: number | null }) {
+  const words = S.tasks;
+  if (!useContext(UsageShown)) return null;
+  return (
+    <>
+      <span className={`${COL_CPU} text-right font-mono text-fg-muted`}>
+        {formatCpu(cpu, words.unmeasured)}
+      </span>
+      <span className={`${COL_MEMORY} text-right font-mono text-fg-muted`}>
+        {formatMemory(memory, formatBytes, words.unmeasured)}
+      </span>
+    </>
+  );
+}
+
+/**
+ * Collection is off: the administrator's offer to turn it on here, or the member's note. Saving
+ * goes through the plugin's settings group, so the Settings dialog shows the same switch.
+ */
+function UsageOffNotice({ canChange, onChanged }: { canChange: boolean; onChanged: () => void }) {
+  const words = S.tasks;
+  const [busy, setBusy] = useState(false);
+  if (!canChange) {
+    return (
+      <Notice variant="inline" tone="neutral" className="mb-4">
+        {words.usageOffMember}
+      </Notice>
+    );
+  }
+  return (
+    <Notice
+      variant="inline"
+      tone="neutral"
+      className="mb-4"
+      action={{
+        label: words.turnOnUsage,
+        busy,
+        onClick: () => {
+          setBusy(true);
+          enableSystemUsage()
+            .then(onChanged)
+            .catch((err: unknown) =>
+              toastApiError(err, { text: words.turnOnUsageFailed(apiErrorText(err)) }),
+            )
+            .finally(() => setBusy(false));
+        },
+      }}
+    >
+      {words.usageOffAdmin}
+    </Notice>
+  );
+}
 
 /** What the page holds while it reads, and what it shows when the first read fails. */
 interface Loaded {
@@ -337,83 +403,89 @@ export function TaskManagerPage() {
 
   const appCount = tree.users.reduce((n, u) => n + u.apps.length, 0);
   const processCount = allShownSessions.reduce((n, s) => n + s.processes.length, 0);
+  const usageShown = tree.systemUsage?.collecting ?? true;
 
   return (
-    <PageFrame width="xl">
-      <PageHeader title={words.title} info={words.info} actions={viewSwitcher} />
-      <Card padding="sm" className="mb-4">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <GlyphIcon
-              d={ICONS.server}
-              size={ICON_SIZE.inlineGlyph}
-              className="shrink-0 text-fg-muted"
-            />
-            <span className="font-medium text-fg-muted">{words.machine}</span>
-            <span className="font-mono text-sm font-semibold text-fg">{tree.machine}</span>
-            <span className="text-fg-subtle">
-              {words.machineSummary(tree.users.length, appCount)}
-            </span>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-1 tabular-nums">
-            <div className="flex items-baseline gap-1">
-              <span className="text-fg-muted">{words.totalTokens}</span>
-              <span className="font-mono text-sm font-semibold text-fg">
-                {formatTokens(tree.tokens.total)}
-              </span>
-              <span className="text-fg-subtle">({words.requestCount(tree.tokens.requests)})</span>
-            </div>
-            <div className="flex items-baseline gap-1">
-              <span className="text-fg-muted">{words.totalCost}</span>
-              <span className="font-mono text-sm font-semibold text-fg">
-                {formatCost(tree.tokens.cost, words.unmeasured)}
+    <UsageShown.Provider value={usageShown}>
+      <PageFrame width="xl">
+        <PageHeader title={words.title} info={words.info} actions={viewSwitcher} />
+        <Card padding="sm" className="mb-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <GlyphIcon
+                d={ICONS.server}
+                size={ICON_SIZE.inlineGlyph}
+                className="shrink-0 text-fg-muted"
+              />
+              <span className="font-medium text-fg-muted">{words.machine}</span>
+              <span className="font-mono text-sm font-semibold text-fg">{tree.machine}</span>
+              <span className="text-fg-subtle">
+                {words.machineSummary(tree.users.length, appCount)}
               </span>
             </div>
-            <div className="flex items-baseline gap-1">
-              <span className="text-fg-muted">{words.sessionCount}</span>
-              <span className="font-mono text-sm font-semibold text-fg">{totalSessionCount}</span>
-              <span className="text-fg-subtle">({words.processCount(processCount)})</span>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-1 tabular-nums">
+              <div className="flex items-baseline gap-1">
+                <span className="text-fg-muted">{words.totalTokens}</span>
+                <span className="font-mono text-sm font-semibold text-fg">
+                  {formatTokens(tree.tokens.total)}
+                </span>
+                <span className="text-fg-subtle">({words.requestCount(tree.tokens.requests)})</span>
+              </div>
+              <div className="flex items-baseline gap-1">
+                <span className="text-fg-muted">{words.totalCost}</span>
+                <span className="font-mono text-sm font-semibold text-fg">
+                  {formatCost(tree.tokens.cost, words.unmeasured)}
+                </span>
+              </div>
+              <div className="flex items-baseline gap-1">
+                <span className="text-fg-muted">{words.sessionCount}</span>
+                <span className="font-mono text-sm font-semibold text-fg">{totalSessionCount}</span>
+                <span className="text-fg-subtle">({words.processCount(processCount)})</span>
+              </div>
             </div>
           </div>
-        </div>
-      </Card>
-      {allShownSessions.length === 0 ? (
-        <EmptyState title={words.empty} description={words.emptyHint} />
-      ) : viewMode === "flat" ? (
-        <FlatSessionTable
-          sessions={allShownSessions}
-          runningCount={runningCount}
-          shownIdleCount={shownIdleCount}
-          idleTotal={idleTotal}
-          sort={sort}
-          onSort={handleSort}
-          remainingIdleCount={remainingIdleCount}
-          canCollapseIdle={canCollapseIdle}
-          loadingMore={loadingMore}
-          onExpandIdle={expandIdle}
-          onCollapseIdle={collapseIdle}
-          onRefresh={retry}
-        />
-      ) : (
-        <div className="space-y-4">
-          {tree.users.map((user, index) => (
-            <UserSection
-              key={user.userId}
-              machine={tree.machine}
-              user={user}
-              sort={sort}
-              onSort={handleSort}
-              remainingIdleCount={index === tree.users.length - 1 ? remainingIdleCount : 0}
-              canCollapseIdle={index === tree.users.length - 1 ? canCollapseIdle : false}
-              loadingMore={loadingMore}
-              onExpandIdle={expandIdle}
-              onCollapseIdle={collapseIdle}
-              onRefresh={retry}
-            />
-          ))}
-        </div>
-      )}
-    </PageFrame>
+        </Card>
+        {!usageShown && (
+          <UsageOffNotice canChange={tree.systemUsage?.canChange === true} onChanged={retry} />
+        )}
+        {allShownSessions.length === 0 ? (
+          <EmptyState title={words.empty} description={words.emptyHint} />
+        ) : viewMode === "flat" ? (
+          <FlatSessionTable
+            sessions={allShownSessions}
+            runningCount={runningCount}
+            shownIdleCount={shownIdleCount}
+            idleTotal={idleTotal}
+            sort={sort}
+            onSort={handleSort}
+            remainingIdleCount={remainingIdleCount}
+            canCollapseIdle={canCollapseIdle}
+            loadingMore={loadingMore}
+            onExpandIdle={expandIdle}
+            onCollapseIdle={collapseIdle}
+            onRefresh={retry}
+          />
+        ) : (
+          <div className="space-y-4">
+            {tree.users.map((user, index) => (
+              <UserSection
+                key={user.userId}
+                machine={tree.machine}
+                user={user}
+                sort={sort}
+                onSort={handleSort}
+                remainingIdleCount={index === tree.users.length - 1 ? remainingIdleCount : 0}
+                canCollapseIdle={index === tree.users.length - 1 ? canCollapseIdle : false}
+                loadingMore={loadingMore}
+                onExpandIdle={expandIdle}
+                onCollapseIdle={collapseIdle}
+                onRefresh={retry}
+              />
+            ))}
+          </div>
+        )}
+      </PageFrame>
+    </UsageShown.Provider>
   );
 }
 
@@ -424,11 +496,16 @@ export function TaskManagerPage() {
  */
 function MetricSortHeaders({ sort, onSort }: { sort: SortState; onSort: (key: SortKey) => void }) {
   const words = S.tasks;
+  const usageShown = useContext(UsageShown);
   const cols: readonly { key: SortKey; label: string; width: string }[] = [
     { key: "status", label: words.colStatus, width: COL_STATUS },
     { key: "tokens", label: words.colTokens, width: COL_TOKENS },
-    { key: "cpu", label: words.colCpu, width: COL_CPU },
-    { key: "memory", label: words.colMemory, width: COL_MEMORY },
+    ...(usageShown
+      ? [
+          { key: "cpu" as const, label: words.colCpu, width: COL_CPU },
+          { key: "memory" as const, label: words.colMemory, width: COL_MEMORY },
+        ]
+      : []),
   ];
   return (
     <div className={METRIC_ROW_CLASS}>
@@ -767,12 +844,7 @@ function SessionGroup({
           <span className={`${COL_TOKENS} text-right font-mono text-fg-muted`}>
             {formatTokens(tokens.total)}
           </span>
-          <span className={`${COL_CPU} text-right font-mono text-fg-muted`}>
-            {formatCpu(cpu, words.unmeasured)}
-          </span>
-          <span className={`${COL_MEMORY} text-right font-mono text-fg-muted`}>
-            {formatMemory(memory, formatBytes, words.unmeasured)}
-          </span>
+          <UsageCells cpu={cpu} memory={memory} />
         </div>
       </button>
       <Fold open={open} bodyClassName="divide-y divide-line-muted border-t border-line-muted">
@@ -955,12 +1027,7 @@ function SessionRow({
                 <span className={`${COL_TOKENS} text-right font-mono font-medium text-fg`}>
                   {formatTokens(session.tokens.total)}
                 </span>
-                <span className={`${COL_CPU} text-right font-mono text-fg-muted`}>
-                  {formatCpu(session.cpu, words.unmeasured)}
-                </span>
-                <span className={`${COL_MEMORY} text-right font-mono text-fg-muted`}>
-                  {formatMemory(session.memory, formatBytes, words.unmeasured)}
-                </span>
+                <UsageCells cpu={session.cpu} memory={session.memory} />
               </div>
             </button>
           </div>
@@ -1240,12 +1307,7 @@ function ProcessRow({
             <span className={`${COL_TOKENS} text-right font-mono text-fg-subtle`}>
               {words.unmeasured}
             </span>
-            <span className={`${COL_CPU} text-right font-mono text-fg-muted`}>
-              {formatCpu(process.cpu, words.unmeasured)}
-            </span>
-            <span className={`${COL_MEMORY} text-right font-mono text-fg-muted`}>
-              {formatMemory(process.memory, formatBytes, words.unmeasured)}
-            </span>
+            <UsageCells cpu={process.cpu} memory={process.memory} />
           </div>
         </div>
       )}

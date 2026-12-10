@@ -18,6 +18,8 @@
 import { describe, expect, it } from "vitest";
 import { taskRoutes, type TaskRouteDeps } from "../src/server/routes.js";
 import { buildTree, pageKey, tokensBySession, type TreeInput } from "../src/server/tree.js";
+import type { ProcSampler } from "../src/server/proc-table.js";
+import type { TaskTreeResponse } from "../src/types.js";
 import {
   formatCost,
   formatCpu,
@@ -482,6 +484,8 @@ describe("taskRoutes actions (kill session & signal process)", () => {
       },
       userIdOf: () => "u-1",
       now: () => AT,
+      collectsSystemUsage: () => false,
+      isAdminOf: () => false,
       ...over,
     };
   }
@@ -750,5 +754,78 @@ describe("taskRoutes actions (kill session & signal process)", () => {
       "s-sub-running",
       "s-user-idle",
     ]);
+  });
+});
+
+describe("system-usage collection (GET /)", () => {
+  /** A Project whose running Session started one background command. */
+  function depsWith(over: Partial<TaskRouteDeps>): TaskRouteDeps {
+    return {
+      projectsOf: async () => [{ projectId: "demo", name: "Demo", ownerUserId: "u-1" }],
+      agentsOf: async () => [{ agentId: "docs", name: "Docs" }],
+      pagesOf: async () => [],
+      sessionsOf: async () => [session("s-1", "user")],
+      toolCallsOf: () => [],
+      pendingOf: () => [],
+      processesOf: () => [
+        {
+          processId: "proc-1",
+          pid: 4821,
+          cmd: "npm run dev",
+          cwd: "/w",
+          startedAt: AT.getTime(),
+          running: true,
+        },
+      ],
+      usage: { tokensOf: () => [], costsOf: async () => new Map() },
+      userIdOf: () => "u-1",
+      now: () => AT,
+      collectsSystemUsage: () => false,
+      isAdminOf: () => false,
+      ...over,
+    };
+  }
+
+  /** A sampler that counts its reads and answers fixed figures for every pid. */
+  function countingSampler() {
+    const calls = { reads: 0 };
+    const sampler: ProcSampler = {
+      read: async (pids) => {
+        calls.reads += 1;
+        const at = (cpuMs: number) =>
+          new Map(pids.map((pid) => [pid, { cpuMs, memoryBytes: 1024 }] as const));
+        return { before: at(0), after: at(100), elapsedMs: 200 };
+      },
+    };
+    return { sampler, calls };
+  }
+
+  async function tree(deps: TaskRouteDeps): Promise<TaskTreeResponse> {
+    return (await (await taskRoutes(deps).request("/")).json()) as TaskTreeResponse;
+  }
+
+  it("reads nothing while collection is off, and says who may turn it on", async () => {
+    const { sampler, calls } = countingSampler();
+    const member = await tree(depsWith({ sampler }));
+    expect(calls.reads).toBe(0);
+    expect(member.systemUsage).toEqual({ collecting: false, canChange: false });
+    const proc = member.users[0]!.sessions[0]!.processes[0]!;
+    expect(proc).toMatchObject({ pid: 4821, cpu: null, memory: null });
+    const admin = await tree(depsWith({ sampler, isAdminOf: () => true }));
+    expect(admin.systemUsage).toEqual({ collecting: false, canChange: true });
+    expect(calls.reads).toBe(0);
+  });
+
+  it("measures every listed process once collection is on", async () => {
+    const { sampler, calls } = countingSampler();
+    const answer = await tree(depsWith({ sampler, collectsSystemUsage: () => true }));
+    expect(calls.reads).toBe(1);
+    expect(answer.systemUsage).toEqual({ collecting: true, canChange: false });
+    expect(answer.users[0]!.sessions[0]!.processes[0]!).toMatchObject({ cpu: 50, memory: 1024 });
+  });
+
+  it("answers the switch even for a caller with nothing running", async () => {
+    const answer = await tree(depsWith({ projectsOf: async () => [], isAdminOf: () => true }));
+    expect(answer.systemUsage).toEqual({ collecting: false, canChange: true });
   });
 });

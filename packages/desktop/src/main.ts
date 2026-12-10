@@ -90,7 +90,13 @@ import { webDistEntry, webDistFor } from "./web-dist.js";
 import { resolveTrayIcon, resolveWindowIcon } from "./app-icon.js";
 import { openAppWindow, parseOpenWindowRequest } from "./app-window.js";
 import { createBuiltinBrowserShell } from "./builtin-browser.js";
-import { installCliCommand, ensureCliCommand, currentCliInstallKind } from "./cli-install.js";
+import {
+  cliCommandNotice,
+  currentCliInstallKind,
+  ensureCliCommand,
+  installCliCommand,
+  onCliCommandRecorded,
+} from "./cli-install.js";
 import { logLine, logServerOutput, startDesktopLog, stopDesktopLog } from "./desktop-log.js";
 import { editMenuItems, runEditAction } from "./edit-menu.js";
 import { handleFolderAccessFrame } from "./folder-access.js";
@@ -689,6 +695,23 @@ function setTrayLocale(next: TrayLocale): void {
 }
 
 /**
+ * What this shell offers the page's command palette, announced once per wiring and again
+ * after every recorded `penguin` install attempt — the install's banner follows that record
+ * (cli-install.ts cliCommandNotice).
+ */
+function hostCommandsFrame(): ReturnType<typeof hostCommandsMessage> {
+  return hostCommandsMessage(
+    [
+      ...(currentCliInstallKind() !== null ? (["install-cli"] as const) : []),
+      ...(updatesAvailableInThisForm() ? (["check-updates"] as const) : []),
+      // Unconditional: every Electron build has DevTools, packaged ones included.
+      "open-devtools",
+    ],
+    { "install-cli": cliCommandNotice() },
+  );
+}
+
+/**
  * Shell relay over the utilityProcess port: forward the account-menu row's check/install
  * frames to the updater, the Appearance switch's frames to the tray, the built-in browser's
  * commands to its guests and the Workspace picker's folder-access requests to folder-access.ts,
@@ -750,14 +773,7 @@ function wireShellRelay(child: EmbeddedServer["child"]): void {
   });
   child.postMessage(updaterStatusMessage(getUpdaterStatus()));
   pushTrayStatus();
-  child.postMessage(
-    hostCommandsMessage([
-      ...(currentCliInstallKind() !== null ? (["install-cli"] as const) : []),
-      ...(updatesAvailableInThisForm() ? (["check-updates"] as const) : []),
-      // Unconditional: every Electron build has DevTools, packaged ones included.
-      "open-devtools",
-    ]),
-  );
+  child.postMessage(hostCommandsFrame());
 }
 
 /** Starts (or restarts) the embedded server and points the window at the claim link. */
@@ -996,8 +1012,11 @@ if (!useInstalledProfile() || !app.requestSingleInstanceLock()) {
       // Install or repair the bundled 'penguin' command. Runs every launch: that is what
       // carries it across an update and repairs a link a moved app left dangling. Only the
       // release profile does it — a `--dev` instance of the same install has nothing of
-      // its own to link, and one owner keeps the link from being rewritten twice. Skipped
-      // in smoke mode — the macOS administrator prompt would hang the automated run.
+      // its own to link, and one owner keeps the link from being rewritten twice. It never
+      // elevates (an install that needs root waits for the person: the menu item or the
+      // page's banner), and every recorded outcome re-announces the offers so the banner
+      // follows it. Skipped in smoke mode: an automated run leaves the machine's PATH alone.
+      onCliCommandRecorded(() => relayChild?.postMessage(hostCommandsFrame()));
       if (profile === "release" && process.env.PENGUIN_DESKTOP_SMOKE !== "1") {
         await ensureCliCommand();
       }
