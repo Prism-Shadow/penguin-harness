@@ -17,22 +17,22 @@ const suggestions = [
   "Add a dark mode toggle",
   "Fix the failing build",
   "Write tests for the form",
-  "Upgrade to Next.js 16",
+  "Bump Vite and fix the build",
   "Add a loading state",
   "Find unused dependencies",
 ]
 
 const replies: Record<string, string> = {
   "Add a dark mode toggle":
-    "Added a ModeToggle to the site header. It calls setTheme from next-themes.",
+    "Added a theme toggle to the settings header. It follows the system until you pick one.",
   "Fix the failing build":
     "The build failed on a missing import in packages/web/src/app.tsx. I added it and the build passes.",
   "Write tests for the form":
-    "Added four tests in signup-form.test.tsx. They cover the empty, invalid and valid states.",
-  "Upgrade to Next.js 16":
-    "Ran the codemod and bumped next to 16. Two routes needed async params, so I updated them.",
+    "Added four tests in settings-form.test.tsx. They cover the empty, invalid and valid states.",
+  "Bump Vite and fix the build":
+    "Bumped Vite in packages/web and renamed two plugin options it dropped. The build passes.",
   "Add a loading state":
-    "Added a loading.tsx to the dashboard route. It shows skeletons while the data loads.",
+    "The session list now shows skeleton rows while sessions load, so nothing jumps.",
   "Find unused dependencies":
     "Three packages are not imported anywhere: lodash, moment and classnames. Should I remove them?",
 }

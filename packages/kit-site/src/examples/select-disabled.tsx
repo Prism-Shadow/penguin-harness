@@ -9,16 +9,14 @@ import {
 
 export function SelectDisabled() {
   const items = [
-    { label: "Select a fruit", value: null },
-    { label: "Apple", value: "apple" },
-    { label: "Banana", value: "banana" },
-    { label: "Blueberry", value: "blueberry" },
-    { label: "Grapes", value: "grapes", disabled: true },
-    { label: "Pineapple", value: "pineapple" },
+    { label: "Choose a machine", value: null },
+    { label: "This Mac", value: "local" },
+    { label: "build-box-02", value: "build-box-02" },
+    { label: "gpu-runner", value: "gpu-runner", disabled: true },
   ]
   return (
     <Select items={items} disabled>
-      <SelectTrigger className="w-full max-w-48" aria-label="Fruit">
+      <SelectTrigger className="w-full max-w-48" aria-label="Machine">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

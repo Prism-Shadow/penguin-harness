@@ -2,11 +2,11 @@ import { Tabs, TabsList, TabsTrigger } from "@prismshadow/penguin-kit"
 
 export function TabsLine() {
   return (
-    <Tabs defaultValue="overview">
+    <Tabs defaultValue="sessions">
       <TabsList variant="line">
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="analytics">Analytics</TabsTrigger>
-        <TabsTrigger value="reports">Reports</TabsTrigger>
+        <TabsTrigger value="sessions">Sessions</TabsTrigger>
+        <TabsTrigger value="usage">Usage</TabsTrigger>
+        <TabsTrigger value="machines">Machines</TabsTrigger>
       </TabsList>
     </Tabs>
   )

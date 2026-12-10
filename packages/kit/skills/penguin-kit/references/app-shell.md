@@ -250,7 +250,7 @@ Dock
 
 ## Tab Bar
 
-The phone’s bottom tab bar, with three to five destinations, each an icon over a short label.
+The phone’s bottom tab bar: three to five destinations, each an icon over a short label.
 
 - Exports: `TabBar`, `TabBarItem`
 - Full page, every example's source inline: `/docs/components/tab-bar.md` on the kit site
