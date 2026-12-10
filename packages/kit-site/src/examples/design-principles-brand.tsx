@@ -42,7 +42,7 @@ export function DesignPrinciplesBrand() {
               <img src="/penguin-logo.svg" alt="" className="size-5 shrink-0 rounded-[5px]" />
               <span className="relative min-w-0 text-sm font-medium">
                 {r.title}
-                {zh ? <Pin n={5} className="-top-2.5 -right-3" /> : null}
+                {zh ? <Pin n={5} className="-top-3.5 -right-5" /> : null}
               </span>
               <span className="relative ms-auto shrink-0">
                 <Button size="sm" className="bg-brand text-brand-foreground hover:bg-brand/90">

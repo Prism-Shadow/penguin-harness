@@ -131,7 +131,8 @@ function SlowCall() {
     <Tool state="input-available">
       <ToolHeader>
         <ToolTitle>
-          {t("Running", "正在运行")} <C>npm run e2e</C>
+          <span className="max-sm:sr-only">{t("Running", "正在运行")} </span>
+          <C>npm run e2e</C>
         </ToolTitle>
         <ToolDescription>
           <ElapsedTime offset={252_000} running={false} />
