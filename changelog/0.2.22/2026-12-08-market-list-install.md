@@ -1,7 +1,7 @@
 # The plugin market is a simple list with an install guide
 
 - **Date:** 2026-12-08
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `web`, `ui`, `server`, `library/plugin`, `library/auth`
 - **PR:** [#2075](https://github.com/Prism-Shadow/penguin-harness/pull/2075)
 

@@ -1,7 +1,7 @@
 # 去掉首字母图标：所有图标与头像退回到其类型的默认字形
 
 - **Date:** 2026-12-08
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `ui`, `web`, `organization`, `browser-automation`
 - **PR:** [#2076](https://github.com/Prism-Shadow/penguin-harness/pull/2076)
 

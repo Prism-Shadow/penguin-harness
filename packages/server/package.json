@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-server",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "type": "module",
   "description": "PenguinHarness web server: multi-user authentication and authorization, Session execution with SSE streaming, and usage accounting, built on @prismshadow/penguin-core.",
   "license": "Apache-2.0",
@@ -109,7 +109,7 @@
     "@penguinharness/use-bento-slides": "workspace:*",
     "@prismshadow/a2ui": "workspace:*",
     "@prismshadow/amsp": "workspace:*",
-    "@prismshadow/mmsp": "^0.5.12",
+    "@prismshadow/mmsp": "^0.5.13",
     "@prismshadow/penguin-core": "workspace:*",
     "@types/node": "^24.0.0",
     "@xterm/headless": "^5.5.0",

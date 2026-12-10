@@ -274,7 +274,7 @@ Agent 可以在 Task 中重写自己的 `SKILL.md`。结合 Benchmark 评估和�
 | | `daily-draw` | 每天抽一支签，在手记里写下感想。 |
 | 软件开发 | `software-development` | 端到端的软件开发，包含两个 Skill：`software-engineering`（在最小范围内调查、实现和验证）和 `web-design`（以一流产品为标杆设计网页与应用界面：先研究参考，动手前就形式与视觉方向向用户问一轮，设计每一种状态，再渲染并自查；PenguinHarness 自己的视觉语言保留为可选方向之一） |
 | | `use-claude-code` | 通过 SSH 在远程主机上运行 Claude Code：持久 expect 会话、带 stdin 修复的无头 `-p` 模式、tmux 驱动的交互式 TUI，以及多轮连续性（不预装：需要时从插件库安装） |
-| AI 应用开发 | `agent-development` | PenguinHarness 上的 Agent 开发，包含六个 Skill：`agent-initialization`（根据需求搭建 Agent：它的 `AGENTS.md`、Skill 与钩子）、`penguin-sdk`（基于 SDK 构建 Agent/AI/RAG 应用，或经 Agent API 把程序接入 Agent；动手前先问用哪种方式）、`penguin-plugin`（搭建 Agent 在对话旁自己维护的 Workbench；构建、测试、分享与提交插件包——见[插件](/plugins#分享插件)）、`unified-llm-api`（通过 `@prismshadow/mmsp` 调用模型 API）、`penguin-config`（管理模型密钥、默认值和 Vault 机密）和 `penguin-orchestration`（在 shell 里驱动 Agent、Session、成本和定时任务） |
+| AI 应用开发 | `agent-development` | PenguinHarness 上的 Agent 开发，包含六个 Skill：`agent-initialization`（根据需求搭建 Agent：它的 `AGENTS.md`、Skill 与钩子）、`penguin-sdk`（基于 SDK 构建 Agent/AI/RAG 应用，或经 Agent API 把程序接入 Agent；动手前先问用哪种方式）、`penguin-plugin`（把应用做成带工作台（Workbench）的插件包，安装到 Agent 并放进应用中心，或只在一个 Agent 上搭建工作台；构建、测试、分享与提交插件包——见[插件](/plugins#分享插件)）、`unified-llm-api`（通过 `@prismshadow/mmsp` 调用模型 API）、`penguin-config`（管理模型密钥、默认值和 Vault 机密）和 `penguin-orchestration`（在 shell 里驱动 Agent、Session、成本和定时任务） |
 | | `model-development` | 在自己的硬件上做模型开发，包含三个 Skill：`llamafactory`（微调）、`ollama`（运行本地模型）和 `vllm`（在 OpenAI 兼容端点后面提供服务） |
 | | `skill-porting` | 把外部来源（插件市场、skills.sh 注册表、GitHub 仓库或本地文件夹）的 Skill 经审查和规范化后移植到 Agent；也可以用其中的 `plugin-porting` Skill 把整个 Codex 或 Claude Code 插件转成 PenguinHarness 插件包，安装到服务端；或用其中的 `agent-porting` Skill 把 Claude Code、Codex、DeepSeek Harness、Qoder、Qwen Code 或 WorkBuddy 的 Agent 迁移成新的 Agent（见[导入 Agent](/agents#导入-agent)） |
 | Agent 运行沙箱 | `sandbox-bwrap`、`sandbox-seatbelt`、`sandbox-wsl`、`sandbox-dsh` | 服务端插件，不属于插件库内容：封禁 Agent 执行的每条命令的后端，由管理员安装到服务端。见[服务端插件](#服务端插件)和[设置](/settings#沙盒) |
@@ -335,7 +335,7 @@ export class GoalPlugin {}
 export default { modules: [GoalPlugin] } satisfies Plugin;
 ```
 
-构建就是插件包的 `build` 脚本 `penguin-gen-ifaces --project tsconfig.json --out ifaces.json`：生成器随 `@prismshadow/penguin-core` 发布，插件包把它与 `typescript` 一起列在 `devDependencies` 中，并把 `ifaces.json` 列进 `files`。只携带内容的插件没有代码：类体为空，包既不打包，也没有入口。声明中的每个值都要写成字面量，因为服务端读取这张表时不运行插件包：构建会拒绝常量引用、展开语法和计算出的值。改了声明，就要重新构建。
+构建就是插件包的 `build` 脚本 `penguin-kit build --project tsconfig.json --out ifaces.json`：生成器随 `@prismshadow/penguin-core` 发布，插件包把它与 `typescript` 一起列在 `devDependencies` 中，并把 `ifaces.json` 列进 `files`。只携带内容的插件没有代码：类体为空，包既不打包，也没有入口。声明中的每个值都要写成字面量，因为服务端读取这张表时不运行插件包：构建会拒绝常量引用、展开语法和计算出的值。改了声明，就要重新构建。
 
 npm 标准字段：
 

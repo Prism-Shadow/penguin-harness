@@ -10,7 +10,9 @@
  *                                 tarball (plugin/source.ts), which installs here only
  *   POST   /archive               install an uploaded package — a zip, or a .tgz as npm packs
  *          { dataBase64,          it — on this server (admin); 409 plugin_exists when another
- *            overwrite? }         version is installed, unless `overwrite`
+ *            overwrite? }         version is installed, unless `overwrite`; the same version
+ *                                 is left as it is, unless `overwrite` and neither copy carries
+ *                                 server modules
  *   PUT    / { plugins }          rewrite this Project's shared table, and apply (admin)
  *   DELETE /?specifier=…          drop it from every table of this Project — or, with
  *          [&machineId=…]         `machineId`, from that machine's own table — and apply (admin);
@@ -324,6 +326,32 @@ export interface InstalledPluginsDeps {
   registry?: () => string | null;
 }
 
+/**
+ * A stage of an install as one line of its log (the stream's `log` event): which registry is asked,
+ * and which source is tried — the offline archive and the release channel only after npm could not
+ * serve the name, which is why they are tried at all.
+ */
+export function stageLine(
+  source: PluginSource,
+  stage: InstallStage,
+  registry: string | null,
+): string {
+  const asked = source.spec;
+  const where = registry !== null ? ` (${registry})` : "";
+  if (stage.stage === "checking") return `Asking the npm registry${where} about ${asked}.`;
+  if (stage.stage === "loading") return "Starting it on this server.";
+  switch (stage.source) {
+    case "registry":
+      return `Installing ${asked} from the npm registry${where}.`;
+    case "link":
+      return `Installing ${asked} from its link.`;
+    case "offline":
+      return `The registry could not serve ${asked}: installing the offline archive this build carries.`;
+    case "channel":
+      return `The registry could not serve ${asked}: downloading its release from the published plugin index.`;
+  }
+}
+
 /** How long an install stream may stay silent before it sends a `ping` (the 40 s idle cut needs two missed). */
 const INSTALL_BEAT_MS = 20_000;
 /**
@@ -412,16 +440,28 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         here: specifier in here,
       };
       const declared = await readPluginDeclaration(specifier, bases);
+      const link = linkTable.has(specifier)
+        ? { linked: true as const, linkPath: linkTable.get(specifier)! }
+        : {};
       if ("error" in declared) {
+        // A link to a package of content alone (Skills, hooks, MCP servers, workbenches) has no
+        // entry to boot: the library reads it from the directory, so a missing entry is no fault.
+        const content =
+          linkTable.has(specifier) &&
+          !where.here &&
+          ((kinds) => kinds.library && !kinds.modules)(kindsOf(specifier));
         plugins.push({
           specifier,
           active: false,
           builtin: false,
           modules: [],
           replaces: [],
+          ...link,
           // A link's row exists because the link exists, not because a Project asked: the
           // fault IS its disk truth, and the page reads it wherever the row shows.
-          ...(where.here || linkTable.has(specifier) ? { error: declared.error } : {}),
+          ...((where.here || linkTable.has(specifier)) && !content
+            ? { error: declared.error }
+            : {}),
           ...where,
         });
         continue;
@@ -437,7 +477,7 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         builtin: declared.builtin,
         modules: declared.modules,
         replaces: declared.replaces,
-        ...(linkTable.has(specifier) ? { linked: true, linkPath: linkTable.get(specifier) } : {}),
+        ...link,
         ...(!active && failure !== undefined ? { error: failure } : {}),
         ...(unmet !== undefined
           ? { unsatisfied: { disabled: unmet.disabled, reason: unmet.reason } }
@@ -781,20 +821,45 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     viewer: ModuleActor,
     source: PluginSource,
     machineId: string | null,
-    report: { onProgress?: InstallProgress; onStage?: (stage: InstallStage) => void } = {},
+    report: {
+      onProgress?: InstallProgress;
+      onStage?: (stage: InstallStage) => void;
+      /** One line of what the install is doing, in the server's words, for the page's log. */
+      onLog?: (line: string) => void;
+    } = {},
   ): Promise<InstalledPluginsResponse> => {
     const runsHere = machineId === null || machineId === deps.machineId;
+    const log = (line: string) => report.onLog?.(line);
     // Where the package came from: the last source the chain tried is the one that served it.
     let from: InstallSource | undefined;
     const onStage = (stage: InstallStage) => {
       if (stage.stage === "installing") from = stage.source;
       report.onStage?.(stage);
+      if (report.onLog !== undefined) log(stageLine(source, stage, deps.registry?.() ?? null));
+    };
+    /** Says what landed in the library and what it carries. */
+    const landed = (installed: InstalledPackage, kinds: { library: boolean; modules: boolean }) => {
+      log(
+        `Installed ${installed.name}${installed.version !== null ? ` ${installed.version}` : ""} into this server's plugin library.`,
+      );
+      log(
+        kinds.library && kinds.modules
+          ? "It carries content for Agents and server modules."
+          : kinds.modules
+            ? "It carries server modules only."
+            : "It carries content for Agents; no server module to start.",
+      );
     };
     /** The listing's re-assembly outlasted LOAD_WAIT_MS: the answer says the module is still starting. */
     let loading = false;
     /** Lists `name` — re-assembling the App when the tree changes, which the stream says first. */
     const listing = async (name: string, requirement: PluginRequirement, table: string | null) => {
       report.onStage?.({ stage: "loading" });
+      log(
+        table !== null && table !== deps.machineId
+          ? `Listing ${name} for machine ${table}: that machine downloads it from its own sources when the list reaches it.`
+          : `Listing ${name} for this Project and re-assembling the App to start its server modules.`,
+      );
       const listed = list(projectId, name, requirement, table).then(() => "listed" as const);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const slow = new Promise<"slow">((resolve) => {
@@ -803,13 +868,16 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       try {
         if ((await Promise.race([listed, slow])) === "slow") {
           loading = true;
+          log(
+            `The App is still re-assembling after ${Math.round(LOAD_WAIT_MS / 1000)} s; it carries on in the background.`,
+          );
           // It finishes, or is undone, on its own; nobody is left to tell but the log.
           listed.catch((err: unknown) =>
             console.warn(
               `[plugins] ${name}: the re-assembly after its install failed: ${err instanceof Error ? err.message : String(err)}`,
             ),
           );
-        }
+        } else log("The App re-assembled with it.");
       } finally {
         clearTimeout(timer);
       }
@@ -832,7 +900,9 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       }
       const activeBefore = await readActiveModulePackageNames();
       const installed = await installSpecifier(source, report.onProgress, onStage);
-      if ((await vetInstalled(installed, activeBefore)).modules) {
+      const linked = await vetInstalled(installed, activeBefore);
+      landed(installed, linked);
+      if (linked.modules) {
         await listing(installed.name, {}, deps.machineId);
       }
       return answered(installed);
@@ -851,6 +921,8 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     // A package of Skills, hooks or MCP servers alone is the library's from here on: no table
     // loads it.
     const kinds = installed !== null ? await vetInstalled(installed, activeBefore) : null;
+    if (installed !== null && kinds !== null) landed(installed, kinds);
+    else if (runsHere) log(`${source.name} ships with this build: nothing to download.`);
     if (kinds === null || kinds.modules) {
       // `pkg@1.2.3` installs that version, and the table records it as what this Project asks
       // of the package; the key is the bare name, which is what the loader resolves.
@@ -889,6 +961,7 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         const next = await performInstall(projectId, viewerOf(c), source, machineId, {
           onProgress: (received, total) => event("download", { received, total }),
           onStage: (stage) => event("stage", stage),
+          onLog: (line) => event("log", { line }),
         });
         await sink.send("result", null, JSON.stringify(next));
       } catch (err) {
@@ -1003,7 +1076,16 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       () => true,
       () => false,
     );
-    if (current === archive.version) {
+    // The same version again is left as it is, unless the admin asks to overwrite a package of
+    // content alone: an author editing a workbench re-uploads it without inventing a version.
+    // Nothing loads such a package, so its files are simply replaced; a package with server
+    // modules keeps the version as its identity and needs a new one.
+    const sameAgain =
+      current === archive.version &&
+      body.overwrite === true &&
+      !archive.modules &&
+      !kindsOf(archive.name).modules;
+    if (current === archive.version && !sameAgain) {
       return c.json(
         await answer(
           projectId,

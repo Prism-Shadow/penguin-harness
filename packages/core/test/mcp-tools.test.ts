@@ -1184,12 +1184,25 @@ describe("On-Demand MCP Discovery & Execution (PRFC-0047)", () => {
     };
     const prompt = assembleSystemPrompt(
       {
+        root: "/tmp",
+        projectId: "default_project",
         agentId: "agent-1",
-        agentDir: "/tmp/agent-1",
+        stateDir: "/tmp/agent-1",
         agentsMd: "",
         systemConfig: sysConfig,
       },
-      { cwd: "/workspace" },
+      {
+        sessionId: "sess-1",
+        cwd: "/workspace",
+        agentId: "agent-1",
+        projectDir: "/tmp/projects/default_project",
+        provider: "openai-chat",
+        modelId: "gpt-4o",
+        platform: "linux",
+        osVersion: "Linux 6.0",
+        shell: "bash",
+        date: "2026-12-09",
+      },
       ["SECRET_KEY"],
     );
     expect(prompt).toContain("- MCP Servers (on-demand):");

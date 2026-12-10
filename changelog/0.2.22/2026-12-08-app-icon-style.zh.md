@@ -1,7 +1,7 @@
 # 我们的每个应用与插件都有一幅精心绘制的图标：应用中心与左栏画在克制的质感底板上，其他界面画作线性字形
 
 - **Date:** 2026-12-08
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `ui`, `web`
 - **PR:** [#2076](https://github.com/Prism-Shadow/penguin-harness/pull/2076)
 

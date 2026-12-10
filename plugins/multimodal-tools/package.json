@@ -1,6 +1,6 @@
 {
   "name": "@penguinharness/multimodal-tools",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "type": "module",
   "description": "Generate text, read images, search and fetch the web, generate images, video and speech, and transcribe recordings with the Project's models, through penguin tools.",
   "keywords": [
@@ -53,7 +53,7 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@prismshadow/mmsp": "^0.5.12",
+    "@prismshadow/mmsp": "^0.5.13",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/skills": "workspace:*",
     "commander": "^13.0.0",

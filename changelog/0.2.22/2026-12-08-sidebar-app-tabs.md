@@ -1,7 +1,7 @@
 # Sidebar app rows behave like browser tabs and line up with the Session rows
 
 - **Date:** 2026-12-08
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `ui`, `web`
 - **PR:** [#2076](https://github.com/Prism-Shadow/penguin-harness/pull/2076)
 
