@@ -27,6 +27,7 @@ import type { Plugin } from "vite";
 import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
 import { WEB_APP_CSP } from "../../library/http/src/page-csp";
 import { penguinManifest } from "./scripts/penguin-manifest";
+import { penguinSharedRuntime } from "./scripts/plugin-shared-runtime";
 
 /**
  * Resolves the `/api` proxy target: PENGUIN_API_PROXY replaces it outright, otherwise the
@@ -70,6 +71,8 @@ export function devProxy(env: Record<string, string | undefined> = process.env) 
       // this the proxy answers the handshake itself and the terminal never connects.
       ws: true,
     },
+    "/assets/modules.json": { target, changeOrigin: false },
+    "/assets/modules": { target, changeOrigin: false },
     [MACHINE_API_PATH]: { target, changeOrigin: false },
   };
 }
@@ -103,27 +106,25 @@ function katexWoff2Only(): Plugin {
  * keep the two in step.
  */
 const LIBRARY_WEB_DOMAINS = [
+  "auth",
   "agent",
   "machine",
+  "messaging",
   "model",
+  "observability",
   "organization",
+  "plugin",
   "project",
   "sandbox",
   "session",
+  "setting",
   "terminal",
   "trace",
   "workbench",
   "workspace",
 ] as const;
 
-const LEGACY_WEB_FEATURES = [
-  "ai-create",
-  "messaging",
-  "plugins",
-  "semantic-id",
-  "skills",
-  "usage",
-] as const;
+const LEGACY_WEB_FEATURES = ["semantic-id"] as const;
 
 /**
  * The server's `model-catalog` subpath is a re-export of the model domain's catalog, so the two
@@ -181,6 +182,7 @@ export default defineConfig({
   plugins: [
     penguinManifest(),
     penguinUi({ workbenchRuntime: true }),
+    penguinSharedRuntime(),
     react(),
     tailwindcss(),
     katexWoff2Only(),
@@ -188,7 +190,7 @@ export default defineConfig({
   // The module classes (`module.ts`, web-root.ts) use standard decorators, which no browser
   // runs yet. The production build lowers them for its browser target; the dev server
   // transforms for `esnext` by default and would pass them through as a syntax error.
-  esbuild: { target: "es2022" },
+  esbuild: { target: "es2022", jsx: "automatic" },
   build: {
     // Never inline a font. Vite turns any asset under 4 KB into a data: URI, and a font slice the
     // stylesheet references would then ride inside the one render-blocking CSS file for every

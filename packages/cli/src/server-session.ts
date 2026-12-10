@@ -155,8 +155,8 @@ export { getSessionInfo };
 /**
  * The session `session log` / `input` / `rename` act on: an explicit reference (full id or
  * unique fragment) resolves as everywhere else, and omitting it means the agent's most
- * recent session — the same default `chat --resume` carries, off the same newest-first
- * listing. (`rename` passes PENGUIN_SESSION_ID as the reference when it is set.)
+ * recently active session — the same default `chat --resume` carries, off the same listing
+ * (which leaves subagent and company sessions out). (`rename` passes PENGUIN_SESSION_ID as the reference when it is set.)
  * The chosen id is announced on stderr as a dim `[latest]` line so the target is never
  * ambiguous and `--json` on stdout stays parseable.
  *

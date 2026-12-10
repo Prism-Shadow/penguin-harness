@@ -13,15 +13,27 @@
  *   Skill under a name it used to ship stays: there is no library entry to read Skill names from.
  * - Given a part that cannot be removed (its folder is read-only), it is reported in `failed`
  *   with the reason and every other part is still removed.
+ * - Given the plugin's workbench keeps data (a finished run, a dataset), the uninstall confirm's
+ *   read names its folder with the files and bytes in it — asked by the plugin's name or its
+ *   package name; the uninstall keeps the folder and names it in the answer while the workbench's
+ *   cache goes; installing the plugin again finds the data where it was; and an uninstall with
+ *   `deleteData=1` deletes it with the workbench.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { agentStateDir, hooksDir, skillsDir } from "@prismshadow/penguin-core";
+import {
+  agentStateDir,
+  hooksDir,
+  skillsDir,
+  workbenchCacheDir,
+  workbenchDataDir,
+} from "@prismshadow/penguin-core";
 import type {
   AgentHooksResponse,
   AgentMcpServersResponse,
   AgentSkillsResponse,
+  PluginDataResponse,
   PluginUninstallResponse,
   WorkbenchInfo,
   WorkbenchVersion,
@@ -239,6 +251,52 @@ describe("uninstalling a plugin from an Agent", { timeout: 30_000 }, () => {
     expect(await hookNames(base)).toEqual([]);
     expect(await serverNames(base)).toEqual([]);
     expect(await skillNames(base)).toEqual(["gone-guide"]);
+  });
+
+  it("keeps the workbench's data, names it, finds it again on a reinstall, and deletes it only when asked", async () => {
+    const { base, agentId } = await agentWith(["kit"]);
+    const data = workbenchDataDir(t.root, PROJECT, agentId, "kitboard");
+    const cache = workbenchCacheDir(t.root, PROJECT, agentId, "kitboard");
+    // A finished run and a dataset, as the workbench's handler writes them; a cache file beside.
+    await fs.mkdir(path.join(data, "runs", "run-1"), { recursive: true });
+    await fs.writeFile(path.join(data, "runs", "run-1", "metrics.json"), '{"loss":0.42}');
+    await fs.mkdir(path.join(data, "datasets"), { recursive: true });
+    await fs.writeFile(path.join(data, "datasets", "train.csv"), "q,a\n");
+    await fs.mkdir(cache, { recursive: true });
+    await fs.writeFile(path.join(cache, "thumb.png"), "png");
+
+    const measured = { workbench: "kitboard", path: data, files: 2, bytes: 17, complete: true };
+    for (const ref of ["kit", encodeURIComponent("@acme/kit")]) {
+      const read = await owner.get(`${base}/plugins/${ref}/data`);
+      expect(read.status, await read.clone().text()).toBe(200);
+      expect((await read.json()) as PluginDataResponse).toEqual({ folders: [measured] });
+    }
+
+    const res = await owner.delete(`${base}/plugins/kit`);
+    expect(res.status, await res.clone().text()).toBe(200);
+    expect(((await res.json()) as PluginUninstallResponse).keptData).toEqual([
+      { workbench: "kitboard", path: data },
+    ]);
+    expect(await fs.readFile(path.join(data, "runs", "run-1", "metrics.json"), "utf8")).toBe(
+      '{"loss":0.42}',
+    );
+    await expect(fs.stat(cache)).rejects.toThrow();
+    expect(
+      ((await (await owner.get(`${base}/workbenches`)).json()) as { workbenches: unknown[] })
+        .workbenches,
+    ).toEqual([]);
+
+    // Installed again, the workbench is back over the data it left.
+    const again = await owner.post(`${base}/plugins`, { names: ["kit"] });
+    expect(again.status, await again.text()).toBe(201);
+    expect(
+      ((await (await owner.get(`${base}/plugins/kit/data`)).json()) as PluginDataResponse).folders,
+    ).toEqual([measured]);
+
+    const deleted = await owner.delete(`${base}/plugins/kit?deleteData=1`);
+    expect(deleted.status, await deleted.clone().text()).toBe(200);
+    expect((await deleted.json()) as PluginUninstallResponse).not.toHaveProperty("keptData");
+    await expect(fs.stat(data)).rejects.toThrow();
   });
 
   // A read-only directory is what makes the removal fail, and neither Windows nor root honours one.

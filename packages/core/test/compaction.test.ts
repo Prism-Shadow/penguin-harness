@@ -12,7 +12,9 @@
  *   that is not the summary has its calls answered and gets the reminder line, at most
  *   `maxRounds` times; transport failures take the reconnect ladder. When no summary can be had
  *   the next context opens with a hand-off note, and the compaction still completes: only a stop
- *   or a next context that cannot be opened keeps the old one.
+ *   or a next context that cannot be opened keeps the old one. Such a compaction's end carries
+ *   the hand-off — the text the next context opens with and the closed Trace file's path — and
+ *   its builder is given that end before it is written; a full summary's end carries none.
  * - discard: deferred until task end if mid-task; sends no compaction request, just swaps in a new LLM instance directly.
  * - Process visibility: the compaction's requests, their text and every tool call stream between
  *   the paired compaction events; the Prompt and the harness lines stay in the old trace, and on
@@ -3204,6 +3206,123 @@ describe("compaction tool rounds", () => {
  * - A next context that cannot be opened ends the run `compaction_failure` on the kept context;
  *   a stop while it opens leaves the note pending.
  */
+/**
+ * What a `compaction_end` records of the next context's opening.
+ *
+ * - Given a compaction that got no summary, its end carries the hand-off: the text the next
+ *   context opens with, word for word, and the path of the Trace file it closed.
+ * - Given a Session that writes no Trace, the hand-off names no file.
+ * - Given a full summary, the end carries no hand-off.
+ * - The hand-off builder is given the end that will carry its note — the error pair on it, the
+ *   note not yet — and that end is not in the Trace until the note is built.
+ */
+describe("a compaction's end records the hand-off the next context opened with", () => {
+  let traces: string;
+
+  beforeEach(async () => {
+    traces = await mkdtemp(join(tmpdir(), "penguin-handoff-record-"));
+  });
+
+  afterEach(async () => {
+    await rm(traces, { recursive: true, force: true });
+  });
+
+  /** A turn that reaches the threshold, then the compaction request ending as `second`. */
+  const compacting = (second: ScriptedResponse): ScriptedLLM =>
+    new ScriptedLLM([{ messages: [assistantText("answer one"), usage(150, 150)] }, second], "llm1");
+  const refusedRequest: ScriptedResponse = {
+    messages: [],
+    outcome: { status: "fatal", errorCode: "rejected", errorMessage: "prompt is too long" },
+  };
+
+  it("a compaction that got no summary carries the text the next context opens with, word for word, and the Trace file it closed", async () => {
+    const llm2 = new ScriptedLLM([{ messages: [assistantText("two"), usage(20, 170)] }], "llm2");
+    const trace = new Writer({ tracesDir: traces, sessionId: "sess_record" });
+    const oldPath = trace.currentPath();
+    const engine = new ContextEngine({
+      llm: compacting(refusedRequest),
+      environment: fakeEnvironment,
+      trace,
+      sessionMeta: metaMessage,
+      compaction: settings(),
+      openNextContext: () => ({ llm: llm2 }),
+    });
+
+    const out = await collect(engine.run([userText("task one")], { approve: allowAll }));
+    await collect(engine.run([userText("task two")], { approve: allowAll }));
+
+    const { handoff } = endOf(out);
+    expect(handoff).toEqual({ text: bareNote(oldPath), trace_path: oldPath });
+    // The same text reached the model and heads the next file.
+    expect(textOf(llm2.calls[0]![0]!)).toBe(handoff!.text);
+    expect(textOf((await readTrace(trace.currentPath()))[1]!)).toBe(handoff!.text);
+    // The end in the closed file is the one that was streamed.
+    expect((await readTrace(oldPath)).at(-1)!.payload).toEqual(endOf(out));
+  });
+
+  it("a Session that writes no Trace records the hand-off with no file to name", async () => {
+    const engine = new ContextEngine({
+      llm: compacting(refusedRequest),
+      environment: fakeEnvironment,
+      compaction: settings(),
+      openNextContext: () => ({ llm: new ScriptedLLM([], "llm2") }),
+    });
+
+    const out = await collect(engine.run([userText("task one")], { approve: allowAll }));
+
+    expect(endOf(out).handoff).toEqual({ text: bareNote() });
+  });
+
+  it("a compaction that got its summary carries no hand-off", async () => {
+    const engine = new ContextEngine({
+      llm: compacting({
+        messages: [assistantText("[summary]the plan[/summary]"), usage(160, 310)],
+      }),
+      environment: fakeEnvironment,
+      compaction: settings(),
+      openNextContext: () => ({ llm: new ScriptedLLM([], "llm2") }),
+    });
+
+    const out = await collect(engine.run([userText("task one")], { approve: allowAll }));
+
+    expect(endOf(out)).toMatchObject({ status: "completed" });
+    expect("handoff" in endOf(out)).toBe(false);
+  });
+
+  it("the hand-off builder is given the end that will carry its note, before that end is in the Trace", async () => {
+    const trace = new Writer({ tracesDir: traces, sessionId: "sess_builder" });
+    const oldPath = trace.currentPath();
+    let closing: CompactionEndPayload | undefined;
+    let writtenThen: (string | undefined)[] = [];
+    const engine = new ContextEngine({
+      llm: compacting(refusedRequest),
+      environment: fakeEnvironment,
+      trace,
+      sessionMeta: metaMessage,
+      compaction: settings(),
+      openNextContext: () => ({ llm: new ScriptedLLM([], "llm2") }),
+      buildHandoff: async (_template, end) => {
+        closing = end.payload;
+        writtenThen = payloadTypes(await readTrace(oldPath));
+        return userText("the note");
+      },
+    });
+
+    const out = await collect(engine.run([userText("task one")], { approve: allowAll }));
+
+    expect(closing).toMatchObject({
+      type: "compaction_end",
+      status: "completed",
+      error_code: "rejected",
+      error_message: "prompt is too long",
+    });
+    expect("handoff" in closing!).toBe(false);
+    expect(writtenThen).toContain("compaction_begin");
+    expect(writtenThen).not.toContain("compaction_end");
+    expect(endOf(out).handoff).toEqual({ text: "the note", trace_path: oldPath });
+  });
+});
+
 describe("a request the provider refuses hands off to a new context", () => {
   let traces: string;
 
@@ -3261,6 +3380,22 @@ describe("a request the provider refuses hands off to a new context", () => {
     expect(payloadTypes(all)).not.toContain("abort");
   });
 
+  it("the span that answers a refusal holds no request, and its end carries the hand-off the turn was sent again behind", async () => {
+    const llm2 = finished();
+    const engine = new ContextEngine({
+      llm: new ScriptedLLM([callTurn("c1"), refused()], "llm1"),
+      environment: fakeEnvironment,
+      compaction: roomy(),
+      openNextContext: () => ({ llm: llm2 }),
+    });
+
+    const all = await collect(engine.run([userText("go")], { approve: allowAll }));
+
+    const end = endOf(all);
+    expect(end).toMatchObject({ status: "completed", error_code: "rejected" });
+    expect(end.handoff).toEqual({ text: textOf(llm2.calls[0]![0]!) });
+  });
+
   it("the refused request is recorded as a retried attempt, and the span that follows holds no request and ends completed with the provider's error", async () => {
     const llm1 = new ScriptedLLM([callTurn("c1"), refused()], "llm1");
     const trace = new Writer({ tracesDir: traces, sessionId: "sess_refused_shape" });
@@ -3303,6 +3438,7 @@ describe("a request the provider refuses hands off to a new context", () => {
       status: "completed",
       error_code: "rejected",
       error_message: refusal,
+      handoff: { text: bareNote(oldPath), trace_path: oldPath },
     });
     // The next file: its meta, the note as its first input, then the same turn sent again.
     const opened = await readTrace(trace.currentPath());
@@ -3344,10 +3480,12 @@ describe("a request the provider refuses hands off to a new context", () => {
       sessionMeta: metaMessage,
       compaction: roomy(),
       openNextContext: () => ({ llm: llm2 }),
-      // What the Session supplies: the note built from the file being closed.
-      buildHandoff: async () => {
+      // What the Session supplies: the note built from the file being closed, the end the
+      // engine is about to write behind its records.
+      buildHandoff: async (_template, closing) => {
         const path = trace.currentPath();
-        return userText(buildCompactionHandoff(await readTrace(path), { tracePath: path }));
+        const file = [...(await readTrace(path)), closing];
+        return userText(buildCompactionHandoff(file, { tracePath: path }));
       },
     });
 

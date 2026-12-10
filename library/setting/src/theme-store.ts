@@ -246,8 +246,14 @@ export class ThemeStore {
         "This server's Web App build carries no theme pack sources, so a pack cannot be checked against it.",
       );
     }
+    let base: ReturnType<typeof contractOfBase>;
+    try {
+      base = contractOfBase(manifest, new TextDecoder().decode(tokens));
+    } catch (err) {
+      throw new Error("This server's built-in theme contract could not be parsed.", { cause: err });
+    }
     return {
-      ...contractOfBase(manifest, new TextDecoder().decode(tokens)),
+      ...base,
       cleanliness: this.deps.cleanliness,
     };
   }

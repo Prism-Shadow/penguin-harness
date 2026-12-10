@@ -28,6 +28,7 @@ import {
   exceptionReport,
   isReportable,
 } from "@prismshadow/penguin-ui";
+import { useNavigate } from "react-router";
 import {
   FIND_LOAD_OLDER_EVENT,
   FIND_MORE_ATTR,
@@ -379,6 +380,10 @@ export function MessageStream({
   findRegion?: string;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  // The Router's navigate, handed to the rendered links: an internal route (any page of the live
+  // page table — a conversation, /org…, a workbench) is one the Router made, with its history
+  // entry and its unsaved-form guard.
+  const navigate = useNavigate();
   // A search of this region opens its collapsed work groups (lib/find-expand.ts).
   const revealedForFind = useRegionRevealed(scrollRef);
   const selectionMenu = useStreamSelectionMenu(onAddExcerpt);
@@ -721,7 +726,11 @@ export function MessageStream({
           ) : (
             // Links in replies, reasoning and compaction summaries name files of this Session's
             // Workspace: they open in its Files panel rather than a new tab (see workspace-links.tsx).
-            <WorkspaceLinksProvider workspace={ctx.workspace ?? null} onOpenFile={ctx.onOpenFile}>
+            <WorkspaceLinksProvider
+              workspace={ctx.workspace ?? null}
+              onOpenFile={ctx.onOpenFile}
+              navigate={navigate}
+            >
               <FindRevealContext.Provider value={revealedForFind}>
                 <ElidedBodiesContext.Provider value={ctx.bodies ?? null}>
                   <MessageItems items={items} ctx={ctx} />

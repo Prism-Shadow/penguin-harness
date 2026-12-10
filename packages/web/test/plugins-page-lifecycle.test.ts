@@ -34,7 +34,9 @@ vi.mock("../src/state/project", () => ({
     setCurrentAgentId: vi.fn(),
     reloadAgents: vi.fn(),
   }),
+  useProjectIfAny: () => null,
   agentDisplayName: () => "Agent",
+  projectDisplayName: () => "Project",
 }));
 vi.mock("../src/state/auth", () => ({
   useAuth: () => ({ user: { userId: "admin", isAdmin: true } }),
@@ -42,36 +44,46 @@ vi.mock("../src/state/auth", () => ({
 vi.mock("../src/state/locale", () => ({ useLocale: () => ({ locale: "en" }) }));
 vi.mock("../src/state/sessions", () => ({
   useSessions: () => ({ machineIds: context.machines, machineLabels: new Map() }),
+  useSessionsIfAny: () => null,
 }));
 vi.mock("../src/lib/use-update-badges", () => ({
   useUpdateBadges: () => ({ todos: {} }),
 }));
-vi.mock("../src/features/plugins/plugin-repair", () => ({
+vi.mock("@prismshadow/penguin-library-plugin/web/plugin-repair", () => ({
   usePluginRepair: () => ({ repair: vi.fn(), modal: null }),
 }));
-vi.mock("../src/features/settings/settings-dialog", () => ({ SettingsDialog: () => null }));
-vi.mock("../src/features/plugins/plugin-import-modal", () => ({ ImportPluginModal: () => null }));
+vi.mock("@prismshadow/penguin-library-setting/web/settings-dialog", () => ({
+  SettingsDialog: () => null,
+}));
+vi.mock("@prismshadow/penguin-library-plugin/web/plugin-import-modal", () => ({
+  ImportPluginModal: () => null,
+}));
 vi.mock("@prismshadow/penguin-library-session/web/chat/chat-page", () => ({
   DRAFT_SESSION_ID: "draft",
 }));
-vi.mock("@prismshadow/penguin-library-machine/web/machine-picker", () => ({
-  MachinePicker: (props: { choices: { value: string }[]; onChange: (id: string) => void }) =>
+// The header's overflow menu, flattened: its machines as plain buttons.
+vi.mock("@prismshadow/penguin-library-plugin/web/market-overflow-menu", () => ({
+  MarketOverflowMenu: (props: {
+    machines: { choices: { value: string }[]; onPick: (id: string) => void } | null;
+  }) =>
     h(
       "div",
       null,
-      props.choices.map((c) =>
+      (props.machines?.choices ?? []).map((c) =>
         h(
           "button",
-          { key: c.value, "data-machine": c.value, onClick: () => props.onChange(c.value) },
+          { key: c.value, "data-machine": c.value, onClick: () => props.machines!.onPick(c.value) },
           c.value,
         ),
       ),
     ),
 }));
-vi.mock("../src/features/plugins/plugin-card", () => ({
+vi.mock("@prismshadow/penguin-library-plugin/web/plugin-card", () => ({
   libraryQuickStart: () => null,
   ModuleApplyBody: () => null,
-  PluginCard: (props: import("../src/features/plugins/plugin-card").PluginCardProps) =>
+  PluginCard: (
+    props: import("@prismshadow/penguin-library-plugin/web/plugin-card").PluginCardProps,
+  ) =>
     h(
       "div",
       {
@@ -110,7 +122,10 @@ vi.mock("../src/api/endpoints", () => ({
   modelScopeAuthEndpoints: vi.fn(),
 }));
 import * as api from "../src/api/endpoints";
-import { INDEX_RECHECK_MS, PluginsPage } from "../src/features/plugins/plugins-page";
+import {
+  INDEX_RECHECK_MS,
+  PluginsPage,
+} from "@prismshadow/penguin-library-plugin/web/plugins-page";
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -171,6 +186,8 @@ describe("the Plugins page's response lifecycle", () => {
         "self",
         expect.any(Function),
         expect.any(Function),
+        // The server's log lines.
+        expect.any(Function),
       );
       context.projectId = "B";
       await page.rerender(h(PluginsPage));
@@ -210,6 +227,8 @@ describe("the Plugins page's response lifecycle", () => {
       "@acme/plugin",
       "Other00000000000",
       expect.any(Function),
+      expect.any(Function),
+      // The server's log lines.
       expect.any(Function),
     );
     await click(row("plugin")!.querySelector("button")!);
@@ -298,6 +317,8 @@ describe("a server module installed for the machine in view", () => {
         "@acme/plugin",
         OTHER,
         expect.any(Function),
+        expect.any(Function),
+        // The server's log lines.
         expect.any(Function),
       );
       expect(machineReads).toBe(2);

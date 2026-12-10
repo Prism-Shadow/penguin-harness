@@ -17,6 +17,7 @@ import type {
   SubagentResolver,
   SubagentMessageOutcome,
   ThinkingLevelName,
+  ToolCallListing,
   ToolCallPayload,
   ToolDetachResult,
 } from "@prismshadow/penguin-core";
@@ -160,6 +161,11 @@ export interface SessionSandbox {
 }
 
 /** The approval vocabulary a decision cites (core's type, aliased here so the contract names it). */
+/**
+ * Why an `approval_request` asks when its approval mode did not send it: a command-policy
+ * `ask` rule matched the call (`rule` is its name). Core's own type, the reason its policy
+ * wrapper hands the approve callback, carried to the card as it is.
+ */
 export type ApprovalReason = CoreApprovalReason;
 
 /** SessionIndex: the mechanism SessionsRepo implements. */
@@ -450,6 +456,11 @@ export interface SessionInfo {
   backgroundTasks?: SessionBackgroundTasks;
 }
 
+/** The single-session GET's response: one Session (the server's api/types.ts re-exports it so the API contract keeps spelling it). */
+export interface SessionResponse {
+  session: SessionInfo;
+}
+
 /** Minimal interface for a runtime Session (satisfied by core Session; tests may inject a fake implementation). */
 export interface RuntimeSession {
   readonly sessionId: string;
@@ -552,6 +563,16 @@ export interface RuntimeSession {
   killBackgroundCommand?(processId: string): boolean;
   /** Hands one EXECUTING tool call back as a background task (core `Session.detachToolCall`). Optional: test fakes may omit it, reading as "not_running". */
   detachToolCall?(toolCallId: string): ToolDetachResult;
+  /** The tool calls the Session is executing right now (core `Session.listToolCalls`), for a task monitor. Optional: test fakes may omit it, reading as none. */
+  listToolCalls?(): ToolCallListing[];
+  /** Executing tool calls of one live subagent child session. Optional. */
+  listSubagentToolCalls?(childSessionId: string): ToolCallListing[];
+  /** Background command processes owned by one live subagent child session. Optional. */
+  listSubagentBackgroundCommands?(childSessionId: string): BackgroundCommandInfo[];
+  /** Kills one background command process of one live subagent child session. Optional. */
+  killSubagentBackgroundCommand?(childSessionId: string, processId: string): boolean;
+  /** Detaches one executing tool call of one live subagent child session. Optional. */
+  detachSubagentToolCall?(childSessionId: string, toolCallId: string): ToolDetachResult;
   /** Whether a background subagent is mid-round (core `Session.hasRunningBackgroundSubagents`); pins the entry against idle eviction. Optional, like listBackgroundCommands. */
   hasRunningBackgroundSubagents?(): boolean;
   /** Immediately stop accepting children and wait for any outstanding host revival or run. */

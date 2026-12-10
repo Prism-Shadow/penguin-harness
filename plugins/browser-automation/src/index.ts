@@ -18,6 +18,8 @@ import { BuiltinBrowserModule } from "./server/module.js";
  */
 @Component({
   contributes: {
+    "PluginLibraryModule.docs": [{ id: "browser-automation.docs", path: "docs" }],
+    "DocsModule.entries": [{ id: "browser-automation.server.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "browser-automation.card",

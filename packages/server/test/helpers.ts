@@ -15,24 +15,24 @@ import type { ServerBoot } from "../src/app.js";
 import type { ModuleTree, ModuleClass } from "@prismshadow/penguin-core/kernel";
 import type { DatabaseSync } from "node:sqlite";
 import type { ServerHmrHost } from "../src/hmr/platform.js";
-import type { ChannelHub } from "../src/runtime/channel.js";
-import type { DesktopService } from "../src/services/desktop-service.js";
+import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { AuthService } from "../src/auth/service.js";
-import type { AdminService } from "../src/services/admin-service.js";
+import type { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
 import type { ProjectService } from "../src/services/project-service.js";
-import type { ProjectAccess } from "../src/services/project-access.js";
+import type { ProjectAccess } from "@prismshadow/penguin-library-project/access";
 import type { ProjectConfigService } from "../src/services/project-config-service.js";
 import type { ModelOAuthService } from "../src/services/model-oauth-service.js";
 import type { AgentService } from "../src/services/agent-service.js";
 import type { AgentConfigService } from "../src/services/agent-config-service.js";
 import type { MemoryService } from "../src/services/memory-service.js";
-import type { SessionService } from "../src/services/session-service.js";
+import type { SessionService } from "@prismshadow/penguin-library-session/session-service";
 import type {
   PricingLookup,
   UsageService,
 } from "@prismshadow/penguin-library-observability/usage-service";
 import type { WorkspaceFilesService } from "@prismshadow/penguin-library-workspace/workspace-files-service";
-import type { PreviewTokenSigner } from "../src/services/preview-token.js";
+import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/preview-token";
 import type { SnapshotService } from "../src/services/snapshot-service.js";
 import type { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
@@ -42,33 +42,39 @@ import type { ErrorsRepo } from "@prismshadow/penguin-library-observability/repo
 import type { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-bindings";
 import type { MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
 import type { QQScanTransport } from "@prismshadow/penguin-library-messaging/qq-scan";
-import type { Scheduler } from "../src/runtime/scheduler.js";
-import type { OrganizationService } from "../src/runtime/organization/service.js";
+import type { Scheduler } from "@prismshadow/penguin-library-platform/scheduler";
+import type { OrganizationService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
-import type { SessionManager, SessionLoader } from "../src/runtime/session-manager.js";
-import type { ErrorRecorder } from "../src/runtime/error-recorder.js";
+import type {
+  SessionManager,
+  SessionLoader,
+} from "@prismshadow/penguin-library-platform/session-manager";
+import type { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import type { MachinesService } from "../src/machines/service.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
-import { SessionSources } from "../src/runtime/session-sources.js";
+import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
 import { TraceIndexService } from "../src/services/trace-index.js";
 import { TraceService } from "../src/services/trace-service.js";
 import type { TraceSessionIndex } from "../src/services/trace-service.js";
-import type { AppEnv } from "../src/auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { ADMIN_USER_ID } from "../src/auth/service.js";
 import type { ServerConfig } from "../src/config.js";
 import type { UserInfo } from "@prismshadow/penguin-library-auth";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import type { PluginHost } from "../src/plugin/host.js";
+import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { Replacements, ShellFrames } from "../src/hmr/capabilities.js";
 import { ConsoleLog, SystemClock } from "../src/hmr/capabilities.js";
-import { hashPassword, ScryptHasher } from "../src/auth/password.js";
-import { CoreSessionLoaders, DefaultTitleGenerators } from "../src/runtime/session-manager.js";
-import type { TitleNotifier } from "../src/runtime/title-generator.js";
+import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
+import {
+  CoreSessionLoaders,
+  DefaultTitleGenerators,
+} from "@prismshadow/penguin-library-platform/session-manager";
+import type { TitleNotifier } from "@prismshadow/penguin-library-session/runtime/title-generator";
 import { UpdateCheckService } from "../src/services/update-check-service.js";
 import { RevealService } from "../src/services/reveal-path.js";
-import { NpmPluginPackages } from "../src/plugin/packages.js";
-import type { PluginPackages } from "../src/mechanisms/plugins.js";
+import { NpmPluginPackages } from "@prismshadow/penguin-library-plugin/packages";
+import type { PluginPackages } from "@prismshadow/penguin-library-plugin/mechanisms";
 import { DefaultMessagingTuning } from "../src/runtime/messaging/module.js";
 import { FeishuSdkProvider } from "@prismshadow/penguin-library-messaging/feishu-connector";
 import type { FeishuSdk } from "@prismshadow/penguin-library-messaging/feishu-sdk";
@@ -82,7 +88,7 @@ import type { WeChatTransport } from "@prismshadow/penguin-library-messaging/wec
 import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import type { WeChatScanTransport } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import { MachinesModule, machinesServerProxyRoutes } from "../src/machines/service.js";
-import { OrganizationModule } from "../src/runtime/organization/service.js";
+import { OrganizationModule } from "../src/runtime/organization/module.js";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
 import { MachineEventHub } from "@prismshadow/penguin-library-machine/event-hub";
 import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-sockets";
@@ -91,6 +97,7 @@ import { machineHistory } from "@prismshadow/penguin-library-machine/history-rou
 import type { HistorySync } from "@prismshadow/penguin-library-machine/history-sync";
 import { TraceCache } from "@prismshadow/penguin-library-machine/trace-cache";
 import type { Access } from "@prismshadow/penguin-library-project";
+import { docsSyncSettled } from "../src/services/docs-sync.js";
 
 /** The roots {@link makeTempRoot} handed out that nothing has removed yet. */
 const tempRoots = new Set<string>();
@@ -112,8 +119,13 @@ export async function makeTempRoot(): Promise<string> {
  * own just-closed files (SQLite, trace writers) are still being released — Node's rm retries
  * these codes with a delay. A plain rm was the top cause of ci-windows cascades (cleanup throws →
  * hook timeout → "database is not open" in later files).
+ *
+ * The root's $PENGUIN_HOME/docs sync is awaited first: a booted App starts one whenever a docs
+ * bundle is built, and a disposed one still lands the write it has in flight, which an rm already
+ * walking the tree reports as ENOTEMPTY.
  */
 export async function removeTempRoot(root: string): Promise<void> {
+  await docsSyncSettled(root);
   await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   tempRoots.delete(root);
 }
@@ -328,6 +340,12 @@ export interface TestAppOptions {
   messagingLineDelayMs?: number;
   /** Test hook: one binding's inbound image budget. */
   messagingInboundImageBudgetBytes?: number;
+  /**
+   * Test hook: how long an attachment on its own waits for the rest of its message. Zero unless
+   * a case asks: a positive wait would stall every attachment case on a real timer, and the
+   * composing suites set their own.
+   */
+  messagingInboundQuietMs?: number;
   /** Test double: the QQ scan-to-connect transport. */
   qqScanTransport?: QQScanTransport;
   /** Test double: the WeChat connector's long-poll + CDN transport. */
@@ -445,6 +463,7 @@ export function replacementsFor(
   if (o.messagingInboundImageBudgetBytes !== undefined)
     tuning.inboundImageBudgetBytes = o.messagingInboundImageBudgetBytes;
   if (o.qqTailFlushMs !== undefined) tuning.qqTailFlushMs = o.qqTailFlushMs;
+  tuning.inboundQuietMs = o.messagingInboundQuietMs ?? 0;
   if (o.telegramRetryDelayMs) tuning.retryDelayMs = o.telegramRetryDelayMs;
   if (o.wechatRetryDelayMs) tuning.retryDelayMs = o.wechatRetryDelayMs;
   if (Object.keys(tuning).length > 0) out.push([DefaultMessagingTuning, tuning]);
@@ -572,7 +591,11 @@ async function bootTestApp(
     // Consistent with the startup entrypoint: seed the built-in admin (owning default_project).
     await flattenForTests(boot).authService.seedAdmin();
   } catch (error) {
-    if (boot !== undefined) flattenForTests(boot).db.close();
+    // The platform is already up when the seed fails, its fire-and-forget starts included: it
+    // goes down as cleanup takes it down. Closing only the database would leave its timers (the
+    // machines' look-over) reading a closed store, as unhandled rejections in whichever file
+    // the worker runs next.
+    if (boot !== undefined) disposeApp(flattenForTests(boot), config.root);
     throw error;
   }
   const deps = flattenForTests(boot);
@@ -593,16 +616,21 @@ async function bootTestApp(
     root,
     adminPassword,
     cleanup: async () => {
-      replacedHistorySyncs.get(config.root)?.close();
-      replacedHistorySyncs.delete(config.root);
-      // Terminals are real child processes owned by the platform: disposing the hot host
-      // sweeps its resource registry, which is where every live pty is registered.
-      deps.hmr.dispose();
-      deps.channels.dispose();
-      deps.db.close();
+      disposeApp(deps, config.root);
       await removeTempRoot(root);
     },
   };
+}
+
+/** Takes a booted App down: its platform and channels disposed, then its database closed. */
+function disposeApp(deps: TestDeps, configRoot: string): void {
+  replacedHistorySyncs.get(configRoot)?.close();
+  replacedHistorySyncs.delete(configRoot);
+  // Terminals are real child processes owned by the platform: disposing the hot host sweeps its
+  // resource registry, which is where every live pty is registered.
+  deps.hmr.dispose();
+  deps.channels.dispose();
+  deps.db.close();
 }
 
 /** The desktop-mode fixture token (see createDesktopApp). */

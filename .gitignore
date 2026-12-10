@@ -60,6 +60,7 @@ packages/web/src/ifaces.json
 packages/web/src/plugin-web.gen.ts
 packages/web/test/ifaces.json
 plugins/*/ifaces.json
+plugins/*/docs/
 plugins/*/cli-ifaces.json
 # rendered by scripts/iface-page.mjs (pnpm ifaces:page); CI publishes it
 dist-ifaces/

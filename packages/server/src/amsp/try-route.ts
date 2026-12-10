@@ -16,8 +16,8 @@
  * (requireHuman), before anything else is checked.
  */
 import { Hono } from "hono";
-import { requireHuman } from "../auth/middleware.js";
-import type { AppEnv } from "../auth/middleware.js";
+import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { requireValidId } from "../http/validate.js";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { AmspEnv } from "./gate.js";

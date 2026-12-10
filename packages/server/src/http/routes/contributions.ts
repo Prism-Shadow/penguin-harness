@@ -6,10 +6,10 @@
  * generation (`modules`), which is how the app knows to draw a plugin's web half.
  */
 import { Hono } from "hono";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { Interface, Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Hmr } from "../../hmr/capabilities.js";
-import { pluginHostFrom, runningPluginModules } from "../../plugin/host.js";
+import { pluginHostFrom, runningPluginModules } from "@prismshadow/penguin-library-plugin/host";
 import type {
   ContributionsResponse,
   RendererRef,
@@ -21,7 +21,7 @@ import type {
 } from "../../api/types.js";
 import type { WorkbenchTabRenderer } from "@prismshadow/penguin-library-workbench";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import type { StartPage } from "./start-page.js";
+import type { StartPage } from "@prismshadow/penguin-library-setting/start-page";
 
 export interface ContributionsRouteDeps {
   web: WebShell;

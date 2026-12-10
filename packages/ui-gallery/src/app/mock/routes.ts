@@ -18,25 +18,13 @@ import type {
   AgentApiKeyInfo,
   AgentApiResponse,
   AgentApiSettings,
-  AgentConfigResponse,
   AgentCreateResponse,
-  AgentDeleteResponse,
-  AgentDeletionInfo,
   AgentHooksResponse,
-  AgentMcpServerItem,
   AgentMcpServersResponse,
-  AgentKernelUpdateResponse,
-  AgentPluginsInstallResponse,
-  PluginUninstallResponse,
-  AgentSchedulesConfigDto,
-  AgentSkillsConfigDto,
   AgentSkillsResponse,
   AgentsResponse,
-  AgentVaultConfigDto,
-  AppCenterLayout,
   AppCenterLayoutResponse,
   AppCenterResponse,
-  AppCenterShortcut,
   ApprovalMode,
   ArchivedSessionGroup,
   ArchivedSessionGroupsResponse,
@@ -54,33 +42,16 @@ import type {
   ContributionsResponse,
   CommandPolicyDto,
   DefaultModelResponse,
-  DesktopTrayStatusResponse,
-  DesktopUpdateStatusResponse,
-  HostCommandsResponse,
   DirectorySkillsResponse,
-  DirListResponse,
   EndpointModelListResponse,
-  FilesStatResponse,
   GoalResponse,
   InstallResponse,
-  InstalledPluginsResponse,
-  PluginModuleAskResponse,
-  PluginModuleRequestsResponse,
-  PluginHoldersResponse,
-  MachinesResponse,
-  MachinesUseResponse,
   McpServerTestResponse,
   MemberAddResponse,
   MembersResponse,
-  MemoryFileResponse,
-  MemoryFilesResponse,
-  MemoryImportResponse,
-  MemoryOverviewResponse,
   MeResponse,
   LanguageIndexResponse,
   MessagesResponse,
-  MessagingAccountHoldersResponse,
-  MessagingBindingsResponse,
   ModelBalanceResponse,
   ModelProtocolDetectResponse,
   ModelsResponse,
@@ -89,28 +60,17 @@ import type {
   ProviderConnectionUpdate,
   ModelTestResponse,
   ModelVisionDetectResponse,
-  OrganizationsResponse,
-  PluginConfigActionResponse,
   PluginConfigResponse,
-  PluginFilesResponse,
-  PluginIndexResponse,
-  PluginLibraryResponse,
-  PluginMarketResponse,
-  PluginReadmeResponse,
   PrefsResponse,
   BackgroundImagePutResponse,
   BackgroundImageResponse,
   DraftsResponse,
-  ProjectSchedulesResponse,
   ProjectsResponse,
   ProjectUpdateResponse,
   ProxyProbeResponse,
   ProxyProbeTargetsResponse,
   RestartResponse,
   RetryNowResponse,
-  ScheduleItem,
-  SchedulesResponse,
-  SemanticIdSuggestResponse,
   ServerSettingsResponse,
   SessionBatchResult,
   SessionCategory,
@@ -125,12 +85,8 @@ import type {
   SessionsBatchResponse,
   SessionsResponse,
   SessionTracesResponse,
-  SshHostResponse,
-  SshHostsResponse,
   SubagentMessageResponse,
   TaskCreateResponse,
-  ThemePackDto,
-  ThemePacksResponse,
   TraceAnalysisResponse,
   TraceEventsResponse,
   TraceImportResponse,
@@ -144,21 +100,81 @@ import type {
   UsageModelTotals,
   UsageResponse,
   UserInfo,
-  VaultResponse,
   VersionHistoryResponse,
   VersionResponse,
   WorkbenchesResponse,
   WorkbenchSidebarResponse,
+} from "@prismshadow/penguin-server/api";
+import type {
+  AgentConfigResponse,
+  AgentDeleteResponse,
+  AgentDeletionInfo,
+  AgentKernelUpdateResponse,
+  AgentSchedulesConfigDto,
+  AgentSkillsConfigDto,
+  AgentVaultConfigDto,
+  MemoryFileResponse,
+  MemoryFilesResponse,
+  MemoryImportResponse,
+  MemoryOverviewResponse,
+  VaultResponse,
+} from "@prismshadow/penguin-library-agent/types";
+import type {
+  DirListResponse,
+  InstalledPluginsResponse,
+  MachinesResponse,
+  MachinesUseResponse,
+  SshHostResponse,
+  SshHostsResponse,
+} from "@prismshadow/penguin-library-machine/contract";
+import type {
+  MessagingAccountHoldersResponse,
+  MessagingBindingsResponse,
+} from "@prismshadow/penguin-library-messaging/vocabulary";
+import type {
+  OrganizationsResponse,
+  SemanticIdSuggestResponse,
+} from "@prismshadow/penguin-library-organization/types";
+import type {
+  AgentMcpServerItem,
+  AgentPluginsInstallResponse,
+  PluginUninstallResponse,
+  PluginDataResponse,
+  PluginModuleAskResponse,
+  PluginModuleRequestsResponse,
+  PluginHoldersResponse,
+  PluginConfigActionResponse,
+  PluginFilesResponse,
+  PluginIndexResponse,
+  PluginLibraryResponse,
+  PluginMarketResponse,
+  PluginReadmeResponse,
+} from "@prismshadow/penguin-library-plugin/types";
+import type {
+  ProjectSchedulesResponse,
+  ScheduleItem,
+  SchedulesResponse,
+} from "@prismshadow/penguin-library-session/schedules";
+import type {
+  DesktopTrayStatusResponse,
+  DesktopUpdateStatusResponse,
+  HostCommandsResponse,
+  ThemePackDto,
+  ThemePacksResponse,
+} from "@prismshadow/penguin-library-setting/types";
+import type { AppCenterLayout, AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
+import type {
+  FilesStatResponse,
   WorkspaceFilesResponse,
   WorkspaceSearchResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-workspace/types";
 import { isThemeId } from "@prismshadow/penguin-ui";
 // The catalog decides which groups publish a balance, as it does on the server.
 import { catalogEntryFor, providerInfo } from "../../../../server/dist/model-catalog.js";
-import { agentPluginGroups } from "../../../../web/src/features/plugins/agent-plugin-groups";
+import { agentPluginGroups } from "@prismshadow/penguin-library-plugin/web/agent-plugin-groups";
 import { declaredServerModules } from "../../../../web/src/lib/module-gate";
 import { benchmarkWorkbenchRoutes } from "./benchmark-workbench";
-import { MESSAGING_CHANNELS } from "../../../../web/src/features/messaging/channels/channel-ids";
+import { MESSAGING_CHANNELS } from "@prismshadow/penguin-library-messaging/web/channels/channel-ids";
 import { READ_ONLY } from "./errors";
 import { amspTryStream, dayKey, effectiveOf } from "./fixtures";
 // The AMSP wire types, by path: the gallery reads them as types only and takes no dependency.
@@ -186,6 +202,8 @@ import type {
   VoicePolishUpdate,
 } from "../../../../web/src/api/tool-types";
 import { payloadOf } from "./types";
+import { taskTree } from "./tasks-demo";
+import type { TaskTreeResponse } from "@penguinharness/task-manager/types";
 import type {
   StorageCleanupResult,
   StorageCleanupReview,
@@ -327,6 +345,8 @@ router
         projectName: store.f.project.name ?? IDS.project,
         agentId: a.agentId,
         agentName: a.name ?? a.agentId,
+        // The demo's plugins keep no workbench data.
+        data: [],
       }));
     return {
       package: pkg,
@@ -1324,10 +1344,21 @@ router
       ],
     };
   })
-  .get("/api/projects/:projectId/machines/:machineId/dirs", ({ store, query }): DirListResponse => {
-    const path = query.get("path") || "/home/demo";
-    return store.f.dirs[path] ?? { path, parent: "/home/demo", entries: [] };
-  })
+  .get(
+    "/api/projects/:projectId/machines/:machineId/dirs",
+    ({ store, params, query }): DirListResponse => {
+      // Listed over ssh, as the server does: a machine ssh cannot reach answers as its route does.
+      if (store.sshDown(params.machineId!)) {
+        fail(
+          404,
+          "dir_not_found",
+          "That machine could not be reached, or that directory does not exist on it.",
+        );
+      }
+      const path = query.get("path") || "/home/demo";
+      return store.f.dirs[path] ?? { path, parent: "/home/demo", entries: [] };
+    },
+  )
   // Only the desktop app's own window may ask macOS for a folder, and the gallery is not one.
   .post("/api/projects/:projectId/dirs/access", () =>
     fail(
@@ -1503,6 +1534,16 @@ router
   .post("/api/me/storage/reveal", () =>
     fail(404, "not_desktop", "Only the desktop shell can show a folder."),
   );
+
+// ---------------------------------------------------------------------------------------------
+// Task Manager (a plugin's page, `GET /api/me/tasks`): the tree of what runs right now, as the
+// demo's demonstration of it (tasks-demo.ts) — the demo store records no page sources
+// ---------------------------------------------------------------------------------------------
+
+router
+  .get("/api/me/tasks", ({ store }): TaskTreeResponse => taskTree(store))
+  .post("/api/me/tasks/sessions/:sessionId/kill", () => empty())
+  .post("/api/me/tasks/sessions/:sessionId/processes/:processId/signal", () => empty());
 
 // ---------------------------------------------------------------------------------------------
 // Messaging bindings: nothing bound in the demo; every write needs a platform behind it
@@ -2659,6 +2700,10 @@ router
       "content-disposition": `attachment; filename="${params.name}.zip"`,
     }),
   )
+  // The data a plugin's workbenches keep on the Agent: none in the demo, which has no workbenches.
+  .get("/api/projects/:projectId/agents/:agentId/plugins/:name/data", (): PluginDataResponse => ({
+    folders: [],
+  }))
   // A whole plugin at once, as the server does it: the Skills its library entry contributes, its
   // hook package and the MCP entries it installed (the demo has no workbenches).
   .delete(
@@ -2979,6 +3024,7 @@ router
   .post("/api/builtin-browser/tabs/claim", browserUnavailable)
   .post("/api/builtin-browser/tabs/on-screen", browserUnavailable)
   .post("/api/builtin-browser/tabs/:tab/activate", browserUnavailable)
+  .post("/api/builtin-browser/tabs/:tab/viewport", browserUnavailable)
   .delete("/api/builtin-browser/tabs/:tab", browserUnavailable)
   .get("/api/builtin-browser/import/sources", (): BuiltinBrowserImportSourcesResponse => ({
     sources: [],

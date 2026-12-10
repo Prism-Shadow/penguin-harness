@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-workspace",
-  "version": "0.2.20",
+  "version": "0.2.22",
   "description": "The workspace domain: the WorkspaceFiles mechanism and its service (the Files panel's list / read / write / create / move / delete / search over a Workspace's directory) and the API vocabulary they speak. One package, no server dependencies — the server imports these; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -64,16 +64,35 @@
       "types": "./dist/directory-skills.d.ts",
       "import": "./dist/directory-skills.js"
     },
+    "./dir-places": {
+      "types": "./dist/dir-places.d.ts",
+      "import": "./dist/dir-places.js"
+    },
+    "./dirs-routes": {
+      "types": "./dist/dirs-routes.d.ts",
+      "import": "./dist/dirs-routes.js"
+    },
+    "./directory-skills-routes": {
+      "types": "./dist/directory-skills-routes.d.ts",
+      "import": "./dist/directory-skills-routes.js"
+    },
+    "./workspace-files-routes": {
+      "types": "./dist/workspace-files-routes.d.ts",
+      "import": "./dist/workspace-files-routes.js"
+    },
     "./web": "./src/web/index.ts",
     "./web/page-workspace": "./src/web/page-workspace/index.ts",
     "./web/*": "./src/web/*"
   },
   "scripts": {
-    "build": "tsup"
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
-    "@prismshadow/penguin-library-http": "workspace:*"
+    "@prismshadow/penguin-library-http": "workspace:*",
+    "hono": "4.13.13"
   },
   "devDependencies": {
     "@types/node": "^24",
@@ -84,7 +103,9 @@
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",
-    "react-router": "^8.3.0"
+    "react-router": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
   },
   "private": true
 }

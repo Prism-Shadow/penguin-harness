@@ -56,9 +56,12 @@ import {
   parsePluginIndex,
   sandboxDefaultsFor,
   selectIndexChannel,
-} from "../src/plugin/registry.js";
-import { indexUrlsOf } from "../src/plugin/index-config.js";
-import type { IndexDocumentEntry, PluginRegistry } from "../src/plugin/registry.js";
+} from "@prismshadow/penguin-library-plugin/registry";
+import { indexUrlsOf } from "@prismshadow/penguin-library-plugin/index-config";
+import type {
+  IndexDocumentEntry,
+  PluginRegistry,
+} from "@prismshadow/penguin-library-plugin/registry";
 import { pluginRegistryRoutes } from "../src/http/routes/plugins.js";
 import { fakeFetch, fetchFailed, jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
@@ -66,8 +69,11 @@ import type { TestApp } from "./helpers.js";
 import { contentTable } from "./plugin-fixtures.js";
 
 /** A listing's rows as the index wrote them, but for the icon, which the listing names by URL. */
-const withoutIcons = <T extends { icon?: unknown }>(entries: readonly T[]): Omit<T, "icon">[] =>
-  entries.map(({ icon: _icon, ...row }) => row as Omit<T, "icon">);
+/** Rows without their icons, and without the source the listing says listed each (`listedBy`). */
+const withoutIcons = <T extends { icon?: unknown; listedBy?: unknown }>(
+  entries: readonly T[],
+): Omit<T, "icon" | "listedBy">[] =>
+  entries.map(({ icon: _icon, listedBy: _by, ...row }) => row as Omit<T, "icon" | "listedBy">);
 
 /** The first bytes of a PNG: as much of one as its format is told by. */
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
@@ -329,6 +335,11 @@ for (const dir of readdirSync(PLUGINS_DIR)) {
 }
 
 const GENERATOR = fileURLToPath(new URL("../../../scripts/gen-ifaces.mjs", import.meta.url));
+/**
+ * moduleCards runs the interface generator, a TypeScript program, once per listed package, two at
+ * a time: tens of seconds on a macOS runner, past the 10 s default hook timeout.
+ */
+const MODULE_CARDS_TIMEOUT_MS = 120_000;
 type Card = NonNullable<LibraryContributions["card"]>;
 
 /** The platforms a package's sandbox providers declare it the default backend for, in order. */
@@ -472,7 +483,7 @@ describe("the builtin catalogue and the packages it lists", () => {
   beforeAll(async () => {
     const index = await builtinPluginRegistry().index();
     cards = await moduleCards(index.map((entry) => packages.get(entry.name)!.dir));
-  });
+  }, MODULE_CARDS_TIMEOUT_MS);
 
   it("lists the server modules in plugins/, each named as that package names itself", async () => {
     const index = await builtinPluginRegistry().index();
@@ -576,6 +587,9 @@ describe("the registry routes", () => {
     const res = await apiClient(t.app, admin.cookie).get("/api/plugins/registry");
     expect(res.status).toBe(200);
     const body = (await res.json()) as PluginIndexResponse;
+    // Each row says which source listed it — here the index this build embeds — so the install
+    // guide can say where a plugin comes from.
+    expect(body.plugins.map((e) => e.listedBy)).toEqual(body.plugins.map(() => "builtin"));
     expect(withoutIcons(body.plugins)).toEqual(withoutIcons(await builtinPluginRegistry().index()));
   });
 
@@ -1026,7 +1040,10 @@ describe("the route's own merge", () => {
       },
     });
     const body = (await (await routes.request("/")).json()) as PluginIndexResponse;
-    expect(body.plugins.find((entry) => entry.name === published.name)).toEqual(published);
+    expect(body.plugins.find((entry) => entry.name === published.name)).toEqual({
+      ...published,
+      listedBy: url,
+    });
   });
 
   it("a parked document without its URL seeds nothing", async () => {
@@ -1263,9 +1280,14 @@ describe("the route's own merge", () => {
             ),
             tint: false,
           },
+          listedBy: "published",
         },
-        { ...bare, localInstall: { version: "1.0.0", libraryOnly: false, updateAvailable: false } },
-        elsewhere,
+        {
+          ...bare,
+          localInstall: { version: "1.0.0", libraryOnly: false, updateAvailable: false },
+          listedBy: "published",
+        },
+        { ...elsewhere, listedBy: "published" },
       ]);
       const served = await routes.request(
         body.plugins[0]!.icon!.url.replace("/api/plugins/registry", ""),
@@ -1306,6 +1328,7 @@ describe("the route's own merge", () => {
           ...entry,
           shortDescription: "Risky.",
           localInstall: { version: "1.0.0", libraryOnly: false, updateAvailable: false },
+          listedBy: "published",
         },
       ]);
       const served = await routes.request(`/icon?name=${encodeURIComponent(entry.name)}`);

@@ -10,7 +10,8 @@
  * server's with. A machine that is not connected answers no Session call (store.ts `sessionsOn`);
  * the hub's cached copy of its conversations stays readable.
  */
-import type { MachineInfo, MachinesResponse, SessionInfo } from "@prismshadow/penguin-server/api";
+import type { SessionInfo } from "@prismshadow/penguin-server/api";
+import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-library-machine/contract";
 import { IDS } from "./ids";
 import {
   assistantText,

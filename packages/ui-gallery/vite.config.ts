@@ -156,7 +156,7 @@ export default defineConfig({
   },
   // The app's module classes use standard decorators; the dev server must lower them, as in
   // the app's own config.
-  esbuild: { target: "es2022" },
+  esbuild: { target: "es2022", jsx: "automatic" },
   build: {
     // Never inline a font, as in the web app: a small slice would otherwise sit in the
     // stylesheet as a data: URI, whatever theme is shown.

@@ -6,6 +6,16 @@
  * index by the same rules: a row the App would refuse never reaches the site's catalog.
  */
 
+import { parsePenguinCompatibility, type PenguinCompatibility } from "./compatibility.js";
+
+export {
+  formatCompatibility,
+  isCompatibleWithPenguin,
+  isValidCompatibilityRange,
+  parsePenguinCompatibility,
+  type PenguinCompatibility,
+} from "./compatibility.js";
+
 /**
  * One place a version can be installed from, every channel serving the same bytes the row's
  * `integrity` pins. `github` is a release asset tarball at `url`; `npm` is the npm registry, which
@@ -32,11 +42,22 @@ export interface IndexDocumentEntry {
   shortDescription?: string;
   shortDescriptionZh?: string;
   icon?: string;
+  /** `sha512-<base64>` of the extracted `icon.svg` served at `icon`. */
+  iconIntegrity?: string;
+  /** URL of the extracted `README.md` served by the index. */
+  readme?: string;
+  /** `sha512-<base64>` of the extracted `README.md` served at `readme`. */
+  readmeIntegrity?: string;
+  /** URL of the extracted `ifaces.json` served by the index for pre-install expansion (PRFC-0027). */
+  ifaces?: string;
+  /** `sha512-<base64>` of the extracted `ifaces.json` served at `ifaces` (PRFC-0027). */
+  ifacesIntegrity?: string;
   authors: string[];
   /** SPDX license identifier. */
   license: string;
   repository?: string;
   homepage?: string;
+  /** Keywords and flat atomic discovery labels (e.g. `"internal"`, `"target:x86_64-unknown-linux-gnu"`). Never boolean expressions. */
   keywords?: string[];
   categories?: string[];
   /**
@@ -44,11 +65,20 @@ export interface IndexDocumentEntry {
    * as its package declares them; absent, the default for none.
    */
   sandboxDefaultFor?: string[];
+  /** Host compatibility ranges (`package.json#penguin.compatible`, display filter only). */
+  compatible?: PenguinCompatibility;
   /** Unix timestamp (seconds) of the entry's last update. */
   updatedAt?: number;
   /** `sha512-<base64>` of the tarball the row's channel serves. */
   integrity?: string;
   channels?: IndexDocumentChannel[];
+}
+
+const LEGACY_SHA512_RE = /^sha512-[A-Za-z0-9+/]+={0,2}$/;
+const SHA512_RE = /^sha512-[A-Za-z0-9+/]{85}[AQgw]==$/;
+
+function isValidSha512Integrity(value: unknown): value is string {
+  return typeof value === "string" && SHA512_RE.test(value);
 }
 
 function isStringArray(value: unknown): value is string[] {
@@ -80,6 +110,8 @@ function entryFault(value: unknown): string | null {
     "shortDescription",
     "shortDescriptionZh",
     "icon",
+    "readme",
+    "ifaces",
   ] as const) {
     if (e[key] !== undefined && typeof e[key] !== "string") return `"${key}" is not a string`;
   }
@@ -89,14 +121,18 @@ function entryFault(value: unknown): string | null {
   if (e.updatedAt !== undefined && typeof e.updatedAt !== "number") {
     return `"updatedAt" is not a number`;
   }
-  // The release pin and its channels ride the row like any other field: an index that
-  // carries them is malformed when they are not well-formed, and the install face
-  // decides what a well-formed row's channel is worth (indexChannelOf, below).
+  // The release pin keeps its legacy sha512-<base64> shape rule; the new extracted asset pins
+  // require a canonical 64-byte sha512-<base64> digest.
   if (
     e.integrity !== undefined &&
-    (typeof e.integrity !== "string" || !/^sha512-[A-Za-z0-9+/]+={0,2}$/.test(e.integrity))
+    (typeof e.integrity !== "string" || !LEGACY_SHA512_RE.test(e.integrity))
   ) {
     return `"integrity" is not sha512-<base64>`;
+  }
+  for (const key of ["iconIntegrity", "readmeIntegrity", "ifacesIntegrity"] as const) {
+    if (e[key] !== undefined && !isValidSha512Integrity(e[key])) {
+      return `"${key}" is not a valid 64-byte sha512-<base64>`;
+    }
   }
   if (e.channels !== undefined) {
     if (!Array.isArray(e.channels)) return `"channels" is not a list`;
@@ -118,13 +154,23 @@ function entryFault(value: unknown): string | null {
 }
 
 /** A well-formed raw entry as a row, less what only the serving machine may say. */
-function asIndexEntry(value: object): IndexDocumentEntry {
+function asIndexEntry(value: object, parsedCompat?: PenguinCompatibility): IndexDocumentEntry {
+  const rec = value as Record<string, unknown>;
+  let out: Record<string, unknown> = rec;
   // Only the serving machine can report an installed version, even when the index is self-hosted.
-  if ("localInstall" in value) {
-    const { localInstall: _localOnly, ...entry } = value as Record<string, unknown>;
-    return entry as unknown as IndexDocumentEntry;
+  if ("localInstall" in out) {
+    const { localInstall: _localOnly, ...entry } = out;
+    out = entry;
   }
-  return value as IndexDocumentEntry;
+  if ("compatible" in out) {
+    if (parsedCompat !== undefined) {
+      out = { ...out, compatible: parsedCompat };
+    } else {
+      const { compatible: _dropped, ...entry } = out;
+      out = entry;
+    }
+  }
+  return out as unknown as IndexDocumentEntry;
 }
 
 /** The row a malformed entry claims to be, for its failure: ` (name@version)` when it says. */
@@ -160,7 +206,10 @@ export function parsePluginIndex(
         `plugin index from ${source} has a malformed entry at index ${i}${claimedRow(raw)}: ${fault}`,
       );
     }
-    const entry = asIndexEntry(raw as object);
+    const rawCompatible = (raw as Record<string, unknown>).compatible;
+    const parsedCompat =
+      rawCompatible !== undefined ? parsePenguinCompatibility(rawCompatible).compatible : undefined;
+    const entry = asIndexEntry(raw as object, parsedCompat);
     return icons === "drop" ? withoutIcon(entry) : entry;
   });
 }

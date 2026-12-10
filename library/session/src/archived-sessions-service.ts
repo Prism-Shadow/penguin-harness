@@ -26,6 +26,7 @@
  * server keeps the routes and re-exports the shapes.
  */
 import type { SessionCategory, TraceIndexStore } from "@prismshadow/penguin-library-trace";
+import { isPageSource } from "@prismshadow/amsp";
 import type { SessionSource } from "@prismshadow/amsp";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
 import type { SessionIndex, SessionInfo, SessionStatus } from "./session.js";
@@ -252,9 +253,9 @@ function groupOf(workspace: string): string {
  * program's source otherwise.
  */
 function archivedSourceOf(source: SessionSource | undefined): ArchivedSessionSource {
-  return source === "api" || source === "schedule" || source === "cli" || source === "workbench"
-    ? source
-    : "user";
+  if (source === "api" || source === "schedule" || source === "cli") return source;
+  if (source === "workbench" || (source !== undefined && isPageSource(source))) return "workbench";
+  return "user";
 }
 
 /**

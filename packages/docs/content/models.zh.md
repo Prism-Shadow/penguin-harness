@@ -378,6 +378,9 @@ PenguinHarness 升级可能往内置目录里增加预置模型。只要目录�
 
 - `max` 是最深的档位。各客户端会把它映射到供应商支持的最深推理档位，没有这个档位时静默回退，所以选它不会失败。在 Gemini 和 MiniMax M3 上，它的档位和 `xhigh` 相同。
 - 对 MiniMax M3，`none` 直接映射为 `reasoning.effort = "none"`。
+- GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 Astra 与 GPT-6.2 Sol 不接受 `none` 档位：`none` 映射为 `low`，`low` 到 `max` 保持原值。
+- MiniMax M3.1 Flash 和 M4 始终推理：`none` 映射为 `low`，`low` 到 `max` 保持原值。
+- GLM-5.3 和 GLM-5.4 始终推理，只接受 `low`、`high` 和 `max`：`none` 映射为 `low`，`medium` 映射为 `high`，`xhigh` 映射为 `max`。
 - 在 Google 官方客户端上，Gemini 4 Argon 的 `none` 映射为 `low`，`xhigh` 和 `max` 映射为 `high`。`low`、`medium` 和 `high` 保持原值；省略档位时保留 Google 默认的 `medium`。
 - 在 Google 官方客户端上，Gemini 4 Neon 的 `none` 映射为 `low`，`max` 映射为 `xhigh`。`low`、`medium`、`high` 和 `xhigh` 保持原值。
 - DeepSeek V4 接受 `low`、`high` 和 `max`，`medium` 和 `xhigh` 会在它那边归并为 `high`。要 DeepSeek 最深的推理，请选 `max`。
@@ -429,6 +432,7 @@ PenguinHarness 升级可能往内置目录里增加预置模型。只要目录�
 | `zai-official`、`moonshot-official`、`deepseek-official`、`google-genai`、OpenAI embeddings | 拒绝，不显示开关 |
 | `mmsp` | 转发给 MMSP 服务器，由其上游客户端决定，不显示开关 |
 | Bedrock 上的 `anthropic-official`，或 Claude 4.6、Sonnet 5.5、Haiku 5.5、Fable 5.1 的 id | 拒绝，不显示开关 |
+| MiniMax M3.1 Flash 或 M4 的 id 上的 `minimax-official`（二者没有优先级档位） | 拒绝，不显示开关 |
 
 路由跟随条目的 `client_type`；没有设置时，由 `model_id` 开头的厂商系列（`gpt-`、`text-embedding-`、`claude-`、`gemini-`、`glm-`、`kimi-`、`deepseek-`、`minimax-`）指定该厂商的官方客户端。因此同一个上游 id 可能落到不同的客户端。添加在网关分组下的 Kimi 模型（`client_type = "openai-chat"`）可以使用快速模式，同一个 id 路由到 Moonshot 的官方客户端就不行。你自己 base URL 背后的 custom 模型会保留开关：它走 OpenAI 协议，背后很可能就是 OpenAI，但第三方服务器完全可以接受这个参数，然后照常按标准层级提供服务。
 
@@ -508,16 +512,16 @@ PenguinHarness 升级可能往内置目录里增加预置模型。只要目录�
 | runcrate | — | Runcrate（开源权重模型的 OpenAI 兼容网关），预置 base URL `https://api.runcrate.ai/v1`；id 就是上游仓库名（如 `deepseek-ai/DeepSeek-V4.1-Flash`） |
 | zhipu | `ZAI_API_KEY` | |
 | moonshot | `MOONSHOT_API_KEY` | |
-| minimax | `MINIMAX_API_KEY` | `MiniMax-M3.1-Flash` 与 `MiniMax-M3`，上下文窗口均为 1,000,000 Token，支持视觉，按 id 路由到 MiniMax 官方的 Responses 客户端（`minimax-official`）；无预置 base URL，请求发往 `https://api.minimax.io/v1`，除非 `MINIMAX_BASE_URL` 另有指定；接受 Token Plan 订阅密钥或按量付费 API key |
+| minimax | `MINIMAX_API_KEY` | `MiniMax-M4`、`MiniMax-M3.1-Flash` 与 `MiniMax-M3`，上下文窗口均为 1,000,000 Token，支持视觉，按 id 路由到 MiniMax 官方的 Responses 客户端（`minimax-official`）；无预置 base URL，请求发往 `https://api.minimax.io/v1`，除非 `MINIMAX_BASE_URL` 另有指定；接受 Token Plan 订阅密钥或按量付费 API key |
 | qwen-pay-as-you-go | — | Qwen 按量付费（DashScope 的 OpenAI 兼容端点），预置 base URL `https://dashscope.aliyuncs.com/compatible-mode/v1`；转售的第三方模型保留供应商前缀 id（如 `kimi/kimi-k3`） |
 | qwen-token-plan | — | Qwen Token Plan 订阅网关，预置 base URL `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`；价格取自各模型页面的官方牌价（预览模型只有配额倍率优惠，没有牌价） |
 | modelscope | — | 魔搭的 OpenAI 兼容 api-inference 网关，预置 base URL `https://api-inference.modelscope.cn/v1`；id 就是上游仓库名（如 `deepseek-ai/DeepSeek-V4.1-Flash`、`Qwen/Qwen3.8-27B`）；分组标题栏可以经授权中转层为你自动授权一把 token，也可以手动设置。见 [ModelScope 分组](#modelscope-分组) |
 | vllm | — | 自托管 vLLM 服务器：协议固定为 `openai-chat-vllm-adapter`，新建 Project 的 base URL 为 `http://127.0.0.1:8000/v1`，八个预置模型价格均为 0（见[连接本地或自托管端点](#连接本地或自托管端点)） |
 | custom | — | 任意 OpenAI 协议端点；自带一个预置模型 Atria Dawn（Anthropic Messages API，地址 `api.atria-asi.ai`，需要自己的 key，上下文窗口 256K，供应商公布价格之前定价 $0） |
 
-OpenAI 兼容网关分组（openrouter / fireworks / siliconflow / atlascloud / runcrate / tokendance / qwen-pay-as-you-go / qwen-token-plan）走的是 MMSP 通用的 OpenAI 协议客户端，对应变量是 `OPENAI_API_KEY`；其中没有 key 的条目会被拒绝，而不是把你的 OpenAI key 发过去。custom 和自建分组里自身或分组带 base URL 的条目同样如此，除非那正是其协议客户端自己的缺省端点；任何一层都不带时，读取其协议客户端的那对变量（见[设置 API key](#设置-api-key)）。vLLM 条目带 base URL 而没有 key 时则不带 key 发出请求，因为 vLLM 服务器只有用 key 启动时才校验 key。ModelScope 的凭据是 api-inference token，三条预置都固定使用通用 Responses 协议；没有 key 的 ModelScope 条目同样会被拒绝。
+OpenAI 兼容网关分组（openrouter / fireworks / siliconflow / atlascloud / runcrate / tokendance / qwen-pay-as-you-go / qwen-token-plan）走的是 MMSP 通用的 OpenAI 协议客户端，对应变量是 `OPENAI_API_KEY`；其中没有 key 的条目会被拒绝，而不是把你的 OpenAI key 发过去。custom 和自建分组里自身或分组带 base URL 的条目同样如此，除非那正是其协议客户端自己的缺省端点；任何一层都不带时，读取其协议客户端的那对变量（见[设置 API key](#设置-api-key)）。vLLM 条目带 base URL 而没有 key 时则不带 key 发出请求，因为 vLLM 服务器只有用 key 启动时才校验 key。ModelScope 的凭据是 api-inference token，三条预置都固定使用通用 Responses 协议；没有 key 的 ModelScope 条目同样会被拒绝。TokenDance 若还以能携带思考等级的协议提供某条预置，该条目改为在网关的 base URL 上固定使用那个客户端：厂商自己的客户端（`zai-official`、`moonshot-official`、`minimax-official` 或 `deepseek-official`），或 `openai-responses`、`ant-messages`。网关只以 Chat Completions 提供的条目，以及手动添加的模型，仍走分组的通用 Chat Completions 客户端，它不发送思考等级。
 
-- OpenRouter 分组的对话预置模型，以及你添加到该分组的任何模型，都使用 Responses 客户端（`client_type = "openai-responses"`），因为 OpenRouter 在同一个 base URL 上为它转售的每一个模型提供 Responses API。图像预置 `google/gemini-nano-banana-2.1` 是例外：它在同一个 base URL 上固定使用 Images 客户端（`client_type = "openai-image"`）。
+- OpenRouter 分组的对话预置模型，以及你添加到该分组的任何模型，都使用 Responses 客户端（`client_type = "openai-responses"`），因为 OpenRouter 在同一个 base URL 上为它转售的每一个模型提供 Responses API。图像预置 `google/gemini-nano-banana-3` 和 `google/gemini-nano-banana-2.1` 是例外：它们在同一个 base URL 上固定使用 Images 客户端（`client_type = "openai-image"`）。
 - 其他网关的预置模型使用 Chat Completions 客户端（`client_type = "openai-chat"`）。
 - ModelScope 像 Penguin Go 一样是聚合网关，但三条预置都使用 MMSP 通用 Responses 客户端（`client_type = "openai-responses"`）。
 - 无论哪种方式，网关都带 base URL，所以凭据规则完全一致。
@@ -565,15 +569,16 @@ MiniMax 的官方客户端读取 `MINIMAX_API_KEY`。内置的 MiniMax 预置模
 预置模型目录包含以下模型：
 
 - `deepseek-flash` / `deepseek-v4-pro`
-- `MiniMax-M3.1-Flash` / `MiniMax-M3`
+- `MiniMax-M4` / `MiniMax-M3.1-Flash` / `MiniMax-M3`
 - `gemini-4-neon` / `gemini-4-argon` / `gemini-3.8-flash`
+- `gemini-nano-banana-3` (Google) / `google/gemini-nano-banana-3` (OpenRouter)
 - `gemini-nano-banana-2.1` (Google, Penguin Go) / `google/gemini-nano-banana-2.1` (OpenRouter)
 - `claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5` / `claude-fable-5-1`
 - `claude-opus-5` / `claude-opus-4-8` / `claude-sonnet-5`
-- `gpt-6.1-sol` / `gpt-6-astra` / `gpt-6-luna` / `gpt-5.6` / `gpt-5.5`
+- `gpt-6.2-astra` / `gpt-6.2-sol` / `gpt-6.1-sol` / `gpt-6-astra` / `gpt-6-luna` / `gpt-5.6` / `gpt-5.5`
 - `glm-5.4` / `glm-5.3` / `glm-5.3-flash`
 - `kimi-k3.1-pro` / `kimi-k3.1-pro-highspeed` / `kimi-k3`（高速版仅 Moonshot 提供）
-- `qwen4-max` / `qwen3.8-max` / `qwen3.8-flash`
+- `qwen4-max` / `qwen3.8-max` / `qwen3.8-flash`，以及 OpenRouter 上的 `qwen/qwen4-35b-a3b`
 - `seed-2.1-pro` / `seed-2.1-turbo` / `seed-evolving`
 - Hy4 支持文本和图像输入，TokenDance 的模型 ID 为 `hy4`、`hy4-flash`，OpenRouter 的为 `tencent/hy4`
 - `mimo-v2.6-pro` / `mimo-v2.6-flash` / `step-5-preview` / `ling-3.1-flash`（TokenDance）
@@ -586,10 +591,22 @@ Google、Penguin Go 和 OpenRouter 分组均预置了 Gemini 4 Argon，支持图
 
 Google 分组以 `gemini-4-neon`、OpenRouter 分组以 `google/gemini-4-neon` 预置了 Gemini 4 Neon，支持图像输入，上下文窗口为 1,048,576 Token。两者记录的牌价均为每百万 Token 输入 3 美元、输出 15 美元、缓存命中 0.15 美元，没有促销。
 
+OpenAI 分组以 `gpt-6.2-astra` 与 `gpt-6.2-sol`、OpenRouter 分组以 `openai/gpt-6.2-astra` 与 `openai/gpt-6.2-sol` 预置了 GPT-6.2 Astra 与 GPT-6.2 Sol，支持图像输入，上下文窗口为 1,050,000 Token。两个分组都记录 OpenAI 的牌价：Astra 每百万 Token 输入 8 美元、输出 40 美元、缓存命中 0.40 美元、缓存写入 10 美元；Sol 分别为 2、10、0.10 与 2.50 美元。输入超过 272K Token 时 OpenAI 按更高档位计费，目录不记录该档位。
+
+MiniMax 分组以 `MiniMax-M4`、OpenRouter 分组以 `minimax/minimax-m4`、TokenDance 分组以 `minimax-m4` 预置了 MiniMax M4，支持图像输入，上下文窗口为 1,000,000 Token。MiniMax 和 OpenRouter 记录的价格为每百万 Token 输入 0.80 美元、输出 3.10 美元、缓存命中 0.05 美元；TokenDance 记录它自己的人民币价格 5 / 20 / 0.3 元。TokenDance 条目在网关的 base URL 上使用 MiniMax 官方客户端（`minimax-official`）。Qwen 按量付费以 `MiniMax/MiniMax-M4` 列出它，价格为人民币 5 / 20 / 0.3 元。
+
+Z.AI 分组以 `glm-5.4`、OpenRouter 分组以 `z-ai/glm-5.4`、TokenDance 分组以 `glm-5.4` 预置了 GLM-5.4，支持图像输入，上下文窗口为 1,000,000 Token（OpenRouter 上为 1,048,576）。Z.AI 和 OpenRouter 记录的价格为每百万 Token 输入 1.40 美元、输出 4.40 美元、缓存命中 0.26 美元。Qwen 按量付费也以 `glm-5.4` 列出它，价格为人民币 8 / 28 / 2 元。
+
+OpenRouter 分组和 Qwen 按量付费分组都以 `stepfun/step-5` 预置了 Step 5，支持图像输入，上下文窗口为 1,000,000 Token。OpenRouter 记录的价格为每百万 Token 输入 1 美元、输出 2.70 美元、缓存命中 0.10 美元；Qwen 按量付费记录人民币 7 / 20 / 0.7 元。Qwen 按量付费的 Step 5、GLM-5.4 和 MiniMax M4 条目与该分组其他条目一样走通用的 Chat Completions 客户端：Qwen 用它自己的 `enable_thinking` 字段开启思考，没有任何 MMSP 客户端会发送这个字段。
+
+OpenRouter 分组以 `qwen/qwen4-35b-a3b` 预置了 Qwen 4 35B A3B，支持图像输入，上下文窗口为 1,048,576 Token，记录的是 OpenRouter 报价端点的费率：每百万 Token 输入 0.024 美元、输出 0.144 美元、缓存命中 0.0012 美元。OpenRouter 会把这个 id 分发到多家供应商，其中一些收费更高。
+
+Gemini Nano Banana 3 是图像模型，Google 分组以 `gemini-nano-banana-3`、OpenRouter 分组以 `google/gemini-nano-banana-3` 预置。两者记录的价格与 Nano Banana 2.1 相同：每百万 Token 输入 1.50 美元、图像输出 30 美元。Google 对它只接受 `minimal`、`medium` 和 `high` 三个思考档位，MMSP 会把每个档位映射到其中之一。
+
 - **DeepSeek 图像能力。** `deepseek-flash` 就是 V4.1 Flash，支持读图；`deepseek-v4-pro` 是 V4 Pro 0813 版本，仅支持文本。要发送图像，请使用 `deepseek-flash`。
 - **退役条目。** DeepSeek 仍然接受 `deepseek-v4-flash` 和 `deepseek-v4-flash-vision-exp`，并都由 V4.1 Flash 承接。它们不再是预置条目，但目录把它们连同 TokenDance 的 `deepseek-v4-flash-vision-exp` 作为退役条目保留：仍带着其中某条的 Project 照旧显示它的名称，直到**恢复默认**把它连同其他非预置模型一起删除。退役条目不会被补进没有它的 Project，新建的 Project 也不会拿到。
 - **OpenAI 出现两次。** OpenAI 全系模型出现了两遍：一次直连（用你自己的 OpenAI key，官方牌价），一次在 OpenRouter 上以 `openai/<id>` 形式（网关费率，随其当前促销活动浮动）。
-- **GLM-5.3 Flash 出现七次。** 分别是直连的 `glm-5.3-flash`、TokenDance 与 OpenCode Go 上的同名条目，以及 OpenRouter 的 `z-ai/glm-5.3-flash`、Fireworks AI 的 `accounts/fireworks/models/glm-5p3-flash`、SiliconFlow 的 `zai-org/GLM-5.3-Flash` 和 Qwen 按量付费的 `ZHIPU/GLM-5.3-Flash`。每一条都接受图像：MMSP 的 Z.AI 客户端（`zai-official`）只对这一个 GLM id 转发图像内容，其他所有 GLM id 都拒收图像；各网关条目走通用的 OpenAI 兼容客户端，对任何 id 都会携带图像。各条不一致的是价格：每条记录的都是自己卖家收取的价格，所以促销期间彼此不同。
+- **GLM-5.3 Flash 出现七次。** 分别是直连的 `glm-5.3-flash`、TokenDance 与 OpenCode Go 上的同名条目，以及 OpenRouter 的 `z-ai/glm-5.3-flash`、Fireworks AI 的 `accounts/fireworks/models/glm-5p3-flash`、SiliconFlow 的 `zai-org/GLM-5.3-Flash` 和 Qwen 按量付费的 `ZHIPU/GLM-5.3-Flash`。每一条都接受图像：MMSP 的 Z.AI 客户端（`zai-official`）只对这个 id 和 `glm-5.4` 转发图像内容，其他所有 GLM id 都拒收图像；TokenDance 条目在网关的 base URL 上走这个客户端，其余网关条目走通用的 OpenAI 兼容客户端，对任何 id 都会携带图像。各条不一致的是价格：每条记录的都是自己卖家收取的价格，所以促销期间彼此不同。
 - **OpenRouter 免费档。** 目录收录了 `:free` 变体 `nvidia/nemotron-3-ultra-550b-a55b:free`，以及 `openrouter/free` 这个统一的免费模型路由（Free Models Router）。它们不花钱，但 OpenRouter 免费档的限流和数据政策仍然适用。
 
 ### 价格与促销

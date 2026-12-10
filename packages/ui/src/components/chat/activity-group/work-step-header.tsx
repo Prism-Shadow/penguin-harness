@@ -11,6 +11,8 @@ import type { ActivityStepSummary } from "./activity-group";
 
 interface WorkStepHeaderProps {
   summary: ActivityStepSummary;
+  /** A mark in place of the status icon (a compaction that wrote no full summary); the group's own head only. */
+  mark?: ReactNode;
   count?: ReactNode;
   elapsed: string;
   totalStartMs?: number;
@@ -26,6 +28,7 @@ interface WorkStepHeaderProps {
 /** The spoken summary, count, clock and arrow are also the visual reading order. */
 export function WorkStepHeader({
   summary,
+  mark,
   count,
   elapsed,
   totalStartMs,
@@ -45,7 +48,9 @@ export function WorkStepHeader({
   const changed = useArrived(caption);
   return (
     <>
-      <ActivityMarkSlot mark={<StatusIcon state={summary.state} label={summary.stateLabel} />} />
+      <ActivityMarkSlot
+        mark={mark ?? <StatusIcon state={summary.state} label={summary.stateLabel} />}
+      />
       <span
         key={caption}
         data-step-summary=""

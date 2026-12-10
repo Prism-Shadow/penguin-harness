@@ -12,12 +12,12 @@ import zlib from "node:zlib";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Hono } from "hono";
-import type { AppEnv } from "../src/auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { HmrHost } from "@prismshadow/penguin-hmr";
 import type { PlatformApi } from "../src/hmr/platform.js";
 import { packagedPlatform } from "../src/hmr/platform.js";
 import { readHarnessInfo } from "../src/hmr/manifest.js";
-import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
+import { apiClient, createTestApp, loginAdmin, removeTempRoot } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 /** Minimal but content-distinguishable platform bundle, inline (see hmr-http-seam.test.ts). */
@@ -156,7 +156,7 @@ describe("HmrHost.ensure(): single-flight first boot", () => {
 
   afterEach(async () => {
     if (t) await t.cleanup();
-    if (freshRoot) await fs.rm(freshRoot, { recursive: true, force: true });
+    if (freshRoot) await removeTempRoot(freshRoot);
     t = undefined;
     freshRoot = undefined;
   });
@@ -244,7 +244,7 @@ describe("HmrHost: code persists across a restart, state does not", () => {
 
   afterEach(async () => {
     if (t) await t.cleanup();
-    if (freshRoot) await fs.rm(freshRoot, { recursive: true, force: true });
+    if (freshRoot) await removeTempRoot(freshRoot);
     t = undefined;
     freshRoot = undefined;
   });
@@ -964,7 +964,7 @@ describe("double fault: the upgrade channel survives a failed push whose recover
 
   afterEach(async () => {
     if (t) await t.cleanup();
-    if (freshRoot) await fs.rm(freshRoot, { recursive: true, force: true });
+    if (freshRoot) await removeTempRoot(freshRoot);
     t = undefined;
     freshRoot = undefined;
     faultGlobals.__doubleFaultBoots = 0;

@@ -8,9 +8,9 @@
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import { provisionProjectAgents } from "@prismshadow/penguin-core";
 import type { Paths } from "../hmr/capabilities.js";
-import type { PluginModules } from "../mechanisms/plugins.js";
+import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { AppSeeds } from "./app-seeds.js";
-import { recordMigrated } from "./rsi-workbench-migration.js";
+import { recordMigrated } from "@prismshadow/penguin-library-workbench/rsi-workbench-migration";
 import type {
   Access,
   AgentIndex,
