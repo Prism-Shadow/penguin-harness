@@ -23,7 +23,7 @@ export function InputFieldgroup() {
           type="email"
           placeholder={person.email}
         />
-        <FieldDescription>Run reports go here</FieldDescription>
+        <FieldDescription>Run reports go here.</FieldDescription>
       </Field>
       <Field orientation="horizontal">
         <Button type="reset" variant="outline">
