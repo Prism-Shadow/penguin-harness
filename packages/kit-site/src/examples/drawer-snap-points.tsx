@@ -40,7 +40,7 @@ export function DrawerSnapPoints() {
             {`${machines.buildBox.name}, started ${minutesAgo(session)} minutes ago.`}
           </DrawerDescription>
         </DrawerHeader>
-        <div className="min-h-0 flex-1 overflow-auto px-4">
+        <div className="min-h-0 flex-1 overflow-auto p-4">
           <pre className="font-mono text-xs leading-relaxed">{log.join("\n")}</pre>
         </div>
         <DrawerFooter>

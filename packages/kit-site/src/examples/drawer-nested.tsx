@@ -55,7 +55,7 @@ export function DrawerNested() {
             <DrawerContent>
               <DrawerHeader>
                 <DrawerTitle>{`Run it ${check.runs} times`}</DrawerTitle>
-                <DrawerDescription className="font-mono">{check.command}</DrawerDescription>
+                <DrawerDescription className="font-mono text-xs">{check.command}</DrawerDescription>
               </DrawerHeader>
               <div className="flex-1 p-4">
                 <pre className="font-mono text-xs leading-relaxed">{`✓ ${check.runs - failed} passed\n✘ ${failed} failed`}</pre>
@@ -71,7 +71,7 @@ export function DrawerNested() {
                   <DrawerContent>
                     <DrawerHeader>
                       <DrawerTitle>Test output</DrawerTitle>
-                      <DrawerDescription className="font-mono">
+                      <DrawerDescription className="font-mono text-xs">
                         {spec}
                       </DrawerDescription>
                     </DrawerHeader>

@@ -35,7 +35,7 @@ export function DrawerSwipeHandle() {
           <DrawerTitle>Session details</DrawerTitle>
           <DrawerDescription>Migrate settings forms to Field</DrawerDescription>
         </DrawerHeader>
-        <div className="min-h-0 flex-1 overflow-y-auto px-4">
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">
           <DescriptionList>
             <DescriptionListItem>
               <DescriptionListTerm>Status</DescriptionListTerm>

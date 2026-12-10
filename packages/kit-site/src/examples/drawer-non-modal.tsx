@@ -21,7 +21,7 @@ export function DrawerNonModal() {
         <DrawerHeader>
           <DrawerTitle>Terminal</DrawerTitle>
         </DrawerHeader>
-        <div className="min-h-0 flex-1 overflow-auto px-4">
+        <div className="min-h-0 flex-1 overflow-auto p-4">
           <pre className="font-mono text-xs leading-relaxed">
             {`$ ${testRun.command}\n✓ ${testRun.passed} passed\n✓ ${testRun.skipped} skipped\nDone in ${testRun.seconds}s`}
           </pre>
