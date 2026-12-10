@@ -5,8 +5,9 @@
  * notices and send button included); the column reads {@link useCornerPlace}.
  *
  * While a registered surface reaches under the column's width, the column stands above that
- * surface's top edge instead of at the window's bottom, and is capped to the room left above it:
- * the download list scrolls inside the panel rather than running under the composer. Where no
+ * surface's top edge instead of at the window's bottom, and is capped to the room left above it
+ * under the top chrome ({@link TOP_CHROME_REM}): the download list shows fewer whole rows and
+ * scrolls inside the panel rather than running under the composer or over the page's header. Where no
  * surface reaches under it (a wide window whose composer ends left of the corner, a page without
  * one), the column keeps its ordinary place. The column is never folded or moved sideways for
  * this, so the progress cards and the download panel stay in the one place they always are.
@@ -20,6 +21,11 @@ const EDGE_REM = 1;
 const COLUMN_REM = 24;
 /** Below this width (Tailwind's `sm`) the column spans the window between its edges. */
 const SM_PX = 640;
+/**
+ * The room the lifted column leaves at the top of the window, under the desktop title band: the
+ * notice banner, the page header and the dock panes' toolbars (about 6.25rem together), plus a gap.
+ */
+const TOP_CHROME_REM = 7;
 /** The space kept between the column and the surface under it. */
 const GAP_PX = 8;
 
@@ -39,7 +45,7 @@ interface Box {
 
 /**
  * The column's place clear of `surfaces`, or null when none reaches under it. `top` is the room
- * the column must leave at the top of the window (the desktop title band and the edge).
+ * the column must leave at the top of the window (the desktop title band and the top chrome).
  */
 export function cornerPlaceClearOf(
   surfaces: readonly Box[],
@@ -89,7 +95,7 @@ function measure(): CornerPlace | null {
   const band = Number.parseFloat(style.getPropertyValue("--window-band-height")) || 0;
   return cornerPlaceClearOf(
     [...surfaces].map((element) => element.getBoundingClientRect()),
-    { width: window.innerWidth, height: window.innerHeight, rem, top: band + EDGE_REM * rem },
+    { width: window.innerWidth, height: window.innerHeight, rem, top: band + TOP_CHROME_REM * rem },
   );
 }
 

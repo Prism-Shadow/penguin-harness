@@ -82,7 +82,8 @@ const NO_ACTIONS: readonly PaletteAction[] = [];
 
 const show = () => downloadsStore.setState({ visible: true, expanded: true });
 
-export function DownloadsLayer() {
+/** `room`: the most height the corner column leaves the panel while it stands above the composer. */
+export function DownloadsLayer({ room = null }: { room?: number | null } = {}) {
   const { user } = useAuth();
   const items = useDownloads((s) => s.items);
   const visible = useDownloads((s) => s.visible);
@@ -110,6 +111,7 @@ export function DownloadsLayer() {
   return (
     <DownloadPanel
       floating={false}
+      room={room}
       title={running + waiting > 0 ? S.downloads.titleCounts(running, waiting) : S.downloads.title}
       rows={items.map(rowView)}
       listLabel={S.downloads.list}

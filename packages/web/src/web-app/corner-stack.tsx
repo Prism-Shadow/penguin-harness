@@ -8,5 +8,7 @@ import { useCornerPlace } from "../lib/corner-clearance";
 
 export function CornerStack() {
   const place = useCornerPlace();
-  return <ProgressToasts after={<DownloadsLayer />} place={place} />;
+  return (
+    <ProgressToasts after={<DownloadsLayer room={place?.maxHeight ?? null} />} place={place} />
+  );
 }
