@@ -7,6 +7,7 @@ import {
   BrainIcon,
   ChartBarIcon,
   CpuIcon,
+  CreditCardIcon,
   FileTextIcon,
   FolderIcon,
   GridIcon,
@@ -15,6 +16,7 @@ import {
   PaletteIcon,
   ServerIcon,
   SettingsIcon,
+  ShieldCheckIcon,
   TriangleAlertIcon,
   UserIcon,
 } from "kubai-icons-react"
@@ -46,6 +48,8 @@ export const navAccent = new Map<KubaiIconComponent, string>([
   [ActivityIcon, "#EF4444"],
   [SettingsIcon, "#64748B"],
   [TriangleAlertIcon, "#EF4444"],
+  [ShieldCheckIcon, "#F97316"],
+  [CreditCardIcon, "#10B981"],
 ])
 
 /*
