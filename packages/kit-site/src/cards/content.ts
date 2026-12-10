@@ -5,7 +5,9 @@ import {
   models,
   sessionAge,
   sessionModels,
-  sessions as allSessions,
+  sessionList,
+  sessions as sessionRecords,
+  type Session,
   spendByProject,
   tokensLabel,
   waitingSessions,
@@ -17,6 +19,9 @@ import {
 // The machines, models, tokens and budget are the blocks' own (src/blocks/demo-data.ts), so the
 // home cards and the blocks tell one story. So are the sessions: their titles, models and ages.
 const modelNames = sessionModels.map((x) => x.name)
+
+// The changes to review are the Field migration's, from its session record.
+const changedFiles = sessionRecords.migrate.files ?? []
 
 // The waiting approval is the one the dashboard counts and the bento shows: its session's command.
 const waiting = waitingSessions[0]
@@ -34,7 +39,7 @@ function activity(lang: Lang) {
 
 type State = "running" | "waiting" | "done" | "failed"
 
-function sessionItems(list: typeof allSessions[keyof typeof allSessions][], lang: Lang) {
+function sessionItems(list: Session[], lang: Lang) {
   return list.map((s) => ({
     title: s.title[lang],
     meta: `${s.project} · ${models[s.model].short}`,
@@ -43,8 +48,9 @@ function sessionItems(list: typeof allSessions[keyof typeof allSessions][], lang
   }))
 }
 
-// Active: every running or waiting session, the four the machines count. All: the latest four of any state.
-const recent = [allSessions.migrate, allSessions.fixFlaky, allSessions.releaseNotes, allSessions.auditImporter]
+// Both newest first (demo-data.ts sorts them). Active: every running or waiting session, the four
+// the machines count. All: the six newest of any state, so it holds every active one and more.
+const recent = sessionList.slice(0, 6)
 function recentSessions(lang: Lang) {
   return { active: sessionItems(activeSessions, lang), all: sessionItems(recent, lang) }
 }
@@ -124,11 +130,7 @@ const en = {
   },
   changes: {
     title: "Changes to review",
-    items: [
-      { path: "packages/kit/src/components/field.tsx", added: 128, removed: 41 },
-      { path: "packages/web/src/settings/page.tsx", added: 64, removed: 97 },
-      { path: "packages/kit/test/field.test.tsx", added: 52, removed: 0 },
-    ],
+    items: changedFiles,
     review: "Review",
     commit: "Commit",
   },
@@ -230,11 +232,7 @@ const zh: CardContent = {
   },
   changes: {
     title: "待审查的改动",
-    items: [
-      { path: "packages/kit/src/components/field.tsx", added: 128, removed: 41 },
-      { path: "packages/web/src/settings/page.tsx", added: 64, removed: 97 },
-      { path: "packages/kit/test/field.test.tsx", added: 52, removed: 0 },
-    ],
+    items: changedFiles,
     review: "审查",
     commit: "提交",
   },
