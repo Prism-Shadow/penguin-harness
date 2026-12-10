@@ -30,7 +30,7 @@ import { AgentSays, C, Composer, Pane, StateStage, UserSays, useT } from "./comm
 
 /** demo-data's token-refresh run changes three files: refresh.ts, client.ts and refresh.test.ts. */
 const [refresh, client, refreshTest] = tokenRefresh.files
-const lines = (f: { added: number; removed: number }) => `+${f.added} −${f.removed}`
+const lines = (f: { added: number; removed: number }) => (f.removed ? `+${f.added} −${f.removed}` : `+${f.added}`)
 
 function Edited({ path = refresh.path, note = lines(refresh) }: { path?: string; note?: string }) {
   const t = useT()

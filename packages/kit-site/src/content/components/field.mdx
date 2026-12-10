@@ -222,7 +222,7 @@ Container that renders a semantic `fieldset` with spacing presets.
 
 ```tsx
 <FieldSet>
-  <FieldLegend>Delivery</FieldLegend>
+  <FieldLegend>Notifications</FieldLegend>
   <FieldGroup>{/* Fields */}</FieldGroup>
 </FieldSet>
 ```
@@ -237,7 +237,7 @@ Legend element for a `FieldSet`. Switch to the `label` variant to align with lab
 | `className` | `string`              | -          |
 
 ```tsx
-<FieldLegend variant="label">Notification Preferences</FieldLegend>
+<FieldLegend variant="label">Notify me when</FieldLegend>
 ```
 
 The `FieldLegend` has two variants: `legend` and `label`. The `label` variant applies label sizing and alignment. Handy if you have nested `FieldSet`.
@@ -269,8 +269,8 @@ The core wrapper for a single field. Provides orientation control, invalid state
 
 ```tsx
 <Field orientation="horizontal">
-  <FieldLabel htmlFor="remember">Remember me</FieldLabel>
-  <Switch id="remember" />
+  <FieldLabel htmlFor="ask">Ask before running commands</FieldLabel>
+  <Switch id="ask" />
 </Field>
 ```
 
@@ -287,7 +287,7 @@ Flex column that groups control and descriptions when the label sits beside the 
   <Checkbox id="notifications" />
   <FieldContent>
     <FieldLabel htmlFor="notifications">Notifications</FieldLabel>
-    <FieldDescription>Email, SMS, and push options.</FieldDescription>
+    <FieldDescription>A run finishes, an agent waits for approval, or a machine goes offline.</FieldDescription>
   </FieldContent>
 </Field>
 ```
@@ -328,7 +328,7 @@ Helper text slot that automatically balances long lines in horizontal layouts.
 | `className` | `string` | -       |
 
 ```tsx
-<FieldDescription>We never share your email with anyone.</FieldDescription>
+<FieldDescription>Shown in the sidebar.</FieldDescription>
 ```
 
 ### FieldSeparator
@@ -340,7 +340,7 @@ Visual divider to separate sections inside a `FieldGroup`. Accepts optional inli
 | `className` | `string` | -       |
 
 ```tsx
-<FieldSeparator>Or continue with</FieldSeparator>
+<FieldSeparator>Or add by address</FieldSeparator>
 ```
 
 ### FieldError

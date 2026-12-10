@@ -21,6 +21,7 @@ import { brandMark } from "../site/brand-mark"
 
 
 const models = [
+  { id: "claude-opus-5-5", name: "Claude Opus 5.5", providers: ["Anthropic"] },
   { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", providers: ["Anthropic"] },
   { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", providers: ["Anthropic"] },
   { id: "gpt-5", name: "GPT-5", providers: ["OpenAI"] },
@@ -28,7 +29,7 @@ const models = [
 
 export function ModelSelectorDialogDemo() {
   const [open, setOpen] = React.useState(false)
-  const [model, setModel] = React.useState(models[0].id)
+  const [model, setModel] = React.useState("claude-sonnet-5-5")
   const current = models.find((item) => item.id === model) ?? models[0]
 
   React.useEffect(() => {

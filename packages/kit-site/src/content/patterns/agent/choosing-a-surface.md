@@ -61,7 +61,7 @@ Rules for every surface:
 | Moment | en | zh |
 |---|---|---|
 | Destructive alert dialog title | Delete `{name}`? | 删除`{name}`？ |
-| Its description says what is lost | Its 48 messages and 3 checkpoints will be deleted. This can’t be undone. | 会话及其 48 条消息和检查点都会被删除，且无法恢复。 |
+| Its description says what is lost | Its 48 messages and 3 checkpoints will be deleted. This can’t be undone. | 它的 48 条消息和 3 个检查点都会被删除，无法恢复。 |
 | Its confirming action repeats the verb | Delete | 删除 |
 | Dismissing without acting | Cancel | 取消 |
 | Saving a sheet or dialog | Save | 保存 |

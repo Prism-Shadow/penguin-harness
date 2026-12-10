@@ -154,20 +154,20 @@ function Decisions() {
     {
       ok: false,
       cmd: leak,
-      why: t("Sends a secret file to an unknown host", "把机密文件发到未知主机"),
+      why: t("sends a secret file to an unknown host", "把机密文件发到未知主机"),
     },
-    { ok: true, cmd: "npm test", why: t("Runs the project’s tests", "运行项目自己的测试") },
+    { ok: true, cmd: "npm test", why: t("runs the project’s tests", "运行项目自己的测试") },
     {
       ok: true,
       cmd: "git push origin fix/refresh",
-      why: t("Pushes a branch the agent created", "推送 Agent 自己建的分支"),
+      why: t("pushes a branch the agent created", "推送 Agent 自己建的分支"),
     },
     {
       ok: false,
       cmd: "rm -rf ~/.cache",
-      why: t("Deletes files outside the project", "删除项目以外的文件"),
+      why: t("deletes files outside the project", "删除项目以外的文件"),
     },
-    { ok: true, cmd: "npm install zod", why: t("Adds a package from npm", "从 npm 安装一个包") },
+    { ok: true, cmd: "npm install zod", why: t("adds a package from npm", "从 npm 安装一个包") },
   ]
   return (
     <Pane className="text-sm">

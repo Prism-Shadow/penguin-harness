@@ -392,7 +392,7 @@ function SessionList({
   dim?: boolean | "sheet"
   /** Shown in place under the second row. */
   detail?: React.ReactNode
-  /** A control at the end of the first row (what a popover opens from). */
+  /** A control at the end of the last row, the finished session (what a popover opens from). */
   rowAction?: React.ReactNode
   /** Marks the second row as the one being worked on. */
   selected?: boolean
@@ -418,11 +418,11 @@ function SessionList({
               className={cn(
                 "border-b px-3 py-2 last:border-b-0",
                 selected && i === 1 && "bg-muted font-medium",
-                ((detail && i === 1) || (rowAction && i === 0)) && "flex items-center justify-between"
+                ((detail && i === 1) || (rowAction && i === 2)) && "flex items-center justify-between"
               )}
             >
               {r}
-              {rowAction && i === 0 ? rowAction : null}
+              {rowAction && i === 2 ? rowAction : null}
               {detail && i === 1 ? <ChevronDownIcon aria-hidden="true" className="text-muted-foreground size-3" /> : null}
             </li>
             {detail && i === 1 ? <li>{detail}</li> : null}
@@ -509,7 +509,7 @@ const ownArt: Record<string, () => React.ReactNode> = {
           </span>
         }
       >
-        <div className={cn(floating, "absolute top-[2.6rem] right-10 flex flex-col gap-2 rounded-lg p-2.5 text-xs")}>
+        <div className={cn(floating, "absolute right-10 bottom-[2.3rem] flex flex-col gap-2 rounded-lg p-2.5 text-xs")}>
           <span>{t("Delete?", "删除？")}</span>
           <Button size="xs" variant="destructive" tabIndex={-1}>
             <Trash2Icon data-icon="inline-start" />

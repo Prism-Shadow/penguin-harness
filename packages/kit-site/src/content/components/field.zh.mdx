@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:b7546f10b15e */}
+{/* en: sha256:027f32262f6e */}
 
 <ComponentPreview
   name="field-demo"
@@ -224,7 +224,7 @@ FieldSet
 
 ```tsx
 <FieldSet>
-  <FieldLegend>Delivery</FieldLegend>
+  <FieldLegend>Notifications</FieldLegend>
   <FieldGroup>{/* Fields */}</FieldGroup>
 </FieldSet>
 ```
@@ -239,7 +239,7 @@ FieldSet
 | `className` | `string`              | -          |
 
 ```tsx
-<FieldLegend variant="label">Notification Preferences</FieldLegend>
+<FieldLegend variant="label">Notify me when</FieldLegend>
 ```
 
 `FieldLegend` 有两个变体：`legend` 和 `label`。`label` 变体使用标签的尺寸和对齐方式，适合嵌套的 `FieldSet`。
@@ -271,8 +271,8 @@ FieldSet
 
 ```tsx
 <Field orientation="horizontal">
-  <FieldLabel htmlFor="remember">Remember me</FieldLabel>
-  <Switch id="remember" />
+  <FieldLabel htmlFor="ask">Ask before running commands</FieldLabel>
+  <Switch id="ask" />
 </Field>
 ```
 
@@ -289,7 +289,7 @@ FieldSet
   <Checkbox id="notifications" />
   <FieldContent>
     <FieldLabel htmlFor="notifications">Notifications</FieldLabel>
-    <FieldDescription>Email, SMS, and push options.</FieldDescription>
+    <FieldDescription>A run finishes, an agent waits for approval, or a machine goes offline.</FieldDescription>
   </FieldContent>
 </Field>
 ```
@@ -330,7 +330,7 @@ FieldSet
 | `className` | `string` | -       |
 
 ```tsx
-<FieldDescription>We never share your email with anyone.</FieldDescription>
+<FieldDescription>Shown in the sidebar.</FieldDescription>
 ```
 
 ### FieldSeparator
@@ -342,7 +342,7 @@ FieldSet
 | `className` | `string` | -       |
 
 ```tsx
-<FieldSeparator>Or continue with</FieldSeparator>
+<FieldSeparator>Or add by address</FieldSeparator>
 ```
 
 ### FieldError

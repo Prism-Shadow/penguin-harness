@@ -825,7 +825,11 @@ function ProviderSessions({ banner }: { banner: "named" | "vague" | "none" }) {
             )
           }
         >
-          {r.name} <span className="text-muted-foreground">· {r.model}</span>
+          <span className="flex min-w-0">
+            <span className="truncate">{r.name}</span>
+            {/* The model is what the banner names, so the title gives way, not the model. */}
+            <span className="text-muted-foreground shrink-0 whitespace-nowrap">&nbsp;· {r.model}</span>
+          </span>
         </Row>
       ))}
     </Panel>
