@@ -3,11 +3,13 @@
 import * as React from "react"
 import {
   BotIcon,
-  FolderGitIcon,
+  FolderIcon,
   MessageCircleIcon,
-  PlusIcon,
   ServerIcon,
   SettingsIcon,
+} from "kubai-icons-react"
+import {
+  PlusIcon,
   SidebarIcon,
 } from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"
@@ -131,7 +133,7 @@ export default function AppShellDemo() {
                   {sessions.map((session) => (
                     <SidebarMenuItem key={session.title}>
                       <SidebarMenuButton tooltip={session.title}>
-                        <NavIcon icon={FolderGitIcon} />
+                        <NavIcon icon={FolderIcon} />
                         <span>{session.title}</span>
                       </SidebarMenuButton>
                       {session.badge > 0 && <SidebarMenuBadge>{session.badge}</SidebarMenuBadge>}

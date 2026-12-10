@@ -1,14 +1,16 @@
 import * as React from "react"
 import { SettingsIcon } from "lucide-react"
-// The page nav is PenguinHarness's own settings sidebar: Kubai line icons sized by NavIcon to
-// match Lucide. The button that opens the dialog keeps Lucide.
+// The page nav is PenguinHarness's own settings sidebar: Kubai icons through NavIcon,
+// destinations in colour and controls in line. The button that opens the dialog keeps Lucide.
 import {
   BellIcon,
   BotIcon,
-  KeyboardIcon,
   PaletteIcon,
   ServerIcon,
   SettingsIcon as GeneralIcon,
+} from "kubai-icons-react"
+import {
+  KeyboardIcon,
   ShieldCheckIcon,
 } from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"

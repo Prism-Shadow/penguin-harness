@@ -1,26 +1,28 @@
 "use client"
 
 import * as React from "react"
-// PenguinHarness's own sidebar: Kubai line icons sized by NavIcon to match Lucide, toggle included.
+// PenguinHarness’s own sidebar: Kubai, destinations in the colour style and controls in line (NavIcon).
 import {
   BellIcon,
   BookOpenIcon,
   BotIcon,
   ChartBarIcon,
-  ChevronRightIcon,
-  ChevronsUpDownIcon,
   CpuIcon,
   FolderIcon,
   LaptopIcon,
-  LogOutIcon,
   MessageCircleIcon,
-  MoreHorizontalIcon,
-  PlusIcon,
   ServerIcon,
   SettingsIcon,
+  UserIcon,
+} from "kubai-icons-react"
+import {
+  ChevronRightIcon,
+  ChevronsUpDownIcon,
+  LogOutIcon,
+  MoreHorizontalIcon,
+  PlusIcon,
   SidebarIcon,
   TrashIcon,
-  UserIcon,
   type KubaiIconComponent,
 } from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"

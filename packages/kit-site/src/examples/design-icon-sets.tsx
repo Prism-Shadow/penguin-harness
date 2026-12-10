@@ -1,9 +1,13 @@
 "use client"
 
-// The other two sets in use: Kubai line icons in PenguinHarness's sidebar (through NavIcon), and
+// The other two sets in use: Kubai icons in PenguinHarness's sidebar (through NavIcon), and
 // Simple Icons brand marks beside model names (through brandMark), with an initial where Simple
 // Icons has no mark.
-import { BotIcon, MessageCircleIcon, ServerIcon } from "kubai-icons-react/line"
+import {
+  BotIcon,
+  MessageCircleIcon,
+  ServerIcon,
+} from "kubai-icons-react"
 
 import { cn, ModelSelectorLogo } from "@prismshadow/penguin-kit"
 

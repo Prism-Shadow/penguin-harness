@@ -24,9 +24,9 @@ PenguinHarness 是开发者运行、观察和引导 AI Agent 的地方：一连�
 6. **这套 UI 由 Agent 编写。** 优先选择显而易见的组合方式，而非巧妙的那种。如果一个按 shadcn/ui 训练的 Agent 会换一种方式构建，就以 Agent 的方式为准，除非它违反了这里的某条规则。
 
 ## 颜色
-<!-- en: "Color" sha256:9cf48e4138f5 -->
+<!-- en: "Color" sha256:426dc73b9fd3 -->
 
-调色板是 shadcn/ui 的中性色阶：每个中性色都是无彩色的（chroma 0）。颜色只留给状态和品牌标志。
+调色板是 shadcn/ui 的中性色阶：每个中性色都是无彩色的（chroma 0）。颜色只留给状态、品牌标志和 PenguinHarness 侧边栏里各个去处的强调色。
 
 | 角色 | 浅色 | 深色 | 用途 |
 |---|---|---|---|
@@ -279,13 +279,13 @@ CSS 在合成器线程上运行，不消耗 JavaScript。Base UI 已经为每个
 - **减弱动效**（`prefers-reduced-motion: reduce`）把动效变为瞬间变化：每个 CSS 动画和过渡都直接跳到终态，只跳一次，浮层除外：它们去掉缩放或滑动，只以 `effects.fast` 淡变；`motion` 组件使用零时长过渡，所以一行离开后其余各行立即合拢。循环动画在一次迭代后停止（骨架屏是静态的）；加载指示器是唯一表示「仍在处理」的循环，它改为在 2s 内以不透明度呼吸，而不是旋转。
 
 ## 图标
-<!-- en: "Iconography" sha256:0ddf846563a2 -->
+<!-- en: "Iconography" sha256:59436a133b4e -->
 
 - 控件中使用 16px 的 Lucide 图标，密集行中使用 14px，尺寸允许时描边为 1.75。
 - 图标与标签相伴。仅有图标的控件要有工具提示和可访问名称。
 - **一个组件只用一套图标。** 一个完整组件里的所有图标（侧边栏连同它的头部、底部和折叠按钮；一条工具栏；一个菜单）来自同一套图标库，不在一个组件里混用。
-- **PenguinHarness 自己的侧边栏用 [Kubai Icons](https://icons.kubai.design/icons/)**（`kubai-icons-react`，MIT），线性风格，尺寸和描边与 Lucide 相同。按上一条，这个侧边栏里的所有图标都用它。
-- **厂商和品牌标志来自 [Simple Icons](https://simpleicons.org)**（`simple-icons`，CC0）：模型厂商、GitHub、操作系统。不要手绘品牌标志，也不要从别的图标库取。Simple Icons 没有的品牌（比如 OpenAI）显示首字母，和 `ModelSelectorLogo` 没有标志时一样。品牌标志是内容，像头像一样，不算界面图标，所以不受「一套图标」的限制。
+- **PenguinHarness 自己的侧边栏用 [Kubai Icons](https://icons.kubai.design/icons/)**（`kubai-icons-react`，MIT），用它的两种风格。去处（会话、Agent、机器、设置……）用 Kubai 的分层彩色风格，各有自己的强调色，一眼就能分开。控件（箭头、更多、添加、侧边栏开关、加载）用 Kubai 的线性风格，跟随文字颜色，尺寸和描边与 Lucide 相同：单色的分层图标会糊成一团。`NavIcon` 负责选风格和强调色。按上一条，这个侧边栏里的所有图标都是 Kubai。
+- **厂商和品牌标志来自 [Simple Icons](https://simpleicons.org)**（`simple-icons`，CC0）：模型厂商、GitHub、操作系统。不要手绘品牌标志，也不要从别的图标库取。Simple Icons 没有的品牌（比如 OpenAI）显示首字母，和 `ModelSelectorLogo` 没有标志时一样。标志用 Simple Icons 给的品牌色；品牌色接近纯黑或纯白的（Anthropic、GitHub、Apple、Ollama）改用文字颜色，两种主题下都看得见。品牌标志是内容，像头像一样，不算界面图标，所以不受「一套图标」的限制。
 
 ## 语气
 <!-- en: "Voice" sha256:6cae21aa40bf -->

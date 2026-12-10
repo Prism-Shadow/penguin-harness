@@ -11,14 +11,16 @@ import {
   SparklesIcon,
   TerminalIcon,
 } from "lucide-react"
-// The shell's sidebar is PenguinHarness's own: Kubai line icons sized by NavIcon to match Lucide, its
+// The shell's sidebar is PenguinHarness's own: Kubai icons through NavIcon, destinations in colour and controls in line, its
 // toggles included. The tab bar, title bars and the rest of the page keep Lucide.
 import {
   BotIcon as KubaiBotIcon,
   MessageCircleIcon as KubaiMessageCircleIcon,
-  PlusIcon as KubaiPlusIcon,
   ServerIcon as KubaiServerIcon,
   SettingsIcon as KubaiSettingsIcon,
+} from "kubai-icons-react"
+import {
+  PlusIcon as KubaiPlusIcon,
   SidebarIcon as KubaiSidebarIcon,
 } from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"

@@ -1,6 +1,12 @@
 import * as React from "react"
-// The section nav is PenguinHarness's own sidebar: Kubai line icons sized by NavIcon to match Lucide.
-import { BellIcon, BotIcon, PaletteIcon, TriangleAlertIcon, UserIcon } from "kubai-icons-react/line"
+// The section nav is PenguinHarness's own sidebar: Kubai icons through NavIcon, destinations in colour and controls in line.
+import {
+  BellIcon,
+  BotIcon,
+  PaletteIcon,
+  TriangleAlertIcon,
+  UserIcon,
+} from "kubai-icons-react"
 import { NavIcon } from "../site/nav-icon"
 
 import {

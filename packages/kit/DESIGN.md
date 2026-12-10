@@ -21,7 +21,7 @@ The interface has one job: **let a person see at a glance what their agents are 
 
 ## Color
 
-The palette is shadcn/ui's neutral scale: every neutral is achromatic (chroma 0). Color is reserved for status and for the brand mark.
+The palette is shadcn/ui's neutral scale: every neutral is achromatic (chroma 0). Color is reserved for status, brand marks and the accents of PenguinHarness's sidebar destinations.
 
 | Role | Light | Dark | Use |
 |---|---|---|---|
@@ -271,8 +271,8 @@ CSS runs on the compositor and costs no JavaScript. Base UI already gives every 
 - Lucide at 16px in controls and 14px in dense rows, with a 1.75 stroke where the size allows.
 - Icons accompany labels. An icon-only control has a tooltip and an accessible name.
 - **One component, one icon set.** Every icon inside one complete component (a sidebar with its header, footer and collapse button; a toolbar; a menu) comes from the same set. Never mix sets inside one.
-- **PenguinHarness's own sidebar uses [Kubai Icons](https://icons.kubai.design/icons/)** (`kubai-icons-react`, MIT), line style at the same size and stroke as Lucide. By the rule above, so does every icon in that sidebar.
-- **Vendor and brand marks come from [Simple Icons](https://simpleicons.org)** (`simple-icons`, CC0): model providers, GitHub, operating systems. Never draw a brand mark by hand or take it from another set. When Simple Icons has no mark for a brand (OpenAI, for one), show its initial, as `ModelSelectorLogo` does with no logo. A brand mark is content, like an avatar, not a UI icon, so it doesn't count against the one-set rule.
+- **PenguinHarness's own sidebar uses [Kubai Icons](https://icons.kubai.design/icons/)** (`kubai-icons-react`, MIT), in two of its styles. Destinations (Sessions, Agents, Machines, Settings …) use Kubai's layered colour style, each in its own accent, so places read apart at a glance. Controls (chevrons, more, add, the sidebar toggle, loaders) use Kubai's line style in the text colour, at Lucide's size and stroke: a layered icon in one ink reads as a blob. `NavIcon` picks the style and the accent. By the rule above, every icon in that sidebar is Kubai.
+- **Vendor and brand marks come from [Simple Icons](https://simpleicons.org)** (`simple-icons`, CC0): model providers, GitHub, operating systems. Never draw a brand mark by hand or take it from another set. When Simple Icons has no mark for a brand (OpenAI, for one), show its initial, as `ModelSelectorLogo` does with no logo. A mark keeps its brand colour from Simple Icons; a brand whose colour is near black or near white (Anthropic, GitHub, Apple, Ollama) follows the text colour instead, so it shows on both themes. A brand mark is content, like an avatar, not a UI icon, so it doesn't count against the one-set rule.
 
 ## Voice
 

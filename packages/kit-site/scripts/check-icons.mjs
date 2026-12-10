@@ -7,7 +7,8 @@
  *    non-brand drawing. Brand marks come from Simple Icons through src/site/brand-mark.tsx.
  * 2. `simple-icons` is imported only by that helper, so every mark goes through it (and its
  *    initial fallback for a brand Simple Icons lacks).
- * 3. Kubai icons are the line style (`kubai-icons-react/line`), the one that matches Lucide.
+ * 3. Kubai icons come in two styles: a destination with an accent in src/site/nav-icon.tsx from the
+ *    colour style (`kubai-icons-react`), everything else from the line style (`kubai-icons-react/line`).
  * 4. The kit stays free of both libraries: packages/kit/src imports neither.
  *
  *   node packages/kit-site/scripts/check-icons.mjs
@@ -56,6 +57,12 @@ const rel = (p, from = site) => path.relative(from, p).split(path.sep).join("/")
 const files = ["examples", "blocks", "site", "stress", "cards", "pages"].flatMap((d) =>
   walk(path.join(site, "src", d), [".tsx", ".ts", ".jsx"])
 )
+// The destinations that take Kubai's colour style: the icons nav-icon.tsx gives an accent.
+const navIconSrc = fs.readFileSync(path.join(site, "src/site/nav-icon.tsx"), "utf8")
+const accented = new Set(
+  [...navIconSrc.matchAll(/\[(\w+Icon),\s*"#[0-9A-Fa-f]{6}"\]/g)].map((m) => m[1])
+)
+
 for (const file of files) {
   const r = rel(file)
   const src = fs.readFileSync(file, "utf8")
@@ -68,9 +75,16 @@ for (const file of files) {
     )
   if (/from\s+["']simple-icons/.test(src) && r !== "src/site/brand-mark.tsx")
     problems.push(`${r}: imports simple-icons directly; use brandMark() from src/site/brand-mark.tsx.`)
-  for (const [, spec] of src.matchAll(/from\s+["'](kubai-icons-react[^"']*)["']/g))
-    if (spec !== "kubai-icons-react/line")
-      problems.push(`${r}: imports ${spec}; PenguinHarness's sidebar uses the line style, kubai-icons-react/line.`)
+  for (const [, names, spec] of src.matchAll(/import\s*(?:type\s*)?\{([^}]*)\}\s*from\s+["'](kubai-icons-react[^"']*)["']/g)) {
+    if (spec === "kubai-icons-react/line") continue
+    if (spec !== "kubai-icons-react") {
+      problems.push(`${r}: imports ${spec}; Kubai comes in the colour style (kubai-icons-react) or the line style (kubai-icons-react/line).`)
+      continue
+    }
+    for (const name of names.split(",").map((n) => n.trim().split(/\s+as\s+/)[0]).filter(Boolean))
+      if (!/^(type\s|Kubai)/.test(name) && !accented.has(name))
+        problems.push(`${r}: ${name} from kubai-icons-react; only a destination with an accent in src/site/nav-icon.tsx takes the colour style, a control takes kubai-icons-react/line.`)
+  }
 }
 for (const [r, [n]] of Object.entries(drawings)) {
   const file = path.join(site, r)

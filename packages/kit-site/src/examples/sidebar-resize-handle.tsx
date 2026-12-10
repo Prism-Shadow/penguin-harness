@@ -1,8 +1,15 @@
 "use client"
 
 import * as React from "react"
-// PenguinHarness's own sidebar: Kubai line icons sized by NavIcon to match Lucide, toggle included.
-import { BotIcon, MessageCircleIcon, ServerIcon, SidebarIcon } from "kubai-icons-react/line"
+// PenguinHarness's own sidebar: Kubai icons through NavIcon, destinations in colour and controls in line, toggle included.
+import {
+  BotIcon,
+  MessageCircleIcon,
+  ServerIcon,
+} from "kubai-icons-react"
+import {
+  SidebarIcon,
+} from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"
 
 import {

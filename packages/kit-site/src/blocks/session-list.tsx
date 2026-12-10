@@ -3,11 +3,13 @@ import { MessageCircleIcon, SquarePenIcon } from "lucide-react"
 // The session sidebar is PenguinHarness's own: every icon in it, its row menu included, is a Kubai
 // line icon sized by NavIcon to match Lucide. The empty pane beside it keeps Lucide.
 import {
+  MessageCircleIcon as KubaiMessageCircleIcon,
+} from "kubai-icons-react"
+import {
   ArchiveIcon,
   CalendarClockIcon,
   HourglassIcon,
   LoaderCircleIcon,
-  MessageCircleIcon as KubaiMessageCircleIcon,
   MoreHorizontalIcon,
   PencilIcon,
   PinIcon,

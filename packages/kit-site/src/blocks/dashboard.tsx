@@ -1,15 +1,17 @@
 // copy-ignore 40: the descriptions give a scope or a unit (all models, millions of tokens)
 import * as React from "react"
 import { HourglassIcon, ListFilterIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react"
-// PenguinHarness's own sidebar draws Kubai line icons sized by NavIcon to match Lucide, toggle included.
+// PenguinHarness's own sidebar draws Kubai icons through NavIcon, destinations in colour and controls in line, toggle included.
 import {
   ActivityIcon,
   BrainIcon,
-  ChevronsUpDownIcon,
   CpuIcon,
-  LayoutGridIcon,
+  GridIcon,
   MessageCircleIcon,
   ServerIcon,
+} from "kubai-icons-react"
+import {
+  ChevronsUpDownIcon,
   SidebarIcon,
 } from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"
@@ -208,7 +210,7 @@ function tokensUp(u: Usage, lang: Lang) {
   return n < 1_000_000 ? `${Math.round(n / 1000)}k` : `${Math.round(n / 100_000) / 10}M`
 }
 
-const navIcons = [LayoutGridIcon, MessageCircleIcon, ServerIcon, BrainIcon, ActivityIcon]
+const navIcons = [GridIcon, MessageCircleIcon, ServerIcon, BrainIcon, ActivityIcon]
 
 // The chart's ticks for each period: a week a day apart, a month a week apart.
 const dailyTicks: Record<Period, number[]> = { "7d": [24, 26, 28, 30], "30d": [1, 8, 15, 22, 29] }

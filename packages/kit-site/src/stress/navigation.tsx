@@ -1,6 +1,15 @@
 import * as React from "react"
-// The sidebar section is PenguinHarness's own sidebar: Kubai line icons sized by NavIcon to match Lucide.
-import { BotIcon, FolderGitIcon, MessageCircleIcon, PlusIcon, ServerIcon, SettingsIcon } from "kubai-icons-react/line"
+// The sidebar section is PenguinHarness's own sidebar: Kubai icons through NavIcon, destinations in colour and controls in line.
+import {
+  BotIcon,
+  FolderIcon,
+  MessageCircleIcon,
+  ServerIcon,
+  SettingsIcon,
+} from "kubai-icons-react"
+import {
+  PlusIcon,
+} from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"
 import {
   Accordion,
@@ -402,7 +411,7 @@ export default function NavigationStress() {
                       {s.projects.map((p, i) => (
                         <SidebarMenuItem key={i}>
                           <SidebarMenuButton size="sm">
-                            <NavIcon icon={FolderGitIcon} />
+                            <NavIcon icon={FolderIcon} />
                             <span>{p}</span>
                           </SidebarMenuButton>
                         </SidebarMenuItem>

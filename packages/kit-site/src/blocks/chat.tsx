@@ -1,6 +1,6 @@
 import * as React from "react"
 import { FileCodeIcon, TerminalIcon } from "lucide-react"
-// PenguinHarness's own sidebar draws Kubai line icons sized by NavIcon to match Lucide, toggle included.
+// PenguinHarness's own sidebar draws Kubai icons through NavIcon, destinations in colour and controls in line, toggle included.
 import { HourglassIcon, LoaderCircleIcon, PlusIcon, SearchIcon, SidebarIcon } from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"
 

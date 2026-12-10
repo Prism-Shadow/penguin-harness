@@ -2,7 +2,14 @@
 
 import * as React from "react"
 import { FileDiffIcon, FilePenIcon, TerminalIcon } from "lucide-react"
-import { FileTextIcon, MessageCircleIcon, PanelRightIcon, SidebarIcon } from "kubai-icons-react/line"
+import {
+  FileTextIcon,
+  MessageCircleIcon,
+} from "kubai-icons-react"
+import {
+  PanelRightIcon,
+  SidebarIcon,
+} from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"
 
 import {
