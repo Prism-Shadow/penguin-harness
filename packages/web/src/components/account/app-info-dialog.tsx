@@ -39,6 +39,7 @@ import {
   ProgressBar,
   RuledSection,
   Spinner,
+  TextAction,
 } from "@prismshadow/penguin-ui";
 import { PENGUIN_LOGO_URL } from "../../lib/brand-logo";
 import { S } from "../../lib/strings";
@@ -48,8 +49,10 @@ import type { UpdateFlow, UpdateMode } from "../../lib/update-flow";
 import {
   checkForUpdates,
   closeAppInfo,
+  desktopLinkRetrying,
   downloadUpdate,
   installUpdate,
+  retryDesktopLink,
   useUpdateFlow,
   useUpdateFlowOwner,
 } from "../../lib/use-update-flow";
@@ -230,6 +233,20 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
   switch (flow.kind) {
     case "unknown":
       return <p className="text-sm text-fg-muted">{S.update.notChecked}</p>;
+    case "unlinked":
+      // One notice line: the fact, then Retry as text — there is nothing to check until the app links.
+      return (
+        <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-fg-muted">
+          <span>{S.update.unlinked}</span>
+          <TextAction
+            busy={desktopLinkRetrying()}
+            busyLabel={S.common.loading}
+            onClick={retryDesktopLink}
+          >
+            {S.update.retry}
+          </TextAction>
+        </p>
+      );
     case "checking":
       return <Line spinner>{S.update.checkingBody}</Line>;
     case "disabled":
@@ -364,6 +381,7 @@ function UpdateStatus({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }) {
 function isOneLine(flow: UpdateFlow): boolean {
   switch (flow.kind) {
     case "unknown":
+    case "unlinked":
     case "checking":
     case "up-to-date":
     case "restarting":
@@ -418,6 +436,7 @@ function nextStep(mode: UpdateMode, flow: UpdateFlow): ReactNode {
       // shell's refusal (a dev run, a package-managed Linux install) is the same whatever a
       // check would say.
       return mode === "release" ? check : null;
+    case "unlinked":
     case "checking":
     case "downloading":
     case "restarting":

@@ -1602,6 +1602,8 @@ export const zh = {
     checkingBody: "正在检查更新…",
     /** Nothing is known yet: no check has answered since the page loaded. */
     notChecked: "尚未检查更新",
+    /** The desktop window, while the desktop app is not linked to the server it shows (it links within moments of opening). */
+    unlinked: "桌面应用尚未连上服务端",
     upToDate: "已是最新版本",
     checkFailed: "检查更新失败，请稍后重试",
     checkDisabled: "更新检查已关闭（PENGUIN_UPDATE_CHECK=off）",

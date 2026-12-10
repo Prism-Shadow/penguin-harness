@@ -49,6 +49,8 @@ export type UpdateUnsupported =
 export type UpdateFlow =
   /** No check has answered yet. */
   | { kind: "unknown" }
+  /** The desktop window, while no desktop app is linked to the server: nothing can be checked or run. */
+  | { kind: "unlinked" }
   | { kind: "checking" }
   /** Checks are turned off (PENGUIN_UPDATE_CHECK=off); the Releases page is the only way to look. */
   | { kind: "disabled" }
@@ -164,9 +166,15 @@ export function releaseFlow(i: ReleaseInputs, local: FlowLocal): UpdateFlow {
 }
 
 /** The flow of the desktop shell's own window: the shell's snapshot is the whole story, plus what the page has on the wire. */
-export function clientFlow(status: DesktopUpdateStatus | null, local: FlowLocal): UpdateFlow {
+export function clientFlow(
+  status: DesktopUpdateStatus | null,
+  local: FlowLocal,
+  linked = true,
+): UpdateFlow {
   if (local.restart === "requested")
     return { kind: "restarting", version: status?.version ?? null };
+  // The app unlinks as it quits to restart, so a requested restart reads on as restarting above.
+  if (!linked) return { kind: "unlinked" };
   if (status === null) return local.checking ? { kind: "checking" } : { kind: "unknown" };
   switch (status.state) {
     case "unsupported":

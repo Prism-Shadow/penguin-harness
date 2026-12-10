@@ -13,13 +13,16 @@
  *   server — only how this session was established.
  * - POST /api/desktop/shutdown stops the server for an admin `desktop` session alone: no session
  *   is 401; a browser's admin session and a non-admin `desktop` session are 403
- *   `desktop_shell_only`, and nothing is stopped.
+ *   `desktop_shell_only`, and nothing is stopped. The session travels as its cookie only: the
+ *   same admin `desktop` session sent as a Bearer header is 401 (a Bearer header carries the
+ *   local API token alone), and the local API token itself is 403 — it is not the shell.
  *
  * The relay routes and the link they ride are pinned in desktop-update.test.ts, and the link's
  * WebSocket handshake in desktop-link.test.ts.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { wire } from "@prismshadow/penguin-core/kernel";
+import { readApiToken } from "@prismshadow/penguin-library-auth/api-token";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import {
   apiClient,
@@ -179,6 +182,34 @@ describe("POST /api/desktop/shutdown", () => {
       expect(await errorCode(member)).toBe("desktop_shell_only");
 
       // Past any deferred stop, had one of them been let through.
+      vi.advanceTimersByTime(10_000);
+      expect(stops).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses an admin desktop session sent as a Bearer header, and the local API token", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const sessionToken = desktopLoginCookie(t).replace(/^penguin_session=/, "");
+      const asBearer = await t.app.request("/api/desktop/shutdown", {
+        method: "POST",
+        headers: { authorization: `Bearer ${sessionToken}`, "content-type": "application/json" },
+        body: "{}",
+      });
+      expect(asBearer.status).toBe(401);
+
+      const apiToken = readApiToken(t.root);
+      expect(apiToken).not.toBeNull();
+      const viaApiToken = await t.app.request("/api/desktop/shutdown", {
+        method: "POST",
+        headers: { authorization: `Bearer ${apiToken}`, "content-type": "application/json" },
+        body: "{}",
+      });
+      expect(viaApiToken.status).toBe(403);
+      expect(await errorCode(viaApiToken)).toBe("desktop_shell_only");
+
       vi.advanceTimersByTime(10_000);
       expect(stops).toBe(0);
     } finally {

@@ -102,7 +102,9 @@ export function desktopUpdateRoutes(deps: DesktopRouteDeps): Hono<AppEnv> {
   app.get("/", (c) => {
     const desktop = requireShellSession(c);
     const status = desktop?.getUpdateStatus?.() ?? null;
-    return c.json({ status } satisfies DesktopUpdateStatusResponse);
+    // A service from an older layer has no isLinked: its shell is its parent process, always there.
+    const linked = desktop !== null && (desktop.isLinked?.() ?? true);
+    return c.json({ status, linked } satisfies DesktopUpdateStatusResponse);
   });
   app.post("/check", (c) => relay("check", c));
   app.post("/download", (c) => relay("download", c));

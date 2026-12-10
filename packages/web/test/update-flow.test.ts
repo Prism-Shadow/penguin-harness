@@ -183,6 +183,17 @@ describe("releaseFlow (an ordinary server)", () => {
 });
 
 describe("clientFlow (the desktop shell's own window)", () => {
+  it("says the app is not connected while no desktop app is linked, whatever snapshot is cached", () => {
+    expect(clientFlow(null, NO_LOCAL, false)).toEqual({ kind: "unlinked" });
+    expect(clientFlow(shell({ state: "available", version: "0.3.0" }), NO_LOCAL, false)).toEqual({
+      kind: "unlinked",
+    });
+    // A requested restart unlinks the app as it quits: that still reads as the restart.
+    expect(clientFlow(shell(), { ...NO_LOCAL, restart: "requested" }, false).kind).toBe(
+      "restarting",
+    );
+  });
+
   it("knows nothing before the shell's first push, and spins on an armed check", () => {
     expect(clientFlow(null, NO_LOCAL)).toEqual({ kind: "unknown" });
     expect(clientFlow(null, { ...NO_LOCAL, checking: true })).toEqual({ kind: "checking" });

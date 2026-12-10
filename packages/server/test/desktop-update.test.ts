@@ -6,8 +6,9 @@
  * - The update and tray routes answer the desktop app's window alone: a browser's session, even
  *   the admin's, is 403 `desktop_shell_only` and reaches no shell; with no session the POSTs are
  *   401.
- * - With no shell linked the window reads no status and every relayed command is 503
- *   `shell_unreachable`; the host offers no commands.
+ * - With no shell linked the window reads no status and `linked: false` (the page says the app
+ *   is not connected yet), and every relayed command is 503 `shell_unreachable`; the host offers
+ *   no commands, so running one is 409 `command_unavailable` — it was never offered.
  * - Once a shell links, the window's commands reach it as frames, and what it pushes is what the
  *   window reads; its host commands are listed to an admin and run through it (a non-admin is
  *   refused).
@@ -63,6 +64,8 @@ afterAll(async () => {
   await t.cleanup();
 });
 
+const updateLinked = async () =>
+  ((await (await window.get("/api/desktop/update")).json()) as DesktopUpdateStatusResponse).linked;
 const updateStatus = async () =>
   ((await (await window.get("/api/desktop/update")).json()) as DesktopUpdateStatusResponse).status;
 const trayStatus = async () =>
@@ -71,6 +74,7 @@ const trayStatus = async () =>
 /** Asserts the relay has no shell to reach: no status, every command 503, no host commands. */
 async function expectNoShell(): Promise<void> {
   expect(await updateStatus()).toBeNull();
+  expect(await updateLinked()).toBe(false);
   expect(await trayStatus()).toBeNull();
   for (const res of [
     await window.post("/api/desktop/update/check", {}),
@@ -120,6 +124,7 @@ describe("the shell relay", () => {
   it("carries the window's commands to a linked shell and serves what the shell pushes", async () => {
     const shell = linkDesktopShell(t);
     try {
+      expect(await updateLinked()).toBe(true);
       expect((await window.post("/api/desktop/update/check", {})).status).toBe(202);
       expect(framesOf(shell, "desktop-updater-command")).toEqual([
         { type: "desktop-updater-command", action: "check" },

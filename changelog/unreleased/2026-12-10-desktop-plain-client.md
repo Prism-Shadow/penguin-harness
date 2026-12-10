@@ -21,7 +21,7 @@ Desktop mode and attach mode are gone. The server behaves the same whether the d
 
 - Every install path goes through one gate: close every window (a window with unsaved edits asks first, and **Keep editing** cancels the update with nothing stopped), stop the app's own server, then stop every other process running from the installation — the data root's server through its shutdown endpoint when it runs this installation, the rest with SIGTERM, then SIGKILL (`taskkill /T /F` on Windows). Processes are matched by executable path inside the `.app` bundle, the install directory or the AppImage, never by name; the app's own processes and Squirrel's ShipIt are left alone.
 - `desktop.log` lists each process stopped, its command and the method. A process that will not exit, or is started again (a launchd job, a cron entry, a service), stops the update within about 30 seconds with a dialog naming its pid, command and parent; the window then reopens.
-- The About dialog has one desktop path in the app's window whoever started the server; while the app is not linked the relays answer `503` `shell_unreachable` instead of falling back to `penguin update`.
+- The About dialog has one desktop path in the app's window whoever started the server; while the app is not linked, the section says so on one line with a **Retry** text action, the relays answer `503` `shell_unreachable`, and nothing falls back to `penguin update`.
 
 ## Server
 

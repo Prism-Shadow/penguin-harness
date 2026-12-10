@@ -38,6 +38,8 @@ import {
 import {
   getDesktopUpdateStatus,
   isClientCheckPending,
+  isDesktopLinked,
+  isDesktopUpdatePolling,
   onClientCheckSettle,
   refreshDesktopUpdate,
   requestClientCheck,
@@ -89,7 +91,11 @@ function currentFlow(): UpdateFlow {
   // The armed client check is the shell store's own flag: it spins the flow until the
   // shell's `checking` frame lands, exactly as `checking` does for the release lookup.
   if (s.mode === "client") {
-    return clientFlow(getDesktopUpdateStatus(), { ...s, checking: isClientCheckPending() });
+    return clientFlow(
+      getDesktopUpdateStatus(),
+      { ...s, checking: isClientCheckPending() },
+      isDesktopLinked(),
+    );
   }
   const { version, update } = getVersionInfo();
   return releaseFlow({ version, update, job: s.job, isAdmin: s.isAdmin }, s);
@@ -106,6 +112,16 @@ export function openAppInfo(): void {
 }
 
 /** Closing never cancels anything: a download in flight keeps going and reports through the row. */
+/** The not-connected line's Retry: asks the server again whether a desktop app has linked. */
+export function retryDesktopLink(): void {
+  refreshDesktopUpdate();
+}
+
+/** Whether that ask is on the wire. */
+export function desktopLinkRetrying(): boolean {
+  return isDesktopUpdatePolling();
+}
+
 export function closeAppInfo(): void {
   store.setState({ modalOpen: false });
 }

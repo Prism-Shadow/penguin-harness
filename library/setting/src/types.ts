@@ -205,6 +205,12 @@ export interface DesktopUpdateStatus {
  */
 export interface DesktopUpdateStatusResponse {
   status: DesktopUpdateStatus | null;
+  /**
+   * Whether a desktop app is linked to this server right now. False while none is: the page
+   * says the app is not connected yet instead of "not checked yet". Absent from a platform
+   * older than the desktop link, which the page reads as linked.
+   */
+  linked?: boolean;
 }
 
 /** Shell → server push over the desktop link. */

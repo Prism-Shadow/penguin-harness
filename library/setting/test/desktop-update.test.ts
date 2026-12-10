@@ -88,11 +88,27 @@ describe("GET /api/desktop/update", () => {
     const { desktop, shell } = mount();
     const before = await shell.request("/api/desktop/update");
     expect(before.status).toBe(200);
-    expect((await before.json()) as DesktopUpdateStatusResponse).toEqual({ status: null });
+    expect((await before.json()) as DesktopUpdateStatusResponse).toEqual({
+      status: null,
+      linked: true,
+    });
 
     desktop.setUpdateStatus(STATUS);
     const after = await shell.request("/api/desktop/update");
-    expect((await after.json()) as DesktopUpdateStatusResponse).toEqual({ status: STATUS });
+    expect((await after.json()) as DesktopUpdateStatusResponse).toEqual({
+      status: STATUS,
+      linked: true,
+    });
+  });
+
+  it("says no desktop app is linked once the shell unlinks", async () => {
+    const { desktop, shell } = mount();
+    desktop.setLinked(false);
+    const res = await shell.request("/api/desktop/update");
+    expect((await res.json()) as DesktopUpdateStatusResponse).toEqual({
+      status: null,
+      linked: false,
+    });
   });
 
   it("answers 403 desktop_shell_only to a password-established session", async () => {
@@ -108,7 +124,10 @@ describe("GET /api/desktop/update", () => {
     const { plain } = mount();
     const res = await plain.request("/api/desktop/update");
     expect(res.status).toBe(200);
-    expect((await res.json()) as DesktopUpdateStatusResponse).toEqual({ status: null });
+    expect((await res.json()) as DesktopUpdateStatusResponse).toEqual({
+      status: null,
+      linked: false,
+    });
     const check = await plain.request("/api/desktop/update/check", {
       method: "POST",
       headers: { "content-type": "application/json" },
