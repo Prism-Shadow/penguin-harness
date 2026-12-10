@@ -65,8 +65,8 @@ export function StackTraceFrames() {
                   <TraceTitle className="flex-none">
                     <code className="font-mono">{frame.name}</code>
                   </TraceTitle>
-                  <TraceDescription className="min-w-0 truncate font-mono">
-                    {frame.file}:{frame.lineNumber}
+                  <TraceDescription title={`${frame.file}:${frame.lineNumber}`} className="min-w-0 truncate font-mono text-xs">
+                    {frame.file?.split("/").pop()}:{frame.lineNumber}
                   </TraceDescription>
                 </TraceLine>
               </a>
