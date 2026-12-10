@@ -64,7 +64,7 @@ export default function CarouselPlugin() {
       aria-label="Autoplaying slides"
       setApi={setApi}
       opts={{ loop: true }}
-      className="w-full max-w-[10rem] sm:max-w-xs"
+      className="w-full max-w-[12rem] sm:max-w-xs"
       {...handlers}
     >
       <CarouselContent>
@@ -73,7 +73,7 @@ export default function CarouselPlugin() {
             <div className="p-1">
               <Card>
                 <CardContent className="flex aspect-square flex-col items-center justify-center gap-1 p-6 text-center">
-                  <span className={cn("text-lg font-semibold sm:text-2xl", machine.host && "font-mono")}>
+                  <span className={cn("text-base font-semibold whitespace-nowrap sm:text-2xl", machine.host && "font-mono")}>
                     {machine.name}
                   </span>
                   <span className="text-sm text-muted-foreground">
