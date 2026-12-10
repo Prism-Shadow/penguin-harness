@@ -28,7 +28,7 @@ export function PatternCitations() {
           <CitationContent>
             <CitationSource>src/auth/token.ts:12</CitationSource>
             <CitationTitle>
-              <code className="font-mono">export const TTL = 15 * 60</code>
+              <code className="font-mono">export const TOKEN_TTL = 15 * 60</code>
             </CitationTitle>
           </CitationContent>
         </Citation>

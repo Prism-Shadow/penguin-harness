@@ -1054,8 +1054,6 @@
  "Lost the connection to": "与",
  "Low": "低",
  "Lucide": "Lucide",
- "Lucide · 14px · dense row": "Lucide · 14px · 紧凑行",
- "Lucide · 16px · controls": "Lucide · 16px · 控件",
  "MCP": "MCP",
  "ML": "ML",
  "Machine": "机器",
@@ -2284,7 +2282,6 @@
  "expiresAt - 30_000": "expiresAt - 30_000",
  "export async function deploy(session: Session, target: string) {\n  await session.requestApproval({ tool: \"deploy\", summary: target })\n  return session.run(`./scripts/deploy.sh ${target}`)\n}": "export async function deploy(session: Session, target: string) {\n  await session.requestApproval({ tool: \"deploy\", summary: target })\n  return session.run(`./scripts/deploy.sh ${target}`)\n}",
  "export async function runCommand(session: Session, command: string) {\n  const decision = await session.requestApproval({\n    tool: \"run_command\",\n    summary: command,\n  })\n  if (decision !== \"allow\") return { exitCode: null, output: \"Denied\" }\n\n  return session.run(command)\n}": "export async function runCommand(session: Session, command: string) {\n  const decision = await session.requestApproval({\n    tool: \"run_command\",\n    summary: command,\n  })\n  if (decision !== \"allow\") return { exitCode: null, output: \"Denied\" }\n\n  return session.run(command)\n}",
- "export const TTL = 15 * 60": "export const TTL = 15 * 60",
  "export default {\n  approvals: {\n    run_command: \"ask\",\n    read_file: \"allow\",\n  },\n}": "export default {\n  approvals: {\n    run_command: \"ask\",\n    read_file: \"allow\",\n  },\n}",
  "export default {\n  approvals: {\n    run_command: \"ask\",\n    write_file: \"ask\",\n    read_file: \"allow\",\n  },\n}": "export default {\n  approvals: {\n    run_command: \"ask\",\n    write_file: \"ask\",\n    read_file: \"allow\",\n  },\n}",
  "export default {\n  machine: \"build-box-02\",\n  approvals: {\n    run_command: \"ask\",\n    read_file: \"allow\",\n  },\n}": "export default {\n  machine: \"build-box-02\",\n  approvals: {\n    run_command: \"ask\",\n    read_file: \"allow\",\n  },\n}",
@@ -2594,5 +2591,8 @@
  "The refresh starts only when the token expires. Start it 30 seconds early.": "刷新要等令牌过期才开始。改成提前 30 秒。",
  "Read {0} files": "读取了 {0} 个文件",
  ": {0} passed": "：{0} 个通过",
- "The refresh now starts 30 seconds before the token expires.": "现在会在令牌过期前 30 秒开始刷新。"
+ "The refresh now starts 30 seconds before the token expires.": "现在会在令牌过期前 30 秒开始刷新。",
+ "Lucide at 14px · dense rows": "Lucide 14px · 紧凑行",
+ "Lucide at 16px · controls": "Lucide 16px · 控件",
+ "export const TOKEN_TTL = 15 * 60": "export const TOKEN_TTL = 15 * 60"
 }
