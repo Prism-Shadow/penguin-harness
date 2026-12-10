@@ -29,7 +29,7 @@ import {
 import type { LLMOutcome, AmspRecord } from "@prismshadow/penguin-core";
 import type { ErrorBody, ModelsResponse } from "../src/api/types.js";
 import { PlatformAuthService, platformConnection } from "../src/services/platform-auth-service.js";
-import { migratePenguinGoRoutes } from "../src/services/project-config-migrations.js";
+import { migratePenguinGoRoutes } from "@prismshadow/penguin-library-project/project-config-migrations";
 import { fakeFetch, jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import { createTestApp, provisionUser, apiClient } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -482,7 +482,7 @@ describe("Penguin Go MMSP HTTP transport", () => {
         delta({ type: "thinking.delta", thinking: "Think" }),
         delta({ type: "thinking.done", thinking: "Think", fidelity: { signature: "signed" } }),
         delta({ type: "tool_call.delta", name: "lookup", arguments: "{}", tool_call_id: "call-1" }),
-        delta({ type: "tool_call.done", name: "lookup", arguments: {}, tool_call_id: "call-1" }),
+        delta({ type: "tool_call.done", name: "lookup", arguments: "{}", tool_call_id: "call-1" }),
         { ...stop, finish_reason: "tool_call" },
       ]),
     );

@@ -25,12 +25,13 @@ import {
 } from "@prismshadow/penguin-core";
 import type { UpdateCheckResponse } from "../api/types.js";
 import { Bind, Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hono } from "hono";
 import type { ClassCtx, Opaque } from "@prismshadow/penguin-core/kernel";
-import { versionRoutes } from "../http/routes/version.js";
+import { versionRoutes } from "@prismshadow/penguin-library-setting/version-routes";
 import type { Clock, Config } from "../hmr/capabilities.js";
 import { processRestart } from "./process-restart.js";
+import { versionReport } from "../version-report.js";
 import type { UpdateJob } from "./update-job.js";
 import type { HarnessHistoryIface } from "./harness-history.js";
 
@@ -157,7 +158,10 @@ export class UpdateCheckService implements UpdateCheck {
   }
 }
 
-export abstract class UpdateCheck extends Interface<Pick<UpdateCheckService, "check">>() {}
+@Interface()
+export abstract class UpdateCheck {
+  abstract check(force?: boolean): Promise<UpdateCheckResponse>;
+}
 
 @Component({
   contributes: {
@@ -185,6 +189,7 @@ export class VersionRoutes {
       // The platform's own, claimed from nothing: the environment and the process it runs in.
       restart: processRestart(),
       history: this.history,
+      versionReport,
     });
   }
 }

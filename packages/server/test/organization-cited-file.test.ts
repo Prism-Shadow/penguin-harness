@@ -11,7 +11,8 @@
  * - Given a path outside every root, the answer is the same 403 whether something exists there or
  *   not, so the route cannot be used to probe the host's disk.
  * - Given a Project config or an Agent vault inside a root (a workspace pointed at the Project
- *   directory), or a link in a workspace that resolves to one, it is refused by name.
+ *   directory), in any letter case or with a trailing dot, or a link in a workspace that resolves
+ *   to one, it is refused by name.
  * - Given an employee's workspace re-pointed elsewhere, its old directory stops being served.
  * - Given nothing at the path, or a directory, the answer is 404; given no path or a relative
  *   one, 400; given a caller outside the Project, 404.
@@ -22,9 +23,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { projectDir } from "@prismshadow/penguin-core";
-import { ORG_CONFIG_DEFAULTS } from "../src/organization/files.js";
-import type { OrgEmployee } from "../src/organization/files.js";
-import { OrgStore } from "../src/organization/store.js";
+import { ORG_CONFIG_DEFAULTS } from "@prismshadow/penguin-library-organization/files";
+import type { OrgEmployee } from "@prismshadow/penguin-library-organization/files";
+import { OrgStore } from "@prismshadow/penguin-library-organization/store";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -134,6 +135,9 @@ describe("opening a cited organization file", () => {
       for (const cited of [
         "<app_data_dir>/.project_config.toml",
         "<app_data_dir>/agents/acme_dev/agent_state/.vault.toml",
+        // Spellings a case-insensitive or Windows file system opens as the vault.
+        "<app_data_dir>/agents/acme_dev/agent_state/.Vault.TOML",
+        "<app_data_dir>/agents/acme_dev/agent_state/.vault.toml.",
       ]) {
         const res = await open(cited);
         expect(res.status).toBe(403);

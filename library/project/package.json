@@ -1,0 +1,175 @@
+{
+  "name": "@prismshadow/penguin-library-project",
+  "version": "0.2.22",
+  "description": "The projects domain: the Projects, Members, AgentIndex, ModelPromotions and ModelProviderAuthTokens mechanisms with their DTOs, and the five repos that store them. A library package - the server imports it; nothing here imports the server. Its web half (./web, the Project switcher and its dialogs) is TypeScript source the Web App compiles with itself.",
+  "license": "Apache-2.0",
+  "author": {
+    "name": "Prism-Shadow",
+    "url": "https://github.com/Prism-Shadow"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "library/project"
+  },
+  "files": [
+    "dist",
+    "LICENSE"
+  ],
+  "type": "module",
+  "main": "./dist/index.js",
+  "exports": {
+    "./package.json": "./package.json",
+    "./web": "./src/web/index.ts",
+    "./web/projects/project-dialogs/create-project-dialog": "./src/web/projects/project-dialogs/create-project-dialog.tsx",
+    "./web/projects/project-dialogs/project-settings-dialog": "./src/web/projects/project-dialogs/project-settings-dialog.tsx",
+    "./web/projects/project-dialogs/security-policy-section": "./src/web/projects/project-dialogs/security-policy-section.tsx",
+    "./web/projects/project-settings-layer": "./src/web/projects/project-settings-layer.tsx",
+    "./web/projects/project-switcher": "./src/web/projects/project-switcher.tsx",
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./project": {
+      "types": "./dist/project.d.ts",
+      "import": "./dist/project.js"
+    },
+    "./ports": {
+      "types": "./dist/ports.d.ts",
+      "import": "./dist/ports.js"
+    },
+    "./projects-routes": {
+      "types": "./dist/projects-routes.d.ts",
+      "import": "./dist/projects-routes.js"
+    },
+    "./members-routes": {
+      "types": "./dist/members-routes.d.ts",
+      "import": "./dist/members-routes.js"
+    },
+    "./command-policy-routes": {
+      "types": "./dist/command-policy-routes.d.ts",
+      "import": "./dist/command-policy-routes.js"
+    },
+    "./vault-routes": {
+      "types": "./dist/vault-routes.d.ts",
+      "import": "./dist/vault-routes.js"
+    },
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "import": "./dist/cli/index.js"
+    },
+    "./semantic-id": {
+      "types": "./dist/semantic-id.d.ts",
+      "import": "./dist/semantic-id.js"
+    },
+    "./semantic-id-kinds": {
+      "types": "./dist/semantic-id-kinds.d.ts",
+      "import": "./dist/semantic-id-kinds.js"
+    },
+    "./semantic-id-suggest": {
+      "types": "./dist/semantic-id-suggest.d.ts",
+      "import": "./dist/semantic-id-suggest.js"
+    },
+    "./suggest-id": {
+      "types": "./dist/suggest-id.d.ts",
+      "import": "./dist/suggest-id.js"
+    },
+    "./access": {
+      "types": "./dist/access.d.ts",
+      "import": "./dist/access.js"
+    },
+    "./project-service": {
+      "types": "./dist/project-service.d.ts",
+      "import": "./dist/project-service.js"
+    },
+    "./events": {
+      "types": "./dist/events.d.ts",
+      "import": "./dist/events.js"
+    },
+    "./model-requests": {
+      "types": "./dist/model-requests.d.ts",
+      "import": "./dist/model-requests.js"
+    },
+    "./project-config-service": {
+      "types": "./dist/project-config-service.d.ts",
+      "import": "./dist/project-config-service.js"
+    },
+    "./project-config-migrations": {
+      "types": "./dist/project-config-migrations.d.ts",
+      "import": "./dist/project-config-migrations.js"
+    },
+    "./project-config-seed": {
+      "types": "./dist/project-config-seed.d.ts",
+      "import": "./dist/project-config-seed.js"
+    },
+    "./connect-default-offer": {
+      "types": "./dist/connect-default-offer.d.ts",
+      "import": "./dist/connect-default-offer.js"
+    },
+    "./protocol-detect": {
+      "types": "./dist/protocol-detect.d.ts",
+      "import": "./dist/protocol-detect.js"
+    },
+    "./vision-detect": {
+      "types": "./dist/vision-detect.d.ts",
+      "import": "./dist/vision-detect.js"
+    },
+    "./repos/agents": {
+      "types": "./dist/repos/agents.d.ts",
+      "import": "./dist/repos/agents.js"
+    },
+    "./repos/members": {
+      "types": "./dist/repos/members.d.ts",
+      "import": "./dist/repos/members.js"
+    },
+    "./repos/projects": {
+      "types": "./dist/repos/projects.d.ts",
+      "import": "./dist/repos/projects.js"
+    },
+    "./repos": {
+      "types": "./dist/repos/index.d.ts",
+      "import": "./dist/repos/index.js"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "build": "tsup"
+  },
+  "dependencies": {
+    "@prismshadow/amsp": "workspace:*",
+    "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-agent": "workspace:*",
+    "@prismshadow/penguin-library-agent-api": "workspace:*",
+    "@prismshadow/penguin-library-auth": "workspace:*",
+    "@prismshadow/penguin-library-cli": "workspace:*",
+    "@prismshadow/penguin-library-db": "workspace:*",
+    "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-machine": "workspace:*",
+    "@prismshadow/penguin-library-model": "workspace:*",
+    "@prismshadow/penguin-library-organization": "workspace:*",
+    "@prismshadow/penguin-library-session": "workspace:*",
+    "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-library-trace": "workspace:*",
+    "@prismshadow/penguin-library-workbench": "workspace:*",
+    "@prismshadow/penguin-ui": "workspace:*",
+    "commander": "^13.0.0",
+    "hono": "4.13.13",
+    "react": "^19.1.0",
+    "react-router": "^8.3.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "smol-toml": "^1.9.1",
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "private": true
+}

@@ -2,13 +2,21 @@
  * The interface comparison plugins and workbenches share: a package's OWN table against this
  * platform's, decided by the TypeScript compiler, both for what it requires and for what
  * it provides.
+ *
+ * The cases here work the platform's generated table (`../src/ifaces.json`); the self-contained
+ * logic cases — inline tables and the manifest question list — live in library/http
+ * (iface-check.test.ts there).
  */
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
 import platformTable from "../src/ifaces.json" with { type: "json" };
-import { checkIfaces, ifaceQuestions, renderDts } from "../src/plugin/iface-check.js";
+import {
+  checkIfaces,
+  ifaceQuestions,
+  renderDts,
+} from "@prismshadow/penguin-library-plugin/iface-check";
 
 const platform = platformTable as unknown as IfaceTable;
 const LOG = "@prismshadow/penguin-server#Log";
@@ -28,15 +36,14 @@ function compiledAgainst(edit: (table: IfaceTable) => void): IfaceTable {
 }
 
 describe("interface check", () => {
-  it("asks about the interfaces a manifest names with a package part, in both directions", () => {
-    expect(ifaceQuestions([manifest])).toEqual([
-      { module: "Demo", alias: "log", direction: "requires", key: LOG },
-      { module: "Demo", alias: "main", direction: "provides", key: MAIN },
-    ]);
-  });
-
   it("passes a package compiled against this very platform", () => {
-    expect(checkIfaces(ts, platform, platform, ifaceQuestions([manifest]))).toEqual({
+    const questions = Object.keys(platform.ifaces).map((key) => ({
+      module: "Snapshot",
+      alias: key,
+      direction: "requires" as const,
+      key,
+    }));
+    expect(checkIfaces(ts, platform, platform, questions)).toEqual({
       problems: [],
       uncompared: [],
     });

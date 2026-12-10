@@ -61,6 +61,52 @@ The bundled binaries are byte-identical to the `MinGit-<version>-64-bit.zip` ass
 no patches are applied. If you need the corresponding source and cannot obtain it from the URLs
 above, open an issue on this repository and we will provide it.
 
+## ripgrep (`@vscode/ripgrep`) — `lib/node_modules/@vscode/` and `dist/node_modules/@vscode/`
+
+Present in every release archive, the desktop application, pushed HMR assets, and npm
+installations (through `@prismshadow/penguin-core`'s and `@prismshadow/penguin-cli`'s
+`@vscode/ripgrep` dependency and its platform-specific `@vscode/ripgrep-<os>-<cpu>` optional
+dependencies).
+
+PenguinHarness ships prebuilt `rg` (`rg.exe` on Windows) from `@vscode/ripgrep` at the tail of
+`exec_command`'s `PATH`, so `rg` resolves on machines that have no ripgrep of their own while any
+user-installed `rg` on `PATH` takes precedence.
+
+**License: MIT** (`@vscode/ripgrep` wrapper Copyright (c) Microsoft Corporation; upstream
+`ripgrep` Copyright (c) 2015 Andrew Gallant, dual-licensed under MIT or the Unlicense). In binary
+release archives, the desktop application, and pushed HMR assets, Microsoft's wrapper notice ships
+at `node_modules/@vscode/ripgrep/LICENSE` and `node_modules/@vscode/ripgrep-<os>-<cpu>/LICENSE`,
+and Andrew Gallant's upstream ripgrep MIT notice ships alongside each at
+`node_modules/@vscode/ripgrep/LICENSE-RIPGREP-MIT` and
+`node_modules/@vscode/ripgrep-<os>-<cpu>/LICENSE-RIPGREP-MIT`.
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2015 Andrew Gallant
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+Source: <https://github.com/BurntSushi/ripgrep> and <https://github.com/microsoft/vscode-ripgrep> —
+the version resolved in `pnpm-lock.yaml`.
+
 ## KaTeX fonts — `KaTeX_*.woff2` in the web assets
 
 Present wherever the Web App ships: every release archive, the desktop application, the assets the
@@ -309,10 +355,11 @@ Email: mengfanqi@xiaomi.com
 
 ## GenericAgent — the built-in browser's page scripts
 
-Adapted into this repository's source, so present wherever the server ships: every release archive,
-the desktop application, and the `@prismshadow/penguin-server` npm package.
+Adapted into this repository's source, so present wherever the browser-automation plugin ships:
+every release archive, the desktop application, a hot push, and the
+`@penguinharness/browser-automation` npm package, which carries its own copy of this notice.
 
-The built-in browser's page scripts under `packages/server/src/builtin-browser/page-scripts/` (the
+The built-in browser's page scripts under `plugins/browser-automation/src/server/page-scripts/` (the
 DOM simplification that `penguin browser scan` returns, and the change monitor behind
 `penguin browser exec`) are ported from GenericAgent's `simphtml.py`; each ported file says so at
 its top. The `penguin browser` commands and the `browser-automation` skill follow GenericAgent's
@@ -345,3 +392,24 @@ SOFTWARE.
 ```
 
 Source: <https://github.com/lsdefine/genericagent>
+
+## agent-desktop — the computer-use plugin's Skill
+
+Adapted into this repository's source, so present in the `@penguinharness/computer-use` npm package
+(which carries its own `THIRD-PARTY-NOTICES.md`); not in any release archive, the desktop
+application or the builtin plugin prefix, which do not ship that plugin.
+
+`plugins/computer-use/skills/computer-use/SKILL.md` and its `reference/` files are adapted from the
+guides agent-desktop 1.3.1 bundles (`agent-desktop skills get desktop` and `skills get platform`);
+each file says so and how it was changed. The agent-desktop program itself is not redistributed:
+the plugin downloads it from the npm registry at run time and checks it against the digests pinned
+in `plugins/computer-use/src/pin.ts`.
+
+**License: Apache-2.0**, the same licence as this repository; its full text is
+[LICENSE](LICENSE). The upstream repository carries no `NOTICE` file.
+
+Source: <https://github.com/vercel-labs/agent-desktop>
+
+## PptxGenJS and JSZip — the Bento Slides PowerPoint exporter
+
+The Slides workbench includes the browser distribution of PptxGenJS 4.0.1 from its npm package. It includes JSZip. Their license notices ship beside the bundle in `plugins/use-bento-slides/workbenches/slides/ui/vendor/`.

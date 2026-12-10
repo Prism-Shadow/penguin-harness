@@ -1,17 +1,23 @@
-import { mainPanelDefinition as mainAgents } from "../src/features/chat/main-agents-panel";
-import { mainPanelDefinition as mainMemory } from "../src/features/chat/main-memory-panel";
-import { mainPanelDefinition as mainWorkspace } from "../src/features/workspace/main-dock-panel";
-import { mainPanelDefinition as mainTrace } from "../src/features/traces/main-dock-panel";
-import { mainPanelDefinition as mainMessaging } from "../src/features/messaging/main-dock-panel";
-import { mainPanelDefinition as mainSchedules } from "../src/features/schedules/main-dock-panel";
-import { mainPanelDefinition as mainBrowser } from "../src/features/builtin-browser/main-dock-panel";
-import { citedFilePanelDefinition as mainCitedFile } from "../src/features/company/cited-file-dock";
-import { TerminalModule } from "../src/features/terminal/module";
-import { dockPanelDefinition, type DockPanelDefinition } from "../src/features/dock/panel-registry";
+import { mainPanelDefinition as mainAgents } from "@prismshadow/penguin-library-session/web/chat/main-agents-panel";
+import { mainPanelDefinition as mainMemory } from "@prismshadow/penguin-library-session/web/chat/main-memory-panel";
+import { mainPanelDefinition as mainWorkspace } from "@prismshadow/penguin-library-workspace/web/main-dock-panel";
+import { mainPanelDefinition as mainTrace } from "@prismshadow/penguin-library-trace/web/traces/main-dock-panel";
+import { mainPanelDefinition as mainMessaging } from "@prismshadow/penguin-library-messaging/web/main-dock-panel";
+import { mainPanelDefinition as mainSchedules } from "@prismshadow/penguin-library-session/web/schedules/main-dock-panel";
+import { mainPanelDefinition as mainBrowser } from "../../../plugins/browser-automation/src/web/main-dock-panel";
+import {
+  TerminalModule,
+  TerminalPage,
+  TerminalDockRuntime,
+} from "@prismshadow/penguin-library-terminal/web";
+import { citedFilePanelDefinition as mainCitedFile } from "@prismshadow/penguin-library-organization/web/company/cited-file-dock";
+import {
+  dockPanelDefinition,
+  type DockPanelDefinition,
+} from "@prismshadow/penguin-library-session/web/dock/panel-registry";
 
 const mainTerminal = new TerminalModule().panel.mainDefinitions[0]!;
 
-const OrgProposalsPage = () => null;
 /**
  * The booted page table: the real composition root (web-root.ts) boots under vitest, and the
  * shell receives every page the modules contributed.
@@ -19,94 +25,99 @@ const OrgProposalsPage = () => null;
  * - bootWeb() boots the tree and hands back WebApp's root component.
  * - Every page has a unique id, key and path, and the component its module bound.
  * - Terminal and the workflow app pages mount outside the shell; everything else inside it.
- * - The main nav is Agents, Models, Plugins, Machines, Usage, Benchmark in that order, all
- *   released, Machines alone admin-only, and every page names its nav title in both languages
- *   (the words the nav dictionary held) and a glyph in the icon registry.
- * - A member's nav drops admin-only pages and adds nothing the admin lacks.
+ * - The main nav is Agents and the App Center, both released and open to members, each naming
+ *   its nav title in both languages (the words the nav dictionary held) and a glyph in the icon
+ *   registry.
+ * - The system apps are Models, Plugins, Machines, and the Cost Center in
+ *   that order, off the nav, each naming its title in both languages and a glyph; a member's drop
+ *   Machines, the one admin-only app, and add nothing the admin lacks.
  * - The chat page is the chat page; the dashboard and one machine's ports are
  *   pages of their own modules, off the nav, the ports page admin-only.
  * - Home (`/` and every unmatched path) is company mode's page, since it depends on the mode.
- * - The proposals page is the one page renderer, under the name its plugin's page names.
- * - Folded into the booted table, a contributed page whose key the app owns is ignored, and the
- *   company-mode proposals page is drawn by the proposals page, inside company mode and from
- *   the root alike.
+ * - Folded into the booted table, a contributed page whose key the app owns is ignored, and a
+ *   company-mode page joins it with the iframe it named, for company mode to mount.
  * - The shell receives company's provider and the update badges' owner for the signed-in
- *   session, the five layers in their mount order, and the user event handlers of company, the
- *   built-in browser and schedules in their dispatch order.
+ *   session, the layers beside the columns in their mount order, the App Center's windows
+ *   over the page area, and the user event handlers of company, the built-in browser and
+ *   schedules in their dispatch order.
  * - The sidebar receives the Project switcher and the session list for development mode,
- *   company's mode with its switcher, channels, roadmaps and desks, the to-do dots and the
- *   balance on their anchors, and company's unread count on the contributed proposals page's row
- *   (anchored by the renderer's name);
- *   the session list receives the messaging binding, the scheduled mark and the dock's "Browse
- *   files".
+ *   company's mode with its switcher, channels, roadmaps and desks, the to-do dots on the
+ *   anchors that still have a row (Agents, the App Center, the account and the drawer button; the
+ *   system apps' trails ride on the App Center's) and the balance on the account, and no retired
+ *   proposals badge; the session list receives the messaging binding, the scheduled mark and
+ *   the dock's "Browse files".
  * - The dock receives the nine panels in their menu order — agents and memory from chat, the
- *   files from workspace, the cited-file preview from company, the trace, messaging, schedules, the
- *   built-in browser and the terminal from theirs — with the names the dictionary held and a glyph in the icon registry, which the dock
+ *   files from workspace, the cited-file preview from company, the trace, messaging, schedules,
+ *   the built-in browser and the terminal from theirs — with the names the dictionary held and a
+ *   glyph in the icon registry, which the dock
  *   module registers in its panel registry at boot.
- * - The chat page receives the workflow tab strip beside the conversation.
  */
-import type { ComponentType, ReactElement } from "react";
 import {
   bootModules,
-  moduleDefOf,
   type ClassCtx,
   type Contributed,
   type IfaceTable,
-  type ManifestTable,
   type ModuleClass,
 } from "@prismshadow/penguin-core/kernel";
 
 import { beforeAll, describe, expect, it } from "vitest";
 import type { ContributionsResponse } from "@prismshadow/penguin-server/api";
 import table from "../src/ifaces.json";
-import { bootWeb, WebRoot } from "../src/web-root";
+import { bootWeb, webRootDef } from "../src/web-root";
+import { setRunningServerModules } from "../src/lib/module-gate";
+import { pluginWebModules } from "../src/plugin-web.gen";
 import { WebAppModule } from "../src/web-app/module";
 import { navPagesOf, type WebAppPage } from "../src/web-app";
 
 import { pageTableOf } from "../src/web-app/page-table";
 import { contributedPagesOf } from "../src/web-app/contributions";
-import { orgPagesOf } from "../src/features/company/use-org-pages";
-import { navKeysFor } from "../src/web-app/sidebar/nav-state";
+import { orgPagesOf } from "@prismshadow/penguin-library-organization/web/company/use-org-pages";
+import { navKeysFor } from "../src/lib/nav-pages";
 import { SidebarModule } from "../src/web-app/sidebar/module";
 import { badgesOf, marksFor, modesOf, sectionsIn, sectionsOf } from "../src/web-app/sidebar/modes";
-import { SessionListModule } from "../src/features/session-list/module";
-import { rowExtensionsOf, type RowExtensions } from "../src/features/session-list/row-actions";
+import { SessionListModule } from "@prismshadow/penguin-library-session/web/session-list/module";
+import {
+  rowExtensionsOf,
+  type RowExtensions,
+} from "@prismshadow/penguin-library-session/web/session-list/row-actions";
 
 import { zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { glyphOf } from "../src/lib/nav-icons";
-import { AgentsPage } from "../src/features/agents/agents-page";
-import { TerminalPage, TerminalDockRuntime } from "../src/features/terminal";
-import { OrgRoutes } from "../src/features/company/org-routes";
-import { HomeRedirect } from "../src/features/company/home-redirect";
-import { ChatPage } from "../src/features/chat/chat-page";
-import { CompanyProvider, companyUserEvents } from "../src/features/company/company-state";
-import { ShortcutRuntime } from "../src/features/settings/shortcut-runtime";
-import { BuiltinBrowserLayer } from "../src/features/builtin-browser/browser-layer";
-import { builtinBrowserUserEvents } from "../src/features/builtin-browser/browser-events";
-import { scheduleUserEvents } from "../src/features/schedules/schedule-store";
-import { SettingsLayer } from "../src/features/settings/settings-layer";
-import { DockScope } from "../src/features/dock/dock-scope";
-import { PinnedBalanceBadge } from "../src/features/models/group-balance";
-import { ProjectSwitcher } from "../src/features/projects/project-switcher";
+import { systemAppsOf } from "../src/lib/system-apps";
+import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
+import { OrgRoutes } from "@prismshadow/penguin-library-organization/web/company/org-routes";
+import { HomeRedirect } from "@prismshadow/penguin-library-organization/web/company/home-redirect";
+import { ChatPage } from "@prismshadow/penguin-library-session/web/chat/chat-page";
+import {
+  CompanyProvider,
+  companyUserEvents,
+} from "@prismshadow/penguin-library-organization/web/company/company-state";
+import { ShortcutRuntime } from "@prismshadow/penguin-library-setting/web/shortcut-runtime";
+import { BuiltinBrowserLayer } from "../../../plugins/browser-automation/src/web/browser-layer";
+import { builtinBrowserUserEvents } from "../../../plugins/browser-automation/src/web/browser-events";
+import { scheduleUserEvents } from "@prismshadow/penguin-library-session/web/schedules/schedule-store";
+import { SettingsLayer } from "@prismshadow/penguin-library-setting/web/settings-layer";
+import { DockScope } from "@prismshadow/penguin-library-session/web/dock/dock-scope";
+import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
+import { PinnedBalanceBadge } from "@prismshadow/penguin-library-model/web/models/group-balance";
+import { ProjectSettingsLayer } from "@prismshadow/penguin-library-project/web/projects/project-settings-layer";
+import { DefaultModelsLayer } from "@prismshadow/penguin-library-model/web/models/default-models-layer";
+import { ProjectSwitcher } from "@prismshadow/penguin-library-project/web/projects/project-switcher";
 import {
   companyChannels,
   companyDesks,
   companyMode,
   companySwitcher,
-} from "../src/features/company/sidebar-mode";
-import { messagingRowAction } from "../src/features/messaging/session-row-action";
-import { scheduledRowMark } from "../src/features/schedules/session-row-mark";
-import { browseFilesAction } from "../src/features/dock/browse-files";
+} from "@prismshadow/penguin-library-organization/web/company/sidebar-mode";
+import { messagingRowAction } from "@prismshadow/penguin-library-messaging/web/session-row-action";
+import { scheduledRowMark } from "@prismshadow/penguin-library-session/web/schedules/session-row-mark";
+import { browseFilesAction } from "@prismshadow/penguin-library-session/web/dock/browse-files";
 import type { UserEventHandler } from "../src/state/user-events";
-import { DockModule } from "../src/features/dock/module";
-import { ChatModule } from "../src/features/chat/module";
-import { fileRenderersOf, sessionTabsOf } from "../src/features/chat/deps";
-import { AudioFile } from "../src/features/audio/audio-file";
-import { WorkbenchSessionTab } from "../src/features/workbenches/session-tab";
+import { DockModule } from "@prismshadow/penguin-library-session/web/dock/module";
+import { MainSidebarApps } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-apps";
 
 let pages: readonly WebAppPage[] = [];
-let pageRenderers: readonly Contributed[] = [];
 let sessionProviders: readonly Contributed[] = [];
 let layers: readonly Contributed[] = [];
 let userEvents: readonly UserEventHandler[] = [];
@@ -114,23 +125,20 @@ let sidebarSlots: Readonly<Record<string, readonly Contributed[]>> = {};
 let rows: RowExtensions | null = null;
 let sessionListSection: unknown = null;
 let dockPanels: readonly Contributed[] = [];
-let sessionTabs: readonly Contributed[] = [];
-let fileRenderers: readonly Contributed[] = [];
 
 /** A slot's code halves in the order the shell mounts them. */
 const codeByOrder = (list: readonly Contributed[]): unknown[] =>
   [...list].sort((a, b) => (a.data.order as number) - (b.data.order as number)).map((c) => c.code);
 
 /**
- * Boots the real tree as bootWeb does, with the shell, the sidebar, the session list, the dock and
- * the chat page standing in by doubles that keep their slots' contributions instead of binding
- * them into components (which need a browser to render).
+ * Boots the real tree as bootWeb does, with the shell, the sidebar, the session list and the dock
+ * standing in by doubles that keep their slots' contributions instead of binding them into
+ * components (which need a browser to render).
  */
 beforeAll(async () => {
   const webApp = Object.assign(new WebAppModule(), {
     setup({ contributions }: ClassCtx) {
       pages = pageTableOf(contributions.pages ?? []);
-      pageRenderers = contributions.pageRenderers ?? [];
       sessionProviders = contributions.sessionProviders ?? [];
       layers = contributions.layers ?? [];
       userEvents = webApp.userEventHandlers.all();
@@ -161,22 +169,14 @@ beforeAll(async () => {
       DockModule.prototype.setup.call(dock, { contributions } as ClassCtx);
     },
   });
-  const chat = Object.assign(new ChatModule(), {
-    setup(ctx: ClassCtx) {
-      sessionTabs = ctx.contributions.sessionTabs ?? [];
-      fileRenderers = ctx.contributions.fileRenderers ?? [];
-      ChatModule.prototype.setup.call(chat, ctx);
-    },
-  });
+  // As bootWeb boots it: the app's modules and the shipped plugins' web halves (the browser's).
   await bootModules(
-    moduleDefOf(WebRoot, {
-      manifests: table.modules as unknown as ManifestTable,
+    webRootDef(pluginWebModules, {
       instances: new Map<ModuleClass, object>([
         [WebAppModule, webApp],
         [SidebarModule, sidebar],
         [SessionListModule, sessionList],
         [DockModule, dock],
-        [ChatModule, chat],
       ]),
     }),
     {
@@ -202,11 +202,12 @@ describe("the booted page table", () => {
     expect(pages.find((p) => p.path === "/org/*")?.Component).toBe(OrgRoutes);
   });
 
-  it("mounts the terminal and the workflow app pages outside the shell", () => {
+  it("mounts the terminal, the workflow app pages and a system app's full page outside the shell", () => {
     expect(pages.filter((p) => p.frame === "bare").map((p) => p.path)).toEqual([
       "/terminal",
       "/app/:projectId/:agentId/:workbenchId",
       "/app/:projectId/:agentId/:workbenchId/:tabKey",
+      "/app/:projectId/system_agent/:appKey",
     ]);
   });
 
@@ -215,12 +216,8 @@ describe("the booted page table", () => {
     expect(nav.map(({ key, admin, released }) => ({ key, admin, released }))).toEqual([
       { key: "agents", admin: false, released: true },
       { key: "apps", admin: false, released: true },
-      { key: "models", admin: false, released: true },
-      { key: "plugins", admin: false, released: true },
-      { key: "machines", admin: true, released: true },
-      { key: "usage", admin: false, released: true },
-      { key: "benchmark", admin: false, released: true },
     ]);
+    expect(navKeysFor(nav, false)).toEqual(navKeysFor(nav, true));
   });
 
   it("names every nav page's title in both languages and its glyph", () => {
@@ -228,7 +225,14 @@ describe("the booted page table", () => {
     expect(nav.map(({ key, title, titleZh, icon }) => ({ key, title, titleZh, icon }))).toEqual([
       { key: "agents", title: en.nav.agents, titleZh: zh.nav.agents, icon: "robot" },
       { key: "apps", title: en.appCenter.title, titleZh: zh.appCenter.title, icon: "tiles" },
-      { key: "models", title: "Models", titleZh: "模型库", icon: "chip" },
+    ]);
+    for (const page of nav) expect(glyphOf(page.icon)).not.toBe("");
+  });
+
+  it("names the system apps in their order, with their titles in both languages and a glyph", () => {
+    const apps = systemAppsOf(pages, true);
+    expect(apps.map(({ key, title, titleZh, icon }) => ({ key, title, titleZh, icon }))).toEqual([
+      { key: "models", title: "Models", titleZh: "模型库", icon: "cube" },
       { key: "plugins", title: en.nav.plugins, titleZh: zh.nav.plugins, icon: "puzzle" },
       {
         key: "machines",
@@ -237,15 +241,16 @@ describe("the booted page table", () => {
         icon: "server",
       },
       { key: "usage", title: en.nav.usage, titleZh: zh.nav.usage, icon: "barChart" },
-      { key: "benchmark", title: "Evaluation Center", titleZh: "评估中心", icon: "trophy" },
+      // The Task Manager plugin's page: a system app of the system Agent, after the others.
+      { key: "tasks", title: "Task Manager", titleZh: "任务管理器", icon: "pulse" },
     ]);
-    for (const page of nav) expect(glyphOf(page.icon)).not.toBe("");
+    for (const app of apps) expect(glyphOf(app.icon)).not.toBe("");
+    for (const app of apps) expect(navPagesOf(pages).some((p) => p.key === app.key)).toBe(false);
   });
 
-  it("the nav a member sees drops admin-only pages", () => {
-    const nav = navPagesOf(pages);
-    const admin = navKeysFor(nav, true);
-    const member = navKeysFor(nav, false);
+  it("the system apps a member sees drop the admin-only one", () => {
+    const admin = systemAppsOf(pages, true).map((app) => app.key);
+    const member = systemAppsOf(pages, false).map((app) => app.key);
     expect(admin).toContain("machines");
     expect(member).not.toContain("machines");
     expect(member.every((key) => admin.includes(key))).toBe(true);
@@ -253,10 +258,7 @@ describe("the booted page table", () => {
 
   it("routes chat, the dashboard and one machine's ports through their modules", () => {
     const page = (key: string) => pages.find((p) => p.key === key);
-    // Chat binds its page under its deps' provider (lib/module-deps.tsx), wrapping the route.
-    const chatRoot = page("chat")?.Component as
-      ((props: object) => ReactElement<{ children: ReactElement }>) | undefined;
-    expect(chatRoot?.({}).props.children.type).toBe(ChatPage);
+    expect(page("chat")?.Component).toBe(ChatPage);
   });
 
   it("leads home through company mode's page, inside the shell and off the nav", () => {
@@ -268,11 +270,7 @@ describe("the booted page table", () => {
       Component: HomeRedirect,
     });
   });
-  it("keeps builtin renderer registration pluggable without restoring a retired owner", () => {
-    expect(pageRenderers).toEqual([]);
-  });
-
-  it("folds a contributed page in only under a key the app does not own, drawn by its module's renderer", () => {
+  it("folds a contributed page in only under a key the app does not own, keeping its iframe", () => {
     const remote = [
       {
         id: "x.agents",
@@ -287,33 +285,31 @@ describe("the booted page table", () => {
         key: "org-proposals",
         path: "proposals/:number?",
         nav: "org",
-        renderer: { builtin: "OrgProposalsPage" },
+        renderer: { iframe: { src: "/proposals/", namespace: "proposals" } },
       },
     ];
-    const renderers = new Map(
-      pageRenderers.map((c) => [c.data.name as string, c.code as ComponentType]),
-    );
     const answer = {
       // As the server might send it: the app checks each entry's fields itself.
       pages: remote as readonly object[] as ContributionsResponse["pages"],
-      fileRenderers: [],
       pageRemovals: [],
       agentTabs: [],
       sessionTabs: [],
       quickStarts: [],
       sessionSurfaces: [],
     };
-    renderers.set("OrgProposalsPage", OrgProposalsPage);
-    const merged = contributedPagesOf(pages, answer, renderers);
+    const merged = contributedPagesOf(pages, answer);
     expect(merged.slice(0, pages.length)).toEqual(pages);
     // One table: the router mounts the page from the root, company mode under the organization.
     expect(merged.slice(pages.length)).toMatchObject([
-      { key: "org-proposals", path: "proposals/:number?", frame: "shell", nav: "org" },
+      {
+        key: "org-proposals",
+        path: "proposals/:number?",
+        frame: "shell",
+        nav: "org",
+        renderer: { iframe: { src: "/proposals/", namespace: "proposals" } },
+      },
     ]);
-    expect(orgPagesOf(merged).map((p) => [p.key, p.Component])).toEqual([
-      ["org-proposals", OrgProposalsPage],
-    ]);
-    expect(contributedPagesOf(pages, answer, new Map())).toEqual(pages);
+    expect(orgPagesOf(merged).map((p) => p.key)).toEqual(["org-proposals"]);
   });
 });
 
@@ -325,13 +321,21 @@ describe("the booted shell slots", () => {
     expect(new Set(codes).size).toBe(2);
   });
 
-  it("mounts the five layers in their order, the dock's scope last", () => {
-    expect(codeByOrder(layers)).toEqual([
+  it("mounts the layers beside the columns in their order, the dock's scope last", () => {
+    expect(codeByOrder(layers.filter((layer) => layer.data.area !== "page"))).toEqual([
       TerminalDockRuntime,
       ShortcutRuntime,
       SettingsLayer,
+      ProjectSettingsLayer,
+      DefaultModelsLayer,
       BuiltinBrowserLayer,
       DockScope,
+    ]);
+  });
+
+  it("mounts the App Center's windows over the page area, so they outlive its page", () => {
+    expect(codeByOrder(layers.filter((layer) => layer.data.area === "page"))).toEqual([
+      AppCenterWindows,
     ]);
   });
 
@@ -341,12 +345,14 @@ describe("the booted shell slots", () => {
 });
 
 describe("the booted sidebar slots", () => {
-  it("development mode: the Project switcher above, the session list below", () => {
+  it("development mode: the Project switcher above, the Agent's apps then the session list below", () => {
     const sections = sectionsOf(sidebarSlots.sections ?? []);
     expect(sectionsIn(sections, "dev", "header").map((s) => s.section.Full)).toEqual([
       ProjectSwitcher,
     ]);
-    expect(sectionsIn(sections, "dev", "body").map((s) => s.section)).toEqual([sessionListSection]);
+    const body = sectionsIn(sections, "dev", "body").map((s) => s.section);
+    expect(body.map((section) => section.Full)).toEqual([MainSidebarApps, expect.any(Function)]);
+    expect(body[1]).toBe(sessionListSection);
   });
 
   it("company contributes its mode, its switcher, its channels, its roadmaps and its desks", () => {
@@ -364,7 +370,7 @@ describe("the booted sidebar slots", () => {
   });
   it("binds main badge hooks and balance without restoring the retired todos provider", () => {
     const badges = badgesOf(sidebarSlots.navBadges ?? []);
-    for (const anchor of ["agents", "models", "plugins", "usage", "menu", "account"]) {
+    for (const anchor of ["agents", "apps", "menu", "account"]) {
       const on = badges.filter((b) => b.anchor === anchor && typeof b.badge.useNote === "function");
       expect(on).toHaveLength(1);
       expect(typeof on[0]!.badge.useNote).toBe("function");
@@ -386,6 +392,8 @@ describe("the booted sidebar slots", () => {
 
 describe("the booted dock slot", () => {
   it("registers the nine main panel definitions from their owners without a retired ports panel", () => {
+    // The browser's is a plugin's, registered while its server module runs.
+    setRunningServerModules(["BuiltinBrowserModule"]);
     const definitions = dockPanels
       .flatMap(
         (c) => (c.code as { mainDefinitions: readonly DockPanelDefinition[] }).mainDefinitions,
@@ -425,24 +433,12 @@ describe("the booted dock slot", () => {
       memory: "ChatModule",
       workspace: "WorkspaceModule",
       "cited-file": "CompanyModule",
-      trace: "TracesModule",
+      trace: "TracesWebModule",
       messaging: "MessagingModule",
       schedules: "SchedulesModule",
       "builtin-browser": "BuiltinBrowserModule",
       terminal: "TerminalModule",
     });
     expect(dockPanelDefinition("ports")).toBeUndefined();
-  });
-});
-
-describe("the booted chat slot", () => {
-  it("the chat page receives the workflow tab strip", () => {
-    expect(sessionTabsOf(sessionTabs).map(({ Tab }) => Tab)).toEqual([WorkbenchSessionTab]);
-    expect(sessionTabs.map((c) => c.from)).toEqual(["WorkbenchesModule"]);
-  });
-
-  it("the chat page's file renderer registry holds the audio module's player as `audio`", () => {
-    expect([...fileRenderersOf(fileRenderers)]).toEqual([["audio", AudioFile]]);
-    expect(fileRenderers.map((c) => c.from)).toEqual(["AudioModule"]);
   });
 });

@@ -34,6 +34,7 @@ import { formatFrontmatter } from "@prismshadow/skills";
 import { collectVaultRefs, resolveMCPServer } from "../environment/mcp/config.js";
 import type { HookCommand, QuickStart } from "./library.js";
 import { libraryContributions } from "./contributions.js";
+import { isLibraryPackage, shipsServerModules } from "./kinds.js";
 import type { LibraryContributions, PluginMcpServer } from "./contributions.js";
 import { readPluginIcon } from "./icon.js";
 import type { IconImage } from "./icon.js";
@@ -41,6 +42,7 @@ import { ICON_FILE_NAMES } from "./icon-format.js";
 import { libraryRoots, warnOnce } from "./library-host.js";
 import type { LibraryRoot } from "./library-host.js";
 import { PLUGIN_NAME_PATTERN, PLUGIN_VERSION_PATTERN, readPackageJson } from "./package-json.js";
+import type { PenguinCompatibility } from "./compatibility.js";
 import { parseSkillFrontmatter } from "./skill-frontmatter.js";
 import type { SkillMetadata } from "./skill-frontmatter.js";
 import { readPluginTable } from "./table.js";
@@ -75,6 +77,8 @@ export interface HookManifest {
   description_zh?: string;
   /** The package's own version, `YYYY.MM.DD.N` — a library plugin's hooks contribution `version` (an installed copy may carry the legacy `YYYY-MM-DD.N`, a hand-written one anything). */
   version: string;
+  /** The npm version of the plugin the package came with: display only, the dated `version` is what update checks read. Absent on a copy installed before the field and on one written by hand. */
+  plugin_version?: string;
   /** Stop commands, consulted after every Task of a run. */
   stop: HookCommand[];
   /** Pre-tool-use commands, consulted before each tool call's approval. */
@@ -124,33 +128,60 @@ export interface LibraryPlugin {
   category?: string;
   /** Whether default_agent gets this plugin at creation (the card's `preinstall`, default true; always false for an installed package — the operator chose it for the server, not for every new Project). */
   preinstall: boolean;
+  /** Whether every new Agent gets this plugin (the card's `defaultInstall`, default false; always false for an installed package, as `preinstall` is). */
+  defaultInstall: boolean;
   /** The package's npm `author`, `homepage`, `repository` URL and `license`, for the detail dialog (each optional). */
   author?: string;
   homepage?: string;
   repository?: string;
   license?: string;
+  /** Host compatibility ranges from `package.json#penguin.compatible` (display filter only). */
+  compatible?: PenguinCompatibility;
   /** The plugin's icon (see readPluginIcon) — every built-in plugin ships one. It is the icon of everything the plugin ships: stamped onto each skill and written beside an installed hook package. */
   icon?: IconImage;
   skills: LibrarySkill[];
   workbenches?: LibraryWorkbench[];
   hooks?: LibraryHooks;
+  /** The card's `composerMode`, kept only when the hook package has a `trigger: "host"` `user_prompt` command. */
+  composerMode?: true;
+  composerCommand?: string;
   /** The MCP servers the plugin contributes, each with its full list of setup keys; [] when none. */
   mcpServers: PluginMcpServer[];
   /** The demo the Plugins page's quick start pre-fills (the card's `quickStart`, optional). */
   quickStart?: QuickStart;
+  /** The workbench the Plugins page opens after installing on an Agent (the card's `onboarding`, optional). */
+  onboarding?: string;
+  /**
+   * Whether the package also ships server modules (./kinds.ts): a hybrid plugin, whose install on
+   * an Agent also asks for its modules to run on the Agent's server (PRFC-0031).
+   */
+  modules: boolean;
+  /**
+   * Absolute path to the package's pre-generated Markdown reference docs directory
+   * (`PluginLibraryModule.docs`), when declared and present on disk.
+   */
+  docsDir?: string;
 }
 
 /** Reads one root: a shipped plugin that will not read throws; an installed one is left out (null) with a warning. */
 function readRoot(name: string, root: LibraryRoot): LibraryPlugin | null {
-  if (!root.installed) return readPluginDir(name, root);
+  let plugin: LibraryPlugin;
   try {
-    return readPluginDir(name, root);
+    plugin = readPluginDir(name, root);
   } catch (err) {
+    if (!root.installed) throw err;
     warnOnce(
       `[plugins] ${root.packageName} is installed but not listed: ${err instanceof Error ? err.message : String(err)}`,
     );
     return null;
   }
+  // Hosts also ship standalone server modules. Only Agent contributions belong in this library.
+  return plugin.skills.length ||
+    plugin.hooks ||
+    plugin.mcpServers.length ||
+    plugin.workbenches?.length
+    ? plugin
+    : null;
 }
 
 /**
@@ -237,8 +268,9 @@ function readSkillDir(
  * Resolves a library skill against its plugin: the plugin's UI short descriptions are the
  * skill's, its icon becomes the skill's, and the installable `content` gets the full frontmatter
  * regenerated in canonical field order, carrying the skill's own `version` (none for an
- * unversioned one) — the installed copy is self-describing (update checks read its `version`,
- * the UI its short descriptions and icon) the same way an installed hook package's hooks.json is
+ * unversioned one) and the plugin's npm version as `plugin_version` — the installed copy is
+ * self-describing (update checks read its `version`, the UI its short descriptions, icon and
+ * the plugin version it came from) the same way an installed hook package's hooks.json is
  * generated.
  */
 function stampSkill(
@@ -247,15 +279,19 @@ function stampSkill(
     shortDescription?: string;
     shortDescriptionZh?: string;
     icon?: IconImage;
+    /** The plugin's npm version; "" for none. */
+    version: string;
   },
 ): LibrarySkill {
   const { shortDescription, shortDescriptionZh } = plugin;
+  const pluginVersion = plugin.version !== "" ? plugin.version : undefined;
   const front = formatFrontmatter([
     ["name", skill.name],
     ["description", skill.description],
     ["short_description", shortDescription],
     ["short_description_zh", shortDescriptionZh],
     ["version", skill.version !== "" ? skill.version : undefined],
+    ["plugin_version", pluginVersion],
   ]);
   const body = skill.content.replace(/^﻿?---\r?\n[\s\S]*?\r?\n---/, "");
   return {
@@ -263,6 +299,7 @@ function stampSkill(
     ...(shortDescription !== undefined ? { shortDescription } : {}),
     ...(shortDescriptionZh !== undefined ? { shortDescriptionZh } : {}),
     ...(plugin.icon !== undefined ? { icon: plugin.icon } : {}),
+    ...(pluginVersion !== undefined ? { pluginVersion } : {}),
     content: `${front}${body}`,
   };
 }
@@ -361,7 +398,7 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
   const table = readPluginTable(dir);
   if (table === null) {
     throw new Error(
-      `${dir} has no ifaces.json: build the package (its build runs penguin-gen-ifaces)`,
+      `${dir} has no ifaces.json: build the package (its build runs penguin-kit build)`,
     );
   }
   const contributions = libraryContributions(table, warnings);
@@ -388,6 +425,8 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
           ...(card.descriptionZh !== undefined ? { description_zh: card.descriptionZh } : {}),
           // The package's own dated version: what an installed hooks.json is compared against.
           version: declaredHooks.version,
+          // The plugin's npm version, so the installed copy names the release it came from.
+          ...(manifest.version !== "" ? { plugin_version: manifest.version } : {}),
           stop: declaredHooks.stop,
           pre_tool_use: declaredHooks.pre_tool_use,
           user_prompt: declaredHooks.user_prompt,
@@ -400,6 +439,16 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
   }
   for (const rel of skipped) warnings.push(`${rel} is not a text file; it is not installed`);
   const mcpServers = readMcpServerEntries(contributions.mcpServers, warnings);
+  // The composer switch runs the hook package's host-triggered user_prompt command, so a card
+  // without one would offer a switch that adds nothing.
+  const composerMode =
+    card.composerMode === true &&
+    (hooks?.manifest.user_prompt ?? []).some((command) => command.trigger === "host");
+  if (card.composerMode === true && !composerMode) {
+    warnings.push(
+      'the card\'s composerMode needs a hook package with a trigger: "host" user_prompt command; ignored',
+    );
+  }
   let quickStart = card.quickStart;
   if (quickStart?.skills !== undefined) {
     const unknown = quickStart.skills.filter((n) => !skills.some((s) => s.name === n));
@@ -411,6 +460,13 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
       const known = quickStart.skills.filter((n) => !unknown.includes(n));
       quickStart = known.length > 0 ? { ...rest, skills: known } : rest;
     }
+  }
+  let onboarding = card.onboarding;
+  if (onboarding !== undefined && !workbenches.some((w) => w.name === onboarding)) {
+    warnings.push(
+      `the card's onboarding names a workbench the package does not ship (${onboarding}); ignored`,
+    );
+    onboarding = undefined;
   }
   if (warnings.length > 0) {
     if (strict) throw new Error(`${dir}: ${warnings.join("; ")}`);
@@ -430,22 +486,51 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
     version: manifest.version,
     ...(card.category !== undefined ? { category: card.category } : {}),
     preinstall: !root.installed && card.preinstall !== false,
+    defaultInstall: !root.installed && card.defaultInstall === true,
     ...(manifest.author !== undefined ? { author: manifest.author } : {}),
     ...(manifest.homepage !== undefined ? { homepage: manifest.homepage } : {}),
     ...(manifest.repository !== undefined ? { repository: manifest.repository } : {}),
     ...(manifest.license !== undefined ? { license: manifest.license } : {}),
+    ...(manifest.compatible !== undefined ? { compatible: manifest.compatible } : {}),
     ...(icon !== undefined ? { icon } : {}),
     skills: skills.map((skill) =>
       stampSkill(skill, {
         ...(shortDescription !== undefined ? { shortDescription } : {}),
         ...(shortDescriptionZh !== undefined ? { shortDescriptionZh } : {}),
         ...(icon !== undefined ? { icon } : {}),
+        version: manifest.version,
       }),
     ),
     ...(hooks !== undefined ? { hooks } : {}),
+    ...(composerMode ? { composerMode: true as const } : {}),
+    ...(composerMode && card.composerCommand ? { composerCommand: card.composerCommand } : {}),
     ...(workbenches.length > 0 ? { workbenches } : {}),
     mcpServers,
     ...(quickStart !== undefined ? { quickStart } : {}),
+    ...(onboarding !== undefined ? { onboarding } : {}),
+    // From the table already read and the entry's existence: no extra read of any Skill.
+    modules: shipsServerModules(dir, table),
+    ...((): { docsDir?: string } => {
+      if (contributions.docs === undefined) return {};
+      const candidate = path.join(dir, ...contributions.docs.split("/"));
+      if (!isDirectory(candidate)) return {};
+      try {
+        const realRoot = fs.realpathSync(dir);
+        const realCandidate = fs.realpathSync(candidate);
+        const rel = path.relative(realRoot, realCandidate);
+        if (
+          !rel ||
+          rel === "." ||
+          rel === ".." ||
+          rel.startsWith(`..${path.sep}`) ||
+          path.isAbsolute(rel)
+        )
+          return {};
+        return { docsDir: realCandidate };
+      } catch {
+        return {};
+      }
+    })(),
   };
 }
 
@@ -487,9 +572,28 @@ export function loadLibraryPlugins(): LibraryPlugin[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** The plugins default_agent installs at initialization: every library plugin except those whose card sets `preinstall: false`. */
+/** Library plugins left out of default_agent's preinstalled set (see {@link usePreinstallExclusions}). */
+let preinstallExclusions: ReadonlySet<string> = new Set();
+
+/**
+ * Leaves the named library plugins out of what default_agent installs at initialization
+ * (loadPreinstalledPlugins), whatever their cards say. An empty list, the default, follows the
+ * cards. It is for an embedder that ships a package without seeding it on every new Project.
+ */
+export function usePreinstallExclusions(names: readonly string[]): void {
+  preinstallExclusions = new Set(names);
+}
+
+/** The plugins default_agent installs at initialization: every library plugin except those whose card sets `preinstall: false` and those an embedder excluded. */
 export function loadPreinstalledPlugins(): LibraryPlugin[] {
-  return loadLibraryPlugins().filter((plugin) => plugin.preinstall);
+  return loadLibraryPlugins().filter(
+    (plugin) => plugin.preinstall && !preinstallExclusions.has(plugin.name),
+  );
+}
+
+/** The plugins every new Agent gets at creation: those whose card sets `defaultInstall: true`. */
+export function loadDefaultInstallPlugins(): LibraryPlugin[] {
+  return loadLibraryPlugins().filter((plugin) => plugin.defaultInstall);
 }
 
 /** Reads a single library plugin by name; undefined when the library has no such plugin (names are looked up, never joined into a path). */
@@ -506,7 +610,7 @@ export function libraryPluginPackage(
   name: string,
 ): { dir: string; packageName: string; version: string } | undefined {
   const root = libraryRoots().get(name);
-  if (root === undefined) return undefined;
+  if (root === undefined || !isLibraryPackage(root.dir)) return undefined;
   const { version } = readPackageJson(root.dir).manifest;
   return { dir: root.dir, packageName: root.packageName, version };
 }
@@ -536,7 +640,7 @@ export function readLibraryPackage(dir: string): LibraryPlugin {
  */
 export function libraryPluginReadme(name: string): string | null | undefined {
   const root = libraryRoots().get(name);
-  if (root === undefined) return undefined;
+  if (root === undefined || !isLibraryPackage(root.dir)) return undefined;
   try {
     return fs.readFileSync(path.join(root.dir, "README.md"), "utf8");
   } catch {

@@ -19,6 +19,7 @@ import {
   declaredLayers,
   layerHits,
   matchesPolicyPath,
+  pluginWebRoots,
   scanSourceRoots,
   unscannedRoots,
 } from "../src/testing";
@@ -37,7 +38,9 @@ const SCAN = scanSourceRoots(
   {
     ui: SRC_DIR,
     web: join(REPO_ROOT, "packages/web/src"),
+    sessionWeb: join(REPO_ROOT, "library/session/src/web"),
     gallery: join(REPO_ROOT, "packages/ui-gallery/src"),
+    ...pluginWebRoots(REPO_ROOT),
   },
   { repoRoot: REPO_ROOT },
 );

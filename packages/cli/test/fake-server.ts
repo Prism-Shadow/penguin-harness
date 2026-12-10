@@ -18,13 +18,22 @@
  * ids). A task POST synchronously emits `task_state running`, the script's messages,
  * then `task_state idle` — enough for watchTask's full lifecycle. A Session that is not idle
  * takes a task POST's input as steering when it asks `steerIfBusy` (queues it while
- * compacting) and refuses it with 409 `task_in_progress` otherwise; GET /messages with
+ * compacting, republishing `task_state` with the queue's `pendingFollowUps`; `finishRun` ends
+ * the run ahead and starts the queued ones in turn, and DELETE /follow-ups/:id withdraws one)
+ * and refuses it with 409 `task_in_progress` otherwise; GET /messages with
  * `live=run` answers `history` (the transcript before the run under way) with the run form of
  * the live tail (`liveRun` under the current cursor); a new subscriber gets
  * `pendingApprovals` replayed after its `task_state` snapshot — all as the server does.
  * `legacyServer` answers as a server from before `live=run` and `steerIfBusy`.
+ *
+ * A CLI started as a process of its own (a test in a pseudo-terminal) cannot reach the fetch
+ * stub: `listen()` serves the same routes over real HTTP instead, recorded the same way. Only
+ * it reaches `POST /api/auth/login`, which `penguin auth login` sends with `node:http`.
  */
+import { isTicketId, TICKET_SLUG_PATTERN } from "@prismshadow/penguin-server/ticket-id";
 import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 
@@ -41,6 +50,8 @@ export interface FakeSessionState {
   thinkingLevel?: string;
   title?: string;
   archived: boolean;
+  /** The source its Trace head records (`SessionInfo.source`); absent reads as a person's. */
+  source?: string;
   status: "idle" | "running" | "compacting";
   createdAt: string;
   lastActiveAt: string;
@@ -147,10 +158,6 @@ const DEFAULT_CEO_BUDGET = 100;
 const ORG_PERIOD = "2026-09";
 const TICKET_COLUMNS = ["proposed", "in_progress", "review", "done", "rejected"] as const;
 const OPEN_COLUMNS: readonly string[] = ["proposed", "in_progress", "review"];
-/** The server's TICKET_ID_PATTERN: a date and a letters-only slug. */
-const TICKET_ID_RE = /^\d{4}-\d{2}-\d{2}-[a-z]+(?:-[a-z]+)*$/;
-/** The server's TICKET_SLUG_PATTERN. */
-const TICKET_SLUG_RE = /^[a-z]+(?:-[a-z]+)*$/;
 /** The server's CHANNEL_ID_PATTERN. */
 const CHANNEL_ID_RE = /^[a-z][a-z0-9_]{1,63}$/;
 /** `agent:<id>` / `user:<id>`, the only two principal kinds a channel holds. */
@@ -278,6 +285,11 @@ export class FakeServer {
   };
   /** When true, a task POST emits `running` + the script's messages but never `idle` — the turn hangs (soft-yield timeout tests). */
   hangTasks = false;
+  /** Runs when an approval decision is POSTed, after it is recorded: a test ends a hung turn here. */
+  onApproval:
+    ((session: FakeSessionState, toolCallId: string, body: Json | undefined) => void) | null = null;
+  /** The password `POST /api/auth/login` accepts for any account; a sign-in mints a token into `logins`. */
+  password = "fake-password";
   usage: Json = {
     summary: {
       today: { total: 1000, requests: 2, cost: 0.5, hasUncosted: false },
@@ -345,6 +357,12 @@ export class FakeServer {
    * path below that prefix, its query and its body. The default is what a server outside the
    * desktop app answers.
    */
+  /**
+   * What `GET /api/contributions` answers: the plugin server modules running now, none by default.
+   * A server older than plugin modules answers no `modules` at all.
+   */
+  contributions: Json = { modules: [] };
+
   builtinBrowser: (req: { method: string; path: string; query: URLSearchParams; body?: Json }) => {
     status?: number;
     body?: unknown;
@@ -365,16 +383,25 @@ export class FakeServer {
    * what POST …/plugins/installed answers for a specifier — npm's refusal unless a test says
    * otherwise — and what POST …/plugins/installed/archive answers for an uploaded zip (its body:
    * `dataBase64`, `overwrite`) — an install of a library package unless a test says otherwise.
-   * DELETE drops the name from both lists.
+   * DELETE drops the name from both lists. On an Agent, POST …/agents/:agentId/plugins answers
+   * `agentInstall` for the names it was sent — an install with no server module to report unless a
+   * test says otherwise — and DELETE …/plugins/:name answers `agentUninstall` for the name, decoded:
+   * every part taken off unless a test says otherwise. POST …/plugins/installed/link answers `link`
+   * for the directory it names (its body: `dir`, `overwrite`, `force`).
    */
   plugins: {
     listed: Json[];
     library: Json[];
+    agentHooks: Map<string, string[]>;
     install: (specifier: string) => { status?: number; body: unknown };
     archive: (body: Json) => { status?: number; body: unknown };
+    agentInstall: (names: string[]) => { status?: number; body: unknown };
+    agentUninstall: (name: string) => { status?: number; body: unknown };
+    link: (body: Json) => { status?: number; body: unknown };
   } = {
     listed: [],
     library: [],
+    agentHooks: new Map(),
     install: (specifier) => ({
       status: 400,
       body: {
@@ -385,9 +412,34 @@ export class FakeServer {
       status: 201,
       body: { installed: { name: "@acme/notes", version: "1.0.0", library: true, modules: false } },
     }),
+    agentInstall: () => ({ body: { skills: [], hooks: [], moduleActions: [] } }),
+    agentUninstall: () => ({
+      body: { removed: { skills: ["notes"], hooks: [], mcpServers: [], workbenches: [] } },
+    }),
+    link: (body) => ({
+      status: 201,
+      body: {
+        installed: { name: "@acme/notes", version: null, library: true, modules: false },
+        plugins: [
+          {
+            specifier: "@acme/notes",
+            active: false,
+            builtin: false,
+            modules: [],
+            replaces: [],
+            linked: true,
+            linkPath: String(body.dir),
+            everywhere: false,
+            machines: [],
+            here: false,
+          },
+        ],
+      },
+    }),
   };
 
   private nextSessionOrdinal = 1;
+  private nextFollowUpOrdinal = 1;
   private nextEventId = 1;
   /** Answering delay per request (0 = instant); lets a `--timeout` budget expire. */
   latencyMs = 0;
@@ -476,6 +528,62 @@ export class FakeServer {
     }
   }
 
+  /**
+   * Serves this fake over HTTP on 127.0.0.1 for a CLI running in another process; nothing in this
+   * process is stubbed. Answers stream as they are produced, the SSE stream included, and a
+   * client that hangs up cancels its stream.
+   */
+  async listen(): Promise<{ url: string; close(): Promise<void> }> {
+    const server = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        void (async () => {
+          const headers = new Headers();
+          for (const [key, value] of Object.entries(req.headers)) {
+            if (typeof value === "string") headers.set(key, value);
+            else if (Array.isArray(value)) headers.set(key, value.join(", "));
+          }
+          const text = Buffer.concat(chunks).toString("utf8");
+          const answer = await this.handle(`http://${req.headers.host ?? "127.0.0.1"}${req.url}`, {
+            method: req.method ?? "GET",
+            headers,
+            ...(text.length > 0 ? { body: text } : {}),
+          });
+          const out: Record<string, string | string[]> = {};
+          answer.headers.forEach((value, key) => {
+            if (key !== "set-cookie") out[key] = value;
+          });
+          const cookies = answer.headers.getSetCookie();
+          if (cookies.length > 0) out["set-cookie"] = cookies;
+          res.writeHead(answer.status, out);
+          if (answer.body === null) {
+            res.end();
+            return;
+          }
+          const reader = answer.body.getReader();
+          res.on("close", () => void reader.cancel().catch(() => undefined));
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            res.write(value);
+          }
+          res.end();
+        })().catch((err: unknown) => res.destroy(err instanceof Error ? err : undefined));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    return {
+      url: `http://127.0.0.1:${port}`,
+      close: () =>
+        new Promise<void>((resolve) => {
+          server.closeAllConnections();
+          server.close(() => resolve());
+        }),
+    };
+  }
+
   sessionInfo(s: FakeSessionState): Json {
     return {
       sessionId: s.sessionId,
@@ -494,6 +602,7 @@ export class FakeServer {
       pendingFollowUpCount: 0,
       hasTrace: s.tasks.length > 0,
       archived: s.archived,
+      ...(s.source !== undefined ? { source: s.source } : {}),
     };
   }
 
@@ -521,10 +630,42 @@ export class FakeServer {
   /** Runs one scripted turn: running -> messages -> idle. */
   private runTurn(session: FakeSessionState, messages: unknown[]): void {
     session.status = "running";
-    this.emitServerEvent(session.sessionId, { type: "task_state", state: "running" });
+    this.emitServerEvent(session.sessionId, this.stateEvent(session));
     for (const msg of messages) this.emit(session.sessionId, msg);
     session.status = "idle";
-    this.emitServerEvent(session.sessionId, { type: "task_state", state: "idle" });
+    this.emitServerEvent(session.sessionId, this.stateEvent(session));
+  }
+
+  /** A `task_state` event as the server publishes it: the status, and the queue when one waits. */
+  private stateEvent(session: FakeSessionState): Json {
+    return {
+      type: "task_state",
+      state: session.status,
+      ...(session.followUps.length > 0
+        ? {
+            pendingFollowUps: session.followUps.map((f) => ({
+              id: f.id,
+              text: (f.input as Array<{ text?: string }> | undefined)?.[0]?.text ?? "",
+            })),
+          }
+        : {}),
+    };
+  }
+
+  /**
+   * Ends the run under way (a hung Task, or a compaction) with `messages`, then starts what is
+   * queued, oldest first, each as a scripted turn of its own — the server's drain: `idle` with
+   * the queue still holding the next one, then that one's `running` without it.
+   */
+  finishRun(sessionId: string, messages: unknown[] = []): void {
+    const session = this.sessions.get(sessionId)!;
+    for (const msg of messages) this.emit(sessionId, msg);
+    session.status = "idle";
+    this.emitServerEvent(sessionId, this.stateEvent(session));
+    for (let next = session.followUps.shift(); next; next = session.followUps.shift()) {
+      session.tasks.push(next);
+      this.runTurn(session, this.onTask(session, next));
+    }
   }
 
   private json(body: unknown, status = 200): Response {
@@ -1148,7 +1289,7 @@ export class FakeServer {
         );
         return this.json({ columns, invalidFiles: org.ticketInvalidFiles });
       }
-      if (!TICKET_ID_RE.test(b)) return this.badRequest("Invalid ticket id.");
+      if (!isTicketId(b)) return this.badRequest("Invalid ticket id.");
       const rec = org.tickets.get(b);
       if (!rec) return this.error(404, "ticket_not_found", `Ticket does not exist: ${b}`);
       if (c === undefined && method === "GET") return this.json(this.ticketDetail(org, rec));
@@ -1685,10 +1826,10 @@ export class FakeServer {
     if (body.priority !== undefined && !["P0", "P1", "P2"].includes(String(body.priority))) {
       return this.badRequest("priority must be P0, P1 or P2.");
     }
-    if (body.parent !== undefined && !TICKET_ID_RE.test(String(body.parent))) {
+    if (body.parent !== undefined && !isTicketId(String(body.parent))) {
       return this.badRequest("parent must be a ticket id.");
     }
-    if (typeof body.slug === "string" && !TICKET_SLUG_RE.test(body.slug)) {
+    if (typeof body.slug === "string" && !TICKET_SLUG_PATTERN.test(body.slug)) {
       return this.badRequest("slug must be lowercase English words joined by hyphens.");
     }
     const slug = typeof body.slug === "string" ? body.slug : slugify(body.title);
@@ -1699,7 +1840,7 @@ export class FakeServer {
         "pass --slug: lowercase English words joined by hyphens",
       );
     }
-    const ticketId = `${ORG_TODAY}-${slug}`;
+    const ticketId = `ticket-${ORG_TODAY}-${slug}`;
     if (org.tickets.has(ticketId))
       return this.error(409, "ticket_exists", `Ticket already exists: ${ticketId}`);
     // One owner: `--owner` when it is given, the caller otherwise.
@@ -1846,6 +1987,22 @@ export class FakeServer {
           }
         : {}),
     });
+    // A sign-in: the account's password for a session cookie, as a client that is not a browser
+    // gets it; anything else is refused the way the server refuses a wrong password.
+    if (apiPath === "/api/auth/login" && method === "POST") {
+      if (body?.password !== this.password) {
+        return this.error(401, "invalid_credentials", "Wrong account or password.");
+      }
+      const token = `login-${this.logins.size + 1}`;
+      this.logins.add(token);
+      return new Response(JSON.stringify({ userId: body?.userId }), {
+        status: 200,
+        headers: {
+          "content-type": "application/json",
+          "set-cookie": `penguin_session=${token}; Path=/; HttpOnly`,
+        },
+      });
+    }
     if (this.refuseAnonymous && authorization === undefined && cookie === undefined) {
       return this.error(401, "unauthorized", "Not signed in or the sign-in has expired.");
     }
@@ -1858,6 +2015,8 @@ export class FakeServer {
     }
     const viaToken = authorization !== undefined;
 
+    if (apiPath === "/api/contributions" && method === "GET") return this.json(this.contributions);
+
     if (apiPath.startsWith("/api/builtin-browser/")) {
       const answer = this.builtinBrowser({
         method,
@@ -1869,12 +2028,30 @@ export class FakeServer {
       return status === 204 ? new Response(null, { status }) : this.json(answer.body ?? {}, status);
     }
 
+    const agentPlugins = /^\/api\/projects\/([^/]+)\/agents\/([^/]+)\/plugins$/.exec(apiPath);
+    if (agentPlugins && method === "POST") {
+      const names = Array.isArray(body?.names) ? (body.names as unknown[]).map(String) : [];
+      const answer = this.plugins.agentInstall(names);
+      return this.json(answer.body, answer.status ?? 200);
+    }
+    const agentPlugin = /^\/api\/projects\/[^/]+\/agents\/[^/]+\/plugins\/([^/]+)$/.exec(apiPath);
+    if (agentPlugin && method === "DELETE") {
+      const answer = this.plugins.agentUninstall(decodeURIComponent(agentPlugin[1]!));
+      return this.json(answer.body, answer.status ?? 200);
+    }
+    if (agentPlugins && method === "GET") {
+      const hooks =
+        this.plugins.agentHooks.get(agentPlugins.slice(1).map(decodeURIComponent).join("/")) ?? [];
+      return this.json({ skills: [], hooks: hooks.map((name) => ({ name })) });
+    }
     if (apiPath === "/api/plugins" && method === "GET") {
       return this.json({
         groups: [{ id: "other", title: "Other", plugins: this.plugins.library }],
       });
     }
-    const pluginsMatch = /^\/api\/projects\/([^/]+)\/plugins\/installed(\/archive)?$/.exec(apiPath);
+    const pluginsMatch = /^\/api\/projects\/([^/]+)\/plugins\/installed(\/archive|\/link)?$/.exec(
+      apiPath,
+    );
     if (pluginsMatch) {
       const view = () => ({
         plugins: this.plugins.listed,
@@ -1883,6 +2060,14 @@ export class FakeServer {
         machineId: "Self000000000000",
         restartPending: false,
       });
+      if (pluginsMatch[2] === "/link") {
+        const answer = this.plugins.link(body ?? {});
+        const status = answer.status ?? 201;
+        return this.json(
+          status < 300 ? { ...view(), ...(answer.body as Json) } : answer.body,
+          status,
+        );
+      }
       if (pluginsMatch[2] !== undefined) {
         const answer = this.plugins.archive(body ?? {});
         const status = answer.status ?? 201;
@@ -1968,6 +2153,10 @@ export class FakeServer {
           this.failSessionCreates -= 1;
           return this.error(503, "server_unavailable", "The server is restarting.");
         }
+        // The server's rule: a Session that names no model runs on the Project's default.
+        if (typeof body?.modelId !== "string" && this.defaultModel === null) {
+          return this.error(400, "no_default_model", "This Project has no default model.");
+        }
         const s = this.addSession({
           projectId: decodeURIComponent(m[1]!),
           agentId: decodeURIComponent(m[2]!),
@@ -1978,17 +2167,22 @@ export class FakeServer {
           // The server's listing rule: a Session `penguin run` opens is archived until someone
           // keeps it, so `session ls` shows it only with -a.
           ...(body?.source === "cli" ? { archived: true } : {}),
+          ...(typeof body?.source === "string" ? { source: body.source } : {}),
         });
         return this.json({ session: this.sessionInfo(s) }, 201);
       }
       const agentId = decodeURIComponent(m[2]!);
-      // Newest first, session id breaking ties — the server's own
-      // `ORDER BY created_at DESC, session_id DESC`, which is what makes [0] "the latest".
+      // The server's two orders: `created` (the default) newest creation first, `activity`
+      // the latest `lastActiveAt` first; both break ties by session id descending, and the
+      // activity order compares by code point.
+      const activity = url.searchParams.get("order") === "activity";
+      const byCodePoint = (x: string, y: string): number => (x === y ? 0 : x > y ? -1 : 1);
       const sessions = [...this.sessions.values()]
         .filter((s) => s.agentId === agentId)
-        .sort(
-          (a, b) =>
-            b.createdAt.localeCompare(a.createdAt) || b.sessionId.localeCompare(a.sessionId),
+        .sort((a, b) =>
+          activity
+            ? byCodePoint(a.lastActiveAt, b.lastActiveAt) || byCodePoint(a.sessionId, b.sessionId)
+            : b.createdAt.localeCompare(a.createdAt) || b.sessionId.localeCompare(a.sessionId),
         )
         .map((s) => this.sessionInfo(s));
       return this.json({ sessions });
@@ -2152,12 +2346,22 @@ export class FakeServer {
         this.subscribers.set(sessionId, subs);
         const state = session;
         const server = this;
+        const signal = init?.signal;
         const stream = new ReadableStream<Uint8Array>({
           start(controller) {
             const sub: Subscriber = { controller, closed: false };
             subs.push(sub);
+            // An aborted request errors its body, as fetch does: the reader waiting on it wakes.
+            signal?.addEventListener(
+              "abort",
+              () => {
+                sub.closed = true;
+                controller.error(new DOMException("The request was aborted.", "AbortError"));
+              },
+              { once: true },
+            );
             const snapshot: Json[] = [
-              { type: "task_state", state: state.status },
+              server.stateEvent(state),
               ...(state.status === "idle" ? [] : server.pendingApprovals),
             ];
             for (const ev of snapshot) {
@@ -2192,18 +2396,30 @@ export class FakeServer {
             session.steers.push({ text });
             return this.json({ sessionId: session.sessionId, queued: false, steered: true }, 202);
           }
-          session.followUps.push(body);
+          session.followUps.push({ ...body, id: `follow-up-${this.nextFollowUpOrdinal++}` });
+          this.emitServerEvent(session.sessionId, this.stateEvent(session));
           return this.json({ sessionId: session.sessionId, queued: true }, 202);
         }
         session.tasks.push(body ?? {});
         if (this.hangTasks) {
           session.status = "running";
-          this.emitServerEvent(session.sessionId, { type: "task_state", state: "running" });
+          this.emitServerEvent(session.sessionId, this.stateEvent(session));
           for (const msg of this.onTask(session, body ?? {})) this.emit(session.sessionId, msg);
         } else {
           this.runTurn(session, this.onTask(session, body ?? {}));
         }
         return this.json({ sessionId: session.sessionId }, 202);
+      }
+      const withdrawn = /^\/follow-ups\/([^/]+)$/.exec(rest);
+      if (withdrawn && method === "DELETE") {
+        const id = decodeURIComponent(withdrawn[1]!);
+        const at = session.followUps.findIndex((f) => f.id === id);
+        if (at < 0)
+          return this.error(409, "follow_up_started", "The follow-up is no longer queued.");
+        const [item] = session.followUps.splice(at, 1);
+        this.emitServerEvent(session.sessionId, this.stateEvent(session));
+        const text = (item!.input as Array<{ text?: string }> | undefined)?.[0]?.text ?? "";
+        return this.json({ text, images: [], files: [] });
       }
       if (rest === "/steer" && method === "POST") {
         if (this.steerMode === "reject") {
@@ -2247,6 +2463,7 @@ export class FakeServer {
         return new Response(null, { status: 202 });
       }
       if (/^\/approvals\//.test(rest) && method === "POST") {
+        this.onApproval?.(session, decodeURIComponent(rest.slice("/approvals/".length)), body);
         return new Response(null, { status: 204 });
       }
     }

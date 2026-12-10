@@ -15,7 +15,7 @@
  * `data-tab-id`, which is why the strip's node can be shared through `stripRef`.
  */
 import { useEffect, useRef } from "react";
-import type { HTMLAttributes, ReactNode, RefObject } from "react";
+import type { DragEventHandler, HTMLAttributes, ReactNode, RefObject } from "react";
 import { CloseIcon } from "../../icons/marks/marks";
 import { Dot } from "../../icons/dot/dot";
 
@@ -26,6 +26,8 @@ export interface DockTabItem {
   /** The hover hint; the label when omitted. One that says more than the label shows over it in full. */
   title?: string;
   glyph: ReactNode;
+  /** Starts a native drag when the host can move this tab between panes. */
+  onDragStart?: DragEventHandler<HTMLDivElement>;
   /** An attention dot beside the name (a pending approval behind the tab). */
   badge?: boolean;
   /** The ×'s verb: its tooltip, and with the label its accessible name. */
@@ -53,10 +55,12 @@ export function DockTabButton({
 }: DockTabButtonProps) {
   return (
     <div
+      draggable={tab.onDragStart ? true : undefined}
+      onDragStart={tab.onDragStart}
       data-testid="dock-tab"
       data-tab-id={tab.key}
       data-active={active}
-      className={`flex ${coarse ? "h-8" : "h-6"} max-w-44 items-center rounded-md pr-0.5 transition-colors duration-150 ${
+      className={`flex ${coarse ? "h-8" : "h-7"} max-w-44 items-center rounded-md pr-0.5 transition-colors duration-150 ${
         active
           ? "bg-control-selected text-fg"
           : "text-fg-muted hover:bg-control-hover hover:text-fg"
@@ -87,7 +91,7 @@ export function DockTabButton({
         aria-label={`${tab.closeLabel}: ${tab.label}`}
         data-testid="dock-tab-close"
         onClick={onClose}
-        className={`flex ${coarse ? "h-6 w-6" : "h-4 w-4"} shrink-0 items-center justify-center rounded-sm text-fg-subtle transition-colors duration-150 hover:text-fg`}
+        className={`flex ${coarse ? "h-6 w-6" : "h-5 w-5"} shrink-0 items-center justify-center rounded-sm text-fg-subtle transition-colors duration-150 hover:text-fg`}
       >
         <CloseIcon size={10} />
       </button>

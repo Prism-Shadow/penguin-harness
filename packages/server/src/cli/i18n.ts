@@ -1,6 +1,10 @@
 /**
  * The CLI's text internationalization (i18n), hosted by the server package: the host's
- * own groups live below; every contribution's groups spread in from its message file.
+ * own groups live below; every contribution's groups spread in from its message file — the
+ * server-backed domains' from their packages' `./cli` face, the CLI host's own commands'
+ * from the CLI package (packages/cli's messages/index.ts). A shipped plugin's CLI module
+ * brings its groups with it instead: the CLI adds them to the bundle its commands receive
+ * (packages/cli's cli-modules.ts), so this table never names them.
  *
  * Language comes from the `PENGUIN_LANG` env var (`en` / `zh`), defaulting to English (en) —
  * independent of Project config or CLI options. This module centralizes all user-visible text:
@@ -8,40 +12,98 @@
  */
 
 import {
+  type ChatText,
+  type ExecText,
+  type InputText,
+  type LogText,
+  type LsText,
+  type RenderText,
+  type RunText,
+  type ScheduleText,
   type SessionRuntimeText,
+  type SessionText,
+  chatEn,
+  chatZh,
+  execEn,
+  execZh,
+  inputEn,
+  inputZh,
+  logEn,
+  logZh,
+  lsEn,
+  lsZh,
+  renderEn,
+  renderZh,
+  runEn,
+  runZh,
+  scheduleEn,
+  scheduleZh,
+  sessionEn,
+  sessionZh,
   sessionruntimeEn,
   sessionruntimeZh,
-} from "./session-runtime.messages.js";
-import { type RenderText, renderEn, renderZh } from "./render.messages.js";
-import { type AgentText, agentEn, agentZh } from "./commands/agent.messages.js";
-import { type AuthText, authEn, authZh } from "./commands/auth.messages.js";
-import { type ChatText, chatEn, chatZh } from "./commands/chat.messages.js";
-import { type ConfigText, configEn, configZh } from "./commands/config.messages.js";
-import { type CostText, costEn, costZh } from "./commands/cost.messages.js";
-import { type ExecText, execEn, execZh } from "./commands/exec.messages.js";
-import { type InputText, inputEn, inputZh } from "./commands/input.messages.js";
-import { type LogText, logEn, logZh } from "./commands/log.messages.js";
-import { type LsText, lsEn, lsZh } from "./commands/ls.messages.js";
-import { type PluginText, pluginEn, pluginZh } from "./commands/plugin.messages.js";
-import { type ProjectText, projectEn, projectZh } from "./commands/project.messages.js";
+} from "@prismshadow/penguin-library-session/cli";
+import { type AgentText, agentEn, agentZh } from "@prismshadow/penguin-library-agent/cli";
 import {
+  type AuthText,
   type ResetPasswordText,
+  authEn,
+  authZh,
   resetpasswordEn,
   resetpasswordZh,
-} from "./commands/reset-password.messages.js";
-import { type RunText, runEn, runZh } from "./commands/run.messages.js";
-import { type ServeText, serveEn, serveZh } from "./commands/serve.messages.js";
-import { type SessionText, sessionEn, sessionZh } from "./commands/session.messages.js";
-import { type ScheduleText, scheduleEn, scheduleZh } from "./commands/schedule.messages.js";
-import { type UpdateText, updateEn, updateZh } from "./commands/update.messages.js";
-import { type VersionText, versionEn, versionZh } from "./commands/version.messages.js";
-import { type BrowserText, browserEn, browserZh } from "./commands/browser.messages.js";
-import type { OrgText } from "./commands/org.messages.js";
-import { orgEn } from "./commands/org-en.messages.js";
-import { orgZh } from "./commands/org-zh.messages.js";
+} from "@prismshadow/penguin-library-auth/cli";
+import {
+  type ConfigText,
+  type ProjectText,
+  configEn,
+  configZh,
+  projectEn,
+  projectZh,
+} from "@prismshadow/penguin-library-project/cli";
+import {
+  type CostText,
+  costEn,
+  costZh,
+} from "@prismshadow/penguin-library-observability/cli/cost.messages";
+import { type PluginText, pluginEn, pluginZh } from "@prismshadow/penguin-library-plugin/cli";
+import { type OrgText, orgEn, orgZh } from "@prismshadow/penguin-library-organization/cli";
 
 import type { CliCommandMessages } from "@prismshadow/penguin-core/cli";
+import {
+  serveEn,
+  serveZh,
+  updateEn,
+  updateZh,
+  versionEn,
+  versionZh,
+  type ClientText,
+  type InstallerSource,
+  type ServeText,
+  type UpdateText,
+  type VersionText,
+  type WebProbeFailureKind,
+} from "@prismshadow/penguin-library-cli/messages";
+import { maskApiKey, resolveLanguage, type Language } from "@prismshadow/penguin-library-cli/i18n";
 import { DEFAULT_CHAT_THINKING_LEVELS } from "@prismshadow/penguin-core";
+
+// The language primitives and the masking helper moved to the CLI face; re-exported so this
+// table's existing consumers, and the `@prismshadow/penguin-server/cli` subpath, keep their spelling.
+export {
+  maskApiKey,
+  resolveLanguage,
+  serveEn,
+  serveZh,
+  updateEn,
+  updateZh,
+  versionEn,
+  versionZh,
+  type InstallerSource,
+  type Language,
+  type ServeText,
+  type UpdateText,
+  type VersionText,
+  type WebProbeFailureKind,
+};
 
 /**
  * The selectable thinking tiers as each language lists them, built from the list the flag and
@@ -51,22 +113,6 @@ const listLevels = (separator: string, last: string): string =>
   `${DEFAULT_CHAT_THINKING_LEVELS.slice(0, -1).join(separator)}${last}${DEFAULT_CHAT_THINKING_LEVELS.at(-1)}`;
 const EN_LEVELS = listLevels(", ", ", or ");
 const ZH_LEVELS = listLevels("、", " 或 ");
-
-/** UI language. */
-export type Language = "en" | "zh";
-
-/** Installer locations are localized at the message boundary, not embedded in update logic. */
-export type InstallerSource = "configured" | "oss" | "github";
-
-/** Readiness probe failure classes; selects which hint `webProbeFailed` appends. */
-export type WebProbeFailureKind =
-  "timeout" | "refused" | "reset" | "permission" | "dns" | "unknown";
-
-/** Resolve the language from the env var; `zh` matches exactly, everything else falls back to English (see comment #2). */
-export function resolveLanguage(): Language {
-  const v = (process.env.PENGUIN_LANG ?? "").trim().toLowerCase();
-  return v === "zh" ? "zh" : "en";
-}
 
 /**
  * The whole CLI message table, composed from the per-contribution files: the host's own
@@ -89,13 +135,12 @@ export interface Messages
     ProjectText,
     ResetPasswordText,
     RunText,
-    ServeText,
     SessionText,
     ScheduleText,
+    OrgText,
+    ServeText,
     UpdateText,
     VersionText,
-    BrowserText,
-    OrgText,
     CliCommandMessages {
   // —— Command/option help descriptions ——
   cliDescription: string;
@@ -138,39 +183,21 @@ export interface Messages
     /** Second line of a usage error: how the command is spelled, and where its full option list is. */
     hint(command: string, usage: string): string;
   };
-  /** Server-connection layer: resolution, auto-start, tokens, streams. */
-  client: {
-    invalidServerUrl(value: string): string;
-    /** --server names a non-loopback URL and no PENGUIN_API_TOKEN is set (the local token file must not travel). */
-    remoteNeedsToken(url: string): string;
-    /** No server reachable and auto-start was disabled by the caller. */
-    noServer(): string;
-    /** Auto-start impossible: the CLI entry is not plain-node runnable (tsx dev run). */
-    autoStartUnavailable(): string;
-    autoStartFailed(logPath: string): string;
-    /** Printed to stderr when a server was auto-started for this invocation. */
-    autoStarted(url: string, logPath: string): string;
-    /** 401 with no token found anywhere (env or file). */
-    noToken(url: string, tokenPath: string): string;
-    /** 401 despite presenting a token. */
-    authFailed(url: string): string;
-    httpError(status: number, code: string, message: string): string;
-    sessionNotFound(ref: string, projectId: string): string;
-    sessionAmbiguous(ref: string, candidates: string[]): string;
-    /** The SSE stream dropped and reconnecting gave up. */
-    streamLost(detail: string): string;
-    /** resync_required: the reconnect fell off the server's replay buffer (a display gap, not data loss). */
-    streamResynced(): string;
-    /** Invalid --timeout value (names the accepted shapes). */
-    timeoutInvalid(value: string): string;
-    /** Soft-yield detach: the wait budget expired, the task keeps running server-side. */
-    stillRunning(shortId: string): string;
-    /** Caller-context lookup failed (PENGUIN_SESSION_ID names a session this server cannot answer for): plain defaults apply. */
-    callerDefaultsFailed(sessionId: string): string;
-    /** Dim stderr note naming the session a bare `session log` / `input` / `rename` resolved to (the agent's most recent). */
-    latestSession(sessionId: string): string;
-    /** Bare `session log` / `input` / `rename` when the agent has no session at all: what to run to get one. */
-    noSessionsYet(agentId: string, projectId: string): string;
+  /** Server-connection layer: resolution, auto-start, tokens, streams (the CLI face words its errors with it). */
+  client: ClientText;
+  /**
+   * A shipped plugin's CLI module (packages/cli's cli-modules.ts) the CLI could not take whole,
+   * as one stderr line: the rest of the CLI runs.
+   */
+  cliModule: {
+    /** The module did not boot: none of its commands are on the program. */
+    failed(pkg: string, reason: string): string;
+    /** One command was left out (`reason` is `taken`'s, the key grammar's or its register's words). */
+    dropped(pkg: string, key: string, reason: string): string;
+    /** A word of the command's key already names a command or alias on the program. */
+    taken(word: string): string;
+    /** One of the module's message groups has a host group's name: the host's is the one read. */
+    groupTaken(pkg: string, group: string): string;
   };
   error(message: string): string;
 }
@@ -188,7 +215,7 @@ const en: Messages = {
     root: "Data root directory (overrides PENGUIN_HOME and ~/.penguin/data)",
     workspace: "Workspace directory; must already exist (defaults to the current directory)",
     approve:
-      "Approval mode: allow-all (auto-approve, default), deny-all (auto-reject), read-only (auto-approve read-only tools, prompt for the rest), always-ask (prompt per tool)",
+      "Approval mode: allow-all (auto-approve, default), deny-all (auto-reject), read-only (auto-approve read-only tools; exec_command still requires approval), always-ask (prompt per tool)",
     thinking: `Thinking level for this session: ${EN_LEVELS} (defaults to the Agent's configured level)`,
     json: "Print raw JSON instead of the rendered output",
     server:
@@ -224,6 +251,8 @@ const en: Messages = {
       `${url} rejected the API token (401). If the server restarted, its token rotated — check PENGUIN_API_TOKEN, or let the CLI read the current api-token file.`,
     httpError: (status, code, message) =>
       `Server error ${status} (${code})${message ? `: ${message}` : ""}`,
+    noDefaultModel: () =>
+      "This Project has no default model: pass --provider and --model-id, or set one with `penguin config model default --provider <group> --model-id <id>`.",
     sessionNotFound: (ref, projectId) =>
       `No session matching "${ref}" in project ${projectId} (try \`penguin session ls\`).`,
     sessionAmbiguous: (ref, candidates) =>
@@ -241,6 +270,13 @@ const en: Messages = {
     noSessionsYet: (agentId, projectId) =>
       `Agent ${agentId} has no sessions in project ${projectId} yet: start one with \`penguin run -m "..."\` or \`penguin chat\`.`,
   },
+  cliModule: {
+    failed: (pkg, reason) => `[warning] ${pkg}: its commands are unavailable (${reason})`,
+    dropped: (pkg, key, reason) => `[warning] ${pkg}: the command "${key}" is left out (${reason})`,
+    taken: (word) => `"${word}" already names a command or an alias`,
+    groupTaken: (pkg, group) =>
+      `[warning] ${pkg}: its message group "${group}" has the name of one of the CLI's; the CLI's is used`,
+  },
   error: (message) => `[error] ${message}`,
   ...sessionruntimeEn,
   ...renderEn,
@@ -257,12 +293,11 @@ const en: Messages = {
   ...projectEn,
   ...resetpasswordEn,
   ...runEn,
-  ...serveEn,
   ...sessionEn,
   ...scheduleEn,
+  ...serveEn,
   ...updateEn,
   ...versionEn,
-  ...browserEn,
   org: orgEn.org,
 };
 
@@ -278,7 +313,7 @@ const zh: Messages = {
     root: "数据根目录（优先于 PENGUIN_HOME 与 ~/.penguin/data）",
     workspace: "Workspace 目录，须为已存在目录（默认当前目录）",
     approve:
-      "审批模式：allow-all（全部放行，缺省）、deny-all（全部拒绝）、read-only（自动放行只读工具，其余仍逐个询问）、always-ask（逐个询问）",
+      "审批模式：allow-all（全部放行，缺省）、deny-all（全部拒绝）、read-only（自动放行只读工具；exec_command 仍需批准）、always-ask（逐个询问）",
     thinking: `本会话的思考等级：${ZH_LEVELS}（缺省用 Agent 配置的等级）`,
     json: "输出原始 JSON，不做渲染",
     server: "要连接的服务器地址（缺省依次取 PENGUIN_API_URL、本机运行中的服务器、自动拉起）",
@@ -312,6 +347,8 @@ const zh: Messages = {
       `${url} 拒绝了 API token（401）。服务器重启会轮换 token——检查 PENGUIN_API_TOKEN，或让 CLI 读取最新的 api-token 文件。`,
     httpError: (status, code, message) =>
       `服务器错误 ${status}（${code}）${message ? `：${message}` : ""}`,
+    noDefaultModel: () =>
+      "这个 Project 没有默认模型：请用 --provider 与 --model-id 指定模型，或用 `penguin config model default --provider <分组> --model-id <模型 id>` 设置默认模型。",
     sessionNotFound: (ref, projectId) =>
       `Project ${projectId} 中没有匹配「${ref}」的会话（可用 \`penguin session ls\` 查看）。`,
     sessionAmbiguous: (ref, candidates) =>
@@ -327,6 +364,12 @@ const zh: Messages = {
     latestSession: (sessionId) => `[latest] 会话 ${sessionId}`,
     noSessionsYet: (agentId, projectId) =>
       `Agent ${agentId} 在 Project ${projectId} 下还没有任何会话：先用 \`penguin run -m "..."\` 或 \`penguin chat\` 开始一个。`,
+  },
+  cliModule: {
+    failed: (pkg, reason) => `[警告] ${pkg}：其命令不可用（${reason}）`,
+    dropped: (pkg, key, reason) => `[警告] ${pkg}：未注册命令「${key}」（${reason}）`,
+    taken: (word) => `「${word}」已是某条命令的名称或别名`,
+    groupTaken: (pkg, group) => `[警告] ${pkg}：消息组「${group}」与 CLI 自有的组同名，沿用 CLI 的`,
   },
   error: (message) => `[错误] ${message}`,
   ...sessionruntimeZh,
@@ -344,12 +387,11 @@ const zh: Messages = {
   ...projectZh,
   ...resetpasswordZh,
   ...runZh,
-  ...serveZh,
   ...sessionZh,
   ...scheduleZh,
+  ...serveZh,
   ...updateZh,
   ...versionZh,
-  ...browserZh,
   org: orgZh.org,
 };
 
@@ -361,12 +403,4 @@ export function getMessages(language: Language): Messages {
 /** Resolve the language from the env var and return its message set (the default used when no explicit `t` is given). */
 export function defaultMessages(): Messages {
   return getMessages(resolveLanguage());
-}
-
-/** Mask an API key: keep only a few trailing characters; return `-` when unconfigured. */
-export function maskApiKey(apiKey: string | undefined): string {
-  if (!apiKey) return "-";
-  // Mask the whole thing when ≤12 chars: `****last4` reveals too much of a short secret (same threshold as the server-side mask).
-  if (apiKey.length <= 12) return "***";
-  return `****${apiKey.slice(-4)}`;
 }

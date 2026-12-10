@@ -30,7 +30,7 @@ import type {
   ProjectCreateResponse,
   SessionCreateResponse,
 } from "../src/api/types.js";
-import type { ChannelEvent } from "../src/runtime/channel.js";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import {
@@ -76,9 +76,12 @@ describe("hooks api", () => {
     await t.cleanup();
   });
 
-  /** Creates a plain Agent with no plugins preinstalled. */
+  /** Creates a plain Agent with no plugins installed, not even the ones every new Agent gets. */
   async function createPlainAgent(agentId: string): Promise<void> {
-    const res = await owner.post(`/api/projects/${projectId}/agents`, { agentId });
+    const res = await owner.post(`/api/projects/${projectId}/agents`, {
+      agentId,
+      defaultPlugins: false,
+    });
     expect(res.status).toBe(201);
   }
 

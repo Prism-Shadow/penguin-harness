@@ -4,11 +4,15 @@ import path from "node:path";
 import type { LibraryPlugin } from "../plugin/library-reader.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
 import { workbenchesDir } from "./paths.js";
+import { isWindowsReservedName, WINDOWS_RESERVED_RULE } from "./reserved-names.js";
+import { currentWorkbenchOwner } from "./workbench-owner-renames.js";
 
 export interface InstalledWorkbench {
   name: string;
   plugin: string;
   version: string;
+  /** The plugin's npm version the install recorded in the receipt: display only. Absent on a receipt written before the field. */
+  pluginVersion?: string;
 }
 interface Receipt extends InstalledWorkbench {
   files: string[];
@@ -31,12 +35,20 @@ async function receipt(dir: string): Promise<Receipt | null> {
       !data.files.every((file: unknown) => typeof file === "string" && safeSource(file))
     )
       return null;
-    return data;
+    return { ...data, plugin: currentWorkbenchOwner(data.plugin, path.basename(dir)) };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT" || error instanceof SyntaxError)
       return null;
     throw error;
   }
+}
+/**
+ * The plugin that installed the workbench folder `dir`, from its install receipt; null for a
+ * workbench made in place. The receipt is written by the install, inside the Agent State, which
+ * a sandboxed command cannot write.
+ */
+export async function installedPlugin(dir: string): Promise<string | null> {
+  return (await receipt(dir))?.plugin ?? null;
 }
 export async function listInstalledWorkbenches(
   root: string,
@@ -66,7 +78,14 @@ export async function listInstalledWorkbenches(
           : typeof pkg.penguin?.version === "string"
             ? pkg.penguin.version
             : "";
-      installed.push({ name: dir.name, plugin: item.plugin, version });
+      installed.push({
+        name: dir.name,
+        plugin: item.plugin,
+        version,
+        ...(typeof item.pluginVersion === "string" && item.pluginVersion !== ""
+          ? { pluginVersion: item.pluginVersion }
+          : {}),
+      });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT" && !(error instanceof SyntaxError))
         throw error;
@@ -105,6 +124,12 @@ export async function assertPluginWorkbenchesInstallable(
         if (error.code === "ENOENT") return null;
         throw error;
       });
+      // A new folder takes no name Windows refuses; one already on disk is updated as it is.
+      if (existing === null && isWindowsReservedName(workbench.name)) {
+        throw new Error(
+          `Invalid workbench name ${JSON.stringify(workbench.name)}: ${WINDOWS_RESERVED_RULE}.`,
+        );
+      }
       if (existing) {
         if (!existing.isDirectory()) throw new WorkbenchNameTakenError(workbench.name);
         const current = await receipt(dir);
@@ -136,6 +161,9 @@ export async function installPluginWorkbenches(
         files: [...new Set([...(previous?.files ?? []), ...Object.keys(workbench.files)])],
       } satisfies Receipt),
     );
+    // A reader can load the new source as soon as it is published. Drop the old authoring
+    // types first so a compile against the previous contract cannot be cached for the new revision.
+    await fs.rm(path.join(dir, ".harness"), { recursive: true, force: true });
     for (const [rel, content] of Object.entries(workbench.files)) {
       // Refuse symlink parents: an editable workbench must not redirect an update outside its folder.
       let parent = dir;
@@ -158,15 +186,13 @@ export async function installPluginWorkbenches(
         await fs.rm(path.join(dir, rel), { force: true });
       }
     }
-    // A library update replaces the authored source, so check it against this host's types
-    // on its next load. Hand-authored workbenches keep their authoring contract unchanged.
-    await fs.rm(path.join(dir, ".harness"), { recursive: true, force: true });
     await atomicWriteFile(
       path.join(dir, receiptFile),
       JSON.stringify({
         name: workbench.name,
         plugin: plugin.name,
         version: workbench.version,
+        ...(plugin.version !== "" ? { pluginVersion: plugin.version } : {}),
         files: Object.keys(workbench.files),
       } satisfies Receipt),
     );

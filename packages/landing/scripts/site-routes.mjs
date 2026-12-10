@@ -8,9 +8,11 @@
  * gets a shell belongs in the sitemap (the gallery's views excepted, see galleryRoutes),
  * and a sitemap URL that has no shell is a 404.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseFrontmatter } from "../../ui/src/components/site/markdown-text.ts";
+import { en } from "../src/lib/strings-en.ts";
 import { hubRoutes as hubRouteList, loadHub } from "./hub/hub.mjs";
 
 /** Production origin, no trailing slash. Override for a staging deploy. */
@@ -27,6 +29,7 @@ export function absoluteUrl(route) {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BLOG_DIR = join(HERE, "..", "content", "blog");
 const DOCS_DIR = join(HERE, "..", "..", "docs", "content");
+const RFCS_DIR = join(HERE, "..", "..", "..", "rfcs");
 
 /** `<slug>.<lang>.md` -> slug, deduplicated across the two languages, sorted. */
 function slugsIn(dir) {
@@ -36,23 +39,6 @@ function slugsIn(dir) {
     if (slug !== undefined) slugs.add(slug);
   }
   return [...slugs].sort();
-}
-
-/** Newest `date:` in a post's frontmatter across its language variants, if any. */
-function newestDate(dir, slug) {
-  let newest;
-  for (const lang of ["en", "zh"]) {
-    let raw;
-    try {
-      raw = readFileSync(join(dir, `${slug}.${lang}.md`), "utf8");
-    } catch {
-      continue; // A post exists in one language only; the other is a legitimate miss.
-    }
-    const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/.exec(raw)?.[1] ?? "";
-    const date = /^date:\s*"?(\d{4}-\d{2}-\d{2})"?\s*$/m.exec(frontmatter)?.[1];
-    if (date !== undefined && (newest === undefined || date > newest)) newest = date;
-  }
-  return newest;
 }
 
 /**
@@ -86,7 +72,8 @@ export function pageRoutes() {
 /**
  * The Plugins, Benchmarks and Leaderboards pages: each list and one page per entry, read from the
  * same files the build read (the benchmark repository's clone the build just made, or
- * PENGUIN_BENCHMARK_REPO). Each shell names its page; the share image is the site's own.
+ * PENGUIN_BENCHMARK_REPO; the market document and plugin index it fetched, hub/published.mjs).
+ * Each shell names its page; the share image is the site's own.
  */
 export function hubRoutes() {
   return hubRouteList(loadHub()).map(({ route, title, description }) => ({
@@ -97,13 +84,47 @@ export function hubRoutes() {
 
 /** Blog routes, one per post plus the list page. */
 export function blogRoutes() {
+  const card = { image: "/og-cover.png", imageAlt: en.siteName };
   return [
-    { route: "/blog/" },
-    ...slugsIn(BLOG_DIR).map((slug) => ({
-      route: `/blog/${slug}/`,
-      lastmod: newestDate(BLOG_DIR, slug),
-    })),
+    {
+      route: "/blog/",
+      meta: { ...card, title: en.hub.pageTitle(en.blog.title), description: en.blog.subtitle },
+    },
+    ...slugsIn(BLOG_DIR).map((slug) => {
+      const variants = ["en", "zh"].flatMap((lang) => {
+        const file = join(BLOG_DIR, `${slug}.${lang}.md`);
+        return existsSync(file) ? [parseFrontmatter(readFileSync(file, "utf8")).meta] : [];
+      });
+      // Static HTML uses the site's default language. Both translations share one canonical URL.
+      const post = variants[0];
+      return {
+        route: `/blog/${slug}/`,
+        lastmod: variants
+          .map((variant) => variant.date)
+          .filter(Boolean)
+          .sort()
+          .at(-1),
+        meta: {
+          ...card,
+          title: en.hub.pageTitle(post.title),
+          description: post.excerpt,
+          type: "article",
+        },
+      };
+    }),
   ];
+}
+
+/** RFC routes, the `/rfcs/` index plus one page per landed PRFC document in `rfcs/`. */
+export function rfcRoutes() {
+  const ids = new Set();
+  if (existsSync(RFCS_DIR)) {
+    for (const file of readdirSync(RFCS_DIR)) {
+      if (!/^PRFC-\d+-.+\.md$/.test(file) || file.endsWith(".zh.md")) continue;
+      ids.add(file.replace(/\.md$/, ""));
+    }
+  }
+  return [{ route: "/rfcs/" }, ...[...ids].sort().map((id) => ({ route: `/rfcs/${id}/` }))];
 }
 
 /** Routes served by the docs SPA, whose own postbuild already writes their shells. */

@@ -31,7 +31,7 @@ import type {
   SessionsArchiveResponse,
   SessionsResponse,
 } from "../src/api/types.js";
-import { userChannelKey } from "../src/http/routes/events.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { apiClient, createTestApp, provisionUser, waitFor, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { fakeSession, uniqueSessionId } from "./fixtures/session.js";
@@ -271,7 +271,7 @@ describe("POST /api/projects/:projectId/sessions/archive", () => {
   });
 
   it("archives the temporary Workspaces' conversations for `temp`, and no named Workspace's", async () => {
-    const agentWorkspaces = path.join(t.root, projectId, "agents", AGENT, "workspaces");
+    const agentWorkspaces = path.join(t.root, "projects", projectId, "agents", AGENT, "workspaces");
     const auto = await seed(path.join(agentWorkspaces, "tmp-0000abcd"));
     const testWorkspace = await seed(path.join(agentWorkspaces, "eval-case-1"));
     const named = await seed("/tmp/wsarch-named");

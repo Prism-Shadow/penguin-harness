@@ -9,7 +9,13 @@
  * the component library's topics (src/library/topics.ts), in both dictionaries. Every table keyed
  * by an id `satisfies` a `Record` over that id, so the compiler checks each covers every id.
  */
-import type { HookName, StreamReveal, TextVariant, ToneName } from "@prismshadow/penguin-ui";
+import type {
+  AgentAccessory,
+  HookName,
+  StreamReveal,
+  TextVariant,
+  ToneName,
+} from "@prismshadow/penguin-ui";
 import type { TextSize } from "@prismshadow/penguin-ui/boot";
 import type { A2uiSpec } from "@prismshadow/a2ui";
 import type { SurfaceGroupId, SurfaceId } from "./app/surfaces";
@@ -49,6 +55,7 @@ export const zh = {
       plugins: "插件",
       benchmarks: "评估集",
       leaderboards: "榜单",
+      rfcs: "RFCs",
       amsp: "AMSP",
       docs: "文档",
       gallery: "主题包",
@@ -140,7 +147,7 @@ export const zh = {
       title: "对话 · 自进化一轮",
       description:
         "通用智能体用默认 RSI 工具包优化文档专家：读取 Reference 分数和失分最多的用例的 Trace，给 Agent State 做快照后修改，由并行的评测子智能体逐题评测，新版本分数更高，于是保留。",
-      how: "侧栏 › 通用智能体 › 「在文档问答 v1 上优化文档专家」。从评估中心 › 某个 Benchmark › 使用 › 优化 开始一轮。",
+      how: "侧栏 › 通用智能体 › 「在文档问答 v1 上优化文档专家」。从应用中心 › 自进化工作台 › 某个 Benchmark › 使用 › 优化 › 开始 发起一轮。",
     },
     "chat-new": {
       title: "新对话",
@@ -190,15 +197,23 @@ export const zh = {
         "三十天的用量：Token、花费、请求数与成功率，按日期、智能体、模型或会话分组，附错误面板。",
       how: "侧栏 › 成本中心。",
     },
+    tasks: {
+      title: "任务管理器",
+      description:
+        "正在运行的任务树：每个页面一节，页面开出的每个会话一张卡片，会话下是它启动的进程及其 CPU 与内存占用；旁边是页面与整棵树的 Token 总开销。",
+      how: "应用中心 › 任务管理器。",
+    },
     benchmark: {
-      title: "评估中心",
-      description: "评估任务列表：已发布与草稿状态、用例数、历次评估的分数走势。",
-      how: "侧栏 › 评估中心。",
+      title: "自进化工作台",
+      description:
+        "默认 Agent 的工作台，在应用窗口中打开：它的 Benchmark 列表，已发布与草稿状态、用例数、历次评估的分数走势。",
+      how: "应用中心 › 自进化工作台。",
     },
     "benchmark-detail": {
-      title: "评估详情",
-      description: "一个评估任务：分数曲线、每轮评估的用例得分、用例的题面与评分标准文件。",
-      how: "评估中心 › 任意一个评估任务。",
+      title: "Benchmark 详情",
+      description:
+        "自进化工作台里的一个 Benchmark：分数曲线、每轮评估的用例得分、用例的题面与评分标准文件，以及从这里发起的任务。",
+      how: "应用中心 › 自进化工作台 › 任意一个 Benchmark。",
     },
     settings: {
       title: "设置",
@@ -211,6 +226,12 @@ export const zh = {
       description:
         "设置对话框停在「外观」页：主题、明暗、强调色、五档字号与字体组合——主题切换就在这里。",
       how: "侧栏底部的账户菜单 › 设置 › 外观。",
+    },
+    "settings-storage": {
+      title: "存储空间",
+      description:
+        "设置对话框停在「存储空间」页：数据根的空间占用与按分类的用量条，按 Project 与按文件夹的明细，以及清理临时文件与旧对话的审阅弹窗。",
+      how: "侧栏底部的账户菜单 › 设置 › 存储空间。",
     },
     "desktop-window": {
       title: "桌面窗口",
@@ -383,6 +404,15 @@ export const zh = {
     iconRegistry: (icons: number, files: number) => `${icons} 个图标，来自 ${files} 个文件`,
     duplicateNames: "同一路径的多个名字",
     iconMarks: "组件标记",
+    appIcons: "应用图标",
+    appIconsAside:
+      "每个应用一枚自己的全彩图标，像手机桌面一样：一个精心绘制的物体，两三个色调，光从上方来，一道柔和阴影把它托离底板。约一半用饱和底配白色物体，一半用白底配鲜艳物体，颜色固定、不随主题变化；侧边栏把同一幅画放进小圆，其他界面画它的线条字形。没有自带图标的应用一律用默认应用图标，从不用首字母",
+    appIconForm: { tile: "应用中心", favicon: "侧边栏", bare: "其他界面" },
+    appIconDefault: "默认应用图标",
+    appIconSheet: "应用图标总表",
+    appIconSheetAside: (n: number) => `${n} 个图标，128 / 64 / 32 / 20 / 16 / 14 px`,
+    appIconGrey: "灰度 20 px",
+    appIconGreyAside: "去掉颜色只看轮廓：任意两个图标都不应读成同一个",
     durations: "时长 × 缓动",
     reducedNote: "已减弱动效：每个变化直接呈现终态。",
     liveSignal: "实时信号",
@@ -428,7 +458,7 @@ export const zh = {
       "ui-icon-decor": "标签已经说明了的图标：主题可以着色或不画",
       "ui-tree": "行会嵌套的列表：文件树、工作组的工具行、子 Agent 调用图",
       "ui-field": "带标签的控件行：表单字段或设置行",
-      "ui-activity": "正在工作的思考行或工具行：运行中、已完成或出错",
+      "ui-activity": "思考行或工具行：运行中、运行完毕或出错",
       "ui-notice": "提示条与弹出通知：按语气（信息、成功、警告、错误、中性）着色",
       "ui-chart": "统计图：网格、坐标轴、折线、面积、柱与数据点",
       "ui-widget": "回复里一眼看懂的读数块：天气、时钟、倒计时与指标",
@@ -444,7 +474,11 @@ export const zh = {
       "ui-glyph":
         "按主题换画法的图标：朴素为线性画法，白领为线性画法衬淡色块（双色调），极客为像素画",
       "ui-avatar":
-        "按主题换画法的智能体缺省头像：同一只笑脸圆球企鹅，朴素为圆角方块，白领与卡通为圆形，极客为像素画",
+        "按主题换画法的智能体缺省头像：同一只细棕线勾勒的蛋形小企鹅，朴素为圆角方块，白领为圆形，卡通为饼干形，极客为像素画",
+      "ui-showcase": "封面陈列：封面卡片、精选轮播与产品页首屏",
+      "ui-segmented": "分段控件：并排的几个选项里选一个",
+      "ui-action": "导航列表打头的主操作：新建对话",
+      "ui-waiting": "等待状态：页面、标签页或列表等待数据时，读取变慢才出现的占位",
     } satisfies Record<HookName, string>,
     hookSamples: {
       menu: ["置顶", "重命名", "删除"] as readonly string[],
@@ -503,7 +537,7 @@ export const zh = {
       buttons: {
         title: "按钮",
         description:
-          "五种变体、五档尺寸与图标按钮，禁用与加载中，链接、行内图形操作与键盘提示，以及可拖到边缘、可收起的悬浮球。",
+          "五种变体、五档尺寸与图标按钮，禁用与加载中，链接、行内图形操作、行内图标按钮与键盘提示，语音输入按钮与麦克风音量，以及可拖到边缘、可收起的悬浮球。",
       },
       inputs: {
         title: "输入与表单",
@@ -525,7 +559,8 @@ export const zh = {
       },
       dialogs: {
         title: "对话框",
-        description: "模态对话框、确认框、分页对话框、抽屉、底部面板、图片放大与命令面板。",
+        description:
+          "模态对话框、确认框、分页对话框、抽屉、底部面板、图片放大、命令面板，以及从触发它的图标原地展开的面板。",
       },
       tooltips: {
         title: "悬停提示",
@@ -541,7 +576,7 @@ export const zh = {
           "徽标与计数、状态点、运行状态图标、状态标记、会话活动标记与更新点，以及统计卡与统计值。",
       },
       empty: { title: "空状态", description: "列表或详情为空时的占位文字，可带操作。" },
-      loading: { title: "加载", description: "转圈、骨架屏、进度条与传输进度。" },
+      loading: { title: "加载", description: "转圈、等待状态、进度条、分段进度条与传输进度。" },
       streaming: {
         title: "流式输出",
         description: "助手回答随流到达时怎样显现：朴素即时显示，白领按词淡入，极客逐字打出。",
@@ -549,11 +584,12 @@ export const zh = {
       charts: {
         title: "图表",
         description:
-          "统计图的基础：所有图表共用的绘图原语、当前主题的图表令牌，以及建立在它们之上的每一种图表——环形图、环形仪表、图例、趋势与用量柱、请求与成功率、迷你折线、轨迹时间线。",
+          "统计图的基础：所有图表共用的绘图原语、当前主题的图表令牌，以及建立在它们之上的每一种图表——环形图、环形仪表、图例、趋势与用量柱、请求与成功率、迷你折线、轨迹时间线与用量条。",
       },
       avatars: {
         title: "头像",
-        description: "用户头像的各个尺寸；智能体头像在每套主题下的画法与整套颜色；头像组。",
+        description:
+          "用户头像的各个尺寸；智能体头像在每套主题下的画法与整套颜色；头像组；应用图标的形状。",
       },
       site: {
         title: "公开站点",
@@ -576,12 +612,23 @@ export const zh = {
       },
       data: {
         title: "数据",
-        description: "表格、条目卡片与事实行、列表行及其加载与空状态、键值对与日志。",
+        description:
+          "表格、条目卡片与事实行、列表行及其加载与空状态、键值对与日志，以及先审阅、再删除的列表。",
       },
       machines: {
         title: "机器",
         description:
           "机器管理页的组件：每种状态的状态胶囊、机器卡片与列表、详情工具栏与添加对话框。",
+      },
+      models: {
+        title: "模型",
+        description:
+          "项目默认模型的完整弹窗（对话、多模态与工具三组，没有候选时写明原因），以及还没有任何 key 时的连接引导。",
+      },
+      status: {
+        title: "状态页",
+        description:
+          "插件设置页的部件：版本元素的每种状态（已安装、准备中、安装失败、未安装、此机器不支持）、检查清单的四种状态及其行内操作与折叠详情，以及带汇总胶囊与主要操作的状态行。",
       },
       retry: {
         title: "重试",
@@ -591,12 +638,17 @@ export const zh = {
       report: {
         title: "报告问题",
         description:
-          "严重错误的「[报告问题]」入口：页面崩溃时的提示、带入口的错误提示条、带入口的加载失败提示，以及报告对话框。",
+          "每一处失败都带的「[报告问题]」入口：页面崩溃时的提示、带入口的错误提示条、行内报错、带入口的加载失败提示，以及报告对话框。",
       },
       attachments: {
         title: "附件",
         description:
           "对话里附加的图片与文件：输入框里待发送的、发出后消息里的、插话小块里的，以及窄屏、长文件名与加载失败。",
+      },
+      showcase: {
+        title: "封面陈列",
+        description:
+          "插件市场共用的陈列模块：各色调与底纹的生成封面，图片加载中、已加载与加载失败，封面卡片、精选轮播与产品页的各个部分。",
       },
       packs: {
         title: "主题包",
@@ -658,6 +710,29 @@ export const zh = {
       ballShow: "显示退出按钮",
       ballReadout: (side: "left" | "right", percent: number, tucked: boolean, presses: number) =>
         `${side === "left" ? "左缘" : "右缘"}，高度 ${percent}%${tucked ? "，已收起" : ""} · 点击 ${presses} 次`,
+      inlineIcon: "行内图标按钮",
+      inlineIconHint:
+        "文字行里的小图标操作：静止时是淡色图形，悬停时填底。名称即无障碍名称与悬停提示；忙碌时禁用。",
+      inlineReplyStats: "1.2k Token · 4.8 秒",
+      inlineRead: "朗读回复",
+      inlineFork: "从这里分叉",
+      inlineBusy: "正在准备",
+      record: "语音输入按钮",
+      recordHint:
+        "排在发送按钮左侧，整个录音过程都不挪位：空闲是麦克风，录音中按一下完成，转写时转圈等待。",
+      recordIdle: "语音输入",
+      recordRecording: "完成录音",
+      recordWaiting: "正在转写",
+      meter: "麦克风音量",
+      meterHint:
+        "录音时的读数：时长与最近的音量，一次读数一根条。减少动态效果时以文字代替跳动的条；读不到音量时只说明正在录音。",
+      meterLevel: "麦克风音量",
+      meterQuiet: "安静",
+      meterSound: "收到声音",
+      meterRecording: "正在录音",
+      meterLive: "说话中",
+      meterReduced: "减少动态效果",
+      meterUnavailable: "读不到音量",
     },
     inputs: {
       basics: "文本框",
@@ -858,6 +933,8 @@ export const zh = {
       retry: "重试",
       calloutTitle: "模板里缺少记忆占位符",
       calloutBody: "在提示词模板里插入占位符后，记忆才会注入对话。",
+      wrappedBody:
+        "有 2 个插件源无法读取。第一行说明现象，其余各行逐条列出原因，圆点应停在第一行，而不是整个提示条的正中。\n渠道 [0] 缺少 url\n渠道 [1] 无法连接",
       todo: "页面待办",
       todoText: "有 3 个技能可更新",
       todoAction: "全部更新",
@@ -885,6 +962,8 @@ export const zh = {
       pages: { general: "通用", appearance: "外观", account: "个人资料" },
       pageBody: "当前页的设置项放在这里。",
       pageRow: (n: number) => `第 ${n} 项设置`,
+      /** A rail row's accessible name while its count shows. */
+      pageWaiting: (page: string, n: number) => `${page}，${n} 项待处理`,
       appearanceInfo: "主题、强调色与密度只作用于这个浏览器。",
       drawer: "抽屉",
       openDrawer: "打开抽屉",
@@ -903,6 +982,12 @@ export const zh = {
       palettePlaceholder: "输入以筛选命令…",
       paletteEmpty: "没有匹配的命令",
       paletteHint: "↑↓ 选择 · Enter 执行 · Esc 关闭",
+      unfold: "原地展开的面板",
+      unfoldAside:
+        "从触发它的图标原地展开，没有遮罩；返回箭头、Esc 或点击面板以外的地方会收回到原图标。在滚动区域里，面板始终留在可见范围之内",
+      unfoldBack: "返回",
+      unfoldFolders: ["工作", "学习", "娱乐"] as readonly string[],
+      unfoldItem: (n: number) => `应用 ${n}`,
     },
     tooltips: {
       attribute: "data-tooltip 属性",
@@ -980,7 +1065,7 @@ export const zh = {
       pillText: "3 个可更新",
       statusMarks: "状态标记",
       statusMarksHint:
-        "图形带语气，文字保持次要墨色、不着色；悬停说明状态对这一项意味着什么。不需要处理的状态不带语气，图形退为浅色。",
+        "图形带语气，文字保持次要墨色、不着色；悬停说明状态对这一项意味着什么。不需要处理的状态不带语气，图形退为浅色。容不下文字时（封面卡片的信息行）只留图形，文字移到悬停说明之首，并照常读给辅助技术。",
       statusMarkSamples: {
         success: "已安装",
         attention: "可更新",
@@ -1013,14 +1098,32 @@ export const zh = {
     loading: {
       spinner: "转圈",
       sizes: "三档尺寸",
-      skeleton: "骨架屏",
-      list: "列表",
-      card: "卡片",
+      waiting: "等待状态",
+      waitingHint: (ms: number) => `读取超过 ${ms} ms 才出现，出现前已占好位置`,
+      waitingRows: "列表",
+      waitingPage: "页面",
+      waitingCards: "调用方自己的形状（卡片）",
+      waitingThemes: "每套主题",
+      waitingThemesHint: "同一组占位，各主题自己的画法",
+      waitingThemeFrame: (theme: string) => `${theme}的等待状态`,
+      waitingReplay: "快与慢",
+      waitingReplayHint: "重放：两块区域同时开始读取",
+      waitingQuick: (ms: number) => `${ms} ms 内答复：不出现等待状态`,
+      waitingSlow: (ms: number) => `${ms} ms 后答复：等待状态从延迟结束时出现`,
+      waitingContent: "内容已到达，替换在等待状态原来的位置。",
       progress: "进度条",
       progressHint: "三档高度；不定进度时静止",
       progressLabel: "下载进度",
       progressOver: "超出上限",
       progressIndeterminate: "不定进度",
+      staged: "分段进度条",
+      stagedHint: "每个阶段一段；只有当前阶段在动",
+      stagedLabel: "安装进度",
+      stagedLive: "进行中，没有报告进度量",
+      stagedAmount: "进行中，有进度量",
+      stagedWaiting: "等用户操作",
+      stagedStopped: "在这一段失败",
+      stagedFinished: "全部完成",
       transfer: "传输进度",
       transferHint: "历史从机器传来：替代对话的一行、对话顶部的一行、展开的输出下的一行",
       transferPane: "对话位置，过了一秒",
@@ -1040,6 +1143,18 @@ export const zh = {
       transferRetryNow: "立即重试",
     },
     streaming: {
+      standard: "标准",
+      expanded: "展开",
+      compact: "紧凑",
+      finish: "结束运行",
+      restart: "重新运行",
+      finished: "运行完毕",
+      activity: "运行步骤",
+      running: "运行中",
+      thinking: "思考",
+      plan: "先读会议记录，再整理待办事项。",
+      read: "读取会议记录",
+      navigation: { count: "1 步", elapsed: "活动用时" },
       reply: "助手回答",
       output: "工具输出",
       receiving: "正在接收…",
@@ -1054,6 +1169,23 @@ export const zh = {
       reduced: "已开启减少动态效果，回答到达即显示",
     },
     charts: {
+      usageBar: {
+        title: "用量条",
+        hint: "一个总量按部分堆叠：宽度按数值，过小的部分保留一条细缝，为 0 的不画；分类是身份，取色槽，「其他」取中性色。细的一档用在列表行里，按最大的一行定比例。",
+        label: "空间占用",
+        used: (size: string) => `已用 ${size}`,
+        empty: "尚未测量",
+        kinds: {
+          traces: "轨迹",
+          agentState: "Agent State",
+          workspaces: "临时工作区",
+          scratchpads: "草稿区",
+          caches: "缓存",
+          logs: "日志",
+          plugins: "插件",
+          other: "其他",
+        },
+      },
       parts: {
         primitives: "绘图原语",
         primitivesHint:
@@ -1136,11 +1268,13 @@ export const zh = {
       legendHitRate: "缓存命中率",
       legendParts: ["系统提示词", "工具定义", "对话消息", "工具结果"] as readonly string[],
       trend: "成本趋势",
-      trendHint: "十四天的成本折线，悬停查看某一天。",
+      trendHint: "十四天的成本折线，悬停查看某一天；也可按 Tab 聚焦，再用方向键逐日查看。",
       tokens: "Token 用量",
-      tokensHint: "按种类堆叠的每日 Token 柱，叠加缓存命中率曲线；悬停图例高亮一种。",
+      tokensHint:
+        "按种类堆叠的每日 Token 柱，叠加缓存命中率曲线；没有缓存流量的那天曲线断开。悬停图例高亮一种。",
       requests: "请求与成功率",
-      requestsHint: "按智能体堆叠的每日请求数，与各自的成功率线。",
+      requestsHint:
+        "按智能体堆叠的每日请求数，与各自的成功率线。第二个智能体空闲的日子线会断开，夹在其间的那一天画成一个点。",
       agents: ["docs-expert", "release-notes"] as readonly string[],
       activity: "活动折线",
       activityHint: "智能体卡片上的十四天会话数曲线，只看相对起伏。",
@@ -1207,15 +1341,33 @@ export const zh = {
     avatars: {
       user: "用户头像",
       agent: "智能体头像",
-      agentAside: "当前主题的画法：十二个智能体，颜色各一",
+      agentAside: "当前主题的画法：十二个智能体，颜色各一，配饰依次轮换",
+      wear: "智能体的配饰",
+      wearAside: "八选一，与颜色一样由智能体的 id 决定；配饰取色相环对面那一格的颜色",
+      accessories: {
+        none: "无",
+        scarf: "围巾",
+        beanie: "毛线帽",
+        cap: "鸭舌帽",
+        headphones: "耳机",
+        sprout: "小芽",
+        bow: "蝴蝶结",
+        glasses: "眼镜",
+      } satisfies Record<AgentAccessory, string>,
       variants: "各主题的画法",
-      variantsAside: "同一只笑脸圆球企鹅，每套主题一种画法；颜色只随智能体",
+      variantsAside: "同一只蛋形小企鹅，每套主题一种画法；颜色与配饰只随智能体",
       sizeCaption: (px: number) => `${px}px`,
       picture: "智能体自己的图片",
       pictureAside: "上传的图片保持智能体的圆角方块；读不出来时画缺省头像",
       pictureBroken: "图片读不出来",
       stack: "头像组",
       stackShown: (shown: number, total: number) => `共 ${total} 个，显示 ${shown} 个`,
+      appIcon: "应用图标的形状",
+      appIconAside:
+        "所有应用与分组共用一个圆角方形；圆角随图标缩放，小图标与大图标是同一个形状。切换主题可看到各主题的圆角",
+      userPicture: "上传的头像",
+      appIconDefault: "默认应用图标",
+      appIconFolder: "分组",
       userNames: ["admin", "演示管理员"] as readonly string[],
       agents: [
         { id: "docs-expert", name: "Docs Expert" },
@@ -1224,6 +1376,9 @@ export const zh = {
       ] as readonly { id: string; name: string }[],
     },
     site: {
+      showcase: "插件市场",
+      showcaseHint:
+        "插件市场的封面卡片、精选轮播与产品页首屏，用站点自己的配色，与落地页的 /plugins 一致。",
       nav: "导航栏",
       navHint:
         "三站共用：行末的「更多」收着 AMSP 与主题包，悬停或按下展开，其中一页是当前页时「更多」标为当前页；手机菜单把这两页缩进列在「更多」之下。",
@@ -1803,7 +1958,8 @@ export const zh = {
     },
     layout: {
       page: "页面与页头",
-      pageHint: "页头只有一个展示标题，不加眉题；返回在标题上方，操作在标题行末尾。",
+      pageHint:
+        "页头只有一个展示标题，不加眉题；返回在标题上方，操作在标题行末尾，页面搜索框排在操作之首。",
       pageTitle: "智能体",
       pageInfo: "每个智能体有自己的提示词、工具、技能与记忆。",
       pageDescription: "当前项目里的 4 个智能体。",
@@ -1840,11 +1996,20 @@ export const zh = {
       copyId: "复制 ID",
       entityAction: "打开会话",
       entityTags: ["审查", "只读"],
+      shell: "应用窗口",
+      shellHint:
+        "侧栏右缘可以拖动改变宽度，拖动中即时跟手；聚焦后左右方向键微调，双击复原为主题自身的宽度。收起为图标栏再展开，回到拖好的宽度。",
+      shellResize: "调整侧栏宽度",
+      shellProject: "默认项目",
+      shellFold: "收起侧栏",
+      shellUnfold: "展开侧栏",
+      shellBody: "页面在这里，侧栏变宽时它让出位置。",
       nav: "导航列表",
       navHint:
         "当前行用实色填充，并标为当前页；图标只是装饰，旁边的标签已经说明了它。对话框的侧栏在手机上横向滚动。",
       navLabel: "智能体设置",
-      navRail: "侧栏：图标、标签与行尾计数；最后一行暂时无处可去",
+      navRail: "侧栏：先是主操作，然后是图标、标签与行尾计数；最后一行暂时无处可去",
+      navPrimary: "新建对话",
       navDense: "紧凑：用在面板里",
       navRows: {
         overview: "概览",
@@ -1853,8 +2018,86 @@ export const zh = {
         vault: "密钥库",
         billing: "账单",
       },
+      window: "窗口标题栏",
+      windowHint:
+        "装一个应用的窗口：应用图标与名称，行尾依次是最小化、全屏打开与关闭。最小化只收起窗口、应用继续运行，关闭才结束它；不能最小化或全屏的窗口不给这两个按钮。",
+      windowFull: "三个按钮",
+      windowCloseOnly: "只有关闭",
+      windowTitle: "每日待办",
+      windowBody: "应用的页面在这里。",
+      windowMinimize: "最小化",
+      windowFullScreen: "全屏打开",
+      windowClose: "关闭",
+      windowPages: "有两个以上页面",
+      windowPageNames: ["今天", "本周", "归档"],
+      apps: "侧栏应用列表",
+      appsHint:
+        "侧栏里 Agent 的应用：应用图标与名称，带应用中心图块的同一组标记——构建中是转动的圆环且不能打开，加载失败带警告标记但仍可打开。窗口在前时该行选中；行菜单由调用方给出。",
+      appsGroup: "应用",
+      appsManage: "管理应用",
+      appsMore: "更多操作",
+      appsRows: {
+        board: "看板",
+        notes: "笔记",
+        build: "构建报告",
+        broken: "旧版仪表盘",
+      },
+      appsRunning: "运行中",
+      appsBuilding: "构建中",
+      appsFailed: "加载失败",
+      appsFullScreen: "全屏",
+      appsReload: "刷新",
+      appsClose: "关闭",
+      launch: "启动图块",
+      launchHint:
+        "打开东西用的图块：应用图标在上、名称在下，最多两行，停靠栏的启动页与应用中心同用这一种。启动页的图块一律是中性底色上的主题字形，与「+」菜单相同；应用自己的图标只出现在应用中心。列数按网格自身的宽度取，每行尽量一样多；矮的底部停靠栏改为图标与名称并排的行。方向键按网格移动焦点，Enter 打开。",
+      launchDock: "右侧停靠栏的启动页",
+      launchBand: "底部停靠栏的启动页",
+      launchLabel: "启动页",
+      launchNames: {
+        appCenter: "应用中心",
+        agents: "智能体面板",
+        terminal: "命令行终端",
+        files: "文件浏览",
+        memory: "记忆",
+        trace: "轨迹观测",
+        remote: "远程控制",
+        schedules: "定时任务",
+        browser: "浏览器",
+      },
+      launchShortcut: "Ctrl+`",
     },
     data: {
+      reviewList: {
+        title: "先审阅、再删除的列表",
+        hint: "按类别分组，组头写条数、大小与全选，组头下以淡色一行写明删除的后果；每个条目一行，不能勾选的行禁用勾选框，悬停说明原因。",
+        agent: "写作助手",
+        orphan: "已删除对话的草稿区",
+        idle: "闲置对话的草稿区",
+        idleNote:
+          "删除后这些对话里附带的图片与文件不再显示，继续对话时模型也找不到它的计划与附件。",
+        caches: "Agent 缓存",
+        cachesNote: "Agent 下次需要时会重新安装。",
+        chats: "对话",
+        inUse: "正在使用",
+        running: "正在运行",
+        archived: "已归档",
+        titles: [
+          "季度报告草稿",
+          "竞品调研",
+          "发布说明 0.2.13",
+          "修复登录页的表单校验",
+          "整理用户访谈",
+        ],
+        ago: (days: number) => (days === 0 ? "今天" : `${days} 天前`),
+        chosen: (n: number, size: string) => `已选 ${n} 项，${size}`,
+        labels: {
+          selectAll: "全选",
+          deselectAll: "取消全选",
+          count: (n: number) => `${n} 项`,
+          select: (title: string) => `选择「${title}」`,
+        },
+      },
       table: "表格",
       tableHint:
         "表头只有一种：小号字阶、中等字重、次要墨色与一条分隔线；独立的表格自带边框，表头在次级表面上。",
@@ -1908,6 +2151,13 @@ export const zh = {
       log: "日志",
       logHint: "仍在运行的任务：最后一行用正文墨色。",
       logLabel: "更新输出",
+      steps: "步骤线与日志折叠",
+      stepsHint:
+        "一次运行的步骤，每步一行：完成、进行中、失败、未开始；步骤名在运行中不改写。其下是默认收起的日志，展开后可整体复制。机器任务与插件安装共用。",
+      stepNames: ["下载插件包", "启动服务端模块", "添加到「写作助手」", "准备应用"],
+      stepFailed: "npm 没有回应：registry.example.com 无法连接。",
+      showLog: "显示日志",
+      copyLog: "复制日志",
       cards: "条目卡片",
       cardsHint:
         "卡片主体是一个打开详情的按钮，操作在主体之外；卡片够宽时操作显示文字，否则只显示图形，文字作为悬停提示。下方同一组卡片放在 360px 宽的栏里。",
@@ -1949,13 +2199,27 @@ export const zh = {
       cardBuiltin: "内置",
       cardInstall: "安装",
       cardUpdate: "更新",
-      cardManage: "管理安装",
+      cardManage: "安装到 Agent",
       cardUninstall: "卸载",
       cardActionName: (verb: string, title: string) => `${verb} ${title}`,
       metaLine: "事实行",
       metaLineHint:
         "条目的几项事实排成一行，之间用间隔点；放不下时最后一项截断，其余保持原宽，从不换行。",
       metaLineUsedBy: "有 12 个 Agent 在用，其中 3 个在其他机器上，上次连上时的数据",
+      impactList: "确认里的影响清单",
+      impactListHint:
+        "危险操作的确认先说清它会波及什么：逐行列出名称与所在位置（次要墨色），最多五行，其余合计一行；询问期间显示一行等待说明。",
+      impactPending: "正在查找装有它的 Agent…",
+      impactMore: (n: number) => `还有 ${n} 个 Agent`,
+      impactItems: [
+        ["笔记助手", "PenguinHarness 演示"],
+        ["研究员", "PenguinHarness 演示"],
+        ["客服", "Mia 的 Project"],
+        ["翻译", "Mia 的 Project"],
+        ["审阅", "团队空间"],
+        ["排程", "团队空间"],
+        ["归档", "团队空间"],
+      ] as Array<[name: string, where: string]>,
       factRows: "详情里的事实行",
       factRowsHint:
         "每行一项：图形、名称、几项次要事实与行尾标记；最后一项事实占据剩余宽度并截断，标记保持原宽。缺失的部件整行用次要墨色。",
@@ -1983,6 +2247,80 @@ export const zh = {
       listEmpty: "没有内容时",
       listEmptyText: "这个 Agent 还没有钩子包。",
       memoryFromPlugin: "由插件 Continual learning 写入",
+    },
+    models: {
+      dialog: "默认模型设置弹窗",
+      dialogHint:
+        "每行一个选择器，只列出能承担该项的模型；没有候选时写明原因并给出去处。工具一组较淡。",
+      openDialog: "打开「默认模型设置」",
+      guide: "连接引导",
+      guideHint: "还没有任何模型有 key 时先出现它；连接或填好 key 后换成「默认模型设置」弹窗。",
+      openGuide: "打开引导",
+      title: "默认模型设置",
+      intro: "新对话、多模态工具与语音交互默认使用这些模型。每项选好即保存。",
+      chat: "对话",
+      multimodal: "多模态",
+      tools: "工具",
+      chatModel: "默认对话模型",
+      chatHint: "新建对话时使用",
+      t2t: "文本生成",
+      i2t: "图片理解",
+      t2i: "图像生成",
+      t2v: "视频生成",
+      s2t: "语音识别",
+      t2s: "语音合成",
+      search: "网页搜索",
+      fetch: "读取网页",
+      empty: "连接一个提供这类模型的供应商",
+      emptyAction: "前往模型库",
+      unset: "未指定",
+      done: "完成",
+      guideTitle: "先连接一个模型供应商",
+      guideBody:
+        "这个 Project 还没有可用的模型：没有任何模型配置了 API key。连接一个供应商，或在模型库里填写 key，之后再选择默认模型。",
+      tokendance: "一个钱包使用多家模型，无需逐个填写密钥",
+      penguinGo: "PenguinHarness 自带的模型服务",
+      connect: "连接",
+      keyText: "已有某家供应商的 API key？",
+      keyAction: "填写 API key",
+      later: "稍后",
+    },
+    status: {
+      versions: "版本元素",
+      versionsHint: "名称 | 版本 | 平台一枚分段胶囊，状态是图形加文字，不用红字；准备中有进度条。",
+      checks: "检查清单",
+      checksHint:
+        "四种状态各有形状，悬停说出状态；需要动手的那一行带它的按钮，工具原话折叠在行下。",
+      strip: "状态行",
+      stripHint: "版本元素与汇总胶囊在前，主要操作在另一端，放不下时换行。",
+      checksTitle: "检查",
+      recheck: "重新检查",
+      display: "显示",
+      accessibility: "无障碍",
+      accessibilityText: "会话总线不可达：请在桌面会话中启动服务端",
+      windowManager: "窗口管理器",
+      windowManagerText: "没有打开的窗口可供检查",
+      automation: "自动化权限",
+      openSettings: "打开系统设置",
+      details: "详情",
+      downloading: "下载中，6.4 / 16.0 MB",
+      verifying: "校验下载内容",
+      failedWhy: "registry 拒绝了下载：404",
+      unsupportedWhy: "agent-desktop 只支持 x64 与 arm64 上的 macOS、Windows 与 Linux",
+      retry: "重试",
+      install: "安装",
+      summary: "需要处理",
+      summaryHint: "还有一项检查需要处理",
+      exportLogs: "导出日志",
+      versionState: {
+        installed: "已安装",
+        preparing: "准备中",
+        failed: "安装失败",
+        missing: "未安装",
+        unsupported: "此机器不支持",
+        unknown: "状态未知",
+      },
+      checkState: { ok: "通过", action: "需要处理", unknown: "未知", na: "不适用" },
     },
     machines: {
       pills: "状态胶囊",
@@ -2075,6 +2413,24 @@ export const zh = {
       inCard: "在机器卡片中",
       inCardHint:
         "没有任务时占卡片中段；栏窄时两个操作一起换到句子下面；按下即置灰，下一次尝试开始才恢复。",
+      inBox: "在输入框上",
+      inBoxHint:
+        "对话所在的机器连不上时，状态盖在这个对话的输入框上，而不是对话顶部：一句标题、机器自己的重试行（重试中为「立即重试」「放弃重试」，停下后为「重试」「去机器管理」），再是一行淡色说明。输入框里的内容留在原处、不画出来，输入框的大小与圆角不变；对话记录照常可读。机器回来后，框内写明正在更新对话记录，读完即恢复输入框。",
+      boxDraft: "再看一下 hooks 类别里答错的那几个用例",
+      boxSend: "发送",
+      boxUnreachable: (alias: string) => `暂时连不上 ${alias}`,
+      boxStoppedTrying: (alias: string) => `连不上 ${alias}`,
+      boxServerStopped: (alias: string) => `${alias} 上的服务已停止`,
+      boxNote: "连上之前不能发送消息，已输入的内容会保留。",
+      boxRefreshing: (alias: string) => `${alias} 已重新连接，正在更新对话记录`,
+      boxWorking: (alias: string) => `正在重启 ${alias} 上的服务`,
+      boxWorkingStep: "等待服务启动",
+      inDock: "在停靠面板上",
+      inDockHint:
+        "同一时刻，停靠面板与输入框说同一件事：同一套遮罩盖住面板的内容区（每个面板都盖，标签条与收起、关闭按钮照常可用），面板留在原处、不画出来，终端的回滚内容与未保存的文字都不丢；末行淡色说明连上后面板自动恢复。机器回来即撤下，面板接着工作。",
+      dockNote: "连上后面板自动恢复。",
+      dockPane:
+        "$ tail -f build.log\n[12:04:11] 编译 packages/ui …\n[12:04:19] 编译 packages/web …",
       inChat: "在对话中",
       inChatHint:
         "模型请求重试时是对话里的一行文字，与「[已中断]」同一样式：中括号标签、第几次请求与倒计时、括号里的简短原因与 HTTP 状态码，再是同一行里的中括号文字操作。等待时有「立即重试」「放弃重试」，每个状态都有「详情」。重试用尽或在等待中被中断时为「[请求失败]」，作为最后一行带「重试」；无法重试的错误为「[错误]」。服务方原话不写在行里，在详情里。更早的对话加载失败时，对话顶部也是这样一行。",
@@ -2142,13 +2498,21 @@ export const zh = {
         "某部分页面在显示时崩溃，原处不留空白，而是一行与「[已中断]」同一样式的提示，带「重新加载」与「报告问题」；报告里有错误、调用栈与组件栈，个人路径已去掉。",
       toast: "错误提示条",
       toastHint:
-        "只有严重错误（服务端未命名的 500、意料之外的异常）的提示条带「报告问题」，停留更久；可预期的错误（校验、权限、离线等）与原来一样。",
-      fireSerious: "严重错误",
-      fireExpected: "可预期的错误",
+        "失败的提示条带「报告问题」，停留更久；拒绝（校验不通过、名称已存在、没有权限等）与原来一样，不带入口。",
+      fireSerious: "失败",
+      fireExpected: "拒绝",
       seriousText: "服务端内部错误",
       expectedText: "没有权限访问该 Project",
       loadFailed: "加载失败",
-      loadFailedHint: "加载失败的提示在失败是严重错误时，在「重试」旁边多一个「报告问题」。",
+      loadFailedHint: "加载失败的提示在「重试」旁带「报告问题」；因拒绝而读不到时不带。",
+      inline: "行内报错",
+      inlineHint: "表单与面板里的行内报错在文字之后带「报告问题」；输入有误的提示不带。",
+      inlineLine: "机器 gpu-box 没有应答",
+      inlineNotice: "没能读取更早的 Trace：服务端内部错误",
+      inlineName: "名称",
+      inlineSaveFailed: "没能保存：服务端内部错误",
+      inlineRefused: "名称已存在",
+      inlineTold: "在「连接」一步失败",
       loadTitle: "历史消息加载失败",
       retry: "重试",
       dialog: "报告对话框",
@@ -2182,6 +2546,126 @@ export const zh = {
       time: "14:05",
       copy: "复制消息",
       placeholder: "输入消息…",
+    },
+    showcase: {
+      generated: "图标封面",
+      generatedHint:
+        "没有截图的插件用自己的全彩应用图标作封面：图标放大居中，底色是取自图标主色的浅色调；没有底纹与角标。",
+      logoOnly: "第三方插件的图标",
+      logoOnlyHint:
+        "第三方的单色线条图标以白色画在按其地址选定的饱和底板上；位图图标铺满图块，底色不着色；没有图标或图标加载失败时为默认应用图标。",
+      lineIcon: "线条图标",
+      pictureIcon: "位图图标",
+      noIcon: "没有图标",
+      screenshotCover: "截图封面",
+      screenshotCoverHint:
+        "界面确有特色的插件可选用一张自己界面的真实截图作封面：截图铺满同一个框，顶部对齐，带一圈细边；加载失败时退回图标封面。",
+      screenshot: "截图",
+      screenshotBroken: "截图加载失败",
+      layoutLabel: "布局",
+      cardView: "卡片视图",
+      listView: "列表视图",
+      cards: "封面卡片",
+      cardsHint:
+        "短文字、带来源机器的超长文字、带标签与信息行和两个操作的卡片、什么都不带的卡片、Web App 市场的卡片（版本标签与两个单行文字操作的操作条，第二个不可用，悬停说明原因），以及列表读取中的占位。右上角的图标把本板的各个网格在卡片与列表之间切换。",
+      marketCaption:
+        "Web App 市场的卡片视图：每张卡片只有一个操作——未安装时「安装」，已装到 Agent 时「打开」。",
+      storeList: "商店列表",
+      storeListHint:
+        "Web App 插件市场的默认视图：每行是应用图标、名称、一行描述、可选的浅色信息行，行末恰好一个操作（安装 / 打开 / 已安装）；点行的其余部分打开详情。放得下时并排两列。下方是安装导引的步骤条：已完成、当前与未到三种状态。",
+      storeOpen: "打开",
+      storeInstalled: "已安装",
+      storeMeta: (agents: number) => `v0.2.18 · ${agents} 个 Agent 在用`,
+      stepTrailCaption: "安装导引的步骤条，停在第二步",
+      steps: ["概览", "安装位置", "安装", "完成"],
+      shortTitle: "目标模式",
+      shortDescription: "让会话循环推进一个目标直到完成。",
+      longTitle: "智能体公司：组织、员工协议、CEO、人事、财务、科研与镜像公司的完整操作手册",
+      origin: "实验室 GPU 机",
+      longDescription:
+        "把 Project 里的 Agent 组织成一家公司：先与用户一问一答地创建组织，再是每个工位会话与工单会话都遵循的员工协议，以及 CEO、人事与财务的操作手册。",
+      fullTitle: "PenguinHarness 问答助手",
+      fullDescription: "产品问答、来源引用与客服工作台。",
+      plainTitle: "数据分析",
+      plainDescription: "读表、清洗、作图，并写出结论。",
+      barTitle: "Bento 幻灯片",
+      barDescription: "一句话生成可直接演示的幻灯片。",
+      barInstall: "安装",
+      barQuickHint: "请先为当前智能体安装",
+      tagSelected: "精选",
+      tagCategory: "办公效率",
+      tagBuiltin: "内置",
+      installed: "已安装",
+      installedHint: "本 Project 有 Agent 装有它",
+      quickStart: "快速开始",
+      manage: "安装到 Agent",
+      carousel: "精选轮播",
+      carouselHint:
+        "三页。每 7 秒换页，指针悬停时暂停；键盘焦点进入或点选缩略图后停止，直到按「继续轮播」。系统设置减少动态效果时不自动换页，按钮显示「继续轮播」。",
+      carouselLabel: "精选插件",
+      carouselControlsCaption:
+        "只有控件（公开站点的精选插件）：只显示当前一页和它在几页中的位置，没有缩略图栏，其余封面轮到才加载",
+      eyebrow: "精选",
+      carouselLabels: {
+        previous: "上一个",
+        next: "下一个",
+        pause: "暂停轮播",
+        play: "继续轮播",
+        position: (index: number, count: number) => `第 ${index} 个，共 ${count} 个`,
+      },
+      viewDetails: "查看详情",
+      slides: [
+        {
+          title: "PenguinHarness 问答助手",
+          tagline: "产品问答、来源引用与客服工作台。",
+          description:
+            "回答关于 PenguinHarness 的问题，每个结论都引用文档或源码；附带一个客服工作台，按问题列表逐条处理对话。",
+        },
+        {
+          title: "Bento 幻灯片",
+          tagline: "从一句话到一套能直接放映的幻灯片。",
+          description:
+            "新建或修改 .bento.html 演示文稿：从零开始、从素材生成，或改进已有文件；文档本身是 JSON，便于 Agent 反复编辑。",
+        },
+        {
+          title: "目标模式",
+          tagline: "让会话循环推进一个目标直到完成。",
+          description: "每一轮重新注入目标并检查目标文件，直到完成、受阻或用完 Token 预算。",
+        },
+      ] as readonly { title: string; tagline: string; description: string }[],
+      product: "产品页",
+      productHint:
+        "插件详情按产品页排版：封面旁的首屏、截图、正文各节与一栏事实、包含内容，以及快速开始的提示词。",
+      openApp: "打开",
+      screenshots: "截图",
+      shotAnswer: "回答附带来源，点开即是原文件。",
+      shotDeck: "一句话生成的应用介绍幻灯片。",
+      about: "介绍",
+      aboutBody:
+        "回答关于 PenguinHarness 的问题：安装、配置、模型与插件。每个结论都附带它依据的文档或源码，点开即是原文件。客服工作台把待处理的问题排成一列，逐条打开对话、回答并标记完成。",
+      installs: "包含内容",
+      parts: [
+        {
+          name: "penguin-support",
+          kind: "Skill",
+          description: "按文档与源码回答产品问题，并给出引用。",
+        },
+        {
+          name: "客服工作台",
+          kind: "Workbench",
+          description: "问题列表、对话与回答在同一个窗口里。",
+        },
+      ] as readonly { name: string; kind: string; description: string }[],
+      prompt: "我刚装好 PenguinHarness，怎样给 Agent 配置一个 MCP 服务器？",
+      promptNote: "会预先选中 penguin-support",
+      send: "开始对话",
+      facts: {
+        version: "版本",
+        category: "类别",
+        author: "作者",
+        license: "许可证",
+        package: "包名",
+      },
     },
   },
 };

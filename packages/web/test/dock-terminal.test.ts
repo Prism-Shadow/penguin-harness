@@ -20,20 +20,16 @@
  *   its panel goes on listing them; another Session's shell is not touched.
  * - Given a list fetched while this window starts a shell, the stale answer is not applied and
  *   the list is read again.
- * - Given a workbench tab shown over the Chat window, a dock shortcut first brings Chat back and
- *   then toggles its dock there; a shortcut that is not taken (a draft's terminal) leaves the
- *   workbench on screen.
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryStorage } from "./helpers/storage";
 import { apiError, json, stubFetch, type FetchRequest } from "./helpers/fetch";
 
-let dock: typeof import("../src/features/dock/dock-state");
-let terminal: typeof import("../src/features/dock/dock-terminal");
-let list: typeof import("../src/features/terminal");
+let dock: typeof import("@prismshadow/penguin-library-session/web/dock/dock-state");
+let terminal: typeof import("@prismshadow/penguin-library-session/web/dock/dock-terminal");
+let list: typeof import("@prismshadow/penguin-library-terminal/web");
 let machines: typeof import("../src/lib/terminal-machines");
 let commands: typeof import("../src/lib/shortcuts/dispatcher");
-let reveal: typeof import("../src/features/dock/dock-reveal");
 
 beforeAll(async () => {
   // Not vi.stubGlobal: the package config unstubs globals before every test, and the stores read
@@ -42,12 +38,11 @@ beforeAll(async () => {
     configurable: true,
     value: memoryStorage(),
   });
-  dock = await import("../src/features/dock/dock-state");
-  terminal = await import("../src/features/dock/dock-terminal");
-  list = await import("../src/features/terminal");
+  dock = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
+  terminal = await import("@prismshadow/penguin-library-session/web/dock/dock-terminal");
+  list = await import("@prismshadow/penguin-library-terminal/web");
   machines = await import("../src/lib/terminal-machines");
   commands = await import("../src/lib/shortcuts/dispatcher");
-  reveal = await import("../src/features/dock/dock-reveal");
 });
 
 /** A shell as a server holds it; `sessionId` undefined = a server that records no owner. */
@@ -133,8 +128,10 @@ describe("which shells a conversation's panel lists and starts", () => {
     const local = openConversation(null, "/work/local");
 
     terminal.openTerminalPanel();
-    await terminal.ensureShell();
+    await list.refreshTerminals();
 
+    expect(writes(fake)).toEqual([]);
+    await terminal.createShell();
     expect(writes(fake)).toMatchObject([
       { method: "POST", machine: null, body: { cwd: "/work/local", sessionId: local } },
     ]);
@@ -142,6 +139,20 @@ describe("which shells a conversation's panel lists and starts", () => {
     expect(terminal.ownTerminals().map((t) => t.id)).toEqual(["created-1"]);
     expect(terminal.shownTerminalId()).toBe("created-1");
     expect(dock.panelDock(terminal.TERMINAL_PANEL)).toBe("bottom");
+  });
+
+  it("selects a created shell without opening a panel unless the global command requests it", async () => {
+    stubFetch(answer);
+    openConversation();
+    await list.refreshTerminals();
+    await terminal.createShell();
+    expect(terminal.shownTerminalId()).toBe("created-1");
+    expect(dock.panelDock(terminal.TERMINAL_PANEL)).toBeNull();
+    expect(commands.runCommand("terminal.new")).toBe(true);
+    await vi.waitFor(() => {
+      expect(terminal.shownTerminalId()).toBe("created-2");
+      expect(dock.panelDock(terminal.TERMINAL_PANEL)).toBe("bottom");
+    });
   });
 
   it("lists exactly the conversation's own shells, shows the newest, and starts nothing", async () => {
@@ -156,7 +167,7 @@ describe("which shells a conversation's panel lists and starts", () => {
     ]);
 
     terminal.openTerminalPanel();
-    await terminal.ensureShell();
+    await list.refreshTerminals();
 
     expect(writes(fake)).toEqual([]);
     expect(terminal.ownTerminals().map((t) => t.id)).toEqual([
@@ -181,14 +192,39 @@ describe("which shells a conversation's panel lists and starts", () => {
     expect(terminal.shownTerminalId()).toBe("created-1");
   });
 
-  it("asked twice at once to start the first shell, starts one", async () => {
+  it("opens another Session's group without creating or selecting shells in the current conversation", async () => {
     const fake = stubFetch(answer);
     openConversation();
-    terminal.openTerminalPanel();
+    const group = {
+      projectId: "project",
+      machineId: "M",
+      sessionId: "sibling",
+      agentId: "agent",
+      workspace: "/sandbox",
+    };
+    expect(terminal.ownTerminals(group)).toEqual([]);
+    expect(writes(fake)).toEqual([]);
+    await terminal.createShell(group);
+    expect(writes(fake)).toMatchObject([
+      { machine: "M", body: { sessionId: "sibling", cwd: "/sandbox" } },
+    ]);
+    expect(terminal.shownTerminalId()).toBeNull();
+    expect(terminal.shownTerminalId(group)).toBe("created-1");
+  });
 
-    await Promise.all([terminal.ensureShell(), terminal.ensureShell()]);
-
-    expect(writes(fake)).toHaveLength(1);
+  it("keeps the selected shell independent for the same Session id on two machines", async () => {
+    stubFetch(answer);
+    const first = { projectId: "project", machineId: "M", sessionId: "same", agentId: "agent" };
+    const second = { ...first, machineId: "N" };
+    for (const group of [first, second]) {
+      await terminal.createShell(group);
+      await terminal.createShell(group);
+    }
+    const selected = terminal.ownTerminals(first)[0]!.id;
+    terminal.selectTerminal(selected, first);
+    terminal.selectTerminal(terminal.ownTerminals(second)[0]!.id, second);
+    expect(terminal.shownTerminalId(first)).toBe(selected);
+    expect(terminal.shownTerminalId(second)).toBe(terminal.ownTerminals(second)[0]!.id);
   });
 
   it("terminal.new starts another shell and shows it, the panel on screen", async () => {
@@ -232,7 +268,7 @@ describe("where no Session owns the docks", () => {
 
     expect(commands.runCommand("terminal.new")).toBe(false);
     expect(commands.runCommand("terminal.toggle")).toBe(false);
-    await terminal.ensureShell();
+    terminal.openTerminalPanel();
 
     expect(fake.requests).toEqual([]);
     expect(terminal.terminalPanelOffered()).toBe(false);
@@ -252,43 +288,6 @@ describe("where no Session owns the docks", () => {
     await terminal.createShell();
 
     expect(fake.requests).toEqual([]);
-  });
-});
-
-describe("a dock shortcut pressed while a workbench tab is shown", () => {
-  let withdraw = () => {};
-  afterEach(() => withdraw());
-  /** The chat page's side: a workbench tab over Chat until the revealer brings Chat back. */
-  function showWorkbench() {
-    const page = { workbenchShown: true };
-    withdraw = reveal.setDockRevealer(() => {
-      page.workbenchShown = false;
-    });
-    return page;
-  }
-  const rightOpen = () => dock.dockViews().some((view) => view.position === "right");
-
-  it("switches to Chat, then toggles its dock there", () => {
-    openConversation();
-    const page = showWorkbench();
-    const before = rightOpen();
-
-    expect(commands.runCommand("dock.toggleRight")).toBe(true);
-
-    expect(page.workbenchShown).toBe(false);
-    expect(rightOpen()).toBe(!before);
-  });
-
-  it("leaves the workbench on screen when the shortcut is not taken", () => {
-    seq += 1;
-    dock.setDockScope(`default_project:draft-${seq}`);
-    terminal.setDockConversation({ sessionId: null, workspace: "/work", machineId: null });
-    const page = showWorkbench();
-
-    expect(commands.runCommand("terminal.toggle")).toBe(false);
-    expect(commands.runCommand("terminal.new")).toBe(false);
-
-    expect(page.workbenchShown).toBe(true);
   });
 });
 

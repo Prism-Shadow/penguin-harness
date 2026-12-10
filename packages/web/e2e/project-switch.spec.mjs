@@ -23,25 +23,24 @@
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { watchSocket } from "./api-socket.mjs";
+import { setAccountPrefs } from "./account-prefs.mjs";
 
 const BASE = process.env.BASE_URL;
 const MOCK = process.env.MOCK_URL;
 const P = "password123";
 
 /** The mock model on a Project: one without credentials raises an onboarding overlay over every click. */
-async function configureModels(request, projectId) {
+async function configureModels(request, projectId, modelIds = ["claude-4-8"]) {
   const put = await request.put(`${BASE}/api/projects/${projectId}/models`, {
     data: {
       defaultModel: { provider: "custom", modelId: "claude-4-8" },
-      models: [
-        {
-          provider: "custom",
-          modelId: "claude-4-8",
-          apiKey: "sk-mock",
-          baseUrl: MOCK,
-          contextWindow: 200000,
-        },
-      ],
+      models: modelIds.map((modelId) => ({
+        provider: "custom",
+        modelId,
+        apiKey: "sk-mock",
+        baseUrl: MOCK,
+        contextWindow: 200000,
+      })),
     },
   });
   expect(put.ok(), `put models ${projectId}`).toBeTruthy();
@@ -265,7 +264,7 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   // id (agentId is the page state table's key): first uninstall the Default RSI Toolkit's one
   // skill from the current (target) Project via the API, then switch over from the initial
   // Project's plugin library page — before the fix, the old Project's snapshot would overwrite
-  // the freshly fetched data, so "Manage installation" would always show "Installed."
+  // the freshly fetched data, so "Install on Agent" would always show "Installed."
   const del = await page.request.delete(
     `${BASE}/api/projects/${projectId}/agents/default_agent/skills/agent-optimization`,
   );
@@ -275,19 +274,31 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   await byName.first().click();
   await page.getByRole("button", { name: U }).first().click();
   await expect(generalAgent).toBeVisible();
-  await page.getByRole("link", { name: "插件市场" }).click();
+  // The plugin market is a system app: the App Center's tile opens it.
+  await page.getByRole("link", { name: "应用中心" }).click();
+  await page.locator('li[data-app="system_agent/plugins"] > button').click();
   await expect(page).toHaveURL(/\/plugins$/);
-  // The category sections are open on entry. agent-optimization is the Default RSI Toolkit's
-  // only skill.
-  await page.getByRole("button", { name: "管理安装 default-rsi-toolkit" }).click();
-  await expect(page.getByRole("button", { name: "卸载 default_agent" })).toBeVisible();
+  // agent-optimization is the Default RSI Toolkit's only skill. The market row opens its detail,
+  // whose 「已安装到」 lists the Agents that carry it, each with Uninstall; Escape closes it.
+  const openDetail = () =>
+    page.locator('[data-plugin="default-rsi-toolkit"] [data-store-open]').click();
+  const installedOn = page.locator("[data-installed-on]");
+  await openDetail();
+  await expect(installedOn.getByRole("button", { name: /^卸载 / })).toHaveCount(1);
   await page.keyboard.press("Escape");
 
-  // Staying on the plugin library page while switching to target: the same-named default_agent's state must flip to "Install" (not installed).
+  // Staying on the plugin library page while switching to target: the same-named default_agent
+  // no longer carries it, so the row reads Install and the detail lists no Agent.
   await page.getByRole("button", { name: U }).first().click();
   await byName.first().click();
-  await page.getByRole("button", { name: "管理安装 default-rsi-toolkit" }).click();
-  await expect(page.getByRole("button", { name: "安装 default_agent" })).toBeVisible();
+  await expect(
+    page.locator('[data-plugin="default-rsi-toolkit"] [data-market-action="install"]'),
+  ).toBeVisible();
+  await openDetail();
+  await expect(
+    page.getByRole("button", { name: "安装到 Agent default-rsi-toolkit" }),
+  ).toBeVisible();
+  await expect(installedOn).toHaveCount(0);
   await page.keyboard.press("Escape");
 });
 
@@ -301,18 +312,28 @@ test("a late Agent list of the Project just left never shows under the new one",
     localStorage.setItem("penguin.lastProjectId", projectId);
   }, a);
 
-  // A's first Agent list is held back until after the switch to B has been answered: the call
-  // frame waits here for three seconds, then goes to the server like any other, and the answer
-  // awaited below is that call's own frame coming back.
-  frames.hold(`/api/projects/${a}/agents`, 3_000);
-  const lateAnswer = frames.nextAnswer((call) => call.path === `/api/projects/${a}/agents`);
+  // Release precisely the first A list after B renders, even on a slow runner.
+  const agentsPath = `/api/projects/${a}/agents`;
+  const firstCall = frames.nextCall((call) => call.path === agentsPath);
+  const gate = Promise.withResolvers();
+  frames.slowDown(async (call) => {
+    if (call.path === agentsPath) {
+      frames.slowDown(null);
+      await gate.promise;
+    }
+    return 0;
+  });
 
-  await page.goto("/agents");
-  await switchProject(page, "Alpha Project", "Beta Project");
   const main = page.getByRole("main");
-  await expect(main.getByText("Beta Agent", { exact: true })).toBeVisible();
-
-  // A's answer lands now, after B's: it must change nothing on screen.
+  await page.goto("/agents");
+  const held = await firstCall;
+  const lateAnswer = frames.nextAnswer((call) => call.id === held.id);
+  try {
+    await switchProject(page, "Alpha Project", "Beta Project");
+    await expect(main.getByText("Beta Agent", { exact: true })).toBeVisible();
+  } finally {
+    gate.resolve();
+  }
   await lateAnswer;
   await page.waitForTimeout(1_500);
   await expect(main.getByText("Beta Agent", { exact: true })).toBeVisible();
