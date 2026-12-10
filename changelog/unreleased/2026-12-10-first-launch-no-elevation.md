@@ -3,7 +3,7 @@
 - **Date:** 2026-12-10
 - **Type:** fix
 - **Scope:** `desktop`, `web`, `plugins`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#2133](https://github.com/Prism-Shadow/penguin-harness/pull/2133)
 - **Issue:** [#2128](https://github.com/Prism-Shadow/penguin-harness/issues/2128)
 - **Breaking:** yes — the Task Manager shows no CPU or memory until an administrator turns collection on
 
