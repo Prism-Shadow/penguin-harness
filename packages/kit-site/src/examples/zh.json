@@ -727,7 +727,6 @@
  "Edits and commands still ask.": "编辑和命令仍会询问。",
  "Edits outside this scope ask first.": "超出这个范围的修改会先询问你。",
  "Edits project files without asking; asks before commands.": "编辑项目文件不问，运行命令前先问。",
- "Effort": "思考等级",
  "Email": "邮箱",
  "Email address": "邮箱地址",
  "Email notifications": "邮件通知",

@@ -3,7 +3,7 @@ import { Field, FieldLabel, NativeSelect, NativeSelectOption } from "@prismshado
 export default function NativeSelectDemo() {
   return (
     <Field className="w-48">
-      <FieldLabel htmlFor="native-select-effort">Effort</FieldLabel>
+      <FieldLabel htmlFor="native-select-effort">Thinking level</FieldLabel>
       <NativeSelect id="native-select-effort" defaultValue="medium">
         <NativeSelectOption value="low">Low</NativeSelectOption>
         <NativeSelectOption value="medium">Medium</NativeSelectOption>
