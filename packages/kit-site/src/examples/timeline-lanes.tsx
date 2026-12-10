@@ -29,8 +29,8 @@ export function TimelineLanesDemo() {
                 start={span.from / total}
                 end={span.to / total}
                 variant={"variant" in span ? span.variant : "default"}
-                aria-label={`${lane.name}, ${span.to - span.from}s`}
-                title={`${lane.name}, ${span.to - span.from}s`}
+                aria-label={`${lane.name} for ${span.to - span.from}s`}
+                title={`${lane.name} for ${span.to - span.from}s`}
               />
             ))}
           </TimelineLaneTrack>

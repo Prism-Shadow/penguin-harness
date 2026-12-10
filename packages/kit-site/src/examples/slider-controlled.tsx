@@ -13,7 +13,7 @@ export function SliderControlled() {
       <div className="flex items-center justify-between gap-2">
         <Label id="slider-demo-temperature-label">Temperature</Label>
         <span className="text-sm text-muted-foreground">
-          {value.join(", ")}
+          {`${value[0]}–${value[1]}`}
         </span>
       </div>
       <Slider
