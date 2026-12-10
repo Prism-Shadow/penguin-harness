@@ -204,6 +204,39 @@ describe("toast.progress", () => {
   })
 })
 
+describe("toast.promise", () => {
+  const text = (slot: string) => document.querySelector(`[data-slot="toast-${slot}"]`)?.textContent ?? null
+
+  it("shows a bare string as the title, as Sonner does (V3R6-cc-003)", async () => {
+    render(<Toaster />)
+    let resolve!: () => void
+    const p = new Promise<void>((r) => (resolve = r))
+    act(() => {
+      toast.promise(p, { loading: "Starting the session…", success: "Session started." })
+    })
+    expect(text("title")).toBe("Starting the session…")
+    expect(text("description")).toBeNull()
+    await act(async () => {
+      resolve()
+      await p
+    })
+    expect(text("title")).toBe("Session started.")
+    expect(text("description")).toBeNull()
+    act(() => toast.dismiss())
+  })
+
+  it("titles a rejection with no error option generically", async () => {
+    render(<Toaster />)
+    const p = Promise.reject(new Error("x"))
+    await act(async () => {
+      await toast.promise(p, { loading: "Syncing…", success: "Synced" }).catch(() => {})
+    })
+    expect(text("title")).toBe("Something went wrong")
+    expect(text("description")).toBeNull()
+    act(() => toast.dismiss())
+  })
+})
+
 describe("UsageBar", () => {
   it("places parts in proportion and holds a sliver at the floor", () => {
     const places = usageBarPlaces(

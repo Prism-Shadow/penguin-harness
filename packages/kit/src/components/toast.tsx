@@ -60,9 +60,13 @@ function toBaseOptions({ duration, action, ...options }: ToastCallOptions = {}):
   }
 }
 
+/**
+ * A promise state as Base UI takes it. A bare string is the toast's title, as in Sonner (Base UI
+ * would make it the muted description), so `toast.promise(p, { loading: "Saving…" })` reads in ink.
+ */
 function toBaseState<Value>(state: ToastPromiseState<Value>) {
-  const one = (value: string | ToastCallOptions) =>
-    typeof value === "string" ? value : toBaseOptions(value)
+  const one = (value: string | ToastCallOptions): ToastOptions =>
+    typeof value === "string" ? { title: value, description: undefined } : toBaseOptions(value)
   return typeof state === "function" ? (value: Value) => one(state(value)) : one(state)
 }
 
@@ -105,11 +109,11 @@ const toast = Object.assign(show, toastManager, {
    */
   promise: <Value,>(promise: Promise<Value>, { loading, success, error }: ToastPromiseOptions<Value>) => {
     const handled = toastManager.promise(promise, {
-      loading: toBaseState(loading) as string | ToastOptions,
+      loading: toBaseState(loading) as ToastOptions,
       success: toBaseState(success),
       error:
         error === undefined
-          ? { description: undefined, data: { [GENERIC_ERROR]: true } }
+          ? { title: undefined, description: undefined, data: { [GENERIC_ERROR]: true } }
           : toBaseState(error),
     })
     // Sonner callers ignore the return value; the toast already reports the failure, so a
@@ -335,15 +339,15 @@ function ToastIcon({ type }: { type: string | undefined }) {
  * four, each ending in an ellipsis with its full text as a title. Screen readers get the whole
  * text. Detail that needs reading belongs behind the toast's action.
  */
-function ToastText({ description }: { description: React.ReactNode }) {
+function ToastText({ title }: { title?: React.ReactNode }) {
   const titleRef = useOverflowTitle<HTMLHeadingElement>({ lines: true })
   const descriptionRef = useOverflowTitle<HTMLParagraphElement>({ lines: true })
   return (
     <div className="flex min-w-0 flex-1 flex-col gap-1 py-1 @max-[20rem]/toast:basis-[calc(100%-5rem)]">
-      <ToastTitle ref={titleRef} className="line-clamp-3" />
-      <ToastDescription ref={descriptionRef} className="line-clamp-4">
-        {description}
-      </ToastDescription>
+      <ToastTitle ref={titleRef} className="line-clamp-3">
+        {title}
+      </ToastTitle>
+      <ToastDescription ref={descriptionRef} className="line-clamp-4" />
     </div>
   )
 }
@@ -373,7 +377,7 @@ function ToastList({
           <ToastContent>
             {bar ? null : <ToastIcon type={toastItem.type} />}
             <ToastText
-              description={
+              title={
                 data?.[GENERIC_ERROR] === true && toastItem.type === "error"
                   ? t.somethingWentWrong
                   : undefined
