@@ -18,15 +18,16 @@ export function DialogCloseButton() {
       <DialogTrigger render={<Button variant="outline" />}>Share</DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Share link</DialogTitle>
+          <DialogTitle>Share session</DialogTitle>
           <DialogDescription>
-            Anyone who has this link will be able to view this.
+            Once shared, anyone with the link can read this session, but can’t
+            send messages or run tools.
           </DialogDescription>
         </DialogHeader>
         <div className="flex items-center gap-2">
           <div className="grid flex-1 gap-2">
             <Label htmlFor="link" className="sr-only">
-              Link
+              Session link
             </Label>
             <Input
               id="link"
