@@ -62,6 +62,7 @@ import {
   tabReleasedError,
 } from "./link.js";
 import type { BrowserLink } from "./link.js";
+import { refusedOutsideOwnStore } from "./cdp-policy.js";
 import { InputGate, gatedLink, reservedCdpMethod } from "./input-gate.js";
 import { TurnLeases, userInControlError } from "./lease.js";
 import { assessLoad, systemMemory } from "./load.js";
@@ -136,35 +137,6 @@ const THROTTLE_TIMEOUT_MS = 5_000;
 
 /** The page a tab opens or navigates to; see service.ts's browserUrl. */
 export type UrlCheck = (raw: unknown, blankWhenEmpty: boolean) => string;
-
-/**
- * Raw CDP methods the chrome backend refuses: other targets, the browser itself, every way to
- * read or write the user's cookies and stores or to intercept their traffic, the page's security
- * state, files from the user's disk and where downloads go. Chrome holds the user's real
- * sign-ins; the page scripts use none of these. The extension refuses the same list.
- */
-const CHROME_REFUSED_DOMAINS = [
-  "Target.",
-  "Browser.",
-  "Storage.",
-  "Fetch.",
-  "Extensions.",
-  "Tethering.",
-  "Security.",
-];
-const CHROME_REFUSED_METHODS = new Set([
-  "Network.getAllCookies",
-  "Network.getCookies",
-  "Network.setCookie",
-  "Network.setCookies",
-  "Network.deleteCookies",
-  "Network.clearBrowserCookies",
-  "Network.clearBrowserCache",
-  "Network.setRequestInterception",
-  // Hands the page a file from the user's disk, or decides where downloads land.
-  "DOM.setFileInputFiles",
-  "Page.setDownloadBehavior",
-]);
 
 export interface BackendRuntimeDeps {
   maxOpen?: () => number;
@@ -837,7 +809,7 @@ export class BrowserBackendRuntime {
     // A browser whose cookie store this server may not touch (the user's Chrome, or the person's
     // browser a hub relays) is held to the stricter list.
     if (!this.link.capabilities.cookieStore) {
-      if (refusedOutsideOwnStore(method)) {
+      if (refusedOutsideOwnStore(method, params)) {
         throw new HttpError(
           403,
           "cdp_refused",
@@ -1367,14 +1339,6 @@ export class BrowserBackendRuntime {
       }
     }, this.timing.publishDelayMs);
   }
-}
-
-/** Whether a raw CDP method is refused on a browser whose cookie store is not this server's. */
-export function refusedOutsideOwnStore(method: string): boolean {
-  return (
-    CHROME_REFUSED_METHODS.has(method) ||
-    CHROME_REFUSED_DOMAINS.some((domain) => method.startsWith(domain))
-  );
 }
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
