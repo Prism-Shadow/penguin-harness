@@ -3,6 +3,7 @@
 - **Date:** 2026-12-10
 - **Type:** feat
 - **Scope:** `web`, `ui`, `workspace`, `desktop`
+- **PR:** [#2140](https://github.com/Prism-Shadow/penguin-harness/pull/2140)
 - **Issue:** [#2106](https://github.com/Prism-Shadow/penguin-harness/issues/2106)
 
 [English](2026-12-10-download-manager.md)
