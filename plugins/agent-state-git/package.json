@@ -40,7 +40,8 @@
     "ifaces.json",
     "LICENSE",
     "THIRD-PARTY-NOTICES.md",
-    "licenses"
+    "licenses",
+    "docs"
   ],
   "publishConfig": {
     "access": "public"
@@ -49,11 +50,12 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "bench": "vitest run --config vitest.bench.config.ts",
-    "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json && tsup && node src/pack/stage.mjs --host",
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && tsup && node src/pack/stage.mjs --host && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs",
     "prepack": "node src/pack/stage.mjs"
   },
   "devDependencies": {
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-workbench": "workspace:*",
     "dugite": "3.3.3",
     "tar": "^7.5.21",
     "tsup": "^8.3.0",

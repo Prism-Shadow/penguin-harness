@@ -30,7 +30,7 @@ import { useCompany } from "../../lib/company-context";
 import { parseOrgKey } from "../../lib/company-nav";
 import { UserMenu } from "./user-menu";
 import { isCurrentPath, renderRouterLink } from "./router-link";
-import { DRAFT_SESSION_ID, useNewChat } from "../../features/chat";
+import { DRAFT_SESSION_ID, useNewChat } from "@prismshadow/penguin-library-session/web";
 
 /**
  * The folded navigation column: the unfold button on top (in the desktop window it is the title
@@ -211,11 +211,7 @@ export function CollapsedRail({ onExpand }: { onExpand?: () => void }) {
                   toggle();
                 }}
               >
-                <UserAvatar
-                  userId={user?.userId ?? "?"}
-                  {...(user?.displayName !== undefined ? { displayName: user.displayName } : {})}
-                  {...(user?.avatar !== undefined ? { avatar: user.avatar } : {})}
-                >
+                <UserAvatar {...(user?.avatar !== undefined ? { avatar: user.avatar } : {})}>
                   {/* Update reminder, mirroring the pinned sidebar's avatar: the App info row sits
                       in the menu this opens, and the label above names what is waiting. */}
                   {badges.software !== null && <UpdateDot />}

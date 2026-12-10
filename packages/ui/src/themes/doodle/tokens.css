@@ -255,6 +255,12 @@
   --ui-icon-tint-teal: #1b7a70;
   --ui-icon-tint-slate: #635348;
 
+  /* App tiles: the shadow an app icon casts (its colours are its own): an inked edge and a short offset shadow, a sticker. */
+  --ui-app-tile-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 0 1.5px rgb(64 46 64 / 0.55),
+    0 2px 0 rgb(64 46 64 / 0.3);
+  --ui-app-tile-shadow-sm: 0 0 0 1px rgb(64 46 64 / 0.55), 0 1px 0 rgb(64 46 64 / 0.3);
+
   /* ---- Focus, selection and scrollbar ---- */
   --ui-focus-ring: 2px solid #8f2d3d;
   --ui-focus-ring-input: 0 0 0 2px rgb(143 45 61 / 0.32);
@@ -389,6 +395,11 @@
   --ui-icon-tint-green: #82c796;
   --ui-icon-tint-teal: #6ec9bc;
   --ui-icon-tint-slate: #b5a99a;
+
+  --ui-app-tile-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.1), 0 0 0 1.5px rgb(249 239 246 / 0.35),
+    0 2px 0 rgb(0 0 0 / 0.45);
+  --ui-app-tile-shadow-sm: 0 0 0 1px rgb(249 239 246 / 0.35), 0 1px 0 rgb(0 0 0 / 0.45);
 
   /* ---- Focus, selection and scrollbar ---- */
   --ui-focus-ring: 2px solid #f78fa0;

@@ -29,7 +29,7 @@ interface ServiceUnderTest {
   confinerFor(policyOf: () => { mode: "workspace-write" }): SpawnConfiner;
 }
 const { SandboxService } = (await import(
-  fileURLToPath(new URL("../../../packages/server/src/sandbox/index.ts", import.meta.url))
+  fileURLToPath(new URL("../../../library/sandbox/src/service.ts", import.meta.url))
 )) as {
   SandboxService: new (
     registrations: Iterable<[string, SandboxProviderSource]>,

@@ -8,6 +8,8 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
  */
 @Component({
   contributes: {
+    "PluginLibraryModule.docs": [{ id: "penguin-testing-electron.docs", path: "docs" }],
+    "DocsModule.entries": [{ id: "penguin-testing-electron.server.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "penguin-testing-electron.card",

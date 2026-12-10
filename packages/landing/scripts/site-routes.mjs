@@ -121,12 +121,7 @@ export function rfcRoutes() {
   if (existsSync(RFCS_DIR)) {
     for (const file of readdirSync(RFCS_DIR)) {
       if (!/^PRFC-\d+-.+\.md$/.test(file) || file.endsWith(".zh.md")) continue;
-      const raw = readFileSync(join(RFCS_DIR, file), "utf8");
-      const bodyIdx = raw.indexOf("\n## ");
-      const header = bodyIdx === -1 ? raw : raw.slice(0, bodyIdx);
-      if (/\blanded\b|lands on the default branch|native to this repository|落地/.test(header)) {
-        ids.add(file.replace(/\.md$/, ""));
-      }
+      ids.add(file.replace(/\.md$/, ""));
     }
   }
   return [{ route: "/rfcs/" }, ...[...ids].sort().map((id) => ({ route: `/rfcs/${id}/` }))];

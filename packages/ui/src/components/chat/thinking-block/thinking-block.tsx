@@ -13,12 +13,18 @@ import {
   DisclosureRow,
   activityState,
 } from "../../layout/disclosure-row/disclosure-row";
+import type { ActivityKind } from "../../layout/disclosure-row/disclosure-row";
 import { LiveDuration, formatDuration } from "../../feedback/duration-slot/duration-slot";
 import { StatusIcon } from "../../icons/status-icon/status-icon";
 import type { RunState } from "../../icons/status-icon/status-icon";
 import { StreamText } from "../stream-text/stream-text";
 
 export interface ThinkingBlockProps {
+  /**
+   * What the row's activity hook names: the agent's thinking by default, or a harness event that
+   * writes prose the same way (a compaction's summary, in the thinking row's anatomy).
+   */
+  kind?: Extract<ActivityKind, "thinking" | "event">;
   /** Running while the text streams, failed when it stopped short, done otherwise. */
   state: Extract<RunState, "running" | "done" | "failed">;
   /** The status icon's accessible name and tooltip ("Running", "Done", why a failed step stopped). */
@@ -36,6 +42,7 @@ export interface ThinkingBlockProps {
 }
 
 export function ThinkingBlock({
+  kind = "thinking",
   state,
   stateLabel,
   label,
@@ -48,7 +55,7 @@ export function ThinkingBlock({
   return (
     <DisclosureRow
       sticky
-      activity={{ kind: "thinking", state: activityState(state) }}
+      activity={{ kind, state: activityState(state) }}
       icon={<StatusIcon state={state} label={stateLabel} />}
       label={label}
       trailing={

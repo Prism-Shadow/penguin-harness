@@ -354,9 +354,11 @@ export interface SessionRef {
 }
 
 /**
- * Resolves a session argument: a full session id is used as-is; anything else is a
- * fragment matched as a substring over the project's sessions (all agents). Exactly one
- * match resolves; zero or several are errors — the ambiguous error lists the candidates.
+ * Resolves a session argument: a full session id is used as-is, and so is any id one of the
+ * project's sessions (all agents) has exactly — an imported id need not look like a minted
+ * one. Anything else is a fragment matched as a substring over those sessions. Exactly one
+ * match resolves; zero or several are errors — the ambiguous error lists the candidates. A
+ * blank argument matches nothing.
  */
 export async function resolveSessionRef(
   client: ServerClient,
@@ -365,6 +367,7 @@ export async function resolveSessionRef(
   t: ClientMessages,
 ): Promise<string> {
   const trimmed = ref.trim();
+  if (trimmed === "") throw new Error(t.client.sessionNotFound(ref, projectId));
   if (SESSION_ID_RE.test(trimmed)) return trimmed;
   const { agents } = await client.request<{ agents: Array<{ agentId: string }> }>(
     "GET",
@@ -377,6 +380,8 @@ export async function resolveSessionRef(
       `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agent.agentId)}/sessions`,
     );
     for (const s of sessions) {
+      // An exact id wins over the fragments it is part of (an imported `task-1` beside `task-10`).
+      if (s.sessionId === trimmed) return trimmed;
       if (s.sessionId.includes(trimmed)) candidates.push(s.sessionId);
     }
   }

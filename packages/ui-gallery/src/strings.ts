@@ -147,7 +147,7 @@ export const zh = {
       title: "对话 · 自进化一轮",
       description:
         "通用智能体用默认 RSI 工具包优化文档专家：读取 Reference 分数和失分最多的用例的 Trace，给 Agent State 做快照后修改，由并行的评测子智能体逐题评测，新版本分数更高，于是保留。",
-      how: "侧栏 › 通用智能体 › 「在文档问答 v1 上优化文档专家」。从评估中心 › 某个 Benchmark › 使用 › 优化 开始一轮。",
+      how: "侧栏 › 通用智能体 › 「在文档问答 v1 上优化文档专家」。从应用中心 › 自进化工作台 › 某个 Benchmark › 使用 › 优化 › 开始 发起一轮。",
     },
     "chat-new": {
       title: "新对话",
@@ -197,15 +197,23 @@ export const zh = {
         "三十天的用量：Token、花费、请求数与成功率，按日期、智能体、模型或会话分组，附错误面板。",
       how: "侧栏 › 成本中心。",
     },
+    tasks: {
+      title: "任务管理器",
+      description:
+        "正在运行的任务树：每个页面一节，页面开出的每个会话一张卡片，会话下是它启动的进程及其 CPU 与内存占用；旁边是页面与整棵树的 Token 总开销。",
+      how: "应用中心 › 任务管理器。",
+    },
     benchmark: {
-      title: "评估中心",
-      description: "评估任务列表：已发布与草稿状态、用例数、历次评估的分数走势。",
-      how: "侧栏 › 评估中心。",
+      title: "自进化工作台",
+      description:
+        "默认 Agent 的工作台，在应用窗口中打开：它的 Benchmark 列表，已发布与草稿状态、用例数、历次评估的分数走势。",
+      how: "应用中心 › 自进化工作台。",
     },
     "benchmark-detail": {
-      title: "评估详情",
-      description: "一个评估任务：分数曲线、每轮评估的用例得分、用例的题面与评分标准文件。",
-      how: "评估中心 › 任意一个评估任务。",
+      title: "Benchmark 详情",
+      description:
+        "自进化工作台里的一个 Benchmark：分数曲线、每轮评估的用例得分、用例的题面与评分标准文件，以及从这里发起的任务。",
+      how: "应用中心 › 自进化工作台 › 任意一个 Benchmark。",
     },
     settings: {
       title: "设置",
@@ -397,7 +405,14 @@ export const zh = {
     duplicateNames: "同一路径的多个名字",
     iconMarks: "组件标记",
     appIcons: "应用图标",
-    appIconsAside: "系统应用：页面字形画在应用图标的形状上，各尺寸同一形状",
+    appIconsAside:
+      "每个应用一枚自己的全彩图标，像手机桌面一样：一个精心绘制的物体，两三个色调，光从上方来，一道柔和阴影把它托离底板。约一半用饱和底配白色物体，一半用白底配鲜艳物体，颜色固定、不随主题变化；侧边栏把同一幅画放进小圆，其他界面画它的线条字形。没有自带图标的应用一律用默认应用图标，从不用首字母",
+    appIconForm: { tile: "应用中心", favicon: "侧边栏", bare: "其他界面" },
+    appIconDefault: "默认应用图标",
+    appIconSheet: "应用图标总表",
+    appIconSheetAside: (n: number) => `${n} 个图标，128 / 64 / 32 / 20 / 16 / 14 px`,
+    appIconGrey: "灰度 20 px",
+    appIconGreyAside: "去掉颜色只看轮廓：任意两个图标都不应读成同一个",
     durations: "时长 × 缓动",
     reducedNote: "已减弱动效：每个变化直接呈现终态。",
     liveSignal: "实时信号",
@@ -918,6 +933,8 @@ export const zh = {
       retry: "重试",
       calloutTitle: "模板里缺少记忆占位符",
       calloutBody: "在提示词模板里插入占位符后，记忆才会注入对话。",
+      wrappedBody:
+        "有 2 个插件源无法读取。第一行说明现象，其余各行逐条列出原因，圆点应停在第一行，而不是整个提示条的正中。\n渠道 [0] 缺少 url\n渠道 [1] 无法连接",
       todo: "页面待办",
       todoText: "有 3 个技能可更新",
       todoAction: "全部更新",
@@ -1348,7 +1365,8 @@ export const zh = {
       appIcon: "应用图标的形状",
       appIconAside:
         "所有应用与分组共用一个圆角方形；圆角随图标缩放，小图标与大图标是同一个形状。切换主题可看到各主题的圆角",
-      appIconLetter: "首字母方块",
+      userPicture: "上传的头像",
+      appIconDefault: "默认应用图标",
       appIconFolder: "分组",
       userNames: ["admin", "演示管理员"] as readonly string[],
       agents: [
@@ -1940,7 +1958,8 @@ export const zh = {
     },
     layout: {
       page: "页面与页头",
-      pageHint: "页头只有一个展示标题，不加眉题；返回在标题上方，操作在标题行末尾。",
+      pageHint:
+        "页头只有一个展示标题，不加眉题；返回在标题上方，操作在标题行末尾，页面搜索框排在操作之首。",
       pageTitle: "智能体",
       pageInfo: "每个智能体有自己的提示词、工具、技能与记忆。",
       pageDescription: "当前项目里的 4 个智能体。",
@@ -2026,9 +2045,27 @@ export const zh = {
       appsRunning: "运行中",
       appsBuilding: "构建中",
       appsFailed: "加载失败",
-      appsRestore: "恢复",
-      appsMinimize: "最小化",
-      appsSettings: "在 Agent 设置中查看",
+      appsFullScreen: "全屏",
+      appsReload: "刷新",
+      appsClose: "关闭",
+      launch: "启动图块",
+      launchHint:
+        "打开东西用的图块：应用图标在上、名称在下，最多两行，停靠栏的启动页与应用中心同用这一种。启动页的图块一律是中性底色上的主题字形，与「+」菜单相同；应用自己的图标只出现在应用中心。列数按网格自身的宽度取，每行尽量一样多；矮的底部停靠栏改为图标与名称并排的行。方向键按网格移动焦点，Enter 打开。",
+      launchDock: "右侧停靠栏的启动页",
+      launchBand: "底部停靠栏的启动页",
+      launchLabel: "启动页",
+      launchNames: {
+        appCenter: "应用中心",
+        agents: "智能体面板",
+        terminal: "命令行终端",
+        files: "文件浏览",
+        memory: "记忆",
+        trace: "轨迹观测",
+        remote: "远程控制",
+        schedules: "定时任务",
+        browser: "浏览器",
+      },
+      launchShortcut: "Ctrl+`",
     },
     data: {
       reviewList: {
@@ -2114,6 +2151,13 @@ export const zh = {
       log: "日志",
       logHint: "仍在运行的任务：最后一行用正文墨色。",
       logLabel: "更新输出",
+      steps: "步骤线与日志折叠",
+      stepsHint:
+        "一次运行的步骤，每步一行：完成、进行中、失败、未开始；步骤名在运行中不改写。其下是默认收起的日志，展开后可整体复制。机器任务与插件安装共用。",
+      stepNames: ["下载插件包", "启动服务端模块", "添加到「写作助手」", "准备应用"],
+      stepFailed: "npm 没有回应：registry.example.com 无法连接。",
+      showLog: "显示日志",
+      copyLog: "复制日志",
       cards: "条目卡片",
       cardsHint:
         "卡片主体是一个打开详情的按钮，操作在主体之外；卡片够宽时操作显示文字，否则只显示图形，文字作为悬停提示。下方同一组卡片放在 360px 宽的栏里。",
@@ -2369,6 +2413,24 @@ export const zh = {
       inCard: "在机器卡片中",
       inCardHint:
         "没有任务时占卡片中段；栏窄时两个操作一起换到句子下面；按下即置灰，下一次尝试开始才恢复。",
+      inBox: "在输入框上",
+      inBoxHint:
+        "对话所在的机器连不上时，状态盖在这个对话的输入框上，而不是对话顶部：一句标题、机器自己的重试行（重试中为「立即重试」「放弃重试」，停下后为「重试」「去机器管理」），再是一行淡色说明。输入框里的内容留在原处、不画出来，输入框的大小与圆角不变；对话记录照常可读。机器回来后，框内写明正在更新对话记录，读完即恢复输入框。",
+      boxDraft: "再看一下 hooks 类别里答错的那几个用例",
+      boxSend: "发送",
+      boxUnreachable: (alias: string) => `暂时连不上 ${alias}`,
+      boxStoppedTrying: (alias: string) => `连不上 ${alias}`,
+      boxServerStopped: (alias: string) => `${alias} 上的服务已停止`,
+      boxNote: "连上之前不能发送消息，已输入的内容会保留。",
+      boxRefreshing: (alias: string) => `${alias} 已重新连接，正在更新对话记录`,
+      boxWorking: (alias: string) => `正在重启 ${alias} 上的服务`,
+      boxWorkingStep: "等待服务启动",
+      inDock: "在停靠面板上",
+      inDockHint:
+        "同一时刻，停靠面板与输入框说同一件事：同一套遮罩盖住面板的内容区（每个面板都盖，标签条与收起、关闭按钮照常可用），面板留在原处、不画出来，终端的回滚内容与未保存的文字都不丢；末行淡色说明连上后面板自动恢复。机器回来即撤下，面板接着工作。",
+      dockNote: "连上后面板自动恢复。",
+      dockPane:
+        "$ tail -f build.log\n[12:04:11] 编译 packages/ui …\n[12:04:19] 编译 packages/web …",
       inChat: "在对话中",
       inChatHint:
         "模型请求重试时是对话里的一行文字，与「[已中断]」同一样式：中括号标签、第几次请求与倒计时、括号里的简短原因与 HTTP 状态码，再是同一行里的中括号文字操作。等待时有「立即重试」「放弃重试」，每个状态都有「详情」。重试用尽或在等待中被中断时为「[请求失败]」，作为最后一行带「重试」；无法重试的错误为「[错误]」。服务方原话不写在行里，在详情里。更早的对话加载失败时，对话顶部也是这样一行。",
@@ -2486,16 +2548,20 @@ export const zh = {
       placeholder: "输入消息…",
     },
     showcase: {
-      generated: "生成封面",
-      generatedHint: "每种色调配每种底纹：图块上是一个内置插件自己的图标，角上是产品标志。",
-      logoOnly: "没有图标",
-      logoOnlyHint: "插件没有自己的图标时，产品标志占据中间的图块，角上不再重复；四种底纹各一。",
-      states: "状态",
-      statesHint:
-        "图片在途时先铺它主色的底，不画生成封面；加载完成后图片淡入；加载失败时换成生成封面。",
-      loading: "加载中：主色的底",
-      loaded: "已加载",
-      fallback: "加载失败：生成封面",
+      generated: "图标封面",
+      generatedHint:
+        "没有截图的插件用自己的全彩应用图标作封面：图标放大居中，底色是取自图标主色的浅色调；没有底纹与角标。",
+      logoOnly: "第三方插件的图标",
+      logoOnlyHint:
+        "第三方的单色线条图标以白色画在按其地址选定的饱和底板上；位图图标铺满图块，底色不着色；没有图标或图标加载失败时为默认应用图标。",
+      lineIcon: "线条图标",
+      pictureIcon: "位图图标",
+      noIcon: "没有图标",
+      screenshotCover: "截图封面",
+      screenshotCoverHint:
+        "界面确有特色的插件可选用一张自己界面的真实截图作封面：截图铺满同一个框，顶部对齐，带一圈细边；加载失败时退回图标封面。",
+      screenshot: "截图",
+      screenshotBroken: "截图加载失败",
       layoutLabel: "布局",
       cardView: "卡片视图",
       listView: "列表视图",
@@ -2503,7 +2569,15 @@ export const zh = {
       cardsHint:
         "短文字、带来源机器的超长文字、带标签与信息行和两个操作的卡片、什么都不带的卡片、Web App 市场的卡片（版本标签与两个单行文字操作的操作条，第二个不可用，悬停说明原因），以及列表读取中的占位。右上角的图标把本板的各个网格在卡片与列表之间切换。",
       marketCaption:
-        "Web App 市场的卡片：列表里每张一行——图标块、名称与其下的描述，同一行末是安装操作（「安装」或几个 Agent 已装）与「快速调用」——放得下两行时并排两行。",
+        "Web App 市场的卡片视图：每张卡片只有一个操作——未安装时「安装」，已装到 Agent 时「打开」。",
+      storeList: "商店列表",
+      storeListHint:
+        "Web App 插件市场的默认视图：每行是应用图标、名称、一行描述、可选的浅色信息行，行末恰好一个操作（安装 / 打开 / 已安装）；点行的其余部分打开详情。放得下时并排两列。下方是安装导引的步骤条：已完成、当前与未到三种状态。",
+      storeOpen: "打开",
+      storeInstalled: "已安装",
+      storeMeta: (agents: number) => `v0.2.18 · ${agents} 个 Agent 在用`,
+      stepTrailCaption: "安装导引的步骤条，停在第二步",
+      steps: ["概览", "安装位置", "安装", "完成"],
       shortTitle: "目标模式",
       shortDescription: "让会话循环推进一个目标直到完成。",
       longTitle: "智能体公司：组织、员工协议、CEO、人事、财务、科研与镜像公司的完整操作手册",
@@ -2517,7 +2591,6 @@ export const zh = {
       barTitle: "Bento 幻灯片",
       barDescription: "一句话生成可直接演示的幻灯片。",
       barInstall: "安装",
-      barInstalledOn: (n: number) => `${n} 个 Agent 已装`,
       barQuickHint: "请先为当前智能体安装",
       tagSelected: "精选",
       tagCategory: "办公效率",

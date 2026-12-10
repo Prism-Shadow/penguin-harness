@@ -158,10 +158,19 @@ is in [Architecture → Division of responsibilities](https://penguin.ooo/docs/a
 ## Quality gates
 
 PRs and pushes to `main` use pnpm's dependency graph to select changed packages and
-their downstream consumers. CI builds their dependencies, then runs typechecks and tests.
-Browser and site suites run on Linux; affected native runtime packages also run on macOS
-and Windows. Changes to shared build scripts, the lockfile or unclassified inputs select
-the whole workspace. The plan job lists the selection and its reason.
+their downstream consumers. CI builds their dependencies, then runs typechecks and tests,
+on Linux only. macOS and Windows run in the nightly workflow (the whole workspace on all
+three platforms) and before every release; browser and site suites run there only in that
+full pass. A PR that touches OS-sensitive input — the plan job's summary says so — can run
+macOS and Windows before merging, with the `ci:full` label or
+`gh workflow run ci.yml --ref <branch> -f platforms=all`. The label runs once, when it is
+added, against the PR's head at that moment; after new commits, remove it and add it again (or
+run the `gh workflow run` command) to test the new head. Changes to shared build scripts,
+the lockfile or unclassified inputs select the whole workspace. The plan job lists the
+selection and its reason. A failing scheduled nightly run opens a `nightly-failure` issue with
+its failed jobs, their OS and first error lines; later failing runs comment on that issue and the
+next green run closes it. Jobs that never got a hosted runner are listed as runner capacity, not as
+failures.
 
 Core, server and web tests collect branch and line coverage during their Linux run; each
 shard uploads LCOV and JSON summaries. There is no arbitrary coverage threshold. Add
@@ -189,8 +198,11 @@ pnpm test           # unit suites for every package
 Working on this repo with a coding agent: [`.agents/skills/penguin-harness-dev/`](../.agents/skills/penguin-harness-dev/SKILL.md)
 collects the conventions that are easy to get wrong from the outside — the two-repo symlink
 layout, the CI-parity chain, the record-and-ship contract, the model catalog's pricing rules,
-and the seams that are intentional. `.claude` is a symlink to `.agents`, so a Claude Code
-session and any other agent read the same directory.
+and the seams that are intentional. For design RFCs and changelogs, always use the bundled
+[ArtificialSpectrum (`artspec`)](https://github.com/Prism-Shadow/artspec) skills
+[`.agents/skills/artspec-rfcs/`](../.agents/skills/artspec-rfcs/SKILL.md) and
+[`.agents/skills/artspec-changelog/`](../.agents/skills/artspec-changelog/SKILL.md). `.claude`
+is a symlink to `.agents`, so a Claude Code session and any other agent read the same directory.
 
 End-to-end suites (optional locally, slower):
 
@@ -289,15 +301,17 @@ For smaller tasks (bug fixes, minor refactors, performance optimizations), an RF
    the top.
 
 2. **Submit an RFC PR** to this repository, adding your document under `rfcs/`. The RFC is
-   reviewed before any implementation begins — design and code reviews are separate.
+   reviewed before any implementation begins — design and code reviews are separate. The PR is
+   labeled `request-for-comments` automatically.
 
-3. **Implementation PRs reference the RFC** — mention the RFC number in your implementation PR title
-   or body so readers can find the design behind the code. RFC and implementation merge independently:
-   an RFC can be approved while implementation is still in draft, or vice versa.
+3. **Implementation PRs reference the RFC** — link the RFC in your implementation PR description
+   so reviewers have design context, and do not write PR links into the RFC's header. RFC and
+   implementation merge independently: an RFC can be approved while implementation is still in
+   draft, or vice versa.
 
-4. **Modify an approved RFC carefully**: once an RFC lands, changes should be rare. If you must update
-   it, raise the version number (e.g., `v1.0.0` → `v2.0.0`) and document the change in a `## Changes`
-   section at the end of the file. See the template for the format.
+4. **Modify an approved RFC carefully**: once an RFC lands, changes should be rare. If you must change
+   its body, raise the version number (e.g., `v1.0.0` → `v2.0.0`) and document the change in a
+   `## Changes` section at the end of the file. See the template for the format.
 
 ### RFC format and required sections
 
@@ -310,17 +324,27 @@ Every RFC must include:
 - **Drawbacks** — what could go wrong, what we give up
 - **Rationale and alternatives** — why this design, what else was considered
 - **Unresolved questions** — what will be decided during implementation or after merging
+- **Changes** — every revision as a `### vX.Y.Z` heading, starting at `v1.0.0`
+
+**Invariants** is optional ([PRFC-0022](../rfcs/PRFC-0022-rfc-invariant.md)). The header holds only
+`Feature Name`, `Start Date` and optionally `Related`: the RFC page computes the current version from
+`## Changes`, and the related PRs and the update time from the `request-for-comments` pull requests.
 
 See [`rfcs/TEMPLATE.md`](../rfcs/TEMPLATE.md) for a complete example and filling guide.
 
 ### Continuous integration for RFCs
 
-Pull requests that modify `rfcs/` are checked for:
+Always draft and review RFCs with the bundled [`artspec-rfcs`](../.agents/skills/artspec-rfcs/SKILL.md)
+skill. Pull requests that modify `rfcs/` are checked by the reusable `artspec` workflow
+(`.github/workflows/check-rfcs.yml`, configured via `artspec.config.json`; run locally with
+`pnpm --filter @prismshadow/penguin-landing exec artspec check-rfcs --base origin/main`):
 
-- Proper file naming (`PRFC-NNNN-slug.md`)
-- Consecutive numbering and no unexpected duplicates
-- Presence of required sections (Summary, Motivation, etc.)
-- For existing RFCs: version bump and `## Changes` section when content is modified
+- Proper file naming (`PRFC-NNNN-slug.md` with its `.zh.md` pair) and no unexpected duplicate numbers
+- Presence of required sections (Summary, Motivation, Reference-level explanation, Changes)
+- SemVer `## Changes` versions, the same in both languages, with **at most one new SemVer entry per RFC per PR**; well-formed `## Invariants` entries
+- No hand-kept header lines (`PRFC PR`, `Implementation PR`, `Rev`, provenance markers) and no new GitHub code permalinks (`/blob/`, `/tree/`, `/commit/`)
+- For existing RFCs: a version bump in `## Changes` when the body is modified
+- A checked `artspec-rfcs` confirmation box in the PR description
 
 If any check fails, CI will report the error and suggest corrections.
 

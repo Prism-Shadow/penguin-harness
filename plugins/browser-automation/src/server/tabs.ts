@@ -9,9 +9,13 @@
  * Web App to create (POST /tabs, or a popup the shell turned into a request): the page creates
  * the <webview>, learns its webContents id, and claims the request with it — the first claim
  * wins, and a second window's claim is a duplicate it should remove.
+ *
+ * A tab's fixed page size (`viewport`, set by `resize`) is another fact the far side does not
+ * report: it is kept here beside the tab and laid over what the shell or the extension says, so
+ * every tab list carries it, and it goes with the tab. A popup's request carries its opener's.
  */
 import { randomUUID } from "node:crypto";
-import type { BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
+import type { BuiltinBrowserTab, BuiltinBrowserViewport } from "@prismshadow/penguin-server/api";
 
 /** How long an unclaimed open request stays claimable. */
 const OPEN_REQUEST_TTL_MS = 60_000;
@@ -24,7 +28,11 @@ export interface OpenRequest {
   /** The tab whose popup (or "Open link in new tab") this is. */
   openerTabId?: number;
   sessionId?: string;
+  /** The machine `sessionId` lives on, for a page a machine's Session owns (through its channel). */
+  machineId?: string;
   partition?: string;
+  /** The page size the tab starts with: its opener's. */
+  viewport?: BuiltinBrowserViewport;
   createdAt: number;
   /** The tab that claimed it; null until then. */
   claimedTabId: number | null;
@@ -50,6 +58,9 @@ export class TabRegistry {
   private active: number | null = null;
   private readonly partitions = new Map<number, string>();
   private readonly owners = new Map<number, string>();
+  private readonly viewports = new Map<number, BuiltinBrowserViewport>();
+  /** For a page a machine's Session owns: that machine (its Session is in `owners`). */
+  private readonly machines = new Map<number, string>();
   private readonly activeBySession = new Map<string, number>();
   /** A tab activated before the shell reported it. */
   private pendingActive: number | null = null;
@@ -74,32 +85,73 @@ export class TabRegistry {
     return this.list(sessionId).at(-1)?.id ?? null;
   }
 
-  /** Transfer existing pages and pending popups without recreating their guests. */
-  adoptSession(fromSessionId: string, sessionId: string): void {
-    if (fromSessionId === sessionId) return;
+  /**
+   * The Session that owns a tab from now on: one a hub names (on a machine), or a machine's
+   * Session a page was opened for (on the hub; `machineId` names that machine).
+   */
+  own(id: number, sessionId: string, machineId?: string): void {
+    this.owners.set(id, sessionId);
+    if (machineId !== undefined) this.machines.set(id, machineId);
+    const tab = this.tabs.get(id);
+    if (tab !== undefined) this.tabs.set(id, this.owned(tab));
+  }
+
+  /**
+   * Transfer existing pages and pending popups without recreating their guests. A draft that
+   * became a Session on a machine names that machine: its pages are held for that machine's
+   * Session from now on. Returns the pages moved.
+   */
+  adoptSession(fromSessionId: string, sessionId: string, machineId?: string): number[] {
+    if (fromSessionId === sessionId) return [];
     const active = this.activeFor(fromSessionId);
     const targetActive = this.activeFor(sessionId);
+    const moved: number[] = [];
     for (const [id, owner] of this.owners) {
       if (owner !== fromSessionId) continue;
       this.owners.set(id, sessionId);
+      if (machineId !== undefined) this.machines.set(id, machineId);
+      moved.push(id);
       const tab = this.tabs.get(id);
-      if (tab) this.tabs.set(id, { ...tab, sessionId });
+      if (tab) this.tabs.set(id, this.owned(tab));
     }
     for (const open of this.opens.values()) {
-      if (open.sessionId === fromSessionId) open.sessionId = sessionId;
+      if (open.sessionId !== fromSessionId) continue;
+      open.sessionId = sessionId;
+      if (machineId !== undefined) open.machineId = machineId;
     }
     this.activeBySession.delete(fromSessionId);
     if (targetActive === null && active !== null) this.activeBySession.set(sessionId, active);
+    return moved;
   }
 
   private owned(tab: BuiltinBrowserTab): BuiltinBrowserTab {
     const sessionId = this.owners.get(tab.id);
+    const machineId = this.machines.get(tab.id);
     const partition = this.partitions.get(tab.id);
+    const viewport = this.viewports.get(tab.id);
+    const { viewport: _reported, ...reported } = tab;
     return {
-      ...tab,
+      ...reported,
       ...(sessionId === undefined ? {} : { sessionId }),
+      ...(machineId === undefined ? {} : { machineId }),
       ...(partition === undefined ? {} : { partition }),
+      ...(viewport === undefined ? {} : { viewport }),
     };
+  }
+
+  /**
+   * Gives an open tab a fixed page size, or none (null: it fits the panel again). True when that
+   * changed the tab; a tab that is not open is left alone.
+   */
+  setViewport(id: number, viewport: BuiltinBrowserViewport | null): boolean {
+    const tab = this.tabs.get(id);
+    if (tab === undefined) return false;
+    const before = JSON.stringify(this.viewports.get(id) ?? null);
+    if (viewport === null) this.viewports.delete(id);
+    else this.viewports.set(id, viewport);
+    if (JSON.stringify(viewport) === before) return false;
+    this.tabs.set(id, this.owned(tab));
+    return true;
   }
 
   private rememberActive(id: number): void {
@@ -269,7 +321,9 @@ export class TabRegistry {
     activate: boolean;
     openerTabId?: number;
     sessionId?: string;
+    machineId?: string;
     partition?: string;
+    viewport?: BuiltinBrowserViewport;
   }): OpenRequest {
     this.prune();
     const state: OpenState = {
@@ -278,7 +332,9 @@ export class TabRegistry {
       activate: opts.activate,
       ...(opts.openerTabId !== undefined ? { openerTabId: opts.openerTabId } : {}),
       ...(opts.sessionId !== undefined ? { sessionId: opts.sessionId } : {}),
+      ...(opts.machineId !== undefined ? { machineId: opts.machineId } : {}),
       ...(opts.partition !== undefined ? { partition: opts.partition } : {}),
+      ...(opts.viewport !== undefined ? { viewport: opts.viewport } : {}),
       createdAt: this.now(),
       claimedTabId: null,
       waiters: new Set(),
@@ -300,8 +356,10 @@ export class TabRegistry {
     state.claimedTabId = tabId;
     if (!this.tabs.has(tabId)) this.claimedBeforeTab.add(tabId);
     if (state.partition !== undefined) this.partitions.set(tabId, state.partition);
+    if (state.viewport !== undefined) this.viewports.set(tabId, state.viewport);
     if (state.sessionId !== undefined) {
       this.owners.set(tabId, state.sessionId);
+      if (state.machineId !== undefined) this.machines.set(tabId, state.machineId);
       if (state.activate) this.rememberActive(tabId);
     }
     const tab = this.tabs.get(tabId);
@@ -376,7 +434,9 @@ export class TabRegistry {
     if (owner !== undefined && this.activeBySession.get(owner) === id)
       this.activeBySession.delete(owner);
     this.owners.delete(id);
+    this.machines.delete(id);
     this.partitions.delete(id);
+    this.viewports.delete(id);
   }
 
   private settleFirstPage(id: number, started: boolean): void {
