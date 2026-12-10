@@ -13,7 +13,8 @@
  *   read from disk, so a path outside every root is refused the same way whether or not it exists.
  *   It is checked again on the real path (symlinks resolved), so a link cannot lead out.
  * - **Secrets.** A Project config or an Agent vault is refused by name wherever it lies, written
- *   or resolved: a workspace pointed at a wide directory would otherwise hold one.
+ *   or resolved, in any spelling the file system would open as that name: a workspace pointed at
+ *   a wide directory would otherwise hold one.
  *
  * The answer is the root and the path under it, which the workspace file handlers serve with their
  * own confinement and the same hardening a Files panel read gets.
@@ -37,8 +38,20 @@ function refused(cited: string, why: string): HttpError {
   return new HttpError(403, "org_file_refused", `${cited} ${why}`);
 }
 
+/**
+ * A file name as a file system that ignores case, trailing dots and spaces, or a `:stream` suffix
+ * (macOS, Windows) would open it, so `.Vault.TOML` or `.vault.toml.` cannot slip past the names.
+ */
+function openedName(p: string): string {
+  return path
+    .basename(p)
+    .replace(/:.*$/, "")
+    .replace(/[. ]+$/, "")
+    .toLowerCase();
+}
+
 function refuseSecret(p: string, cited: string): void {
-  if (SECRET_NAMES.has(path.basename(p))) throw refused(cited, "cannot be opened from here.");
+  if (SECRET_NAMES.has(openedName(p))) throw refused(cited, "cannot be opened from here.");
 }
 
 /** The absolute path a citation names, or null when it names none. */

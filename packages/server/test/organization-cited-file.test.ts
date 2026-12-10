@@ -11,7 +11,8 @@
  * - Given a path outside every root, the answer is the same 403 whether something exists there or
  *   not, so the route cannot be used to probe the host's disk.
  * - Given a Project config or an Agent vault inside a root (a workspace pointed at the Project
- *   directory), or a link in a workspace that resolves to one, it is refused by name.
+ *   directory), in any letter case or with a trailing dot, or a link in a workspace that resolves
+ *   to one, it is refused by name.
  * - Given an employee's workspace re-pointed elsewhere, its old directory stops being served.
  * - Given nothing at the path, or a directory, the answer is 404; given no path or a relative
  *   one, 400; given a caller outside the Project, 404.
@@ -134,6 +135,9 @@ describe("opening a cited organization file", () => {
       for (const cited of [
         "<app_data_dir>/.project_config.toml",
         "<app_data_dir>/agents/acme_dev/agent_state/.vault.toml",
+        // Spellings a case-insensitive or Windows file system opens as the vault.
+        "<app_data_dir>/agents/acme_dev/agent_state/.Vault.TOML",
+        "<app_data_dir>/agents/acme_dev/agent_state/.vault.toml.",
       ]) {
         const res = await open(cited);
         expect(res.status).toBe(403);
