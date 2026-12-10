@@ -110,7 +110,9 @@ export async function unpackAgentZip(
         if (part === "agent_state") return keep(rel);
         if (isAppDataEntry(rel)) return keep(rel);
         return (
-          part === "traces" && DATE_DIR.test(date ?? "") && parsePackageTraceFile(file ?? "") !== null
+          part === "traces" &&
+          DATE_DIR.test(date ?? "") &&
+          parsePackageTraceFile(file ?? "") !== null
         );
       },
     });
