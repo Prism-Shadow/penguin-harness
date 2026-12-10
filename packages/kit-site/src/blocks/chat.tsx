@@ -1,7 +1,7 @@
 import * as React from "react"
 import { FileCodeIcon, TerminalIcon } from "lucide-react"
 // PenguinHarness's own sidebar draws Kubai line icons sized by NavIcon to match Lucide, toggle included.
-import { LoaderCircleIcon, PlusIcon, SearchIcon, SidebarIcon } from "kubai-icons-react/line"
+import { HourglassIcon, LoaderCircleIcon, PlusIcon, SearchIcon, SidebarIcon } from "kubai-icons-react/line"
 import { NavIcon } from "../site/nav-icon"
 
 import {
@@ -73,7 +73,7 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
-import { machineName, machines, models as allModels, sessionAge, sessionDay, sessionModels, sessions, type Lang, type SessionId } from "./demo-data"
+import { machineName, machines, models as allModels, sessionAge, sessionDay, sessionList, sessionModels, sessions, type Lang, type Session as DemoSession } from "./demo-data"
 
 import type { BlockMeta } from "../site/blocks"
 
@@ -88,26 +88,22 @@ export const meta: BlockMeta = {
   replaces: "PenguinHarness session list and chat screen",
 }
 
-type Session = { title: string; meta: string; running?: boolean; active?: boolean }
+type Session = { title: string; meta: string; running?: boolean; waiting?: boolean; active?: boolean }
 
-// The sessions in the sidebar, from the shared list (demo-data.ts): the open one first.
+// The sessions in the sidebar, from the shared list (demo-data.ts), newest first: the chats the
+// person started, so not the scheduled runs or the ones relayed from a messaging channel.
 const chatSession = sessions.uploadTest
+const sidebarSessions = sessionList.filter((s) => !s.scheduled && !s.channel)
 // Grouped by day as the session list groups them (sessionDay): Today, Yesterday, Earlier.
-const sidebarIds: SessionId[] = ["uploadTest", "migrate", "releaseNotes", "auditImporter", "bumpBaseUi", "dockBlank"]
-const onDay = (day: ReturnType<typeof sessionDay>) => sidebarIds.filter((id) => sessionDay(sessions[id]) === day)
-const todayIds = onDay("today")
-const yesterdayIds = onDay("yesterday")
-const earlierIds = onDay("earlier")
-function listed(ids: SessionId[], lang: Lang): Session[] {
-  return ids.map((id) => {
-    const s = sessions[id]
-    return {
-      title: s.title[lang],
-      meta: `${allModels[s.model].short} · ${sessionAge(s, lang)}`,
-      running: s.status === "running",
-      active: s === chatSession,
-    }
-  })
+const onDay = (day: ReturnType<typeof sessionDay>) => sidebarSessions.filter((s) => sessionDay(s) === day)
+function listed(list: DemoSession[], lang: Lang): Session[] {
+  return list.map((s) => ({
+    title: s.title[lang],
+    meta: `${allModels[s.model].short} · ${sessionAge(s, lang)}`,
+    running: s.status === "running",
+    waiting: s.status === "waiting",
+    active: s === chatSession,
+  }))
 }
 
 const copy = {
@@ -118,9 +114,10 @@ const copy = {
     yesterday: "Yesterday",
     earlier: "Earlier",
     running: "Running",
-    todayItems: listed(todayIds, "en"),
-    yesterdayItems: listed(yesterdayIds, "en"),
-    earlierItems: listed(earlierIds, "en"),
+    waiting: "Waiting for your approval",
+    todayItems: listed(onDay("today"), "en"),
+    yesterdayItems: listed(onDay("yesterday"), "en"),
+    earlierItems: listed(onDay("earlier"), "en"),
     title: chatSession.title.en,
     where: `${chatSession.project} · ${machineName(machines[chatSession.machine], "en")}`,
     ask: "The upload e2e test fails about one run in five. Find out why and fix it.",
@@ -145,9 +142,10 @@ const copy = {
     yesterday: "昨天",
     earlier: "更早",
     running: "运行中",
-    todayItems: listed(todayIds, "zh"),
-    yesterdayItems: listed(yesterdayIds, "zh"),
-    earlierItems: listed(earlierIds, "zh"),
+    waiting: "等待审批",
+    todayItems: listed(onDay("today"), "zh"),
+    yesterdayItems: listed(onDay("yesterday"), "zh"),
+    earlierItems: listed(onDay("earlier"), "zh"),
     title: chatSession.title.zh,
     where: `${chatSession.project} · ${machineName(machines[chatSession.machine], "zh")}`,
     ask: "上传的 e2e 测试大约 5 次失败 1 次。找出原因并修好它。",
@@ -216,7 +214,7 @@ function RanCommand({ title, output }: { title: string; output: string }) {
 }
 
 
-function SessionList({ label, items, running }: { label: string; items: Session[]; running: string }) {
+function SessionList({ label, items, running, waiting }: { label: string; items: Session[]; running: string; waiting: string }) {
   return (
     <SidebarGroup>
       <SidebarGroupLabel>{label}</SidebarGroupLabel>
@@ -230,6 +228,12 @@ function SessionList({ label, items, running }: { label: string; items: Session[
                   <span className="text-muted-foreground truncate text-xs">{s.meta}</span>
                 </div>
                 {s.running ? <NavIcon icon={LoaderCircleIcon} data-slot="spinner" role="status" aria-hidden={false} aria-label={running} className="mt-0.5 animate-spin" /> : null}
+                {s.waiting ? (
+                  <>
+                    <NavIcon icon={HourglassIcon} className="text-warning mt-0.5" />
+                    <span className="sr-only">{waiting}</span>
+                  </>
+                ) : null}
               </SidebarMenuButton>
             </SidebarMenuItem>
           ))}
@@ -328,9 +332,9 @@ export default function ChatBlock() {
           </InputGroup>
         </SidebarHeader>
         <SidebarContent>
-          <SessionList label={t.today} items={t.todayItems} running={t.running} />
-          <SessionList label={t.yesterday} items={t.yesterdayItems} running={t.running} />
-          <SessionList label={t.earlier} items={t.earlierItems} running={t.running} />
+          <SessionList label={t.today} items={t.todayItems} running={t.running} waiting={t.waiting} />
+          <SessionList label={t.yesterday} items={t.yesterdayItems} running={t.running} waiting={t.waiting} />
+          <SessionList label={t.earlier} items={t.earlierItems} running={t.running} waiting={t.waiting} />
         </SidebarContent>
       </Sidebar>
       <SidebarInset className="min-h-0">

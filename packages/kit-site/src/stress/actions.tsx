@@ -96,7 +96,7 @@ const worst: Record<"en" | "zh", Copy> = {
   en: {
     ...normal.en,
     newSession: "Start a new session on build-box-02 with Claude Opus 5.5",
-    allow: "Allow once and don't ask again for the rest of this session",
+    allow: "Allow once and don’t ask again for the rest of this session",
     deny: "No",
     stop: "Stop all 1,234,567 queued tool calls",
     archive: "🗄️ Archive",
