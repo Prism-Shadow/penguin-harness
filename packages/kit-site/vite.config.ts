@@ -91,23 +91,39 @@ function rehypeKeepQuotes() {
  * in a span that app.css pulls back against the chip.
  */
 function rehypePunctAfterCode() {
+  // The chip and the punctuation around it travel together (one nowrap run), so a line never opens
+  // with 「。」 or ends on an opening 「（」 whose chip went to the next line.
+  const OPEN = /[（「『“(\[]$/;
+  const CLOSE = /^[。，；：！？、」』）)\].,;:!?]/;
+  const FULL = /[（「『“。，；：！？、」』）]/;
+  const mark = (ch: string, side: "before" | "after"): HastNode => ({
+    type: "element",
+    tagName: "span",
+    properties: FULL.test(ch) ? { className: [`kit-punct-${side}-code`] } : {},
+    children: [{ type: "text", value: ch }],
+  });
+  const isPair = (n?: HastNode) => n?.type === "element" && n.tagName === "span" && (n.properties?.className as string[] | undefined)?.includes("kit-code-punct");
   return (tree: HastNode) => {
     const walk = (n: HastNode) => {
-      if (!n.children) return;
+      if (!n.children || n.tagName === "pre") return;
       const out: HastNode[] = [];
-      n.children.forEach((c, i) => {
-        const prev = n.children![i - 1];
-        if (c.type === "text" && prev?.type === "element" && prev.tagName === "code" && /^[。，；：！？、」）]/.test(c.value ?? "")) {
-          // The chip and its punctuation travel together, so a line never opens with 「。」 (a nowrap pair).
-          const code = out.pop()!;
-          const punct: HastNode = { type: "element", tagName: "span", properties: { className: ["kit-punct-after-code"] }, children: [{ type: "text", value: c.value![0] }] };
-          out.push({ type: "element", tagName: "span", properties: { className: ["kit-code-punct"] }, children: [code, punct] });
+      for (const c of n.children) {
+        const last = out[out.length - 1];
+        if (c.type === "element" && c.tagName === "code" && last?.type === "text" && OPEN.test(last.value ?? "")) {
+          const v = last.value!;
+          out.pop();
+          if (v.length > 1) out.push({ type: "text", value: v.slice(0, -1) });
+          out.push({ type: "element", tagName: "span", properties: { className: ["kit-code-punct"] }, children: [mark(v.slice(-1), "before"), c] });
+        } else if (c.type === "text" && CLOSE.test(c.value ?? "") && ((last?.type === "element" && last.tagName === "code") || (isPair(last) && last!.children!.at(-1)?.tagName === "code"))) {
+          const pair = isPair(last) ? last! : { type: "element", tagName: "span", properties: { className: ["kit-code-punct"] }, children: [out.pop()!] } as HastNode;
+          if (!isPair(last)) out.push(pair);
+          pair.children!.push(mark(c.value![0], "after"));
           if (c.value!.length > 1) out.push({ type: "text", value: c.value!.slice(1) });
         } else {
           walk(c);
           out.push(c);
         }
-      });
+      }
       n.children = out;
     };
     walk(tree);

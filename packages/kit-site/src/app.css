@@ -47,6 +47,9 @@
   .kit-punct-after-code {
     margin-inline-start: -0.2em;
   }
+  .kit-punct-before-code {
+    margin-inline-end: -0.2em;
+  }
   /* The pair never breaks between chip and punctuation; the chip itself still wraps (wrap-anywhere). */
   .kit-code-punct {
     white-space: nowrap;
@@ -54,9 +57,10 @@
   .kit-code-punct > code {
     white-space: normal;
   }
-  /* A chip can take the whole line, so leave room for the glued mark, or it runs past the column. */
+  /* A chip can take the whole line, so leave room for a glued mark on either side, or it runs past
+     the column. The em is the chip's own, smaller one. */
   .kit-prose :is(.kit-code-punct, .pk-markdown-code-punct) > code:not(pre code) {
-    max-width: calc(100% - 1em);
+    max-width: calc(100% - 2.5em);
   }
   /* A zh paragraph's last two characters and their punctuation (vite.config.ts rehypeZhTail). */
   .kit-zh-tail {
