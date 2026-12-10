@@ -6,7 +6,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 ## Tabs
 
-A set of layered sections of content—known as tab panels—that are displayed one at a time.
+Switch between views of the same thing, one panel at a time.
 
 - Exports: `Tabs`, `TabsList`, `TabsTrigger`, `TabsContent`, `tabsListVariants`
 - Base UI: https://base-ui.com/react/components/tabs
@@ -429,7 +429,7 @@ import {
 
 ## Resizable
 
-Accessible resizable panel groups and layouts with keyboard support.
+Panels the person resizes by dragging the handle between them, or with the keyboard.
 
 - Exports: `ResizableHandle`, `ResizablePanel`, `ResizablePanelGroup`
 - Base UI: https://github.com/bvaughn/react-resizable-panels
@@ -466,7 +466,7 @@ ResizablePanelGroup
 
 ## Scroll Area
 
-Augments native scroll functionality for custom, cross-browser styling.
+A scrolling region with a thin scrollbar that looks the same in every browser.
 
 - Exports: `ScrollArea`, `ScrollBar`
 - Base UI: https://base-ui.com/react/components/scroll-area
@@ -495,7 +495,7 @@ ScrollArea
 
 ## Separator
 
-Visually or semantically separates content.
+A hairline between groups of content.
 
 - Exports: `Separator`
 - Base UI: https://base-ui.com/react/components/separator
@@ -717,4 +717,4 @@ export function FallbackOrder() {
 
 `value` is the item ids in order. Render the items from it, and set it again from `onValueChange`. Name the list with `aria-label`.
 
-Screen readers name the handle from `SortableItemLabel`, such as “Drag to reorder: Claude Opus”, and announce each move.
+Screen readers name the handle from `SortableItemLabel`, such as “Drag to reorder: Claude Opus 5.5”, and announce each move.
