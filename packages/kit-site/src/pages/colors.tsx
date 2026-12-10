@@ -36,12 +36,14 @@ const hidden = new Set(["highlight"])
 const copy = {
   en: {
     format: "Format",
+    formatLead: "Format:",
     copied: "Copied",
     also: "Also: ",
     hint: ["Click to copy. Use these names, never a class like ", ".", "bg-blue-500"],
   },
   zh: {
     format: "格式",
+    formatLead: "格式：",
     copied: "已复制",
     also: "又名：",
     hint: ["点击即可复制。只用这些名字，不用 ", " 这类类名。", "bg-blue-500"],
@@ -125,7 +127,7 @@ export function Palette() {
           {t.hint[1]}</p>
         <Select items={items} value={format} onValueChange={(v) => v && setFormat(v as Format)}>
           <SelectTrigger size="sm" className="w-36" aria-label={t.format}>
-            <span className="text-muted-foreground">{t.format}:</span>
+            <span className="text-muted-foreground">{t.formatLead}</span>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
