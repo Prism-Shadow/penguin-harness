@@ -285,7 +285,7 @@ describe("a composer card's Lexical editor", () => {
     }
   });
 
-  it("inserts pasted text as literal plain text rather than auto-parsing Markdown, and syncs ComposerCard state", async () => {
+  it("renders pasted Markdown immediately into rich Lexical nodes and syncs ComposerCard state", async () => {
     let observedValue = "";
     await mount(
       createElement(ComposerCard, {
@@ -331,7 +331,8 @@ describe("a composer card's Lexical editor", () => {
         value: {
           files: [],
           items: [],
-          getData: (type: string) => (type === "text/plain" ? "# Not a heading\n**not bold**" : ""),
+          getData: (type: string) =>
+            type === "text/plain" ? "# Pasted heading\n**bold text**" : "",
         },
       });
       editor.update(
@@ -340,9 +341,10 @@ describe("a composer card's Lexical editor", () => {
         },
         { discrete: true },
       );
-      expect(pastedState.text).toBe("# Not a heading\n**not bold**");
-      expect(pastedState.hasRichFormatting).toBe(false);
-      expect(host.querySelector("h1, .composer-lexical-bold")).toBeNull();
+      expect(pastedState.text).toBe("# Pasted heading\n**bold text**");
+      expect(pastedState.hasRichFormatting).toBe(true);
+      expect(host.querySelector("h1.composer-lexical-h1")?.textContent).toBe("Pasted heading");
+      expect(host.querySelector(".composer-lexical-bold")?.textContent).toBe("bold text");
     } finally {
       destroy();
       host.remove();
@@ -370,5 +372,37 @@ describe("a composer card's Lexical editor", () => {
     expect(editorContainer.getAttribute("data-rich")).toBe("true");
     expect(lex.querySelector("h1.composer-lexical-h1")).not.toBeNull();
     expect(document.activeElement).toBe(lex);
+
+    act(() => {
+      setNativeValue.call(body, "");
+      body.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(editorContainer.getAttribute("data-rich")).toBe("false");
+
+    const pastedMarkdown = [
+      "# 接口重构方案",
+      "> 保持外部调用方零改动",
+      "- [ ] 待办任务",
+      "- [x] 支持 **加粗** 和 `代码`",
+      "```ts",
+      "const ok = 1;",
+      "```",
+    ].join("\n");
+    act(() => {
+      setNativeValue.call(body, pastedMarkdown);
+      body.setSelectionRange(pastedMarkdown.length, pastedMarkdown.length);
+      body.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(editorContainer.getAttribute("data-rich")).toBe("true");
+    expect(lex.querySelector("h1.composer-lexical-h1")?.textContent).toBe("接口重构方案");
+    expect(lex.querySelector("blockquote.composer-lexical-quote")?.textContent).toBe(
+      "保持外部调用方零改动",
+    );
+    expect(lex.querySelector(".composer-lexical-li-unchecked")?.textContent).toBe("待办任务");
+    expect(lex.querySelector(".composer-lexical-bold")?.textContent).toBe("加粗");
+    expect(lex.querySelector(".composer-lexical-inline-code")?.textContent).toBe("代码");
+    expect(lex.querySelector("code.composer-lexical-code")?.getAttribute("data-language")).toBe(
+      "ts",
+    );
   });
 });

@@ -330,19 +330,18 @@ export function serializeComposerState(editorState: EditorState): SerializedComp
 /**
  * Populates the Lexical root from an external `value` string.
  *
- * When `preserveRichFormatting` is false (the default for plain text drafts, pasted text, history
- * recall, and example fills), every line becomes a literal `ParagraphNode` + `TextNode` without
- * parsing Markdown. When `preserveRichFormatting` is true (e.g., stripping a `/slash` token from a
- * draft in which the user already created rich Markdown blocks), existing Markdown nodes are kept.
+ * When `parseMarkdown` is true (the default for pasted text, external fills, and rich drafts),
+ * Markdown blocks and code-safe inline formats are parsed into rich Lexical AST nodes. When
+ * `parseMarkdown` is false, every line is kept as a literal `ParagraphNode` + `TextNode`.
  */
-export function $setComposerValue(value: string, preserveRichFormatting = false): void {
+export function $setComposerValue(value: string, parseMarkdown = true): void {
   const root = $getRoot();
   if (value === "") {
     root.clear();
     root.append($createParagraphNode());
     return;
   }
-  if (preserveRichFormatting) {
+  if (parseMarkdown) {
     $convertFromMarkdownString(value, COMPOSER_TRANSFORMERS, root, true);
     return;
   }
@@ -545,7 +544,7 @@ export function mountComposerLexicalEditor(
 
   editor.update(
     () => {
-      $setComposerValue(options.initialValue, false);
+      $setComposerValue(options.initialValue, true);
     },
     { tag: "external-sync", discrete: true },
   );
@@ -610,14 +609,12 @@ export function mountComposerLexicalEditor(
           const plain = clipEvent.clipboardData?.getData("text/plain") ?? "";
           if (plain !== "") {
             clipEvent.preventDefault();
-            let selection = $getSelection();
-            if (!$isRangeSelection(selection)) {
-              $getRoot().selectEnd();
-              selection = $getSelection();
-            }
-            if ($isRangeSelection(selection)) {
-              selection.insertRawText(plain);
-            }
+            const snap = serializeComposerState(editor.getEditorState());
+            const nextText =
+              snap.text.slice(0, snap.selectionStart) + plain + snap.text.slice(snap.selectionEnd);
+            const caretAfter = snap.selectionStart + plain.length;
+            $setComposerValue(nextText, true);
+            $setComposerSelectionRange(caretAfter, caretAfter);
             return true;
           }
         }

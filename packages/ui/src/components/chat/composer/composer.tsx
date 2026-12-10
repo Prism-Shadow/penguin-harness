@@ -321,8 +321,18 @@ export function ComposerCard({
     });
 
     lexicalEditorRef.current = editor;
+    const initialSnap = serializeComposerState(editor.getEditorState());
+    hasRichFormattingRef.current = initialSnap.hasRichFormatting;
+    if (initialSnap.hasRichFormatting) {
+      richActiveRef.current = true;
+      setRichActive(true);
+    }
     if (initialAutoFocusRef.current) {
-      boxRef.current?.focus();
+      if (initialSnap.hasRichFormatting) {
+        rootEl.focus();
+      } else {
+        boxRef.current?.focus();
+      }
     }
     return () => {
       lexicalEditorRef.current = null;
@@ -342,6 +352,24 @@ export function ComposerCard({
     }
   }, [richActive]);
 
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const lex = lexicalRootRef.current;
+    if (box === null || lex === null) return;
+    if (richActive && !resizeHandle && currentText !== "") {
+      const prevBottom = lex.style.bottom;
+      const prevHeight = lex.style.height;
+      lex.style.bottom = "auto";
+      lex.style.height = "auto";
+      const richHeight = Math.min(lex.scrollHeight, 176);
+      lex.style.bottom = prevBottom;
+      lex.style.height = prevHeight;
+      box.style.minHeight = richHeight > 60 ? `${richHeight}px` : "";
+    } else {
+      box.style.minHeight = "";
+    }
+  }, [richActive, currentText, resizeHandle]);
+
   useEffect(() => {
     const editor = lexicalEditorRef.current;
     if (editor === null) return;
@@ -355,19 +383,18 @@ export function ComposerCard({
     const editor = lexicalEditorRef.current;
     if (editor === null || currentText === lastEmittedValueRef.current) return;
     lastEmittedValueRef.current = currentText;
-    if (currentText === "") {
-      hasRichFormattingRef.current = false;
-      if (richActiveRef.current) {
-        richActiveRef.current = false;
-        setRichActive(false);
-      }
-    }
     editor.update(
       () => {
-        $setComposerValue(currentText, hasRichFormattingRef.current);
+        $setComposerValue(currentText, true);
       },
       { tag: "external-sync", discrete: true },
     );
+    const snap = serializeComposerState(editor.getEditorState());
+    hasRichFormattingRef.current = snap.hasRichFormatting;
+    if (richActiveRef.current !== snap.hasRichFormatting) {
+      richActiveRef.current = snap.hasRichFormatting;
+      setRichActive(snap.hasRichFormatting);
+    }
   }, [currentText]);
 
   return (
@@ -429,11 +456,17 @@ export function ComposerCard({
                   }
                   editor.update(
                     () => {
-                      $setComposerValue(nextVal, false);
+                      $setComposerValue(nextVal, true);
                       $setComposerSelectionRange(selEnd, selEnd);
                     },
                     { tag: "external-sync", discrete: true },
                   );
+                  const snap = serializeComposerState(editor.getEditorState());
+                  hasRichFormattingRef.current = snap.hasRichFormatting;
+                  if (richActiveRef.current !== snap.hasRichFormatting) {
+                    richActiveRef.current = snap.hasRichFormatting;
+                    setRichActive(snap.hasRichFormatting);
+                  }
                 }
               }
               onChange?.(e);
