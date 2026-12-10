@@ -30,6 +30,16 @@ describe("diff", () => {
 })
 
 describe("Markdown", () => {
+  it("keeps the punctuation after a code chip on the chip's line, ASCII and full-width", () => {
+    const en = renderToStaticMarkup(<Markdown>{"It runs `pnpm test`. Then `lint`, done"}</Markdown>)
+    expect(en).toContain('<span class="pk-markdown-code-punct"><code>pnpm test</code>.</span> Then')
+    expect(en).toContain('<span class="pk-markdown-code-punct"><code>lint</code>,</span> done')
+    const zh = renderToStaticMarkup(<Markdown>{"运行 `pnpm test`。然后"}</Markdown>)
+    expect(zh).toContain('<span class="pk-markdown-code-punct"><code>pnpm test</code>。</span>然后')
+    const plain = renderToStaticMarkup(<Markdown>{"Run `ls` now"}</Markdown>)
+    expect(plain).not.toContain("pk-markdown-code-punct")
+  })
+
   it("renders a fence that is still open while streaming as a code block", () => {
     const html = renderToStaticMarkup(<Markdown streaming>{"Text\n\n```ts\nconst a = 1"}</Markdown>)
     expect(html).toContain('data-slot="code-block"')
