@@ -725,10 +725,12 @@ export async function check(
   add(
     "ripgrep (rg) is installed for shell search",
     "已安装 ripgrep（rg）用于命令搜索",
-    rg.code === 0,
+    // Information, not a verdict: a distro initialized before ripgrep joined the provisioning
+    // list still confines commands correctly, so its Check must not start failing.
+    rg.code === 0 ? true : null,
     rg.code === 0
       ? (rg.stdout.trim().split("\n")[0] ?? "ok")
-      : "ripgrep is not installed: `rg` fails under this sandbox until the distro is initialized again.",
+      : "ripgrep is not installed: `rg` is unavailable under this sandbox until the distro is initialized again.",
   );
 
   report({ en: "writing the Workspace", zh: "写工作区" });

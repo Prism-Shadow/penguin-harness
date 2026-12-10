@@ -93,7 +93,7 @@ describe("PermissionSelect — read-only approval guidance & accessibility", () 
     const triggerDescId = triggerEn.getAttribute("aria-describedby")!;
     expect(triggerDescId).toBeTruthy();
     expect(document.getElementById(triggerDescId)?.textContent).toContain(
-      "exec_command requires approval",
+      "shell commands (exec_command) still need approval",
     );
     expect(document.getElementById(triggerDescId)?.textContent).toContain(
       "Admins can enable Agent Sandbox",
@@ -105,7 +105,7 @@ describe("PermissionSelect — read-only approval guidance & accessibility", () 
     const roItemEn = menuItem("Approve read-only");
     const itemDescId = roItemEn.getAttribute("aria-describedby")!;
     expect(document.getElementById(itemDescId)?.textContent).toContain(
-      "exec_command requires approval",
+      "shell commands (exec_command) still need approval",
     );
 
     // Arrow navigation moves across `[role="menuitemradio"]` items only, skipping presentation notes.
@@ -127,7 +127,9 @@ describe("PermissionSelect — read-only approval guidance & accessibility", () 
     await settle();
 
     const triggerZh = document.querySelector("button")!;
-    expect(triggerZh.getAttribute("data-tooltip")).toContain("exec_command 需要手动批准");
+    expect(triggerZh.getAttribute("data-tooltip")).toContain(
+      "运行命令（exec_command）仍需手动批准",
+    );
     expect(triggerZh.getAttribute("data-tooltip")).not.toContain("管理员");
 
     await click(triggerZh);
@@ -185,7 +187,9 @@ describe("PermissionSelect — read-only approval guidance & accessibility", () 
 
     const trigger = document.querySelector("button")!;
     expect(trigger.getAttribute("aria-describedby")).toBeNull();
-    expect(trigger.getAttribute("data-tooltip")).not.toContain("exec_command requires approval");
+    expect(trigger.getAttribute("data-tooltip")).not.toContain(
+      "shell commands (exec_command) still need approval",
+    );
 
     await click(trigger);
     const menu = document.querySelector('[role="menu"]')!;
