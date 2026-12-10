@@ -10,30 +10,29 @@ import {
 } from "@prismshadow/penguin-kit"
 
 export function SelectGroups() {
-  const fruits = [
-    { label: "Apple", value: "apple" },
-    { label: "Banana", value: "banana" },
-    { label: "Blueberry", value: "blueberry" },
+  const anthropic = [
+    { label: "Claude Opus 5.5", value: "opus" },
+    { label: "Claude Sonnet 5.5", value: "sonnet" },
+    { label: "Claude Haiku 5.5", value: "haiku" },
   ]
-  const vegetables = [
-    { label: "Carrot", value: "carrot" },
-    { label: "Broccoli", value: "broccoli" },
-    { label: "Spinach", value: "spinach" },
+  const openai = [
+    { label: "GPT-5", value: "gpt" },
+    { label: "GPT-5 mini", value: "gpt-mini" },
   ]
   const allItems = [
-    { label: "Select a fruit", value: null },
-    ...fruits,
-    ...vegetables,
+    { label: "Choose a model", value: null },
+    ...anthropic,
+    ...openai,
   ]
   return (
     <Select items={allItems}>
-      <SelectTrigger className="w-full max-w-48" aria-label="Fruit or vegetable">
+      <SelectTrigger className="w-full max-w-48" aria-label="Model">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         <SelectGroup>
-          <SelectLabel>Fruits</SelectLabel>
-          {fruits.map((item) => (
+          <SelectLabel>Anthropic</SelectLabel>
+          {anthropic.map((item) => (
             <SelectItem key={item.value} value={item.value}>
               {item.label}
             </SelectItem>
@@ -41,8 +40,8 @@ export function SelectGroups() {
         </SelectGroup>
         <SelectSeparator />
         <SelectGroup>
-          <SelectLabel>Vegetables</SelectLabel>
-          {vegetables.map((item) => (
+          <SelectLabel>OpenAI</SelectLabel>
+          {openai.map((item) => (
             <SelectItem key={item.value} value={item.value}>
               {item.label}
             </SelectItem>

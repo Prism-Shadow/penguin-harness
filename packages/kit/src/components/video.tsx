@@ -209,8 +209,13 @@ function VideoMedia({ className, onClick, ...props }: React.ComponentProps<"vide
   )
 }
 
-/** The control bar over the bottom of the video. Without children it holds every control. */
+/**
+ * The control bar over the bottom of the video. Without children it holds every control. It hides
+ * while the media has failed to load, since there is nothing to play or seek.
+ */
 function VideoControls({ className, children, ...props }: React.ComponentProps<"div">) {
+  const { status } = useVideo()
+  if (status === "error") return null
   return (
     <div
       data-slot="video-controls"

@@ -1,12 +1,12 @@
 ---
 title: Tool
-description: A tool call the agent makes, from its input to its output, including errors and calls that wait for approval.
-descriptionZh: "Agent 发起的一次工具调用，从输入到输出，包括错误和等待审批的调用。"
+description: One tool call the agent makes, with its input, output, errors and approval.
+descriptionZh: "Agent 的一次工具调用，含输入、输出、错误和审批。"
 base: base
 component: true
 ---
 
-{/* en: sha256:ab5528373891 */}
+{/* en: sha256:1018233fdac1 */}
 
 
 <ComponentPreview
@@ -42,7 +42,7 @@ import {
   </ToolHeader>
   <ToolContent>
     <ToolInput input={{ command: "git status --short" }} />
-    <ToolOutput output=" M app/api/chat/route.ts" />
+    <ToolOutput output=" M packages/web/src/settings.tsx" />
   </ToolContent>
 </Tool>
 ```

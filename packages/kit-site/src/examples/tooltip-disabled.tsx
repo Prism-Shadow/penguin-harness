@@ -11,11 +11,11 @@ export function TooltipDisabled() {
       <Tooltip>
         <TooltipTrigger render={<span className="inline-block w-fit" />}>
           <Button variant="outline" disabled>
-            Disabled
+            Start session
           </Button>
         </TooltipTrigger>
         <TooltipContent>
-          <p>This feature is currently unavailable</p>
+          <p>gpu-runner is offline</p>
         </TooltipContent>
       </Tooltip>
     </>

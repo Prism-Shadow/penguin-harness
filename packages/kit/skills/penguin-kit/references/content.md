@@ -354,7 +354,7 @@ import {
 
 ## QR Code
 
-Encodes a link or a token as a QR code, with an optional logo and an overlay for expired codes.
+Encodes a link or a token as a QR code, with an optional logo and an overlay once expired.
 
 - Exports: `QRCode`, `QRCodeIcon`, `QRCodeOverlay`
 - Full page, every example's source inline: `/docs/components/qr-code.md` on the kit site
@@ -379,7 +379,7 @@ QRCode
 
 ## Video
 
-A video player built from parts, with keyboard control, and an embed for YouTube, Vimeo and Bilibili.
+A video player with keyboard control, and an embed for YouTube, Vimeo and Bilibili.
 
 - Exports: `Video`, `VideoMedia`, `VideoControls`, `VideoPlayButton`, `VideoMuteButton`, `VideoFullscreenButton`, `VideoTime`, `VideoSeek`, `VideoSpeed`, `VideoEmbed`
 - Full page, every example's source inline: `/docs/components/video.md` on the kit site

@@ -8,8 +8,9 @@
  *
  * The hash covers the English file without its `…Zh:` frontmatter lines (those are written in the
  * English file and are not something the zh page translates). The check fails when an English page
- * changed since its translation, a zh page has no marker, a zh page has no English page, or a zh
- * page's table header still names its columns Prop / Type / Default / Description.
+ * changed since its translation, a zh page has no marker, a zh page has no English page, a zh
+ * page's table header still names its columns Prop / Type / Default / Description, or a component
+ * page's two files disagree on `description` / `descriptionZh`.
  *
  *   node scripts/check-zh-pages.mjs                          check
  *   node scripts/check-zh-pages.mjs --stamp components/button  after updating button.zh.mdx
@@ -79,6 +80,21 @@ for (const p of pages) {
     const english = line.split("|").map((c) => c.trim()).filter((c) => ENGLISH_HEADS.has(c))
     if (english.length) problems.push(`${p.id}:${i + 1}: table header in English (${english.join(", ")}); write 属性 / 类型 / 默认值 / 说明`)
   })
+}
+
+// A component page's two files both carry its `description` and `descriptionZh`, and the registry reads them
+// from either, so they must agree: a description rewritten in one file only shows the old copy wherever the
+// other is read. (The docs and design pages don't agree yet; they join this check once they do.)
+const front = (file) => {
+  const fm = /^---\n([\s\S]*?)\n---\n/.exec(fs.readFileSync(file, "utf8"))?.[1] ?? ""
+  return Object.fromEntries([...fm.matchAll(/^(description|descriptionZh):\s*(.*)$/gm)].map((m) => [m[1], m[2].trim()]))
+}
+for (const p of pages.filter((p) => p.id.startsWith("components/"))) {
+  if (!fs.existsSync(p.en)) continue
+  const en = front(p.en)
+  const zh = front(p.zh)
+  for (const key of ["description", "descriptionZh"])
+    if (en[key] !== zh[key]) problems.push(`${p.id}: ${key} differs between the .mdx and the .zh.mdx; give both files the same line`)
 }
 
 const unknown = stamp.filter((id) => !pages.some((p) => p.id === id))

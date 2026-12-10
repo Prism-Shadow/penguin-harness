@@ -12,7 +12,7 @@ export default function ResizableDemo() {
     >
       <ResizablePanel defaultSize="50%">
         <div className="flex h-[200px] items-center justify-center p-6">
-          <span className="font-semibold">One</span>
+          <span className="font-semibold">Sessions</span>
         </div>
       </ResizablePanel>
       <ResizableHandle withHandle />
@@ -20,13 +20,13 @@ export default function ResizableDemo() {
         <ResizablePanelGroup orientation="vertical">
           <ResizablePanel defaultSize="25%">
             <div className="flex h-full items-center justify-center p-6">
-              <span className="font-semibold">Two</span>
+              <span className="font-semibold">Conversation</span>
             </div>
           </ResizablePanel>
           <ResizableHandle withHandle />
           <ResizablePanel defaultSize="75%">
             <div className="flex h-full items-center justify-center p-6">
-              <span className="font-semibold">Three</span>
+              <span className="font-semibold">Terminal</span>
             </div>
           </ResizablePanel>
         </ResizablePanelGroup>

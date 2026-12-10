@@ -213,7 +213,7 @@ BubbleGroup
 
 ## Prompt Input
 
-A message field with attachments, a toolbar and a send button that turns into a stop button.
+A message field with attachments and a toolbar, whose send button turns into stop.
 
 - Exports: `PromptInput`, `PromptInputHeader`, `PromptInputBody`, `PromptInputTextarea`, `PromptInputFooter`, `PromptInputTools`, `PromptInputButton`, `PromptInputSubmit`, `PromptInputAttachments`, `PromptInputAttachment`, `PromptInputActionMenu`, `PromptInputActionMenuTrigger`, `PromptInputActionMenuContent`, `PromptInputActionMenuItem`, `PromptInputActionAddAttachments`, `PromptInputSelect`, `PromptInputSelectTrigger`, `PromptInputSelectContent`, `PromptInputSelectItem`, `PromptInputSelectValue`, `PromptInputSpeechButton`, `PromptInputMicrophoneMeter`, `usePromptInput`
 - Types: `PromptInputFile`, `PromptInputMessage`, `PromptInputStatus`, `PromptInputSpeechStatus`
@@ -233,7 +233,7 @@ import {
 
 ```tsx
 <PromptInput onSubmit={({ text, files }) => console.log(text, files)}>
-  <PromptInputTextarea placeholder="Ask the agent to change your code..." />
+  <PromptInputTextarea placeholder="Ask the agent to change your code…" />
   <PromptInputFooter>
     <PromptInputTools />
     <PromptInputSubmit status="streaming" onStop={() => console.log("stop")} />
@@ -339,7 +339,7 @@ AttachmentGroup
 
 ## Reasoning
 
-The model’s thinking, as one line that streams with a live clock and folds to “Thought for 12s”.
+The model’s thinking, streamed in one line with a clock, then folded to “Thought for 12s”.
 
 - Exports: `Reasoning`, `ReasoningTrigger`, `ReasoningContent`, `useReasoning`
 - Full page, every example's source inline: `/docs/components/reasoning.md` on the kit site
@@ -371,7 +371,7 @@ Reasoning
 
 ## Tool
 
-A tool call the agent makes, from its input to its output, including errors and calls that wait for approval.
+One tool call the agent makes, with its input, output, errors and approval.
 
 - Exports: `Tool`, `ToolHeader`, `ToolAction`, `ToolStatusIcon`, `ToolTitle`, `ToolDescription`, `ToolContent`, `ToolInput`, `ToolOutput`, `useToolState`
 - Types: `ToolState`, `ToolType`
@@ -399,7 +399,7 @@ import {
   </ToolHeader>
   <ToolContent>
     <ToolInput input={{ command: "git status --short" }} />
-    <ToolOutput output=" M app/api/chat/route.ts" />
+    <ToolOutput output=" M packages/web/src/settings.tsx" />
   </ToolContent>
 </Tool>
 ```
@@ -685,7 +685,7 @@ Plan
 
 ## Questionnaire
 
-A multi-step questionnaire with single-choice, multiple-choice, freeform, and skippable questions.
+Questions the agent asks one at a time, with the answers sent back as one reply.
 
 - Exports: `Questionnaire`, `QuestionnaireActions`, `QuestionnaireChoice`, `QuestionnaireChoiceDescription`, `QuestionnaireChoices`, `QuestionnaireDescription`, `QuestionnaireError`, `QuestionnaireInput`, `QuestionnaireItem`, `QuestionnaireNext`, `QuestionnairePrevious`, `QuestionnaireProgress`, `QuestionnaireSkip`, `QuestionnaireSubmit`, `QuestionnaireTitle`
 - Full page, every example's source inline: `/docs/components/questionnaire.md` on the kit site

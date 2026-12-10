@@ -19,13 +19,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@prismshadow/penguin-k
 ```
 
 ```tsx
-<Tabs defaultValue="account" className="w-[400px]">
+<Tabs defaultValue="sessions" className="w-[400px]">
   <TabsList>
-    <TabsTrigger value="account">Account</TabsTrigger>
-    <TabsTrigger value="password">Password</TabsTrigger>
+    <TabsTrigger value="sessions">Sessions</TabsTrigger>
+    <TabsTrigger value="usage">Usage</TabsTrigger>
   </TabsList>
-  <TabsContent value="account">Make changes to your account here.</TabsContent>
-  <TabsContent value="password">Change your password here.</TabsContent>
+  <TabsContent value="sessions">3 running, 1 waiting for approval.</TabsContent>
+  <TabsContent value="usage">$104.40 across 3 projects this month.</TabsContent>
 </Tabs>
 ```
 
@@ -49,13 +49,13 @@ Use the `variant="line"` prop on `TabsList` for a line style.
 **This differs from shadcn/ui.** The underline is one indicator that slides to the active tab, so `after:` classes on a trigger do nothing. Style `[data-slot=tabs-indicator]` from the list instead:
 
 ```tsx
-<Tabs defaultValue="overview">
+<Tabs defaultValue="sessions">
   <TabsList
     variant="line"
     className="[&_[data-slot=tabs-indicator]]:bg-primary"
   >
-    <TabsTrigger value="overview">Overview</TabsTrigger>
-    <TabsTrigger value="analytics">Analytics</TabsTrigger>
+    <TabsTrigger value="sessions">Sessions</TabsTrigger>
+    <TabsTrigger value="usage">Usage</TabsTrigger>
   </TabsList>
 </Tabs>
 ```
@@ -319,7 +319,7 @@ NavigationMenu
 
 ## Sidebar
 
-The app’s side navigation, built from groups and menus, that collapses to icons or slides off-canvas.
+The app’s side navigation, which collapses to icons or slides off-canvas.
 
 - Exports: `Sidebar`, `SidebarContent`, `SidebarFooter`, `SidebarGroup`, `SidebarGroupAction`, `SidebarGroupContent`, `SidebarGroupLabel`, `SidebarHeader`, `SidebarInput`, `SidebarInset`, `SidebarMenu`, `SidebarMenuAction`, `SidebarMenuBadge`, `SidebarMenuButton`, `SidebarMenuItem`, `SidebarMenuSkeleton`, `SidebarMenuSub`, `SidebarMenuSubButton`, `SidebarMenuSubItem`, `SidebarProvider`, `SidebarRail`, `SidebarSeparator`, `SidebarTrigger`, `useSidebar`, `sidebarMenuButtonVariants`, `SidebarResizeHandle`
 - Full page, every example's source inline: `/docs/components/sidebar.md` on the kit site
@@ -447,9 +447,9 @@ import {
 
 ```tsx
 <ResizablePanelGroup orientation="horizontal">
-  <ResizablePanel>One</ResizablePanel>
+  <ResizablePanel>Sessions</ResizablePanel>
   <ResizableHandle />
-  <ResizablePanel>Two</ResizablePanel>
+  <ResizablePanel>Conversation</ResizablePanel>
 </ResizablePanelGroup>
 ```
 
