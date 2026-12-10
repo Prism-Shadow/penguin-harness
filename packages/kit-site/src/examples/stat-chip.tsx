@@ -9,7 +9,7 @@ export function StatChipDemo() {
     <div className="flex flex-wrap items-center gap-3">
       <StatChip label="Input tokens">
         <ArrowUpIcon />
-        {`${(lastReply.input / 1000).toFixed(1)}k`}
+        {lastReply.input.toLocaleString("en-US")}
       </StatChip>
       <StatChip label="Output tokens">
         <ArrowDownIcon />
