@@ -7,7 +7,7 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Input } from "@prismshadow/penguin-kit"
 
-import { person } from "../blocks/demo-data"
+import { passwordMinLength, person } from "../blocks/demo-data"
 
 export default function FieldInput() {
   return (
@@ -20,7 +20,7 @@ export default function FieldInput() {
         </Field>
         <Field>
           <FieldLabel htmlFor="password">Password</FieldLabel>
-          <FieldDescription>8 characters or more</FieldDescription>
+          <FieldDescription>{`At least ${passwordMinLength} characters`}</FieldDescription>
           <Input id="password" type="password" placeholder="••••••••" />
         </Field>
       </FieldGroup>
