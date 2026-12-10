@@ -127,6 +127,7 @@ export function sessionCodemodeTool(options: {
               });
               const outcome: NonNullable<ApprovalContext["outcome"]> = {};
               const approval = context.approveCodemodeTool;
+              call.onPhaseChange("awaiting_approval");
               const decision =
                 (fileTool || call.toolName === "read_file" || mcpTool) &&
                 catalog.byName.has(call.toolName) &&
@@ -139,6 +140,15 @@ export function sessionCodemodeTool(options: {
                       outcome,
                     })
                   : "deny";
+              if (!call.signal.aborted && !signal.aborted) {
+                emit(
+                  approvalDecision(decision, tc.payload.tool_call_id, {
+                    execution_id: executionId,
+                    parent_tool_call_id: parentToolCallId,
+                    tool_name: call.toolName,
+                  }),
+                );
+              }
               const run = async (): Promise<CodemodeToolDispatchOutcome> => {
                 if (call.signal.aborted) return cancelled;
                 if (decision !== "allow") {

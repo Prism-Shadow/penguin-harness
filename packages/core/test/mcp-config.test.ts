@@ -203,8 +203,18 @@ describe("resolveMCPServers — vault references and sign-in", () => {
     expect(servers).toEqual([]);
     expect(warnings).toEqual([]);
     expect(skipped).toEqual([
-      { name: "remote", transport: "http", skip: { reason: "needs_setup", keys: ["API_TOKEN"] } },
-      { name: "local", transport: "stdio", skip: { reason: "needs_setup", keys: ["API_TOKEN"] } },
+      {
+        name: "remote",
+        transport: "http",
+        exposure: "direct",
+        skip: { reason: "needs_setup", keys: ["API_TOKEN"] },
+      },
+      {
+        name: "local",
+        transport: "stdio",
+        exposure: "direct",
+        skip: { reason: "needs_setup", keys: ["API_TOKEN"] },
+      },
     ]);
     expect(mcpSkipMessage(skipped[0]!.skip)).toBe("needs setup: vault key API_TOKEN is not set");
   });
@@ -251,7 +261,7 @@ describe("resolveMCPServers — vault references and sign-in", () => {
     );
     expect(signIn.servers).toEqual([]);
     expect(signIn.skipped).toEqual([
-      { name: "mail", transport: "http", skip: { reason: "sign_in_required" } },
+      { name: "mail", transport: "http", exposure: "direct", skip: { reason: "sign_in_required" } },
     ]);
     expect(mcpSkipMessage(signIn.skipped[0]!.skip)).toMatch(/OAuth sign-in/);
 

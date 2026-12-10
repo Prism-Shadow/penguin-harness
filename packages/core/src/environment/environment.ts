@@ -974,8 +974,13 @@ export class Environment implements EnvironmentInterface {
           arguments: JSON.stringify({ server: request.server, uri: request.uri }),
         });
         const outcome: NonNullable<ApprovalContext["outcome"]> = {};
+        const codemode: NonNullable<ApprovalContext["codemode"]> = {
+          executionId: childId,
+          entrypoint: "cli",
+          parentToolCallId: context.toolCallId,
+        };
         const decision = context.approve
-          ? await context.approve(tc, { signal: context.signal, outcome })
+          ? await context.approve(tc, { codemode, signal: context.signal, outcome })
           : "deny";
         if (!context.signal.aborted && context.forward) {
           context.forward(
@@ -1033,11 +1038,16 @@ export class Environment implements EnvironmentInterface {
           arguments: canonicalArgs,
         });
         const outcome: NonNullable<ApprovalContext["outcome"]> = {};
+        const codemode: NonNullable<ApprovalContext["codemode"]> = {
+          executionId: childId,
+          entrypoint: "cli",
+          parentToolCallId: context.toolCallId,
+        };
         this.mcpCliCallPermissions.set(toolName, resolved.discovered.permission);
         let decision: Awaited<ReturnType<ApproveFn>>;
         try {
           decision = context.approve
-            ? await context.approve(tc, { signal: context.signal, outcome })
+            ? await context.approve(tc, { codemode, signal: context.signal, outcome })
             : "deny";
         } finally {
           this.mcpCliCallPermissions.delete(toolName);
@@ -1069,36 +1079,81 @@ export class Environment implements EnvironmentInterface {
             },
           };
         }
+        const timeoutMs = resolved.tool.definition.timeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS;
+        let timedOut = false;
+        const callAc = new AbortController();
+        const onContextAbort = () => callAc.abort(context.signal.reason);
+        if (context.signal.aborted) onContextAbort();
+        else context.signal.addEventListener("abort", onContextAbort, { once: true });
+        const timer =
+          timeoutMs > 0
+            ? setTimeout(() => {
+                timedOut = true;
+                callAc.abort(
+                  new Error(`MCP tool "${request.tool}" timed out after ${timeoutMs}ms.`),
+                );
+              }, timeoutMs)
+            : null;
+        timer?.unref?.();
+
         const gen = resolved.tool.execute(request.args ?? {}, {
           workspaceDir: this.workspaceDir,
           toolCallId: childId,
-          signal: context.signal,
+          signal: callAc.signal,
           projection: "codemode",
         });
         let text = "";
-        for (;;) {
-          const step = await gen.next();
-          if (step.done) {
-            const tr = step.value;
-            if (!tr || tr.status === "completed") {
+        try {
+          for (;;) {
+            const step = await gen.next();
+            if (step.done) {
+              const tr = step.value;
+              if (!tr || tr.status === "completed") {
+                return {
+                  ok: true,
+                  data: (tr?.structured ?? null) as JsonValue,
+                  text,
+                };
+              }
               return {
-                ok: true,
-                data: (tr?.structured ?? null) as JsonValue,
-                text,
+                ok: false,
+                error: tr.error ?? { code: "mcp_tool_error", message: text || "MCP tool failed." },
+                ...(tr.structured !== undefined ? { data: tr.structured } : {}),
+                ...(text !== "" ? { text } : {}),
               };
             }
+            const rec = step.value;
+            const p = rec.payload as { type?: string; event_type?: string; output?: string };
+            if (p.type === "partial_tool_call_output" && p.event_type === "delta" && p.output) {
+              text += p.output;
+            }
+          }
+        } catch (err) {
+          if (context.signal.aborted) {
             return {
               ok: false,
-              error: tr.error ?? { code: "mcp_tool_error", message: text || "MCP tool failed." },
-              ...(tr.structured !== undefined ? { data: tr.structured } : {}),
-              ...(text !== "" ? { text } : {}),
+              error: { code: "aborted", message: "The MCP tool call was cancelled." },
             };
           }
-          const rec = step.value;
-          const p = rec.payload as { type?: string; event_type?: string; output?: string };
-          if (p.type === "partial_tool_call_output" && p.event_type === "delta" && p.output) {
-            text += p.output;
+          if (timedOut) {
+            return {
+              ok: false,
+              error: {
+                code: "timeout",
+                message: `MCP tool "${request.tool}" timed out after ${timeoutMs}ms.`,
+              },
+            };
           }
+          return {
+            ok: false,
+            error: {
+              code: "mcp_tool_error",
+              message: err instanceof Error ? err.message : String(err),
+            },
+          };
+        } finally {
+          if (timer) clearTimeout(timer);
+          context.signal.removeEventListener("abort", onContextAbort);
         }
       }
     }

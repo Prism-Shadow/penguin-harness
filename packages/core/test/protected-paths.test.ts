@@ -19,6 +19,8 @@ import {
 } from "../src/index.js";
 import type { ApprovalContext } from "../src/index.js";
 import { toolCall } from "@prismshadow/amsp/records";
+import { CodemodeFilePlan } from "../src/codemode/file-plan.js";
+import { localFsPort } from "../src/environment/tools/fs-port.js";
 
 describe("protectedPathHit & M1 foundation contracts", () => {
   let tmpDir: string;
@@ -164,6 +166,7 @@ describe("protectedPathHit & M1 foundation contracts", () => {
         return "allow";
       },
       () => ({
+        enabled: true,
         rules: [{ name: "ask-git-push", pattern: "^git push", action: "ask" }],
       }),
     );
@@ -202,5 +205,36 @@ describe("protectedPathHit & M1 foundation contracts", () => {
     expect(writer.codemodeDir()).toBe(
       path.join(tmpDir, "2026-12-02", "session-2026-12-02-abc.codemode"),
     );
+  });
+
+  it("CodemodeFilePlan blocks symlinked .vault.toml targets, file/directory collisions, and non-directory ancestors", async () => {
+    const backing = path.join(tmpDir, "backing-secret.dat");
+    await fs.writeFile(backing, 'SECRET = "vault-value"\n');
+    const vaultLink = path.join(tmpDir, ".vault.toml");
+    let symlinkCreated = false;
+    try {
+      await fs.symlink(backing, vaultLink);
+      symlinkCreated = true;
+    } catch {
+      symlinkCreated = false;
+    }
+    const plan = new CodemodeFilePlan(tmpDir, () => localFsPort, tmpDir);
+    const signal = new AbortController().signal;
+    if (symlinkCreated) {
+      await expect(
+        plan.stage("write_file", { file_path: ".vault.toml", content: "overwritten" }, signal),
+      ).rejects.toMatchObject({ code: "plan_file_unreviewable" });
+    }
+
+    await plan.stage("write_file", { file_path: "parent-node", content: "file" }, signal);
+    await expect(
+      plan.stage("write_file", { file_path: "parent-node/child.txt", content: "nested" }, signal),
+    ).rejects.toMatchObject({ code: "plan_file_unreviewable" });
+
+    const regularFile = path.join(tmpDir, "existing.txt");
+    await fs.writeFile(regularFile, "hello\n");
+    await expect(
+      plan.stage("write_file", { file_path: "existing.txt/sub.txt", content: "nested" }, signal),
+    ).rejects.toMatchObject({ code: "plan_file_unreviewable" });
   });
 });

@@ -46,6 +46,20 @@ function validText(text: string): boolean {
   return !text.includes("\0") && Buffer.from(text).toString("utf8") === text;
 }
 
+function pathsOverlapHierarchy(a: string, b: string): boolean {
+  const norm = (p: string) =>
+    process.platform === "win32" || process.platform === "darwin"
+      ? path.resolve(p).toLowerCase()
+      : path.resolve(p);
+  const na = norm(a);
+  const nb = norm(b);
+  if (na === nb) return false;
+  const sep = path.sep;
+  const prefixA = na.endsWith(sep) ? na : na + sep;
+  const prefixB = nb.endsWith(sep) ? nb : nb + sep;
+  return nb.startsWith(prefixA) || na.startsWith(prefixB);
+}
+
 function renderChange(change: Change): string {
   const before = change.before?.text ?? "";
   const after = change.after;
@@ -94,11 +108,10 @@ export class CodemodeFilePlan {
     }
     const requested = path.resolve(this.workspaceDir, name);
     const target = await this.resolveTarget(requested);
+    const protectedOpts = this.dataRoot === undefined ? undefined : { dataRoot: this.dataRoot };
     if (
-      await protectedPathHit(
-        target,
-        this.dataRoot === undefined ? undefined : { dataRoot: this.dataRoot },
-      )
+      (await protectedPathHit(requested, protectedOpts)) ||
+      (target !== requested && (await protectedPathHit(target, protectedOpts)))
     ) {
       throw new CodemodePlanError(
         "plan_file_unreviewable",
@@ -106,11 +119,21 @@ export class CodemodeFilePlan {
       );
     }
     const prior = this.changes.get(target);
-    if (!prior && this.changes.size >= MAX_FILES) {
-      throw new CodemodePlanError(
-        "plan_too_large",
-        `A CodeMode plan can change up to ${MAX_FILES} files.`,
-      );
+    if (!prior) {
+      for (const existingTarget of this.changes.keys()) {
+        if (pathsOverlapHierarchy(existingTarget, target)) {
+          throw new CodemodePlanError(
+            "plan_file_unreviewable",
+            `Conflicting file and directory paths in plan: ${name}`,
+          );
+        }
+      }
+      if (this.changes.size >= MAX_FILES) {
+        throw new CodemodePlanError(
+          "plan_too_large",
+          `A CodeMode plan can change up to ${MAX_FILES} files.`,
+        );
+      }
     }
     const before = prior ? prior.before : await this.snapshot(target);
     let after: string;
@@ -242,18 +265,47 @@ export class CodemodeFilePlan {
   }
 
   /** Resolve missing descendants through their deepest existing ancestor. */
-  private async resolveTarget(requested: string, fs = this.fs): Promise<string> {
+  private async resolveTarget(
+    requested: string,
+    fs = this.fs,
+    requireDirectory = false,
+  ): Promise<string> {
     try {
-      return await fs.realpath(requested);
+      const resolved = await fs.realpath(requested);
+      if (requireDirectory) {
+        const st = await fs.stat(resolved);
+        if (!st.isDirectory) {
+          throw new CodemodePlanError(
+            "plan_file_unreviewable",
+            `Ancestor path is not a directory: ${requested}`,
+          );
+        }
+      }
+      return resolved;
     } catch (error) {
-      if (errorCode(error) !== "ENOENT" || path.dirname(requested) === requested) throw error;
+      if (error instanceof CodemodePlanError) throw error;
+      const code = errorCode(error);
+      if (code === "ENOTDIR") {
+        throw new CodemodePlanError(
+          "plan_file_unreviewable",
+          `Ancestor path is not a directory: ${requested}`,
+        );
+      }
+      if (code !== "ENOENT" || path.dirname(requested) === requested) throw error;
     }
     try {
       await fs.readlink(requested);
     } catch (error) {
-      if (errorCode(error) !== "ENOENT") throw error;
+      const code = errorCode(error);
+      if (code === "ENOTDIR") {
+        throw new CodemodePlanError(
+          "plan_file_unreviewable",
+          `Ancestor path is not a directory: ${requested}`,
+        );
+      }
+      if (code !== "ENOENT") throw error;
       return path.join(
-        await this.resolveTarget(path.dirname(requested), fs),
+        await this.resolveTarget(path.dirname(requested), fs, true),
         path.basename(requested),
       );
     }

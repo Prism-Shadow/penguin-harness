@@ -149,6 +149,7 @@ class ApprovalLoop {
   record(rec: AmspRecord): void {
     const p = rec.payload as {
       type?: string;
+      event_type?: string;
       tool_call_id?: string;
       status?: string;
       execution_id?: string;
@@ -157,6 +158,23 @@ class ApprovalLoop {
       // A decision follows every call the server dispatches, before its Request ends.
       this.#undecided.set(approvalKey(rec.origin, p.tool_call_id ?? ""), originKey(rec.origin));
       this.#kick();
+    } else if (
+      this.#onApproval &&
+      rec.type === "model_msg" &&
+      p.type === "partial_tool_call_output" &&
+      p.event_type === "start" &&
+      p.tool_call_id
+    ) {
+      this.#executions.add(`tool:${approvalKey(rec.origin, p.tool_call_id)}`);
+      this.#kick();
+    } else if (
+      rec.type === "model_msg" &&
+      ((p.type === "partial_tool_call_output" && p.event_type === "stop") ||
+        p.type === "tool_call_output") &&
+      p.tool_call_id
+    ) {
+      this.#executions.delete(`tool:${approvalKey(rec.origin, p.tool_call_id)}`);
+      if (!this.#wanted()) this.#look?.abort();
     } else if (
       this.#onApproval &&
       rec.type === "event_msg" &&
@@ -176,6 +194,9 @@ class ApprovalLoop {
       // it (an interruption or a failure cut the call short) and is never dispatched.
       const origin = originKey(rec.origin);
       for (const [key, from] of this.#undecided) if (from === origin) this.#undecided.delete(key);
+      if (!this.#wanted()) this.#look?.abort();
+    } else if (rec.type === "event_msg" && p.type === "task_end" && !rec.origin?.length) {
+      this.#executions.clear();
       if (!this.#wanted()) this.#look?.abort();
     }
   }

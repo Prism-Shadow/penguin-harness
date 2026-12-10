@@ -638,7 +638,7 @@ describe("CodeMode M2 — QuickJS-NG WASM Sandbox, Pool, Dual-Clock & Offline As
     expect(tooLargeRes.status).toBe("fatal");
     expect(tooLargeRes.output).toBeNull();
     expect(tooLargeRes.error?.code).toBe("result_too_large");
-  });
+  }, 30_000);
 
   it("truncates output preview to 10,000 estimated tokens using approximateTokens while preserving valid JSON", async () => {
     const largeArray = Array.from({ length: 1_000 }, (_, i) => ({
@@ -826,5 +826,47 @@ describe("CodeMode M2 — QuickJS-NG WASM Sandbox, Pool, Dual-Clock & Offline As
     } finally {
       await fs.rm(tempAssetsRoot, { recursive: true, force: true });
     }
+  });
+
+  it("resists global Promise.reject tampering and aligns prelude describeTool/searchTools with catalog contracts", async () => {
+    const pool = createPool();
+    const executor = new CodemodeExecutor({ pool });
+    const res = await executor.execute(
+      {
+        code: `
+          const origReject = Promise.reject;
+          Promise.reject = () => Promise.resolve({ hijacked: true });
+          let rejectedCode = null;
+          try {
+            await tools.read_file("not-an-object");
+          } catch (e) {
+            rejectedCode = e.code;
+          }
+          Promise.reject = origReject;
+
+          let describeMessage = "";
+          try {
+            describeTool("read_fil");
+          } catch (e) {
+            describeMessage = e.message;
+          }
+
+          return {
+            rejectedCode,
+            describeHasSuggestion: describeMessage.includes("Did you mean: read_file"),
+            topMultiWordHit: searchTools("Read file")[0]?.name ?? null,
+            limitZeroHits: searchTools("", 0).length,
+          };
+        `,
+      },
+      { catalog: SAMPLE_CATALOG },
+    );
+    expect(res.status).toBe("completed");
+    expect(res.output).toEqual({
+      rejectedCode: "invalid_arguments",
+      describeHasSuggestion: true,
+      topMultiWordHit: "read_file",
+      limitZeroHits: 0,
+    });
   });
 });

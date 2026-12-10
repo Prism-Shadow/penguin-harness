@@ -1176,14 +1176,22 @@ export class ContextEngine {
           ? {
               approveCodemodeTool: async (child, context) => {
                 try {
-                  if (context?.codemode?.phase === "review") return await calls.approve(child, context);
+                  if (context?.codemode?.phase === "review") {
+                    return await calls.approve(child, context);
+                  }
                   const hooked = await calls.preToolUse?.(child, {
                     codemode: true,
                     signal: context?.signal,
                   });
+                  for (const event of hooked?.events ?? []) await this.publish(calls.out, event);
                   if (context?.signal?.aborted) return "deny";
-                  if (hooked?.decision === "deny") return "deny";
-                  if (hooked?.decision === "allow" && !context?.codemode?.phase) return "allow";
+                  if (hooked?.decision === "deny") {
+                    if (context?.outcome) {
+                      context.outcome.code = "approval_denied";
+                      if (hooked.reason) context.outcome.message = hooked.reason;
+                    }
+                    return "deny";
+                  }
                   return await calls.approve(child, context);
                 } catch {
                   return "deny";

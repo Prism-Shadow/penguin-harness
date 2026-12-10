@@ -185,7 +185,7 @@ export class CodemodeCommand {
               }
               const lease = process.env[CODEMODE_LEASE_ENV];
               if (lease === "off") {
-                fail(1, CODEMODE_DISABLED_MESSAGE);
+                fail(1, `codemode_disabled: ${CODEMODE_DISABLED_MESSAGE}`);
                 return;
               }
               const match = /^(\d{1,5}):([A-Za-z0-9_-]{43})$/.exec(lease ?? "");
@@ -200,7 +200,9 @@ export class CodemodeCommand {
                 return;
               }
               const result = await submit(Number(match[1]), match[2]!, input, signal);
-              if (result.error) ctx.stderr.write(result.error.message + "\n");
+              if (result.error) {
+                ctx.stderr.write(`${result.error.code}: ${result.error.message}\n`);
+              }
               if (result.execution_id !== undefined) {
                 ctx.stdout.write(
                   JSON.stringify(

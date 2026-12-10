@@ -336,13 +336,7 @@ async function* readImageSource(
     // in the streaming and complete message), the image itself via the return value for
     // Environment to attach.
     yield delta(`${res.mime}, ${formatSize(res.bytes.length)}`);
-    return {
-      images: [dataUrl],
-      structured: {
-        kind: "image",
-        mimeType: res.mime,
-      },
-    };
+    return { images: [dataUrl] };
   }
 
   const prompt =
@@ -392,12 +386,6 @@ async function* readImageSource(
     };
   }
   if (!streamedAny) yield delta("[vision model returned no text]");
-  return {
-    structured: {
-      kind: "image",
-      mimeType: res.mime,
-    },
-  };
 }
 
 /**
@@ -515,13 +503,16 @@ export function createReadFileTool(
       if (signal?.aborted) return { status: "aborted" };
       if (size === 0) {
         yield delta(`"${filePath}" is an empty file (0 lines).`);
-        return {
-          structured: {
-            kind: "text",
-            content: "",
-            truncated: false,
-          },
-        };
+        if (ctx.projection === "codemode") {
+          return {
+            structured: {
+              kind: "text",
+              content: "",
+              truncated: false,
+            },
+          };
+        }
+        return;
       }
 
       // Images take the image branch whatever offset/limit say; everything else is text.
@@ -611,14 +602,17 @@ export function createReadFileTool(
         );
       }
       yield delta(rows.join("\n"));
-      return {
-        structured: {
-          kind: "text",
-          content: rawRows.join(""),
-          truncated: moreRemains || lineTruncated,
-          ...(moreRemains ? { nextOffset: shownEnd + 1 } : {}),
-        },
-      };
+      if (ctx.projection === "codemode") {
+        return {
+          structured: {
+            kind: "text",
+            content: rawRows.join(""),
+            truncated: moreRemains || lineTruncated,
+            ...(moreRemains ? { nextOffset: shownEnd + 1 } : {}),
+          },
+        };
+      }
+      return;
     },
   };
 }

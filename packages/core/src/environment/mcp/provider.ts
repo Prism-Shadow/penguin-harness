@@ -565,6 +565,7 @@ function redactJsonValue(value: JsonValue, values: VaultValues): JsonValue {
 
 const ON_DEMAND_DISCOVERY_CONCURRENCY = 4;
 const ON_DEMAND_DISCOVERY_CEILING_MS = 30_000;
+const MAX_DISCOVERED_ITEMS_PER_SERVER = 1_000;
 
 export class McpToolProvider {
   /** The servers of the current model context to connect (config order, vault references filled in); replaced by `reconfigure`. */
@@ -584,7 +585,14 @@ export class McpToolProvider {
   /** Single-flight connect+discovery of the `"direct"` servers still pending; resolved results live in the fields below. */
   private ensurePromise: Promise<void> | null = null;
   /** Single-flight per-server connect promises for `"on-demand"` servers. */
-  private readonly inFlightOnDemand = new Map<string, Promise<McpConnection>>();
+  private readonly inFlightOnDemand = new Map<
+    string,
+    {
+      promise: Promise<McpConnection>;
+      abort: AbortController;
+      waiters: number;
+    }
+  >();
   /** Cached discovery metadata per server (survives idle shutdown of `"on-demand"` servers within the shard). */
   private readonly discoveredByServer = new Map<
     string,
@@ -710,6 +718,10 @@ export class McpToolProvider {
       }
     }
     this.connections = kept;
+    for (const inFlight of this.inFlightOnDemand.values()) {
+      inFlight.abort.abort();
+    }
+    this.inFlightOnDemand.clear();
     this.reservedAliases.clear();
     this.onDemandErrors.clear();
     this.ensurePromise = null;
@@ -1123,14 +1135,27 @@ export class McpToolProvider {
       const values = this.vaultValuesOf(server);
       this.beginInFlight(conn);
       try {
-        const listed = await conn.client
-          .listResources(undefined, {
+        let listed: { resources?: Array<Record<string, unknown>> };
+        try {
+          listed = await conn.client.listResources(undefined, {
             timeout: server.timeoutMs ?? server.connectTimeoutMs,
             ...(opts?.signal ? { signal: opts.signal } : {}),
-          })
-          .catch(() => ({ resources: [] }));
+          });
+        } catch (err) {
+          const detail = redactVaultValues(describeError(err), values);
+          if (opts?.server !== undefined) {
+            return {
+              ok: false,
+              code: "mcp_resource_error",
+              message: `MCP server "${server.name}" failed to list resources: ${detail}`,
+            };
+          }
+          warnings.push(`MCP server "${server.name}" failed to list resources: ${detail}`);
+          continue;
+        }
+        const serverItems: McpResourceEntry[] = [];
         for (const r of listed.resources ?? []) {
-          resources.push({
+          serverItems.push({
             server: server.name,
             uri: redactVaultValues(String(r.uri ?? ""), values),
             name: redactVaultValues(String(r.name ?? r.uri ?? ""), values),
@@ -1148,7 +1173,7 @@ export class McpToolProvider {
           })
           .catch(() => ({ resourceTemplates: [] }));
         for (const t of templates.resourceTemplates ?? []) {
-          resources.push({
+          serverItems.push({
             server: server.name,
             uriTemplate: redactVaultValues(String(t.uriTemplate ?? ""), values),
             name: redactVaultValues(String(t.name ?? t.uriTemplate ?? ""), values),
@@ -1159,6 +1184,15 @@ export class McpToolProvider {
             kind: "template",
           });
         }
+        if (conn.discoveredTools.length + serverItems.length > MAX_DISCOVERED_ITEMS_PER_SERVER) {
+          const msg = `MCP server "${server.name}" exceeded the ${MAX_DISCOVERED_ITEMS_PER_SERVER}-item discovery cap.`;
+          if (opts?.server !== undefined) {
+            return { ok: false, code: "mcp_discovery_cap_exceeded", message: msg };
+          }
+          warnings.push(msg);
+          continue;
+        }
+        resources.push(...serverItems);
       } finally {
         this.endInFlight(conn);
       }
@@ -1305,6 +1339,10 @@ export class McpToolProvider {
   /** Closes every connected client (stdio child processes included). Idempotent. */
   async close(): Promise<void> {
     this.closed = true;
+    for (const inFlight of this.inFlightOnDemand.values()) {
+      inFlight.abort.abort();
+    }
+    this.inFlightOnDemand.clear();
     const open = this.connections.splice(0);
     for (const conn of open) this.clearIdleTimer(conn);
     await Promise.allSettled(open.map((conn) => conn.client.close()));
@@ -1357,12 +1395,20 @@ export class McpToolProvider {
     const existing = this.connections.find((c) => c.server.name === server.name);
     if (existing) return existing;
 
+    if (signal?.aborted) {
+      throw (
+        signal.reason ??
+        Object.assign(new Error("This operation was aborted"), { name: "AbortError" })
+      );
+    }
+
     let inFlight = this.inFlightOnDemand.get(server.name);
     if (!inFlight) {
       const gen = this.configGeneration;
-      inFlight = (async () => {
+      const abort = new AbortController();
+      const promise = (async () => {
         try {
-          const conn = await this.connectServer(server, signal);
+          const conn = await this.connectServer(server, abort.signal);
           if (this.closed || gen !== this.configGeneration) {
             void conn.client.close().catch(() => {});
             throw new Error("MCP connect superseded by reconfigure or close");
@@ -1381,7 +1427,7 @@ export class McpToolProvider {
           return conn;
         } catch (err) {
           const detail = redactVaultValues(describeError(err), this.vaultValuesOf(server));
-          if (!signal?.aborted) {
+          if (!abort.signal.aborted) {
             this.onDemandErrors.set(server.name, { code: "connect_failed", message: detail });
           }
           throw err;
@@ -1389,9 +1435,54 @@ export class McpToolProvider {
           this.inFlightOnDemand.delete(server.name);
         }
       })();
+      // Prevent unhandled rejection when all waiters detach before the promise settles.
+      promise.catch(() => {});
+      inFlight = { promise, abort, waiters: 0 };
       this.inFlightOnDemand.set(server.name, inFlight);
     }
-    return await inFlight;
+
+    const active = inFlight;
+    active.waiters += 1;
+    if (!signal) {
+      try {
+        return await active.promise;
+      } finally {
+        active.waiters -= 1;
+      }
+    }
+
+    return await new Promise<McpConnection>((resolve, reject) => {
+      let settled = false;
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        active.waiters -= 1;
+        if (active.waiters <= 0) {
+          active.abort.abort(signal.reason);
+        }
+        reject(
+          signal.reason ??
+            Object.assign(new Error("This operation was aborted"), { name: "AbortError" }),
+        );
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      active.promise.then(
+        (conn) => {
+          if (settled) return;
+          settled = true;
+          signal.removeEventListener("abort", onAbort);
+          active.waiters -= 1;
+          resolve(conn);
+        },
+        (err) => {
+          if (settled) return;
+          settled = true;
+          signal.removeEventListener("abort", onAbort);
+          active.waiters -= 1;
+          reject(err);
+        },
+      );
+    });
   }
 
   private ensure(): Promise<void> {
@@ -1642,6 +1733,11 @@ export class McpToolProvider {
             ...(signal ? { signal } : {}),
           })
         : { tools: [] };
+      if (listed.tools.length > MAX_DISCOVERED_ITEMS_PER_SERVER) {
+        throw new Error(
+          `MCP server "${server.name}" returned ${listed.tools.length} tools, exceeding the ${MAX_DISCOVERED_ITEMS_PER_SERVER}-item discovery cap`,
+        );
+      }
       // Wrappers are built once, here — the usable-name check and its warning fire at
       // connect time, not at every registry rebuild a later context triggers.
       const wrappers: BuiltinTool[] = [];
@@ -1793,7 +1889,7 @@ export class McpToolProvider {
               },
             )
             .catch((err: unknown) => {
-              if (activeConn) {
+              if (activeConn && !ctx.signal?.aborted) {
                 const idx = provider.connections.indexOf(activeConn);
                 if (idx >= 0) provider.connections.splice(idx, 1);
                 provider.clearIdleTimer(activeConn);

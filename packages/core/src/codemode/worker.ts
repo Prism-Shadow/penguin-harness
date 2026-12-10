@@ -57,6 +57,8 @@ const PRELUDE_SOURCE = String.raw`
   const _Boolean = Boolean;
   const _Error = Error;
   const _TypeError = TypeError;
+  const _Promise = Promise;
+  const _PromiseReject = _Promise.reject.bind(_Promise);
   const _Proxy = Proxy;
   const _WeakSet = WeakSet;
   const _Map = Map;
@@ -491,7 +493,7 @@ const PRELUDE_SOURCE = String.raw`
         if (!validated.ok) {
           const err = new _Error(validated.message);
           err.code = validated.code;
-          return Promise.reject(err);
+          return _PromiseReject(err);
         }
         return hostDispatchTool(toolName, validated.json);
       };
@@ -500,6 +502,29 @@ const PRELUDE_SOURCE = String.raw`
       toolsMap[toolName] = fn;
     }
     _freeze(toolsMap);
+
+    function formatUnknownToolMessage(propStr) {
+      const scored = [];
+      for (let i = 0; i < toolNames.length; i++) {
+        const candidate = toolNames[i];
+        scored.push({
+          name: candidate,
+          dist: levenshtein(propStr.toLowerCase(), candidate.toLowerCase()),
+        });
+      }
+      scored.sort((a, b) =>
+        a.dist !== b.dist ? a.dist - b.dist : a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+      );
+      const top3 = scored.slice(0, 3).map((s) => s.name);
+      const suggestionText = top3.length > 0 ? " Did you mean: " + top3.join(", ") + "?" : "";
+      return (
+        "Unknown tool '" +
+        propStr +
+        "'." +
+        suggestionText +
+        " Inspect ALL_TOOLS, searchTools(query), or describeTool(name) to discover available tools."
+      );
+    }
 
     const toolsProxy = new _Proxy(toolsMap, {
       get(target, prop) {
@@ -510,24 +535,7 @@ const PRELUDE_SOURCE = String.raw`
           return target[prop];
         }
         const propStr = _String(prop);
-        const scored = [];
-        for (let i = 0; i < toolNames.length; i++) {
-          const candidate = toolNames[i];
-          scored.push({
-            name: candidate,
-            dist: levenshtein(propStr.toLowerCase(), candidate.toLowerCase()),
-          });
-        }
-        scored.sort((a, b) => (a.dist !== b.dist ? a.dist - b.dist : a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-        const top3 = scored.slice(0, 3).map((s) => s.name);
-        const suggestionText = top3.length > 0 ? " Did you mean: " + top3.join(", ") + "?" : "";
-        const err = new _TypeError(
-          "Unknown tool '" +
-            propStr +
-            "'." +
-            suggestionText +
-            " Inspect ALL_TOOLS, searchTools(query), or describeTool(name) to discover available tools.",
-        );
+        const err = new _TypeError(formatUnknownToolMessage(propStr));
         err.code = "tool_not_found";
         throw err;
       },
@@ -544,27 +552,42 @@ const PRELUDE_SOURCE = String.raw`
 
     function searchTools(query, limit) {
       const q = query === undefined || query === null ? "" : _String(query).trim().toLowerCase();
-      const maxResults =
-        limit === undefined || limit === null
-          ? 20
-          : _max(1, _min(200, _floor(_Number(limit) || 20)));
+      const rawLimit = limit === undefined || limit === null ? 20 : _Number(limit);
+      const maxResults = _isFinite(rawLimit) ? _max(0, _min(200, _floor(rawLimit))) : 20;
+      if (maxResults === 0) {
+        return _freeze([]);
+      }
+      const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
       const matches = [];
       for (let i = 0; i < allToolsList.length; i++) {
         const item = allToolsList[i];
-        const nameLower = item.name.toLowerCase();
-        const descLower = item.description.toLowerCase();
-        const nsLower = item.namespace.toLowerCase();
         if (!q) {
           matches.push({ item, score: 0 });
           continue;
         }
-        let score = -1;
-        if (nameLower === q) score = 100;
-        else if (nameLower.startsWith(q)) score = 80;
-        else if (nameLower.includes(q)) score = 60;
-        else if (nsLower.includes(q)) score = 40;
-        else if (descLower.includes(q)) score = 20;
-        if (score >= 0) {
+        const nameLower = item.name.toLowerCase();
+        const descLower = item.description.toLowerCase();
+        const nsLower = item.namespace.toLowerCase();
+        const fullEntry = catalogByName.get(item.name);
+        const guidanceLower = fullEntry && fullEntry.guidance ? fullEntry.guidance.toLowerCase() : "";
+        let score = 0;
+        if (nameLower === q) score += 200;
+        else if (nameLower.startsWith(q)) score += 100;
+        else if (nameLower.includes(q)) score += 60;
+
+        for (let t = 0; t < tokens.length; t++) {
+          const token = tokens[t];
+          if (nameLower === token) score += 80;
+          else if (nameLower.startsWith(token)) score += 40;
+          else if (nameLower.includes(token)) score += 25;
+
+          if (nsLower === token || nsLower === "mcp:" + token) score += 20;
+          else if (nsLower.includes(token)) score += 10;
+
+          if (descLower.includes(token)) score += 8;
+          if (guidanceLower.includes(token)) score += 5;
+        }
+        if (score > 0) {
           matches.push({ item, score });
         }
       }
@@ -585,9 +608,7 @@ const PRELUDE_SOURCE = String.raw`
       const key = _String(name);
       const found = catalogByName.get(key);
       if (!found) {
-        const err = new _Error(
-          "Unknown tool '" + key + "'. Use ALL_TOOLS or searchTools(query) to list available tools.",
-        );
+        const err = new _Error(formatUnknownToolMessage(key));
         err.code = "tool_not_found";
         throw err;
       }
