@@ -183,7 +183,14 @@ describe.skipIf(process.platform === "win32")(
           encoding: "utf8",
         });
         expect(res.status, shBin).toBe(0);
-        expect(res.stdout.trim(), shBin).toBe(`${shimDir}:${bundledDir}|bundled-rg`);
+        // zsh always reads /etc/zshenv (even with -f), and Debian's refills an empty PATH with
+        // the system directories, so they may sit between the two managed entries.
+        const [seen, probe] = res.stdout.trim().split("|");
+        const parts = seen!.split(":");
+        expect(parts[0], shBin).toBe(shimDir);
+        expect(parts.at(-1), shBin).toBe(bundledDir);
+        expect(parts, shBin).not.toContain("");
+        expect(probe, shBin).toBe("bundled-rg");
       }
 
       const fishProbe = spawnSync("fish", ["-c", "true"]);
