@@ -251,7 +251,7 @@ export function vetPluginDirectory(dir: string): PluginVetResult {
   if (declaresModulesInManifest(manifest)) {
     return {
       ok: false,
-      reason: `declares runtime modules without a valid ${IFACES_FILE} (its build must run penguin-gen-ifaces)`,
+      reason: `declares runtime modules without a valid ${IFACES_FILE} (its build must run penguin-kit build)`,
     };
   }
 

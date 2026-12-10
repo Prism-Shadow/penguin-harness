@@ -46,9 +46,137 @@ import type { MachineChannel } from "./transport/index.js";
  * owners and ids, which mean nothing over there. Modes are kept: an exec bit is the one
  * piece of metadata the store needs (hmr/pushed-build.ts).
  */
-export async function packHmrState(hmrDir: string): Promise<Buffer> {
+/**
+ * Collects the store entries referenced by the server's own `harness.json` so replication
+ * skips obsolete versions and `*.tmp` files. Missing declared artifacts fail up front.
+ */
+function referencedStoreEntries(
+  hmrDir: string,
+  harnessText: string,
+): { entries: string[]; assetsDir?: string } | null {
+  let manifest: {
+    platform?: { bundle?: unknown };
+    cli?: { bundle?: unknown };
+    web?: { manifest?: unknown };
+    assets?: { dir?: unknown };
+    blobs?: unknown;
+  } | null;
+  try {
+    manifest = JSON.parse(harnessText) as typeof manifest;
+  } catch {
+    return null;
+  }
+  if (manifest === null || typeof manifest !== "object") return null;
+
+  const storeRoot = path.resolve(hmrDir, "store");
+  const insideStore = (root: string, target: string): string | null => {
+    const rel = path.relative(root, target);
+    if (rel === "" || rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+      return null;
+    }
+    return rel;
+  };
+  const entries = new Set<string>();
+  const addArtifact = (field: string, rel: unknown, directory = false): string => {
+    if (typeof rel !== "string" || rel === "" || rel.includes("\0") || rel.includes("\\")) {
+      throw new Error(`harness.json ${field} must be a store path: ${JSON.stringify(rel)}`);
+    }
+    const resolved = path.resolve(hmrDir, rel);
+    const inside = insideStore(storeRoot, resolved);
+    if (inside === null) {
+      throw new Error(`harness.json ${field} must be a store path: ${JSON.stringify(rel)}`);
+    }
+    const stat = fs.statSync(resolved, { throwIfNoEntry: false });
+    if (stat === undefined || (directory ? !stat.isDirectory() : !stat.isFile())) {
+      throw new Error(`harness.json ${field} is missing from the store: ${JSON.stringify(rel)}`);
+    }
+    if (insideStore(fs.realpathSync(storeRoot), fs.realpathSync(resolved)) === null) {
+      throw new Error(`harness.json ${field} must be a store path: ${JSON.stringify(rel)}`);
+    }
+    const canonical = `store/${inside.split(path.sep).join("/")}`;
+    entries.add(canonical);
+    return canonical;
+  };
+
+  if (manifest.platform !== undefined) addArtifact("platform.bundle", manifest.platform?.bundle);
+  if (manifest.cli !== undefined) addArtifact("cli.bundle", manifest.cli?.bundle);
+  if (manifest.web !== undefined) addArtifact("web.manifest", manifest.web?.manifest);
+  const assetsDir =
+    manifest.assets === undefined
+      ? undefined
+      : addArtifact("assets.dir", manifest.assets?.dir, true);
+
+  const addBlob = (sha: unknown) => {
+    if (typeof sha !== "string" || !/^[0-9a-f]{64}$/.test(sha)) return;
+    const rel = `store/blobs/${sha.slice(0, 2)}/${sha}`;
+    if (fs.existsSync(path.join(hmrDir, rel))) entries.add(rel);
+  };
+  if (Array.isArray(manifest.blobs)) {
+    for (const sha of manifest.blobs) addBlob(sha);
+  }
+  if (assetsDir !== undefined) {
+    const assetsManifest = path.join(hmrDir, assetsDir, ".manifest.json");
+    if (fs.existsSync(assetsManifest)) {
+      try {
+        const rec = JSON.parse(fs.readFileSync(assetsManifest, "utf8")) as {
+          files?: Record<string, unknown>;
+        };
+        if (rec.files && typeof rec.files === "object") {
+          for (const sha of Object.values(rec.files)) addBlob(sha);
+        }
+      } catch {
+        /* ignore unreadable .manifest.json */
+      }
+    }
+  }
+  return { entries: [...entries].sort(), ...(assetsDir !== undefined ? { assetsDir } : {}) };
+}
+
+export async function packHmrState(
+  hmrDir: string,
+  expectedHarness?: string,
+  stageName = "harness.json.next",
+): Promise<Buffer> {
+  const harnessText = fs.readFileSync(path.join(hmrDir, "harness.json"), "utf8");
+  if (expectedHarness !== undefined && harnessText.trim() !== expectedHarness.trim()) {
+    throw new Error("harness.json changed after the push was planned");
+  }
+  const referenced = referencedStoreEntries(hmrDir, harnessText);
+  const entries = referenced?.entries ?? [];
+  const unpackedPrefix =
+    referenced?.assetsDir !== undefined ? `${referenced.assetsDir}/.unpacked` : null;
   const chunks: Buffer[] = [];
-  const stream = tar.c({ gzip: true, cwd: hmrDir, portable: true }, ["harness.json", "store"]);
+  // Emit the exact harness.json bytes read above (never re-open the live file) and omit only
+  // the top-level runtime `.unpacked/` cache directly under assets.dir.
+  const stream = new tar.Pack({
+    gzip: true,
+    cwd: hmrDir,
+    portable: true,
+    filter: (entryPath) => {
+      if (entryPath.endsWith(".tmp")) return false;
+      if (unpackedPrefix !== null) {
+        const normalized = entryPath.replaceAll("\\", "/").replace(/^\.\//, "");
+        if (normalized === unpackedPrefix || normalized.startsWith(`${unpackedPrefix}/`)) {
+          return false;
+        }
+      }
+      return true;
+    },
+  });
+  for (const item of entries.length > 0 ? entries : ["store"]) stream.add(item);
+  const harnessBuf = Buffer.from(harnessText, "utf8");
+  const harnessEntry = new tar.ReadEntry(
+    new tar.Header({
+      path: stageName,
+      type: "File",
+      size: harnessBuf.byteLength,
+      mode: 0o644,
+      mtime: new Date(),
+    }),
+  );
+  harnessEntry.end(harnessBuf);
+  stream.add(harnessEntry);
+  stream.end();
   for await (const chunk of stream) chunks.push(Buffer.from(chunk as Uint8Array));
   return Buffer.concat(chunks);
 }
@@ -657,13 +785,19 @@ export async function installOnRemote(opts: {
       output.push(install.stdout.trim());
     }
 
-    if (plan.hmrDir !== null && !sameBuild(identity.harness, plan.harness)) {
+    // Reinstall (forceInstaller) always replicates the store even when remote harness.json
+    // already matches plan.harness — recovering machines whose manifest landed without its store.
+    if (
+      plan.hmrDir !== null &&
+      (opts.forceInstaller === true || !sameBuild(identity.harness, plan.harness))
+    ) {
       say("Replicating the pushed version…");
       // harness.json and store/ only: uploads/ is this machine's scratch, not state. Packed
       // here, then handed to the machine's tar on the session's stdin.
+      const stageName = `harness.json.${randomBytes(6).toString("hex")}.next`;
       let packed: Buffer;
       try {
-        packed = await packHmrState(plan.hmrDir);
+        packed = await packHmrState(plan.hmrDir, plan.harness ?? undefined, stageName);
       } catch (err) {
         return {
           kind: "failed",
@@ -672,7 +806,7 @@ export async function installOnRemote(opts: {
         };
       }
       say(`Sending it (${(packed.byteLength / 1048576).toFixed(1)} MB)…`);
-      const unpack = unpackStoreCommand(identity.platform, layout);
+      const unpack = unpackStoreCommand(identity.platform, layout, stageName);
       const sync =
         identity.platform === "win32"
           ? await conn.oneShot(unpack, { input: packed })

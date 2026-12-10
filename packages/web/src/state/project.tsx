@@ -19,6 +19,8 @@ import type { AgentSummary, ProjectSummary } from "@prismshadow/penguin-server/a
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
 import * as api from "../api/endpoints";
+import { ApiError } from "../api/client";
+import { apiSocket } from "../api/socket";
 import { isCurrentProject, scoped, scopedValue, type Scoped } from "../lib/project-scope";
 import { isConversationAgent, isSystemAgent } from "../lib/builtin-agents";
 import { S } from "../lib/strings";
@@ -73,7 +75,8 @@ export function agentDisplayName(a: AgentSummary): string {
 
 /** Store state: the context value's raw ingredients (currentProject/agents/currentAgent are derived by projectView) plus the mutation functions. */
 interface ProjectStoreState {
-  projects: ProjectSummary[];
+  /** Null until a Project list has been applied; an empty list is still a successful read. */
+  projects: ProjectSummary[] | null;
   projectsLoading: boolean;
   currentProjectId: string | null;
 
@@ -98,10 +101,11 @@ function enteredProject(projectId: string | null): Partial<ProjectStoreState> {
 }
 
 function createProjectStore(initialProjectId?: string) {
-  /** Agent-list asks so far: only the newest one's answer is applied (see reloadAgents). */
+  // Only the latest request for each list can publish its answer or clear its loading flag.
+  let projectsAsked = 0;
   let agentsAsked = 0;
   return createStore<ProjectStoreState>((set, get) => ({
-    projects: [],
+    projects: null,
     projectsLoading: true,
     currentProjectId: initialProjectId ?? null,
 
@@ -110,9 +114,12 @@ function createProjectStore(initialProjectId?: string) {
     currentAgentId: null,
 
     reloadProjects: async () => {
+      const ask = ++projectsAsked;
+      const gen = apiSocket.generation;
       set({ projectsLoading: true });
       try {
         const res = await api.listProjects();
+        if (ask !== projectsAsked || apiSocket.generation !== gen) return;
         const wanted = get().currentProjectId ?? localStorage.getItem(PROJECT_KEY);
         const found = res.projects.find((p) => p.projectId === wanted);
         const next = (found ?? res.projects[0])?.projectId ?? null;
@@ -123,7 +130,7 @@ function createProjectStore(initialProjectId?: string) {
           ...(next === get().currentProjectId ? {} : enteredProject(next)),
         });
       } finally {
-        set({ projectsLoading: false });
+        if (ask === projectsAsked) set({ projectsLoading: false });
       }
     },
 
@@ -147,12 +154,13 @@ function createProjectStore(initialProjectId?: string) {
       const projectId = get().currentProjectId;
       if (!projectId) return;
       const ask = ++agentsAsked;
+      const gen = apiSocket.generation;
       // The answer is applied only while it is the newest ask and its Project is still the
       // current one. A list of the Project just left that answers after the switch — slow
       // network, slow machine, a reload fired by the turn that just ended there — would
       // otherwise land as the new Project's Agents, and every page would then pair the new
       // Project with Agents it does not have.
-      const applies = () =>
+      const isLatest = () =>
         ask === agentsAsked && isCurrentProject(projectId, get().currentProjectId);
       // Loading means no list of this Project yet. A reload (after a delete, a create, a kernel
       // update, a finished turn) keeps the list it has on screen until the new one lands: raising
@@ -160,14 +168,14 @@ function createProjectStore(initialProjectId?: string) {
       if (scopedValue(get().agents, projectId) === null) set({ agentsLoading: true });
       try {
         const res = await api.listAgents(projectId, null);
-        if (!applies()) return;
+        if (!isLatest() || apiSocket.generation !== gen) return;
         const wanted = get().currentAgentId ?? localStorage.getItem(agentKey(projectId));
         set({
           agents: scoped(projectId, res.agents),
           currentAgentId: agentOf(res.agents, wanted)?.agentId ?? null,
         });
       } finally {
-        if (applies()) set({ agentsLoading: false });
+        if (isLatest()) set({ agentsLoading: false });
       }
     },
 
@@ -204,7 +212,8 @@ export function agentOf(
   );
 }
 
-/** Published while no Agent list of the current Project has been applied: one identity, so effects keyed on it stay put. */
+/** Stable empty lists until the corresponding read applies. */
+const NO_PROJECTS: ProjectSummary[] = [];
 const NO_AGENTS: AgentSummary[] = [];
 
 /**
@@ -219,9 +228,53 @@ function projectView(
   agents: AgentSummary[];
   currentAgent: AgentSummary | null;
 } {
-  const currentProject = state.projects.find((p) => p.projectId === state.currentProjectId) ?? null;
+  const currentProject =
+    state.projects?.find((p) => p.projectId === state.currentProjectId) ?? null;
   const agents = scopedValue(state.agents, state.currentProjectId) ?? NO_AGENTS;
   return { currentProject, agents, currentAgent: agentOf(agents, state.currentAgentId) };
+}
+
+const MAX_BOOT_RETRIES = 3;
+
+/** Retry initial boot reads up to MAX_BOOT_RETRIES times on transient failures. */
+function retryBootRead(
+  reload: () => Promise<void>,
+  needsList: () => boolean,
+  isLoading: () => boolean,
+): () => void {
+  let cancelled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let retries = 0;
+  const startGeneration = apiSocket.generation;
+  const stale = () => cancelled || apiSocket.generation !== startGeneration;
+  const load = async (initial = false) => {
+    if (stale() || !needsList()) return;
+    if (!initial && isLoading()) {
+      timer = setTimeout(() => void load(), 1_000);
+      return;
+    }
+    try {
+      await reload();
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        (err.code === "identity_changed" ||
+          err.code === "session_revoked" ||
+          err.code === "host_upgrade_required" ||
+          err.status === 401 ||
+          err.status === 403)
+      ) {
+        return;
+      }
+    }
+    if (stale() || !needsList() || retries >= MAX_BOOT_RETRIES) return;
+    timer = setTimeout(() => void load(), 1_000 * 2 ** retries++);
+  };
+  void load(true);
+  return () => {
+    cancelled = true;
+    clearTimeout(timer);
+  };
 }
 
 export function ProjectProvider({
@@ -234,13 +287,27 @@ export function ProjectProvider({
   const [store] = useState(() => createProjectStore(initialProjectId));
   const state = useStore(store);
 
-  useEffect(() => {
-    void store.getState().reloadProjects();
-  }, [store]);
+  useEffect(
+    () =>
+      retryBootRead(
+        store.getState().reloadProjects,
+        () => store.getState().projects === null,
+        () => store.getState().projectsLoading,
+      ),
+    [store],
+  );
 
   const { currentProjectId } = state;
   useEffect(() => {
-    void store.getState().reloadAgents();
+    if (!currentProjectId) return;
+    return retryBootRead(
+      store.getState().reloadAgents,
+      () => {
+        const { currentProjectId: current, agents } = store.getState();
+        return current === currentProjectId && scopedValue(agents, currentProjectId) === null;
+      },
+      () => store.getState().agentsLoading,
+    );
   }, [store, currentProjectId]);
 
   useEffect(() => {
@@ -256,7 +323,7 @@ export function ProjectProvider({
   const value = useMemo<ProjectContextValue>(() => {
     const { currentProject, agents, currentAgent } = projectView(state);
     return {
-      projects: state.projects,
+      projects: state.projects ?? NO_PROJECTS,
       projectsLoading: state.projectsLoading,
       currentProject,
       setCurrentProjectId: state.setCurrentProjectId,

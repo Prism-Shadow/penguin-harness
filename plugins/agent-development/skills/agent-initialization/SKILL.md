@@ -1,7 +1,7 @@
 ---
 name: agent-initialization
 description: Initialize or extend an Agent from a user requirement - write AGENTS.md, set identity metadata, and create, install or import Skills and hook packages (scripts the harness runs on every prompt, before tool calls, or after a task). For an Agent with an in-app workbench, pair with penguin-plugin; for a standalone external program, use penguin-sdk.
-version: 2026.11.07.1
+version: 2026.11.29.1
 ---
 
 # Agent Initialization
@@ -12,7 +12,7 @@ This skill initializes an agent's settings from a user requirement — plain fil
 
 If the user's message only invokes this skill (e.g. "use agent-initialization skill") without a concrete requirement, ask the user what agent they want and what it should do. But when the requirement is already concrete — even a single sentence like "an expert that answers questions about X" — do **not** ask follow-up questions: derive the role and rules from that sentence, apply the defaults below, and list your assumptions in the final reply.
 
-An Agent Workbench inside PenguinHarness already has its runtime: create the new Agent and follow `penguin-plugin` for its tab. No SDK/API question is needed. Only an external program without a chosen architecture needs the question below.
+An app inside PenguinHarness already has its runtime: create the new Agent and follow `penguin-plugin`, which builds the app as a plugin package and installs it on that Agent. No SDK/API question is needed. Only an external program without a chosen architecture needs the question below.
 
 ## An agent for a program
 

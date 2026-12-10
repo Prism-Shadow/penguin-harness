@@ -38,6 +38,15 @@
  * previews, which are iframes no handler on this side can hear, and inside the in-place
  * editor, where the native menu is how text gets pasted.
  *
+ * A Workspace on another machine waits for that machine while it is out of reach rather than
+ * failing: a read that never reached the machine says nothing of its own, the machine's cover
+ * (`MachineCover`, the words a remote conversation's input box and dock use) stands over the
+ * panel, which stays mounted under it with everything it holds — or the dock's own cover does,
+ * in a remote conversation, and the panel adds none — and once the machine is back what is on
+ * screen is read afresh in place, an editor's unsaved text untouched. Whether a read failed for
+ * the machine or the machine answered is decided from the machines account and the failure's
+ * code (`useMachineReach`); the machine's own answers, and every write, are said as before.
+ *
  * This file is the container: it lists, fetches, edits, uploads and guards. What the panel looks
  * like is the UI package's — the tree pane (`TreePane` over `FileTree`), the preview pane
  * (`PreviewPane`, with `WorkspaceFileEditor` in it while a file is edited), the draggable split
@@ -63,6 +72,7 @@ import {
   Button,
   ConfirmModal,
   CopiedStatus,
+  CoveredPane,
   CopyCheckGlyph,
   DropOverlay,
   Dropdown,
@@ -105,7 +115,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import type { Components } from "react-markdown";
 
-import type { WorkspaceSearchHit } from "@prismshadow/penguin-server/api";
+import type { WorkspaceSearchHit } from "@prismshadow/penguin-library-workspace/types";
 import {
   ApiError,
   filesApi,
@@ -161,8 +171,14 @@ import {
   setCloseGuard,
   toastApiError,
   failureNode,
+  useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
-import { tabKey } from "@prismshadow/penguin-library-session/web";
+import {
+  MachineCover,
+  tabKey,
+  useDockCovered,
+  useMachineReach,
+} from "@prismshadow/penguin-library-session/web";
 import type {
   FilesScope,
   DragSignal,
@@ -488,6 +504,15 @@ export function WorkspaceBrowser({
   const previewIsolated = serverPreviewIsolated && files.isolatablePreviews;
   const previewIsolatedRef = useRef(previewIsolated);
   previewIsolatedRef.current = previewIsolated;
+  // The machine the files are on (null: this server). Back from out of reach, the panel reads
+  // what is on screen afresh (`backFromAway`, set once the loaders below exist). Under a remote
+  // conversation's dock cover the panel lays none of its own: that cover already says it.
+  const dockCovered = useDockCovered();
+  const backFromAway = useRef<() => void>(() => {});
+  const reach = useMachineReach(files.machineId, dockCovered, () => backFromAway.current());
+  const reachRef = useRef(reach);
+  reachRef.current = reach;
+  const project = useProjectIfAny();
 
   // ------------------------------------------------------------------------------- tree
   const [listings, setListings] = useState<Listings>(() => new Map());
@@ -511,6 +536,8 @@ export function WorkspaceBrowser({
     truncated: boolean;
   } | null>(null);
   const [searchError, setSearchError] = useState<ReactNode>(null);
+  /** Bumped to send the query in the box again (the machine back from out of reach). */
+  const [searchRound, setSearchRound] = useState(0);
   /** Which search each in-flight answer belongs to; an older one must not overwrite a newer. */
   const searchSeq = useRef(0);
   /** The directory last opened or closed, so the tree animates exactly that subtree once. */
@@ -613,6 +640,8 @@ export function WorkspaceBrowser({
   currentDirRef.current = currentDir;
   const previewRef = useRef(preview);
   previewRef.current = preview;
+  const selectedPathRef = useRef(selectedPath);
+  selectedPathRef.current = selectedPath;
   const richViewRef = useRef(richView);
   richViewRef.current = richView;
   const uploadingRef = useRef(uploading);
@@ -679,7 +708,8 @@ export function WorkspaceBrowser({
    * Fetches one directory's listing into the tree. Resolves true when it published; false
    * when it failed or was superseded (a newer request for the same directory, or a Session
    * switch). The root's failure shows in the tree; a nested directory that fails to list
-   * (deleted mid-turn) toasts and leaves the tree.
+   * (deleted mid-turn) toasts and leaves the tree. A request that never reached the machine says
+   * nothing of its own: the listing on screen stays, and the machine's cover says why.
    */
   const loadDir = useCallback(
     async (dir: string): Promise<boolean> => {
@@ -691,11 +721,16 @@ export function WorkspaceBrowser({
       try {
         const res = await files.list(dir);
         if (!current()) return false;
+        reachRef.current.answered();
         setListings((m) => new Map(m).set(dir, res.entries));
         if (dir === "") setRootError(null);
         return true;
       } catch (err) {
         if (!current()) return false;
+        // The machine never got the request: the cover says so, and the folder is listed once
+        // it is back.
+        if (reachRef.current.caught(err)) return false;
+        reachRef.current.answered();
         const text = err instanceof ApiError ? err.message : S.files.loadFailed;
         if (dir === "") {
           setRootError(failureNode(err, { text, ...privacyRef.current }));
@@ -749,7 +784,9 @@ export function WorkspaceBrowser({
    * Loads `filePath` into the preview. `refresh` re-reads a file already on screen (the
    * settled-turn refresh below): it must not touch the things that belong to the user's
    * hands — the rendered/source choice — and a failed re-read leaves what is on screen
-   * alone instead of replacing a working preview with "unsupported".
+   * alone instead of replacing a working preview with "unsupported". A file the machine is out
+   * of reach for is not presented: what is on screen stays, and a file chosen then opens once
+   * the machine is back (`backFromAway`).
    */
   const previewPath = useCallback(
     async (filePath: string, opts?: { refresh?: boolean }) => {
@@ -768,6 +805,11 @@ export function WorkspaceBrowser({
         setRichView("rendered");
         setSourceError(null);
       }
+      // Served from the machine by URL, with nothing read here first: out of reach, there is
+      // nothing to draw yet.
+      const byUrl =
+        kind === "image" || kind === "pdf" || (kind === "html" && previewIsolatedRef.current);
+      if (byUrl && reachRef.current.reading !== null) return;
       if (kind === "image") {
         present({ path: filePath, name, kind: "image", nonce });
         return;
@@ -792,6 +834,7 @@ export function WorkspaceBrowser({
         // the srcDoc fallback rendered view of non-isolated HTML. A name that says nothing
         // about the type is sniffed: text opens as text, anything else stays a download.
         const result = await fetchTextPreview(files.fileUrl(filePath), kind === "unknown");
+        reachRef.current.answered();
         if (result === null) {
           if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
           return;
@@ -829,7 +872,9 @@ export function WorkspaceBrowser({
             toastInfo(S.files.unsavedRestored(name));
           }
         }
-      } catch {
+      } catch (err) {
+        if (reachRef.current.caught(err)) return;
+        reachRef.current.answered();
         // A re-read that fails (the Agent deleted the file mid-turn, a blip) keeps the
         // preview the user is looking at; only a fresh open reports it as unsupported.
         if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
@@ -1125,11 +1170,7 @@ export function WorkspaceBrowser({
   // never re-read — that would put the Agent's text under the user's hands — but silence until
   // the save would leave the user typing into a file that has already moved, so the editor says
   // so as soon as the turn lands, and the save's precondition turns into the conflict question.
-  const lastReloadSignal = useRef(reloadSignal);
-  useEffect(() => {
-    if (reloadSignal === lastReloadSignal.current) return;
-    lastReloadSignal.current = reloadSignal;
-    refreshAll();
+  const rereadOpen = useCallback(() => {
     const open = previewRef.current?.path ?? null;
     if (open === null) return;
     const editing = editorRef.current;
@@ -1184,7 +1225,28 @@ export function WorkspaceBrowser({
         // A failed probe says nothing; the save's precondition is the guarantee.
       }
     })();
-  }, [reloadSignal, refreshAll, previewPath]);
+  }, [previewPath]);
+
+  const lastReloadSignal = useRef(reloadSignal);
+  useEffect(() => {
+    if (reloadSignal === lastReloadSignal.current) return;
+    lastReloadSignal.current = reloadSignal;
+    refreshAll();
+    rereadOpen();
+  }, [reloadSignal, refreshAll, rereadOpen]);
+
+  // Back from out of reach: everything on screen is read afresh in place — the listing and every
+  // open folder (listed before, or asked for while the machine was away), the open file as a
+  // finished turn re-reads it (an editor holding changes keeps them, and learns whether the file
+  // moved meanwhile), a file chosen while the machine was away, and the search in the box.
+  backFromAway.current = () => {
+    void loadDir("");
+    for (const dir of expandedRef.current) if (dir !== "") void loadDir(dir);
+    rereadOpen();
+    const chosen = selectedPathRef.current;
+    if (chosen !== null && previewRef.current?.path !== chosen) void previewPath(chosen);
+    setSearchRound((n) => n + 1);
+  };
 
   // External navigation command (clicking a file chip in a message / a file card): opens
   // the tree down to the target and previews it.
@@ -1271,17 +1333,24 @@ export function WorkspaceBrowser({
         .search(needle)
         .then((res) => {
           if (searchSeq.current !== run) return;
+          reachRef.current.answered();
           setSearchResult({ hits: res.hits, truncated: res.truncated });
           setSearchError(null);
         })
         .catch((e: unknown) => {
           if (searchSeq.current !== run) return;
           setSearchResult(null);
+          // Out of reach, the search waits with the rest and is sent again once it is back.
+          if (reachRef.current.caught(e)) {
+            setSearchError(null);
+            return;
+          }
+          reachRef.current.answered();
           setSearchError(failureNode(e, privacyRef.current));
         });
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [query, files]);
+  }, [query, files, searchRound]);
 
   const openDirForFilter = useCallback(
     (dir: string) => {
@@ -2613,219 +2682,230 @@ export function WorkspaceBrowser({
     />
   );
 
+  // The machine's cover while it is out of reach — unless a remote conversation's dock already
+  // stands under its own, which says the same.
+  const projectId =
+    scope.kind === "workspace" ? scope.projectId : (project?.currentProject?.projectId ?? null);
+  const machineCover =
+    reach.reading !== null && !dockCovered ? (
+      <MachineCover projectId={projectId} reading={reach.reading} place="dock" />
+    ) : null;
+
   return (
-    <div
-      ref={rootRef}
-      className="relative flex h-full min-h-0 flex-col"
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
-    >
-      {/* The panel's one header row (the UI package's frame): the way back or the tree toggle,
+    <CoveredPane cover={machineCover} className="h-full min-h-0">
+      <div
+        ref={rootRef}
+        className="relative flex h-full min-h-0 flex-col"
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+        onDrop={onDrop}
+      >
+        {/* The panel's one header row (the UI package's frame): the way back or the tree toggle,
           the path of whatever is open, read out and not navigable, and what that file offers.
           It never wraps — the path strip absorbs all of the pressure while the actions keep
           their width; an open find bar takes the path's place. What acts on source text (wrap,
           copy) floats in the pill over it; a rendered Markdown file has nothing floating over
           it — its Edit and its reader's outline and find buttons are in this row. The panel's
           own actions (refresh, upload) sit in the tree pane's header beside its search box. */}
-      {!treeAlone && (
-        <FilesToolbar
-          layout={layout}
-          previewShown={!showTree}
-          onBack={backToTree}
-          treeVisible={treeVisible}
-          onTreeVisibleChange={setTree}
-          labels={{
-            back: S.files.backToList,
-            showTree: S.files.showTree,
-            hideTree: S.files.hideTree,
-          }}
-          crumbs={crumbs}
-          crumbTitle={crumbPath}
-          find={reader.findShown && <ReaderFindBar reader={reader} className="flex-1" />}
-        >
-          {fileRowActions}
-        </FilesToolbar>
-      )}
+        {!treeAlone && (
+          <FilesToolbar
+            layout={layout}
+            previewShown={!showTree}
+            onBack={backToTree}
+            treeVisible={treeVisible}
+            onTreeVisibleChange={setTree}
+            labels={{
+              back: S.files.backToList,
+              showTree: S.files.showTree,
+              hideTree: S.files.hideTree,
+            }}
+            crumbs={crumbs}
+            crumbTitle={crumbPath}
+            find={reader.findShown && <ReaderFindBar reader={reader} className="flex-1" />}
+          >
+            {fileRowActions}
+          </FilesToolbar>
+        )}
 
-      {/* Wide, the tree and the handle beside it stay mounted and slide in and out of the panel's
+        {/* Wide, the tree and the handle beside it stay mounted and slide in and out of the panel's
           left edge; narrow, one column holds the tree or the preview. */}
-      <FilesPanes
-        layout={layout}
-        treeAlone={showTree}
-        treeVisible={treeVisible}
-        tree={tree}
-        preview={previewPane}
-        dividerLabel={S.files.treeWidth}
-        onTreeWidthChange={setTreeWidthPref}
-        onTreeWidthCommit={writeTreeWidth}
-      >
-        {/* Drop feedback: a dashed frame over the panel and a label naming the directory the
+        <FilesPanes
+          layout={layout}
+          treeAlone={showTree}
+          treeVisible={treeVisible}
+          tree={tree}
+          preview={previewPane}
+          dividerLabel={S.files.treeWidth}
+          onTreeWidthChange={setTreeWidthPref}
+          onTreeWidthCommit={writeTreeWidth}
+        >
+          {/* Drop feedback: a dashed frame over the panel and a label naming the directory the
             files will land in. Pure feedback — it keeps the hit test on the rows underneath,
             which is how a folder row can be the target. */}
-        {drag.active && (
-          <DropOverlay
-            variant="frame"
-            glyph={ICONS.paperclip}
-            title={S.files.dropToUpload(dirLabel(drag.targetDir))}
-          />
-        )}
-      </FilesPanes>
+          {drag.active && (
+            <DropOverlay
+              variant="frame"
+              glyph={ICONS.paperclip}
+              title={S.files.dropToUpload(dirLabel(drag.targetDir))}
+            />
+          )}
+        </FilesPanes>
 
-      {/* The menu's picker. Not the app's HiddenFileInput: that one stays Tab-focusable because
+        {/* The menu's picker. Not the app's HiddenFileInput: that one stays Tab-focusable because
           a <label> wraps and names it, and this one has no label — it is opened by a menu row
           and must not sit in the tab order as an unnamed control. */}
-      <input
-        ref={menuUploadRef}
-        type="file"
-        multiple
-        tabIndex={-1}
-        aria-hidden
-        className="hidden"
-        onChange={onMenuPick}
-      />
+        <input
+          ref={menuUploadRef}
+          type="file"
+          multiple
+          tabIndex={-1}
+          aria-hidden
+          className="hidden"
+          onChange={onMenuPick}
+        />
 
-      {/* Upload-overwrite confirmation: same-name files in the target directory get replaced. */}
-      <ConfirmModal
-        open={pendingUpload !== null}
-        title={S.files.overwriteTitle}
-        tone="primary"
-        confirmLabel={S.files.upload}
-        cancelLabel={S.common.cancel}
-        onClose={() => setPendingUpload(null)}
-        onConfirm={() => {
-          if (pendingUpload) void doUpload(pendingUpload.files, pendingUpload.dir);
-          setPendingUpload(null);
-        }}
-      >
-        <div className="space-y-2">
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            {S.files.overwriteConfirm(pendingUpload?.clashes.length ?? 0)}
-          </p>
-          <ul className="max-h-40 overflow-y-auto rounded-md border border-gray-200 px-3 py-1.5 dark:border-gray-800">
-            {(pendingUpload?.clashes ?? []).map((name) => (
-              <li
-                key={name}
-                className="truncate py-0.5 font-mono text-xs"
-                data-tooltip={name}
-                data-tooltip-content="code"
-              >
-                {name}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </ConfirmModal>
+        {/* Upload-overwrite confirmation: same-name files in the target directory get replaced. */}
+        <ConfirmModal
+          open={pendingUpload !== null}
+          title={S.files.overwriteTitle}
+          tone="primary"
+          confirmLabel={S.files.upload}
+          cancelLabel={S.common.cancel}
+          onClose={() => setPendingUpload(null)}
+          onConfirm={() => {
+            if (pendingUpload) void doUpload(pendingUpload.files, pendingUpload.dir);
+            setPendingUpload(null);
+          }}
+        >
+          <div className="space-y-2">
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {S.files.overwriteConfirm(pendingUpload?.clashes.length ?? 0)}
+            </p>
+            <ul className="max-h-40 overflow-y-auto rounded-md border border-gray-200 px-3 py-1.5 dark:border-gray-800">
+              {(pendingUpload?.clashes ?? []).map((name) => (
+                <li
+                  key={name}
+                  className="truncate py-0.5 font-mono text-xs"
+                  data-tooltip={name}
+                  data-tooltip-content="code"
+                >
+                  {name}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </ConfirmModal>
 
-      {/* Rename or move: one field holding the whole Workspace-relative path, so a rename and a
+        {/* Rename or move: one field holding the whole Workspace-relative path, so a rename and a
           move are one action rather than two that differ only in how much of the path changed.
           A folder moves whole, with everything under it. */}
-      <ConfirmModal
-        open={renameTarget !== null}
-        title={S.files.renameTitle}
-        confirmLabel={S.files.renameConfirm}
-        cancelLabel={S.common.cancel}
-        confirmDisabled={!actionReady(renameTarget) || renameDraft.trim() === ""}
-        busy={fileActionBusy}
-        tone="primary"
-        onClose={() => setRenameTarget(null)}
-        onConfirm={() => void applyRename()}
-      >
-        <Input
-          label={S.files.renameLabel}
-          size="sm"
-          value={renameDraft}
-          hint={S.files.renameHint}
-          autoFocus
-          {...noAutofill}
-          onChange={(e) => setRenameDraft(e.target.value)}
-        />
-        <FileActionVersionNote target={renameTarget} />
-      </ConfirmModal>
-      {/* New text file or folder: a name under the directory it goes in. Enter creates, as the
+        <ConfirmModal
+          open={renameTarget !== null}
+          title={S.files.renameTitle}
+          confirmLabel={S.files.renameConfirm}
+          cancelLabel={S.common.cancel}
+          confirmDisabled={!actionReady(renameTarget) || renameDraft.trim() === ""}
+          busy={fileActionBusy}
+          tone="primary"
+          onClose={() => setRenameTarget(null)}
+          onConfirm={() => void applyRename()}
+        >
+          <Input
+            label={S.files.renameLabel}
+            size="sm"
+            value={renameDraft}
+            hint={S.files.renameHint}
+            autoFocus
+            {...noAutofill}
+            onChange={(e) => setRenameDraft(e.target.value)}
+          />
+          <FileActionVersionNote target={renameTarget} />
+        </ConfirmModal>
+        {/* New text file or folder: a name under the directory it goes in. Enter creates, as the
           button does; a name the server finds taken leaves the dialog open on it. */}
-      <ConfirmModal
-        open={createTarget !== null}
-        title={createTarget?.kind === "dir" ? S.files.newFolder : S.files.newTextFile}
-        tone="primary"
-        confirmLabel={S.files.createConfirm}
-        cancelLabel={S.common.cancel}
-        confirmDisabled={newEntryName(createName) === ""}
-        busy={creating}
-        onClose={() => setCreateTarget(null)}
-        onConfirm={() => void applyCreate()}
-      >
-        <Input
-          label={createTarget?.kind === "dir" ? S.files.newFolderName : S.files.newFileName}
-          size="sm"
-          value={createName}
-          hint={S.files.createHint(dirLabel(createTarget?.dir ?? ""))}
-          autoFocus
-          {...noAutofill}
-          // Typing replaces the stem and keeps the extension (`untitled` of `untitled.txt`).
-          onFocus={(e) => {
-            const input = e.currentTarget;
-            if (input.value === DEFAULT_TEXT_FILE_NAME)
-              input.setSelectionRange(0, stemEnd(input.value));
-          }}
-          onChange={(e) => setCreateName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-            e.preventDefault();
-            void applyCreate();
-          }}
-        />
-      </ConfirmModal>
-      <ConfirmModal
-        open={removeTarget !== null}
-        title={S.files.deleteTitle}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-        confirmDisabled={removeTarget?.version == null}
-        busy={fileActionBusy}
-        onClose={() => setRemoveTarget(null)}
-        onConfirm={() => void applyDelete()}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.files.deleteBody(removeTarget === null ? "" : baseName(removeTarget.path))}
-        </p>
-        <FileActionVersionNote target={removeTarget} />
-      </ConfirmModal>
-      {/* Write-precondition conflict: the file changed after the editor opened it, so the
+        <ConfirmModal
+          open={createTarget !== null}
+          title={createTarget?.kind === "dir" ? S.files.newFolder : S.files.newTextFile}
+          tone="primary"
+          confirmLabel={S.files.createConfirm}
+          cancelLabel={S.common.cancel}
+          confirmDisabled={newEntryName(createName) === ""}
+          busy={creating}
+          onClose={() => setCreateTarget(null)}
+          onConfirm={() => void applyCreate()}
+        >
+          <Input
+            label={createTarget?.kind === "dir" ? S.files.newFolderName : S.files.newFileName}
+            size="sm"
+            value={createName}
+            hint={S.files.createHint(dirLabel(createTarget?.dir ?? ""))}
+            autoFocus
+            {...noAutofill}
+            // Typing replaces the stem and keeps the extension (`untitled` of `untitled.txt`).
+            onFocus={(e) => {
+              const input = e.currentTarget;
+              if (input.value === DEFAULT_TEXT_FILE_NAME)
+                input.setSelectionRange(0, stemEnd(input.value));
+            }}
+            onChange={(e) => setCreateName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              void applyCreate();
+            }}
+          />
+        </ConfirmModal>
+        <ConfirmModal
+          open={removeTarget !== null}
+          title={S.files.deleteTitle}
+          confirmLabel={S.common.delete}
+          cancelLabel={S.common.cancel}
+          confirmDisabled={removeTarget?.version == null}
+          busy={fileActionBusy}
+          onClose={() => setRemoveTarget(null)}
+          onConfirm={() => void applyDelete()}
+        >
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            {S.files.deleteBody(removeTarget === null ? "" : baseName(removeTarget.path))}
+          </p>
+          <FileActionVersionNote target={removeTarget} />
+        </ConfirmModal>
+        {/* Write-precondition conflict: the file changed after the editor opened it, so the
           save was refused with nothing written. Cancel keeps the draft and the editor. */}
-      <ConfirmModal
-        open={conflict !== null}
-        title={S.files.conflictTitle}
-        tone="primary"
-        confirmLabel={S.files.overwriteAnyway}
-        cancelLabel={S.common.cancel}
-        onClose={() => setConflict(null)}
-        onConfirm={() => void save({ overwrite: true })}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.files.conflictBody(conflict?.name ?? "")}
-        </p>
-      </ConfirmModal>
+        <ConfirmModal
+          open={conflict !== null}
+          title={S.files.conflictTitle}
+          tone="primary"
+          confirmLabel={S.files.overwriteAnyway}
+          cancelLabel={S.common.cancel}
+          onClose={() => setConflict(null)}
+          onConfirm={() => void save({ overwrite: true })}
+        >
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            {S.files.conflictBody(conflict?.name ?? "")}
+          </p>
+        </ConfirmModal>
 
-      {/* Unsaved-changes guard: leaving the edited file, closing the panel, cancelling. */}
-      <ConfirmModal
-        open={discardPrompt !== null}
-        title={S.files.discardTitle}
-        confirmLabel={S.files.discard}
-        cancelLabel={S.common.cancel}
-        onClose={() => {
-          discardPrompt?.resolve(false);
-          setDiscardPrompt(null);
-        }}
-        onConfirm={() => {
-          discardPrompt?.resolve(true);
-          setDiscardPrompt(null);
-        }}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.files.discardBody(editor !== null ? baseName(editor.path) : "")}
-        </p>
-      </ConfirmModal>
-    </div>
+        {/* Unsaved-changes guard: leaving the edited file, closing the panel, cancelling. */}
+        <ConfirmModal
+          open={discardPrompt !== null}
+          title={S.files.discardTitle}
+          confirmLabel={S.files.discard}
+          cancelLabel={S.common.cancel}
+          onClose={() => {
+            discardPrompt?.resolve(false);
+            setDiscardPrompt(null);
+          }}
+          onConfirm={() => {
+            discardPrompt?.resolve(true);
+            setDiscardPrompt(null);
+          }}
+        >
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            {S.files.discardBody(editor !== null ? baseName(editor.path) : "")}
+          </p>
+        </ConfirmModal>
+      </div>
+    </CoveredPane>
   );
 }

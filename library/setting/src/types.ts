@@ -406,3 +406,168 @@ export interface HostCommandMessage {
   type: "host-command";
   command: string;
 }
+
+// ---------------------------------------------------------------------------
+// Admin server settings (`GET|PUT /api/admin/settings`) and the outbound-proxy
+// reachability probe beside them. The server's `api/types.ts` re-exports these so
+// the Web App keeps reading them from the server's own `/api` surface.
+// ---------------------------------------------------------------------------
+
+/**
+ * Admin-level server-global settings (SQLite server_settings):
+ * two independent proxy switches sharing one optional explicit address. In every
+ * on-state the effective NO_PROXY always includes localhost/127.0.0.1/::1 (loopback is
+ * never proxied), and changes apply to newly initiated connections/spawns immediately —
+ * no restart.
+ */
+export interface ServerSettings {
+  terminalMaxOpen: number;
+  browserMaxOpen: number;
+  /**
+   * "Application uses the proxy" (default on): the server's own outbound traffic (LLM
+   * requests, the update check, image fetches). On with `proxyUrl` set = that address
+   * for both http and https; on without an address = the proxy environment variables
+   * HTTP_PROXY / HTTPS_PROXY (both spellings); off = always direct.
+   */
+  proxyForApp: boolean;
+  /**
+   * "Agent environment uses the proxy" (default on): agent command subprocess
+   * environments. On with `proxyUrl` set = HTTP_PROXY / HTTPS_PROXY (plus lowercase
+   * twins) injected as that address with the merged NO_PROXY, overriding inherited
+   * values; on without an address = the host environment passes through unchanged;
+   * off = the proxy variables are stripped (NO_PROXY kept).
+   */
+  proxyForAgent: boolean;
+  /**
+   * The shared explicit proxy address (a canonical URL — http(s):// or socks5:// /
+   * socks://), or null = follow the proxy environment variables. When set it takes
+   * precedence over HTTP_PROXY / HTTPS_PROXY wherever the owning switch is on.
+   */
+  proxyUrl: string | null;
+  /**
+   * Per-file cap for composer file attachments, in whole MB (default 100). Applies to the very
+   * next upload — the validators read it per request, nothing is snapshotted at boot.
+   */
+  attachmentMaxMb: number;
+  /**
+   * Per-message total of decoded attachment bytes, in whole MB (default 120). Never below
+   * `attachmentMaxMb`, so a message may always carry one full-size attachment. The global request
+   * body cap is derived from this value (base64 inflates it by 4/3, plus headroom for one inline
+   * image and the JSON framing), which is why raising it needs no separate setting.
+   */
+  attachmentTotalMb: number;
+  /**
+   * Company mode master switch (default on). Off stops the organization scheduler (no
+   * calendar event or chat mention fires, nothing is backfilled when it is turned on again),
+   * every `/api/projects/:projectId/organizations` route answers 404, and `GET /api/me`
+   * reports it so clients hide the mode switch. Organizations on disk are untouched.
+   */
+  companyMode: boolean;
+  /**
+   * Whether users may drive their own Chrome through the PenguinHarness Browser extension
+   * (default on). Off closes every connected extension (close code 4009), refuses new
+   * connections, and makes the chrome backend unavailable (`extension_disabled`); pairings are
+   * kept, so turning it on again lets the extensions reconnect.
+   */
+  browserExtensionsEnabled: boolean;
+  /**
+   * Whether external programs may talk to Agents through the Agent API (default on). Off answers
+   * every `/api/amsp/v1` request 403 `agent_api_disabled` (a CORS preflight excepted); every
+   * Agent's API switch, approval mode and keys are kept, so turning it on again restores them.
+   */
+  agentApiEnabled: boolean;
+}
+
+/** `GET /api/admin/settings`. */
+export interface ServerSettingsResponse {
+  settings: ServerSettings;
+}
+
+/** PUT body: every field optional, omitted fields keep their current value (mirrors prefs). */
+export interface ServerSettingsUpdateRequest {
+  terminalMaxOpen?: number;
+  browserMaxOpen?: number;
+  proxyForApp?: boolean;
+  proxyForAgent?: boolean;
+  /** Company mode master switch; see `ServerSettings.companyMode`. */
+  companyMode?: boolean;
+  /** Chrome extension switch; see `ServerSettings.browserExtensionsEnabled`. */
+  browserExtensionsEnabled?: boolean;
+  /** Agent API switch; see `ServerSettings.agentApiEnabled`. */
+  agentApiEnabled?: boolean;
+  /**
+   * New proxy address. Accepted forms: any proxy URL undici's dispatcher takes —
+   * `http://`, `https://`, `socks5://` / `socks://`, credentials allowed — or bare
+   * `host[:port]` (normalized to `http://…`; only normalized values are stored, and the
+   * response echoes the stored form). Empty/whitespace-only or null clears the address
+   * (follow the environment variables); anything else is 400 `invalid_proxy_url`.
+   */
+  proxyUrl?: string | null;
+  /**
+   * New per-file attachment cap in whole MB. Must be an integer between 1 and 200; anything else
+   * — a fraction, a string, 102400 for "100GB" — is 400 `invalid_attachment_limit` and writes
+   * nothing.
+   */
+  attachmentMaxMb?: number;
+  /**
+   * New per-message total attachment cap in whole MB. Same 1..200 integer range, and additionally
+   * must not be below the *effective* per-file cap (the value in the same PUT, or the stored one
+   * when this PUT does not change it) — a total below the per-file cap would make a legal single
+   * attachment unsendable. Violations are 400 `invalid_attachment_limit`.
+   */
+  attachmentTotalMb?: number;
+}
+
+/**
+ * The endpoints the proxy reachability probe covers. A fixed list: the route takes a provider
+ * id from this set and never a URL, so nothing a caller sends decides what the server fetches.
+ *
+ * GLM is two entries rather than one because it is two hosts: Z.AI serves the global endpoint
+ * and BigModel the mainland one, they are reached over different routes, and a proxy can carry
+ * one and not the other.
+ */
+export type ProxyProbeProvider =
+  "openai" | "anthropic" | "gemini" | "deepseek" | "zai" | "bigmodel";
+
+/**
+ * One probe's verdict. `reachable` means an HTTP answer arrived, whatever its status — a
+ * rejected credential still proves the whole path works. The rest are transport failures,
+ * named so a proxy that swallows connections can be told apart from one whose address does
+ * not resolve: `timeout` (no answer within the probe's window), `dns` (the name never
+ * became an address), `refused` (the connection was refused at the TCP level), `tls` (the
+ * handshake or the certificate failed) and `network` (anything else).
+ */
+export type ProxyProbeOutcome = "reachable" | "timeout" | "dns" | "refused" | "tls" | "network";
+
+/**
+ * One probe target. Served before any probe runs so the page can list what it is about to
+ * request — the URLs are the concrete answer to "what does no API key mean here".
+ */
+export interface ProxyProbeTargetDto {
+  provider: ProxyProbeProvider;
+  /** The exact URL a probe requests, unauthenticated. */
+  url: string;
+}
+
+/** What the probe endpoint would request, without requesting it. */
+export interface ProxyProbeTargetsResponse {
+  targets: ProxyProbeTargetDto[];
+}
+
+/** One provider's probe result. */
+export interface ProxyProbeDto extends ProxyProbeTargetDto {
+  outcome: ProxyProbeOutcome;
+  /** Wall time in milliseconds until the answer's headers arrived, or until the attempt failed. */
+  ms: number;
+  /** The HTTP status, present only when `outcome` is `reachable`. */
+  status?: number;
+}
+
+/**
+ * One probe's answer. The route measures a single target per call: the page asks for all of
+ * them at once and fills each row the moment its own answer lands, so one black-holed host
+ * cannot hold every other result behind its timeout.
+ */
+export interface ProxyProbeResponse {
+  probe: ProxyProbeDto;
+}

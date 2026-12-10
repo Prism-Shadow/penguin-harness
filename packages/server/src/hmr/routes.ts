@@ -22,7 +22,7 @@ import { Channels, Config, Hmr, HmrControl } from "./capabilities.js";
 import { acceptsLeavingOut, answerPush, openPushSlip } from "./push-plugins.js";
 import type { Resources } from "@prismshadow/penguin-core/kernel";
 import type { ServerConfig } from "../config.js";
-import type { ChannelHub } from "../runtime/channel.js";
+import type { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
 import type { HmrControlApi } from "./capabilities.js";
 
 /** Bind addresses considered safe by default; anything else needs HTTPS. */

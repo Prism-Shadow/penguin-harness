@@ -17,7 +17,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { optionalEnum, optionalString, readJson, requireValidId } from "../validate.js";
 import { APPROVAL_MODES } from "./sessions.js";
-import type { AgentConfig } from "../../mechanisms/agents.js";
+import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Machines } from "../../machines/service.js";
 
 /** What this route group reaches — bound by its module (src/modules). */

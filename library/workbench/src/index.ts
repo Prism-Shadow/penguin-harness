@@ -7,9 +7,11 @@
  * Subpaths:
  * - `.` - the vocabulary.
  * - `./workbench` - the vocabulary module on its own.
- * - one subpath per module: `./app-center`, `./app-center-layout`, `./archive`, `./compile`,
- *   `./compile-ui`, `./data-dirs`, `./git-identity`, `./leftovers`, `./manifest`, `./migrate`,
- *   `./migrate-state`, `./page-html`, `./page-sdk`, `./repo`, `./result`, `./store`,
- *   `./ui-runtime`.
+ * - one subpath per module: `./api-types`, `./app-center`, `./app-center-layout`, `./archive`,
+ *   `./compile`, `./compile-ui`, `./data-dirs`, `./engines`, `./errors`, `./harness-types`,
+ *   `./legacy-evaluation-skills`, `./leftovers`, `./mechanism`, `./manifest`, `./migrate`,
+ *   `./migrate-state`, `./page-html`, `./page-sdk`, `./ports`, `./repo`, `./result`, `./routes`,
+ *   `./rsi-workbench-migration`, `./service`, `./store`, `./subscribe`, `./ui-runtime`.
  */
 export * from "./workbench.js";
+export { WorkbenchHost, WorkbenchMain, Workbenches } from "./mechanism.js";

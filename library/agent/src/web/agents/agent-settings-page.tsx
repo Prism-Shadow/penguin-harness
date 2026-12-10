@@ -33,12 +33,12 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import type {
-  AgentAuthor,
   AgentConfigDto,
   AgentConfigResponse,
   AgentConfigUpdateRequest,
   AgentKernelUpdateResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-agent/types";
+import type { AgentAuthor } from "@prismshadow/penguin-library-plugin/types";
 import type { ToolPermission } from "@prismshadow/penguin-core/interfaces";
 import {
   AgentAvatar,

@@ -230,7 +230,7 @@ describe("the booted page table", () => {
   it("names the system apps in their order, with their titles in both languages and a glyph", () => {
     const apps = systemAppsOf(pages, true);
     expect(apps.map(({ key, title, titleZh, icon }) => ({ key, title, titleZh, icon }))).toEqual([
-      { key: "models", title: "Models", titleZh: "模型库", icon: "chip" },
+      { key: "models", title: "Models", titleZh: "模型库", icon: "cube" },
       { key: "plugins", title: en.nav.plugins, titleZh: zh.nav.plugins, icon: "puzzle" },
       {
         key: "machines",

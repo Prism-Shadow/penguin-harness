@@ -41,59 +41,15 @@
  */
 import { readHarnessMeta } from "../harness-meta.js";
 import { checkoutRoot } from "@prismshadow/penguin-library-plugin/checkout-root";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
 import { createRequire } from "node:module";
-import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
-export { checkoutRoot };
+import { cliShimDir } from "@prismshadow/penguin-library-platform/agent-env";
 
-/**
- * `<root>/bin`, the directory the shim is written to and the Session puts on PATH. When `<root>`
- * is relative or contains the platform's PATH delimiter (`:` on POSIX, `;` on Windows),
- * `<root>/bin` cannot stand safely as one PATH entry, so the first validated absolute,
- * delimiter-free cache root (env override, then home cache, skipping `/tmp` on Linux) is used.
- */
-export function cliShimDir(root: string): string {
-  const resolvedRoot = path.resolve(root);
-  const direct = path.join(resolvedRoot, "bin");
-  if (path.isAbsolute(direct) && !direct.includes(path.delimiter)) return direct;
-
-  const isLinuxTmp = (p: string): boolean => {
-    if (process.platform !== "linux") return false;
-    if (p === "/tmp" || p.startsWith("/tmp/")) return true;
-    try {
-      const real = fs.realpathSync(p);
-      return real === "/tmp" || real.startsWith("/tmp/");
-    } catch {
-      return false;
-    }
-  };
-  const homeCache =
-    process.platform === "win32"
-      ? path.join(os.homedir(), "AppData", "Local")
-      : process.platform === "darwin"
-        ? path.join(os.homedir(), "Library", "Caches")
-        : path.join(os.homedir(), ".cache");
-  const candidates = [
-    ...(process.platform === "win32" && process.env.LOCALAPPDATA
-      ? [process.env.LOCALAPPDATA]
-      : process.platform !== "win32" && process.platform !== "darwin" && process.env.XDG_CACHE_HOME
-        ? [process.env.XDG_CACHE_HOME]
-        : []),
-    homeCache,
-  ];
-  const hash = createHash("sha256").update(resolvedRoot).digest("hex").slice(0, 16);
-  for (const base of candidates) {
-    if (!path.isAbsolute(base) || base.includes(path.delimiter) || isLinuxTmp(base)) continue;
-    const candidate = path.join(base, "penguin-harness", "shims", hash, "bin");
-    if (!candidate.includes(path.delimiter) && !isLinuxTmp(candidate)) return candidate;
-  }
-  return direct;
-}
+export { checkoutRoot, cliShimDir };
 
 /**
  * Where an offered CLI comes from:

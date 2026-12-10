@@ -32,7 +32,7 @@ import type {
   OrgBudgetAlert,
   OrgEmployeeState,
   OrgFinanceResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-organization/types";
 import {
   Badge,
   Button,

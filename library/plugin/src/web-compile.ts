@@ -519,16 +519,27 @@ export async function compilePluginWeb(
 
       const found = resolve(containingFile);
       const file = found.resolvedModule?.resolvedFileName;
+      // Installed plugins live under `<PENGUIN_HOME>/plugins/node_modules/<pkg>/`.
+      // TypeScript marks relative imports under any `node_modules/` ancestor with
+      // `isExternalLibraryImport: true`, which makes `program.emit(sf)` silently
+      // skip emitting every imported submodule while only emitting root `entryAbs`.
+      const resolvedLocal =
+        file !== undefined && inPkgSource(file) && found.resolvedModule
+          ? {
+              ...found,
+              resolvedModule: { ...found.resolvedModule, isExternalLibraryImport: false },
+            }
+          : found;
       if (file !== undefined && file.endsWith(".json") && inPkgSource(file)) {
         importedJsonFiles.add(file);
-        return found;
+        return resolvedLocal;
       }
       if (
         file === undefined
           ? inPkgSource(path.resolve(path.dirname(containingFile), text))
           : inPkgSource(file) || DECLARATION_RE.test(file)
       ) {
-        return found;
+        return resolvedLocal;
       }
       const rootLabel = path.relative(pkgReal, rootDir).split(path.sep).join("/") || ".";
       return refuse(`relative imports must stay inside ${rootLabel}/`);
