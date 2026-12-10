@@ -127,7 +127,8 @@ export function Palette() {
           {t.hint[1]}</p>
         <Select items={items} value={format} onValueChange={(v) => v && setFormat(v as Format)}>
           <SelectTrigger size="sm" className="w-36" aria-label={t.format}>
-            <span className="text-muted-foreground">{t.formatLead}</span>
+            {/* A full-width colon carries its own space, so it drops the trigger's gap. */}
+            <span className={cn("text-muted-foreground", t.formatLead.endsWith("：") && "-me-1.5")}>{t.formatLead}</span>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
