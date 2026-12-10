@@ -3,6 +3,7 @@
 - **Date:** 2026-12-10
 - **Type:** fix
 - **Scope:** `web`, `ui`, `landing`
+- **PR:** [#2135](https://github.com/Prism-Shadow/penguin-harness/pull/2135)
 - **Issue:** [#2103](https://github.com/Prism-Shadow/penguin-harness/issues/2103)
 
 [中文版](2026-12-10-copy-audit.zh.md)
