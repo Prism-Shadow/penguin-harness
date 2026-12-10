@@ -8,6 +8,10 @@ import {
   PlanTitle,
 } from "@prismshadow/penguin-kit"
 
+import { uploadStory } from "../blocks/demo-data"
+
+// The first two steps of plan-actions while the agent is still writing them (`uploadStory`).
+
 export function PlanStreaming() {
   return (
     <Plan isStreaming className="max-w-md">
@@ -17,10 +21,12 @@ export function PlanStreaming() {
       <PlanContent>
         <PlanSteps>
           <PlanStep>
-            <PlanStepTitle>Run the upload test until it fails</PlanStepTitle>
+            <PlanStepTitle>
+              Run <code className="font-mono">{uploadStory.spec.split("/").pop()}</code> until it fails
+            </PlanStepTitle>
           </PlanStep>
           <PlanStep>
-            <PlanStepTitle>Find what the test waits on</PlanStepTitle>
+            <PlanStepTitle>Wait for the file input</PlanStepTitle>
           </PlanStep>
         </PlanSteps>
       </PlanContent>

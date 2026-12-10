@@ -14,7 +14,7 @@ export function TextareaInvalid() {
         placeholder="Reply to the agent…"
         aria-invalid
       />
-      <FieldError>Enter at least 10 characters.</FieldError>
+      <FieldError>Write a message first.</FieldError>
     </Field>
   )
 }

@@ -6,7 +6,7 @@ export function SwitchDisabled() {
     <Field orientation="horizontal" data-disabled className="w-fit">
       <Switch id="switch-disabled-unchecked" disabled />
       <FieldLabel htmlFor="switch-disabled-unchecked">
-        Run on GPU (no GPU on this machine)
+        Run on gpu-runner (offline)
       </FieldLabel>
     </Field>
   )

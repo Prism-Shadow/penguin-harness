@@ -356,7 +356,7 @@ import {
 ```tsx
 <Reasoning isStreaming>
   <ReasoningTrigger />
-  <ReasoningContent>The dev script runs vite with no --port.</ReasoningContent>
+  <ReasoningContent>The test clicks Upload before the file input mounts.</ReasoningContent>
 </Reasoning>
 ```
 
@@ -398,7 +398,7 @@ import {
   </ToolHeader>
   <ToolContent>
     <ToolInput input={{ command: "git status --short" }} />
-    <ToolOutput output=" M packages/web/src/settings.tsx" />
+    <ToolOutput output=" M packages/web/src/settings/page.tsx" />
   </ToolContent>
 </Tool>
 ```
@@ -651,15 +651,15 @@ import {
 <Plan>
   <PlanHeader>
     <PlanTitle>Plan: migrate settings forms to Field</PlanTitle>
-    <PlanProgress done={2} total={5} />
+    <PlanProgress done={3} total={4} />
   </PlanHeader>
   <PlanContent>
     <PlanSteps>
       <PlanStep status="done">
-        <PlanStepTitle>Update field.tsx</PlanStepTitle>
+        <PlanStepTitle>Move settings/page.tsx to Field</PlanStepTitle>
       </PlanStep>
       <PlanStep status="running">
-        <PlanStepTitle>Move settings/page.tsx to Field</PlanStepTitle>
+        <PlanStepTitle>Run pnpm test</PlanStepTitle>
       </PlanStep>
     </PlanSteps>
   </PlanContent>
@@ -874,8 +874,8 @@ import { Suggestion, Suggestions } from "@prismshadow/penguin-kit"
 
 ```tsx
 <Suggestions>
-  <Suggestion suggestion="Fix the failing build" onClick={(text) => console.log(text)} />
-  <Suggestion suggestion="Write tests for the form" onClick={(text) => console.log(text)} />
+  <Suggestion suggestion="Fix the flaky upload test" onClick={(text) => console.log(text)} />
+  <Suggestion suggestion="Bump Vite and fix the build" onClick={(text) => console.log(text)} />
 </Suggestions>
 ```
 

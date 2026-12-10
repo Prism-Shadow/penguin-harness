@@ -10,6 +10,8 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+import { fixFlakyThoughtSeconds } from "../blocks/demo-data"
+
 export function ReasoningDuration() {
   return (
     <Trace className="max-w-sm">
@@ -19,13 +21,14 @@ export function ReasoningDuration() {
             <TraceIcon>
               <BrainIcon />
             </TraceIcon>
-            <TraceTitle>Thought for 12s</TraceTitle>
+            <TraceTitle>{`Thought for ${fixFlakyThoughtSeconds}s`}</TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent className="whitespace-pre-wrap">
           The session list test fails only when a refresh lands between the
-          click and the selection. Waiting for the list to settle before it
-          selects a row removes the race, so the fix belongs in the test.
+          click and the selection: the refresh rebuilds the list and drops the
+          selected row. The list should keep its selection across a refresh,
+          and the test should wait for the list to settle before it clicks.
         </TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>

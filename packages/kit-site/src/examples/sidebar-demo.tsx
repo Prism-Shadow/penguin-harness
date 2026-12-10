@@ -80,8 +80,8 @@ import { machines, person, projects } from "../blocks/demo-data"
 const data = {
   user: { ...person, avatar: "/avatars/02.png" },
   machines: [
-    { name: "This Mac", logo: LaptopIcon, detail: "Online · 2 sessions" },
-    { name: machines.buildBox.name, logo: ServerIcon, detail: "Online · 2 sessions" },
+    { name: "This Mac", logo: LaptopIcon, detail: `Online · ${machines.local.sessions} sessions` },
+    { name: machines.buildBox.name, logo: ServerIcon, detail: `Online · ${machines.buildBox.sessions} sessions` },
     { name: machines.gpuRunner.name, logo: CpuIcon, detail: "Offline" },
   ],
   navMain: [

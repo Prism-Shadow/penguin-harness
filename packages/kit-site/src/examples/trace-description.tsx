@@ -10,8 +10,10 @@ import {
 
 import { sessions } from "../blocks/demo-data"
 
-// The settings page, as the Field migration edits it.
+// The settings page, as the Field migration edits it; its test run (testRun) and FieldError search (migrateRun).
 const settings = sessions.migrate.files![1]
+// The line names the file by its folder and name, so the name is not cut; the full path is its title.
+const shortPath = settings.path.split("/").slice(-2).join("/")
 
 export function TraceDescriptionDemo() {
   return (
@@ -20,7 +22,7 @@ export function TraceDescriptionDemo() {
         <TraceIcon>
           <FilePenIcon />
         </TraceIcon>
-        <TraceTitle>Edited <code className="font-mono">{settings.path}</code></TraceTitle>
+        <TraceTitle title={settings.path}>Edited <code className="font-mono">{shortPath}</code></TraceTitle>
         <TraceDescription className="font-mono">
           +{settings.added} −{settings.removed}
         </TraceDescription>

@@ -7,12 +7,15 @@ import {
   SelectValue,
 } from "@prismshadow/penguin-kit"
 
+import { machines } from "../blocks/demo-data"
+
 export function SelectDisabled() {
   const items = [
     { label: "Choose a machine", value: null },
     { label: "This Mac", value: "local" },
-    { label: "build-box-02", value: "build-box-02" },
-    { label: "gpu-runner", value: "gpu-runner", disabled: true },
+    { label: machines.buildBox.name, value: "build-box-02" },
+    // gpu-runner is offline.
+    { label: machines.gpuRunner.name, value: "gpu-runner", disabled: !machines.gpuRunner.online },
   ]
   return (
     <Select items={items} disabled>

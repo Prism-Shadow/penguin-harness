@@ -9,6 +9,7 @@ import {
   type PromptInputStatus,
 } from "@prismshadow/penguin-kit"
 
+// The prompt is the title of the running session "Fix the flaky upload test" (demo-data `sessions.uploadTest`).
 const statuses: { status: PromptInputStatus; label: string }[] = [
   { status: "ready", label: "Ready" },
   { status: "submitted", label: "Waiting for the reply" },
@@ -22,7 +23,7 @@ export function PromptInputStatusDemo() {
       {statuses.map(({ status, label }) => (
         <PromptInput key={status}>
           <PromptInputTextarea
-            defaultValue={status === "ready" ? "" : "Summarize the failing tests"}
+            defaultValue={status === "ready" ? "" : "Fix the flaky upload test"}
             placeholder="Ask anything"
             className="min-h-0"
           />

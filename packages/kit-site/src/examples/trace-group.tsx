@@ -7,6 +7,7 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+// The Vite bump checks pnpm's release-age setting before it installs (bumpViteStory).
 export function TraceGroupDemo() {
   return (
     <Trace className="max-w-sm">

@@ -20,7 +20,7 @@ const todos = [
   { title: "Add error and description slots to Field", done: true },
   { title: "Write the Field tests", done: true },
   { title: "Move the settings forms to Field", done: false },
-  { title: "Remove the old form helpers", done: false },
+  { title: "Remove the settings page’s old form helpers", done: false },
   { title: "Run the tests", done: false },
 ]
 

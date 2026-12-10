@@ -13,19 +13,15 @@ import {
 
 import { sessions, versions } from "../blocks/demo-data"
 
-// Two files the open sessions are changing, relative to packages/web.
-const [settingsPage, sessionList] = [sessions.migrate.files![1].path, sessions.fixFlaky.files![0].path].map((p) =>
-  p.replace("packages/web/", "")
-)
+// The Field migration's lint on build-box-02 (migrateRun): 2 errors in the settings page, relative to packages/web.
+const settingsPage = sessions.migrate.files![1].path.replace("packages/web/", "")
 
 const LINT_OUTPUT = `> @prismshadow/penguin-web@${versions.app} lint
 > eslint .
 
 ${settingsPage}
   14:7  error  'model' is assigned a value but never used  no-unused-vars
-
-${sessionList}
-  42:5  error  React Hook useEffect has a missing dependency: 'messages'  react-hooks/exhaustive-deps
+  42:5  error  React Hook useEffect has a missing dependency: 'machine'  react-hooks/exhaustive-deps
 
 ✖ 2 problems (2 errors, 0 warnings)
 

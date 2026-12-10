@@ -1,12 +1,12 @@
 import { Suggestion, Suggestions } from "@prismshadow/penguin-kit"
 
+// The sessions' own prompts, newest first.
 const suggestions = [
-  "Add a dark mode toggle",
-  "Fix the failing build",
-  "Write tests for the form",
+  "Fix the flaky upload test",
   "Bump Vite and fix the build",
-  "Add a loading state",
-  "Find unused dependencies",
+  "Fix flaky e2e in session list",
+  "Migrate settings forms to Field",
+  "Draft release notes for 0.3",
 ]
 
 export function SuggestionsDemo() {

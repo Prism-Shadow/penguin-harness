@@ -279,7 +279,7 @@ import {
   <PopoverContent>
     <PopoverHeader>
       <PopoverTitle>Session limits</PopoverTitle>
-      <PopoverDescription>The session pauses at $5.00.</PopoverDescription>
+      <PopoverDescription>The session pauses at $20.00.</PopoverDescription>
     </PopoverHeader>
   </PopoverContent>
 </Popover>

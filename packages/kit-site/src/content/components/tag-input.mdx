@@ -19,7 +19,7 @@ import { TagInput } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<TagInput defaultValue={["frontend", "kit"]} placeholder="Add a label…" />
+<TagInput defaultValue={["kit", "web"]} placeholder="Add a label…" />
 ```
 
 Enter, a comma or Tab adds what is typed as a tag; in an empty box Tab moves focus as usual, and Backspace removes the last tag. A pasted list splits on commas and new lines. A duplicate, or a tag that `validate` refuses, stays in the box to be fixed.

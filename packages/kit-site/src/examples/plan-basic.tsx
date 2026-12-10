@@ -18,8 +18,11 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
-// The plan of the running session "Migrate settings forms to Field" (demo-data `sessions.migrate`),
-// one step per file it changes.
+import { testRun } from "../blocks/demo-data"
+
+// The plan of the running session "Migrate settings forms to Field" (demo-data `sessions.migrate`):
+// one step per file it changes, all changed by 11:09 (`migrateEvents`), then the `pnpm test` it is
+// running now (`testRun.command`, `toolTimes.pnpmTest`).
 const steps: { id: string; title: React.ReactNode; status: "done" | "running" | "pending" }[] = [
   { id: "field", title: <>Update <code className="font-mono">field.tsx</code></>, status: "done" },
   { id: "test", title: <>Add <code className="font-mono">field.test.tsx</code></>, status: "done" },
@@ -31,10 +34,9 @@ const steps: { id: string; title: React.ReactNode; status: "done" | "running" | 
         <code className="font-mono">Field</code>
       </>
     ),
-    status: "running",
+    status: "done",
   },
-  { id: "tests", title: "Run the tests", status: "pending" },
-  { id: "types", title: "Run the type checker", status: "pending" },
+  { id: "tests", title: <>Run <code className="font-mono">{testRun.command}</code></>, status: "running" },
 ]
 
 export function PlanBasic() {

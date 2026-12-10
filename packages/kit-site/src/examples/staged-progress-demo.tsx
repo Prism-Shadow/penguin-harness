@@ -4,18 +4,21 @@ import * as React from "react"
 
 import { Button, StagedProgress, StagedProgressStage } from "@prismshadow/penguin-kit"
 
+import { updateDownloadPercent } from "../blocks/demo-data"
+
+// Installing the 0.2.20 update: its download is under way.
 const stages = ["Checking", "Downloading", "Starting"]
 
 export function StagedProgressDemo() {
   const [stage, setStage] = React.useState(1)
-  const [amount, setAmount] = React.useState(0.4)
+  const [amount, setAmount] = React.useState(updateDownloadPercent / 100)
   const label = stage >= stages.length ? "Installed" : stages[stage]
   return (
     <div className="flex w-full max-w-sm flex-col gap-3">
       <div className="flex items-baseline justify-between text-sm">
         <span>{label}</span>
         <span className="text-muted-foreground text-xs">
-          {Math.min(stage + 1, stages.length)} of {stages.length}
+          {`${Math.min(stage + 1, stages.length)} of ${stages.length}`}
         </span>
       </div>
       <StagedProgress value={stage} stageValue={stage === 1 ? amount : undefined} aria-label="Install" aria-valuetext={label}>

@@ -4,6 +4,8 @@ import * as React from "react"
 
 import { Button, Tool, ToolAction, ToolDescription, ToolHeader, ToolTitle } from "@prismshadow/penguin-kit"
 
+import { e2eRun } from "../blocks/demo-data"
+
 export function ToolActionDemo() {
   const [cancelled, setCancelled] = React.useState(false)
   return (
@@ -13,8 +15,9 @@ export function ToolActionDemo() {
           <ToolTitle>
             {/* On a phone the status icon says it; the command is the fact that must fit. */}
             <span className="max-sm:sr-only">{cancelled ? "Cancelled" : "Running"} </span>
-            <code className="font-mono">pnpm e2e</code>
+            <code className="font-mono">{e2eRun.command}</code>
           </ToolTitle>
+          {/* e2eRun.elapsed, written out for the Chinese */}
           <ToolDescription>4m 12s</ToolDescription>
           {cancelled ? null : (
             <ToolAction>

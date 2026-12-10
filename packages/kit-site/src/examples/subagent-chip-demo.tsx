@@ -8,6 +8,11 @@ import {
   SubagentChipTag,
 } from "@prismshadow/penguin-kit"
 
+import { fixFlakyAgents as agents, sessions } from "../blocks/demo-data"
+
+// The spec the Reviewer reads, by its file name so the line has room for it.
+const spec = sessions.fixFlaky.files![1].path.split("/").pop()
+
 // The subagents of the flaky-e2e session: the Coder waits for its push to be approved.
 export function SubagentChipDemo() {
   return (
@@ -17,9 +22,9 @@ export function SubagentChipDemo() {
           <EyeIcon />
         </SubagentChipAvatar>
         <SubagentChipName>Reviewer</SubagentChipName>
-        <SubagentChipTag>e04b</SubagentChipTag>
+        <SubagentChipTag>{agents.reviewer.tag}</SubagentChipTag>
         <SubagentChipDescription>
-          Reading <code className="font-mono">packages/web/test/session-list.spec.ts</code>
+          Reading <code className="font-mono">{spec}</code>
         </SubagentChipDescription>
       </SubagentChip>
       <SubagentChip status="waiting">
@@ -27,7 +32,7 @@ export function SubagentChipDemo() {
           <WrenchIcon />
         </SubagentChipAvatar>
         <SubagentChipName>Coder</SubagentChipName>
-        <SubagentChipTag>7c21</SubagentChipTag>
+        <SubagentChipTag>{agents.coder.tag}</SubagentChipTag>
         <SubagentChipDescription>Waiting for approval</SubagentChipDescription>
       </SubagentChip>
       <SubagentChip status="done">
@@ -35,14 +40,14 @@ export function SubagentChipDemo() {
           <SearchIcon />
         </SubagentChipAvatar>
         <SubagentChipName>Planner</SubagentChipName>
-        <SubagentChipTag>a3f9</SubagentChipTag>
+        <SubagentChipTag>{agents.planner.tag}</SubagentChipTag>
       </SubagentChip>
       <SubagentChip status="error">
         <SubagentChipAvatar>
           <WrenchIcon />
         </SubagentChipAvatar>
         <SubagentChipName>Coder</SubagentChipName>
-        <SubagentChipTag>19d2</SubagentChipTag>
+        <SubagentChipTag>{agents.failedCoder.tag}</SubagentChipTag>
       </SubagentChip>
     </div>
   )

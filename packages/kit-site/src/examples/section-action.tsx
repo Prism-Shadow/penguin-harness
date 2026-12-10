@@ -10,6 +10,8 @@ import {
   SectionTitle,
 } from "@prismshadow/penguin-kit"
 
+import { projectEnv } from "../blocks/demo-data"
+
 export default function SectionActionDemo() {
   return (
     <div className="flex w-full max-w-lg flex-col gap-8">
@@ -17,7 +19,7 @@ export default function SectionActionDemo() {
         <SectionHeader>
           <SectionTitle>
             Environment variables
-            <span className="text-muted-foreground text-sm font-normal">3</span>
+            <span className="text-muted-foreground text-sm font-normal">{projectEnv.length}</span>
           </SectionTitle>
           <SectionDescription>Passed to every command the agent runs.</SectionDescription>
           <SectionAction>
@@ -27,8 +29,12 @@ export default function SectionActionDemo() {
             </Button>
           </SectionAction>
         </SectionHeader>
-        <SectionContent className="text-muted-foreground font-mono text-xs">
-          NODE_ENV, CI, PNPM_HOME
+        <SectionContent className="text-muted-foreground flex flex-wrap gap-x-3 gap-y-1 text-xs">
+          {projectEnv.map((name) => (
+            <code key={name} className="font-mono">
+              {name}
+            </code>
+          ))}
         </SectionContent>
       </Section>
       <Section>

@@ -20,12 +20,11 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Switch } from "@prismshadow/penguin-kit"
 
+import { models, sessionModels } from "../blocks/demo-data"
+
 const items = [
   { label: "Choose a model", value: null },
-  { label: "Claude Opus 5.5", value: "opus" },
-  { label: "Claude Sonnet 5.5", value: "sonnet" },
-  { label: "Claude Haiku 5.5", value: "haiku" },
-  { label: "GPT-5", value: "gpt" },
+  ...[...sessionModels, models.gpt].map((m) => ({ label: m.name, value: m.id })),
 ]
 
 export function SelectAlignItem() {

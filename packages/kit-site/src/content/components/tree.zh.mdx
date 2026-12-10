@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:d24314463019 */}
+{/* en: sha256:f3fff1507c76 */}
 
 
 <ComponentPreview name="tree-demo" />
@@ -24,12 +24,12 @@ import { Tree, TreeGroup, TreeItem, TreeItemLabel } from "@prismshadow/penguin-k
 ```
 
 ```tsx showLineNumbers
-<Tree aria-label="Files" defaultExpanded={["src"]}>
-  <TreeItem value="src">
-    <TreeItemLabel>src</TreeItemLabel>
+<Tree aria-label="Files" defaultExpanded={["test"]}>
+  <TreeItem value="test">
+    <TreeItemLabel>test</TreeItemLabel>
     <TreeGroup>
-      <TreeItem value="src/index.ts">
-        <TreeItemLabel>index.ts</TreeItemLabel>
+      <TreeItem value="test/field.test.tsx">
+        <TreeItemLabel>field.test.tsx</TreeItemLabel>
       </TreeItem>
     </TreeGroup>
   </TreeItem>

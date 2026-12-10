@@ -1,8 +1,8 @@
 import { UsageBar } from "@prismshadow/penguin-kit"
 
-import { spendByProject as projects, usd } from "../blocks/demo-data"
+import { agentList, spendByProject as projects, usd } from "../blocks/demo-data"
 
-const agents = ["Coder", "Reviewer", "Planner"]
+const agents = agentList.map((agent) => agent.name)
 const largest = Math.max(...projects.map((p) => p.parts.reduce((a, b) => a + b, 0)))
 
 export default function UsageBarList() {

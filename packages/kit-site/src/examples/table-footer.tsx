@@ -11,9 +11,10 @@ import {
 
 import { models, sessionCost, sessions as data, usd } from "../blocks/demo-data"
 
+// Five recent sessions, newest first.
 const sessions = [
-  { title: "Migrate settings forms to Field", model: models.opus.name, status: "Running", cost: sessionCost(data.migrate) },
   { title: "Fix flaky e2e in session list", model: models.sonnet.name, status: "Waiting", cost: sessionCost(data.fixFlaky) },
+  { title: "Migrate settings forms to Field", model: models.opus.name, status: "Running", cost: sessionCost(data.migrate) },
   { title: "Draft release notes for 0.3", model: models.haiku.name, status: "Done", cost: sessionCost(data.releaseNotes) },
   { title: "Audit theme-pack importer", model: models.opus.name, status: "Done", cost: sessionCost(data.auditImporter) },
   { title: "Bump Base UI to 1.6", model: models.sonnet.name, status: "Failed", cost: sessionCost(data.bumpBaseUi) },
@@ -22,7 +23,7 @@ const sessions = [
 export function TableFooterExample() {
   return (
     <Table>
-      <TableCaption>Sessions this week</TableCaption>
+      <TableCaption>Recent sessions</TableCaption>
       <TableHeader>
         <TableRow>
           <TableHead>Session</TableHead>

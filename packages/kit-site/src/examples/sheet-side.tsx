@@ -9,15 +9,23 @@ import {
   SheetTrigger,
 } from "@prismshadow/penguin-kit"
 
-const notes = [
-  "Sessions resume where they stopped after the app restarts.",
-  "Approvals show the full command, with its working directory above it.",
-  "The model picker groups models by provider and shows each context window.",
-  "Diffs open beside the conversation instead of in a new tab.",
-  "Token usage updates while a run streams, not only when it ends.",
-  "A machine that goes offline keeps its sessions; they continue when it is back.",
-  "Search finds sessions by file name as well as by title.",
-  "Every shortcut is listed under Help > Keyboard shortcuts.",
+// Every session, newest first, as in demo-data's sessionList: enough rows for the top and bottom sheets to scroll.
+const sessions = [
+  "Fix the flaky upload test",
+  "Bump Vite and fix the build",
+  "Fix flaky e2e in session list",
+  "Migrate settings forms to Field",
+  "Investigate why the Windows installer leaves an empty program folder behind after an upgrade from 0.2.18",
+  "Draft release notes for 0.3",
+  "Release checklist for 0.3",
+  "Audit theme-pack importer",
+  "Draft the blog post on prompt caching",
+  "Nightly dependency audit",
+  "Bump Base UI to 1.6",
+  "Answer the Telegram question about proxies",
+  "Translate the docs landing page",
+  "Profile the trace view",
+  "Why is the dock blank on Linux?",
 ]
 
 const SHEET_SIDES = [
@@ -40,12 +48,12 @@ export default function SheetSide() {
             className="data-[side=bottom]:max-h-[50vh] data-[side=top]:max-h-[50vh]"
           >
             <SheetHeader>
-              <SheetTitle>Release notes</SheetTitle>
+              <SheetTitle>Sessions</SheetTitle>
             </SheetHeader>
             <div className="no-scrollbar overflow-y-auto px-4">
-              {notes.map((note) => (
-                <p key={note} className="mb-2 leading-relaxed">
-                  {note}
+              {sessions.map((session) => (
+                <p key={session} className="mb-2 leading-relaxed">
+                  {session}
                 </p>
               ))}
             </div>

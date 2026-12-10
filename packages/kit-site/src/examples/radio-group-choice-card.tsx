@@ -9,7 +9,7 @@ import { RadioGroup, RadioGroupItem } from "@prismshadow/penguin-kit"
 
 export function RadioGroupChoiceCard() {
   return (
-    <RadioGroup defaultValue="reads" className="max-w-sm">
+    <RadioGroup defaultValue="edits" className="max-w-sm">
       <FieldLabel htmlFor="mode-ask">
         <Field orientation="horizontal">
           <FieldContent>

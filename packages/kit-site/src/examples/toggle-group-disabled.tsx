@@ -7,14 +7,14 @@ import {
 
 export function ToggleGroupDisabled() {
   return (
-    <ToggleGroup disabled>
+    <ToggleGroup disabled defaultValue={["bold"]}>
       <ToggleGroupItem value="bold" aria-label="Toggle bold">
         <Bold />
       </ToggleGroupItem>
       <ToggleGroupItem value="italic" aria-label="Toggle italic">
         <Italic />
       </ToggleGroupItem>
-      <ToggleGroupItem value="strikethrough" aria-label="Toggle strikethrough">
+      <ToggleGroupItem value="underline" aria-label="Toggle underline">
         <Underline />
       </ToggleGroupItem>
     </ToggleGroup>

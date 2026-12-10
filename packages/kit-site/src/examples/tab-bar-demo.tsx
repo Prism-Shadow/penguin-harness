@@ -15,8 +15,8 @@ const items = [
     // The sessions waiting for an approval.
     badge: waitingSessions.length,
     rows: [
-      { title: "Migrate settings forms to Field", meta: models.opus.name },
       { title: "Fix flaky e2e in session list", meta: models.sonnet.name },
+      { title: "Migrate settings forms to Field", meta: models.opus.name },
       { title: "Draft release notes for 0.3", meta: models.haiku.name },
     ],
   },

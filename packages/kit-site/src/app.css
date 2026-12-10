@@ -38,6 +38,11 @@
   .kit-prose code:not(pre code, .pk-permission-rule-list code, .pk-permission-rule-examples code, .pk-trace-title code) {
     @apply bg-muted inline-block max-w-full rounded-sm px-[0.3em] py-[0.15em] align-baseline font-mono text-[0.86em] leading-snug wrap-anywhere;
   }
+  /* Inside a line that truncates or clamps, the chip stays inline: an inline-block can't be cut, so
+     the ellipsis would drop the whole path instead of cutting inside it. */
+  .kit-prose :is(.truncate, [class*="line-clamp"]) code:not(pre code) {
+    display: inline;
+  }
   /* Full-width punctuation right after a code chip (vite.config.ts rehypePunctAfterCode). */
   .kit-punct-after-code {
     margin-inline-start: -0.2em;

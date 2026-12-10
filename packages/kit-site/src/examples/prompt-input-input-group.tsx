@@ -46,7 +46,7 @@ type AttachmentFile = {
 // The models a session can pick (demo-data), the same list and marks as the hero.
 const providers = [
   {
-    name: "Anthropic",
+    name: sessionModels[0].provider,
     models: sessionModels.map(({ id, name, short }) => ({ id: id as string, name, short })),
   },
 ]
