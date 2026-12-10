@@ -23,10 +23,25 @@
 @import "@prismshadow/penguin-ui/themes/doodle/index.css";
 @import "@prismshadow/penguin-ui/fonts.css";
 
+/* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
+@layer base {
+  :where(:root[data-workbench-frame]) body {
+    background-color: transparent;
+  }
+}
+
 /* Tailwind scans the Vite root only: the package's components carry class strings too. The test
    helpers are excluded, so the class patterns they spell never enter the app's sheet. */
 @source "../../ui/src";
 @source not "../../ui/src/testing";
+/* A shipped plugin's web half is compiled with the app (plugin-web.gen.ts) and keeps its source
+   under its package's src/web/, so its class strings are scanned there. */
+@source "../../../plugins/*/src/web";
+/* The domains' web halves moved to their packages' src/web/ (compiled in by the app), so their
+   class strings are scanned there too — the gallery's frames load this same entry, and are
+   covered by it as well. A file glob: a directory glob (`…/src/web`) matches directories, and
+   matched directories are not scanned, so nothing under the four domains entered the sheet. */
+@source "../../../library/*/src/web/**/*.{ts,tsx}";
 
 /* Brand color scale (Google blue family): generates utility classes like bg-brand-600 / text-brand-300. */
 @theme {
@@ -209,24 +224,6 @@
   animation: title-scroll-reveal var(--title-scroll-ms, 0ms) linear 0.3s forwards;
 }
 
-/* The built-in browser's agent-at-work frame (features/builtin-browser/browser-layer.tsx): an
-   inset ring over the page on screen while an agent acts in it, drawn in the busy tone's ink
-   through currentColor. It breathes by opacity from a resting state that IS the full ring, so
-   the global `animation: none` below leaves it on screen, still, instead of hiding it. */
-@keyframes browser-agent-ring {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
-.browser-agent-ring {
-  box-shadow: inset 0 0 0 2px currentColor;
-  animation: browser-agent-ring 1.6s ease-in-out infinite;
-}
-
 /* The models page's TokenDance banner (features/models/tokendance-banner.tsx): a slow highlight
    sweeps across the brand name alone every 6 s — a deliberate emphasis on the sponsor's name,
    the one emphasis the banner carries (owner, 2026-10-12); the rest of the banner stands still.
@@ -373,3 +370,18 @@
 /* The company channel's bubble (`.channel-bubble`: the deeper inline-code chip and table rules
    inside it) lives in the shared UI package too, beside its component:
    packages/ui/src/components/chat/channel-bubble/channel-bubble.css. */
+
+/* The input stays at the visible end. A swipe reaches notices and queued messages above it. */
+.dock-composer-scroll {
+  max-height: var(--dock-composer-max-height);
+  display: flex;
+  flex-direction: column-reverse;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+/* Let the textarea scroll its own caret into view when the whole draft cannot fit. */
+.dock-composer-scroll [data-slot="composer"] textarea {
+  max-height: var(--dock-composer-max-height);
+  min-height: min(60px, var(--dock-composer-max-height));
+}

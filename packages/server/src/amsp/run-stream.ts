@@ -29,16 +29,16 @@ import { streamSSE } from "hono/streaming";
 import type { Channels, Log } from "../hmr/capabilities.js";
 import { HEARTBEAT_MS } from "../http/sse.js";
 import { badRequest, readJson } from "../http/validate.js";
-import { DEFAULT_API_CONCURRENT_RUNS } from "../mechanisms/agent-api.js";
-import type { AgentApi } from "../mechanisms/agent-api.js";
-import type { Errors } from "../mechanisms/observability.js";
-import type { SessionIndex } from "../mechanisms/sessions.js";
-import type { Settings } from "../mechanisms/settings.js";
-import type { ChannelEvent } from "../runtime/channel.js";
-import type { SessionManager } from "../runtime/session-manager.js";
-import { toAttachmentLimits } from "../services/attachment-limits.js";
-import type { SessionService } from "../services/session-service.js";
-import { assertWorkspaceAllowed } from "../services/workspace-guard.js";
+import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api";
+import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { SessionIndex } from "@prismshadow/penguin-library-session";
+import type { Settings } from "@prismshadow/penguin-library-setting";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
+import type { SessionManager } from "@prismshadow/penguin-library-platform/session-manager";
+import { toAttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
+import type { SessionService } from "@prismshadow/penguin-library-session/session-service";
+import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/workspace-guard";
 import { reserveStart } from "./admission.js";
 import { sessionNotFound } from "./gate.js";
 import type { AmspEnv } from "./gate.js";
@@ -92,7 +92,9 @@ class Inbox<T> {
   }
 }
 
-const PING = Symbol("ping");
+// A registry key: the server process can load this package twice (a direct link and a pnpm
+// virtual-store copy), and the heartbeat marker must stay identical across every copy.
+const PING = Symbol.for("penguin-harness.server.amsp.run-stream.ping");
 
 /** The run state a `task_state` server event reports; null for any other channel event. */
 function taskState(evt: ChannelEvent): string | null {

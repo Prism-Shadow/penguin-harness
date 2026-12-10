@@ -10,7 +10,9 @@
  * the child's next input assembly. The boolean `abort` argument aborts the child's CURRENT
  * run only; combined with a non-empty `prompt` it interrupts and redirects — the prompt
  * starts a fresh round once the aborted one settles. Within the window, queued approval
- * requests from the child session are also passed through (see subagent/session.ts).
+ * requests from the child session are also passed through (see subagent/session.ts). A round
+ * this tool starts that is still running when the window ends is left unattended like a
+ * background launch: its completion is reported to the parent as a harness user message.
  *
  * The model-facing output is the child's latest COMPLETE assistant text — every access reads
  * as "what it last said", not an incremental delta drain (live rendering still flows to the
@@ -27,12 +29,12 @@ import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { EnvironmentServices, ToolDefinitionConfig } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 import {
+  type ManagedSubagentSession,
   DEFAULT_SUBAGENT_POLL_YIELD_MS,
   DEFAULT_SUBAGENT_YIELD_MS,
-  ManagedSubagentSession,
   resultForSubagentExit,
 } from "./subagent/index.js";
-import { approvalHint } from "./run-subagent.js";
+import { approvalHint, leaveSubagentUnattended } from "./run-subagent.js";
 import { collectWindow } from "./subagent/collect.js";
 import { clampYield } from "./background/index.js";
 import { describeArgumentError } from "./tool-arguments.js";
@@ -68,40 +70,6 @@ export function createInputSubagentTool(
         );
         return { status: "fatal" };
       }
-      let session = manager.get(subagentId);
-      if (!session) {
-        // A subagent session is never destroyed the way a process is: an id whose session
-        // left the registry (idle release) resumes through the runner — the same revival the
-        // panel gets. Only an id this parent never allocated, or a missing/failed resume,
-        // still errors.
-        const clue = manager.releasedInfo(subagentId);
-        const runner = services?.subagentRunner;
-        if (clue && runner?.resume && !manager.isDisposed && manager.makeRoom()) {
-          try {
-            const handle = await runner.resume({
-              sessionId: clue.sessionId,
-              ...(clue.agentId !== undefined ? { agentId: clue.agentId } : {}),
-            });
-            const revived = new ManagedSubagentSession(handle, {
-              ...(clue.agentId !== undefined ? { resumeAgentId: clue.agentId } : {}),
-            });
-            manager.track(revived);
-            manager.register(revived); // The id derives from the session tail: same handle as before.
-            session = revived;
-            yield delta(`[subagent ${subagentId} resumed]\n`);
-          } catch {
-            session = undefined;
-          }
-        }
-      }
-      if (!session) {
-        yield delta(
-          `[input_subagent error: unknown subagent_id ${subagentId} ` +
-            `(not from this conversation, or its session could not be resumed)]`,
-        );
-        return { status: "fatal" };
-      }
-
       const prompt = typeof args["prompt"] === "string" ? (args["prompt"] as string) : "";
       const empty = prompt.trim().length === 0;
       const yieldMs = clampYield(
@@ -109,6 +77,69 @@ export function createInputSubagentTool(
         empty ? DEFAULT_SUBAGENT_POLL_YIELD_MS : DEFAULT_SUBAGENT_YIELD_MS,
         definition.timeoutMs,
       );
+
+      if (signal?.aborted) return { status: "aborted" };
+      let session: ManagedSubagentSession | undefined;
+      try {
+        const resolved = await manager.resolveHistorical?.(subagentId);
+        if (resolved?.hosted) {
+          const result = await resolved.hosted.access({
+            prompt,
+            abort: args["abort"] === true,
+            yieldMs,
+            ...(signal ? { signal } : {}),
+          });
+          if (signal?.aborted) return { status: "aborted" };
+          if (result.action) yield delta(result.action + "\n");
+          if (result.text) yield delta(result.text);
+          return {
+            status: "completed",
+            note: `[subagent ${result.running ? "still running" : "idle"} with subagent_id ${subagentId}]`,
+          };
+        }
+        const clue = resolved ?? manager.localTarget(subagentId);
+        session = clue ? manager.bySessionId(clue.sessionId) : undefined;
+        if (!session) {
+          const runner = services?.subagentRunner;
+          if (clue?.agentId === null) {
+            yield delta(
+              `[input_subagent error: the original child for ${subagentId} is missing and cannot be resumed]`,
+            );
+            return { status: "fatal" };
+          }
+          if (clue && runner) {
+            if (!manager.bySessionId(clue.sessionId) && !manager.makeRoom()) {
+              yield delta(
+                `[input_subagent error: all subagent slots are busy; retry when one becomes idle]`,
+              );
+              return { status: "fatal" };
+            }
+            session =
+              (await manager.restore(
+                {
+                  sessionId: clue.sessionId,
+                  ...(clue.agentId !== undefined ? { agentId: clue.agentId } : {}),
+                },
+                runner,
+                "alias" in clue && typeof clue.alias === "string" ? clue.alias : subagentId,
+                signal,
+              )) ?? undefined;
+            if (signal?.aborted || manager.isDisposed) return { status: "aborted" };
+            if (session) yield delta(`[subagent ${subagentId} resumed]\n`);
+          }
+        }
+      } catch (err) {
+        yield delta(`[input_subagent error: ${err instanceof Error ? err.message : String(err)}]`);
+        return { status: "fatal" };
+      }
+      if (!session) {
+        yield delta(
+          `[input_subagent error: unknown subagent_id ${subagentId} ` +
+            `(no accessible subagent Session has this ID or suffix)]`,
+        );
+        return { status: "fatal" };
+      }
+      ctx.onSubagentSession?.(session.sessionId);
 
       if (signal?.aborted) return { status: "aborted" };
 
@@ -130,6 +161,7 @@ export function createInputSubagentTool(
       // the follow-up prompts), a follow-up run while it is idle. steer() itself answers
       // false on an idle child, so the running/idle race settles on whichever side is true
       // at delivery.
+      let startedRound = false;
       if (!empty) {
         if (session.steer([userText(prompt, "parent_agent")])) {
           yield delta(`[steering message queued for subagent ${subagentId}]\n`);
@@ -137,6 +169,7 @@ export function createInputSubagentTool(
           // startRun expresses edge cases like already-disposed via throw, collapsed here into failed (the tool never throws outward).
           try {
             session.startRun([userText(prompt, "parent_agent")]);
+            startedRound = true;
           } catch (err) {
             const message = err instanceof Error ? err.message : String(err);
             yield delta(`[input_subagent error: ${message}]`);
@@ -168,6 +201,28 @@ export function createInputSubagentTool(
       if (signal?.aborted) return { status: "aborted" };
       const latest = session.lastAssistantText;
       if (latest !== null) yield delta(latest);
+      if (session.running && startedRound) {
+        // The round this call started outlives its window: the call is about to return, so
+        // the child is handed everything an unattended round needs. The session may be a
+        // fresh instance (resumed after its slot was freed) or one that was only ever
+        // polled, and neither carries a completion report; one that already does gets it
+        // replaced, so the report names this round's prompt and still fires once. A round
+        // that settles inside the window is never handed over here — its result is this
+        // call's own output.
+        const childSessionId = session.sessionId;
+        const registeredId = manager
+          .listLive()
+          .find((child) => child.sessionId === childSessionId)?.subagentId;
+        leaveSubagentUnattended(session, registeredId ?? subagentId, prompt, services, approve);
+        // No approval hint: the standing sink just attached carries a queued request to the
+        // user itself, so "poll to review" would send the model after work it is not doing.
+        return {
+          status: "completed",
+          note:
+            `[subagent still running with subagent_id ${subagentId}; its completion will ` +
+            `arrive as a [background_task_done] user message — no need to poll]`,
+        };
+      }
       if (session.running) {
         return {
           status: "completed",

@@ -1,12 +1,20 @@
 /**
  * 布局: a page frame with its header (the display title and its "?", the line under it, the way
  * back and the actions), the card padded and flush, the ruled section, the collapsible section
- * open and folded, the entity header, and the navigation list at both densities — all from the
- * package.
+ * open and folded, the entity header, the navigation list at both densities, an app window's
+ * title bar with all three controls, with close alone and with the app's pages to switch between,
+ * the sidebar's app list in each of its rows' states, and the dock's start page as tiles at a
+ * dock's width and as rows across a bottom band — all from the package.
  */
 import { useState } from "react";
 import {
   AgentAvatar,
+  APP_ROW_ICON_PX,
+  AppFaviconIcon,
+  appArtOf,
+  AppRow,
+  AppShell,
+  AppWindowBar,
   Badge,
   Button,
   Card,
@@ -14,23 +22,50 @@ import {
   CollapsibleSection,
   CopyButton,
   Count,
+  DockPicker,
   EntityHeader,
   GlyphIcon,
+  GroupHeader,
   ICONS,
   ICON_SIZE,
   IconButton,
-  Input,
+  LaunchGlyph,
   ListRow,
   NavList,
   NavRow,
   PageFrame,
   PageHeader,
+  PageSearch,
   ProviderLogo,
+  Rail,
+  RailItem,
   RuledSection,
+  Segmented,
+  SidebarAccountButton,
+  SidebarFrame,
+  SidebarNavArea,
+  SidebarSwitcherButton,
   Text,
 } from "@prismshadow/penguin-ui";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
+
+/**
+ * The start page's choices, as a conversation's right dock offers them: the App Center, then the
+ * panels by their order. Each is its "+" row's glyph, bare, Session tools included: only the App
+ * Center draws an app on its tile.
+ */
+const LAUNCH = [
+  { key: "appCenter", glyph: ICONS.tiles },
+  { key: "agents", glyph: ICONS.robotPair },
+  { key: "terminal", glyph: ICONS.terminalWindow },
+  { key: "files", glyph: ICONS.folder },
+  { key: "memory", glyph: ICONS.brain },
+  { key: "trace", glyph: ICONS.eye },
+  { key: "remote", glyph: ICONS.paperPlane },
+  { key: "schedules", glyph: ICONS.alarmClock },
+  { key: "browser", glyph: ICONS.globe },
+] as const;
 
 /** Model ids are the same in both languages: they are data, not copy. */
 const MODELS = ["gpt-5.4", "gpt-5.4-mini", "o4-mini"];
@@ -52,6 +87,11 @@ export function LayoutBoard() {
   const [query, setQuery] = useState("");
   const [groupOpen, setGroupOpen] = useState(true);
   const [navPage, setNavPage] = useState<NavPage>("overview");
+  const [shellWidth, setShellWidth] = useState<number | null>(null);
+  const [shellFolded, setShellFolded] = useState(false);
+  const [windowPage, setWindowPage] = useState("0");
+  const [appsOpen, setAppsOpen] = useState(true);
+  const [frontApp, setFrontApp] = useState<string | null>("notes");
   return (
     <div className="gf-board">
       <BoardGroup title={t.page} aside={t.pageHint}>
@@ -64,15 +104,12 @@ export function LayoutBoard() {
               back={{ label: t.back, onClick: () => {} }}
               actions={
                 <>
-                  <div className="min-w-0 flex-1 sm:w-56 sm:flex-none">
-                    <Input
-                      size="sm"
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
-                      placeholder={t.search}
-                      aria-label={t.search}
-                    />
-                  </div>
+                  <PageSearch
+                    value={query}
+                    onChange={setQuery}
+                    placeholder={t.search}
+                    aria-label={t.search}
+                  />
                   <Button
                     size="sm"
                     variant="primary"
@@ -175,11 +212,192 @@ export function LayoutBoard() {
           </div>
         </EntityHeader>
       </BoardGroup>
+      <BoardGroup title={t.window} aside={t.windowHint}>
+        <div className="lib-stack lib-stack-wide">
+          <span className="lib-caption">{t.windowFull}</span>
+          <div className="lib-box">
+            <AppWindowBar
+              icon={<GlyphIcon d={ICONS.appWindow} size={ICON_SIZE.sectionMark} />}
+              title={t.windowTitle}
+              labels={{
+                minimize: t.windowMinimize,
+                fullScreen: t.windowFullScreen,
+                close: t.windowClose,
+              }}
+              onMinimize={() => {}}
+              onFullScreen={() => {}}
+              onClose={() => {}}
+            />
+            <Text variant="caption" className="block px-3 py-6 text-center">
+              {t.windowBody}
+            </Text>
+          </div>
+          <span className="lib-caption">{t.windowCloseOnly}</span>
+          <div className="lib-box">
+            <AppWindowBar
+              icon={<GlyphIcon d={ICONS.appWindow} size={ICON_SIZE.sectionMark} />}
+              title={t.windowTitle}
+              labels={{
+                minimize: t.windowMinimize,
+                fullScreen: t.windowFullScreen,
+                close: t.windowClose,
+              }}
+              onClose={() => {}}
+            />
+          </div>
+          <span className="lib-caption">{t.windowPages}</span>
+          <div className="lib-box">
+            <AppWindowBar
+              icon={<GlyphIcon d={ICONS.appWindow} size={ICON_SIZE.sectionMark} />}
+              title={t.windowTitle}
+              controls={
+                <div className="shrink-0">
+                  <Segmented
+                    options={t.windowPageNames.map((label, i) => ({ value: String(i), label }))}
+                    value={windowPage}
+                    onChange={setWindowPage}
+                    cols={3}
+                  />
+                </div>
+              }
+              labels={{
+                minimize: t.windowMinimize,
+                fullScreen: t.windowFullScreen,
+                close: t.windowClose,
+              }}
+              onMinimize={() => {}}
+              onFullScreen={() => {}}
+              onClose={() => {}}
+            />
+          </div>
+        </div>
+      </BoardGroup>
+      <BoardGroup title={t.apps} aside={t.appsHint}>
+        <div className="lib-box" data-narrow>
+          <div className="bg-surface-muted p-2">
+            <GroupHeader
+              open={appsOpen}
+              onToggle={() => setAppsOpen(!appsOpen)}
+              glyph={ICONS.tiles}
+              label={t.appsGroup}
+              uppercase
+              actions={
+                <IconButton variant="ghost" size="sm" label={t.appsManage}>
+                  <GlyphIcon d={ICONS.gear} size={ICON_SIZE.groupHeaderAction} />
+                </IconButton>
+              }
+            />
+            {appsOpen && (
+              <ul aria-label={t.appsGroup} className="space-y-px">
+                {(
+                  [
+                    // A third party's app with no artwork of its own: the default app icon.
+                    {
+                      key: "board",
+                      art: undefined,
+                      build: "ready",
+                      running: false,
+                    },
+                    {
+                      key: "notes",
+                      art: appArtOf("use-bento-slides/slides"),
+                      build: "ready",
+                      running: true,
+                    },
+                    {
+                      key: "build",
+                      art: appArtOf("models"),
+                      build: "building",
+                      running: false,
+                    },
+                    {
+                      key: "broken",
+                      art: appArtOf("schedules"),
+                      build: "failed",
+                      running: false,
+                    },
+                  ] as const
+                ).map((app) => {
+                  const state = app.running
+                    ? t.appsRunning
+                    : app.build === "building"
+                      ? t.appsBuilding
+                      : app.build === "failed"
+                        ? t.appsFailed
+                        : null;
+                  const name = t.appsRows[app.key];
+                  const label = state === null ? undefined : `${name} · ${state}`;
+                  return (
+                    <AppRow
+                      key={app.key}
+                      appKey={app.key}
+                      icon={<AppFaviconIcon art={app.art} size={APP_ROW_ICON_PX} />}
+                      name={name}
+                      {...(label !== undefined ? { label, hint: label } : {})}
+                      active={frontApp === app.key}
+                      running={app.running}
+                      build={app.build}
+                      menuActions={[
+                        {
+                          id: "fullscreen",
+                          label: t.appsFullScreen,
+                          glyph: ICONS.cornersOut,
+                          onSelect: () => setFrontApp(app.key),
+                        },
+                        {
+                          id: "reload",
+                          label: t.appsReload,
+                          glyph: ICONS.refresh,
+                          onSelect: () => {},
+                        },
+                      ]}
+                      moreLabel={t.appsMore}
+                      closeLabel={t.appsClose}
+                      onOpen={() => setFrontApp(app.key)}
+                      onClose={() => setFrontApp(frontApp === app.key ? null : frontApp)}
+                    />
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </div>
+      </BoardGroup>
+      <BoardGroup title={t.launch} aside={t.launchHint}>
+        <div className="lib-stack lib-stack-wide">
+          {([false, true] as const).map((band) => (
+            <div key={String(band)} className="lib-stack lib-stack-wide">
+              <span className="lib-caption">{band ? t.launchBand : t.launchDock}</span>
+              <div
+                className="lib-box flex"
+                style={band ? { height: "11rem" } : { width: "22rem", maxWidth: "100%" }}
+              >
+                <DockPicker
+                  horizontal={band}
+                  label={t.launchLabel}
+                  choices={LAUNCH.map((choice) => ({
+                    key: choice.key,
+                    name: t.launchNames[choice.key],
+                    icon: (size) => <LaunchGlyph d={choice.glyph} size={size} />,
+                    ...(choice.key === "terminal"
+                      ? { hint: `${t.launchNames.terminal} (${t.launchShortcut})` }
+                      : {}),
+                    onLaunch: () => {},
+                  }))}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </BoardGroup>
       <BoardGroup title={t.nav} aside={t.navHint}>
         <div className="lib-stack lib-stack-wide">
           <span className="lib-caption">{t.navRail}</span>
           <div className="lib-box" data-narrow>
             <NavList label={t.navLabel} className="p-3">
+              {/* The list's primary action heads its rows: a row like the rest in most themes,
+                  the hero button where a pack draws one. */}
+              <NavRow primary label={t.navPrimary} glyph={ICONS.penLine} />
               {NAV_PAGES.map((page) => (
                 <NavRow
                   key={page.key}
@@ -208,6 +426,72 @@ export function LayoutBoard() {
               ))}
             </NavList>
           </div>
+        </div>
+      </BoardGroup>
+      <BoardGroup title={t.shell} aside={t.shellHint}>
+        {/* The app window as the Web App lays it out: the pinned sidebar's end edge drags its
+            width (and steps it with the arrow keys once focused), a double click puts back the
+            theme's width, and folding to the rail and out again keeps the width dragged. */}
+        <div className="lib-box" style={{ height: 360 }}>
+          <AppShell
+            navCollapsed={shellFolded}
+            navResize={{ width: shellWidth, label: t.shellResize, onChange: setShellWidth }}
+            nav={
+              shellFolded ? (
+                <Rail
+                  head={
+                    <RailItem
+                      label={t.shellUnfold}
+                      glyph={ICONS.chevronRightPipe}
+                      className="shrink-0"
+                      onClick={() => setShellFolded(false)}
+                    />
+                  }
+                >
+                  {NAV_PAGES.slice(0, 3).map((page) => (
+                    <RailItem
+                      key={page.key}
+                      label={t.navRows[page.key]}
+                      glyph={page.glyph}
+                      active={navPage === page.key}
+                      onClick={() => setNavPage(page.key)}
+                    />
+                  ))}
+                </Rail>
+              ) : (
+                <SidebarFrame
+                  switcher={<SidebarSwitcherButton label={t.shellProject} onClick={() => {}} />}
+                  collapse={{ label: t.shellFold, onClick: () => setShellFolded(true) }}
+                  pinned={
+                    <SidebarNavArea>
+                      {NAV_PAGES.slice(0, 3).map((page) => (
+                        <NavRow
+                          key={page.key}
+                          surface="muted"
+                          label={t.navRows[page.key]}
+                          glyph={page.glyph}
+                          active={navPage === page.key}
+                          onClick={() => setNavPage(page.key)}
+                        />
+                      ))}
+                    </SidebarNavArea>
+                  }
+                  account={
+                    <SidebarAccountButton
+                      avatar={<AgentAvatar id={AGENT_ID} size={24} />}
+                      name={t.entityName}
+                      expanded={false}
+                      onClick={() => {}}
+                    />
+                  }
+                />
+              )
+            }
+          >
+            <Text variant="caption" className="block px-3 py-6 text-center">
+              {t.shellBody}
+            </Text>
+          </AppShell>
         </div>
       </BoardGroup>
     </div>

@@ -54,6 +54,7 @@ describe("id-validation", () => {
     // The victim Agent's config does exist (readable by the victim via the legitimate path).
     const victimConfigPath = path.join(
       t.root,
+      "projects",
       victimProject,
       "agents",
       "default_agent",
@@ -72,6 +73,7 @@ describe("id-validation", () => {
   it("PUT config: traversal agentId → 404, victim file not overwritten", async () => {
     const victimConfigPath = path.join(
       t.root,
+      "projects",
       victimProject,
       "agents",
       "default_agent",
@@ -107,5 +109,9 @@ describe("id-validation", () => {
     expect((await attacker.get(`/api/projects/..%2Fetc/usage/errors`)).status).toBe(404);
     expect((await attacker.get(`/api/projects/..%2Fetc/members`)).status).toBe(404);
     expect((await attacker.delete(`/api/projects/..%2F${victimProject}`)).status).toBe(404);
+    expect((await attacker.get(`${agentBase()}/${traversal()}/vault`)).status).toBe(404);
+    expect(
+      (await attacker.put(`${agentBase()}/${traversal()}/vault`, { entries: [] })).status,
+    ).toBe(404);
   });
 });

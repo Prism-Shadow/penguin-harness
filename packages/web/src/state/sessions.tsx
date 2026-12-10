@@ -396,7 +396,7 @@ interface SessionsStoreState {
    * machineId → the Agents THAT machine runs, which are not this Project's.
    *
    * An Agent is per server: a machine has its own set, and the Agents page offers a new chat
-   * on one of them (features/agents/agents-page.tsx). The Session that follows belongs to an
+   * on one of them (the agents feature's agents-page.tsx). The Session that follows belongs to an
    * Agent this server has never heard of, so a list built from this server's Agent ids alone
    * would ask the machine the wrong question and drop the row on the next reload — and with
    * it the record of which machine holds that Session, which is what a deep link needs to
@@ -1760,6 +1760,9 @@ export function applyUserEvent(
   // company mode reads, so those surfaces re-read their snapshots and fall back to them — as
   // does every other handler that derived something from the events.
   if (ev.type === "resync_required") {
+    // A `machines_changed` may be among the events lost: the machines are read again too, or a
+    // machine's retry row keeps counting down to an attempt that ran long ago.
+    if (source === null) publishMachinesChanged();
     store.setState({ liveStatuses: new Map() });
     void store.getState().reload();
     for (const handler of handlers) handler.resync?.(source);
@@ -1774,12 +1777,16 @@ export function applyUserEvent(
   if (ev.type === "org_run" && ev.projectId === store.getState().projectId) {
     void store.getState().reload();
   }
-  // A workbench of some Agent was (re)loaded: the chat page's tab strip owns that list and
-  // listens on window (it is mounted per page, this provider per app).
+  // A workbench of some Agent was (re)loaded or removed: the lists that show workbenches (the
+  // sidebar's apps, the App Center, an app's window) listen on window for it.
   if (ev.type === "workbench_updated" || ev.type === "workbench_removed") {
     window.dispatchEvent(
       new CustomEvent(WORKBENCH_UPDATED_EVENT, {
-        detail: { projectId: ev.projectId, agentId: ev.agentId },
+        detail: {
+          projectId: ev.projectId,
+          agentId: ev.agentId,
+          ...(source ? { machineId: source } : {}),
+        },
       }),
     );
     return;
@@ -1787,7 +1794,12 @@ export function applyUserEvent(
   if (ev.type === "workbench_building") {
     window.dispatchEvent(
       new CustomEvent(WORKBENCH_BUILDING_EVENT, {
-        detail: { projectId: ev.projectId, agentId: ev.agentId, workbenchId: ev.workbenchId },
+        detail: {
+          projectId: ev.projectId,
+          agentId: ev.agentId,
+          workbenchId: ev.workbenchId,
+          ...(source ? { machineId: source } : {}),
+        },
       }),
     );
     return;
@@ -1895,7 +1907,7 @@ export function SessionsProvider({
   // read them from (lib/terminal-machines.ts). Told "none" out loud when there is no account: it
   // waits for this word before it may drop a tab whose terminal is gone, and a user who can never
   // read the machine list would otherwise keep every dead tab in their dock forever
-  // (features/terminal/terminal-list.ts).
+  // (library/terminal/src/web/terminal-list.ts).
   useEffect(() => {
     if (!machines.settled) return;
     setTerminalMachines(machineIdsKey === "" ? [] : machineIdsKey.split(","));
@@ -2205,6 +2217,15 @@ export function useSessions(): SessionsContextValue {
   const ctx = useContext(SessionsContext);
   if (!ctx) throw new Error("useSessions must be used within a SessionsProvider");
   return ctx;
+}
+
+/**
+ * The Session list's state when there is one, null outside a SessionsProvider: for a page that
+ * reads only what it decorates with (the connected machines a picker offers) and works without
+ * it, as `useProjectIfAny` does for the Project.
+ */
+export function useSessionsIfAny(): SessionsContextValue | null {
+  return useContext(SessionsContext);
 }
 
 /**

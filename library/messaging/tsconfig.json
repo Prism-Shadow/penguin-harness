@@ -1,0 +1,32 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "paths": {
+      "@prismshadow/penguin-library-auth": ["../auth/src/index.ts"],
+      "@prismshadow/penguin-library-db": ["../db/src/index.ts"],
+      "@prismshadow/penguin-library-db/schema": ["../db/src/schema.ts"],
+      "@prismshadow/penguin-library-http": ["../http/src/index.ts"],
+      "@prismshadow/penguin-library-http/avatar-limits": ["../http/src/avatar-limits.ts"],
+      "@prismshadow/penguin-library-http/mask": ["../http/src/mask.ts"],
+      "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
+      "@prismshadow/penguin-library-observability": ["../observability/src/index.ts"],
+      "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
+      "@prismshadow/penguin-library-session": ["../session/src/index.ts"],
+      "@prismshadow/penguin-library-session/repos/sessions": ["../session/src/repos/sessions.ts"],
+      "@prismshadow/penguin-library-session/listing": ["../session/src/listing.ts"],
+      "@prismshadow/penguin-library-trace": ["../trace/src/trace.ts"],
+      "@prismshadow/penguin-library-setting": ["../setting/src/index.ts"],
+      "@prismshadow/penguin-library-setting/attachment-limits": [
+        "../setting/src/attachment-limits.ts"
+      ],
+      "@prismshadow/penguin-library-workspace": ["../workspace/src/index.ts"],
+      "@prismshadow/penguin-library-messaging": ["./src/index.ts"],
+      "@prismshadow/penguin-library-messaging/repos/messaging-bindings": [
+        "./src/repos/messaging-bindings.ts"
+      ]
+    }
+  },
+  "include": ["src", "test"],
+  "exclude": ["src/web"]
+}

@@ -1,31 +1,62 @@
 /**
  * The mocked API covers every endpoint the Web App calls: the app's own endpoint wrappers
- * (`packages/web/src/api/endpoints.ts`) are imported with the network layer swapped, as the
- * gallery swaps it, and every one is called against the mock. An endpoint the mock does not
+ * (`packages/web/src/api/endpoints.ts`), those a feature keeps beside itself (any
+ * `features/<name>/api.ts`), and those a shipped plugin's web half exports (`api` on its `./web`
+ * entry, from the generated list) — the last two calling through the plugin face onto the app's
+ * network layer — are imported with the network layer swapped, as the gallery swaps it, and every
+ * one is called against the mock. Nothing is listed by hand: a wrapper a feature or a plugin adds
+ * is checked as soon as it is in the Web App. An endpoint the mock does not
  * route answers with the `gallery_unmocked` code and nothing else does, so that code — and a
  * handler that throws anything but the app's `ApiError` — is what fails here. The URL helpers
  * (file content, downloads) are checked the same way through the fetch path.
  * Transferring a draft's browser pages reports the unavailable browser, as opening a page
  * does: the gallery hosts no desktop browser and must not report a successful transfer.
  * The Agent plugin listing agrees with the installed Skills, hooks and MCP listings, and
- * refuses an unknown Agent with 404.
+ * refuses an unknown Agent with 404. The administrator's ledger of server module requests takes a
+ * decision the way the server does: approving a waiting request enables it, declining another
+ * declines it, enabling one whose Project is gone is refused, and an unknown package is 404.
  */
 import { describe, expect, it } from "vitest";
+// The face's host first: a feature's wrappers call the app's `apiFetch` through it.
+import "../../web/src/web-app/plugin-host";
 import * as api from "../../web/src/api/endpoints";
-import { runTry } from "../../web/src/features/agents/api-try-log";
-import type { TryAction } from "../../web/src/features/agents/api-try-log";
+import * as browserApi from "../../../plugins/browser-automation/src/web/api";
+import { pluginWebModules } from "../../web/src/plugin-web.gen";
+import { runTry, type TryAction } from "@prismshadow/penguin-library-agent/web/agents/api-try-log";
 import { ApiError, UNMOCKED } from "../src/app/mock/errors";
 import { IDS } from "../src/app/mock/ids";
 import { answerAsResponse } from "../src/app/mock/fetch-shim";
 import { router } from "../src/app/mock/routes";
+import { openMachineEvents, openUserEvents } from "../src/app/mock/sse";
 import { resetStore } from "../src/app/mock/store";
 
 type AnyFn = (...args: unknown[]) => unknown;
 
-/** Every function the wrappers module exports, the key-auth descriptors' included. */
+/** Every feature's own wrappers in the app, by file. */
+const FEATURE_APIS = import.meta.glob<Record<string, unknown>>("../../web/src/features/*/api.ts", {
+  eager: true,
+});
+
+/** The wrapper modules, by the name a gap is reported under. */
+const WRAPPER_MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>>> = {
+  endpoints: api,
+  ...Object.fromEntries(
+    Object.entries(FEATURE_APIS).map(([file, exports]) => [file.split("/").at(-2)!, exports]),
+  ),
+  ...Object.fromEntries(
+    pluginWebModules.flatMap((entry) =>
+      entry.plugin.api !== undefined ? [[entry.package, entry.plugin.api]] : [],
+    ),
+  ),
+};
+
+/** Every function the wrapper modules export, the key-auth descriptors' included. */
 function wrappers(): [name: string, fn: AnyFn][] {
   const found: [string, AnyFn][] = [];
-  for (const [name, value] of Object.entries(api)) {
+  const all = Object.entries(WRAPPER_MODULES).flatMap(([module, exports]) =>
+    Object.entries(exports).map(([name, value]) => [`${module}:${name}`, value] as const),
+  );
+  for (const [name, value] of all) {
     if (typeof value === "function") found.push([name, value as AnyFn]);
     else if (typeof value === "object" && value !== null) {
       for (const [inner, fn] of Object.entries(value)) {
@@ -71,14 +102,132 @@ describe("the mocked API", () => {
     expect(crashes, "handlers that threw something other than an ApiError").toEqual([]);
   });
 
+  it("keeps demo workbench restorations within the installation and resets a new demo", async () => {
+    const fresh = () => resetStore({ lang: "en", signedIn: true, freshProject: true });
+    const store = fresh();
+    const machine = store.f.machines.machines.find((m) => !m.local && m.api)!.machineId!;
+    const history = (machineId: string | null = null) =>
+      api.getWorkbenchHistory(IDS.project, "penguin_support", "support", machineId);
+    const { versions } = await history();
+    expect(versions).toHaveLength(2);
+    const old = versions[1]!.revision;
+    await api.rollbackWorkbench(IDS.project, "penguin_support", "support", old, machine);
+    expect((await history(machine)).versions.map((v) => v.revision)).toEqual([
+      old,
+      versions[0]!.revision,
+      old,
+    ]);
+    expect((await history()).versions).toEqual(versions);
+    await expect(
+      api.getWorkbenchHistory(IDS.project, IDS.agents.general, "support", null),
+    ).rejects.toMatchObject({ status: 404 });
+    await expect(
+      api.getWorkbenchHistory("unknown", "penguin_support", "support", null),
+    ).rejects.toMatchObject({ status: 404 });
+    fresh();
+    await api.rollbackWorkbench(IDS.project, "penguin_support", "support", old, null);
+    expect((await history(machine)).versions.map((v) => v.revision)).toEqual(
+      versions.map((v) => v.revision),
+    );
+  });
+
+  it("lists and announces a Session only on the machine that owns its workspace", async () => {
+    const store = resetStore({ lang: "en", signedIn: true, freshProject: true });
+    const remote = store.f.machines.machines.find((m) => !m.local && m.api && m.machineId)!;
+    const machineId = remote.machineId!;
+    const agentId = IDS.agents.general;
+    const workspace = "/home/demo/shared";
+    const req = { agentId, limit: 20, withCounts: true, workspaceGroup: workspace };
+    const localEvents: string[] = [];
+    const remoteEvents: string[] = [];
+    const localSub = openUserEvents({
+      onRecord: () => undefined,
+      onServerEvent: (event) => {
+        if (event.type === "session_created") localEvents.push(event.sessionId);
+      },
+    });
+    const machineSub = openMachineEvents(IDS.project, {
+      onMachineEvent: (owner, event) => {
+        if (event.type === "session_created") remoteEvents.push(owner + "/" + event.sessionId);
+      },
+    });
+    try {
+      const { session: local } = await api.createSession(IDS.project, agentId, { workspace }, null);
+      const list = (owner: string | null) => api.batchSessions(IDS.project, [req], owner);
+      expect((await list(machineId)).results[0]).toMatchObject({
+        sessions: [],
+        workspaceCounts: {},
+      });
+      const { session: other } = await api.createSession(
+        IDS.project,
+        agentId,
+        { workspace },
+        machineId,
+      );
+      expect((await list(null)).results[0]).toMatchObject({
+        sessions: [{ sessionId: local.sessionId }],
+        workspaceCounts: { [workspace]: { active: 1 } },
+      });
+      expect((await list(remote.id)).results[0]).toMatchObject({
+        sessions: [{ sessionId: other.sessionId }],
+        workspaceCounts: { [workspace]: { active: 1 } },
+      });
+      expect(localEvents).toEqual([local.sessionId]);
+      expect(remoteEvents).toEqual([machineId + "/" + other.sessionId]);
+      expect((await api.getSession(other.sessionId)).session.workspace).toBe(workspace);
+      await expect(api.getSession(other.sessionId, null)).rejects.toMatchObject({ status: 404 });
+      const wrongMachine = await answerAsResponse(
+        "GET",
+        "/server/" + machineId + "/api/sessions/" + local.sessionId,
+        undefined,
+      );
+      expect(wrongMachine.status).toBe(404);
+      await expect(api.batchSessions("other-project", [req], machineId)).rejects.toMatchObject({
+        status: 404,
+      });
+    } finally {
+      localSub.close();
+      machineSub.close();
+    }
+  });
+
+  it("reports the unavailable desktop backend for a managed Session page", async () => {
+    resetStore({ lang: "en", signedIn: true });
+    const group = { machineId: null, projectId: IDS.project, sessionId: IDS.sessions.archived };
+    for (const send of [
+      () => browserApi.listManagedPages(group),
+      () => browserApi.openManagedPage(group),
+      () => browserApi.activateManagedPage(group, 1),
+      () => browserApi.closeManagedPage(group, 1),
+    ]) {
+      await expect(send()).rejects.toMatchObject({ status: 503, code: "browser_unavailable" });
+    }
+    await expect(
+      browserApi.listManagedPages({ ...group, projectId: "elsewhere" }),
+    ).rejects.toMatchObject({ status: 404, code: "session_not_found" });
+  });
+
+  it("restores the same installed workbench from the App Center hidden list", async () => {
+    resetStore({ lang: "en", signedIn: true, freshProject: true });
+    const all = await api.getAppCenter(IDS.project);
+    const app = all.shortcuts.find((item) => item.workbenchId === "slides")!;
+    expect(app).toBeDefined();
+    await api.setWorkbenchAppCenter(IDS.project, app.agentId, app.workbenchId, false, null);
+    expect((await api.getAppCenter(IDS.project)).shortcuts).not.toContainEqual(app);
+    expect((await api.getAppCenter(IDS.project, null, true)).shortcuts).toContainEqual(app);
+    await api.setWorkbenchAppCenter(IDS.project, app.agentId, app.workbenchId, true, null);
+    expect(await api.getAppCenter(IDS.project)).toEqual(all);
+    expect((await api.getAppCenter(IDS.project, null, true)).shortcuts).toEqual([]);
+  });
+
   it("answers the real ids with the fixtures, and unknown ids with 404", async () => {
     const store = resetStore({ lang: "zh", signedIn: true });
     expect(await api.getContributions()).toEqual({
       pages: [],
-      fileRenderers: [],
       pageRemovals: [],
       agentTabs: [],
       sessionTabs: [],
+      modules: [],
     });
     const me = await api.getMe();
     expect(me.user.isAdmin).toBe(true);
@@ -90,7 +239,9 @@ describe("the mocked API", () => {
       IDS.agents.docs,
       IDS.agents.notes,
       IDS.agents.general,
+      "penguin_support",
     ]);
+    expect(agents.agents.every((agent) => Number.isInteger(agent.pluginCount))).toBe(true);
     const projectId = store.f.project.projectId;
     const agentId = IDS.agents.docs;
     expect(await api.getAgentPlugins(projectId, agentId, null)).toEqual({
@@ -98,11 +249,115 @@ describe("the mocked API", () => {
       hooks: (await api.getAgentHooks(projectId, agentId, null)).hooks,
       mcpServers: (await api.getAgentMcpServers(projectId, agentId, null)).servers,
       workbenches: [],
+      modules: [],
     });
     await expect(api.getAgentPlugins(projectId, "nope", null)).rejects.toMatchObject({
       status: 404,
     });
     await expect(api.getSession("nope")).rejects.toMatchObject({ status: 404, code: "not_found" });
+  });
+
+  it("decides a server module request the way the server does, and answers the new list", async () => {
+    const store = resetStore({ lang: "en", signedIn: true });
+    const asked = (pkg: string, projectId: string | null) => ({
+      package: pkg,
+      plugin: pkg.replace(/^@[^/]+\//, ""),
+      projectId,
+      projectName: projectId === null ? null : "Demo",
+      agentId: IDS.agents.docs,
+      requestedBy: "member",
+      requestedByName: "Member",
+      requestedAt: "2026-11-19T08:00:00.000Z",
+      decision: null,
+      decidedBy: null,
+      decidedAt: null,
+      via: null,
+      builtin: false,
+      state: "off" as const,
+      onServer: true,
+    });
+    store.f.pluginModuleRequests = [
+      asked("@acme/charts", store.f.project.projectId),
+      asked("@acme/notes", store.f.project.projectId),
+      asked("@acme/orphan", null),
+    ];
+    expect((await api.adminGetPluginModuleRequests(null)).pending).toBe(3);
+
+    const approved = await api.adminDecidePluginModule(
+      { package: "@acme/charts", decision: "enable" },
+      null,
+    );
+    expect(approved.requests.find((r) => r.package === "@acme/charts")).toMatchObject({
+      decision: "enabled",
+      via: "approval",
+      state: "running",
+    });
+    expect(approved.pending).toBe(2);
+
+    const declined = await api.adminDecidePluginModule(
+      { package: "@acme/notes", decision: "decline" },
+      null,
+    );
+    expect(declined.requests.find((r) => r.package === "@acme/notes")?.decision).toBe("declined");
+    expect(declined.pending).toBe(1);
+
+    await expect(
+      api.adminDecidePluginModule({ package: "@acme/orphan", decision: "enable" }, null),
+    ).rejects.toMatchObject({ status: 409, code: "project_gone" });
+    await expect(
+      api.adminDecidePluginModule({ package: "@acme/none", decision: "enable" }, null),
+    ).rejects.toMatchObject({ status: 404, code: "unknown_request" });
+  });
+
+  it("keeps the legacy installation sidebar flag independent from an app's pages and App Center tile", async () => {
+    const store = resetStore({ lang: "en", signedIn: true });
+    const project = store.f.project.projectId;
+    const shortcut = store.f.appCenter.shortcuts[0]!;
+    const { agentId, workbenchId: id, title } = shortcut;
+    const installed = store.f.installed[agentId]!;
+    installed.workbenches = [
+      {
+        id,
+        name: id,
+        version: "1.0",
+        revision: "demo",
+        uiRev: "demo",
+        error: null,
+        hints: [],
+        loadedAt: new Date(store.f.now).toISOString(),
+        enabled: true,
+        showInSidebar: true,
+        appCenter: { show: true },
+        tabs: [
+          {
+            id,
+            key: "main",
+            title,
+            renderer: {
+              iframe: {
+                src: `/api/projects/${project}/agents/${agentId}/workbenches/${id}/ui/index.html`,
+              },
+            },
+          },
+        ],
+      },
+    ];
+    const sidebar = () =>
+      api.getSidebarApps(project, agentId, null).then((r) => ("apps" in r ? r.apps : null));
+    expect(await sidebar()).toMatchObject([{ agentId, workbenchId: id, title, tab: "main" }]);
+    await api.setWorkbenchSidebar(project, agentId, id, false, null);
+    expect(await sidebar()).toEqual([]);
+    expect((await api.getWorkbenches(project, agentId, null)).workbenches[0]).toMatchObject({
+      id,
+      showInSidebar: false,
+      tabs: [{ key: "main" }],
+    });
+    expect((await api.getAppCenter(project)).shortcuts).toContainEqual(shortcut);
+    await api.setWorkbenchSidebar(project, agentId, id, true, null);
+    expect(await sidebar()).toMatchObject([{ workbenchId: id }]);
+    await expect(
+      api.setWorkbenchSidebar(project, agentId, "missing", true, null),
+    ).rejects.toMatchObject({ status: 404 });
   });
 
   it("pages a Session list per category with totals, own rows only", async () => {
@@ -450,7 +705,7 @@ describe("the mocked API", () => {
       code: "demo_read_only",
     });
     await expect(api.startUpdateJob()).rejects.toMatchObject({ code: "demo_read_only" });
-    await expect(api.adoptBuiltinBrowserSession("draft", "saved")).rejects.toMatchObject({
+    await expect(browserApi.adoptBuiltinBrowserSession("draft", "saved")).rejects.toMatchObject({
       status: 503,
       code: "browser_unavailable",
     });
