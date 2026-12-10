@@ -119,6 +119,10 @@ async function launchFromChat(page) {
 }
 async function action(page, name, key = KEY) {
   const item = row(page, key);
+  // Close is the row's always-shown button; the menu holds the rest.
+  if (name === "关闭") {
+    return item.locator("xpath=ancestor::li").getByRole("button", { name, exact: true }).click();
+  }
   await item.hover();
   await item.locator("xpath=ancestor::li").getByRole("button", { name: "更多操作" }).click();
   await page.getByRole("menuitem", { name, exact: true }).click();
@@ -171,7 +175,7 @@ const frameSurface = (page) =>
     };
   });
 
-test("the workbench opened beside a conversation returns to its docked App Center on minimize and close", async ({
+test("the workbench opened beside a conversation returns to its docked App Center on Back and close", async ({
   page,
 }) => {
   await openChat(page);
@@ -200,7 +204,8 @@ test("the workbench opened beside a conversation returns to its docked App Cente
     .locator("iframe[title='Clear']")
     .evaluate((f) => (f.contentWindow.__tag = "kept"));
 
-  await action(page, "最小化");
+  // Back leaves the window for the App Center it was opened from; the app keeps running.
+  await page.goBack();
   await expect(page).toHaveURL(
     (url) =>
       url.pathname === "/apps" &&
@@ -304,7 +309,7 @@ test("opening a workbench in a second window leaves the first window's Apps list
   await settings.close();
 });
 
-test("a running workbench's Apps row exposes versions, a portable download and scoped removal", async ({
+test("a running workbench's versions, portable download and scoped removal live in its Agent's settings", async ({
   page,
 }) => {
   await openChat(page);
@@ -312,12 +317,24 @@ test("a running workbench's Apps row exposes versions, a portable download and s
   const window = appWindow(page);
   // The pane draws the page switcher and nothing else above the app.
   await expect(window.getByRole("button", { name: /更多/ })).toHaveCount(0);
-  await action(page, "历史版本");
+  // The Apps row holds window controls only: the workbench's own menu is on its Agent's settings,
+  // reached from the App Center tile while the app keeps running behind its window.
+  const manage = async (name, key = KEY) => {
+    await page
+      .getByRole("link", { name: /^应用中心(?: ·|$)/ })
+      .first()
+      .click();
+    await page.locator(`li[data-app="${key}"] > button`).first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "在 Agent 设置中查看" }).click();
+    await page.getByRole("button", { name: "更多 Clear" }).click();
+    if (name !== null) await page.getByRole("menuitem", { name, exact: true }).click();
+  };
+  await manage("历史版本");
   const history = page.getByRole("dialog");
   await expect(history.getByText("当前", { exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
-  await row(page).hover();
-  await row(page).locator("xpath=ancestor::li").getByRole("button", { name: "更多操作" }).click();
+  await expect(row(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "更多 Clear" }).click();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("menuitem", { name: "下载到本地（ZIP）" }).click(),
@@ -352,18 +369,20 @@ test("a running workbench's Apps row exposes versions, a portable download and s
   await page.locator(`li[data-app="${copyKey}"] > button`).first().click();
   const board = (name) => page.frameLocator("iframe[title='Clear']").getByRole("heading", { name });
   await expect(board("Second edition")).toBeVisible();
-  await action(page, "历史版本", copyKey);
+  await manage("历史版本", copyKey);
   await page.getByRole("dialog").getByRole("button", { name: "恢复", exact: true }).last().click();
   await page
     .getByRole("dialog", { name: "恢复版本" })
     .getByRole("button", { name: "恢复", exact: true })
     .click();
+  await row(page, copyKey).click();
   await expect(board("Board")).toBeVisible();
-  await action(page, "移除工作台", copyKey);
+  await manage("移除", copyKey);
   await expect(page.getByRole("dialog")).toContainText(agent);
   await page.keyboard.press("Escape");
-  await expect(board("Board")).toBeVisible();
-  await action(page, "移除工作台", copyKey);
+  await expect(row(page, copyKey)).toHaveCount(1);
+  await page.getByRole("button", { name: "更多 Clear" }).click();
+  await page.getByRole("menuitem", { name: "移除", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "确认移除" }).click();
   await expect
     .poll(

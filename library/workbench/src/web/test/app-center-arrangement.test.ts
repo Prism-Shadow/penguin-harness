@@ -29,7 +29,7 @@
  *   leaves its awaited apps at the top level after its own, and does not come back.
  */
 import { describe, expect, it } from "vitest";
-import type { AppCenterLayout, AppCenterShortcut } from "@prismshadow/penguin-server/api";
+import type { AppCenterLayout, AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
   appAwaited,
   appKeyOf,

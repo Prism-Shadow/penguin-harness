@@ -31,7 +31,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { readJson, requireEnum } from "../http/validate.js";
 import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api";
-import type { AgentConfig } from "../mechanisms/agents.js";
+import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { toAttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
 import {

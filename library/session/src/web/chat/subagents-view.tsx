@@ -19,8 +19,8 @@ import type {
   SessionInfo,
   SessionPatchRequest,
   SubagentRuntimeInfo,
-  TaskInputPart,
 } from "@prismshadow/penguin-server/api";
+import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import {
   AgentAvatar,
   CopyButton,

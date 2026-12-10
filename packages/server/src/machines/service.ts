@@ -40,7 +40,7 @@ import { readPushedBuild, writePushedBuild } from "../hmr/pushed-build.js";
 import type { Channels, Db, Hmr, Paths, ResourceGroups } from "../hmr/capabilities.js";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { streamRevocation } from "../http/sse.js";
-import { userChannelKey } from "../http/routes/events.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 
 @Module({
   contributes: {

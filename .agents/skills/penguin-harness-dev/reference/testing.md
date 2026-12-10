@@ -109,13 +109,16 @@ own, and the real integration goes unchecked (see the seam-fakes note in `verifi
 - Share expensive setup across a `describe` (`beforeAll`) when the scenarios read but do not
   mutate; reset only what they mutate.
 - Parameterize instead of copying: `it.each` over the table of cases for one behaviour.
-- CI runs every suite on Linux, macOS and Windows. A slow or flaky test costs three times.
+- Every suite runs on Linux, macOS and Windows: Linux on every pull request and push, all three
+  every night and at every release. A slow or flaky test costs three times.
 
 ## 6. CI time is a cost
 
-Every minute a suite takes is paid on Linux, macOS and Windows, on every pull request and every
-push to `main`, and a slow suite is a flaky one: the Windows runner has four vCPUs, scans every
-file a test creates, and runs a file several times slower than a dev box.
+Every minute a suite takes is paid on Linux on every pull request and every push to `main`, and
+on macOS and Windows in the nightly run and every release, and a slow suite is a flaky one: the
+Windows runner has four vCPUs, scans every file a test creates, and runs a file several times
+slower than a dev box. A Windows-only slowdown no longer shows on the pull request that caused
+it; it lands on the next nightly run.
 
 - Keep a test well under 1 s. Nothing may come near its per-test timeout on a loaded Windows
   runner (5 s, and the server's and core's larger Windows budgets are not headroom to spend).

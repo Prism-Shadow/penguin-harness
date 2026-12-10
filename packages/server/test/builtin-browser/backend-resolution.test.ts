@@ -28,7 +28,7 @@ import type {
   BuiltinBrowserStatus,
 } from "../../src/api/types.js";
 import { hashPassword } from "@prismshadow/penguin-library-auth/password";
-import { userChannelKey } from "../../src/http/routes/events.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import type { Users } from "@prismshadow/penguin-library-auth";
 import { adoptSession, fakeSession, uniqueSessionId } from "../fixtures/session.js";
 import {

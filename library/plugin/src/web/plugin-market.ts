@@ -19,7 +19,7 @@ import type {
   MarketPopularity,
   PluginArt,
   PluginMarketResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
 import {
   rowMatches,
   type PluginGroup,

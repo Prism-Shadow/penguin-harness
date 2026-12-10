@@ -65,3 +65,7 @@ export interface CliHostMessages extends CliCommandMessages, ClientMessages {
     server: string;
   };
 }
+
+export { serveEn, serveZh, type ServeText, type WebProbeFailureKind } from "./serve.messages.js";
+export { updateEn, updateZh, type InstallerSource, type UpdateText } from "./update.messages.js";
+export { versionEn, versionZh, type VersionText } from "./version.messages.js";

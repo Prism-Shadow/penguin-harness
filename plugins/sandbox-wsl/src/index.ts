@@ -365,6 +365,7 @@ export class SandboxWslStatus {
 @Component({
   contributes: {
     // How the Plugins page shows this backend (read from ifaces.json, never by booting it).
+    "DocsModule.entries": [{ id: "sandbox-wsl.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "sandbox-wsl.card",

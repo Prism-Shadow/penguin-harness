@@ -18,12 +18,15 @@
  * lives in `session_meta`; a context's boundaries in the compaction pair and the file split)
  * and that readers cannot derive it. The PR description says why the existing records could
  * not carry it. The rule itself is stated in the architecture spec's message-format section.
- * Three stated exceptions, all asked for by the owner: `request_begin.thinking_level` (each
+ * Four stated exceptions, all asked for by the owner: `request_begin.thinking_level` (each
  * request's effective level — `session_meta` deliberately omits the level and it can change
  * mid-context, so no existing record carries it), the `task_begin` / `task_end` pair
- * (where a Task starts and whether it reached its end — see TaskBeginPayload), and
+ * (where a Task starts and whether it reached its end — see TaskBeginPayload),
  * `session_update` (the model a completed switch left for the next context, which no record
- * names until that context's file opens — see SessionUpdatePayload).
+ * names until that context's file opens — see SessionUpdatePayload), and
+ * `compaction_end.handoff` (the text a compaction that got no summary opened the next context
+ * with, which no record holds until that context's file opens and no stream ever carried —
+ * see CompactionHandoff).
  *
  * These types are the Trace's vocabulary and AMSP's alike: every Trace line is an AMSP
  * record as it stands. They live in this package, which has no dependency and runs in browsers,
@@ -569,6 +572,30 @@ export interface CompactionBeginPayload {
 }
 
 /**
+ * What a compaction that got no summary opened the next context with, carried on its
+ * `compaction_end`. A stated exception to the closed-vocabulary rule above: the text is in no
+ * other record until the next context's Trace file opens — a compaction at a Task boundary
+ * leaves that to the next message — it is never on the stream, and a reader cannot rebuild it,
+ * since it is a function of the closed file and the Agent's hand-off template at that moment.
+ *
+ * A summary is not repeated this way: it is the text of the span's last completed Request.
+ * Neither are the hand-off files a compaction wrote: they are the span's own tool calls.
+ */
+export interface CompactionHandoff {
+  /**
+   * The user text the next context opens with, whole and as sent: the `[context_summary]` block
+   * holding the hand-off note, or a model switch's `[model_switch_from]` block. The record
+   * written at the head of the next Trace file, once that file opens, holds the same text.
+   */
+  text: string;
+  /**
+   * Absolute path of the closed context's Trace file — the file this record is in — on the
+   * machine the Session runs on. Absent when the Session writes no Trace.
+   */
+  trace_path?: string;
+}
+
+/**
  * Inherits the shared RetryDetail block: `attempt` is the final attempt's 1-based ordinal
  * (the span's requests that were not tool rounds, failed attempts and retries included —
  * stamped by summarize mode; absent when the span made no request, as when a refused ordinary
@@ -590,6 +617,14 @@ export interface CompactionEndPayload extends RetryDetail {
    * Traces' `retryable`, `fatal` and legacy `failed` all read "abandoned, original context kept".
    */
   status: StopReason;
+  /**
+   * The hand-off the next context opened with in a summary's place: written on every
+   * `completed` summarize end that carries the error pair. The error pair alone still decides
+   * which way a compaction completed, so records written before this field read as they did:
+   * their hand-off is the user text at the head of the next Trace file. For display only:
+   * replay never reads it.
+   */
+  handoff?: CompactionHandoff;
 }
 
 /** A hook's decision: at the stop point `continue` keeps the run going (its injected input follows as the next user message) and `stop` lets the run end; at the pre_tool_use point `allow` approves the call without asking and `deny` refuses it. */
