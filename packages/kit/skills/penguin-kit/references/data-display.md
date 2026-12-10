@@ -588,9 +588,9 @@ import {
 <Stat>
   <StatLabel>Spend</StatLabel>
   <StatValue>
-    $42.10<StatUnit>of $50</StatUnit>
+    $30.62<StatUnit>of $50</StatUnit>
   </StatValue>
-  <StatDescription>Resets Monday at 00:00</StatDescription>
+  <StatDescription>Last 7 days</StatDescription>
 </Stat>
 ```
 
@@ -754,7 +754,7 @@ import {
     <TimelineContent>
       <TimelineHeader>
         <TimelineTitle>Session started</TimelineTitle>
-        <TimelineTime>09:41</TimelineTime>
+        <TimelineTime>11:02</TimelineTime>
       </TimelineHeader>
       <TimelineDescription>Claude Opus 5.5 on build-box-02.</TimelineDescription>
     </TimelineContent>

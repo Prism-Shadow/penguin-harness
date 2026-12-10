@@ -15,12 +15,13 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+// The Field migration session's todo list.
 const todos = [
-  { title: "Write the migration guide", done: true },
-  { title: "Add a changeset", done: true },
-  { title: "Fix the focus ring on the select trigger", done: false },
-  { title: "Update the registry snapshots", done: false },
-  { title: "Add tests for the combobox", done: false },
+  { title: "Add error and description slots to Field", done: true },
+  { title: "Write the Field tests", done: true },
+  { title: "Move the settings forms to Field", done: false },
+  { title: "Remove the old form helpers", done: false },
+  { title: "Run the tests", done: false },
 ]
 
 function TodoLine({ todo }: { todo: (typeof todos)[number] }) {

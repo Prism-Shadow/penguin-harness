@@ -142,7 +142,7 @@ function DockTab({
       .join("")
       .trim() || undefined)
   const self = React.useRef<HTMLDivElement>(null)
-  const label = closeLabel ?? (text ? `${t.close} ${text}` : t.closeTab)
+  const label = closeLabel ?? (text ? t.closeItem.replace("{label}", () => text) : t.closeTab)
 
   /** Closes the tab, then focuses the tab after it (or before it, for the last one). */
   const close = () => {

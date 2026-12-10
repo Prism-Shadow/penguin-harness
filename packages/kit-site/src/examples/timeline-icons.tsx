@@ -1,4 +1,4 @@
-import { GitCommitHorizontalIcon, GitPullRequestIcon, RocketIcon, TagIcon } from "lucide-react"
+import { FileTextIcon, ListChecksIcon, ShieldCheckIcon, TextCursorInputIcon } from "lucide-react"
 
 import {
   StatusIcon,
@@ -11,39 +11,42 @@ import {
   TimelineTitle,
 } from "@prismshadow/penguin-kit"
 
+import { sessionClock, sessions } from "../blocks/demo-data"
+
+// Today's sessions on the penguin-harness and docs projects, oldest first.
 export function TimelineIcons() {
   return (
     <Timeline className="w-full max-w-md">
       <TimelineItem>
         <TimelineIndicator>
-          <GitCommitHorizontalIcon />
+          <ShieldCheckIcon />
         </TimelineIndicator>
         <TimelineContent>
           <TimelineHeader>
-            <TimelineTitle>12 commits pushed</TimelineTitle>
-            <TimelineTime>Dec 6</TimelineTime>
+            <TimelineTitle>Nightly dependency audit</TimelineTitle>
+            <TimelineTime>{sessionClock(sessions.dependencyAudit, "en")}</TimelineTime>
           </TimelineHeader>
         </TimelineContent>
       </TimelineItem>
       <TimelineItem>
         <TimelineIndicator>
-          <GitPullRequestIcon />
+          <ListChecksIcon />
         </TimelineIndicator>
         <TimelineContent>
           <TimelineHeader>
-            <TimelineTitle>Release pull request merged</TimelineTitle>
-            <TimelineTime>Dec 7</TimelineTime>
+            <TimelineTitle>Release checklist for 0.3</TimelineTitle>
+            <TimelineTime>{sessionClock(sessions.releaseChecklist, "en")}</TimelineTime>
           </TimelineHeader>
         </TimelineContent>
       </TimelineItem>
       <TimelineItem>
         <TimelineIndicator>
-          <TagIcon />
+          <FileTextIcon />
         </TimelineIndicator>
         <TimelineContent>
           <TimelineHeader>
-            <TimelineTitle>Tagged v0.3.0</TimelineTitle>
-            <TimelineTime>Dec 8</TimelineTime>
+            <TimelineTitle>Draft release notes for 0.3</TimelineTitle>
+            <TimelineTime>{sessionClock(sessions.releaseNotes, "en")}</TimelineTime>
           </TimelineHeader>
         </TimelineContent>
       </TimelineItem>
@@ -54,9 +57,9 @@ export function TimelineIcons() {
         <TimelineContent>
           <TimelineHeader>
             <TimelineTitle className="flex items-center gap-1.5">
-              <RocketIcon className="size-3.5" /> Publishing to the stable channel
+              <TextCursorInputIcon className="size-3.5" /> Migrate settings forms to Field
             </TimelineTitle>
-            <TimelineTime>Now</TimelineTime>
+            <TimelineTime>{sessionClock(sessions.migrate, "en")}</TimelineTime>
           </TimelineHeader>
         </TimelineContent>
       </TimelineItem>

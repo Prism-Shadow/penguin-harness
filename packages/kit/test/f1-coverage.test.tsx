@@ -9,6 +9,7 @@ import { LoadingDots } from "../src/components/spinner"
 import { Toaster, toast } from "../src/components/toast"
 import { BreadcrumbTrail } from "../src/components/breadcrumb"
 import { KitProvider } from "../src/components/kit-provider"
+import { TagInputItem } from "../src/components/tag-input"
 import { PaginationPageField } from "../src/components/pagination"
 import { PasswordInput } from "../src/components/password-input"
 import { GlideHighlight } from "../src/components/glide-highlight"
@@ -272,6 +273,22 @@ describe("UsageBar", () => {
     expect(el.querySelector('[data-slot="usage-bar-track"]')!.getAttribute("aria-hidden")).toBe("true")
     expect(el.querySelectorAll('[data-slot="usage-bar-legend-item"]').length).toBe(2)
   })
+  it("reads its name in zh with Chinese punctuation", () => {
+    const el = render(
+      <KitProvider locale="zh">
+        <UsageBar
+          label="penguin-harness 的各 Agent 花费"
+          items={[
+            { key: "coder", label: "编码者", value: 42, display: "$42.00" },
+            { key: "reviewer", label: "审查者", value: 18, display: "$18.00" },
+          ]}
+        />
+      </KitProvider>
+    )
+    expect(el.querySelector('[data-slot="usage-bar-track"]')!.getAttribute("aria-label")).toBe(
+      "penguin-harness 的各 Agent 花费：编码者 $42.00，审查者 $18.00"
+    )
+  })
 })
 
 describe("LoadingDots", () => {
@@ -314,5 +331,16 @@ describe("GlideHighlight", () => {
     expect(fill.hasAttribute("data-instant")).toBe(false)
     act(() => void box.dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body })))
     expect(fill.hasAttribute("data-visible")).toBe(false)
+  })
+})
+
+describe("TagInputItem", () => {
+  it("names its remove button with the tag in Chinese quotes in zh", () => {
+    const el = render(
+      <KitProvider locale="zh">
+        <TagInputItem onRemove={() => {}}>阅读 Issue</TagInputItem>
+      </KitProvider>
+    )
+    expect(el.querySelector('[data-slot="tag-input-item-remove"]')!.getAttribute("aria-label")).toBe("移除「阅读 Issue」")
   })
 })

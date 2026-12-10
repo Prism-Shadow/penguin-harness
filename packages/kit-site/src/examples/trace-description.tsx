@@ -8,6 +8,11 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+import { sessions } from "../blocks/demo-data"
+
+// The settings page, as the Field migration edits it.
+const settings = sessions.migrate.files![1]
+
 export function TraceDescriptionDemo() {
   return (
     <Trace className="max-w-sm">
@@ -15,8 +20,10 @@ export function TraceDescriptionDemo() {
         <TraceIcon>
           <FilePenIcon />
         </TraceIcon>
-        <TraceTitle>Edited <code className="font-mono">packages/web/src/settings.tsx</code></TraceTitle>
-        <TraceDescription className="font-mono">+48 −12</TraceDescription>
+        <TraceTitle>Edited <code className="font-mono">{settings.path}</code></TraceTitle>
+        <TraceDescription className="font-mono">
+          +{settings.added} −{settings.removed}
+        </TraceDescription>
       </TraceLine>
       <TraceLine>
         <TraceIcon>
@@ -29,7 +36,7 @@ export function TraceDescriptionDemo() {
         <TraceIcon>
           <SearchIcon />
         </TraceIcon>
-        <TraceTitle>Searched for useChat</TraceTitle>
+        <TraceTitle>Searched for <code className="font-mono">FieldError</code></TraceTitle>
         <TraceDescription>8 results</TraceDescription>
       </TraceLine>
     </Trace>

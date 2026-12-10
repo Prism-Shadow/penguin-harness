@@ -5,14 +5,20 @@ import {
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
+  TraceDescription,
   TraceIcon,
   TraceLine,
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
-const STACK = `TypeError: Cannot read properties of undefined (reading 'total')
-    at formatCost (src/lib/format.ts:42:31)
-    at UsageRow (src/components/usage-row.tsx:18:12)
+import { sessions } from "../blocks/demo-data"
+
+// The file the flaky-e2e session is fixing.
+const listFile = sessions.fixFlaky.files![0].path
+
+const STACK = `TypeError: Cannot read properties of undefined (reading 'title')
+    at SessionRow (${listFile}:42:31)
+    at SessionList (${listFile}:18:12)
     at renderWithHooks (node_modules/react-dom/cjs/react-dom.development.js:14985:18)
     at beginWork (node_modules/react-dom/cjs/react-dom.development.js:19049:16)
     at performUnitOfWork (node_modules/react-dom/cjs/react-dom.development.js:22776:12)
@@ -56,9 +62,12 @@ export function StackTraceFrames() {
                   <TraceIcon>
                     <FileCodeIcon />
                   </TraceIcon>
-                  <TraceTitle>
-                    {frame.name} in {frame.file}:{frame.lineNumber}
+                  <TraceTitle className="flex-none">
+                    <code className="font-mono">{frame.name}</code>
                   </TraceTitle>
+                  <TraceDescription title={`${frame.file}:${frame.lineNumber}`} className="min-w-0 truncate font-mono text-xs">
+                    {frame.file?.split("/").pop()}:{frame.lineNumber}
+                  </TraceDescription>
                 </TraceLine>
               </a>
             ))}

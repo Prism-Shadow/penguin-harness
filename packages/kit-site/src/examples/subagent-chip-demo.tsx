@@ -1,4 +1,4 @@
-import { BotIcon, SearchIcon, TestTubeIcon, WrenchIcon } from "lucide-react"
+import { EyeIcon, SearchIcon, WrenchIcon } from "lucide-react"
 
 import {
   SubagentChip,
@@ -8,37 +8,40 @@ import {
   SubagentChipTag,
 } from "@prismshadow/penguin-kit"
 
+// The subagents of the flaky-e2e session: the Coder waits for its push to be approved.
 export function SubagentChipDemo() {
   return (
     <div className="flex w-full max-w-md flex-col gap-2">
       <SubagentChip status="running">
         <SubagentChipAvatar>
-          <SearchIcon />
+          <EyeIcon />
         </SubagentChipAvatar>
-        <SubagentChipName>Researcher</SubagentChipName>
-        <SubagentChipTag>a3f9</SubagentChipTag>
-        <SubagentChipDescription>Reading scripts/optimize-images.ts</SubagentChipDescription>
+        <SubagentChipName>Reviewer</SubagentChipName>
+        <SubagentChipTag>e04b</SubagentChipTag>
+        <SubagentChipDescription>
+          Reading <code className="font-mono">packages/web/test/session-list.spec.ts</code>
+        </SubagentChipDescription>
       </SubagentChip>
       <SubagentChip status="waiting">
         <SubagentChipAvatar>
           <WrenchIcon />
         </SubagentChipAvatar>
-        <SubagentChipName>Fixer</SubagentChipName>
+        <SubagentChipName>Coder</SubagentChipName>
         <SubagentChipTag>7c21</SubagentChipTag>
         <SubagentChipDescription>Waiting for approval</SubagentChipDescription>
       </SubagentChip>
       <SubagentChip status="done">
         <SubagentChipAvatar>
-          <TestTubeIcon />
+          <SearchIcon />
         </SubagentChipAvatar>
-        <SubagentChipName>Test runner</SubagentChipName>
-        <SubagentChipTag>e04b</SubagentChipTag>
+        <SubagentChipName>Planner</SubagentChipName>
+        <SubagentChipTag>a3f9</SubagentChipTag>
       </SubagentChip>
       <SubagentChip status="error">
         <SubagentChipAvatar>
-          <BotIcon />
+          <WrenchIcon />
         </SubagentChipAvatar>
-        <SubagentChipName>Release notes</SubagentChipName>
+        <SubagentChipName>Coder</SubagentChipName>
         <SubagentChipTag>19d2</SubagentChipTag>
       </SubagentChip>
     </div>

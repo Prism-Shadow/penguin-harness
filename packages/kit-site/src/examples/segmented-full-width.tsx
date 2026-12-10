@@ -6,7 +6,7 @@ import { Segmented, SegmentedItem } from "@prismshadow/penguin-kit"
 
 const outcome: Record<string, string> = {
   email: "Sent to mia@example.com",
-  slack: "Posted to #builds",
+  slack: "Posted to your Slack channel",
   webhook: "POSTed to your endpoint",
   none: "You won’t hear when a run ends.",
 }

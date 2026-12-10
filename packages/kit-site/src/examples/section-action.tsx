@@ -33,14 +33,17 @@ export default function SectionActionDemo() {
       </Section>
       <Section>
         <SectionHeader>
-          <SectionTitle>Recent sessions</SectionTitle>
+          <SectionTitle>Scheduled sessions</SectionTitle>
           <SectionAction>
             <Button variant="link" size="sm" className="px-0">
               View all
             </Button>
           </SectionAction>
         </SectionHeader>
-        <SectionContent className="text-muted-foreground text-sm">No sessions this week.</SectionContent>
+        <SectionContent className="flex flex-col gap-1 text-sm">
+          <span>Release checklist for 0.3</span>
+          <span>Nightly dependency audit</span>
+        </SectionContent>
       </Section>
     </div>
   )

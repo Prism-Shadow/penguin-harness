@@ -5,14 +5,15 @@ import { BotIcon, MessageSquareIcon, ServerIcon, SettingsIcon } from "lucide-rea
 
 import { Badge, TabBar, TabBarItem } from "@prismshadow/penguin-kit"
 
-import { models } from "../blocks/demo-data"
+import { agentMonthSpend, models, usd, waitingSessions } from "../blocks/demo-data"
 
 const items = [
   {
     value: "sessions",
     label: "Sessions",
     icon: MessageSquareIcon,
-    badge: 2,
+    // The sessions waiting for an approval.
+    badge: waitingSessions.length,
     rows: [
       { title: "Migrate settings forms to Field", meta: models.opus.name },
       { title: "Fix flaky e2e in session list", meta: models.sonnet.name },
@@ -25,9 +26,10 @@ const items = [
     icon: BotIcon,
     badge: 0,
     rows: [
-      { title: "Coder", meta: models.opus.name },
-      { title: "Reviewer", meta: models.sonnet.name },
-      { title: "Planner", meta: models.haiku.name },
+      // What each agent spent this month.
+      { title: "Coder", meta: usd(agentMonthSpend[0].spent) },
+      { title: "Reviewer", meta: usd(agentMonthSpend[1].spent) },
+      { title: "Planner", meta: usd(agentMonthSpend[2].spent) },
     ],
   },
   {

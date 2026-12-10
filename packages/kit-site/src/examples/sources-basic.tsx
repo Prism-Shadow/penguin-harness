@@ -12,16 +12,16 @@ import {
 
 const sources = [
   {
-    title: "Install Astro | docs.astro.build",
-    url: "https://docs.astro.build/en/install-and-setup/",
+    title: "Releases | base-ui.com",
+    url: "https://base-ui.com/react/overview/releases",
   },
   {
-    title: "create-astro | npmjs.com",
-    url: "https://www.npmjs.com/package/create-astro",
+    title: "Field | base-ui.com",
+    url: "https://base-ui.com/react/components/field",
   },
   {
-    title: "pnpm create | pnpm.io",
-    url: "https://pnpm.io/cli/create",
+    title: "pnpm update | pnpm.io",
+    url: "https://pnpm.io/cli/update",
   },
 ]
 

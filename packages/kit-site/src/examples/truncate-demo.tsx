@@ -1,10 +1,9 @@
 import { Truncate } from "@prismshadow/penguin-kit"
 
-const files = [
-  "packages/kit/src/components/confirmation.tsx",
-  "packages/kit/src/components/permission-rule.tsx",
-  "packages/kit-site/src/content/patterns/agent/tool-approval.md",
-]
+import { sessions } from "../blocks/demo-data"
+
+// The files the Field migration changed.
+const files = sessions.migrate.files!.map((f) => f.path)
 
 export function TruncateDemo() {
   return (

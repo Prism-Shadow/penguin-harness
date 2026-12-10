@@ -24,7 +24,7 @@ export function SwitchChoiceCard() {
         <Field orientation="horizontal">
           <FieldContent>
             <FieldTitle>Run tests after each edit</FieldTitle>
-            <FieldDescription>Adds about 20s to each step.</FieldDescription>
+            <FieldDescription>Each step waits for the tests.</FieldDescription>
           </FieldContent>
           <Switch id="switch-tests" defaultChecked />
         </Field>

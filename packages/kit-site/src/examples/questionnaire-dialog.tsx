@@ -8,7 +8,6 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -19,7 +18,6 @@ import {
   QuestionnaireActions,
   QuestionnaireChoice,
   QuestionnaireChoices,
-  QuestionnaireDescription,
   QuestionnaireError,
   QuestionnaireItem,
   QuestionnaireNext,
@@ -63,9 +61,6 @@ export function QuestionnaireDialog() {
               <QuestionnaireTitle render={<DialogTitle />}>
                 Which files are in scope?
               </QuestionnaireTitle>
-              <QuestionnaireDescription render={<DialogDescription />}>
-                Choose how broadly the agent can update the workspace.
-              </QuestionnaireDescription>
             </DialogHeader>
             <QuestionnaireChoices>
               <QuestionnaireChoice value="component">
@@ -87,9 +82,6 @@ export function QuestionnaireDialog() {
               <QuestionnaireTitle render={<DialogTitle />}>
                 How much verification is needed?
               </QuestionnaireTitle>
-              <QuestionnaireDescription render={<DialogDescription />}>
-                Choose the checks the agent should run before handoff.
-              </QuestionnaireDescription>
             </DialogHeader>
             <QuestionnaireChoices>
               <QuestionnaireChoice value="targeted">

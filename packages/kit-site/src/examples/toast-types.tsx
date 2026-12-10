@@ -3,6 +3,8 @@
 import { Button } from "@prismshadow/penguin-kit"
 import { toast } from "@prismshadow/penguin-kit"
 
+import { weeklyBudgetPercent } from "../blocks/demo-data"
+
 export function ToastTypes() {
   return (
     <div className="flex flex-wrap gap-2">
@@ -17,7 +19,7 @@ export function ToastTypes() {
         onClick={() =>
           toast.add({
             type: "success",
-            title: "Run finished: 42 passed.",
+            title: "Finished “Draft release notes for 0.3”.",
           })
         }
       >
@@ -39,7 +41,7 @@ export function ToastTypes() {
         onClick={() =>
           toast.add({
             type: "warning",
-            title: "80% of this week’s budget is used.",
+            title: `${weeklyBudgetPercent}% of this week’s budget is used.`,
           })
         }
       >

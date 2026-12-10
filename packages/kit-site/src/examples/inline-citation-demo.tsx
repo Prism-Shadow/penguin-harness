@@ -13,31 +13,22 @@ type Source = {
   description: string
 }
 
+// Each provider's docs on caching a prompt, for the models a session can pick.
 const sources = {
-  streaming: {
-    url: "https://nextjs.org/docs/app/getting-started/linking-and-navigating#streaming",
-    title: "Linking and Navigating",
-    description: "How the App Router streams a route to the browser.",
+  claude: {
+    url: "https://docs.claude.com/en/docs/build-with-claude/prompt-caching",
+    title: "Prompt caching",
+    description: "Cache a prompt prefix up to a breakpoint you set.",
   },
-  suspense: {
-    url: "https://react.dev/reference/react/Suspense",
-    title: "<Suspense>",
-    description: "Display a fallback until its children have finished loading.",
+  openai: {
+    url: "https://platform.openai.com/docs/guides/prompt-caching",
+    title: "Prompt caching",
+    description: "Long prompts reuse a cached prefix with nothing to set.",
   },
-  serverComponents: {
-    url: "https://react.dev/reference/rsc/server-components",
-    title: "Server Components",
-    description: "Components that render ahead of time, on the server.",
-  },
-  loading: {
-    url: "https://nextjs.org/docs/app/api-reference/file-conventions/loading",
-    title: "loading.js",
-    description: "Show an instant loading state for a route segment.",
-  },
-  chunked: {
-    url: "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Transfer-Encoding",
-    title: "Transfer-Encoding",
-    description: "Send a response as a series of chunks.",
+  gemini: {
+    url: "https://ai.google.dev/gemini-api/docs/caching",
+    title: "Context caching",
+    description: "Implicit and explicit caching for Gemini models.",
   },
 } satisfies Record<string, Source>
 
@@ -76,22 +67,21 @@ export function InlineCitationDemo() {
   return (
     <div className="mx-auto flex max-w-sm flex-col gap-3 py-6 text-sm leading-relaxed">
       <p>
-        Next.js streams a route in chunks, so the page shows up before every
-        request finishes. <Citation source={sources.streaming} />
+        Every turn of a session sends its system prompt, tools and history
+        again, so most of each request matches the one before. Prompt caching
+        reuses that shared prefix instead of reading it again.{" "}
+        <Citation source={sources.claude} />
       </p>
       <p>
-        Wrap a slow part of the page in a Suspense boundary and React sends the
-        fallback first. When the data resolves, the finished HTML streams into
-        the same response and replaces the fallback, with no extra request from
-        the browser. <Citation source={sources.suspense} /> Server Components
-        help here, because their code never ships to the browser.{" "}
-        <Citation source={sources.serverComponents} />
+        Claude models cache up to a{" "}
+        <code className="font-mono">cache_control</code> breakpoint you place
+        in the request. <Citation source={sources.claude} /> GPT-5 caches a long
+        prompt’s prefix on its own, with nothing to set.{" "}
+        <Citation source={sources.openai} />
       </p>
       <p>
-        A loading.tsx file does the same for a whole route segment.{" "}
-        <Citation source={sources.loading} /> It all runs over chunked transfer
-        encoding, so there is nothing extra to set up.{" "}
-        <Citation source={sources.chunked} />
+        Gemini calls it context caching, and caches either on its own or when
+        you ask it to. <Citation source={sources.gemini} />
       </p>
     </div>
   )

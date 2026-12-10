@@ -7,14 +7,10 @@ import {
   TimelineTick,
 } from "@prismshadow/penguin-kit"
 
+import { bumpViteTools as lanes } from "../blocks/demo-data"
+
+// The Vite bump's first 90 seconds: which tool ran when.
 const total = 90 // seconds
-const lanes = [
-  { name: "plan", spans: [{ from: 0, to: 6, variant: "secondary" as const }] },
-  { name: "read_file", spans: [{ from: 6, to: 9 }, { from: 31, to: 33 }] },
-  { name: "bash", spans: [{ from: 10, to: 28 }, { from: 52, to: 61, variant: "destructive" as const }] },
-  { name: "edit_file", spans: [{ from: 34, to: 50 }] },
-  { name: "subagent", spans: [{ from: 62, to: 90, variant: "live" as const }] },
-]
 
 export function TimelineLanesDemo() {
   return (
@@ -29,8 +25,8 @@ export function TimelineLanesDemo() {
                 start={span.from / total}
                 end={span.to / total}
                 variant={"variant" in span ? span.variant : "default"}
-                aria-label={`${lane.name}, ${span.to - span.from}s`}
-                title={`${lane.name}, ${span.to - span.from}s`}
+                aria-label={`${lane.name} for ${span.to - span.from}s`}
+                title={`${lane.name} for ${span.to - span.from}s`}
               />
             ))}
           </TimelineLaneTrack>

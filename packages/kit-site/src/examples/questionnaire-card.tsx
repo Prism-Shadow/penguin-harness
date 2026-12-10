@@ -7,7 +7,6 @@ import {
   Card,
   CardAction,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -17,7 +16,6 @@ import {
   QuestionnaireActions,
   QuestionnaireChoice,
   QuestionnaireChoices,
-  QuestionnaireDescription,
   QuestionnaireError,
   QuestionnaireItem,
   QuestionnaireNext,
@@ -66,7 +64,7 @@ export function QuestionnaireCard() {
             <QuestionnaireTitle id={taskTitleId} render={<CardTitle />}>
               What should the agent work on?
             </QuestionnaireTitle>
-            <CardAction>
+            <CardAction className="mt-0 self-baseline">
               <QuestionnaireProgress />
             </CardAction>
           </CardHeader>
@@ -76,10 +74,10 @@ export function QuestionnaireCard() {
                 Fix the failing tests
               </QuestionnaireChoice>
               <QuestionnaireChoice value="refactor">
-                Refactor the data layer
+                Refactor the settings forms
               </QuestionnaireChoice>
               <QuestionnaireChoice value="docs">
-                Update the integration guide
+                Update the docs landing page
               </QuestionnaireChoice>
             </QuestionnaireChoices>
             <QuestionnaireError />
@@ -95,10 +93,7 @@ export function QuestionnaireCard() {
             <QuestionnaireTitle id={outputTitleId} render={<CardTitle />}>
               What should the final handoff include?
             </QuestionnaireTitle>
-            <QuestionnaireDescription render={<CardDescription />}>
-              Pick the level of detail needed for review.
-            </QuestionnaireDescription>
-            <CardAction>
+            <CardAction className="mt-0 self-baseline">
               <QuestionnaireProgress />
             </CardAction>
           </CardHeader>

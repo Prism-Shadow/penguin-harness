@@ -26,15 +26,15 @@ const replies: Record<string, string> = {
   "Add a dark mode toggle":
     "Added a theme toggle to the settings header. It follows the system until you pick one.",
   "Fix the failing build":
-    "The build failed on a missing import in packages/web/src/app.tsx. I added it and the build passes.",
+    "The build failed on a missing import. I added it back and the build passes.",
   "Write tests for the form":
-    "Added four tests in settings-form.test.tsx. They cover the empty, invalid and valid states.",
+    "Added tests for Field: the label, the error and a required field.",
   "Bump Vite and fix the build":
-    "Bumped Vite in packages/web and renamed two plugin options it dropped. The build passes.",
+    "Bumped Vite to 7.3.7 and renamed the plugin options it dropped. The build passes.",
   "Add a loading state":
     "The session list now shows skeleton rows while sessions load, so nothing jumps.",
   "Find unused dependencies":
-    "Three packages are not imported anywhere: lodash, moment and classnames. Should I remove them?",
+    "Every dependency is imported somewhere, so there is nothing to remove.",
 }
 
 export function SuggestionDemo() {

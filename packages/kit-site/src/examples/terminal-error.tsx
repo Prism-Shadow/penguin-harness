@@ -11,13 +11,20 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
-const LINT_OUTPUT = `> @prismshadow/penguin-web@0.2.21 lint
+import { sessions, versions } from "../blocks/demo-data"
+
+// Two files the open sessions are changing, relative to packages/web.
+const [settingsPage, sessionList] = [sessions.migrate.files![1].path, sessions.fixFlaky.files![0].path].map((p) =>
+  p.replace("packages/web/", "")
+)
+
+const LINT_OUTPUT = `> @prismshadow/penguin-web@${versions.app} lint
 > eslint .
 
-src/settings.tsx
+${settingsPage}
   14:7  error  'model' is assigned a value but never used  no-unused-vars
 
-src/components/session-view.tsx
+${sessionList}
   42:5  error  React Hook useEffect has a missing dependency: 'messages'  react-hooks/exhaustive-deps
 
 ✖ 2 problems (2 errors, 0 warnings)
@@ -31,7 +38,7 @@ export function TerminalError() {
         <TraceIcon>
           <TerminalIcon />
         </TraceIcon>
-        <TraceTitle>Ran pnpm install</TraceTitle>
+        <TraceTitle>Ran <code className="font-mono">pnpm install</code></TraceTitle>
       </TraceLine>
       <TraceCollapsible defaultOpen>
         <TraceCollapsibleTrigger>
@@ -39,7 +46,7 @@ export function TerminalError() {
             <TraceIcon>
               <TerminalIcon />
             </TraceIcon>
-            <TraceTitle>pnpm lint exited with code 1</TraceTitle>
+            <TraceTitle><code className="font-mono">pnpm lint</code> exited with code 1</TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>

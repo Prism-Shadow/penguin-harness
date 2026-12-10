@@ -19,7 +19,7 @@ export function ToolDemo() {
         </ToolHeader>
         <ToolContent>
           <ToolInput input={{ command: "git status --short" }} />
-          <ToolOutput output={" M packages/web/src/settings.tsx\n M packages/kit/src/field.tsx\n?? packages/web/src/field-row.tsx"} />
+          <ToolOutput output={" M packages/kit/src/components/field.tsx\n M packages/web/src/settings/page.tsx\n?? packages/kit/test/field.test.tsx"} />
         </ToolContent>
       </Tool>
       <Tool state="input-available">
@@ -33,11 +33,11 @@ export function ToolDemo() {
       </Tool>
       <Tool state="output-error">
         <ToolHeader>
-          <ToolTitle>Failed to read <code className="font-mono">src/setting.tsx</code></ToolTitle>
+          <ToolTitle>Failed to read <code className="font-mono">packages/web/src/setting/page.tsx</code></ToolTitle>
         </ToolHeader>
         <ToolContent>
-          <ToolInput input={{ path: "src/setting.tsx" }} />
-          <ToolOutput errorText="ENOENT: no such file or directory, open 'src/setting.tsx'" />
+          <ToolInput input={{ path: "packages/web/src/setting/page.tsx" }} />
+          <ToolOutput errorText="ENOENT: no such file or directory, open 'packages/web/src/setting/page.tsx'" />
         </ToolContent>
       </Tool>
       <Tool state="output-denied">

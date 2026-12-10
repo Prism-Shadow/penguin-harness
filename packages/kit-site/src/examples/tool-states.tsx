@@ -26,8 +26,8 @@ export function ToolStates() {
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
             <CodeBlockContent wrap className="max-h-64">
-              {` M packages/web/src/settings.tsx
- M packages/kit/src/field.tsx`}
+              {` M packages/kit/src/components/field.tsx
+ M packages/web/src/settings/page.tsx`}
             </CodeBlockContent>
           </CodeBlock>
         </TraceCollapsibleContent>

@@ -29,36 +29,49 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+import { fixFlakyCommit, sessions } from "../blocks/demo-data"
+
+// The commit the flaky-e2e session made: its spec and sidebar changes, with their line counts.
+const [, spec, sidebar] = sessions.fixFlaky.files!
+
 const files = [
   {
-    path: "packages/web/src/pages/login.tsx",
-    added: false,
-    additions: 2,
-    deletions: 2,
-    diff: `@@ -14,7 +14,7 @@ export default async function LoginPage({
-   searchParams,
- }) {
-   const { next } = await searchParams
--  const redirectTo =
--    next && next.startsWith("/") ? next : "/"
-+  const redirectTo = safeRedirect(next)
+    ...spec,
+    created: false,
+    diff: `@@ -40,7 +40,16 @@ test("keeps the selection after a refresh", async ({ page }) => {
+   await page.goto("/sessions")
+   await page.getByRole("link", { name: "Fix flaky e2e in session list" }).click()
+   await page.reload()
+-  await page.waitForTimeout(500)
+-  const selected = page.locator("[aria-current=page]")
+-  await expect(selected).toHaveText("Fix flaky e2e in session list")
++  // The list loads after the page: wait for its rows, not a fixed delay.
++  const list = page.getByRole("list", { name: "Sessions" })
++  await expect(list.getByRole("listitem")).not.toHaveCount(0)
 +
-   return <LoginForm redirectTo={redirectTo} />
- }`,
++  const selected = list.locator("[aria-current=page]")
++  await expect(selected).toHaveText(
++    "Fix flaky e2e in session list",
++    { timeout: 10_000 },
++  )
++
++  // The refresh must not move the selection to the newest session.
++  await expect(list.getByRole("listitem").first()).not.toHaveAttribute("aria-current", "page")
+ })`,
   },
   {
-    path: "packages/web/src/lib/redirect.ts",
-    added: true,
-    additions: 7,
-    deletions: 0,
-    diff: `@@ -0,0 +1,7 @@
-+export function safeRedirect(next: string | undefined) {
-+  if (!next || !next.startsWith("/") || next.startsWith("//")) {
-+    return "/"
-+  }
-+
-+  return next
-+}`,
+    ...sidebar,
+    created: false,
+    diff: `@@ -88,7 +88,8 @@ function SidebarMenuButton({
+   return (
+     <Comp
+       data-slot="sidebar-menu-button"
+-      data-active={isActive}
++      data-active={isActive || undefined}
++      aria-current={isActive ? "page" : undefined}
+       className={cn(sidebarMenuButtonVariants({ variant, size }), className)}
+       {...props}
+     />`,
   },
 ]
 
@@ -98,7 +111,10 @@ export function TraceCommit() {
             <TraceIcon>
               <GitCommitHorizontalIcon />
             </TraceIcon>
-            <TraceTitle>Committed a1b2c3: Fix the login redirect</TraceTitle>
+            <TraceTitle>
+              Committed <code className="font-mono">{fixFlakyCommit.hash}</code>
+              {": Wait for the session list before checking the selection"}
+            </TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
@@ -108,14 +124,14 @@ export function TraceCommit() {
                 <SheetTrigger>
                   <TraceLine>
                     <TraceIcon>
-                      {file.added ? <FilePlusIcon /> : <FilePenIcon />}
+                      {file.created ? <FilePlusIcon /> : <FilePenIcon />}
                     </TraceIcon>
                     <TraceTitle>
-                      {file.added ? "Added" : "Edited"}{" "}
+                      {file.created ? "Added" : "Edited"}{" "}
                       <code className="font-mono">{file.path}</code>
                     </TraceTitle>
                     <TraceDescription className="font-mono">
-                      +{file.additions} −{file.deletions}
+                      +{file.added} −{file.removed}
                     </TraceDescription>
                     <TraceIcon>
                       <ChevronRightIcon />
@@ -126,7 +142,7 @@ export function TraceCommit() {
                   <SheetHeader>
                     <SheetTitle className="font-mono">{file.path}</SheetTitle>
                     <SheetDescription>
-                      {file.additions} additions, {file.deletions} deletions
+                      {`${file.added} additions, ${file.removed} deletions`}
                     </SheetDescription>
                   </SheetHeader>
                   <CodeBlock className="mx-6 mb-6 w-auto">

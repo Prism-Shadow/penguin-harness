@@ -46,9 +46,6 @@ export function QuestionnaireSkipExample() {
 
       <QuestionnaireItem name="task" required>
         <QuestionnaireTitle>What kind of change is this?</QuestionnaireTitle>
-        <QuestionnaireDescription>
-          Choose the category that best describes the work.
-        </QuestionnaireDescription>
         <QuestionnaireChoices>
           <QuestionnaireChoice value="feature">New feature</QuestionnaireChoice>
           <QuestionnaireChoice value="fix">Bug fix</QuestionnaireChoice>
@@ -68,8 +65,8 @@ export function QuestionnaireSkipExample() {
           <QuestionnaireChoice value="no-dependencies">
             Do not add dependencies
           </QuestionnaireChoice>
-          <QuestionnaireChoice value="no-migrations">
-            Do not change the database
+          <QuestionnaireChoice value="no-lockfile">
+            Do not change the lockfile
           </QuestionnaireChoice>
           <QuestionnaireChoice value="preserve-api">
             Preserve the public API
@@ -85,9 +82,6 @@ export function QuestionnaireSkipExample() {
         <QuestionnaireTitle>
           How should the work be reviewed?
         </QuestionnaireTitle>
-        <QuestionnaireDescription>
-          Choose the checks the agent should complete before handoff.
-        </QuestionnaireDescription>
         <QuestionnaireChoices>
           <QuestionnaireChoice value="tests">
             Run the test suite

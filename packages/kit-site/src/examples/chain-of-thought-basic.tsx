@@ -28,21 +28,19 @@ export function ChainOfThoughtBasic() {
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle>Read the build log for dpl_8Kx2</TraceTitle>
+              <TraceTitle>Read this month’s token usage</TraceTitle>
             </TraceLine>
             <TraceLine>
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle>
-                Searched the web for next.js image cache key
-              </TraceTitle>
+              <TraceTitle>Searched the web for prompt caching</TraceTitle>
             </TraceLine>
             <TraceLine>
               <TraceIcon>
                 <CircleCheckIcon />
               </TraceIcon>
-              <TraceTitle>Searched the code for cacheKey</TraceTitle>
+              <TraceTitle>Searched the code for <code className="font-mono">cache_control</code></TraceTitle>
             </TraceLine>
           </Trace>
         </TraceCollapsibleContent>

@@ -17,46 +17,39 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+import { sessions } from "../blocks/demo-data"
+
 type Test = {
   name: string
   status: "passed" | "failed" | "skipped"
   error?: string
 }
 
-const suites: { name: string; tests: Test[] }[] = [
-  {
-    name: "auth.test.ts",
-    tests: [
-      { name: "logs in with valid credentials", status: "passed" },
-      { name: "rejects an invalid password", status: "passed" },
-      { name: "refreshes an expired token", status: "passed" },
-    ],
-  },
-  {
-    name: "user-api.test.ts",
-    tests: [
-      { name: "creates a user", status: "passed" },
-      {
-        name: "updates a user profile",
-        status: "failed",
-        error: `Expected status 200, received 500
+// The test files the two sessions changed: the Field migration's, and the flaky e2e's.
+const fieldTest = sessions.migrate.files![2].path
+const listSpec = sessions.fixFlaky.files![1].path
 
-  at Object.<anonymous> (src/user-api.test.ts:45:12)`,
-      },
-      { name: "deletes a user", status: "skipped" },
+const suites: { path: string; tests: Test[] }[] = [
+  {
+    path: fieldTest,
+    tests: [
+      { name: "links the label to its control", status: "passed" },
+      { name: "shows the error under the control", status: "passed" },
+      { name: "marks a required field", status: "passed" },
     ],
   },
   {
-    name: "db.test.ts",
+    path: listSpec,
     tests: [
-      { name: "connects to the database", status: "passed" },
+      { name: "lists sessions newest first", status: "passed" },
       {
-        name: "times out a slow query",
+        name: "keeps the selection after a refresh",
         status: "failed",
         error: `Exceeded timeout of 5000 ms for a test.
 
-  at Object.<anonymous> (src/db.test.ts:22:3)`,
+  at Object.<anonymous> (${listSpec}:45:12)`,
       },
+      { name: "groups sessions by day", status: "skipped" },
     ],
   },
 ]
@@ -69,18 +62,14 @@ function countTests(tests: Test[]) {
   }
 }
 
-function formatCounts({
-  total,
-  failed,
-  skipped,
-}: ReturnType<typeof countTests>) {
-  return [
-    `${total} tests`,
-    failed > 0 && `${failed} failed`,
-    skipped > 0 && `${skipped} skipped`,
-  ]
-    .filter(Boolean)
-    .join(", ")
+/** "8 tests, 2 failed, 1 skipped"; with `after`, it follows a file name: ", 3 tests, …". */
+function formatCounts({ total, failed, skipped }: ReturnType<typeof countTests>, after = false) {
+  // Each part carries its own comma, so the Chinese can carry 「，」.
+  return (
+    (after ? `, ${total} tests` : `${total} tests`) +
+    (failed > 0 ? `, ${failed} failed` : "") +
+    (skipped > 0 ? `, ${skipped} skipped` : "")
+  )
 }
 
 function TestRow({ test }: { test: Test }) {
@@ -139,7 +128,7 @@ export function TestResultsSuites() {
 
               return (
                 <TraceCollapsible
-                  key={suite.name}
+                  key={suite.path}
                   defaultOpen={counts.failed > 0}
                 >
                   <TraceCollapsibleTrigger>
@@ -148,7 +137,8 @@ export function TestResultsSuites() {
                         <FileCodeIcon />
                       </TraceIcon>
                       <TraceTitle>
-                        {suite.name}, {formatCounts(counts)}
+                        <code className="font-mono">{suite.path.split("/").pop()}</code>
+                        {formatCounts(counts, true)}
                       </TraceTitle>
                     </TraceLine>
                   </TraceCollapsibleTrigger>

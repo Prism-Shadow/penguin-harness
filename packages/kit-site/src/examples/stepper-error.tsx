@@ -13,20 +13,20 @@ export function StepperError() {
       <StepperItem>
         <StepperIndicator />
         <StepperContent>
-          <StepperTitle>Build</StepperTitle>
+          <StepperTitle>Enter the address</StepperTitle>
         </StepperContent>
       </StepperItem>
       <StepperItem>
         <StepperIndicator />
         <StepperContent>
-          <StepperTitle>Test</StepperTitle>
+          <StepperTitle>Choose a name</StepperTitle>
         </StepperContent>
       </StepperItem>
       <StepperItem status="error">
         <StepperIndicator />
         <StepperContent>
-          <StepperTitle>Publish</StepperTitle>
-          <StepperDescription>The registry refused the token. Sign in again and retry.</StepperDescription>
+          <StepperTitle>Connect</StepperTitle>
+          <StepperDescription>gpu-runner is offline. It was last seen 2 days ago.</StepperDescription>
         </StepperContent>
       </StepperItem>
     </Stepper>

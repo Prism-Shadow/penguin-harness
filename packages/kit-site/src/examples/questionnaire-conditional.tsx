@@ -7,6 +7,7 @@ import {
   Questionnaire,
   QuestionnaireActions,
   QuestionnaireChoice,
+  QuestionnaireChoiceDescription,
   QuestionnaireChoices,
   QuestionnaireDescription,
   QuestionnaireError,
@@ -18,14 +19,16 @@ import {
   QuestionnaireTitle,
 } from "@prismshadow/penguin-kit"
 
+import { machines } from "../blocks/demo-data"
+
 export function QuestionnaireConditional() {
   const [runtime, setRuntime] = React.useState("local")
   const items = React.useMemo(
     () => [
       { name: "runtime", required: true },
       {
-        disabled: runtime !== "cloud",
-        name: "environment",
+        disabled: runtime !== "remote",
+        name: "machine",
         required: true,
       },
       { name: "approval", required: true },
@@ -53,7 +56,7 @@ export function QuestionnaireConditional() {
       <QuestionnaireItem name="runtime" required>
         <QuestionnaireTitle>Where should the agent run?</QuestionnaireTitle>
         <QuestionnaireDescription>
-          Cloud runs add an environment question to this flow.
+          A remote machine adds a question about which one.
         </QuestionnaireDescription>
         <QuestionnaireChoices>
           <QuestionnaireChoice
@@ -61,32 +64,36 @@ export function QuestionnaireConditional() {
             value="local"
             onChange={() => setRuntime("local")}
           >
-            Local workspace
+            This Mac
           </QuestionnaireChoice>
           <QuestionnaireChoice
-            checked={runtime === "cloud"}
-            value="cloud"
-            onChange={() => setRuntime("cloud")}
+            checked={runtime === "remote"}
+            value="remote"
+            onChange={() => setRuntime("remote")}
           >
-            Cloud workspace
+            A remote machine
           </QuestionnaireChoice>
         </QuestionnaireChoices>
         <QuestionnaireError />
       </QuestionnaireItem>
 
       <QuestionnaireItem
-        disabled={runtime !== "cloud"}
-        name="environment"
+        disabled={runtime !== "remote"}
+        name="machine"
         required
       >
         <QuestionnaireTitle>
-          Which cloud environment should it use?
+          Which machine should it use?
         </QuestionnaireTitle>
         <QuestionnaireChoices>
-          <QuestionnaireChoice value="preview">Preview</QuestionnaireChoice>
-          <QuestionnaireChoice value="staging">Staging</QuestionnaireChoice>
-          <QuestionnaireChoice value="isolated">
-            Isolated sandbox
+          <QuestionnaireChoice value="build-box">
+            {machines.buildBox.name}
+          </QuestionnaireChoice>
+          <QuestionnaireChoice value="gpu-runner" disabled={!machines.gpuRunner.online}>
+            {machines.gpuRunner.name}
+            <QuestionnaireChoiceDescription>
+              Offline, last seen 2 days ago
+            </QuestionnaireChoiceDescription>
           </QuestionnaireChoice>
         </QuestionnaireChoices>
         <QuestionnaireError />

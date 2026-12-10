@@ -16,6 +16,17 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+import { sessions } from "../blocks/demo-data"
+
+// The flaky-e2e session: its failing test, and the file the test covers.
+const listSpec = sessions.fixFlaky.files![1].path
+const listFile = sessions.fixFlaky.files![0].path
+
+const TEST_OUTPUT = `FAIL  ${listSpec}
+  ✕ keeps the selection after a refresh
+
+Exceeded timeout of 5000 ms for a test.`
+
 export function TraceTurn() {
   return (
     <div className="w-full max-w-sm">
@@ -37,8 +48,7 @@ export function TraceTurn() {
                 </TraceLine>
               </TraceCollapsibleTrigger>
               <TraceCollapsibleContent className="whitespace-pre-wrap">
-                I should check which package managers are installed before I
-                scaffold anything.
+                I should run the flaky test on its own before I change anything.
               </TraceCollapsibleContent>
             </TraceCollapsible>
             <TraceCollapsible defaultOpen>
@@ -56,7 +66,7 @@ export function TraceTurn() {
                     <TraceIcon>
                       <TerminalIcon />
                     </TraceIcon>
-                    <TraceTitle>Ran <code className="font-mono">node --version</code></TraceTitle>
+                    <TraceTitle>Ran <code className="font-mono">pnpm install</code></TraceTitle>
                   </TraceLine>
                   <TraceCollapsible>
                     <TraceCollapsibleTrigger>
@@ -64,13 +74,13 @@ export function TraceTurn() {
                         <TraceIcon>
                           <TerminalIcon />
                         </TraceIcon>
-                        <TraceTitle>Failed to run <code className="font-mono">pnpm --version</code></TraceTitle>
+                        <TraceTitle>Failed to run <code className="font-mono">pnpm test session-list</code></TraceTitle>
                       </TraceLine>
                     </TraceCollapsibleTrigger>
                     <TraceCollapsibleContent>
                       <CodeBlock size="sm" variant="destructive">
                         <CodeBlockContent wrap className="max-h-64">
-                          command not found: pnpm
+                          {TEST_OUTPUT}
                         </CodeBlockContent>
                       </CodeBlock>
                     </TraceCollapsibleContent>
@@ -79,14 +89,14 @@ export function TraceTurn() {
               </TraceCollapsibleContent>
             </TraceCollapsible>
           </Trace>
-          <p>Node is installed and pnpm is not. Reading the docs config.</p>
+          <p>The selection test times out after a refresh. Reading the session list.</p>
           <Trace>
             <a href="#turn">
               <TraceLine>
                 <TraceIcon>
                   <FileTextIcon />
                 </TraceIcon>
-                <TraceTitle>Read <code className="font-mono">packages/docs/src/lib/docs.ts</code></TraceTitle>
+                <TraceTitle>Read <code className="font-mono">{listFile}</code></TraceTitle>
                 <TraceIcon>
                   <ChevronRightIcon />
                 </TraceIcon>

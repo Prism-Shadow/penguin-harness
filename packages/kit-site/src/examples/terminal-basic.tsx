@@ -11,10 +11,12 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
-const BUILD_OUTPUT = `> @prismshadow/penguin-web@0.2.21 build
+import { versions } from "../blocks/demo-data"
+
+const BUILD_OUTPUT = `> @prismshadow/penguin-web@${versions.app} build
 > vite build
 
-vite v7.3.7 building for production...
+vite v${versions.vite} building for production...
 ✓ 1342 modules transformed.
 ✓ built in 4.21s`
 
@@ -27,7 +29,7 @@ export function TerminalBasic() {
             <TraceIcon>
               <TerminalIcon />
             </TraceIcon>
-            <TraceTitle>Ran pnpm build</TraceTitle>
+            <TraceTitle>Ran <code className="font-mono">pnpm build</code></TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>

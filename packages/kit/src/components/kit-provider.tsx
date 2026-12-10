@@ -63,6 +63,17 @@ interface KitStrings {
   clear: string
   /** Button that removes a combobox chip; followed by the chip's text when it is plain text. */
   remove: string
+  /** Name of a button that removes one named item; `{label}` is replaced. */
+  removeItem: string
+  /** Name of a button that closes one named tab; `{label}` is replaced. */
+  closeItem: string
+  /**
+   * Joins the items of a list read aloud, with the language's own punctuation: ", " in English,
+   * 「，」 in Chinese.
+   */
+  listSeparator: string
+  /** A UsageBar's name with its parts read out; `{label}` and `{parts}` are replaced. */
+  usageBarSummary: string
   // actions & forms build-out
   /** Accessible name of a SearchInput without its own label. */
   search: string
@@ -278,7 +289,8 @@ interface KitStrings {
   seek: string
   fullscreen: string
   exitFullscreen: string
-  playbackSpeed: string
+  /** The speed button's name with the current rate; `{rate}` is replaced. */
+  playbackSpeedRate: string
   videoError: string
   /** EmojiPicker. */
   searchEmoji: string
@@ -348,6 +360,10 @@ const en: KitStrings = {
   showOptions: "Show options",
   clear: "Clear",
   remove: "Remove",
+  removeItem: "Remove {label}",
+  closeItem: "Close {label}",
+  listSeparator: ", ",
+  usageBarSummary: "{label}: {parts}",
   // actions & forms build-out
   search: "Search",
   clearSearch: "Clear search",
@@ -489,7 +505,7 @@ const en: KitStrings = {
   seek: "Seek",
   fullscreen: "Full screen",
   exitFullscreen: "Exit full screen",
-  playbackSpeed: "Playback speed",
+  playbackSpeedRate: "Playback speed: {rate}×",
   videoError: "The video couldn’t load. Check the link, then try again.",
   searchEmoji: "Search emoji",
   emoji: "Emoji",
@@ -551,6 +567,10 @@ const zh: KitStrings = {
   showOptions: "显示选项",
   clear: "清除",
   remove: "移除",
+  removeItem: "移除「{label}」",
+  closeItem: "关闭「{label}」",
+  listSeparator: "，",
+  usageBarSummary: "{label}：{parts}",
   // actions & forms build-out
   search: "搜索",
   clearSearch: "清除搜索",
@@ -692,7 +712,7 @@ const zh: KitStrings = {
   seek: "播放进度",
   fullscreen: "全屏",
   exitFullscreen: "退出全屏",
-  playbackSpeed: "播放速度",
+  playbackSpeedRate: "播放速度：{rate}×",
   videoError: "视频加载失败，请检查链接后重试。",
   searchEmoji: "搜索表情",
   emoji: "表情",

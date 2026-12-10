@@ -1,11 +1,12 @@
 import { FileIcon, Tree, TreeGroup, TreeItem, TreeItemLabel } from "@prismshadow/penguin-kit"
 
+// packages/kit, with the files the Field migration and the flaky-e2e fix changed.
 export function TreeDemo() {
   return (
     <Tree
       aria-label="Files"
       defaultExpanded={["src", "src/components"]}
-      defaultValue="src/components/button.tsx"
+      defaultValue="src/components/field.tsx"
       className="w-full max-w-64"
     >
       <TreeItem value="src">
@@ -20,38 +21,32 @@ export function TreeDemo() {
               components
             </TreeItemLabel>
             <TreeGroup>
-              <TreeItem value="src/components/button.tsx">
+              <TreeItem value="src/components/field.tsx">
                 <TreeItemLabel>
-                  <FileIcon name="button.tsx" />
-                  button.tsx
+                  <FileIcon name="field.tsx" />
+                  field.tsx
                 </TreeItemLabel>
               </TreeItem>
-              <TreeItem value="src/components/dialog.tsx">
+              <TreeItem value="src/components/sidebar.tsx">
                 <TreeItemLabel>
-                  <FileIcon name="dialog.tsx" />
-                  dialog.tsx
-                </TreeItemLabel>
-              </TreeItem>
-            </TreeGroup>
-          </TreeItem>
-          <TreeItem value="src/styles">
-            <TreeItemLabel>
-              <FileIcon type="folder" />
-              styles
-            </TreeItemLabel>
-            <TreeGroup>
-              <TreeItem value="src/styles/tokens.css">
-                <TreeItemLabel>
-                  <FileIcon name="tokens.css" />
-                  tokens.css
+                  <FileIcon name="sidebar.tsx" />
+                  sidebar.tsx
                 </TreeItemLabel>
               </TreeItem>
             </TreeGroup>
           </TreeItem>
-          <TreeItem value="src/index.ts">
+        </TreeGroup>
+      </TreeItem>
+      <TreeItem value="test">
+        <TreeItemLabel>
+          <FileIcon type="folder" />
+          test
+        </TreeItemLabel>
+        <TreeGroup>
+          <TreeItem value="test/field.test.tsx">
             <TreeItemLabel>
-              <FileIcon name="index.ts" />
-              index.ts
+              <FileIcon name="field.test.tsx" />
+              field.test.tsx
             </TreeItemLabel>
           </TreeItem>
         </TreeGroup>
@@ -60,12 +55,6 @@ export function TreeDemo() {
         <TreeItemLabel>
           <FileIcon name="package.json" />
           package.json
-        </TreeItemLabel>
-      </TreeItem>
-      <TreeItem value="README.md">
-        <TreeItemLabel>
-          <FileIcon name="README.md" />
-          README.md
         </TreeItemLabel>
       </TreeItem>
     </Tree>

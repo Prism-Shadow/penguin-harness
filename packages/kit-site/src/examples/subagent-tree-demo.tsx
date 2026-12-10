@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { BotIcon, FileTextIcon, SearchIcon, TestTubeIcon, WrenchIcon } from "lucide-react"
+import { BotIcon, EyeIcon, SearchIcon, WrenchIcon } from "lucide-react"
 
 import {
   rollupSubagentStatus,
@@ -15,6 +15,9 @@ import {
   TreeGroup,
 } from "@prismshadow/penguin-kit"
 
+import { fixFlakyAgents as agents, usd } from "../blocks/demo-data"
+
+// The flaky-e2e session's agents: the Coder waits for its push to be approved.
 export function SubagentTreeDemo() {
   // The selected row is the agent whose conversation is open beside the tree.
   const [open, setOpen] = React.useState("lead")
@@ -22,7 +25,7 @@ export function SubagentTreeDemo() {
     <SubagentTree
       value={open}
       onValueChange={setOpen}
-      defaultExpanded={["lead", "fixer"]}
+      defaultExpanded={["lead", "coder"]}
       className="w-full max-w-sm"
     >
       <SubagentTreeItem value="lead" status={rollupSubagentStatus(["done", "waiting", "running", "error"])}>
@@ -31,49 +34,49 @@ export function SubagentTreeDemo() {
             <BotIcon />
           </SubagentChipAvatar>
           <SubagentChipName>Lead</SubagentChipName>
-          <SubagentTreeMeta>$0.42</SubagentTreeMeta>
+          <SubagentTreeMeta>{usd(agents.lead.cost)}</SubagentTreeMeta>
         </SubagentTreeRow>
         <TreeGroup>
-          <SubagentTreeItem value="researcher" status="done">
+          <SubagentTreeItem value="planner" status="done">
             <SubagentTreeRow>
               <SubagentChipAvatar>
                 <SearchIcon />
               </SubagentChipAvatar>
-              <SubagentChipName>Researcher</SubagentChipName>
-              <SubagentChipTag>a3f9</SubagentChipTag>
-              <SubagentTreeMeta>$0.31</SubagentTreeMeta>
+              <SubagentChipName>Planner</SubagentChipName>
+              <SubagentChipTag>{agents.planner.tag}</SubagentChipTag>
+              <SubagentTreeMeta>{usd(agents.planner.cost)}</SubagentTreeMeta>
             </SubagentTreeRow>
           </SubagentTreeItem>
-          <SubagentTreeItem value="fixer" status={rollupSubagentStatus(["waiting", "running"])}>
+          <SubagentTreeItem value="coder" status={rollupSubagentStatus(["waiting", "running"])}>
             <SubagentTreeRow>
               <SubagentChipAvatar>
                 <WrenchIcon />
               </SubagentChipAvatar>
-              <SubagentChipName>Fixer</SubagentChipName>
-              <SubagentChipTag>7c21</SubagentChipTag>
-              <SubagentTreeMeta>$0.84</SubagentTreeMeta>
+              <SubagentChipName>Coder</SubagentChipName>
+              <SubagentChipTag>{agents.coder.tag}</SubagentChipTag>
+              <SubagentTreeMeta>{usd(agents.coder.cost)}</SubagentTreeMeta>
             </SubagentTreeRow>
             <TreeGroup>
-              <SubagentTreeItem value="tests" status="running">
+              <SubagentTreeItem value="reviewer" status="running">
                 <SubagentTreeRow>
                   <SubagentChipAvatar>
-                    <TestTubeIcon />
+                    <EyeIcon />
                   </SubagentChipAvatar>
-                  <SubagentChipName>Test runner</SubagentChipName>
-                  <SubagentChipTag>e04b</SubagentChipTag>
-                  <SubagentTreeMeta>$0.12</SubagentTreeMeta>
+                  <SubagentChipName>Reviewer</SubagentChipName>
+                  <SubagentChipTag>{agents.reviewer.tag}</SubagentChipTag>
+                  <SubagentTreeMeta>{usd(agents.reviewer.cost)}</SubagentTreeMeta>
                 </SubagentTreeRow>
               </SubagentTreeItem>
             </TreeGroup>
           </SubagentTreeItem>
-          <SubagentTreeItem value="notes" status="error">
+          <SubagentTreeItem value="failed-coder" status="error">
             <SubagentTreeRow>
               <SubagentChipAvatar>
-                <FileTextIcon />
+                <WrenchIcon />
               </SubagentChipAvatar>
-              <SubagentChipName>Release notes</SubagentChipName>
-              <SubagentChipTag>19d2</SubagentChipTag>
-              <SubagentTreeMeta>$0.05</SubagentTreeMeta>
+              <SubagentChipName>Coder</SubagentChipName>
+              <SubagentChipTag>{agents.failedCoder.tag}</SubagentChipTag>
+              <SubagentTreeMeta>{usd(agents.failedCoder.cost)}</SubagentTreeMeta>
             </SubagentTreeRow>
           </SubagentTreeItem>
         </TreeGroup>

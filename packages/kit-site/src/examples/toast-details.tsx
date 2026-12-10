@@ -13,9 +13,9 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const error = {
-  title: "Couldn’t sync the workspace",
+  title: "Couldn’t connect to gpu-runner",
   description:
-    "The server closed the connection while uploading session-2026-12-09.jsonl (14.2 MB). Your local changes are kept; the next sync retries from the last saved checkpoint.",
+    "The connection to gpu-runner (10.0.4.31) timed out. It was last seen 2 days ago; sessions can’t start on it until it is back online.",
 }
 
 export function ToastDetails() {

@@ -3,6 +3,7 @@
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "../lib/utils"
+import { useKitStrings } from "./kit-provider"
 
 /** One part of the total. */
 interface UsageBarItem {
@@ -142,13 +143,14 @@ function UsageBar({
 
 function UsageBarTrack({ className, ...props }: React.ComponentProps<"div">) {
   const { label, listed, places, active, setActive, hasLegend } = useUsageBar("UsageBarTrack")
-  const spoken = listed.map((s) => `${s.label} ${s.display ?? s.value}`).join(", ")
+  const t = useKitStrings()
+  const spoken = listed.map((s) => `${s.label} ${s.display ?? s.value}`).join(t.listSeparator)
   return (
     <div
       data-slot="usage-bar-track"
       {...(hasLegend
         ? { "aria-hidden": true }
-        : { role: "img", "aria-label": spoken ? `${label}: ${spoken}` : label })}
+        : { role: "img", "aria-label": spoken ? t.usageBarSummary.replace("{label}", () => label).replace("{parts}", () => spoken) : label })}
       className={cn("pk-usage-bar-track relative w-full overflow-hidden", className)}
       onPointerLeave={() => setActive(null)}
       {...props}

@@ -10,6 +10,10 @@ import {
   StatValue,
 } from "@prismshadow/penguin-kit"
 
+import { sessionList, waitingSessions, week } from "../blocks/demo-data"
+
+const failed = sessionList.filter((s) => s.status === "failed").length
+
 export function StatCard() {
   return (
     <Card className="w-full max-w-md">
@@ -19,14 +23,14 @@ export function StatCard() {
       <CardContent>
         <StatGroup>
           <Stat>
-            <StatLabel>Approvals</StatLabel>
-            <StatValue>36</StatValue>
-            <StatDescription>3 waiting</StatDescription>
+            <StatLabel>Sessions</StatLabel>
+            <StatValue>{week.sessions}</StatValue>
+            <StatDescription>{`${waitingSessions.length} waiting for you`}</StatDescription>
           </Stat>
           <Stat>
             <StatLabel>Failed runs</StatLabel>
-            <StatValue className="text-destructive">4</StatValue>
-            <StatDescription>Up from 1</StatDescription>
+            <StatValue className="text-destructive">{failed}</StatValue>
+            <StatDescription>Bump Base UI to 1.6 failed yesterday</StatDescription>
           </Stat>
         </StatGroup>
       </CardContent>

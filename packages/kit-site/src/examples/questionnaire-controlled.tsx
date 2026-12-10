@@ -47,7 +47,7 @@ export function QuestionnaireControlled() {
         className="absolute end-0 top-0 text-sm text-muted-foreground"
         role="status"
       >
-        Now answering: {itemLabels[item]}
+        {`Now answering: ${itemLabels[item]}`}
       </p>
 
       <Questionnaire
@@ -62,7 +62,7 @@ export function QuestionnaireControlled() {
         <QuestionnaireItem name="scope" required>
           <QuestionnaireTitle>What may the agent change?</QuestionnaireTitle>
           <QuestionnaireDescription>
-            Your answer sets what the agent may edit.
+            Edits outside this scope ask first.
           </QuestionnaireDescription>
           <QuestionnaireChoices>
             <QuestionnaireChoice value="component">

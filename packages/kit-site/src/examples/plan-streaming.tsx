@@ -12,15 +12,15 @@ export function PlanStreaming() {
   return (
     <Plan isStreaming className="max-w-md">
       <PlanHeader>
-        <PlanTitle>Planning: add dark mode</PlanTitle>
+        <PlanTitle>Planning: fix the flaky upload test</PlanTitle>
       </PlanHeader>
       <PlanContent>
         <PlanSteps>
           <PlanStep>
-            <PlanStepTitle>Store the theme in a cookie</PlanStepTitle>
+            <PlanStepTitle>Run the upload test until it fails</PlanStepTitle>
           </PlanStep>
           <PlanStep>
-            <PlanStepTitle>Read it in the root layout</PlanStepTitle>
+            <PlanStepTitle>Find what the test waits on</PlanStepTitle>
           </PlanStep>
         </PlanSteps>
       </PlanContent>

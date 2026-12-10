@@ -37,7 +37,7 @@ export function PromptInputDictation() {
     } else if (status === "recording") {
       setStatus("waiting")
       window.setTimeout(() => {
-        setText((t) => `${t}${t ? " " : ""}Rename the settings route to preferences.`)
+        setText((t) => (t ? `${t} Migrate settings forms to Field.` : "Migrate settings forms to Field."))
         setStatus("idle")
       }, 1200)
     }

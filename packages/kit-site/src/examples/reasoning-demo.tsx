@@ -5,12 +5,12 @@ import { RotateCcwIcon } from "lucide-react"
 
 import { Button, Reasoning, ReasoningContent, ReasoningTrigger } from "@prismshadow/penguin-kit"
 
-const thinking = `The dev script runs next dev with no flags, so the port comes from the environment.
+const thinking = `The web app’s dev script runs vite with no --port, so it takes Vite’s default, 5173.
 
-Nothing in .env or package.json sets PORT, so it falls back to 3000. The error says 3000 is in use: another dev server is probably still running from an earlier session.`
+Nothing in vite.config.ts sets server.port either. The error says 5173 is in use: a dev server from an earlier session is probably still running.`
 
 const answer =
-  "Port 3000 is still held by a dev server from an earlier session. Stop that one, or start this one on another port with PORT=3001."
+  "Port 5173 is still held by a dev server from an earlier session. Stop that one, or start this one with --port 5174."
 
 export function ReasoningDemo() {
   // Run 0 is the settled message: the thinking finished, open, with the answer under it. Replay

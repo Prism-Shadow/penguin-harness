@@ -70,7 +70,7 @@ describe("rendering", () => {
         <TagInput defaultValue={["kit"]} />
       </KitProvider>
     )
-    expect(html).toContain('aria-label="移除 kit"')
+    expect(html).toContain('aria-label="移除「kit」"')
   })
   it("DatePicker shows its placeholder while empty and posts its value", () => {
     const empty = renderToStaticMarkup(<DatePicker mode="time" />)

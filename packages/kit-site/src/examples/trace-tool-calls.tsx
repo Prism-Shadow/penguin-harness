@@ -20,6 +20,8 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+import { nodeVersion, versions } from "../blocks/demo-data"
+
 type ToolCall = {
   command: string
   ms: number
@@ -30,12 +32,12 @@ type ToolCall = {
 const question = "Which package managers are installed on build-box-02?"
 
 const calls: ToolCall[] = [
-  { command: "node --version", ms: 900, output: "v24.18.0" },
-  { command: "npm --version", ms: 900, output: "11.6.2" },
-  { command: "pnpm --version", ms: 900, error: "command not found: pnpm" },
+  { command: "node --version", ms: 900, output: `v${nodeVersion}` },
+  { command: "pnpm --version", ms: 900, output: versions.pnpm },
+  { command: "yarn --version", ms: 900, error: "command not found: yarn" },
 ]
 
-const answer = "Node 24 and npm 11 are installed. pnpm is not."
+const answer = `Node ${nodeVersion} and pnpm ${versions.pnpm} are installed. Yarn is not.`
 const ANSWER_MS = 900
 const TOTAL_MS = calls.reduce((sum, call) => sum + call.ms, 0) + ANSWER_MS
 

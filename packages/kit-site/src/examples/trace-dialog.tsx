@@ -17,16 +17,16 @@ import {
 
 const results = [
   {
-    title: "Caching build outputs",
-    url: "https://nextjs.org/docs/app/guides/caching",
+    title: "Prompt caching | docs.claude.com",
+    url: "https://docs.claude.com/en/docs/build-with-claude/prompt-caching",
   },
   {
-    title: "Image optimization reference",
-    url: "https://nextjs.org/docs/app/api-reference/components/image",
+    title: "Prompt caching | platform.openai.com",
+    url: "https://platform.openai.com/docs/guides/prompt-caching",
   },
   {
-    title: "Deploy hooks and cache keys",
-    url: "https://vercel.com/docs/deploy-hooks",
+    title: "Context caching | ai.google.dev",
+    url: "https://ai.google.dev/gemini-api/docs/caching",
   },
 ]
 
@@ -39,7 +39,7 @@ export function TraceDialog() {
             <TraceIcon>
               <GlobeIcon />
             </TraceIcon>
-            <TraceTitle>Searched the web for cache keys</TraceTitle>
+            <TraceTitle>Searched the web for prompt caching</TraceTitle>
             <TraceIcon>
               <ChevronRightIcon />
             </TraceIcon>
@@ -47,7 +47,7 @@ export function TraceDialog() {
         </DialogTrigger>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Searched the web for cache keys</DialogTitle>
+            <DialogTitle>Searched the web for prompt caching</DialogTitle>
             <DialogDescription>
               Three results were used in the response.
             </DialogDescription>

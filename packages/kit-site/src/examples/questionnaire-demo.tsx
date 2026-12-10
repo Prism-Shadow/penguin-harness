@@ -68,7 +68,6 @@ const questionnaireItems = [
       { label: "Next development cycle", value: "next-cycle" },
       { label: "Add it to the backlog", value: "backlog" },
     ],
-    description: "Choose when the agent should begin the work.",
     name: "timing",
     required: true,
     title: "When should work begin?",
@@ -101,9 +100,9 @@ export function QuestionnaireDemo() {
           required={question.required}
         >
           <QuestionnaireTitle>{question.title}</QuestionnaireTitle>
-          <QuestionnaireDescription>
-            {question.description}
-          </QuestionnaireDescription>
+          {"description" in question && (
+            <QuestionnaireDescription>{question.description}</QuestionnaireDescription>
+          )}
           <QuestionnaireChoices>
             {question.choices.map((choice) => (
               <QuestionnaireChoice key={choice.value} value={choice.value}>

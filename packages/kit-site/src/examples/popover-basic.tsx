@@ -8,6 +8,11 @@ import {
   PopoverTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { sessionBudget, sessionCost, sessions, usd } from "../blocks/demo-data"
+
+// Migrate settings forms to Field, the costliest session, against the per-session budget.
+const spent = sessionCost(sessions.migrate)
+
 export function PopoverBasic() {
   return (
     <>
@@ -17,9 +22,9 @@ export function PopoverBasic() {
         </PopoverTrigger>
         <PopoverContent align="start">
           <PopoverHeader>
-            <PopoverTitle>$3.20 of $5.00 used</PopoverTitle>
+            <PopoverTitle>{`${usd(spent)} of ${usd(sessionBudget.cost)} used`}</PopoverTitle>
             <PopoverDescription>
-              The session pauses at $5.00 or 200,000 tokens, whichever comes first.
+              {`The session pauses at ${usd(sessionBudget.cost)} or ${sessionBudget.tokens.toLocaleString("en-US")} tokens, whichever comes first.`}
             </PopoverDescription>
           </PopoverHeader>
         </PopoverContent>
