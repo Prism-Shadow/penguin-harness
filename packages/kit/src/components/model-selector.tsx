@@ -115,6 +115,7 @@ function ModelSelectorDialog({
   defaultOpen,
   onOpenChange,
   title,
+  description,
   children,
   ...props
 }: Omit<React.ComponentProps<typeof CommandDialog>, "open" | "defaultOpen" | "onOpenChange"> &
@@ -134,6 +135,7 @@ function ModelSelectorDialog({
         open={open}
         onOpenChange={(next) => setOpen(next)}
         title={title ?? t.chooseModel}
+        description={description ?? t.chooseModelDescription}
         {...props}
       >
         {children}
