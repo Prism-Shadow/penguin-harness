@@ -1119,7 +1119,7 @@
  "Last active 5 months ago": "5 个月前活跃",
  "Last checked 2 minutes ago.": "2 分钟前检查过。",
  "Last name": "姓",
- "Last run on gpu-runner-eu-central-1 by bartholomew.fitzgerald@northwind.example.com, 4 minutes ago.": "上次运行：4 分钟前，由 bartholomew.fitzgerald@northwind.example.com 在 gpu-runner-eu-central-1 上发起。",
+ "Last run 4 minutes ago on build-box-02 by mia@example.com, with Claude Sonnet 5.5, 14 tool calls and 2 approvals.": "上次运行：4 分钟前，由 mia@example.com 在 build-box-02 上用 Claude Sonnet 5.5 发起，共 14 次工具调用、2 次审批。",
  "Last seen": "最近在线",
  "Last turn": "最后一轮",
  "Last week": "上周",
