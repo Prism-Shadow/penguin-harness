@@ -26,9 +26,9 @@ export function ToolBasic() {
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
             <CodeBlockContent wrap className="max-h-64">
-              {` M app/api/chat/route.ts
- M components/chat.tsx
-?? components/tool-row.tsx`}
+              {` M packages/web/src/settings.tsx
+ M packages/kit/src/field.tsx
+?? packages/web/src/field-row.tsx`}
             </CodeBlockContent>
           </CodeBlock>
         </TraceCollapsibleContent>

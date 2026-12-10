@@ -1,10 +1,7 @@
 import { UsageBar } from "@prismshadow/penguin-kit"
 
-const projects = [
-  { name: "penguin-harness", parts: [42, 18, 6] },
-  { name: "northwind-api", parts: [12, 20, 2] },
-  { name: "docs-site", parts: [3, 1, 0.4] },
-]
+import { spendByProject as projects } from "../blocks/demo-data"
+
 const agents = ["Coder", "Reviewer", "Planner"]
 const largest = Math.max(...projects.map((p) => p.parts.reduce((a, b) => a + b, 0)))
 

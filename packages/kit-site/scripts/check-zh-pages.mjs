@@ -8,7 +8,8 @@
  *
  * The hash covers the English file without its `…Zh:` frontmatter lines (those are written in the
  * English file and are not something the zh page translates). The check fails when an English page
- * changed since its translation, a zh page has no marker, or a zh page has no English page.
+ * changed since its translation, a zh page has no marker, a zh page has no English page, or a zh
+ * page's table header still names its columns Prop / Type / Default / Description.
  *
  *   node scripts/check-zh-pages.mjs                          check
  *   node scripts/check-zh-pages.mjs --stamp components/button  after updating button.zh.mdx
@@ -67,6 +68,19 @@ for (const p of pages) {
   if (!have) problems.push(`${p.id}: no "{/* en: sha256:… */}" marker`)
   else if (have !== want) problems.push(`${p.id}: the English page changed since the translation (${have} → ${want})`)
 }
+// A zh page's tables head their columns in Chinese (属性 / 类型 / 默认值 / 说明), as the glossary has them.
+const ENGLISH_HEADS = new Set(["Prop", "Type", "Default", "Description"])
+for (const p of pages) {
+  const lines = fs.readFileSync(p.zh, "utf8").split("\n")
+  let fenced = false
+  lines.forEach((line, i) => {
+    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced
+    if (fenced || !/^\s*\|/.test(line) || !/^\s*\|[\s:|-]*-[\s:|-]*$/.test(lines[i + 1] ?? "")) return
+    const english = line.split("|").map((c) => c.trim()).filter((c) => ENGLISH_HEADS.has(c))
+    if (english.length) problems.push(`${p.id}:${i + 1}: table header in English (${english.join(", ")}); write 属性 / 类型 / 默认值 / 说明`)
+  })
+}
+
 const unknown = stamp.filter((id) => !pages.some((p) => p.id === id))
 if (unknown.length) problems.push(...unknown.map((id) => `${id}: no such zh page`))
 

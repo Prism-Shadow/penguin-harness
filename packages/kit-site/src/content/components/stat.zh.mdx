@@ -56,13 +56,13 @@ StatGroup
 
 ## 描边与操作 \{#outline-and-action\}
 
-`variant="outline"` 把 stat 放进单独的方块。`StatAction` 在右上角放趋势徽标或链接。趋势徽标里只给图标上色。
+`variant="outline"` 把 Stat 放进单独的方块。`StatAction` 在右上角放趋势徽标或链接。趋势徽标里只给图标上色。
 
 <ComponentPreview name="stat-action" />
 
 ## 无边框 \{#plain\}
 
-不设变体时，stat 没有边框。用于卡片或页头里的一排数值。
+不设变体时，Stat 没有边框。用于卡片或页头里的一排数值。
 
 <ComponentPreview name="stat-plain" />
 
@@ -86,14 +86,14 @@ StatGroup
 
 ### Stat
 
-| Prop        | 类型                     | 默认值     | 说明                                  |
+| 属性        | 类型                     | 默认值     | 说明                                  |
 | ----------- | ------------------------ | ----------- | -------------------------------------------- |
-| `variant`   | `"default" \| "outline"` | `"default"` | `outline` 把 stat 放进单独的方块。     |
-| `className` | `string`                 | -           | 加在 stat 上的额外 class。     |
+| `variant`   | `"default" \| "outline"` | `"default"` | `outline` 把 Stat 放进单独的方块。     |
+| `className` | `string`                 | -           | 加在 Stat 上的额外 class。     |
 
 ### StatGroup
 
-| Prop        | 类型     | 默认值 | 说明                               |
+| 属性        | 类型     | 默认值 | 说明                               |
 | ----------- | -------- | ------- | ----------------------------------------- |
 | `className` | `string` | -       | 加在组上的额外 class。 |
 
@@ -103,7 +103,7 @@ StatGroup
 
 ### StatValue
 
-数值本身。stat 很窄时，它会缩小而不是换行，`StatUnit` 则移到下一行。
+数值本身。Stat 很窄时，它会缩小而不是换行，`StatUnit` 则移到下一行。
 
 ### StatUnit
 
@@ -111,7 +111,7 @@ StatGroup
 
 ### StatAction
 
-stat 右上角的徽标或按钮。
+Stat 右上角的徽标或按钮。
 
 ### StatDescription
 
@@ -119,7 +119,7 @@ stat 右上角的徽标或按钮。
 
 ### StatChip
 
-| Prop        | 类型     | 默认值 | 说明                                               |
+| 属性        | 类型     | 默认值 | 说明                                               |
 | ----------- | -------- | ------- | --------------------------------------------------------- |
 | `label`     | `string` | -       | 数值的含义：既是工具提示，也是无障碍名称。 |
 | `className` | `string` | -       | 加在 chip 上的额外 class。                  |

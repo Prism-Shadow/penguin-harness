@@ -15,7 +15,7 @@ export function TraceDescriptionDemo() {
         <TraceIcon>
           <FilePenIcon />
         </TraceIcon>
-        <TraceTitle>Edited <code className="font-mono">components/settings/notification-preferences-form.tsx</code></TraceTitle>
+        <TraceTitle>Edited <code className="font-mono">packages/web/src/settings.tsx</code></TraceTitle>
         <TraceDescription className="font-mono">+48 −12</TraceDescription>
       </TraceLine>
       <TraceLine>

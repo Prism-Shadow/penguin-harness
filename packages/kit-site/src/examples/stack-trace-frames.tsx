@@ -11,8 +11,8 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const STACK = `TypeError: Cannot read properties of undefined (reading 'total')
-    at formatInvoice (app/lib/billing.ts:42:31)
-    at InvoiceRow (app/components/invoice-row.tsx:18:12)
+    at formatCost (src/lib/format.ts:42:31)
+    at UsageRow (src/components/usage-row.tsx:18:12)
     at renderWithHooks (node_modules/react-dom/cjs/react-dom.development.js:14985:18)
     at beginWork (node_modules/react-dom/cjs/react-dom.development.js:19049:16)
     at performUnitOfWork (node_modules/react-dom/cjs/react-dom.development.js:22776:12)

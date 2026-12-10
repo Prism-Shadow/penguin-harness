@@ -340,7 +340,7 @@ HoverCard
 
 ## Tooltip
 
-A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.
+A short label for a control, shown on hover or keyboard focus.
 
 - Exports: `Tooltip`, `TooltipTrigger`, `TooltipContent`, `TooltipProvider`
 - Base UI: https://base-ui.com/react/components/tooltip

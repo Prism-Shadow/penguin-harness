@@ -199,8 +199,8 @@ Reference: [references/actions.md](references/actions.md)
 
 - **Button** ([button](references/actions.md#button)): Starts an action. A link can borrow its look.
 - **Button Group** ([button-group](references/actions.md#button-group)): A container that groups related buttons together with consistent styling.
-- **Toggle** ([toggle](references/actions.md#toggle)): A two-state button that can be either on or off.
-- **Toggle Group** ([toggle-group](references/actions.md#toggle-group)): A set of two-state buttons that can be toggled on or off.
+- **Toggle** ([toggle](references/actions.md#toggle)): A button that stays pressed, such as Bold.
+- **Toggle Group** ([toggle-group](references/actions.md#toggle-group)): A row of toggles where one or several stay pressed, such as filters or text styles.
 - **Copy Button** ([copy-button](references/actions.md#copy-button)): A button that copies text to the clipboard and confirms it in place.
 - **Kbd** ([kbd](references/actions.md#kbd)): A key or shortcut, drawn as a keycap.
 - **Link** ([link](references/actions.md#link)): A text link, inline in a sentence or standing on its own.
@@ -215,15 +215,15 @@ Reference: [references/forms.md](references/forms.md)
 - **Input Group** ([input-group](references/forms.md#input-group)): Icons, text and buttons inside an input’s border.
 - **Search Input** ([search-input](references/forms.md#search-input)): A search box with a clear button that empties on Escape.
 - **Password Input** ([password-input](references/forms.md#password-input)): A password field with a button that shows and hides what was typed.
-- **Textarea** ([textarea](references/forms.md#textarea)): Displays a form textarea or a component that looks like a textarea.
+- **Textarea** ([textarea](references/forms.md#textarea)): Multi-line text input, such as a prompt or a commit message.
 - **Number Input** ([number-input](references/forms.md#number-input)): A number box with minus and plus buttons, keyboard stepping and an optional unit.
-- **Select** ([select](references/forms.md#select)): Displays a list of options for the user to pick from—triggered by a button.
+- **Select** ([select](references/forms.md#select)): Pick one value from a list that opens from a button, for when the options are too many to show at once.
 - **Native Select** ([native-select](references/forms.md#native-select)): The browser’s own select, styled like the kit.
 - **Combobox** ([combobox](references/forms.md#combobox)): Autocomplete input with a list of suggestions.
 - **Checkbox** ([checkbox](references/forms.md#checkbox)): A control that allows the user to toggle between checked and not checked.
-- **Radio Group** ([radio-group](references/forms.md#radio-group)): A set of checkable buttons—known as radio buttons—where no more than one of the buttons can be checked at a time.
-- **Switch** ([switch](references/forms.md#switch)): A control that allows the user to toggle between checked and not checked.
-- **Slider** ([slider](references/forms.md#slider)): An input where the user selects a value from within a given range.
+- **Radio Group** ([radio-group](references/forms.md#radio-group)): Pick exactly one of a few options that should all stay in view.
+- **Switch** ([switch](references/forms.md#switch)): Turns a setting on or off, and the change takes effect at once.
+- **Slider** ([slider](references/forms.md#slider)): Set a number in a range by dragging, such as volume or temperature.
 - **Input OTP** ([input-otp](references/forms.md#input-otp)): One box per character for a code, with paste.
 - **Segmented** ([segmented](references/forms.md#segmented)): A 2- to 5-way choice drawn as one control, with the chosen option raised.
 - **Tag Input** ([tag-input](references/forms.md#tag-input)): A text box that turns what is typed into removable tags.
@@ -269,10 +269,10 @@ Reference: [references/data-display.md](references/data-display.md)
 Reference: [references/feedback.md](references/feedback.md)
 
 - **Alert** ([alert](references/feedback.md#alert)): Displays a callout for user attention.
-- **Progress** ([progress](references/feedback.md#progress)): Displays an indicator showing the completion progress of a task, typically displayed as a progress bar.
+- **Progress** ([progress](references/feedback.md#progress)): How far a task with a known end has got, such as an upload or an install.
 - **Usage Bar** ([usage-bar](references/feedback.md#usage-bar)): One stacked bar that shows how a total splits into its parts.
-- **Spinner** ([spinner](references/feedback.md#spinner)): An indicator that can be used to show a loading state.
-- **Toast** ([toast](references/feedback.md#toast)): A succinct message that is displayed temporarily.
+- **Spinner** ([spinner](references/feedback.md#spinner)): Shows that something is loading, inline or in a button.
+- **Toast** ([toast](references/feedback.md#toast)): A short message about something that just happened, which goes away on its own.
 - **Status** ([status](references/feedback.md#status)): A state as an icon and a word, a dot, or an icon alone.
 - **Staged Progress** ([staged-progress](references/feedback.md#staged-progress)): One progress bar for a job that runs in a few stages.
 
@@ -286,7 +286,7 @@ Reference: [references/overlays.md](references/overlays.md)
 - **Drawer** ([drawer](references/overlays.md#drawer)): A panel that slides in from an edge of the screen and swipes away.
 - **Popover** ([popover](references/overlays.md#popover)): A panel that opens from a button, for a short note or a few settings beside it.
 - **Hover Card** ([hover-card](references/overlays.md#hover-card)): Preview what a link points to when the pointer rests on it.
-- **Tooltip** ([tooltip](references/overlays.md#tooltip)): A popup that displays information related to an element when the element receives keyboard focus or the mouse hovers over it.
+- **Tooltip** ([tooltip](references/overlays.md#tooltip)): A short label for a control, shown on hover or keyboard focus.
 - **Dropdown Menu** ([dropdown-menu](references/overlays.md#dropdown-menu)): A list of actions or options that opens from a button.
 - **Context Menu** ([context-menu](references/overlays.md#context-menu)): The actions for what’s under the pointer, opened with a right-click or a long press.
 - **Menubar** ([menubar](references/overlays.md#menubar)): A desktop app’s row of window menus.
@@ -296,16 +296,16 @@ Reference: [references/overlays.md](references/overlays.md)
 
 Reference: [references/navigation.md](references/navigation.md)
 
-- **Tabs** ([tabs](references/navigation.md#tabs)): A set of layered sections of content—known as tab panels—that are displayed one at a time.
+- **Tabs** ([tabs](references/navigation.md#tabs)): Switch between views of the same thing, one panel at a time.
 - **Accordion** ([accordion](references/navigation.md#accordion)): A vertically stacked set of interactive headings that each reveal a section of content.
 - **Collapsible** ([collapsible](references/navigation.md#collapsible)): Shows and hides one panel under its trigger.
 - **Breadcrumb** ([breadcrumb](references/navigation.md#breadcrumb)): Displays the path to the current resource using a hierarchy of links.
 - **Pagination** ([pagination](references/navigation.md#pagination)): Page links with previous and next, for a list too long for one screen.
 - **Navigation Menu** ([navigation-menu](references/navigation.md#navigation-menu)): Top-level links that open panels of destinations, for an app or site header.
 - **Sidebar** ([sidebar](references/navigation.md#sidebar)): The app’s side navigation, built from groups and menus, that collapses to icons or slides off-canvas.
-- **Resizable** ([resizable](references/navigation.md#resizable)): Accessible resizable panel groups and layouts with keyboard support.
-- **Scroll Area** ([scroll-area](references/navigation.md#scroll-area)): Augments native scroll functionality for custom, cross-browser styling.
-- **Separator** ([separator](references/navigation.md#separator)): Visually or semantically separates content.
+- **Resizable** ([resizable](references/navigation.md#resizable)): Panels the person resizes by dragging the handle between them, or with the keyboard.
+- **Scroll Area** ([scroll-area](references/navigation.md#scroll-area)): A scrolling region with a thin scrollbar that looks the same in every browser.
+- **Separator** ([separator](references/navigation.md#separator)): A hairline between groups of content.
 - **Aspect Ratio** ([aspect-ratio](references/navigation.md#aspect-ratio)): Keeps media at a fixed width-to-height ratio as it resizes.
 - **Carousel** ([carousel](references/navigation.md#carousel)): A carousel with motion and swipe built using Embla.
 - **Direction** ([direction](references/navigation.md#direction)): A provider component that sets the text direction for your application.
