@@ -19,35 +19,22 @@ import {
 // Provider marks come from Simple Icons; with no mark (OpenAI) the logo shows the initial.
 import { brandMark } from "../site/brand-mark"
 
+import { contextLabel, modelContextK, models as demoModels } from "../blocks/demo-data"
 
-const providers = [
-  {
-    name: "Anthropic",
-    models: [
-      { id: "claude-opus-5-5", name: "Claude Opus 5.5", context: "200k" },
-      { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", context: "1M" },
-      { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", context: "200k" },
-    ],
-  },
-  {
-    name: "OpenAI",
-    models: [
-      { id: "gpt-5", name: "GPT-5", context: "400k" },
-      { id: "gpt-5-mini", name: "GPT-5 mini", context: "400k" },
-    ],
-  },
-  {
-    name: "Google",
-    models: [{ id: "gemini-2-5-pro", name: "Gemini 2.5 Pro", context: "1M" }],
-  },
-]
+// The models by provider, each with its context window from demo-data.
+const providers = (["Anthropic", "OpenAI", "Google"] as const).map((name) => ({
+  name,
+  models: (Object.keys(demoModels) as (keyof typeof demoModels)[])
+    .filter((key) => demoModels[key].provider === name)
+    .map((key) => ({ id: demoModels[key].id, name: demoModels[key].name, context: contextLabel(modelContextK[key]) })),
+}))
 
 const models = providers.flatMap((provider) =>
   provider.models.map((model) => ({ ...model, provider: provider.name }))
 )
 
 export function ModelSelectorDemo() {
-  const [value, setValue] = React.useState("claude-opus-5-5")
+  const [value, setValue] = React.useState<string>(demoModels.opus.id)
   const current = models.find((model) => model.id === value) ?? models[0]
 
   return (
