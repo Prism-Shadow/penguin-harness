@@ -10,25 +10,12 @@
  * hand-draws its own ring; the square sizes have one slot, so there the spinner takes the glyph's
  * place. Focus is the base rule every button and link shares, not a ring of its own.
  */
-import { createContext, useContext } from "react";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { useUiStrings } from "../../../strings";
 import { Spinner } from "../../icons/spinner/spinner";
 
 export type ButtonVariant = "primary" | "secondary" | "danger" | "ghost" | "link";
-/** Accepts standard shadcn/ui variant names alongside Penguin's five canonical variants. */
-export type ButtonVariantInput = ButtonVariant | "default" | "outline" | "destructive";
 export type ButtonSize = "xs" | "sm" | "md" | "base" | "icon" | "icon-sm";
-
-/** Ambient default button size supplied by compound slots such as `DialogFooter` (`"sm"`). */
-export const ButtonSizeContext = createContext<ButtonSize | undefined>(undefined);
-
-function resolveButtonVariant(variant: ButtonVariantInput): ButtonVariant {
-  if (variant === "default") return "primary";
-  if (variant === "outline") return "secondary";
-  if (variant === "destructive") return "danger";
-  return variant;
-}
 
 const VARIANT: Record<ButtonVariant, string> = {
   // The accent follows the theme and the user's accent choice; the hover dims it rather than
@@ -81,7 +68,7 @@ const look = (variant: ButtonVariant, size: ButtonSize) =>
 const isSquare = (size: ButtonSize) => size === "icon" || size === "icon-sm";
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: ButtonVariantInput;
+  variant?: ButtonVariant;
   size?: ButtonSize;
   /** Busy: the spinner takes the leading slot, and the button is disabled and `aria-busy`. */
   loading?: boolean;
@@ -92,8 +79,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export function Button({
-  variant: rawVariant = "secondary",
-  size: sizeProp,
+  variant = "secondary",
+  size = "md",
   loading = false,
   loadingLabel,
   leading,
@@ -103,9 +90,6 @@ export function Button({
   children,
   ...rest
 }: ButtonProps) {
-  const inheritedSize = useContext(ButtonSizeContext);
-  const size = sizeProp ?? inheritedSize ?? "md";
-  const variant = resolveButtonVariant(rawVariant);
   const strings = useUiStrings();
   // `title` is the hover hint, shown by the app's tooltip layer rather than the browser's own.
   // The native attribute also named a wordless button; the tooltip layer names nothing, so a
@@ -174,8 +158,8 @@ export function IconButton({ label, size = "md", title, ...rest }: IconButtonPro
  * never takes focus. The shared theme gives labels and buttons the same cursor.
  */
 export function buttonClass(
-  variant: ButtonVariantInput,
+  variant: ButtonVariant,
   size: Exclude<ButtonSize, "icon" | "icon-sm">,
 ): string {
-  return `${BASE} has-[:focus-visible]:[outline:var(--ui-focus-ring)] has-[:focus-visible]:[outline-offset:var(--ui-focus-ring-offset)] ${look(resolveButtonVariant(variant), size)}`;
+  return `${BASE} has-[:focus-visible]:[outline:var(--ui-focus-ring)] has-[:focus-visible]:[outline-offset:var(--ui-focus-ring-offset)] ${look(variant, size)}`;
 }

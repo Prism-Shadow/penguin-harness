@@ -18,11 +18,11 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import type { HTMLAttributes, ReactNode, Ref } from "react";
-import { ButtonSizeContext } from "../components/actions/button/button";
 import { CloseButton } from "../components/actions/close-button/close-button";
 import { useDialogLayer } from "../components/overlays/esc-layers/esc-layers";
 import { InfoPopover } from "../components/overlays/info-popover/info-popover";
 import { ICON_GAP } from "../icon-scale";
+import { ButtonSizeContext } from "./button";
 import { dialogBoundaryTypes, findScopedElement, flattenChildren } from "./children";
 import { cn } from "./cn";
 

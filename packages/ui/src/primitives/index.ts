@@ -24,14 +24,21 @@ export * from "./dropdown-menu";
 export * from "./alert";
 
 // Actions
-export * from "../components/actions/button/button";
+export { Button, ButtonSizeContext, buttonClass } from "./button";
+export type { ButtonProps, ButtonVariantInput } from "./button";
+export { IconButton } from "../components/actions/button/button";
+export type {
+  ButtonSize,
+  ButtonVariant,
+  IconButtonProps,
+} from "../components/actions/button/button";
 export * from "../components/actions/button/inline-icon-button";
 export * from "../components/actions/close-button/close-button";
 export * from "../components/actions/copy-button/copy-button";
 export * from "../components/actions/kbd/kbd";
 
 // Cards, Sections, Separators & Disclosures
-export * from "../components/layout/card/card";
+export * from "./card";
 export * from "./separator";
 export * from "../components/layout/fold/fold";
 export * from "../components/layout/collapsible-section/collapsible-section";
@@ -43,7 +50,7 @@ export * from "../components/overlays/drawer/drawer";
 export * from "../components/overlays/drawer/sheet";
 
 // Navigation & Tabs
-export * from "../components/navigation/tabs/tabs";
+export * from "./tabs";
 
 // Forms & Labels
 export * from "../components/forms/field/field";
@@ -88,23 +95,5 @@ export * from "../components/feedback/empty-state/empty-state";
 export * from "../components/feedback/load-failed/load-failed";
 export * from "../components/feedback/progress-bar/progress-bar";
 export * from "../components/overlays/toaster/toaster";
-export {
-  Table,
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableCell,
-  TableHeaderCell,
-  TableHeaderCell as TableHead,
-  TableHeaderCell as TableHeadCell,
-} from "../components/data/table/table";
-export type {
-  TableProps,
-  TableHeaderProps,
-  TableSize,
-  TableAlign,
-  TableHeaderCellProps,
-  TableHeaderCellProps as TableHeadProps,
-  TableCellProps,
-} from "../components/data/table/table";
+export * from "./table";
 export * from "../components/data/key-value/key-value";

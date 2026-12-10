@@ -9,11 +9,11 @@
  */
 import { createContext, useContext } from "react";
 import type { HTMLAttributes, ReactNode } from "react";
-import { Button } from "../components/actions/button/button";
-import type { ButtonProps } from "../components/actions/button/button";
 import { GlyphIcon } from "../components/icons/glyph-icon/glyph-icon";
 import { ICONS } from "../components/icons/icons";
 import { ICON_SIZE } from "../icon-scale";
+import { Button } from "./button";
+import type { ButtonProps } from "./button";
 import { dialogBoundaryTypes } from "./children";
 import { cn } from "./cn";
 import { Dialog, DialogBody, DialogContent, useDialogContext } from "./dialog";

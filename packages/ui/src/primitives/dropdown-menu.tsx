@@ -33,6 +33,7 @@ import type {
   MenuRadioItemProps,
 } from "../components/overlays/menu/menu";
 import type { AnchorRect } from "../components/overlays/portal-panel/context-menu";
+import { Button as PrimitiveButton } from "./button";
 import { flattenChildren } from "./children";
 
 export interface DropdownMenuTriggerProps {
@@ -114,7 +115,12 @@ interface TriggerChildProps {
 }
 
 const INTERACTIVE_TAGS = new Set(["button", "a", "summary"]);
-const KNOWN_BUTTON_COMPONENTS = new Set<unknown>([Button, IconButton, InlineIconButton]);
+const KNOWN_BUTTON_COMPONENTS = new Set<unknown>([
+  Button,
+  PrimitiveButton,
+  IconButton,
+  InlineIconButton,
+]);
 
 function isButtonInputElement(el: ReactElement<TriggerChildProps>): boolean {
   if (el.type !== "input") return false;
