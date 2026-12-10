@@ -379,6 +379,9 @@ The pickers offer `low` and above. Many models cannot turn thinking off, but a s
 
 - `max` is the deepest tier. Each client maps it to the deepest effort its vendor accepts and falls back silently where there is no such tier, so picking it never fails. On Gemini and MiniMax M3 it lands on the same effort as `xhigh`.
 - For MiniMax M3, `none` maps directly to `reasoning.effort = "none"`.
+- GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Astra and GPT-6.2 Sol reject the `none` effort: `none` maps to `low`, and `low` through `max` keep their values.
+- MiniMax M3.1 Flash and M4 always reason: `none` maps to `low`, and `low` through `max` keep their values.
+- GLM-5.3 and GLM-5.4 always reason and accept only `low`, `high` and `max`: `none` maps to `low`, `medium` to `high` and `xhigh` to `max`.
 - For Gemini 4 Argon on Google's official client, `none` maps to `low`, and `xhigh` and `max` map to `high`. `low`, `medium` and `high` keep their values; omitting the level preserves Google's default `medium`.
 - For Gemini 4 Neon on Google's official client, `none` maps to `low` and `max` to `xhigh`. `low`, `medium`, `high` and `xhigh` keep their values.
 - DeepSeek V4 accepts `low`, `high` and `max`, and folds `medium` and `xhigh` into `high` on its side. Pick `max` for DeepSeek's deepest effort.
@@ -430,6 +433,7 @@ Whether a fast tier exists depends on the MMSP client a model routes to, not on 
 | `zai-official`, `moonshot-official`, `deepseek-official`, `google-genai`, OpenAI embeddings | rejected — no toggle |
 | `mmsp` | forwarded to the MMSP server, whose upstream client decides — no toggle |
 | `anthropic-official` on Bedrock, or a Claude 4.6, Sonnet 5.5, Haiku 5.5 or Fable 5.1 id | rejected — no toggle |
+| `minimax-official` for a MiniMax M3.1 Flash or M4 id, which have no priority tier | rejected — no toggle |
 
 Routing follows the entry's `client_type`; when none is set, the vendor family its `model_id` begins with (`gpt-`, `text-embedding-`, `claude-`, `gemini-`, `glm-`, `kimi-`, `deepseek-`, `minimax-`) names the vendor's official client. The same upstream id can therefore land in different places. A Kimi model added under a gateway group (`client_type = "openai-chat"`) can use fast mode, while the same id routed to Moonshot's official client cannot. A custom model behind your own base URL keeps the switch: it speaks the OpenAI protocol and may well be OpenAI, but a third-party server is free to accept the parameter and serve the standard tier anyway.
 
@@ -509,16 +513,16 @@ The table below lists the built-in groups and, for the seven first-party groups,
 | runcrate | — | Runcrate (OpenAI-compatible gateway for open-weight models), preset base URL `https://api.runcrate.ai/v1`; model ids are the upstream repo names (e.g. `deepseek-ai/DeepSeek-V4.1-Flash`) |
 | zhipu | `ZAI_API_KEY` | |
 | moonshot | `MOONSHOT_API_KEY` | |
-| minimax | `MINIMAX_API_KEY` | `MiniMax-M3.1-Flash` and `MiniMax-M3`, each with a 1,000,000-token context window and vision, routed by its id to MiniMax's official Responses client (`minimax-official`); no preset base URL, so requests go to `https://api.minimax.io/v1` unless `MINIMAX_BASE_URL` names another; accepts a Token Plan Subscription Key or pay-as-you-go API key |
+| minimax | `MINIMAX_API_KEY` | `MiniMax-M4`, `MiniMax-M3.1-Flash` and `MiniMax-M3`, each with a 1,000,000-token context window and vision, routed by its id to MiniMax's official Responses client (`minimax-official`); no preset base URL, so requests go to `https://api.minimax.io/v1` unless `MINIMAX_BASE_URL` names another; accepts a Token Plan Subscription Key or pay-as-you-go API key |
 | qwen-pay-as-you-go | — | Qwen pay-as-you-go (DashScope's OpenAI-compatible endpoint), preset base URL `https://dashscope.aliyuncs.com/compatible-mode/v1`; resold third-party models keep vendor-prefixed ids (e.g. `kimi/kimi-k3`) |
 | qwen-token-plan | — | Qwen Token Plan subscription gateway, preset base URL `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`; pricing from each model page's official list price (the preview model has only a quota-multiplier promo, no list price) |
 | modelscope | — | ModelScope's OpenAI-compatible api-inference gateway, preset base URL `https://api-inference.modelscope.cn/v1`; ids are the upstream repo names (`deepseek-ai/DeepSeek-V4.1-Flash`, `Qwen/Qwen3.8-27B`); the group's header authorizes a token for you through an authorization bridge, or takes one you set by hand. See [The ModelScope group](#the-modelscope-group) |
 | vllm | — | Self-hosted vLLM servers: protocol fixed to `openai-chat-vllm-adapter`, base URL `http://127.0.0.1:8000/v1` in a new Project, eight preset models priced at 0 (see [Connect a local or self-hosted endpoint](#connect-a-local-or-self-hosted-endpoint)) |
 | custom | — | Any OpenAI-protocol endpoint; ships one preset, Atria Dawn (Anthropic Messages API at `api.atria-asi.ai`, needs its own key, 256K window, priced at $0 until the vendor publishes prices) |
 
-The OpenAI-compatible gateway groups (openrouter / fireworks / siliconflow / atlascloud / runcrate / tokendance / qwen-pay-as-you-go / qwen-token-plan) go through MMSP's generic OpenAI-protocol clients, whose variable is `OPENAI_API_KEY`; a keyless row there is refused rather than sent your OpenAI key. The same holds for a custom or user-created row with a base URL on itself or its group, unless that is its protocol client's own default endpoint; with none anywhere, it reads its protocol client's pair (see [Set API keys](#set-api-keys)). A vLLM row with a base URL and no key is sent none instead, since a vLLM server checks no key unless it was started with one. ModelScope's credential is an api-inference token, and all three presets pin the generic Responses protocol; a keyless ModelScope row is refused the same way.
+The OpenAI-compatible gateway groups (openrouter / fireworks / siliconflow / atlascloud / runcrate / tokendance / qwen-pay-as-you-go / qwen-token-plan) go through MMSP's generic OpenAI-protocol clients, whose variable is `OPENAI_API_KEY`; a keyless row there is refused rather than sent your OpenAI key. The same holds for a custom or user-created row with a base URL on itself or its group, unless that is its protocol client's own default endpoint; with none anywhere, it reads its protocol client's pair (see [Set API keys](#set-api-keys)). A vLLM row with a base URL and no key is sent none instead, since a vLLM server checks no key unless it was started with one. ModelScope's credential is an api-inference token, and all three presets pin the generic Responses protocol; a keyless ModelScope row is refused the same way. Where TokenDance also serves a preset on a protocol that carries the thinking level, the row pins that client at the gateway's base URL instead: the vendor's own client (`zai-official`, `moonshot-official`, `minimax-official` or `deepseek-official`), or `openai-responses` or `ant-messages`. Rows the gateway serves only on Chat Completions, and models you add by hand, keep the group's generic Chat Completions client, which sends no thinking level.
 
-- The OpenRouter group uses the Responses client (`client_type = "openai-responses"`) for its chat presets and for any model you add to it, because OpenRouter serves the Responses API at that same base URL for every model it resells. The image preset `google/gemini-nano-banana-2.1` is the exception: it pins the Images client (`client_type = "openai-image"`) at the same base URL.
+- The OpenRouter group uses the Responses client (`client_type = "openai-responses"`) for its chat presets and for any model you add to it, because OpenRouter serves the Responses API at that same base URL for every model it resells. The image presets `google/gemini-nano-banana-3` and `google/gemini-nano-banana-2.1` are the exception: they pin the Images client (`client_type = "openai-image"`) at the same base URL.
 - The other gateway presets use the Chat Completions client (`client_type = "openai-chat"`).
 - ModelScope is an aggregate gateway like Penguin Go, but all three of its presets use MMSP's generic Responses client (`client_type = "openai-responses"`).
 - Either way every gateway carries a base URL, so the credential rule is the same for all of them.
@@ -566,15 +570,16 @@ The preset rows carry no price. ModelScope bills for api-inference and its model
 The preset catalog includes, among others:
 
 - `deepseek-flash` / `deepseek-v4-pro`
-- `MiniMax-M3.1-Flash` / `MiniMax-M3`
+- `MiniMax-M4` / `MiniMax-M3.1-Flash` / `MiniMax-M3`
 - `gemini-4-neon` / `gemini-4-argon` / `gemini-3.8-flash`
+- `gemini-nano-banana-3` (Google) / `google/gemini-nano-banana-3` (OpenRouter)
 - `gemini-nano-banana-2.1` (Google, Penguin Go) / `google/gemini-nano-banana-2.1` (OpenRouter)
 - `claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5` / `claude-fable-5-1`
 - `claude-opus-5` / `claude-opus-4-8` / `claude-sonnet-5`
-- `gpt-6.1-sol` / `gpt-6-astra` / `gpt-6-luna` / `gpt-5.6` / `gpt-5.5`
+- `gpt-6.2-astra` / `gpt-6.2-sol` / `gpt-6.1-sol` / `gpt-6-astra` / `gpt-6-luna` / `gpt-5.6` / `gpt-5.5`
 - `glm-5.4` / `glm-5.3` / `glm-5.3-flash`
 - `kimi-k3.1-pro` / `kimi-k3.1-pro-highspeed` / `kimi-k3` (the high-speed variant on Moonshot only)
-- `qwen4-max` / `qwen3.8-max` / `qwen3.8-flash`
+- `qwen4-max` / `qwen3.8-max` / `qwen3.8-flash`, and `qwen/qwen4-35b-a3b` on OpenRouter
 - `seed-2.1-pro` / `seed-2.1-turbo` / `seed-evolving`
 - Hy4 with text and image input: `hy4` and `hy4-flash` on TokenDance and `tencent/hy4` on OpenRouter
 - `mimo-v2.6-pro` / `mimo-v2.6-flash` / `step-5-preview` / `ling-3.1-flash` (TokenDance)
@@ -587,10 +592,22 @@ Gemini 4 Argon is preset in Google, Penguin Go and OpenRouter, with a shared inp
 
 Gemini 4 Neon is preset in Google as `gemini-4-neon` and in OpenRouter as `google/gemini-4-neon`, with a 1,048,576-token context window and image input. Both record list prices of $3 input, $15 output and $0.15 cached input per million tokens, with no promotion.
 
+GPT-6.2 Astra and GPT-6.2 Sol are preset in OpenAI as `gpt-6.2-astra` and `gpt-6.2-sol`, and in OpenRouter as `openai/gpt-6.2-astra` and `openai/gpt-6.2-sol`, with a 1,050,000-token context window and image input. Both groups record OpenAI's list prices: Astra $8 input, $40 output, $0.40 cached input and $10 cache write per million tokens; Sol $2, $10, $0.10 and $2.50. Above 272K input tokens OpenAI bills a higher tier, which the catalog does not record.
+
+MiniMax M4 is preset in MiniMax as `MiniMax-M4`, in OpenRouter as `minimax/minimax-m4` and in TokenDance as `minimax-m4`, with a 1,000,000-token context window and image input. MiniMax and OpenRouter record $0.80 input, $3.10 output and $0.05 cached input per million tokens; TokenDance records its own CNY 5 / 20 / 0.3. The TokenDance row runs on MiniMax's own client (`minimax-official`) at the gateway's base URL. Qwen pay-as-you-go lists it as `MiniMax/MiniMax-M4` at CNY 5 / 20 / 0.3.
+
+GLM-5.4 is preset in Z.AI as `glm-5.4`, in OpenRouter as `z-ai/glm-5.4` and in TokenDance as `glm-5.4`, with a context window of 1,000,000 tokens (1,048,576 on OpenRouter) and image input. Z.AI and OpenRouter record $1.40 input, $4.40 output and $0.26 cached input per million tokens. Qwen pay-as-you-go also lists it as `glm-5.4`, at CNY 8 / 28 / 2.
+
+Step 5 is preset in OpenRouter and in Qwen pay-as-you-go, both as `stepfun/step-5`, with a 1,000,000-token context window and image input. OpenRouter records $1 input, $2.70 output and $0.10 cached input per million tokens; Qwen pay-as-you-go records CNY 7 / 20 / 0.7. The Qwen pay-as-you-go rows for Step 5, GLM-5.4 and MiniMax M4 use the generic Chat Completions client, as the rest of that group does: Qwen turns thinking on with its own `enable_thinking` field, which no MMSP client sends.
+
+Qwen 4 35B A3B is preset in OpenRouter as `qwen/qwen4-35b-a3b`, with a 1,048,576-token context window and image input, at the rate of the endpoint OpenRouter quotes: $0.024 input, $0.144 output and $0.0012 cached input per million tokens. OpenRouter routes the id across several providers, some of which charge more.
+
+Gemini Nano Banana 3 is an image model, preset in Google as `gemini-nano-banana-3` and in OpenRouter as `google/gemini-nano-banana-3`. Both record $1.50 input and $30 image output per million tokens, as Nano Banana 2.1 does. Google accepts only the `minimal`, `medium` and `high` thinking levels for it, and MMSP maps every level onto one of them.
+
 - **DeepSeek images.** `deepseek-flash` is V4.1 Flash and reads images; `deepseek-v4-pro` is the V4 Pro 0813 release and is text-only. To send an image, use `deepseek-flash`.
 - **Retired rows.** DeepSeek still accepts `deepseek-v4-flash` and `deepseek-v4-flash-vision-exp`, and serves both from V4.1 Flash. They are no longer presets, but the catalog keeps them, together with TokenDance's `deepseek-v4-flash-vision-exp`, as retired rows: a Project that still carries one keeps its display name, until **Restore defaults** deletes it with every other model that is not a preset. A retired row is never added to a Project that does not have it, and a new Project never gets one.
 - **OpenAI twice.** The whole OpenAI line-up is listed twice: directly (your own OpenAI key, list prices) and on OpenRouter as `openai/<id>` (the gateway's rates, which follow its running promotions).
-- **GLM-5.3 Flash seven times.** It appears directly as `glm-5.3-flash`, under the same id on TokenDance and OpenCode Go, and as OpenRouter's `z-ai/glm-5.3-flash`, Fireworks AI's `accounts/fireworks/models/glm-5p3-flash`, SiliconFlow's `zai-org/GLM-5.3-Flash` and Qwen pay-as-you-go's `ZHIPU/GLM-5.3-Flash`. Every row accepts images: MMSP's Z.AI client (`zai-official`) forwards image parts for this one GLM id, every other GLM id refuses them, and the gateway rows go through the generic OpenAI-compatible clients, which carry images for any id. What the rows do not share is the price: each records what its own seller charges, so they disagree while a promotion runs.
+- **GLM-5.3 Flash seven times.** It appears directly as `glm-5.3-flash`, under the same id on TokenDance and OpenCode Go, and as OpenRouter's `z-ai/glm-5.3-flash`, Fireworks AI's `accounts/fireworks/models/glm-5p3-flash`, SiliconFlow's `zai-org/GLM-5.3-Flash` and Qwen pay-as-you-go's `ZHIPU/GLM-5.3-Flash`. Every row accepts images: MMSP's Z.AI client (`zai-official`) forwards image parts for this id and `glm-5.4`, every other GLM id refuses them, the TokenDance row runs on that client at the gateway's base URL, and the other gateway rows go through the generic OpenAI-compatible clients, which carry images for any id. What the rows do not share is the price: each records what its own seller charges, so they disagree while a promotion runs.
 - **OpenRouter free tier.** The catalog carries the `:free` model variant `nvidia/nemotron-3-ultra-550b-a55b:free` and the `openrouter/free` unified Free Models Router. They cost nothing, but OpenRouter's free-tier rate limits and data policy apply.
 
 ### Prices and promotions

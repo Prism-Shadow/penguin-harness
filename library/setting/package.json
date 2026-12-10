@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-setting",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "The settings domain: the Settings and UiPrefsStore mechanisms, the attachment size arithmetic those settings govern, the languages plugins contribute and the CLI's language persistence, and the repos that store them. A library package — the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {

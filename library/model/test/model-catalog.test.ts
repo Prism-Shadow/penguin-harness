@@ -967,6 +967,17 @@ describe("MMSP's clients as the catalog reads them", () => {
         continue;
       }
       if (
+        m.provider === "tokendance" &&
+        ["minimax-official", "zai-official", "moonshot-official"].includes(m.clientType ?? "")
+      ) {
+        // A vendor's own client on the gateway, pinned so the thinking level reaches the model:
+        // its pair is the vendor's, which MMSP reads for no base URL only, so the row names the
+        // gateway and its key is the group's.
+        expect(env!.envKey, m.modelId).toBe(CLIENT_CREDENTIALS[m.clientType!]!.apiKeyEnv);
+        expect(m.baseUrl, m.modelId).toMatch(/^https:\/\/tokendance\.space\/gateway\//);
+        continue;
+      }
+      if (
         m.provider === "opencode-go" &&
         (m.clientType === "google-genai" || m.clientType === "google-official")
       ) {
@@ -1220,6 +1231,19 @@ describe("fastModeProtocol (which models may be offered MMSP's fast_mode, and on
     expect(fastModeProtocol("claude-fable-5", undefined, "https://api.anthropic.com")).toBe(
       "anthropic",
     );
+  });
+
+  it("MiniMax M3.1 Flash and M4 get no toggle on MiniMax's client, wherever it is pointed; M3 keeps it", () => {
+    // Both answer a priority request at the standard tier, so MiniMax's client refuses fast mode
+    // for them by id: the direct rows and TokenDance's gateway row alike.
+    expect(fastModeProtocol("MiniMax-M3.1-Flash")).toBeUndefined();
+    expect(fastModeProtocol("MiniMax-M4")).toBeUndefined();
+    expect(
+      fastModeProtocol("minimax-m4", "minimax-official", "https://gateway.example.test/v1"),
+    ).toBeUndefined();
+    expect(fastModeProtocol("MiniMax-M3")).toBe("openai");
+    // A generic OpenAI protocol carries service_tier for any id: the gateway decides.
+    expect(fastModeProtocol("minimax/minimax-m4", "openai-responses")).toBe("openai");
   });
 
   it("an id MMSP cannot route gets no toggle either (no client, so no fast tier)", () => {

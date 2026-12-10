@@ -14,8 +14,7 @@ export const zh = {
     label: "公告",
     prev: "上一条公告",
     next: "下一条公告",
-    release0221:
-      "PenguinHarness 0.2.21 已发布：远程机器用上你自己的浏览器、自进化工作台改为插件，查看更新日志",
+    release0222: "PenguinHarness 0.2.22 已发布：插件一次装好、全彩应用图标，查看更新日志",
     penguinGo: "Penguin Go 官方 Token 包上线，Gemini 全系列模型 5 折",
   },
 

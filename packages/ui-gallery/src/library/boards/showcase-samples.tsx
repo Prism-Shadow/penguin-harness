@@ -9,6 +9,7 @@ import {
   Cover,
   ImageIcon,
   type ImageIconSource,
+  pluginArtOf,
   type ProductShot,
   type ShowcaseSlide,
 } from "@prismshadow/penguin-ui";
@@ -103,7 +104,7 @@ export function sampleSlides(
 ): ShowcaseSlide[] {
   return t.slides.map((words, i) => {
     const plugin = SLIDE_PLUGINS[i % SLIDE_PLUGINS.length]!;
-    const cover = <Cover icon={plugIcon(plugin.svg)} />;
+    const cover = <Cover art={pluginArtOf(plugin.seed)} icon={plugIcon(plugin.svg)} />;
     return {
       key: plugin.seed,
       cover,

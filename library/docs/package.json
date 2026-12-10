@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-docs",
-  "version": "0.2.20",
+  "version": "0.2.22",
   "description": "Hot-update engine for $PENGUIN_HOME/docs: collects plugin docs contributions (DocsModule.entries and PluginLibraryModule.docs), merges active plugins with base reference docs, and atomically syncs.",
   "license": "Apache-2.0",
   "author": {

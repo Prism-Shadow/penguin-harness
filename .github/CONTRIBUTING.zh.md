@@ -120,6 +120,7 @@ macOS 和 Windows 在每晚的定时工作流（三个平台上的全量检查�
 PR 若改动了与操作系统相关的输入（plan 任务的摘要会注明），可在合并前用
 `gh workflow run ci.yml --ref <分支> -f platforms=all` 或 `ci:full` 标签跑一遍 macOS 和 Windows。
 标签只在添加的那一刻对 PR 当时的 head 运行一次；之后有新提交时，先移除再重新添加标签（或执行上面的 `gh workflow run` 命令），才会检查新的 head。
+定时的每晚检查一旦失败，会自动开一个 `nightly-failure` issue，列出失败的任务、所在操作系统和最先出现的错误行；之后再失败只在该 issue 下追加评论，下一次全部通过时自动关闭。始终没有分到托管 Runner 的任务单列为 Runner 容量不足，不算测试失败。
 公共构建脚本、lockfile 或无法归类的输入变更会触发全量检查。plan 任务会列出选择结果及原因。
 
 core、server 和 web 在已有的 Linux 测试运行中统计分支与行覆盖率，各分片上传 LCOV 和 JSON 摘要。

@@ -23,7 +23,7 @@ import { DefaultModelsLayer } from "./default-models-layer";
         order: 30,
         title: "Models",
         titleZh: "模型库",
-        icon: "chip",
+        icon: "cube",
         app: { order: 10 },
       },
     ],

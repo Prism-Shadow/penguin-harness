@@ -663,6 +663,14 @@ interface HostedChildState {
   pendingBootstrap: AmspRecord[];
 }
 
+/** A runtime being disposed after the table let go of it, and whose Session it served. */
+interface ReleasingRuntime {
+  sessionId: string;
+  projectId: string;
+  agentId: string;
+  done: Promise<void>;
+}
+
 /** Strips the outermost child session hop from an origin-tagged record. */
 function stripChildOrigin(msg: AmspRecord): { childSessionId: string; record: AmspRecord } | null {
   if (!msg.origin || msg.origin.length === 0) return null;
@@ -736,6 +744,8 @@ export class SessionManager {
   private readonly modelConfigSeen = new Map<string, { table: unknown; models: string }>();
   /** Hosted subagent children tracked while their parent entry is loaded. */
   private readonly hostedChildren = new Map<string, HostedChildState>();
+  /** Runtimes the table let go of without a deletion, still being disposed (see release). */
+  private readonly releasing = new Set<ReleasingRuntime>();
   /** Open streaming fragments and the current run's records (fed by drive, served to GET /messages; see live-tail.ts). */
   private readonly liveTail: LiveTail;
   private readonly sweepTimer: NodeJS.Timeout;
@@ -1094,6 +1104,9 @@ export class SessionManager {
    */
   sessionInUse(sessionId: string): boolean {
     if (this.deletingSessions.has(sessionId)) return true;
+    for (const released of this.releasing) {
+      if (released.sessionId === sessionId) return true;
+    }
     const entry = this.entries.get(sessionId);
     if (entry !== undefined && entryInUse(entry)) return true;
     const root = this.childRoots.get(sessionId);
@@ -1110,6 +1123,9 @@ export class SessionManager {
    */
   agentInUse(projectId: string, agentId: string): boolean {
     if (this.deletingAgents.has(agentKey(projectId, agentId))) return true;
+    for (const released of this.releasing) {
+      if (released.projectId === projectId && released.agentId === agentId) return true;
+    }
     for (const entry of this.entries.values()) {
       if (entry.projectId === projectId && entry.agentId === agentId && entryInUse(entry)) {
         return true;
@@ -2148,6 +2164,7 @@ export class SessionManager {
       if (!entry.stranded || this.entries.get(entry.sessionId) !== entry) return;
       if (entry.status !== "idle" || entry.running !== null || entry.followUps.length > 0) return;
       this.entries.delete(entry.sessionId);
+      this.release(entry, entry.session);
     };
     const ac = new AbortController();
     const gen = entry.session.switchModel({
@@ -2644,19 +2661,7 @@ export class SessionManager {
         pending.push(cleanup);
         continue;
       }
-      if (runtime.disposeSubagents) {
-        pending.push(runtime.disposeSubagents());
-      } else {
-        for (const child of runtime.listBackgroundSubagents?.() ?? []) {
-          runtime.abortBackgroundSubagentRun?.(child.sessionId);
-        }
-      }
-      const dispose = () => runtime.dispose?.();
-      pending.push(
-        runtime === entry.session && entry.running
-          ? entry.running.then(dispose, dispose)
-          : Promise.resolve(dispose()),
-      );
+      pending.push(...this.endRuntime(runtime, runtime === entry.session ? entry.running : null));
     }
     return Promise.allSettled(pending).then((results) => {
       for (const [childSessionId, state] of [...this.hostedChildren]) {
@@ -2674,13 +2679,66 @@ export class SessionManager {
   }
 
   /**
+   * Ends one runtime: its subagent children's rounds stop at once, and its environment (MCP
+   * server processes, the sandbox helper, background processes) is disposed once `drive`, an
+   * in-flight run of it, settles. Returns the pending work, one Promise per step.
+   */
+  private endRuntime(runtime: RuntimeSession, drive: Promise<void> | null): Promise<void>[] {
+    const pending: Promise<void>[] = [];
+    if (runtime.disposeSubagents) {
+      pending.push(runtime.disposeSubagents());
+    } else {
+      for (const child of runtime.listBackgroundSubagents?.() ?? []) {
+        runtime.abortBackgroundSubagentRun?.(child.sessionId);
+      }
+    }
+    const dispose = () => runtime.dispose?.();
+    pending.push(drive ? drive.then(dispose, dispose) : Promise.resolve(dispose()));
+    return pending;
+  }
+
+  /**
+   * Disposes a runtime the table let go of for a reason other than a deletion: idle eviction,
+   * a reload that replaced it, a switch that did not move it, a load a deletion overtook.
+   * Nobody waits on it, so a failure is logged; until it settles it is listed in `releasing`,
+   * so a deletion or shutdown that begins meanwhile waits for it (see releasedFor) and the
+   * Session counts as in use.
+   */
+  private release(
+    owner: { sessionId: string; projectId: string; agentId: string },
+    runtime: RuntimeSession,
+  ): void {
+    const released: ReleasingRuntime = {
+      sessionId: owner.sessionId,
+      projectId: owner.projectId,
+      agentId: owner.agentId,
+      done: Promise.resolve(),
+    };
+    released.done = Promise.resolve()
+      .then(() => Promise.allSettled(this.endRuntime(runtime, null)))
+      .then((results) => {
+        for (const result of results) {
+          if (result.status === "rejected") this.log(`Session cleanup failed: ${result.reason}`);
+        }
+      })
+      .catch((error) => this.log(`Session cleanup failed: ${error}`))
+      .finally(() => this.releasing.delete(released));
+    this.releasing.add(released);
+  }
+
+  /** The disposals still running for released runtimes that `match` picks (see release). */
+  private releasedFor(match: (released: ReleasingRuntime) => boolean): Promise<void>[] {
+    return [...this.releasing].filter(match).map((released) => released.done);
+  }
+
+  /**
    * Before deleting a Project, converge all its active runs and clear them out of the
    * active table. Returns the drive and background-cleanup Promises of the affected entries: the
    * caller (deleteProject) should await them before removing the directory, so that
    * interrupt-cleanup Trace writes don't recreate the directory after deletion.
    */
   abortProject(projectId: string): Promise<void>[] {
-    const runnings: Promise<void>[] = [];
+    const runnings = this.releasedFor((released) => released.projectId === projectId);
     for (const [key, entry] of [...this.entries]) {
       if (entry.projectId !== projectId) continue;
       entry.approvals.denyAll();
@@ -2702,7 +2760,9 @@ export class SessionManager {
    */
   beginAgentDeletion(projectId: string, agentId: string): Promise<void>[] {
     this.deletingAgents.add(agentKey(projectId, agentId));
-    const runnings: Promise<void>[] = [];
+    const runnings = this.releasedFor(
+      (released) => released.projectId === projectId && released.agentId === agentId,
+    );
     for (const [key, entry] of [...this.entries]) {
       if (entry.projectId !== projectId || entry.agentId !== agentId) continue;
       entry.approvals.denyAll();
@@ -2730,12 +2790,13 @@ export class SessionManager {
    */
   beginSessionDeletion(sessionId: string): Promise<void>[] {
     this.deletingSessions.add(sessionId);
+    const runnings = this.releasedFor((released) => released.sessionId === sessionId);
     const entry = this.entries.get(sessionId);
-    if (!entry) return [];
+    if (!entry) return runnings;
     entry.approvals.denyAll();
     entry.abort?.abort();
     this.entries.delete(sessionId);
-    return [this.disposeRemoved(entry)];
+    return [...runnings, this.disposeRemoved(entry)];
   }
 
   endSessionDeletion(sessionId: string): void {
@@ -2761,7 +2822,7 @@ export class SessionManager {
   async shutdown(timeoutMs = 5000): Promise<void> {
     this.closed = true;
     clearInterval(this.sweepTimer);
-    const pending: Promise<void>[] = [];
+    const pending = this.releasedFor(() => true);
     for (const entry of this.entries.values()) {
       entry.approvals.denyAll();
       entry.abort?.abort();
@@ -2832,6 +2893,9 @@ export class SessionManager {
         this.hostedChildren.delete(childSessionId);
       }
       this.entries.delete(key);
+      // Its environment goes with it: the MCP server processes and the sandbox helper it
+      // started would otherwise outlive it, and a resume starts its own.
+      this.release(entry, entry.session);
     }
   }
 
@@ -3010,12 +3074,21 @@ export class SessionManager {
       refusal = err;
     }
     // The Session/Agent was marked for deletion while loading: discard the load result,
-    // don't rebuild the entry (avoids reviving an orphaned Trace).
-    this.assertSessionNotDeleting(row.sessionId);
-    this.assertAgentNotDeleting(row.sessionId);
-    // A deletion can also begin and end within one load: the row is the last word.
+    // don't rebuild the entry (avoids reviving an orphaned Trace). A deletion can also begin
+    // and end within one load: the row is the last word. Either way the runtime just loaded
+    // belongs to nobody, so it is disposed before the refusal goes out.
+    try {
+      this.assertSessionNotDeleting(row.sessionId);
+      this.assertAgentNotDeleting(row.sessionId);
+    } catch (err) {
+      this.release(row, session);
+      throw err;
+    }
     const current = this.deps.sessions.findById(row.sessionId);
-    if (current === null) throw notFound();
+    if (current === null) {
+      this.release(row, session);
+      throw notFound();
+    }
     // A thinking-level PATCH that landed during the (awaited) load updated the row but found
     // no entry to assign, and the loader applied the snapshot's level: re-read the pin.
     const pin = current.thinkingLevel;
@@ -3029,7 +3102,12 @@ export class SessionManager {
       currentId = session.sessionId;
     }
     const retired = existing?.retired ?? new Map<RuntimeSession, Promise<void> | null>();
+    // The runtime this load replaces: kept while background work it owns still runs (see
+    // sweepIdle), disposed now otherwise. One idle eviction already let go of is its own.
     if (existing && hasBackgroundWork(existing.session)) retired.set(existing.session, null);
+    else if (existing && this.entries.get(sessionId) === existing) {
+      this.release(existing, existing.session);
+    }
     const entry: RuntimeEntry = {
       sessionId: currentId,
       ...(retired.size ? { retired } : {}),
