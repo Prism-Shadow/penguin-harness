@@ -307,17 +307,20 @@ export function createRedactor(opts?: RedactorOptions): Redactor {
         if (v === undefined || typeof v === "function" || typeof v === "symbol") continue;
         // If a property name Indicates a named secret and its value is a string, redact value.
         const redactedKey = redactText(k);
-        if (
+        const redactedVal: JsonValue =
           typeof v === "string" &&
           /^(?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|private[_-]?key|secret|token|password|passwd)$/i.test(
             k,
           ) &&
           !keepSet.has(v)
-        ) {
-          out[redactedKey] = "[REDACTED]";
-        } else {
-          out[redactedKey] = sanitizeJsonNode(v, seen);
-        }
+            ? "[REDACTED]"
+            : sanitizeJsonNode(v, seen);
+        Object.defineProperty(out, redactedKey, {
+          value: redactedVal,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
       }
       return out;
     } finally {

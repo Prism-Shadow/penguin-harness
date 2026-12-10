@@ -620,4 +620,17 @@ const callBridge = async (body) => (await fetch("http://127.0.0.1:" + port + "/m
     },
     deniedCode: "approval_denied",
   });
+
+  // 3. Rejects non-enumerable toJSON() and accessor properties in QuickJS with invalid_result
+  const badToJson = await runBatch({
+    script: `
+      const obj = {};
+      Object.defineProperty(obj, "toJSON", { value: () => undefined });
+      return obj;
+    `,
+  });
+  expect(badToJson.result).toMatchObject({
+    status: "fatal",
+    error: { code: "invalid_result" },
+  });
 });

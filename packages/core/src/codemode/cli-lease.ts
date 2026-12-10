@@ -16,8 +16,8 @@ export async function openCodemodeCliLease(
   const lifetime = new AbortController();
   let inFlightCount = 0;
   let used = false;
-  let active: import("node:net").Socket | undefined;
-  let execution: Promise<void> | undefined;
+  const activeSockets = new Set<import("node:net").Socket>();
+  const activeExecutions = new Set<Promise<void>>();
   function respondJson(res: ServerResponse, status: number, body: unknown) {
     if (res.destroyed) return;
     res.writeHead(status, { "content-type": "application/json", connection: "close" });
@@ -44,7 +44,7 @@ export async function openCodemodeCliLease(
           return;
         }
         inFlightCount += 1;
-        active = req.socket;
+        activeSockets.add(req.socket);
         const connection = new AbortController();
         res.once("close", () => connection.abort());
         const signal = AbortSignal.any([lifetime.signal, connection.signal]);
@@ -110,11 +110,15 @@ export async function openCodemodeCliLease(
             } satisfies McpCliResponse);
           } finally {
             inFlightCount = Math.max(0, inFlightCount - 1);
-            active = undefined;
+            activeSockets.delete(req.socket);
           }
         })();
-        execution = current;
-        await current;
+        activeExecutions.add(current);
+        try {
+          await current;
+        } finally {
+          activeExecutions.delete(current);
+        }
         return;
       }
 
@@ -131,11 +135,11 @@ export async function openCodemodeCliLease(
       }
       used = true;
       inFlightCount += 1;
-      active = req.socket;
+      activeSockets.add(req.socket);
       const connection = new AbortController();
       res.once("close", () => connection.abort());
       const signal = AbortSignal.any([lifetime.signal, connection.signal]);
-      execution = (async () => {
+      const current = (async () => {
         const chunks: Buffer[] = [];
         let bytes = 0;
         try {
@@ -181,10 +185,15 @@ export async function openCodemodeCliLease(
           );
         } finally {
           inFlightCount = Math.max(0, inFlightCount - 1);
-          active = undefined;
+          activeSockets.delete(req.socket);
         }
       })();
-      await execution;
+      activeExecutions.add(current);
+      try {
+        await current;
+      } finally {
+        activeExecutions.delete(current);
+      }
     },
   );
   server.setTimeout(10_000, (socket) => {
@@ -207,10 +216,10 @@ export async function openCodemodeCliLease(
     async close() {
       if (lifetime.signal.aborted) return;
       lifetime.abort();
-      active?.destroy();
+      for (const sock of activeSockets) sock.destroy();
       server.close();
       server.closeAllConnections();
-      await execution;
+      await Promise.allSettled([...activeExecutions]);
     },
   };
 }

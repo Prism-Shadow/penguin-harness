@@ -551,7 +551,12 @@ function redactJsonValue(value: JsonValue, values: VaultValues): JsonValue {
   if (value !== null && typeof value === "object") {
     const out: Record<string, JsonValue> = {};
     for (const [k, v] of Object.entries(value)) {
-      out[k] = redactJsonValue(v as JsonValue, values);
+      Object.defineProperty(out, k, {
+        value: redactJsonValue(v as JsonValue, values),
+        enumerable: true,
+        configurable: true,
+        writable: true,
+      });
     }
     return out;
   }
@@ -1524,17 +1529,24 @@ export class McpToolProvider {
       if (server.exposure !== "direct") continue;
       const conn = byServer.get(server.name);
       if (!conn) continue;
-      for (const wrapper of conn.wrappers) {
-        const reserved = this.reservedAliases.get(wrapper.name);
-        if (reserved && reserved.server !== server.name) continue;
-        this.reservedAliases.set(wrapper.name, { server: server.name, tool: wrapper.name });
-        this.byName.set(wrapper.name, wrapper);
-        this.directByName.set(wrapper.name, wrapper);
+      for (const d of conn.discoveredTools) {
+        if (!d.alias || !d.wrapper) continue;
+        const reserved = this.reservedAliases.get(d.alias);
+        if (reserved && (reserved.server !== server.name || reserved.tool !== d.tool)) {
+          this.warn(
+            `MCP server "${server.name}" tool "${d.tool}" flat alias "${d.alias}" collides with already-reserved alias on "${reserved.server}"; skipping flat alias.`,
+          );
+          delete d.alias;
+          continue;
+        }
+        this.reservedAliases.set(d.alias, { server: server.name, tool: d.tool });
+        this.byName.set(d.alias, d.wrapper);
+        this.directByName.set(d.alias, d.wrapper);
         this.defs.push({
-          name: wrapper.name,
-          description: wrapper.definition.description,
-          ...(wrapper.definition.parameters !== undefined
-            ? { parameters: wrapper.definition.parameters }
+          name: d.alias,
+          description: d.wrapper.definition.description,
+          ...(d.wrapper.definition.parameters !== undefined
+            ? { parameters: d.wrapper.definition.parameters }
             : {}),
         });
       }
@@ -1552,6 +1564,7 @@ export class McpToolProvider {
           this.warn(
             `MCP server "${server.name}" tool "${d.tool}" flat alias "${d.alias}" collides with already-reserved alias on "${reserved.server}"; skipping flat alias.`,
           );
+          delete d.alias;
           continue;
         }
         if (this.byName.has(d.alias)) continue;

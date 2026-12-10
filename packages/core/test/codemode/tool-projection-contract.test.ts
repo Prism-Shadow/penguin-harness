@@ -20,6 +20,8 @@ import {
 } from "../../src/codemode/catalog.js";
 import { Environment } from "../../src/environment/environment.js";
 import { projectMcpCallToolResult } from "../../src/environment/mcp/provider.js";
+import { truncateOutputPreview } from "../../src/codemode/budget.js";
+import { createRedactor } from "../../src/security/redactor.js";
 import { createCodemodeToolDefinition } from "../../src/environment/tools/codemode.js";
 import { resolveToolsWithCodemode } from "../../src/environment/tools/registry.js";
 import type {
@@ -592,6 +594,39 @@ describe("PRFC-0044 M3: Tool Catalog, Discovery Helpers & Dual Projection Contra
       });
       expect(huge.status).toBe("fatal");
       expect(!huge.ok && huge.error.code).toBe("result_too_large");
+    });
+
+    it("redacts sensitive key names in truncateOutputPreview, preserves __proto__ as an own property, and blocks HTTP image URLs without a vision model in CodeMode read_file", async () => {
+      const redactor = createRedactor({ vault: {}, hostPaths: [] });
+      const rawObj = JSON.parse(
+        '{"api_key":"custom-token-value","password":"my-db-password","__proto__":{"polluted":true},"normal":"kept"}',
+      );
+      const preview = truncateOutputPreview(rawObj, { redactor });
+      expect(preview.ok).toBe(true);
+      if (preview.ok) {
+        const out = preview.output as Record<string, unknown>;
+        expect(out["api_key"]).toBe("[REDACTED]");
+        expect(out["password"]).toBe("[REDACTED]");
+        expect(out["normal"]).toBe("kept");
+        expect(Object.prototype.hasOwnProperty.call(out, "__proto__")).toBe(true);
+        expect((out as { polluted?: unknown }).polluted).toBeUndefined();
+      }
+
+      // CodeMode read_file with HTTP image URL when session model has no vision model configured
+      const noVisionEnv = new Environment({
+        workspaceDir,
+        toolConfig: { customTools: builtinTools, mcpServers: [] },
+        services: { visionDescriber: { modelId: null } },
+      });
+      const httpImageRes = await driveExecuteTool(
+        noVisionEnv,
+        "read_file",
+        { file_path: "https://example.com/photo.png" },
+        { projection: "codemode" },
+      );
+      expect(httpImageRes.outcome.result?.status).toBe("fatal");
+      expect(httpImageRes.outcome.result?.error?.code).toBe("no_vision_model");
+      await noVisionEnv.dispose();
     });
   });
 });

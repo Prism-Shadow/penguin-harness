@@ -286,6 +286,13 @@ export function registerChatCommand(chat: Command, t: Messages): void {
        * every run is shown, whoever started it. Joined when there is a Session — at once on
        * --resume, at the first message otherwise — and replaced when the chat moves to another.
        */
+      // TTY: raw mode + bracketed paste + PasteFilter; non-TTY (pipe/test): read stdin directly.
+      // The keys come from stdin, or from the console itself where the runtime was given no
+      // stdin (the desktop app's launchers on Windows, the server CLI's console-input.ts).
+      const input = terminalInput();
+      const stdin = input.stream;
+      const isTTY = Boolean(stdin.isTTY);
+
       const composerModes = new Set<string>();
       let view: SessionView | null = null;
       const viewOptions = (sessionId: string): SessionViewOptions => ({
@@ -316,23 +323,24 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       // still under way comes after them (the view draws it once started, below) and is
       // followed before the first prompt.
       if (opts.resume !== undefined && session !== null) {
-        const { view: joinedView, joined } = await SessionView.join(viewOptions(session.sessionId));
-        view = joinedView;
-        out.write(`${t.resumedBanner(session.sessionId, joined.count)}\n`);
-        renderHistory(joined.messages, out, t, { collapseToolOutput: !verbose });
-        if (joined.running) {
-          if (joined.legacy) out.write(`${dim(t.chatServerTooOld())}\n`);
-          out.write(`${dim(t.chatFollowingResumed())}\n`);
-          if (joined.omitted > 0) out.write(`${dim(t.chatRunOmitted(joined.omitted))}\n`);
+        try {
+          const { view: joinedView, joined } = await SessionView.join(
+            viewOptions(session.sessionId),
+          );
+          view = joinedView;
+          out.write(`${t.resumedBanner(session.sessionId, joined.count)}\n`);
+          renderHistory(joined.messages, out, t, { collapseToolOutput: !verbose });
+          if (joined.running) {
+            if (joined.legacy) out.write(`${dim(t.chatServerTooOld())}\n`);
+            out.write(`${dim(t.chatFollowingResumed())}\n`);
+            if (joined.omitted > 0) out.write(`${dim(t.chatRunOmitted(joined.omitted))}\n`);
+          }
+        } catch (err) {
+          input.release();
+          throw err;
         }
       }
 
-      // TTY: raw mode + bracketed paste + PasteFilter; non-TTY (pipe/test): read stdin directly.
-      // The keys come from stdin, or from the console itself where the runtime was given no
-      // stdin (the desktop app's launchers on Windows, the server CLI's console-input.ts).
-      const input = terminalInput();
-      const stdin = input.stream;
-      const isTTY = Boolean(stdin.isTTY);
       let pasteFilter: PasteFilter | null = null;
       let inputStream: NodeJS.ReadableStream = stdin;
       if (isTTY) {

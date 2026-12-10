@@ -71,6 +71,7 @@ const PRELUDE_SOURCE = String.raw`
   const _create = _Object.create;
   const _defineProperty = _Object.defineProperty;
   const _hasOwn = _Object.hasOwn;
+  const _getOwnPropertyNames = _Object.getOwnPropertyNames;
   const _getOwnPropertySymbols = _Object.getOwnPropertySymbols;
   const _getOwnPropertyDescriptor = _Object.getOwnPropertyDescriptor;
   const _isArray = _Array.isArray;
@@ -226,7 +227,8 @@ const PRELUDE_SOURCE = String.raw`
           };
         }
         const ownKeys = _keys(node);
-        if (ownKeys.length !== node.length) {
+        const ownNames = _getOwnPropertyNames(node);
+        if (ownKeys.length !== node.length || ownNames.length !== node.length + 1) {
           return {
             ok: false,
             code: "invalid_result",
@@ -252,8 +254,17 @@ const PRELUDE_SOURCE = String.raw`
               message: "Sparse array hole at " + path + "[" + i + "]",
             };
           }
+          const desc = _getOwnPropertyDescriptor(node, i);
+          if (!desc || !("value" in desc)) {
+            activeAncestors.delete(node);
+            return {
+              ok: false,
+              code: "invalid_result",
+              message: "Accessor property at " + path + "[" + i + "] cannot be losslessly represented as JSON",
+            };
+          }
           if (i > 0) totalBytes += 1;
-          const err = visit(node[i], path + "[" + i + "]");
+          const err = visit(desc.value, path + "[" + i + "]");
           if (err) {
             activeAncestors.delete(node);
             return err;
@@ -272,6 +283,16 @@ const PRELUDE_SOURCE = String.raw`
         };
       }
 
+      const keys = _keys(node);
+      const ownNames = _getOwnPropertyNames(node);
+      if (ownNames.length !== keys.length) {
+        return {
+          ok: false,
+          code: "invalid_result",
+          message: "Non-enumerable properties at " + path + " cannot be losslessly represented as JSON",
+        };
+      }
+
       activeAncestors.add(node);
       totalBytes += 2;
       if (totalBytes > maxBytes) {
@@ -283,7 +304,6 @@ const PRELUDE_SOURCE = String.raw`
         };
       }
 
-      const keys = _keys(node);
       for (let i = 0; i < keys.length; i++) {
         const k = keys[i];
         const keyBytes = utf8ByteLength(k);
@@ -304,7 +324,16 @@ const PRELUDE_SOURCE = String.raw`
             message: "Serialized result exceeds hard byte limit",
           };
         }
-        const v = node[k];
+        const desc = _getOwnPropertyDescriptor(node, k);
+        if (!desc || !("value" in desc)) {
+          activeAncestors.delete(node);
+          return {
+            ok: false,
+            code: "invalid_result",
+            message: "Accessor property '" + k + "' at " + path + " cannot be losslessly represented as JSON",
+          };
+        }
+        const v = desc.value;
         if (v === undefined) {
           activeAncestors.delete(node);
           return {
@@ -328,6 +357,13 @@ const PRELUDE_SOURCE = String.raw`
     if (err) return err;
 
     const json = _stringify(val);
+    if (typeof json !== "string") {
+      return {
+        ok: false,
+        code: "invalid_result",
+        message: "Value could not be serialized to JSON",
+      };
+    }
     const exactBytes = utf8ByteLength(json);
     if (exactBytes < 0) {
       return {

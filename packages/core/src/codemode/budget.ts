@@ -300,6 +300,22 @@ export type TruncateOutputPreviewOutcome =
       error: CodemodeErrorPayload;
     };
 
+const SECRET_KEY_PATTERN =
+  /^(?:api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|auth[_-]?token|private[_-]?key|secret|token|password|passwd)$/i;
+
+function setOwnJsonProperty(
+  target: { [key: string]: JsonValue },
+  key: string,
+  value: JsonValue,
+): void {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    configurable: true,
+    writable: true,
+  });
+}
+
 function redactJsonPreservingSize(value: JsonValue, redactor: Redactor): JsonValue {
   if (value === null || typeof value === "boolean" || typeof value === "number") {
     return value;
@@ -312,7 +328,12 @@ function redactJsonPreservingSize(value: JsonValue, redactor: Redactor): JsonVal
   }
   const out: { [key: string]: JsonValue } = {};
   for (const [k, v] of Object.entries(value)) {
-    out[redactor.redactText(k)] = redactJsonPreservingSize(v, redactor);
+    const redactedKey = redactor.redactText(k);
+    if (typeof v === "string" && SECRET_KEY_PATTERN.test(k)) {
+      setOwnJsonProperty(out, redactedKey, "[REDACTED]");
+    } else {
+      setOwnJsonProperty(out, redactedKey, redactJsonPreservingSize(v, redactor));
+    }
   }
   return out;
 }
@@ -416,11 +437,11 @@ function truncateJsonValueToTokenBudget(
       const valJson = JSON.stringify(v);
       const valTokens = approximateTokens(valJson);
       if (valTokens <= availableForVal) {
-        result[k] = v;
+        setOwnJsonProperty(result, k, v);
         currentTokens = approximateTokens(JSON.stringify(result));
       } else {
         const sub = truncateJsonValueToTokenBudget(v, availableForVal);
-        result[k] = sub.value;
+        setOwnJsonProperty(result, k, sub.value);
         currentTokens = approximateTokens(JSON.stringify(result));
         break;
       }

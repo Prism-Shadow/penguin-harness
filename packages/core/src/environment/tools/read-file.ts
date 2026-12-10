@@ -280,6 +280,13 @@ async function* readImageSource(
   // CodeMode projection (PRFC-0044 §3.5 / §4.5): only probe and validate the image format,
   // returning `{ kind: "image", mimeType }` without base64 injection or visionDescriber calls.
   if (ctx.projection === "codemode") {
+    if (isHttpUrl(source) && describer !== undefined && configuredDescriber(describer) === null) {
+      yield delta(NO_VISION_MODEL_MESSAGE);
+      return {
+        status: "fatal",
+        error: { code: "no_vision_model", message: NO_VISION_MODEL_MESSAGE },
+      };
+    }
     const res = await loadImage(source, ctx.workspaceDir, signal, fs, fs.sandboxed);
     if (!res.ok) {
       if (res.reason === "aborted") return { status: "aborted" };

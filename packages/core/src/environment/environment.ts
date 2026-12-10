@@ -220,6 +220,7 @@ export class Environment implements EnvironmentInterface {
   private readonly lifetime = new AbortController();
   private sequentialCalls: Promise<unknown> = Promise.resolve();
   private mcpCliSeq = 0;
+  private readonly mcpCliCallPermissions = new Map<string, ToolPermission>();
   /** Cached frozen `ToolDefinition[]` returned by `listTools()` for the current context once MCP discovery settles. */
   private frozenListedTools: ToolDefinition[] | null = null;
   /** MCP Server bridge of the running context (null when its config lists no servers): lazily connects and exposes `mcp__<server>__<tool>` entries. */
@@ -883,6 +884,8 @@ export class Environment implements EnvironmentInterface {
     if (name.startsWith("mcp_resource__")) {
       return this.mcp?.resourcePermission(name.slice("mcp_resource__".length));
     }
+    const cliPerm = this.mcpCliCallPermissions.get(name);
+    if (cliPerm !== undefined) return cliPerm;
     return (
       this.tools.get(name)?.definition.permission ??
       this.toolConfig.customTools.find((t) => t.name === name)?.permission ??
@@ -973,7 +976,7 @@ export class Environment implements EnvironmentInterface {
         const outcome: NonNullable<ApprovalContext["outcome"]> = {};
         const decision = context.approve
           ? await context.approve(tc, { signal: context.signal, outcome })
-          : "allow";
+          : "deny";
         if (!context.signal.aborted && context.forward) {
           context.forward(
             approvalDecision(decision, childId, {
@@ -992,8 +995,12 @@ export class Environment implements EnvironmentInterface {
           return {
             ok: false,
             error: {
-              code: outcome.code ?? "approval_denied",
-              message: outcome.message ?? "The MCP resource read was denied.",
+              code: outcome.code ?? (context.approve ? "approval_denied" : "approval_unavailable"),
+              message:
+                outcome.message ??
+                (context.approve
+                  ? "The MCP resource read was denied."
+                  : "No client can answer the MCP resource approval."),
             },
           };
         }
@@ -1017,7 +1024,8 @@ export class Environment implements EnvironmentInterface {
           return { ok: false, error: { code: resolved.code, message: resolved.message } };
         }
         const childId = `${context.toolCallId}_mcp_${++this.mcpCliSeq}`;
-        const toolName = resolved.discovered.alias ?? resolved.tool.name;
+        const toolName =
+          resolved.discovered.alias ?? `mcp_call__${request.server}__${request.tool}`;
         const canonicalArgs = JSON.stringify(request.args ?? {});
         const tc = toolCall({
           name: toolName,
@@ -1025,9 +1033,15 @@ export class Environment implements EnvironmentInterface {
           arguments: canonicalArgs,
         });
         const outcome: NonNullable<ApprovalContext["outcome"]> = {};
-        const decision = context.approve
-          ? await context.approve(tc, { signal: context.signal, outcome })
-          : "allow";
+        this.mcpCliCallPermissions.set(toolName, resolved.discovered.permission);
+        let decision: Awaited<ReturnType<ApproveFn>>;
+        try {
+          decision = context.approve
+            ? await context.approve(tc, { signal: context.signal, outcome })
+            : "deny";
+        } finally {
+          this.mcpCliCallPermissions.delete(toolName);
+        }
         if (!context.signal.aborted && context.forward) {
           context.forward(
             approvalDecision(decision, childId, {
@@ -1046,8 +1060,12 @@ export class Environment implements EnvironmentInterface {
           return {
             ok: false,
             error: {
-              code: outcome.code ?? "approval_denied",
-              message: outcome.message ?? "The MCP tool call was denied.",
+              code: outcome.code ?? (context.approve ? "approval_denied" : "approval_unavailable"),
+              message:
+                outcome.message ??
+                (context.approve
+                  ? "The MCP tool call was denied."
+                  : "No client can answer the MCP tool approval."),
             },
           };
         }

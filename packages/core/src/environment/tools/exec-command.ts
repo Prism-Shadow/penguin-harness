@@ -136,7 +136,10 @@ export function createExecCommandTool(
           ? await executor.readMode().catch(() => undefined)
           : undefined;
       const shouldOpenLease =
-        !background && !ctx.codemodeContext && (codemodeMode === "on" || mcpBridge !== undefined);
+        !background &&
+        !ctx.codemodeContext &&
+        Boolean(ctx.approveCodemodeTool) &&
+        (codemodeMode === "on" || mcpBridge !== undefined);
       const lease = shouldOpenLease
         ? await openCodemodeCliLease(
             codemodeMode === "on" && executor
@@ -159,7 +162,7 @@ export function createExecCommandTool(
                   }
                 }
               : undefined,
-            mcpBridge
+            mcpBridge && ctx.approveCodemodeTool
               ? async (request, requestSignal) => {
                   const reqSignal = AbortSignal.any([
                     requestSignal,
@@ -191,7 +194,7 @@ export function createExecCommandTool(
             : codemodeMode === "on" && lease
               ? { codemodeLease: lease.value }
               : {}),
-          ...(mcpBridge && lease ? { mcpLease: lease.value } : {}),
+          ...(mcpBridge && ctx.approveCodemodeTool && lease ? { mcpLease: lease.value } : {}),
           ...(lease && executor?.dataRoot ? { codemodeDataRoot: executor.dataRoot } : {}),
         });
       } catch (err) {
