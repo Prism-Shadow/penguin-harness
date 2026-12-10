@@ -20,6 +20,12 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+import { sessions } from "../blocks/demo-data"
+
+// The flaky-e2e session's spec, and the Field migration's test file.
+const listSpec = sessions.fixFlaky.files![1]
+const fieldTest = sessions.migrate.files![2].path
+
 export function TraceActivityGroup() {
   return (
     <Trace className="max-w-md">
@@ -31,24 +37,26 @@ export function TraceActivityGroup() {
               <CircleCheckIcon />
             </TraceIcon>
             <TraceTitle>Worked for 1m 12s</TraceTitle>
-            <TraceDescription>5 steps</TraceDescription>
+            <TraceDescription>3 steps</TraceDescription>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent keepMounted>
           <Trace>
             <Reasoning duration={8}>
               <ReasoningTrigger />
-              <ReasoningContent>The cache key includes the commit hash.</ReasoningContent>
+              <ReasoningContent>The test checks the selection before the list has reloaded.</ReasoningContent>
             </Reasoning>
             <Tool>
               <ToolHeader>
-                <ToolTitle>Read <code className="font-mono">scripts/optimize-images.ts</code></ToolTitle>
+                <ToolTitle>Read <code className="font-mono">{listSpec.path}</code></ToolTitle>
               </ToolHeader>
             </Tool>
             <Tool>
               <ToolHeader>
-                <ToolTitle>Edited <code className="font-mono">scripts/optimize-images.ts</code></ToolTitle>
-                <ToolDescription>+4 −2</ToolDescription>
+                <ToolTitle>Edited <code className="font-mono">{listSpec.path}</code></ToolTitle>
+                <ToolDescription>
+                  +{listSpec.added} −{listSpec.removed}
+                </ToolDescription>
               </ToolHeader>
             </Tool>
           </Trace>
@@ -82,7 +90,7 @@ export function TraceActivityGroup() {
                 <ToolTitle>Running <code className="font-mono">pnpm test</code></ToolTitle>
               </ToolHeader>
               <ToolContent>
-                <ToolOutput output="✓ 182 passed" />
+                <ToolOutput output={`✓ ${fieldTest} (3 tests)`} />
               </ToolContent>
             </Tool>
           </Trace>

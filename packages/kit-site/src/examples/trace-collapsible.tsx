@@ -10,6 +10,8 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+import { nodeVersion } from "../blocks/demo-data"
+
 export function TraceCollapsibleDemo() {
   return (
     <div className="w-full max-w-sm">
@@ -25,7 +27,7 @@ export function TraceCollapsibleDemo() {
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
             <CodeBlockContent wrap className="max-h-64">
-              {"$ node --version\nv24.18.0"}
+              {`$ node --version\nv${nodeVersion}`}
             </CodeBlockContent>
           </CodeBlock>
         </TraceCollapsibleContent>

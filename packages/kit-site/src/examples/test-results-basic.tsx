@@ -11,17 +11,25 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
-const tests: { name: string; error?: string }[] = [
-  { name: "formats a price in USD" },
-  { name: "formats a price in EUR" },
-  {
-    name: "rounds to two decimals",
-    error: `Expected "$10.13", received "$10.125"
+import { sessions } from "../blocks/demo-data"
 
-  at Object.<anonymous> (src/format-price.test.ts:31:18)`,
+// The Field migration's tests, on a run before the error was linked to its control.
+const fieldTest = sessions.migrate.files![2].path
+
+const tests: { name: string; error?: string }[] = [
+  { name: "links the label to its control" },
+  {
+    name: "shows the error under the control",
+    error: `expect(element).toHaveAttribute("aria-describedby")
+
+Expected the element to have attribute:
+  aria-describedby
+Received:
+  null
+
+  at Object.<anonymous> (${fieldTest}:31:18)`,
   },
-  { name: "formats zero as free" },
-  { name: "rejects a negative price" },
+  { name: "marks a required field" },
 ]
 
 const failed = tests.filter((test) => test.error).length
@@ -35,9 +43,7 @@ export function TestResultsBasic() {
             <TraceIcon>
               <FlaskConicalIcon />
             </TraceIcon>
-            <TraceTitle>
-              Ran {tests.length} tests, {failed} failed
-            </TraceTitle>
+            <TraceTitle>{`Ran ${tests.length} tests, ${failed} failed`}</TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>

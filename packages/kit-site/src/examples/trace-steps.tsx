@@ -18,7 +18,7 @@ export function TraceSteps() {
       <TraceCollapsible defaultOpen>
         <TraceCollapsibleTrigger>
           <TraceLine status="running">
-            <TraceTitle>Looking into the slow deploy</TraceTitle>
+            <TraceTitle>Looking into the failed Base UI bump</TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent keepMounted>
@@ -29,11 +29,11 @@ export function TraceSteps() {
                   <TraceIcon>
                     <SearchIcon />
                   </TraceIcon>
-                  <TraceTitle>Searched for the checkout build log</TraceTitle>
+                  <TraceTitle>Searched for the Base UI 1.6 release notes</TraceTitle>
                 </TraceLine>
               </TraceCollapsibleTrigger>
               <TraceCollapsibleContent className="flex flex-wrap gap-1.5">
-                <Badge variant="secondary">vercel.com</Badge>
+                <Badge variant="secondary">base-ui.com</Badge>
                 <Badge variant="secondary">github.com</Badge>
               </TraceCollapsibleContent>
             </TraceCollapsible>
@@ -42,7 +42,7 @@ export function TraceSteps() {
                 <TraceIcon>
                   <FileTextIcon />
                 </TraceIcon>
-                <TraceTitle>Read the last twelve deploys</TraceTitle>
+                <TraceTitle>Read the failed session’s log</TraceTitle>
                 <TraceIcon>
                   <ChevronRightIcon />
                 </TraceIcon>
@@ -54,13 +54,13 @@ export function TraceSteps() {
                   <TraceIcon>
                     <SearchIcon />
                   </TraceIcon>
-                  <TraceTitle>Searching for the cache key</TraceTitle>
+                  <TraceTitle>Searching for the breaking change</TraceTitle>
                 </TraceLine>
               </TraceCollapsibleTrigger>
               <TraceCollapsibleContent>
                 <CodeBlock size="sm">
                   <CodeBlockContent wrap className="max-h-64">
-                    cache key image optimization
+                    base ui 1.6 breaking changes
                   </CodeBlockContent>
                 </CodeBlock>
               </TraceCollapsibleContent>

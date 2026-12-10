@@ -12,12 +12,12 @@ import {
 
 const sources = [
   {
-    title: "Install Astro | docs.astro.build",
-    href: "https://docs.astro.build/en/install-and-setup/",
+    title: "Migration from v6 | vite.dev",
+    href: "https://vite.dev/guide/migration",
   },
   {
-    title: "create-astro | npmjs.com",
-    href: "https://www.npmjs.com/package/create-astro",
+    title: "Releases · vitejs/vite | github.com",
+    href: "https://github.com/vitejs/vite/releases",
   },
   {
     title: "Settings: minimumReleaseAge | pnpm.io",

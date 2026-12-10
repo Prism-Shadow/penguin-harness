@@ -18,13 +18,13 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
-const question = "Why is the checkout deploy so slow?"
+const question = "Why does the trace view lag on a long session?"
 
 const reasoning =
-  "The build log shows install and compile finish in under a minute. Image optimization takes almost four, and it reruns on every deploy because the cache key includes the commit hash."
+  "The trace view renders every row of the session at once. Each new line that streams in changes the list, so every row renders again, and a long session has thousands of them."
 
 const answer =
-  "Image optimization is the bottleneck. Key its cache on the lockfile and the image directory instead of the commit hash."
+  "Every row renders again when a line streams in. Memoize the rows and virtualize the list, so only the rows on screen render."
 
 // Timeline of the simulated turn, in ms.
 const THINK_MS = 3600

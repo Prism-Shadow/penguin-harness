@@ -15,22 +15,23 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+// The Field migration session's todo list.
 const todos: { title: string; description?: string; done: boolean }[] = [
   {
-    title: "Write the migration guide",
-    description: "Cover the renamed props and the new data attributes.",
+    title: "Add error and description slots to Field",
+    description: "So a form shows each error under its control.",
     done: true,
   },
-  { title: "Add a changeset", done: true },
+  { title: "Write the Field tests", done: true },
   {
-    title: "Fix the focus ring on the select trigger",
-    description: "It is clipped by overflow-hidden on the field.",
+    title: "Move the settings forms to Field",
+    description: "The settings page still builds its own labels and errors.",
     done: false,
   },
-  { title: "Update the registry snapshots", done: false },
+  { title: "Remove the old form helpers", done: false },
   {
-    title: "Add tests for the combobox",
-    description: "Typing, clearing and keyboard selection.",
+    title: "Run the tests",
+    description: "The kit’s and the web app’s, then the settings page by hand.",
     done: false,
   },
 ]

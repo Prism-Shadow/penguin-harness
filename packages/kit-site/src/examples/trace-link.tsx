@@ -12,6 +12,11 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+import { sessions } from "../blocks/demo-data"
+
+// The kit file the Field migration is changing.
+const fieldFile = sessions.migrate.files![0].path
+
 export function TraceLink() {
   return (
     <Trace className="max-w-sm">
@@ -20,14 +25,14 @@ export function TraceLink() {
           <TraceIcon>
             <FileTextIcon />
           </TraceIcon>
-          <TraceTitle>Read <code className="font-mono">packages/docs/src/lib/docs.ts</code></TraceTitle>
+          <TraceTitle>Read <code className="font-mono">{fieldFile}</code></TraceTitle>
           <TraceIcon>
             <ChevronRightIcon />
           </TraceIcon>
         </TraceLine>
       </a>
       <a
-        href="https://docs.astro.build/en/install-and-setup/"
+        href="https://base-ui.com/react/components/field"
         target="_blank"
         rel="noreferrer"
       >
@@ -36,7 +41,7 @@ export function TraceLink() {
             <GlobeIcon />
           </TraceIcon>
           <TraceTitle>
-            Install Astro | docs.astro.build
+            Field | base-ui.com
             <span className="sr-only"> (opens in a new tab)</span>
           </TraceTitle>
           <TraceIcon>

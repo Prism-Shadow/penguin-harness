@@ -27,6 +27,8 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+import { versions } from "../blocks/demo-data"
+
 // A scripted agent turn. Each step takes `ms` to play out; reasoning and text stream over it.
 type Step =
   | { type: "reasoning"; text: string; ms: number }
@@ -49,7 +51,7 @@ const script: Step[] = [
     text: "CI installs with a frozen lockfile, so the install stops when package.json and pnpm-lock.yaml disagree. I should check what the last commit changed, then reproduce the install.",
     ms: 2400,
   },
-  { type: "tool", command: "pnpm --version", ms: 700, output: "10.18.0" },
+  { type: "tool", command: "pnpm --version", ms: 700, output: versions.pnpm },
   {
     type: "tool",
     command: "git diff --stat HEAD~1 -- package.json pnpm-lock.yaml",

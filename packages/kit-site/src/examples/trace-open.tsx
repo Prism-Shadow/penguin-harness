@@ -14,6 +14,8 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+import { nodeVersion, versions } from "../blocks/demo-data"
+
 export function TraceOpen() {
   const [open, setOpen] = React.useState(false)
 
@@ -31,7 +33,7 @@ export function TraceOpen() {
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
             <CodeBlockContent wrap className="max-h-64">
-              {"$ node --version\nv24.18.0"}
+              {`$ node --version\nv${nodeVersion}`}
             </CodeBlockContent>
           </CodeBlock>
         </TraceCollapsibleContent>
@@ -48,7 +50,7 @@ export function TraceOpen() {
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
             <CodeBlockContent wrap className="max-h-64">
-              {"$ pnpm --version\n10.33.4"}
+              {`$ pnpm --version\n${versions.pnpm}`}
             </CodeBlockContent>
           </CodeBlock>
         </TraceCollapsibleContent>
