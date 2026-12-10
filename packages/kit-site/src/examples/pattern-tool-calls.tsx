@@ -16,7 +16,14 @@ import {
   Trace,
 } from "@prismshadow/penguin-kit"
 
-const reads = ["src/auth/refresh.ts", "src/auth/session.ts", "src/auth/token.ts", "src/api/client.ts"]
+const reads = [
+  "src/auth/refresh.ts",
+  "src/auth/session.ts",
+  "src/auth/token.ts",
+  "src/auth/refresh.test.ts",
+  "src/api/client.ts",
+  "src/api/retry.ts",
+]
 
 export function PatternToolCalls() {
   const [cancelled, setCancelled] = React.useState(false)
@@ -31,7 +38,7 @@ export function PatternToolCalls() {
       {/* Reads in a row fold into one line; it opens to the list. */}
       <Tool state="output-available">
         <ToolHeader>
-          <ToolTitle>Read 4 files</ToolTitle>
+          <ToolTitle>Read 6 files</ToolTitle>
         </ToolHeader>
         <ToolContent>
           <ul className="text-muted-foreground font-mono text-xs">

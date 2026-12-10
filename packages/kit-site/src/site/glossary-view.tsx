@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Badge, Empty, EmptyDescription, EmptyHeader, EmptyTitle, SearchInput } from "@prismshadow/penguin-kit"
+import { Badge, Button, Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle, SearchInput } from "@prismshadow/penguin-kit"
 
 import glossary from "../../content/glossary.json"
 import { usePrefs } from "./prefs"
@@ -26,8 +26,9 @@ const copy = {
     count: (n: number, of: number) => (n === of ? `${of} terms` : `${n} of ${of} terms`),
     term: "Term",
     not: "Don’t use",
-    emptyTitle: "No term matches",
+    emptyTitle: (q: string) => `No term matches “${q}”`,
     emptyBody: "Try the other language.",
+    clear: "Clear search",
   },
   zh: {
     search: "搜索术语",
@@ -36,8 +37,9 @@ const copy = {
     count: (n: number, of: number) => (n === of ? `共 ${of} 个术语` : `${of} 个术语中的 ${n} 个`),
     term: "术语",
     not: "不要用",
-    emptyTitle: "没有匹配的术语",
+    emptyTitle: (q: string) => `没有术语匹配「${q}」`,
     emptyBody: "试试另一种语言。",
+    clear: "清除搜索",
   },
 }
 
@@ -123,6 +125,7 @@ export function Glossary() {
   const { lang } = usePrefs()
   const t = copy[lang]
   const [query, setQuery] = React.useState("")
+  const input = React.useRef<HTMLInputElement>(null)
   const q = fold(query.trim())
   const shown = terms.filter(
     (term) =>
@@ -130,7 +133,7 @@ export function Glossary() {
   )
   return (
     <div className="my-6 flex flex-col gap-4" data-glossary>
-      <SearchInput aria-label={t.search} placeholder={t.placeholder} value={query} onValueChange={setQuery} className="sm:max-w-72" />
+      <SearchInput ref={input} aria-label={t.search} placeholder={t.placeholder} value={query} onValueChange={setQuery} className="sm:max-w-72" />
       <p className="text-muted-foreground text-sm" role="status" aria-live="polite">
         {t.count(shown.length, terms.length)}
       </p>
@@ -189,9 +192,21 @@ export function Glossary() {
       ) : (
         <Empty className="border">
           <EmptyHeader>
-            <EmptyTitle>{t.emptyTitle}</EmptyTitle>
+            <EmptyTitle className="wrap-break-word">{t.emptyTitle(query.trim())}</EmptyTitle>
             <EmptyDescription>{t.emptyBody}</EmptyDescription>
           </EmptyHeader>
+          <EmptyContent>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setQuery("")
+                input.current?.focus()
+              }}
+            >
+              {t.clear}
+            </Button>
+          </EmptyContent>
         </Empty>
       )}
     </div>

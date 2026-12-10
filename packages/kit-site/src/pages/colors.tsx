@@ -155,7 +155,7 @@ export function Palette() {
                 also={t.also}
                 value={values[token] ?? ""}
                 format={format}
-                onCopied={(text) => setAnnouncement(`${t.copied}: ${text}`)}
+                onCopied={(text) => setAnnouncement(`${t.copied}${lang === "zh" ? "：" : ": "}${text}`)}
               />
             ))}
           </div>

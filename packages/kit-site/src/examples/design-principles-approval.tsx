@@ -1,7 +1,5 @@
 "use client"
 
-import { CircleAlertIcon, CircleCheckIcon } from "lucide-react"
-
 import {
   Button,
   CodeBlock,
@@ -12,6 +10,7 @@ import {
   ItemMedia,
   ItemSeparator,
   ItemTitle,
+  StatusIcon,
 } from "@prismshadow/penguin-kit"
 
 /** A numbered pin on the thing it marks; the number is the principle it shows, listed under the
@@ -33,8 +32,8 @@ export function DesignPrinciplesApproval() {
       <div className="rounded-xl border">
         <Item size="sm">
           <ItemContent>
-            <ItemTitle>Nightly dependency audit</ItemTitle>
-            <ItemDescription>Running · 2 min</ItemDescription>
+            <ItemTitle>Migrate settings forms to Field</ItemTitle>
+            <ItemDescription>Running · 14 min</ItemDescription>
           </ItemContent>
         </Item>
         <ItemSeparator />
@@ -42,10 +41,10 @@ export function DesignPrinciplesApproval() {
           <div className="relative">
             <Item size="sm">
               <ItemMedia variant="icon">
-                <CircleAlertIcon className="text-warning" />
+                <StatusIcon status="pending" />
               </ItemMedia>
               <ItemContent>
-                <ItemTitle>Migrate the docs site</ItemTitle>
+                <ItemTitle>Fix flaky e2e in session list</ItemTitle>
                 <ItemDescription>Wants to run a command</ItemDescription>
               </ItemContent>
             </Item>
@@ -53,7 +52,7 @@ export function DesignPrinciplesApproval() {
           </div>
           <div className="flex flex-col gap-3 px-3">
             <CodeBlock size="sm" className="rounded-xl">
-              <CodeBlockContent wrap>pnpm build --filter docs</CodeBlockContent>
+              <CodeBlockContent wrap>git push origin fix/session-list</CodeBlockContent>
             </CodeBlock>
             <div className="flex items-center justify-end gap-2">
               <Pin n={2} className="me-auto" />
@@ -65,11 +64,11 @@ export function DesignPrinciplesApproval() {
         <ItemSeparator />
         <Item size="sm">
           <ItemMedia variant="icon">
-            <CircleCheckIcon className="text-success" />
+            <StatusIcon status="success" />
           </ItemMedia>
           <ItemContent>
-            <ItemTitle>Update the changelog</ItemTitle>
-            <ItemDescription>Done · 12:40</ItemDescription>
+            <ItemTitle>Draft release notes for 0.3</ItemTitle>
+            <ItemDescription>Done · 10:16</ItemDescription>
           </ItemContent>
         </Item>
       </div>

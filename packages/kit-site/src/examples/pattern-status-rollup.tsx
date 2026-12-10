@@ -1,9 +1,9 @@
 import { Status, type RunStatus } from "@prismshadow/penguin-kit"
 
 const sessions: { name: string; status: RunStatus; word: string }[] = [
-  { name: "Refactor auth", status: "running", word: "Running" },
-  { name: "Fix flaky tests", status: "pending", word: "Waiting for approval" },
-  { name: "Release notes", status: "success", word: "Completed" },
+  { name: "Fix flaky e2e in session list", status: "pending", word: "Waiting for approval" },
+  { name: "Migrate settings forms to Field", status: "running", word: "Running" },
+  { name: "Draft release notes for 0.3", status: "success", word: "Done" },
 ]
 
 // The most urgent state first: a group shows the first of these that any of its sessions is in.

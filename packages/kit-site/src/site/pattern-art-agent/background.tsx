@@ -19,6 +19,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 import { floating, Line } from "../pattern-art"
+import { sessionAge, sessionClock, sessions, tokenRefresh } from "../../blocks/demo-data"
 import { C, Pane, StateStage, UserSays, useT } from "./common"
 
 /* Background tasks: leave a run, see that it needs you wherever you are, and come back to what
@@ -51,25 +52,31 @@ function Sessions({ rows }: { rows: Row[] }) {
   )
 }
 
-const fix = { en: "Fix token refresh", zh: "修复令牌刷新" }
+const fix = tokenRefresh.title
+// demo-data's other sessions, with the words and ages every list gives them.
+const { bumpVite, releaseNotes } = sessions
 const others: Row[] = [
   {
-    en: "Upgrade to React 20",
-    zh: "升级到 React 20",
+    ...bumpVite.title,
     status: "running",
-    noteEn: "Running · 3 min",
-    noteZh: "运行中 · 3 分钟",
+    noteEn: `Running · ${sessionAge(bumpVite, "en", true)}`,
+    noteZh: `运行中 · ${sessionAge(bumpVite, "zh")}`,
   },
-  { en: "Release notes", zh: "发布说明", status: "success", noteEn: "Finished", noteZh: "已完成" },
+  {
+    ...releaseNotes.title,
+    status: "success",
+    noteEn: `Done · ${sessionClock(releaseNotes, "en")}`,
+    noteZh: `已完成 · ${sessionClock(releaseNotes, "zh")}`,
+  },
 ]
 
 const running: Row = {
   ...fix,
   status: "running",
-  noteEn: "Running · 12 min",
-  noteZh: "运行中 · 12 分钟",
+  noteEn: `Running · ${tokenRefresh.minutes - 2} min`,
+  noteZh: `运行中 · ${tokenRefresh.minutes - 2} 分钟`,
 }
-const waiting: Row = { ...fix, status: "pending", noteEn: "Needs you", noteZh: "需要你处理" }
+const waiting: Row = { ...fix, status: "pending", noteEn: "Waiting for approval", noteZh: "等待审批" }
 
 function Notification({
   step = false,
@@ -136,16 +143,14 @@ function BrowserTab() {
 function Summary() {
   const t = useT()
   const files = [
-    { path: "src/auth/refresh.ts", add: 18, del: 4 },
-    { path: "src/api/client.ts", add: 9, del: 2 },
-    { path: "src/auth/refresh.test.ts", add: 42, del: 0 },
+    ...tokenRefresh.files.map((f) => ({ path: f.path, add: f.added, del: f.removed })),
   ]
   return (
     <Pane className="flex flex-col gap-3 p-3 text-sm">
       <div className="flex items-center justify-between gap-2">
         <span className="font-medium">{t(fix.en, fix.zh)}</span>
         <Status status="success" className="text-xs">
-          {t("Finished in 14 min", "已完成，用时 14 分钟")}
+          {t(`Finished in ${tokenRefresh.minutes} min`, `已完成，用时 ${tokenRefresh.minutes} 分钟`)}
         </Status>
       </div>
       <Changes>
@@ -167,11 +172,11 @@ function Summary() {
       </Changes>
       <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
         <CircleCheckIcon aria-hidden="true" className="text-success size-3.5" />
-        {t("All 24 tests pass", "24 个测试全部通过")}
+        {t(`All ${tokenRefresh.tests} tests pass`, `${tokenRefresh.tests} 个测试全部通过`)}
       </span>
       <div className="flex flex-wrap justify-end gap-2">
         <Button size="sm" variant="ghost" tabIndex={-1}>
-          {t("Show all 86 steps", "显示全部 86 步")}
+          {t(`Show all ${tokenRefresh.steps} steps`, `显示全部 ${tokenRefresh.steps} 步`)}
         </Button>
         <Button size="sm" tabIndex={-1}>
           {t("Review changes", "审阅改动")}
