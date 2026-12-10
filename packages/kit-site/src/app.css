@@ -375,7 +375,7 @@
   .kit-anatomy > ol {
     /* Two columns read down, then across: 1 2 3 | 4 5. A grid, not CSS columns, which split a
        numbered badge across the column break. */
-    @apply grid list-none grid-cols-1 gap-x-6 gap-y-2 p-0 text-sm sm:grid-flow-col sm:grid-cols-2 sm:grid-rows-2;
+    @apply grid list-none grid-cols-1 gap-x-6 gap-y-2 p-0 text-sm sm:grid-flow-col sm:grid-cols-2 sm:grid-rows-[repeat(2,auto)];
     counter-reset: pin;
   }
   .kit-anatomy > ol > li {
@@ -383,7 +383,7 @@
     counter-increment: pin;
   }
   .kit-anatomy > ol:has(> li:nth-child(5)) {
-    @apply sm:grid-rows-3;
+    @apply sm:grid-rows-[repeat(3,auto)];
   }
   .kit-anatomy > ol > li::before {
     content: counter(pin);
