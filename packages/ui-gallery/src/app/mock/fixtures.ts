@@ -507,7 +507,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
   };
   const agentConfig = (agent: AgentSummary, full: boolean): AgentConfigResponse => ({
     agentsMd: agentsMdOf(agent),
-    systemConfigYaml: `version: ${agent.version}\nkernel_version: "2026-09-11"\nname: ${agent.name}\nmodel:\n  thinking_level: medium\n  max_tokens: 32000\ncompaction:\n  max_context_length: 800000\n  mode: summarize\n`,
+    systemConfigYaml: `version: ${agent.version}\nkernel_version: "2026-09-11"\nname: ${agent.name}\nmodel:\n  thinking_level: medium\n  max_tokens: 128000\ncompaction:\n  max_context_length: 800000\n  mode: summarize\n`,
     config: {
       name: agent.name,
       description: agent.description,
@@ -518,7 +518,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       kernelOutdated: agent.kernelOutdated,
       systemPrompt,
       maxTurns: 40,
-      model: { maxTokens: 32_000, thinkingLevel: "medium", timeoutMs: 120_000 },
+      model: { maxTokens: 128_000, thinkingLevel: "medium", timeoutMs: 120_000 },
       compaction: {
         maxContextLength: 800_000,
         maxSessionTurns: 60,

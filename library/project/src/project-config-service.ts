@@ -2349,7 +2349,7 @@ export class ProjectConfigService implements ProjectConfigStore {
   /**
    * Penguin Go's catalog, merged into its group. A model the platform advertises and the group
    * lacks is added with the platform's list price, context
-   * window, vision flag, display name and routing, and its promotion is stored beside it
+   * window, output limit (when reported), vision flag, display name and routing, and its promotion is stored beside it
    * (web.db). Its protocol and endpoint are stored per field against the group's
    * `[providers.penguin-go]` table in the file (the built-in catalog is not consulted): a field
    * the table holds is followed, the row storing only where it differs from the platform's
@@ -2434,6 +2434,9 @@ export class ProjectConfigService implements ProjectConfigStore {
         model_id: model.modelId,
         display_name: model.displayName,
         context_window: model.contextWindow,
+        ...(model.maxOutputTokens !== undefined
+          ? { max_output_tokens: model.maxOutputTokens }
+          : {}),
         vision: model.supportsVision,
         pricing: platformPricingTable(model.pricing),
         ...(group?.client_type === undefined ||

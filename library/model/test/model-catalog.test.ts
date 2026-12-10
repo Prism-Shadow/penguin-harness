@@ -708,6 +708,9 @@ describe("model-catalog", () => {
       expect(entry.provider).toBe(cat.provider);
       expect(entry.model_id).toBe(cat.modelId);
       expect(entry.context_window).toBe(cat.contextWindow);
+      // The model's own output limit is a fact like the window: the row carries it exactly
+      // where the catalog states one, so a request to that model is clamped to it.
+      expect(entry.max_output_tokens, entry.model_id).toBe(cat.maxOutputTokens);
       // A Project stores the catalog's LIST price (a scheduled row's PEAK price), never a
       // discounted one: a promotion is seeded beside it as a fraction (presetPromotions), and
       // baking either rate in would make the number on disk depend on which promotion was

@@ -83,6 +83,7 @@ import { ToolCallIdAllocator, stripToolCallIdSuffix } from "./tool-call-ids.js";
 import {
   approximateMessagesTokens,
   approximateTokens,
+  DEFAULT_CONTEXT_WINDOW,
   effectiveMaxOutputTokens,
   resolveContextWindow,
 } from "./context-limits.js";
@@ -719,7 +720,9 @@ export class GenerativeModel implements LLMInterface {
   private readonly toolCallIds: ToolCallIdAllocator;
   /** Configured output cap (`GenerativeModelConfig.maxTokens`); the per-request clamp derives the effective cap from it (see effectiveMaxTokens). */
   private readonly configuredMaxTokens: number | undefined;
-  /** Model context window; `undefined` when unconfigured (or implausibly small, see resolveContextWindow) — the per-request clamp then disables itself rather than clamp against an assumption. */
+  /** The model's own output limit (`GenerativeModelConfig.maxOutputTokens`); a third ceiling in the per-request clamp. */
+  private readonly modelOutputCap: number | undefined;
+  /** Model context window; `undefined` when unconfigured (or implausibly small, see resolveContextWindow) — the per-request clamp then reasons from DEFAULT_CONTEXT_WINDOW. */
   private readonly contextWindow: number | undefined;
   /**
    * Construction-time estimate of the fixed request prefix (system prompt + tool schemas):
@@ -782,6 +785,7 @@ export class GenerativeModel implements LLMInterface {
     this.requestTimeoutMs = config.requestTimeoutMs ?? 600000;
     this.toolCallIds = config.toolCallIds ?? new ToolCallIdAllocator();
     this.configuredMaxTokens = config.maxTokens;
+    this.modelOutputCap = config.maxOutputTokens;
     this.contextWindow = resolveContextWindow(config.contextWindow);
     this.baseInputTokens =
       approximateTokens(config.systemPrompt ?? "") +
@@ -826,12 +830,12 @@ export class GenerativeModel implements LLMInterface {
   }
 
   /**
-   * Per-request output cap: `min(configured max_tokens, context_window − estimated input −
-   * safety margin)`, floored — recomputed for every request (compaction requests included:
+   * Per-request output cap: `min(configured max_tokens, the model's own output cap,
+   * context_window − estimated input − safety margin)`, the window term floored — recomputed for every request (compaction requests included:
    * they run through the same path, exactly when the context is largest) from the freshest
    * input knowledge this object has: the last completed request's real `token_usage` total
    * plus a character-heuristic estimate of the newly appended messages (no tokenizer;
-   * see context-limits.ts). Fixes issue #218: a fixed cap (the seeded 32000) that ignores
+   * see context-limits.ts). Fixes issue #218: a fixed cap (then the seeded 32000) that ignored
    * the input made every request to a small-window model (e.g. a 32k vLLM) fail provider
    * validation with a non-retryable 400.
    *
@@ -842,11 +846,14 @@ export class GenerativeModel implements LLMInterface {
    * is misconfigured, where a deterministic small cap beats a provider rejection.
    * `undefined` = no positive cap configured: the key stays off the wire and the provider's
    * own remaining-window default applies (the existing `-1` contract). Without a configured
-   * `contextWindow` the clamp is off entirely (see effectiveMaxOutputTokens).
+   * `contextWindow` the window term uses the assumed DEFAULT_CONTEXT_WINDOW (see
+   * effectiveMaxOutputTokens).
    *
-   * A hard clamp — the derived cap dropping below half the configured one — is announced
-   * once per distinct value on stderr with the numbers involved, so a shaved `max_tokens`
-   * is diagnosable from the log instead of surfacing only as an opaque failed/short turn.
+   * A hard clamp — the window term dropping the cap below half of the smaller of the
+   * configured cap and the model's own (the model's cap binding is the normal state, not
+   * news) — is announced once per distinct value on stderr with the numbers involved, so a
+   * shaved `max_tokens` is diagnosable from the log instead of surfacing only as an opaque
+   * failed/short turn.
    */
   private effectiveMaxTokens(newMessages: AmspRecord[]): number | undefined {
     const estimatedInput = this.lastRequestTotal + approximateMessagesTokens(newMessages);
@@ -854,17 +861,27 @@ export class GenerativeModel implements LLMInterface {
       this.configuredMaxTokens,
       this.contextWindow,
       estimatedInput,
+      this.modelOutputCap,
     );
+    // The ceiling the window term is measured against: same rule as effectiveMaxOutputTokens.
+    const ceiling =
+      derived === undefined
+        ? undefined
+        : effectiveMaxOutputTokens(this.configuredMaxTokens, Infinity, 0, this.modelOutputCap);
     if (
       derived !== undefined &&
-      this.configuredMaxTokens !== undefined &&
-      derived < this.configuredMaxTokens / 2 &&
+      ceiling !== undefined &&
+      derived < ceiling / 2 &&
       derived !== this.lastWarnedCap
     ) {
       this.lastWarnedCap = derived;
+      const window =
+        this.contextWindow !== undefined
+          ? `context_window ${this.contextWindow}`
+          : `assumed context_window ${DEFAULT_CONTEXT_WINDOW}`;
       process.stderr.write(
-        `[penguin] output cap clamped hard: max_tokens ${this.configuredMaxTokens} -> ${derived} ` +
-          `(context_window ${this.contextWindow}, estimated input ${estimatedInput})\n`,
+        `[penguin] output cap clamped hard: max_tokens ${ceiling} -> ${derived} ` +
+          `(${window}, estimated input ${estimatedInput})\n`,
       );
     }
     return derived;

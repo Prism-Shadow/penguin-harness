@@ -113,12 +113,20 @@ export interface ModelEntry {
   vision?: boolean;
   /**
    * Per-model max output tokens (the request's output cap, i.e. GenerativeModelConfig.maxTokens):
-   * when set it wins over the Agent's `system_config.model.max_tokens` — the fit is a model trait
-   * (the seeded per-Agent default of 32000 cannot fit into e.g. a 32768-token context window
-   * together with any prompt, and the upstream rejects the request outright). Unset = inherit
-   * the Agent value. User-only, never preset by the builtin catalog.
+   * when set it wins over the Agent's `system_config.model.max_tokens`, so a user can pin a
+   * model lower (or higher) than the Agent's ceiling. Unset = inherit the Agent value. Either
+   * way the request is still clamped to `max_output_tokens` and the window. User-only, never
+   * preset by the builtin catalog.
    */
   max_tokens?: number;
+  /**
+   * The model's own output-token limit, as its provider publishes it: a fact about the model,
+   * like `context_window`, not a preference. Every request's output cap is at most this
+   * (GenerativeModelConfig.maxOutputTokens, llm/context-limits.ts effectiveMaxOutputTokens).
+   * Written where the catalog (or a Penguin Go delivery) knows it, onto the rows a new Project,
+   * "Add new models" and "Restore defaults" store; absent = unknown, and the term takes no part.
+   */
+  max_output_tokens?: number;
   /**
    * Per-model fast mode (MMSP UniConfig `fast_mode`): opts session requests into the
    * provider's faster serving tier at premium pricing (OpenAI-protocol clients send
@@ -1162,6 +1170,10 @@ export async function addModel(
   const maxTokens = entry.max_tokens ?? existing?.max_tokens;
   if (maxTokens !== undefined) {
     modelEntry.max_tokens = maxTokens;
+  }
+  // A provider fact the catalog wrote, not something this call sets: kept as-is on upsert.
+  if (existing?.max_output_tokens !== undefined) {
+    modelEntry.max_output_tokens = existing.max_output_tokens;
   }
   // Only `true` is persisted (absent = off): an explicit `false` clears the stored annotation
   // instead of writing `fast_mode = false`, and a hand-edited `false` normalizes to absent.
