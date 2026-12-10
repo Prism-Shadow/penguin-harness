@@ -36,6 +36,12 @@ describe("kit strings (F1-api-017)", () => {
     expect(Object.keys(kitStrings.zh).sort()).toEqual(Object.keys(kitStrings.en).sort())
   })
 
+  it("uses typographic quotes in English (DESIGN.md §Voice)", () => {
+    // Every en value is UI text, never code: a straight mark in one reaches the screen.
+    const straight = Object.entries(kitStrings.en).filter(([, v]) => /['"]/.test(v))
+    expect(straight).toEqual([])
+  })
+
   it("uses one English word per run state", () => {
     expect(kitStrings.en.statusSuccess).toBe(kitStrings.en.toolCompleted)
     expect(kitStrings.en.stepCompleted).toBe(kitStrings.en.toolCompleted)

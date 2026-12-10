@@ -10,7 +10,8 @@
  * Blocking: 37 (a tooltip, title or aria-label equal to the element's visible text), 38 (a
  * description, lead or hint that opens "This page…", "Manage your…", "Welcome…", 本页、管理你的、欢迎…),
  * 42 (a page for people that reads as a spec) and 43 (a straight apostrophe or quote in an English UI
- * string of a demo, block or site file: DESIGN.md §Voice asks for ’ “ ”; straight marks are for code).
+ * string of a demo, block or site file, or of the kit's en dictionary in kit-provider.tsx: DESIGN.md
+ * §Voice asks for ’ “ ”; straight marks are for code).
  * Warnings, printed with counts: 36 (a description that echoes its title), 39 (length budget per
  * kind), 40 (more than half the cards in a file carry a description), 41 (the same description on
  * sibling cards or charts).
@@ -615,6 +616,16 @@ for (const lang of ["en", "zh"]) {
     else if (isObj(o)) for (const [kk, v] of Object.entries(o)) walk(v, kk)
   }
   walk(parse(kitProvider).tables[lang])
+}
+// 43 on the kit's en dictionary: every value there is UI text, a label or a sentence, never code,
+// so any straight ' or " in it is a fault (its {placeholders} hold neither).
+{
+  const walk43 = (o) => {
+    if (isLeaf(o)) {
+      if (/['"]/.test(o.s)) report("43", o.file, o.line, "en", o.s, "use ’ “ ” in prose")
+    } else if (isObj(o)) for (const v of Object.values(o)) walk43(v)
+  }
+  walk43(parse(kitProvider).tables.en)
 }
 
 // Unit dedupe: the same string reached from its table and from the JSX that renders it.
