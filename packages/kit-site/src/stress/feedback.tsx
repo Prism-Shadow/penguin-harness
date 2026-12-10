@@ -63,7 +63,7 @@ const normal = {
       { variant: "destructive", title: "gpu-runner went offline", description: "2 sessions stopped. Reconnect the machine to resume them.", action: "Reconnect" },
     ],
     toastOne: { type: "success", title: "Session archived", description: "Fix flaky e2e in session list", action: "Undo" } as ToastSpec,
-    toastError: { type: "error", title: "Couldn't reach build-box-02", description: "SSH timed out after 30 seconds.", action: "Retry" } as ToastSpec,
+    toastError: { type: "error", title: "Couldn’t reach build-box-02", description: "SSH timed out after 30 seconds.", action: "Retry" } as ToastSpec,
     toastProgress: { title: "Uploading the workspace", description: "45 of 120 files", progress: 37.5 } as ToastSpec,
     toastStack: [
       { type: "info", title: "Opus 5.5 is now the default model" },
@@ -128,10 +128,10 @@ const worst: Record<"en" | "zh", Copy> = {
       { variant: "info", title: "i", description: `Synced 1,234,567 sessions from ${EMAIL}.`, action: "" },
       { variant: "success", title: `${LONG_MACHINE} is connected`, description: "", action: "" },
       { variant: "warning", title: "⚠️ Weekly budget at 100% for Northwind Industries Holdings (EMEA, APAC and Americas)", description: "New sessions pause until Monday at 00:00 UTC. Ask an admin to raise the limit or move sessions to a local model.", action: "Raise" },
-      { variant: "destructive", title: "Couldn't write the file", description: `EACCES: permission denied, open '${PATH}/src/tools/shell/__fixtures__/output.log'`, action: "Open folder in Finder" },
+      { variant: "destructive", title: "Couldn’t write the file", description: `EACCES: permission denied, open '${PATH}/src/tools/shell/__fixtures__/output.log'`, action: "Open folder in Finder" },
     ],
     toastOne: { type: "success", title: `Archived “Refactor every settings form in packages/web to use the new Field component on ${LONG_MACHINE}”`, description: "", action: "Undo archive" },
-    toastError: { type: "error", title: `Couldn't reach ${LONG_MACHINE}`, description: `ssh: connect to host ${LONG_MACHINE}.eu-central-1.compute.internal port 22: Operation timed out after 1,234,567 ms. Ask ${EMAIL} to check the firewall.`, action: "Details", details: true },
+    toastError: { type: "error", title: `Couldn’t reach ${LONG_MACHINE}`, description: `ssh: connect to host ${LONG_MACHINE}.eu-central-1.compute.internal port 22: Operation timed out after 1,234,567 ms. Ask ${EMAIL} to check the firewall.`, action: "Details", details: true },
     toastProgress: { title: `Uploading 1,234,567 files from ${PATH} to ${LONG_MACHINE}`, description: `1,234,566 of 1,234,567 files, 98.7 GB of 98.7 GB`, progress: 99.99 },
     toastStack: [
       { type: "info", title: "i" },

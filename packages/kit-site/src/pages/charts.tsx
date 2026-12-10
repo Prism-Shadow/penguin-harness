@@ -118,7 +118,7 @@ const TYPES = chartTypes.map((x) => ({ ...x, icon: icons[x.id] }))
 const STRINGS = {
   en: {
     title: "Charts for agent dashboards",
-    lead: "Built on Recharts, in the kit's chart colors.",
+    lead: "Built on Recharts, in the kit’s chart colors.",
     browse: "Browse charts",
     docs: "Documentation",
     types: "Chart types",
