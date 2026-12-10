@@ -7,7 +7,7 @@
  * the slides orange, messaging sky, traces teal, the terminal graphite — and half on the white
  * tile with a vivid object, so the grid reads varied and every app its own.
  */
-import { circle, ellipse, poly, polyline, rect, ring, spark } from "./art-shapes";
+import { circle, ellipse, poly, polyline, rect, spark } from "./art-shapes";
 import { deep, gloss, lit, pale, porcelain, t, W } from "./art-paints";
 import type { AppArt } from "./app-art";
 import { ART_NIGHT as N } from "./app-art-palette";
@@ -395,29 +395,35 @@ export const BENCHMARK_ART: AppArt = {
 // ---------------------------------------------------------------------- the default
 
 /**
- * Any app without its own — a third party's, one an Agent wrote: the blank icon's template, a
- * pale grey square with its guide circle and the corner lines running to it, and a blue dot where
- * the app's own drawing would go. One round guide in a plain square, so it reads apart from the
- * App Center's four tiles even small and grey.
+ * Any app without its own — a third party's, one an Agent wrote: an app's window, the plainest
+ * picture of "an app with a screen". A blue frame, three white dots on its title bar, and on the
+ * white pane a pale sidebar, a yellow card and a line of text. A wide light pane in a blue frame,
+ * so it reads apart from the App Center's four tiles, the terminal's dark screen and A2UI's white
+ * card, even small and grey.
  */
 export const DEFAULT_APP_ART: AppArt = {
   tile: "white",
   hue: "blue",
-  glyph: ICONS.appTemplate,
+  glyph: ICONS.appLayout,
   layers: [
-    { d: rect(6.5, 6.5, 35, 35, 10), fill: [t("graphite", 100), t("graphite", 200)] },
-    { d: ring(24, 24, 12.5, 2.6), fill: t("graphite", 300) },
+    { d: rect(5, 7.5, 38, 33, 7.5), fill: lit("blue") },
+    { d: rect(8.5, 15, 31, 22, 4), fill: [W, t("blue", 100)] },
     {
-      d:
-        polyline(11, 11, 15.2, 15.2) +
-        polyline(37, 11, 32.8, 15.2) +
-        polyline(11, 37, 15.2, 32.8) +
-        polyline(37, 37, 32.8, 32.8),
-      fill: t("graphite", 200),
-      stroke: 2,
+      d: circle(11.5, 11.2, 1.6) + circle(16, 11.2, 1.6) + circle(20.5, 11.2, 1.6),
+      fill: W,
+      opacity: 0.9,
       fine: true,
     },
-    { d: circle(24, 24, 7.5), fill: lit("blue") },
-    gloss(ellipse(24, 20.8, 4, 2), 0.45),
+    { d: rect(11.5, 18, 6, 16, 3), fill: t("blue", 200) },
+    { d: rect(20.5, 18, 16, 9.5, 2.5), fill: [t("yellow", 300), t("yellow", 500)] },
+    { d: rect(20.5, 30.5, 12, 3.4, 1.7), fill: t("blue", 200), fine: true },
+    gloss(rect(7.5, 9, 33, 4, 2), 0.25),
+  ],
+  // The round mark: the same window filling more of the disc, its pane and parts bolder.
+  mark: [
+    { d: rect(4, 7, 40, 34, 8), fill: lit("blue") },
+    { d: rect(8, 14, 32, 23.5, 4.5), fill: [W, t("blue", 100)] },
+    { d: rect(11.5, 17.5, 7, 16.5, 3.5), fill: t("blue", 200) },
+    { d: rect(21.5, 17.5, 15, 11, 3), fill: [t("yellow", 300), t("yellow", 500)] },
   ],
 };
