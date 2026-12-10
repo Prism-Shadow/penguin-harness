@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:3c6e0b553b2e */}
+{/* en: sha256:245fc2aca04a */}
 
 <ComponentPreview name="animated-number-demo" />
 
@@ -42,9 +42,9 @@ import { AnimatedNumber } from "@prismshadow/penguin-kit"
 
 | 属性 | 类型 | 默认值 | 说明 |
 | ----------- | ----------------------------- | ---------------- | ------------------------------------------------------------ |
-| `value` | `number` | - | 要显示的数字。 |
+| `value` | `number` | - | 变化时从旧值滚动到新值。 |
 | `spring` | `SpringPreset` | `spring.effects.default` | 计数用的弹簧，见[动效](/design/motion)。 |
-| `format` | `Intl.NumberFormatOptions` | - | 数字的格式。 |
+| `format` | `Intl.NumberFormatOptions` | - | 传给 `Intl.NumberFormat` 的选项，比如货币或紧凑写法。 |
 | `locales` | `Intl.LocalesArgument` | `KitProvider` 的语言区域 | 格式化用的语言区域。 |
 | `formatter` | `(value: number) => string` | - | 格式化显示的每个值，会覆盖 `format`。 |
 | `className` | `string` | - | 加到数字上的额外类名。 |

@@ -77,11 +77,11 @@ function MachineForm({ className }: React.ComponentProps<"form">) {
     >
       <div className="grid gap-3">
         <Label htmlFor="machine-name">Name</Label>
-        <Input id="machine-name" defaultValue="build-01" />
+        <Input id="machine-name" defaultValue="build-box-02" />
       </div>
       <div className="grid gap-3">
         <Label htmlFor="machine-address">Address</Label>
-        <Input id="machine-address" defaultValue="10.0.4.12:7391" />
+        <Input id="machine-address" defaultValue="10.0.4.18:7391" />
       </div>
       <Button type="submit">Save changes</Button>
     </form>

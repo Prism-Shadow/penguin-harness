@@ -80,8 +80,10 @@
     @apply wrap-break-word font-medium group-has-[>svg]/alert:col-start-2;
   }
 
+  /* Balanced, not pretty: Chromium's pretty still left a Chinese description's last word
+     (「模型。」) alone on its line. Past six lines Chromium stops balancing and wraps as usual. */
   .pk-alert-description {
-    @apply wrap-break-word col-span-full group-has-[>svg]/alert:col-start-2 text-muted-foreground text-sm text-pretty [&_p:not(:last-child)]:mb-4;
+    @apply wrap-break-word col-span-full group-has-[>svg]/alert:col-start-2 text-muted-foreground text-sm text-balance [&_p:not(:last-child)]:mb-4;
   }
 
   .pk-alert-action {

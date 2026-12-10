@@ -1204,7 +1204,7 @@ import { EllipsisIcon } from "lucide-react"
 <ChatHeader>
   <ChatHeaderContent>
     <ChatHeaderTitle>Fix flaky e2e in session list</ChatHeaderTitle>
-    <ChatHeaderDescription>Claude Opus 5.5</ChatHeaderDescription>
+    <ChatHeaderDescription>Claude Sonnet 5.5</ChatHeaderDescription>
   </ChatHeaderContent>
   <ChatHeaderActions>
     <Button variant="ghost" size="icon-sm" aria-label="More">

@@ -737,7 +737,6 @@ Picks a date, a range or a time in a field that opens a calendar.
 "use client"
 
 import * as React from "react"
-import { format } from "date-fns"
 import { CalendarIcon } from "lucide-react"
 
 import { cn } from "@prismshadow/penguin-kit"
@@ -764,7 +763,7 @@ export function DatePickerDemo() {
         }
       >
         <CalendarIcon />
-        {date ? format(date, "MMM d, yyyy") : <span>Pick a date</span>}
+        {date ? date.toLocaleDateString(undefined, { dateStyle: "medium" }) : <span>Pick a date</span>}
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0">
         <Calendar mode="single" selected={date} onSelect={setDate} />

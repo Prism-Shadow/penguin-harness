@@ -322,7 +322,7 @@ import {
 ```tsx
 <Avatar>
   <AvatarImage src="/avatars/02.png" />
-  <AvatarFallback>MC</AvatarFallback>
+  <AvatarFallback>ML</AvatarFallback>
 </Avatar>
 ```
 

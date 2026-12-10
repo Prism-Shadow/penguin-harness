@@ -1,10 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { format } from "date-fns"
 import { CalendarIcon } from "lucide-react"
 
-import { Calendar } from "@prismshadow/penguin-kit"
+import { Calendar, useKitLocale } from "@prismshadow/penguin-kit"
 import { Field, FieldLabel } from "@prismshadow/penguin-kit"
 import {
   InputGroup,
@@ -18,12 +17,19 @@ import {
   PopoverTrigger,
 } from "@prismshadow/penguin-kit"
 
-function formatDate(date: Date | undefined) {
+/** The date in the page's language: "Dec 10, 2026" or 「2026年12月10日」. */
+function formatDate(date: Date | undefined, locale: string) {
   if (!date) {
     return ""
   }
 
-  return format(date, "MMM d, yyyy")
+  return date.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", { year: "numeric", month: "short", day: "numeric" })
+}
+
+/** Reads what was typed: "Dec 10, 2026", 2026-12-10, or 「2026年12月10日」. */
+function parseDate(text: string) {
+  const zh = /^\s*(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?\s*$/.exec(text)
+  return zh ? new Date(Number(zh[1]), Number(zh[2]) - 1, Number(zh[3])) : new Date(text)
 }
 
 function isValidDate(date: Date | undefined) {
@@ -34,12 +40,13 @@ function isValidDate(date: Date | undefined) {
 }
 
 export function DatePickerInput() {
+  const locale = useKitLocale()
   const [open, setOpen] = React.useState(false)
   const [date, setDate] = React.useState<Date | undefined>(
     () => new Date()
   )
   const [month, setMonth] = React.useState<Date | undefined>(date)
-  const [value, setValue] = React.useState(formatDate(date))
+  const [value, setValue] = React.useState(formatDate(date, locale))
 
   return (
     <Field className="mx-auto w-48">
@@ -48,9 +55,9 @@ export function DatePickerInput() {
         <InputGroupInput
           id="date-required"
           value={value}
-          placeholder={formatDate(new Date())}
+          placeholder={formatDate(new Date(), locale)}
           onChange={(e) => {
-            const date = new Date(e.target.value)
+            const date = parseDate(e.target.value)
             setValue(e.target.value)
             if (isValidDate(date)) {
               setDate(date)
@@ -92,7 +99,7 @@ export function DatePickerInput() {
                 onMonthChange={setMonth}
                 onSelect={(date) => {
                   setDate(date)
-                  setValue(formatDate(date))
+                  setValue(formatDate(date, locale))
                   setOpen(false)
                 }}
               />

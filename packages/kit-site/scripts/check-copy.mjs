@@ -563,7 +563,8 @@ for (const dir of ["content/components", "content/docs", "content/patterns", "co
 
 // ---- 43: typographic quotes in English UI strings (DESIGN.md §Voice) -----------------------------
 // Every string literal, template and JSX text in the demos, blocks and site files that reads as
-// English prose: an apostrophe inside a word (don't) or a quoted phrase ("Close"). Not code: a string
+// English prose: an apostrophe inside a word (don't) or a quoted phrase ("Close"). A template literal
+// of several lines with no code punctuation is read line by line. Not code: a string
 // with code punctuation in it ({ } < > = ; ( ) or a backtick), a token joined by _ or / or a
 // command-line flag (terminal output, a model id), a className, a URL or path, an import, or any
 // string with Chinese in it.
@@ -581,10 +582,16 @@ function straightQuotes(file) {
     // JSX text spans lines, so its whitespace collapses to one space before the prose test.
     else if (ts.isJsxText(node)) text = node.getText(sf).replace(/\s+/g, " ")
     if (text != null) {
-      // Entities (&apos; &quot;) decode first: their ";" is not code punctuation.
-      const shown = decode(text)
-      const prose = /[A-Za-z]{2,} [A-Za-z]/.test(shown.replace(/'/g, "")) && !/[{}<>=;()`\\]|\n|https?:|^\.?\/|\w[_/]\w|\s--?[a-z]/.test(shown) && !/[\u3400-\u9fff]/.test(shown)
-      if (prose && STRAIGHT.test(shown)) out.push({ line: lineOf(sf, node), text: text.trim() })
+      const isTemplate = ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)
+      // A template of several lines with no code punctuation in it is prose in paragraphs (a long
+      // reply, a message): each line is tested on its own. Any other string with a line break is code.
+      const parts = isTemplate && text.includes("\n") && !/[{}<>=;]/.test(text) ? text.split("\n") : [text]
+      for (const part of parts) {
+        // Entities (&apos; &quot;) decode first: their ";" is not code punctuation.
+        const shown = decode(part)
+        const prose = /[A-Za-z]{2,} [A-Za-z]/.test(shown.replace(/'/g, "")) && !/[{}<>=;()`\\]|\n|https?:|^\.?\/|\w[_/]\w|\s--?[a-z]/.test(shown) && !/[\u3400-\u9fff]/.test(shown)
+        if (prose && STRAIGHT.test(shown)) out.push({ line: lineOf(sf, node), text: part.trim() })
+      }
     }
     ts.forEachChild(node, visit)
   }

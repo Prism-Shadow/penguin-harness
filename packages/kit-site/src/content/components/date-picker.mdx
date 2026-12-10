@@ -12,7 +12,7 @@ component: true
 
 `@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
 
-The examples format dates with `date-fns`. Install it if you copy them.
+The examples format dates with `toLocaleDateString`, in the language `useKitLocale()` returns. The range example also takes `addDays` from `date-fns`: install it if you copy that one.
 
 ## Usage
 
@@ -20,7 +20,6 @@ The examples format dates with `date-fns`. Install it if you copy them.
 "use client"
 
 import * as React from "react"
-import { format } from "date-fns"
 import { CalendarIcon } from "lucide-react"
 
 import { cn } from "@prismshadow/penguin-kit"
@@ -47,7 +46,7 @@ export function DatePickerDemo() {
         }
       >
         <CalendarIcon />
-        {date ? format(date, "MMM d, yyyy") : <span>Pick a date</span>}
+        {date ? date.toLocaleDateString(undefined, { dateStyle: "medium" }) : <span>Pick a date</span>}
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0">
         <Calendar mode="single" selected={date} onSelect={setDate} />

@@ -15,6 +15,8 @@ import {
   ContextMenuTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { machines, projects } from "../blocks/demo-data"
+
 export function ContextMenuDemo() {
   return (
     <ContextMenu>
@@ -47,9 +49,9 @@ export function ContextMenuDemo() {
             <ContextMenuSubTrigger>Move to Project</ContextMenuSubTrigger>
             <ContextMenuSubContent className="w-44">
               <ContextMenuGroup>
-                <ContextMenuItem>Checkout</ContextMenuItem>
-                <ContextMenuItem>Docs site</ContextMenuItem>
-                <ContextMenuItem>Infra</ContextMenuItem>
+                {projects.map((project) => (
+                  <ContextMenuItem key={project}>{project}</ContextMenuItem>
+                ))}
               </ContextMenuGroup>
               <ContextMenuSeparator />
               <ContextMenuGroup>
@@ -69,13 +71,11 @@ export function ContextMenuDemo() {
         </ContextMenuGroup>
         <ContextMenuSeparator />
         <ContextMenuGroup>
-          <ContextMenuRadioGroup value="build-box-02">
+          <ContextMenuRadioGroup value={machines.buildBox.name}>
             <ContextMenuLabel>Machine</ContextMenuLabel>
-            <ContextMenuRadioItem value="build-box-01">
-              build-box-01
-            </ContextMenuRadioItem>
-            <ContextMenuRadioItem value="build-box-02">
-              build-box-02
+            <ContextMenuRadioItem value="local">This Mac</ContextMenuRadioItem>
+            <ContextMenuRadioItem value={machines.buildBox.name}>
+              {machines.buildBox.name}
             </ContextMenuRadioItem>
           </ContextMenuRadioGroup>
         </ContextMenuGroup>

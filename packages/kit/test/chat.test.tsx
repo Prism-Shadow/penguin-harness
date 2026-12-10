@@ -297,6 +297,26 @@ describe("Citation (F1-a11y-011)", () => {
     expect(trigger.previousSibling?.nodeType).toBe(Node.TEXT_NODE)
     expect(trigger.previousSibling?.textContent).toBe("\u2060")
   })
+
+  // V3R4-ca4-001: Chromium still broke between the joiner and the inline-flex button, so the
+  // button sits in a no-wrap span with a joiner on each side.
+  it("keeps the marker in a no-wrap span, joined to the text on both sides", () => {
+    render(
+      <p>
+        两个月<Citation index={1} href="https://example.com">
+          <CitationTrigger />
+        </Citation>
+        。企鹅群
+      </p>
+    )
+    const trigger = document.querySelector<HTMLElement>('[data-slot="citation-trigger"]')!
+    const marker = trigger.parentElement!
+    expect(marker.dataset.slot).toBe("citation-marker")
+    expect(marker.className).toContain("whitespace-nowrap")
+    expect(marker.textContent).toBe("\u20601\u2060")
+    expect(marker.firstChild?.nodeType).toBe(Node.TEXT_NODE)
+    expect(marker.lastChild?.nodeType).toBe(Node.TEXT_NODE)
+  })
 })
 
 describe("Plan (F1-api-001)", () => {

@@ -48,7 +48,7 @@ export default function ButtonGroupPopover() {
               className="resize-none"
             />
             <FieldDescription>
-              Runs on build-box-01 with Claude Sonnet 5.5.
+              Runs on build-box-02 with Claude Sonnet 5.5.
             </FieldDescription>
           </Field>
         </PopoverContent>

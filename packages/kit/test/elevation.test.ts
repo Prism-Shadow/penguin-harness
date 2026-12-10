@@ -30,3 +30,13 @@ describe("file icon colours", () => {
     expect(new Set(steps)).toEqual(new Set(["1", "4"]))
   })
 })
+
+// V3R4-ca4-005: text-pretty still left 「模型。」 alone on the last line of a Chinese alert
+// description. Balanced lines leave no orphan.
+describe("alert description wrapping", () => {
+  it("balances its lines", () => {
+    const classes = rule(".pk-alert-description")
+    expect(classes).toContain("text-balance")
+    expect(classes).not.toContain("text-pretty")
+  })
+})

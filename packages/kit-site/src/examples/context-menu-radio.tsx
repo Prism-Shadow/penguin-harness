@@ -13,8 +13,10 @@ import {
   ContextMenuTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { machines } from "../blocks/demo-data"
+
 export function ContextMenuRadio() {
-  const [machine, setMachine] = React.useState("build-box-02")
+  const [machine, setMachine] = React.useState(machines.buildBox.name)
   const [theme, setTheme] = React.useState("light")
 
   return (
@@ -34,11 +36,9 @@ export function ContextMenuRadio() {
         <ContextMenuGroup>
           <ContextMenuLabel>Machine</ContextMenuLabel>
           <ContextMenuRadioGroup value={machine} onValueChange={setMachine}>
-            <ContextMenuRadioItem value="build-box-01">
-              build-box-01
-            </ContextMenuRadioItem>
-            <ContextMenuRadioItem value="build-box-02">
-              build-box-02
+            <ContextMenuRadioItem value="local">This Mac</ContextMenuRadioItem>
+            <ContextMenuRadioItem value={machines.buildBox.name}>
+              {machines.buildBox.name}
             </ContextMenuRadioItem>
           </ContextMenuRadioGroup>
         </ContextMenuGroup>

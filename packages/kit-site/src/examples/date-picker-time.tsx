@@ -1,10 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { format } from "date-fns"
 import { ChevronDownIcon } from "lucide-react"
 
-import { Button } from "@prismshadow/penguin-kit"
+import { Button, useKitLocale } from "@prismshadow/penguin-kit"
 import { Calendar } from "@prismshadow/penguin-kit"
 import { Field, FieldGroup, FieldLabel } from "@prismshadow/penguin-kit"
 import { Input } from "@prismshadow/penguin-kit"
@@ -14,7 +13,13 @@ import {
   PopoverTrigger,
 } from "@prismshadow/penguin-kit"
 
+/** The date in the page's language: "Dec 10, 2026" or 「2026年12月10日」. */
+function formatDate(date: Date, locale: string) {
+  return date.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", { year: "numeric", month: "short", day: "numeric" })
+}
+
 export function DatePickerTime() {
+  const locale = useKitLocale()
   const [open, setOpen] = React.useState(false)
   const [date, setDate] = React.useState<Date | undefined>(undefined)
 
@@ -32,7 +37,7 @@ export function DatePickerTime() {
               />
             }
           >
-            {date ? format(date, "MMM d, yyyy") : "Pick a date"}
+            {date ? formatDate(date, locale) : "Pick a date"}
             <ChevronDownIcon data-icon="inline-end" />
           </PopoverTrigger>
           <PopoverContent aria-label="Choose a date" className="w-auto overflow-hidden p-0" align="start">

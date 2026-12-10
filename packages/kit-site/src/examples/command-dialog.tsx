@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 
 import {
+  Button,
   CommandDialog,
   CommandEmpty,
   CommandGroup,
@@ -19,6 +20,7 @@ import {
   CommandList,
   CommandSeparator,
   CommandShortcut,
+  Kbd,
 } from "@prismshadow/penguin-kit"
 
 export function CommandDialogDemo() {
@@ -38,12 +40,10 @@ export function CommandDialogDemo() {
 
   return (
     <>
-      <p className="text-sm text-muted-foreground">
-        Press{" "}
-        <kbd className="pointer-events-none inline-flex h-5 items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium text-muted-foreground opacity-100 select-none">
-          <span className="text-xs">⌘</span>J
-        </kbd>
-      </p>
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        Open command menu
+        <Kbd className="hidden pointer-fine:inline-flex">⌘J</Kbd>
+      </Button>
       <CommandDialog open={open} onOpenChange={setOpen}>
         <CommandInput placeholder="Type a command or search…" />
         <CommandList>

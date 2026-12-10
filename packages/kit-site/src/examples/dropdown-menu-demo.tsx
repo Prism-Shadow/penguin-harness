@@ -16,6 +16,8 @@ import {
   DropdownMenuTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { machines } from "../blocks/demo-data"
+
 export function DropdownMenuDemo() {
   return (
     <DropdownMenu>
@@ -45,8 +47,8 @@ export function DropdownMenuDemo() {
             <DropdownMenuSubTrigger>Move to machine</DropdownMenuSubTrigger>
             <DropdownMenuPortal>
               <DropdownMenuSubContent>
-                <DropdownMenuItem>build-box-01</DropdownMenuItem>
-                <DropdownMenuItem>build-box-02</DropdownMenuItem>
+                <DropdownMenuItem>This Mac</DropdownMenuItem>
+                <DropdownMenuItem>{machines.buildBox.name}</DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem>Add machine…</DropdownMenuItem>
               </DropdownMenuSubContent>
