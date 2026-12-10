@@ -51,7 +51,7 @@ export default function DockDemo() {
         </Toggle>
       </div>
       <div className="text-muted-foreground flex-1 p-4 text-sm">
-        The agent edited 4 files and is waiting for you to approve a shell command.
+        The agent edited 3 files and is waiting for you to approve a push.
       </div>
       <Dock open={open} onOpenChange={setOpen} value={value} onValueChange={setValue}>
         <DockResizeHandle />

@@ -2043,7 +2043,7 @@
  "The agent answers again from this message.": "Agent 会从这条消息开始重新回答。",
  "The agent asks before it runs a command in the workspace, unless the command is on the allow list in the project config and does not touch files outside the project directory.": "Agent 在工作区中运行命令前会先询问，除非该命令在项目配置的允许列表中，且不涉及项目目录以外的文件。",
  "The agent can run any command in the workspace without asking, as long as the command does not touch files outside the project directory.": "Agent 可以在工作区中运行任何命令而无需询问，只要该命令不涉及项目目录以外的文件。",
- "The agent edited 4 files and is waiting for you to approve a shell command.": "Agent 编辑了 4 个文件，正在等待你批准一条 shell 命令。",
+ "The agent edited 3 files and is waiting for you to approve a push.": "Agent 编辑了 3 个文件，正在等你批准一次推送。",
  "The agent host keeps one process per machine. It restarts on its own after a crash and reports the crash in the session that was running.": "Agent 主机在每台机器上保留一个进程。崩溃后它会自行重启，并在当时运行的会话中报告这次崩溃。",
  "The agent starts on it right away.": "Agent 会立即开始处理。",
  "The agent stops after its current step. Changes it already made stay.": "Agent 会在当前步骤完成后停止，已做的改动会保留。",
