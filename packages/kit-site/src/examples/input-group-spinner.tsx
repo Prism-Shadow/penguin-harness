@@ -8,7 +8,7 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Spinner } from "@prismshadow/penguin-kit"
 
-import { machines, models, repoFileCount, sessions } from "../blocks/demo-data"
+import { machines, models, repoFileCount } from "../blocks/demo-data"
 
 export default function InputGroupSpinner() {
   return (
@@ -26,7 +26,7 @@ export default function InputGroupSpinner() {
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder={sessions.uploadTest.title.en} />
+        <InputGroupInput placeholder="Fix the flaky upload test" />
         <InputGroupAddon align="inline-end">
           <InputGroupText>Saving…</InputGroupText>
           <Spinner />

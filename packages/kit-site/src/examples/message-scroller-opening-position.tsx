@@ -47,7 +47,7 @@ const messages = [
   {
     id: "open-2",
     role: "assistant",
-    text: `The volume hit 100% at ${b.failedAt}, so the job exited with \`${b.error}\`.`,
+    text: `The volume hit 100% at ${b.failedAt}, so the job exited with ${b.error}.`,
   },
   {
     id: "open-3",
