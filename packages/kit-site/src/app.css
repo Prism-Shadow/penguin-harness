@@ -49,6 +49,10 @@
   .kit-code-punct > code {
     white-space: normal;
   }
+  /* A zh paragraph's last two characters and their punctuation (vite.config.ts rehypeZhTail). */
+  .kit-zh-tail {
+    white-space: nowrap;
+  }
   /* ui.shadcn.com's rhythm: an h2 is 1.25em on a 1.4 line, untracked, 32px under what precedes it. */
   .kit-h2 {
     @apply font-heading mt-8 mb-3 scroll-mt-24 text-[1.25em] leading-[1.4] font-semibold tracking-normal first:mt-0;
@@ -399,5 +403,14 @@
   }
   :where(a):focus-visible {
     border-radius: 0.25rem;
+  }
+}
+
+/* No paragraph on the site ends on one character (「命/令。」): every paragraph and list item wraps
+   pretty unless it says otherwise, so a page, card or block paragraph that forgot text-pretty still
+   gets it. The longhand, in :where() and the base layer, so any wrap class or kit style wins. */
+@layer base {
+  :where(p, li, dd, figcaption, blockquote) {
+    text-wrap-style: pretty;
   }
 }
