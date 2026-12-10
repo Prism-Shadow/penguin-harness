@@ -98,7 +98,8 @@ Exec 连接在 WebSocket 升级时必须协商子协议 `v5.channel.k8s.io`。�
   - 非零退出码 `N`（被信号终止按 POSIX 约定映为 `128 + signum`）：`status: "Failure"`、`reason: "NonZeroExitCode"`，并在 `details.causes` 中携带 `"reason": "ExitCode"` 与 `"message": "<N>"`。（注意上游 Kubernetes `StatusCause` 的 JSON 字段名为 `"reason"`，与 `metav1.Status` 保持一致。）
   - 同步或异步启动错误（例如 `ENOENT`）：在通道 `3` 发送 `status: "Failure"` 及错误说明，随后发 `[255, 3]` 并以 `1000` 关闭，确保客户端拿到结构化错误信息而不是不透明的传输层异常断开。
 - **背压**：当 WebSocket 出站缓冲超过高水位时，服务端暂停对应的子进程输出流，待缓冲回落至低水位以下再恢复；绝不丢弃任何字节。
-- **提前断连**：若客户端在进程退出前关闭或断开 WebSocket，服务端销毁 `stdin` 并向子进程发送 `SIGTERM`。
+- **传输层保活（RFC 6455 Ping/Pong）**：长时命令常有静默期（如远端下载或静默编译），极易触发 NAT 或代理空闲超时，弱网也常留下半开死连接。Exec 服务端发送标准 [RFC 6455](https://datatracker.ietf.org/doc/html/rfc6455) WebSocket `Ping` 控制帧，在持续收不到 `Pong` 时终止死连接。控制帧位于子协议之下，可无侵入地穿越 NAT 与探测死连接，与 `v5.channel.k8s.io` 保持 100% 兼容（区别于 Terminal 协议需要用应用层 `Ping`/`Pong` 携带时间戳做 RTT 合并计算）。
+- **提前断连与弱网边界**：短暂型（Ephemeral）Exec 刻意将进程生命周期绑定到 WebSocket：若客户端在进程退出前断开或保活超时，服务端销毁 `stdin` 并向子进程发送 `SIGTERM`，防止弱网反复重连在远端堆积孤儿进程。因此，单条 Ephemeral Exec 连接无法在完整 TCP 断线后继续无损运行（若仅延迟杀进程而无服务端缓冲与续传游标，重连依然会丢字节、违背 Exec 的无损不变量）。在弱网上执行长时非幂等任务时，调用方应将步骤设计为幂等/可断点续跑，或在交互场景改用可脱离重连的 Terminal 协议，抑或在需要程序化无损重连时叠加可脱离 Exec 资源层（见 [Future possibilities](#future-possibilities)）。
 
 ### Terminal 协议
 
@@ -168,6 +169,7 @@ Exec 为程序化消费与数据管道优先保证字节级可靠性；Terminal 
 1. **需要维护两套线编解码。** 同时消费底层宿主执行与交互终端的客户端需要分别支持 1 字节 `v5.channel.k8s.io` 帧与 2 字节 Terminal 帧。实际上 `v5.channel.k8s.io` 编解码本身只有几十行代码，维护成本很低。
 2. **Kubernetes 状态对象偏啰嗦。** 严格遵循 `v5.channel.k8s.io` 意味着必须按 `metav1.Status` 嵌套编码退出码（`details.causes[0].reason === "ExitCode"`），并把信号终止折叠为 POSIX `128 + signum`，不如 `{exitCode, signal}` 紧凑。
 3. **宿主扩展参数（`cwd`、`env`）超出 Kubernetes Pod exec 范围。** 依赖 `cwd` 或 `env` 查询参数的调用方若直接对上游 Kubernetes apiserver 发起请求，仍需通过 `env` 或 `sh -c` 包装命令。
+4. **Ephemeral Exec 无法在完整 TCP 断线后存活。** 将进程生命周期绑定到 WebSocket 避免了孤儿进程并保持底层执行无状态，但一旦发生真实的链路切换/断网（超出 RFC 6455 保活能解决的 NAT 空闲超时范围），长时非幂等命令会被中止。要在断网后无损续接，必须引入有状态的服务端缓冲与重放游标，而不能靠简单的延迟 kill 宽限期解决。
 
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
@@ -207,7 +209,7 @@ E2B `envd` 与 Modal 通过 HTTP/2 RPC 与 Protobuf 把管道进程与 PTY 统�
 [future-possibilities]: #future-possibilities
 
 - **多终端单连接复用**：利用 Terminal 协议既有的 `slot` 字节，将同一浏览器标签页内的全部终端面板复用到单条 WebSocket 连接上。
-- **可脱离的后台 Exec 任务**：为需要跨越客户端断连存活的长时非交互进程引入可选 HTTP 资源层，同时在重连附加时继续沿用 `v5.channel.k8s.io` 作为流式线格式。
+- **可脱离的后台 Exec 任务**：为必须在弱网/公网完整 TCP 断线后存活的长时非交互进程引入可选 HTTP 资源层（创建返回 `id`、查询状态、显式 `DELETE` 终止）。按流带字节偏移缓冲或落盘输出，使客户端重连附加时沿用同一套 `v5.channel.k8s.io` 线格式无损续读，同时不污染无状态的 Ephemeral Exec 原语。
 - **跨实现一致性测试套件**：将 `v5.channel.k8s.io` 与 Exec/Terminal 差分测试语料封装为可复用验证套件，在 CI 中同时对照参考 Kubernetes 实现与 PenguinHarness 运行。
 
 ---
