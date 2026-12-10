@@ -27,7 +27,10 @@ import {
   measureMergedComposer,
 } from "../../dock";
 import { ChatDockProvider } from "../session/main-dock-context";
-import { ConversationCitedFiles, PathCapsulesProvider } from "@prismshadow/penguin-web/internal-hub";
+import {
+  ConversationCitedFiles,
+  PathCapsulesProvider,
+} from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
 import type { MainChatView } from "./main-chat-view";
 
