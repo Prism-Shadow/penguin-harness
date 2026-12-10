@@ -965,9 +965,7 @@ describe("MMSP's clients as the catalog reads them", () => {
       }
       if (
         m.provider === "tokendance" &&
-        ["minimax-official", "zai-official", "moonshot-official", "deepseek-official"].includes(
-          m.clientType ?? "",
-        )
+        ["minimax-official", "zai-official", "moonshot-official"].includes(m.clientType ?? "")
       ) {
         // A vendor's own client on the gateway, pinned so the thinking level reaches the model:
         // its pair is the vendor's, which MMSP reads for no base URL only, so the row names the
