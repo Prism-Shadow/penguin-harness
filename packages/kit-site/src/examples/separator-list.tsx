@@ -13,9 +13,9 @@ export function SeparatorList() {
         <dd className="text-muted-foreground">High</dd>
       </dl>
       <Separator />
-      <dl className="flex items-center justify-between">
-        <dt>Workspace</dt>
-        <dd className="text-muted-foreground font-mono">~/Developer/penguin-harness</dd>
+      <dl className="flex items-center justify-between gap-4">
+        <dt className="shrink-0">Workspace</dt>
+        <dd className="text-muted-foreground min-w-0 truncate font-mono">~/Developer/penguin-harness</dd>
       </dl>
     </div>
   )
