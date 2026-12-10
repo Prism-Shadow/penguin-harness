@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `deps`, `plugin`, `machine`, `agent`, `server`, `ui`
+- **PR:** [#2141](https://github.com/Prism-Shadow/penguin-harness/pull/2141)
 
 [中文版](2026-12-11-dependency-security-updates.zh.md)
 
