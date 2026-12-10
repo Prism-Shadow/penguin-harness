@@ -15,7 +15,10 @@
  *
  * Paths cross as the host spells them. Inside a Linux distro serving a Windows host (the
  * WSL backend), a drive path is mapped to its `/mnt/<drive>` spelling on the way in and
- * back on the way out, so the tools never see the distro's view.
+ * back on the way out, and a UNC path into this distro's own filesystem
+ * (`\\wsl.localhost\<distro>\…`, `\\wsl$\<distro>\…`, the distro named by
+ * `WSL_DISTRO_NAME`) to its absolute path inside the distro, so the tools never see the
+ * distro's view. This is the same mapping the backend's own profile applies to the policy.
  */
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
@@ -26,7 +29,8 @@ import type { FsDirent, FsFetchResult, FsStat, ToolFs } from "./fs-port.js";
 /**
  * The helper's program (CommonJS, builtin modules only — the same shape a hook script
  * has). Ops answer with JSON-serializable results; buffers travel base64. Windows drive
- * paths are mapped for a Linux distro and unmapped in answers that carry paths.
+ * paths and UNC paths into the distro itself are mapped for a Linux distro and unmapped in
+ * answers that carry paths.
  */
 export const FS_WORKER_SOURCE = String.raw`
 const fs = require("node:fs/promises");
