@@ -2,8 +2,8 @@
  * End-to-end tests for the App Center (/apps), against the real server (locale en).
  *
  * - The admin's default Project lists the shipped Support workbench as a tile with its own icon,
- *   served by the icon route. A click opens it windowed over the grid; the window's minimize
- *   returns to the grid with the tile marked running, and the tile brings back the same frame;
+ *   served by the icon route. A click opens it windowed over the grid; Back returns to the grid
+ *   with the tile marked running, and the tile brings back the same frame;
  *   the window's close returns to the grid; "Open full screen" in the tile's menu opens the full
  *   page, whose exit comes back to the App Center. Manage apps opens the Plugin Market. Workbench settings can open a hidden workbench.
  * - With three workbenches of a fresh account's Agent: a real pointer drag of one tile onto the
@@ -43,33 +43,30 @@ test("the App Center opens Support windowed or full screen, and a hidden workben
   const tile = grid.getByRole("button", { name: /^Support/ });
   await expect(tile).toBeVisible();
   await expect(tile).not.toHaveAttribute("aria-disabled", "true", { timeout: 30_000 });
-  // Its own icon, an image the icon route serves, rather than a letter.
-  const icon = tile.locator("img");
-  await expect(icon).toHaveAttribute("src", /\/workbenches\/support\/app-center\/icon\?rev=/);
-  expect(await icon.evaluate((img) => img.complete && img.naturalWidth > 0)).toBe(true);
+  // Its tile with its own artwork, the drawing the sidebar draws for it too; its coloured image
+  // is not drawn on a tile.
+  await expect(tile.locator("[data-app-tile][data-app-hue] [data-app-art]")).toBeVisible();
+  await expect(tile.locator("img")).toHaveCount(0);
 
   await tile.click();
   await expect(page).toHaveURL(/\/apps\?app=penguin_support%2Fsupport$/);
   const appWindow = page.getByRole("region", { name: "Support" });
   await expect(appWindow.locator("iframe")).toBeVisible();
-  // Minimized, the app keeps running: the frame it comes back with is the same element.
+  // Left for the grid, the app keeps running: the frame it comes back with is the same element.
   await appWindow.locator("iframe").evaluate((frame) => {
     frame.dataset.e2eKept = "yes";
   });
-  await page
-    .getByRole("navigation", { name: "Apps", exact: true })
-    .locator('[data-app-row="penguin_support/support"]')
-    .click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Minimize", exact: true }).click();
+  await page.goBack();
   await expect(page).toHaveURL(`${BASE}/apps`);
   await expect(grid.getByRole("button", { name: /^Support, .+, Running$/ })).toBeVisible();
   await tile.click();
   await expect(appWindow.locator('iframe[data-e2e-kept="yes"]')).toBeVisible();
   await page
     .getByRole("navigation", { name: "Apps", exact: true })
-    .locator('[data-app-row="penguin_support/support"]')
-    .click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Close", exact: true }).click();
+    .getByRole("listitem")
+    .filter({ has: page.locator('[data-app-row="penguin_support/support"]') })
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
   await expect(page).toHaveURL(`${BASE}/apps`);
   await expect(grid.getByRole("button", { name: /^Support, .+, Running$/ })).toHaveCount(0);
 
@@ -390,9 +387,10 @@ test("tiles drag into a folder, step through the menu, keep their order, and res
   await expect.poll(() => inside.locator("body").evaluate(() => location.hash)).toBe("#review");
   await page
     .getByRole("navigation", { name: "Apps", exact: true })
-    .locator('[data-app-row="default_agent/gamma"]')
-    .click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Close", exact: true }).click();
+    .getByRole("listitem")
+    .filter({ has: page.locator('[data-app-row="default_agent/gamma"]') })
+    .getByRole("button", { name: "Close", exact: true })
+    .click();
   await expect(panel.getByRole("button", { name: /^Gamma,/ })).toBeFocused();
 
   await page.keyboard.press("Escape");
@@ -912,9 +910,9 @@ test("only open workbenches appear across the App Center, Session directory and 
   const row = (id) => group.locator(`[data-app-row="default_agent/${id}"]`);
   async function actOnLastApp(label) {
     const item = rows.filter({ has: page.locator('[data-app-row="default_agent/cabinet30"]') });
-    await item.hover();
-    await item.getByRole("button", { name: "More actions" }).click();
-    await page.getByRole("menuitem", { name: label, exact: true }).click();
+    // Restore is the row itself, and Close its always-shown button.
+    if (label === "Restore") return item.locator("[data-app-row]").click();
+    return item.getByRole("button", { name: "Close", exact: true }).click();
   }
   await expect(grid.getByRole("button", { name: /^Cabinet/ })).toHaveCount(30);
   await expect(group).toHaveCount(0);
@@ -932,7 +930,8 @@ test("only open workbenches appear across the App Center, Session directory and 
   await secondApp.click();
   await expect(row("cabinet30")).toBeVisible();
   await expect(rows).toHaveCount(2);
-  await actOnLastApp("Minimize");
+  // Left for the conversation it was opened over, the app keeps its row; the row brings it back.
+  await page.goBack();
   await expect(rows).toHaveCount(2);
   await actOnLastApp("Restore");
   await actOnLastApp("Close");

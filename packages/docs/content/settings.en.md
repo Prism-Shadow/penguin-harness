@@ -55,7 +55,7 @@ The **Profile** page holds your **Avatar** and **Nickname**. It is personal and 
 
 The page has no footer. Every control writes when it is used, and the button that writes a value stands next to that value.
 
-Both fields start unset. Until you set them, your account shows your user id and a letter tile on the sidebar's bottom user row, on the collapsed rail's avatar, and at the head of the account menu they open.
+Both fields start unset. Until you set them, your account shows your user id and the default person avatar on the sidebar's bottom user row, on the collapsed rail's avatar, and at the head of the account menu they open.
 
 Once set, your avatar and nickname replace that pair in all three places. Your user id stays visible under the nickname at the head of the account menu. The nickname also shows under the id in the **Users** list.
 
@@ -70,7 +70,7 @@ Once set, your avatar and nickname replace that pair in all three places. Your u
 
 The avatar applies at once. It is centre-cropped to a square and re-encoded at 128×128.
 
-To put the letter tile back, select **Restore default** beside **Change avatar**.
+To put the default avatar back, select **Restore default** beside **Change avatar**.
 
 ### Change your nickname
 

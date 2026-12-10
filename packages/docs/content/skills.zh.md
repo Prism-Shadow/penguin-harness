@@ -57,7 +57,7 @@ MCP Server 可能要先有一些值才能连接，例如 API token。插件会�
 
 Agent 上已有同名、但不是这个插件装的 MCP Server 时，安装会被拒绝并给出该 Server 的名称，什么都不写入。请先在 Agent 的**工具**标签页把那个 Server 改名或移除。
 
-卸载插件：把鼠标移到 Agent 旁的**已安装**上，点击**卸载**并确认。卸载会删除已安装的 Skill 和钩子文件，包括本地做过的修改，从 Agent 上移除这个插件的 MCP Server，并删除它的工作台及其数据。服务端一次删除全部部件；有部件没能删除时，提示会写明是哪一个，其余部件照常删除。Agent [插件标签页](/agents#插件标签页)的**插件**子页面上也有同样的**卸载**，确认前会逐项列出部件；那里也能在这一个 Agent 上安装和更新插件。
+卸载插件：把鼠标移到 Agent 旁的**已安装**上，点击**卸载**并确认。卸载会删除已安装的 Skill 和钩子文件，包括本地做过的修改，从 Agent 上移除这个插件的 MCP Server，并删除它的工作台及历史版本。工作台的数据保留在 Agent 目录中：确认时会列出每个数据文件夹的路径和大小，重新安装该插件即可找回。要一并删除数据，请在确认前勾选**同时删除其数据**。服务端一次删除全部部件；有部件没能删除时，提示会写明是哪一个，其余部件照常删除。Agent [插件标签页](/agents#插件标签页)的**插件**子页面上也有同样的**卸载**，确认前会逐项列出部件；那里也能在这一个 Agent 上安装和更新插件。
 
 任何 Project 成员都可以安装和更新插件，卸载插件只有 Project owner 可以操作。
 
@@ -190,10 +190,10 @@ zip 文件最大 14 MB，最多 200 个文件；解压后单个文件不超过 5
 
 要导出插件，打开它的详情，点击**导出**。下载的是插件包的 zip，文件名为 `<name>-v<version>.zip`，另一台服务端可以原样导入。能打开**插件市场**页面的人，都可以导出包在本服务端上的插件。
 
-要导入插件，点击页头的**导入插件**。只有管理员能看到这个按钮。弹窗的每个标签页是一种安装方式，打开时位于**Agent 安装**：
+要导入插件，点击页头的**导入插件**。只有管理员能看到这个按钮。插件装进页面所显示机器的插件库：本服务端，或页头选中的那台机器，弹窗标题会写明。由那台机器获取链接、解包文件并保存插件包，**Agent 安装**也会用那台机器的默认 Agent 打开对话。弹窗的每个标签页是一种安装方式，打开时位于**Agent 安装**：
 
 - **Agent 安装**：来源是网页、仓库、仓库中的文件夹、Codex 或 Claude Code 插件，或一段描述时，把它填进来源一栏。也可以先选一个示例。弹窗会为 Project 的默认 Agent 生成一段 Prompt。Agent 审阅插件包后用 [`penguin plugin install`](/cli#penguin-plugin) 安装；来源还不是 PenguinHarness 插件包时，Agent 先按 `skill-porting` 插件中的 `plugin-porting` Skill 把它转成插件包，再安装自己构建的文件夹。展开**完整提示词**可预览或复制，也可以点**打开新对话**新建一份草稿；在你发送之前什么都不会发生。
-- **zip**：选择一个插件包目录的 zip，例如导出得到的文件。`package.json` 位于 zip 根目录或唯一的顶层目录内，包已构建（带着构建写出的 `ifaces.json`），且不含 `node_modules`。服务端已装有这个包的其他版本时，弹窗会先询问是否替换。只上传你信任的来源。
+- **文件**：选择一个插件包目录的 zip（例如导出得到的文件），或 `npm pack` 生成的 `.tgz`（例如发布页的 tarball）。`package.json` 位于根目录或唯一的顶层目录内，包已构建（带着构建写出的 `ifaces.json`），且不含 `node_modules`。服务端已装有这个包的其他版本时，弹窗会先询问是否替换。只上传你信任的来源。
 - **npm**：输入 npm 包名，可带版本、范围或标签（如 `@scope/name` 或 `name@1.2.0`），然后点击**安装**。服务端用 npm 从 npm 仓库安装它。
 - **链接**：输入指向 git 仓库或 tarball 的 https 链接（如 `https://github.com/acme/penguin-notes`），然后点击**安装**。服务端用 npm 获取并安装它，会访问你给出的任意 https 地址，包括内网地址。路径、`http:` 链接和带凭据的链接会在运行任何东西之前被拒绝。指向 GitHub 仓库中某个文件夹或文件的链接（`…/tree/…`、`…/blob/…`）同样会被拒绝，因为 npm 无法安装它：输入框下方提供**改为让 Agent 安装**，点击后带着这个链接切到「Agent 安装」。
 
@@ -203,9 +203,9 @@ zip 文件最大 14 MB，最多 200 个文件；解压后单个文件不超过 5
 
 没有 npm 的服务端（桌面端在未安装 Node.js 时即如此）会自己安装没有依赖、没有安装脚本的包：按包名从「插件源」设置的 npm registry 及其镜像安装，从 zip 或包目录导入，卸载也同样不经 npm。解包之前先按 registry 固定的 sha512 校验下载内容，只写入普通文件；从 zip 或目录安装时只取 `npm pack` 会发布的文件，被 `.gitignore` 或 `.npmignore` 排除的文件（如 `.env`）不会装进去。在这样的服务端上，需要 npm 的包和任何链接都会被拒绝，并说明原因、提示安装自带 npm 的 Node.js；装好后重启 PenguinHarness，让它找到 npm。
 
-之后的效果取决于插件本身。只含 Skill、钩子或 MCP Server 的插件进入插件库，标为**服务端安装**，再用**安装到 Agent** 把它装到 Agent 上。带服务端模块的插件还会为该 Project 启用并载入，与[安装服务端插件](#服务端插件)一样，正在进行的 Agent 运行会被中止。从链接或 zip 安装的插件只为本服务端启用：其他机器会按包名从 npm 仓库获取，可能拿到另一个同名的包。要在其他机器上运行，请在那台机器上导入。
+之后的效果取决于插件本身。只含 Skill、钩子或 MCP Server 的插件进入插件库，标为**服务端安装**，再用**安装到 Agent** 把它装到 Agent 上。带服务端模块的插件还会为该 Project 启用并载入，与[安装服务端插件](#服务端插件)一样，正在进行的 Agent 运行会被中止。从链接或文件安装的插件只为导入它的那台机器启用：其他机器会按包名从 npm 仓库获取，可能拿到另一个同名的包。要在其他机器上运行，请在页头选中那台机器再导入一次。
 
-要把管理员安装的插件从服务端拿掉，打开它的详情，点击**从服务端卸载**。它会先从这台服务端的所有 Agent 卸载（确认里列出这些 Agent），再从各 Project 为本服务端列出的表中移出，最后插件包离开服务端和插件库。有 Project 为所有机器列出它时，在该 Project 的配置里去掉之前会被拒绝。随构建自带的插件不能从服务端卸载；随构建自带的服务端模块用**停用服务端模块**为本 Project 停用。
+要把管理员安装的插件从服务端拿掉，打开它的详情，点击**从服务端卸载**。它会先从这台服务端的所有 Agent 卸载（确认里列出这些 Agent），再从各 Project 为本服务端列出的表中移出，最后插件包离开服务端和插件库。各 Agent 的工作台数据默认保留，确认里写明总大小；勾选**同时删除工作台的数据**则一并删除。有 Project 为所有机器列出它时，在该 Project 的配置里去掉之前会被拒绝。随构建自带的插件不能从服务端卸载；随构建自带的服务端模块用**停用服务端模块**为本 Project 停用。
 
 ## 编写 Skill
 
@@ -256,7 +256,8 @@ Agent 可以在 Task 中重写自己的 `SKILL.md`。结合 Benchmark 评估和�
 | 办公效率 | `a2ui` | 让回复更易读的富文本组件——选项、表单、分步操作、提示框、Mermaid 图、由数据绘制的统计图（折线、面积、柱状、饼图、散点、直方图或仪表），以及天气、时钟、倒计时、指标和系统资源小组件，以围栏代码块写在普通 Markdown 里，Web App 用自己的组件渲染（用户的选择以普通文字填入输入框），其他界面显示为可读文本——附带中英文 STE 风格写作规则、把天气查询和系统快照直接生成组件块的脚本，以及一个发送前校验、打分的检查脚本（预装） |
 | | `data-analysis` | 完成数据分析任务：有限度地检查证据，明确决定是否修改答案，原生处理产出文件，并核验最终输出 |
 | | `use-firecrawl` | 通过 Firecrawl API 搜索网页、抓取页面，输出干净的 markdown |
-| | `browser-automation` | 用 `penguin browser` 驱动 Agent 浏览器，即桌面应用的[内置浏览器](/builtin-browser)或[你自己的 Chrome](/builtin-browser#使用你自己的-chrome)：以简化 HTML 或纯文本读取页面，用 JavaScript 以及可信的点击和输入操作页面，提取亚马逊订单这样的数据，登录用的是你自己的账号。预装；浏览器本身也由它提供——每个 Project 都列入的服务端模块、应用里的面板与设置，以及 `penguin browser` 命令 |
+| | `multimodal-tools` | 把项目的模型当作工具使用，包含两个 Skill：`multimodal-tools`（用 `penguin tools` 生成文字、理解图片、搜索网页、读取网页、生成图像、视频或语音，以及转写录音）和 `deep-research`（深入调研一个问题：子问题交给子 Agent，按来源本身的语言搜索，用 `penguin tools fetch` 阅读一手来源，记录来源日志，并在工作区保存附编号来源的 Markdown 报告）。只要答案取决于网上的信息，Agent 就先用它搜索、读取网页，而不是凭记忆回答。预装：它的服务端模块为每个 Project 提供 `penguin tools`，每个工具使用项目设置 › 多模态模型中为它绑定的模型 |
+| | `browser-automation` | 用 `penguin browser` 驱动 Agent 浏览器，即桌面应用的[内置浏览器](/builtin-browser)或[你自己的 Chrome](/builtin-browser#使用你自己的-chrome)：以简化 HTML 或纯文本读取页面，用 JavaScript 以及可信的点击和输入操作页面，提取亚马逊订单这样的数据，登录用的是你自己的账号。你要求 Agent 在浏览器或某个网站上操作，或者任务离不开你的登录状态时，Agent 才使用它；查资料走网页搜索。预装；浏览器本身也由它提供——每个 Project 都列入的服务端模块、应用里的面板与设置，以及 `penguin browser` 命令 |
 | | `storage` | [设置 › 存储空间](/settings#存储空间)与 [`penguin storage`](/cli#penguin-storage)：数据根按分类、Project 与 Agent 的空间占用，以及先审阅再删除的草稿区、孤立临时工作区与缓存清理。预装：每个 Project 都列入的服务端模块、页面、命令，以及让 Agent 告诉你空间被什么占用的 Skill（它自己从不删除任何东西） |
 | | `use-bento-slides` | Bento 幻灯片，含 `bento-slides` Skill 与幻灯片[工作台](#workbench-插件)（AI PPT）：你在 Bento 编辑器里修改文稿的同时，Agent 修改同一份文稿，双方的修改都会保留。该 Skill 也编写单文件 `.bento.html` 文稿，支持素材到图表的映射、morph 过渡和状态幻灯片（预装） |
 | | `humanizer` | 去除任何语言文字中的 AI 写作痕迹，改写成书籍、报纸和百科全书的语体（不预装：需要时从插件库安装） |
@@ -271,9 +272,9 @@ Agent 可以在 Task 中重写自己的 `SKILL.md`。结合 Benchmark 评估和�
 | 娱乐 | `tabletop-desk` | 管理出场顺序、掷骰并记录场景笔记。 |
 | | `party-charades` | 两队共用一块屏幕限时猜词。 |
 | | `daily-draw` | 每天抽一支签，在手记里写下感想。 |
-| 软件开发 | `software-development` | 端到端的软件开发，包含两个 Skill：`software-engineering`（在最小范围内调查、实现和验证）和 `web-design`（生成 Web UI 用的 Penguin 视觉语言） |
+| 软件开发 | `software-development` | 端到端的软件开发，包含两个 Skill：`software-engineering`（在最小范围内调查、实现和验证）和 `web-design`（以一流产品为标杆设计网页与应用界面：先研究参考，动手前就形式与视觉方向向用户问一轮，设计每一种状态，再渲染并自查；PenguinHarness 自己的视觉语言保留为可选方向之一） |
 | | `use-claude-code` | 通过 SSH 在远程主机上运行 Claude Code：持久 expect 会话、带 stdin 修复的无头 `-p` 模式、tmux 驱动的交互式 TUI，以及多轮连续性（不预装：需要时从插件库安装） |
-| AI 应用开发 | `agent-development` | PenguinHarness 上的 Agent 开发，包含六个 Skill：`agent-initialization`（根据需求搭建 Agent：它的 `AGENTS.md`、Skill 与钩子）、`penguin-sdk`（基于 SDK 构建 Agent/AI/RAG 应用，或经 Agent API 把程序接入 Agent；动手前先问用哪种方式）、`penguin-plugin`（搭建 Agent 在对话旁自己维护的 Workbench；构建、测试、分享与提交插件包——见[插件](/plugins#分享插件)）、`unified-llm-api`（通过 `@prismshadow/mmsp` 调用模型 API）、`penguin-config`（管理模型密钥、默认值和 Vault 机密）和 `penguin-orchestration`（在 shell 里驱动 Agent、Session、成本和定时任务） |
+| AI 应用开发 | `agent-development` | PenguinHarness 上的 Agent 开发，包含六个 Skill：`agent-initialization`（根据需求搭建 Agent：它的 `AGENTS.md`、Skill 与钩子）、`penguin-sdk`（基于 SDK 构建 Agent/AI/RAG 应用，或经 Agent API 把程序接入 Agent；动手前先问用哪种方式）、`penguin-plugin`（把应用做成带工作台（Workbench）的插件包，安装到 Agent 并放进应用中心，或只在一个 Agent 上搭建工作台；构建、测试、分享与提交插件包——见[插件](/plugins#分享插件)）、`unified-llm-api`（通过 `@prismshadow/mmsp` 调用模型 API）、`penguin-config`（管理模型密钥、默认值和 Vault 机密）和 `penguin-orchestration`（在 shell 里驱动 Agent、Session、成本和定时任务） |
 | | `model-development` | 在自己的硬件上做模型开发，包含三个 Skill：`llamafactory`（微调）、`ollama`（运行本地模型）和 `vllm`（在 OpenAI 兼容端点后面提供服务） |
 | | `skill-porting` | 把外部来源（插件市场、skills.sh 注册表、GitHub 仓库或本地文件夹）的 Skill 经审查和规范化后移植到 Agent；也可以用其中的 `plugin-porting` Skill 把整个 Codex 或 Claude Code 插件转成 PenguinHarness 插件包，安装到服务端；或用其中的 `agent-porting` Skill 把 Claude Code、Codex、DeepSeek Harness、Qoder、Qwen Code 或 WorkBuddy 的 Agent 迁移成新的 Agent（见[导入 Agent](/agents#导入-agent)） |
 | Agent 运行沙箱 | `sandbox-bwrap`、`sandbox-seatbelt`、`sandbox-wsl`、`sandbox-dsh` | 服务端插件，不属于插件库内容：封禁 Agent 执行的每条命令的后端，由管理员安装到服务端。见[服务端插件](#服务端插件)和[设置](/settings#沙盒) |
@@ -334,7 +335,7 @@ export class GoalPlugin {}
 export default { modules: [GoalPlugin] } satisfies Plugin;
 ```
 
-构建就是插件包的 `build` 脚本 `penguin-gen-ifaces --project tsconfig.json --out ifaces.json`：生成器随 `@prismshadow/penguin-core` 发布，插件包把它与 `typescript` 一起列在 `devDependencies` 中，并把 `ifaces.json` 列进 `files`。只携带内容的插件没有代码：类体为空，包既不打包，也没有入口。声明中的每个值都要写成字面量，因为服务端读取这张表时不运行插件包：构建会拒绝常量引用、展开语法和计算出的值。改了声明，就要重新构建。
+构建就是插件包的 `build` 脚本 `penguin-kit build --project tsconfig.json --out ifaces.json`：生成器随 `@prismshadow/penguin-core` 发布，插件包把它与 `typescript` 一起列在 `devDependencies` 中，并把 `ifaces.json` 列进 `files`。只携带内容的插件没有代码：类体为空，包既不打包，也没有入口。声明中的每个值都要写成字面量，因为服务端读取这张表时不运行插件包：构建会拒绝常量引用、展开语法和计算出的值。改了声明，就要重新构建。
 
 npm 标准字段：
 
@@ -439,13 +440,13 @@ Skill 的目录名是权威名称，必须匹配 `^[A-Za-z0-9_-]+$`，并覆盖 
 | `description` | 注入系统提示词的英文单行描述 |
 | `version` | 该 Skill 自己的日期版本 `YYYY.MM.DD.N` |
 
-已安装的副本自带描述。加载时，插件库会重新生成每个 Skill 的 frontmatter，加上卡片的 `shortDescription` 与 `shortDescriptionZh`（写作 `short_description` 与 `short_description_zh`），保留 Skill 自己的 `version`，然后写入 `agent_state/skills/`，做法与已安装钩子包的 `hooks.json` 由 hooks 贡献生成时一致。更新检查读取安装副本 frontmatter 里的 `version`，Web App 则读取其中的简短描述。
+已安装的副本自带描述。加载时，插件库会重新生成每个 Skill 的 frontmatter，加上卡片的 `shortDescription` 与 `shortDescriptionZh`（写作 `short_description` 与 `short_description_zh`），保留 Skill 自己的 `version`，并以 `plugin_version` 写上插件的 npm 版本，然后写入 `agent_state/skills/`，做法与已安装钩子包的 `hooks.json` 由 hooks 贡献生成时一致。更新检查读取安装副本 frontmatter 里的 `version`，Web App 则读取其中的简短描述，并从 `plugin_version` 读出副本装自插件的哪个版本。
 
 解析很宽容：只有第一个 `---` 块里的 `key: value` 标量行才算数。`version` 既不是 `YYYY.MM.DD.N`、也不是旧版安装副本使用的 `YYYY-MM-DD.N` 时，就按空值处理。空版本比任何插件库版本都旧，所以插件库里的副本算作可用的更新。管理员安装的插件中的 Skill 可以完全不带 `version`：它按无版本处理，其已安装副本永远不会被提示更新。
 
 ### 钩子包清单
 
-安装后的钩子包就是插件的 `hooks/` 目录，安装为 `agent_state/hooks/<plugin>/`，脚本旁边附带一份生成的 `hooks.json`。清单保存插件的标识字段（`name`；`description`，取自 npm 的 `description`；`description_zh`，取自卡片的 `descriptionZh`）、钩子包自己的 `version`（即插件 hooks 贡献的 `version`），以及每个钩子点各自的命令列表：
+安装后的钩子包就是插件的 `hooks/` 目录，安装为 `agent_state/hooks/<plugin>/`，脚本旁边附带一份生成的 `hooks.json`。清单保存插件的标识字段（`name`；`description`，取自 npm 的 `description`；`description_zh`，取自卡片的 `descriptionZh`）、钩子包自己的 `version`（即插件 hooks 贡献的 `version`）、以 `plugin_version` 记下的插件 npm 版本（仅作展示），以及每个钩子点各自的命令列表：
 
 ```json
 {
@@ -453,6 +454,7 @@ Skill 的目录名是权威名称，必须匹配 `^[A-Za-z0-9_-]+$`，并覆盖 
   "description": "Goal mode: …",
   "description_zh": "目标模式：…",
   "version": "2026.09.29.1",
+  "plugin_version": "0.3.0",
   "stop": [{ "command": "stop.mjs", "timeout": 60 }],
   "pre_tool_use": [],
   "user_prompt": [{ "command": "start.mjs", "timeout": 60, "trigger": "host" }]
@@ -498,7 +500,7 @@ Skill 分两步加载：先加载索引，正文按需读取。
 
 插件以一个 `PluginLibraryModule.workbenches` 条目 `{ name: "<id>", path: "workbenches/<id>" }` 声明工作台，并在 Skill 之外把应用的 `package.json`、`index.ts` 和界面源文件放在该目录中。应用自己的 `package.json` 是工作台的清单，不是插件的清单：它声明 `penguin.modules` 和日期版本 `penguin.version`（`YYYY.MM.DD.N`）。npm 包的 `files` 列表需包含 `workbenches`。不要携带 `state.json`、点文件或 `node_modules`。
 
-安装插件时，工作台复制到 Agent State 中的 `agent_state/workbenches/<id>/`，Agent 自己编写的工作台也位于这里。更新替换插件携带的源文件，保留记录状态与历史版本；如果名称已被其他插件或手工创建的工作台使用，则拒绝安装。卸载会删除工作台及其状态，此前的版本不再列出。
+安装插件时，工作台复制到 Agent State 中的 `agent_state/workbenches/<id>/`，Agent 自己编写的工作台也位于这里。更新替换插件携带的源文件，保留记录状态与历史版本；如果名称已被其他插件或手工创建的工作台使用，则拒绝安装。卸载会删除工作台及其历史版本，此前的版本不再列出；数据文件夹默认保留，重新安装该插件即可找回。
 
 工作台每次成功加载且源码有变化时，都会记录一个版本，即 `agent_state.git/` 中的一次提交。这是与 Agent 的 `agent_state/` 并列的裸 git 仓库，由服务端自行写入，不需要安装 git。只有工作台的源码入库；它的 `state.json`、服务端生成的 `.build/` 与 `.harness/`、`node_modules/`、Vault 以及 Agent State 的其余内容都不入库。恢复某个版本会把源码精确换成该版本并重新加载，`state.json` 保持不变。仓库位于 Agent State 之外，Agent State 的快照、导出与导入既不携带它，也不改动它。装有 git 时可以读取历史，例如 `git --git-dir=<agent>/agent_state.git log --oneline -- workbenches/<id>`；不要向仓库提交，也不要删除它。由成员的请求（恢复、重载、导入、开关、移除）记录的版本，作者是该成员，名字取其显示名；其余字段，以及 Agent 自己编辑后记录的版本，用服务端的 Git 身份，读法与 git 相同（`GIT_AUTHOR_*` 与 `GIT_COMMITTER_*`，然后是仓库与全局配置中的 `user.*`，然后是 `EMAIL`），都没有时为 `PenguinHarness <penguin@localhost>`。这些提交由服务端自行写入；装上[服务端插件](#服务端插件) `agent-state-git` 后改由原生 Git 写入与读回，工作台越大越快。关闭、恢复、移除、导出或导入工作台，见[工作台](/agents#工作台)。
 

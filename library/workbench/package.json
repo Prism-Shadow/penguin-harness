@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-workbench",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "The workbenches domain: what a workbench is as the server holds it and shows it, the request/response pair its main handler speaks, and the host surface a workbench's SDK calls. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -23,6 +23,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./api-types": {
+      "types": "./dist/api-types.d.ts",
+      "import": "./dist/api-types.js"
     },
     "./app-center": {
       "types": "./dist/app-center.d.ts",
@@ -48,17 +52,37 @@
       "types": "./dist/data-dirs.d.ts",
       "import": "./dist/data-dirs.js"
     },
+    "./engines": {
+      "types": "./dist/engines.d.ts",
+      "import": "./dist/engines.js"
+    },
+    "./errors": {
+      "types": "./dist/errors.d.ts",
+      "import": "./dist/errors.js"
+    },
     "./git-identity": {
       "types": "./dist/git-identity.d.ts",
       "import": "./dist/git-identity.js"
+    },
+    "./harness-types": {
+      "types": "./dist/harness-types.d.ts",
+      "import": "./dist/harness-types.js"
     },
     "./leftovers": {
       "types": "./dist/leftovers.d.ts",
       "import": "./dist/leftovers.js"
     },
+    "./legacy-evaluation-skills": {
+      "types": "./dist/legacy-evaluation-skills.d.ts",
+      "import": "./dist/legacy-evaluation-skills.js"
+    },
     "./manifest": {
       "types": "./dist/manifest.d.ts",
       "import": "./dist/manifest.js"
+    },
+    "./mechanism": {
+      "types": "./dist/mechanism.d.ts",
+      "import": "./dist/mechanism.js"
     },
     "./migrate": {
       "types": "./dist/migrate.d.ts",
@@ -76,6 +100,10 @@
       "types": "./dist/page-sdk.d.ts",
       "import": "./dist/page-sdk.js"
     },
+    "./ports": {
+      "types": "./dist/ports.d.ts",
+      "import": "./dist/ports.js"
+    },
     "./repo": {
       "types": "./dist/repo.d.ts",
       "import": "./dist/repo.js"
@@ -84,28 +112,46 @@
       "types": "./dist/result.d.ts",
       "import": "./dist/result.js"
     },
+    "./routes": {
+      "types": "./dist/routes.d.ts",
+      "import": "./dist/routes.js"
+    },
+    "./rsi-workbench-migration": {
+      "types": "./dist/rsi-workbench-migration.d.ts",
+      "import": "./dist/rsi-workbench-migration.js"
+    },
+    "./service": {
+      "types": "./dist/service.d.ts",
+      "import": "./dist/service.js"
+    },
     "./store": {
       "types": "./dist/store.d.ts",
       "import": "./dist/store.js"
+    },
+    "./subscribe": {
+      "types": "./dist/subscribe.d.ts",
+      "import": "./dist/subscribe.js"
     },
     "./ui-runtime": {
       "types": "./dist/ui-runtime.d.ts",
       "import": "./dist/ui-runtime.js"
     },
-    "./workbench": {
-      "types": "./dist/workbench.d.ts",
-      "import": "./dist/workbench.js"
-    },
     "./web": "./src/web/index.ts",
     "./web/app-center/app-center-page": "./src/web/app-center/app-center-page.tsx",
-    "./web/app-center/legacy-benchmark-redirect": "./src/web/app-center/legacy-benchmark-redirect.tsx",
     "./web/app-center/app-center-windows": "./src/web/app-center/app-center-windows.tsx",
+    "./web/app-center/app-search": "./src/web/app-center/app-search.ts",
     "./web/app-center/arrangement": "./src/web/app-center/arrangement.ts",
+    "./web/app-center/recent-apps": "./src/web/app-center/recent-apps.ts",
+    "./web/app-center/legacy-benchmark-redirect": "./src/web/app-center/legacy-benchmark-redirect.tsx",
     "./web/app-center/system-app-page": "./src/web/app-center/system-app-page.tsx",
     "./web/app-center/tile-drag": "./src/web/app-center/tile-drag.ts",
     "./web/workbenches/exit-ball-state": "./src/web/workbenches/exit-ball-state.ts",
     "./web/workbenches/workbench-app-page": "./src/web/workbenches/workbench-app-page.tsx",
-    "./web/workbenches/workbench-frame": "./src/web/workbenches/workbench-frame.tsx"
+    "./web/workbenches/workbench-frame": "./src/web/workbenches/workbench-frame.tsx",
+    "./workbench": {
+      "types": "./dist/workbench.d.ts",
+      "import": "./dist/workbench.js"
+    }
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -117,9 +163,12 @@
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-agent": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
+    "@prismshadow/penguin-library-trace": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "fflate": "^0.8.3",
+    "hono": "4.13.13",
     "isomorphic-git": "1.44.10",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",

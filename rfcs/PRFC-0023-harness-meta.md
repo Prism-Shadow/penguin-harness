@@ -4,6 +4,7 @@
 
 - Feature Name: `harness-meta`
 - Start Date: 2026-10-23
+- Category: PRFC-0021
 
 ## Summary
 [summary]: #summary

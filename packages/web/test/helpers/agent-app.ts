@@ -23,12 +23,16 @@
  * a file's content with its version; any other directory is not found. Uninstalling a plugin takes
  * away what the server would — the Skills its library entry contributes, the hook package of its
  * name, the MCP entries and workbenches recording it — and reports any part the suite names in
- * `uninstallFailures` as not removed; uninstalling one Skill or hook package takes that one. A server `older` than the workbench switches lists no
+ * `uninstallFailures` as not removed; the data a suite gives its workbenches (`workbenchData`) is
+ * measured for the confirm and stays unless the uninstall asks `deleteData=1` (without it, the
+ * server is older than that rule and has no data route); uninstalling one Skill or hook package
+ * takes that one. A server `older` than the workbench switches lists no
  * `enabled` and has neither those routes nor the plugin uninstall.
  *
  * It answers the plugin library too: this server's (`library`) and each machine's own, and an
  * install on an Agent takes the named plugins' Skills from the library of the server that holds
- * the Agent, refusing a plugin that library does not have ({@link AgentServer.skillsOn}). An Agent
+ * the Agent, refusing a plugin that library does not have ({@link AgentServer.skillsOn}); like a
+ * real install from 2026-12-08 on, every part it writes records the plugin's npm version. An Agent
  * created on this server joins its list under the name it was given, carrying the Skills of the
  * plugins it was created with; a plugin this server's library lacks refuses the create. How the
  * library's server modules stand on this server (`modules`) rides along on every answer of an
@@ -356,6 +360,11 @@ export function agentServer(
     /** This server's plugin library (by default empty). */
     library?: PluginItem[];
     /**
+     * This server's library as the categories it answers with (GET /api/plugins), for a page that
+     * groups by category; by default the whole `library` in one group.
+     */
+    libraryGroups?: { id: string; title: string; plugins: PluginItem[] }[];
+    /**
      * The plugin market's curation (GET /api/plugins/market), with its popularity figures; by
      * default none, which answers 404 as a server older than the market does.
      */
@@ -375,13 +384,21 @@ export function agentServer(
       skills?: SkillMetadataItem[];
       hooks?: HookItem[];
       mcpServers?: AgentMcpServerItem[];
-      /** Each workbench's install receipt: the plugin that installed it. */
-      receipts?: Array<{ name: string; plugin: string; version: string }>;
+      /** Each workbench's install receipt: the plugin that installed it (and its npm version, from an install that recorded it). */
+      receipts?: Array<{ name: string; plugin: string; version: string; pluginVersion?: string }>;
     };
     /** Parts a plugin uninstall leaves in place and reports as failed. */
     uninstallFailures?: NonNullable<PluginUninstallResponse["failed"]>;
+    /**
+     * The data each workbench keeps (by id), which a plugin uninstall leaves in place unless asked
+     * with `deleteData=1`, and which `…/plugins/:name/data` measures. Absent: a server older than
+     * that rule, which has no such route.
+     */
+    workbenchData?: Record<string, { files: number; bytes: number }>;
     /** The library plugins the Agent's list says it is behind on. */
     pluginUpdates?: PluginUpdateRef[];
+    /** The library plugins the Agent's list says its copy is newer than, with the library's version. */
+    pluginsAhead?: PluginUpdateRef[];
     /** A server from before the workbench switches and the plugin uninstall. */
     older?: boolean;
     /** The signed-in user's role in the Project (by default its owner). */
@@ -434,6 +451,7 @@ export function agentServer(
   let partMcp = [...(options.parts?.mcpServers ?? [])];
   let receipts = [...(options.parts?.receipts ?? [])];
   let pluginUpdates = [...(options.pluginUpdates ?? [])];
+  let pluginsAhead = [...(options.pluginsAhead ?? [])];
   let modules = options.modules?.map((m) => ({ ...m }));
   /** The workbenches switched off, and the Agent-wide switch. */
   const switchedOff = new Set<string>();
@@ -451,10 +469,13 @@ export function agentServer(
     const first = w.tabs[0];
     const titleZh = w.appCenter?.titleZh ?? first?.titleZh;
     const tab = w.appCenter?.tab ?? first?.key;
+    // The install receipt names the plugin, as the server reads `.plugin.json`.
+    const plugin = receipts.find((r) => r.name === w.id)?.plugin;
     return {
       agentId,
       agentName,
       workbenchId: w.id,
+      ...(plugin !== undefined ? { plugin } : {}),
       title: w.appCenter?.title ?? first?.title ?? w.name,
       ...(titleZh !== undefined ? { titleZh } : {}),
       path: `/app/${PROJECT_ID}/${agentId}/${w.id}${w.appCenter?.tab ? `/${w.appCenter.tab}` : ""}`,
@@ -574,6 +595,7 @@ export function agentServer(
     memoryCount: 0,
     apiEnabled: false,
     pluginUpdates: agentId === AGENT_ID ? pluginUpdates : [],
+    ...(agentId === AGENT_ID && pluginsAhead.length > 0 ? { pluginsAhead } : {}),
   });
 
   /** Machines the list leaves out for now (setListed). */
@@ -755,6 +777,9 @@ export function agentServer(
       return json({ modules, moduleActions: askModules([plugin]) });
     }
     if (path === "/api/plugins") {
+      if (request.machine === null && options.libraryGroups !== undefined) {
+        return json({ groups: options.libraryGroups });
+      }
       return json({ groups: [{ id: "all", title: "All", plugins: libraryOf(request.machine) }] });
     }
     if (path === "/api/plugins/registry") return json({ plugins: [], failures: [], pending: [] });
@@ -781,6 +806,15 @@ export function agentServer(
           .filter((p) => names.includes(p.name))
           .flatMap((p) => p.skills.map((skill) => skill.name));
         installs.set(key, [...new Set([...(installs.get(key) ?? []), ...skills])]);
+        // As a real install does: every part it writes records the plugin's npm version.
+        for (const plugin of library.filter((p) => names.includes(p.name))) {
+          const recorded = plugin.version ? { pluginVersion: plugin.version } : {};
+          const ships = (skill: string) => plugin.skills.some((k) => k.name === skill);
+          partSkills = partSkills.map((s) => (ships(s.name) ? { ...s, ...recorded } : s));
+          partHooks = partHooks.map((h) => (h.name === plugin.name ? { ...h, ...recorded } : h));
+          partMcp = partMcp.map((m) => (m.plugin === plugin.name ? { ...m, ...recorded } : m));
+          receipts = receipts.map((r) => (r.plugin === plugin.name ? { ...r, ...recorded } : r));
+        }
         if (request.machine === null) {
           const agentId = decodeURIComponent(pluginsPath[1]!);
           for (const plugin of library.filter((p) => names.includes(p.name)))
@@ -797,6 +831,7 @@ export function agentServer(
                 });
         }
         pluginUpdates = pluginUpdates.filter((u) => !names.includes(u.name));
+        pluginsAhead = pluginsAhead.filter((u) => !names.includes(u.name));
         if (modules !== undefined && request.machine === null) {
           moduleActions = askModules(names);
         }
@@ -805,13 +840,23 @@ export function agentServer(
         libraryOf(request.machine)
           .flatMap((p) => p.skills)
           .find((skill) => skill.name === name)?.version ?? "";
+      /** The npm version an install of the plugin shipping Skill `name` recorded on it. */
+      const recordedOn = (name: string) => {
+        const owner = libraryOf(request.machine).find((p) => p.skills.some((k) => k.name === name));
+        return owner?.version ? { pluginVersion: owner.version } : {};
+      };
       const installed = (installs.get(key) ?? []).filter(
         (name) => !partSkills.some((skill) => skill.name === name),
       );
       return json({
         skills: [
           ...partSkills,
-          ...installed.map((name) => ({ name, description: "", version: version(name) })),
+          ...installed.map((name) => ({
+            name,
+            description: "",
+            version: version(name),
+            ...recordedOn(name),
+          })),
         ],
         hooks: partHooks,
         mcpServers: partMcp,
@@ -1102,6 +1147,21 @@ export function agentServer(
         })),
       } satisfies WorkspaceFilesResponse);
     }
+    const dataPath = /^\/api\/projects\/[^/]+\/agents\/[^/]+\/plugins\/([^/]+)\/data$/.exec(path);
+    if (dataPath !== null && method === "GET" && options.workbenchData !== undefined) {
+      const name = decodeURIComponent(dataPath[1]!);
+      const data = options.workbenchData;
+      return json({
+        folders: receipts
+          .filter((r) => r.plugin === name && data[r.name] !== undefined)
+          .map((r) => ({
+            workbench: r.name,
+            path: `/data/agents/${AGENT_ID}/app/data/${r.name}`,
+            ...data[r.name]!,
+            complete: true,
+          })),
+      });
+    }
     const pluginPath = /^\/api\/projects\/[^/]+\/agents\/([^/]+)\/plugins\/([^/]+)$/.exec(path);
     if (pluginPath !== null && method === "DELETE" && !options.older) {
       const key = installKey(request.machine, decodeURIComponent(pluginPath[1]!));
@@ -1134,7 +1194,17 @@ export function agentServer(
         key,
         (installs.get(key) ?? []).filter((n) => !removed.skills.includes(n)),
       );
-      return json({ removed, ...(failures.length > 0 ? { failed: failures } : {}) });
+      const keptData =
+        options.workbenchData === undefined || request.query.get("deleteData") === "1"
+          ? []
+          : removed.workbenches
+              .filter((id) => options.workbenchData![id] !== undefined)
+              .map((id) => ({ workbench: id, path: `/data/agents/${AGENT_ID}/app/data/${id}` }));
+      return json({
+        removed,
+        ...(failures.length > 0 ? { failed: failures } : {}),
+        ...(keptData.length > 0 ? { keptData } : {}),
+      });
     }
     if (path === `${AGENT_PATH}/workbenches/enabled` && method === "PUT" && !options.older) {
       allOn = (request.body as { enabled: boolean }).enabled;

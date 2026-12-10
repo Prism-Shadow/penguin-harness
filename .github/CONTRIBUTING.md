@@ -158,10 +158,19 @@ is in [Architecture → Division of responsibilities](https://penguin.ooo/docs/a
 ## Quality gates
 
 PRs and pushes to `main` use pnpm's dependency graph to select changed packages and
-their downstream consumers. CI builds their dependencies, then runs typechecks and tests.
-Browser and site suites run on Linux; affected native runtime packages also run on macOS
-and Windows. Changes to shared build scripts, the lockfile or unclassified inputs select
-the whole workspace. The plan job lists the selection and its reason.
+their downstream consumers. CI builds their dependencies, then runs typechecks and tests,
+on Linux only. macOS and Windows run in the nightly workflow (the whole workspace on all
+three platforms) and before every release; browser and site suites run there only in that
+full pass. A PR that touches OS-sensitive input — the plan job's summary says so — can run
+macOS and Windows before merging, with the `ci:full` label or
+`gh workflow run ci.yml --ref <branch> -f platforms=all`. The label runs once, when it is
+added, against the PR's head at that moment; after new commits, remove it and add it again (or
+run the `gh workflow run` command) to test the new head. Changes to shared build scripts,
+the lockfile or unclassified inputs select the whole workspace. The plan job lists the
+selection and its reason. A failing scheduled nightly run opens a `nightly-failure` issue with
+its failed jobs, their OS and first error lines; later failing runs comment on that issue and the
+next green run closes it. Jobs that never got a hosted runner are listed as runner capacity, not as
+failures.
 
 Core, server and web tests collect branch and line coverage during their Linux run; each
 shard uploads LCOV and JSON summaries. There is no arbitrary coverage threshold. Add

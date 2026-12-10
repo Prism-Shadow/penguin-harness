@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-model",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "The models domain: the model/credential plumbing vocabulary (the DTOs the models routes return and take), the ModelOAuth mechanism and its flow vocabulary, and the model promotions / provider auth token repos. A library package - the server imports it; nothing here imports the server. Its web half (./web, the model pages and the model picker) is TypeScript source the Web App compiles with itself.",
   "license": "Apache-2.0",
   "author": {
@@ -115,6 +115,26 @@
       "types": "./dist/tool-model-bindings.d.ts",
       "import": "./dist/tool-model-bindings.js"
     },
+    "./models-routes": {
+      "types": "./dist/models-routes.d.ts",
+      "import": "./dist/models-routes.js"
+    },
+    "./model-oauth-routes": {
+      "types": "./dist/model-oauth-routes.d.ts",
+      "import": "./dist/model-oauth-routes.js"
+    },
+    "./platform-auth-routes": {
+      "types": "./dist/platform-auth-routes.d.ts",
+      "import": "./dist/platform-auth-routes.js"
+    },
+    "./modelscope-auth-routes": {
+      "types": "./dist/modelscope-auth-routes.d.ts",
+      "import": "./dist/modelscope-auth-routes.js"
+    },
+    "./tool-model-bindings-routes": {
+      "types": "./dist/tool-model-bindings-routes.d.ts",
+      "import": "./dist/tool-model-bindings-routes.js"
+    },
     "./repos/model-promotions": {
       "types": "./dist/repos/model-promotions.d.ts",
       "import": "./dist/repos/model-promotions.js"
@@ -134,8 +154,9 @@
     "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/mmsp": "^0.5.12",
+    "@prismshadow/mmsp": "^0.5.13",
     "@prismshadow/penguin-ui": "workspace:*",
+    "hono": "4.13.13",
     "react": "^19.1.0",
     "react-router": "^8.3.0",
     "zustand": "^5.0.15"

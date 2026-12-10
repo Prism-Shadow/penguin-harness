@@ -39,7 +39,10 @@ import {
 } from "react";
 
 import { useNavigate } from "react-router";
-import type { OrgChartResponse, OrgEmployeeItem } from "@prismshadow/penguin-server/api";
+import type {
+  OrgChartResponse,
+  OrgEmployeeItem,
+} from "@prismshadow/penguin-library-organization/types";
 import {
   Button,
   ConfirmModal,

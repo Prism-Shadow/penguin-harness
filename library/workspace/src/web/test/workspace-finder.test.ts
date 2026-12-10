@@ -31,7 +31,11 @@
  *   layout.
  */
 import { describe, expect, it } from "vitest";
-import type { DirEntryInfo, DirListResponse, DirLocation } from "@prismshadow/penguin-server/api";
+import type {
+  DirEntryInfo,
+  DirListResponse,
+  DirLocation,
+} from "@prismshadow/penguin-library-machine/contract";
 import {
   EMPTY_HISTORY,
   NO_EDITS,

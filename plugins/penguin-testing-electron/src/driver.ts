@@ -329,7 +329,7 @@ export async function pluginNameOf(pluginDir: string): Promise<string> {
  * launched: a readable manifest with a name, the `main` entry it names, and — the loader's
  * own contract — an ifaces.json. Everything here is the link route's `not_a_plugin` refusal,
  * caught before a 2s launch + login only to be refused the same thing. A package without an
- * ifaces.json was never built: its build runs gen-ifaces + the bundler.
+ * ifaces.json was never built: its build runs `penguin-kit build` + the bundler.
  */
 export async function precheckPluginPackage(pluginDir: string): Promise<{ name: string }> {
   const fs = await import("node:fs");
@@ -350,7 +350,7 @@ export async function precheckPluginPackage(pluginDir: string): Promise<{ name: 
   const mainPath = path.join(pluginDir, manifest.main);
   await fs.promises.access(mainPath).catch(() => {
     throw new Error(
-      `precheck: the manifest's main entry ${manifest.main} is missing on disk (the package was never built — run its build: gen-ifaces + bundler)`,
+      `precheck: the manifest's main entry ${manifest.main} is missing on disk (the package was never built — run its build: penguin-kit build + bundler)`,
     );
   });
   await fs.promises
@@ -358,7 +358,7 @@ export async function precheckPluginPackage(pluginDir: string): Promise<{ name: 
     .catch(() =>
       Promise.reject(
         new Error(
-          `precheck: ${pluginDir} has no ifaces.json — the instance will refuse it as not_a_plugin. The package was never built: run its build (gen-ifaces + bundler) first`,
+          `precheck: ${pluginDir} has no ifaces.json — the instance will refuse it as not_a_plugin. The package was never built: run its build (penguin-kit build + bundler) first`,
         ),
       ),
     );

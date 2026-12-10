@@ -1,21 +1,18 @@
 /**
  * End-to-end test for the plugin library (locale zh-CN):
  * - the App Center shows the "插件市场" ("Plugins") system app, and the page renders the library's
- *   plugins as cover cards under tabs — All first, then one per category (the category name
+ *   plugins as list rows under tabs — All first, then one per category (the category name
  *   follows the UI language — when the server ships a Chinese group name it's "Agent 自进化 /
  *   办公效率 / 软件开发 / AI 应用开发", falling back to English by default); a category tab narrows the grid and
- *   names itself in the address; a card's facts show the plugin's npm version, its install
- *   count of Agents using it through the install action; a plugin's detail opens over
+ *   names itself in the address; a row's meta line shows the plugin's npm version and how many
+ *   Agents use it, and its one action reads Open or Install; a plugin's detail opens over
  *   the market, in the address, its tile carrying the plugin's custom icon (its icon.svg, served
  *   by URL and drawn as a mask in the text colour, never inlined; not the book fallback);
- * - the install flow's Agents step ("Install on Agent"): an Agent row + Install / Installed
- *   and explicit owner-only Uninstall action, with optimistic updates on install/uninstall; its first row,
- *   「新建空白 Agent」, opens Create Agent over it prefilled with the plugin, and the Agent it
- *   creates joins the list installed while the list stays open;
- * - Quick invoke is gated on the currently selected agent having the skill installed (here the
- *   current agent is default_agent; the fixture removes agent-company, so its quick
- *   action is disabled);
- * - "Quick invoke" navigates to /chat/new (default_agent), **prefilling** the invoke text in the
+ * - the install guide's location step ("Install on Agent"): an Agent that has it reads Installed,
+ *   the helper is ticked and installed; the detail's 「已安装到」 then offers an owner-only,
+ *   confirmed Uninstall; the step's first row, 「新建空白 Agent」, opens Create Agent over it
+ *   prefilled with the plugin, and the Agent it creates joins the list installed;
+ * - the row's Open (data-analysis has no workbench) navigates to /chat/new (default_agent), **prefilling** the invoke text in the
  *   UI language and preselecting its declared skill — the toolbar's skill dropdown
  *   button shows a count badge of 1, and that item shows as selected in the menu;
  * - the skill dropdown: the search box filters by name (typing "sdk" leaves only
@@ -127,30 +124,32 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   for (const c of CATEGORIES) {
     await expect(page.getByRole("tab", { name: c })).toBeVisible();
   }
-  const card = (name) => page.locator(`article[data-plugin="${name}"]`);
+  const card = (name) => page.locator(`[data-plugin="${name}"]`);
   for (const s of PLUGINS) {
     await expect(card(s)).toBeVisible();
   }
-  // The install action reports how many Agents use the package on the server.
+  // One action per row: Open for a plugin an Agent carries, Install for one none has; the meta
+  // line shows the version and how many Agents use it.
   const facts = card("data-analysis");
-  const installAction = facts.getByRole("button", { name: /个 Agent 已装 · 数据分析$/ });
-  await expect(facts.getByText(/^v\d+\.\d+\.\d+$/)).toBeVisible();
-  await expect(installAction).toBeEnabled();
+  const openAction = facts.getByRole("button", { name: "打开 数据分析" });
+  await expect(facts.locator("[data-store-meta]")).toContainText(
+    /v\d+\.\d+\.\d+ · \d+ 个 Agent 在用/,
+  );
+  await expect(openAction).toBeEnabled();
+  await expect(
+    card("agent-company").getByRole("button", { name: "安装 智能体公司" }),
+  ).toBeEnabled();
   const plugins = (await (await page.request.get(BASE + "/api/plugins")).json()).groups.flatMap(
     (group) => group.plugins,
   );
   const brief = plugins.find((item) => item.name === "data-analysis").quickStart.promptZh;
   expect(brief).toBeTruthy();
 
-  // The current Agent has Data Analysis. Agent Company is in the market but absent from the Agent.
-  await expect(page.getByRole("button", { name: "快速调用 · 数据分析" })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "快速调用 · 智能体公司" })).toBeDisabled();
-
   // The plugin's icon, on the tile beside its name in the detail: the DTO names the icon by URL,
   // and a monochrome one is drawn as a mask in the text colour (an aria-hidden span over a hidden
   // <img> of the same URL, which reports a failed load); builtin plugins each carry a custom
   // icon, not the book fallback, and none is inlined as an <svg> of its own.
-  await card("default-rsi-toolkit").locator("button.showcase-card-open").click();
+  await card("default-rsi-toolkit").locator("[data-store-open]").click();
   const detail = page.getByRole("dialog");
   const tile = detail.locator(".showcase-product-heading > span").first();
   await expect(
@@ -175,22 +174,20 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await allTab.click();
   await expect(card("default-rsi-toolkit")).toBeVisible();
 
-  // The shared flow shows each Agent and its available action.
-  await installAction.click();
-  const dialog = page.getByRole("dialog").filter({ hasText: "选择智能体" });
-  // The default Agent already carries the plugin. The helper can install it.
-  const uninstallDefault = page.getByRole("button", { name: "卸载 default_agent" });
-  const installHelper = page.getByRole("button", { name: "添加给 Helper Agent" });
-  await expect(uninstallDefault).toBeVisible();
-  await expect(uninstallDefault).toContainText("卸载");
-  await dialog.locator('input[value="agent_helper"]').check();
-  await expect(installHelper).toBeVisible();
+  // The install guide, from the detail's Install on Agent: its location lists each Agent; the
+  // default one already carries the plugin, so the helper is the choice.
+  await facts.locator("[data-store-open]").click();
+  const detailOf = page.getByRole("dialog").first();
+  await page.getByRole("button", { name: "安装到 Agent data-analysis" }).click();
+  const guide = page.getByRole("dialog", { name: "安装 数据分析" });
+  await guide.locator("[data-guide-change]").click();
+  const defaultRow = guide.getByRole("radio", { name: "General Agent", exact: true });
+  await expect(defaultRow).toBeDisabled();
+  const helperRow = guide.getByRole("radio", { name: "Helper Agent", exact: true });
+  await helperRow.check();
   // Install on the helper, then read the result from the server.
-  await installHelper.click();
-  const uninstallHelper = page.getByRole("button", { name: "卸载 agent_helper" });
-  await expect(uninstallHelper).toBeVisible();
-  await expect(uninstallHelper).toContainText("卸载");
-  // Server-side truth converges: the plugin's skill really does appear in helper's installed skills.
+  await guide.locator("[data-guide-install]").click();
+  await guide.getByRole("button", { name: "完成", exact: true }).click();
   await expect
     .poll(async () => {
       const res = await (
@@ -199,41 +196,40 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
       return res.skills.map((s) => s.name);
     })
     .toContain("data-analysis");
-  // An explicit confirmation removes only the chosen Agent’s installation.
+  // The detail's 「已安装到」 lists it; an explicit confirmation removes only that Agent's copy.
+  const uninstallHelper = detailOf.getByRole("button", { name: "卸载 Helper Agent" });
+  await expect(uninstallHelper).toBeVisible();
   await uninstallHelper.click();
-  await page
-    .getByRole("dialog", { name: "卸载 数据分析" })
-    .getByRole("button", { name: "卸载", exact: true })
-    .click();
-  await expect(page.getByRole("button", { name: "添加给 Helper Agent" })).toBeVisible();
-  // The first row, 「新建空白 Agent」: Create Agent opens over the list with the plugin ticked;
-  // once created, it closes and the new Agent is in the still-open list, installed.
-  await page.getByRole("button", { name: "新建并安装" }).click();
-  const createDialog = page.getByRole("dialog").filter({ hasText: "创建 Agent" });
-  await expect(createDialog).toBeVisible();
-  await createDialog.getByRole("textbox", { name: "Agent id", exact: true }).fill("blank_analyst");
-  await createDialog.getByRole("button", { name: "创建", exact: true }).click();
-  await expect(createDialog).toHaveCount(0);
-  await dialog.locator('input[value="blank_analyst"]').check();
-  await expect(page.getByRole("button", { name: "卸载 blank_analyst" })).toContainText("卸载");
+  const uninstall = page.getByRole("dialog", { name: "卸载 数据分析" });
+  await uninstall.getByRole("button", { name: "卸载", exact: true }).click();
+  await uninstall.getByRole("button", { name: "完成", exact: true }).click();
+  await expect(uninstallHelper).toHaveCount(0);
+  // The location's last choice, 「新建空白 Agent」: the install creates it, carrying the plugin.
+  await page.getByRole("button", { name: "安装到 Agent data-analysis" }).click();
+  await guide.locator("[data-guide-change]").click();
+  await guide.getByRole("radio", { name: "新建空白 Agent", exact: true }).check();
+  await guide.locator("[data-guide-install]").click();
+  await guide.getByRole("button", { name: "完成", exact: true }).click();
   await expect
     .poll(async () => {
       const res = await (
-        await page.request.get(`${BASE}/api/projects/${projectId}/agents/blank_analyst/skills`)
+        await page.request.get(`${BASE}/api/projects/${projectId}/agents/data_analysis/skills`)
       ).json();
       return res.skills.map((s) => s.name);
     })
     .toContain("data-analysis");
   // Deleted again, so the rest of the run sees only the Agents it set up.
   expect(
-    (await page.request.delete(`${BASE}/api/projects/${projectId}/agents/blank_analyst`)).ok(),
+    (await page.request.delete(`${BASE}/api/projects/${projectId}/agents/data_analysis`)).ok(),
   ).toBe(true);
-  // Escape closes the Modal (built into the Modal).
+  // Escape closes the detail.
   await page.keyboard.press("Escape");
-  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 
   // —— Quick invoke: navigates to /chat/new (default_agent), prefilling the invoke text + preselecting that skill ——
-  await page.getByRole("button", { name: "快速调用 · 数据分析" }).click();
+  // Open on a plugin with no workbench starts a chat with the Agent that has it, its example
+  // prefilled and never sent.
+  await openAction.click();
   await page.waitForURL(/\/chat\/new$/);
   const ta = page.getByRole("textbox", { name: /输入消息/ });
   // Quick invoke inserts the Chinese example exactly as the library supplied it.

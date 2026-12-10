@@ -11,8 +11,8 @@
  * Either way in, a hint shows only for an element with no visible text of its own or one
  * whose visible text is cut off (`hintAllowed`, checked when the hint would open): a label the
  * reader can already read in full gets no tooltip. Text that is not read as words does not
- * count — an SVG's own text (an avatar's initial) and anything `aria-hidden` (a letter or a
- * count drawn as an icon). The one exception is a hint marked as carrying what the screen does
+ * count — an SVG's own text and anything `aria-hidden` (a mark or a count drawn as an icon).
+ * The one exception is a hint marked as carrying what the screen does
  * not show — a consequence, a shortcut, the full value behind an abbreviation, what a state
  * means: `data-tooltip-extra`, or `<Tooltip extra>`, opens it over fully visible text. A hint
  * that only repeats the visible words is never marked, and never shows.
@@ -29,7 +29,9 @@
  *   was its title carries an `aria-label` with the same words.
  * - Nothing at all, for a line the page shortens with an ellipsis or a line clamp: hovered or
  *   focused while it is actually cut off, and with no hint of its own around it, it shows its
- *   whole text, so no shortened text is out of reach. A subtree whose hint someone else decides
+ *   whole text, so no shortened text is out of reach. Its panel hangs below unless the line, or
+ *   an element around it, says `data-tooltip-placement="right"`: a menu row's line does, so its
+ *   whole text stands beside the menu instead of over the row below. A subtree whose hint someone else decides
  *   — a `<Tooltip>` wrapper, a title that scrolls its own tail into view — carries
  *   `data-tooltip-owned` and gets none.
  *
@@ -40,8 +42,9 @@
  * meant for what it covers. It is drawn on the overlay surface every menu uses, in the body ink.
  *
  * Two geometries, chosen by the shape of the control strip rather than by taste: `right` for
- * a vertical rail, `bottom` for a horizontal toolbar, where a panel to the side would cover
- * the very buttons next to the one being asked about. A `bottom` panel with no room under its
+ * a vertical rail or a menu's rows, `bottom` for a horizontal toolbar, where a panel to the side
+ * would cover the very buttons next to the one being asked about. A `right` panel with too little
+ * room on that side — a menu opened at the window's right edge — hangs to the left instead. A `bottom` panel with no room under its
  * trigger — a toolbar at the foot of the window — turns over it instead (`belowTrigger`).
  *
  * Deliberately NOT `role="tooltip"` + `aria-describedby`: its callers label their triggers
@@ -70,6 +73,8 @@ export const HOVER_OPEN_DELAY_MS = 400;
 /** Gap between the trigger's edge and the panel, and the panel's minimum distance from the viewport edge (px). */
 const PANEL_GAP = 8;
 const VIEWPORT_MARGIN = 8;
+/** The least room beside a trigger a panel is given before it turns to the trigger's other side. */
+const BESIDE_MIN_ROOM = 192;
 
 /** Which side of its trigger the panel hangs off. */
 export type TooltipPlacement = "right" | "bottom";
@@ -178,9 +183,9 @@ const ELEMENT_NODE = 1;
 const TEXT_NODE = 3;
 
 /**
- * Whether an element's text is out of the reading: an SVG's (an avatar's initial is part of a
- * picture), anything hidden from assistive technology (a letter or a count drawn as an icon,
- * its control named elsewhere), screen-reader-only copy, and anything the page does not render.
+ * Whether an element's text is out of the reading: an SVG's (its text is part of a picture),
+ * anything hidden from assistive technology (a mark or a count drawn as an icon, its control
+ * named elsewhere), screen-reader-only copy, and anything the page does not render.
  */
 function outOfReading(el: ReadingNode): boolean {
   return (
@@ -315,17 +320,30 @@ function lineStyleOf(el: Element): LineStyle {
 
 /**
  * The request for a shortened line's whole text: its reading text, in the code panel when the
- * line is set in a monospace face (a path, a command), in the text panel otherwise.
+ * line is set in a monospace face (a path, a command), in the text panel otherwise, on the side
+ * the line asks for (below unless it, or an element around it, asks for the right).
  */
-export function lineRequest(text: string, style: LineStyle): TooltipRequest | null {
+export function lineRequest(
+  text: string,
+  style: LineStyle,
+  placement: TooltipPlacement = "bottom",
+): TooltipRequest | null {
   const label = text.trim();
   if (label === "") return null;
   return {
     label,
     content: /mono/i.test(style.fontFamily) ? "code" : "text",
-    placement: "bottom",
+    placement,
     extra: false,
   };
+}
+
+/** The side a shortened line's panel hangs on: the nearest `data-tooltip-placement` around it. */
+function linePlacement(line: Pick<Element, "closest">): TooltipPlacement {
+  const side = line
+    .closest(`[${TOOLTIP_ATTR}-placement]`)
+    ?.getAttribute(`${TOOLTIP_ATTR}-placement`);
+  return side === "right" ? "right" : "bottom";
 }
 
 /** The trigger's viewport box — the part of a DOMRect the geometry reads. */
@@ -355,20 +373,24 @@ export interface PanelPosition {
 }
 
 /**
- * To the right of the trigger — an icon rail against the left edge of the window. Vertically
- * centred on the trigger and clamped so a rail entry scrolled to the very top or bottom still
- * gets a panel on screen.
+ * To the right of the trigger — an icon rail against the left edge of the window, a menu's row.
+ * Vertically centred on the trigger and clamped so a rail entry scrolled to the very top or
+ * bottom still gets a panel on screen. To the left instead, pinned by its right edge, when the
+ * right has less than {@link BESIDE_MIN_ROOM} and the left has more: a menu opened against the
+ * window's right edge would otherwise squeeze its row's text into a sliver.
  */
 export function besideTrigger(rect: TriggerRect, viewport: Viewport): PanelPosition {
+  const top = Math.min(
+    Math.max(rect.top + rect.height / 2, VIEWPORT_MARGIN),
+    viewport.height - VIEWPORT_MARGIN,
+  );
   const left = rect.right + PANEL_GAP;
-  return {
-    top: Math.min(
-      Math.max(rect.top + rect.height / 2, VIEWPORT_MARGIN),
-      viewport.height - VIEWPORT_MARGIN,
-    ),
-    left,
-    room: Math.max(viewport.width - left - VIEWPORT_MARGIN, 0),
-  };
+  const roomRight = Math.max(viewport.width - left - VIEWPORT_MARGIN, 0);
+  const roomLeft = Math.max(rect.left - PANEL_GAP - VIEWPORT_MARGIN, 0);
+  if (roomRight < BESIDE_MIN_ROOM && roomLeft > roomRight) {
+    return { top, right: viewport.width - rect.left + PANEL_GAP, room: roomLeft };
+  }
+  return { top, left, room: roomRight };
 }
 
 /**
@@ -616,7 +638,7 @@ export function TooltipLayer() {
       }
       for (const line of subject.lines) {
         if (!(line instanceof HTMLElement) || !isCutOff(line)) continue;
-        const request = lineRequest(readingText(line), lineStyleOf(line));
+        const request = lineRequest(readingText(line), lineStyleOf(line), linePlacement(line));
         if (request !== null) return { request, under: line };
       }
       return null;
