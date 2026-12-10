@@ -73,6 +73,7 @@ import {
   applyTextareaCodeFenceEnter,
   applyTextareaTypingStep,
   mountComposerLexicalEditor,
+  scrollLexicalSelectionIntoView,
   serializeComposerState,
 } from "./composer-lexical";
 import type { SerializedComposerState } from "./composer-lexical";
@@ -93,6 +94,18 @@ export type ComposerTextareaProps = Omit<
   TextareaHTMLAttributes<HTMLTextAreaElement>,
   "className" | "rows"
 > & { ref?: Ref<HTMLTextAreaElement> };
+
+function measureLexicalContentHeight(lex: HTMLElement): number {
+  const first = lex.firstElementChild;
+  const last = lex.lastElementChild;
+  if (!first || !last) return lex.scrollHeight;
+  const firstRect = first.getBoundingClientRect();
+  const lastRect = last.getBoundingClientRect();
+  if (lastRect.bottom > firstRect.top) {
+    return Math.ceil(lastRect.bottom - firstRect.top + 8);
+  }
+  return lex.scrollHeight;
+}
 
 function makeTextareaSyntheticEvent<E extends Event>(
   textarea: HTMLTextAreaElement,
@@ -190,6 +203,8 @@ export function ComposerCard({
   const hasRichFormattingRef = useRef(false);
   const internalSelectionSyncRef = useRef(false);
   const initialAutoFocusRef = useRef(Boolean(autoFocus));
+  const savedLexScrollTopRef = useRef(0);
+  const stickToBottomRef = useRef(false);
 
   const handlersRef = useRef({
     controlled,
@@ -242,11 +257,21 @@ export function ComposerCard({
 
     const { editor, destroy } = mountComposerLexicalEditor(rootEl, {
       initialValue: lastEmittedValueRef.current,
-      onStateChange: (state, isUserEdit) => {
+      onStateChange: (state, isUserEdit, onLastLine) => {
         hasRichFormattingRef.current = state.hasRichFormatting;
         if (richActiveRef.current !== state.hasRichFormatting) {
           richActiveRef.current = state.hasRichFormatting;
           setRichActive(state.hasRichFormatting);
+        }
+        if (isUserEdit) {
+          const atEnd = onLastLine || state.selectionEnd >= state.text.length;
+          stickToBottomRef.current = atEnd;
+          if (atEnd) {
+            rootEl.scrollTop = rootEl.scrollHeight;
+          } else {
+            scrollLexicalSelectionIntoView(rootEl);
+          }
+          savedLexScrollTopRef.current = rootEl.scrollTop;
         }
         const box = boxRef.current;
         if (box !== null) {
@@ -260,6 +285,9 @@ export function ComposerCard({
             box.setSelectionRange(state.selectionStart, state.selectionEnd);
           } finally {
             internalSelectionSyncRef.current = false;
+          }
+          if (state.hasRichFormatting) {
+            box.scrollTop = rootEl.scrollTop;
           }
         }
         const {
@@ -357,16 +385,23 @@ export function ComposerCard({
     const lex = lexicalRootRef.current;
     if (box === null || lex === null) return;
     if (richActive && !resizeHandle && currentText !== "") {
-      const prevBottom = lex.style.bottom;
-      const prevHeight = lex.style.height;
-      lex.style.bottom = "auto";
-      lex.style.height = "auto";
-      const richHeight = Math.min(lex.scrollHeight, 176);
-      lex.style.bottom = prevBottom;
-      lex.style.height = prevHeight;
+      const richHeight = Math.min(measureLexicalContentHeight(lex), 176);
       box.style.minHeight = richHeight > 60 ? `${richHeight}px` : "";
+      if (stickToBottomRef.current) {
+        lex.scrollTop = lex.scrollHeight;
+        savedLexScrollTopRef.current = lex.scrollTop;
+      } else if (lex.scrollTop === 0 && savedLexScrollTopRef.current > 0) {
+        lex.scrollTop = savedLexScrollTopRef.current;
+        scrollLexicalSelectionIntoView(lex);
+        savedLexScrollTopRef.current = lex.scrollTop;
+      } else {
+        savedLexScrollTopRef.current = lex.scrollTop;
+      }
+      box.scrollTop = lex.scrollTop;
     } else {
       box.style.minHeight = "";
+      savedLexScrollTopRef.current = 0;
+      stickToBottomRef.current = false;
     }
   }, [richActive, currentText, resizeHandle]);
 
@@ -390,6 +425,7 @@ export function ComposerCard({
       { tag: "external-sync", discrete: true },
     );
     const snap = serializeComposerState(editor.getEditorState());
+    lastEmittedValueRef.current = snap.text;
     hasRichFormattingRef.current = snap.hasRichFormatting;
     if (richActiveRef.current !== snap.hasRichFormatting) {
       richActiveRef.current = snap.hasRichFormatting;
@@ -454,18 +490,34 @@ export function ComposerCard({
                       setRichActive(false);
                     }
                   }
+                  const atEnd = selEnd >= nextVal.length;
+                  const targetOffset = atEnd ? Number.MAX_SAFE_INTEGER : selEnd;
                   editor.update(
                     () => {
                       $setComposerValue(nextVal, true);
-                      $setComposerSelectionRange(selEnd, selEnd);
+                      $setComposerSelectionRange(targetOffset, targetOffset);
                     },
                     { tag: "external-sync", discrete: true },
                   );
                   const snap = serializeComposerState(editor.getEditorState());
+                  if (snap.hasRichFormatting && snap.text !== nextVal) {
+                    lastEmittedValueRef.current = snap.text;
+                    if (!controlled) setUncontrolledText(snap.text);
+                    const setter = Object.getOwnPropertyDescriptor(
+                      HTMLTextAreaElement.prototype,
+                      "value",
+                    )?.set;
+                    if (setter) setter.call(e.currentTarget, snap.text);
+                  }
                   hasRichFormattingRef.current = snap.hasRichFormatting;
                   if (richActiveRef.current !== snap.hasRichFormatting) {
                     richActiveRef.current = snap.hasRichFormatting;
                     setRichActive(snap.hasRichFormatting);
+                  }
+                  if (snap.hasRichFormatting && lexicalRootRef.current !== null && atEnd) {
+                    stickToBottomRef.current = true;
+                    lexicalRootRef.current.scrollTop = lexicalRootRef.current.scrollHeight;
+                    savedLexScrollTopRef.current = lexicalRootRef.current.scrollTop;
                   }
                 }
               }
@@ -562,8 +614,13 @@ export function ComposerCard({
               }
             }}
             onScroll={(e) => {
-              if (richActiveRef.current && boxRef.current !== null) {
-                boxRef.current.scrollTop = e.currentTarget.scrollTop;
+              if (richActiveRef.current) {
+                savedLexScrollTopRef.current = e.currentTarget.scrollTop;
+                const el = e.currentTarget;
+                stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 8;
+                if (boxRef.current !== null) {
+                  boxRef.current.scrollTop = el.scrollTop;
+                }
               }
             }}
             onKeyUp={(e) => {

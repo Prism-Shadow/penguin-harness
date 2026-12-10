@@ -404,5 +404,21 @@ describe("a composer card's Lexical editor", () => {
     expect(lex.querySelector("code.composer-lexical-code")?.getAttribute("data-language")).toBe(
       "ts",
     );
+
+    Object.defineProperty(lex, "scrollHeight", { value: 360, configurable: true });
+    Object.defineProperty(lex, "clientHeight", { value: 176, configurable: true });
+    await act(async () => {
+      const dt = {
+        files: [],
+        items: [],
+        getData: (type: string) => (type === "text/plain" ? pastedMarkdown : ""),
+      };
+      const pasteEv = new Event("paste", { bubbles: true, cancelable: true });
+      Object.defineProperty(pasteEv, "clipboardData", { value: dt });
+      lex.dispatchEvent(pasteEv);
+    });
+    expect(lex.querySelectorAll("h1.composer-lexical-h1")).toHaveLength(2);
+    expect(lex.querySelectorAll("code.composer-lexical-code")).toHaveLength(2);
+    expect(lex.scrollTop).toBe(360);
   });
 });

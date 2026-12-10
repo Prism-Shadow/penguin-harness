@@ -327,6 +327,10 @@ export function serializeComposerState(editorState: EditorState): SerializedComp
   });
 }
 
+export function normalizeComposerMarkdown(value: string): string {
+  return value.replace(/^(\s*-\s+)\[\](\s+)/gm, "$1[ ]$2");
+}
+
 /**
  * Populates the Lexical root from an external `value` string.
  *
@@ -342,7 +346,11 @@ export function $setComposerValue(value: string, parseMarkdown = true): void {
     return;
   }
   if (parseMarkdown) {
-    $convertFromMarkdownString(value, COMPOSER_TRANSFORMERS, root, true);
+    const normalized = normalizeComposerMarkdown(value);
+    $convertFromMarkdownString(normalized, COMPOSER_TRANSFORMERS, root, true);
+    if ($isCodeNode(root.getLastChild()) && /(?:^|\n)`{3,}[ \t]*\n*$/.test(normalized)) {
+      root.append($createParagraphNode());
+    }
     return;
   }
   root.clear();
@@ -517,9 +525,80 @@ function ensureDomRangeRects(): void {
   proto.getClientRects ??= () => [] as unknown as DOMRectList;
 }
 
+export function isCaretOnLastLine(editorState: EditorState): boolean {
+  return editorState.read(() => {
+    const root = $getRoot();
+    const lastBlock = root.getLastChild();
+    if (!lastBlock) return false;
+    const sel = $getSelection();
+    if (!$isRangeSelection(sel)) return false;
+    const focusNode = sel.focus.getNode();
+    if (focusNode === root) {
+      return sel.focus.offset >= root.getChildrenSize() - 1;
+    }
+    if (focusNode.getTopLevelElement() !== lastBlock) return false;
+    if ($isListNode(lastBlock)) {
+      const lastItem = lastBlock.getLastChild();
+      if (!lastItem || (focusNode !== lastItem && !lastItem.isParentOf(focusNode))) {
+        return false;
+      }
+    }
+    let cur: LexicalNode | null = focusNode;
+    if ($isElementNode(cur) && sel.focus.type === "element") {
+      const children = cur.getChildren();
+      for (let i = sel.focus.offset; i < children.length; i++) {
+        if ($isLineBreakNode(children[i])) return false;
+      }
+    }
+    while (cur && cur !== lastBlock && cur !== root) {
+      let sib = cur.getNextSibling();
+      while (sib) {
+        if ($isLineBreakNode(sib)) return false;
+        sib = sib.getNextSibling();
+      }
+      cur = cur.getParent();
+    }
+    return true;
+  });
+}
+
+export function scrollLexicalSelectionIntoView(rootElement: HTMLElement): void {
+  if (typeof window === "undefined") return;
+  if (rootElement.scrollHeight <= rootElement.clientHeight) return;
+  const domSel = window.getSelection();
+  if (!domSel || domSel.rangeCount === 0) return;
+  const anchorNode = domSel.anchorNode;
+  if (!anchorNode || !rootElement.contains(anchorNode)) return;
+
+  const rootRect = rootElement.getBoundingClientRect();
+  if (rootRect.height <= 0) return;
+
+  const range = domSel.getRangeAt(0);
+  let targetRect = range.getBoundingClientRect();
+  if (targetRect.height === 0 && targetRect.top === 0) {
+    const el = anchorNode instanceof HTMLElement ? anchorNode : anchorNode.parentElement;
+    if (!el || el === rootElement) return;
+    const elRect = el.getBoundingClientRect();
+    if (elRect.height > 40) return;
+    targetRect = elRect;
+  }
+  if (targetRect.height === 0 && targetRect.top === 0) return;
+
+  const pad = 6;
+  if (targetRect.bottom > rootRect.bottom - pad) {
+    rootElement.scrollTop += targetRect.bottom - (rootRect.bottom - pad);
+  } else if (targetRect.top < rootRect.top + pad) {
+    rootElement.scrollTop -= rootRect.top + pad - targetRect.top;
+  }
+}
+
 export interface CreateComposerLexicalOptions {
   readonly initialValue: string;
-  readonly onStateChange: (state: SerializedComposerState, isUserEdit: boolean) => void;
+  readonly onStateChange: (
+    state: SerializedComposerState,
+    isUserEdit: boolean,
+    onLastLine: boolean,
+  ) => void;
   readonly onKeyDownIntercept?: (event: KeyboardEvent) => boolean;
   readonly onPasteIntercept?: (event: ClipboardEvent) => boolean;
 }
@@ -610,11 +689,24 @@ export function mountComposerLexicalEditor(
           if (plain !== "") {
             clipEvent.preventDefault();
             const snap = serializeComposerState(editor.getEditorState());
-            const nextText =
-              snap.text.slice(0, snap.selectionStart) + plain + snap.text.slice(snap.selectionEnd);
-            const caretAfter = snap.selectionStart + plain.length;
+            const trailingFenceClose =
+              snap.text.slice(snap.selectionEnd) === "\n```" &&
+              (/^(?:#{1,6}\s|>\s|[-*+]\s|\d+\.\s|`{3,})/.test(plain) ||
+                /(?:^|\n)`{3,}/.test(plain));
+            const atEnd = trailingFenceClose || snap.selectionEnd >= snap.text.length;
+            const prefix = trailingFenceClose
+              ? `${snap.text}\n`
+              : snap.text.slice(0, snap.selectionStart);
+            const suffix = trailingFenceClose ? "" : snap.text.slice(snap.selectionEnd);
+            const nextText = prefix + plain + suffix;
             $setComposerValue(nextText, true);
-            $setComposerSelectionRange(caretAfter, caretAfter);
+            if (atEnd) {
+              $getRoot().selectEnd();
+            } else {
+              const caretAfter =
+                normalizeComposerMarkdown(prefix).length + normalizeComposerMarkdown(plain).length;
+              $setComposerSelectionRange(caretAfter, caretAfter);
+            }
             return true;
           }
         }
@@ -625,7 +717,16 @@ export function mountComposerLexicalEditor(
     editor.registerUpdateListener(({ editorState, dirtyElements, dirtyLeaves, tags }) => {
       if (tags.has("external-sync")) return;
       const isUserEdit = dirtyElements.size > 0 || dirtyLeaves.size > 0;
-      options.onStateChange(serializeComposerState(editorState), isUserEdit);
+      const state = serializeComposerState(editorState);
+      const onLastLine = isCaretOnLastLine(editorState);
+      options.onStateChange(state, isUserEdit, onLastLine);
+      if (isUserEdit) {
+        if (onLastLine || state.selectionEnd >= state.text.length) {
+          rootElement.scrollTop = rootElement.scrollHeight;
+        } else {
+          scrollLexicalSelectionIntoView(rootElement);
+        }
+      }
     }),
   );
 

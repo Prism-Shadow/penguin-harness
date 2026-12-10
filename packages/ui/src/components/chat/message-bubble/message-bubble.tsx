@@ -83,9 +83,15 @@ export function MessageBubble({
     case "user":
       return (
         <div className={`ui-edge ${WIDTH} rounded-lg bg-accent-tint px-4 py-2.5`}>
-          <p className="wrap-anywhere font-sans whitespace-pre-wrap text-base leading-relaxed text-fg">
-            {children}
-          </p>
+          {typeof children === "string" ? (
+            <p className="wrap-anywhere font-sans whitespace-pre-wrap text-base leading-relaxed text-fg">
+              {children}
+            </p>
+          ) : (
+            <div className="wrap-anywhere font-sans text-base leading-relaxed text-fg [&_p]:whitespace-pre-wrap">
+              {children}
+            </div>
+          )}
         </div>
       );
     case "steering":
