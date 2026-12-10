@@ -38,13 +38,13 @@ const copy = {
     format: "Format",
     copied: "Copied",
     also: "Also: ",
-    hint: "Click to copy. Use these names, never a class like bg-blue-500.",
+    hint: ["Click to copy. Use these names, never a class like ", ".", "bg-blue-500"],
   },
   zh: {
     format: "格式",
     copied: "已复制",
     also: "又名：",
-    hint: "点击即可复制。只用这些名字，不用 bg-blue-500 这类类名。",
+    hint: ["点击即可复制。只用这些名字，不用 ", " 这类类名。", "bg-blue-500"],
   },
 }
 
@@ -120,7 +120,9 @@ export function Palette() {
     <div className="not-prose my-6 flex flex-col gap-10" data-palette>
       {/* One format for the whole palette, set once above the swatches. */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-muted-foreground min-w-0 flex-1 basis-60 text-sm text-pretty">{t.hint}</p>
+        <p className="text-muted-foreground min-w-0 flex-1 basis-60 text-sm text-pretty">{t.hint[0]}
+          <code className="font-mono text-[0.9em]">{t.hint[2]}</code>
+          {t.hint[1]}</p>
         <Select items={items} value={format} onValueChange={(v) => v && setFormat(v as Format)}>
           <SelectTrigger size="sm" className="w-36" aria-label={t.format}>
             <span className="text-muted-foreground">{t.format}:</span>

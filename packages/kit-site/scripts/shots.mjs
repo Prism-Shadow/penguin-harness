@@ -154,7 +154,7 @@ const POPUP =
 
 /** Waits for the routed page and its demos to render: `networkidle` can hang on a dev server. */
 async function ready(page) {
-  await page.waitForSelector("[data-page], [data-cards], [data-view] > *", { timeout: 15000 });
+  await page.waitForSelector("[data-page], [data-cards], [data-view] > *, [data-view-block] > *", { timeout: 15000 });
   await page
     .waitForFunction(
       () =>
@@ -227,7 +227,7 @@ try {
             await page.waitForTimeout(250);
             await settle(page);
             // A reload between ready() and the shot leaves a blank page: wait for it to render again.
-            if (!(await page.locator("[data-page], [data-cards], [data-view] > *").count())) {
+            if (!(await page.locator("[data-page], [data-cards], [data-view] > *, [data-view-block] > *").count())) {
               await ready(page);
               await page.waitForTimeout(250);
               await settle(page);

@@ -309,3 +309,7 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 
 - **Message scroller replies can split a number from its unit at 390** ("200 / ms" in the upload-suite reply). The text is a shared zh.json key across five demos; a no-break space there would ride along into every copy. Not raised by the reviewer.
 - **The model-selector dropdown trigger joins "Effort" and its value with `{" "}`**, which reads 「思考等级 中」 in innerText. On screen the space is inside an inline-flex with a gap, so nothing shows; left alone.
+
+## v3 round 6 leftovers (lead)
+
+- **V3R6-pd-002, zh short bullets at 390 break inside words** (失/去多少, 提/供清除, 之/间切换) on design/iconography, design/shape, destructive-actions, choosing-a-surface, empty-states, response-feedback, review-and-undo, tool-approval, tool-results. Ordinary Chinese line breaking allows these; the reflow came with round 5's pretty wrapping and lone-last-character fix. A real fix needs phrase-aware breaking (`word-break: auto-phrase`, Chromium only, needs `lang="zh"` on the element) applied to short zh list items; try it when Safari ships it.
