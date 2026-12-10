@@ -1,7 +1,7 @@
 import {
+  FileArchiveIcon,
   FileCodeIcon,
   FileTextIcon,
-  TableIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -25,14 +25,14 @@ type Item = {
 }
 
 const items: Item[] = [
-  { name: "briefing-notes.pdf", meta: "PDF · 1.4 MB", icon: FileTextIcon },
+  { name: "build-log.txt", meta: "Text · 18 KB", icon: FileTextIcon },
   {
-    name: "workspace.png",
-    meta: "PNG · 820 KB",
-    src: "https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=900&auto=format&fit=crop&q=80",
+    name: "screenshot-failure.png",
+    meta: "PNG · 240 KB",
+    src: `${import.meta.env.BASE_URL}images/login-error.svg`,
   },
-  { name: "customers.csv", meta: "CSV · 18 KB", icon: TableIcon },
-  { name: "renderer.tsx", meta: "TSX · 12 KB", icon: FileCodeIcon },
+  { name: "playwright-report.zip", meta: "ZIP · 3.2 MB", icon: FileArchiveIcon },
+  { name: "upload.spec.ts", meta: "TypeScript · 2 KB", icon: FileCodeIcon },
 ]
 
 export function AttachmentGroupDemo() {

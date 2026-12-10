@@ -1,12 +1,12 @@
 ---
 title: Attachment
-description: Displays a file or image attachment with media, metadata, upload state, and actions.
-descriptionZh: "展示文件或图片附件，包含预览、元信息、上传状态和操作。"
+description: A file attached to a message, while it uploads and after, with its preview, size and actions.
+descriptionZh: "附在消息里的文件，上传中和上传后都用它展示，带预览、大小和操作。"
 base: base
 component: true
 ---
 
-{/* en: sha256:692047340a86 */}
+{/* en: sha256:393b74b23697 */}
 
 <ComponentPreview
   name="attachment-demo"
@@ -43,11 +43,11 @@ import {
     <FileTextIcon />
   </AttachmentMedia>
   <AttachmentContent>
-    <AttachmentTitle>sales-dashboard.pdf</AttachmentTitle>
-    <AttachmentDescription>PDF · 2.4 MB</AttachmentDescription>
+    <AttachmentTitle>build-log.txt</AttachmentTitle>
+    <AttachmentDescription>Text · 18 KB</AttachmentDescription>
   </AttachmentContent>
   <AttachmentActions>
-    <AttachmentAction aria-label="Remove sales-dashboard.pdf">
+    <AttachmentAction aria-label="Remove build-log.txt">
       <XIcon />
     </AttachmentAction>
   </AttachmentActions>
@@ -127,7 +127,7 @@ AttachmentGroup
   <Attachment>
     {/* media, content, actions */}
     <DialogTrigger
-      render={<AttachmentTrigger aria-label="Preview research-summary.pdf" />}
+      render={<AttachmentTrigger aria-label="Preview screenshot-failure.png" />}
     />
   </Attachment>
   <DialogContent>{/* ... */}</DialogContent>
@@ -143,7 +143,7 @@ AttachmentGroup
 `AttachmentAction` 通常只有图标，所以给每个操作一个 `aria-label`，说明操作和对象。
 
 ```tsx showLineNumbers
-<AttachmentAction aria-label="Remove sales-dashboard.pdf">
+<AttachmentAction aria-label="Remove build-log.txt">
   <XIcon />
 </AttachmentAction>
 ```
@@ -156,10 +156,10 @@ AttachmentGroup
 <AttachmentTrigger
   render={
     <a
-      href="/files/workspace.png"
+      href="/files/screenshot-failure.png"
       target="_blank"
       rel="noreferrer"
-      aria-label="Open workspace.png"
+      aria-label="Open screenshot-failure.png"
     />
   }
 />

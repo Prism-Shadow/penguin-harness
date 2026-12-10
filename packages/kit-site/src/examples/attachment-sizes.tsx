@@ -1,4 +1,4 @@
-import { FileTextIcon } from "lucide-react"
+import { FileArchiveIcon } from "lucide-react"
 
 import {
   Attachment,
@@ -13,28 +13,28 @@ export function AttachmentSizes() {
     <div className="mx-auto flex w-full max-w-sm flex-col gap-3 py-12">
       <Attachment size="default" className="w-full">
         <AttachmentMedia>
-          <FileTextIcon />
+          <FileArchiveIcon />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>release-notes.pdf</AttachmentTitle>
-          <AttachmentDescription>PDF · 2.4 MB</AttachmentDescription>
+          <AttachmentTitle>playwright-report.zip</AttachmentTitle>
+          <AttachmentDescription>ZIP · 3.2 MB</AttachmentDescription>
         </AttachmentContent>
       </Attachment>
       <Attachment size="sm" className="w-full">
         <AttachmentMedia>
-          <FileTextIcon />
+          <FileArchiveIcon />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>release-notes.pdf</AttachmentTitle>
-          <AttachmentDescription>PDF · 2.4 MB</AttachmentDescription>
+          <AttachmentTitle>playwright-report.zip</AttachmentTitle>
+          <AttachmentDescription>ZIP · 3.2 MB</AttachmentDescription>
         </AttachmentContent>
       </Attachment>
       <Attachment size="xs" className="w-full">
         <AttachmentMedia>
-          <FileTextIcon />
+          <FileArchiveIcon />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>release-notes.pdf</AttachmentTitle>
+          <AttachmentTitle>playwright-report.zip</AttachmentTitle>
         </AttachmentContent>
       </Attachment>
     </div>

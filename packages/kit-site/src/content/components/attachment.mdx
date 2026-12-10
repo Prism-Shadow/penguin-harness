@@ -1,7 +1,7 @@
 ---
 title: Attachment
-description: Displays a file or image attachment with media, metadata, upload state, and actions.
-descriptionZh: "展示文件或图片附件，包含预览、元信息、上传状态和操作。"
+description: A file attached to a message, while it uploads and after, with its preview, size and actions.
+descriptionZh: "附在消息里的文件，上传中和上传后都用它展示，带预览、大小和操作。"
 base: base
 component: true
 ---
@@ -41,11 +41,11 @@ import {
     <FileTextIcon />
   </AttachmentMedia>
   <AttachmentContent>
-    <AttachmentTitle>sales-dashboard.pdf</AttachmentTitle>
-    <AttachmentDescription>PDF · 2.4 MB</AttachmentDescription>
+    <AttachmentTitle>build-log.txt</AttachmentTitle>
+    <AttachmentDescription>Text · 18 KB</AttachmentDescription>
   </AttachmentContent>
   <AttachmentActions>
-    <AttachmentAction aria-label="Remove sales-dashboard.pdf">
+    <AttachmentAction aria-label="Remove build-log.txt">
       <XIcon />
     </AttachmentAction>
   </AttachmentActions>
@@ -125,7 +125,7 @@ Add an `AttachmentTrigger` to make the whole card open a link or dialog. It fill
   <Attachment>
     {/* media, content, actions */}
     <DialogTrigger
-      render={<AttachmentTrigger aria-label="Preview research-summary.pdf" />}
+      render={<AttachmentTrigger aria-label="Preview screenshot-failure.png" />}
     />
   </Attachment>
   <DialogContent>{/* ... */}</DialogContent>
@@ -141,7 +141,7 @@ Add an `AttachmentTrigger` to make the whole card open a link or dialog. It fill
 `AttachmentAction` is usually icon-only, so give each one an `aria-label` describing the action and its target.
 
 ```tsx showLineNumbers
-<AttachmentAction aria-label="Remove sales-dashboard.pdf">
+<AttachmentAction aria-label="Remove build-log.txt">
   <XIcon />
 </AttachmentAction>
 ```
@@ -154,10 +154,10 @@ Add an `AttachmentTrigger` to make the whole card open a link or dialog. It fill
 <AttachmentTrigger
   render={
     <a
-      href="/files/workspace.png"
+      href="/files/screenshot-failure.png"
       target="_blank"
       rel="noreferrer"
-      aria-label="Open workspace.png"
+      aria-label="Open screenshot-failure.png"
     />
   }
 />
