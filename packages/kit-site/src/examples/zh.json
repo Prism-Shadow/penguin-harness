@@ -1883,7 +1883,7 @@
  "Skip it if there are none.": "没有就跳过。",
  "Skip, use Postgres": "跳过，用 Postgres",
  "Skipped": "已跳过",
- "Skipped {0}": "已跳过 {0}",
+ "Skipped {0}": "已跳过「{0}」",
  "Slack": "Slack",
  "Slate": "石板灰",
  "Slide": "幻灯片",

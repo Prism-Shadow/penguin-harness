@@ -62,7 +62,7 @@ export function StackTraceFrames() {
                   <TraceIcon>
                     <FileCodeIcon />
                   </TraceIcon>
-                  <TraceTitle>
+                  <TraceTitle className="flex-none">
                     <code className="font-mono">{frame.name}</code>
                   </TraceTitle>
                   <TraceDescription className="min-w-0 truncate font-mono">
