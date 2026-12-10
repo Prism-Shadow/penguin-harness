@@ -193,8 +193,7 @@ function rawToBuffer(data: RawData): Buffer {
 
 function refuseUpgrade(socket: Duplex, status: number): void {
   const reason = STATUS_CODES[status] ?? "Error";
-  socket.write(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\n\r\n`);
-  socket.destroy();
+  socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\n\r\n`);
 }
 
 function buildChildEnv(extra?: Record<string, string>): Record<string, string> {
@@ -276,17 +275,25 @@ function signalExitCode(signal: NodeJS.Signals | null): number {
 }
 
 function attachWsKeepalive(ws: WebSocket): () => void {
-  let alive = true;
-  ws.on("pong", () => {
-    alive = true;
-  });
+  let awaitingPong = false;
+  const markAlive = () => {
+    awaitingPong = false;
+  };
+  ws.on("pong", markAlive);
+  ws.on("message", markAlive);
   const timer = setInterval(() => {
     if (ws.readyState !== ws.OPEN) return;
-    if (!alive) {
+    // Skip counting missed pongs while local reads are paused by backpressure or outbound
+    // bytes are still queued (so a Ping may not have left the socket yet).
+    if (ws.isPaused || ws.bufferedAmount > 0) {
+      awaitingPong = false;
+      return;
+    }
+    if (awaitingPong) {
       ws.terminate();
       return;
     }
-    alive = false;
+    awaitingPong = true;
     try {
       ws.ping();
     } catch {
@@ -297,19 +304,25 @@ function attachWsKeepalive(ws: WebSocket): () => void {
   return () => clearInterval(timer);
 }
 
+type ChildOutputStream = NodeJS.ReadableStream & {
+  pause(): unknown;
+  resume(): unknown;
+  isPaused(): boolean;
+  destroy(): unknown;
+};
+
 function pipeChildOutput(
-  stream: NodeJS.ReadableStream & { pause(): unknown; resume(): unknown; isPaused(): boolean },
+  stream: ChildOutputStream,
   ws: WebSocket,
   channel: number,
+  resumeOutputs: () => void,
 ): void {
   const prefix = Buffer.from([channel]);
   stream.on("data", (chunk: Buffer | string) => {
     if (ws.readyState !== ws.OPEN) return;
     const raw = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     if (raw.byteLength === 0) return;
-    ws.send(Buffer.concat([prefix, raw]), { binary: true }, () => {
-      if (stream.isPaused() && ws.bufferedAmount < WS_HIGH_WATER / 2) stream.resume();
-    });
+    ws.send(Buffer.concat([prefix, raw]), { binary: true }, resumeOutputs);
     if (ws.bufferedAmount > WS_HIGH_WATER) stream.pause();
   });
 }
@@ -324,16 +337,23 @@ export function createSysSurface(
   const activeChildren = new Set<ChildProcess>();
   const signaledChildren = new WeakSet<ChildProcess>();
   const activeSockets = new Set<net.Socket>();
-  const activeWs = new Set<WebSocket>();
   const isPromoted = deps.isPromoted ?? (() => false);
   let disposed = false;
 
-  const termChild = (proc: ChildProcess): void => {
+  const terminateChild = (proc: ChildProcess): void => {
     proc.stdin?.destroy();
-    if (proc.exitCode === null && proc.signalCode === null && !signaledChildren.has(proc)) {
-      signaledChildren.add(proc);
-      proc.kill("SIGTERM");
-    }
+    proc.stdout?.destroy();
+    proc.stderr?.destroy();
+    if (proc.exitCode !== null || proc.signalCode !== null || signaledChildren.has(proc)) return;
+    signaledChildren.add(proc);
+    proc.kill("SIGTERM");
+    const killer = setTimeout(() => {
+      if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
+    }, DISPOSE_KILL_GRACE_MS);
+    killer.unref();
+    const clearKiller = () => clearTimeout(killer);
+    proc.once("exit", clearKiller);
+    proc.once("error", clearKiller);
   };
 
   function authorize(headers: {
@@ -369,14 +389,26 @@ export function createSysSurface(
   const forwardWss = new WebSocketServer({ noServer: true, perMessageDeflate: false });
 
   function handleSpawn(ws: WebSocket, spec: ParsedSpawnQuery): void {
-    activeWs.add(ws);
+    let proc: ChildProcess | null = null;
+    let closed = false;
+    let stopKeepalive: (() => void) | null = null;
+
+    const cleanup = () => {
+      stopKeepalive?.();
+      stopKeepalive = null;
+      if (closed) return;
+      closed = true;
+      if (proc !== null) terminateChild(proc);
+    };
+    ws.on("close", cleanup);
+    ws.on("error", cleanup);
+
     if (disposed) {
-      activeWs.delete(ws);
+      closed = true;
       ws.close(1001, "server_shutdown");
       return;
     }
 
-    let proc: ChildProcess;
     try {
       proc = spawn(spec.file, spec.args, {
         cwd: spec.cwd,
@@ -389,7 +421,7 @@ export function createSysSurface(
         ],
       });
     } catch (err) {
-      activeWs.delete(ws);
+      closed = true;
       sendK8sStatus(ws, {
         metadata: {},
         status: "Failure",
@@ -399,25 +431,39 @@ export function createSysSurface(
       return;
     }
 
-    let closed = false;
-    const stopKeepalive = attachWsKeepalive(ws);
-    const cleanup = () => {
-      stopKeepalive();
-      activeWs.delete(ws);
-      if (closed) return;
-      closed = true;
-      termChild(proc);
-    };
-    ws.on("close", cleanup);
-    ws.on("error", cleanup);
-
+    stopKeepalive = attachWsKeepalive(ws);
     activeChildren.add(proc);
-    proc.stdin?.on("error", () => {});
-    if (spec.stdout && proc.stdout) pipeChildOutput(proc.stdout, ws, K8S_CHANNEL.STDOUT);
-    if (spec.stderr && proc.stderr) pipeChildOutput(proc.stderr, ws, K8S_CHANNEL.STDERR);
+    proc.once("exit", () => activeChildren.delete(proc!));
+
+    let stdinPausedWs = false;
+    const resumeWs = () => {
+      if (!stdinPausedWs) return;
+      stdinPausedWs = false;
+      if (ws.readyState === ws.OPEN) ws.resume();
+    };
+    proc.stdin?.on("drain", resumeWs);
+    proc.stdin?.on("close", resumeWs);
+    proc.stdin?.on("error", resumeWs);
+
+    const outputs: ChildOutputStream[] = [];
+    const resumeOutputs = () => {
+      if (ws.bufferedAmount < WS_HIGH_WATER / 2) {
+        for (const stream of outputs) {
+          if (stream.isPaused()) stream.resume();
+        }
+      }
+    };
+    if (spec.stdout && proc.stdout) {
+      outputs.push(proc.stdout);
+      pipeChildOutput(proc.stdout, ws, K8S_CHANNEL.STDOUT, resumeOutputs);
+    }
+    if (spec.stderr && proc.stderr) {
+      outputs.push(proc.stderr);
+      pipeChildOutput(proc.stderr, ws, K8S_CHANNEL.STDERR, resumeOutputs);
+    }
 
     proc.on("error", (err) => {
-      if (proc.pid === undefined) activeChildren.delete(proc);
+      if (proc!.pid === undefined) activeChildren.delete(proc!);
       if (closed || ws.readyState !== ws.OPEN) return;
       closed = true;
       sendK8sStatus(ws, { metadata: {}, status: "Failure", message: err.message });
@@ -426,20 +472,28 @@ export function createSysSurface(
 
     // Node's `close` fires only after stdout/stderr have ended and the process exited.
     proc.once("close", (code, signal) => {
-      activeChildren.delete(proc);
+      activeChildren.delete(proc!);
       if (closed || ws.readyState !== ws.OPEN) return;
       closed = true;
       if (code === 0) {
         sendK8sStatus(ws, { metadata: {}, status: "Success" });
       } else {
         const exitCode = typeof code === "number" ? code : signalExitCode(signal);
-        sendK8sStatus(ws, {
-          metadata: {},
-          status: "Failure",
-          message: `command terminated with non-zero exit code: ${exitCode}`,
-          reason: "NonZeroExitCode",
-          details: { causes: [{ reason: "ExitCode", message: String(exitCode) }] },
-        });
+        if (Number.isInteger(exitCode) && exitCode >= 1 && exitCode <= 255) {
+          sendK8sStatus(ws, {
+            metadata: {},
+            status: "Failure",
+            message: `command terminated with non-zero exit code: ${exitCode}`,
+            reason: "NonZeroExitCode",
+            details: { causes: [{ reason: "ExitCode", message: String(exitCode) }] },
+          });
+        } else {
+          sendK8sStatus(ws, {
+            metadata: {},
+            status: "Failure",
+            message: `command terminated with exit code: ${exitCode}`,
+          });
+        }
       }
       ws.close(1000);
     });
@@ -452,26 +506,29 @@ export function createSysSurface(
         if (
           spec.stdin &&
           buf.length > 1 &&
-          proc.stdin &&
-          !proc.stdin.destroyed &&
-          !proc.stdin.writableEnded
+          proc!.stdin &&
+          !proc!.stdin.destroyed &&
+          !proc!.stdin.writableEnded
         ) {
-          proc.stdin.write(buf.subarray(1));
+          if (!proc!.stdin.write(buf.subarray(1))) {
+            stdinPausedWs = true;
+            ws.pause();
+          }
         }
-      } else if (buf[0] === K8S_CHANNEL.CLOSE && buf.length === 2 && buf[1] === K8S_CHANNEL.STDIN) {
-        if (spec.stdin) proc.stdin?.end();
+      } else if (buf[0] === K8S_CHANNEL.CLOSE) {
+        if (buf.length !== 2) {
+          ws.close(1002, "invalid_close_frame");
+          return;
+        }
+        if (buf[1] === K8S_CHANNEL.STDIN && spec.stdin) proc!.stdin?.end();
       }
     });
   }
 
   function handleForward(ws: WebSocket, url: URL): void {
-    activeWs.add(ws);
     const stopKeepalive = attachWsKeepalive(ws);
     ws.on("error", () => {});
-    ws.once("close", () => {
-      stopKeepalive();
-      activeWs.delete(ws);
-    });
+    ws.once("close", stopKeepalive);
     if (disposed) return void ws.close(1001, "server_shutdown");
     const port = Number(url.searchParams.get("port"));
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -572,8 +629,9 @@ export function createSysSurface(
       disposed = true;
       for (const sock of activeSockets) sock.destroy();
       activeSockets.clear();
-      for (const ws of activeWs) ws.close(1001, "server_shutdown");
-      activeWs.clear();
+      for (const ws of [...spawnWss.clients, ...forwardWss.clients]) {
+        ws.close(1001, "server_shutdown");
+      }
       spawnWss.close();
       forwardWss.close();
 
@@ -596,7 +654,7 @@ export function createSysSurface(
             }),
         ),
       );
-      for (const proc of live) termChild(proc);
+      for (const proc of live) terminateChild(proc);
       await Promise.race([
         exited,
         new Promise<void>((resolve) => setTimeout(resolve, DISPOSE_KILL_GRACE_MS).unref()),

@@ -276,6 +276,7 @@ describe.runIf(hasPqTlsRuntime)("Sys TLS 1.3 bootstrap and WebSocket control", (
         new Promise<number>((resolve, reject) => {
           const ws = protocols ? new WebSocket(url, protocols, wsOpts) : new WebSocket(url, wsOpts);
           ws.on("unexpected-response", (_req, res) => resolve(res.statusCode ?? 0));
+          ws.on("error", reject);
           ws.on("open", () => {
             ws.close();
             reject(new Error("expected upgrade rejection"));
@@ -326,6 +327,13 @@ describe.runIf(hasPqTlsRuntime)("Sys TLS 1.3 bootstrap and WebSocket control", (
       const syncErr = await runK8sExec(spawnQuery(["bad\0bin"]));
       expect(syncErr.status).toMatchObject({ status: "Failure" });
       expect(syncErr.closeCode).toBe(1000);
+
+      // Malformed channel-255 close frames close with WebSocket protocol error 1002.
+      const badClose = await runK8sExec(
+        spawnQuery([process.execPath, "-e", "setTimeout(() => {}, 5000)"], { stdin: "true" }),
+        (ws) => ws.send(Buffer.from([K8S_CHANNEL.CLOSE]), { binary: true }),
+      );
+      expect(badClose.closeCode).toBe(1002);
 
       const echoed = await new Promise<string>((resolve, reject) => {
         const ws = new WebSocket(
