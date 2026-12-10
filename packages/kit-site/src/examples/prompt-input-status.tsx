@@ -10,10 +10,10 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const statuses: { status: PromptInputStatus; label: string }[] = [
-  { status: "ready", label: "Ready to send" },
+  { status: "ready", label: "Ready" },
   { status: "submitted", label: "Waiting for the reply" },
-  { status: "streaming", label: "Replying, stop it any time" },
-  { status: "error", label: "Couldn't send, try again" },
+  { status: "streaming", label: "Replying" },
+  { status: "error", label: "Couldn’t send" },
 ]
 
 export function PromptInputStatusDemo() {

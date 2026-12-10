@@ -5,7 +5,7 @@ export function TypographyDemo() {
         PenguinHarness 0.9: approvals you can read
       </h1>
       <p className="text-xl leading-7 text-muted-foreground [&:not(:first-child)]:mt-6">
-        Every tool call an agent makes is checked against the project's policy before it runs.
+        Every tool call an agent makes is checked against the project’s policy before it runs.
         This release makes that check something a person can follow.
       </p>
       <h2 className="mt-10 scroll-m-20 border-b pb-2 text-3xl font-semibold tracking-tight transition-colors first:mt-0">
