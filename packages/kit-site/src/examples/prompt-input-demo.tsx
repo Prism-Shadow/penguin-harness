@@ -71,7 +71,7 @@ export function PromptInputDemo() {
           <PromptInputAttachments />
         </PromptInputHeader>
         <PromptInputBody>
-          <PromptInputTextarea placeholder="Ask the agent to change your code..." />
+          <PromptInputTextarea placeholder="Ask the agent to change your code…" />
         </PromptInputBody>
         <PromptInputFooter>
           <PromptInputTools>

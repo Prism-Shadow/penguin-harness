@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:c6530abf229f */}
+{/* en: sha256:a5ec3b9fdc1c */}
 
 <ComponentPreview
   name="prompt-input-demo"
@@ -33,7 +33,7 @@ import {
 
 ```tsx showLineNumbers
 <PromptInput onSubmit={({ text, files }) => console.log(text, files)}>
-  <PromptInputTextarea placeholder="Ask the agent to change your code..." />
+  <PromptInputTextarea placeholder="Ask the agent to change your code…" />
   <PromptInputFooter>
     <PromptInputTools />
     <PromptInputSubmit status="streaming" onStop={() => console.log("stop")} />

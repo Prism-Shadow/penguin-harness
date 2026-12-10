@@ -101,7 +101,7 @@ export function SuggestionDemo() {
             <InputGroupTextarea
               value={text}
               onChange={(event) => setText(event.target.value)}
-              placeholder="Ask the agent to change your code..."
+              placeholder="Ask the agent to change your code…"
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey) {
                   event.preventDefault()
