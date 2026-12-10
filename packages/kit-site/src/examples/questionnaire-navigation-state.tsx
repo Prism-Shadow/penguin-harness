@@ -105,9 +105,7 @@ export function QuestionnaireNavigationState() {
           className="data-[status=unanswered]:opacity-50"
           disabled={unanswered}
           variant="secondary"
-        >
-          Next
-        </QuestionnaireNext>
+        />
         <QuestionnaireSubmit disabled={unanswered}>
           Save permissions
         </QuestionnaireSubmit>

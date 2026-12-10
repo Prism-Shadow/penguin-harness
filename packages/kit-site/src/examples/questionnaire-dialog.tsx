@@ -103,7 +103,7 @@ export function QuestionnaireDialog() {
             </DialogClose>
             <QuestionnaireActions>
               <QuestionnairePrevious />
-              <QuestionnaireNext>Next</QuestionnaireNext>
+              <QuestionnaireNext />
               <QuestionnaireSubmit>Send answer</QuestionnaireSubmit>
             </QuestionnaireActions>
           </DialogFooter>

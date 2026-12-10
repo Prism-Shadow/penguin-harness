@@ -118,7 +118,7 @@ export function QuestionnaireCard() {
         <CardFooter>
           <QuestionnaireActions className="w-full">
             <QuestionnairePrevious />
-            <QuestionnaireNext>Next</QuestionnaireNext>
+            <QuestionnaireNext />
             <QuestionnaireSubmit>Create task</QuestionnaireSubmit>
           </QuestionnaireActions>
         </CardFooter>

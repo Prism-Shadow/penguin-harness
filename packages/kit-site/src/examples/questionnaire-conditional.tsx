@@ -119,7 +119,7 @@ export function QuestionnaireConditional() {
 
       <QuestionnaireActions>
         <QuestionnairePrevious />
-        <QuestionnaireNext>Next</QuestionnaireNext>
+        <QuestionnaireNext />
         <QuestionnaireSubmit>Save execution plan</QuestionnaireSubmit>
       </QuestionnaireActions>
     </Questionnaire>

@@ -100,7 +100,7 @@ export function QuestionnaireResume() {
           Reset changes
         </Button>
         <QuestionnairePrevious />
-        <QuestionnaireNext>Next</QuestionnaireNext>
+        <QuestionnaireNext />
         <QuestionnaireSubmit>Update draft</QuestionnaireSubmit>
       </QuestionnaireActions>
     </Questionnaire>

@@ -127,7 +127,7 @@ export function QuestionnaireProgressExample() {
 
       <QuestionnaireActions>
         <QuestionnairePrevious />
-        <QuestionnaireNext>Next</QuestionnaireNext>
+        <QuestionnaireNext />
         <QuestionnaireSubmit>Finish plan</QuestionnaireSubmit>
       </QuestionnaireActions>
     </Questionnaire>
