@@ -42,6 +42,13 @@
   .kit-punct-after-code {
     margin-inline-start: -0.2em;
   }
+  /* The pair never breaks between chip and punctuation; the chip itself still wraps (wrap-anywhere). */
+  .kit-code-punct {
+    white-space: nowrap;
+  }
+  .kit-code-punct > code {
+    white-space: normal;
+  }
   /* ui.shadcn.com's rhythm: an h2 is 1.25em on a 1.4 line, untracked, 32px under what precedes it. */
   .kit-h2 {
     @apply font-heading mt-8 mb-3 scroll-mt-24 text-[1.25em] leading-[1.4] font-semibold tracking-normal first:mt-0;

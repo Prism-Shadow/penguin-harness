@@ -70,11 +70,12 @@ function rehypeKeepQuotes() {
           walk(c);
           return [c];
         }
+        // Only a short label (16 characters at most) is kept whole; a quoted sentence wraps like prose.
         return c.value
           .split(/(「[^」\n]{1,16}」)/)
           .filter(Boolean)
           .map((part) =>
-            /^「.*」$/.test(part)
+            /^「[^」\n]{1,16}」$/.test(part)
               ? { type: "element", tagName: "span", properties: { className: ["whitespace-nowrap"] }, children: [{ type: "text", value: part }] }
               : { type: "text", value: part }
           );
@@ -97,7 +98,10 @@ function rehypePunctAfterCode() {
       n.children.forEach((c, i) => {
         const prev = n.children![i - 1];
         if (c.type === "text" && prev?.type === "element" && prev.tagName === "code" && /^[。，；：！？、」）]/.test(c.value ?? "")) {
-          out.push({ type: "element", tagName: "span", properties: { className: ["kit-punct-after-code"] }, children: [{ type: "text", value: c.value![0] }] });
+          // The chip and its punctuation travel together, so a line never opens with 「。」 (a nowrap pair).
+          const code = out.pop()!;
+          const punct: HastNode = { type: "element", tagName: "span", properties: { className: ["kit-punct-after-code"] }, children: [{ type: "text", value: c.value![0] }] };
+          out.push({ type: "element", tagName: "span", properties: { className: ["kit-code-punct"] }, children: [code, punct] });
           if (c.value!.length > 1) out.push({ type: "text", value: c.value!.slice(1) });
         } else {
           walk(c);
