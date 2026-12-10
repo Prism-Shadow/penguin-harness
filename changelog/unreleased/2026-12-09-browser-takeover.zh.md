@@ -30,3 +30,5 @@ Agent 在一轮中使用浏览器时，它用到的标签页都归它操作，�
 - **CLI 与 Skill。** `penguin browser status` 打印 `control: agent (you)` 或 `control: user`。
   browser-automation Skill 让 Agent 在遇到 `user_in_control` 时说明需要什么并等待，并在遇到验证码、两步
   验证码或付款确认时请用户接管。
+- **插件样式。** Web App 的样式表现在包含只在插件 Web 代码中出现的 Tailwind 类；此前这类类名（例如存储
+  明细中的）不生效。

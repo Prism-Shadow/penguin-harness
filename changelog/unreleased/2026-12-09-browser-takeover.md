@@ -37,3 +37,5 @@ it back when done; the agent waits meanwhile instead of fighting them for the pa
 - **CLI and Skill.** `penguin browser status` prints `control: agent (you)` or `control: user`. The
   browser-automation Skill tells the agent to say what it needs and wait on `user_in_control`, and
   to ask the user to take control for a CAPTCHA, a two-factor code or a payment confirmation.
+- **Plugin styles.** The Web App's stylesheet now includes the Tailwind classes that only a plugin's
+  web code uses; before, such classes (in the storage breakdown, for one) had no effect.
