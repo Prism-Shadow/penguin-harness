@@ -1,8 +1,10 @@
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "@prismshadow/penguin-kit"
 
+import { fixFlakyThoughtSeconds } from "../blocks/demo-data"
+
 export function ReasoningFinished() {
   return (
-    <Reasoning duration={12} className="max-w-md">
+    <Reasoning duration={fixFlakyThoughtSeconds} className="max-w-md">
       <ReasoningTrigger />
       <ReasoningContent>
         The session list test fails only when a refresh lands between the click and

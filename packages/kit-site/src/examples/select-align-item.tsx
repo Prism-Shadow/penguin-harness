@@ -25,7 +25,7 @@ const items = [
   { label: "Claude Opus 5.5", value: "opus" },
   { label: "Claude Sonnet 5.5", value: "sonnet" },
   { label: "Claude Haiku 5.5", value: "haiku" },
-  { label: "Local model", value: "local" },
+  { label: "GPT-5", value: "gpt" },
 ]
 
 export function SelectAlignItem() {

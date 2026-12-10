@@ -10,7 +10,7 @@ const models: Record<string, string> = {
   opus: catalog.opus.name,
   sonnet: catalog.sonnet.name,
   haiku: catalog.haiku.name,
-  local: "Local model on this Mac",
+  gpt: catalog.gpt.name,
 }
 
 export function SortableListDemo() {

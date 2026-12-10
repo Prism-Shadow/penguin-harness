@@ -2,24 +2,26 @@ import { ArrowDownIcon, ArrowUpIcon, CoinsIcon, GaugeIcon } from "lucide-react"
 
 import { StatChip } from "@prismshadow/penguin-kit"
 
+import { lastReply, lastReplyCost, usd } from "../blocks/demo-data"
+
 export function StatChipDemo() {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <StatChip label="Input tokens">
         <ArrowUpIcon />
-        12.4k
+        {`${(lastReply.input / 1000).toFixed(1)}k`}
       </StatChip>
       <StatChip label="Output tokens">
         <ArrowDownIcon />
-        1,208
+        {lastReply.output.toLocaleString("en-US")}
       </StatChip>
       <StatChip label="Speed">
         <GaugeIcon />
-        84 tok/s
+        {`${lastReply.tokensPerSecond} tok/s`}
       </StatChip>
       <StatChip label="Cost">
         <CoinsIcon />
-        $0.31
+        {usd(lastReplyCost)}
       </StatChip>
     </div>
   )
