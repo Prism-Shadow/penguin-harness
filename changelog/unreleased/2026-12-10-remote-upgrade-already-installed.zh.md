@@ -3,6 +3,7 @@
 - **Date:** 2026-12-10
 - **Type:** fix
 - **Scope:** `library/machine`, `server`
+- **PR:** [#2124](https://github.com/Prism-Shadow/penguin-harness/pull/2124)
 - **Issue:** penguin-harness-llm-dev [#8](https://github.com/Prism-Shadow/penguin-harness-llm-dev/issues/8)
 
 [English](2026-12-10-remote-upgrade-already-installed.md)
