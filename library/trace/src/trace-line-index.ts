@@ -275,7 +275,7 @@ export class TraceLineIndex {
         ) {
           let alias: string | undefined;
           for (const m of payload.output.matchAll(
-            /\[(?:subagent (?:running(?: in background)?|idle)|moved to the background by the user) with subagent_id ([\w-]+);[^\n]*\]/g,
+            /\[(?:subagent (?:running(?: in background)?|idle)|moved to the background by the user) with subagent_id ([\w-]+);/g,
           )) {
             alias = m[1];
           }

@@ -251,6 +251,10 @@ export class SubagentSessionManager {
 
   /** Resolve a real id/suffix against this environment when there is no wider host index. */
   localTarget(address: string): { sessionId: string; agentId?: string } | undefined {
+    // A legacy `subagent-…` alias this parent registered is an exact identity; otherwise the
+    // prefix is dropped and the rest resolves like any id or suffix.
+    const exact = address.startsWith("subagent-") ? this.registered.get(address) : undefined;
+    if (exact) return exact;
     const suffix = address.replace(/^subagent-/, "");
     const ids = new Map<string, { sessionId: string; agentId?: string }>();
     for (const child of this.live) {

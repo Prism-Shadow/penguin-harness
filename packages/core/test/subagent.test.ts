@@ -4,8 +4,8 @@
  *
  * - Given a child session is tracked live or remembered under its eight-character suffix or an
  *   explicit alias, when addressed with or without the legacy `subagent-` prefix, then
- *   `releasedInfo` and `localTarget` resolve the child and reject ambiguous eight-character
- *   suffixes under both forms.
+ *   `releasedInfo` and `localTarget` resolve the child, an exact legacy alias wins over a shared
+ *   suffix, and ambiguous eight-character suffixes are rejected under both forms.
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { Environment } from "../src/environment/index.js";
@@ -1268,6 +1268,25 @@ describe("subagent steering and per-run abort", () => {
     manager.remember(aliasChild, "subagent-1");
     expect(manager.localTarget("subagent-1")).toEqual({
       sessionId: "session-child-alias-00000001",
+    });
+
+    // An exact legacy alias resolves its own child even when a sibling shares the suffix.
+    const legacy = new ManagedSubagentSession({
+      sessionId: "session-legacy-5555eeee",
+      // eslint-disable-next-line require-yield
+      async *run(): AsyncGenerator<AmspRecord> {},
+      dispose() {},
+    });
+    const sibling = new ManagedSubagentSession({
+      sessionId: "session-sibling-5555eeee",
+      // eslint-disable-next-line require-yield
+      async *run(): AsyncGenerator<AmspRecord> {},
+      dispose() {},
+    });
+    manager.remember(legacy, "subagent-5555eeee");
+    manager.remember(sibling);
+    expect(manager.localTarget("subagent-5555eeee")).toEqual({
+      sessionId: "session-legacy-5555eeee",
     });
 
     // Colliding 8-char suffixes reject both bare and `subagent-`-prefixed lookups.

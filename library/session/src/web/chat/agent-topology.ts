@@ -331,27 +331,43 @@ function backgroundSubagentStates(items: readonly ChatItem[]): Map<string, "runn
   return states;
 }
 
+/** What one conversation scope says about its children: the harness notes and the spawned Session ids. */
+interface SubagentScope {
+  states: ReadonlyMap<string, "running" | "done">;
+  childIds: readonly string[];
+}
+
+function subagentScope(items: readonly ChatItem[]): SubagentScope {
+  const childIds: string[] = [];
+  for (const item of items) {
+    if (item.kind === "tool_call" && item.subagentSessionId !== undefined) {
+      childIds.push(item.subagentSessionId);
+    }
+  }
+  return { states: backgroundSubagentStates(items), childIds };
+}
+
+/**
+ * Whether a spawned child is running, by the latest harness note that names it: its handle,
+ * its full Session id, or a suffix of at least eight characters that no sibling shares (and
+ * that is no shorter than its handle, so a collision-lengthened handle is not settled by a
+ * sibling's eight-character one).
+ */
 function isSubagentRunning(
-  item: ChatItem & { kind: "tool_call"; subagentSessionId: string },
-  bgStates: ReadonlyMap<string, "running" | "done">,
-  scopeItems: readonly ChatItem[],
+  output: string,
+  outputComplete: boolean,
+  sessionId: string,
+  scope: SubagentScope,
 ): boolean {
-  if (!item.outputComplete) return true;
-  const handle = lastSubagentHandle(item.output);
-  const sessionId = item.subagentSessionId;
+  if (!outputComplete) return true;
+  const handle = lastSubagentHandle(output);
   let latest: "running" | "done" | undefined;
-  for (const [key, state] of bgStates) {
+  for (const [key, state] of scope.states) {
     const suffixMatchesThis =
       key.length >= 8 &&
       sessionId.endsWith(key) &&
       (handle === null || key.length >= handle.length) &&
-      !scopeItems.some(
-        (other) =>
-          other.kind === "tool_call" &&
-          other.subagentSessionId !== undefined &&
-          other.subagentSessionId !== sessionId &&
-          other.subagentSessionId.endsWith(key),
-      );
+      !scope.childIds.some((other) => other !== sessionId && other.endsWith(key));
     if ((handle !== null && key === handle) || key === sessionId || suffixMatchesThis) {
       latest = state;
     }
@@ -421,16 +437,15 @@ function extractFromSlice(
       ...(elapsedMs !== undefined ? { elapsedMs } : {}),
     });
     // Deeper spawns live in the child model's own items (a child conversation is never Task-sliced — all of it belongs to this spawn).
-    walk(child.items, sessionId, origin, backgroundSubagentStates(child.items), child.items);
+    walk(child.items, sessionId, origin, subagentScope(child.items));
   };
 
-  const rootBgStates = backgroundSubagentStates(allItems);
+  const rootScope = subagentScope(allItems);
   const walk = (
     items: readonly ChatItem[],
     parentId: string,
     parentOrigin: string[],
-    bgStates: ReadonlyMap<string, "running" | "done">,
-    scopeItems: readonly ChatItem[],
+    scope: SubagentScope,
   ): void => {
     for (const item of items) {
       if (item.kind === "tool_call" && item.subagent && item.subagentSessionId) {
@@ -439,11 +454,7 @@ function extractFromSlice(
         addChild(
           item.subagentSessionId,
           item.subagent,
-          isSubagentRunning(
-            item as ChatItem & { kind: "tool_call"; subagentSessionId: string },
-            bgStates,
-            scopeItems,
-          ),
+          isSubagentRunning(item.output, item.outputComplete, item.subagentSessionId, scope),
           parentId,
           parentOrigin,
           agentIdFromRunSubagentArgs(item.argumentsText),
@@ -457,11 +468,11 @@ function extractFromSlice(
     }
   };
 
-  walk(slice, rootSessionId, [], rootBgStates, allItems);
+  walk(slice, rootSessionId, [], rootScope);
   // A background child can outlive the Task that launched it. Keep its original card
   // and nested conversation reachable while another Task owns the default graph. The
   // historical extractor passes no extras, so an explicit chip selection stays scoped.
-  walk(runningChildren, rootSessionId, [], rootBgStates, allItems);
+  walk(runningChildren, rootSessionId, [], rootScope);
   return nodes;
 }
 
