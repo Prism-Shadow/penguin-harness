@@ -1,10 +1,11 @@
 import { CalendarClockIcon, ChevronRightIcon, CornerDownRightIcon, PaperclipIcon, SparklesIcon } from "lucide-react"
 
-import { Badge, Marker, MarkerContent, MarkerIcon } from "@prismshadow/penguin-kit"
+import { Badge, Marker, MarkerContent, MarkerIcon, useKitStrings } from "@prismshadow/penguin-kit"
 
 import { nightlyAudit } from "../blocks/demo-data"
 
 export function MarkerTranscriptNote() {
+  const { listSeparator } = useKitStrings()
   return (
     <div className="flex w-full max-w-md flex-col items-start gap-3">
       <Marker variant="border" className="w-full">
@@ -21,7 +22,7 @@ export function MarkerTranscriptNote() {
           <SparklesIcon />
         </MarkerIcon>
         <MarkerContent>
-          Used the skills <span className="text-foreground">{nightlyAudit.skills.join(", ")}</span>
+          Used the skills <span className="text-foreground">{nightlyAudit.skills.join(listSeparator)}</span>
         </MarkerContent>
       </Marker>
       <Marker>
