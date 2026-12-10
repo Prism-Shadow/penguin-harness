@@ -22,10 +22,10 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 | State | `status` | Icon | Color | Word (en / zh) |
 |---|---|---|---|---|
 | Running | `running` | Spinner | Quiet (muted; the dot variant is glacier, so it never reads as stopped) | Running / 运行中 |
-| Waiting for the person | `pending` | Hourglass | Warning | Waiting for approval / 待审批 |
+| Waiting for the person | `pending` | Hourglass | Warning | Waiting for approval / 等待审批 |
 | Needs attention | `warning` | Triangle | Warning | Needs attention / 需要处理 |
 | Failed | `error` | Octagon | Destructive | Failed / 失败 |
-| Completed | `success` | Check | Success | Completed / 已完成 |
+| Done | `success` | Check | Success | Done / 已完成 |
 | Stopped, paused or offline (Online is the absence of a state: show nothing) | `stopped` | Square | Muted | Stopped / 已停止; Paused / 已暂停; Offline / 离线 |
 | Not started | `idle` | Dashed circle | Muted | Not started / 未开始 |
 
@@ -46,10 +46,10 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 | State | en | zh |
 |---|---|---|
 | Running | Running | 运行中 |
-| Waiting | Waiting for approval | 待审批 |
-| Group roll-up | 2 waiting for approval | 2 项待审批 |
+| Waiting | Waiting for approval | 等待审批 |
+| Group roll-up | 1 waiting for approval | 1 项待审批 |
 | Failed | Failed | 失败 |
-| Completed | Completed | 已完成 |
+| Done | Done | 已完成 |
 | Paused | Paused | 已暂停 |
 | Machine | Offline · Update needed (`warning`) | 离线 · 需要更新（`warning`） |
 

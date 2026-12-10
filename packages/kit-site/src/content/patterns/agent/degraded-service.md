@@ -51,7 +51,7 @@ When part of the product stops working, the rest keeps working. Say what failed,
 | Queued message | Sends when you reconnect | 重新连接后发送 |
 | Provider down | Anthropic isn’t serving Claude Opus 5.5. Sessions that use it are paused. | Anthropic 暂时无法提供 Claude Opus 5.5，使用它的会话已暂停。 |
 | Paused session | Paused | 已暂停 |
-| Part failed | Couldn’t load the sessions on mac-mini. · Retry | 无法加载 mac-mini 上的会话。 · 重试 |
+| Part failed | Couldn’t load the sessions on build-box-02. · Retry | 无法加载 build-box-02 上的会话。 · 重试 |
 | Next try | Trying again in 30 s · Retry now | 30 秒后重试 · 立即重试 |
 | Back | 2 messages sent | 已发送 2 条消息 |
 

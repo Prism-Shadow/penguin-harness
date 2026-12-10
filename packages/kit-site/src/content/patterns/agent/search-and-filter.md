@@ -33,8 +33,8 @@ A list is searched and filtered in place: results update as the person types, ev
 
 1. Filter the list in place as the person types, 150 ms after the last key. Don’t make them press Enter or open a results page.
 2. Search the product as a whole from the command palette (⇧⌘P), not from a list’s own box.
-3. Show each applied filter as a chip with its own remove button, named as “Field: value” (“Status: Waiting for approval”). Never hide applied filters behind a button with a dot.
-4. When any query or filter applies, show Clear all and the count: “3 of 48 sessions”. Announce the count through `role="status"`.
+3. Show each applied filter as a chip with its own remove button, named as “Field: value” (“Project: penguin-harness”). Never hide applied filters behind a button with a dot.
+4. When any query or filter applies, show Clear all and the count: “2 of 15 sessions”. Announce the count through `role="status"`.
 5. Highlight the matched text in each result, with a neutral fill and medium weight, not a status color.
 6. Match without regard to case and accents, and on any word in the name, not only its start.
 7. With no results, show the empty state with the query in quotes and the filters, and one action: Clear filters if any apply, otherwise Clear search.
@@ -47,10 +47,10 @@ A list is searched and filtered in place: results update as the person types, ev
 | Moment | en | zh |
 |---|---|---|
 | Placeholder | Search sessions… | 搜索会话… |
-| Filter chip | Status: Waiting for approval | 状态：待审批 |
-| Remove a filter (accessible name) | Remove the filter Status: Waiting for approval | 移除筛选条件「状态：待审批」 |
+| Filter chip | Project: penguin-harness | 项目：penguin-harness |
+| Remove a filter (accessible name) | Remove the filter Project: penguin-harness | 移除筛选条件「项目：penguin-harness」 |
 | Clear all | Clear all | 全部清除 |
-| Count | 3 of 48 sessions | 48 个会话中的 3 个 |
+| Count | 2 of 15 sessions | 15 个会话中的 2 个 |
 | No results | No sessions match “`{query}`” with these filters · Clear filters | 在当前筛选条件下，没有会话匹配「`{query}`」 · 清除筛选 |
 
 ## References
