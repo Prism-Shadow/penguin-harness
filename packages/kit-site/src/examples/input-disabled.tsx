@@ -5,6 +5,8 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Input } from "@prismshadow/penguin-kit"
 
+import { person } from "../blocks/demo-data"
+
 export function InputDisabled() {
   return (
     <Field data-disabled>
@@ -12,7 +14,7 @@ export function InputDisabled() {
       <Input
         id="input-demo-disabled"
         type="email"
-        defaultValue="mia@example.com"
+        defaultValue={person.email}
         disabled
       />
       <FieldDescription>Set by your organization; an admin can change it.</FieldDescription>

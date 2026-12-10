@@ -2,6 +2,8 @@ import { CheckCircle2Icon, PuzzleIcon } from "lucide-react"
 
 import { MetaLine, MetaLineItem } from "@prismshadow/penguin-kit"
 
+import { plugins } from "../blocks/demo-data"
+
 export function MetaLineDemo() {
   return (
     // A plugin row in a narrow card: the last item gives way first, with an ellipsis.
@@ -12,12 +14,12 @@ export function MetaLineDemo() {
       <div className="flex min-w-0 flex-col gap-1">
         <div className="text-sm font-medium">Charts</div>
         <MetaLine>
-          <MetaLineItem>v2.4.1</MetaLineItem>
+          <MetaLineItem>{`v${plugins.charts.version}`}</MetaLineItem>
           <MetaLineItem>
             <CheckCircle2Icon className="text-success" />
             Installed
           </MetaLineItem>
-          <MetaLineItem>Used by 3 agents in Research and Writing</MetaLineItem>
+          <MetaLineItem>Used by Coder, Reviewer and Planner in every Project</MetaLineItem>
         </MetaLine>
       </div>
     </div>

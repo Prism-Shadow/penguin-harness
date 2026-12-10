@@ -8,6 +8,8 @@ import {
   ItemTitle,
 } from "@prismshadow/penguin-kit"
 
+import { machines } from "../blocks/demo-data"
+
 export function ItemVariant() {
   return (
     <div className="flex w-full max-w-md flex-col gap-6">
@@ -16,7 +18,7 @@ export function ItemVariant() {
           <ServerIcon />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>build-box-02</ItemTitle>
+          <ItemTitle>{machines.buildBox.name}</ItemTitle>
           <ItemDescription>2 sessions running</ItemDescription>
         </ItemContent>
       </Item>
@@ -34,7 +36,7 @@ export function ItemVariant() {
           <ServerIcon />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>gpu-runner</ItemTitle>
+          <ItemTitle>{machines.gpuRunner.name}</ItemTitle>
           <ItemDescription>Offline, last seen 2 days ago</ItemDescription>
         </ItemContent>
       </Item>

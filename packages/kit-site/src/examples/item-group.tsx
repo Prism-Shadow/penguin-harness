@@ -18,23 +18,10 @@ import {
   ItemTitle,
 } from "@prismshadow/penguin-kit"
 
-const people = [
-  {
-    name: "Mira Chen",
-    avatar: `${import.meta.env.BASE_URL}avatars/02.png`,
-    email: "mira@example.com",
-  },
-  {
-    name: "Leo Park",
-    avatar: `${import.meta.env.BASE_URL}avatars/03.png`,
-    email: "leo@example.com",
-  },
-  {
-    name: "Ada Wu",
-    avatar: `${import.meta.env.BASE_URL}avatars/10.png`,
-    email: "ada@example.com",
-  },
-]
+import { teammateList } from "../blocks/demo-data"
+
+// Her teammates from the shared demo data; Mira has no picture, so she shows her initials.
+const people = teammateList.map((t) => ({ ...t, avatar: t.avatar && `${import.meta.env.BASE_URL}${t.avatar}` }))
 
 export function ItemGroupExample() {
   return (
@@ -44,7 +31,7 @@ export function ItemGroupExample() {
           <ItemMedia>
             <Avatar>
               <AvatarImage src={person.avatar} className="grayscale" />
-              <AvatarFallback>{person.name.charAt(0)}</AvatarFallback>
+              <AvatarFallback>{person.initials}</AvatarFallback>
             </Avatar>
           </ItemMedia>
           <ItemContent className="gap-1">

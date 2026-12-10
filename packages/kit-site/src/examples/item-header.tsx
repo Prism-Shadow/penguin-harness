@@ -12,14 +12,14 @@ import {
 const models = [
   {
     name: "Claude Opus 5.5",
-    description: "Most capable, slowest",
+    description: "Default for new sessions",
     image:
       "https://images.unsplash.com/photo-1650804068570-7fb2e3dbf888?q=80&w=640&auto=format&fit=crop",
     credit: "Valeria Reverdo on Unsplash",
   },
   {
     name: "Claude Sonnet 5.5",
-    description: "Default for new sessions",
+    description: "Faster, under half the price",
     image:
       "https://images.unsplash.com/photo-1610280777472-54133d004c8c?q=80&w=640&auto=format&fit=crop",
     credit: "Michael Oeser on Unsplash",

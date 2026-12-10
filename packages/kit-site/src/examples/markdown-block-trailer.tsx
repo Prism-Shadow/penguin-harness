@@ -1,7 +1,9 @@
 import { Attachment, AttachmentContent, AttachmentMedia, AttachmentTitle, Markdown } from "@prismshadow/penguin-kit"
 import { FileIcon } from "lucide-react"
 
-const source = `I wrote the report to [usage-2026-12.csv](files/usage-2026-12.csv). The totals match last month’s.
+import { monthCost, usd } from "../blocks/demo-data"
+
+const source = `I wrote the report to [usage-2026-06.csv](files/usage-2026-06.csv). The month’s total is ${usd(monthCost)}.
 
 - The raw export is in [export.json](files/export.json).
 - Nothing else changed.`

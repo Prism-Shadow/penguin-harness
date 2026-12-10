@@ -141,12 +141,12 @@ const script: ChatMessage[] = [
   {
     id: "turn-4-user",
     role: "user",
-    text: "Open a pull request and ask Mia to review it.",
+    text: "Open a pull request and ask Leo to review it.",
   },
   {
     id: "turn-4-assistant",
     role: "assistant",
-    text: "Opening the pull request pushes to GitHub, so `gh pr create` is waiting in your approvals list.\n\nOnce you allow it, I will open the pull request with the 40 test runs attached and request a review from Mia.",
+    text: "I opened the pull request with the 40 test runs attached and asked Leo for a review.\n\nThe branch stays as it is until he replies.",
   },
 ]
 

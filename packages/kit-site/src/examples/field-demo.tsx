@@ -20,6 +20,8 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Textarea } from "@prismshadow/penguin-kit"
 
+import { newMachine } from "../blocks/demo-data"
+
 const shells = [
   { label: "zsh", value: "zsh" },
   { label: "bash", value: "bash" },
@@ -41,12 +43,12 @@ export default function FieldDemo() {
             <FieldGroup>
               <Field>
                 <FieldLabel htmlFor="machine-name">Name</FieldLabel>
-                <Input id="machine-name" placeholder="build-box-03" required />
+                <Input id="machine-name" placeholder={newMachine.name} required />
                 <FieldDescription>2–40 characters; shown in the sidebar</FieldDescription>
               </Field>
               <Field>
                 <FieldLabel htmlFor="machine-host">Address</FieldLabel>
-                <Input id="machine-host" placeholder="mia@10.0.4.12" required />
+                <Input id="machine-host" placeholder={`${newMachine.user}@${newMachine.address}`} required />
                 <FieldDescription>
                   <code className="font-mono">user@host</code> or an SSH config alias
                 </FieldDescription>
@@ -54,7 +56,7 @@ export default function FieldDemo() {
               <div className="grid grid-cols-3 gap-4">
                 <Field>
                   <FieldLabel htmlFor="machine-port">Port</FieldLabel>
-                  <Input id="machine-port" inputMode="numeric" defaultValue="22" />
+                  <Input id="machine-port" inputMode="numeric" defaultValue={String(newMachine.port)} />
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="machine-shell">Shell</FieldLabel>

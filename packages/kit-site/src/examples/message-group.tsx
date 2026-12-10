@@ -1,7 +1,6 @@
 import {
   Avatar,
   AvatarFallback,
-  AvatarImage,
 } from "@prismshadow/penguin-kit"
 import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
 import {
@@ -26,7 +25,6 @@ export function MessageGroupDemo() {
         <Message>
           <MessageAvatar>
             <Avatar>
-              <AvatarImage src="/avatars/02.png" alt="Mira Chen" />
               <AvatarFallback>MC</AvatarFallback>
             </Avatar>
           </MessageAvatar>

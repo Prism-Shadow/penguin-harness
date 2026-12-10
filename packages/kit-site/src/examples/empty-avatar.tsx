@@ -13,6 +13,10 @@ import {
   EmptyTitle,
 } from "@prismshadow/penguin-kit"
 
+import { teammates } from "../blocks/demo-data"
+
+const { leo } = teammates
+
 export default function EmptyAvatar() {
   return (
     <Empty>
@@ -20,13 +24,13 @@ export default function EmptyAvatar() {
         <EmptyMedia variant="default">
           <Avatar className="size-12">
             <AvatarImage
-              src={`${import.meta.env.BASE_URL}avatars/02.png`}
+              src={`${import.meta.env.BASE_URL}${leo.avatar}`}
               className="grayscale"
             />
-            <AvatarFallback>LR</AvatarFallback>
+            <AvatarFallback>{leo.initials}</AvatarFallback>
           </Avatar>
         </EmptyMedia>
-        <EmptyTitle>User offline</EmptyTitle>
+        <EmptyTitle>{`${leo.name} is offline`}</EmptyTitle>
         <EmptyDescription>They’ll see it when they’re back.</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>

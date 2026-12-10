@@ -19,7 +19,10 @@ import {
   SelectValue,
 } from "@prismshadow/penguin-kit"
 
-const total = 1284
+import { month } from "../blocks/demo-data"
+
+// Every session this month (demo-data), 25 to a page.
+const total = month.sessions
 
 export default function PaginationPageFieldDemo() {
   const [pageSize, setPageSize] = React.useState(25)

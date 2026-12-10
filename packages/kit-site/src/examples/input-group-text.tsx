@@ -6,6 +6,8 @@ import {
   InputGroupTextarea,
 } from "@prismshadow/penguin-kit"
 
+import { weeklyBudget } from "../blocks/demo-data"
+
 export default function InputGroupTextExample() {
   return (
     <div className="grid w-full max-w-sm gap-6">
@@ -13,9 +15,9 @@ export default function InputGroupTextExample() {
         <InputGroupAddon>
           <InputGroupText>$</InputGroupText>
         </InputGroupAddon>
-        <InputGroupInput placeholder="25.00" />
+        <InputGroupInput placeholder={weeklyBudget.limit.toFixed(2)} />
         <InputGroupAddon align="inline-end">
-          <InputGroupText>per day</InputGroupText>
+          <InputGroupText>per week</InputGroupText>
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>

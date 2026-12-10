@@ -31,11 +31,10 @@ import {
 
 ```tsx showLineNumbers
 <NativeSelect>
-  <NativeSelectOption value="">Select a fruit</NativeSelectOption>
-  <NativeSelectOption value="apple">Apple</NativeSelectOption>
-  <NativeSelectOption value="banana">Banana</NativeSelectOption>
-  <NativeSelectOption value="blueberry">Blueberry</NativeSelectOption>
-  <NativeSelectOption value="pineapple">Pineapple</NativeSelectOption>
+  <NativeSelectOption value="">Choose a model</NativeSelectOption>
+  <NativeSelectOption value="claude-opus-5-5">Claude Opus 5.5</NativeSelectOption>
+  <NativeSelectOption value="claude-sonnet-5-5">Claude Sonnet 5.5</NativeSelectOption>
+  <NativeSelectOption value="claude-haiku-5-5">Claude Haiku 5.5</NativeSelectOption>
 </NativeSelect>
 ```
 
@@ -96,8 +95,8 @@ The main select component that wraps the native HTML select element.
 
 ```tsx
 <NativeSelect>
-  <NativeSelectOption value="option1">Option 1</NativeSelectOption>
-  <NativeSelectOption value="option2">Option 2</NativeSelectOption>
+  <NativeSelectOption value="low">Low</NativeSelectOption>
+  <NativeSelectOption value="high">High</NativeSelectOption>
 </NativeSelect>
 ```
 
@@ -120,8 +119,8 @@ Groups related options together for better organization.
 | `disabled` | `boolean` | `false` |
 
 ```tsx
-<NativeSelectOptGroup label="Fruits">
-  <NativeSelectOption value="apple">Apple</NativeSelectOption>
-  <NativeSelectOption value="banana">Banana</NativeSelectOption>
+<NativeSelectOptGroup label="Anthropic">
+  <NativeSelectOption value="claude-opus-5-5">Claude Opus 5.5</NativeSelectOption>
+  <NativeSelectOption value="claude-sonnet-5-5">Claude Sonnet 5.5</NativeSelectOption>
 </NativeSelectOptGroup>
 ```

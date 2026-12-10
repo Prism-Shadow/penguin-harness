@@ -16,11 +16,13 @@ import {
   InputGroupInput,
 } from "@prismshadow/penguin-kit"
 
+import { sessions } from "../blocks/demo-data"
+
 export function InputGroupDropdown() {
   return (
     <div className="grid w-full max-w-sm gap-4">
       <InputGroup>
-        <InputGroupInput placeholder="src/app/page.tsx" className="font-mono" />
+        <InputGroupInput placeholder={sessions.migrate.files![1].path} className="font-mono" />
         <InputGroupAddon align="inline-end">
           <DropdownMenu>
             <DropdownMenuTrigger

@@ -15,63 +15,52 @@ import {
   SelectValue,
 } from "@prismshadow/penguin-kit"
 
+import { monthlyBudget, person, sessionModels } from "../blocks/demo-data"
+
+// Account settings, filled in with the signed-in person's values from the shared demo data.
 export function InputForm() {
-  const countries = [
-    { label: "United States", value: "us" },
-    { label: "United Kingdom", value: "uk" },
-    { label: "Canada", value: "ca" },
-  ]
+  const models = sessionModels.map((m) => ({ label: m.name, value: m.id }))
   return (
     <form className="w-full max-w-sm">
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor="form-name">Name</FieldLabel>
-          <Input
-            id="form-name"
-            type="text"
-            placeholder="Mia Lin"
-            required
-          />
+          <Input id="form-name" type="text" defaultValue={person.name} required />
         </Field>
         <Field>
           <FieldLabel htmlFor="form-email">Email</FieldLabel>
-          <Input id="form-email" type="email" placeholder="mia@example.com" />
-          <FieldDescription>
-            Invoices are sent here.
-          </FieldDescription>
+          <Input id="form-email" type="email" defaultValue={person.email} />
+          <FieldDescription>Run reports go here.</FieldDescription>
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field>
-            <FieldLabel htmlFor="form-phone">Phone</FieldLabel>
-            <Input id="form-phone" type="tel" placeholder="+1 (555) 123-4567" />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="form-country">Country</FieldLabel>
-            <Select items={countries} defaultValue="us">
-              <SelectTrigger id="form-country">
+            <FieldLabel htmlFor="form-model">Default model</FieldLabel>
+            <Select items={models} defaultValue={models[0].value}>
+              <SelectTrigger id="form-model">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectGroup>
-                  {countries.map((country) => (
-                    <SelectItem key={country.value} value={country.value}>
-                      {country.label}
+                  {models.map((model) => (
+                    <SelectItem key={model.value} value={model.value}>
+                      {model.label}
                     </SelectItem>
                   ))}
                 </SelectGroup>
               </SelectContent>
             </Select>
           </Field>
+          <Field>
+            <FieldLabel htmlFor="form-budget">Monthly budget (USD)</FieldLabel>
+            <Input id="form-budget" type="number" min={0} defaultValue={monthlyBudget} />
+          </Field>
         </div>
-        <Field>
-          <FieldLabel htmlFor="form-address">Address</FieldLabel>
-          <Input id="form-address" type="text" placeholder="123 Main St" />
-        </Field>
+        <FieldDescription>Runs pause when the month’s spend reaches the budget.</FieldDescription>
         <Field orientation="horizontal">
           <Button type="button" variant="outline">
             Cancel
           </Button>
-          <Button type="submit">Submit</Button>
+          <Button type="submit">Save</Button>
         </Field>
       </FieldGroup>
     </form>

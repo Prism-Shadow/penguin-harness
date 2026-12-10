@@ -10,6 +10,8 @@ import {
   PageHeaderTitle,
 } from "@prismshadow/penguin-kit"
 
+import { plugins } from "../blocks/demo-data"
+
 export default function PageHeaderSize() {
   return (
     <div className="bg-card w-full max-w-md rounded-xl border p-4">
@@ -20,7 +22,7 @@ export default function PageHeaderSize() {
           </div>
         </PageHeaderMedia>
         <PageHeaderContent>
-          <PageHeaderTitle render={<h2 />}>GitHub</PageHeaderTitle>
+          <PageHeaderTitle render={<h2 />}>{plugins.github.name}</PageHeaderTitle>
           <PageHeaderDescription>Plugin · reads issues and pull requests</PageHeaderDescription>
         </PageHeaderContent>
         <PageHeaderActions>
