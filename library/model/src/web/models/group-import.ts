@@ -62,12 +62,9 @@ function importedRow(provider: string, modelId: string): RowState {
     // added to a user-defined group by hand gets, and the safe one: a text-only model
     // marked vision-capable is handed images directly instead of through the vision proxy.
     vision: false,
-    // The same blank-means-a-million default the add-model dialog's save writes for a custom
-    // model (see custom-context.ts). The import path bypasses that dialog's fill, and an entry
-    // written with no window at all is read by the rest of the app at the 128000 unknown-window
-    // assumption — the ring reads full and compaction fires roughly 9x early on a large-window
-    // model (issue #2019). Pricing and the display name stay empty: those are hand-curated
-    // fields; this default is the app's own, not a number taken from the endpoint.
+    // The default the add-model dialog's save writes for a custom model left blank (see
+    // custom-context.ts). Without it the entry has no window at all, and the rest of the app
+    // reads it at the 128000 unknown-window assumption (issue #2019).
     contextWindow: String(CUSTOM_CONTEXT_DEFAULT),
     maxTokens: "",
     fastMode: false,

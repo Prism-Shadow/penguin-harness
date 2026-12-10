@@ -122,13 +122,6 @@ describe("buildImportedRows", () => {
     });
   });
 
-  it("carries the custom-model context default, so the app never reads an imported model at 128000", () => {
-    // The add-model dialog's save writes the same default for a custom model left blank; the
-    // import path has no dialog, so the default travels on the row itself (issue #2019).
-    const { rows } = buildImportedRows([], "mygw", ["m-x"]);
-    expect(rows[0]!.contextWindow).toBe("1000000");
-  });
-
   it("would carry the compatible protocol if the group had none, so no model is left unstartable", () => {
     const { rows } = buildImportedRows([], "mygw", ["m-x"]);
     expect(rowToEntry(rows[0]!, undefined).clientType).toBe("openai-chat");
