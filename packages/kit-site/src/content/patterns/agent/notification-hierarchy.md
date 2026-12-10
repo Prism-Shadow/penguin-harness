@@ -66,7 +66,7 @@ Rules for every type:
 | A background run finished | Run finished in `{session}` · Open | `{session}` 的运行已结束 · 打开 |
 | Couldn't save | Couldn't save the settings. Check your connection and try again. · Retry | 无法保存设置。请检查网络连接后重试。 · 重试 |
 | Offline banner | You're offline. Messages you send now are queued and sent when you reconnect. · Retry now | 你已离线。现在发送的消息会先排队，重新连接后再发出。 · 立即重试 |
-| Provider down banner | OpenRouter isn't responding. Sessions that use it are paused. | OpenRouter 没有响应，使用它的会话已暂停。 |
+| Provider down banner | Anthropic isn’t serving Claude Opus 5.5. Sessions that use it are paused. | Anthropic 暂时无法提供 Claude Opus 5.5，使用它的会话已暂停。 |
 | Field error | This key was revoked. Create a new one in the OpenRouter console and paste it here. | 这个密钥已被吊销。请在 OpenRouter 控制台新建一个，再粘贴到这里。 |
 | Callout | Sessions are kept for 30 days after they are archived. | 会话归档后保留 30 天。 |
 

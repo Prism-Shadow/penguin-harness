@@ -32,7 +32,7 @@ AG-UI has no citation event: send sources with the message, or as an activity th
 1. Put the marker right after the claim it supports, before the punctuation that ends the claim.
 2. Number sources in order of first use. A source cited twice keeps its first number.
 3. Cite code by path and line (`src/auth/token.ts:12`), or a range (`:12-18`). Opening it goes to that line in the editor or the file view.
-4. Cite a page by its title and site (Session lifetime · docs.acme.dev). Never a bare URL, never “here” or “this page”.
+4. Cite a page by its title and site (Session lifetime · penguin.ooo). Never a bare URL, never “here” or “this page”.
 5. The card shows the quoted line or passage the claim rests on, not only the title.
 6. List every source once under the answer, folded, with the same numbers.
 7. Never cite a source the agent didn't read in this session. A claim from the model's own knowledge has no marker.

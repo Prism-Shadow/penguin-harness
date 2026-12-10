@@ -1,19 +1,21 @@
 import { ClampedText, ClampedTextContent, ClampedTextTrigger, Truncate } from "@prismshadow/penguin-kit"
 
-const files = [
-  { path: "packages/kit/src/components/confirmation.tsx", added: 12 },
-  { path: "packages/kit/src/components/permission-rule.tsx", added: 4 },
-  { path: "packages/kit-site/src/content/patterns/agent/tool-approval.md", added: 31 },
-]
+import { sessions } from "../blocks/demo-data"
+
+// demo-data's Windows-installer session: the longest title, and three long paths in one folder.
+const files = sessions.windowsInstaller.files!
 
 export function PatternLongPaths() {
   return (
     <div className="flex w-full max-w-xs flex-col gap-3 rounded-xl border p-3 text-sm">
-      <Truncate className="font-medium">Refactor the auth module and move the token refresh into a hook</Truncate>
+      <Truncate className="font-medium">
+        Investigate why the Windows installer leaves an empty program folder behind after an upgrade from 0.2.18
+      </Truncate>
       <ClampedText lines={2}>
         <ClampedTextContent render={<p />} className="text-muted-foreground">
-          Moves the refresh logic out of the fetch wrapper into useSession, so every caller shares one refresh. The old
-          wrapper stays for a release, logs a warning when used, and is removed in 0.9.
+          The upgrade removes the old files but not the folder, because the uninstaller of 0.2.18 still holds a handle on
+          it. The new installer waits for that process to exit, then deletes the folder, and logs the path it removed so
+          support can check it.
         </ClampedTextContent>
         <ClampedTextTrigger />
       </ClampedText>
@@ -21,7 +23,9 @@ export function PatternLongPaths() {
         {files.map((f) => (
           <li key={f.path} className="flex min-w-0 items-center gap-2 font-mono text-xs">
             <Truncate position="middle">{f.path}</Truncate>
-            <span className="text-success ml-auto shrink-0">+{f.added}</span>
+            <span className="ml-auto shrink-0 tabular-nums">
+              <span className="text-success">+{f.added}</span> <span className="text-destructive">−{f.removed}</span>
+            </span>
           </li>
         ))}
       </ul>

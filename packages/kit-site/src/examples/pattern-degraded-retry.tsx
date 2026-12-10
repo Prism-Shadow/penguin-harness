@@ -7,6 +7,9 @@ import { Alert, AlertAction, AlertTitle, Button, Item, ItemContent, ItemDescript
 
 import { machines } from "../blocks/demo-data"
 
+// The machine name with non-breaking hyphens (U+2011), so it never splits at a line end.
+const box = machines.buildBox.name.replaceAll("-", "\u2011")
+
 export function PatternDegradedRetry() {
   const [state, setState] = React.useState<"failed" | "retrying" | "loaded">("failed")
 
@@ -31,7 +34,7 @@ export function PatternDegradedRetry() {
         {state !== "loaded" ? (
           <Alert variant="destructive">
             <OctagonXIcon />
-            <AlertTitle className="font-normal">Couldn’t load the sessions on build-box-02.</AlertTitle>
+            <AlertTitle className="font-normal">{`Couldn’t load the sessions on ${box}.`}</AlertTitle>
             <AlertAction>
               <Button size="xs" variant="outline" onClick={retry} disabled={state === "retrying"}>
                 {state === "retrying" ? <Spinner data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}
