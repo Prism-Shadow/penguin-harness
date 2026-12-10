@@ -1,6 +1,8 @@
 "use client"
 
 import { useIsMobile } from "@prismshadow/penguin-kit"
+
+import { uploadStory } from "../blocks/demo-data"
 import { Button } from "@prismshadow/penguin-kit"
 import {
   Drawer,
@@ -13,11 +15,14 @@ import {
   DrawerTrigger,
 } from "@prismshadow/penguin-kit"
 
+// The upload-test story from the shared demo data: the check runs the spec 20 times, and before the
+// fix about one run in five failed.
+const { check, spec, pr } = uploadStory
+const failed = check.runs / uploadStory.failsOneIn
 const steps = [
-  { name: "Install dependencies", result: "Passed, 12 s" },
-  { name: "Build", result: "Passed, 48 s" },
-  { name: "Run tests", result: "Failed" },
-  { name: "Deploy preview", result: "Skipped" },
+  { name: "Read the test", result: "Done" },
+  { name: `Run it ${check.runs} times`, result: `${failed} failed` },
+  { name: "Fix the test", result: "Running" },
 ]
 
 export function DrawerNested() {
@@ -32,7 +37,7 @@ export function DrawerNested() {
       </DrawerTrigger>
       <DrawerContent>
         <DrawerHeader>
-          <DrawerTitle>Run #482</DrawerTitle>
+          <DrawerTitle>Fix the flaky upload test</DrawerTitle>
         </DrawerHeader>
         <ol className="flex-1 space-y-2 p-4 text-sm">
           {steps.map((step) => (
@@ -49,13 +54,11 @@ export function DrawerNested() {
             </DrawerTrigger>
             <DrawerContent>
               <DrawerHeader>
-                <DrawerTitle>Run tests</DrawerTitle>
-                <DrawerDescription>
-                  Step 3 of 4, failed after 41 s
-                </DrawerDescription>
+                <DrawerTitle>{`Run it ${check.runs} times`}</DrawerTitle>
+                <DrawerDescription className="font-mono">{check.command}</DrawerDescription>
               </DrawerHeader>
               <div className="flex-1 p-4">
-                <div className="bg-muted group-data-[swipe-axis=x]/drawer-popup:size-full group-data-[swipe-axis=y]/drawer-popup:aspect-video group-data-[swipe-axis=y]/drawer-popup:w-full" />
+                <pre className="font-mono text-xs leading-relaxed">{`✓ ${check.runs - failed} passed\n✘ ${failed} failed`}</pre>
               </div>
               <DrawerFooter>
                 <Drawer
@@ -68,12 +71,12 @@ export function DrawerNested() {
                   <DrawerContent>
                     <DrawerHeader>
                       <DrawerTitle>Test output</DrawerTitle>
-                      <DrawerDescription>
-                        e2e/upload.spec.ts
+                      <DrawerDescription className="font-mono">
+                        {spec}
                       </DrawerDescription>
                     </DrawerHeader>
                     <div className="flex-1 p-4">
-                      <div className="bg-muted group-data-[swipe-axis=x]/drawer-popup:size-full group-data-[swipe-axis=y]/drawer-popup:aspect-video group-data-[swipe-axis=y]/drawer-popup:w-full" />
+                      <pre className="font-mono text-xs leading-relaxed whitespace-pre-wrap">{"TimeoutError: waiting for the file input"}</pre>
                     </div>
                     <DrawerFooter>
                       <Drawer
@@ -91,7 +94,7 @@ export function DrawerNested() {
                             </DrawerDescription>
                           </DrawerHeader>
                           <div className="flex-1 p-4">
-                            <div className="bg-muted group-data-[swipe-axis=x]/drawer-popup:size-full group-data-[swipe-axis=y]/drawer-popup:aspect-video group-data-[swipe-axis=y]/drawer-popup:w-full" />
+                            <p className="text-sm">{`Fix: #${pr.number}, “Wait for the file input before upload”`}</p>
                           </div>
                           <DrawerFooter>
                             <DrawerClose render={<Button variant="outline" />}>

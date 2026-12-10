@@ -16,6 +16,8 @@ import {
   Toggle,
 } from "@prismshadow/penguin-kit"
 
+import { testRun } from "../blocks/demo-data"
+
 const initialTabs = [
   { value: "terminal", label: "Terminal", icon: TerminalIcon },
   { value: "readme", label: "README.md", icon: FileCodeIcon },
@@ -72,7 +74,7 @@ export default function DockDemo() {
           </DockActions>
         </DockHeader>
         <DockContent value="terminal" className="p-3 font-mono text-xs leading-relaxed">
-          <pre>{"$ pnpm test\n✓ 128 passed\n✓ 3 skipped\nDone in 14.2s"}</pre>
+          <pre>{`$ ${testRun.command}\n✓ ${testRun.passed} passed\n✓ ${testRun.skipped} skipped\nDone in ${testRun.seconds}s`}</pre>
         </DockContent>
         <DockContent value="readme" className="p-3 text-sm">
           # penguin-harness
