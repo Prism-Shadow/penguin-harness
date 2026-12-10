@@ -509,10 +509,10 @@ describe("Session stop hooks", () => {
     for await (const msg of session.run([userText("hello")])) stream.push(msg);
     // Two Tasks ran: the second on the hook's input.
     expect(llm.inputs).toEqual(["hello", "again"]);
-    // The hook is told where to look and how the Task ended.
+    // The hook is told where to look, nothing more.
     expect(seen).toEqual([
-      { sessionId: "session-1", tracePath: "/traces/session-1_001.jsonl", cutoff: null },
-      { sessionId: "session-1", tracePath: "/traces/session-1_001.jsonl", cutoff: null },
+      { sessionId: "session-1", tracePath: "/traces/session-1_001.jsonl" },
+      { sessionId: "session-1", tracePath: "/traces/session-1_001.jsonl" },
     ]);
     // The stream: the hook event, then the injected user input, then the second Task.
     const kinds = stream.map((m) =>

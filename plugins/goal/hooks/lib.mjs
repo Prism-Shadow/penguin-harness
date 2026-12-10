@@ -127,58 +127,33 @@ export function readRoundRecords(file, sessionId, records) {
 }
 
 /**
- * How the round's Task ended. When the host provides `cutoff` (`null` for a completed Task —
- * including an advisory Task-boundary compaction failure that kept the old context — or a
- * `RunCutoff` object), that verdict decides directly while still honoring an explicit main-session
- * `abort` record. When only Trace records are supplied (`cutoff === undefined`), `compaction_begin`
- * ..`compaction_end` spans own internal summarization `request_end` outcomes, shard boundaries
- * (`session_meta`) clear stale span state from a dropped write, and an unclosed ordinary
- * `request_begin` or `compaction_begin` is treated as `fatal`.
+ * How the round's Task ended, read off its records: an `abort` event is the user's
+ * interruption or the max_turns cap (`error_code: "max_turns"`); a last outcome that is not
+ * completed is a failure the run gave up on. Anything else completed.
+ *
+ * The last outcome is the last `request_end`, or the `compaction_end` of a compaction that came
+ * after it. A compaction answers for the requests inside it: one whose summary request failed
+ * and that handed off instead ends `completed`, and the Task with it. A compaction still open
+ * when the records end never finished, and is a failure; a new shard's `session_meta` closes
+ * the span of the shard before (its `compaction_end` is written best-effort).
  */
-export function stopReasonOf(roundRecords, cutoff) {
-  if (cutoff !== undefined) {
-    if (cutoff === null) {
-      for (const r of roundRecords) {
-        if (!r || (r.origin && r.origin.length)) continue;
-        if (r.type === "event_msg" && r.payload && r.payload.type === "abort") return "aborted";
-      }
-      return "completed";
-    }
-    return cutoff.kind === "abort" || cutoff.kind === "max_turns" ? "aborted" : "fatal";
-  }
+export function stopReasonOf(roundRecords) {
   let lastOutcome = null;
   let inCompaction = false;
-  let inRequest = false;
   for (const r of roundRecords) {
     if (!r || (r.origin && r.origin.length)) continue;
-    if (r.type === "session_meta") {
-      inCompaction = false;
-      inRequest = false;
-      continue;
-    }
+    if (r.type === "session_meta") inCompaction = false;
     if (r.type !== "event_msg") continue;
     const p = r.payload || {};
     if (p.type === "abort") return "aborted";
-    if (p.type === "compaction_begin") {
-      inCompaction = true;
-      inRequest = false;
-      continue;
-    }
+    if (p.type === "compaction_begin") inCompaction = true;
     if (p.type === "compaction_end") {
       inCompaction = false;
       lastOutcome = p;
-      continue;
     }
-    if (p.type === "request_begin" && !inCompaction) {
-      inRequest = true;
-      continue;
-    }
-    if (p.type === "request_end" && !inCompaction) {
-      inRequest = false;
-      lastOutcome = p;
-    }
+    if (p.type === "request_end" && !inCompaction) lastOutcome = p;
   }
-  if (inCompaction || inRequest) return "fatal";
+  if (inCompaction) return "fatal";
   if (lastOutcome && lastOutcome.status !== "completed") return "fatal";
   return "completed";
 }

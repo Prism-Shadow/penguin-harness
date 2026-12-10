@@ -22,7 +22,7 @@
  */
 import { hookEvent } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
-import type { ApproveFn, RunCutoff } from "../interfaces/index.js";
+import type { ApproveFn } from "../interfaces/index.js";
 import { errorMessage, failedAnswer } from "./answer.js";
 import type { PreToolUseHook } from "./tool-hook.js";
 import type { UserPromptHook } from "./prompt-hook.js";
@@ -35,12 +35,6 @@ export interface StopHookInput {
    * segment (compaction rotates to a new file). Absent for a Session without a Trace.
    */
   tracePath?: string;
-  /**
-   * How the Task ended (`null` = ran to completion, including after an advisory Task-boundary
-   * compaction failure; a {@link RunCutoff} = cut off early). Omitted by callers that supply
-   * only a Trace path.
-   */
-  cutoff?: RunCutoff | null;
   /** The run's abort signal. */
   signal?: AbortSignal;
 }

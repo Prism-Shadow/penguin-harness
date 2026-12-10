@@ -342,12 +342,7 @@ export function scriptStopHook(
     async run(input: StopHookInput): Promise<StopHookResult | undefined> {
       return parseStopHookResult(
         await run(
-          {
-            hook: "stop",
-            session_id: input.sessionId,
-            trace_path: input.tracePath,
-            ...(input.cutoff !== undefined ? { cutoff: input.cutoff } : {}),
-          },
+          { hook: "stop", session_id: input.sessionId, trace_path: input.tracePath },
           input.signal,
         ),
       );
