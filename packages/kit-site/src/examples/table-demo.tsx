@@ -35,7 +35,7 @@ export function TableDemo() {
       <TableBody>
         {sessions.map((session) => (
           <TableRow key={session.title}>
-            <TableCell className="font-medium">{session.title}</TableCell>
+            <TableCell className="font-medium max-sm:whitespace-normal">{session.title}</TableCell>
             <TableCell className="hidden sm:table-cell">{session.model}</TableCell>
             <TableCell>{session.status}</TableCell>
             <TableCell className="text-right tabular-nums">{usd(session.cost)}</TableCell>
