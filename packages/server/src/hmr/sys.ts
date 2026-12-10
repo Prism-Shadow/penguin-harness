@@ -53,6 +53,7 @@ export const K8S_CHANNEL = {
 const MAX_BOOTSTRAP_BYTES = 256 * 1024;
 const WS_HIGH_WATER = 256 * 1024;
 const WS_PING_INTERVAL_MS = 20_000;
+const WS_MAX_STALLED_TICKS = 3;
 const DISPOSE_KILL_GRACE_MS = 500;
 const DEFAULT_ALLOWED_HOSTS = ["127.0.0.1", "localhost", "[::1]"] as const;
 const STRIPPED_ENV_KEYS = new Set(["PENGUIN_DESKTOP_TOKEN", "PENGUIN_SEED_ADMIN_PASSWORD"]);
@@ -193,6 +194,8 @@ function rawToBuffer(data: RawData): Buffer {
 
 function refuseUpgrade(socket: Duplex, status: number): void {
   const reason = STATUS_CODES[status] ?? "Error";
+  socket.on("error", () => {});
+  socket.once("finish", () => socket.destroy());
   socket.end(`HTTP/1.1 ${status} ${reason}\r\nConnection: close\r\n\r\n`);
 }
 
@@ -274,21 +277,35 @@ function signalExitCode(signal: NodeJS.Signals | null): number {
   return 1;
 }
 
-function attachWsKeepalive(ws: WebSocket): () => void {
+function attachWsKeepalive(ws: WebSocket): { stop: () => void; noteProgress: () => void } {
   let awaitingPong = false;
-  const markAlive = () => {
+  let progress = 0;
+  let lastProgress = -1;
+  let stalledTicks = 0;
+  const noteProgress = () => {
+    progress += 1;
     awaitingPong = false;
+    stalledTicks = 0;
   };
-  ws.on("pong", markAlive);
-  ws.on("message", markAlive);
+  ws.on("pong", noteProgress);
+  ws.on("message", noteProgress);
   const timer = setInterval(() => {
     if (ws.readyState !== ws.OPEN) return;
-    // Skip counting missed pongs while local reads are paused by backpressure or outbound
-    // bytes are still queued (so a Ping may not have left the socket yet).
+    // While backpressured (paused reads or queued outbound frames), allow active transfers to
+    // proceed, but terminate sockets that make zero progress for WS_MAX_STALLED_TICKS intervals.
     if (ws.isPaused || ws.bufferedAmount > 0) {
       awaitingPong = false;
+      if (progress !== lastProgress) {
+        lastProgress = progress;
+        stalledTicks = 0;
+        return;
+      }
+      stalledTicks += 1;
+      if (stalledTicks > WS_MAX_STALLED_TICKS) ws.terminate();
       return;
     }
+    stalledTicks = 0;
+    lastProgress = progress;
     if (awaitingPong) {
       ws.terminate();
       return;
@@ -301,7 +318,7 @@ function attachWsKeepalive(ws: WebSocket): () => void {
     }
   }, WS_PING_INTERVAL_MS);
   timer.unref();
-  return () => clearInterval(timer);
+  return { stop: () => clearInterval(timer), noteProgress };
 }
 
 type ChildOutputStream = NodeJS.ReadableStream & {
@@ -342,18 +359,33 @@ export function createSysSurface(
 
   const terminateChild = (proc: ChildProcess): void => {
     proc.stdin?.destroy();
-    proc.stdout?.destroy();
-    proc.stderr?.destroy();
-    if (proc.exitCode !== null || proc.signalCode !== null || signaledChildren.has(proc)) return;
+    const destroyOutputs = () => {
+      proc.stdout?.destroy();
+      proc.stderr?.destroy();
+    };
+    if (proc.exitCode !== null || proc.signalCode !== null) {
+      destroyOutputs();
+      return;
+    }
+    if (signaledChildren.has(proc)) return;
     signaledChildren.add(proc);
+    // Drain and discard outputs during the SIGTERM grace window to avoid premature SIGPIPE.
+    proc.stdout?.removeAllListeners("data");
+    proc.stderr?.removeAllListeners("data");
+    proc.stdout?.resume();
+    proc.stderr?.resume();
     proc.kill("SIGTERM");
     const killer = setTimeout(() => {
       if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
+      destroyOutputs();
     }, DISPOSE_KILL_GRACE_MS);
     killer.unref();
-    const clearKiller = () => clearTimeout(killer);
-    proc.once("exit", clearKiller);
-    proc.once("error", clearKiller);
+    const onDone = () => {
+      clearTimeout(killer);
+      destroyOutputs();
+    };
+    proc.once("exit", onDone);
+    proc.once("error", onDone);
   };
 
   function authorize(headers: {
@@ -388,14 +420,17 @@ export function createSysSurface(
   });
   const forwardWss = new WebSocketServer({ noServer: true, perMessageDeflate: false });
 
-  function handleSpawn(ws: WebSocket, spec: ParsedSpawnQuery): void {
+  function handleSpawn(ws: WebSocket, socket: Duplex, spec: ParsedSpawnQuery): void {
     let proc: ChildProcess | null = null;
     let closed = false;
-    let stopKeepalive: (() => void) | null = null;
+    let keepalive: { stop: () => void; noteProgress: () => void } | null = null;
+    let detachSocketDrain: (() => void) | null = null;
 
     const cleanup = () => {
-      stopKeepalive?.();
-      stopKeepalive = null;
+      keepalive?.stop();
+      keepalive = null;
+      detachSocketDrain?.();
+      detachSocketDrain = null;
       if (closed) return;
       closed = true;
       if (proc !== null) terminateChild(proc);
@@ -431,7 +466,7 @@ export function createSysSurface(
       return;
     }
 
-    stopKeepalive = attachWsKeepalive(ws);
+    keepalive = attachWsKeepalive(ws);
     activeChildren.add(proc);
     proc.once("exit", () => activeChildren.delete(proc!));
 
@@ -439,7 +474,8 @@ export function createSysSurface(
     const resumeWs = () => {
       if (!stdinPausedWs) return;
       stdinPausedWs = false;
-      if (ws.readyState === ws.OPEN) ws.resume();
+      keepalive?.noteProgress();
+      if (ws.readyState === ws.OPEN || ws.readyState === ws.CLOSING) ws.resume();
     };
     proc.stdin?.on("drain", resumeWs);
     proc.stdin?.on("close", resumeWs);
@@ -447,12 +483,15 @@ export function createSysSurface(
 
     const outputs: ChildOutputStream[] = [];
     const resumeOutputs = () => {
+      keepalive?.noteProgress();
       if (ws.bufferedAmount < WS_HIGH_WATER / 2) {
         for (const stream of outputs) {
           if (stream.isPaused()) stream.resume();
         }
       }
     };
+    socket.on("drain", resumeOutputs);
+    detachSocketDrain = () => socket.off("drain", resumeOutputs);
     if (spec.stdout && proc.stdout) {
       outputs.push(proc.stdout);
       pipeChildOutput(proc.stdout, ws, K8S_CHANNEL.STDOUT, resumeOutputs);
@@ -467,6 +506,7 @@ export function createSysSurface(
       if (closed || ws.readyState !== ws.OPEN) return;
       closed = true;
       sendK8sStatus(ws, { metadata: {}, status: "Failure", message: err.message });
+      resumeWs();
       ws.close(1000);
     });
 
@@ -495,11 +535,12 @@ export function createSysSurface(
           });
         }
       }
+      resumeWs();
       ws.close(1000);
     });
 
     ws.on("message", (data: RawData, isBinary: boolean) => {
-      if (!isBinary) return;
+      if (closed || !isBinary) return;
       const buf = rawToBuffer(data);
       if (buf.length === 0) return;
       if (buf[0] === K8S_CHANNEL.STDIN) {
@@ -525,10 +566,14 @@ export function createSysSurface(
     });
   }
 
-  function handleForward(ws: WebSocket, url: URL): void {
-    const stopKeepalive = attachWsKeepalive(ws);
+  function handleForward(ws: WebSocket, socket: Duplex, url: URL): void {
+    const keepalive = attachWsKeepalive(ws);
+    socket.on("drain", keepalive.noteProgress);
     ws.on("error", () => {});
-    ws.once("close", stopKeepalive);
+    ws.once("close", () => {
+      keepalive.stop();
+      socket.off("drain", keepalive.noteProgress);
+    });
     if (disposed) return void ws.close(1001, "server_shutdown");
     const port = Number(url.searchParams.get("port"));
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -537,6 +582,7 @@ export function createSysSurface(
     const sock = net.connect({ host: "127.0.0.1", port });
     activeSockets.add(sock);
     sock.once("close", () => activeSockets.delete(sock));
+    sock.on("drain", keepalive.noteProgress);
     ws.once("close", () => sock.destroy());
     const stream = createWebSocketStream(ws);
     pipeline(stream, sock, () => {});
@@ -615,11 +661,11 @@ export function createSysSurface(
           }
           const spec = parseSpawnQuery(url);
           if (spec === null) return void refuseUpgrade(socket, 400);
-          spawnWss.handleUpgrade(req, socket, head, (ws) => handleSpawn(ws, spec));
+          spawnWss.handleUpgrade(req, socket, head, (ws) => handleSpawn(ws, socket, spec));
           return;
         }
         if (url.pathname === SYS_FORWARD_PATH) {
-          forwardWss.handleUpgrade(req, socket, head, (ws) => handleForward(ws, url));
+          forwardWss.handleUpgrade(req, socket, head, (ws) => handleForward(ws, socket, url));
           return;
         }
         refuseUpgrade(socket, 404);
