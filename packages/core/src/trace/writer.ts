@@ -109,8 +109,6 @@ export class Writer {
   private preparedIndex = -1;
   /** True while the current shard may end mid-record — assigned per shard by the tail probe, set by a mid-record append failure, cleared once a record fully lands. The next record then starts on a fresh line. */
   private tornTail = false;
-  /** True once `rotate()` has hit `Number.MAX_SAFE_INTEGER` so later writes reject instead of reopening the closed shard. */
-  private exhausted = false;
   /** Serialization chain: mutating operations run strictly in submission order (see class docs). */
   private chain: Promise<void> = Promise.resolve();
 
@@ -119,14 +117,10 @@ export class Writer {
     this.sessionId = opts.sessionId;
     this.dateDir = opts.dateDir ?? formatLocalDate(opts.date ?? new Date());
     this.index = opts.startIndex ?? 1;
-    formatTraceFileName(this.sessionId, this.index);
   }
 
   /** Absolute path of the current Trace file. */
   currentPath(): string {
-    if (this.exhausted) {
-      throw new RangeError("Trace shard index exceeds Number.MAX_SAFE_INTEGER.");
-    }
     return join(this.tracesDir, this.dateDir, formatTraceFileName(this.sessionId, this.index));
   }
 
@@ -243,10 +237,6 @@ export class Writer {
    */
   async rotate(): Promise<void> {
     return this.enqueue(async () => {
-      if (this.exhausted || this.index >= Number.MAX_SAFE_INTEGER) {
-        this.exhausted = true;
-        throw new RangeError("Trace shard index exceeds Number.MAX_SAFE_INTEGER.");
-      }
       // No torn-tail bookkeeping here: the first write to the new index re-probes and
       // reassigns the flag, so the previous shard's state cannot leak into the next file.
       this.index += 1;

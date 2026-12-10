@@ -1,58 +1,31 @@
 /**
- * Trace shard filename grammar: `<sessionId>_<index>.jsonl`, where `index` is a positive safe
- * integer formatted to at least three digits (`001`..`999`, `1000`, `1001`, …).
- *
- * Kept in one module so the Writer and every reader (resumption, the SQLite Trace index, and
- * Agent archive unpack/import) agree on the exact set of filenames across the 999 -> 1000
- * boundary and reject non-canonical spellings (`_000.jsonl`, `_0001.jsonl`, or integers past
- * `Number.MAX_SAFE_INTEGER`).
+ * The Trace shard filename: `<sessionId>_<index>.jsonl`, the index zero-padded to three digits
+ * and simply wider past 999 (`001` … `999`, `1000`, …). The Writer names its shards with it and
+ * every reader parses them back with it, so writing and reading agree across the 999 → 1000
+ * boundary.
  */
 
-const TRACE_SESSION_NAME_RE = /^[^/\\\0\r\n\u2028\u2029]+$/;
-const TRACE_SHARD_FILE_RE = /^([^/\\\0\r\n\u2028\u2029]+)_(\d{3,})\.jsonl$/;
-const POSITIVE_TRACE_INDEX_RE = /^[1-9]\d{0,15}$/;
+const TRACE_FILE_RE = /^(.+)_(\d{3,})\.jsonl$/;
 
 export interface ParsedTraceFileName {
   sessionId: string;
   index: number;
 }
 
-/** Parses a canonical unpadded positive safe integer shard index (`"1"`..`"9007199254740991"`). */
-export function parsePositiveTraceIndex(raw: string): number | null {
-  if (!POSITIVE_TRACE_INDEX_RE.test(raw)) return null;
-  const index = Number(raw);
-  return Number.isSafeInteger(index) ? index : null;
-}
-
-/** Formats a positive safe integer shard index (`1` -> `"001"`, `1000` -> `"1000"`). */
-function formatTraceShardIndex(index: number): string {
-  return String(index).padStart(3, "0");
-}
-
-/** Formats a Trace shard's filename (`<sessionId>_<index>.jsonl`). */
+/** The filename of a Session's shard `index`. */
 export function formatTraceFileName(sessionId: string, index: number): string {
-  if (!TRACE_SESSION_NAME_RE.test(sessionId)) {
-    throw new RangeError(
-      "Trace sessionId must be a non-empty basename without path or line separators.",
-    );
-  }
-  if (!Number.isSafeInteger(index) || index < 1) {
-    throw new RangeError(`Trace shard index must be a positive safe integer (got ${index}).`);
-  }
-  return `${sessionId}_${formatTraceShardIndex(index)}.jsonl`;
+  return `${sessionId}_${String(index).padStart(3, "0")}.jsonl`;
 }
 
 /**
- * Parses a canonical Trace shard filename, or returns `null` when the filename does not match
- * `<sessionId>_<index>.jsonl` with a positive safe integer `index` in canonical zero-padded form.
+ * The Session and shard index a filename names; null for any other name, and for a spelling
+ * the Writer never produces (`_0001.jsonl`). A Session id may itself contain `_` and digits:
+ * the index is the last `_<digits>` before `.jsonl`.
  */
 export function parseTraceFileName(fileName: string): ParsedTraceFileName | null {
-  const match = TRACE_SHARD_FILE_RE.exec(fileName);
+  const match = TRACE_FILE_RE.exec(fileName);
   if (!match) return null;
   const sessionId = match[1]!;
-  const digits = match[2]!;
-  const index = Number(digits);
-  if (!Number.isSafeInteger(index) || index < 1) return null;
-  if (formatTraceShardIndex(index) !== digits) return null;
-  return { sessionId, index };
+  const index = Number(match[2]);
+  return formatTraceFileName(sessionId, index) === fileName ? { sessionId, index } : null;
 }

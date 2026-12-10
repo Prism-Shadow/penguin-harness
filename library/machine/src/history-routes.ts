@@ -28,7 +28,6 @@
  * server knows the Session's Project; a Project that is not the Session's finds nothing, as on
  * the machine.
  */
-import { parsePositiveTraceIndex } from "@prismshadow/penguin-core";
 import { bodyAt, decodeBodyRef } from "@prismshadow/penguin-core/interfaces";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { HistoryFileKey } from "./contract.js";
@@ -253,9 +252,8 @@ export class MachineHistory {
     const sessionEvents = SESSION_EVENTS.exec(remotePath);
     if (sessionEvents !== null) {
       const sessionId = decode(sessionEvents[1]!);
-      const fileIndex = parsePositiveTraceIndex(sessionEvents[2]!);
-      if (sessionId === null || fileIndex === null) return null;
-      const k = await this.#cache.ownFileKey(machineId, sessionId, fileIndex);
+      if (sessionId === null) return null;
+      const k = await this.#cache.ownFileKey(machineId, sessionId, Number(sessionEvents[2]));
       if (caller.projectId !== undefined) {
         this.#rememberProject(machineId, sessionId, caller.projectId);
       }
@@ -268,10 +266,7 @@ export class MachineHistory {
       const projectId = decode(agentEvents[1]!);
       const agentId = decode(agentEvents[2]!);
       const sessionId = decode(agentEvents[3]!);
-      const fileIndex = parsePositiveTraceIndex(agentEvents[4]!);
-      if (projectId === null || agentId === null || sessionId === null || fileIndex === null) {
-        return null;
-      }
+      if (projectId === null || agentId === null || sessionId === null) return null;
       // Only a Session whose Project this server knows; any other Project holds no such file.
       const known = this.#projects.get(`${machineId}\0${sessionId}`);
       if (known === undefined) return null;
@@ -286,7 +281,7 @@ export class MachineHistory {
           { status: 404 },
         );
       }
-      const k = historyFileKey(agentId, sessionId, fileIndex);
+      const k = historyFileKey(agentId, sessionId, Number(agentEvents[4]));
       return agentEvents[5] === undefined
         ? this.#traceEvents(url, machineId, sessionId, k)
         : this.#traceAnalysis(machineId, sessionId, k);
@@ -478,8 +473,7 @@ export class MachineHistory {
   }
 
   async #traceImage(url: URL, machineId: string, sessionId: string): Promise<Response | null> {
-    const rawFile = url.searchParams.get("file");
-    const fileIndex = rawFile === null ? null : parsePositiveTraceIndex(rawFile);
+    const fileIndex = intParam(url, "file", 1);
     const ordinal = intParam(url, "ordinal", 0);
     const raw = url.searchParams.get("i");
     const slot = raw === null ? undefined : (intParam(url, "i", 0) ?? -1);

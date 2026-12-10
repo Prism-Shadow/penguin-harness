@@ -1,16 +1,16 @@
-# Four-digit Trace shard filenames
+# Trace shards past 999 are read
 
 - **Date:** 2026-11-29
 - **Type:** fix
-- **Scope:** `core`, `trace-index`, `server`, `docs`
+- **Scope:** `core`, `trace`, `agent`, `docs`
 - **PR:** [#1965](https://github.com/Prism-Shadow/penguin-harness/pull/1965)
 - **Issue:** [#1964](https://github.com/Prism-Shadow/penguin-harness/issues/1964)
 
 [中文版](2026-11-29-trace-four-digit-shards.zh.md)
 
-Recognized Trace shard filenames with four or more digits (`<sessionId>_1000.jsonl` and above) across Session resumption, the SQLite Trace index, conversation fork path rewriting, and Agent archive unpack/import.
+A Session that rotates past its 999th Trace file writes `<sessionId>_1000.jsonl`, and every reader now finds it: resuming the Session, the Trace index behind the conversation and Trace pages, a fork's rewrite of the Trace path in a summary, and Agent zip import.
 
 ## Details
 
-- Added `formatTraceFileName`, `parseTraceFileName`, and `parsePositiveTraceIndex` in `packages/core/src/trace/file-name.ts` (and guarded `Writer` rotation at `Number.MAX_SAFE_INTEGER`) to match the canonical zero-padded positive safe integer grammar (`001`..`999`, `1000`, …) while rejecting `_000.jsonl`, `_0001.jsonl`, path/line-separator strings, and out-of-range integers.
-- Updated `findLatestTraceFile` and `latestSessionId` in `packages/core/src/trace/resume.ts`, `TraceIndexService` in `library/trace/src/trace-index.ts`, boundary-checked fork path rewriting in `library/trace/src/trace-service.ts`, history wire/cursor/machine-route shard index parsers in `library/trace/` and `library/machine/`, and `unpackAgentZip` / `readPackageTraces` in `library/agent/src/agent-zip.ts` to handle shards past `_999.jsonl`.
+- `packages/core/src/trace/file-name.ts` holds the shard filename for the Writer and the readers: `formatTraceFileName` and `parseTraceFileName` (`001` … `999`, `1000`, …; a spelling the Writer never produces, such as `_0001.jsonl`, is not a shard).
+- `findLatestTraceFile` and `latestSessionId` (core), `TraceIndexService` and the fork's summary rewrite (`library/trace`), and `unpackAgentZip` / `readPackageTraces` (`library/agent`) parse shards with it; the places that build a shard path format it with it.

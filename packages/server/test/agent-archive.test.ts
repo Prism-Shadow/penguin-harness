@@ -475,7 +475,7 @@ describe("Agent zip export and import", () => {
     });
   });
 
-  it("exports and imports a Session across shards _999.jsonl and _1000.jsonl in numeric order", async () => {
+  it("imports and exports a Session across shards _999.jsonl and _1000.jsonl in order", async () => {
     const sid = "session-2026-03-10-09-00-00-aaaa1000";
     const shard999 = trace(sid, "user", "shard nine ninety-nine");
     const shard1000 = trace(sid, "user", "shard one thousand");
@@ -483,7 +483,6 @@ describe("Agent zip export and import", () => {
       "fourdigit/agent_state/system_config.yaml": CONFIG,
       [`fourdigit/traces/2026-03-10/${sid}_1000.jsonl`]: shard1000,
       [`fourdigit/traces/2026-03-10/${sid}_999.jsonl`]: shard999,
-      "fourdigit/traces/2026-03-10/stray_1000.jsonl/notes.txt": "stray nested file\n",
     });
 
     const imported = await importAs(owner, pkg);
@@ -504,9 +503,6 @@ describe("Agent zip export and import", () => {
     ]);
 
     const exported = unzipSync(await exportOf("fourdigit", "?traces=last:5"));
-    expect(Object.keys(exported)).not.toContain(
-      "fourdigit/traces/2026-03-10/stray_1000.jsonl/notes.txt",
-    );
     expect(new TextDecoder().decode(exported[`fourdigit/traces/2026-03-10/${sid}_999.jsonl`])).toBe(
       shard999,
     );

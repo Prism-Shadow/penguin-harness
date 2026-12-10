@@ -9,7 +9,6 @@
  */
 import { createHash } from "node:crypto";
 import type { BigIntStats } from "node:fs";
-import { parsePositiveTraceIndex } from "@prismshadow/penguin-core";
 import type { HistoryFileKey, HistoryHave, HistoryHeldRange } from "./trace.js";
 
 /**
@@ -123,9 +122,8 @@ export function parseHistoryFileKey(
   const parts = k.split("/");
   if (parts.length !== 3) return null;
   const [agentId, sessionId, index] = parts as [string, string, string];
-  const fileIndex = parsePositiveTraceIndex(index);
-  if (!ID.test(agentId) || !ID.test(sessionId) || fileIndex === null) return null;
-  return { agentId, sessionId, fileIndex };
+  if (!ID.test(agentId) || !ID.test(sessionId) || !/^[1-9]\d{0,5}$/.test(index)) return null;
+  return { agentId, sessionId, fileIndex: Number(index) };
 }
 
 /** sha256 of `bytes`, base64url. */

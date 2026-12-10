@@ -10,19 +10,16 @@
  * bound.
  */
 
-import { parsePositiveTraceIndex } from "@prismshadow/penguin-core";
-
 export const SESSION_READ = /^\/api\/sessions\/([^/]+)\/(history|trace-body|trace-image)$/;
-export const SESSION_EVENTS = /^\/api\/sessions\/([^/]+)\/traces\/([1-9]\d{0,15})(\/analysis)?$/;
+export const SESSION_EVENTS = /^\/api\/sessions\/([^/]+)\/traces\/([1-9]\d{0,5})(\/analysis)?$/;
 export const AGENT_EVENTS =
-  /^\/api\/projects\/([^/]+)\/agents\/([^/]+)\/traces\/([^/]+)\/([1-9]\d{0,15})(\/analysis)?$/;
+  /^\/api\/projects\/([^/]+)\/agents\/([^/]+)\/traces\/([^/]+)\/([1-9]\d{0,5})(\/analysis)?$/;
 
 /** Whether `remotePath` (a machine's `/api/…` path, no query) is a Session's history read. */
 export function isHistoryRead(remotePath: string): boolean {
-  if (SESSION_READ.test(remotePath)) return true;
-  const sessionEvents = SESSION_EVENTS.exec(remotePath);
-  if (sessionEvents !== null) return parsePositiveTraceIndex(sessionEvents[2]!) !== null;
-  const agentEvents = AGENT_EVENTS.exec(remotePath);
-  if (agentEvents !== null) return parsePositiveTraceIndex(agentEvents[4]!) !== null;
-  return false;
+  return (
+    SESSION_READ.test(remotePath) ||
+    SESSION_EVENTS.test(remotePath) ||
+    AGENT_EVENTS.test(remotePath)
+  );
 }

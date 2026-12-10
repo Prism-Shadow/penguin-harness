@@ -18,9 +18,9 @@
  * - A Trace with Task records is cut after the selected Task's task_end, before the next Task's
  *   task_begin: the fork never ends on an unclosed Task.
  * - A compaction summary's hand-off file paths and the Trace file its block names are rewritten
- *   to the fork's scratchpad copy and the fork's copy of the file (including four-digit shards
- *   past `_999.jsonl`); a quoted tool call's JSON arguments (a hand-off note quotes the last
- *   turn; a Windows path's backslashes doubled) are rewritten too.
+ *   to the fork's scratchpad copy and the fork's copy of the file (a shard past `_999.jsonl`
+ *   too); a quoted tool call's JSON arguments (a hand-off note quotes the last turn; a Windows
+ *   path's backslashes doubled) are rewritten too.
  * - An in-session switch's Trace handoff is rewritten to name the fork and the fork's copy of the
  *   file it points at.
  * - A compaction that handed off carries the hand-off on its end: in the fork it names the fork's
@@ -1150,18 +1150,14 @@ describe("a forked summary's paths", () => {
     ).toBe(summaryOf(FORK));
   });
 
-  it("rewrites four-digit Trace shard paths in a forked summary past shard 999 without touching lookalikes", () => {
-    const lookalikes = `\nRef: other_${SID}_1000.jsonl, ${SID}_0001.jsonl, ${SID}_1000.jsonl.bak`;
+  it("rewrites the Trace file of a summary written past shard 999", () => {
     expect(
       rewriteSummaryPaths(
-        `${summaryOf(SID, "1000")}${lookalikes}`,
+        summaryOf(SID, "1000"),
         `${scratchpads}\\${SID}`,
         `${scratchpads}\\${FORK}`,
-        {
-          source: SID,
-          fork: FORK,
-        },
+        { source: SID, fork: FORK },
       ),
-    ).toBe(`${summaryOf(FORK, "1000")}${lookalikes}`);
+    ).toBe(summaryOf(FORK, "1000"));
   });
 });

@@ -46,11 +46,7 @@
  * prefix records (trace_files.page_stats) persist the carry so old shards are read at
  * most once ever; bump CACHE_VERSION whenever any rule in this file changes.
  */
-import {
-  isTaskRecord,
-  parsePositiveTraceIndex,
-  parseUserSteeringText,
-} from "@prismshadow/penguin-core";
+import { isTaskRecord, parseUserSteeringText } from "@prismshadow/penguin-core";
 import {
   parseBackgroundTaskDoneMessage,
   parseHandoffMessage,
@@ -550,11 +546,9 @@ export function encodeCursor(c: MessageCursor): string {
 
 /** Strict parse of a cursor string; null when malformed (callers turn that into a 400). */
 export function decodeCursor(raw: string): MessageCursor | null {
-  const m = /^([1-9]\d{0,15}):(\d{1,9})$/.exec(raw);
+  const m = /^(\d{1,9}):(\d{1,9})$/.exec(raw);
   if (!m) return null;
-  const fileIndex = parsePositiveTraceIndex(m[1]!);
-  if (fileIndex === null) return null;
-  return { fileIndex, ordinal: Number(m[2]) };
+  return { fileIndex: Number(m[1]), ordinal: Number(m[2]) };
 }
 
 // ---------------------------------------------------------------------------

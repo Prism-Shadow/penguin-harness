@@ -15,6 +15,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { unzipSync } from "fflate";
 import { parseTraceFileName } from "@prismshadow/penguin-core";
+import type { ParsedTraceFileName } from "@prismshadow/penguin-core";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http";
 import { isWorkbenchId } from "./agent-vocab.js";
 import { assertSafeEntryPath } from "@prismshadow/penguin-library-http/skill-import-limits";
@@ -32,10 +33,10 @@ export const MAX_ENTRIES = 20_000;
 const DATE_DIR = /^\d{4}-\d{2}-\d{2}$/;
 const TRACE_SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
-function parsePackageTraceFile(file: string): { sessionId: string; index: number } | null {
+/** A package's Trace file: a shard name whose Session id is one this install could have minted. */
+function parsePackageTraceFile(file: string): ParsedTraceFileName | null {
   const parsed = parseTraceFileName(file);
-  if (!parsed || !TRACE_SESSION_ID.test(parsed.sessionId)) return null;
-  return parsed;
+  return parsed && TRACE_SESSION_ID.test(parsed.sessionId) ? parsed : null;
 }
 
 /** Where the workbenches' data folders sit below the Agent's directory (core's `workbenchDataDir`). */
@@ -105,15 +106,11 @@ export async function unpackAgentZip(
         const rel = name.slice(slash + 1);
         if (rel === "" || rel.endsWith("/")) return false;
         names.push(rel);
-        const parts = rel.split("/");
-        const [part, date, file] = parts;
+        const [part, date, file] = rel.split("/");
         if (part === "agent_state") return keep(rel);
         if (isAppDataEntry(rel)) return keep(rel);
         return (
-          parts.length === 3 &&
-          part === "traces" &&
-          DATE_DIR.test(date ?? "") &&
-          parsePackageTraceFile(file ?? "") !== null
+          part === "traces" && DATE_DIR.test(date ?? "") && parsePackageTraceFile(file ?? "") !== null
         );
       },
     });

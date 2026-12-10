@@ -1,16 +1,16 @@
-# 支持四位及以上编号的 Trace 分片文件名
+# 读取第 999 个之后的 Trace 分片
 
 - **Date:** 2026-11-29
 - **Type:** fix
-- **Scope:** `core`, `trace-index`, `server`, `docs`
+- **Scope:** `core`, `trace`, `agent`, `docs`
 - **PR:** [#1965](https://github.com/Prism-Shadow/penguin-harness/pull/1965)
 - **Issue:** [#1964](https://github.com/Prism-Shadow/penguin-harness/issues/1964)
 
 [English](2026-11-29-trace-four-digit-shards.md)
 
-在会话恢复、SQLite Trace 索引、会话分叉路径重写以及 Agent 压缩包导入解包中，支持识别四位及以上编号的 Trace 分片文件名（`<sessionId>_1000.jsonl` 及以上）。
+Session 轮转超过第 999 个 Trace 文件后写出 `<sessionId>_1000.jsonl`，现在所有读取方都能找到它：恢复 Session、对话页与 Trace 页背后的 Trace 索引、分叉时改写摘要中的 Trace 路径，以及 Agent zip 导入。
 
 ## 细节
 
-- 在 `packages/core/src/trace/file-name.ts` 中新增 `formatTraceFileName`、`parseTraceFileName` 与 `parsePositiveTraceIndex`（并在 `Writer` 中对 `Number.MAX_SAFE_INTEGER` 轮转上限加保护），统一匹配规范前导零正安全整数分片名（`001`..`999`、`1000` 等），拒绝 `_000.jsonl`、`_0001.jsonl`、含路径或换行分隔符的字符串及越界整数。
-- 更新 `packages/core/src/trace/resume.ts` 的 `findLatestTraceFile` 与 `latestSessionId`、`library/trace/src/trace-index.ts` 的 `TraceIndexService`、`library/trace/src/trace-service.ts` 带边界校验的分叉路径重写、`library/trace/` 与 `library/machine/` 的历史流与机器路由分片序号解析，以及 `library/agent/src/agent-zip.ts` 的 `unpackAgentZip` / `readPackageTraces`，使其正确处理超过 `_999.jsonl` 的分片。
+- `packages/core/src/trace/file-name.ts` 统一 Writer 与读取方使用的分片文件名：`formatTraceFileName` 与 `parseTraceFileName`（`001` … `999`、`1000`…；Writer 不会产生的写法，例如 `_0001.jsonl`，不算分片）。
+- `findLatestTraceFile` 与 `latestSessionId`（core）、`TraceIndexService` 与分叉的摘要改写（`library/trace`）、`unpackAgentZip` / `readPackageTraces`（`library/agent`）都用它解析分片；拼接分片路径的位置都用它生成文件名。

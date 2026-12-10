@@ -33,8 +33,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { parseTraceFileName } from "./file-name.js";
-
 import {
   closingCompaction,
   emptyTokenCounts,
@@ -52,6 +50,7 @@ import {
   lastCompletedReply,
 } from "../engine/compaction-carry.js";
 import { replaceInputImages } from "../engine/rejected-images.js";
+import { parseTraceFileName } from "./file-name.js";
 import type {
   CompactionBeginPayload,
   CompactionMode,
@@ -246,15 +245,12 @@ export async function findLatestTraceFile(
 export async function latestSessionId(tracesDir: string): Promise<string | null> {
   const dateDirs = (await listDirs(tracesDir)).sort((a, b) => b.localeCompare(a));
   for (const dateDir of dateDirs) {
-    const candidates = (await listFiles(join(tracesDir, dateDir)))
-      .flatMap((file) => {
-        const parsed = parseTraceFileName(file);
-        return parsed ? [{ file, ...parsed }] : [];
-      })
-      .sort((a, b) => b.sessionId.localeCompare(a.sessionId) || b.index - a.index);
-    for (const candidate of candidates) {
-      if (await hasResumableTraceContent(join(tracesDir, dateDir, candidate.file))) {
-        return candidate.sessionId;
+    const files = (await listFiles(join(tracesDir, dateDir))).sort((a, b) => b.localeCompare(a));
+    for (const file of files) {
+      const parsed = parseTraceFileName(file);
+      if (!parsed) continue;
+      if (await hasResumableTraceContent(join(tracesDir, dateDir, file))) {
+        return parsed.sessionId;
       }
     }
   }
