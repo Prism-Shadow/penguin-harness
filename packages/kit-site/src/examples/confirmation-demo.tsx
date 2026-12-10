@@ -27,7 +27,8 @@ export function ConfirmationDemo() {
 
   return (
     <Confirmation state={state} approval={{ approved }} className="w-full max-w-md">
-      <ConfirmationTitle>
+      {/* An inline, unbroken chip lets the browser keep 「。」 with it, so the zh line never opens on it. */}
+      <ConfirmationTitle className="[&_code]:inline [&_code]:whitespace-nowrap">
         This session wants to push to <code>fix/session-list</code>. Allow it?
       </ConfirmationTitle>
       <ConfirmationDescription>
