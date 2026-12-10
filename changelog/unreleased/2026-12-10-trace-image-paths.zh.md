@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-10
 - **Type:** feature
-- **Scope:** `core`, `amsp`, `trace`, `server`, `web`, `docs`
+- **Scope:** `core`, `amsp`, `trace`, `server`, `web`, `cli`, `docs`
 - **PR:** [#2134](https://github.com/Prism-Shadow/penguin-harness/pull/2134)
 - **Issue:** [#2104](https://github.com/Prism-Shadow/penguin-harness/issues/2104)
 
@@ -17,6 +17,7 @@
 - `GET …/sessions/:id/trace-image` 从该 Session 的 scratchpad 读取被引用的图片，仅当文件确在该目录内（不允许路径穿越，不允许经软链接越出）且字节为 PNG、JPEG、GIF 或 WebP 时应答，否则返回 404 `trace_image_not_found`。分窗历史页像对内联图片一样引用这些记录；全量读取与实时流原样携带引用。AMSP 的 `SessionReader` 与 Web App 的流模型把字节、引用与路由地址视为同一张图片。
 - 对话页按路径行画出图片，即使图片记录随后跟着，也只画一次。Trace 面板从 Session 的 scratchpad 加载被引用的图片。
 - 机器上的会话：中心服务端的 Trace 副本只有引用，被引用的图片转发到该机器读取。
+- CLI 以路径行显示这类图片，与附件文件的显示方式一致；`[image]` 只用于没有路径行注明的图片，例如旧 Trace 中的图片。
 
 图片的字节与文件一起计入单条消息的附件合计上限，任务的 `input` 与插话消息都是如此。单张图片 20MB 的上限不变。
 

@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-10
 - **Type:** feature
-- **Scope:** `core`, `amsp`, `trace`, `server`, `web`, `docs`
+- **Scope:** `core`, `amsp`, `trace`, `server`, `web`, `cli`, `docs`
 - **PR:** [#2134](https://github.com/Prism-Shadow/penguin-harness/pull/2134)
 - **Issue:** [#2104](https://github.com/Prism-Shadow/penguin-harness/issues/2104)
 
@@ -17,6 +17,7 @@ Readers:
 - `GET …/sessions/:id/trace-image` reads a referenced image from that Session's scratchpad. It answers only when the file stays inside that directory (no traversal, no symlink out) and its bytes are PNG, JPEG, GIF or WebP; otherwise it returns 404 `trace_image_not_found`. Windowed history pages reference these records like inline images. The full read and the live streams carry the reference as recorded. The AMSP `SessionReader` and the Web App's stream model treat the bytes, the reference and the route URL as one image.
 - The chat draws each picture once, from its path line, even though the image record follows. The Trace panel loads a referenced image from the Session's scratchpad.
 - On a machine's Session, the hub forwards a referenced image to the machine, because its Trace copy holds only the reference.
+- The CLI shows such an image by its path line, as it shows an attached file. `[image]` stays only for an image that no line names, such as one in an old Trace.
 
 Image bytes now count toward the per-message attachment total, together with the files: in a task's `input` and in a steering message. The 20MB per-image cap stays.
 
