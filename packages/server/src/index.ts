@@ -241,18 +241,18 @@ class PenguinServer {
     if (this.shuttingDown) throw new Error("Server is shutting down");
     if (this.app !== undefined) return;
     if (this.promoteInFlight !== null) return this.promoteInFlight;
+    let bootStarted = false;
     const run = (async () => {
       await this.migrateDataRoot(false);
       await this.syncCarriedImage();
+      bootStarted = true;
       await this.bootHmrAndApp();
     })();
     this.promoteInFlight = run;
     try {
       await run;
     } catch (err) {
-      if (this.host === undefined && this.plugins === undefined && this.deps === undefined) {
-        this.promoteInFlight = null;
-      }
+      if (!bootStarted) this.promoteInFlight = null;
       throw err;
     }
   }
@@ -752,6 +752,19 @@ class PenguinServer {
     this.shuttingDown = true;
     console.log(`Received ${signal}, shutting down…`);
     await this.l0Surface?.dispose();
+    if (this.promoteInFlight !== null) {
+      const settled = await Promise.race([
+        this.promoteInFlight.then(
+          () => true,
+          () => true,
+        ),
+        new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 5000).unref()),
+      ]);
+      if (!settled) {
+        this.cleanupInstanceFiles();
+        process.exit(exitCode ?? 1);
+      }
+    }
     if (this.deps !== undefined) {
       // The CURRENT App's graceful drain (manager: interrupt runs, deny approvals, wait ≤5s
       // for wrap-up) — through the instance the host holds, which a hot swap keeps current;

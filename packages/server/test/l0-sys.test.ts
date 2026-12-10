@@ -5,6 +5,7 @@ import https from "node:https";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import tls from "node:tls";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import {
@@ -20,7 +21,20 @@ import {
 } from "../src/hmr/l0-sys.js";
 
 const TOKEN = "a".repeat(64);
-const hasOpenssl = spawnSync("openssl", ["version"], { stdio: "ignore" }).status === 0;
+const hasL0TlsRuntime = (() => {
+  if (spawnSync("openssl", ["version"], { stdio: "ignore" }).status !== 0) return false;
+  try {
+    tls.createSecureContext({
+      minVersion: "TLSv1.3",
+      maxVersion: "TLSv1.3",
+      ecdhCurve: L0_TLS_GROUPS,
+      ciphers: L0_TLS_CIPHERS,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+})();
 
 function makeSelfSigned(dir: string, name: string, args: string[]) {
   const keyFile = path.join(dir, `${name}.key`);
@@ -44,7 +58,7 @@ function makeSelfSigned(dir: string, name: string, args: string[]) {
   return { keyPem: fs.readFileSync(keyFile, "utf8"), certPem: fs.readFileSync(certFile, "utf8") };
 }
 
-describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket control", () => {
+describe.runIf(hasL0TlsRuntime)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket control", () => {
   let tmpDir = "";
   let p384: { keyPem: string; certPem: string };
   let p256: { keyPem: string; certPem: string };
@@ -85,7 +99,7 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
     expect(() =>
       validateL0Bootstrap({ keyPem: p384.keyPem, certPem: otherP384.certPem, token: TOKEN }),
     ).toThrow();
-    expect(() => validateL0Bootstrap({ ...p384, token: "short" })).toThrow(/32 characters/);
+    expect(() => validateL0Bootstrap({ ...p384, token: "short" })).toThrow(/32 chars/);
     expect(() => validateL0Bootstrap({ ...p384, token: TOKEN, allowedHosts: [] })).toThrow(
       /non-empty/,
     );

@@ -3,13 +3,15 @@
  * wired directly into `packages/server/src/index.ts` (`PenguinServer`).
  *
  * Trust model (`penguin-specs/specs/l0-kernel.vil`):
- * - Pre-auth boundary (strict): pure TCP TLS 1.3 (`SecP384r1MLKEM1024`), `AES-256-GCM-SHA384`,
- *   positive leaf allowlist (`ECDSA P-384` or `ML-DSA-65`), >= 256-bit Bearer token from one-shot
- *   `stdin` retained in closure only, hard-reject any `Origin` header (403), fail-closed `Host`
- *   allowlist (defaults to loopback, 403), `timingSafeEqual` Bearer check (401).
+ * - Pre-auth boundary (strict): pure TCP TLS 1.3 with PQ KEX (`SecP384r1MLKEM1024:MLKEM1024:MLKEM768`)
+ *   and `TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256`, positive leaf allowlist
+ *   (`ECDSA P-384` or `ML-DSA-65`), >= 256-bit Bearer token from one-shot `stdin` retained in
+ *   closure only, hard-reject any `Origin` header (403), fail-closed `Host` allowlist (defaults
+ *   to loopback, 403), `timingSafeEqual` Bearer check (401).
  * - Post-auth boundary: the sole authenticated control-plane client already holds host `spawn`
  *   authority, so post-auth endpoints avoid arbitrary rate/size caps and rely on standard Node/ws
  *   streams (`createWebSocketStream` + `pipeline`) and `child_process` lifecycle events.
+ *   `WS /api/v1/sys/forward` is a pure raw TCP byte tunnel (no in-band text control frames).
  * - Bare L0 HMR push binds directly to `probeEndpoint` and `blobEndpoint` (never `upgradeEndpoint`).
  */
 import { spawn } from "node:child_process";
@@ -92,13 +94,16 @@ export function l0HttpsServerOptions(bootstrap: L0BootstrapConfig): HttpsServerO
   };
 }
 
-function parseAuthority(raw: string): { host: string; hostname: string } | null {
+function parseAuthority(raw: string): { host: string; hostname: string; hasPort: boolean } | null {
   const trimmed = raw.trim();
   if (trimmed === "" || /[\s/@\\?#]/.test(trimmed)) return null;
+  const hasPort = trimmed.startsWith("[") ? trimmed.includes("]:") : trimmed.includes(":");
   try {
     const url = new URL(`https://${trimmed}`);
     if (url.username !== "" || url.password !== "" || url.pathname !== "/") return null;
-    return { host: url.host.toLowerCase(), hostname: url.hostname.toLowerCase() };
+    const hostname = url.hostname.toLowerCase();
+    const port = url.port || (hasPort ? "443" : "");
+    return { host: port ? `${hostname}:${port}` : hostname, hostname, hasPort };
   } catch {
     return null;
   }
@@ -121,9 +126,9 @@ export function validateL0Bootstrap(config: Partial<L0BootstrapConfig>): L0Boots
   if (typeof config.keyPem !== "string" || typeof config.certPem !== "string") {
     throw new Error("L0 bootstrap requires PEM keyPem and certPem");
   }
-  if (typeof config.token !== "string" || config.token.length < 32 || /\s/.test(config.token)) {
+  if (typeof config.token !== "string" || !/^[\x21-\x7e]{32,}$/.test(config.token)) {
     throw new Error(
-      "L0 bootstrap token must be a whitespace-free string of at least 32 characters",
+      "L0 bootstrap token must be printable ASCII (no whitespace), at least 32 chars",
     );
   }
   const x509 = new crypto.X509Certificate(config.certPem);
@@ -237,10 +242,12 @@ export function createL0SysSurface(
       return { ok: false, status: 403, code: "origin_forbidden" };
     }
     const authority = parseAuthority(headers.host ?? "");
-    if (
-      authority === null ||
-      (!allowedHosts.has(authority.host) && !allowedHosts.has(authority.hostname))
-    ) {
+    const allowed =
+      authority !== null &&
+      (allowedHosts.has(authority.host) ||
+        allowedHosts.has(authority.hostname) ||
+        (!authority.hasPort && allowedHosts.has(`${authority.hostname}:443`)));
+    if (!allowed) {
       return { ok: false, status: 403, code: "host_forbidden" };
     }
     const auth = headers.authorization ?? "";
@@ -259,9 +266,9 @@ export function createL0SysSurface(
     let closed = false;
 
     const cleanup = () => {
+      activeWs.delete(ws);
       if (closed) return;
       closed = true;
-      activeWs.delete(ws);
       if (child !== null) {
         child.stdin?.destroy();
         if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
@@ -355,6 +362,7 @@ export function createL0SysSurface(
     const sock = net.connect({ host: "127.0.0.1", port });
     activeSockets.add(sock);
     sock.once("close", () => activeSockets.delete(sock));
+    ws.once("close", () => sock.destroy());
     const stream = createWebSocketStream(ws);
     pipeline(stream, sock, () => {});
     pipeline(sock, stream, () => {});
