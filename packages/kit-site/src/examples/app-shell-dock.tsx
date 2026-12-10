@@ -51,7 +51,10 @@ const files = [
 
 
 export default function AppShellDockDemo() {
-  const [open, setOpen] = React.useState(true)
+  // On a phone the dock lies over the conversation, so it starts closed there.
+  const [open, setOpen] = React.useState(
+    () => typeof window === "undefined" || window.matchMedia("(min-width: 38rem)").matches
+  )
   return (
     <SidebarProvider>
       <AppShell>
