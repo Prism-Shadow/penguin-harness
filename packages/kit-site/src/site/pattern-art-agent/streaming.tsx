@@ -103,7 +103,7 @@ function Window({ at, jump = true }: { at: "end" | "earlier"; jump?: boolean }) 
 
 // The counts add up to tokenRefresh.tests (24) once sso.test.ts finishes; the long log below shares them.
 const logLines = [
-  "$ npm test -- src/auth",
+  `$ ${tokenRefresh.testCommand}`,
   " \u001b[32m✓\u001b[39m session.test.ts (3) 41ms",
   " \u001b[32m✓\u001b[39m token.test.ts (3) 58ms",
   " \u001b[32m✓\u001b[39m login.test.ts (2) 112ms",
@@ -126,7 +126,7 @@ function LogWindow({ children }: { children: React.ReactNode }) {
 }
 
 const longLog = [
-  "$ npm test -- src/auth",
+  `$ ${tokenRefresh.testCommand}`,
   " ✓ session.test.ts (3) 41ms",
   " ✓ token.test.ts (3) 58ms",
   " ✓ login.test.ts (2) 112ms",
@@ -147,7 +147,7 @@ function RunningLog() {
     <Tool state="input-available" defaultOpen>
       <ToolHeader>
         <ToolTitle>
-          {t("Running", "正在运行")} <C>npm test -- src/auth</C>
+          {t("Running", "正在运行")} <C>{tokenRefresh.testCommand}</C>
         </ToolTitle>
         <ToolDescription>
           <ElapsedTime offset={14_000} running={false} />
@@ -178,7 +178,7 @@ function DumpedLog() {
     <LogWindow>
       <span className="text-muted-foreground flex items-center gap-1.5">
         <Spinner className="size-3.5" />
-        {t("Running", "正在运行")} <C>npm test -- src/auth</C>
+        {t("Running", "正在运行")} <C>{tokenRefresh.testCommand}</C>
       </span>
       <pre className="font-mono text-[11px] leading-relaxed whitespace-pre-wrap" lang="en">
         {longLog.join("\n")}

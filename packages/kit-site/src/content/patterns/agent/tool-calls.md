@@ -31,7 +31,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 
 ## Behaviour rules
 
-1. Title each call with a verb and its target: “Read `src/auth.ts`”, “Ran `npm test`”. Never the tool’s internal name or raw JSON.
+1. Title each call with a verb and its target: “Read `src/auth.ts`”, “Ran `pnpm test`”. Never the tool’s internal name or raw JSON.
 2. Use the -ing form while it runs and the past tense once done.
 3. Put a short result after the title: lines changed, files read, tests failed.
 4. Fold reads and searches in a row into one line: “Read 6 files”, with each one inside.

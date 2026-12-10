@@ -25,8 +25,10 @@ import {
   type ToolState,
 } from "@prismshadow/penguin-kit"
 
-const command = "npm test -- src/auth"
-const rule = "Bash(npm test *)"
+import { tokenRefresh } from "../blocks/demo-data"
+
+// demo-data's token-refresh run asks to run its tests; the project rule covers pnpm test and nothing longer.
+const { testCommand: command, testRule: rule } = tokenRefresh
 
 export function PatternApprovalFlow() {
   const [state, setState] = React.useState<ToolState>("approval-requested")
@@ -57,7 +59,7 @@ export function PatternApprovalFlow() {
         </ToolHeader>
         <ToolContent>
           <ToolInput input={{ command }} />
-          {state === "output-available" && <ToolOutput output="42 passed in 3.1s" />}
+          {state === "output-available" && <ToolOutput output={`${tokenRefresh.tests} passed in 3.1s`} />}
         </ToolContent>
       </Tool>
       <Confirmation state={state} approval={{ approved: state === "output-denied" ? false : undefined }}>
@@ -78,9 +80,9 @@ export function PatternApprovalFlow() {
                   Saves <code className="font-mono">{rule}</code>, which matches:
                 </span>
                 <PermissionRuleExamples>
-                  <PermissionRuleExample matched>npm test -- src/auth</PermissionRuleExample>
-                  <PermissionRuleExample matched>npm test</PermissionRuleExample>
-                  <PermissionRuleExample>npm testing</PermissionRuleExample>
+                  <PermissionRuleExample matched>{command}</PermissionRuleExample>
+                  <PermissionRuleExample matched>pnpm test</PermissionRuleExample>
+                  <PermissionRuleExample>pnpm testing</PermissionRuleExample>
                 </PermissionRuleExamples>
               </span>
             }

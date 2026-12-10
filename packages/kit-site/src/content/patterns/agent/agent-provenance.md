@@ -45,7 +45,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 | Moment | en | zh |
 |---|---|---|
 | Byline (name, then the model in muted text) | Fixer  Claude Opus 5.5 | Fixer  Claude Opus 5.5 |
-| Working | Running `npm test -- src/auth` | 正在运行 `npm test -- src/auth` |
+| Working | Running `pnpm test src/auth` | 正在运行 `pnpm test src/auth` |
 | File mark | Agent / You | Agent / 你 |
 | Changed files | 3 files changed | 改动了 3 个文件 |
 | Commit trailer | `Co-authored-by: Fixer (Claude Opus 5.5) <agent@penguin.ooo>` | 同左，不翻译 |

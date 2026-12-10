@@ -12,21 +12,14 @@ import {
   Trace,
 } from "@prismshadow/penguin-kit"
 
+import { e2eRun, tokenRefresh } from "../../blocks/demo-data"
 import { Line, Pin } from "../pattern-art"
 import { C, Pane, useT } from "./common"
 
 /* Tool calls: one line per call, in the person's words; details a click away; errors open. */
 
-const reads = [
-  "src/auth/refresh.ts",
-  "src/auth/session.ts",
-  "src/auth/token.ts",
-  "src/auth/refresh.test.ts",
-  "src/api/client.ts",
-  "src/api/retry.ts",
-]
-
-const failure = "FAIL src/auth/refresh.test.ts\n  ✕ refreshes 30 s before expiry\n    Expected 1 call, received 0"
+// demo-data's token-refresh run: its reads, and the test that fails before the fix.
+const { reads, failure } = tokenRefresh
 
 function Done({ verb, path, note }: { verb: [string, string]; path: string; note?: string }) {
   const t = useT()
@@ -47,7 +40,7 @@ function ReadGroup() {
   return (
     <Tool state="output-available">
       <ToolHeader>
-        <ToolTitle>{t("Read 6 files", "读取了 6 个文件")}</ToolTitle>
+        <ToolTitle>{t(`Read ${reads.length} files`, `读取了 ${reads.length} 个文件`)}</ToolTitle>
       </ToolHeader>
     </Tool>
   )
@@ -56,7 +49,7 @@ function ReadGroup() {
 function Failed({
   open = true,
   summary = true,
-  cmd = "npm test -- src/auth",
+  cmd = tokenRefresh.testCommand,
 }: {
   open?: boolean
   summary?: boolean
@@ -84,7 +77,7 @@ function Slow({ cancel = true }: { cancel?: boolean }) {
     <Tool state="input-available">
       <ToolHeader>
         <ToolTitle>
-          {t("Running", "正在运行")} <C>npm run e2e</C>
+          {t("Running", "正在运行")} <C>{e2eRun.command}</C>
         </ToolTitle>
         <ToolDescription>
           <ElapsedTime offset={252_000} running={false} />

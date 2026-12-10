@@ -47,7 +47,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 |---|---|---|
 | Jump | Jump to latest | 跳到最新 |
 | Diff writing | Writing | 正在写入 |
-| Log running | Running `npm test` | 正在运行 `npm test` |
+| Log running | Running `pnpm test src/auth` | 正在运行 `pnpm test src/auth` |
 
 ## References
 

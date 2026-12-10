@@ -32,7 +32,7 @@ export function PatternContextCompaction() {
             </CompactionGroup>
             <CompactionGroup kind="dropped">
               <CompactionItem value={96_000}>
-                <code className="font-mono">npm test</code> output, 3 runs
+                <code className="font-mono">pnpm test</code> output, 3 runs
               </CompactionItem>
             </CompactionGroup>
           </CompactionContent>

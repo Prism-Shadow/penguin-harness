@@ -21,7 +21,7 @@ import {
   Trace,
 } from "@prismshadow/penguin-kit"
 
-import { tokenRefresh } from "../../blocks/demo-data"
+import { e2eRun, tokenRefresh } from "../../blocks/demo-data"
 import { Line } from "../pattern-art"
 import { AgentSays, C, Composer, Pane, StateStage, UserSays, useT } from "./common"
 
@@ -137,7 +137,7 @@ function SlowCall() {
       <ToolHeader>
         <ToolTitle>
           <span className="max-sm:sr-only">{t("Running", "正在运行")} </span>
-          <C>npm run e2e</C>
+          <C>{e2eRun.command}</C>
         </ToolTitle>
         <ToolDescription>
           <ElapsedTime offset={252_000} running={false} />
@@ -187,7 +187,7 @@ function ReconnectScene() {
           <Tool state="output-available">
             <ToolHeader>
               <ToolTitle>
-                {t("Ran", "运行了")} <C>npm test</C>
+                {t("Ran", "运行了")} <C>{tokenRefresh.testCommand}</C>
               </ToolTitle>
               <ToolDescription>{t(`${tokenRefresh.tests} passed`, `${tokenRefresh.tests} 个通过`)}</ToolDescription>
             </ToolHeader>
@@ -270,7 +270,7 @@ function CancelledScene() {
         <Tool state="output-cancelled">
           <ToolHeader>
             <ToolTitle>
-              {t("Cancelled", "已取消")} <C>npm run e2e</C>
+              {t("Cancelled", "已取消")} <C>{e2eRun.command}</C>
             </ToolTitle>
           </ToolHeader>
         </Tool>
@@ -291,7 +291,7 @@ function StoppedAllScene() {
         <Tool state="output-cancelled">
           <ToolHeader>
             <ToolTitle>
-              {t("Stopped", "已停止")} <C>npm run e2e</C>
+              {t("Stopped", "已停止")} <C>{e2eRun.command}</C>
             </ToolTitle>
           </ToolHeader>
         </Tool>

@@ -105,7 +105,7 @@ function Notification({
           ) : (
             <>
               {t("Allow ", "是否允许 ")}
-              <C>npm publish</C>
+              <C>pnpm publish</C>
               {t("?", "？")}
             </>
           )}

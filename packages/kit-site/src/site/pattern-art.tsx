@@ -790,8 +790,8 @@ function NotificationsHero() {
 /* Tool approval                                                                                 */
 /* -------------------------------------------------------------------------------------------- */
 
-const command = "npm test -- src/auth"
-const rule = "Bash(npm test *)"
+// demo-data's token-refresh run asks to run its tests; the project rule covers pnpm test and nothing longer.
+const { testCommand: command, testRule: rule } = tokenRefresh
 
 type ApprovalState = "waiting" | "allowed" | "blocked" | "rules"
 
@@ -857,9 +857,9 @@ function ApprovalHero() {
                       </span>
                       <Pin n={3} className="top-0 -left-16" />
                       <PermissionRuleExamples>
-                        <PermissionRuleExample matched>npm test -- src/auth</PermissionRuleExample>
-                        <PermissionRuleExample matched>npm test</PermissionRuleExample>
-                        <PermissionRuleExample>npm testing</PermissionRuleExample>
+                        <PermissionRuleExample matched>{command}</PermissionRuleExample>
+                        <PermissionRuleExample matched>pnpm test</PermissionRuleExample>
+                        <PermissionRuleExample>pnpm testing</PermissionRuleExample>
                       </PermissionRuleExamples>
                     </span>
                   }
@@ -952,8 +952,8 @@ function SavedRules() {
   const t = useT()
   const rules = [
     { effect: "deny" as const, pattern: "Bash(git push --force *)", meta: t("This project", "本项目") },
-    { effect: "ask" as const, pattern: "Bash(npm publish *)", meta: t("This project", "本项目") },
-    { effect: "allow" as const, pattern: "Bash(npm test *)", meta: t("This project, added today", "本项目，今天添加") },
+    { effect: "ask" as const, pattern: "Bash(pnpm publish *)", meta: t("This project", "本项目") },
+    { effect: "allow" as const, pattern: rule, meta: t("This project, added today", "本项目，今天添加") },
     { effect: "allow" as const, pattern: "WebFetch(domain:github.com)", meta: t("Every project", "所有项目") },
   ]
   return (
