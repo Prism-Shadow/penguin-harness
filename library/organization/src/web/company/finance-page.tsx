@@ -439,9 +439,8 @@ export function FinancePage() {
   }
 
   const kpis = financeKpis(data);
-
+  // The ring is the CEO's spend against the CEO's budget, so it wears the CEO's marks.
   const root = data.employees.find((e) => e.reportsTo === null) ?? data.employees[0];
-
   const ratioTone = root ? financeBudgetTone(kpis.ratio, root) : "muted";
   /** Spend against a budget as one sentence — what the ring and every meter carry as their name. */
   const spendLabel = (

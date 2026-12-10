@@ -774,7 +774,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 | --- | --- | --- |
 | GET / POST | `/` | 列出组织 / 创建组织 |
 | GET / PATCH / DELETE | `/:orgId` | 组织概览 / 修改组织设置 / 删除组织（仅所有者） |
-| GET | `/:orgId/chart` | 员工树，含每名员工的实时状态、工位和本期花费 |
+| GET | `/:orgId/chart` | 员工树，含每名员工的实时状态、工位和本期花费，以及组织的预算预警与暂停比例 |
 | POST | `/:orgId/employees` | 招聘员工：已有 Agent 或新建 Agent |
 | PATCH / DELETE | `/:orgId/employees/:agentId` | 修改员工 / 将员工移出组织 |
 | GET / POST | `/:orgId/employees/:agentId/desk` | 工位会话（缺失时自动打开）/ 续期后的工位会话 |
