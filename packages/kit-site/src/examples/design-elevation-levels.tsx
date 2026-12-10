@@ -25,7 +25,7 @@ export function DesignElevationLevels() {
       ))}
       {/* Level 0 in use: a field and a button sit on the canvas and cast nothing. */}
       <div className="col-span-full flex items-center gap-2">
-        <Input aria-label="Session name" defaultValue="Draft release notes for 0.3" className="bg-background max-w-56 min-w-0 flex-1" />
+        <Input aria-label="Session name" defaultValue="Bump Base UI to 1.6" className="bg-background max-w-56 min-w-0 flex-1" />
         <Button variant="outline">Save</Button>
         <span className="text-muted-foreground text-xs">No shadow</span>
       </div>
