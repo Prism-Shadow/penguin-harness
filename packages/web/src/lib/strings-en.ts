@@ -4571,6 +4571,14 @@ Example: Optimize the current app's interface so complete beginners with no tech
       advancedActive: "Advanced settings in effect",
       advancedHint:
         "This Session also has masked paths or a read-only temp directory, set from the Sandbox card; picking a preset keeps them.",
+      /** Shown when `approvalMode === "read-only"`, where shell commands (`exec_command`) still require approval. */
+      readOnlyApprovalNote: "Shell commands require approval in Approve read-only",
+      readOnlyApprovalRule:
+        "Approve read-only auto-approves read-only tools only; shell commands (exec_command) still need approval.",
+      readOnlyPickPresetHint: (presetName: string, reopensNetwork: boolean) =>
+        `Approve read-only auto-approves read-only tools only; shell commands (exec_command) still need approval. Pick "${presetName}" to confine file writes in the sandbox and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
+      readOnlyAdminEnableHint: (presetName: string, reopensNetwork: boolean) =>
+        `Approve read-only auto-approves read-only tools only; shell commands (exec_command) still need approval. Admins can enable Agent Sandbox in More… and pick "${presetName}" to confine file writes and auto-approve tool calls${reopensNetwork ? " (also opens network access)" : ""}.`,
       /** A preset's hover text: what it blocks, what it allows, and whether this machine can enforce it. */
       blocks: "Blocks",
       allows: "Allows",
