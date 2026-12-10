@@ -50,6 +50,7 @@ import {
   lastCompletedReply,
 } from "../engine/compaction-carry.js";
 import { replaceInputImages } from "../engine/rejected-images.js";
+import { parseTraceFileName } from "./file-name.js";
 import type {
   CompactionBeginPayload,
   CompactionMode,
@@ -213,12 +214,11 @@ export interface LocatedTraceFile {
   index: number;
 }
 
-const TRACE_FILE_RE = /^(.+)_(\d{3})\.jsonl$/;
-
 /**
  * Locate the **highest-index** Trace file for a Session (one Trace file corresponds to one
- * complete model context). Scans `<tracesDir>/<yyyy-mm-dd>/<sessionId>_<index3>.jsonl`; returns
- * null if no match is found.
+ * complete model context). Scans `<tracesDir>/<yyyy-mm-dd>/<sessionId>_<index>.jsonl` (where
+ * `<index>` is zero-padded to at least 3 digits: `001`..`999`, `1000`, …); returns null if no
+ * match is found.
  */
 export async function findLatestTraceFile(
   tracesDir: string,
@@ -227,11 +227,10 @@ export async function findLatestTraceFile(
   let best: LocatedTraceFile | null = null;
   for (const dateDir of await listDirs(tracesDir)) {
     for (const file of await listFiles(join(tracesDir, dateDir))) {
-      const match = TRACE_FILE_RE.exec(file);
-      if (!match || match[1] !== sessionId) continue;
-      const index = Number(match[2]);
-      if (!best || index > best.index) {
-        best = { path: join(tracesDir, dateDir, file), dateDir, index };
+      const parsed = parseTraceFileName(file);
+      if (!parsed || parsed.sessionId !== sessionId) continue;
+      if (!best || parsed.index > best.index) {
+        best = { path: join(tracesDir, dateDir, file), dateDir, index: parsed.index };
       }
     }
   }
@@ -248,10 +247,10 @@ export async function latestSessionId(tracesDir: string): Promise<string | null>
   for (const dateDir of dateDirs) {
     const files = (await listFiles(join(tracesDir, dateDir))).sort((a, b) => b.localeCompare(a));
     for (const file of files) {
-      const match = TRACE_FILE_RE.exec(file);
-      if (!match) continue;
+      const parsed = parseTraceFileName(file);
+      if (!parsed) continue;
       if (await hasResumableTraceContent(join(tracesDir, dateDir, file))) {
-        return match[1]!;
+        return parsed.sessionId;
       }
     }
   }

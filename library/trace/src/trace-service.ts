@@ -49,6 +49,7 @@ import { randomUUID } from "node:crypto";
 import {
   attachedFileLine,
   attachedImageLine,
+  formatTraceFileName,
   isSessionMeta,
   isSteeredBackgroundNotice,
   isTaskBegin,
@@ -108,8 +109,6 @@ import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import type { TracePricing, TracePaths } from "./ports.js";
 import type { SessionIndex, SessionOrigins } from "@prismshadow/penguin-library-session";
-
-const TRACE_FILE_RE = /^(.+)_(\d{3})\.jsonl$/;
 
 /**
  * session_id an imported Trace file may declare: same alphabet as resource ids plus a length
@@ -240,7 +239,7 @@ export function rewriteSummaryPaths(
   ]);
   let out = text;
   for (const [source, target] of spellings) out = out.split(source).join(target);
-  const traceFile = new RegExp(`${escapeRegExp(sessions.source)}(_\\d{3}\\.jsonl)`, "g");
+  const traceFile = new RegExp(`${escapeRegExp(sessions.source)}(_\\d{3,}\\.jsonl)`, "g");
   return out.replace(traceFile, `${sessions.fork}$1`);
 }
 
@@ -1321,10 +1320,7 @@ export class TraceService implements Traces {
         }
         const dir = path.join(tracesDir(this.root, projectId, agentId), sourceFile.date);
         await fs.mkdir(dir, { recursive: true });
-        const file = path.join(
-          dir,
-          `${newSessionId}_${String(sourceFile.index).padStart(3, "0")}.jsonl`,
-        );
+        const file = path.join(dir, formatTraceFileName(newSessionId, sourceFile.index));
         const body = records.map((record) => JSON.stringify(record)).join("\n") + "\n";
         await fs.writeFile(file, body, { encoding: "utf8", flag: "wx" });
         written.push(file);
@@ -2371,7 +2367,7 @@ export class TraceService implements Traces {
       for (const { date, index, body } of files) {
         const dir = path.join(tracesDir(this.root, projectId, agentId), date);
         await fs.mkdir(dir, { recursive: true });
-        const file = path.join(dir, `${sessionId}_${String(index).padStart(3, "0")}.jsonl`);
+        const file = path.join(dir, formatTraceFileName(sessionId, index));
         await fs.writeFile(file, body, { encoding: "utf8", flag: "wx" });
         written.push(file);
       }
