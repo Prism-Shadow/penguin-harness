@@ -47,7 +47,7 @@
 |---|---|---|
 | 菜单项 | New session ⌥⌘N | 新建会话 ⌥⌘N |
 | 工具提示 | Toggle sidebar ⌘B | 切换侧边栏 ⌘B |
-| 下一个审批 | 2 waiting for approval J | 2 项待审批 J |
+| 下一个审批 | 1 waiting for approval J | 1 项待审批 J |
 | 停止 | Stop the run · Esc | 停止运行 · Esc |
 | 列表标题 | Keyboard shortcuts | 快捷键 |
 | 列表入口 | All shortcuts ? | 全部快捷键 ? |

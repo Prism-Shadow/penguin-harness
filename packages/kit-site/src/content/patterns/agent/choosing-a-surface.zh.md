@@ -61,7 +61,7 @@
 | 场景 | en | zh |
 |---|---|---|
 | 不可撤销操作的警告对话框标题 | Delete `{name}`? | 删除 `{name}`？ |
-| 说明会丢失什么 | The session, its 48 messages and its checkpoints are deleted. This can't be undone. | 会话及其 48 条消息和检查点都会被删除，且无法恢复。 |
+| 说明会丢失什么 | Its 48 messages and 3 checkpoints will be deleted. This can’t be undone. | 它的 48 条消息和 3 个检查点都会被删除，无法恢复。 |
 | 确认按钮重复同一个动词 | Delete | 删除 |
 | 不做操作直接离开 | Cancel | 取消 |
 | 保存侧边面板或对话框 | Save | 保存 |

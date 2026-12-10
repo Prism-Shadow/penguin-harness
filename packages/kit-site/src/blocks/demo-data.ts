@@ -109,6 +109,8 @@ export type Session = {
   summary?: Record<Lang, string>
   /** For a waiting session, the command it asks to run and why, the same on every screen. */
   waitingFor?: { command: string; reason: Record<Lang, string> }
+  /** How many messages and checkpoints it holds: what deleting it loses. */
+  history?: { messages: number; checkpoints: number }
   unread?: boolean
   scheduled?: boolean
   channel?: boolean
@@ -170,6 +172,7 @@ const sessionData = {
     id: "ses_5h0p3",
     title: { en: "Draft release notes for 0.3", zh: "起草 0.3 的发布说明" },
     project: "docs", model: "haiku", machine: "local", status: "done", when: { ago: 60 }, tokensK: 54,
+    history: { messages: 48, checkpoints: 3 },
   },
   auditImporter: {
     id: "ses_4b8w6",
@@ -183,7 +186,12 @@ const sessionData = {
       zh: "排查 Windows 安装程序从 0.2.18 升级后为什么会留下一个空的程序文件夹，以及卸载时是否也会出现同样的问题",
     },
     project: "penguin-harness", model: "opus", machine: "local", status: "done", when: { ago: 45 }, unread: true, channel: true,
-    files: [{ path: "packages/desktop/build/windows-program-directory.nsh", added: 18, removed: 6 }],
+    // Three long paths in one folder: a list that cuts them at the end can't tell them apart.
+    files: [
+      { path: "packages/desktop/build/windows-program-directory.nsh", added: 18, removed: 6 },
+      { path: "packages/desktop/build/windows-program-inventory.cjs", added: 24, removed: 3 },
+      { path: "packages/desktop/build/windows-remove-program.ps1", added: 11, removed: 2 },
+    ],
     summary: {
       en: "The upgrade removes the old files but not the folder, because the uninstaller of 0.2.18 still holds a handle on it. The new installer waits for that process to exit, then deletes the folder, and logs the path it removed so support can check it.",
       zh: "升级会删掉旧文件，却留下文件夹，因为 0.2.18 的卸载程序还占着它。新的安装程序会等这个进程退出后再删除文件夹，并把删除的路径写进日志，方便支持人员核对。",

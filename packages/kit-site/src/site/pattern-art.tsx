@@ -479,12 +479,13 @@ const ownArt: Record<string, () => React.ReactNode> = {
   "surface-delete-alert": function DeleteAlert() {
     const t = useT()
     const d = useDemo()
+    const h = sessions.releaseNotes.history!
     return (
       <SessionList dim>
         <div className={cn(dialogSurface, "absolute inset-x-5 top-12 flex flex-col gap-1.5 rounded-xl p-3 text-xs")}>
           <span className="text-sm font-medium">{t(`Delete “${d.title("releaseNotes")}”?`, `删除「${d.title("releaseNotes")}」？`)}</span>
           <span className="text-muted-foreground text-pretty">
-            {t("Its messages and checkpoints will be deleted. This can’t be undone.", "它的消息和检查点都会被删除，无法恢复。")}
+            {t(`Its ${h.messages} messages and ${h.checkpoints} checkpoints will be deleted. This can’t be undone.`, `它的 ${h.messages} 条消息和 ${h.checkpoints} 个检查点都会被删除，无法恢复。`)}
           </span>
           <span className="mt-1 flex justify-end gap-1.5">
             <Button size="xs" variant="outline" tabIndex={-1}>

@@ -22,10 +22,10 @@
 | 状态 | `status` | 图标 | 颜色 | 文字（en / zh） |
 |---|---|---|---|---|
 | 运行中 | `running` | Spinner | 安静（次要色；圆点样式为冰川蓝，以免看成已停止） | Running / 运行中 |
-| 等待用户处理 | `pending` | 沙漏 | 警告色 | Waiting for approval / 待审批 |
+| 等待用户处理 | `pending` | 沙漏 | 警告色 | Waiting for approval / 等待审批 |
 | 需要处理 | `warning` | 三角形 | 警告色 | Needs attention / 需要处理 |
 | 失败 | `error` | 八边形 | 危险色 | Failed / 失败 |
-| 已完成 | `success` | 对勾 | 成功色 | Completed / 已完成 |
+| 已完成 | `success` | 对勾 | 成功色 | Done / 已完成 |
 | 已停止、暂停或离线（在线是没有状态：不显示） | `stopped` | 方块 | 次要色 | Stopped / 已停止；Paused / 已暂停；Offline / 离线 |
 | 未开始 | `idle` | 虚线圆 | 次要色 | Not started / 未开始 |
 
@@ -46,10 +46,10 @@
 | 状态 | en | zh |
 |---|---|---|
 | 运行中 | Running | 运行中 |
-| 等待 | Waiting for approval | 待审批 |
-| 分组汇总 | 2 waiting for approval | 2 项待审批 |
+| 等待 | Waiting for approval | 等待审批 |
+| 分组汇总 | 1 waiting for approval | 1 项待审批 |
 | 失败 | Failed | 失败 |
-| 已完成 | Completed | 已完成 |
+| 已完成 | Done | 已完成 |
 | 已暂停 | Paused | 已暂停 |
 | 机器 | Offline · Update needed (`warning`) | 离线 · 需要更新（`warning`） |
 

@@ -156,7 +156,7 @@ Rules for every surface:
 | Moment | en | zh |
 |---|---|---|
 | Destructive alert dialog title | Delete `{name}`? | 删除`{name}`？ |
-| Its description says what is lost | The session, its 48 messages and its checkpoints are deleted. This can't be undone. | 会话及其 48 条消息和检查点都会被删除，且无法恢复。 |
+| Its description says what is lost | Its 48 messages and 3 checkpoints will be deleted. This can’t be undone. | 会话及其 48 条消息和检查点都会被删除，且无法恢复。 |
 | Its confirming action repeats the verb | Delete | 删除 |
 | Dismissing without acting | Cancel | 取消 |
 | Saving a sheet or dialog | Save | 保存 |
@@ -290,7 +290,7 @@ Rules for every type:
 | A background run finished | Run finished in `{session}` · Open | `{session}` 的运行已结束 · 打开 |
 | Couldn't save | Couldn't save the settings. Check your connection and try again. · Retry | 无法保存设置。请检查网络连接后重试。 · 重试 |
 | Offline banner | You're offline. Messages you send now are queued and sent when you reconnect. · Retry now | 你已离线。现在发送的消息会先排队，重新连接后再发出。 · 立即重试 |
-| Provider down banner | OpenRouter isn't responding. Sessions that use it are paused. | OpenRouter 没有响应，使用它的会话已暂停。 |
+| Provider down banner | Anthropic isn’t serving Claude Opus 5.5. Sessions that use it are paused. | Anthropic 暂时无法提供 Claude Opus 5.5，使用它的会话已暂停。 |
 | Field error | This key was revoked. Create a new one in the OpenRouter console and paste it here. | 这个密钥已被吊销。请在 OpenRouter 控制台新建一个，再粘贴到这里。 |
 | Callout | Sessions are kept for 30 days after they are archived. | 会话归档后保留 30 天。 |
 
@@ -735,7 +735,7 @@ When part of the product stops working, the rest keeps working. Say what failed,
 | Queued message | Sends when you reconnect | 重新连接后发送 |
 | Provider down | Anthropic isn’t serving Claude Opus 5.5. Sessions that use it are paused. | Anthropic 暂时无法提供 Claude Opus 5.5，使用它的会话已暂停。 |
 | Paused session | Paused | 已暂停 |
-| Part failed | Couldn’t load the sessions on mac-mini. · Retry | 无法加载 mac-mini 上的会话。 · 重试 |
+| Part failed | Couldn’t load the sessions on build-box-02. · Retry | 无法加载 build-box-02 上的会话。 · 重试 |
 | Next try | Trying again in 30 s · Retry now | 30 秒后重试 · 立即重试 |
 | Back | 2 messages sent | 已发送 2 条消息 |
 
@@ -885,7 +885,7 @@ The dialog counts what will be lost, and the button names it.
 “Are you sure?” says nothing about what is lost.
 **Do**
 
-12 sessions are lost at once, so the name is typed.
+Four sessions go at once, so the name is typed.
 **Don’t**
 
 Even one untitled draft asks for its name to be typed.
@@ -936,12 +936,12 @@ Before asking “Are you sure?”, ask whether the action can be undone. If it c
 
 1. If the action can be undone, do it at once and show a toast with Undo (`duration: 10000`). Don’t ask first. The first match wins: can be undone → toast; can’t, much at once → type to confirm; can’t → alert dialog.
 2. Prefer making an action undoable (archive, a trash kept 30 days) over confirming it.
-3. If it can’t be undone, confirm in an `AlertDialog`. Its title is a question with the verb and the name, such as Delete “Refactor auth”? Its description counts what is lost (“Its 48 messages and 3 checkpoints will be deleted”) and ends with “This can’t be undone.”
+3. If it can’t be undone, confirm in an `AlertDialog`. Its title is a question with the verb and the name, such as Delete “Draft release notes for 0.3”? Its description counts what is lost (“Its 48 messages and 3 checkpoints will be deleted”) and ends with “This can’t be undone.”
 4. Name the confirm button with the verb and the object (“Delete session”), give it `variant="destructive"`, and put Cancel before it. Never Yes, No or OK.
 5. Never open the dialog with focus on the destructive button, so Enter right after opening doesn’t delete. With a name to type, focus the field; otherwise focus the dialog itself (DESIGN.md §Focus and state). Escape and Cancel close it without acting.
 6. Ask the person to type the name only when much is lost at once: a workspace, a project, more than 10 items, or something other people use. Show the name to type in the code face in the label, and enable the destructive button only when it matches.
 7. Don’t ask for the name for a single ordinary item: it teaches people to type without reading.
-8. A bulk action says the count in its title (“Delete 12 sessions?”), not only in the description.
+8. A bulk action says the count in its title (“Delete `{count}` sessions?”), not only in the description.
 9. After the action, put focus on the next item in the list, or on the list if it is empty.
 10. Never confirm an action twice, and never confirm after the fact (“Deleted. Are you sure?”).
 
@@ -953,9 +953,9 @@ Before asking “Are you sure?”, ask whether the action can be undone. If it c
 | Confirm title | Delete “`{name}`”? | 删除「`{name}`」？ |
 | Confirm description | Its 48 messages and 3 checkpoints will be deleted. This can’t be undone. | 它的 48 条消息和 3 个检查点都会被删除，无法恢复。 |
 | Confirm button | Delete session | 删除会话 |
-| Bulk title | Delete 12 sessions? | 删除 12 个会话？ |
+| Bulk title | Delete `{count}` sessions? | 删除 `{count}` 个会话？ |
 | Type to confirm | Type `{name}` to confirm | 输入 `{name}` 以确认 |
-| Workspace description | Its 12 sessions, 640 messages and every checkpoint will be deleted. | 其中的 12 个会话、640 条消息和所有检查点都会被删除。 |
+| Project description | Its 4 sessions, their messages and every checkpoint will be deleted. | 其中的 4 个会话、它们的消息和所有检查点都会被删除。 |
 
 #### References
 
@@ -1038,10 +1038,10 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 | State | `status` | Icon | Color | Word (en / zh) |
 |---|---|---|---|---|
 | Running | `running` | Spinner | Quiet (muted; the dot variant is glacier, so it never reads as stopped) | Running / 运行中 |
-| Waiting for the person | `pending` | Hourglass | Warning | Waiting for approval / 待审批 |
+| Waiting for the person | `pending` | Hourglass | Warning | Waiting for approval / 等待审批 |
 | Needs attention | `warning` | Triangle | Warning | Needs attention / 需要处理 |
 | Failed | `error` | Octagon | Destructive | Failed / 失败 |
-| Completed | `success` | Check | Success | Completed / 已完成 |
+| Done | `success` | Check | Success | Done / 已完成 |
 | Stopped, paused or offline (Online is the absence of a state: show nothing) | `stopped` | Square | Muted | Stopped / 已停止; Paused / 已暂停; Offline / 离线 |
 | Not started | `idle` | Dashed circle | Muted | Not started / 未开始 |
 
@@ -1062,10 +1062,10 @@ A status is a shape and a word, with color on the shape. Each state has its own 
 | State | en | zh |
 |---|---|---|
 | Running | Running | 运行中 |
-| Waiting | Waiting for approval | 待审批 |
-| Group roll-up | 2 waiting for approval | 2 项待审批 |
+| Waiting | Waiting for approval | 等待审批 |
+| Group roll-up | 1 waiting for approval | 1 项待审批 |
 | Failed | Failed | 失败 |
-| Completed | Completed | 已完成 |
+| Done | Done | 已完成 |
 | Paused | Paused | 已暂停 |
 | Machine | Offline · Update needed (`warning`) | 离线 · 需要更新（`warning`） |
 
@@ -1162,8 +1162,8 @@ A list is searched and filtered in place: results update as the person types, ev
 
 1. Filter the list in place as the person types, 150 ms after the last key. Don’t make them press Enter or open a results page.
 2. Search the product as a whole from the command palette (⇧⌘P), not from a list’s own box.
-3. Show each applied filter as a chip with its own remove button, named as “Field: value” (“Status: Waiting for approval”). Never hide applied filters behind a button with a dot.
-4. When any query or filter applies, show Clear all and the count: “3 of 48 sessions”. Announce the count through `role="status"`.
+3. Show each applied filter as a chip with its own remove button, named as “Field: value” (“Project: penguin-harness”). Never hide applied filters behind a button with a dot.
+4. When any query or filter applies, show Clear all and the count: “2 of 15 sessions”. Announce the count through `role="status"`.
 5. Highlight the matched text in each result, with a neutral fill and medium weight, not a status color.
 6. Match without regard to case and accents, and on any word in the name, not only its start.
 7. With no results, show the empty state with the query in quotes and the filters, and one action: Clear filters if any apply, otherwise Clear search.
@@ -1176,10 +1176,10 @@ A list is searched and filtered in place: results update as the person types, ev
 | Moment | en | zh |
 |---|---|---|
 | Placeholder | Search sessions… | 搜索会话… |
-| Filter chip | Status: Waiting for approval | 状态：待审批 |
-| Remove a filter (accessible name) | Remove the filter Status: Waiting for approval | 移除筛选条件「状态：待审批」 |
+| Filter chip | Project: penguin-harness | 项目：penguin-harness |
+| Remove a filter (accessible name) | Remove the filter Project: penguin-harness | 移除筛选条件「项目：penguin-harness」 |
 | Clear all | Clear all | 全部清除 |
-| Count | 3 of 48 sessions | 48 个会话中的 3 个 |
+| Count | 2 of 15 sessions | 15 个会话中的 2 个 |
 | No results | No sessions match “`{query}`” with these filters · Clear filters | 在当前筛选条件下，没有会话匹配「`{query}`」 · 清除筛选 |
 
 #### References
@@ -1277,7 +1277,7 @@ A shortcut is learned where its action is: the menu item, the tooltip or the but
 |---|---|---|
 | Menu item | New session ⌥⌘N | 新建会话 ⌥⌘N |
 | Tooltip | Toggle sidebar ⌘B | 切换侧边栏 ⌘B |
-| Next approval | 2 waiting for approval J | 2 项待审批 J |
+| Next approval | 1 waiting for approval J | 1 项待审批 J |
 | Stop | Stop the run · Esc | 停止运行 · Esc |
 | List title | Keyboard shortcuts | 快捷键 |
 | List hint | All shortcuts ? | 全部快捷键 ? |
@@ -2253,7 +2253,7 @@ The person can send a running task to the background and keep working. A task th
 
 #### Components used
 
-- [Status](feedback.md#status): running, needs you, finished, failed, on each row.
+- [Status](feedback.md#status): running, waiting for approval, done, failed, on each row.
 - [Changes](chat.md#changes): the files a finished task changed.
 - [Card](data-display.md#card): the summary.
 - [Toast](feedback.md#toast): on the web, when the tab is open but not in front.
@@ -2265,15 +2265,15 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 | State | AG-UI events | On screen | Ends when |
 |---|---|---|---|
 | Running | `RUN_STARTED`, `STEP_*` | The row, running, with elapsed time | The run waits, ends or fails |
-| Needs you | `RUN_FINISHED` with an interrupt | The row marked “Needs you”; the app badge counts it; one notification | The person answers |
-| Finished | `RUN_FINISHED` | The row marked finished; one notification; the summary | The person opens it |
+| Needs you | `RUN_FINISHED` with an interrupt | The row marked Waiting for approval; the app badge counts it; one notification that says it needs you | The person answers |
+| Finished | `RUN_FINISHED` | The row marked Done; one notification; the summary | The person opens it |
 | Failed | `RUN_ERROR` | The row marked failed, with the error; one notification | The person opens it |
 
 #### Behaviour rules
 
 1. Let the person send any running task to the background (Ctrl+B). It keeps running.
-2. List background tasks with their state, in words: Running 12 min, Needs you, Finished, Failed.
-3. Mark a task that waits for the person as “Needs you”, never as still running. Count those in the app’s badge (desktop) or the tab title (web).
+2. List background tasks with their state, in words: Running · 12 min, Waiting for approval, Done · 10:16, Failed.
+3. Mark a task that waits for the person as Waiting for approval, never as still running. Count those in the app’s badge (desktop) or the tab title (web).
 4. Notify only when a task needs the person, finishes or fails. Never for a step.
 5. On desktop, notify through the system. On the web, change the tab title and, if the tab is open, show a toast. Ask before enabling browser notifications.
 6. The notification says what the task needs: “Allow `npm publish`?”. Clicking it opens the task at that question.
@@ -2284,7 +2284,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 | Moment | en | zh |
 |---|---|---|
 | Detach | Run in background ⌃B | 转到后台 ⌃B |
-| Row states | Running · 12 min / Needs you / Finished / Failed | 运行中 · 12 分钟 / 需要你处理 / 已完成 / 失败 |
+| Row states | Running · 12 min / Waiting for approval / Done · 10:16 / Failed | 运行中 · 12 分钟 / 等待审批 / 已完成 · 10:16 / 失败 |
 | Notification title | “{task}” needs you | 「{task}」需要你处理 |
 | Notification body | Allow `{cmd}`? | 是否允许 `{cmd}`？ |
 | Tab title | (1) Needs you · {task} | (1) 需要你处理 · {task} |
@@ -3069,7 +3069,7 @@ AG-UI has no citation event: send sources with the message, or as an activity th
 1. Put the marker right after the claim it supports, before the punctuation that ends the claim.
 2. Number sources in order of first use. A source cited twice keeps its first number.
 3. Cite code by path and line (`src/auth/token.ts:12`), or a range (`:12-18`). Opening it goes to that line in the editor or the file view.
-4. Cite a page by its title and site (Session lifetime · docs.acme.dev). Never a bare URL, never “here” or “this page”.
+4. Cite a page by its title and site (Session lifetime · penguin.ooo). Never a bare URL, never “here” or “this page”.
 5. The card shows the quoted line or passage the claim rests on, not only the title.
 6. List every source once under the answer, folded, with the same numbers.
 7. Never cite a source the agent didn’t read in this session. A claim from the model’s own knowledge has no marker.

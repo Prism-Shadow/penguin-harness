@@ -21,13 +21,18 @@ import {
   Trace,
 } from "@prismshadow/penguin-kit"
 
+import { tokenRefresh } from "../../blocks/demo-data"
 import { Line } from "../pattern-art"
 import { AgentSays, C, Composer, Pane, StateStage, UserSays, useT } from "./common"
 
 /* Interrupting: stop, steer, cancel one call, come back after a drop, retry. Each its own control,
    each saying what was kept. */
 
-function Edited({ path = "src/auth/refresh.ts", note = "+2 −1" }: { path?: string; note?: string }) {
+/** demo-data's token-refresh run changes three files: refresh.ts, client.ts and refresh.test.ts. */
+const [refresh, client, refreshTest] = tokenRefresh.files
+const lines = (f: { added: number; removed: number }) => `+${f.added} −${f.removed}`
+
+function Edited({ path = refresh.path, note = lines(refresh) }: { path?: string; note?: string }) {
   const t = useT()
   return (
     <Tool state="output-available">
@@ -177,16 +182,16 @@ function ReconnectScene() {
           <Separator className="flex-1" />
         </div>
         <Trace>
-          <Edited path="src/api/client.ts" note="+9 −2" />
+          <Edited path={client.path} note={lines(client)} />
+          <Edited path={refreshTest.path} note={lines(refreshTest)} />
           <Tool state="output-available">
             <ToolHeader>
               <ToolTitle>
                 {t("Ran", "运行了")} <C>npm test</C>
               </ToolTitle>
-              <ToolDescription>{t("24 passed", "24 个通过")}</ToolDescription>
+              <ToolDescription>{t(`${tokenRefresh.tests} passed`, `${tokenRefresh.tests} 个通过`)}</ToolDescription>
             </ToolHeader>
           </Tool>
-          <Edited path="CHANGELOG.md" note="+3" />
         </Trace>
       </div>
     </Pane>
@@ -199,7 +204,7 @@ function RetryScene() {
     <div className="flex flex-col gap-3 text-sm">
       <Trace>
         <Edited />
-        <Edited path="src/api/client.ts" note="+9 −2" />
+        <Edited path={client.path} note={lines(client)} />
       </Trace>
       <Alert variant="destructive">
         <OctagonXIcon />
