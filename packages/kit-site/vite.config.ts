@@ -99,7 +99,7 @@ function rehypePunctAfterCode() {
   const mark = (ch: string, side: "before" | "after"): HastNode => ({
     type: "element",
     tagName: "span",
-    properties: FULL.test(ch) ? { className: [`kit-punct-${side}-code`] } : {},
+    properties: side === "after" && FULL.test(ch) ? { className: ["kit-punct-after-code"] } : {},
     children: [{ type: "text", value: ch }],
   });
   const isPair = (n?: HastNode) => n?.type === "element" && n.tagName === "span" && (n.properties?.className as string[] | undefined)?.includes("kit-code-punct");

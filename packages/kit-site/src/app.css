@@ -47,9 +47,6 @@
   .kit-punct-after-code {
     margin-inline-start: -0.2em;
   }
-  .kit-punct-before-code {
-    margin-inline-end: -0.2em;
-  }
   /* The pair never breaks between chip and punctuation; the chip itself still wraps (wrap-anywhere). */
   .kit-code-punct {
     white-space: nowrap;
