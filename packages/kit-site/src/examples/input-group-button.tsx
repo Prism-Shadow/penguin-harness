@@ -13,7 +13,9 @@ import {
   PopoverTrigger,
 } from "@prismshadow/penguin-kit"
 
-const shareLink = "https://penguin.local/s/fix-flaky-upload-test"
+import { sessions, shareUrl } from "../blocks/demo-data"
+
+const shareLink = shareUrl(sessions.uploadTest)
 
 export default function InputGroupButtonExample() {
   const [copied, setCopied] = React.useState(false)

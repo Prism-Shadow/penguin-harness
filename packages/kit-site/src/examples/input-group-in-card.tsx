@@ -18,6 +18,8 @@ import {
   InputGroupTextarea,
 } from "@prismshadow/penguin-kit"
 
+import { sessions, shareUrl } from "../blocks/demo-data"
+
 export function InputGroupInCard() {
   return (
     <Card className="w-full">
@@ -46,7 +48,7 @@ export function InputGroupInCard() {
               <InputGroupAddon>
                 <InputGroupText>https://</InputGroupText>
               </InputGroupAddon>
-              <InputGroupInput id="website-input" placeholder="penguin.local/s/482" />
+              <InputGroupInput id="website-input" placeholder={shareUrl(sessions.uploadTest).replace("https://", "")} />
               <InputGroupAddon align="inline-end">
                 <ExternalLinkIcon />
               </InputGroupAddon>
