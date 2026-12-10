@@ -52,6 +52,7 @@ export const K8S_CHANNEL = {
 
 const MAX_BOOTSTRAP_BYTES = 256 * 1024;
 const WS_HIGH_WATER = 256 * 1024;
+const WS_PING_INTERVAL_MS = 20_000;
 const DISPOSE_KILL_GRACE_MS = 500;
 const DEFAULT_ALLOWED_HOSTS = ["127.0.0.1", "localhost", "[::1]"] as const;
 const STRIPPED_ENV_KEYS = new Set(["PENGUIN_DESKTOP_TOKEN", "PENGUIN_SEED_ADMIN_PASSWORD"]);
@@ -280,6 +281,28 @@ function signalExitCode(signal: NodeJS.Signals | null): number {
   return 1;
 }
 
+function attachWsKeepalive(ws: WebSocket): () => void {
+  let alive = true;
+  ws.on("pong", () => {
+    alive = true;
+  });
+  const timer = setInterval(() => {
+    if (ws.readyState !== ws.OPEN) return;
+    if (!alive) {
+      ws.terminate();
+      return;
+    }
+    alive = false;
+    try {
+      ws.ping();
+    } catch {
+      ws.terminate();
+    }
+  }, WS_PING_INTERVAL_MS);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
 function pipeChildOutput(
   stream: NodeJS.ReadableStream & { pause(): unknown; resume(): unknown; isPaused(): boolean },
   ws: WebSocket,
@@ -384,7 +407,9 @@ export function createSysSurface(
     }
 
     let closed = false;
+    const stopKeepalive = attachWsKeepalive(ws);
     const cleanup = () => {
+      stopKeepalive();
       activeWs.delete(ws);
       if (closed) return;
       closed = true;
@@ -448,8 +473,12 @@ export function createSysSurface(
 
   function handleForward(ws: WebSocket, url: URL): void {
     activeWs.add(ws);
+    const stopKeepalive = attachWsKeepalive(ws);
     ws.on("error", () => {});
-    ws.once("close", () => activeWs.delete(ws));
+    ws.once("close", () => {
+      stopKeepalive();
+      activeWs.delete(ws);
+    });
     if (disposed) return void ws.close(1001, "server_shutdown");
     const port = Number(url.searchParams.get("port"));
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
