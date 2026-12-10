@@ -47,6 +47,30 @@ Since 0.2.15 the npm job's stamping and its test suites live in `scripts/release
 build, run the suites — so the tree the release tests is one CI already tested. A file that copies a
 package's version is stamped there too; add any new one to the script, not to the workflow.
 
+### The npm job's suites run without the docs bundle
+
+CI's `npm packaging` job runs only `release-npm.sh test-smoke`; the full suites run in the test
+jobs, which build with `PENGUIN_BUILD_JS_ONLY=1` and so build no docs bundle. The npm job runs them
+after a full `pnpm -r build`, which puts the bundle in `packages/server/dist/docs-bundle` and
+`packages/docs/references/dist/docs-bundle` — exactly where a source checkout's server looks. With
+it present, every test server starts the background `$PENGUIN_HOME/docs` sync
+([#2055](https://github.com/Prism-Shadow/penguin-harness/pull/2055)) and leaves it writing past
+dispose, so the tests that delete or measure their data root race it. 0.2.22's npm
+job failed that way on all three attempts: four `hmr-host` teardowns with ENOTEMPTY under
+`docs/reference/interfaces`, and `storage.test.ts` counting ~124 KB of docs under "other".
+
+So the workflow moves both bundle directories aside for `release-npm.sh test` and back before
+publishing, and fails if the server package lost its bundle. That is the condition the release's
+own `validate` gate already tested every suite in, not a narrower one. The release workflow is
+read from the dispatching ref while the scripts come from the tag, so this lives in `release.yml`,
+where a dispatch of main's workflow applies it to an unmoved tag: that is how 0.2.22 reached npm.
+
+A dispatch for a tag whose Release exists skips `validate`, `desktop` and `release`, but reruns
+`mirror-oss` (idempotent: identical objects are skipped), both npm jobs (versions already on npm
+are skipped) and `docker`, which rebuilds and pushes the version's image again — a new digest under
+the same tag, since the build is not reproducible byte for byte. When the image was already pushed,
+dispatch with `-f docker=false`.
+
 ### A package npm has never seen cannot be published by the release
 
 npm's trusted publishing is configured **per package**. A name that does not exist yet has no
