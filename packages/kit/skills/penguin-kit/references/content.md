@@ -6,7 +6,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 ## Code Block
 
-Displays code, terminal output and diffs with an optional header, line numbers and a copy button.
+Code, terminal output or a diff, with an optional header, line numbers and copy button.
 
 - Exports: `CodeBlock`, `CodeBlockHeader`, `CodeBlockTitle`, `CodeBlockActions`, `CodeBlockCopyButton`, `CodeBlockContent`, `CodeBlockLine`, `CodeBlockFooter`, `codeBlockVariants`, `codeBlockLineVariants`
 - Full page, every example's source inline: `/docs/components/code-block.md` on the kit site
@@ -80,7 +80,7 @@ Raw HTML in the source shows as text, so a reply can't inject markup. Links to o
 
 ## Diff
 
-Shows the difference between two versions of a file, or a patch, with highlighting and changed words marked.
+Two versions of a file, or a patch, with changed lines and words marked.
 
 - Exports: `Diff`, `DiffHeader`, `DiffTitle`, `DiffActions`, `DiffStat`, `DiffContent`
 - Full page, every example's source inline: `/docs/components/diff.md` on the kit site
@@ -159,7 +159,7 @@ LogView
 
 ## Code Editor
 
-Edits code with CodeMirror 6, with syntax highlighting and line numbers. Loads on first use.
+A CodeMirror 6 field for editing code, loaded on first use.
 
 - Exports: `CodeEditor`
 - Full page, every example's source inline: `/docs/components/code-editor.md` on the kit site

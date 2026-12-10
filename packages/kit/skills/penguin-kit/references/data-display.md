@@ -628,7 +628,7 @@ import { AnimatedNumber } from "@prismshadow/penguin-kit"
 
 ## Elapsed Time
 
-How long something has been running, its final duration, or the time left until it runs again.
+How long something has run, its final duration, or the time until it runs again.
 
 - Exports: `ElapsedTime`, `Countdown`, `formatDuration`
 - Types: `ElapsedTimeProps`, `CountdownProps`

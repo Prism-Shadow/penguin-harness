@@ -274,7 +274,7 @@ PromptInput
 
 ## Attachment
 
-A file attached to a message, while it uploads and after, with its preview, size and actions.
+A file on a message, during upload and after, with its preview, size and actions.
 
 - Exports: `Attachment`, `AttachmentGroup`, `AttachmentMedia`, `AttachmentContent`, `AttachmentTitle`, `AttachmentDescription`, `AttachmentActions`, `AttachmentAction`, `AttachmentTrigger`, `attachmentVariants`, `attachmentMediaVariants`
 - Full page, every example's source inline: `/docs/components/attachment.md` on the kit site
@@ -1087,7 +1087,7 @@ SubagentTree
 
 ## Compaction
 
-The line a compaction leaves in the conversation, opening to what was kept and what was dropped.
+The line a compaction leaves in the conversation; it opens to what was kept and dropped.
 
 - Exports: `Compaction`, `CompactionTrigger`, `CompactionContent`, `CompactionGroup`, `CompactionItem`, `useCompaction`
 - Types: `CompactionStatus`, `CompactionKind`
