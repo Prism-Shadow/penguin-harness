@@ -159,7 +159,7 @@ export function DownloadPanel({
       className="pointer-events-auto flex min-h-0 w-full flex-col rounded-lg border border-line bg-overlay shadow-lg sm:w-96"
     >
       <header className="flex shrink-0 items-center gap-2 py-1.5 pl-3 pr-1.5">
-        <h2 className="min-w-0 flex-1 truncate text-sm font-medium text-fg">{title}</h2>
+        <h2 className="min-w-0 flex-1 text-sm font-medium text-pretty text-fg">{title}</h2>
         {clear !== null && (
           <TextAction onClick={clear.onClick} className="px-1 text-xs text-fg-muted hover:text-fg">
             {clear.label}
