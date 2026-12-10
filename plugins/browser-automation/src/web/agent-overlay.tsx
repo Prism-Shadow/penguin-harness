@@ -41,6 +41,15 @@ export interface OverlayView {
   scale: number;
 }
 
+/**
+ * The label sits on the web page, whose colours follow the site and not the app's theme, and the
+ * themes re-point Tailwind's palette (white and the grays become theme surfaces): a fixed dark
+ * pill with white text reads on any page in any theme.
+ */
+const LABEL_STYLE = { background: "rgba(17, 17, 17, 0.82)", color: "#ffffff" } as const;
+/** Pixels between the cursor glyph and its label. */
+const LABEL_GAP = 2;
+
 export function AgentOverlay({
   boxRef,
   view,
@@ -61,6 +70,7 @@ export function AgentOverlay({
   const label = action === undefined ? null : (actions[action] ?? action);
   const cursorRef = useRef<HTMLDivElement | null>(null);
   const pressRef = useRef<HTMLSpanElement | null>(null);
+  const labelRef = useRef<HTMLSpanElement | null>(null);
 
   // The cursor follows its gesture every frame while it moves; at rest it is placed once.
   const track = cursorTrack(tabId);
@@ -79,6 +89,14 @@ export function AgentOverlay({
         const x = placed.left + at.x * placed.scale - CURSOR_SIZE * TIP.x;
         const y = placed.top + at.y * placed.scale - CURSOR_SIZE * TIP.y;
         cursor.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+        // Near the page's right edge the label would be clipped: it moves to the cursor's left.
+        const tag = labelRef.current;
+        if (tag !== null) {
+          const room = (cursor.parentElement?.clientWidth ?? Infinity) - x - CURSOR_SIZE;
+          const flip = tag.offsetWidth + LABEL_GAP > room;
+          tag.style.left = flip ? "" : `${CURSOR_SIZE + LABEL_GAP}px`;
+          tag.style.right = flip ? `${Math.round(CURSOR_SIZE * (1 - TIP.x)) + LABEL_GAP}px` : "";
+        }
         if (pressRef.current !== null) pressRef.current.style.opacity = at.pressed ? "1" : "0";
       }
       // The page's placement can move under a resting cursor (the dock resizing): keep following.
@@ -119,7 +137,11 @@ export function AgentOverlay({
           </span>
         </span>
         {label !== null && (
-          <span className="ml-0.5 mt-4 whitespace-nowrap rounded-sm bg-canvas/90 px-1.5 py-0.5 text-xs text-fg shadow-sm ring-1 ring-line">
+          <span
+            ref={labelRef}
+            style={{ ...LABEL_STYLE, left: CURSOR_SIZE + LABEL_GAP }}
+            className="absolute top-4 whitespace-nowrap rounded-sm px-1.5 py-0.5 text-xs shadow-sm"
+          >
             {label}
           </span>
         )}

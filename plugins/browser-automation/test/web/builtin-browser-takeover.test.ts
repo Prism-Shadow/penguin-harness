@@ -169,8 +169,9 @@ describe("the overlay and the buttons", () => {
   });
 
   it("names the hand-back button and the agent's mark between commands", () => {
+    // Its accessible name holds in a narrow toolbar too, where the label folds to the glyph.
     expect(renderToStaticMarkup(createElement(HandBackButton, { onClick: () => {} }))).toContain(
-      B.builtinBrowser.handBack,
+      `aria-label="${B.builtinBrowser.handBack}"`,
     );
     expect(
       renderToStaticMarkup(createElement(AgentBusyMark, { activity: null, leased: true })),

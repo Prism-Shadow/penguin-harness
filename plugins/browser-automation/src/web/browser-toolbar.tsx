@@ -138,17 +138,21 @@ export function AgentBusyMark({
 
 /** "Hand back to Agent", while the user holds a tab an agent's turn is waiting on. */
 export function HandBackButton({ onClick }: { onClick: () => void }) {
+  // Named in a wide toolbar; a narrow one keeps the address readable and shows the glyph alone,
+  // named by its tooltip and accessible name.
   return (
-    <Button
-      size="sm"
-      title={S.builtinBrowser.handBackHint}
-      leading={<GlyphIcon d={ICONS.robot} size={ICON_SIZE.rowLead} className={toneInk.busy} />}
-      data-testid="builtin-browser-hand-back"
-      className="shrink-0 whitespace-nowrap"
-      onClick={onClick}
-    >
-      {S.builtinBrowser.handBack}
-    </Button>
+    <Tooltip label={S.builtinBrowser.handBackHint} placement="bottom" className="shrink-0">
+      <Button
+        size="sm"
+        aria-label={S.builtinBrowser.handBack}
+        leading={<GlyphIcon d={ICONS.robot} size={ICON_SIZE.rowLead} className={toneInk.busy} />}
+        data-testid="builtin-browser-hand-back"
+        className="shrink-0 whitespace-nowrap"
+        onClick={onClick}
+      >
+        <span className="hidden @[26rem]:inline">{S.builtinBrowser.handBack}</span>
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -161,7 +165,7 @@ export function BrowserToolbar(props: BrowserToolbarProps) {
   };
 
   return (
-    <WallpaperSurface className="flex shrink-0 items-center gap-1 border-b border-line bg-canvas px-2 py-1">
+    <WallpaperSurface className="@container flex shrink-0 items-center gap-1 border-b border-line bg-canvas px-2 py-1">
       <ToolButton
         label={S.builtinBrowser.back}
         disabled={tab?.canGoBack !== true}
