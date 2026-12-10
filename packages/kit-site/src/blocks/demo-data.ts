@@ -8,7 +8,50 @@
 export type Lang = "en" | "zh"
 
 /** The person signed in. */
-export const person = { name: "Mia Lin", initials: "ML", email: "mia@example.com" }
+export const person = { name: "Mia Lin", initials: "ML", email: "mia@example.com", username: "mia_lin", avatar: "avatars/02.png" }
+
+/**
+ * Her teammates. None of them is in a Project yet (the invite rows say "3 teammates"); Leo and Ada
+ * have pictures and Mira shows her initials. `handle` is how a chat mentions them.
+ */
+export type Teammate = { name: string; initials: string; email: string; handle: string; avatar?: string; lastActive?: Record<Lang, string> }
+export const teammates = {
+  mira: { name: "Mira Chen", initials: "MC", email: "mira@example.com", handle: "mira" },
+  leo: { name: "Leo Park", initials: "LP", email: "leo@example.com", handle: "leo", avatar: "avatars/03.png" },
+  ada: {
+    name: "Ada Wu", initials: "AW", email: "ada@example.com", handle: "ada", avatar: "avatars/10.png",
+    lastActive: { en: "5 months ago", zh: "5 个月前" },
+  },
+} satisfies Record<string, Teammate>
+export const teammateList: Teammate[] = Object.values(teammates)
+
+/** The three agents, each with its default model. Spend by project splits by these. */
+export const agents = {
+  coder: { name: "Coder", model: "opus" },
+  reviewer: { name: "Reviewer", model: "sonnet" },
+  planner: { name: "Planner", model: "haiku" },
+} as const
+export const agentList = Object.values(agents)
+
+/**
+ * The plugins on the Plugins page. Three installed ones have an update waiting (`pluginUpdates`);
+ * Charts is up to date and every agent uses it.
+ */
+export const plugins = {
+  charts: { name: "Charts", version: "2.4.1", installed: true, update: false },
+  github: { name: "GitHub", version: "1.6.0", installed: true, update: true },
+  webSearch: { name: "Web search", version: "3.0.2", installed: true, update: true },
+  shell: { name: "Shell", version: "1.8.0", installed: true, update: true },
+  notes: { name: "Notes", version: "0.9.4", installed: false, update: false },
+  docs: { name: "Docs", version: "2.1.0", installed: false, update: false },
+}
+export const pluginUpdates = Object.values(plugins).filter((p) => p.update).length
+
+/**
+ * The machine the setup forms add next, on the same network as build-box-02. It isn't connected,
+ * so no list of machines shows it.
+ */
+export const newMachine = { name: "build-box-03", address: "10.0.4.12", user: "mia", port: 22 }
 
 /**
  * The models, by provider name. `brandMark` (site/brand-mark.tsx) maps a provider to its mark.
@@ -36,6 +79,8 @@ type MachineKey = "local" | "buildBox" | "gpuRunner"
 /** The three projects. Spend, sessions and the dashboard's scope all count these. */
 export const projects = ["penguin-harness", "theme-pack", "docs"] as const
 type Project = (typeof projects)[number]
+/** Where a project lives on This Mac: ~/Developer/penguin-harness. */
+export const projectPath = (p: Project) => `~/Developer/${p}`
 
 export type SessionStatus = "running" | "waiting" | "done" | "failed"
 
@@ -321,6 +366,9 @@ export function usagePeriod(days: 7 | 30) {
 }
 export type UsagePeriod = ReturnType<typeof usagePeriod>
 
+/** The last thirty days, ending today: "this month" (1,283 sessions, $104.40). */
+export const month = usagePeriod(30)
+
 /** The last seven days, ending today: the dashboard's 7 days and every "last 7 days" card. */
 export const week = usagePeriod(7)
 /** The last seven days of tokens: what the home Model usage card counts. */
@@ -329,6 +377,9 @@ export const weekTokens = week.tokens
 /** The weekly budget: the last seven days' cost against $50 ($30.62, 61%). */
 export const weeklyBudget = { spent: week.cost, limit: 50 }
 export const weeklyBudgetPercent = Math.round((weeklyBudget.spent / weeklyBudget.limit) * 100)
+
+/** The monthly budget, in dollars: runs pause when the month's spend reaches it ($104.40 so far). */
+export const monthlyBudget = 250
 
 /** A change against the period before, as a signed percent with a true minus: +14.3%, −4.1%. */
 export function percentChange(now: number, before: number, digits = 1) {
