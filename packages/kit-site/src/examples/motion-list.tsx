@@ -7,11 +7,11 @@ import { Button, MotionItem, MotionList } from "@prismshadow/penguin-kit"
 
 const titles = [
   "Fix the flaky upload test",
-  "Migrate the docs site",
+  "Draft release notes for 0.3",
   "Nightly dependency audit",
   "Release checklist for 0.3",
-  "Review the billing export",
-  "Rename the session store",
+  "Bump Vite and fix the build",
+  "Audit theme-pack importer",
 ]
 
 export function MotionListDemo() {

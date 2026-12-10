@@ -3,12 +3,13 @@
 import * as React from "react"
 import { FindBar, FindBarControls, FindBarInput, Item, ItemContent, ItemGroup, ItemTitle } from "@prismshadow/penguin-kit"
 
+// Session titles from the shared demo data; three of them share "fix".
 const sessions = [
-  "Migrate the billing schema",
-  "Fix flaky deploy test",
-  "Write the deploy runbook",
-  "Refactor session list",
-  "Review deploy approvals",
+  "Fix the flaky upload test",
+  "Fix flaky e2e in session list",
+  "Bump Vite and fix the build",
+  "Draft release notes for 0.3",
+  "Release checklist for 0.3",
 ]
 
 export function FindBarCustom() {
