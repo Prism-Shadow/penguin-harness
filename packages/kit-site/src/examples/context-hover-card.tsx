@@ -6,25 +6,18 @@ import {
   HoverCardContent,
   HoverCardTrigger,
 } from "@prismshadow/penguin-kit"
-import { Progress } from "@prismshadow/penguin-kit"
+import { Progress, useKitLocale } from "@prismshadow/penguin-kit"
 
 const usage = {
   input: 8420,
   output: 1260,
   reasoning: 980,
-  limit: 128000,
+  limit: 200000,
 }
 
 const used = usage.input + usage.output + usage.reasoning
 const percent = Math.round((used / usage.limit) * 100)
 
-function formatTokens(value: number) {
-  if (value < 1000) {
-    return String(value)
-  }
-
-  return `${(value / 1000).toFixed(1).replace(/\.0$/, "")}k`
-}
 
 const rows = [
   { label: "Input", value: usage.input },
@@ -33,6 +26,12 @@ const rows = [
 ]
 
 export function ContextHoverCard() {
+  // Compact counts in the KitProvider locale, as Context shows them: 10.7K in en, 1.1万 in zh.
+  const locale = useKitLocale()
+  const { format: formatTokens } = new Intl.NumberFormat(locale === "zh" ? "zh-CN" : "en", {
+    notation: "compact",
+    maximumFractionDigits: 1,
+  })
   return (
     <div className="flex justify-center py-12">
       <HoverCard>

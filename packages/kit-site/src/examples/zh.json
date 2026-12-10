@@ -2718,6 +2718,7 @@
  "v1.2.0-beta.{0}": "v1.2.0-beta.{0}",
  "v2.4.1": "v2.4.1",
  "vercel.com": "vercel.com",
+ "zh-CN": "zh-CN",
  "{\n  \"name\": \"penguin-harness\",\n  \"private\": true,\n  \"packageManager\": \"pnpm@11.18.0\"\n}\n": "{\n  \"name\": \"penguin-harness\",\n  \"private\": true,\n  \"packageManager\": \"pnpm@11.18.0\"\n}\n",
  "{\n  \"name\": \"penguin-harness\",\n  \"private\": true,\n  \"scripts\": {\n    \"dev\": \"pnpm --filter @prismshadow/penguin-web dev\",\n    \"build\": \"pnpm -r build\"\n  }\n}": "{\n  \"name\": \"penguin-harness\",\n  \"private\": true,\n  \"scripts\": {\n    \"dev\": \"pnpm --filter @prismshadow/penguin-web dev\",\n    \"build\": \"pnpm -r build\"\n  }\n}",
  "{0} KB": "{0} KB",
