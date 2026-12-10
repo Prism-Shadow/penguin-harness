@@ -2,7 +2,7 @@
 
 import * as React from "react"
 
-import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
+import { Bubble, BubbleContent, Markdown } from "@prismshadow/penguin-kit"
 import { Button } from "@prismshadow/penguin-kit"
 import {
   Card,
@@ -172,16 +172,12 @@ function OpeningPositionScroller({
                 <Message align={isUserMessage ? "end" : "start"}>
                   <MessageContent>
                     <Bubble variant={isUserMessage ? "muted" : "ghost"}>
-                      <BubbleContent className="space-y-2">
-                        {message.text
-                          .split(/\n\s*\n/)
-                          .map((paragraph) => paragraph.trim())
-                          .filter(Boolean)
-                          .map((paragraph, index) => (
-                            <p key={index} className="whitespace-pre-wrap">
-                              {paragraph}
-                            </p>
-                          ))}
+                      <BubbleContent>
+                        {isUserMessage ? (
+                          message.text
+                        ) : (
+                          <Markdown size="sm">{message.text}</Markdown>
+                        )}
                       </BubbleContent>
                     </Bubble>
                   </MessageContent>
