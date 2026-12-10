@@ -21,10 +21,7 @@
  */
 import { createContext, isValidElement, useContext } from "react";
 import type { HTMLAttributes, ReactNode } from "react";
-import {
-  TableHeaderCell,
-  TableRow as BodyRow,
-} from "../components/data/table/table";
+import { TableHeaderCell, TableRow as BodyRow } from "../components/data/table/table";
 import { TableContext } from "../components/data/table/table-context";
 import { flattenChildren } from "./children";
 

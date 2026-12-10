@@ -408,7 +408,12 @@ describe("Alert / Card / Tabs / Table / Label / Separator static parity", () => 
       h(
         Tabs,
         { defaultValue: "a", onValueChange },
-        h(TabsList, null, h(TabsTrigger, { value: "a" }, "One"), h(TabsTrigger, { value: "b" }, "Two")),
+        h(
+          TabsList,
+          null,
+          h(TabsTrigger, { value: "a" }, "One"),
+          h(TabsTrigger, { value: "b" }, "Two"),
+        ),
         h(TabsContent, { value: "a" }, "Panel A"),
         h(TabsContent, { value: "b" }, "Panel B"),
       ),
@@ -490,7 +495,6 @@ describe("Alert / Card / Tabs / Table / Label / Separator static parity", () => 
       'role="separator"',
     );
   });
-
 });
 
 describe("Dialog, AlertDialog and DropdownMenu DOM parity and guards", () => {

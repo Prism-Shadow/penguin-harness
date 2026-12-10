@@ -68,14 +68,14 @@ export function CardAction({ children, className, ...rest }: HTMLAttributes<HTML
   );
 }
 
-export type CardHeaderProps =
-  | PropCardHeaderProps
-  | {
-      title?: undefined;
-      /** `CardTitle` and `CardDescription`, then at most one `CardAction`, in any order. */
-      children?: ReactNode;
-      className?: string;
-    };
+export interface ComposedCardHeaderProps {
+  title?: undefined;
+  /** `CardTitle`, `CardDescription` and `CardAction`, in any order. */
+  children?: ReactNode;
+  className?: string;
+}
+
+export type CardHeaderProps = PropCardHeaderProps | ComposedCardHeaderProps;
 
 /**
  * The card's header. Composed: the `CardAction` children go to the end of the row and the rest
@@ -85,7 +85,7 @@ export type CardHeaderProps =
 export function CardHeader(props: CardHeaderProps) {
   const flush = useContext(CardPaddingContext) === "none";
   if (props.title !== undefined) return <PropCardHeader {...props} />;
-  const { children, className = "" } = props;
+  const { children, className = "" } = props as ComposedCardHeaderProps;
   const stack: ReactNode[] = [];
   const actions: ReactNode[] = [];
   for (const child of flattenChildren(children)) {
@@ -99,7 +99,11 @@ export function CardHeader(props: CardHeaderProps) {
       } ${className}`}
     >
       <div className="min-w-0">{stack}</div>
-      {actions.length === 1 ? actions[0] : actions.length > 1 ? <CardAction>{actions}</CardAction> : null}
+      {actions.length === 1 ? (
+        actions[0]
+      ) : actions.length > 1 ? (
+        <CardAction>{actions}</CardAction>
+      ) : null}
     </div>
   );
 }

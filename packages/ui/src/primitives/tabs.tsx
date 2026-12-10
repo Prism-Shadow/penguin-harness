@@ -57,7 +57,13 @@ export function Tabs<K extends string = string>(props: TabsProps<K>) {
   return <CompoundTabs {...props} />;
 }
 
-function CompoundTabs({ value, defaultValue, onValueChange, className, children }: CompoundTabsProps) {
+function CompoundTabs({
+  value,
+  defaultValue,
+  onValueChange,
+  className,
+  children,
+}: CompoundTabsProps) {
   const baseId = useId();
   const [own, setOwn] = useState(defaultValue ?? "");
   const ctx: TabsContextValue = {
@@ -76,9 +82,6 @@ function CompoundTabs({ value, defaultValue, onValueChange, className, children 
   );
 }
 
-const LIST =
-  "ui-underline-nav flex max-w-full gap-1 overflow-x-auto overflow-y-hidden border-b border-line";
-
 const MOVES: Readonly<Record<string, (index: number, count: number) => number>> = {
   ArrowRight: (i, n) => (i + 1) % n,
   ArrowLeft: (i, n) => (i - 1 + n) % n,
@@ -86,7 +89,14 @@ const MOVES: Readonly<Record<string, (index: number, count: number) => number>> 
   End: (_i, n) => n - 1,
 };
 
-export function TabsList({ children, className, onKeyDown, ...rest }: HTMLAttributes<HTMLDivElement>) {
+export function TabsList({
+  children,
+  className,
+  onKeyDown,
+  ...rest
+}: HTMLAttributes<HTMLDivElement>) {
+  const list =
+    "ui-underline-nav flex max-w-full gap-1 overflow-x-auto overflow-y-hidden border-b border-line";
   const onListKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     onKeyDown?.(e);
     const move = MOVES[e.key];
@@ -108,7 +118,7 @@ export function TabsList({ children, className, onKeyDown, ...rest }: HTMLAttrib
       // browsers reserve a vertical scrollbar gutter.
       {...rest}
       onKeyDown={onListKeyDown}
-      className={className ? cn(LIST, className) : LIST}
+      className={className ? cn(list, className) : list}
     >
       {children}
     </div>
