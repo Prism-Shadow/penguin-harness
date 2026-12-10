@@ -300,14 +300,14 @@ import {
 ```tsx
 <Attachment>
   <AttachmentMedia>
-    <FileTextIcon />
+    <FileCodeIcon />
   </AttachmentMedia>
   <AttachmentContent>
-    <AttachmentTitle>build-log.txt</AttachmentTitle>
-    <AttachmentDescription>Text · 18 KB</AttachmentDescription>
+    <AttachmentTitle>upload.spec.ts</AttachmentTitle>
+    <AttachmentDescription>TypeScript · 2 KB</AttachmentDescription>
   </AttachmentContent>
   <AttachmentActions>
-    <AttachmentAction aria-label="Remove build-log.txt">
+    <AttachmentAction aria-label="Remove upload.spec.ts">
       <XIcon />
     </AttachmentAction>
   </AttachmentActions>
@@ -449,7 +449,7 @@ import {
   <ConfirmationTitle>Allow the agent to run this command?</ConfirmationTitle>
   <ConfirmationRequest>
     <CodeBlock size="sm">
-      <CodeBlockContent wrap>git push origin main</CodeBlockContent>
+      <CodeBlockContent wrap>git push origin fix/session-list</CodeBlockContent>
     </CodeBlock>
   </ConfirmationRequest>
   <ConfirmationAccepted>You allowed this command</ConfirmationAccepted>
@@ -1110,7 +1110,7 @@ import {
   <CompactionTrigger />
   <CompactionContent>
     <CompactionGroup kind="dropped">
-      <CompactionItem value={96_000}>npm test output</CompactionItem>
+      <CompactionItem value={96_000}>pnpm test output</CompactionItem>
     </CompactionGroup>
   </CompactionContent>
 </Compaction>

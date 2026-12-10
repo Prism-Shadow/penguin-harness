@@ -101,7 +101,7 @@ import {
 ```tsx fragment
 <Diff before={oldText} after={newText} language="ts">
   <DiffHeader>
-    <DiffTitle>src/approvals.ts</DiffTitle>
+    <DiffTitle>packages/kit/src/components/sidebar.tsx</DiffTitle>
     <DiffStat />
   </DiffHeader>
   <DiffContent />

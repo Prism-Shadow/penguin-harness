@@ -56,6 +56,8 @@ export type Session = {
   tokensK?: number
   /** The files it changed, with lines added and removed: every count of its changes adds these up. */
   files?: { path: string; added: number; removed: number }[]
+  /** What fills its context window now, in tokens; cached input is counted apart. */
+  context?: { input: number; output: number; reasoning: number; cached: number }
   /** The context a compaction took it from and to, in tokens. */
   compaction?: { before: number; after: number }
   /** For a waiting session, the command it asks to run and why, the same on every screen. */
@@ -83,6 +85,7 @@ const sessionData = {
     id: "ses_3m9x7",
     title: { en: "Fix flaky e2e in session list", zh: "修复会话列表里不稳定的 e2e" },
     project: "penguin-harness", model: "sonnet", machine: "local", status: "waiting", when: { ago: 8 }, tokensK: 188,
+    context: { input: 61_200, output: 14_900, reasoning: 6_400, cached: 1_800 },
     files: [
       { path: "packages/web/src/session-list.tsx", added: 24, removed: 9 },
       { path: "packages/web/test/session-list.spec.ts", added: 12, removed: 3 },
@@ -396,6 +399,9 @@ export type UsagePeriod = ReturnType<typeof usagePeriod>
 export const week = usagePeriod(7)
 /** The last seven days of tokens: what the home Model usage card counts. */
 export const weekTokens = week.tokens
+
+/** The limits a new session starts with, from the Project's settings: dollars, turns, minutes. */
+export const sessionLimits = { budget: 20, turns: 50, timeoutMin: 30 }
 
 /** The weekly budget: the last seven days' cost against $50 ($30.62, 61%). */
 export const weeklyBudget = { spent: week.cost, limit: 50 }

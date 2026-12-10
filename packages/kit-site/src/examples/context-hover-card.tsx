@@ -8,23 +8,19 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Progress, useKitLocale } from "@prismshadow/penguin-kit"
 
-import { contextWindowK } from "../blocks/demo-data"
+import { contextWindowK, sessions } from "../blocks/demo-data"
 
 // The session in the Context demo (Fix flaky e2e in session list), against the model’s window.
-const usage = {
-  input: 61_200,
-  output: 14_900,
-  reasoning: 6_400,
-  limit: contextWindowK * 1000,
-}
+const usage = { ...sessions.fixFlaky.context!, limit: contextWindowK * 1000 }
 
-const used = usage.input + usage.output + usage.reasoning
+const used = usage.input + usage.output + usage.reasoning + usage.cached
 const percent = Math.round((used / usage.limit) * 100)
 
 const rows = [
   { label: "Input", value: usage.input },
   { label: "Output", value: usage.output },
   { label: "Reasoning", value: usage.reasoning },
+  { label: "Cache", value: usage.cached },
 ]
 
 export function ContextHoverCard() {
