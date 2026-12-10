@@ -511,6 +511,7 @@ The table below lists the built-in groups and, for the seven first-party groups,
 | siliconflow | — | OpenAI-compatible gateway, preset base URL `https://api.siliconflow.cn/v1` |
 | atlascloud | — | Atlas Cloud (OpenAI-compatible gateway), preset base URL `https://api.atlascloud.ai/v1`; model ids keep their vendor prefix (e.g. `deepseek-ai/deepseek-v4.1-flash`) |
 | runcrate | — | Runcrate (OpenAI-compatible gateway for open-weight models), preset base URL `https://api.runcrate.ai/v1`; model ids are the upstream repo names (e.g. `deepseek-ai/DeepSeek-V4.1-Flash`) |
+| worldrouter | — | WorldRouter gateway. Each model pins its own protocol: Chat Completions at `https://inference-api.worldrouter.ai/v1`, Anthropic Messages at `https://inference-api.worldrouter.ai` for the Claude models; model ids are bare (e.g. `deepseek-v4-flash`), and a suffix such as `:value-lite` selects one of the gateway's pricing routes (e.g. `claude-opus-5-5:value-lite`) |
 | zhipu | `ZAI_API_KEY` | |
 | moonshot | `MOONSHOT_API_KEY` | |
 | minimax | `MINIMAX_API_KEY` | `MiniMax-M4`, `MiniMax-M3.1-Flash` and `MiniMax-M3`, each with a 1,000,000-token context window and vision, routed by its id to MiniMax's official Responses client (`minimax-official`); no preset base URL, so requests go to `https://api.minimax.io/v1` unless `MINIMAX_BASE_URL` names another; accepts a Token Plan Subscription Key or pay-as-you-go API key |
