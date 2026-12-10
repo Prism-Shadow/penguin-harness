@@ -566,3 +566,26 @@ export const toolTimes = { gitStatus: "0.4s", pnpmTest: "12s", e2e: "4m 12s", ti
 export const nodeVersion = toolchain.node
 /** The commit the flaky-e2e session made before it asked to push: its spec and sidebar changes. */
 export const fixFlakyCommit = { hash: "4f9c2e1" }
+// components-b r8 facts
+/**
+ * The upload story's files as a chat attaches them, by name, with their size in KB: the three files
+ * sessions.uploadTest changes, and the screenshot the failing spec left.
+ */
+export const uploadFiles = [
+  { name: "upload.spec.ts", kind: "TS", kb: 2, code: true },
+  { name: "upload-failure.png", kind: "PNG", kb: 240, code: false },
+  { name: "files.ts", kind: "TS", kb: 3, code: true },
+  { name: "playwright.config.ts", kind: "TS", kb: 1, code: true },
+]
+/** Each model's context window, in thousands of tokens: the Claude 5.5 models share `contextWindowK`. */
+export const modelContextK: Record<ModelKey, number> = {
+  opus: contextWindowK, sonnet: contextWindowK, haiku: contextWindowK, gpt: 400, gptMini: 400, gemini: 1000,
+}
+/** A context window as a model list prints it: 200K, 1M. */
+export const contextLabel = (k: number) => (k >= 1000 ? `${k / 1000}M` : `${k}K`)
+/** How long the finished tool calls in the elapsed-time demos took, in milliseconds (`pnpm test` is `testRun`). */
+export const toolDurationsMs = { readPackageJson: 412, buildSite: 185_000, indexRepository: 3_840_000 }
+/** The most turns a Project lets a session's limit go to. */
+export const maxTurnsLimit = 100
+/** The shortest password an account takes, in characters. */
+export const passwordMinLength = 12
