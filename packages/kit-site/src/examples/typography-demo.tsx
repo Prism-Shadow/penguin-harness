@@ -1,8 +1,10 @@
+import { versions } from "../blocks/demo-data"
+
 export function TypographyDemo() {
   return (
     <div>
-      <h1 className="scroll-m-20 text-4xl font-semibold tracking-tight text-balance">
-        PenguinHarness 0.9: approvals you can read
+      <h1 className="scroll-m-20 text-4xl font-semibold tracking-tight text-balance break-keep wrap-break-word">
+        {`PenguinHarness ${versions.nextRelease}: approvals you can read`}
       </h1>
       <p className="text-xl leading-7 text-muted-foreground [&:not(:first-child)]:mt-6">
         Every tool call an agent makes is checked against the project’s policy before it runs.
