@@ -18,8 +18,13 @@ export function DescriptionListDemo() {
       </DescriptionListItem>
       <DescriptionListItem>
         <DescriptionListTerm>Workspace</DescriptionListTerm>
+        {/* A path breaks after a slash, never inside a name such as penguin-harness. */}
         <DescriptionListDetails className="font-mono text-xs">
-          ~/Developer/penguin-harness/packages/kit
+          ~/Developer/
+          <wbr />
+          <span className="whitespace-nowrap">penguin-harness/</span>
+          <wbr />
+          packages/kit
         </DescriptionListDetails>
       </DescriptionListItem>
       <DescriptionListItem>

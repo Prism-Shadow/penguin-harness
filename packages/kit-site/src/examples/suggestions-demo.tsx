@@ -4,7 +4,7 @@ const suggestions = [
   "Add a dark mode toggle",
   "Fix the failing build",
   "Write tests for the form",
-  "Upgrade to Next.js 16",
+  "Bump Vite and fix the build",
   "Add a loading state",
   "Find unused dependencies",
 ]

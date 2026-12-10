@@ -4,6 +4,7 @@ import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react
 import * as React from "react"
 import { cn } from "../lib/utils"
 import {
+  DateLib,
   DayPicker,
   getDefaultClassNames,
   type DayButton,
@@ -22,6 +23,28 @@ const zhFormatters = {
   formatMonthDropdown: (date: Date) => `${date.getMonth() + 1} 月`,
   // The zh caption puts the year first, so the two dropdowns read 「2026 年 12 月」 too.
   formatYearDropdown: (date: Date) => `${date.getFullYear()} 年`,
+}
+
+const zhDateLib = new DateLib({ locale: zhCN })
+
+/**
+ * The screen-reader name of a calendar day, as the kit's Calendar gives it in each language:
+ * "Today, Tuesday, December 8, 2026, selected" or 「今天，2026年12月8日 星期二，已选择」. `detail` is
+ * what a custom day button shows beside the number (a cost, a count), so a reader hears it too:
+ * it goes after the date, before "selected". Pass the result to `labels.labelDayButton`.
+ */
+function calendarDayLabel(
+  locale: "en" | "zh",
+  date: Date,
+  modifiers: { today?: boolean; selected?: boolean },
+  detail?: string
+) {
+  if (locale === "zh") {
+    const text = zhDateLib.format(date, "PPPP")
+    return `${modifiers.today ? "今天，" : ""}${text}${detail ? `，${detail}` : ""}${modifiers.selected ? "，已选择" : ""}`
+  }
+  const text = date.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" })
+  return `${modifiers.today ? "Today, " : ""}${text}${detail ? `, ${detail}` : ""}${modifiers.selected ? ", selected" : ""}`
 }
 
 function Calendar({
@@ -48,15 +71,8 @@ function Calendar({
   const englishDayLabel =
     locale === undefined
       ? {
-          labelDayButton: (date: Date, modifiers: { today?: boolean; selected?: boolean }) => {
-            const text = date.toLocaleDateString("en-US", {
-              weekday: "long",
-              month: "long",
-              day: "numeric",
-              year: "numeric",
-            })
-            return `${modifiers.today ? "Today, " : ""}${text}${modifiers.selected ? ", selected" : ""}`
-          },
+          labelDayButton: (date: Date, modifiers: { today?: boolean; selected?: boolean }) =>
+            calendarDayLabel("en", date, modifiers),
         }
       : undefined
 
@@ -309,4 +325,4 @@ function CalendarDayButton({
   )
 }
 
-export { Calendar, CalendarDayButton }
+export { Calendar, CalendarDayButton, calendarDayLabel }

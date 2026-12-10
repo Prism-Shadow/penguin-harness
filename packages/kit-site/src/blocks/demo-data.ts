@@ -52,8 +52,10 @@ export type Session = {
   model: ModelKey
   machine: MachineKey
   status: SessionStatus
-  when: { ago: number } | { yesterday: string } | { day: Record<Lang, string> }
+  when: { ago: number } | { yesterday: string } | { day: Record<Lang, string>; daysAgo: number }
   tokensK?: number
+  /** The files it changed, with lines added and removed: every count of its changes adds these up. */
+  files?: { path: string; added: number; removed: number }[]
   /** For a waiting session, the command it asks to run and why, the same on every screen. */
   waitingFor?: { command: string; reason: Record<Lang, string> }
   unread?: boolean
@@ -65,10 +67,20 @@ const sessionData = {
   migrate: {
     title: { en: "Migrate settings forms to Field", zh: "把设置表单迁移到 Field" },
     project: "penguin-harness", model: "opus", machine: "buildBox", status: "running", when: { ago: 14 }, tokensK: 412,
+    files: [
+      { path: "packages/kit/src/components/field.tsx", added: 128, removed: 41 },
+      { path: "packages/web/src/settings/page.tsx", added: 64, removed: 97 },
+      { path: "packages/kit/test/field.test.tsx", added: 52, removed: 0 },
+    ],
   },
   fixFlaky: {
     title: { en: "Fix flaky e2e in session list", zh: "修复会话列表里不稳定的 e2e" },
     project: "penguin-harness", model: "sonnet", machine: "local", status: "waiting", when: { ago: 8 }, tokensK: 188,
+    files: [
+      { path: "packages/web/src/session-list.tsx", added: 24, removed: 9 },
+      { path: "packages/web/test/session-list.spec.ts", added: 12, removed: 3 },
+      { path: "packages/kit/src/components/sidebar.tsx", added: 2, removed: 1 },
+    ],
     waitingFor: {
       command: "git push origin fix/session-list",
       reason: {
@@ -122,24 +134,51 @@ const sessionData = {
   },
   translateDocs: {
     title: { en: "Translate the docs landing page", zh: "翻译文档首页" },
-    project: "docs", model: "sonnet", machine: "local", status: "done", when: { day: { en: "Sun", zh: "周日" } },
+    project: "docs", model: "sonnet", machine: "local", status: "done", when: { day: { en: "Sun", zh: "周日" }, daysAgo: 2 },
   },
   profileTrace: {
     title: { en: "Profile the trace view", zh: "分析 Trace 视图的性能" },
-    project: "penguin-harness", model: "opus", machine: "local", status: "done", when: { day: { en: "Jun 12", zh: "6 月 12 日" } },
+    project: "penguin-harness", model: "opus", machine: "local", status: "done", when: { day: { en: "Jun 12", zh: "6 月 12 日" }, daysAgo: 18 },
   },
   dockBlank: {
     title: { en: "Why is the dock blank on Linux?", zh: "为什么 Linux 上的 Dock 是空的？" },
-    project: "penguin-harness", model: "opus", machine: "local", status: "done", when: { day: { en: "Jun 2", zh: "6 月 2 日" } },
+    project: "penguin-harness", model: "opus", machine: "local", status: "done", when: { day: { en: "Jun 2", zh: "6 月 2 日" }, daysAgo: 28 },
   },
 } satisfies Record<string, Session>
 export type SessionId = keyof typeof sessionData
 export const sessions: Record<SessionId, Session> = sessionData
-const sessionList: Session[] = Object.values(sessions)
+
+const NOW = 11 * 60 + 16
+
+/** Minutes since a session last did something, for sorting: yesterday at 18:40 is 16h36m ago. */
+export function minutesAgo(s: Session) {
+  const w = s.when
+  if ("ago" in w) return w.ago
+  if ("yesterday" in w) {
+    const [h, m] = w.yesterday.split(":").map(Number)
+    return NOW + 24 * 60 - (h * 60 + m)
+  }
+  return w.daysAgo * 24 * 60
+}
+
+/** A list of sessions, newest first. Every list a block or card shows is sorted this way. */
+export const newestFirst = <T extends Session>(list: T[]) => [...list].sort((a, b) => minutesAgo(a) - minutesAgo(b))
+
+/** Every session, newest first. */
+export const sessionList: Session[] = newestFirst(Object.values(sessions))
 
 /** Running or waiting for the person: what a machine is busy with. */
 export const isActive = (s: Session) => s.status === "running" || s.status === "waiting"
 export const activeSessions = sessionList.filter(isActive)
+/** The files a session changed, summed: 3 files, +38 −13. */
+export function sessionChanges(s: Session) {
+  const files = s.files ?? []
+  return {
+    files: files.length,
+    added: files.reduce((a, f) => a + f.added, 0),
+    removed: files.reduce((a, f) => a + f.removed, 0),
+  }
+}
 /** The sessions waiting for an approval. */
 export const waitingSessions = sessionList.filter((s) => s.status === "waiting")
 const activeOn = (machine: MachineKey) => activeSessions.filter((s) => s.machine === machine).length
@@ -148,8 +187,6 @@ const activeOn = (machine: MachineKey) => activeSessions.filter((s) => s.machine
 export function sessionDay(s: Session): "today" | "yesterday" | "earlier" {
   return "ago" in s.when ? "today" : "yesterday" in s.when ? "yesterday" : "earlier"
 }
-
-const NOW = 11 * 60 + 16
 
 /**
  * How long ago, short: now, 14m, 3h, Yesterday, Sun / 刚刚, 14 分钟, 3 小时, 昨天, 周日. `long` spells

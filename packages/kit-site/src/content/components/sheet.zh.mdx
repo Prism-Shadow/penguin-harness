@@ -1,7 +1,7 @@
 ---
 title: Sheet
-description: Extends the Dialog component to display content that complements the main content of the screen.
-descriptionZh: "基于 Dialog，从屏幕边缘滑出，展示与主界面相关的补充内容。"
+description: A panel that slides in from an edge, for detail or settings beside the page.
+descriptionZh: "从屏幕边缘滑出的面板，在页面旁放详情或设置。"
 base: base
 component: true
 links:
@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/dialog#api-reference
 ---
 
-{/* en: sha256:1202aa8dcc46 */}
+{/* en: sha256:2103fab89661 */}
 
 <ComponentPreview name="sheet-demo" />
 
@@ -34,11 +34,11 @@ import {
 
 ```tsx showLineNumbers
 <Sheet>
-  <SheetTrigger>Open</SheetTrigger>
+  <SheetTrigger>Edit agent</SheetTrigger>
   <SheetContent>
     <SheetHeader>
-      <SheetTitle>Are you absolutely sure?</SheetTitle>
-      <SheetDescription>This action cannot be undone.</SheetDescription>
+      <SheetTitle>Edit agent</SheetTitle>
+      <SheetDescription>Changes apply to the next session.</SheetDescription>
     </SheetHeader>
   </SheetContent>
 </Sheet>

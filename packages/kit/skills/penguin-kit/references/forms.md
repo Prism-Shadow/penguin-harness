@@ -292,7 +292,7 @@ NumberInput
 
 ## Select
 
-Pick one value from a list that opens from a button, for when the options are too many to show at once.
+Pick one value from a list behind a button, when there are too many to show.
 
 - Exports: `Select`, `SelectContent`, `SelectGroup`, `SelectItem`, `SelectLabel`, `SelectScrollDownButton`, `SelectScrollUpButton`, `SelectSeparator`, `SelectTrigger`, `SelectValue`
 - Base UI: https://base-ui.com/react/components/select
@@ -542,14 +542,14 @@ import { RadioGroup, RadioGroupItem } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<RadioGroup defaultValue="option-one">
+<RadioGroup defaultValue="default">
   <div className="flex items-center gap-3">
-    <RadioGroupItem value="option-one" id="option-one" />
-    <Label htmlFor="option-one">Option One</Label>
+    <RadioGroupItem value="default" id="density-default" />
+    <Label htmlFor="density-default">Default</Label>
   </div>
   <div className="flex items-center gap-3">
-    <RadioGroupItem value="option-two" id="option-two" />
-    <Label htmlFor="option-two">Option Two</Label>
+    <RadioGroupItem value="compact" id="density-compact" />
+    <Label htmlFor="density-compact">Compact</Label>
   </div>
 </RadioGroup>
 ```
@@ -792,7 +792,7 @@ When the popover opens, focus goes to the selected day, or today. Pass `initialF
 
 Picks a date or a range from a month grid.
 
-- Exports: `Calendar`, `CalendarDayButton`
+- Exports: `Calendar`, `CalendarDayButton`, `calendarDayLabel`
 - Base UI: https://react-day-picker.js.org
 - Full page, every example's source inline: `/docs/components/calendar.md` on the kit site
 

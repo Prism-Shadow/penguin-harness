@@ -14,42 +14,42 @@ import {
 
 export function TabsDemo() {
   return (
-    <Tabs defaultValue="overview" className="w-[400px]">
+    <Tabs defaultValue="sessions" className="w-[400px]">
       <TabsList>
-        <TabsTrigger value="overview">Overview</TabsTrigger>
-        <TabsTrigger value="analytics">Analytics</TabsTrigger>
-        <TabsTrigger value="reports">Reports</TabsTrigger>
+        <TabsTrigger value="sessions">Sessions</TabsTrigger>
+        <TabsTrigger value="usage">Usage</TabsTrigger>
+        <TabsTrigger value="machines">Machines</TabsTrigger>
         <TabsTrigger value="settings">Settings</TabsTrigger>
       </TabsList>
-      <TabsContent value="overview">
+      <TabsContent value="sessions">
         <Card>
           <CardHeader>
-            <CardTitle>Overview</CardTitle>
-            <CardDescription>Last 30 days</CardDescription>
+            <CardTitle>Sessions</CardTitle>
+            <CardDescription>Today</CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            12 sessions running, 3 waiting for approval.
+            3 running, 1 waiting for approval.
           </CardContent>
         </Card>
       </TabsContent>
-      <TabsContent value="analytics">
+      <TabsContent value="usage">
         <Card>
           <CardHeader>
-            <CardTitle>Analytics</CardTitle>
-            <CardDescription>Compared with last month</CardDescription>
+            <CardTitle>Usage</CardTitle>
+            <CardDescription>This month</CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Token use is up 25%.
+            $104.40 across 3 projects.
           </CardContent>
         </Card>
       </TabsContent>
-      <TabsContent value="reports">
+      <TabsContent value="machines">
         <Card>
           <CardHeader>
-            <CardTitle>Reports</CardTitle>
+            <CardTitle>Machines</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            5 reports are ready to export.
+            2 of 3 online. gpu-runner was last seen 2 days ago.
           </CardContent>
         </Card>
       </TabsContent>

@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/tabs#api-reference
 ---
 
-{/* en: sha256:78f36326fc14 */}
+{/* en: sha256:47f23caba158 */}
 
 
 <ComponentPreview
@@ -28,13 +28,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@prismshadow/penguin-k
 ```
 
 ```tsx showLineNumbers
-<Tabs defaultValue="account" className="w-[400px]">
+<Tabs defaultValue="sessions" className="w-[400px]">
   <TabsList>
-    <TabsTrigger value="account">Account</TabsTrigger>
-    <TabsTrigger value="password">Password</TabsTrigger>
+    <TabsTrigger value="sessions">Sessions</TabsTrigger>
+    <TabsTrigger value="usage">Usage</TabsTrigger>
   </TabsList>
-  <TabsContent value="account">Make changes to your account here.</TabsContent>
-  <TabsContent value="password">Change your password here.</TabsContent>
+  <TabsContent value="sessions">3 running, 1 waiting for approval.</TabsContent>
+  <TabsContent value="usage">$104.40 across 3 projects this month.</TabsContent>
 </Tabs>
 ```
 
@@ -60,13 +60,13 @@ Tabs
 **这里与 shadcn/ui 不同**：下划线是一个会滑到当前标签的指示器，所以触发器上的 `after:` class 不起作用。请从列表上给 `[data-slot=tabs-indicator]` 设置样式：
 
 ```tsx
-<Tabs defaultValue="overview">
+<Tabs defaultValue="sessions">
   <TabsList
     variant="line"
     className="[&_[data-slot=tabs-indicator]]:bg-primary"
   >
-    <TabsTrigger value="overview">Overview</TabsTrigger>
-    <TabsTrigger value="analytics">Analytics</TabsTrigger>
+    <TabsTrigger value="sessions">Sessions</TabsTrigger>
+    <TabsTrigger value="usage">Usage</TabsTrigger>
   </TabsList>
 </Tabs>
 ```

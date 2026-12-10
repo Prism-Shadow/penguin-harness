@@ -25,7 +25,10 @@ export default function AlertBannerDemo() {
       ) : null}
       <AlertBanner variant="destructive">
         <WifiOffIcon />
-        <AlertDescription>Lost the connection to build-box-02. Sessions on it are paused.</AlertDescription>
+        <AlertDescription>
+          Lost the connection to <span className="whitespace-nowrap">build-box-02</span>. Sessions on it are
+          paused.
+        </AlertDescription>
         <AlertAction>
           <Button size="xs" variant="outline">
             Reconnect

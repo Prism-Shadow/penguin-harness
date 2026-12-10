@@ -20,7 +20,7 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
-import { machineName, machines, sessionAge, sessions, type Lang, type SessionId } from "./demo-data"
+import { machineName, machines, sessionAge, sessionDay, sessionList, type Lang } from "./demo-data"
 
 export const meta = {
   description: {
@@ -46,7 +46,6 @@ const copy = {
     copy: "Copy install command",
     card: "Today",
     waiting: "waiting for you",
-    changed: "3 files changed",
     allow: "Allow once",
   },
   zh: {
@@ -61,20 +60,19 @@ const copy = {
     copy: "复制安装命令",
     card: "今天",
     waiting: "等你处理",
-    changed: "改动 3 个文件",
     allow: "仅本次允许",
   },
 }
 
-// Today's sessions, from the shared list (demo-data.ts): where each runs, and how long it has run.
-const rowIds: SessionId[] = ["migrate", "fixFlaky", "releaseNotes", "bumpVite"]
+// Today's four newest sessions, from the shared list (demo-data.ts, newest first): where each runs,
+// and how long ago it last did something.
+const todayRows = sessionList.filter((s) => sessionDay(s) === "today").slice(0, 4)
 const iconStatus = { running: "running", waiting: "pending", done: "success", failed: "error" } as const
 function rows(lang: Lang) {
   const t = copy[lang]
-  return rowIds.map((id) => {
-    const s = sessions[id]
+  return todayRows.map((s) => {
     const where = machineName(machines[s.machine], lang)
-    const what = s.status === "waiting" ? t.waiting : s.status === "done" ? t.changed : sessionAge(s, lang, true)
+    const what = s.status === "waiting" ? t.waiting : sessionAge(s, lang, true)
     return { status: iconStatus[s.status], title: s.title[lang], meta: `${where} · ${what}` }
   })
 }

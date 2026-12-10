@@ -28,7 +28,7 @@ export function PromptInputSelectDemo() {
     <div className="mx-auto w-full max-w-lg py-6">
       <PromptInput globalDrop onSubmit={() => {}}>
         <PromptInputBody>
-          <PromptInputTextarea placeholder="Drop a file anywhere on the page, or type..." />
+          <PromptInputTextarea placeholder="Drop a file anywhere on the page, or type…" />
         </PromptInputBody>
         <PromptInputFooter>
           <PromptInputTools>

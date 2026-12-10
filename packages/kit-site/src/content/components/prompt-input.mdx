@@ -1,6 +1,6 @@
 ---
 title: Prompt Input
-description: A message field with attachments, a toolbar and a send button that turns into a stop button.
+description: A message field with attachments and a toolbar, whose send button turns into stop.
 descriptionZh: "给 Agent 发消息的输入框，带附件和工具栏；生成时发送按钮变为停止按钮。"
 base: base
 component: true
@@ -31,7 +31,7 @@ import {
 
 ```tsx showLineNumbers
 <PromptInput onSubmit={({ text, files }) => console.log(text, files)}>
-  <PromptInputTextarea placeholder="Ask the agent to change your code..." />
+  <PromptInputTextarea placeholder="Ask the agent to change your code…" />
   <PromptInputFooter>
     <PromptInputTools />
     <PromptInputSubmit status="streaming" onStop={() => console.log("stop")} />

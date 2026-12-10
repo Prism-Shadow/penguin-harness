@@ -30,7 +30,10 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
-import { sessions } from "./demo-data"
+import { sessionChanges, sessions } from "./demo-data"
+
+// The waiting session and its changes (demo-data.ts): the same files the bento's Review card lists.
+const changes = sessionChanges(sessions.fixFlaky)
 
 export const meta = {
   description: {
@@ -56,7 +59,7 @@ const apps: { id: AppId; icon: LucideIcon }[] = [
 const copy = {
   en: {
     session: sessions.fixFlaky.title.en,
-    body: "The agent edited 4 files and is waiting for you to approve a shell command.",
+    body: `The agent edited ${changes.files} files and is waiting for you to approve a shell command.`,
     dock: "Side panel",
     open: "Open in the panel",
     newTab: "New tab",
@@ -65,14 +68,14 @@ const copy = {
       terminal: "$ pnpm test\n✓ 128 passed\nDone in 14.2s",
       browser: "localhost:5173 is serving the app.",
       files: "packages/kit/src — 112 files",
-      diff: "4 files changed, 38 insertions, 12 deletions",
+      diff: `${changes.files} files changed, ${changes.added} insertions, ${changes.removed} deletions`,
       logs: "[09:12:03] server listening on :7400",
       notes: "Ask about the retry budget before merging.",
     } as Record<AppId, string>,
   },
   zh: {
     session: sessions.fixFlaky.title.zh,
-    body: "Agent 改了 4 个文件，正在等你批准一条 shell 命令。",
+    body: `Agent 改了 ${changes.files} 个文件，正在等你批准一条 shell 命令。`,
     dock: "侧边面板",
     open: "在面板中打开",
     newTab: "新标签页",
@@ -81,7 +84,7 @@ const copy = {
       terminal: "$ pnpm test\n✓ 128 passed\nDone in 14.2s",
       browser: "localhost:5173 正在提供应用。",
       files: "packages/kit/src — 112 个文件",
-      diff: "4 个文件有改动，新增 38 行，删除 12 行",
+      diff: `${changes.files} 个文件有改动，新增 ${changes.added} 行，删除 ${changes.removed} 行`,
       logs: "[09:12:03] server listening on :7400",
       notes: "合并之前先问一下重试预算。",
     } as Record<AppId, string>,
@@ -166,7 +169,7 @@ export default function DockStartPage() {
               <TooltipContent>{t.dock}</TooltipContent>
             </Tooltip>
           </div>
-          <p className="text-muted-foreground flex-1 p-4 text-sm">{t.body}</p>
+          <p className="text-muted-foreground flex-1 p-4 text-sm text-pretty">{t.body}</p>
         </div>
         <Dock
           side={side}
