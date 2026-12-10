@@ -1,16 +1,17 @@
-# 释放被空闲淘汰和世代替换的会话运行时资源
+# 释放服务端在删除之外丢弃的会话运行时
 
 - **Date:** 2026-11-29
 - **Type:** fix
-- **Scope:** `server`
+- **Scope:** `server`, `library/platform`
 - **PR:** [#1971](https://github.com/Prism-Shadow/penguin-harness/pull/1971)
 - **Issue:** [#1970](https://github.com/Prism-Shadow/penguin-harness/issues/1970)
 
 [English](2026-11-29-session-runtime-dispose-leak.md)
 
-在空闲淘汰、Agent 或凭据变更触发的世代替换、未推进的模型切换清理以及与删除并发的加载中断路径中调用 `RuntimeSession` 的 `dispose()`，避免已连接的 stdio MCP 子进程、沙箱文件辅助进程和子代理句柄在服务端生命周期内持续泄漏。
+会话管理器在删除以外的原因丢弃运行时时，会对其调用释放，它启动的 stdio MCP 服务进程与沙箱辅助进程不再残留。
 
 ## 细节
 
-- 更新 `packages/server/src/runtime/session-manager.ts` 中的 `sweepIdle` 与 `tryDropStranded`，通过 `evictEntry` 释放被移除条目的运行时，在等待任务启动钩子期间固定活跃条目，并在 `evictingCleanups` 中跟踪尚未完成的清理 Promise 以供并发的 `beginSessionDeletion`、`beginAgentDeletion`、`beginProjectDeletion` / `abortProject` 和 `shutdown` 汇聚等待。
-- 更新 `packages/server/src/runtime/session-manager.ts` 中的 `ensureEntry` 与 `adopt`，按会话串行化并发加载（合并自愈 ID 别名锁链），对被替换的运行时执行退役或释放而不误伤相同实例或校验报错时的在线条目，按运行时身份过滤陈旧后台回调，并在 HMR 交接时对托管子会话的父条目改用弱引用。
+- 覆盖 `library/platform/src/session-manager.ts` 中的四条路径：空闲淘汰（`sweepIdle`）、Agent 配置或凭据变更后重新加载替换掉没有后台任务的空闲运行时、模型切换未推进而丢弃的运行时，以及被会话或 Agent 删除抢先的加载。
+- 每次这类释放在完成前都保持可追踪：期间开始的会话、Agent、Project 删除与 `shutdown` 会等待它结束，`sessionInUse` / `agentInUse` 也将该会话视为使用中。
+- 被替换但仍有后台进程或子 Agent 在运行的运行时，仍与此前一样保留为退役状态，直到这些任务结束。

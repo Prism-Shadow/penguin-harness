@@ -1,16 +1,17 @@
-# Dispose evicted and superseded Session runtimes
+# Dispose Session runtimes the server drops without a deletion
 
 - **Date:** 2026-11-29
 - **Type:** fix
-- **Scope:** `server`
+- **Scope:** `server`, `library/platform`
 - **PR:** [#1971](https://github.com/Prism-Shadow/penguin-harness/pull/1971)
 - **Issue:** [#1970](https://github.com/Prism-Shadow/penguin-harness/issues/1970)
 
 [中文版](2026-11-29-session-runtime-dispose-leak.zh.md)
 
-Disposed discarded `RuntimeSession` instances across idle eviction, Agent/credential generation replacement, unmoved model-switch cleanup, and loads aborted by a racing deletion so connected MCP stdio servers, sandboxed file helpers, and subagent handles are released instead of leaking for the server's lifetime.
+The Session manager disposed a runtime it dropped for a reason other than a deletion, so the stdio MCP server processes and the sandbox helper it had started no longer outlived it.
 
 ## Details
 
-- Updated `sweepIdle` and `tryDropStranded` in `packages/server/src/runtime/session-manager.ts` to dispose evicted entries through `evictEntry`, pin entries across awaited task-launch hooks, and track in-flight cleanup promises in `evictingCleanups` across racing `beginSessionDeletion`, `beginAgentDeletion`, `beginProjectDeletion` / `abortProject`, and `shutdown` calls.
-- Updated `ensureEntry` and `adopt` in `packages/server/src/runtime/session-manager.ts` to serialize concurrent loads per Session (joining self-healed ID aliases), retire or dispose superseded runtimes without touching identical or live residents on validation errors, guard stale background callbacks by runtime identity, and hold hosted-child parent references weakly across HMR handover.
+- Covered four paths in `library/platform/src/session-manager.ts`: idle eviction (`sweepIdle`), a reload after an Agent config or credential change that replaced an idle runtime with no background work, a model switch that dropped a runtime it did not move, and a load that a Session or Agent deletion overtook.
+- Kept each such disposal reachable until it settled: a Session, Agent or Project deletion and `shutdown` that began meanwhile waited for it, and `sessionInUse` / `agentInUse` reported the Session as in use.
+- A replaced runtime whose background processes or subagents were still running stayed retired, as before, until that work ended.
