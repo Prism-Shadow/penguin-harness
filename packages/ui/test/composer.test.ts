@@ -6,7 +6,6 @@
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import {
-  COMPOSER_TRANSFORMERS,
   ChipRow,
   ComposerCard,
   SendButton,
@@ -41,15 +40,9 @@ describe("ComposerCard", () => {
     const textarea = /<textarea\b[^>]*>/.exec(html)?.[0] ?? "";
     expect(textarea).toContain('rows="2"');
     expect(textarea).toContain('placeholder="Type a message"');
-    const order = [
-      "ATTACHED",
-      "CHIPS",
-      "<textarea",
-      'data-slot="composer-lexical"',
-      "TOOL",
-      "Type / for commands",
-      "ACTION",
-    ].map((s) => html.indexOf(s));
+    const order = ["ATTACHED", "CHIPS", "<textarea", "TOOL", "Type / for commands", "ACTION"].map(
+      (s) => html.indexOf(s),
+    );
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(order.every((i) => i >= 0)).toBe(true);
     // The hint shows only once the card is wide enough, and names itself on hover.
@@ -58,47 +51,6 @@ describe("ComposerCard", () => {
 
   it("draws no hint when there is none", () => {
     expect(card()).not.toContain("@lg:block");
-  });
-
-  it("renders a Lexical contenteditable surface paired with the backing textarea", () => {
-    const nonEmpty = renderStatic(
-      createElement(ComposerCard, {
-        textarea: {
-          value: "draft text",
-          placeholder: "Type a message",
-          onChange: noop,
-        },
-      }),
-    );
-    expect(nonEmpty).toContain('data-slot="composer-lexical"');
-    expect(nonEmpty).toContain('data-lexical-editor="true"');
-    expect(nonEmpty).toContain('role="textbox"');
-    expect(nonEmpty).toContain('aria-multiline="true"');
-    expect(nonEmpty).toContain('data-empty="false"');
-    expect(nonEmpty).toContain('data-placeholder="Type a message"');
-
-    const empty = renderStatic(
-      createElement(ComposerCard, {
-        textarea: { value: "", placeholder: "Type a message", onChange: noop },
-      }),
-    );
-    expect(empty).toContain('data-empty="true"');
-  });
-});
-
-describe("COMPOSER_TRANSFORMERS", () => {
-  it("curates code-safe Markdown shortcut transformers and omits underscore emphasis", () => {
-    const textFormatTags = COMPOSER_TRANSFORMERS.flatMap((t) =>
-      t.type === "text-format" ? [t.tag] : [],
-    );
-    expect(textFormatTags).toContain("**");
-    expect(textFormatTags).toContain("*");
-    expect(textFormatTags).toContain("***");
-    expect(textFormatTags).toContain("`");
-    expect(textFormatTags).toContain("~~");
-    expect(textFormatTags).not.toContain("_");
-    expect(textFormatTags).not.toContain("__");
-    expect(textFormatTags).not.toContain("___");
   });
 });
 

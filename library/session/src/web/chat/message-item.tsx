@@ -23,7 +23,6 @@ import {
   MessageBubble,
   MessageMeta,
   MessageRow,
-  Prose,
   RetryActions,
   TextAction,
   useCountdown,
@@ -289,15 +288,6 @@ function linkifySessionIds(text: string): ReactNode {
   return parts;
 }
 
-function linkifySessionMarkdown(text: string): string {
-  const withCheckboxes = text.replace(/^(\s*-\s+)\[\](\s+)/gm, "$1[ ]$2");
-  return withCheckboxes.replace(USER_SESSION_ID_RE, (sid, offset: number, src: string) => {
-    const prev = offset > 0 ? src[offset - 1] : "";
-    if (prev === "/" || prev === "[" || prev === "(" || prev === "`") return sid;
-    return `[${sid}](/chat/${sid})`;
-  });
-}
-
 export function MessageItem({
   item,
   ctx,
@@ -368,11 +358,7 @@ export function MessageItem({
           {(text || carried) && (
             <MessageRow>
               {carried && <SentAttachments images={shown} files={files} size="md" />}
-              {text && (
-                <MessageBubble variant="user">
-                  <Prose variant="flush" text={linkifySessionMarkdown(text)} />
-                </MessageBubble>
-              )}
+              {text && <MessageBubble variant="user">{linkifySessionIds(text)}</MessageBubble>}
               <SentMessageMeta atMs={item.atMs} {...(text ? { copyText: text } : {})} />
             </MessageRow>
           )}

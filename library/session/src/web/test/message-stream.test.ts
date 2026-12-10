@@ -546,6 +546,13 @@ describe("MessageStream prompts with attachments", () => {
     expect(html.indexOf("BBBB")).toBeLessThan(html.indexOf("Why is this red?"));
   });
 
+  it("a prompt's Markdown is shown as typed, not rendered", () => {
+    const text = "# Plan\n* **not bold** and `not code`\n2*3*4 in C:\\temp\\*.txt";
+    const html = stream([{ kind: "user_text", id: 1, text }]);
+    expect(html).toContain("# Plan\n* **not bold** and `not code`\n2*3*4 in C:\\temp\\*.txt");
+    expect(html).not.toMatch(/<(h1|strong|code|em|li)\b/);
+  });
+
   it("a prompt with only images is one message", () => {
     const html = stream([
       image(1, "data:image/png;base64,AAAA"),
@@ -578,22 +585,6 @@ describe("MessageStream prompts with attachments", () => {
     ]);
     expect(anchorCount(html)).toBe(2);
     expect(html.indexOf("AAAA")).toBeGreaterThan(html.indexOf("Answer."));
-  });
-
-  it("renders static Markdown in user_text prompts while linking bare session ids", () => {
-    const sid = "session-2026-04-01-12-00-00-abcdef12";
-    const html = stream([
-      {
-        kind: "user_text",
-        id: 1,
-        text: `# 接口重构方案\n> 引用说明\n- [] 待办项\n- [x] 支持 **加粗** 与 \`code\`，参考 ${sid}`,
-      },
-    ]);
-    expect(html).toContain("<h1>接口重构方案</h1>");
-    expect(html).toContain("<blockquote>");
-    expect(html).toContain("<strong>加粗</strong>");
-    expect(html).toContain("<code>code</code>");
-    expect(html).toContain(`href="/chat/${sid}"`);
   });
 });
 
