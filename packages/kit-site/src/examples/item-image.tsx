@@ -10,20 +10,20 @@ import {
 
 const attachments = [
   {
-    name: "login-error.png",
-    session: "Refactor auth",
+    name: "session-list-failure.png",
+    session: "Fix flaky e2e in session list",
     size: "184 KB",
     src: "https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=120&auto=format&fit=crop&q=80",
   },
   {
-    name: "dashboard-before.png",
-    session: "Redesign the usage page",
+    name: "settings-before.png",
+    session: "Migrate settings forms to Field",
     size: "1.2 MB",
     src: "https://images.unsplash.com/photo-1497215728101-856f4ea42174?w=120&auto=format&fit=crop&q=80",
   },
   {
-    name: "whiteboard.jpg",
-    session: "Plan the release",
+    name: "release-whiteboard.jpg",
+    session: "Draft release notes for 0.3",
     size: "640 KB",
     src: "https://images.unsplash.com/photo-1497366811353-6870744d04b2?w=120&auto=format&fit=crop&q=80",
   },

@@ -10,13 +10,15 @@ import {
   ItemTitle,
 } from "@prismshadow/penguin-kit"
 
+import { machines, pluginUpdates } from "../blocks/demo-data"
+
 export function ItemDemo() {
   return (
     <div className="flex w-full max-w-md flex-col gap-6">
       <Item variant="outline">
         <ItemContent>
-          <ItemTitle>build-box-02</ItemTitle>
-          <ItemDescription>SSH · 2 sessions</ItemDescription>
+          <ItemTitle>{machines.buildBox.name}</ItemTitle>
+          <ItemDescription>{`SSH · ${machines.buildBox.sessions} sessions`}</ItemDescription>
         </ItemContent>
         <ItemActions>
           <Button variant="outline" size="sm">
@@ -29,7 +31,7 @@ export function ItemDemo() {
           <PlugIcon className="size-5" />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>3 plugins have updates</ItemTitle>
+          <ItemTitle>{`${pluginUpdates} plugins have updates`}</ItemTitle>
         </ItemContent>
         <ItemActions>
           <ChevronRightIcon className="size-4" />

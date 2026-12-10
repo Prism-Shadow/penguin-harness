@@ -10,6 +10,8 @@ import {
   ItemTitle,
 } from "@prismshadow/penguin-kit"
 
+import { sessions } from "../blocks/demo-data"
+
 export function ItemIcon() {
   return (
     <div className="flex w-full max-w-lg flex-col gap-6">
@@ -20,7 +22,7 @@ export function ItemIcon() {
         <ItemContent>
           <ItemTitle>Approval waiting</ItemTitle>
           <ItemDescription>
-            Wants to run <code className="font-mono">git push origin main</code>
+            Wants to run <code className="font-mono">{sessions.fixFlaky.waitingFor!.command}</code>
           </ItemDescription>
         </ItemContent>
         <ItemActions>

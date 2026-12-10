@@ -15,18 +15,23 @@ import {
   ItemTitle,
 } from "@prismshadow/penguin-kit"
 
+import { teammates } from "../blocks/demo-data"
+
+const { mira, leo, ada } = teammates
+const picture = (src: string) => `${import.meta.env.BASE_URL}${src}`
+
 export function ItemAvatar() {
   return (
     <div className="flex w-full max-w-lg flex-col gap-6">
       <Item variant="outline">
         <ItemMedia>
           <Avatar className="size-10">
-            <AvatarImage src={`${import.meta.env.BASE_URL}avatars/10.png`} alt="" />
-            <AvatarFallback>AW</AvatarFallback>
+            <AvatarImage src={picture(ada.avatar)} alt="" />
+            <AvatarFallback>{ada.initials}</AvatarFallback>
           </Avatar>
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>Ada Wu</ItemTitle>
+          <ItemTitle>{ada.name}</ItemTitle>
           <ItemDescription>Last active 5 months ago</ItemDescription>
         </ItemContent>
         <ItemActions>
@@ -44,25 +49,22 @@ export function ItemAvatar() {
         <ItemMedia>
           <div className="flex -space-x-2 *:data-[slot=avatar]:ring-2 *:data-[slot=avatar]:ring-background *:data-[slot=avatar]:grayscale">
             <Avatar>
-              <AvatarImage src={`${import.meta.env.BASE_URL}avatars/02.png`} alt="Mira Chen" />
-              <AvatarFallback>MC</AvatarFallback>
+              <AvatarFallback>{mira.initials}</AvatarFallback>
             </Avatar>
             <Avatar className="hidden sm:flex">
-              <AvatarImage
-                src={`${import.meta.env.BASE_URL}avatars/03.png`}
-                alt="Leo Park"
-              />
-              <AvatarFallback>LP</AvatarFallback>
+              <AvatarImage src={picture(leo.avatar)} alt={leo.name} />
+              <AvatarFallback>{leo.initials}</AvatarFallback>
             </Avatar>
             <Avatar className="hidden sm:flex">
-              <AvatarFallback>S</AvatarFallback>
+              <AvatarImage src={picture(ada.avatar)} alt={ada.name} />
+              <AvatarFallback>{ada.initials}</AvatarFallback>
             </Avatar>
           </div>
         </ItemMedia>
         <ItemContent className="basis-56">
           <ItemTitle>3 teammates not invited</ItemTitle>
           <ItemDescription>
-            Mira, Leo and Sam can’t see this Project yet.
+            Mira, Leo and Ada can’t see this Project yet.
           </ItemDescription>
         </ItemContent>
         <ItemActions>
