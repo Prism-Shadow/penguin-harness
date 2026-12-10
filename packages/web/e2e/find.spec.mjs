@@ -35,8 +35,8 @@ const HITS = 4;
 const REPLY = "Command finished";
 
 /** Points the user's Project at the mock LLM; returns a factory for fresh sessions in it. */
-async function setup(page) {
-  await provisionAndLogin(page.request, U, P);
+async function setup(page, userId = U) {
+  await provisionAndLogin(page.request, userId, P);
   const projects = await (await page.request.get(`${BASE}/api/projects`)).json();
   const projectId = projects.projects[0].projectId;
   const put = await page.request.put(`${BASE}/api/projects/${projectId}/models`, {
@@ -93,7 +93,7 @@ test("Ctrl+F scopes to the focused area, Ctrl+Shift+F searches them all", async 
 
   // --- Ctrl+F: the focus is in the composer, which is in no region at all, so the conversation is
   //     the fallback. Typing counts but does not move the page. ---
-  await page.keyboard.press("Control+f");
+  await page.keyboard.press("ControlOrMeta+f");
   await expect(bar).toBeVisible();
   await input.fill("findmarker");
   await expect(bar.getByText(`1/${HITS}`, { exact: true })).toBeVisible();
@@ -121,12 +121,12 @@ test("Ctrl+F scopes to the focused area, Ctrl+Shift+F searches them all", async 
   await expect(bar.getByText(`1/${HITS}`, { exact: true })).toBeVisible();
 
   // The bar is no Escape layer, so the other global shortcuts still run while it is open: the
-  // sidebar folds away and comes back (Ctrl+Alt+1), from inside the query field.
+  // sidebar folds away and comes back (Ctrl+B), from inside the query field.
   const sidebarRegion = page.locator('[data-find-region="sessions"]');
   await expect(sidebarRegion).toBeVisible();
-  await input.press("Control+Alt+1");
+  await input.press("ControlOrMeta+b");
   await expect(sidebarRegion).toBeHidden();
-  await input.press("Control+Alt+1");
+  await input.press("ControlOrMeta+b");
   await expect(sidebarRegion).toBeVisible();
 
   // Escape closes it, and the paint goes with it.
@@ -137,7 +137,7 @@ test("Ctrl+F scopes to the focused area, Ctrl+Shift+F searches them all", async 
   );
 
   // --- Ctrl+Shift+F: every region at once, as a list. ---
-  await page.keyboard.press("Control+Shift+f");
+  await page.keyboard.press("ControlOrMeta+Shift+f");
   await expect(bar).toBeVisible();
   await input.fill("findmarker");
   const rows = bar.getByRole("option");
@@ -156,7 +156,7 @@ test("Ctrl+F scopes to the focused area, Ctrl+Shift+F searches them all", async 
   await sessions.getByRole("button").filter({ hasText: TITLE }).first().click();
   await expect(page.getByPlaceholder(/输入消息/)).toBeVisible();
 
-  await page.keyboard.press("Control+f");
+  await page.keyboard.press("ControlOrMeta+f");
   await expect(bar).toBeVisible();
   await input.fill("findmarker");
   await expect(bar.getByText("无结果", { exact: true })).toBeVisible();
@@ -188,7 +188,7 @@ test("a match inside a collapsed work group is found, and the group folds back w
 
   // A search of the conversation opens the group once the query settles, and the hit is counted.
   await ta.click();
-  await page.keyboard.press("Control+f");
+  await page.keyboard.press("ControlOrMeta+f");
   await input.fill(STEP);
   await expect(group).toHaveAttribute("aria-expanded", "true");
   await expect(bar.getByText("1/1", { exact: true })).toBeVisible();
@@ -197,19 +197,47 @@ test("a match inside a collapsed work group is found, and the group folds back w
   // searched area opens its groups.
   const sessions = page.locator('[data-find-region="sessions"]');
   await sessions.getByRole("button").filter({ hasText: TITLE }).first().click();
-  await page.keyboard.press("Control+f");
+  await page.keyboard.press("ControlOrMeta+f");
   await expect(bar.getByText("无结果", { exact: true })).toBeVisible();
   await expect(group).toHaveAttribute("aria-expanded", "false");
 
   // Back in the conversation it opens again, and closing the bar folds it: the reader never
   // opened it.
   await ta.click();
-  await page.keyboard.press("Control+f");
+  await page.keyboard.press("ControlOrMeta+f");
   await expect(group).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Escape");
   await expect(bar).toHaveCount(0);
   await expect(group).toHaveAttribute("aria-expanded", "false");
   await expect(step).toHaveCount(0);
+});
+
+test("transcript find searches folded compact details and restores the closed group", async ({
+  page,
+}) => {
+  const newSession = await setup(page, "findcompact");
+  const prefs = await page.request.put(`${BASE}/api/me/prefs`, {
+    data: { activityDisplayMode: "compact" },
+  });
+  expect(prefs.ok()).toBe(true);
+  await page.goto(`${BASE}/chat/${await newSession()}`);
+  const input = page.getByPlaceholder(/输入消息/);
+  await input.fill("activity pages test");
+  await input.press("Enter");
+  await expect(page.getByText("Both tools finished.", { exact: true })).toBeVisible();
+  const group = page.locator(".ui-frame[data-step-view]"),
+    count = group.locator("[data-step-count]");
+  await expect(count).toHaveText("2 步");
+  await input.focus();
+  await page.keyboard.press("ControlOrMeta+f");
+  const bar = page.getByRole("search");
+  await bar.locator("input").fill("I will check the first entry");
+  await expect(group).toHaveAttribute("data-step-view", "find");
+  await expect(group.getByText("I will check the first entry.", { exact: true })).toBeVisible();
+  await expect(bar.getByText("1/1", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(count).toHaveText("2 步");
+  await expect(group.locator(".ui-tree > [data-depth]")).toHaveCount(0);
 });
 
 test("load and keep searching backfills earlier turns and lands on the nearest hit above", async ({
@@ -237,7 +265,7 @@ test("load and keep searching backfills earlier turns and lands on the nearest h
 
   const bar = page.getByRole("search");
   const input = bar.locator("input");
-  await page.keyboard.press("Control+f");
+  await page.keyboard.press("ControlOrMeta+f");
   await input.fill("zebracorn");
   await expect(bar.getByText("1/1", { exact: true })).toBeVisible();
   await expect(bar.getByText("更早的内容尚未加载")).toBeVisible();
@@ -248,4 +276,32 @@ test("load and keep searching backfills earlier turns and lands on the nearest h
   await expect(bar.getByText("2/3", { exact: true })).toBeVisible();
   await expect(page.getByText("zebracorn two")).toBeInViewport();
   await expect(bar.getByText("更早的内容尚未加载")).toHaveCount(0);
+});
+
+test("the sidebar shortcut works while composing and leaves rich-text formatting to its editor", async ({
+  page,
+}) => {
+  const makeSession = await setup(page);
+  await page.goto(`${BASE}/chat/${await makeSession()}`);
+  const composer = page.getByPlaceholder(/输入消息/);
+  const sidebar = page.locator('[data-find-region="sessions"]');
+  await composer.fill("Keep this draft.");
+  await composer.press("ControlOrMeta+b");
+  await expect(sidebar).toBeHidden();
+  await expect(composer).toHaveValue("Keep this draft.");
+  await composer.press("ControlOrMeta+b");
+  await expect(sidebar).toBeVisible();
+
+  const editor = page.locator("[data-shortcut-test-editor]");
+  await page.evaluate(() => {
+    const element = document.createElement("div");
+    element.contentEditable = "true";
+    element.setAttribute("data-shortcut-test-editor", "");
+    document.body.append(element);
+    element.focus();
+  });
+  await editor.press("ControlOrMeta+b");
+  await expect(sidebar).toBeVisible();
+  await page.keyboard.type("Bold");
+  await expect(editor.locator("b,strong")).toHaveText("Bold");
 });

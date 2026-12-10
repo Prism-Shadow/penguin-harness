@@ -34,6 +34,7 @@ import type {
   Role,
   SessionMetaMessage,
   SessionMetaPayload,
+  SessionUpdatePayload,
   StopReason,
   StreamEventType,
   SubagentPayload,
@@ -254,6 +255,13 @@ export function taskEnd(): AmspRecord<TaskEndPayload> {
   return event({ type: "task_end" });
 }
 
+/** Session update event: the new value of each Session-level setting that changed (produced by the Session; see SessionUpdatePayload). */
+export function sessionUpdate(
+  update: Omit<SessionUpdatePayload, "type">,
+): AmspRecord<SessionUpdatePayload> {
+  return event({ type: "session_update", ...update });
+}
+
 /**
  * request begin event: marks the start of one LLM Request, stamped with the effective thinking
  * level the request goes out at (omitted when none is sent).
@@ -307,7 +315,7 @@ export function compactionBegin(args: {
   });
 }
 
-/** compaction end event: carries the compaction result (non-`completed` means compaction was abandoned and the original context is kept), plus its share of the RetryDetail block (final attempt ordinal; last error_message detail on failures). */
+/** compaction end event: carries the compaction result (non-`completed` means compaction was abandoned and the original context is kept), plus its share of the RetryDetail block (final attempt ordinal; last error_message detail on failures) and, on a completion without a full summary, the hand-off the next context opened with. */
 export function compactionEnd(args: {
   reason: CompactionReason;
   mode: CompactionMode;
@@ -315,6 +323,7 @@ export function compactionEnd(args: {
   attempt?: number;
   errorCode?: ErrorCode;
   errorMessage?: string;
+  handoff?: { text: string; tracePath?: string };
 }): AmspRecord<CompactionEndPayload> {
   return event({
     type: "compaction_end",
@@ -324,6 +333,14 @@ export function compactionEnd(args: {
     ...(args.attempt !== undefined ? { attempt: args.attempt } : {}),
     ...(args.errorCode !== undefined ? { error_code: args.errorCode } : {}),
     ...(args.errorMessage !== undefined ? { error_message: args.errorMessage } : {}),
+    ...(args.handoff !== undefined
+      ? {
+          handoff: {
+            text: args.handoff.text,
+            ...(args.handoff.tracePath !== undefined ? { trace_path: args.handoff.tracePath } : {}),
+          },
+        }
+      : {}),
   });
 }
 

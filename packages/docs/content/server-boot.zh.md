@@ -154,7 +154,7 @@ createInner
 
 插件是一组模块，与 harness 自身的构成单位相同，写法也相同：`@Component` / `@Module` 类，字段上是 `@Use` / `@Provide` / `@Bind`。
 
-包的 manifest 是生成的，不是手写的：包的构建对自己的 tsconfig 运行 `gen-ifaces`，把生成的 `ifaces.json` 放在 `package.json` 旁一起发布。这张表就是包的模块载荷；一个包列进某个 Project 的 `[plugins]` 表，就是插件。
+包的 manifest 是生成的，不是手写的：包的构建对自己的 tsconfig 运行 `penguin-kit build`，把生成的 `ifaces.json` 放在 `package.json` 旁一起发布。这张表就是包的模块载荷；一个包列进某个 Project 的 `[plugins]` 表，就是插件。
 
 默认导出是 `{ modules?: [<class>, …], replaces?: [<class>, …] }`：
 

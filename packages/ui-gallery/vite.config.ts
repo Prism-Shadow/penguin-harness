@@ -27,20 +27,32 @@
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RSI_WORKBENCH_SEEDS, rsiWorkbenchSeedsDir } from "./src/app/mock/rsi-workbench-seeds";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
-import { BOOT_SCRIPT } from "../ui/src/boot";
+import { STATIC_BOOT_SCRIPT } from "../ui/src/boot";
 import { penguinUi } from "../ui/src/vite-plugin";
-import { dropNonWoff2FontSources } from "../web/vite.config";
+import { dropNonWoff2FontSources, libraryWebAliases } from "../web/vite.config";
 import { storageSeedScript } from "./src/app/frame";
+import { workbenchAssets } from "./src/app/mock/workbench-assets";
 import { mockWebNetwork } from "./src/app/mock/vite-plugin";
 import { deepPagePaths } from "./src/lib/page-paths";
 
 const at = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 
 function watchPackageSources(): Plugin {
-  const roots = [at("../ui/src/"), at("../web/src/")];
+  // The app's sources include the library domains' web halves (the alias table compiles them
+  // in), so a new file there invalidates the sheets too.
+  const libraries = path.resolve(at("../../"), "library");
+  const libraryWebRoots = fs
+    .readdirSync(libraries, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => path.join(libraries, entry.name, "src", "web"))
+    .filter((web) => fs.existsSync(web));
+  const roots = [at("../ui/src/"), at("../web/src/"), ...libraryWebRoots];
   const stylesheets = [
     at("./src/styles.css"),
     at("./src/app/app.css"),
@@ -66,11 +78,15 @@ function watchPackageSources(): Plugin {
   };
 }
 
-/** The framed documents, which open with two inline scripts, in the order a frame needs them. */
+/**
+ * The framed documents, which open with two inline scripts, in the order a frame needs them. The
+ * pre-paint script is the static one: the gallery is a static site with no theme server, so its
+ * frames never link an imported pack.
+ */
 const FRAME_DOCUMENTS = ["app.html", "lib.html"];
 
 function frameDocument(): Plugin {
-  const scripts = `${storageSeedScript()};${BOOT_SCRIPT}`;
+  const scripts = `${storageSeedScript()};${STATIC_BOOT_SCRIPT}`;
   return {
     name: "penguin:gallery-frame-document",
     transformIndexHtml: {
@@ -122,6 +138,7 @@ export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
   plugins: [
     mockWebNetwork(),
+    workbenchAssets(),
     react(),
     tailwindcss(),
     penguinUi(),
@@ -130,10 +147,16 @@ export default defineConfig({
     pageShells(),
     watchPackageSources(),
   ],
-  resolve: { dedupe: ["react", "react-dom"] },
+  resolve: {
+    alias: [
+      ...libraryWebAliases,
+      { find: RSI_WORKBENCH_SEEDS, replacement: rsiWorkbenchSeedsDir() },
+    ],
+    dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
+  },
   // The app's module classes use standard decorators; the dev server must lower them, as in
   // the app's own config.
-  esbuild: { target: "es2022" },
+  esbuild: { target: "es2022", jsx: "automatic" },
   build: {
     // Never inline a font, as in the web app: a small slice would otherwise sit in the
     // stylesheet as a data: URI, whatever theme is shown.

@@ -5,6 +5,8 @@
  * SiteLocaleProvider (app.tsx), which calls `setActiveStrings`, and SiteLocaleScope remounts
  * the tree keyed by locale — keep `S.x` reads inside components. Doc page bodies are Markdown files under content/, not here.
  */
+import type { DocsSectionDef } from "./nav";
+
 export const zh = {
   siteName: "PenguinHarness",
 
@@ -17,9 +19,11 @@ export const zh = {
     plugins: "插件",
     benchmarks: "评估集",
     leaderboards: "榜单",
+    rfcs: "RFCs",
     amsp: "AMSP",
     docs: "文档",
-    gallery: "画廊",
+    gallery: "主题包",
+    more: "更多",
     github: "GitHub",
     openMenu: "打开菜单",
     closeMenu: "关闭菜单",
@@ -45,7 +49,7 @@ export const zh = {
     advanced: "进阶功能",
     design: "工作原理",
     reference: "参考",
-  } as Record<string, string>,
+  } satisfies Record<DocsSectionDef["id"], string>,
 
   doc: {
     toc: "本页目录",
@@ -55,6 +59,7 @@ export const zh = {
     next: "下一页",
     notFound: "页面不存在",
     backHome: "返回文档首页",
+    apiReference: "API 参考",
   },
 
   search: {

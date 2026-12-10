@@ -1,16 +1,17 @@
 /**
- * Desktop mode: a server the desktop shell spawned with a one-shot token.
+ * Desktop mode on the assembled server: a server the desktop shell spawned with a one-shot
+ * token.
  *
  * - The shell's token redeems once for a cookie session in desktop mode; a replay, a wrong or a
  *   missing token goes back to the login page without spending the real one.
  * - Outside desktop mode the claim route refuses a shell token, and /api/me says so.
- * - The shutdown endpoint takes the token as a Bearer, repeatedly, and runs the registered
- *   handler after answering; a wrong or missing token is 401, and a plain server has no such
- *   route.
  * - The single-user guard closes the user-management surface and the Project-member surface,
  *   even to a fully authorized admin session, and creates nobody.
  * - The shell's own session may set the password without the old one, but an old one it does
  *   give is still checked; a password session in desktop mode keeps needing it.
+ *
+ * The shutdown endpoint and the window relay moved with the route groups that own them:
+ * library/setting/test/desktop.test.ts, mounted standalone over a real DesktopService.
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -80,66 +81,6 @@ describe("desktop claim", () => {
       expect(((await me.json()) as MeResponse).desktopMode).toBe(false);
     } finally {
       await t.cleanup();
-    }
-  });
-});
-
-describe("desktop shutdown endpoint", () => {
-  it("accepts the Bearer token repeatedly and triggers the registered handler", async () => {
-    const t = await createDesktopApp();
-    try {
-      let requested = 0;
-      let shutdownRequested!: () => void;
-      const handled = new Promise<void>((resolve) => (shutdownRequested = resolve));
-      t.deps.desktop!.onShutdownRequest(() => {
-        requested += 1;
-        shutdownRequested();
-      });
-      const res = await t.app.request("/api/desktop/shutdown", {
-        method: "POST",
-        headers: { authorization: `Bearer ${TEST_DESKTOP_TOKEN}` },
-      });
-      expect(res.status).toBe(202);
-      // The route defers the trigger so the 202 can flush first: the handler runs after it.
-      await handled;
-      expect(requested).toBe(1);
-
-      // Unlike the login token, the shutdown credential is NOT one-shot.
-      const again = await t.app.request("/api/desktop/shutdown", {
-        method: "POST",
-        headers: { authorization: `Bearer ${TEST_DESKTOP_TOKEN}` },
-      });
-      expect(again.status).toBe(202);
-    } finally {
-      await t.cleanup();
-    }
-  });
-
-  it("rejects wrong or missing tokens, and does not exist outside desktop mode", async () => {
-    const t = await createDesktopApp();
-    try {
-      const wrong = await t.app.request("/api/desktop/shutdown", {
-        method: "POST",
-        headers: { authorization: "Bearer nope" },
-      });
-      expect(wrong.status).toBe(401);
-      const missing = await t.app.request("/api/desktop/shutdown", { method: "POST" });
-      expect(missing.status).toBe(401);
-    } finally {
-      await t.cleanup();
-    }
-
-    const plain = await createTestApp();
-    try {
-      // Outside desktop mode the route is not mounted, and /api/desktop is the runtime's
-      // own namespace (the business platform declines it wholesale): an honest 404.
-      const res = await plain.app.request("/api/desktop/shutdown", {
-        method: "POST",
-        headers: { authorization: `Bearer ${TEST_DESKTOP_TOKEN}` },
-      });
-      expect(res.status).toBe(404);
-    } finally {
-      await plain.cleanup();
     }
   });
 });
@@ -220,6 +161,30 @@ describe("desktop-session password change", () => {
       expect(res.status).toBe(400);
     } finally {
       await t.cleanup();
+    }
+  });
+});
+
+describe("/api/desktop/window on the assembled server", () => {
+  it("requires authentication in desktop mode and does not exist outside desktop mode", async () => {
+    const desktop = await createDesktopApp();
+    try {
+      const anon = await desktop.app.request("/api/desktop/window", { method: "POST" });
+      expect(anon.status).toBe(401);
+    } finally {
+      await desktop.cleanup();
+    }
+
+    const plain = await createTestApp();
+    try {
+      const admin = await loginAdmin(plain.app);
+      const outside = await plain.app.request("/api/desktop/window", {
+        method: "POST",
+        headers: { cookie: admin.cookie },
+      });
+      expect(outside.status).toBe(404);
+    } finally {
+      await plain.cleanup();
     }
   });
 });

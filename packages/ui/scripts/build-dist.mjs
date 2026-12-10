@@ -3,8 +3,8 @@
  * Builds what the package publishes, and the Workbench runtime the Web App carries:
  *
  *   dist/index.js, dist/highlighter.js, dist/chunks/   ES modules for a bundler: React and every npm
- *                                                     dependency stay imports, @prismshadow/a2ui is
- *                                                     bundled, and no module imports CSS
+ *                                                     dependency stay imports, A2UI is bundled, and no
+ *                                                     module imports CSS
  *   dist/index.d.ts, dist/highlighter.d.ts             one declaration file per entry, the a2ui
  *                                                     types inlined
  *   dist/styles.css, dist/assets/                      the precompiled stylesheet, KaTeX's woff2
@@ -62,6 +62,8 @@ const { version } = JSON.parse(readFileSync(join(PKG, "package.json"), "utf8"));
 
 const ENTRIES = {
   index: "src/index.ts",
+  a2ui: "src/a2ui.ts",
+  "chat-markdown": "src/markdown/index.ts",
   highlighter: "src/components/content/code-block/highlighter-core.ts",
 };
 
@@ -85,7 +87,9 @@ const REACT_SPECIFIERS = Object.keys(RUNTIME_IMPORTS).filter(
 const RUNTIME_TYPE_PACKAGES = ["@types/react", "@types/react-dom", "csstype"];
 
 const isBare = (spec) => !spec.startsWith(".") && !isAbsolute(spec) && !spec.startsWith("\0");
-/** Bundled into the published JS: the A2UI grammar, a devDependency the tarball never imports. */
+/**
+ * The published JS bundles the A2UI grammar. The chat dialect’s micromark dependencies stay imports.
+ */
 const isBundled = (spec) => spec === "@prismshadow/a2ui" || spec.startsWith("@prismshadow/a2ui/");
 
 /** Keeps every npm dependency an import of the published modules. */

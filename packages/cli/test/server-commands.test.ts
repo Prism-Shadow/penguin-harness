@@ -3,18 +3,29 @@
  * server: run (foreground/background/json, goal exit codes and round lines, the `cli` source
  * of every Session it creates and the retired `--source`, `--title`), session ls, session
  * input (steer vs task), session log, agent ls/create, project ls, cost, schedule ls.
+ *
+ * Refusals that name the fix, where the case happens:
+ * - Given a server that refuses a request with no credential, when no API token is available,
+ *   then the error names PENGUIN_API_TOKEN and the token file it looked for.
+ * - Given schedule add with --session-id and a new-session flag, or schedule update with --enable
+ *   and --disable, the command is refused before any request, naming the flags that collide.
+ * - A log tail starting inside a compaction hides its draft in text and retains all raw JSON records.
+ * - Given session log --timeout without -f, it is refused before any request, naming -f/--follow.
  */
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   assistantText,
+  compactionBegin,
+  compactionEnd,
   hookEvent,
   partialText,
   userText,
   type AmspRecord,
 } from "@prismshadow/penguin-core";
+import { apiTokenPath, getMessages } from "@prismshadow/penguin-server/cli";
 import { cli } from "../src/index.js";
-import { getMessages } from "../src/i18n.js";
+
 import { SESSION_TITLE_MAX } from "../src/server-session.js";
 import { FakeServer } from "./fake-server.js";
 
@@ -58,6 +69,7 @@ afterEach(() => {
 });
 
 const out = () => stdout.join("");
+const err = () => stderr.join("");
 
 describe("penguin run", () => {
   it("creates a Session (client:'cli'), posts the task, renders the reply, exits 0", async () => {
@@ -226,11 +238,66 @@ describe("penguin session ls", () => {
     expect(out()).toContain(run.sessionId.slice(-8));
   });
 
+  it("cuts a long title before an emoji that straddles the 40th character", async () => {
+    // A cut between an emoji's two UTF-16 halves would print a lone half, which shows as `�`.
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-e3010001",
+      title: `${"x".repeat(39)}\u{1F680} and more`,
+    });
+    expect(await cli(["session", "ls"])).toBe(0);
+    expect(out()).toContain(`${"x".repeat(39)}  `);
+  });
+
   it("--json prints the raw rows", async () => {
     server.addSession({});
     await cli(["session", "ls", "--json"]);
     const rows = JSON.parse(out()) as Array<{ sessionId: string }>;
     expect(rows).toHaveLength(1);
+  });
+
+  it("lists the most recently active Session first, across agents, the higher id first on a tie", async () => {
+    server.agents.push({ ...server.agents[0]!, agentId: "helper", name: "Helper" });
+    const at = (hour: string) => `2026-08-25T${hour}:00:00.000Z`;
+    // Created first, active last: activity, not creation, puts it on top.
+    server.addSession({
+      sessionId: "session-2026-08-25-08-00-00-0a000001",
+      createdAt: at("08"),
+      lastActiveAt: at("12"),
+    });
+    server.addSession({
+      sessionId: "session-2026-08-25-09-00-00-0b000002",
+      createdAt: at("09"),
+      lastActiveAt: at("11"),
+    });
+    // Another agent's, listed after the first agent's rows, yet first on the tie by its id.
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-0c000003",
+      agentId: "helper",
+      createdAt: at("10"),
+      lastActiveAt: at("11"),
+    });
+
+    await cli(["session", "ls", "--json"]);
+
+    const rows = JSON.parse(out()) as Array<{ sessionId: string }>;
+    expect(rows.map((r) => r.sessionId.slice(-8))).toEqual(["0a000001", "0c000003", "0b000002"]);
+  });
+
+  it("leaves subagent and company Sessions out, with -a too", async () => {
+    server.addSession({ sessionId: "session-2026-08-25-10-00-00-5e550001", title: "Mine" });
+    server.addSession({ sessionId: "session-2026-08-25-10-00-00-5ab00002", source: "subagent" });
+    server.addSession({ sessionId: "session-2026-08-25-10-00-00-c0de0003", source: "company" });
+
+    for (const args of [
+      ["session", "ls"],
+      ["session", "ls", "-a"],
+    ]) {
+      stdout.length = 0;
+      await cli(args);
+      expect(out()).toContain("5e550001");
+      expect(out()).not.toContain("5ab00002");
+      expect(out()).not.toContain("c0de0003");
+    }
   });
 });
 
@@ -275,6 +342,54 @@ describe("penguin session input", () => {
 });
 
 describe("penguin session log", () => {
+  it("with no session id, takes the most recently active of the person's Sessions", async () => {
+    server.history = [assistantText("from the active one")];
+    const active = server.addSession({
+      sessionId: "session-2026-08-25-08-00-00-ac710001",
+      createdAt: "2026-08-25T08:00:00.000Z",
+      lastActiveAt: "2026-08-25T12:00:00.000Z",
+    });
+    // Created later and idle since; and a subagent run more recent than both.
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-1d1e0002",
+      createdAt: "2026-08-25T10:00:00.000Z",
+      lastActiveAt: "2026-08-25T10:00:00.000Z",
+    });
+    server.addSession({
+      sessionId: "session-2026-08-25-12-30-00-5ab00003",
+      source: "subagent",
+      createdAt: "2026-08-25T12:30:00.000Z",
+      lastActiveAt: "2026-08-25T12:30:00.000Z",
+    });
+
+    expect(await cli(["session", "log"])).toBe(0);
+
+    expect(err()).toContain(t.client.latestSession(active.sessionId));
+    expect(
+      server.requests.some((r) => r.path === `/api/sessions/${active.sessionId}/messages`),
+    ).toBe(true);
+  });
+
+  it("takes an id that matches a Session exactly, even when a longer id contains it", async () => {
+    server.history = [assistantText("task one")];
+    server.addSession({ sessionId: "task-1" });
+    server.addSession({ sessionId: "task-10" });
+
+    expect(await cli(["session", "log", "task-1"])).toBe(0);
+
+    expect(out()).toContain("task one");
+    expect(server.requests.some((r) => r.path === "/api/sessions/task-1/messages")).toBe(true);
+  });
+
+  it("refuses a blank session id rather than matching whatever Session there is", async () => {
+    server.addSession({});
+
+    expect(await cli(["session", "log", "  "])).toBe(1);
+
+    expect(err()).toContain(t.client.sessionNotFound("  ", "default_project"));
+    expect(server.requests.some((r) => r.path.endsWith("/messages"))).toBe(false);
+  });
+
   it("renders history through the history renderer; --tail keeps the last n entries", async () => {
     server.history = [assistantText("one"), assistantText("two"), assistantText("three")];
     const s = server.addSession({ sessionId: "session-2026-08-25-10-00-00-10990001" });
@@ -286,6 +401,22 @@ describe("penguin session log", () => {
     await cli(["session", "log", s.sessionId, "--tail", "1"]);
     expect(out()).not.toContain("one");
     expect(out()).toContain("three");
+  });
+  it("counts raw records for --tail while keeping an already open compaction out of the transcript", async () => {
+    const session = server.addSession();
+    server.history = [
+      userText("earlier input"),
+      compactionBegin({ mode: "summarize", reason: "manual", context: 1000, turns: 1 }),
+      assistantText("internal draft"),
+      compactionEnd({ mode: "summarize", reason: "manual", status: "completed" }),
+      assistantText("visible reply"),
+    ];
+    const args = ["session", "log", session.sessionId, "--tail", "3"];
+    await cli(args);
+    expect(out().trim()).toBe("visible reply");
+    stdout.length = 0;
+    await cli([...args, "--json"]);
+    expect(JSON.parse(out())).toEqual(server.history.slice(-3));
   });
 });
 
@@ -313,6 +444,48 @@ describe("penguin agent / project", () => {
       plugins: ["software-development", "goal"],
     });
     expect(out()).toContain(t.agent.created("helper", "default_project"));
+    // Outside a session the CLI names no author: the server records the person.
+    expect(create?.body?.author).toBeUndefined();
+  });
+
+  it("agent create inside a session names the agent as the author, unless --author says otherwise", async () => {
+    process.env.PENGUIN_SESSION_ID = "session-2026-11-07-10-00-00-ab12cd34";
+    expect(await cli(["agent", "create", "--agent-id", "made_by_agent"])).toBe(0);
+    expect(await cli(["agent", "create", "--agent-id", "for_a_person", "--author", "user"])).toBe(
+      0,
+    );
+    const authors = server.requests
+      .filter((r) => r.method === "POST" && r.path.endsWith("/agents"))
+      .map((r) => [r.body?.agentId, r.body?.author]);
+    expect(authors).toEqual([
+      ["made_by_agent", "agent"],
+      ["for_a_person", "user"],
+    ]);
+  });
+
+  it("agent create sends explicit defaultPlugins boolean for --default-plugins, omission, and deprecated --no-default-plugins", async () => {
+    expect(await cli(["agent", "create", "--agent-id", "seeded", "--default-plugins"])).toBe(0);
+    expect(await cli(["agent", "create", "--agent-id", "usual"])).toBe(0);
+    expect(await cli(["agent", "create", "--agent-id", "legacy_off", "--no-default-plugins"])).toBe(
+      0,
+    );
+    const sent = server.requests
+      .filter((r) => r.method === "POST" && r.path.endsWith("/agents"))
+      .map((r) => [r.body?.agentId, r.body?.defaultPlugins]);
+    // Explicit false ensures even older servers do not seed defaults when the flag is omitted.
+    expect(sent).toEqual([
+      ["seeded", true],
+      ["usual", false],
+      ["legacy_off", false],
+    ]);
+  });
+
+  it("agent create refuses an unknown --author before sending anything", async () => {
+    expect(await cli(["agent", "create", "--agent-id", "x", "--author", "robot"])).toBe(1);
+    expect(stderr.join("")).toContain(t.agent.createAuthorInvalid("robot"));
+    expect(server.requests.some((r) => r.method === "POST" && r.path.endsWith("/agents"))).toBe(
+      false,
+    );
   });
 
   it("project ls lists the reachable projects", async () => {
@@ -866,5 +1039,36 @@ describe("penguin schedule add/update/rm (validated writer over the API)", () =>
     stderr.length = 0;
     expect(await cli(["schedule", "rm", "doomed"])).toBe(1);
     expect(stderr.join("")).toContain("schedule_not_found");
+  });
+});
+
+describe("refusals that name the fix", () => {
+  it("a server that refuses a request with no credential names PENGUIN_API_TOKEN and the token file looked for", async () => {
+    server.refuseAnonymous = true;
+    expect(await cli(["session", "ls"])).toBe(1);
+    const said = stderr.join("");
+    expect(said).toContain("PENGUIN_API_TOKEN");
+    expect(said).toContain(apiTokenPath(process.env.PENGUIN_HOME!));
+  });
+
+  it("schedule add with --session-id and a new-session flag is refused before any request, naming both", async () => {
+    const add = ["schedule", "add", "daily", "--prompt", "p", "--start-at", "now"];
+    expect(await cli([...add, "--session-id", "s1", "--workspace", "/w"])).toBe(1);
+    expect(stderr.join("")).toContain("--session-id");
+    expect(stderr.join("")).toContain("--workspace");
+    expect(server.requests).toHaveLength(0);
+  });
+
+  it("schedule update with --enable and --disable is refused before any request, naming both", async () => {
+    expect(await cli(["schedule", "update", "daily", "--enable", "--disable"])).toBe(1);
+    expect(stderr.join("")).toContain("--enable");
+    expect(stderr.join("")).toContain("--disable");
+    expect(server.requests).toHaveLength(0);
+  });
+
+  it("session log --timeout without -f is refused before any request, naming -f/--follow", async () => {
+    expect(await cli(["session", "log", "--timeout", "5s"])).toBe(1);
+    expect(stderr.join("")).toContain("--follow");
+    expect(server.requests).toHaveLength(0);
   });
 });

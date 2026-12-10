@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * The company mode's form dialogs under the settings commit model: the organization's settings
- * (features/company/org-dialogs.tsx), an employee's budget (features/company/employee-dialogs.tsx)
- * and a channel's rename (features/company/channel-dialogs.tsx).
+ * (library/organization/src/web/company/org-dialogs.tsx), an employee's budget (library/organization/src/web/company/employee-dialogs.tsx)
+ * and a channel's rename (library/organization/src/web/company/channel-dialogs.tsx).
  *
  * - Save waits until a field differs from what is stored, and while a required field is empty
  *   or a value is malformed (said under the field as it is typed).
@@ -11,17 +11,19 @@
  * - Pausing the organization writes at once, alone, and the typed fields beside it keep their
  *   edits.
  * - An employee's budget is written by its Save, with no second question; so is a calendar
- *   event (features/company/calendar-page.tsx).
+ *   event (library/organization/src/web/company/calendar-page.tsx).
  * - A desk renewal is valid untouched — a plain renewal, writing no workspace — and asks before
  *   Esc drops a changed workspace. Once it has renewed, nothing is left unsaved by the time the
  *   page is told, so the page's move to the new desk session is not held by the leave guard.
- * - A new ticket (features/company/tickets-page.tsx) waits for a title and a slug that keeps
+ * - A new ticket (library/organization/src/web/company/tickets-page.tsx) waits for a title and a slug that keeps
  *   its rule, said under the field as it is typed.
  * - A hire writes at once, the employee's name with it; a new Agent whose picked plugin runs a
  *   stdio MCP server asks first, showing the command it runs on this server, and the question's
- *   own Hire hires.
+ *   own Hire hires. Every Agent of the Project but the system Agent can be hired as it is.
  * - An employee's name is written by its Save alone, once it differs from the stored one, and
  *   Esc asks before a typed name is dropped.
+ * - Restore default on an employee's picture asks first, since it deletes the picture: cancelled,
+ *   nothing is written and the dialog stays; confirmed, the picture is removed.
  */
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement as h, Fragment, type ReactElement } from "react";
@@ -32,19 +34,19 @@ import type { OrgEmployeeItem, OrganizationSettings } from "@prismshadow/penguin
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
-import { OrganizationSettingsDialog } from "../src/features/company/org-dialogs";
+import { OrganizationSettingsDialog } from "@prismshadow/penguin-library-organization/web/company/org-dialogs";
 import {
   DeskRenewDialog,
   EmployeeEditDialog,
   EmployeeProfileDialog,
   HireDialog,
-} from "../src/features/company/employee-dialogs";
-import { ChannelTextDialog } from "../src/features/company/channel-dialogs";
-import { CalendarEventDialog } from "../src/features/company/calendar-page";
-import { CreateTicketDialog } from "../src/features/company/tickets-page";
+} from "@prismshadow/penguin-library-organization/web/company/employee-dialogs";
+import { ChannelTextDialog } from "@prismshadow/penguin-library-organization/web/company/channel-dialogs";
+import { CalendarEventDialog } from "@prismshadow/penguin-library-organization/web/company/calendar-page";
+import { CreateTicketDialog } from "@prismshadow/penguin-library-organization/web/company/tickets-page";
 import { ThemeProvider } from "../src/state/theme";
 import { AuthProvider } from "../src/state/auth";
-import { CompanyProvider } from "../src/features/company/company-state";
+import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { LocaleProvider } from "../src/state/locale";
 import { ProjectProvider } from "../src/state/project";
 import { SessionsProvider } from "../src/state/sessions";
@@ -488,18 +490,27 @@ const LIBRARY = {
   ],
 };
 
-/** The org routes a personnel dialog writes, inside the shell the company surfaces sit in. */
-function companyServer(): FakeFetch {
+/** The Project's system Agent, which no organization can hire. */
+const SYSTEM_AGENT = { agentId: "system_agent", name: "System", system: true };
+
+/**
+ * The org routes a personnel dialog writes, inside the shell the company surfaces sit in. The
+ * Project's Agents are `agents`, none by default.
+ */
+function companyServer(agents: object[] = []): FakeFetch {
   return stubFetch((req) => {
     if (req.path === "/api/me") return json(ADMIN_ME);
     if (req.path === "/api/projects") return json({ projects: [PROJECT] });
-    if (req.path === "/api/projects/p1/agents") return json({ agents: [] });
+    if (req.path === "/api/projects/p1/agents") return json({ agents });
     if (req.path === "/api/plugins") return json(LIBRARY);
     if (req.path === `${ORG}/employees` && req.method === "POST") {
       return json({ ...EMPLOYEE, ...(req.body as { title: string }) });
     }
     if (req.path === `${ORG}/employees/writer` && req.method === "PATCH") {
       return json({ ...EMPLOYEE, ...(req.body as object) });
+    }
+    if (req.path === `${ORG}/employees/writer/avatar` && req.method === "PUT") {
+      return json(EMPLOYEE);
     }
     return apiError(404, "not_found");
   });
@@ -580,6 +591,31 @@ describe("hiring", () => {
     [...document.querySelectorAll<HTMLInputElement>("input")].filter((f) =>
       [...(f.labels ?? [])].some((l) => l.textContent?.startsWith(en.company.chart.employeeName)),
     )[1]!;
+
+  it("offers every Agent but the system Agent to hire as it is", async () => {
+    const network = companyServer([SYSTEM_AGENT, { agentId: "scout", name: "Scout" }]);
+    await mountInCompany(
+      h(HireDialog, {
+        open: true,
+        projectId: "p1",
+        orgId: "acme",
+        manager: CEO,
+        employees: [CEO],
+        onClose: () => {},
+        onHired: () => {},
+      }),
+    );
+    await waitFor(() => network.requests.some((r) => r.path === "/api/projects/p1/agents"));
+    await click(button(en.company.chart.hireExisting));
+    // The Agent field's listbox, opened from its trigger once the list has landed.
+    await waitFor(() => hasButton("Scout (scout)"));
+    await click(button("Scout (scout)"));
+    const options = () =>
+      [...document.querySelectorAll('[role="listbox"] [role="option"]')].map((o) =>
+        o.textContent?.trim(),
+      );
+    expect(options()).toEqual(["Scout (scout)"]);
+  });
 
   it("hires at once, the employee's name with it, when nothing picked runs a command here", async () => {
     const { network, onHired } = await openHire();
@@ -671,5 +707,39 @@ describe("an employee's name and picture", () => {
     ]);
     expect(onChanged).toHaveBeenCalledTimes(1);
     expect(promptOpen()).toBe(false);
+  });
+
+  it("asks before Restore default removes the picture, and writes nothing when cancelled", async () => {
+    const network = companyServer();
+    const onChanged = vi.fn();
+    await mountInCompany(
+      h(EmployeeProfileDialog, {
+        open: true,
+        projectId: "p1",
+        orgId: "acme",
+        employee: { ...EMPLOYEE, avatarRev: "e1" },
+        onClose: vi.fn(),
+        onChanged,
+      }),
+    );
+    const restore = () => button(en.profile.restoreDefaultOf(en.profile.avatar));
+    const avatarWrites = () =>
+      network.requests
+        .filter((r) => r.method === "PUT" && r.path === `${ORG}/employees/writer/avatar`)
+        .map((r) => r.body);
+    const openDialogs = () => document.querySelectorAll('[role="dialog"]').length;
+
+    await click(restore());
+    expect(openDialogs()).toBe(2);
+    expect(topDialog().textContent).toContain(en.profile.avatarResetConfirm);
+    await click(buttonIn(topDialog(), en.common.cancel));
+    expect(openDialogs()).toBe(1);
+    expect(avatarWrites()).toEqual([]);
+
+    await click(restore());
+    await click(buttonIn(topDialog(), en.profile.restoreDefault));
+    await waitFor(() => onChanged.mock.calls.length === 1);
+    expect(avatarWrites()).toEqual([{ avatar: null }]);
+    expect(openDialogs()).toBe(1);
   });
 });

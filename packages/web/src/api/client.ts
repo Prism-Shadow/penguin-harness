@@ -123,16 +123,16 @@ function requestInit(options: {
   method?: string;
   body?: unknown;
   signal?: AbortSignal;
+  headers?: Record<string, string>;
 }): RequestInit {
   return {
     method: options.method ?? "GET",
     credentials: "same-origin",
-    ...(options.body !== undefined
-      ? {
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(options.body),
-        }
-      : {}),
+    headers: {
+      ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...(options.headers ?? {}),
+    },
+    ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
     ...(options.signal !== undefined ? { signal: options.signal } : {}),
   };
 }
@@ -211,6 +211,17 @@ async function failureOf(
   const retryAfterSeconds =
     retryAfter !== null && /^\d+$/.test(retryAfter) ? Number(retryAfter) : undefined;
   return new ApiError(response.status, code, message, retryAfterSeconds, details);
+}
+
+/**
+ * The ApiError a non-2xx Response stands for, for a caller that fetched a URL itself (a file read
+ * whose headers it needs): read as {@link apiFetch} reads one, the machine it went to taken from
+ * the URL's `/server/<id>/` prefix.
+ */
+export function responseFailure(response: Response, url: string): Promise<ApiError> {
+  const path = url.split("?")[0] ?? url;
+  const machine = /^\/server\/([^/]+)\//.exec(path);
+  return failureOf(response, path, machine === null ? null : decodeURIComponent(machine[1]!));
 }
 
 /** Makes an API request; non-2xx responses uniformly throw ApiError; 204/empty body returns undefined. */
@@ -357,10 +368,21 @@ async function callOverSocket(
       if (retriesOverHttp(err, method, target !== null)) return null;
       if (isReadMethod(method)) throw new ApiError(0, "machine_no_answer", S.errors.networkError);
     }
-    // The socket closed under the call, or there was no socket to be had at all (the call is
-    // refused then, before any frame goes out). A lost answer is a lost answer whichever
-    // transport lost it, so this is not retried blindly: the frame may have been delivered and
-    // acted on — report it as a network error.
+    // For other failures, only a closed or unavailable socket permits local read fallback.
+    // A call refused on identity change or session revocation must not be reissued over HTTP.
+    if (err instanceof Error) {
+      if (err.message === "host_upgrade_required") {
+        throw new ApiError(
+          0,
+          "host_upgrade_required",
+          "API socket requires a host upgrade; update the Desktop app or server",
+        );
+      }
+      if (err.message === "identity_changed" || err.message === "session_revoked") {
+        throw new ApiError(0, err.message, S.errors.networkError);
+      }
+      if (err.message === "socket_closed" && target === null && isReadMethod(method)) return null;
+    }
     throw new ApiError(0, "network_error", S.errors.networkError);
   }
   // The socket frames a `text/*` answer as its text (server/src/socket/serve.ts answerOnce), so
@@ -418,6 +440,26 @@ async function callOverHttp(method: string, url: string, body: unknown): Promise
 }
 
 /**
+ * POSTs a file as the request body itself to `server` (null: this one). The socket carries JSON
+ * only, so this goes over HTTP; the answer and every refusal read as {@link apiFetch}'s do.
+ */
+export async function apiUpload<T>(path: string, file: Blob, server: string | null): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(apiUrl(path, server), {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/octet-stream" },
+      body: file,
+    });
+  } catch {
+    throw new ApiError(0, "network_error", S.errors.networkError);
+  }
+  if (!response.ok) throw await failureOf(response, path, server);
+  return (await response.json()) as T;
+}
+
+/**
  * `fetch`, for the few callers that read the Response themselves (a status they act on, a
  * body they parse): the same request over the socket — opened here when it is not open yet —
  * handed back as a Response. Only the socket's own answers are carried — JSON or empty
@@ -460,6 +502,8 @@ export interface ApiFetchStreamOptions {
   signal?: AbortSignal;
   /** Which machine answers, as on {@link ApiFetchOptions.server}. */
   server?: string | null;
+  /** Extra request headers (merged beside the JSON body's Content-Type). */
+  headers?: Record<string, string>;
 }
 
 /**

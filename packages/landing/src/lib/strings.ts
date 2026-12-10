@@ -14,7 +14,7 @@ export const zh = {
     label: "公告",
     prev: "上一条公告",
     next: "下一条公告",
-    release0217: "PenguinHarness 0.2.17 已发布：Agent API 记录流、统计图、表单，查看更新日志",
+    release0222: "PenguinHarness 0.2.22 已发布：插件一次装好、全彩应用图标，查看更新日志",
     penguinGo: "Penguin Go 官方 Token 包上线，Gemini 全系列模型 5 折",
   },
 
@@ -25,9 +25,11 @@ export const zh = {
     plugins: "插件",
     benchmarks: "评估集",
     leaderboards: "榜单",
+    rfcs: "RFCs",
     amsp: "AMSP",
     docs: "文档",
-    gallery: "画廊",
+    gallery: "主题包",
+    more: "更多",
     github: "GitHub",
     openMenu: "打开菜单",
     closeMenu: "关闭菜单",
@@ -50,29 +52,24 @@ export const zh = {
   hero: {
     /** Two clauses keep the emphasized phrases and punctuation in each locale's reading order. */
     positioning: {
-      growthLead: "让软件",
-      growth: "持续成长",
-      growthEnd: "，",
-      separator: "",
-      reachLead: "让进化",
-      reach: "触手可及",
-      reachEnd: "",
+      growthLead: "从 ",
+      growth: "许愿式编程",
+      separator: " ",
+      reachLead: "到 ",
+      reach: "许愿式调优",
     },
-    /** The grey line under the slogan. */
-    subtitle: "免费、稳定的 Agent 自进化框架",
+    /** One short line under the positioning, in plain text. */
+    tagline: "Agent 应用的统一自进化底座，成本降低几十倍",
     downloadCta: "下载桌面版",
+    productHuntBadge: "PenguinHarness Product Hunt 徽章",
+    watcha: "观猹",
+    watchaBadge: "PenguinHarness 观猹徽章",
     cliInstall: "命令行安装",
     stats: [
       { value: "跨平台部署", label: "Linux、Windows、macOS" },
       { value: "100% 开源", label: "Apache 2.0 协议" },
       { value: "首个自进化 Harness", label: "原生 Agent 自进化引擎" },
     ],
-    /**
-     * The three catalogue rows under the stat tiles, each led by its count; their entries live in
-     * lib/rsi-stats.ts. The model count is a claim about the catalog and is spelled here; the
-     * algorithm and Benchmark counts are those lists' lengths.
-     */
-    supportedModelsCount: "1000+",
     supportedModelsLabel: "支持模型",
     supportedModelsMore: "以及更多",
     algorithmsLabel: "自进化算法",
@@ -84,7 +81,6 @@ export const zh = {
       businessAutomation: "业务自动化",
       scientificResearch: "科学研究",
       terminalTasks: "终端任务",
-      biomedicine: "生物医学",
       agentSelfEvolution: "Agent 自进化",
     },
     /** The confirmation an outside link in the catalogue rows asks before it opens. */
@@ -173,17 +169,35 @@ export const zh = {
 
   /** A live frame's window bar and its stand-in (components/live-app-frame.tsx). */
   live: {
-    /** The link to the same screen in the component gallery, full size. */
-    open: "在画廊中打开",
+    /** The link to the same screen in the component gallery (Theme Packs), full size. */
+    open: "在主题包中打开",
     loading: "正在载入实时演示…",
+    playDemo: "播放演示",
+    stopDemo: "停止演示",
     evolutionFrame: "一轮自进化的对话（实时演示）",
   },
 
   /** The self-evolution loop and its three recorded numbers (sections/self-improve.tsx). */
   selfImprove: {
-    title: "多智能体协同的自进化框架",
+    workbench: {
+      title: "自进化工作台",
+      agents: "Agent",
+      stages: ["评估", "改进", "复测", "下一轮"],
+      activeStages: ["评估中", "改进中", "复测中", "下一轮"],
+      tasks: [
+        { name: "医保审核", task: "对照医保条款与申报材料" },
+        { name: "服务工单处理", task: "核实并处理待办工单" },
+        { name: "财务管控", task: "核对账目与结账数据" },
+        { name: "法院书记员业务", task: "核对立案材料，整理归档信息" },
+      ],
+    },
+    toolkit:
+      "RSI 工具包改的是 Agent 的 Harness，也就是它的提示词和 Skill，模型保持不动，每一处改动都在 Benchmark 上度量效果。",
+    evaluate: "评估",
+    optimize: "优化",
+    title: "内置多 Agent 自进化工作台",
     subtitle:
-      "默认由 General Agent 运行优化 Skill，每一轮只改被测 Agent 的一处；Evaluator 子 Agent 运行评估 Skill，在 Benchmark 的每个题目上给修改后的 Agent 打分。",
+      "Optimizer 并行派发多个 Evaluator 逐题打分，再改写被测 Agent 的提示词与 Skill，分数更高才保留。",
     nodeOptimizer: "Optimizer",
     nodeEvaluator: "Evaluator × N",
     nodeTarget: "被测 Agent",
@@ -194,22 +208,36 @@ export const zh = {
     noteOld: "修改前先保存快照",
     noteNew: "只有分数更高才保留",
     /** Index-aligned with TRENDS in sections/self-improve.tsx. */
+    sampleTrends: "进化趋势",
     trends: [
-      { label: "分数", hint: "满分 100" },
+      { label: "准确率", hint: "满分 100" },
       { label: "成本", hint: "每次运行" },
       { label: "耗时", hint: "每次运行" },
     ],
-    demo: {
-      caption: "演示：决策智能体经过评测、一次工作方法改进和同模型复测，分数从 84 提升到 100。",
-      cost: "被测 Agent 的 6 次运行花费 $0.0373，不含出题、评分和优化的成本。",
-    },
     diagramLabel:
       "一轮自进化：Optimizer 运行 agent-optimization，并派发运行 agent-evaluation 的 Evaluator 子 Agent。它们在每个 Benchmark 题目上运行被测 Agent 并打分。Optimizer 根据分数和 Trace 把版本 N 修改为版本 N+1。只有分数更高，版本 N+1 才会保留。版本 N 在修改前会先保存为快照。",
   },
 
+  /**
+   * The home page's second question, tuning an Agent (sections/rsi-interface.tsx): the apps on
+   * one side, the toolkits on the other, PenguinHarness the hub both connect to.
+   */
+  rsi: {
+    eyebrow: "Agent 效果不够好？",
+    title: "让 Agent 自我进化，越用越好",
+    subtitle: [
+      "内置数十种开箱即用的 RSI 算法，一句话启动，不到 2 美元。",
+      "延续 LlamaFactory 的思路，所有应用接入同一个底座，一起进化。",
+    ],
+    iface: "统一 RSI 接口",
+    pairs: "N 个应用 × N 种算法",
+    toolkit: "RSI 工具包",
+  },
+
   quickstart: {
-    title: "装好 PenguinHarness，选一种方式启动",
-    subtitle: "桌面版装好就能用；用命令行安装的，可以开 Web 界面，也可以直接在终端里用。",
+    title: "一键安装桌面版客户端",
+    subtitle:
+      "桌面版内置本地服务与完整界面，装好即用；服务器上也可以一行命令安装，再用 Web 界面或终端。",
     stepOne: "第一步",
     chooseInstall: "选择安装方式",
     stepTwo: "第二步",
@@ -256,17 +284,103 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     localNote: "桌面端、Web UI 与 CLI 共用 ~/.penguin/data；切换入口不会迁移或复制数据。",
   },
 
+  /** The home page's third question, an Agent app of your own (sections/cases.tsx). */
   cases: {
-    title: "A2APP：一句话 + 0.6 元构建法务应用",
-    /** The subtitle's first line, saying what A2APP is; `subtitle` is its second. */
-    a2app:
-      "A2APP 是智能体自己的小应用，就是聊天旁边的一个标签页，会调用智能体完成工作。在聊天里说一句话就能修改它，改完立即重新加载，旧版本也会保留。",
-    subtitle:
-      "用一句话描述需求，PenguinHarness 就能构建法务智能体应用：上传合同、识别风险并生成审阅报告。",
-    prompt:
-      "新建一个法务智能体，负责审阅合同、协议等法律文件：找出风险条款、说明理由并给出修改建议。再在法务智能体上做一个 Agent Workbench 标签页，当作它的工作台：我上传文件后，由它在后台分析，完成后生成一份分析报告供我下载。页面上只要上传、文件列表（每个文件的处理状态）和报告下载，不显示任何对话过程；颜色一律取自主题变量，明暗两种主题下都要好看。",
-    caption: "生成的应用：上传合同，查看每个文件的处理状态，下载列出风险条款和修改建议的审阅报告",
-    cost: "5 次样件审阅的模型花费：$0.0423。",
+    eyebrow: "想要一个自己的 Agent 应用？",
+    os: "一句话生成 Agent 应用，支持热更新",
+    subtitle: [
+      "描述需求，应用直接装进应用中心；想改哪里接着说，热更新无需重启。",
+      "做好的应用还能分享到应用市场。",
+    ],
+    workspace: {
+      title: "应用中心",
+      project: "Harness OS",
+      builderLabel: "A2APP 一句话生成",
+      generating: "生成应用中…",
+      installing: "已装入 Harness OS",
+      newFolder: "新建分组",
+      createWithAi: "用 AI 创建",
+      prompts: {
+        competitor: "创建竞品监测应用：每天抓取对手官网的更新并汇总成简报",
+        inventory: "做一个库存管理应用：扫码出入库，低于安全库存时提醒",
+        weekly: "生成周报应用：读取本周的提交与工单，写成一页周报",
+        monitor: "创建舆情监控应用：跟踪品牌关键词，出现负面内容立刻提醒",
+        quotes: "做一个报价单应用：选择产品和数量，生成报价单 PDF",
+        audit: "构建安全巡检应用：定期扫描依赖漏洞并生成修复清单",
+        alerts: "生成运维告警应用：聚合监控告警，并给出可能的原因",
+        tutor: "创建错题本应用：根据错题出同类练习，并讲解解题思路",
+        contracts: "做一个合同台账应用：登记每份合同的金额与到期日，到期前提醒续签",
+      },
+      apps: {
+        docs: "文档问答",
+        investment: "投资分析",
+        legal: "法务助手",
+        slides: "AI PPT",
+        images: "图像工作室",
+        support: "客服工作台",
+        expenses: "报销登记",
+        terminal: "命令行终端",
+        browser: "浏览器",
+        meetings: "会议纪要",
+        data: "数据分析",
+        board: "项目看板",
+        review: "代码审查",
+        mail: "邮件助手",
+        sales: "销售看板",
+        hiring: "简历筛选",
+        translate: "文档翻译",
+        planner: "日程规划",
+        competitor: "竞品监测",
+        inventory: "库存管理",
+        weekly: "周报生成",
+        monitor: "舆情监控",
+        quotes: "报价单",
+        audit: "安全巡检",
+        alerts: "运维告警",
+        tutor: "错题本",
+        models: "模型库",
+        plugins: "插件市场",
+        machines: "机器管理",
+        usage: "成本中心",
+        contracts: "合同台账",
+      },
+    },
+  },
+
+  /**
+   * The home page's first question, managing many Agent apps (sections/harness-os.tsx):
+   * standalone Harnesses failing on their own, against the scheduler that runs coding and
+   * operations agents in one framework. `kinds` names each queued app's kind.
+   */
+  harnessOs: {
+    eyebrow: "Agent 应用越装越多，管不过来？",
+    title: "一个 Harness OS，共享 Token 与记忆",
+    subtitle: [
+      "传统 OS 调度 CPU 和内存，Harness OS 调度模型 Token 和 Agent Memory。",
+      "编码 Agent 和运营 Agent 跑在同一套框架里，共享上下文，复用彼此的经验。",
+    ],
+    before: "散装 Harness",
+    beforeNote: "各自为战，互相抢占算力，还白白浪费 Token",
+    rateDetail: "请稍后重试",
+    quota: "Token 额度已耗尽",
+    quotaDetail: "本月模型 Token 余额 0",
+    env: "环境冲突",
+    envDetail: "端口 3000 已被占用，依赖版本不一致",
+    card: "Harness OS 调度器",
+    cardNote: "统一调度模型 Token 与 Agent Memory",
+    classic: "传统 OS 调度",
+    harness: "Harness OS 调度",
+    memory: "内存",
+    tokens: "模型 Token",
+    queue: "任务队列，按优先级",
+    kinds: { coding: "编码 Agent", operations: "运营 Agent" },
+    queued: "排队中",
+    running: "运行中",
+    done: "已完成",
+    dailyCap: "每日限额",
+    shared: "所有应用共享上下文，复用彼此的经验",
+    noFights: "不抢资源",
+    withinBudget: "不爆额度",
   },
 
   /**
@@ -275,27 +389,27 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
    * both languages.
    */
   pillars: {
-    title: "以文件为中心的极简 Agent 架构",
-    subtitle: "Agent 变强时，改的是它的文件，模型保持不变。",
+    title: "极其轻量的 Agent 架构设计",
+    subtitle: "一个 Agent 就是一组文件，自进化只改文件，不动模型。",
     root: "PenguinHarness",
     diagramLabel: "PenguinHarness 分出 AMSP、Penguin SDK 和 Agent State 三支，各指向下方一张卡片",
     items: [
       {
         concept: "AMSP",
         title: "Simplest Is the Best",
-        desc: "引擎流式输出 AMSP 记录，Trace 逐条存下，Web App 直接渲染，Agent API 原样交给你的程序，中间没有第二种格式。模型经 MMSP 接入。",
+        desc: "引擎流式推送 AMSP 记录，Trace 负责存储，Web App 负责渲染，Agent API 对外提供服务。只有一种格式。",
         link: "AMSP 记录",
       },
       {
         concept: "Penguin SDK",
         title: "Harness for Building Agents",
-        desc: "PenguinHarness 里的每个 Task 都跑在 @prismshadow/penguin-core 上，同一个包也能从 npm 安装。借助 penguin-sdk Skill，Agent 能在它之上做出独立运行的应用，比如回答时标注来源的 RAG 应用。",
+        desc: "Task 运行在 @prismshadow/penguin-core 上，npm 上也能直接安装。有了 penguin-sdk Skill，Agent 就能构建独立应用，例如 RAG 应用。",
         link: "SDK 快速上手",
       },
       {
         concept: "Agent State",
         title: "Harness for Recursive Self-Improvement",
-        desc: "它的提示词、Skill 和设置都是 Agent State 里的文件。自进化改的就是这些文件，每个版本在改动前都会先存快照。",
+        desc: "提示词、Skill 和设置都是 Agent State 里的文件。自进化会修改这些文件，每个版本都先保存快照。",
         link: "配置参考",
       },
     ],
@@ -303,41 +417,41 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
 
   /** Building on an agent library against PenguinHarness (sections/compare.tsx). */
   compare: {
-    title: "快速搭建企业级 Agent",
-    subtitle:
-      "Agent 开发库负责调用模型和工具的那个循环。在它之外，你还需要一个界面、每次运行的记录、给 Agent 打分的办法，以及供外部调用的 API。",
+    title: "Agent 各个组件快速集成",
+    subtitle: "Agent 开发库只提供调用模型和工具的循环，其余组件 PenguinHarness 已经集成好。",
     library: {
       name: "Agent 开发库",
       mode: "每一块都自己搭",
-      note: "每一块要么自己写，要么另接一个产品。",
+      note: "界面、运行记录、评分和 API 都要自己搭建。",
     },
     penguin: {
       name: "PenguinHarness",
       mode: "已经搭好",
-      note: "Web App、Trace、带内置 Benchmark 的评估中心、自进化工具包、沙箱和 Agent API。",
+      note: "Web App、Trace、内置 Benchmark 的自进化工作台、自进化工具包、Agent API、沙箱。",
     },
   },
 
   scenarios: {
-    title: "从体检中心到工厂车间",
-    subtitle: "两家企业用 PenguinHarness 自动开发 Agent，已用于生产环境。",
+    title: "在真实企业场景已经落地",
+    subtitle: "两家企业用 PenguinHarness 构建的 Agent 已在生产环境中运行。",
     items: [
       {
         title: "体检报告质控",
         alt: "体检中心的 CT 检查室",
-        body: "一家体检机构使用 PenguinHarness 自动开发了报告质控 Agent，并将它部署到院内生产环境，接入本地 Qwen3 14B，数据不出机房。过去一轮人工复核要 30 分钟，现在每分钟自动核查 30 份报告，结论与医学专家基本一致，审核产能提升数倍。",
+        body: "一家体检机构的报告质控 Agent 跑在本地 Qwen3 14B 上，数据不出机房。人工审核一轮要 30 分钟，现在每分钟能过 30 份报告。",
       },
       {
         title: "产线设备巡检",
         alt: "自动化半导体生产线",
-        body: "一家制造企业使用 PenguinHarness 自动开发了产线巡检 Agent，并将它部署到多条流水线的生产环境。Agent 全天候监测设备状态，发现异常后优先尝试自动恢复；上线后停机时间减少 65%，产出提升约 2 倍。",
+        body: "一家制造商的产线巡检 Agent 同时跑在多条产线上，全天候盯着设备。出了问题先尝试自动恢复。停机时间下降 65%，产出提升约 2 倍。",
       },
     ],
   },
 
   benchmark: {
-    title: "与 Claude Code、Codex 准确率相当，成本低几十倍",
-    subtitle: "三个产品各用常配的模型，在两套题上比准确率、Token 用量和花费。",
+    title: "成本只要几十分之一",
+    subtitle:
+      "准确率比肩 Claude Code 与 OpenAI Codex。每个产品都跑在自己常用的模型上，我们对比准确率、Token 用量和成本。",
     higherBetter: "越高越好",
     lowerBetter: "越低越好",
     dimScore: "准确率",
@@ -345,11 +459,11 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     dimCost: "成本",
     dataTitle: "复杂数据分析",
     dataDesc:
-      "三者中准确率最高（66.67%，另两者均为 53.33%），成本只有 OpenAI Codex 的 1/35、Claude Code 的 1/70。",
+      "PenguinHarness 准确率三者最高，达 66.67%，两款竞品均为 53.33%，成本是 OpenAI Codex 的 1/35、Claude Code 的 1/70。",
     dataFootnote: "15 道复杂数据分析任务，单次运行；Token 与成本为全套题目合计，按官方计价估算。",
     codeTitle: "代码任务",
     codeDesc:
-      "准确率与 OpenAI Codex 持平（71.25%）、低于 Claude Code（86.25%），但成本只有前者的 1/58、后者的 1/39。",
+      "准确率与 OpenAI Codex 持平（71.25%），低于 Claude Code（86.25%），成本分别是 OpenAI Codex 的 1/58、Claude Code 的 1/39。",
     codeFootnote:
       "40 道代码任务，每道运行 2 次，准确率取全部 80 次结果；Token 与成本为全套题目合计，按官方计价估算。",
     colFramework: "实验框架",
@@ -366,8 +480,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   },
 
   community: {
-    title: "加入社区",
-    subtitle: "在 Discord 和微信群里提问，或者在 GitHub 上提 Issue、发 PR。",
+    title: "加入社区，一起探索自进化的未来",
+    subtitle: "有问题欢迎提问，或提交 Issue 与 PR。",
     items: {
       discord: { name: "Discord", desc: "和团队及其他开发者交流。" },
       x: { name: "X（Twitter）", desc: "产品更新与发布消息。" },
@@ -377,15 +491,15 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
   },
 
   cta: {
-    title: "下载 PenguinHarness，跑你的第一轮自进化",
-    subtitle: "每一版都记下分数、存了快照，变差了可以一步退回。",
+    title: "跑通第一轮自进化",
+    subtitle: "每个版本都有评分和快照；变差的版本一步回滚。",
     download: "下载桌面版",
     quickstart: "快速开始",
     docs: "阅读文档",
   },
 
   footer: {
-    tagline: "免费、稳定的 Agent 自进化框架",
+    tagline: "开箱即用的 Agent 自进化框架",
     product: "产品",
     resources: "资源",
     quickstart: "快速开始",
@@ -415,6 +529,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     pageTitle: (name: string) => `${name} | PenguinHarness`,
     notFound: "找不到这个条目，它可能已改名或移除。",
     backToList: "回到列表",
+    /** The detail page's back control, for assistive technology: its visible text is the list's name. */
+    backTo: (list: string) => `返回${list}`,
     meta: {
       author: "作者",
       version: "版本",
@@ -433,18 +549,22 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     plugins: {
       title: "插件",
       description: "PenguinHarness 的插件库：自进化工具包、Skills、Hooks 与工作台。",
+      directoryUnavailable: "插件目录未能载入。",
+      retryDirectory: "重试",
+      /** The directory's first category tab. */
+      allCategories: "全部",
       facetCategory: "分类",
-      facetContents: "内容",
-      facetAuthor: "作者",
       categories: {
         rsi: "Agent 自进化",
         "office-productivity": "办公效率",
         "software-development": "软件开发",
         "ai-app-development": "AI 应用开发",
+        "learning-life": "学习与生活",
+        utilities: "实用工具",
+        entertainment: "娱乐",
         sandbox: "Agent 运行沙箱",
         other: "其他",
       } as Record<string, string>,
-      contents: { skills: "Skills", hooks: "Hooks", workbenches: "工作台" },
       about: "简介",
       quickStart: "快速开始",
       quickStartSkills: "选用的 Skills",
@@ -454,6 +574,28 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       extensions: "Hooks 与工作台",
       skillCount: (n: number) => `${n} 个 Skill`,
       preinstalled: "默认预装",
+      /** The market's curation: the carousel's eyebrow and a card's tag. */
+      selected: "精选",
+      /** The selected carousel's accessible name. */
+      selectedPlugins: "精选插件",
+      viewDetails: "查看详情",
+      sortSelected: "精选优先",
+      screenshots: "截图",
+      whatItInstalls: "包含内容",
+      downloadPlugin: "下载插件",
+      getPenguin: "获取 PenguinHarness",
+      source: "源码",
+      carousel: {
+        previous: "上一个",
+        next: "下一个",
+        pause: "暂停轮播",
+        play: "继续轮播",
+        position: (index: number, count: number) => `第 ${index} 个，共 ${count} 个`,
+      },
+      /** The leaderboards whose entries ran a plugin (an RSI toolkit's algorithm). */
+      measuredBy: "测评过它的榜单",
+      /** A part's kind on a plugin's page, under "What it installs". */
+      partKinds: { skill: "Skill", hook: "Hook", workbench: "工作台" },
     },
     benchmarks: {
       title: "评估集",
@@ -500,7 +642,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       facetAuthor: "作者",
       entryCount: (n: number) => `${n} 个条目`,
       benchmarkCount: (n: number) => `${n} 个评估集`,
-      charts: { table: "排行", pareto: "得分与开销", waffle: "逐题得分" },
+      charts: { table: "表格", pareto: "帕累托", waffle: "华夫饼" },
       chartsLabel: "视图",
       results: "结果",
       entries: "条目",
@@ -516,6 +658,12 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         cost: "成本",
       } as Record<"harness" | "algorithm" | "released" | "cost", string>,
       columns: "列",
+      /** The columns button's hint in the views that have no table. */
+      columnsTableOnly: "列只用于表格",
+      /** Under the table: what the ± and the score bar's whiskers are. */
+      tableNote: "± 与误差棒均为 1 个标准差。",
+      /** A thinking level after the model's name, in the muted ink. */
+      thinkingNote: (level: string) => `（${level}）`,
       filter: "筛选",
       sortBy: (name: string) => `按${name}排序`,
       filters: {
@@ -609,6 +757,82 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     /** A citation's back-link, for screen readers: the k-th place in the text that cites source n. */
     backToRef: (n: number, k: number) =>
       k > 1 ? `返回正文中引用 ${n} 的第 ${k} 处` : `返回正文中的引用 ${n}`,
+  },
+
+  /**
+   * The RFC pages (pages/rfcs.tsx, pages/rfc-doc.tsx): the repository's design RFCs (PRFCs) as a
+   * docs-style section, following the MMSP RFC site's layout and information structure.
+   */
+  rfcs: {
+    /** The tab title and description while the index page is open. */
+    title: "RFC 索引",
+    sidebarTitle: "RFCs",
+    description: "PenguinHarness 的每个设计决定都记录为一篇 RFC：这里是索引，以及本面的约定。",
+    indexLabel: "RFC 索引",
+    notFound: "找不到这篇 RFC。",
+    backToIndex: "返回 RFC 索引",
+    editOnGithub: "在 GitHub 上编辑本页",
+    copyMarkdown: "复制 Markdown",
+    copied: "已复制",
+    toc: "本页目录",
+    prev: "上一页",
+    next: "下一页",
+    sectionAll: "全部 RFC",
+    colRfc: "RFC",
+    colTitle: "标题",
+    colStatus: "Pull Request",
+    statusMerged: "Merged",
+    statusOpen: "Open",
+    statusDraft: "Draft",
+    statusClosed: "Closed",
+    /** The row's link to the open design PR carrying a revision newer than the merged version. */
+    openRevision: "未合并修订",
+    expandAll: "全部展开",
+    collapseAll: "全部折叠",
+    expandNode: (name: string) => `展开 ${name}`,
+    collapseNode: (name: string) => `折叠 ${name}`,
+    filterMerged: "已合并",
+    filterOpen: "进行中 / 草稿",
+    filterAll: "全部",
+    openRevisions: (count: number) => `${count} 个修订 PR`,
+    draftBadge: "草稿",
+    /** An RFC page's computed header (RfcDocMeta). */
+    metaVersion: "当前版本",
+    metaUpdated: "更新时间",
+    metaPrs: "最新 PR",
+    metaNoPrs: "暂无",
+    notes: [
+      "**Pull Request**：每篇 RFC 后附承载它的 `request-for-comments` PR（图标对应 GitHub PR 的 `Merged`、`Open`、`Draft` 状态，后接 `#PR-number`）；已合入主仓 `rfcs/` 的文档点击标题进入站内正文。",
+      "**唯一索引**：上方树图由 `rfcs/` 目录与 `request-for-comments` PR 状态在构建期自动生成。",
+      "**自动头部而非手写元数据**：RFC 页面列出所有修改该文档的 `request-for-comments` PR，更新时间取其中最近一次开启或合并的日期。",
+    ],
+    colFile: "文件",
+    colContent: "内容",
+    files: [
+      {
+        file: "rfcs/",
+        path: "tree/main/rfcs",
+        content: "一个文件记录一个决定（`PRFC-NNNN-<slug>.md`）及其中文对照 `.zh.md`",
+      },
+      {
+        file: "TEMPLATE.md",
+        path: "blob/main/rfcs/TEMPLATE.md",
+        content: "新 RFC 的英文模板起点",
+      },
+    ],
+    bilingualNote:
+      "**双语对齐**：除 `TEMPLATE.md` 外，每个文件都有逐节对应的 `<name>.zh.md`，由网站直接渲染于 `/rfcs/`。",
+    search: {
+      open: "搜索",
+      label: "搜索 RFC",
+      placeholder: "搜索 RFC 标题、章节和正文",
+      start: "输入关键词搜索当前语言的全部 RFC",
+      noResults: "没有找到匹配的 RFC",
+      noResultsHint: "请尝试更短或不同的关键词",
+      results: "搜索结果",
+      close: "关闭搜索",
+      keyboardHint: "使用上下方向键选择，按回车打开",
+    },
   },
 
   /**
@@ -747,6 +971,14 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
             workspace: "Workspace 的绝对路径。",
             source:
               "谁开启了这个 Session：user、api、schedule、subagent、cli、company 或 workbench。",
+          },
+        },
+        session_update: {
+          summary:
+            "Session 的一项设置发生变更，记下变更后的取值。目前只有一项：下一个上下文所用的模型，在会话内切换模型完成时写下，位于被离开的 Trace 文件末尾。",
+          fields: {
+            provider: "下一个上下文所用模型的提供方分组；与 model_id 成对出现。",
+            model_id: "下一个上下文发给提供方的模型 id；与 provider 成对出现。",
           },
         },
         text: {

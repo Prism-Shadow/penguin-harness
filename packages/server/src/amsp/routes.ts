@@ -27,20 +27,23 @@
  */
 import { Hono } from "hono";
 import type { AgentResponse, SessionResponse, TaskResponse } from "@prismshadow/amsp";
-import type { AppEnv } from "../auth/middleware.js";
-import { HttpError } from "../http/errors.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { readJson, requireEnum } from "../http/validate.js";
-import { DEFAULT_API_CONCURRENT_RUNS } from "../mechanisms/agent-api.js";
-import type { AgentConfig } from "../mechanisms/agents.js";
-import type { Settings } from "../mechanisms/settings.js";
-import { toAttachmentLimits } from "../services/attachment-limits.js";
-import { sessionMessages, sessionTraceImage } from "../services/session-history.js";
-import type { SessionHistoryDeps } from "../services/session-history.js";
+import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api";
+import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
+import type { Settings } from "@prismshadow/penguin-library-setting";
+import { toAttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
+import {
+  sessionMessages,
+  sessionTraceImage,
+} from "@prismshadow/penguin-library-trace/session-history";
+import type { SessionHistoryDeps } from "@prismshadow/penguin-library-trace/session-history";
 import { reserveStart } from "./admission.js";
 import { pendingApprovals } from "./approvals.js";
 import type { ApprovalsDeps } from "./approvals.js";
 import { AMSP_PREFIX, amspCors } from "./cors.js";
-import { amspGate } from "./gate.js";
+import { amspGate, requireAgentApiOn, requireApiSession } from "./gate.js";
 import type { AmspEnv, AmspGateDeps } from "./gate.js";
 import { parseRunInput } from "./run-input.js";
 import { runStream } from "./run-stream.js";
@@ -104,7 +107,12 @@ export function amspRoutes(deps: AmspRouteDeps): Hono<AppEnv> {
   });
 
   app.get("/sessions/:sessionId/stream", (c) =>
-    amspSessionStream(c, deps.channels.get(c.var.amsp.session!.sessionId)),
+    amspSessionStream(c, deps.channels.get(c.var.amsp.session!.sessionId), {
+      authorize: () => {
+        requireAgentApiOn(deps.settings);
+        requireApiSession(deps, c.var.amsp.session!.sessionId, c.req.header("authorization"));
+      },
+    }),
   );
 
   app.get("/sessions/:sessionId/messages", (c) =>

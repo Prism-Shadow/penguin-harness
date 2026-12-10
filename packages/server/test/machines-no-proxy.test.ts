@@ -17,9 +17,9 @@ import net from "node:net";
 import type { AddressInfo } from "node:net";
 import { getGlobalDispatcher, setGlobalDispatcher } from "undici";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { machineApi } from "../src/machines/machine-api.js";
-import { machinesProxy } from "../src/machines/proxy.js";
-import { dialThroughSocks } from "../src/machines/transport/socks.js";
+import { machineApi } from "@prismshadow/penguin-library-machine/machine-api";
+import { machinesProxy } from "@prismshadow/penguin-library-machine/proxy";
+import { dialThroughSocks } from "@prismshadow/penguin-library-machine/transport/socks";
 import { buildProxyDispatcher } from "../src/net/proxy.js";
 
 const listen = (server: net.Server): Promise<number> =>

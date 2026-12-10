@@ -80,7 +80,7 @@ import { probeSession } from "../api/session-probe";
 import { openMachineEvents, openUserEvents } from "../api/sse";
 import { publishMachinesChanged, useMachines } from "./machines";
 import type { UserEventHandler } from "./user-events";
-import { WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
+import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
 import { publishUserEvent } from "../lib/amsp/user-events";
 import { mergeCounts, mostRecentFirst } from "../lib/session-merge";
 import {
@@ -106,6 +106,7 @@ import {
   activityKeyOf,
   activityWatermark,
   isOrgSession,
+  isSidebarRow,
   sessionCategory,
   splitPage,
   workspaceGroupKey,
@@ -241,6 +242,13 @@ interface SessionsContextValue {
   add: (session: SessionInfo) => void;
   /** Remove from the list in place after deletion (also tombstones the id — see isDeleted). */
   remove: (sessionId: string) => void;
+  /**
+   * A Workspace group was archived whole (the sidebar's "delete workspace", already done on the
+   * server): its loaded rows turn archived and its counted share leaves the active totals in one
+   * update, so the group is gone before any event or reload lands; then one reload trues up.
+   * `groupKey` is the machine-qualified workspaceGroupKey the counts are stored under.
+   */
+  archiveGroup: (groupKey: string) => void;
   /**
    * Whether this client deleted the Session during this page's lifetime. A row missing from
    * the paged list normally means "not fetched yet", which the chat page resolves with a
@@ -388,7 +396,7 @@ interface SessionsStoreState {
    * machineId → the Agents THAT machine runs, which are not this Project's.
    *
    * An Agent is per server: a machine has its own set, and the Agents page offers a new chat
-   * on one of them (features/agents/agents-page.tsx). The Session that follows belongs to an
+   * on one of them (the agents feature's agents-page.tsx). The Session that follows belongs to an
    * Agent this server has never heard of, so a list built from this server's Agent ids alone
    * would ask the machine the wrong question and drop the row on the next reload — and with
    * it the record of which machine holds that Session, which is what a deep link needs to
@@ -425,6 +433,7 @@ interface SessionsStoreState {
   loadMoreFor: (agentIds: string[], workspaceGroup?: string) => Promise<void>;
   add: (session: SessionInfo) => void;
   remove: (sessionId: string) => void;
+  archiveGroup: (groupKey: string) => void;
   replace: (session: SessionInfo) => void;
   /**
    * A Session's listing changed somewhere — archived, unarchived or deleted, by this tab or
@@ -742,9 +751,11 @@ export function createSessionsStore() {
     /**
      * Applies the gathered listing changes in one update. An archive flip of a row this list
      * holds moves it between the lists in place — out of the sidebar but still held, so a page
-     * showing it turns into the archived stub or back — with the totals in step. An unarchived
-     * Session this list does not hold joins the sidebar where its activity puts it, which only
-     * a fetch can tell: one reload for the whole batch. A deleted Session is dropped and
+     * showing it turns into the archived stub or back — with the totals in step. A Session of
+     * this Project the list does not hold asks for one reload for the whole batch, either way: an
+     * unarchived one joins the sidebar where its activity puts it, and an archived one leaves its
+     * Workspace group's count, which only a fetch can tell (without it, a group deleted in another
+     * tab stays here as a counted group with nothing in it). A deleted Session is dropped and
      * tombstoned, held or not, so a page routed at it stops asking for it.
      */
     const flushListing = () => {
@@ -770,7 +781,7 @@ export function createSessionsStore() {
         // An unarchived id may have been looked up while it was archived and declined then.
         if (!archived) declined.delete(change.sessionId);
         if (row === undefined) {
-          if (!archived && change.projectId === projectId) fetchUnheld = true;
+          if (change.projectId === projectId) fetchUnheld = true;
           continue;
         }
         if (row.archived === archived) continue;
@@ -1455,6 +1466,36 @@ export function createSessionsStore() {
         });
       },
 
+      archiveGroup: (groupKey) => {
+        // Invalidate any in-flight reload: read before the archive, it would bring the rows back.
+        gen += 1;
+        const inGroup = (s: SessionInfo) =>
+          isSidebarRow(s) &&
+          workspaceGroupKey(s.workspace, machineForSession(s.sessionId)) === groupKey;
+        const sessions = get().sessions.map((s) => (inGroup(s) ? { ...s, archived: true } : s));
+        // The group's whole counted share leaves the active totals, loaded rows or not: the server
+        // archived all of it, and a share left standing would form the group again from counts.
+        const countsByAgent = new Map(get().countsByAgent);
+        const workspaceCountsByAgent = new Map(get().workspaceCountsByAgent);
+        for (const [agentId, byGroup] of get().workspaceCountsByAgent) {
+          const share = byGroup[groupKey];
+          if (share === undefined || !(share.active > 0)) continue;
+          workspaceCountsByAgent.set(agentId, {
+            ...byGroup,
+            [groupKey]: { active: 0, archived: share.archived + share.active },
+          });
+          const total = countsByAgent.get(agentId);
+          if (total !== undefined) {
+            countsByAgent.set(agentId, {
+              active: Math.max(0, total.active - share.active),
+              archived: total.archived + share.active,
+            });
+          }
+        }
+        set({ sessions, countsByAgent, workspaceCountsByAgent });
+        void get().reload();
+      },
+
       replace: (session) => {
         const old = get().sessions.find((s) => s.sessionId === session.sessionId);
         // Not held (the page's row fell out of a reload, say): put it in, so the page that sent
@@ -1719,6 +1760,9 @@ export function applyUserEvent(
   // company mode reads, so those surfaces re-read their snapshots and fall back to them — as
   // does every other handler that derived something from the events.
   if (ev.type === "resync_required") {
+    // A `machines_changed` may be among the events lost: the machines are read again too, or a
+    // machine's retry row keeps counting down to an attempt that ran long ago.
+    if (source === null) publishMachinesChanged();
     store.setState({ liveStatuses: new Map() });
     void store.getState().reload();
     for (const handler of handlers) handler.resync?.(source);
@@ -1733,12 +1777,29 @@ export function applyUserEvent(
   if (ev.type === "org_run" && ev.projectId === store.getState().projectId) {
     void store.getState().reload();
   }
-  // A workbench of some Agent was (re)loaded: the chat page's tab strip owns that list and
-  // listens on window (it is mounted per page, this provider per app).
+  // A workbench of some Agent was (re)loaded or removed: the lists that show workbenches (the
+  // sidebar's apps, the App Center, an app's window) listen on window for it.
   if (ev.type === "workbench_updated" || ev.type === "workbench_removed") {
     window.dispatchEvent(
       new CustomEvent(WORKBENCH_UPDATED_EVENT, {
-        detail: { projectId: ev.projectId, agentId: ev.agentId },
+        detail: {
+          projectId: ev.projectId,
+          agentId: ev.agentId,
+          ...(source ? { machineId: source } : {}),
+        },
+      }),
+    );
+    return;
+  }
+  if (ev.type === "workbench_building") {
+    window.dispatchEvent(
+      new CustomEvent(WORKBENCH_BUILDING_EVENT, {
+        detail: {
+          projectId: ev.projectId,
+          agentId: ev.agentId,
+          workbenchId: ev.workbenchId,
+          ...(source ? { machineId: source } : {}),
+        },
       }),
     );
     return;
@@ -1846,7 +1907,7 @@ export function SessionsProvider({
   // read them from (lib/terminal-machines.ts). Told "none" out loud when there is no account: it
   // waits for this word before it may drop a tab whose terminal is gone, and a user who can never
   // read the machine list would otherwise keep every dead tab in their dock forever
-  // (features/terminal/terminal-list.ts).
+  // (library/terminal/src/web/terminal-list.ts).
   useEffect(() => {
     if (!machines.settled) return;
     setTerminalMachines(machineIdsKey === "" ? [] : machineIdsKey.split(","));
@@ -2132,6 +2193,7 @@ export function SessionsProvider({
       loadMoreFor: state.loadMoreFor,
       add: state.add,
       remove: state.remove,
+      archiveGroup: state.archiveGroup,
       isDeleted,
       replace: state.replace,
       setStatus: state.setStatus,
@@ -2155,6 +2217,15 @@ export function useSessions(): SessionsContextValue {
   const ctx = useContext(SessionsContext);
   if (!ctx) throw new Error("useSessions must be used within a SessionsProvider");
   return ctx;
+}
+
+/**
+ * The Session list's state when there is one, null outside a SessionsProvider: for a page that
+ * reads only what it decorates with (the connected machines a picker offers) and works without
+ * it, as `useProjectIfAny` does for the Project.
+ */
+export function useSessionsIfAny(): SessionsContextValue | null {
+  return useContext(SessionsContext);
 }
 
 /**

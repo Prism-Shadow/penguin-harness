@@ -1,26 +1,19 @@
 import type { ReactNode } from "react";
 import {
+  DRAFT_SESSION_ID,
   MainSidebarFragments,
-  renderMainSessionList,
   renderMainSessionDialogs,
-} from "../../features/session-list";
+  renderMainSessionList,
+} from "@prismshadow/penguin-library-session/web";
 import { sectionsIn } from "../../lib/sidebar-modes";
-import {
-  NavRow,
-  Segmented,
-  SidebarFrame,
-  SidebarNavArea,
-  SidebarNavGroup,
-} from "@prismshadow/penguin-ui";
+import { NavRow, Segmented, SidebarFrame, SidebarNavArea } from "@prismshadow/penguin-ui";
 import { S } from "../../lib/strings";
-import { DRAFT_SESSION_ID } from "../../features/chat";
-import { isCurrentPath, renderRouterLink } from "./router-link";
+
 import { NEW_CHAT_ICON } from "../../lib/main-sidebar-persistence";
 import type { MainSidebarView } from "./main-navigation";
 
 export function renderMainSidebarFrame(scope: MainSidebarView) {
   const {
-    location,
     locale,
     activeSessionId,
     sections,
@@ -28,20 +21,13 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
     offeredModes,
     renderSections,
     inCompany,
-    navCollapsed,
-    navDrag,
-    navToggleRef,
     rootRef,
     newChatTitle,
     collapseTitle,
     canDrag,
-    toggleNavGroup,
-    navAreaDrop,
     newChat,
     switchMode,
-    companyNavItems,
-    pinnedNavPages,
-    collapsibleNavPages,
+    navEntries,
     renderNavEntry,
     accountRow,
     onNavigate,
@@ -51,10 +37,38 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
   const dialogs = renderMainSessionDialogs(scope);
   const mainSessionList = renderMainSessionList(scope);
 
+  /**
+   * The fixed block under the switcher, which never scrolls: New chat, then the nav's entries
+   * (Agents and the App Center), one run with one row spacing. No entry can be starred, dragged
+   * or folded away (PRFC-0033). New chat is a page row like the nav's (no fill at rest), told
+   * apart by its place and its weight, and lit while on the draft page. Company mode has no New
+   * chat — a channel is made rarely, so "New channel" is the channel list's own header action
+   * rather than a permanent row (channel-sidebar.tsx) — and its rows scroll with its lists, so it
+   * has no fixed block (the frame keeps the gap).
+   */
+  const fixedNav: ReactNode | undefined = inCompany ? undefined : (
+    <SidebarNavArea>
+      <NavRow
+        surface="muted"
+        label={S.chat.newSessionMenu}
+        tooltip={newChatTitle}
+        // The title adds the shortcut when one is bound.
+        tooltipExtra={newChatTitle !== S.chat.newSessionMenu}
+        glyph={NEW_CHAT_ICON}
+        active={activeSessionId === DRAFT_SESSION_ID}
+        onClick={() => newChat()}
+        primary
+        className="font-medium"
+      />
+      {navEntries.map(renderNavEntry)}
+    </SidebarNavArea>
+  );
+
   const frame = (
     <SidebarFrame
       rootRef={rootRef}
-      // The page nav and the Session list are one find-in-page region (components/find/).
+      // The scroll area (the Session list, or company mode's rows and lists) is one find-in-page
+      // region (components/find/).
       findRegion="sessions"
       // The work-mode switch, above the Project switcher: 开发 | 公司. Rendered only while
       // company mode is available (the admin master switch and the user's own switch both on);
@@ -94,31 +108,7 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
         // The Project switcher; the organization switcher in company mode.
         renderSections("header")
       }
-      // New chat: always pinned, in the one slot between the switcher above and the scroll area
-      // below; it has no pin button and cannot be dragged. A page row like the nav's (no fill at
-      // rest), told apart by its place and its weight, and lit while on the draft page. Its slot
-      // belongs to the pinned area, so it also takes an entry dragged out of the collapsible
-      // one. Company mode pins nothing here: a channel is made rarely, so "New channel" is the
-      // channel list's own header action rather than a permanent row (channel-sidebar.tsx).
-      {...(inCompany
-        ? {}
-        : {
-            pinned: (
-              <SidebarNavArea drop={navAreaDrop("pinned")}>
-                <NavRow
-                  surface="muted"
-                  label={S.chat.newSessionMenu}
-                  tooltip={newChatTitle}
-                  // The title adds the shortcut when one is bound.
-                  tooltipExtra={newChatTitle !== S.chat.newSessionMenu}
-                  glyph={NEW_CHAT_ICON}
-                  active={activeSessionId === DRAFT_SESSION_ID}
-                  onClick={() => newChat()}
-                  className="font-medium"
-                />
-              </SidebarNavArea>
-            ),
-          })}
+      {...(fixedNav === undefined ? {} : { pinned: fixedNav })}
       account={accountRow}
       overlays={
         <>
@@ -129,52 +119,13 @@ export function renderMainSidebarFrame(scope: MainSidebarView) {
         </>
       }
     >
-      {/* The page nav: in development mode the pinned pages, then the collapsible ones folded
-          away under the slim toggle (with nothing collapsible there is no toggle); in company
-          mode the organization's six pages, all under the toggle. The fold persists. Folding
-          rows tween their height to zero, inert, and leave once folded. The nav and the session
-          list scroll together. Mid-drag, an empty pinned run keeps a row's height and a hidden
-          toggle band comes back, so either side can take the drop. */}
-      <SidebarNavGroup
-        collapsed={navCollapsed}
-        onToggle={toggleNavGroup}
-        expandLabel={S.nav.expandGroup}
-        collapseLabel={S.nav.collapseGroup}
-        toggleRef={navToggleRef}
-        {...(inCompany
-          ? {}
-          : {
-              pinned:
-                pinnedNavPages.length > 0 || navDrag !== null ? (
-                  <SidebarNavArea
-                    drop={navAreaDrop("pinned")}
-                    reserve={pinnedNavPages.length === 0}
-                  >
-                    {pinnedNavPages.map(renderNavEntry)}
-                  </SidebarNavArea>
-                ) : undefined,
-              foldable: collapsibleNavPages.length > 0 || navDrag !== null,
-              drop: navAreaDrop("collapsible"),
-            })}
-      >
-        {inCompany
-          ? companyNavItems.map((item) => (
-              /* A row with nowhere to go keeps its place and its glyph, muted, with nothing to
-                 click or tab to. */
-              <NavRow
-                key={item.key}
-                surface="muted"
-                label={item.label}
-                glyph={item.icon}
-                href={item.to ?? ""}
-                disabled={item.to === null}
-                active={item.to !== null && isCurrentPath(item.to, location.pathname)}
-                renderLink={renderRouterLink}
-                onClick={() => onNavigate?.()}
-              />
-            ))
-          : collapsibleNavPages.map(renderNavEntry)}
-      </SidebarNavGroup>
+      {/* Company mode's rows (the organization's pages) at the top of the scroll area, above its
+          channel list: plain rows that scroll with the lists under them. */}
+      {inCompany && navEntries.length > 0 && (
+        <nav>
+          <SidebarNavArea>{navEntries.map(renderNavEntry)}</SidebarNavArea>
+        </nav>
+      )}
 
       {inCompany ? (
         renderSections("body")

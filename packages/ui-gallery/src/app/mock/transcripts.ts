@@ -9,7 +9,7 @@
  * - an open `partial_text` fragment, carried the same way, is a reply streaming in;
  * - a tool call the stream has escalated with `approval_request` is waiting on a human.
  */
-import type { GoalServerEvent } from "@prismshadow/penguin-server/api";
+import type { ApprovalReason, GoalServerEvent } from "@prismshadow/penguin-server/api";
 import { IDS } from "./ids";
 import type { Lang, AmspRecord, PayloadOf, ThinkingLevel, ToolCallMessage } from "./types";
 
@@ -233,7 +233,7 @@ Nothing else in the corpus changed, so the index rebuild took 12.4 ms [1].
       prompt: "Read CHANGELOG.md and draft the structure of the 0.3 release notes.",
       sentences: [
         "The changelog has forty-one unreleased entries. ",
-        "Grouping them by the surface they touch reads better than by type: the chat, the Agents page, the Evaluation Center, machines. ",
+        "Grouping them by the surface they touch reads better than by type: the chat, the Agents page, the Self-Evolution Workbench, machines. ",
         "Three entries carry a Breaking marker, so the notes need a compatibility section up front. ",
         "The migration entries reference each other; I should name the one a reader has to act on and fold the rest under it. ",
         "The highlight is remote machines — every other entry is a refinement. ",
@@ -375,7 +375,7 @@ rank("如何配置 hooks？", index)[0].source;
       prompt: "读一下 CHANGELOG.md，起草 0.3 发布说明的结构。",
       sentences: [
         "变更日志里有四十一条未发布的条目。",
-        "按它们触及的界面分组比按类型分组更好读：对话、智能体页、评估中心、机器。",
+        "按它们触及的界面分组比按类型分组更好读：对话、智能体页、自进化工作台、机器。",
         "有三条带 Breaking 标记，所以说明开头需要一节兼容性说明。",
         "迁移相关的条目互相引用；应该点名读者必须动手的那一条，其余折叠在它下面。",
         "亮点是远程机器——其他条目都是打磨。",
@@ -494,6 +494,8 @@ export interface Transcript {
   openText?: { startedAt: number; text: string };
   /** A tool call awaiting a human decision. */
   pendingApproval?: ToolCallMessage;
+  /** Why it waits, when a command-policy rule rather than the approval mode asked. */
+  pendingReason?: ApprovalReason;
   /** Goal-mode events a fresh subscription is told after the run state (the goal banner's). */
   goalEvents?: GoalServerEvent[];
   running: boolean;
@@ -607,7 +609,7 @@ export function streamingTranscript(lang: Lang, now: number, ref: ModelRef): Tra
   };
 }
 
-/** A Task waiting on a human: the publish command awaits approval. */
+/** A Task waiting on a human: the publish command awaits approval, which the factory `package-publish` rule asked for. */
 export function approvalTranscript(lang: Lang, now: number, ref: ModelRef): Transcript {
   const c = COPY[lang].approval;
   const t0 = now - 30_000;
@@ -619,6 +621,7 @@ export function approvalTranscript(lang: Lang, now: number, ref: ModelRef): Tran
   return {
     running: true,
     pendingApproval: call,
+    pendingReason: { kind: "policy", rule: "package-publish" },
     history: [
       meta(s(0), IDS.sessions.approval, ref, IDS.workspace),
       userText(s(0), c.prompt),

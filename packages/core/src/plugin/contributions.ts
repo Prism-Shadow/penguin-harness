@@ -19,16 +19,20 @@ import type {
   SkillContribution,
   WorkbenchContribution,
 } from "./library.js";
+import { ICON_EXTENSIONS_TEXT, iconFormatOfName } from "./icon-format.js";
 import { PLUGIN_NAME_PATTERN, PLUGIN_VERSION_PATTERN } from "./package-json.js";
 import type { PluginTable } from "./table.js";
 
-/** The five slots, by the key a contribution names. */
+/** The slots of `PluginLibraryModule`, by the key a contribution names. */
 export const LIBRARY_SLOTS = {
   cards: "PluginLibraryModule.cards",
   skills: "PluginLibraryModule.skills",
   hooks: "PluginLibraryModule.hooks",
   mcpServers: "PluginLibraryModule.mcpServers",
   workbenches: "PluginLibraryModule.workbenches",
+  features: "PluginLibraryModule.features",
+  deps: "PluginLibraryModule.deps",
+  docs: "PluginLibraryModule.docs",
 } as const;
 
 /** A hook package as read: its dated version, its directory, one command list per hook point (absent → empty). */
@@ -62,6 +66,8 @@ export interface LibraryContributions {
   hooks?: LibraryHooksContribution;
   mcpServers: PluginMcpServer[];
   workbenches: WorkbenchContribution[];
+  /** Package-relative directory holding pre-generated Markdown reference docs (`PluginLibraryModule.docs`). */
+  docs?: string;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -95,6 +101,18 @@ function entriesOf(
     );
   }
   return out;
+}
+
+/**
+ * Every entry the modules a package's default export reaches contribute to `slot`, read off its
+ * table alone (nothing is imported), with where each was declared: what a host reads of a
+ * package it does not run, such as the seeds a built-in plugin ships for a system app.
+ */
+export function slotEntries(
+  table: PluginTable,
+  slot: string,
+): Array<{ at: string; entry: Record<string, unknown> }> {
+  return entriesOf(table, slot);
 }
 
 /** Whether `rel` names a path inside the package: relative, not `.`, never climbing out, on any platform's spelling. */
@@ -140,18 +158,41 @@ function readCard(table: PluginTable, warnings: string[]): LibraryContributions[
     "shortDescription",
     "shortDescriptionZh",
     "category",
+    "onboarding",
   ] as const) {
     const value = text(entry[key], `${at}.${key}`, warnings);
     if (value !== undefined) card[key] = value;
   }
   const icon = text(entry.icon, `${at}.icon`, warnings);
   if (icon !== undefined) {
-    if (/\.svg$/i.test(icon)) card.icon = icon;
-    else warnings.push(`${at}.icon must be the path of an .svg file in the package; ignored`);
+    if (iconFormatOfName(icon) !== null) card.icon = icon;
+    else
+      warnings.push(
+        `${at}.icon must be the path of a ${ICON_EXTENSIONS_TEXT} file in the package; ignored`,
+      );
   }
-  if (entry.preinstall !== undefined) {
-    if (typeof entry.preinstall === "boolean") card.preinstall = entry.preinstall;
-    else warnings.push(`${at}.preinstall must be true or false; ignored`);
+  for (const key of [
+    "preinstall",
+    "preinstallExistingProjects",
+    "defaultInstall",
+    "composerMode",
+  ] as const) {
+    const value = entry[key];
+    if (value === undefined) continue;
+    if (typeof value === "boolean") card[key] = value;
+    else warnings.push(`${at}.${key} must be true or false; ignored`);
+  }
+  if (entry.composerCommand !== undefined) {
+    if (
+      card.composerMode &&
+      typeof entry.composerCommand === "string" &&
+      /^[a-z][a-z0-9-]*$/.test(entry.composerCommand)
+    )
+      card.composerCommand = entry.composerCommand;
+    else
+      warnings.push(
+        `${at}.composerCommand needs a composer mode and a lowercase command name; ignored`,
+      );
   }
   const quickStart = readQuickStart(entry.quickStart, `${at}.quickStart`, warnings);
   if (quickStart !== undefined) card.quickStart = quickStart;
@@ -381,10 +422,26 @@ function readSetupKeys(value: unknown, at: string, warnings: string[]): PluginSe
 /** The workbench app id rule (the Agent's `workbenches/<id>/` directory). */
 const WORKBENCH_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
+/** Pre-generated Markdown docs directory: at most one per package, pointing inside the package. */
+function readDocs(table: PluginTable, warnings: string[]): string | undefined {
+  const entries = entriesOf(table, LIBRARY_SLOTS.docs);
+  if (entries.length === 0) return undefined;
+  for (const extra of entries.slice(1)) {
+    warnings.push(`${extra.at}: a package has one docs directory; ignored`);
+  }
+  const { at, entry } = entries[0]!;
+  if (typeof entry.path !== "string" || !insidePackage(entry.path)) {
+    warnings.push(`${at}.path must name a directory inside the package; ignored`);
+    return undefined;
+  }
+  return normalDir(entry.path);
+}
+
 /** What a package's table contributes to the library, every entry checked (see the module header). */
 export function libraryContributions(table: PluginTable, warnings: string[]): LibraryContributions {
   const card = readCard(table, warnings);
   const hooks = readHooks(table, warnings);
+  const docs = readDocs(table, warnings);
   return {
     ...(card !== undefined ? { card } : {}),
     skills: readNamedDirs(table, LIBRARY_SLOTS.skills, PLUGIN_NAME_PATTERN, "skill", warnings),
@@ -397,5 +454,6 @@ export function libraryContributions(table: PluginTable, warnings: string[]): Li
       "workbench",
       warnings,
     ),
+    ...(docs !== undefined ? { docs } : {}),
   };
 }

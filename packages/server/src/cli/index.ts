@@ -1,0 +1,143 @@
+/**
+ * The server package's CLI module: the five resource commands (agent/project/schedule/cost/config)
+ * as @Component contributions to the CLI's `CliCommandsModule.commands` slot, the org command
+ * as a contribution to this package's own `CompanyCommandsModule.commands` slot
+ * (`bootCompanyCommands()`), and the server-backed command code they share (approval parsing,
+ * agent listing, `--root` resolution, language persistence). `penguin browser` is not here: it is
+ * the browser-automation plugin's CLI module, which the CLI's build compiles in. The connection client,
+ * stored sign-in, terminal input and table renderer live in the CLI face
+ * (`@prismshadow/penguin-library-cli`) and are re-exported here.
+ *
+ * The CLI collects the contributions at boot (its generated table carries this package's
+ * manifest) and imports the shared code back through this subpath; type-only DTO shapes the
+ * CLI commands mention re-export here as well, so the CLI names only this subpath.
+ */
+import type { IfaceTable, ManifestTable } from "@prismshadow/penguin-core/kernel";
+import serverIfaces from "../ifaces.json" with { type: "json" };
+import {
+  bootCompanyCommands as bootCompanyCommandsWithTable,
+  type CompanyCommand,
+} from "@prismshadow/penguin-library-organization/cli";
+
+export * from "./i18n.js";
+export * from "@prismshadow/penguin-library-session/cli";
+export {
+  CompanyCommands,
+  CompanyCommandsModule,
+  OrgCommand,
+  registerOrgCommand,
+  type CompanyCommand,
+  type CompanyCommandsSlots,
+} from "@prismshadow/penguin-library-organization/cli";
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isCompanyIfacesTable(value: unknown): value is IfaceTable & { modules: ManifestTable } {
+  return (
+    isRecord(value) &&
+    isRecord(value.ifaces) &&
+    isRecord(value.types) &&
+    isRecord(value.modules) &&
+    Object.values(value.modules).every((entry) => isRecord(entry))
+  );
+}
+
+/** Boots `CompanyCommandsModule` against this package's generated interface table. */
+export function bootCompanyCommands(): Promise<readonly CompanyCommand[]> {
+  const table: {
+    readonly ifaces: typeof serverIfaces.ifaces;
+    readonly types: typeof serverIfaces.types;
+    readonly modules: typeof serverIfaces.modules;
+  } = serverIfaces;
+  if (!isCompanyIfacesTable(table)) {
+    throw new Error("Server ifaces.json is missing required ifaces, types, or modules tables");
+  }
+  return bootCompanyCommandsWithTable(table);
+}
+
+export * from "@prismshadow/penguin-library-agent/cli";
+export * from "@prismshadow/penguin-library-auth/cli";
+export * from "@prismshadow/penguin-library-cli/console-input";
+export {
+  type Connection,
+  connectionLabel,
+  isLoopbackUrl,
+  normalizeServerUrl,
+  autoStartEntry,
+  autoStartServer,
+  resolveConnection,
+} from "@prismshadow/penguin-library-cli/connection";
+export * from "@prismshadow/penguin-library-cli/client";
+export * from "@prismshadow/penguin-library-cli/table";
+export * from "@prismshadow/penguin-library-cli/cut-text";
+export * from "@prismshadow/penguin-library-cli/zip-folder";
+// `penguin plugin install <file.tgz>` unpacks a package tarball with the installer's own reader.
+export {
+  extractTarballToDirectory,
+  TarballError,
+} from "@prismshadow/penguin-library-plugin/tarball";
+export { resolveRootOption } from "@prismshadow/penguin-library-cli/root-option";
+export {
+  applyLanguageToRc,
+  restartShell,
+  resolveShellRc,
+  upsertBlock,
+} from "@prismshadow/penguin-library-setting/cli/lang-config";
+export type { ShellKind, ShellRc } from "@prismshadow/penguin-library-setting/cli/lang-config";
+export * from "@prismshadow/penguin-library-observability/cli/cost";
+export * from "@prismshadow/penguin-library-observability/cli/cost.messages";
+export * from "@prismshadow/penguin-library-project/cli";
+export type {
+  ClientMessages,
+  ClientText,
+  CliHostMessages,
+} from "@prismshadow/penguin-library-cli/messages";
+
+// DTO shapes the CLI's own commands mention (type-only; nothing of the server loads at runtime).
+export type {
+  AgentSummary,
+  AgentsResponse,
+  GoalServerEvent,
+  InstalledPlugin,
+  InstalledPluginsResponse,
+  MeResponse,
+  MessagesResponse,
+  ModelRefDto,
+  ModelsResponse,
+  OrgCalendarItem,
+  OrgCalendarResponse,
+  OrgCalendarWriteResponse,
+  OrgChannelDetail,
+  OrgChannelItem,
+  OrgChannelMessage,
+  OrgChannelMessagesResponse,
+  OrgChannelNoticeKind,
+  OrgChannelsResponse,
+  OrgChartResponse,
+  OrgDeskResponse,
+  OrgEmployeeItem,
+  OrgFinanceResponse,
+  OrgHandbookFileResponse,
+  OrgHandbookFilesResponse,
+  OrgTicketDetail,
+  OrgTicketItem,
+  OrgTicketPriority,
+  OrgTicketStartResponse,
+  OrgTicketStatus,
+  OrgTicketsResponse,
+  OrganizationDetail,
+  OrganizationsResponse,
+  PluginCliCommandInfo,
+  PluginCliCommandInputFile,
+  PluginCliCommandOutputFile,
+  PluginCliCommandRunRequest,
+  PluginCliCommandRunResponse,
+  PluginCliCommandsResponse,
+  PluginLibraryResponse,
+  SessionCreateResponse,
+  SessionInfo,
+  SessionResponse,
+  SessionsResponse,
+} from "../api/types.js";

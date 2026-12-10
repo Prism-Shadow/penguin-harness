@@ -19,7 +19,11 @@ import type { AgentSummary, ProjectSummary } from "@prismshadow/penguin-server/a
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
 import * as api from "../api/endpoints";
+import { ApiError } from "../api/client";
+import { apiSocket } from "../api/socket";
 import { isCurrentProject, scoped, scopedValue, type Scoped } from "../lib/project-scope";
+import { isConversationAgent, isSystemAgent } from "../lib/builtin-agents";
+import { S } from "../lib/strings";
 import { WORKBENCH_UPDATED_EVENT, type WorkbenchUpdatedDetail } from "../lib/workbench-tabs";
 
 const PROJECT_KEY = "penguin.lastProjectId";
@@ -32,6 +36,11 @@ const agentKey = (projectId: string) => `penguin.lastAgentId.${projectId}`;
 export function rememberSelection(projectId: string, agentId: string): void {
   localStorage.setItem(PROJECT_KEY, projectId);
   localStorage.setItem(agentKey(projectId), agentId);
+}
+
+/** Remembers a Project as rememberSelection does, leaving the Agent it had current as it was. */
+export function rememberProject(projectId: string): void {
+  localStorage.setItem(PROJECT_KEY, projectId);
 }
 
 interface ProjectContextValue {
@@ -55,14 +64,19 @@ export function projectDisplayName(p: ProjectSummary): string {
   return p.name ?? p.projectId;
 }
 
-/** Agent display name fallback: falls back to agentId when name is absent. */
+/**
+ * Agent display name fallback: falls back to agentId when name is absent. The system Agent is
+ * named by the dictionary, never by its file.
+ */
 export function agentDisplayName(a: AgentSummary): string {
+  if (isSystemAgent(a)) return S.agent.systemName;
   return a.name ?? a.agentId;
 }
 
 /** Store state: the context value's raw ingredients (currentProject/agents/currentAgent are derived by projectView) plus the mutation functions. */
 interface ProjectStoreState {
-  projects: ProjectSummary[];
+  /** Null until a Project list has been applied; an empty list is still a successful read. */
+  projects: ProjectSummary[] | null;
   projectsLoading: boolean;
   currentProjectId: string | null;
 
@@ -86,22 +100,26 @@ function enteredProject(projectId: string | null): Partial<ProjectStoreState> {
   return { currentProjectId: projectId, currentAgentId: null, agents: null, agentsLoading: true };
 }
 
-function createProjectStore() {
-  /** Agent-list asks so far: only the newest one's answer is applied (see reloadAgents). */
+function createProjectStore(initialProjectId?: string) {
+  // Only the latest request for each list can publish its answer or clear its loading flag.
+  let projectsAsked = 0;
   let agentsAsked = 0;
   return createStore<ProjectStoreState>((set, get) => ({
-    projects: [],
+    projects: null,
     projectsLoading: true,
-    currentProjectId: null,
+    currentProjectId: initialProjectId ?? null,
 
     agents: null,
     agentsLoading: true,
     currentAgentId: null,
 
     reloadProjects: async () => {
+      const ask = ++projectsAsked;
+      const gen = apiSocket.generation;
       set({ projectsLoading: true });
       try {
         const res = await api.listProjects();
+        if (ask !== projectsAsked || apiSocket.generation !== gen) return;
         const wanted = get().currentProjectId ?? localStorage.getItem(PROJECT_KEY);
         const found = res.projects.find((p) => p.projectId === wanted);
         const next = (found ?? res.projects[0])?.projectId ?? null;
@@ -112,7 +130,7 @@ function createProjectStore() {
           ...(next === get().currentProjectId ? {} : enteredProject(next)),
         });
       } finally {
-        set({ projectsLoading: false });
+        if (ask === projectsAsked) set({ projectsLoading: false });
       }
     },
 
@@ -136,12 +154,13 @@ function createProjectStore() {
       const projectId = get().currentProjectId;
       if (!projectId) return;
       const ask = ++agentsAsked;
+      const gen = apiSocket.generation;
       // The answer is applied only while it is the newest ask and its Project is still the
       // current one. A list of the Project just left that answers after the switch — slow
       // network, slow machine, a reload fired by the turn that just ended there — would
       // otherwise land as the new Project's Agents, and every page would then pair the new
       // Project with Agents it does not have.
-      const applies = () =>
+      const isLatest = () =>
         ask === agentsAsked && isCurrentProject(projectId, get().currentProjectId);
       // Loading means no list of this Project yet. A reload (after a delete, a create, a kernel
       // update, a finished turn) keeps the list it has on screen until the new one lands: raising
@@ -149,19 +168,22 @@ function createProjectStore() {
       if (scopedValue(get().agents, projectId) === null) set({ agentsLoading: true });
       try {
         const res = await api.listAgents(projectId, null);
-        if (!applies()) return;
+        if (!isLatest() || apiSocket.generation !== gen) return;
         const wanted = get().currentAgentId ?? localStorage.getItem(agentKey(projectId));
         set({
           agents: scoped(projectId, res.agents),
           currentAgentId: agentOf(res.agents, wanted)?.agentId ?? null,
         });
       } finally {
-        if (applies()) set({ agentsLoading: false });
+        if (isLatest()) set({ agentsLoading: false });
       }
     },
 
     setCurrentAgentId: (agentId) => {
       const currentProjectId = get().currentProjectId;
+      // Opening the system Agent's card or settings keeps the Agent the user talks to.
+      const named = scopedValue(get().agents, currentProjectId)?.find((a) => a.agentId === agentId);
+      if (named !== undefined && !isConversationAgent(named)) return;
       if (currentProjectId) localStorage.setItem(agentKey(currentProjectId), agentId);
       set({ currentAgentId: agentId });
     },
@@ -173,21 +195,25 @@ function createProjectStore() {
  * (`default_agent`, then the first). The id may name an Agent only a machine has — a draft or
  * a Session on that machine follows its pick through to the current Agent — and the current
  * Agent is never one of those: the chat page renders nothing until there is a current Agent,
- * so resolving such an id to null left every chat route on its placeholder until a reload.
+ * so resolving such an id to null left every chat route on its placeholder until a reload. Nor
+ * is it ever the system Agent, which holds no conversation: opening its card or its settings
+ * leaves the current Agent where it was.
  */
 export function agentOf(
   agents: readonly AgentSummary[],
   agentId: string | null,
 ): AgentSummary | null {
+  const chat = agents.filter(isConversationAgent);
   return (
-    agents.find((a) => a.agentId === agentId) ??
-    agents.find((a) => a.agentId === "default_agent") ??
-    agents[0] ??
+    chat.find((a) => a.agentId === agentId) ??
+    chat.find((a) => a.agentId === "default_agent") ??
+    chat[0] ??
     null
   );
 }
 
-/** Published while no Agent list of the current Project has been applied: one identity, so effects keyed on it stay put. */
+/** Stable empty lists until the corresponding read applies. */
+const NO_PROJECTS: ProjectSummary[] = [];
 const NO_AGENTS: AgentSummary[] = [];
 
 /**
@@ -202,22 +228,86 @@ function projectView(
   agents: AgentSummary[];
   currentAgent: AgentSummary | null;
 } {
-  const currentProject = state.projects.find((p) => p.projectId === state.currentProjectId) ?? null;
+  const currentProject =
+    state.projects?.find((p) => p.projectId === state.currentProjectId) ?? null;
   const agents = scopedValue(state.agents, state.currentProjectId) ?? NO_AGENTS;
   return { currentProject, agents, currentAgent: agentOf(agents, state.currentAgentId) };
 }
 
-export function ProjectProvider({ children }: { children: ReactNode }) {
-  const [store] = useState(createProjectStore);
+const MAX_BOOT_RETRIES = 3;
+
+/** Retry initial boot reads up to MAX_BOOT_RETRIES times on transient failures. */
+function retryBootRead(
+  reload: () => Promise<void>,
+  needsList: () => boolean,
+  isLoading: () => boolean,
+): () => void {
+  let cancelled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let retries = 0;
+  const startGeneration = apiSocket.generation;
+  const stale = () => cancelled || apiSocket.generation !== startGeneration;
+  const load = async (initial = false) => {
+    if (stale() || !needsList()) return;
+    if (!initial && isLoading()) {
+      timer = setTimeout(() => void load(), 1_000);
+      return;
+    }
+    try {
+      await reload();
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        (err.code === "identity_changed" ||
+          err.code === "session_revoked" ||
+          err.code === "host_upgrade_required" ||
+          err.status === 401 ||
+          err.status === 403)
+      ) {
+        return;
+      }
+    }
+    if (stale() || !needsList() || retries >= MAX_BOOT_RETRIES) return;
+    timer = setTimeout(() => void load(), 1_000 * 2 ** retries++);
+  };
+  void load(true);
+  return () => {
+    cancelled = true;
+    clearTimeout(timer);
+  };
+}
+
+export function ProjectProvider({
+  initialProjectId,
+  children,
+}: {
+  initialProjectId?: string;
+  children: ReactNode;
+}) {
+  const [store] = useState(() => createProjectStore(initialProjectId));
   const state = useStore(store);
 
-  useEffect(() => {
-    void store.getState().reloadProjects();
-  }, [store]);
+  useEffect(
+    () =>
+      retryBootRead(
+        store.getState().reloadProjects,
+        () => store.getState().projects === null,
+        () => store.getState().projectsLoading,
+      ),
+    [store],
+  );
 
   const { currentProjectId } = state;
   useEffect(() => {
-    void store.getState().reloadAgents();
+    if (!currentProjectId) return;
+    return retryBootRead(
+      store.getState().reloadAgents,
+      () => {
+        const { currentProjectId: current, agents } = store.getState();
+        return current === currentProjectId && scopedValue(agents, currentProjectId) === null;
+      },
+      () => store.getState().agentsLoading,
+    );
   }, [store, currentProjectId]);
 
   useEffect(() => {
@@ -233,7 +323,7 @@ export function ProjectProvider({ children }: { children: ReactNode }) {
   const value = useMemo<ProjectContextValue>(() => {
     const { currentProject, agents, currentAgent } = projectView(state);
     return {
-      projects: state.projects,
+      projects: state.projects ?? NO_PROJECTS,
       projectsLoading: state.projectsLoading,
       currentProject,
       setCurrentProjectId: state.setCurrentProjectId,
@@ -253,4 +343,13 @@ export function useProject(): ProjectContextValue {
   const ctx = useContext(ProjectContext);
   if (!ctx) throw new Error("useProject must be used within a ProjectProvider");
   return ctx;
+}
+
+/**
+ * The Project state when there is one, null outside a ProjectProvider: for a reader that only
+ * decorates what a component already shows (an Agent's picture) and has nothing to say without
+ * a Project, where `useProject` would refuse.
+ */
+export function useProjectIfAny(): ProjectContextValue | null {
+  return useContext(ProjectContext);
 }

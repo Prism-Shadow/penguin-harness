@@ -8,10 +8,27 @@
  *   then scrolls — then a single toolbar row that never
  *   shares a line with the text. The toolbar's left group (a tight cluster of icon triggers, then a
  *   muted hint) is the part allowed to give way: it scrolls sideways on a narrow card, so the right
- *   group (status, model, the action button) always stays on screen. The card is a size container,
- *   so the toolbar collapses by the card's own width rather than the viewport's; it takes the
- *   theme's input focus ring while anything inside it has focus, and carries the glass hook of the
- *   layer floating over the conversation.
+ *   group (status, model, the action button) always stays on screen. While a mode runs inside the
+ *   composer (dictation), the caller's `strip` stands in for the left group — the tools and the
+ *   hint give way to it — and the right group is untouched, so the action button never moves.
+ *   The card is a size container, so the toolbar collapses by the card's own width rather than the
+ *   viewport's; it takes the theme's input focus ring while anything inside it has focus, and
+ *   carries the glass hook of the layer floating over the conversation.
+ * - The card's `cover` stands on the card's own face in place of the editor while the editor
+ *   cannot be used (the conversation's machine is out of reach): the editor stays mounted and
+ *   keeps its place in the layout, laid out but not drawn, so the card neither changes size nor
+ *   loses what was typed, staged or selected, and the cover's words take the card's own surface,
+ *   border and corners in every theme. The card is as tall as the taller of the two, which is the
+ *   editor at any common width. A cover that comes while the editor has focus takes it to its
+ *   first control, and gives it back to the text body when it goes. The slot is a polite live
+ *   region present from the first paint, so a cover is announced when it comes and its words when
+ *   they change. The words are the shared cover's (`AwayCover`, feedback/away-cover), the same the
+ *   dock's panels show under the same circumstance, and so is the focus hand-over.
+ * - `ComposerBanner` is a notice that belongs to the composer (no model to send with yet), drawn
+ *   as the card's top band through `ComposerCard`'s `banner`: inside the card's border and
+ *   attached to its top edge, so it reads as part of the input box rather than as a card of its
+ *   own. The tone tints the band; its action closes the row and wraps under the words on a
+ *   narrow card.
  * - `ChipRow` is the row of chips above the text body (`TagInput` in the composer's place).
  * - `SendButton` is the action button: the accent square with the send arrow, or the stop square
  *   while a run can be stopped.
@@ -23,7 +40,15 @@
  * The composer's behaviour — sending, slash matching, paste and drop, drafts — is the caller's;
  * these draw it.
  */
+import { useRef } from "react";
 import type { ReactNode, Ref, TextareaHTMLAttributes } from "react";
+import { Button } from "../../actions/button/button";
+import { hasCover, useCoverFocus } from "../../feedback/away-cover/away-cover";
+import {
+  NOTICE_TONE,
+  NOTICE_TONE_CLASS,
+  type NoticeStripTone,
+} from "../../feedback/notice/notice-strip";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
 import { menuPanelClass } from "../../overlays/menu-panel/menu-panel";
@@ -37,59 +62,143 @@ export type ComposerTextareaProps = Omit<
 > & { ref?: Ref<HTMLTextAreaElement> };
 
 export function ComposerCard({
+  banner,
   attachments,
   chips,
   textarea,
+  resizeHandle,
   tools,
   hint,
+  strip,
   actions,
+  cover,
 }: {
+  /** A notice drawn as the card's top band (`ComposerBanner`), above everything else. */
+  banner?: ReactNode;
   /** The images and files staged for the message (`AttachmentList`), first in the card. */
   attachments?: ReactNode;
   /** The chip row above the text body (`ChipRow`); nothing is drawn when absent. */
   chips?: ReactNode;
   /** The text body: a controlled textarea, two lines high to begin with. */
   textarea: ComposerTextareaProps;
+  /** A handle for a caller-sized text body. The toolbar stays below it. */
+  resizeHandle?: ReactNode;
   /** The icon triggers leading the toolbar, set as one tight cluster. */
   tools?: ReactNode;
   /** A muted line after them (how to reach the slash commands), shown once the card is wide. */
   hint?: string;
+  /** What stands in for the tools and the hint while a mode runs (a dictation's readout). */
+  strip?: ReactNode;
   /** The right group: status, model and the action button; it never shrinks. */
   actions?: ReactNode;
+  /**
+   * What the card shows in place of the editor while the editor cannot be used
+   * (`AwayCover`); absent or null while it can. The editor stays mounted under it.
+   */
+  cover?: ReactNode;
 }) {
   const { ref, ...text } = textarea;
+  const covered = hasCover(cover);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const coverRef = useRef<HTMLDivElement>(null);
+  // Focus that was in the cover when it goes returns to the text body.
+  const coverFocus = useCoverFocus(covered, editorRef, coverRef, () =>
+    editorRef.current?.querySelector<HTMLElement>("textarea"),
+  );
   return (
     <div
       data-slot="composer"
-      className="ui-glass @container rounded-lg border border-line-emphasis bg-surface px-2.5 pb-2 pt-2 transition-[border-color,box-shadow] duration-200 focus-within:border-fg-muted focus-within:ring-2 focus-within:ring-fg-subtle/30"
+      {...(covered ? { "data-covered": "" } : {})}
+      className="ui-glass @container grid rounded-lg border border-line-emphasis bg-surface px-2.5 pb-2 pt-2 transition-[border-color,box-shadow] duration-200 focus-within:border-fg-muted focus-within:ring-2 focus-within:ring-fg-subtle/30"
     >
-      {attachments !== undefined && attachments !== null && (
-        <div className="mb-2">{attachments}</div>
-      )}
-      {chips}
-      {/* The body rung rather than the form controls' small one: this is a typing surface for
+      {/* The editor and the cover share one cell, so the card keeps the editor's size under a
+          cover; the editor is laid out but not drawn, which also takes it out of the Tab order
+          and the accessibility tree. Corners inherited, so the banner's band keeps the card's. */}
+      <div
+        ref={editorRef}
+        className={`col-start-1 row-start-1 min-w-0 rounded-[inherit] ${covered ? "invisible" : ""}`}
+      >
+        {banner !== undefined && banner !== null && banner !== false && (
+          // Out to the card's border on three sides, clipped to its top corners whatever radius the
+          // theme gives the card, and ruled off from the text below.
+          <div className="-mx-2.5 -mt-2 mb-2 overflow-hidden rounded-t-[inherit] border-b border-line-muted">
+            {banner}
+          </div>
+        )}
+        {attachments !== undefined && attachments !== null && (
+          <div className="mb-2">{attachments}</div>
+        )}
+        {chips}
+        {/* The body rung rather than the form controls' small one: this is a typing surface for
           prose the user composes and re-reads, and the toolbar under it is the small rung. */}
-      <textarea
-        ref={ref}
-        rows={2}
-        {...text}
-        className="block max-h-44 min-h-[60px] w-full resize-none bg-transparent px-1 py-0.5 font-sans text-base leading-6 placeholder:text-fg-subtle focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
-      />
-      <div className="mt-1 flex items-center justify-between gap-2 text-xs">
-        <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
-          <div className="flex shrink-0 items-center gap-px">{tools}</div>
-          {hint !== undefined && hint !== "" && (
-            <span
-              data-tooltip={hint}
-              data-tooltip-content="text"
-              className="hidden min-w-0 truncate text-fg-subtle @lg:block"
-            >
-              {hint}
-            </span>
-          )}
+        <textarea
+          ref={ref}
+          rows={2}
+          {...text}
+          className={`${resizeHandle ? "" : "max-h-44"} block min-h-[60px] w-full resize-none bg-transparent px-1 py-0.5 font-sans text-base leading-6 placeholder:text-fg-subtle focus:outline-none disabled:cursor-not-allowed disabled:opacity-60`}
+        />
+        {resizeHandle}
+        <div className="mt-1 flex items-center justify-between gap-2 text-xs">
+          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-2 overflow-x-auto">
+            {strip !== undefined && strip !== null ? (
+              strip
+            ) : (
+              <>
+                <div className="flex shrink-0 items-center gap-px">{tools}</div>
+                {hint !== undefined && hint !== "" && (
+                  <span
+                    data-tooltip={hint}
+                    data-tooltip-content="text"
+                    className="hidden min-w-0 truncate text-fg-subtle @lg:block"
+                  >
+                    {hint}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-2">{actions}</div>
         </div>
-        <div className="flex shrink-0 items-center gap-2">{actions}</div>
       </div>
+      <div
+        ref={coverRef}
+        data-slot="cover"
+        role="status"
+        onFocus={coverFocus.onFocus}
+        onBlur={coverFocus.onBlur}
+        tabIndex={covered ? -1 : undefined}
+        className={`col-start-1 row-start-1 flex min-w-0 items-center justify-center focus:outline-none ${covered ? "" : "pointer-events-none"}`}
+      >
+        {covered && cover}
+      </div>
+    </div>
+  );
+}
+
+/** A notice in the composer's top band: the tone's tint, the words, and an optional action. */
+export function ComposerBanner({
+  tone = "attention",
+  action,
+  children,
+}: {
+  tone?: NoticeStripTone;
+  /** A button closing the row, in the accent. */
+  action?: { label: string; onClick: () => void };
+  children: ReactNode;
+}) {
+  return (
+    <div
+      data-slot="banner"
+      data-tone={NOTICE_TONE[tone]}
+      role="status"
+      className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-3 py-2 text-sm ${NOTICE_TONE_CLASS[tone]}`}
+    >
+      <span className="min-w-0">{children}</span>
+      {action !== undefined && (
+        <Button size="sm" variant="primary" onClick={action.onClick}>
+          {action.label}
+        </Button>
+      )}
     </div>
   );
 }
@@ -151,17 +260,12 @@ export interface SlashMenuItem {
   description: string;
 }
 
-/**
- * The slash list, opening upward from the composer's top edge. Its height is the caller's
- * measure of the room above (`maxHeight`), and the list scrolls inside it, so a long list never
- * runs off the top; the highlighted row keeps itself in view as the keyboard walks it.
- */
-export function SlashMenu({
+/** Slash command choices. The highlighted command follows keyboard navigation into view. */
+export function SlashMenuRows({
   items,
   active,
   onActiveChange,
   onRun,
-  maxHeight,
 }: {
   items: readonly SlashMenuItem[];
   /** The highlighted row's index. */
@@ -170,34 +274,41 @@ export function SlashMenu({
   onActiveChange: (index: number) => void;
   /** A row was pressed. */
   onRun: (index: number) => void;
-  maxHeight?: number;
 }) {
+  return items.map((item, i) => (
+    <button
+      key={item.command}
+      type="button"
+      ref={i === active ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
+      onMouseEnter={() => onActiveChange(i)}
+      onClick={() => onRun(i)}
+      className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm ${
+        i === active ? "bg-line-muted" : ""
+      }`}
+    >
+      <span className="shrink-0 font-mono text-fg">{item.command}</span>
+      <span
+        data-tooltip={item.description}
+        data-tooltip-content="text"
+        className="min-w-0 flex-1 truncate text-xs text-fg-muted"
+      >
+        {item.description}
+      </span>
+    </button>
+  ));
+}
+
+/** Draw the rows above an unclipped composer, within the height available there. */
+export function SlashMenu({
+  maxHeight,
+  ...rows
+}: Parameters<typeof SlashMenuRows>[0] & { maxHeight?: number }) {
   return (
     <div
       style={{ maxHeight }}
-      className={`ui-glass ${menuPanelClass} absolute bottom-full left-0 z-40 mb-1.5 w-80 max-w-[calc(100vw-2rem)] overscroll-contain`}
+      className={`ui-glass ${menuPanelClass} absolute bottom-full left-0 z-menu mb-1.5 w-80 max-w-[calc(100vw-2rem)] overscroll-contain`}
     >
-      {items.map((item, i) => (
-        <button
-          key={item.command}
-          type="button"
-          ref={i === active ? (el) => el?.scrollIntoView({ block: "nearest" }) : undefined}
-          onMouseEnter={() => onActiveChange(i)}
-          onClick={() => onRun(i)}
-          className={`flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm ${
-            i === active ? "bg-line-muted" : ""
-          }`}
-        >
-          <span className="shrink-0 font-mono text-fg">{item.command}</span>
-          <span
-            data-tooltip={item.description}
-            data-tooltip-content="text"
-            className="min-w-0 flex-1 truncate text-xs text-fg-muted"
-          >
-            {item.description}
-          </span>
-        </button>
-      ))}
+      <SlashMenuRows {...rows} />
     </div>
   );
 }
@@ -222,7 +333,7 @@ export function SlashPicker({
     <div
       ref={ref}
       style={{ maxHeight }}
-      className="anim-pop absolute bottom-full left-0 z-40 mb-1.5 flex w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-md border border-line bg-overlay py-1 shadow-lg"
+      className="anim-pop absolute bottom-full left-0 z-menu mb-1.5 flex w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-md border border-line bg-overlay py-1 shadow-lg"
     >
       <MenuTitle>{title}</MenuTitle>
       {children}

@@ -1,17 +1,12 @@
-/**
- * What the hero's three catalogue rows list, and where each entry links: the model providers
- * (their homepages), the self-evolution toolkits (the plugins of the library's `rsi` category,
- * each algorithm linked to its paper) and the benchmarks the built-in Benchmarks are drawn from
- * (each linked to its repository). Toolkit labels are names, the same in every language; a
- * benchmark is shown by its kind, a key into the dictionaries' `hero.benchmarkKinds`.
- *
- * The lists are kept by hand: a new toolkit or built-in Benchmark adds its entry here.
+/** Featured providers, published algorithms and benchmark families in the homepage catalogue.
+ * The accompanying totals are computed from the complete catalogues at build time.
  */
 import type { ModelProvider } from "../components/icons";
 import type { Strings } from "./strings";
 
 /** In the order the hero draws the logos; `name` is the brand's own casing (link label). */
 export const MODEL_PROVIDERS = [
+  { id: "tokendance", name: "TokenDance", href: "https://tokendance.space" },
   { id: "openai", name: "OpenAI", href: "https://openai.com" },
   { id: "anthropic", name: "Anthropic", href: "https://www.anthropic.com" },
   { id: "gemini", name: "Gemini", href: "https://deepmind.google/models/gemini/" },
@@ -20,6 +15,7 @@ export const MODEL_PROVIDERS = [
   { id: "moonshot", name: "Moonshot", href: "https://www.moonshot.cn" },
   { id: "qwen", name: "Qwen", href: "https://qwen.ai" },
   { id: "openrouter", name: "OpenRouter", href: "https://openrouter.ai" },
+  { id: "opencode", name: "OpenCode", href: "https://opencode.ai" },
 ] as const satisfies ReadonlyArray<{ id: ModelProvider; name: string; href: string }>;
 
 /**
@@ -36,6 +32,7 @@ export const RSI_TOOLKITS = [
   { plugin: "skillopt-rsi-toolkit", label: "SkillOpt", href: "https://arxiv.org/abs/2605.23904" },
   { plugin: "openskill-rsi-toolkit", label: "OpenSkill", href: "https://arxiv.org/abs/2606.06741" },
   { plugin: "trace-rsi-toolkit", label: "TRACE", href: "https://arxiv.org/abs/2608.22793" },
+  { plugin: "rrsi-rsi-toolkit", label: "RRSI", href: "https://arxiv.org/abs/2609.24972" },
 ] as const satisfies ReadonlyArray<{ plugin: string; label: string; href: string | null }>;
 
 /**
@@ -52,10 +49,6 @@ export const BENCHMARKS = [
     href: "https://github.com/harbor-framework/terminal-bench-science",
   },
   { kind: "terminalTasks", href: "https://github.com/harbor-framework/terminal-bench" },
-  {
-    kind: "biomedicine",
-    href: "https://github.com/Prism-Shadow/penguin-harness-benchmark/tree/main/packages/penguinharness-benchmark-biomedical-repeated-measures",
-  },
   { kind: "agentSelfEvolution", href: "https://github.com/Prism-Shadow/GDPevo" },
 ] as const satisfies ReadonlyArray<{
   kind: keyof Strings["hero"]["benchmarkKinds"];

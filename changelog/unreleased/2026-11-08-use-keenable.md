@@ -3,6 +3,7 @@
 - **Date:** 2026-11-08
 - **Type:** feature
 - **Scope:** `plugins`, `docs`
+- **PR:** [#1510](https://github.com/Prism-Shadow/penguin-harness/pull/1510)
 
 [中文版](2026-11-08-use-keenable.zh.md)
 

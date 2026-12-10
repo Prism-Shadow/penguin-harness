@@ -11,7 +11,9 @@
  * The package holds itself to the rules outright. Where a rule names a home — the one spinner
  * file, the motion files, the pulse of a dot or a skeleton — it is in {@link POLICY}; an occurrence
  * a later wave removes goes in {@link ALLOWLIST} with that wave, and only the chart marks' label
- * sizes are there.
+ * sizes and the facts line's middle dot (moved in from the web app with its W10 entry) are there —
+ * beside the one allowance that is not on its way out: Doodle's press, which the owner let that
+ * pack alone go past the rules for (2026-11-17).
  *
  * A rule with nothing to read on this branch is a named skip, never a pass: the markup rules wait
  * for the first `.tsx` (the screens, #763; the modules, #764; the components, W1), and the
@@ -19,10 +21,9 @@
  * The rules §3 leaves to review — two badges per row, spacing steps per kind of child, nesting
  * across components, copy voice — are not here; the frontend skill carries them.
  */
-import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { THEME_IDS, THEME_MODES } from "../src/tokens";
+import { THEME_MODES } from "../src/tokens";
 import {
   DESLOP_CHECKS,
   DESLOP_RULE_NUMBERS,
@@ -30,14 +31,18 @@ import {
   LABEL_COMPONENTS,
   PAGE_HEADER_COMPONENTS,
   TABULAR_COMPONENTS,
+  THEMES_DIR,
   allowlistProblems,
   analyzeFile,
-  analyzeThemeFile,
+  analyzePack,
   deslopHits,
   isClassShaped,
   matchesPolicyPath,
   modeDeclarations,
+  packFolders,
+  packRuleHits,
   parseClassToken,
+  readPackSources,
   scanSourceRoots,
   unscannedRoots,
 } from "../src/testing";
@@ -45,6 +50,7 @@ import type {
   DeslopAllowlist,
   DeslopPolicy,
   DeslopRule,
+  PackRule,
   SourceFile,
   ThemeFileAnalysis,
 } from "../src/testing";
@@ -62,14 +68,17 @@ const POLICY: DeslopPolicy = {
   // reveal and layout rules in theme.css read their own tokens (`--ui-dur-enter`, …), which the
   // rule does not judge — it holds STATE transitions (hover, press, selection) to 120–200 ms.
   entranceMotion: [],
-  // Rule 6: the dot's live pulse, the skeleton's arrival pulse and the streaming caret.
-  pulseHomes: ["dot.tsx", "skeleton.tsx", "streaming-caret.tsx"],
+  // Rule 6: the dot's live pulse and the streaming caret. A placeholder block breathes in the
+  // theme sheet (`[data-skeleton]`), on the theme's live timing.
+  pulseHomes: ["dot.tsx", "streaming-caret.tsx"],
   // Rule 11: the one Spinner (K-redesign §5.1).
   spinnerHomes: ["components/icons/spinner/spinner.tsx"],
-  // Rule 20: tokens only; hex colours in the avatar palette and in the contract, whose accent
-  // presets carry the swatch a picker paints for a preset the active theme does not apply.
+  // Rule 20: tokens only; hex colours in the identity palettes: the avatars' (the letter tiles',
+  // the Agent mascot's) and the app icons' (an app's icon keeps its own colours in every theme).
+  // The swatches a picker paints for a theme and its presets live in each pack's manifest
+  // (`pack.json`), which is data, not source.
   tokensOnly: true,
-  hexHomes: ["avatar.ts", "tokens.ts"],
+  hexHomes: ["avatar.ts", "agent-palette.ts", "app-art-palette.ts"],
 };
 
 /**
@@ -79,6 +88,15 @@ const POLICY: DeslopPolicy = {
  */
 const ALLOWLIST: DeslopAllowlist = {
   "components/charts/marks/marks.tsx": { 23: [2, "chart type size"] },
+  // The facts line's middle dot came over from the Plugins page with the line itself
+  // (web's plugin-detail.tsx entry shrank by one); it leaves with that page's other dots.
+  "components/data/meta-line/meta-line.tsx": { 24: [1, "W10"] },
+  // Doodle, by the owner's allowance and not on its way out (2026-11-17; `ALLOWED` below names
+  // the pack rules the same recipes go past). Rule 2: a capsule gives under the finger, Material
+  // 3 Expressive's press, while it is held down and never on hover. Its paper is flat, as every
+  // pack's is: the dot grid and the cut paper the first cut laid there are gone (the owner, the
+  // same day), and rule 18 holds for Doodle again.
+  "themes/doodle/recipes.css": { 2: [1, "Doodle: Material 3's press"] },
 };
 
 /** Not UI: the test machinery spells the patterns the rules look for, and hooks.ts is a list. */
@@ -153,6 +171,122 @@ describe("de-slop rules over packages/ui/src", () => {
   }
 });
 
+describe("the cleanliness rules over every pack folder (R1, R2, R5–R11)", () => {
+  /**
+   * What each built-in pack's stylesheets held when the rules came in, by pack file and rule: a
+   * pack may lose a hit, never gain one, and an entry shrinks in the change that removes a hit. A
+   * pack not listed here — every pack after these three — holds none.
+   */
+  const HELD: Readonly<Record<string, Partial<Record<PackRule, number>>>> = {
+    // Console: its tree's `└` and block marks on a step's mark slot, its label and notice set
+    // on the small rung, its own row and field spacing, and its mono, tracked, crisp chart.
+    "geek/recipes.css": { R5: 3, R7: 15, R9: 7 },
+    // Frost, the base: its dialog, menu, shell, tree and field spacing and its tight display
+    // tracking, the floating notice's shadows, the area fade under a line, the tab bar's ease.
+    "modern/recipes.css": { R7: 14, R8: 3, R9: 2, R11: 1 },
+  };
+
+  /**
+   * What the owner let one pack go past, by pack file and rule, each with its count and what it
+   * is for. Doodle was redrawn after Material 3 and M3 Expressive, boldly, and in Doodle alone
+   * (2026-11-17: 「我让你做卡通的主题包按照 https://m3.material.io/ 重新设计元素…背景也可以不要用单色」).
+   * The counts are exact, like `HELD`'s, so the allowance never widens by itself; a pack not
+   * listed here is allowed nothing, and an imported pack is still held to no hit at all. The
+   * allowance shrank the same day: the owner found the first cut's yellow fills and dotted paper
+   * ugly, so the paper is flat and the current row is a fill — three R1 hits and both R6 hits are
+   * gone.
+   */
+  const ALLOWED: Readonly<
+    Record<string, Partial<Record<PackRule, readonly [count: number, what: string]>>>
+  > = {
+    "doodle/recipes.css": {
+      // An Agent's avatar is cut to a cookie, one of M3 Expressive's shapes.
+      R1: [1, "the avatar's cookie"],
+      // New chat is Material 3's extended FAB: a taller row with room under it.
+      R7: [2, "the primary action's height and the room under it"],
+    },
+  };
+
+  const probe = (css: string) =>
+    packRuleHits([{ file: "recipes.css", css, layer: "ui-theme" }]).map((hit) => hit.rule);
+
+  it("recognise each shape they refuse, and pass the ones they allow — exercised on known sources", () => {
+    const x = ':root[data-theme="x"]';
+    expect(probe(`${x} .ui-frame { background-image: url("art/paper.png"); }`)).toEqual(["R1"]);
+    expect(probe(`${x} .ui-glass { background-image: url("art/slip.png"); }`)).toEqual([]);
+    expect(probe(`${x} .ui-frame { clip-path: polygon(0 0, 100% 0, 50% 100%); }`)).toEqual(["R1"]);
+    // An image or a shape laid through a private property is read through it.
+    const pen = `${x} { --_pen: url("data:image/png;base64,AA=="); --_cut: shape(from 0 0, close); }`;
+    expect(probe(`${pen} ${x} .ui-frame { border-image: var(--_pen) 9 / 9px; }`)).toEqual(["R1"]);
+    expect(probe(`${pen} ${x} .ui-frame { clip-path: var(--_cut); }`)).toEqual(["R1"]);
+    expect(
+      probe(`${pen} ${x} .ui-edge { border-image: var(--_pen) 9; clip-path: var(--_cut); }`),
+    ).toEqual([]);
+    expect(
+      probe(`${pen} ${x} section[aria-live] .ui-notice { border-image: var(--_pen) 9; }`),
+    ).toEqual([]);
+    expect(probe(`${x} .ui-edge { box-shadow: 0 0 0 1px red; }`)).toEqual(["R8"]);
+    expect(probe(`${x} .row::before { content: ""; border-left: 2px solid; }`)).toEqual(["R5"]);
+    expect(probe(`${x} .ui-tree [data-depth]::before { content: ""; }`)).toEqual([]);
+    expect(probe(`${x} .row::after { content: none; }`)).toEqual([]);
+    expect(probe(`${x} [aria-current="page"] { outline: 2px solid; color: red; }`)).toEqual([
+      "R6",
+      "R8",
+    ]);
+    expect(probe(`${x} .ui-activity:not([data-state="error"]) .mark { color: red; }`)).toEqual([]);
+    expect(probe(`${x} .ui-activity[data-state="done"] .label { transform: none; }`)).toEqual([
+      "R6",
+    ]);
+    expect(probe(`${x} .title { font-size: 1.1rem; padding-inline: 2px; }`)).toEqual(["R7", "R7"]);
+    expect(probe(`${x} .ui-notice { box-shadow: 0 1px 0 red; }`)).toEqual(["R8"]);
+    expect(probe(`${x} button:focus-visible { outline: 2px solid; }`)).toEqual([]);
+    expect(
+      probe(`${x} .ui-chart rect { fill: url(#hatch); filter: blur(1px); stroke: red; }`),
+    ).toEqual(["R9", "R9"]);
+    expect(probe(`${x}.dark .row { color: red; }`)).toEqual(["R10"]);
+    expect(probe(`${x} .row { color: blue; } ${x}.dark .row { color: red; }`)).toEqual([]);
+    expect(probe(`${x} .row:hover { transition: color 150ms; }`)).toEqual(["R11"]);
+    expect(probe(`${x} .ui-live { animation-duration: 1s; }`)).toEqual([]);
+    // A wait's blocks are its drawing: a pack may mask, overlay and move them, and nothing else.
+    const wait = `${x} .ui-waiting [data-skeleton]`;
+    expect(probe(`${wait} { mask-image: url("w.svg"); animation: draw 2s; }`)).toEqual([]);
+    expect(probe(`${wait}::after { content: ""; border-right: 1px solid; }`)).toEqual([]);
+    expect(probe(`${x} .ui-waiting::before { content: ""; background: url("w.svg"); }`)).toEqual([
+      "R1",
+      "R5",
+    ]);
+    expect(probe(`${x} { --ui-canvas: #fff; }`)).toEqual([]);
+    expect(probe("@keyframes x-wobble { from { padding: 1px; } }")).toEqual([]);
+  });
+
+  for (const id of packFolders()) {
+    it(`${id}: adds nothing the rules refuse past what it held when they came in, or was allowed`, () => {
+      const hits = packRuleHits(readPackSources(join(THEMES_DIR, id)));
+      const counts: Record<string, Partial<Record<PackRule, number>>> = {};
+      for (const hit of hits) {
+        const file = (counts[`${id}/${hit.file}`] ??= {});
+        file[hit.rule] = (file[hit.rule] ?? 0) + 1;
+      }
+      const held = Object.fromEntries(
+        [
+          ...Object.entries(HELD),
+          ...Object.entries(ALLOWED).map(
+            ([file, rules]) =>
+              [
+                file,
+                Object.fromEntries(Object.entries(rules).map(([rule, [count]]) => [rule, count])),
+              ] as const,
+          ),
+        ].filter(([file]) => file.startsWith(`${id}/`)),
+      );
+      expect(
+        counts,
+        hits.map((hit) => `\n  ${id}/${hit.file}:${hit.line} ${hit.rule} ${hit.found}`).join(""),
+      ).toEqual(held);
+    });
+  }
+});
+
 describe("theme values the rules reach", () => {
   // §2.4: a theme may uppercase its h1 (through .ui-display) and h6, the group-label rung
   // (through .ui-eyebrow); nothing between is uppercased. Headings are set in the theme's chrome
@@ -162,13 +296,11 @@ describe("theme values the rules reach", () => {
   // heading rung reaches a mono face only by reading `--ui-font-ui`, so a theme that wants mono
   // titles says so once, in the face, and a component still never writes `font-mono` on a label
   // (rule 16). The reading face stays proportional in every theme: prose is not set in mono.
-  const themes = THEME_IDS.map((id) => {
-    const rel = `themes/${id}.css`;
-    const path = join(SRC_DIR, rel);
-    const analysis: ThemeFileAnalysis | null = existsSync(path)
-      ? analyzeThemeFile(readFileSync(path, "utf8"), id)
-      : null;
-    return { id, rel, analysis };
+  // Every pack folder, not the registry's list: a pack's values are held to the rules the moment
+  // its folder exists.
+  const themes = packFolders().map((id) => {
+    const analysis: ThemeFileAnalysis | null = analyzePack(id);
+    return { id, rel: `themes/${id}/`, analysis };
   });
   const MONO = /--ui-font-mono|monospace/;
   for (const { id, rel, analysis } of themes) {
@@ -279,6 +411,16 @@ describe("the rule checks, on known shapes", () => {
       "1:transition: height",
     ]);
     expect(found("theme.css", layout)).toEqual([]);
+    const projections =
+      '[data-layout-motion="shared-bounds"] { transition-property: clip-path; }\n[data-layout-motion="shared-artwork"] { transition-property: transform; }';
+    expect(found("theme.css", projections)).toEqual([]);
+    expect(found("x.css", projections)).toEqual([
+      "1:transition-property: clip-path",
+      "1:transition-property: transform",
+    ]);
+    expect(found("theme.css", ".other { transition-property: clip-path, transform; }")).toEqual([
+      "1:transition-property: clip-path, transform",
+    ]);
     expect(found("theme.css", ".a { transition-property: width, border-radius; }")).toEqual([
       "1:transition-property: border-radius",
     ]);
@@ -358,7 +500,7 @@ describe("the rule checks, on known shapes", () => {
     expect(tsx('<i className="ui-live animate-pulse" data-live="caret" />')).toEqual([]);
     expect(
       found(
-        "components/skeleton/skeleton.tsx",
+        "components/icons/dot/dot.tsx",
         'export const S = () => <i className="animate-pulse" />;',
       ),
     ).toEqual([]);
@@ -650,7 +792,7 @@ describe("the rule checks, on known shapes", () => {
     expect(
       tsx('<i className="bg-gray-100 dark:bg-surface text-white" style={{ color: "#2563eb" }} />'),
     ).toEqual(["20:bg-gray-100", "20:dark:bg-surface", "20:text-white", "20:#2563eb"]);
-    expect(found("tokens.ts", 'export const C = "#2563eb";')).toEqual([]);
+    expect(found("avatar.ts", 'export const C = "#2563eb";')).toEqual([]);
     expect(found("screens/p.tsx", 'export const L = "trace file #001";')).toEqual([]);
     expect(
       found("x.tsx", 'export const X = () => <i className="bg-gray-100" />;', PALETTE_OK),

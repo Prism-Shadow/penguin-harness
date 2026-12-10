@@ -12,7 +12,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import { MdImage, REHYPE_PLUGINS, REMARK_PLUGINS } from "../src/pages/blog-post";
-import { blogAssetUrl } from "../src/lib/links";
+import { blogAssetUrl } from "../src/lib/community-assets";
 
 const render = (markdown: string) =>
   renderToStaticMarkup(
@@ -134,5 +134,19 @@ describe("blog post images", () => {
     const html = renderWithImages(`![Local config](${external})\n\n![Site asset](/og-cover.png)`);
     expect(html).toContain(`src="${external}"`);
     expect(html).toContain('src="/og-cover.png"');
+  });
+});
+
+describe("CJK emphasis", () => {
+  it("bolds a span that closes after full-width punctuation and before a CJK letter", () => {
+    const html = render("**应用中心新增「任务管理器」，把东西列成一棵树。**每个 Agent 一行。");
+    expect(html).toContain("<strong>应用中心新增「任务管理器」，把东西列成一棵树。</strong>每个");
+    expect(html).not.toContain("**");
+  });
+
+  it("bolds a span that ends in a quote mark and is followed by a CJK letter", () => {
+    const html = render("先看**「引号」**后面的字。");
+    expect(html).toContain("<strong>「引号」</strong>后面");
+    expect(html).not.toContain("**");
   });
 });

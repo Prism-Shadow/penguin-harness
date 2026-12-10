@@ -27,8 +27,11 @@
  */
 import ts from "typescript";
 import { parseCssRules, stripCssComments } from "./css";
+import { GRADIENT_RECIPES } from "./gradient-recipes";
 import type { CssStyleRule } from "./css";
 import type { SourceFile } from "./source-roots";
+
+export { GRADIENT_RECIPES };
 
 // ---------------------------------------------------------------------------
 // Rules and policy
@@ -92,7 +95,7 @@ export interface DeslopPolicy {
   readonly layoutMotion?: readonly string[];
   /** Rule 3: keyframe-driven entrances that may run 300 ms or longer. */
   readonly entranceMotion: readonly string[];
-  /** Rule 6: files that may pulse without `.ui-live` — the dot, the skeleton, the streaming caret. */
+  /** Rule 6: files that may pulse without `.ui-live` — the dot, the streaming caret. */
   readonly pulseHomes: readonly string[];
   /** Rule 11: the one file that spins. */
   readonly spinnerHomes: readonly string[];
@@ -1174,10 +1177,18 @@ const cssTransitionCheck: Check = (analysis, policy) =>
               .map((p) => p.trim())
               .filter((p) => p !== "none" && !p.startsWith("var("))
           : [];
+    // Only the two opt-in shared-element recipes may project their final box and artwork.
+    const layout = inPolicy(analysis.file, policy.layoutMotion ?? []);
+    const sharedBounds = layout && rule.selector === '[data-layout-motion="shared-bounds"]';
+    const sharedArtwork = layout && rule.selector === '[data-layout-motion="shared-artwork"]';
     const refused = refusedTransitionProperties(
-      properties,
+      properties.filter(
+        (property) =>
+          !(sharedBounds && property === "clip-path") &&
+          !(sharedArtwork && property === "transform"),
+      ),
       inPolicy(analysis.file, policy.transformMotion),
-      inPolicy(analysis.file, policy.layoutMotion ?? []),
+      layout,
     );
     return refused.length > 0
       ? [{ line: decl.line, found: `${decl.name}: ${refused.join(", ")}` }]
@@ -1322,10 +1333,9 @@ const cssHookMonoCheck: Check = (analysis) =>
  * `.ui-shell` is not among them: the app window's field is one flat colour, so a wash on it is the
  * tell, as is a gradient on any other hook, as a background or as a mask. A gradient in app CSS
  * that is not a hook is review: the context bar's hatch, which carries meaning, and the sweep
- * across the TokenDance banner's brand name, the banner's one deliberate emphasis.
+ * across the TokenDance banner's brand name, the banner's one deliberate emphasis. The three are
+ * GRADIENT_RECIPES (gradient-recipes.ts).
  */
-const GRADIENT_RECIPES =
-  /\.ui-activity\[data-state="running"\]|\.ui-chart\b|\.ui-stream\[data-(?:state="streaming"|settling)\]/;
 
 const cssDecorationCheck: Check = (analysis) =>
   declarations(analysis).flatMap(({ rule, decl }) => {

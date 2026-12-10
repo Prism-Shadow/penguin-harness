@@ -8,7 +8,7 @@
 import type { ComponentType, ReactNode } from "react";
 import { createDeps } from "../lib/module-deps";
 import type { UserEventHandler } from "../state/user-events";
-import type { ChatDrafts } from "../features/chat";
+import type { ChatDrafts } from "@prismshadow/penguin-library-session/web";
 import type { WebAppPage } from "./page-table";
 import type { Sidebar } from "./sidebar/iface";
 
@@ -18,10 +18,14 @@ export interface WebAppSessionProvider {
   Component: ComponentType<{ children: ReactNode }>;
 }
 
-/** A contributed layer: an overlay or a headless runtime, mounted once beside every page. */
+/**
+ * A contributed layer, mounted once: an overlay or a headless runtime beside the columns
+ * (`"shell"`), or surfaces over the page area that outlive the page (`"page"`).
+ */
 export interface WebAppLayer {
   id: string;
   Component: ComponentType;
+  area: "shell" | "page";
 }
 
 export interface WebAppDeps {

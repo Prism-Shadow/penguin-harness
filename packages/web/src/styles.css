@@ -5,25 +5,43 @@
  *
  * Theming comes from the shared UI package (@prismshadow/penguin-ui): `theme.css` declares the
  * `dark` variant, the cascade layers, the token → utility bridge and the base rules that read
- * tokens (body colours and fonts, focus ring, selection, scrollbars); each `themes/*.css` holds
- * one theme's values, including the gray bridge the palette classes below resolve through. This
- * file keeps what is the app's own: the brand scale, layout invariants, animations and the
- * unlayered content rules.
+ * tokens (body colours and fonts, focus ring, selection, scrollbars); each theme pack's
+ * `themes/<id>/index.css` holds one theme's values, including the gray bridge the palette classes
+ * below resolve through, the base pack (Frost) first. This file keeps what is the app's own: the
+ * brand scale, layout invariants, animations and the unlayered content rules.
  *
- * Stacking-context convention (to avoid contexts masking each other): chrome (top bar/navigation) does not
- * create a stacking context; dropdown/user menus use z-40; modal and drawer overlays use z-50.
+ * Stacking: every z-index names a layer of the UI package's scale (`z-<layer>`, layers.css), whose
+ * header holds the order. Chrome (top bar, navigation) creates no stacking context; each window
+ * (the Chat window, a Workbench window, the full-page workbench) is one, and every overlay is
+ * portaled to `document.body` above them.
  */
 @import "tailwindcss";
 @import "@prismshadow/penguin-ui/theme.css";
-@import "@prismshadow/penguin-ui/themes/github.css";
-@import "@prismshadow/penguin-ui/themes/modern.css";
-@import "@prismshadow/penguin-ui/themes/geek.css";
+@import "@prismshadow/penguin-ui/themes/modern/index.css";
+@import "@prismshadow/penguin-ui/themes/github/index.css";
+@import "@prismshadow/penguin-ui/themes/geek/index.css";
+@import "@prismshadow/penguin-ui/themes/doodle/index.css";
 @import "@prismshadow/penguin-ui/fonts.css";
+
+/* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
+@layer base {
+  :where(:root[data-workbench-frame]) body {
+    background-color: transparent;
+  }
+}
 
 /* Tailwind scans the Vite root only: the package's components carry class strings too. The test
    helpers are excluded, so the class patterns they spell never enter the app's sheet. */
 @source "../../ui/src";
 @source not "../../ui/src/testing";
+/* A shipped plugin's web half is compiled with the app (plugin-web.gen.ts) and keeps its source
+   under its package's src/web/, so its class strings are scanned there. */
+@source "../../../plugins/*/src/web";
+/* The domains' web halves moved to their packages' src/web/ (compiled in by the app), so their
+   class strings are scanned there too — the gallery's frames load this same entry, and are
+   covered by it as well. A file glob: a directory glob (`…/src/web`) matches directories, and
+   matched directories are not scanned, so nothing under the four domains entered the sheet. */
+@source "../../../library/*/src/web/**/*.{ts,tsx}";
 
 /* Brand color scale (Google blue family): generates utility classes like bg-brand-600 / text-brand-300. */
 @theme {
@@ -52,15 +70,15 @@
   #root {
     height: 100%;
   }
-  /* The desktop window's drag handle (index.html): a transparent strip over the title-bar band,
-     zero tall in a browser. Every page keeps its own controls out of the band, so the strip has
-     nothing to give way to; it is first in the document and first in paint order all the same,
-     so a control laid over it later could still opt out with `no-drag`. */
+  /* The desktop window's drag handle (index.html): a transparent strip over the title band,
+     zero tall in a browser, on every page — the sign-in page and a full-page Workbench draw no
+     band of their own. Anything clickable over it opts out with no-drag: the band's controls and
+     the window buttons do (`data-window-drag` in the UI package's window-band.css). */
   .window-drag-strip {
     position: fixed;
     inset: 0 0 auto;
-    height: env(titlebar-area-height, 0px);
-    z-index: -1;
+    height: var(--window-band-height, 0px);
+    z-index: var(--layer-behind);
     -webkit-app-region: drag;
     app-region: drag;
   }
@@ -78,7 +96,7 @@
      clipping box (the docked panels' clipping windows), where forcing a containing block is
      more likely to surprise than to help. Declared in `base`, so an explicit
      absolute/fixed/sticky utility on the same element still wins; `position: relative` at
-     `z-index: auto` creates no stacking context, so the convention in the file header holds. */
+     `z-index: auto` creates no stacking context, so the stacking in the file header holds. */
   .overflow-auto,
   .overflow-x-auto,
   .overflow-y-auto,
@@ -204,24 +222,6 @@
 }
 [data-title-reveal]:is(:hover, :has(:focus-visible)) .title-scroll > .title-scroll-text {
   animation: title-scroll-reveal var(--title-scroll-ms, 0ms) linear 0.3s forwards;
-}
-
-/* The built-in browser's agent-at-work frame (features/builtin-browser/browser-layer.tsx): an
-   inset ring over the page on screen while an agent acts in it, drawn in the busy tone's ink
-   through currentColor. It breathes by opacity from a resting state that IS the full ring, so
-   the global `animation: none` below leaves it on screen, still, instead of hiding it. */
-@keyframes browser-agent-ring {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
-}
-.browser-agent-ring {
-  box-shadow: inset 0 0 0 2px currentColor;
-  animation: browser-agent-ring 1.6s ease-in-out infinite;
 }
 
 /* The models page's TokenDance banner (features/models/tokendance-banner.tsx): a slow highlight
@@ -370,3 +370,18 @@
 /* The company channel's bubble (`.channel-bubble`: the deeper inline-code chip and table rules
    inside it) lives in the shared UI package too, beside its component:
    packages/ui/src/components/chat/channel-bubble/channel-bubble.css. */
+
+/* The input stays at the visible end. A swipe reaches notices and queued messages above it. */
+.dock-composer-scroll {
+  max-height: var(--dock-composer-max-height);
+  display: flex;
+  flex-direction: column-reverse;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+/* Let the textarea scroll its own caret into view when the whole draft cannot fit. */
+.dock-composer-scroll [data-slot="composer"] textarea {
+  max-height: var(--dock-composer-max-height);
+  min-height: min(60px, var(--dock-composer-max-height));
+}

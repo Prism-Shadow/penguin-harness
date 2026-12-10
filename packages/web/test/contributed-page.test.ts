@@ -1,60 +1,56 @@
-import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import { ContributedPage } from "../src/web-app/contributed-page";
-import type { PageEntry } from "../src/web-app/page-table";
+/**
+ * A page the server contributes is drawn in the iframe it names, the only renderer there is
+ * (web-app/contributions.tsx `contributedPagesOf`).
+ *
+ * - An iframe page joins the table and keeps its renderer, with nothing said on the console.
+ * - A page naming the retired `builtin` renderer is not mounted: it stays out of the table, while
+ *   an iframe page beside it joins.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { contributedPagesOf } from "../src/web-app/contributions";
+import type { ContributionsResponse } from "@prismshadow/penguin-server/api";
 
-const page: PageEntry = {
+const page: ContributionsResponse["pages"][number] = {
   id: "plugin.reports",
+  from: "plugin",
   key: "reports",
-  path: "reports/:number?",
-  nav: "org",
+  path: "/reports",
+  nav: "main",
   admin: false,
-  released: true,
-  renderer: { builtin: "ReportsPage" },
+  renderer: { iframe: { src: "/reports/", namespace: "reports" } },
 };
+const answer = (pages: readonly object[]): ContributionsResponse => ({
+  pages: pages as ContributionsResponse["pages"],
+  pageRemovals: [],
+  agentTabs: [],
+  sessionTabs: [],
+});
 
-const message =
-  'Missing builtin renderer "ReportsPage" for contributed page "reports" (reports/:number?)';
+afterEach(() => vi.restoreAllMocks());
 
-describe("ContributedPage", () => {
-  it("throws a diagnostic instead of silently navigating when a builtin is missing", () => {
-    // No router mock: the missing renderer must fail at the page, not in Navigate's context.
-    expect(() => renderToStaticMarkup(createElement(ContributedPage, { page }))).toThrow(message);
+describe("a contributed page's renderer", () => {
+  it("mounts an iframe page with the renderer it named", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const pages = contributedPagesOf([], answer([page]));
+    expect(pages.map((p) => p.key)).toEqual(["reports"]);
+    expect(pages[0]!.renderer).toEqual({ iframe: { src: "/reports/", namespace: "reports" } });
+    expect(warn).not.toHaveBeenCalled();
   });
 
-  it("also reports a missing name in an explicitly supplied registry", () => {
-    expect(() =>
-      renderToStaticMarkup(
-        createElement(ContributedPage, {
-          page,
-          builtins: { OtherPage: () => createElement("p", null, "other") },
-        }),
-      ),
-    ).toThrow(message);
-  });
-
-  it("renders a registered builtin without needing a router", () => {
-    expect(
-      renderToStaticMarkup(
-        createElement(ContributedPage, {
-          page,
-          builtins: { ReportsPage: () => createElement("p", null, "reports") },
-        }),
-      ),
-    ).toBe("<p>reports</p>");
-  });
-
-  it("renders an iframe without a builtin registry", () => {
-    const html = renderToStaticMarkup(
-      createElement(ContributedPage, {
-        page: {
+  it("does not mount a page naming the retired builtin renderer", () => {
+    const pages = contributedPagesOf(
+      [],
+      answer([
+        {
           ...page,
-          renderer: { iframe: { src: "/workflow/reports/", namespace: "reports" } },
+          id: "plugin.legacy",
+          key: "legacy",
+          path: "/legacy",
+          renderer: { builtin: "X" },
         },
-      }),
+        page,
+      ]),
     );
-    expect(html).toContain('<iframe title="reports" src="/workflow/reports/"');
-    expect(html).toContain('class="h-full w-full border-0"');
+    expect(pages.map((p) => p.key)).toEqual(["reports"]);
   });
 });

@@ -3,7 +3,7 @@
  * authoritative state while streaming (history-closing decision), the generation guard
  * against rebuild re-entrancy during replay, resync rebuild (clears the pending table +
  * keeps localDecisions), approval re-delivery keyed by origin composite key + missing
- * card backfill — and, for a call a history window folded, the whole call the approval carries in
+ * card backfill, the command-policy rule an approval names — and, for a call a history window folded, the whole call the approval carries in
  * place of the folded copy — the local answer time an optimistic resolveApproval stamps, and
  * history load failure/retry.
  *
@@ -38,8 +38,9 @@
  *   a window rebuilt under a new id replaces the one in part: every record lands once.
  * - Given a stream that lost frames, it is read again from scratch, a couple of times, and then
  *   the load fails with an error rather than a window with a hole in it.
- * - Given a read the server failed, the page is handed what failed with its words, so only the
- *   server's converged error (`internal`) offers a report, never a code the server named.
+ * - Given a read the server failed, the page is handed what failed with its words and the
+ *   server's code, and it offers a report: a stream's error event carries no status, so whatever
+ *   its code it reads as a failure.
  * - Given a stream that closes a window it never began (the server ends the stream after `done`),
  *   it is closed and read again, never left for the socket to re-issue for ever.
  * - Given a live event equal to a history record that came folded (a long thinking block), the
@@ -68,7 +69,7 @@
  * - Given a reconnect, rebuilding the tail preserves its updates without duplicating them.
  */
 import { describe, expect, it } from "vitest";
-import { isSeriousError } from "@prismshadow/penguin-ui";
+import { isReportable } from "@prismshadow/penguin-ui";
 import {
   approvalDecision,
   assistantText,
@@ -442,6 +443,27 @@ describe("approval re-delivery (origin composite key + missing-card backfill)", 
     h.controller.handleServer({ type: "approval_request", toolCall: tc });
     expect(h.controller.model.items.filter((i) => i.kind === "tool_call")).toHaveLength(1);
     expect(h.controller.pendingApprovals.has(approvalKey(undefined, "t2"))).toBe(true);
+  });
+
+  it("an approval a command-policy rule asked for keeps the rule, for the card to name", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.resolveLoad([]);
+    await p;
+    const tc = toolCall({
+      name: "exec_command",
+      arguments: '{"cmd":"npm publish"}',
+      toolCallId: "t3",
+    });
+    h.controller.handleServer({
+      type: "approval_request",
+      toolCall: tc,
+      reason: { kind: "policy", rule: "package-publish" },
+    });
+    expect(h.controller.pendingApprovals.get(approvalKey(undefined, "t3"))?.reason).toEqual({
+      kind: "policy",
+      rule: "package-publish",
+    });
   });
 
   it("a pending approval re-delivered after a reload shows the whole call it asks about, not the folded history copy", async () => {
@@ -1281,16 +1303,55 @@ describe("windowed history: tail-first load + scroll-up backfill", () => {
       withOrigin(at(assistantText("c1 live"), "2026-07-05T00:00:02.000Z"), "c1"),
       "e1-9",
     );
-    h.resolveOlder(SPAWN_TASK, pageInfo({ earlierTurns: 0 }));
-    await flush();
     const r2 = findToolCard(h.controller.model, [], "r2") as ToolCallItem;
+    // Even before the older window arrives, a mid-run record from c1 never hijacks r2.
     expect(r2.subagent).toBeUndefined();
-    // r2's own child speaks, opening with r2's prompt: it binds to r2.
+    expect(h.controller.model.items.filter((i) => i.kind === "subagent")).toHaveLength(0);
+    // r2's own child speaks before the older window lands: it binds to r2 immediately.
     h.controller.handleRecord(
       withOrigin(at(userText("new"), "2026-07-05T00:00:03.000Z"), "c9"),
       "e1-10",
     );
     expect(r2.subagentSessionId).toBe("c9");
+    h.resolveOlder(SPAWN_TASK, pageInfo({ earlierTurns: 0 }));
+    await flush();
+    expect(r2.subagentSessionId).toBe("c9");
+    expect(childReplies(h)).toEqual(["child history", "c1 live"]);
+  });
+
+  it("an older background child whose spawning Task lies past the 20-Task backfill never leaves a stray subagent row in the active Task", async () => {
+    const h = createHarness();
+    const p = h.controller.load();
+    h.controller.handleServer({ type: "task_state", state: "running" });
+    // 20 newest Tasks are already on screen, with older Tasks (including Task 2 that spawned c1)
+    // still before the cursor — backfill is complete without reaching Task 2.
+    h.resolveLoad(
+      turns(20, "05"),
+      undefined,
+      null,
+      pageInfo({ before: "1:10", earlierTurns: 3, units: 20 }),
+    );
+    await p;
+    expect(h.controller.older.hasMore).toBe(true);
+    expect(h.loadCalls()).toBe(1);
+
+    // c1 (spawned in Task 2, beyond the 20-Task tail) speaks live in the background.
+    h.controller.handleRecord(
+      withOrigin(
+        at(assistantText("still working in background"), "2026-07-05T01:00:00.000Z"),
+        "c1",
+      ),
+      "e1-50",
+    );
+    expect(h.controller.model.items.filter((i) => i.kind === "subagent")).toHaveLength(0);
+    expect(childReplies(h)).toEqual(["still working in background"]);
+
+    // When the user later scrolls up to the window that spawned c1, its history and live words merge.
+    const scroll = h.controller.loadOlder();
+    h.resolveOlder(SPAWN_TASK, pageInfo({ earlierTurns: 0 }));
+    await scroll;
+    expect(h.controller.model.items.filter((i) => i.kind === "subagent")).toHaveLength(0);
+    expect(childReplies(h)).toEqual(["child history", "still working in background"]);
   });
 
   it("a failed backfill surfaces on older.error, stops the backfill, and can be retried", async () => {
@@ -1588,17 +1649,15 @@ describe("history load failure and retry (#6)", () => {
     expect(h.controller.model.items.some((i) => i.kind === "task_stats")).toBe(true);
   });
 
-  it("hands the page what a failed read threw, so only the server's converged error offers a report", async () => {
-    for (const [code, serious] of [
-      ["internal", true],
-      ["machine_unreachable", false],
-    ] as const) {
+  it("hands the page what a failed read threw, its code kept, and it offers a report", async () => {
+    for (const code of ["internal", "machine_unreachable"]) {
       const h = createHarness();
       const p = h.controller.load();
       h.stream.fail(h.stream.next(isWindowRead), "the read failed", code);
       await p;
       expect(h.errors.at(-1)).not.toBeNull();
-      expect(isSeriousError(h.causes.at(-1))).toBe(serious);
+      expect((h.causes.at(-1) as { code?: unknown }).code).toBe(code);
+      expect(isReportable(h.causes.at(-1))).toBe(true);
     }
   });
 
@@ -1840,7 +1899,12 @@ describe("history over the stream", () => {
     const first = h.stream.reads[0]!;
     h.stream.progress(
       first,
-      progressOf("window", 0, 0, { reason: "retrying", attempt: 2, nextAt: 1_006_000 }),
+      progressOf("window", 0, 0, {
+        reason: "retrying",
+        attempt: 2,
+        maxAttempts: 5,
+        nextAt: 1_006_000,
+      }),
     );
     h.controller.retryNow();
     expect(first.closed).toBe(true);

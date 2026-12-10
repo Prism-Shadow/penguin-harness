@@ -1,26 +1,49 @@
+import { Fragment } from "react";
 import { marksFor } from "../../lib/sidebar-modes";
 import {
+  NavRow,
   SidebarAccountButton,
   SidebarNavEntry,
   UpdateDot,
   UserAvatar,
 } from "@prismshadow/penguin-ui";
 import { S } from "../../lib/strings";
-import {
-  isNavPinned,
-  navEntryKeysFor,
-  splitNavEntries,
-  type NavEntryKey as NavGroupKey,
-} from "../../lib/sidebar-nav-state";
+import { navChildKeysFor, navKeysFor } from "../../lib/nav-pages";
 
-import { NAV_ICONS, glyphOf } from "../../lib/nav-icons";
-import { pageTitle } from "../../lib/local-page-table";
+import { APP_CENTER_PATH } from "../../lib/app-center-path";
+import { glyphOf } from "../../lib/nav-icons";
+import { pageTitle } from "../index";
 import { UserMenu } from "./user-menu";
 import { isCurrentPath, renderRouterLink } from "./router-link";
-import { isNavPage } from "../../lib/main-sidebar-persistence";
-import type { MainSidebarState } from "../../features/session-list";
+import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
 
-export function createMainSidebarNavigation(scope: MainSidebarState) {
+/** One page entry as the nav draws it, in either mode. */
+interface NavEntryView {
+  key: string;
+  /** Where the row leads — null for a row with nowhere to lead, which renders disabled. */
+  to: string | null;
+  label: string;
+  /** The resolved drawing. */
+  glyph: string;
+  /**
+   * The rows this entry carries below it (a page's `parent`), drawn indented under it. The
+   * collapsed rail draws entries only (rail.tsx lights the parent while a child is open).
+   */
+  children?: readonly NavEntryView[];
+}
+
+/**
+ * The nav as the sidebar draws it. `onSystemApp`: the page on screen is a system app or lies under
+ * one (lib/system-apps.ts), where the App Center's row is lit, since that is where those open.
+ * `appRowLit`: an app's own row in the Apps list is the current page (an app window is open under
+ * `/apps?app=…`, or a system app is on screen), so the App Center's row is not: it is lit only
+ * while its grid is what shows.
+ */
+export function createMainSidebarNavigation(
+  scope: MainSidebarState,
+  onSystemApp = false,
+  appRowLit = false,
+) {
   const {
     location,
     locale,
@@ -30,114 +53,112 @@ export function createMainSidebarNavigation(scope: MainSidebarState) {
     modeStates,
     currentMode,
     notes,
-    navCollapsed,
     navPages,
-    navPins,
-    pinFocusRef,
-    navToggleRef,
-    setNavPinned,
-    navEntryDragProps,
     onNavigate,
   } = scope;
 
-  /**
-   * Company mode's nav rows: the organization's six pages (COMPANY_NAV_KEYS) — channels are not
-   * among them, they are the list below — all in the fold, with no pins and no drag. Always
-   * mounted — the fold animates their height to zero and turns them inert.
-   */
-  const companyNavItems: Array<{
-    key: string;
-    /** Where the row leads — null for a row with nowhere to lead, which renders disabled. */
-    to: string | null;
-    label: string;
-    /** The resolved drawing: the contribution names the glyph in the registry. */
-    icon: string;
-  }> =
-    currentMode < 0
-      ? []
-      : [...modeStates[currentMode]!.navItems].map((item) => ({
-          ...item,
-          icon: glyphOf(item.icon),
-        }));
-
-  /**
-   * Development mode's entries by area (nav-state.ts): New chat, then the main
-   * nav's pages minus the entries this user's role cannot reach, each pinned or
-   * collapsible, both areas in page order. New chat is always pinned and renders in its
-   * fixed slot above the scroll area, so the pinned rows here are the pages after it.
-   */
-  const navSplit = splitNavEntries(navEntryKeysFor(navPages, user?.isAdmin === true), navPins);
-  const pinnedNavPages = navSplit.pinned.filter(isNavPage);
-  const collapsibleNavPages = navSplit.collapsible.filter(isNavPage);
-
-  /**
-   * One development-mode page entry: the package's pinnable nav row, bound to its route, its
-   * badge trail, its pin choice and its drag. Four entries sit on a badge trail — Agents (an
-   * outdated kernel, fixed on the Agent settings page two clicks down), Plugins, Models and the
-   * Cost Center (each cleared on the page itself). The row's own label is visible, so the hint
-   * only adds what the dot means, and the accessible name keeps the label as its prefix. The dot
-   * hangs at the row's right edge, vertically centred on the row.
-   */
-  const renderNavEntry = (key: NavGroupKey) => {
-    const to = `/${key}`;
+  /** The pages each entry carries below it (lib/nav-pages.ts), by the entry's key. */
+  const childKeys = navChildKeysFor(navPages, user?.isAdmin === true);
+  /** A development-mode page as the nav draws it; nothing for a key with no page. */
+  const devNavRow = (key: string): NavEntryView[] => {
     const page = navPages.find((page) => page.key === key);
-    // A page names itself in the interface's language (PageData.title / titleZh); the S.nav
-    // strings cover only the entries no page backs (New chat, the switches, the fold).
-    const label =
-      page !== undefined
-        ? pageTitle(page, locale)
-        : typeof S.nav[key as keyof typeof S.nav] === "string"
-          ? (S.nav[key as keyof typeof S.nav] as string)
-          : key;
-    const note = notes.get(key) ?? null;
-    const pinned = isNavPinned(key, navPins);
-    return (
+    if (page === undefined) return [];
+    // A page names itself in the interface's language (PageData.title / titleZh).
+    return [
+      { key, to: page.path, label: pageTitle(page, locale), glyph: glyphOf(page.icon ?? key) },
+    ];
+  };
+
+  /**
+   * The nav's page entries in the current mode, in order. Development mode: the main nav's pages
+   * minus the entries this user's role cannot reach (Agents and the App Center), each with the
+   * pages under it; New chat heads them in the fixed block (main-frame.tsx). A contributed mode:
+   * its own rows (company mode: the organization's six pages and the company-mode pages plugins
+   * add — channels are not among them, they are the list below).
+   */
+  const navEntries: NavEntryView[] =
+    currentMode >= 0
+      ? modeStates[currentMode]!.navItems.map((item) => ({
+          key: item.key,
+          to: item.to,
+          label: item.label,
+          glyph: glyphOf(item.icon),
+          children: item.children?.map((child) => ({
+            key: child.key,
+            to: child.to,
+            label: child.label,
+            glyph: glyphOf(child.icon),
+          })),
+        }))
+      : navKeysFor(navPages, user?.isAdmin === true).flatMap((key) =>
+          devNavRow(key).map((entry) => ({
+            ...entry,
+            children: (childKeys.get(key) ?? []).flatMap(devNavRow),
+          })),
+        );
+
+  /**
+   * One page entry: the column's nav row, bound to its route and its badge trail. In development
+   * mode two entries sit on badge trails — Agents (an outdated kernel, fixed on the Agent settings
+   * page two clicks down) and the App Center, whose one dot covers the system apps' trails
+   * (Plugins, Models and the Cost Center, each cleared on its page; lib/system-app-notes.ts) and
+   * whose hint joins their sentences. The row's own label is visible, so the hint only adds what
+   * the dot means (marked extra, so it shows over the visible label), and the accessible name
+   * keeps the label as its prefix. The dot hangs at the row's right edge, vertically centred on
+   * the row.
+   *
+   * A row with nowhere to go (company mode before there is an organization) keeps its place and
+   * its glyph, muted, with nothing to click or tab to.
+   */
+  const renderNavEntry = ({ key, to, label, glyph, children }: NavEntryView) => {
+    if (to === null) {
+      return <NavRow key={key} surface="muted" label={label} glyph={glyph} href="" disabled />;
+    }
+    const note = currentMode < 0 ? (notes.get(key) ?? null) : null;
+    const row = (
       <SidebarNavEntry
         key={key}
         label={label}
-        glyph={page !== undefined ? glyphOf(page.icon) : NAV_ICONS[key as keyof typeof NAV_ICONS]}
+        glyph={glyph}
         href={to}
-        active={isCurrentPath(to, location.pathname)}
+        active={
+          to === APP_CENTER_PATH
+            ? !appRowLit && (isCurrentPath(to, location.pathname) || onSystemApp)
+            : isCurrentPath(to, location.pathname)
+        }
         renderLink={renderRouterLink}
         onClick={() => onNavigate?.()}
-        {...navEntryDragProps(key)}
-        pin={{
-          pinned,
-          label: S.nav.pinEntry,
-          tooltip: pinned ? S.nav.unpinEntry : S.nav.pinEntry,
-          onToggle: (e) => {
-            // A keyboard toggle follows its row into the other area (see pinFocusRef). A row
-            // that lands in the folded area is not on screen: the chevron that unfolds it is the
-            // nearest place to stand, read once the move has committed, since the commit may be
-            // mounting the chevron itself.
-            if (e.currentTarget.matches(":focus-visible")) {
-              if (pinned && navCollapsed) {
-                requestAnimationFrame(() => navToggleRef.current?.focus());
-              } else {
-                pinFocusRef.current = key;
-              }
-            }
-            setNavPinned(key, !pinned);
-          },
-          buttonRef: (el) => {
-            if (el === null || pinFocusRef.current !== key) return;
-            pinFocusRef.current = null;
-            el.focus();
-            // A row that lands in an area still folding away is inert and cannot take focus:
-            // the chevron again, once this commit is done.
-            if (document.activeElement !== el) {
-              queueMicrotask(() => navToggleRef.current?.focus());
-            }
-          },
-        }}
         {...(note !== null
           ? {
               ariaLabel: `${label} · ${note}`,
+              // The sentence is not on screen beside the label: the hint shows over it.
               tooltip: note,
+              tooltipExtra: true,
               badge: <UpdateDot size="inline" position="right-2.5 top-1/2 -translate-y-1/2" />,
             }
           : {})}
       />
+    );
+    if (children === undefined || children.length === 0) return row;
+    return (
+      <Fragment key={key}>
+        {row}
+        {children.map((child) => (
+          /* A child is a plain indented row under its parent. */
+          <div key={child.key} className="ps-5">
+            <NavRow
+              surface="muted"
+              label={child.label}
+              glyph={child.glyph}
+              href={child.to ?? ""}
+              disabled={child.to === null}
+              active={child.to !== null && isCurrentPath(child.to, location.pathname)}
+              renderLink={renderRouterLink}
+              onClick={() => onNavigate?.()}
+            />
+          </div>
+        ))}
+      </Fragment>
     );
   };
 
@@ -161,11 +182,7 @@ export function createMainSidebarNavigation(scope: MainSidebarState) {
               }
             : {})}
           avatar={
-            <UserAvatar
-              userId={user?.userId ?? "?"}
-              {...(user?.displayName !== undefined ? { displayName: user.displayName } : {})}
-              {...(user?.avatar !== undefined ? { avatar: user.avatar } : {})}
-            >
+            <UserAvatar {...(user?.avatar !== undefined ? { avatar: user.avatar } : {})}>
               {/* Update reminder: the menu behind this trigger holds the row that acts on it,
                   and the trigger's tooltip/label above say what it is. */}
               {badges.software !== null && <UpdateDot />}
@@ -186,10 +203,7 @@ export function createMainSidebarNavigation(scope: MainSidebarState) {
   );
   return {
     ...scope,
-    companyNavItems,
-    navSplit,
-    pinnedNavPages,
-    collapsibleNavPages,
+    navEntries,
     renderNavEntry,
     accountRow,
   };

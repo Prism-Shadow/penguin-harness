@@ -246,6 +246,38 @@ const server = http.createServer((req, res) => {
       return;
     }
 
+    if (json.model === "claude-bento-first" || json.model === "claude-bento-second") {
+      block(res, 0, { type: "text", text: "" }, [
+        { type: "text_delta", text: "Served by " + json.model },
+      ]);
+      messageStop(res, "end_turn", 8);
+      return;
+    }
+
+    if (flat.includes("prepare the A2UI review card")) {
+      const spec = {
+        type: "form",
+        title: "Review request",
+        fields: [
+          { id: "owner", label: "Reviewer", kind: "text", required: true },
+          { id: "notes", label: "Release notes", kind: "textarea" },
+        ],
+        submitLabel: "Use answers",
+      };
+      const reply = [
+        "Review the changes before scheduling the release.",
+        "",
+        "```a2ui",
+        JSON.stringify(spec),
+        "```",
+        "",
+        "Send the review when you are ready.",
+      ].join("\n");
+      block(res, 0, { type: "text", text: "" }, [{ type: "text_delta", text: reply }]);
+      messageStop(res, "end_turn", 80);
+      return;
+    }
+
     // Find-bar fixture (find.spec): one settled reply whose body repeats a token nobody else in
     // the app writes, so the hit count is exact without depending on the app's own copy.
     if (flat.includes("find marker test")) {
@@ -506,6 +538,149 @@ const server = http.createServer((req, res) => {
         { type: "input_json_delta", partial_json: ' echo line $i; sleep 0.2; done"}' },
       ]);
       messageStop(res, "tool_use", 14);
+      return;
+    }
+
+    if (flat.includes("activity clock fixture") && !isTitle) {
+      const scenario = flat.includes("activity clock fixture tool")
+        ? "tool"
+        : flat.includes("activity clock fixture thinking")
+          ? "thinking"
+          : "text";
+      const answer = (index) => {
+        const chunk = (text) =>
+          sse(res, "content_block_delta", {
+            type: "content_block_delta",
+            index,
+            delta: { type: "text_delta", text },
+          });
+        sse(res, "content_block_start", {
+          type: "content_block_start",
+          index,
+          content_block: { type: "text", text: "" },
+        });
+        let n = 0;
+        const next = () => {
+          chunk(`answer-part-${++n} `);
+          if (n < 16) setTimeout(next, 180);
+          else {
+            sse(res, "content_block_stop", { type: "content_block_stop", index });
+            messageStop(res, "end_turn", 24);
+          }
+        };
+        next();
+      };
+      if (scenario === "text" || hasToolResult) {
+        answer(0);
+      } else {
+        sse(res, "content_block_start", {
+          type: "content_block_start",
+          index: 0,
+          content_block: { type: "thinking", thinking: "" },
+        });
+        sse(res, "content_block_delta", {
+          type: "content_block_delta",
+          index: 0,
+          delta: { type: "thinking_delta", thinking: "Reviewing the notes." },
+        });
+        const thinkingMs = flat.includes("thinking reload") ? 4500 : 700;
+        setTimeout(() => {
+          sse(res, "content_block_delta", {
+            type: "content_block_delta",
+            index: 0,
+            delta: { type: "signature_delta", signature: "sig_activity_clock" },
+          });
+          sse(res, "content_block_stop", { type: "content_block_stop", index: 0 });
+          if (scenario === "thinking") answer(1);
+          else {
+            block(res, 1, { type: "tool_use", id: "clock_tool", name: "exec_command", input: {} }, [
+              { type: "input_json_delta", partial_json: '{"cmd":"pwd"}' },
+            ]);
+            messageStop(res, "tool_use", 12);
+          }
+        }, thinkingMs);
+      }
+      return;
+    }
+
+    // Ten tool calls interleaved with thinking exercise a saved two-digit tool count.
+    if (flat.includes("ten-step work history") && !isTitle) {
+      const path = "资料/每周 总结/评审 记录.md";
+      const calls = [
+        ["write_file", { file_path: path, content: "Draft", description: "起草评审记录" }],
+        ["read_file", { file_path: path, description: "阅读初稿" }],
+        [
+          "edit_file",
+          {
+            file_path: path,
+            old_string: "Draft",
+            new_string: "Reviewed",
+            description: "修订评审记录",
+          },
+        ],
+        ["exec_command", { cmd: "pwd", description: "确认工作目录" }],
+        ...Array.from({ length: 6 }, () => [
+          "read_file",
+          { file_path: path, description: "核对本周评审记录" },
+        ]),
+      ];
+      const completed = [...flat.matchAll(/toolu_work_history_(\d+)/g)].reduce(
+        (n, match) => Math.max(n, Number(match[1])),
+        0,
+      );
+      const call = calls[completed];
+      if (!call) {
+        block(res, 0, { type: "text", text: "" }, [
+          { type: "text_delta", text: "The review notes are ready." },
+        ]);
+        messageStop(res, "end_turn", 12);
+      } else {
+        block(
+          res,
+          0,
+          { type: "thinking", thinking: "" },
+          [{ type: "thinking_delta", thinking: `Reviewing item ${completed + 1}.` }],
+          { type: "signature_delta", signature: "sig_mock_review" },
+        );
+        block(
+          res,
+          1,
+          { type: "tool_use", id: `toolu_work_history_${completed + 1}`, name: call[0], input: {} },
+          [{ type: "input_json_delta", partial_json: JSON.stringify(call[1]) }],
+        );
+        messageStop(res, "tool_use", 24);
+      }
+      return;
+    }
+
+    // Two approval gates let the real Session stay on each page until the browser advances it.
+    if (flat.includes("activity pages test") && !isTitle) {
+      if (flat.includes("toolu_activity_2")) {
+        block(res, 0, { type: "text", text: "" }, [
+          { type: "text_delta", text: "Both tools finished." },
+        ]);
+        messageStop(res, "end_turn", 12);
+      } else {
+        const step = hasToolResult ? 2 : 1;
+        const thinking =
+          step === 1 ? "I will check the first entry." : "I will compare the second entry.";
+        block(res, 0, { type: "thinking", thinking: "" }, [{ type: "thinking_delta", thinking }], {
+          type: "signature_delta",
+          signature: "sig_mock_activity",
+        });
+        block(
+          res,
+          1,
+          { type: "tool_use", id: `toolu_activity_${step}`, name: "exec_command", input: {} },
+          [
+            {
+              type: "input_json_delta",
+              partial_json: JSON.stringify({ cmd: `printf 'entry ${step}'` }),
+            },
+          ],
+        );
+        messageStop(res, "tool_use", 24);
+      }
       return;
     }
 

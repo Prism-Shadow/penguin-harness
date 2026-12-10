@@ -7,16 +7,25 @@ import { backgroundStyle, useBackground } from "../state/background";
  *   sidebar in a drawer.
  * The shell's chrome uses solid fills and makes no stacking context (a frosted glass or a
  * transform would trap the menus it opens); the package's components say how.
+ * In the desktop shell's window the page also draws the window's title band (window-chrome.tsx):
+ * the sidebar toggle lives there, and the sidebar and the rail then carry no fold button of their
+ * own.
  */
 import { useEffect, useState } from "react";
-import { Outlet, useLocation } from "react-router";
+import type { Location } from "react-router";
+import type { ReactNode } from "react";
+import { PageWorkspace } from "../lib/page-workspace";
+import { usePageWorkspace } from "../lib/page-workspace-context";
+import * as dock from "@prismshadow/penguin-library-session/web";
+import { PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace";
 import { AppShell, Drawer, MobileTopBar, Notice, UpdateDot } from "@prismshadow/penguin-ui";
 import * as api from "../api/endpoints";
 import { nagsAboutInitialPassword } from "../lib/account-menu";
+import { useSidebarWidth } from "../lib/sidebar-width";
 import { S } from "../lib/strings";
 import { onCommand } from "../lib/shortcuts/dispatcher";
-import { ErrorBoundary } from "../rescue/error-boundary";
-import { RescuePanel } from "../rescue/rescue-panel";
+import { onAiChatRequested } from "@prismshadow/penguin-web/internal";
+import { useAiBridge } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { useWebAppLayers } from "./index";
 import { webAppDeps } from "./deps";
 import { useAuth } from "../state/auth";
@@ -26,6 +35,8 @@ import { ChangePasswordDialog } from "../components/account/change-password-dial
 import { AppInfoDialog } from "../components/account/app-info-dialog";
 
 import { FindBar } from "../components/find/find-bar";
+import { windowBridge } from "../lib/window-bridge";
+import { TitleBand } from "./window-chrome";
 
 /**
  * Whether the pinned sidebar (or its rail) is on screen: the shell's navigation column is
@@ -37,10 +48,22 @@ function pinnedSidebarOnScreen(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(min-width: 768px)").matches;
 }
 
-export function AppLayout() {
+interface LayoutProps {
+  renderRoute: (location: string | Location) => ReactNode;
+}
+export function AppLayout(props: LayoutProps) {
+  return (
+    <PageWorkspace dock={dock}>
+      <ShellLayout {...props} />
+    </PageWorkspace>
+  );
+}
+function ShellLayout({ renderRoute }: LayoutProps) {
+  const fullScreen = !!usePageWorkspace()?.exitFullScreen;
+  const { openAiChat } = useAiBridge();
+  useEffect(() => onAiChatRequested(openAiChat), [openAiChat]);
   const background = useBackground();
   const { user, desktopMode, sessionVia } = useAuth();
-  const { pathname } = useLocation();
   const { sidebar, drafts } = webAppDeps.useDeps();
   // Desktop shell only (gated inside): system notification when a task finishes while
   // the window is unfocused.
@@ -94,6 +117,9 @@ export function AppLayout() {
       localStorage.setItem("penguin.sidebarCollapsed", next ? "1" : "0");
       return next;
     });
+  // The pinned sidebar's width as the reader dragged its edge (persisted); folding keeps it, so
+  // the sidebar comes back at the same width.
+  const sidebarWidth = useSidebarWidth();
   // The commands whose surface is this layout. Each declines (returns false, so the browser's
   // own key runs) when its effect could not be seen: the pinned sidebar exists only from the
   // `md` breakpoint up (below it the drawer's own sidebar answers while open), and a contributed
@@ -127,6 +153,12 @@ export function AppLayout() {
     };
   }, [collapsed, inDefaultMode, newChat]);
 
+  const foldSidebar = () => {
+    setOpenSearchOnExpand(false);
+    toggleCollapsed();
+  };
+  // In the desktop window the band's toggle is the one fold button: the column offers none.
+  const band = windowBridge() !== null;
   return (
     <AppShell
       background={
@@ -135,20 +167,17 @@ export function AppLayout() {
           : backgroundStyle(background.image, background.settings)
       }
       navCollapsed={collapsed}
+      navResize={{ ...sidebarWidth, label: S.nav.resizeSidebar }}
+      band={
+        band ? <TitleBand sidebarCollapsed={collapsed} onToggleSidebar={foldSidebar} /> : undefined
+      }
+      navHidden={fullScreen}
       nav={
         collapsed ? (
-          <sidebar.Rail
-            onExpand={() => {
-              setOpenSearchOnExpand(false);
-              toggleCollapsed();
-            }}
-          />
+          <sidebar.Rail {...(band ? {} : { onExpand: foldSidebar })} />
         ) : (
           <sidebar.Column
-            onCollapse={() => {
-              setOpenSearchOnExpand(false);
-              toggleCollapsed();
-            }}
+            {...(band ? {} : { onCollapse: foldSidebar })}
             initialSearchOpen={openSearchOnExpand}
           />
         )
@@ -183,14 +212,16 @@ export function AppLayout() {
           the combined one — naming one of two updates would point at the wrong trail. Both
           trails continue inside the drawer's sidebar (the Agents entry, the user row's App info
           entry). */}
-      <MobileTopBar
-        title={S.appName}
-        menuLabel={column.menuNote !== null ? `${drawerName} · ${column.menuNote}` : drawerName}
-        {...(column.menuNote !== null
-          ? { menuHint: column.menuNote, menuBadge: <UpdateDot /> }
-          : {})}
-        onMenu={() => setDrawerOpen(true)}
-      />
+      {!fullScreen && (
+        <MobileTopBar
+          title={S.appName}
+          menuLabel={column.menuNote !== null ? `${drawerName} · ${column.menuNote}` : drawerName}
+          {...(column.menuNote !== null
+            ? { menuHint: column.menuNote, menuBadge: <UpdateDot /> }
+            : {})}
+          onMenu={() => setDrawerOpen(true)}
+        />
+      )}
 
       {/* Initial-password notice banner (seed/admin-set password): disappears once passwordIsInitial clears after a successful change.
           Hidden in desktop mode — the seed password there is random and never shown, so "change it" is meaningless nagging.
@@ -209,21 +240,14 @@ export function AppLayout() {
         </Notice>
       )}
 
-      <main className="min-h-0 min-w-0 flex-1 overflow-hidden">
-        {/* A page that crashes says so here, and leaves the sidebar working: going to another
-            page gives the body another chance. The recovery panel (error details, safe reload,
-            harness history) stands in for the bare crash notice — the same fallback the shell
-            root uses, so a broken server contribution is recoverable in place. */}
-        <ErrorBoundary key={pathname} fallback={(error) => <RescuePanel error={error} />}>
-          <Outlet />
-        </ErrorBoundary>
-      </main>
+      <PageArea
+        renderRoute={renderRoute}
+        layers={layers.map(({ id, Component, area }) => area === "page" && <Component key={id} />)}
+      />
       {/* The layers modules contributed (WebAppModule.layers): overlays and headless runtimes,
           mounted once here, outside every page, so navigating never remounts or re-parents
           one — a terminal would reconnect, a built-in browser's webview would reload. */}
-      {layers.map(({ id, Component }) => (
-        <Component key={id} />
-      ))}
+      {layers.map(({ id, Component, area }) => area === "shell" && <Component key={id} />)}
     </AppShell>
   );
 }

@@ -11,9 +11,11 @@ export const en: Strings = {
     plugins: "Plugins",
     benchmarks: "Benchmarks",
     leaderboards: "Leaderboards",
+    rfcs: "RFCs",
     amsp: "AMSP",
     docs: "Docs",
-    gallery: "Gallery",
+    gallery: "Theme Packs",
+    more: "More",
     github: "GitHub",
     openMenu: "Open menu",
     closeMenu: "Close menu",
@@ -39,7 +41,7 @@ export const en: Strings = {
     advanced: "Advanced",
     design: "How It Works",
     reference: "Reference",
-  } as Record<string, string>,
+  },
 
   doc: {
     toc: "On this page",
@@ -49,6 +51,7 @@ export const en: Strings = {
     next: "Next",
     notFound: "Page not found",
     backHome: "Back to docs home",
+    apiReference: "API Reference",
   },
 
   search: {

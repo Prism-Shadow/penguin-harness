@@ -3,7 +3,7 @@
  * currentColor at the theme's stroke weight.
  *
  * Keys name the drawing, never the use: `robot`, not `agents`; `alarmClock`, not `schedule`. A
- * glyph means different things in different places — the chip is the model library in the nav,
+ * glyph means different things in different places — the cube is the model library in the nav,
  * the eye is watching a run — and the app's own manifests say which drawing stands for which
  * concept (the nav's entries, the stat chips, the grouping options). So a redraw happens here
  * once and every use follows, and two uses that should look alike cannot end up with two
@@ -94,6 +94,8 @@ export const ICONS = {
    * body with side ticks and a stack of server units both reduce to "a rectangle with lines",
    * while concentric squares ringed with pins reduce to nothing else in this table.
    */
+  /** An isometric box, its three faces meeting at the near corner (lucide box): the model library. */
+  cube: "M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16zM3.3 7 12 12l8.7-5M12 22V12",
   chip: "M5 5h14v14H5zM9 9h6v6H9zM7.5 5V2.4M12 5V2.4M16.5 5V2.4M7.5 19v2.6M12 19v2.6M16.5 19v2.6M5 7.5H2.4M5 12H2.4M5 16.5H2.4M19 7.5h2.6M19 12h2.6M19 16.5h2.6",
   /** Two stacked server units, each with its own status lamp. */
   server: "M4 4h16v6H4zM4 14h16v6H4zM7 7h.01M7 17h.01",
@@ -352,6 +354,8 @@ export const ICONS = {
    */
   cross: "M18 6 6 18M6 6l12 12",
   /** A play triangle; drawn with `GlyphIcon`'s `filled` mode where it should read solid. */
+  microphone: "M9 11V6a3 3 0 016 0v5a3 3 0 01-6 0zM5 10v1a7 7 0 0014 0v-1M12 18v3m-3 0h6",
+  speaker: "M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 010 6m2-9a8 8 0 010 12",
   play: "M7 4l13 8-13 8z",
   /** Two upright bars: paused. */
   pause: "M8 4v16M16 4v16",
@@ -439,11 +443,31 @@ export const ICONS = {
   rectangle: "M4 5h16v14H4z",
   /** The same frame with a check inside it. */
   rectangleCheck: "M4 5h16v14H4zM8 12l3 3 5-6",
+  /**
+   * A square as wide as `cross` and as high: a window filling the screen, the maximize button
+   * among the window controls.
+   */
+  square: "M6 6h12v12H6z",
+  /**
+   * A smaller square in front of a second one, offset up and to the right, whose hidden edges
+   * are not drawn: a window to be brought back to its own size, the restore button.
+   */
+  squareStack: "M6 9h9v9H6zM9 9V6h9v9h-3",
   /** An anvil: the Agent Workbench. */
   anvil: "M3 7h5V4h13v5l-4 3v3l3 4v1H6v-1l3-4v-3H8c-3 0-5-2-5-5Z M8 7h13 M9 15h8",
   /** A browser window: the rounded frame, its chrome bar and two dots on the bar. */
   appWindow:
     "M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6zM3 9h18M6 6.5h.01M9 6.5h.01",
+  /** Three blocks fitted into an L, and a fourth lifted off to its top right (lucide blocks). */
+  /**
+   * The blank app icon's template: a rounded square, its guide circle and the corner diagonals
+   * running to it — the drawing a phone shows where an app's icon will go, so the default mark of
+   * an app that brings no glyph of its own.
+   */
+  appTemplate:
+    "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM3.6 3.6l5.2 5.2M20.4 3.6l-5.2 5.2M3.6 20.4l5.2-5.2M20.4 20.4l-5.2-5.2",
+  blocks:
+    "M14 4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1zM10 21V8a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H3",
   /**
    * A pane with an arrow escaping its top-right corner: this moves out into a window of its own.
    * A different drawing from `externalLink`, whose arrow leaves from the pane's edge.
@@ -454,6 +478,15 @@ export const ICONS = {
   /** Four rounded tiles of two heights (lucide layout-dashboard). */
   dashboard:
     "M4 3h5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 3h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 12h5a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM4 16h5a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1z",
+  /** Four equal rounded squares, two by two (lucide layout-grid): things laid out as cards. */
+  layoutGrid:
+    "M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM15 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zM15 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z",
+  /**
+   * The grid's left column of squares, each with two lines of text beside it (lucide
+   * layout-list): the same things laid out as rows.
+   */
+  layoutList:
+    "M4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM4 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1zM14 4h7M14 9h7M14 15h7M14 20h7",
   /**
    * Four corner brackets opening outward. Brackets rather than an arrow, because what they
    * announce may open in several directions at once, and a mark with a direction in it would
@@ -507,3 +540,23 @@ export const ICONS = {
 
 /** A glyph's registry key. */
 export type IconName = keyof typeof ICONS;
+
+/** Layer outlines for the 32-unit app marks of the landing page's product scenes (session-tool-art.tsx). */
+export const APP_MARK_PATHS = {
+  terminal: {
+    divider: "M5 7h22",
+    prompt: "m7 13 5.5 5-5.5 5",
+    cursor: "M16 23h7",
+  },
+  workspace: {
+    back: "M4 10a2.3 2.3 0 0 1 2.3-2.3h5.5l3.1 2.7h10.7a2.2 2.2 0 0 1 2.2 2.2v10.8H4z",
+    paper: "M6.6 13h18.8v4H6.6z",
+    front:
+      "M3.7 15a1.8 1.8 0 0 1 1.8-1.8h21a1.8 1.8 0 0 1 1.8 1.8l-1 8.3a2.3 2.3 0 0 1-2.3 2H7a2.3 2.3 0 0 1-2.3-2z",
+  },
+  browser: {
+    ticks: "M16 4.8v2M27.2 16h-2M16 27.2v-2M4.8 16h2",
+    needleSouth: "m7.5 24.5 5.9-11.1 5.2 5.2z",
+    needleNorth: "m24.5 7.5-5.9 11.1-5.2-5.2z",
+  },
+} as const;

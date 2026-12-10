@@ -12,6 +12,15 @@ export interface HubAuthor {
   homepage?: string;
 }
 
+/** A screenshot on a plugin's page, from the curation document: a path and what it shows. */
+export interface PluginShot {
+  src: string;
+  /** The small rendition the gallery row draws. */
+  thumb?: string;
+  caption?: string;
+  captionZh?: string;
+}
+
 export interface PluginSummary {
   id: string;
   packageName: string;
@@ -19,15 +28,52 @@ export interface PluginSummary {
   titleZh?: string;
   short: string;
   shortZh?: string;
+  /** The full description: the selected carousel shows it beside the cover. */
+  description: string;
+  descriptionZh?: string;
   category: string;
   version: string;
   author?: HubAuthor;
   preinstall: boolean;
-  /** The package's icon.svg as a data URL, drawn as a mask so it takes the text colour. */
-  icon?: string;
+  /** The package's icon as a data URL; `tint` (a monochrome SVG) draws it as a mask in the tile's ink. */
+  icon?: { url: string; tint: boolean };
   skillCount: number;
   hookCount: number;
   workbenchCount: number;
+  /**
+   * A raster icon from the curation document (a path under the community repository's `assets/plugins/`), for a plugin that is not
+   * bundled and so has no `icon` of its own.
+   */
+  marketIcon?: string;
+  /**
+   * The screenshot the curation document has it wear as its cover (its opt-in `coverShot`), by
+   * paths under the community repository's `assets/plugins/`; absent, the page draws the unified
+   * cover around its icon.
+   */
+  coverShot?: { src: string; thumb?: string };
+  /** In the market's selected list. */
+  selected?: true;
+  /**
+   * Its install count and its installs in the last week, from the market document's popularity
+   * block. Placeholder numbers until a
+   * real source replaces them; absent when the document carries none for it.
+   */
+  popularity?: { installs: number; weekly: number };
+  /**
+   * Listed by the published plugin index, not shipped from this repository's plugins/: its page
+   * has no README, Skills, hook points or quick start, since the build downloads no package.
+   */
+  bundled?: false;
+  /**
+   * What a plugin that is not bundled says it carries (its index keywords `skills`, `hooks`,
+   * `workbenches`); a bundled one's counts say it instead.
+   */
+  contents?: ("skills" | "hooks" | "workbenches")[];
+  /**
+   * The newest day (ISO 8601 date) among the dated versions of its Skills, hook package and
+   * Workbenches; absent when none is dated. The only ordering signal besides the curation.
+   */
+  updated?: string;
 }
 
 export interface PluginSkill {
@@ -37,8 +83,6 @@ export interface PluginSkill {
 }
 
 export interface PluginDetail extends PluginSummary {
-  description: string;
-  descriptionZh?: string;
   license?: string;
   references: string[];
   quickStart?: { prompt: string; promptZh?: string; skills: string[] };
@@ -47,7 +91,14 @@ export interface PluginDetail extends PluginSummary {
   hooks: string[];
   workbenches: string[];
   readme?: string;
-  sourceUrl: string;
+  /** Its folder on GitHub; for a plugin that is not bundled, its repository, when the index names one. */
+  sourceUrl?: string;
+  /** An HTTPS release archive pinned by the registry. */
+  archiveUrl?: string;
+  /** The screenshots the curation document gives it, in order. */
+  screenshots?: PluginShot[];
+  /** The leaderboards whose entries ran it (an RSI toolkit's algorithm): what measured it. */
+  leaderboards: HubLink[];
 }
 
 export interface BenchmarkSummary {
@@ -78,7 +129,7 @@ export interface BenchmarkTask {
   statement: string;
   /** The rubric's README.md (Markdown). */
   rubric: string;
-  /** The task's folder under `data/`, when it has one. */
+  /** The task's folder, when its files can be identified. */
   data?: TaskData;
 }
 
@@ -93,7 +144,7 @@ export interface TaskData {
 }
 
 export interface BenchmarkData {
-  /** `data/<benchmark-id>/` on GitHub. */
+  /** The data repository or dataset folder on GitHub. */
   url: string;
   /** Its README.md (Markdown). */
   readme?: string;
@@ -110,6 +161,7 @@ export interface HubLink {
 
 export interface BenchmarkDetail extends BenchmarkSummary {
   references: string[];
+  dataUrl?: string;
   tasks: BenchmarkTask[];
   data?: BenchmarkData;
   /** Leaderboards with an entry measured on this benchmark. */
@@ -217,8 +269,23 @@ export interface LeaderboardDetail extends Omit<LeaderboardSummary, "benchmarks"
   experimentsUrl: string;
 }
 
+/**
+ * The market's curation, by plugin id: the selected plugins in display order, and those of them
+ * allowed to lead the selected carousel, in turn order.
+ */
+export interface HubMarket {
+  hero: string[];
+  selected: string[];
+  /**
+   * Where the plugins' popularity counts come from, when the market document carries any:
+   * generated placeholders today, a real install count once one is connected.
+   */
+  popularitySource?: "placeholder" | "live";
+}
+
 export interface HubIndex {
   plugins: PluginSummary[];
+  market: HubMarket;
   benchmarks: BenchmarkSummary[];
   leaderboards: LeaderboardSummary[];
 }
