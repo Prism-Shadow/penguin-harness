@@ -90,7 +90,13 @@ const requestEnd = (status: string) => ({
 });
 const compactionBegin = () => ({
   type: "event_msg",
-  payload: { type: "compaction_begin", reason: "context", mode: "summarize", context: 900, turns: 1 },
+  payload: {
+    type: "compaction_begin",
+    reason: "context",
+    mode: "summarize",
+    context: 900,
+    turns: 1,
+  },
 });
 const compactionEnd = (status: string, extra: Record<string, unknown> = {}) => ({
   type: "event_msg",
