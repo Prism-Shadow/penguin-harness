@@ -665,3 +665,5 @@ export const serverTables = {
 export const demoApiKey = "pk-demo-4f9a1c7e2b"
 /** The theme the theme-pack project ships, as its card and its wallpaper name it. */
 export const iceShelfTheme = "Ice Shelf"
+/** The port the agent host listens on, on every machine. */
+export const agentHostPort = 7391

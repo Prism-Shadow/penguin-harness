@@ -13,7 +13,7 @@ export default function NumberInputDemo() {
           <NumberInputIncrement />
         </NumberInputGroup>
       </NumberInput>
-      <FieldDescription>1–100</FieldDescription>
+      <FieldDescription>{`1–${maxTurnsLimit}`}</FieldDescription>
     </Field>
   )
 }
