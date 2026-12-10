@@ -3,10 +3,12 @@
  * the tab. The page under it stays `about:blank`; the panel draws this over the empty slot, the
  * same way it draws a crashed page's notice.
  *
- * Each site is a monogram tile rather than its favicon: nothing is fetched to draw the page, so it
- * looks the same offline and asks no site anything before the user picks it. The address sits in
- * the tile's hint, since only the name is on screen.
+ * Each site is a glyph tile rather than its favicon: nothing is fetched to draw the page, so it
+ * looks the same offline and asks no site anything before the user picks it. The glyph says what
+ * the site is for (browser-start-sites.ts), never a letter of its name; the name is under it and
+ * the address in the tile's hint.
  */
+import { GlyphIcon, ICON_SIZE } from "@prismshadow/penguin-ui";
 import { S } from "./strings";
 
 export function NewTabPage({ onOpen }: { onOpen: (url: string) => void }) {
@@ -31,9 +33,9 @@ export function NewTabPage({ onOpen }: { onOpen: (url: string) => void }) {
                 >
                   <span
                     aria-hidden
-                    className="flex h-11 w-11 items-center justify-center rounded-lg bg-canvas text-sm font-semibold text-fg-muted ring-1 ring-line-muted"
+                    className="flex h-11 w-11 items-center justify-center rounded-lg bg-canvas text-fg-muted ring-1 ring-line-muted"
                   >
-                    {site.monogram}
+                    <GlyphIcon d={site.glyph} size={ICON_SIZE.sectionMark} />
                   </span>
                   <span className="line-clamp-2 max-w-full text-center text-xs text-fg">
                     {name}

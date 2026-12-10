@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "tsup";
 import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
-import { copyMarketCovers } from "../../scripts/market-covers.mjs";
+import { copyDocsBundle } from "../../scripts/docs-bundle.mjs";
 
 const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
 
@@ -75,20 +75,24 @@ export default defineConfig({
     // The domain libraries are server code by another address: a hot push ships the
     // server bundle alone, so its migrations and connection module ride in it.
     "@prismshadow/penguin-library-db",
+    "@prismshadow/penguin-library-docs",
     "@prismshadow/penguin-library-setting",
     "@prismshadow/penguin-library-auth",
-    "@prismshadow/penguin-library-benchmark",
     "@prismshadow/penguin-library-observability",
     "@prismshadow/penguin-library-trace",
     "@prismshadow/penguin-library-project",
     "@prismshadow/penguin-library-session",
     "@prismshadow/penguin-library-messaging",
     "@prismshadow/penguin-library-organization",
+    "@prismshadow/penguin-library-platform",
+    "@prismshadow/penguin-library-plugin",
     "@prismshadow/penguin-library-agent",
     "@prismshadow/penguin-library-agent-api",
     "@prismshadow/penguin-library-http",
     "@prismshadow/penguin-library-machine",
     "@prismshadow/penguin-library-model",
+    "@prismshadow/penguin-library-sandbox",
+    "@prismshadow/penguin-library-terminal",
     "@prismshadow/penguin-library-workbench",
     // The CLI face: the `cli` subpath re-exports it, and the `lock` entry its lock reader.
     "@prismshadow/penguin-library-cli",
@@ -115,8 +119,6 @@ export default defineConfig({
     for (const { name, from } of FAR_SIDE_SCRIPTS) {
       fs.copyFileSync(path.join(repo, from), path.join(here, "dist", name));
     }
-    // The built-in plugins' market covers, read beside the bundle the same way
-    // (scripts/market-covers.mjs); an empty or missing folder fails the build.
-    copyMarketCovers(repo, path.join(here, "dist"));
+    if (!jsOnly) copyDocsBundle(repo, path.join(here, "dist"));
   },
 });

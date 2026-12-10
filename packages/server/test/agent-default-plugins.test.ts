@@ -1,8 +1,10 @@
 /** Plugin selection on the create route shared by the Web App, CLI and recruitment. */
+import { usePushedPluginLibrary } from "@prismshadow/penguin-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AgentPluginsInstallResponse, PluginLibraryResponse } from "../src/api/types.js";
 import { apiClient, createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
+import { shipHybrids } from "./plugin-fixtures.js";
 
 const AGENTS = "/api/projects/default_project/agents";
 
@@ -79,5 +81,26 @@ describe("plugin selection for ordinary new Agents", () => {
         .map((p) => p.name)
         .sort(),
     ).toEqual([]);
+  });
+
+  it("skips a non-empty defaultInstall library when omitted or false, and installs it only when defaultPlugins: true", async () => {
+    await shipHybrids(t, {
+      name: "@penguinharness/default-opt",
+      module: "DefaultOptModule",
+      skills: ["default-skill"],
+      card: { title: "Default Opt", defaultInstall: true },
+    });
+    try {
+      await create({ agentId: "nonempty_omitted" });
+      expect(await skillsOf("nonempty_omitted")).not.toContain("default-skill");
+
+      await create({ agentId: "nonempty_false", defaultPlugins: false });
+      expect(await skillsOf("nonempty_false")).not.toContain("default-skill");
+
+      await create({ agentId: "nonempty_true", defaultPlugins: true });
+      expect(await skillsOf("nonempty_true")).toContain("default-skill");
+    } finally {
+      usePushedPluginLibrary(null);
+    }
   });
 });

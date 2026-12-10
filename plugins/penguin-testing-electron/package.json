@@ -22,7 +22,8 @@
     "skills",
     "ifaces.json",
     "dist",
-    "LICENSE"
+    "LICENSE",
+    "docs"
   ],
   "exports": {
     "./driver": {
@@ -35,7 +36,7 @@
   },
   "scripts": {
     "test": "vitest run",
-    "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json && tsup"
+    "build": "node ../../scripts/penguin-kit.mjs build --project tsconfig.json --out ifaces.json && tsup && node ../../scripts/penguin-kit.mjs docs --project tsconfig.json --out docs"
   },
   "devDependencies": {
     "@playwright/test": "^1.61.1",

@@ -23,6 +23,11 @@
  * and runs its CLI, and only an install on a machine fails. So is the main window's preload, a
  * bundle nothing imports either: an app without it starts, and its Windows and Linux windows
  * have no button to minimize, maximize or close them.
+ *
+ * And every built-in plugin's workbench folders arrive whole: electron-builder's own exclusions
+ * (every `*.d.ts` among them) apply to the plugin prefix it packs, and a workbench missing a file
+ * it reads at run time — a data archive, a bundled library, a declaration it compiles against —
+ * fails to load or loads without it, with nothing in the build failing.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -33,14 +38,6 @@ import { libraryParts } from "@prismshadow/penguin-core";
 const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const { FAR_SIDE_SCRIPTS } = await import(
   pathToFileURL(path.resolve(pkgDir, "..", "..", "scripts", "far-side-scripts.mjs")).href
-);
-// The market covers ride beside the server bundle too, and nothing imports them either: an app
-// without them starts, and its plugin market draws generated covers until a fetch succeeds.
-const { MARKET_COVERS_NAME, marketCoverFiles } = await import(
-  pathToFileURL(path.resolve(pkgDir, "..", "..", "scripts", "market-covers.mjs")).href
-);
-const coverFiles = marketCoverFiles(path.resolve(pkgDir, "..", "..")).map(
-  (rel) => `dist/${MARKET_COVERS_NAME}/${rel}`,
 );
 const outDir = path.join(pkgDir, "out");
 const ownPkg = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
@@ -102,6 +99,33 @@ if (compilerFiles.length === 0) {
   process.exit(1);
 }
 
+/** Every file under each staged built-in plugin's `workbenches/`, by its path below the prefix. */
+function workbenchFiles(prefix) {
+  const modules = path.join(prefix, "node_modules");
+  const packages = [];
+  for (const entry of fs.existsSync(modules) ? fs.readdirSync(modules) : []) {
+    if (!entry.startsWith("@")) {
+      packages.push(entry);
+      continue;
+    }
+    for (const name of fs.readdirSync(path.join(modules, entry))) packages.push(`${entry}/${name}`);
+  }
+  const files = [];
+  for (const name of packages) {
+    const root = path.join(modules, name, "workbenches");
+    if (!fs.existsSync(root)) continue;
+    for (const entry of fs.readdirSync(root, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const abs = path.join(entry.parentPath, entry.name);
+      files.push(
+        `node_modules/${name}/${path.relative(path.join(modules, name), abs).split(path.sep).join("/")}`,
+      );
+    }
+  }
+  return files.sort();
+}
+const stagedWorkbenchFiles = workbenchFiles(path.join(pkgDir, "plugins"));
+
 const problems = [];
 let ran = 0;
 
@@ -139,16 +163,25 @@ for (const app of dirs) {
     "bin/penguin",
     "bin/penguin.cmd",
     "dist/penguin.js",
+    // `penguin plugin build`'s generator, beside the CLI that runs it (tsup.config.ts): without
+    // it the app builds no plugin package, and nothing else fails.
+    "dist/penguin-kit.js",
     "dist/server.js",
     // The main window's preload, a bundle of its own (tsup.config.ts): without it Windows and
     // Linux windows have no minimize, maximize or close button at all.
     "dist/preload.cjs",
     ...FAR_SIDE_SCRIPTS.map(({ name }) => `dist/${name}`),
-    ...coverFiles,
     "dist/install-image.gz",
     "web-dist/index.html",
     ...pluginFiles,
     ...compilerFiles,
+    // The Node declarations workbench code is checked with: `*.d.ts` that travel as extra
+    // resources like the compiler's libraries. Without them the manifest alone is left and
+    // every workbench fails to load with TS2688.
+    "dist/node_modules/@types/node/package.json",
+    "dist/node_modules/@types/node/index.d.ts",
+    "dist/node_modules/undici-types/package.json",
+    "dist/node_modules/undici-types/index.d.ts",
   ]) {
     const file = path.join(app, ...rel.split("/"));
     if (!fs.existsSync(file)) {
@@ -162,6 +195,15 @@ for (const app of dirs) {
       if ((fs.statSync(file).mode & 0o111) === 0)
         problems.push(`${app}: ${rel} is not executable.`);
     }
+  }
+
+  const missingWorkbenchFiles = stagedWorkbenchFiles.filter(
+    (rel) => !fs.existsSync(path.join(app, "plugins", ...rel.split("/"))),
+  );
+  if (missingWorkbenchFiles.length > 0) {
+    problems.push(
+      `${app}: ${missingWorkbenchFiles.length} built-in workbench file(s) are missing from the packed app, e.g. plugins/${missingWorkbenchFiles.slice(0, 3).join(", plugins/")}.`,
+    );
   }
 
   let packedVersion = null;

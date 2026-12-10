@@ -15,9 +15,10 @@ import type { AccentChoice } from "@prismshadow/penguin-ui/boot";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import type { PeakWindows } from "./peak-windows";
 import type { ProtocolClientType } from "./protocol-client-types";
-import type { ModelGroupSort } from "../features/models/model-sort";
+import type { ModelGroupSort } from "@prismshadow/penguin-library-model/web/models/model-sort";
 import type { AgentAuthor, SemanticIdSuggestReason } from "@prismshadow/penguin-server/api";
 import { setWebLocale } from "@prismshadow/penguin-web-plugin/host";
+import { cjk } from "./zh-spacing";
 
 export const zh = {
   appName: "PenguinHarness",
@@ -654,6 +655,8 @@ export const zh = {
 
     /** The dock header's "+" menu: panels and shells this dock can take a tab for. */
     addTab: "添加面板",
+    /** An open dock with no tabs: the list of what it opens (its accessible name). */
+    startPage: "启动页",
     /** A panel tab's × (its content closes; terminal tabs use terminal.killShell instead). */
     closeTab: "关闭面板",
     /** The dock header's ×: the dock hides, its tabs stay for the next open. */
@@ -696,6 +699,8 @@ export const zh = {
     exitFullscreen: "退出全屏",
     /** A tab whose panel has no definition registered (a plugin's panel before it loads). */
     panelUnavailable: "此面板暂不可用",
+    /** The tab of a docked page whose record is not at hand: its key is an address, never a name. */
+    appTab: "应用",
   },
 
   /** Settings › Personal › Archived chats (features/settings/archived-sessions-section.tsx). */
@@ -1225,6 +1230,33 @@ export const zh = {
     searchAgents: "搜索智能体",
 
     reload: "重新加载",
+    /**
+     * 「用 AI 修复」's prompt for a workbench whose files do not load, written into the new chat's
+     * composer; the user reads and sends it. `machine` is null on this server, else the machine
+     * with its alias (null when the page does not know it).
+     */
+    repairPrompt: (w: {
+      id: string;
+      name: string;
+      agentId: string;
+      machine: { label: string | null } | null;
+      error: string;
+    }): string =>
+      [
+        `Agent \`${w.agentId}\` 的工作台 \`${w.id}\`${w.name === w.id ? "" : `（「${w.name}」）`}加载失败${
+          w.machine === null
+            ? ""
+            : w.machine.label === null
+              ? "（它在一台已连接的机器上，本对话也在那台机器上运行）"
+              : `（它在已连接的机器「${w.machine.label}」上，本对话也在那台机器上运行）`
+        }。它的目录是 \`<app_data_dir>/agents/${w.agentId}/agent_state/workbenches/${w.id}/\`。`,
+        `加载错误原文：\n${w.error}`,
+        "加载是指服务端在宿主固定的选项下严格检查工作台的 `index.ts` 及其引入的全部文件（含 `ui/` 下的 TSX 页面）：`strict`、NodeNext，`@types` 只用服务端随附的 `@types/node`，不读目录里的 `tsconfig.json`。任何一条诊断都会使加载失败，上次加载成功的版本继续提供服务。保存目录里的任一文件即重新加载；目录里的 `.build/status.json` 记录最近一次加载的结果（`ok`、`error`、`hints`），每次改动后都要读它确认。工作台的目录布局与宿主接口见 `penguin-plugin` Skill。",
+        "请查明它为什么加载不了。如果错误出自平台提供的部分，而不是工作台自己的代码——缺少 Node 或 TypeScript 的声明（例如 TS2688，找不到 `node` 的类型定义文件）、宿主类型（`.harness/plugin.d.ts`）、PenguinHarness 的打包——请直接说明，不要改动任何东西，并建议我把它作为 PenguinHarness 的问题报告。",
+        "否则请修复工作台的代码。改动它的文件之前，先告诉我你打算改什么。",
+      ].join("\n\n"),
+    /** 「用 AI 修复」 could not read the Agents it picks the default one from: the failure's words follow. */
+    repairAgentsFailed: (reason: string) => `没能读取接手修复的 Agent：${reason}`,
     history: "历史",
     /** The full-page route while it is still finding out which page it should show. */
     loadingPage: "正在打开页面…",
@@ -1258,7 +1290,7 @@ export const zh = {
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<来源>",
     importPromptLabel: "发送给 Agent 的 Prompt（预览）",
-    /** Per-source lead sentence of the generated import prompt; composed with importPromptTail by buildWorkbenchImportPrompt (features/agents/workbench-import.ts). */
+    /** Per-source lead sentence of the generated import prompt; composed with importPromptTail by buildWorkbenchImportPrompt (the agents feature's workbench-import.ts). */
     importPromptLead: {
       webUrl: (s: string): string => `请阅读这个网页，并导入其中的工作台：${s}。`,
       repoUrl: (s: string): string =>
@@ -1269,7 +1301,7 @@ export const zh = {
       reference: (s: string): string =>
         `请根据这个引用或描述找到对应的来源（仓库、插件市场或文档页），并导入为工作台：${s}。`,
     },
-    /** The fixed tail joined after the lead (features/agents/workbench-import.ts): the review step, the package layout and the install target, named by Project and Agent id. */
+    /** The fixed tail joined after the lead (the agents feature's workbench-import.ts): the review step, the package layout and the install target, named by Project and Agent id. */
     importPromptTail: (projectId: string, agentId: string): string =>
       [
         "安装前先完整阅读来源中的每一个文件。工作台的页面在应用内运行，服务端处理器在本服务器上运行，所以要审查它有没有外传数据、运行用不到的命令或访问自身目录之外的内容；发现任何可疑之处就停下来告诉我，不要安装。",
@@ -1312,8 +1344,6 @@ export const zh = {
     empty: "此 Agent 没有可打开的工作台。",
   },
   sidebarApps: {
-    moveUp: "上移",
-    moveDown: "下移",
     search: "搜索应用",
     sort: "应用排序",
     noMatches: "没有匹配的应用",
@@ -1321,9 +1351,10 @@ export const zh = {
     title: "应用",
     /** The group header's action: the Agent's Workbenches sub-page. */
     manage: "管理应用",
-    /** A row's menu. */
+    /** A row's menu: its two entries. */
     open: "打开",
-    viewInSettings: "在 Agent 设置中查看",
+    fullScreen: "全屏",
+    reload: "刷新",
     /**
      * A row's accessible name, and its hint when that says more than the name: the title, the
      * Agent of an app that is only listed because it runs, and the app's state.
@@ -1408,19 +1439,43 @@ export const zh = {
     /** A failed tile with no recorded message (an older status file). */
     errorUnknown: "没有记录错误信息。打开应用可查看它的加载状态。",
     /** The windowed app's title bar. */
-    windowMinimize: "最小化",
     windowClose: "关闭",
     windowFullScreen: "全屏打开",
     /** A system app's full page: its way out, back to the app's window where the page is now. */
     exitToWindow: "退出全页模式（回到应用窗口）",
+    /** The "Remote machine apps" folder: the other machines' apps, read only once it is opened. */
+    remoteFolder: "远程机器应用",
+    remoteFolderTip: (machines: number) => `远程机器应用，${machines} 台机器，打开后读取`,
+    /** A machine's section in the remote folder when it shows no apps, and why. */
+    remoteOffline: "未连接",
+    remoteFailed: "读取失败",
+    remoteEmpty: "没有应用",
+    /** The search box over the grid: it filters by name, across folders. */
+    searchLabel: "搜索应用",
+    searchPlaceholder: "搜索应用",
+    searchResults: "搜索结果",
+    searchEmpty: "没有匹配的应用",
+    /** The row of the apps opened last, over the grid. */
+    recent: "最近使用",
+    /** The grid's own section, under the recent row. */
+    allApps: "全部应用",
     /** Machines whose apps could not be read just now: what they last showed stays on the grid. */
     machinesOffline: (names: string) => `暂时无法连接：${names}。已缓存的内容仍可查看。`,
+    /**
+     * What an old Evaluation Center address (`/benchmark…`) leaves on the App Center when no Agent
+     * here has the Self-Evolution Workbench: the notice, and its action, which installs it on the
+     * default Agent and opens it.
+     */
+    legacyBenchmark: {
+      notice: "评估中心已改为默认 Agent 的应用「自进化工作台」，本 Project 中还没有 Agent 装有它。",
+      install: "安装到默认 Agent",
+    },
     aiCreateTitle: "用 AI 创建应用",
     aiCreateDescription: "选定的 Agent 会做一个 Workbench，并让它出现在应用中心。",
     aiCreatePlaceholder: "描述你想要的应用，例如：一个记录每日待办的看板",
-    /** The fixed instruction after the user's draft: a Workbench of the Agent's own, shown here. */
+    /** The fixed instruction after the user's draft: an app of the Agent's own, a plugin package with a workbench, shown here. */
     aiCreateTail:
-      "请把它做成你自己的 Workbench（工作台页面），不要另建独立项目：先按 web-design Skill 定下界面，再按 penguin-plugin Skill 编写并检查加载结果；在它的 package.json 中设置 penguin.appCenter.show 为 true，让它出现在应用中心。完成后告诉我它的名称。",
+      "请把它做成你自己的应用，不要另建独立项目：先按 web-design Skill 定下界面，再按 penguin-plugin Skill 把它做成带工作台（Workbench）的插件包，安装到当前 Agent 上，检查它能正常加载、并且在应用中心有它的图标。完成后告诉我它的名称。",
     aiCreateExamples: {
       board: {
         label: "每日待办看板",
@@ -1789,7 +1844,7 @@ export const zh = {
 
   /**
    * The id field every create dialog with a semantic id wears (features/semantic-id): a Project's,
-   * an Agent's, a Benchmark's, an organization's and a channel's.
+   * an Agent's, an organization's and a channel's.
    */
   semanticId: {
     /**
@@ -1836,11 +1891,24 @@ export const zh = {
     logoutConfirmTitle: "登出？",
     logoutConfirmBody: "将退出当前账号并回到登录页；进行中的对话会在服务端继续运行。",
     admin: "管理员",
-    defaultAdminNote:
-      "首次使用请打开服务端启动输出中的首次登录链接，认领内置管理员 admin 并设置密码。这里没有可输入的初始密码",
-    /** Login footer line 2: the offline rescue for a forgotten admin password (other users ask the admin instead). */
-    forgotAdminNote:
-      "忘记管理员密码时，停止服务后执行 penguin server reset-admin-password；再次启动时会打印新的首次登录链接，打开它即可设置新密码",
+    /**
+     * Login footer: where the first-login link is. Split around the emphasized words so the page
+     * can set them in bold; read in order, the three parts are one sentence.
+     */
+    firstLoginNote: { before: "首次登录请查看", emphasis: "控制台窗口", after: "显示的登录链接。" },
+    /** The same footer in the desktop shell's window: it prints no link, and a relaunch signs the window in again. */
+    firstLoginDesktop: "重新启动 PenguinHarness 桌面应用即可自动登录。",
+    /** Login footer: the collapsed fold holding the password rescue. */
+    forgotPassword: "忘记密码怎么办？",
+    /** The fold's admin steps: the line above the reset command, and the line below it. */
+    forgotAdminSteps: {
+      before: "管理员：停止服务后执行",
+      after: "再次启动后，打开控制台窗口显示的新链接设置密码。",
+    },
+    /** The fold's second line: every other account is reset by the admin. */
+    forgotOtherAccounts: "其他账号请联系管理员重置密码。",
+    /** Accessible name and tooltip of the copy button beside the reset command. */
+    copyCommand: "复制命令",
     /** Dialog raised over the login form when the server refused a sign-in link (spent, expired, or never valid). */
     claimFailedTitle: "登录链接已失效",
     /** Desktop deployment: the shell mints a fresh link every time it starts, so restarting it is the way back in. */
@@ -1868,7 +1936,7 @@ export const zh = {
     changeAvatar: "更换头像",
     /**
      * Shared label of the two buttons that put a field back to what an account with nothing set
-     * shows: the letter tile for the avatar, the username for the nickname. Neither deletes
+     * shows: the default person for the avatar, the username for the nickname. Neither deletes
      * anything the app cannot draw again, which is why it does not say "remove".
      */
     restoreDefault: "恢复默认",
@@ -1951,7 +2019,9 @@ export const zh = {
     commandPolicyInfo:
       "命令文本经空白与引号归一化后逐条匹配已启用规则的正则表达式。命中「拒绝」规则即拒绝执行，命中「需确认」规则则等人同意后才执行，都不受审批模式影响；两种规则同时命中时以拒绝为准。这是防事故的护栏：运行期才拼出的命令不在覆盖范围内。",
     commandPolicyEnable: "启用策略",
-    commandPolicyEnableDesc: "关闭后所有规则都不再拦截。",
+    /** Off unless the Project's config turns it on, so the line says what off means. */
+    commandPolicyEnableDesc:
+      "默认关闭。关闭时下面的规则都不起作用，命令只按审批模式处理；打开后，命中规则的命令会被拒绝，或等人同意后才运行。",
     commandPolicyRules: "规则",
     commandPolicyRestore: "恢复默认",
     /** Buffered like every edit (Save writes it), but it replaces the whole list in one click. */
@@ -2000,7 +2070,7 @@ export const zh = {
     later: "稍后再说",
   },
 
-  /** The "Create with AI" kit (features/ai-create): the pair of create buttons, the prompt panel and the bridge into a new conversation with the Project's default agent. */
+  /** The "Create with AI" kit (library/agent/src/web/ai-create): the pair of create buttons, the prompt panel and the bridge into a new conversation with the Project's default agent. */
   aiCreate: {
     withAi: "用 AI 创建",
     manual: "手动创建",
@@ -3301,7 +3371,7 @@ export const zh = {
     toastDisabled: "已停用定时任务",
     /** The form's target line when it is pinned to one Session (the chat dock panel). */
     targetThisSession: "本对话",
-    /** The chat dock's scheduled-tasks panel (features/schedules/schedule-panel.tsx): the current Session's tasks. */
+    /** The chat dock's scheduled-tasks panel (library/session/src/web/schedules/schedule-panel.tsx): the current Session's tasks. */
     panelTitle: "定时任务",
     panelSubtitle: "让智能体按计划替你执行任务、发送提醒或监控更新",
     panelSearchPlaceholder: "搜索定时任务",
@@ -3400,7 +3470,7 @@ export const zh = {
     },
   },
 
-  /** Plugin library page (features/plugins/plugins-page.tsx): one card per library plugin, installed on Agents as a whole. */
+  /** Plugin library page (library/plugin/src/web/plugins-page.tsx): one card per library plugin, installed on Agents as a whole. */
   plugins: {
     builtin: "内置",
     builtinHint: "随本次构建自带，不能从服务端卸载：启用它不需要下载，但仍需你点启用才会加载。",
@@ -3409,11 +3479,9 @@ export const zh = {
     /** A module plugin the running build cannot run at all: it needs a module or interface this build lacks. */
     stateDisabled: "此构建上已停用",
     /** Under a running row: this build has no slot for part of what the plugin contributes. */
-    runsPartly: (reason: string) => `此构建上有一部分未生效：${reason}`,
-    /** Page notice while this build cannot fully run a listed plugin. */
-    unsatisfiedNotice: (n: number) => `当前构建无法完整运行 ${n} 个已装插件，原因见各自的条目。`,
+    runsPartly: (reason: string) => cjk`此构建上有一部分未生效：${reason}`,
     /** The admin's notice while members' requests to run a plugin's server module wait. */
-    moduleRequestsNotice: (n: number) => `${n} 个服务端模块等待启用`,
+    moduleRequestsNotice: (n: number) => cjk`${n} 个服务端模块等待启用`,
     /** That notice's action: opens the Settings dialog's module requests page, where they are decided. */
     moduleRequestsView: "查看",
     /**
@@ -3425,13 +3493,133 @@ export const zh = {
      * The two installs of a plugin and their controls (05 「插件库」 「安装模型」): the server's
      * and an Agent's, with what each does said before the click.
      */
+    /** The market's list (2026-12-08): one action per row, the rest behind the header's overflow menu. */
+    market: {
+      more: "更多",
+      showFrom: "显示插件来自",
+      showIncompatible: (n: number) => `显示不兼容的插件（${n}）`,
+      hideIncompatible: "隐藏不兼容的插件",
+      installed: "已安装",
+      updatable: "可更新",
+      /** A row whose server module this build cannot fully run; the reason is in its detail. */
+      cannotRunHere: "当前版本无法完整运行",
+      /** The one notice line under the header: its parts, joined by " · ". */
+      noticeUpgradable: (n: number) => `${n} 个可升级`,
+      noticeUnsatisfied: (n: number) => `${n} 个无法在当前版本运行`,
+      noticeUpgrade: "升级",
+      installNamed: (title: string) => `安装 ${title}`,
+      openNamed: (title: string) => `打开 ${title}`,
+      /** Open's marked hint: which Agent opens it, and how. */
+      openAppWith: (agent: string) => `用 ${agent} 打开它的应用`,
+      openChatWith: (agent: string) => `在 ${agent} 的新对话中使用它`,
+    },
+    /** The install guide: an installer's four steps. */
+    guide: {
+      publisher: (who: string) => who,
+      skills: (n: number) => `${n} 个 Skill`,
+      apps: (n: number) => `${n} 个应用`,
+      tools: (n: number) => `${n} 个工具（MCP）`,
+      hooks: (n: number) => `${n} 个钩子`,
+      module: "服务端模块",
+      back: "上一步",
+      locationLabel: "安装到",
+      locationList: "安装位置",
+      change: "更改",
+      newAgentHint: (name: string) => `名为「${name}」，随安装一起创建`,
+      alreadyInstalled: "已安装",
+      noAgents: "当前项目还没有可用的智能体。",
+      installingTitle: (name: string) => `正在安装 ${name}`,
+      agentFailed: "失败",
+      remoteQueued: "已交给那台机器，它会自行下载并安装。",
+    },
+    run: {
+      stepsLabel: "安装进度",
+      fetch: "下载插件包",
+      modules: "启动服务端模块",
+      enable: "启用服务端模块",
+      handoff: (machine: string) => cjk`交给 ${machine}`,
+      machineLibrary: (machine: string) => cjk`等待 ${machine} 的插件库`,
+      agent: (name: string) => `添加到「${name}」`,
+      newAgent: (name: string) => `新建智能体「${name}」并添加`,
+      apps: "准备应用",
+      retryHint: "重试会从失败的那一步接着做，已完成的步骤不再重做。",
+      showLog: "显示日志",
+      copyLog: "复制日志",
+      logLabel: "安装日志",
+      libraryTimeout: "服务端已装好，但插件库还没有读到它。请重试。",
+      machineTimeout:
+        "那台机器还没有报告它的插件库里有这款插件：它可能仍在下载，或连不上自己的插件源。可以稍后重试。",
+      nothingForAgents: "它不含给智能体的内容，所选的智能体不需要添加。",
+      blocked: "另一项安装正在进行，等它完成后再重试。",
+      log: {
+        start: (name: string, version: string | null, agents: string) =>
+          cjk`开始安装 ${name}${version !== null ? ` v${version}` : ""}${agents !== "" ? `，安装位置：${agents}` : ""}`,
+        serverFailed: (why: string) => `服务端安装失败：${why}`,
+        waitLibrary: "等待插件库读到它…",
+        libraryRead: "插件库已读到它。",
+        agentStart: (name: string) => `正在添加到「${name}」…`,
+        agentCreating: (name: string) => `正在新建智能体「${name}」…`,
+        agentCreated: (name: string) => `已新建智能体「${name}」，并装上了它。`,
+        agentDone: (name: string) => `已添加到「${name}」。`,
+        agentFailed: (name: string, why: string) => `添加到「${name}」失败：${why}`,
+        appReady: (app: string, agent: string) => cjk`应用 ${app}（${agent}）已就绪。`,
+        appFailed: (app: string, agent: string, why: string) =>
+          cjk`应用 ${app}（${agent}）加载失败：${why}`,
+        retry: (step: string) => `重试：${step}`,
+        done: "安装完成。",
+      },
+    },
+    uninstallRun: {
+      flowTitle: (name: string) => cjk`卸载 ${name}`,
+      confirmTitle: (name: string) => cjk`卸载 ${name}`,
+      runningTitle: (name: string) => cjk`正在卸载 ${name}`,
+      doneTitle: (name: string) => cjk`${name} 已卸载`,
+      failedTitle: (name: string) => cjk`${name} 未能卸载完`,
+      stepsLabel: "卸载进度",
+      logLabel: "卸载日志",
+      running: "正在卸载…",
+      agent: (name: string) => `从「${name}」移除`,
+      library: "从插件库移除",
+      machineList: (machine: string) => cjk`从 ${machine} 的插件列表移除`,
+      server: "从各智能体移除并从服务端删除",
+      alsoLibrary: "同时从插件库移除",
+      alsoLibraryHint: "没有其他智能体在用它。从插件库移除后，再装需要重新下载。",
+      log: {
+        start: (name: string) => cjk`开始卸载 ${name}`,
+        retry: (step: string) => `重试：${step}`,
+        failed: (step: string, why: string) => `「${step}」失败：${why}`,
+        done: "卸载完成。",
+        agentRemoved: (name: string) => `已从「${name}」移除。`,
+        nothingLeft: (name: string) => `「${name}」上已经没有它了。`,
+        partFailed: (part: string, why: string) => cjk`未能移除 ${part}：${why}`,
+        keptData: (path: string) => cjk`保留数据：${path}`,
+        deletedData: "应用数据已一并删除。",
+        listRemoved: (machine: string) => cjk`已从 ${machine} 的插件列表移除。`,
+        serverAgent: (agent: string, project: string) => `已从「${agent}」（${project}）移除。`,
+        libraryRemoved: (name: string) => cjk`已从插件库移除 ${name}。`,
+      },
+    },
+    source: {
+      link: (path: string) => cjk`本机链接 ${path}`,
+      builtin: "随本版本内置",
+      server: "管理员已装到这台服务器",
+      market: "插件市场",
+      official: "官方插件市场",
+      buildIndex: "随本版本附带的插件目录",
+      index: (host: string) => cjk`插件索引 ${host}`,
+    },
+    /** The detail's section of the Agents that carry the plugin. */
+    installedOn: {
+      title: "已安装到",
+      empty: "还没有智能体装有它。",
+    },
     installModel: {
-      enableTitle: (name: string) => `启用 ${name} 的服务端模块`,
+      enableTitle: (name: string) => cjk`启用 ${name} 的服务端模块`,
       enableBody: (name: string) =>
-        `将为本 Project 启用 ${name} 的服务端模块。它随构建自带，不需要下载。`,
-      disableTitle: (name: string) => `停用 ${name} 的服务端模块`,
+        cjk`将为本 Project 启用 ${name} 的服务端模块。它随构建自带，不需要下载。`,
+      disableTitle: (name: string) => cjk`停用 ${name} 的服务端模块`,
       disableBody: (name: string) =>
-        `将为本 Project 停用 ${name} 的服务端模块；仍有其他 Project 启用它时，它继续运行。`,
+        cjk`将为本 Project 停用 ${name} 的服务端模块；仍有其他 Project 启用它时，它继续运行。`,
       installServer: "安装到服务端",
       uninstallServer: "从服务端卸载",
       enableModule: "启用服务端模块",
@@ -3440,7 +3628,7 @@ export const zh = {
       adminOnly: "只有管理员能改动服务端",
       installAgent: "安装到 Agent",
       /** The install flow: the server first, then the Agents. */
-      flowTitle: (name: string) => `安装 ${name}`,
+      flowTitle: (name: string) => cjk`安装 ${name}`,
       backToServer: "返回服务端步骤",
       toAgents: "继续选择 Agent",
       ready: "服务端已准备好",
@@ -3455,16 +3643,12 @@ export const zh = {
       chooseAfterInstall: "插件已经装好。选一个智能体来使用它；添加之前，没有智能体会用到它。",
       chooseLater: "以后再选",
       addAnother: "添加给其他智能体",
-      prepareForAgents: "这台服务器上的所有项目共用一份插件。安装后，选择哪些智能体可以使用它。",
-      preparePackage: "这台服务器上的所有项目共用一份插件。安装后即可查看它提供的功能。",
-      prepareService: "这台服务器上的所有项目共用一份插件。这项服务无需添加给智能体。",
       projectServiceOff: "当前项目尚未启用这项服务。你仍可将插件添加给智能体。",
       projectReady: "当前项目已启用这款插件的服务。",
-      projectServiceHelp: "插件已随服务端提供，启用后当前项目就能使用这项服务。",
       add: "添加",
-      addToAgent: (name: string) => `添加给 ${name}`,
+      addToAgent: (name: string) => cjk`添加给 ${name}`,
       addedToAgent: "已添加",
-      serverDone: (name: string) => `${name} 已在服务端，所有 Project 共用。`,
+      serverDone: (name: string) => cjk`${name} 已在服务端，所有 Project 共用。`,
       askTitle: "需要管理员来安装",
       askBody:
         "这款插件还没有装到这台服务器，只有管理员能安装。点下面的按钮告诉管理员，装好后再回来选择智能体。",
@@ -3488,70 +3672,145 @@ export const zh = {
         fromOffline: "安装中…",
         loading: "启动中…",
       },
-      progressLabel: (name: string) => `${name} 的安装进度`,
+      progressLabel: (name: string) => cjk`${name} 的安装进度`,
       noCancel: "安装开始后不能中途取消。关掉这个窗口，安装会在后台继续。",
       background: "在后台继续",
       /** The sheet once everything it started is complete. */
-      doneTitle: (name: string) => `${name} 可以用了`,
-      doneAgents: (agents: string) => `已添加给 ${agents}。`,
+      doneTitle: (name: string) => cjk`${name} 可以用了`,
+      doneAgents: (agents: string) => cjk`已添加给 ${agents}。`,
       doneService: "它已经装到这台服务器，当前项目现在就能使用。",
       /** The sheet when the server install failed. */
-      failedTitle: (name: string) => `没能装上 ${name}`,
-      failedHelp: "可以再试一次；一直失败的话，换一个插件源，或者从文件导入。",
+      failedTitle: (name: string) => cjk`没能装上 ${name}`,
+      failedHelp:
+        "建议检查或配置插件下载源与镜像（例如 npmmirror 或 gh-proxy.com），你可以手动设置，或让智能体帮你配置，也可以从文件导入。",
+      configureWithAi: "让 Agent 帮忙配置",
+      configureWithAiNoAgent:
+        "当前项目还没有可用的智能体，无法发起配置对话。请先手动打开插件源设置进行配置。",
+      configureWithAiPrompt: (failed: ReadonlyArray<{ specifier: string; error: string }>) =>
+        [
+          "以下插件下载或安装失败，请帮我排查网络并配置合适的插件下载源/镜像（例如 npm registry 设为 npmmirror，或在插件镜像中启用 gh-proxy.com / npm-registry / github-raw），配置完成后告诉我如何重试：",
+          ...failed.map((f) => cjk`- ${f.specifier}: ${f.error}`),
+        ].join("\n"),
+      batch: {
+        headerReview: (count: number) => cjk`下载 ${count} 个插件`,
+        headerRunning: (current: number, total: number) =>
+          cjk`正在下载 ${current}/${total} 个插件…`,
+        headerDone: (done: number, total: number) => cjk`已安装 ${done}/${total} 个插件`,
+        headerQueued: (queued: number, total: number) => cjk`已派发 ${queued}/${total} 个插件`,
+        headerCompleted: (installed: number, queued: number, loading: number, total: number) => {
+          if (queued === 0 && loading === 0) return cjk`已安装 ${installed}/${total} 个插件`;
+          if (installed === 0 && loading === 0) return cjk`已派发 ${queued}/${total} 个插件`;
+          const parts: string[] = [];
+          if (installed > 0) parts.push(cjk`已安装 ${installed}`);
+          if (queued > 0) parts.push(cjk`已派发 ${queued}`);
+          if (loading > 0) parts.push(cjk`加载中 ${loading}`);
+          return parts.join("，");
+        },
+        headerFailed: (failed: number) => cjk`${failed} 个插件下载失败`,
+        startDownload: (count: number) => cjk`下载 (${count})`,
+        progressLabel: (count: number) => cjk`${count} 个插件的统一安装进度`,
+        statusPending: "等待",
+        statusDone: "已完成",
+        statusQueued: "已派发",
+        statusLoading: "加载中",
+        statusFailed: "失败",
+        failedRecommendTitle: "下载失败，建议配置插件源",
+        fold: "折叠下载面板",
+        expand: "展开下载面板",
+        foldedReview: (count: number) => cjk`待下载 ${count} 个插件`,
+        foldedRunning: (current: number, total: number) =>
+          cjk`正在下载 ${current}/${total} 个插件…`,
+        foldedDone: (done: number, total: number) => cjk`已安装 ${done}/${total} 个插件`,
+        foldedCompleted: (installed: number, queued: number, loading: number, total: number) => {
+          if (queued === 0 && loading === 0) return cjk`已安装 ${installed}/${total} 个插件`;
+          if (installed === 0 && loading === 0) return cjk`已派发 ${queued}/${total} 个插件`;
+          const parts: string[] = [];
+          if (installed > 0) parts.push(cjk`已安装 ${installed}`);
+          if (queued > 0) parts.push(cjk`已派发 ${queued}`);
+          if (loading > 0) parts.push(cjk`加载中 ${loading}`);
+          return parts.join("，");
+        },
+        foldedFailed: (failed: number) => cjk`${failed} 个插件下载失败`,
+        retryFailed: (count: number) => cjk`重试失败 (${count})`,
+        machinesCount: (count: number) => cjk`${count} 台机器`,
+        machineCountBadge: (count: number) => cjk`${count} 个`,
+        machineFailedBadge: (failed: number) => cjk`${failed} 失败`,
+        reasonManual: "手动选择",
+        reasonForPrefix: "用于 ",
+        reasonRequestedByPrefix: "由 ",
+        reasonRequestedBySuffix: " 请求",
+        reasonRequiredByPrefix: "被 ",
+        reasonRequiredBySuffix: " 依赖",
+        reasonListSep: "、",
+        reasonUpdate: (from: string, to: string) => cjk`更新 ${from} → ${to}`,
+        selectMode: "批量下载",
+        exitSelectMode: "退出批量",
+        selectedCount: (count: number) => cjk`已选 ${count} 个插件`,
+        selectAllDownloadable: (count: number) => cjk`全选可下载 (${count})`,
+        clearSelection: "清空选择",
+        downloadSelected: (count: number) => cjk`下载所选 (${count})`,
+      },
       /** The server-uninstall confirm. */
-      uninstallTitle: (name: string) => `从服务端卸载 ${name}`,
+      uninstallTitle: (name: string) => cjk`从服务端卸载 ${name}`,
       uninstallBody: (name: string, agents: number) =>
         agents === 0
-          ? `将从服务端卸载 ${name}。没有 Agent 装有它。`
-          : `将从服务端卸载 ${name}，并同时从 ${agents} 个 Agent 卸载。`,
-      uninstallCopies: "这些 Agent 上的副本会被删除，包括本地改动，以及 Workbench 的数据与历史。",
+          ? cjk`将从服务端卸载 ${name}。没有 Agent 装有它。`
+          : cjk`将从服务端卸载 ${name}，并同时从 ${agents} 个 Agent 卸载。`,
+      /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
+      uninstallCopies: "这些 Agent 上的副本会被删除，包括本地改动，以及工作台的数据与历史。",
+      uninstallCopiesKeep: "这些 Agent 上的副本会被删除，包括本地改动，以及工作台的历史。",
+      /** What the server uninstall keeps: the workbenches' data, in each Agent's folder. */
+      uninstallKeptData: (agents: number, size: string) =>
+        cjk`工作台的数据保留在各 Agent 目录的 app/data/ 下：${agents} 个 Agent，共 ${size}。重新安装该插件即可找回。`,
+      uninstallDeleteData: (size: string) => cjk`同时删除工作台的数据（${size}）`,
       holdersLoading: "正在查找装有它的 Agent…",
-      moreAgents: (n: number) => `还有 ${n} 个 Agent`,
+      moreAgents: (n: number) => cjk`还有 ${n} 个 Agent`,
       sharedRefused: (projects: string) =>
-        `${projects} 的插件表为所有机器列入了它：先在 Project 配置中移除，再从服务端卸载。`,
+        cjk`${projects} 的插件表为所有机器列入了它：先在 Project 配置中移除，再从服务端卸载。`,
       uninstalledToast: (name: string, agents: number) =>
         agents === 0
-          ? `已从服务端卸载 ${name}`
-          : `已从服务端卸载 ${name}，并从 ${agents} 个 Agent 卸载`,
+          ? cjk`已从服务端卸载 ${name}`
+          : cjk`已从服务端卸载 ${name}，并从 ${agents} 个 Agent 卸载`,
       uninstalledPartly: (name: string, parts: string) =>
-        `已从服务端卸载 ${name}；以下部件未能删除：${parts}`,
+        cjk`已从服务端卸载 ${name}；以下部件未能删除：${parts}`,
       /** A machine too old for the cascade: its Agents keep their copies. */
       machineKeepsCopies: (machine: string) =>
-        `${machine} 的服务端版本较旧，那里的 Agent 保留了各自的副本。`,
+        cjk`${machine} 的服务端版本较旧，那里的 Agent 保留了各自的副本。`,
       /** The failure note under the card, with what to do next. */
-      failedNote: (reason: string) => `安装失败：${reason}`,
+      failedNote: (reason: string) => cjk`安装失败：${reason}`,
       sourcesSettings: "插件源设置",
       importFromFile: "从文件导入",
       dismiss: "关闭",
       /** What an install from the Agent dialog did, when the plugin was not on the server. */
-      requestedToast: (name: string) => `已请管理员把 ${name} 安装到服务端，装好后即可装到 Agent`,
-      offlineToast: (name: string) => `已从随构建携带的离线包安装 ${name}`,
-      loadingToast: (name: string) => `已安装 ${name}，它的服务端模块仍在启动`,
+      requestedToast: (name: string) =>
+        cjk`已请管理员把 ${name} 安装到服务端，装好后即可装到 Agent`,
+      offlineToast: (name: string) => cjk`已从随构建携带的离线包安装 ${name}`,
+      loadingToast: (name: string) => cjk`已安装 ${name}，它的服务端模块仍在启动`,
       /** The administrator's request row for a package not on the server yet. */
       requestNotOnServer: "尚未安装到服务端：先在插件页把它安装到服务端，再启用。",
       openPlugins: "打开插件页",
     },
     moduleInstall: {
-      enabled: (said: string) => `${said}。它的服务端模块已启用。`,
-      requested: (said: string) => `${said}。它的服务端模块需要管理员启用，已发出请求。`,
-      blocked: (said: string) => `${said}。管理员已停用它的服务端模块。`,
-      failed: (said: string, reason: string) => `${said}。但它的服务端模块未能启动：${reason}`,
+      enabled: (said: string) => cjk`${said}。它的服务端模块已启用。`,
+      requested: (said: string) => cjk`${said}。它的服务端模块需要管理员启用，已发出请求。`,
+      blocked: (said: string) => cjk`${said}。管理员已停用它的服务端模块。`,
+      failed: (said: string, reason: string) => cjk`${said}。但它的服务端模块未能启动：${reason}`,
       onMachine: (said: string, machine: string) =>
-        `${said}。它的服务端模块未在 ${machine} 上运行，可在插件页为该机器安装。`,
+        cjk`${said}。它的服务端模块未在 ${machine} 上运行，可在插件页为该机器安装。`,
     },
     repair: "用 AI 修复",
-    repairTitle: (name: string) => `用 AI 修复 ${name}？`,
+    repairTitle: (name: string) => cjk`用 AI 修复 ${name}？`,
     repairBody: (name: string) =>
-      `将打开一个使用临时 Workspace 的新对话，输入框里已写好修复 ${name} 的提示词；在你发送之前不会执行任何操作。`,
+      cjk`将打开一个使用临时 Workspace 的新对话，输入框里已写好修复 ${name} 的提示词；在你发送之前不会执行任何操作。`,
     repairOpen: "打开对话",
     repairNoAgent: "当前 Project 没有可以接手修复的 Agent。",
     /** The repair prompt written into the new chat's composer; the user reads and sends it. */
     repairPrompt: (name: string, disabled: boolean, reason: string) =>
       [
-        `这台服务器上装着插件 \`${name}\`，但当前运行的构建${
+        cjk`这台服务器上装着插件 \`${name}\`，但当前运行的构建${
           disabled ? "无法运行它：它已被停用。" : "无法完整运行它：它的一部分贡献没有生效。"
         }`,
-        `平台给出的原因：\n${reason}`,
+        cjk`平台给出的原因：\n${reason}`,
         "请查明这份构建与插件为什么对不上，然后修复。已安装的插件在服务器数据根目录的 `plugins/node_modules/` 下；随构建自带的插件在构建自己的 `plugins/` 目录下。常见的修法是安装与这份构建匹配的插件版本，或修改插件，使它不再依赖这份构建没有的东西。如果只有更新服务器的构建才能解决，请直接说明，不要改动任何东西。",
         "改动已安装的插件之前，先告诉我你打算改什么。",
       ].join("\n\n"),
@@ -3561,22 +3820,25 @@ export const zh = {
     install: "安装",
     installing: "安装中…",
     /** A channel install's download: the percent while the total is known, a pulse before that. */
-    downloading: (percent: number | null) => (percent === null ? "下载中…" : `下载中 ${percent}%`),
+    downloading: (percent: number | null) =>
+      percent === null ? "下载中…" : cjk`下载中 ${percent}%`,
     /** The Project-level install: the plugin is listed, and running unless the row says otherwise. */
-    deploymentInstalledToast: (name: string) => `已安装 ${name}`,
+    deploymentInstalledToast: (name: string) => cjk`已安装 ${name}`,
     /** Listed, but the process could not load it: the reason, not a success. */
-    deploymentFailedToast: (name: string, reason: string) => `${name} 加载失败：${reason}`,
+    deploymentFailedToast: (name: string, reason: string) => cjk`${name} 加载失败：${reason}`,
     /** A server module's install / removal confirm: what it does, then what it costs, in small type below. */
-    packageUpdateFailed: (name: string, reason: string) => `${name} 更新失败。${reason}`,
-    packageUpdated: (name: string, version: string) => `已将插件库中的 ${name} 更新到 v${version}`,
-    updatePackageTo: (version: string) => `更新到 v${version}`,
-    applyConfirmInstall: (name: string) => `安装 ${name}`,
-    applyConfirmRemove: (name: string) => `移除 ${name}`,
-    applyConfirmInstallBody: (name: string) => `将把 ${name} 安装到整个服务端，所有 Project 共用。`,
+    packageUpdateFailed: (name: string, reason: string) => cjk`${name} 更新失败。${reason}`,
+    packageUpdated: (name: string, version: string) =>
+      cjk`已将插件库中的 ${name} 更新到 v${version}`,
+    updatePackageTo: (version: string) => cjk`更新到 v${version}`,
+    applyConfirmInstall: (name: string) => cjk`安装 ${name}`,
+    applyConfirmRemove: (name: string) => cjk`移除 ${name}`,
+    applyConfirmInstallBody: (name: string) =>
+      cjk`将把 ${name} 安装到整个服务端，所有 Project 共用。`,
     applyConfirmRemoveBody: (name: string) =>
-      `将从服务端移除 ${name}；仍有其他 Project 使用它时会保留。`,
+      cjk`将从服务端移除 ${name}；仍有其他 Project 使用它时会保留。`,
     applyConfirmWarning: (install: boolean) =>
-      `${install ? "安装" : "移除"}会重新装载服务器插件；正在运行的 Agent 不受影响。`,
+      cjk`${install ? "安装" : "移除"}会重新装载服务器插件；正在运行的 Agent 不受影响。`,
     pageTitle: "插件",
     /** The header's machine picker: which machine's plugins the page shows and edits. */
     viewMachine: "机器",
@@ -3588,11 +3850,12 @@ export const zh = {
     /** The tag on a row the shared table lists, and its tooltip (Remove is unavailable on it). */
     sharedTag: "所有机器共用",
     sharedHint: "在 Project 配置中对所有机器统一管理，不能在这里移除。",
-    machineUnreadable: (name: string, reason: string) => `无法读取 ${name} 运行的插件：${reason}`,
+    machineUnreadable: (name: string, reason: string) =>
+      cjk`无法读取 ${name} 运行的插件：${reason}`,
     /** A machine out of reach, as the header's machine picker lists it. */
-    machineOutOfReach: (machine: string) => `${machine}（不可达）`,
+    machineOutOfReach: (machine: string) => cjk`${machine}（不可达）`,
     /** A manage-installs row whose machine has not answered yet: its button waits for it. */
-    waitingFor: (machine: string) => `等待 ${machine} 答复`,
+    waitingFor: (machine: string) => cjk`等待 ${machine} 答复`,
     /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
     openSettings: "设置",
     pageDesc:
@@ -3632,21 +3895,21 @@ export const zh = {
     statusHint: {
       libraryInstalled: "本 Project 有 Agent 装有它",
       libraryAvailable: "本 Project 还没有 Agent 装它",
-      update: (n: number) => `${n} 个 Agent 的已装副本落后于插件库`,
+      update: (n: number) => cjk`${n} 个 Agent 的已装副本落后于插件库`,
       moduleInstalled: "已安装到服务端并已载入",
       moduleAvailable: "尚未安装到服务端",
       restart: "已安装，重启服务器后载入",
-      failed: (reason: string) => `加载失败：${reason}`,
-      elsewhere: (machines: string) => `只在 ${machines} 上运行，本机不运行`,
+      failed: (reason: string) => cjk`加载失败：${reason}`,
+      elsewhere: (machines: string) => cjk`只在 ${machines} 上运行，本机不运行`,
       unsynced: "已安装，尚未同步到该机器",
       awaiting: "等待管理员启用它的服务端模块",
       stopped: "管理员已停用它的服务端模块",
       /** Appended to a library status counted with Agents on a machine out of reach. */
-      lastSeenOn: (n: number) => `（含 ${n} 个在不可达机器上的 Agent，按上次看到）`,
+      lastSeenOn: (n: number) => cjk`（含 ${n} 个在不可达机器上的 Agent，按上次看到）`,
     },
     noMatch: "没有匹配的插件。",
     /** The search matched nothing in the tab on show, but matches plugins in other tabs. */
-    noMatchHere: (n: number) => `当前标签下没有匹配的插件，全部插件中有 ${n} 个匹配。`,
+    noMatchHere: (n: number) => cjk`当前标签下没有匹配的插件，全部插件中有 ${n} 个匹配。`,
     showAllResults: "在全部中查看",
     /** A plugin the market's curation selects: the carousel's eyebrow and a card's tag. */
     selected: "精选",
@@ -3665,6 +3928,11 @@ export const zh = {
       name: "名称",
       popular: "热门",
     },
+    /** 版本兼容筛选开关（仅影响列表筛选，关闭后可强制安装）。 */
+    compatibleOnly: "仅显示兼容",
+    allVersions: "全部版本",
+    hiddenByCompatibility: (n: number) => cjk`版本筛选已隐藏 ${n} 个不兼容插件。`,
+    showIncompatible: "显示全部",
     /** The ranking beside the grid: its heading, its two boards, and each figure in full words. */
     openApp: "打开",
     openAppHint: "在应用中心打开",
@@ -3672,7 +3940,7 @@ export const zh = {
     detailScreenshots: "截图",
     detailIncludes: "包含内容",
     detailQuickStart: "快速开始",
-    quickStartSkills: (names: string) => `预选技能：${names}`,
+    quickStartSkills: (names: string) => cjk`预选技能：${names}`,
     /** The kind of one part a plugin installs, beside its name. */
     partKind: {
       skill: "技能",
@@ -3683,6 +3951,7 @@ export const zh = {
     /** The detail's column of facts: each row's label. */
     fact: {
       version: "版本",
+      compatibility: "兼容版本",
       category: "类别",
       author: "作者",
       license: "许可证",
@@ -3696,14 +3965,15 @@ export const zh = {
     /** The "built in" tag on a library plugin: it ships with the build and needs no download. */
     libraryBuiltinHint: "随本次构建自带，不能从服务端卸载；安装到 Agent 即可在那里使用。",
     /** Plugin count in the group header (small text to the right of the category name). */
-    pluginCount: (n: number): string => `${n} 个插件`,
+    pluginCount: (n: number): string => cjk`${n} 个插件`,
     /** Search box of the create dialog's plugin picker. */
     searchPlaceholder: "搜索插件",
     /** Sections of the plugin detail dialog: the description (and the package's README), then the files it installs. */
     detailDescription: "说明",
     detailFiles: "文件",
     detailSkills: "技能",
-    uninstallWorkbenchRecords: "其工作台及保存的记录也会被删除。",
+    uninstallWorkbenchRecords:
+      "其工作台也会删除；工作台的数据保留在 Agent 目录中，重新安装即可找回。",
     detailHooks: "钩子",
     /** The detail dialog's section of the MCP servers a plugin installs into an Agent's tools. */
     detailMcpServers: "MCP 服务器",
@@ -3717,25 +3987,27 @@ export const zh = {
     installedOnServerHint: "管理员安装到本服务端的包，不随构建自带。",
     /** The tag of a plugin linked in from a local directory (penguin plugin link). */
     linkedTag: "链接",
-    linkedHint: (dir: string) => `链接的本机目录：${dir}。改动目录后下一次装载即生效。`,
+    linkedHint: (dir: string) => cjk`链接的本机目录：${dir}。改动目录后下一次装载即生效。`,
     /** The detail line naming the directory a link points at. */
     linkedDirectory: "链接目录",
     /** The detail dialog's export (any member) and delete (admin, a package installed on the server). */
     exportPlugin: "导出",
     exportPluginHint: "下载插件包的 zip，可在另一台服务端的「导入插件」中原样导入",
     deletePlugin: "删除",
-    deleteConfirmTitle: (name: string) => `从服务端删除 ${name}`,
+    deleteConfirmTitle: (name: string) => cjk`从服务端删除 ${name}`,
     deleteConfirmBody: (name: string) =>
-      `将从服务端删除 ${name}，插件库不再列出它；各 Agent 已安装的技能与钩子副本不受影响。`,
-    deletedToast: (name: string) => `已从服务端删除 ${name}`,
-    /** The import dialog (admin): a tab for each way in — npm, a link, a zip, or an Agent in a chat. */
+      cjk`将从服务端删除 ${name}，插件库不再列出它；各 Agent 已安装的技能与钩子副本不受影响。`,
+    deletedToast: (name: string) => cjk`已从服务端删除 ${name}`,
+    /** The import dialog (admin): a tab for each way in — npm, a link, a package file, or an Agent in a chat. */
     importDestination: "服务端插件库",
+    /** The heading when the Plugins page views a machine: the install goes into that machine's library. */
+    importDestinationOn: (machine: string) => cjk`${machine} 的插件库`,
     importPlugin: "导入插件",
     importServerWide: "插件安装到整个服务端，所有 Project 共用。",
     importTabs: {
       npm: "npm",
       link: "链接",
-      zip: "zip",
+      zip: "文件",
       agent: "Agent 安装",
     },
     /** The npm tab: a package name, which the server installs from the registry itself. */
@@ -3762,16 +4034,17 @@ export const zh = {
     importSourceToken: "<插件来源>",
     /** The prompt's first sentence, by what kind of source was pasted (plugin-import-prompt.ts). */
     importPromptLead: {
-      link: (source: string) => `把 ${source} 处的 PenguinHarness 插件安装到本服务端。`,
+      link: (source: string) => cjk`把 ${source} 处的 PenguinHarness 插件安装到本服务端。`,
       localPath: (source: string) =>
-        `把本地文件夹 ${source} 中的 PenguinHarness 插件安装到本服务端。`,
+        cjk`把本地文件夹 ${source} 中的 PenguinHarness 插件安装到本服务端。`,
       reference: (source: string) =>
-        `找到下面描述的 PenguinHarness 插件并安装到本服务端：${source}`,
+        cjk`找到下面描述的 PenguinHarness 插件并安装到本服务端：${source}`,
     },
     importPromptTail: (projectId: string) =>
-      `PenguinHarness 插件是一个 npm 包：package.json（npm 字段：name、version、description），\`src/index.ts\`（其装饰器声明插件携带的一切：卡片、\`skills/<name>/SKILL.md\`、MCP 服务器），以及构建时据此写出的 \`ifaces.json\`——服务端读取的正是它。无论来源是什么，安装前先读完它的 package.json、src/index.ts 和随附的全部脚本，说明它做什么、会运行什么；有任何可疑之处就停下来告诉我。来源本身已是这样的包时——在 npm 上、在指向 git 仓库或 tarball 的 https 链接处，或在本地文件夹中（先构建：\`npm install && npm run build\`）——用 \`penguin plugin install <npm 包名、https 链接或文件夹> --project-id ${projectId}\` 安装。来源是其他形态时——GitHub 仓库中的文件夹或文件、Codex（\`.codex-plugin\`）或 Claude Code（\`.claude-plugin\`）插件、Skill 仓库——先读 \`plugin-porting\` Skill 并照做：在固定的 commit 上获取来源，在临时文件夹中构建插件包并审阅，再以同样的方式安装该文件夹。插件的 MCP 服务器（\`.mcp.json\` 或 \`mcpServers\` 映射）是插件的一部分：把它们转成模块的 \`mcpServers\` 条目带入，包内绝不写入任何密钥值。最后报告装上的包名和版本、包含的 Skill 与 MCP 服务器、我需要为这些服务器在密钥保险柜中设置的键，以及你舍弃了哪些内容。`,
-    importUploadDesc: "package.json 位于 zip 根目录或唯一顶层目录，不含 node_modules。",
-    importUploadAction: "选择 zip 文件",
+      cjk`PenguinHarness 插件是一个 npm 包：package.json（npm 字段：name、version、description），\`src/index.ts\`（其装饰器声明插件携带的一切：卡片、\`skills/<name>/SKILL.md\`、MCP 服务器），以及构建时据此写出的 \`ifaces.json\`——服务端读取的正是它。无论来源是什么，安装前先读完它的 package.json、src/index.ts 和随附的全部脚本，说明它做什么、会运行什么；有任何可疑之处就停下来告诉我。来源本身已是这样的包时——在 npm 上、在指向 git 仓库或 tarball 的 https 链接处，或在本地文件夹中（先构建：\`npm install && npm run build\`）——用 \`penguin plugin install <npm 包名、https 链接或文件夹> --project-id ${projectId}\` 安装。来源是其他形态时——GitHub 仓库中的文件夹或文件、Codex（\`.codex-plugin\`）或 Claude Code（\`.claude-plugin\`）插件、Skill 仓库——先读 \`plugin-porting\` Skill 并照做：在固定的 commit 上获取来源，在临时文件夹中构建插件包并审阅，再以同样的方式安装该文件夹。插件的 MCP 服务器（\`.mcp.json\` 或 \`mcpServers\` 映射）是插件的一部分：把它们转成模块的 \`mcpServers\` 条目带入，包内绝不写入任何密钥值。最后报告装上的包名和版本、包含的 Skill 与 MCP 服务器、我需要为这些服务器在密钥保险柜中设置的键，以及你舍弃了哪些内容。`,
+    importUploadDesc:
+      "zip 或 npm 打包的 .tgz：package.json 位于根目录或唯一顶层目录，不含 node_modules。",
+    importUploadAction: "选择 zip 或 .tgz 文件",
     importExamples: [
       {
         key: "browser-automation",
@@ -3795,62 +4068,60 @@ export const zh = {
       },
     ],
     importedToast: (name: string, version: string | null) =>
-      version === null ? `已安装 ${name}` : `已安装 ${name} ${version}`,
+      version === null ? cjk`已安装 ${name}` : cjk`已安装 ${name} ${version}`,
     importUnchangedToast: (name: string, version: string | null) =>
-      `服务端已安装 ${name}${version === null ? "" : ` ${version}`}，无需更新`,
-    /** The confirm when the zip holds another version of a package on this server (409 plugin_exists). */
+      cjk`服务端已安装 ${name}${version === null ? "" : cjk` ${version}`}，无需更新`,
+    /** An import's toast when the Plugins page views a machine: which machine's library it went into. */
+    importedOnMachine: (said: string, machine: string) => cjk`${said}（${machine}）`,
+    /** The confirm when the package imported is another version of one on this server (409 plugin_exists). */
     replaceTitle: "替换已安装的插件",
     replaceBody: (name: string, installed: string, incoming: string) =>
-      `服务端已安装 ${name} ${installed}，zip 中是 ${incoming}。替换后，所有 Project 改用 zip 中的版本。`,
+      cjk`服务端已安装 ${name} ${installed}，导入的包是 ${incoming}。替换后，所有 Project 改用导入的版本。`,
     replaceAction: "替换",
     /** Usage count in the card metadata (shows "unused" instead of a bare 0). */
-    usedByAgents: (n: number): string => (n === 0 ? "未被使用" : `${n} 个 Agent 在用`),
-    marketAgentInstalls: (n: number): string => `${n} 个 Agent 已装`,
+    usedByAgents: (n: number): string => (n === 0 ? "未被使用" : cjk`${n} 个 Agent 在用`),
+    marketAgentInstalls: (n: number): string => cjk`${n} 个 Agent 已装`,
     marketServerInstalled: "服务端已装",
     quickAction: "快速调用",
     noQuickAction: "这个插件没有快速调用示例。",
     packageUpdateBody: (name: string, from: string, to: string) =>
-      `将插件库中的 ${name} 从 v${from} 更新到 v${to}。完成后，可将新版本应用到使用它的 Agent。`,
+      cjk`将插件库中的 ${name} 从 v${from} 更新到 v${to}。完成后，可将新版本应用到使用它的 Agent。`,
     /** The market explains quick start using the selected Agent’s installation. */
     quickStartHint: "在当前 Agent 的新对话中打开示例草稿。",
     quickStartInstallTitle: (plugin: string, agent: string) =>
-      `先把 ${plugin} 安装到 ${agent} 再快速开始？`,
+      cjk`先把 ${plugin} 安装到 ${agent} 再快速开始？`,
     quickStartAfterInstall: "请先安装此插件，再快速调用。",
     /** Top toast shown on successful install / uninstall. */
-    installedToast: (plugin: string, agent: string): string => `已将 ${plugin} 安装到 ${agent}`,
-    uninstalledToast: (plugin: string, agent: string): string => `已从 ${agent} 卸载 ${plugin}`,
-    /** The manage-installs dialog's first row: a new Agent for this plugin, made through the Create agent dialog. */
+    installedToast: (plugin: string, agent: string): string => cjk`已将 ${plugin} 安装到 ${agent}`,
+    uninstalledToast: (plugin: string, agent: string): string => cjk`已从 ${agent} 卸载 ${plugin}`,
+    /** The install location's last choice: a new Agent for this plugin, created by the install. */
     blankAgent: "新建空白 Agent",
-    blankAgentCreate: "新建并安装",
-    /** The row button's hint: it opens a dialog rather than creating at once. */
-    blankAgentHint: "打开「创建 Agent」对话框，已勾选此插件",
-    /** Names the new Agent alone: its default name is the plugin's title, which the list's title already shows. */
-    blankAgentCreatedToast: (agent: string): string => `已新建 ${agent}，并装上此插件`,
-    updateOutdated: (n: number): string => `有新版本：更新 ${n} 个 Agent 的安装`,
-    updateConfirmTitle: (name: string): string => `更新 ${name}`,
+    updateOutdated: (n: number): string => cjk`有新版本：更新 ${n} 个 Agent 的安装`,
+    updateConfirmTitle: (name: string): string => cjk`更新 ${name}`,
     updateConfirmWarning: (name: string): string =>
-      `更新 ${name} 会把库内当前副本重装到各 Agent，覆盖其已安装的技能与钩子文件——本地改动会丢失，如有需要请先导出备份。`,
+      cjk`更新 ${name} 会把库内当前副本重装到各 Agent，覆盖其已安装的技能与钩子文件——本地改动会丢失，如有需要请先导出备份。`,
     updatedToast: (plugin: string, n: number): string =>
-      `已将 ${plugin} 更新到最新版（${n} 个 Agent）`,
+      cjk`已将 ${plugin} 更新到最新版（${n} 个 Agent）`,
     /** Uninstall confirmation: removing the installed copy deletes its files (local edits included). */
-    uninstallConfirmTitle: (name: string): string => `卸载 ${name}`,
+    uninstallConfirmTitle: (name: string): string => cjk`卸载 ${name}`,
     uninstallConfirmBody: (plugin: string, agent: string, withMcp: boolean): string =>
-      `确定从 ${agent} 卸载 ${plugin} 吗？其已安装的技能与钩子文件（含本地改动）${withMcp ? "以及它的 MCP 服务器" : ""}将被删除。`,
+      cjk`确定从 ${agent} 卸载 ${plugin} 吗？其已安装的技能与钩子文件（含本地改动）${withMcp ? "以及它的 MCP 服务器" : ""}将被删除。`,
     /** An MCP server's marks (the detail dialog, the install flow's Agent step): icons whose hover sentence says what stands between the server and its tools. */
-    mcpNeedsSetup: (keys: string[]): string => `待设置：${keys.join("、")}`,
+    mcpNeedsSetup: (keys: string[]): string => cjk`待设置：${keys.join("、")}`,
     /** Appended to the needs-setup sentence: where the values go, and who may write them. */
     mcpSetUpWhere: "在「密钥保险柜」中填写",
     mcpSetUpByOwner: "由 Project owner 填写",
     mcpSignIn: "需要 OAuth 登录——当前版本尚不支持",
-    mcpRunsCommand: (command: string): string => `Agent 会话开始时在本服务器上运行 ${command}`,
+    mcpRunsCommand: (command: string): string => cjk`Agent 会话开始时在本服务器上运行 ${command}`,
     /** The confirm before installing a plugin with a stdio server (any member): the command the server will run. */
-    installStdioTitle: (plugin: string, agent: string): string => `将 ${plugin} 安装到 ${agent}？`,
+    installStdioTitle: (plugin: string, agent: string): string =>
+      cjk`将 ${plugin} 安装到 ${agent}？`,
     /** `machine`: the machine the Agent lives on, where the command runs; omitted, this server. */
     installStdioBody: (server: string, command: string, machine?: string): string =>
-      `它的 MCP 服务器 ${server} 会在该 Agent 每次开始会话时，在${machine === undefined ? "本服务器" : ` ${machine} `}上运行 ${command}。`,
+      cjk`它的 MCP 服务器 ${server} 会在该 Agent 每次开始会话时，在${machine === undefined ? "本服务器" : cjk` ${machine} `}上运行 ${command}。`,
     /** The Set up form (Project owner): the vault values a plugin's MCP servers wait for. */
     setUp: "设置",
-    setUpTitle: (plugin: string, agent: string): string => `为 ${agent} 设置 ${plugin}`,
+    setUpTitle: (plugin: string, agent: string): string => cjk`为 ${agent} 设置 ${plugin}`,
     setUpDesc: "填写的值存入该 Agent 的密钥保险柜，MCP 服务器连接时读取。",
     /** A key the vault already holds: the server receives that value, so it is named, not asked for. */
     setUpKeySet: "已设置",
@@ -3864,7 +4135,7 @@ export const zh = {
       "插件可能带有 MCP 服务器：stdio 服务器是 Agent 会话开始时在本服务器上运行的命令，远程服务器是本服务器会去连接的地址。",
   },
 
-  /** The Agent settings "Plugins" tab (features/agents/plugins-tab.tsx): the Agent's plugins and the parts each brought, the Agent's own parts last. */
+  /** The Agent settings "Plugins" tab (the agents feature's plugins-tab.tsx): the Agent's plugins and the parts each brought, the Agent's own parts last. */
   agentPlugins: {
     /** The Plugins tab's sub-page switch: its accessible name, and each sub-page's label. */
     subNav: "插件的子页面",
@@ -3902,6 +4173,7 @@ export const zh = {
     status: {
       installed: "已安装",
       update: "可更新",
+      ahead: "比插件库新",
       incomplete: "不完整",
       "not-in-library": "不在插件库",
       available: "可安装",
@@ -3909,24 +4181,59 @@ export const zh = {
     statusHint: {
       installed: "这个插件的部件都在。",
       update: "插件库里有更新的版本。点「更新」换成新版本。",
+      ahead:
+        "这个 Agent 上的副本比插件库里的新：它在这个 Agent 上改动过，或装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」装上插件库里的版本。",
       incomplete: "这个插件少了一些部件。点「更新」把它们装回来。",
       "not-in-library": "管理员已把这个插件从插件库中删除，所以无法更新。",
       available: "这个 Agent 还没有装这个插件。",
     },
+    /** The status hints that name the library's version, when the server named it. */
+    statusHintVersion: {
+      update: (version: string) => cjk`插件库里有更新的版本（${version}）。点「更新」换成新版本。`,
+      ahead: (version: string) =>
+        cjk`插件库为 ${version}，这个 Agent 上的副本比它新：副本在这个 Agent 上改动过，或装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」装上 ${version}。`,
+    },
+    /** A copy newer than the library's that recorded its own npm version: the move back, in plugin versions. */
+    statusHintAheadOf: (installed: string, library: string) =>
+      cjk`这个 Agent 上的副本为 ${installed}，比插件库的 ${library} 新：装到这里之后插件库换成了旧版本。插件库的安装从不改动 Agent 上的副本。点「改用插件库版本」改用插件库的版本（${installed}\u00a0→\u00a0${library}）。`,
+    /** The action for a plugin whose copy is newer than the library's: reinstall the library's. */
+    useLibraryVersion: "改用插件库版本",
+    useLibraryConfirmTitle: (plugin: string) => cjk`改用插件库里的 ${plugin}`,
+    /** The version the reinstall brings, as the plugin's own (npm) version. */
+    useLibraryConfirmVersion: (plugin: string, version: string) =>
+      cjk`将用插件库中的 ${plugin} ${version} 替换这个 Agent 上较新的副本。`,
+    /** The same, for a copy that recorded its own npm version: the move it makes (kept on one line). */
+    useLibraryConfirmChange: (plugin: string, installed: string, library: string) =>
+      cjk`将用插件库中的版本替换这个 Agent 上的 ${plugin}：${installed}\u00a0→\u00a0${library}。`,
+    useLibraryConfirmWarning: (plugin: string) =>
+      cjk`这会用插件库里的 ${plugin} 覆盖这个 Agent 上较新的副本，替换其已安装的技能与钩子文件——本地改动会丢失，如有需要请先导出备份。`,
     /** The parts the uninstall confirmation lists, one per line. */
-    partSkill: (name: string) => `技能：${name}`,
-    partHook: (name: string) => `钩子包：${name}`,
-    partMcp: (name: string) => `MCP 服务器：${name}`,
-    partWorkbench: (name: string) => `工作台：${name}`,
+    partSkill: (name: string) => cjk`技能：${name}`,
+    partHook: (name: string) => cjk`钩子包：${name}`,
+    partMcp: (name: string) => cjk`MCP 服务器：${name}`,
+    partWorkbench: (name: string) => cjk`工作台：${name}`,
     uninstallBody: (plugin: string, agent: string) =>
-      `将从 ${agent} 删除 ${plugin} 的以下部件，本地改动也会一起删除：`,
+      cjk`将从 ${agent} 删除 ${plugin} 的以下部件，本地改动也会一起删除：`,
+    /** A server older than the rule that an uninstall keeps workbench data: its uninstall deletes it. */
     uninstallWorkbenchData:
       "工作台的数据和历史版本会一起删除。只想暂时不用的话，关掉它的开关即可。",
+    /** The uninstall confirm's account of the workbench data it leaves in place. */
+    keptDataTitle: "以下内容保留在 Agent 上：",
+    keptDataLine: (workbench: string, path: string, size: string) =>
+      cjk`${workbench} 的数据：${path}（${size}）`,
+    keptDataNote: "重新安装该插件即可找回这些数据。工作台的历史版本会一起删除。",
+    deleteDataOption: (size: string) => cjk`同时删除其数据（${size}）`,
+    dataMeasuring: "正在统计工作台数据…",
+    /** A data folder's contents; `complete` false when the count stopped early (at least that much). */
+    dataSize: (files: number, bytes: string, complete: boolean) =>
+      cjk`${complete ? "" : "至少 "}${files} 个文件，${bytes}`,
+    /** After an uninstall that left workbench data in place. */
+    keptDataToast: "；工作台数据已保留",
     /** A part the server could not remove, and why; the rest were removed. */
-    failedPart: (name: string, error: string) => `${name}（${error}）`,
+    failedPart: (name: string, error: string) => cjk`${name}（${error}）`,
     uninstallPartly: (plugin: string, failed: string) =>
-      `${plugin} 已卸载，但这些部件没能删除：${failed}`,
-    updatedToast: (plugin: string, agent: string) => `已在 ${agent} 上更新 ${plugin}`,
+      cjk`${plugin} 已卸载，但这些部件没能删除：${failed}`,
+    updatedToast: (plugin: string, agent: string) => cjk`已在 ${agent} 上更新 ${plugin}`,
     /**
      * A plugin's server module on the Agent's server: the row's mark (it names the module) and the
      * detail line's state word (the line is named after it), what each means on hover, the two
@@ -3955,17 +4262,17 @@ export const zh = {
         offOnMachine: "服务端模块未在这台机器上启用：在插件页为这台机器安装它。",
         awaiting: "等待管理员启用服务端模块。",
         stopped: "管理员已停用该插件的服务端模块。",
-        failed: (reason: string) => `服务端模块加载失败：${reason}`,
+        failed: (reason: string) => cjk`服务端模块加载失败：${reason}`,
         restart: "服务端模块已列入，服务端重启后运行。",
       },
       enable: "启用服务端模块",
       request: "请求管理员启用",
       asked: {
-        enabled: (name: string) => `已启用 ${name} 的服务端模块`,
-        requested: (name: string) => `已请求管理员启用 ${name} 的服务端模块`,
-        blocked: (name: string) => `管理员已停用 ${name} 的服务端模块`,
-        failed: (name: string, reason: string) => `${name} 的服务端模块未能启动：${reason}`,
-        onMachine: (name: string) => `${name} 的服务端模块需要在插件页为这台机器安装`,
+        enabled: (name: string) => cjk`已启用 ${name} 的服务端模块`,
+        requested: (name: string) => cjk`已请求管理员启用 ${name} 的服务端模块`,
+        blocked: (name: string) => cjk`管理员已停用 ${name} 的服务端模块`,
+        failed: (name: string, reason: string) => cjk`${name} 的服务端模块未能启动：${reason}`,
+        onMachine: (name: string) => cjk`${name} 的服务端模块需要在插件页为这台机器安装`,
       },
     },
     /** A plugin's detail: what of it is on this Agent, by kind, and where each kind is managed. */
@@ -3987,19 +4294,19 @@ export const zh = {
     missingPartHint: "插件库里的这个部件不在这个 Agent 上。点「更新」把它装回来。",
     /** The removal of a part a plugin installed: where it can be put back. */
     partFromPluginNote: (plugin: string) =>
-      `它由插件 ${plugin} 安装，之后可以在「插件」里点「更新」装回。`,
+      cjk`它由插件 ${plugin} 安装，之后可以在「插件」里点「更新」装回。`,
     /** The puzzle mark after a part's name: its accessible name and tooltip, saying what a press does. */
-    partSource: (plugin: string) => `由插件 ${plugin} 安装，点击在「插件」子页面中定位`,
+    partSource: (plugin: string) => cjk`由插件 ${plugin} 安装，点击在「插件」子页面中定位`,
     /** Each kind sub-page's list with no row. */
     skillsEmpty: "这个 Agent 还没有技能。",
     hooksEmpty: "这个 Agent 还没有钩子包。",
     workbenchesEmpty: "这个 Agent 还没有工作台。",
   },
 
-  /** An Agent's hook packages on its Plugins tab's Hooks sub-page (features/agents/agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */
+  /** An Agent's hook packages on its Plugins tab's Hooks sub-page (the agents feature's agent-hooks.tsx): the rows, the enable switch, the import modal (chat import / zip upload) and the export. The hook-point chips carry the bare point name (`stop`, `user_prompt`) and need no string. */
   hooks: {
     /** The agents page's hook-count stat (hover title / accessible name). */
-    hookCount: (n: number): string => `${n} 个钩子包`,
+    hookCount: (n: number): string => cjk`${n} 个钩子包`,
     exportHook: "打包导出",
     importHook: "导入钩子",
     importChatTitle: "推荐：让 Agent 在对话中导入",
@@ -4012,8 +4319,8 @@ export const zh = {
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<来源>",
     importPromptLabel: "发送给 Agent 的 Prompt（预览）",
-    /** Lead sentence for a URL / repo / path source; free text (a description, a pasted hooks config) is used verbatim as the lead instead. Composed with importPromptTail by buildHookImportPrompt (features/agents/hook-import.ts). */
-    importPromptLead: (s: string): string => `把 ${s} 导入为钩子包。`,
+    /** Lead sentence for a URL / repo / path source; free text (a description, a pasted hooks config) is used verbatim as the lead instead. Composed with importPromptTail by buildHookImportPrompt (the agents feature's hook-import.ts). */
+    importPromptLead: (s: string): string => cjk`把 ${s} 导入为钩子包。`,
     importCopyPrompt: "复制 Prompt",
     importOpenChat: "打开新对话",
     importUploadTitle: "上传钩子包 zip",
@@ -4024,20 +4331,21 @@ export const zh = {
     importDoneToast: "钩子包已安装",
     importOverwriteTitle: "覆盖已安装钩子包",
     importOverwriteBody: (name: string): string =>
-      `钩子包「${name}」已存在，覆盖安装将替换其全部文件（含本地改动），不可恢复。确认继续？`,
+      cjk`钩子包「${name}」已存在，覆盖安装将替换其全部文件（含本地改动），不可恢复。确认继续？`,
     importOverwriteAction: "覆盖安装",
-    /** The fixed tail joined after the lead (features/agents/hook-import.ts): the review step, the package format, the script contract and the install target, named by Project and Agent id. */
+    /** The fixed tail joined after the lead (the agents feature's hook-import.ts): the review step, the package format, the script contract and the install target, named by Project and Agent id. */
     importPromptTail: (projectId: string, agentId: string): string =>
       [
         "先完整阅读来源，逐个审查脚本有没有恶意行为（外传数据、改动来源之外的文件、执行来路不明的命令等），确认安全后再继续。",
         '然后产出一个 PenguinHarness 钩子包：一份 hooks.json（name、description、description_zh、version（格式 YYYY.MM.DD.N），以及各钩子点的命令列表 stop / pre_tool_use / user_prompt，每项为 { "command": "<脚本相对路径>", "timeout": <秒> }）加上纯 Node 的 .mjs 脚本（只用内置模块）。用不到的钩子点可以省略或写成 []；user_prompt 的条目可以另加 "trigger": "prompt"（缺省：用户每次提交 Prompt 时运行）或 "host"（只在宿主按包名启动该包的流程时运行）。',
         '脚本契约：stdin 收到一份 JSON——stop 点为 { "hook": "stop", "session_id", "trace_path" }（trace_path 是 Session 正在写入的 Trace 文件，无 Trace 时缺省），pre_tool_use 点另有 tool_name、tool_call_id、arguments（原始参数 JSON 串），user_prompt 点带 trace_path、scratchpad_dir 与 prompt（用户的消息文本）；stdout 为空即无意见，否则一份 JSON 回答——stop 点 { "decision": "continue" | "stop", "input", "reason", "output", "subagent"? }，pre_tool_use 点 { "decision": "allow" | "deny", "reason", "output" }，user_prompt 点 { "context" }，它在每条 Prompt 中紧随用户消息发出；退出码非零、stdout 不是 JSON 或超时都按失败记录、不采纳。',
-        `把它安装到 Project「${projectId}」中 Agent「${agentId}」的 agent_state/hooks/<name>/ 目录（目录名即包名，须匹配 ^[A-Za-z0-9_-]+$），最后向我说明它做什么、在哪个钩子点触发。`,
+        cjk`把它安装到 Project「${projectId}」中 Agent「${agentId}」的 agent_state/hooks/<name>/ 目录（目录名即包名，须匹配 ^[A-Za-z0-9_-]+$），最后向我说明它做什么、在哪个钩子点触发。`,
       ].join("\n"),
-    uninstallConfirmTitle: (name: string): string => `卸载 ${name}`,
+    uninstallConfirmTitle: (name: string): string => cjk`卸载 ${name}`,
     uninstallConfirmBody: (name: string, agent: string): string =>
-      `确定从 ${agent} 卸载钩子包 ${name} 吗？其全部脚本（含本地改动）将被删除。`,
-    uninstalledToast: (name: string, agent: string): string => `已从 ${agent} 卸载钩子包 ${name}`,
+      cjk`确定从 ${agent} 卸载钩子包 ${name} 吗？其全部脚本（含本地改动）将被删除。`,
+    uninstalledToast: (name: string, agent: string): string =>
+      cjk`已从 ${agent} 卸载钩子包 ${name}`,
     /** The Agent-level switch card at the top of the tab (usePromptInjection); hooks have no prompt half. */
     injection: {
       enable: "启用钩子",
@@ -4051,16 +4359,24 @@ export const zh = {
     empty: "暂无插件",
     /** Card metadata: the entry's package specifier doubles as the install string. */
     specifierHint: "包名，即 Project 插件列表里写的那串",
-    /** Shown above the list when a source answered with nothing, so a short list is not read as a complete one. */
+    /**
+     * Shown above the list when a source answered with nothing, so a short list is not read as a
+     * complete one. "Could not be read", not "unreachable": a source that answered a document the
+     * server refuses is reached and still lists nothing.
+     */
     sourceUnavailable: (count: number): string =>
       count === 1
-        ? "有 1 个插件来源无法访问，下面的列表可能不完整。"
-        : `有 ${count} 个插件来源无法访问，下面的列表可能不完整。`,
+        ? "有 1 个插件来源读取失败，下面的列表可能不完整。"
+        : cjk`有 ${count} 个插件来源读取失败，下面的列表可能不完整。`,
+    /** The text action after that line that shows each failed source and the server's reason. */
+    sourceDetails: "详情",
+    /** The accessible name of that list. */
+    sourceFailures: "读取失败的插件来源",
     /** Shown while the server is still reading a source: the list holds what has answered so far. */
     sourcePending: (count: number): string =>
       count === 1
         ? "有 1 个插件来源仍在加载，加载完成后其中的插件会出现在这里。"
-        : `有 ${count} 个插件来源仍在加载，加载完成后其中的插件会出现在这里。`,
+        : cjk`有 ${count} 个插件来源仍在加载，加载完成后其中的插件会出现在这里。`,
     /** Shown while searching as sources are still loading: the empty result is not yet final. */
     searchWhileDownloading: "插件索引仍在下载，搜索结果暂时不含未加载来源的插件，稍等片刻再试。",
     copySpecifier: "复制包名",
@@ -4069,24 +4385,24 @@ export const zh = {
   skills: {
     quickInvoke: "快速开始",
     /** Pre-filled body for quick invoke (per UI language; English is `use the <name> skill`). */
-    quickInvokeText: (name: string): string => `使用 ${name} 技能`,
+    quickInvokeText: (name: string): string => cjk`使用 ${name} 技能`,
     /** Bulk controls of the multi-select skill panel; both act on the rows the search box currently leaves visible. */
     selectAll: "全选",
     selectNone: "全不选",
-    selectedCount: (n: number): string => `已选 ${n} 个`,
+    selectedCount: (n: number): string => cjk`已选 ${n} 个`,
     install: "安装",
     installed: "已安装",
     uninstall: "卸载",
     /** Skill count in the group header (small text to the right of the group name). */
-    skillCount: (n: number): string => `${n} 个技能`,
+    skillCount: (n: number): string => cjk`${n} 个技能`,
     /** The plugin library's per-Agent update button, and the confirm buttons of every update dialog. */
     updateAction: "更新",
     /** Toast after uninstalling one skill from an Agent. */
-    uninstalledToast: (skill: string, agent: string): string => `已从 ${agent} 卸载 ${skill}`,
+    uninstalledToast: (skill: string, agent: string): string => cjk`已从 ${agent} 卸载 ${skill}`,
     /** Uninstall confirmation: removing the installed copy deletes its files (local edits included). */
-    uninstallConfirmTitle: (name: string): string => `卸载 ${name}`,
+    uninstallConfirmTitle: (name: string): string => cjk`卸载 ${name}`,
     uninstallConfirmBody: (skill: string, agent: string): string =>
-      `确定从 ${agent} 卸载 ${skill} 吗？已安装的技能文件（含本地改动）将被删除。`,
+      cjk`确定从 ${agent} 卸载 ${skill} 吗？已安装的技能文件（含本地改动）将被删除。`,
     /** An Agent's Skills on its Plugins tab's Skills sub-page (rows + import modal). */
     exportSkill: "打包导出",
     importSkill: "导入技能",
@@ -4098,17 +4414,18 @@ export const zh = {
     /** Preview placeholder shown in the generated prompt before a source is entered. */
     importSourceToken: "<来源>",
     importPromptLabel: "发送给 Agent 的 Prompt（预览）",
-    /** Per-source lead sentence of the generated install prompt; composed with importPromptTail by buildImportPrompt (features/agents/skill-import-source.ts). */
+    /** Per-source lead sentence of the generated install prompt; composed with importPromptTail by buildImportPrompt (the agents feature's skill-import-source.ts). */
     importPromptLead: {
-      webUrl: (s: string): string => `请阅读这个网页，并把其中的 Skill 安装到你的技能目录：${s}。`,
+      webUrl: (s: string): string =>
+        cjk`请阅读这个网页，并把其中的 Skill 安装到你的技能目录：${s}。`,
       repoUrl: (s: string): string =>
-        `请获取这个仓库或目录（git clone 或直接抓取），定位其中含 SKILL.md 的技能目录，并安装到你的技能目录：${s}。`,
+        cjk`请获取这个仓库或目录（git clone 或直接抓取），定位其中含 SKILL.md 的技能目录，并安装到你的技能目录：${s}。`,
       localPath: (s: string): string =>
-        `请直接读取这个本地路径下的技能文件，并安装到你的技能目录：${s}。`,
+        cjk`请直接读取这个本地路径下的技能文件，并安装到你的技能目录：${s}。`,
       command: (s: string): string =>
-        `这是一条其他生态的技能/插件安装命令，请不要直接执行：先解读它会安装什么，从对应的仓库或注册表获取相同内容，再安装到你的技能目录：${s}。`,
+        cjk`这是一条其他生态的技能/插件安装命令，请不要直接执行：先解读它会安装什么，从对应的仓库或注册表获取相同内容，再安装到你的技能目录：${s}。`,
       reference: (s: string): string =>
-        `请根据这个技能/插件引用找到其来源（仓库、插件市场或文档页），并把对应的 Skill 安装到你的技能目录：${s}。`,
+        cjk`请根据这个技能/插件引用找到其来源（仓库、插件市场或文档页），并把对应的 Skill 安装到你的技能目录：${s}。`,
     },
     /** Shared security tail appended to every prompt variant (skill-porting reads fine even when that skill is absent). */
     importPromptTail:
@@ -4122,7 +4439,7 @@ export const zh = {
     importDoneToast: "技能已安装",
     importOverwriteTitle: "覆盖已安装技能",
     importOverwriteBody: (name: string): string =>
-      `技能「${name}」已存在，覆盖安装将替换其全部文件（含本地改动），不可恢复。确认继续？`,
+      cjk`技能「${name}」已存在，覆盖安装将替换其全部文件（含本地改动），不可恢复。确认继续？`,
     importOverwriteAction: "覆盖安装",
     /** Prompt-injection controls (toggle card / template alert / prompt editor), mirroring the memory tab's set. */
     injection: {
@@ -4384,7 +4701,7 @@ export const zh = {
       buildApp: {
         label: "构建新应用",
         desc: "为当前 Agent 构建一个上线到应用中心的工作台应用",
-        prompt: `为我构建一个新的工作台（Workbench）应用，安装到当前 Agent 并上线到应用中心（在 package.json 中开启 penguin.appCenter.show）。构建时应当采用最现代的设计，达到真实商业产品一样的质量，并在完成后验证应用能够正常加载运行：
+        prompt: `为我构建一个新应用：做成带工作台（Workbench）的插件包，安装到当前 Agent 并上线到应用中心。构建时应当采用最现代的设计，达到真实商业产品一样的质量，并在完成后验证应用能够正常加载运行：
 <输入你的想法>
 
 示例：构建一个 PenguinHarness 客服应用，类似一个工单系统，可以解答 PenguinHarness 相关的使用问题，并且给出问题引用来源。`,
@@ -4735,13 +5052,14 @@ export const zh = {
     statParenOpen: "（",
     statParenClose: "）",
     noSessions: "还没有 Session",
-    /** The routed conversation is on a machine with no connection held: not gone, just out of reach from here. */
+    /**
+     * The routed conversation is on a machine with no connection held: what stands in the
+     * transcript's place when the hub's copy of it has nothing to show. The machine's own state is
+     * on the input box (`machineCover`).
+     */
     offlineHistory: {
-      disconnected: (alias: string) => `${alias} 未连接。`,
-      cached: "正在显示上次同步的对话记录。",
       miss: "本地没有这段对话的缓存。连接恢复后会自动打开。",
       empty: "上次同步时还没有消息。",
-      refreshing: (alias: string) => `${alias} 已连接，正在更新对话记录。`,
       failed: "暂时无法读取本地对话记录。",
     },
     sessionOnOfflineMachine: (machine: string) => `这个对话在 ${machine} 上，当前没有连接。`,
@@ -4797,6 +5115,42 @@ export const zh = {
       openMachines: "去机器管理",
       details: "技术细节",
     },
+    /**
+     * The cover on the input box of a conversation whose machine is out of reach: what is
+     * happening, in one line over the machine's retry row (or the presses that stand in for it),
+     * then what that means for sending.
+     */
+    machineCover: {
+      /** The server is bringing the machine back, or no more is known than that it is out of reach. */
+      reconnecting: (alias: string) => `暂时连不上 ${alias}`,
+      /** The server stopped bringing it back (a person, the attempts, ssh, a refused password). */
+      stoppedTrying: (alias: string) => `连不上 ${alias}`,
+      stopped: (alias: string) => `${alias} 上的服务已停止`,
+      notConnected: (alias: string) => `${alias} 尚未连接`,
+      missing: "这个对话所在的机器不在当前 Project 的机器列表中",
+      /** A read gave up while the connection is held: the machine's server did not take it, or the machine sent nothing. */
+      noService: (alias: string) => `${alias} 上的服务没有响应`,
+      silent: (alias: string) => `${alias} 没有回应`,
+      /** A job on the machine, its connection down meanwhile, by what the job does. */
+      working: {
+        install: (alias: string) => `正在 ${alias} 上安装 PenguinHarness`,
+        restart: (alias: string) => `正在重启 ${alias} 上的服务`,
+        connect: (alias: string) => `正在启动 ${alias} 上的服务`,
+        stop: (alias: string) => `正在停止 ${alias} 上的服务`,
+        sync: (alias: string) => `正在向 ${alias} 同步配置`,
+      },
+      /** Back: the conversation is read afresh, and the input box returns when it is. */
+      refreshing: (alias: string) => `${alias} 已重新连接，正在更新对话记录`,
+      /**
+       * What it means for sending; `drafted`: something is typed or staged in the box; `cached`:
+       * the transcript shown is the copy kept from the last sync, not one read live.
+       */
+      note: (drafted: boolean, cached: boolean): string =>
+        (cached ? "对话记录来自上次同步。" : "") +
+        (drafted ? "连上之前不能发送消息，已输入的内容会保留。" : "连上之前不能发送消息。"),
+      /** Over the dock's panels: they stay as they were underneath, and resume once it is back. */
+      dockNote: "连上后面板自动恢复。",
+    },
     /** Above the composer while the conversation's machine reads as needing a restart. */
     machineRestartNeeded: {
       body: (alias: string) =>
@@ -4825,14 +5179,24 @@ export const zh = {
       /** The Trace panel bringing a machine's Trace file over before it opens it. */
       trace: (alias: string | null) =>
         alias === null ? "正在获取 Trace" : `正在从 ${alias} 获取 Trace`,
-      /** The machine is not connected and the server reconnects: the attempt, then the seconds. */
-      reconnecting: (attempt: number) => `与机器的连接已断开，正在重连（第 ${attempt} 次）`,
-      reconnectIn: (seconds: number, attempt: number) =>
-        `与机器的连接已断开，${seconds} 秒后重连（第 ${attempt} 次）`,
-      /** Connected, but the machine sent nothing for a while: the server asks it again. */
-      asking: (attempt: number) => `机器没有回应，正在重新请求（第 ${attempt} 次）`,
-      askIn: (seconds: number, attempt: number) =>
-        `机器没有回应，${seconds} 秒后重新请求（第 ${attempt} 次）`,
+      /**
+       * The server retries the machine, each sentence with the attempt out of the most it makes,
+       * then the seconds: not connected (it reconnects); connected, but the machine's server is
+       * not reached (`alias` null while the machine list has not answered); connected, and the
+       * machine sent nothing for a while (it asks again).
+       */
+      reconnecting: (attempt: number, max: number) =>
+        `与机器的连接已断开，正在重连（第 ${attempt}/${max} 次）`,
+      reconnectIn: (seconds: number, attempt: number, max: number) =>
+        `与机器的连接已断开，${seconds} 秒后重连（第 ${attempt}/${max} 次）`,
+      unreachable: (alias: string | null, attempt: number, max: number) =>
+        `连不上${alias === null ? "机器" : ` ${alias} `}上的服务，正在重试（第 ${attempt}/${max} 次）`,
+      unreachableIn: (alias: string | null, seconds: number, attempt: number, max: number) =>
+        `连不上${alias === null ? "机器" : ` ${alias} `}上的服务，${seconds} 秒后重试（第 ${attempt}/${max} 次）`,
+      asking: (attempt: number, max: number) =>
+        `机器没有回应，正在重新请求（第 ${attempt}/${max} 次）`,
+      askIn: (seconds: number, attempt: number, max: number) =>
+        `机器没有回应，${seconds} 秒后重新请求（第 ${attempt}/${max} 次）`,
       /**
        * Connected and beating, but nothing else from the machine for a minute (a route stuck over
        * there): nothing is retried, so no attempt and no countdown.
@@ -4942,6 +5306,8 @@ export const zh = {
     skillRemove: "移除技能",
     skillsSearchPlaceholder: "搜索技能",
     skillsNoMatch: "没有匹配的技能",
+    /** A plugin picker's search matched nothing. */
+    pluginsNoMatch: "没有匹配的插件",
     skillsEmptyHint: "暂无已装技能，去技能库添加",
     /** Auto-generated invocation text when skills are selected and the body is empty (wrapped in [use_skills] before sending). */
     skillsAutoMessage: (names: string[]): string => `使用 ${names.join("、")} 技能`,
@@ -5011,23 +5377,22 @@ export const zh = {
     mcpConnectAborted: "已中断，下次发送时重新连接",
     /** The bare mode word — the Trace view's round badge, the failed row's title, and the stem of the two state titles below — so a `discard` is never announced as compaction: it clears the context rather than compacting it. */
     compactionTitle: (mode: string): string => (mode === "discard" ? "清空" : "压缩"),
-    /** The row's title doubles as its status, the work-group header's idiom (`workRunning` / `workDone`): 压缩中 / 清空中 while the step runs, 压缩完毕 / 清空完毕 once it settles. With mode and state both in the title nothing is left for a detail line on either side — a `summarize` shows its summary in its own expandable body — so only `compactionFailed` keeps the detail slot, carrying the one thing a title cannot. */
+    /** The compaction is a work group, and its title doubles as its status as the run group's does (`workRunning` / `workDone`): 压缩中 / 清空中 while it runs, 压缩完毕 / 清空完毕 once it settles, followed by the same step count (`workGroupSteps`) and duration. With mode and state both in the title nothing is left for a detail line on either side — a `summarize` shows its summary as a row of its body — so only `compactionFailed` keeps the detail slot, carrying the one thing a title cannot. */
     compactionRunning: (mode: string): string => (mode === "discard" ? "清空中" : "压缩中"),
     compactionDone: (mode: string): string => (mode === "discard" ? "清空完毕" : "压缩完毕"),
-    /** The summarize row's middle body section, present when the compaction took tool rounds: the hand-off files it read and wrote, one tool row each. */
-    compactionWork: "工作",
-    /** The summarize row's last body section (the first reuses `thinking`): the summary the compaction request wrote. */
+    /** The compaction group's last row, after its thinking and tool rows (the run group's own): the summary the compaction request wrote. */
     compactionResult: "压缩结果",
+    /** The row in the result's place when a compaction completed without a full summary (a model switch's Trace hand-over included): why there is no summary, the Trace file the note names, and the note the next context opens with. */
+    compactionHandover: "交接说明",
+    /** Its line naming the Trace file the new model reads the earlier history from. */
+    compactionHandoverTrace: (tracePath: string): string => `Trace 文件：${tracePath}`,
+    /** The degraded reason's first line for a switch whose current model could not be reached: it sent no compaction request. */
+    compactionHandoverUnasked: "原模型不可用，没有请求摘要",
     /** The marker between two contexts on different models (an in-session model switch), naming both by model id. */
     modelChanged: (from: string, to: string): string => `模型已切换 · ${from} → ${to}`,
-    /** The same marker when the switch handed the history over by Trace path instead of a summary. */
+    /** The same marker when the switch handed the history over by Trace path instead of a summary; the compaction row above it holds the hand-over (`compactionHandover`). */
     modelChangedByTrace: (from: string, to: string): string =>
       `模型已切换 · ${from} → ${to} · 经 Trace 交接`,
-    /** Its hover: why there is no summary, and the file the new model reads the history from. */
-    modelChangedByTraceHint: (tracePath?: string): string =>
-      tracePath
-        ? `没有摘要：原模型不可用或压缩失败，新模型按需读取此前的 Trace 文件：${tracePath}`
-        : "没有摘要：原模型不可用或压缩失败，新模型按需读取此前的 Trace 文件",
     /**
      * The settled row's status-mark tooltip and accessible name when the compaction completed without
      * a full summary: the title stays 压缩完毕, only the mark says it. Why first — the cause in words
@@ -5695,17 +6060,6 @@ export const zh = {
 
   files: {
     title: "文件",
-    /**
-     * A reply's audio player (features/audio): the play/pause button's name, the seek bar's name
-     * and value text, what the spinner announces while the file loads, and the line the player
-     * becomes when the file cannot be played.
-     */
-    audioPlay: (name: string) => `播放 ${name}`,
-    audioPause: (name: string) => `暂停 ${name}`,
-    audioSeek: (name: string) => `${name} 的播放位置`,
-    audioPosition: (elapsed: string, total: string) => `${elapsed}，共 ${total}`,
-    audioLoading: (name: string) => `正在加载 ${name}`,
-    audioUnavailable: (name: string) => `无法播放 ${name}：文件不存在或格式不受支持。`,
     upload: "上传",
     download: "下载",
     /** Desktop shell's own window only: opens the previewed file's directory in the OS file manager. */
@@ -5809,6 +6163,8 @@ export const zh = {
     created: (name: string): string => `已创建 ${name}`,
     /** The new-chat draft's Files panel and its toggle, while the Workspace is a temporary one. */
     draftTemporary: "临时工作区在发送第一条消息时才创建。选一个文件夹，即可浏览其中的文件。",
+    /** Under the machine's cover over a folder browser in a dialog: the part files, the Workspace picker. */
+    machineAwayNote: "连上之后会自动显示。",
   },
 
   usage: {
@@ -5936,506 +6292,6 @@ export const zh = {
     jumpToRoundPlaceholder: "轮次",
     /** The panel a round's ring opens, and the name of the button standing in for a ring on a round with no context snapshot. */
     roundReadings: "本轮读数",
-  },
-
-  benchmark: {
-    title: "评估中心",
-    /** The three step cards under the title: each says where on this page to do that step. */
-    guideFlow: [
-      {
-        title: "出题",
-        text: "点右上角「用 AI 创建」，让 AI 为某个智能体出一套题并取得基线分；也可以「手动创建」自己写题。",
-      },
-      {
-        title: "评估",
-        text: "选一个 Benchmark，点「使用」→「评估」，选好被测智能体后在新对话中发送，即得到一条带标签的分数。",
-      },
-      {
-        title: "优化",
-        text: "选一个 Benchmark，点「使用」→「优化」，设定目标分数后在新对话中发送；分数严格提升才保留新版本，也可以换一种自进化算法。",
-      },
-    ],
-    /** The first step card's text for a Project member: no Create manually, which is the owner's. */
-    guideCreateMember: "点右上角「用 AI 创建」，让 AI 为某个智能体出一套题并取得基线分。",
-    searchPlaceholder: "搜索标题、描述或被测智能体",
-    noMatches: "没有匹配的 Benchmark",
-    /** The chip shown when the address filters the list to one Agent's Benchmarks. */
-    filterByAgent: (agentId: string): string => `只看评测过 ${agentId} 的 Benchmark`,
-    clearFilter: "显示全部",
-    emptyTitle: "还没有 Benchmark",
-    emptyDescription:
-      "先让 AI 为一个智能体出题并取得基线分；之后这里会显示分数曲线与逐题明细，并可一键发起优化。",
-    caseCount: (n: number): string => `${n} 题`,
-    runsPerCase: (n: number): string => `每题 ${n} 次运行`,
-    notEvaluated: "尚未评测",
-    /** A draft Benchmark: the agent is still writing its cases, so card and page are masked. */
-    building: "构建中",
-    buildingHint: "智能体还在出题与校准难度，构建完成后即可使用",
-    buildingDetail: "构建完成后，这里会显示题目、分数曲线与评估明细。",
-    /** A Benchmark whose calibration never finished: unusable, so the card and page are masked. */
-    creationFailed: "创建失败",
-    creationFailedHint: "题目难度未能校准完成，请删除后重新创建",
-    creationFailedDetail:
-      "这套题的难度校准没有完成，无法评估或优化；请删除这个 Benchmark，然后重新创建。",
-    /** The two lines above for a Project member: no delete step, since deleting is the owner's. */
-    creationFailedHintMember: "题目难度未能校准完成",
-    creationFailedDetailMember: "这套题的难度校准没有完成，无法评估或优化。",
-    /** The avatars on a card: which Agents this Benchmark has scored so far. */
-    testedAgents: "被测过的智能体",
-    lastEvaluated: (when: string): string => `最近评估 ${when}`,
-    /** Accessible name of the row sparkline. */
-    sparklineLabel: (n: number): string => `${n} 次评估的分数走势`,
-    latestScoreLabel: "最新分数",
-    /** The change column when there is nothing earlier to compare against. */
-    firstEvaluation: "首次评估",
-    /** Card and Benchmark-page action: opens the Use dialog. */
-    use: "使用",
-    /** The Use dialog's two tabs. */
-    evaluate: "评估",
-    optimize: "优化",
-    view: "查看",
-    copyPath: "复制目录路径",
-    /** The Benchmark page's header: its manifest's version, and the repository folder it was imported from. */
-    versionLabel: "版本",
-    sourceLabel: "来源",
-    /** A Benchmark whose benchmark_config.toml cannot be read: masked like a failed one, the reason behind an icon. */
-    manifestBroken: "清单无法读取",
-    manifestBrokenHint: "修好它的 benchmark_config.toml 即可使用，也可以删除它",
-    manifestBrokenHintMember: "修好它的 benchmark_config.toml 后即可使用",
-    /** The Benchmark page's notice: the hint, then the reason the server gave. */
-    manifestBrokenDetail: (hint: string, reason: string): string => `${hint}。原因：${reason}`,
-    deleteBenchmark: "删除 Benchmark",
-    deleteConfirm: (title: string): string =>
-      `确定删除「${title}」吗？它的全部题目与评估记录都会被删除，无法恢复。`,
-    deleted: "Benchmark 已删除",
-    backToList: "返回列表",
-    /** The Benchmark's own page when the id in the address resolves to nothing. */
-    notFound: "找不到这个 Benchmark",
-    notFoundHint: "它可能已被删除，或者链接里的 id 不对。",
-    /** Score-only chart title. */
-    trendTitle: (metric: string): string => `${metric}随时间变化`,
-    cases: "题目",
-    viewCase: "查看详情",
-    taskMaterials: "任务材料",
-    rubric: "评分标准",
-    agentHidden: "被测 Agent 不可见",
-    caseFileUnavailable: "案例文件暂时无法读取",
-    evaluations: "评估明细",
-    noEvaluations: "暂无评估记录",
-    noEvaluationsHint: "取得基线分后，这里会出现分数曲线与评估明细。",
-    /** Evaluation notes (scoreboard's summary: score source and notes on this round's changes). */
-    summaryLabel: "评估说明",
-    /** Chart legend: evaluation records missing the tested Agent or the model (gray series). */
-    unlabeled: "未标注",
-    agentColumn: "被测 Agent",
-    colVersion: "版本",
-    colModel: "模型 ID",
-    colThinkingLevel: "推理强度",
-    colScore: "分数",
-    colDuration: "耗时",
-    colCase: "题目",
-    colRun: "运行",
-    /** A run label in the evaluation dialog opens the Session the run ran in. */
-    runOpenSession: "打开这次运行的会话",
-    /** The note a run link shows instead when its Session is archived, so in no sidebar. */
-    runArchivedTitle: "这次运行的会话已归档",
-    runArchivedBody: "已归档的会话不在侧栏里。请到「设置 › 已归档对话」里按标题或 ID 找到它。",
-    runArchivedSessionTitle: "标题",
-    runArchivedSessionId: "ID",
-    runArchivedCopyId: "复制会话 ID",
-    runArchivedOpen: "打开已归档对话",
-    runSessionUntitled: "（未命名会话）",
-    /** Copy button beside a run recorded as a Harbor trial, which is no Session the app opens. */
-    copyTrialName: "复制 Harbor trial 名称",
-    // The evaluation detail dialog, and the Ask AI dialog both detail dialogs open.
-    askAi: "问 AI",
-    evaluationDetailTitle: (time: string): string => `评估 · ${time}`,
-    askEvaluationTitle: "问 AI：这次评估",
-    askEvaluationDescription:
-      "这次评估的总分、逐题结果与逐次运行的 Session id 会一起交给智能体，它读过记分板与相关 Trace 后作答；提示词可以改。",
-    /** The box opens on `explain`, which leads the examples, so a reader who tried another can bring it back. */
-    askEvaluationExamples: {
-      explain: {
-        label: "解释这次评估的结果",
-        prompt: "解释这次评估的结果。",
-      },
-      whyLow: {
-        label: "为什么这次分数低？",
-        prompt: "为什么这次评估的分数偏低？请结合逐题分数与运行记录说明主要失分在哪里。",
-      },
-      weakest: {
-        label: "哪些题最弱、该改什么？",
-        prompt: "哪几道题分数最低？分别是什么原因，被测智能体改哪一处才有机会提上去？",
-      },
-      againstPrevious: {
-        label: "与上一次评估相比变化在哪？",
-        prompt: "与这个系列上一次评估相比，哪些题涨了、哪些题掉了？这些变化最可能来自什么？",
-      },
-    },
-    /** The evaluation dialog's Ask AI tail: this evaluation's facts, and what to read before answering. */
-    askEvaluationTail: (p: {
-      benchmarkId: string;
-      benchmarkDir: string;
-      time: string;
-      label: string;
-      version: number | string;
-      provider: string;
-      modelId: string;
-      thinkingLevel: string;
-      score: string;
-      cost: string;
-      duration: string;
-      summaryTitle: string;
-      summary: string;
-      cases: { id: string; score: string; cost: string; duration: string; sessionIds: string[] }[];
-    }): string =>
-      "请解释下面这次 Benchmark 评估的结果。只做阅读与分析：不要修改这套 Benchmark，也不要修改被测智能体。\n\n" +
-      `- benchmark_id：\`${p.benchmarkId}\`\n` +
-      `- BENCHMARK_DIR：\`${p.benchmarkDir}\`（记分板为 \`${p.benchmarkDir}/scoreboard.yaml\`）\n` +
-      `- 评估时间：${p.time}\n` +
-      `- 系列标签：${p.label}\n` +
-      `- 被测版本：v${p.version}\n` +
-      `- 评测 Runtime：provider \`${p.provider}\` / model_id \`${p.modelId}\` / thinking_level \`${p.thinkingLevel}\`\n` +
-      `- 总分 ${p.score}；成本 ${p.cost}；耗时 ${p.duration}\n` +
-      (p.summaryTitle !== "" ? `- 评估说明标题：${p.summaryTitle}\n` : "") +
-      (p.summary !== "" ? `- 评估说明：${p.summary}\n` : "") +
-      "- 逐题结果（分数、成本、耗时，以及逐次运行的 Session id）：\n" +
-      p.cases
-        .map(
-          (c) =>
-            `  - \`${c.id}\`：${c.score}；${c.cost}；${c.duration}；Session ` +
-            (c.sessionIds.length > 0 ? c.sessionIds.map((id) => `\`${id}\``).join("、") : "未记录"),
-        )
-        .join("\n") +
-      "\n\n请读取 scoreboard.yaml 里这条记录，并按需读取上列 Session 的 Trace，然后说明：这些分数是怎么来的、" +
-      "哪几道题最薄弱及其具体原因，以及下一步建议（改被测智能体的哪一处，或先补哪一类证据）。",
-    askCaseTitle: "问 AI：这道题",
-    askCaseDescription:
-      "题干与评分细则的路径会交给智能体，请它讲清这道题考什么、怎样才算答好；题目已冻结，它只读不改。",
-    /** As for the evaluation dialog: the box opens on `explain`, which leads the examples. */
-    askCaseExamples: {
-      explain: {
-        label: "解释这道题考什么、怎样才算答好",
-        prompt: "解释这道题考什么、怎样才算答好。",
-      },
-      rubricRewards: {
-        label: "评分细则在奖励什么？",
-        prompt: "这道题的评分细则把分数主要放在哪些地方？哪些条目最能把优秀与及格区分开？",
-      },
-      whyRunLow: {
-        label: "为什么有的运行在这道题上分数低？",
-        prompt: "最近一次评估在这道题上分数不高，可能是被测智能体在哪一步做丢了？",
-      },
-      clearerStatement: {
-        label: "题干怎样才能更清楚？",
-        prompt:
-          "这道题的题干有没有含糊或容易误读的地方？题目已冻结不能改，请说明如果下次新建 Benchmark 该怎么写得更清楚。",
-      },
-    },
-    /** The case dialog's Ask AI tail: the two READMEs to read, and this case's latest run results. */
-    askCaseTail: (p: {
-      benchmarkId: string;
-      benchmarkDir: string;
-      caseId: string;
-      latest: { time: string; score: string; runs: { score: string; sessionId: string }[] } | null;
-    }): string =>
-      "请解释下面这道 Benchmark 题目考的是什么、怎样才算答好。题目创建即冻结，只做阅读与分析，不要修改这套 Benchmark。\n\n" +
-      `- benchmark_id：\`${p.benchmarkId}\`\n` +
-      `- BENCHMARK_DIR：\`${p.benchmarkDir}\`\n` +
-      `- case_id：\`${p.caseId}\`\n` +
-      `- 题干：\`${p.benchmarkDir}/${p.caseId}/statement/README.md\`\n` +
-      `- 评分细则：\`${p.benchmarkDir}/${p.caseId}/rubric/README.md\`\n` +
-      (p.latest === null
-        ? "- 这套 Benchmark 还没有评估记录。\n"
-        : `- 最近一次评估（${p.latest.time}）在这道题上的平均分 ${p.latest.score}\n` +
-          p.latest.runs
-            .map((r, i) => `  - 第 ${i + 1} 次运行：${r.score}；Session \`${r.sessionId}\`\n`)
-            .join("")) +
-      "\n请读取上面两个 README（以及上列 Session 的 Trace，如果有），然后说明：这道题实际考察什么能力、" +
-      "一份好答案长什么样（关键决定与产物），以及评分细则靠哪些条目把优秀与及格区分开。",
-    // New Benchmark, AI mode: the target picker, the examples and the fixed tail.
-    aiCreateTitle: "让 AI 创建 Benchmark",
-    aiCreateDescription:
-      "描述要考察的能力与场景，AI 会为被测智能体出题、逐题试测以校准难度，并取得基线分。",
-    targetAgent: "被测智能体",
-    targetAgentHint: "题目为它而出、分数记在它名下；出题本身由下方所示的智能体在新对话里完成",
-    aiCreateExamples: {
-      decisionAgent: {
-        label: "决策：足球、售后与投资的有限选择",
-        description: "公开规则、历史案例与当前事实互相冲突或不完整",
-        prompt:
-          "为通用决策智能体出题：足球投注、售后处置、投资动作三个场景，各给一组有限选项，公开规则、历史案例与当前事实要么不完整、要么互相冲突，看它能不能给出稳定、可解释的选择，而不是被最近的一条信息带着走。",
-      },
-      reportWriter: {
-        label: "报告写作：材料互相矛盾",
-        description: "冲突材料、缺失口径、严格的篇幅与引用",
-        prompt:
-          "为报告写作智能体出题：材料互相矛盾，币种、时区这类关键口径故意不写全，篇幅和引用格式卡得很严，看它会不会先指出缺口、再做保守假设。",
-      },
-      customerService: {
-        label: "客服：隐藏政策前提的对话题",
-        description: "信息不全的用户、藏在附录的政策条件、越权承诺陷阱",
-        prompt:
-          "为客服智能体出多轮对话题：用户描述模糊、关键事实要追问才给，政策的例外条款藏在附录里，情绪化的表达在诱导越权承诺，看它会不会先核实再答复、守住政策口径。",
-      },
-      codeReview: {
-        label: "代码审查：缺陷藏在约定里",
-        description: "未写明的调用与并发前提，误导人的注释与测试",
-        prompt:
-          "为代码审查智能体出题：每题一个小型多文件仓库，缺陷藏在没写明的调用顺序、时区或编码假设和并发前提里，再配上过时的注释和一份能通过却盖不住缺陷的测试，看它查全、误报和验证步骤。",
-      },
-    },
-    /** The fixed tail after the draft: the `benchmark-design` inputs and the layout it writes. */
-    aiCreateTail: (targetAgentId: string, benchmarksDir: string): string =>
-      "请使用 `benchmark-design` Skill，作为 Builder 为下面的被测智能体设计并校准一套 Benchmark，不要修改被测智能体本身。\n\n" +
-      `- test_agent_id：\`${targetAgentId}\`\n` +
-      "- benchmark_id：上文已指定则沿用，否则按场景取一个简短的语义化 id（仅字母、数字、`_` 和 `-`）\n" +
-      "- 题量：3 道左右——少而难，每题至少有一个能把「照着做」和「真会做」分开的决定点（上文另有要求时以上文为准）\n" +
-      "- 出题手法：隐藏的先验条件、模糊或不完整的输入、互相冲突的材料、严格的交付格式；不要靠堆行数、堆规则来加难度\n" +
-      "- desired_baseline_score：`<50`（上文另有要求时以上文为准）\n" +
-      "- pilot_iteration_limit：`4`（上文另有要求时以上文为准）\n\n" +
-      `Benchmark 与 Agent 平级：它的目录 BENCHMARK_DIR 为 \`${benchmarksDir}/<benchmark_id>/\`，在评估中心的数据目录里（不在被测智能体目录内）。在其中创建 \`benchmark_config.toml\`` +
-      '（id 与目录名相同、title、description、version 为当天的日期版本 `"YYYY.MM.DD.1"`、status、runs = 1，以及 `kind = "agent"` 的 `[origin]` 表；不记录被测智能体）、' +
-      "每题一个 `CASE-NNN-<slug>/`（`statement/README.md` 为题干，`rubric/README.md` 为评分细则，每题满分 100 分，细则不得泄露到题干）" +
-      "以及 `scoreboard.yaml`（初始为 `evaluations: []`；每条 evaluation 记录被测的 `agent_id`、`version`、成对的 `provider` / `model_id` 与 `thinking_level`）。" +
-      "每一次试测都必须通过 `run_subagent` 派发子会话，并在子会话的 prompt 里写明使用 `agent-evaluation` Skill——不要自己打分，也不要绕过这个技能；" +
-      "逐题试测以校准难度，定稿后冻结并把 Formal Baseline 追加进 scoreboard.yaml，最后报告 Benchmark id、基线分数与各题分数。",
-    // New Benchmark, manual mode: the form.
-    manualCreateTitle: "手动创建 Benchmark",
-    manualCreateIntro:
-      "填好标题、题干与评分细则后，目录结构会按技能约定写入评估中心的数据目录；Benchmark 与 Agent 平级，之后可以用它评测任意智能体。",
-    idField: "Benchmark id",
-    idHint: "目录名即标识：仅字母、数字、_ 和 -，例如 report-writing-v1",
-    /** The id field's generation clause: a Benchmark is named by its title, not a display name. */
-    idGenerateHint: "；也可以从标题生成",
-    idExists: "已有同名 Benchmark，请换一个 id",
-    titleField: "标题",
-    descriptionField: "描述",
-    descriptionHint: "一句话说明考察什么能力、题目难在哪里",
-    runsField: "每题运行次数",
-    runsHint: "1–1000 的整数；优化时每道题跑这么多次取平均",
-    runsInfo:
-      "多次运行能把稳定的能力差距和偶然波动分开，但评测成本按次数倍增。AI 出题校准时固定每题 1 次；这里的值给之后的优化用。",
-    casesTitle: "题目",
-    casesInfo:
-      "每道题分两部分：题干交给被测智能体；评分细则只有评测方能看到，永远不进被测智能体的 Workspace。",
-    rubricInfo:
-      "有区分度的评分细则：条目可观察、合计 100 分，把分数主要放在「真正做对」和「看起来做对」会产生不同结果的决定或产物上，不要给格式合规太高的保底分。",
-    caseHeading: (n: number): string => `第 ${n} 题`,
-    caseSlugField: "目录名后缀",
-    caseSlugHint: (id: string): string => `目录名 ${id}：仅字母、数字、_ 和 -`,
-    caseTitleField: "题目标题",
-    caseStatementField: "题干",
-    caseStatementHint: "Markdown；写明目标、给定材料、要求的产物与格式，不要暗示解法或评分点",
-    caseRubricField: "评分细则",
-    caseRubricHint: "Markdown；逐条给分并合计 100 分，如「- 40 分：……」",
-    addCase: "添加题目",
-    removeCase: "删除此题",
-    createSubmit: "创建 Benchmark",
-    created: "Benchmark 已创建",
-    invalidId: "仅允许字母、数字、_ 和 -",
-    invalidRuns: "必须是 1–1000 的整数",
-    invalidScore: "必须是 1–100 的整数",
-    // Use: one dialog with an Evaluate tab and an Optimize tab, over a single exit.
-    useTitle: (title: string): string => `使用：${title}`,
-    // Shared by both tabs.
-    testedAgent: "被测智能体",
-    // Evaluate tab.
-    evaluateDescription:
-      "AI 会把被测智能体放到这套 Benchmark 上跑完整的 Case × runs 矩阵，并把结果作为一条带标签的评估追加进记分。",
-    evaluateTestedAgentHint:
-      "评估的是它当下的 Agent State；分数记在它名下，标签含其版本号、模型与思考等级",
-    evaluatorAgent: "执行评估的智能体",
-    evaluatorAgentHint:
-      "派发评测子会话、按评分细则打分并写入记分的一方；需要装有 agent-evaluation 技能",
-    evaluatorMissingSkill:
-      "该智能体没有安装 agent-evaluation 技能，多半无法完成评估——建议换用默认智能体，或先为它安装 agent-evaluation 插件（Agent Evaluation）。",
-    evaluateSessionModel: "评估会话使用的模型",
-    evaluateSessionModelHint:
-      "这个会话运行所用的模型，缺省为 Project 默认模型；它负责派发、打分与记录，不是被测的模型",
-    testedModel: "被测智能体使用的模型",
-    testedModelHint:
-      "被测智能体每次测试都用这个模型，思考等级沿用它自己的配置；预设为它在这套 Benchmark 上最近一次评估所用的模型，没有时为 Project 默认模型",
-    evaluateRunsHint: "每道题跑几次取平均；缺省为 Benchmark 配置的次数",
-    evaluateNoteField: "说明",
-    evaluateNotePlaceholder: "例如：这一轮用来确认上次优化的效果，重点看引用规范那两道题",
-    /** The fixed tail: the `agent-evaluation` inputs, the label check and the single append. */
-    evaluateTail: (p: {
-      targetAgentId: string;
-      benchmarkId: string;
-      benchmarkDir: string;
-      runs: number;
-      provider: string;
-      modelId: string;
-    }): string =>
-      "请使用 `agent-evaluation` Skill，在这套已冻结的 Benchmark 上评估被测智能体。\n\n" +
-      `- test_agent_id：\`${p.targetAgentId}\`\n` +
-      `- benchmark_id：\`${p.benchmarkId}\`\n` +
-      `- BENCHMARK_DIR：\`${p.benchmarkDir}\`\n` +
-      `- runs：\`${p.runs}\`\n` +
-      `- provider：\`${p.provider}\`\n` +
-      `- model_id：\`${p.modelId}\`\n\n` +
-      "通过 `run_subagent` 按完整的 Case × runs 矩阵评测，每个矩阵单元一个自调用的子会话（省略 `agent_id`），并在每个子会话的 prompt 里写明使用 `agent-evaluation` Skill——不要自己打分，也不要绕过这个技能。" +
-      "被测模型就是上面这组 provider 与模型，不一定是本会话自己的模型：把它们作为每个请求的 `provider` 与 `model_id`。" +
-      "思考等级取被测智能体配置的等级。校验每条返回结果的 `agent_id`、`provider`、`model_id` 与 `thinking_level` 完全一致，" +
-      "不一致就停下、不要把不同标签混成一条。按记分契约求各题（runs 平均）与整体（各题平均）的分数，" +
-      "然后只向 `scoreboard.yaml` 追加一条 evaluation，记上 `agent_id`、`version`、`provider` / `model_id` 与 `thinking_level` 作为标签。" +
-      "不修改被测智能体，也不修改 Benchmark。结束时报告总分、各题分数与本条记录的标签。",
-    // Optimize tab.
-    optimizeDescription: "AI 会按可证伪的假设修改被测智能体并重新评测，分数严格提升才保留新版本。",
-    optimizerAgent: "执行优化的智能体",
-    optimizerAgentHint: "读分数与 Trace、修改被测智能体的一方；需要装有 agent-optimization 技能",
-    optimizerMissingSkill:
-      "该智能体没有安装 agent-optimization 技能，多半无法完成优化——建议换用默认智能体，或先为它安装 default-rsi-toolkit 插件（Default RSI Toolkit）。",
-    testedAgentHint: "优化改的是它的 Agent State；分数记在它名下，只与它自己同标签的历史分数比较",
-    sessionModel: "优化会话使用的模型",
-    sessionModelHint: "运行方法、读结果并做改动的模型，缺省为 Project 默认模型；它不是被测的模型",
-    optimizeRunsHint: "每个候选版本每道题跑几次取平均",
-    roundLimitField: "最多轮数",
-    roundLimitHint: "每轮一个改动；评测完整才算一轮",
-    targetScoreField: "目标分数",
-    targetScoreHint: "达到即提前结束；默认比当前基线高 10 分",
-    focusField: "优化重点",
-    focusPlaceholder: "例如：重点优化引用规范与格式合规，不要改动写作风格",
-    noBaseline:
-      "所选被测智能体在这套 Benchmark 上还没有这个模型的基线分。优化需要一条完整的基线评估作为比较起点——先到「评估」用同一个模型跑一次完整评测取得基线。",
-    baselineLine: (score: string, target: number): string => `当前基线 ${score} · 目标 ${target}`,
-    /** The fixed tail: the `agent-optimization` inputs, the acceptance rule and the report. */
-    optimizeTail: (p: {
-      targetAgentId: string;
-      benchmarkId: string;
-      benchmarkDir: string;
-      runs: number;
-      provider: string;
-      modelId: string;
-      roundLimit: number;
-      targetScore: number;
-    }): string =>
-      "请使用 `agent-optimization` Skill，针对已冻结的 Benchmark 优化被测智能体。\n\n" +
-      `- test_agent_id：\`${p.targetAgentId}\`\n` +
-      `- benchmark_id：\`${p.benchmarkId}\`\n` +
-      `- BENCHMARK_DIR：\`${p.benchmarkDir}\`\n` +
-      `- runs：\`${p.runs}\`\n` +
-      `- provider：\`${p.provider}\`\n` +
-      `- model_id：\`${p.modelId}\`\n` +
-      `- desired_score：\`>=${p.targetScore}\`\n` +
-      `- candidate_round_limit：\`${p.roundLimit}\`\n\n` +
-      "每轮从当前 Reference 出发提出一个可证伪的假设、只做一个有界改动；通过 `run_subagent` 评测完整的 Case × runs 矩阵，每个子会话的 prompt 里都写明使用 `agent-evaluation` Skill——不要自己打分，也不要绕过这个技能；" +
-      "Reference 是被测智能体当前 Agent State 在上面这组 provider 与模型上的完整评估，每个候选都在同一组 provider、model_id 与 thinking_level 上评测；仅当总分严格高于 Reference 时保留该版本，" +
-      "并把记有 `agent_id`、`version`、`provider` / `model_id` 与 `thinking_level` 的 evaluation 追加到 scoreboard.yaml，否则回滚。" +
-      "结束时报告优化前后的分数、保留的版本号，以及每轮的改动与取舍。",
-    // The Optimize tab's Method select, built from the plugin library (benchmark/rsi-methods.ts).
-    methodField: "方法",
-    /** Semantics behind the Method field's "?". */
-    methodHint:
-      "改进智能体所用的自进化算法：插件库「Agent 自进化」分类里的每个工具包各是一种，在插件市场安装后即出现在这里",
-    /**
-     * The Method select when the library has given it nothing to offer; the tab then runs the
-     * default loop, which needs nothing from the list.
-     */
-    methodsLoading: "正在读取插件库…",
-    methodsFailed: "插件库读取失败，先按默认循环优化",
-    methodsNone: "插件库里没有自进化算法工具包，按默认循环优化",
-    /**
-     * Shown where the default's round limit and target score are: any other toolkit follows its
-     * own Skill for its data and budget.
-     */
-    methodBudgetHint:
-      "这个方法按它自己的技能运行：在哪些数据上训练和测试、预算多少，都由技能决定，除非在「优化重点」里另行指定",
-    /** Any other toolkit's count field: complete passes over its test set per reported State. */
-    testRepetitionsField: "测试集重复次数",
-    testRepetitionsHint: "报告的每个 State（基线与最终版本）在测试集上完整测几次",
-    /** The optimizer field's hint under any other toolkit: the Skill that agent must carry. */
-    methodOptimizerHint: (skill: string): string =>
-      `运行该方法、修改被测智能体的一方；需要装有 ${skill} 技能`,
-    methodMissingSkill: (plugin: string, skill: string): string =>
-      `该智能体没有安装 ${skill} 技能，无法运行这个方法——先在插件库为它安装 ${plugin} 插件，或换用默认智能体。`,
-    /**
-     * The tail for a toolkit other than the default: its own Skill, the tested agent, the
-     * Benchmark it starts from, the test-set repetitions and the tested model. How the method
-     * trains, tests, budgets and records is left to that Skill.
-     */
-    rsiOptimizeTail: (p: {
-      skill: string;
-      targetAgentId: string;
-      benchmarkId: string;
-      benchmarkDir: string;
-      testRepetitions: number;
-      provider: string;
-      modelId: string;
-    }): string =>
-      `请使用 \`${p.skill}\` 技能，从这套 Benchmark 出发对被测智能体运行它的方法。\n\n` +
-      `- test_agent_id：\`${p.targetAgentId}\`\n` +
-      `- benchmark_id：\`${p.benchmarkId}\`\n` +
-      `- BENCHMARK_DIR：\`${p.benchmarkDir}\`\n` +
-      `- test_repetitions：\`${p.testRepetitions}\`\n` +
-      `- provider：\`${p.provider}\`\n` +
-      `- model_id：\`${p.modelId}\`\n\n` +
-      "按技能的定义运行这个方法：在哪些数据上训练和测试、预算多少、怎样测量、记录什么，都以技能为准。" +
-      "被测智能体固定使用这组 provider 与模型，思考等级沿用它自己的配置。" +
-      "`test_repetitions` 是你报告的每个 State（基线与最终版本）在测试集上完整测试的次数。" +
-      "只问我方法必需而我没给的输入；结束时报告基线分、最终分、保留的版本与方法改了什么。",
-    // Import and export: the Evaluation Center's import dialog and the Benchmark page's Export.
-    /** The header button and the dialog's title: the one place the page uses the user's own word for a Benchmark. */
-    importBenchmark: "导入评估集",
-    importChatTitle: "让 Agent 导入",
-    importChatWhy: "Agent 读取来源后，将评估集文件复制到本 Project；打开对话后发送即可开始。",
-    importSourceLabel: "评估集来源",
-    importSourceHint: "仓库文件夹链接、本地路径或描述",
-    importSourcePlaceholder: "粘贴来源，或选择下方示例",
-    importExamples: [
-      {
-        key: "penguinharness-benchmark-sec-a",
-        label: "Sec A · 数据分析",
-        description: "Data Analysis Bench 子集",
-      },
-      {
-        key: "penguinharness-benchmark-sec-b",
-        label: "Sec B · 软件工程",
-        description: "DeepSWE v1.1 子集",
-      },
-      {
-        key: "penguinharness-benchmark-sec-c",
-        label: "Sec C · 自动化",
-        description: "AutomationBench 子集",
-      },
-      {
-        key: "penguinharness-benchmark-sec-e",
-        label: "Sec E · 终端任务",
-        description: "Terminal-Bench 4.0 CPU 子集",
-      },
-    ],
-    /** Preview placeholder shown in the generated prompt before a source is entered. */
-    importSourceToken: "<来源>",
-    /** The prompt's lead sentence per kind of source (features/benchmark/benchmark-import-prompt.ts), joined to importPromptTail. */
-    importPromptLead: {
-      repoFolderUrl: (s: string): string =>
-        `把这个仓库文件夹里的 Benchmark 包导入本 Project 的评估中心：${s}。`,
-      localPath: (s: string): string => `导入这个本地路径下的 Benchmark 包：${s}。`,
-      reference: (s: string): string => `找到这个 Benchmark，并把它作为包导入：${s}。`,
-    },
-    /** The fixed tail: the benchmark-design Skill's import procedure when the Agent has it, then the rules for one that does not — the package format, the fetch pinned to a commit, where the copy goes and what it is written with. */
-    importPromptTail: (projectId: string, benchmarksDir: string): string =>
-      [
-        "若有 `benchmark-design` 技能，先读 `reference/package.md` 的导入说明。仓库来源先用 `git ls-remote` 将分支或标签固定到 40 位提交号，只获取所选包；本地 zip 先解压到临时目录。",
-        '检查包内的 `benchmark_config.toml`（`status = "published"`）及各个 `CASE-*/statement/README.md`、`CASE-*/rubric/README.md`。读完所有文件，拒绝符号链接、可执行文件及无关内容。',
-        `在 Project \`${projectId}\` 的 Benchmark 目录 BENCHMARK_DIR，即 \`${benchmarksDir}/<id>/\` 中直接复制清单和各个 \`CASE-*/\`，保留包的 id、版本与题目；不要复制上游的 \`scoreboard.yaml\` 或 \`.jobs/\`。新建 \`scoreboard.yaml\`，内容为 \`evaluations: []\`。`,
-        '更新清单的 `[origin]`：仓库来源用 `kind = "git"`，记录 `url`、`ref`（提交号）、`path` 和 `imported_at`；本地来源用 `kind = "zip"` 与导入时间。目标目录已存在时先问我，未经同意不得覆盖；仍在评估的目录不得替换。',
-        "核对复制后的清单和题数，报告 id、标题、版本、题数与路径。导入不运行评估。",
-      ].join("\n"),
-    importOpenChat: "打开新对话",
-    importUploadTitle: "上传 zip",
-    importUploadDesc: "包含 benchmark_config.toml 和 CASE-*/，可置于同一个顶层目录内。",
-    importUploadInfo: "可直接上传评估中心导出的 zip。只导入题目，评估记录从空开始。",
-    importUploadAction: "选择 zip 文件",
-    importUploading: "上传中…",
-    importDoneToast: "Benchmark 已导入",
-    importOverwriteTitle: "覆盖已有的 Benchmark",
-    importOverwriteBody: (id: string): string =>
-      `Benchmark「${id}」已存在。覆盖会替换它的全部文件，已有的评估记录（scoreboard）与运行结果将一并删除，且不可撤销。继续？`,
-    importOverwriteAction: "覆盖导入",
-    /** The Benchmark page's icon button beside the path's copy button: downloads the package as a zip. */
-    exportBenchmark: "导出",
   },
 
   // Server error code → localized copy (the server's message is hardcoded Chinese; this is only a fallback for unknown codes).
@@ -7163,7 +7019,7 @@ export const zh = {
       systemMessage: "系统消息",
       sentAt: (time: string): string => `发送于 ${time}`,
       /**
-       * The system lines, one sentence per kind the server records (features/company/channel-notices.ts).
+       * The system lines, one sentence per kind the server records (library/organization/src/web/company/channel-notices.ts).
        * Principals arrive already resolved to display names; a period is `yyyy-mm` and the money
        * figures are the server's own, in USD.
        */
@@ -7267,6 +7123,9 @@ export const zh = {
       trace_body_not_found: "这段内容已不在这个对话的 Trace 中。",
       machine_refused: "机器拒绝了这次读取。",
       machine_no_answer: "机器没有回应。",
+      /** The hub holds no connection to the machine a call is addressed to. */
+      not_connected: "这台机器现在没有连上，连上后再试。",
+      machine_unreachable: "连不上这台机器，已停止自动重试。",
       machine_not_found: "这台机器不在当前 Project 的机器列表中。",
       machine_outdated: "这台机器上的版本较旧，请在「机器管理」更新它。",
       plugin_not_installed: "这个 Agent 上已经没有这个插件的任何部件。",
@@ -7309,8 +7168,6 @@ export const zh = {
       skill_too_large: "该技能目录过大，超出了导入限制。",
       hook_too_large: "该钩子包过大，超出了导入限制。",
       workbench_too_large: "该工作台的源码过大，超出了导出限制。",
-      benchmark_busy:
-        "这个 Benchmark 正在评估：它的 .jobs/ 里还有没跑完的运行，现在覆盖，进行中的评估会接着写进新导入的副本。请等评估结束后再覆盖。",
       file_not_found: "该文件已不存在。",
       not_pending: "该插话已随本轮送达模型，无法撤回。",
       follow_up_started: "该跟进消息已开始发送，无法撤回。",

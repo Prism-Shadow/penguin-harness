@@ -7,8 +7,16 @@
  * tab boots a second copy of the App on nothing, and inside the desktop shell every click used to
  * open another app window. Inside a conversation an href is therefore sorted before it renders:
  *
- * - `external` — it names a scheme (`https:`, `mailto:`, …) or is protocol-relative (`//host`).
- *   Another site: it opens in a new tab, as every chat link always has.
+ * - `route` — the App's own routes: a root-relative href, or a URL whose origin is exactly the
+ *   page's (`location.origin`), whose path a page of the live page table answers
+ *   (lib/app-route.ts) — `/chat/<sessionId>`, `/org…`, a workbench's
+ *   `/app/<project>/<agent>/<workbench>/<tab>?at=…`, any page a plugin contributes. Clicking
+ *   navigates through the App's Router instead of reloading it, query and hash kept. A rooted
+ *   href inside the Session's Workspace is that file first, whatever route shares its shape.
+ * - `external` — every other href that names a scheme (`https:`, `mailto:`, …) or carries its
+ *   own host (`//host`, `http://…`), whatever the host: another site, or another deployment on
+ *   this machine (a different port on the same localhost). It opens in a new tab, as every
+ *   chat link always has.
  * - `anchor` — `#id`: a place inside the rendered Markdown (GFM footnotes are the anchors the
  *   renderer emits), never a navigation of the App.
  * - `file` — anything else that resolves to a Workspace-relative path. The href is
@@ -25,16 +33,50 @@
  * Files panel on that path, and the panel's own state says the file is missing.
  */
 import type { MouseEvent } from "react";
+import type { AppRouteTest } from "./app-route";
 import { toWorkspaceRelative } from "./file-path";
+import { isPlainClick } from "./shortcuts/plain-click";
 
 export type ReplyLink =
   | { kind: "external" }
   | { kind: "anchor"; id: string }
   | { kind: "file"; path: string }
+  | { kind: "route"; to: string }
   | { kind: "none" };
 
-/** A URL scheme, as the URL parser reads one: a letter, then letters, digits, `+`, `.` or `-`, then `:`. */
-const SCHEME_RE = /^[a-z][a-z0-9+.-]*:/i;
+/**
+ * The internal SPA route an href holds, when it holds one: a rooted path, or a URL whose origin
+ * is the page's own, whose pathname `isRoute` (the live page table) answers. WHATWG-parsed
+ * throughout, so the decision runs on the parsed URL, not the raw string: a path that normalizes
+ * into a route (`/chat/../chat/x`) is one, a path that normalizes out of every page
+ * (`/chat/x/../../etc`) is not, and anything that is neither rooted nor carries a scheme is a
+ * Workspace file candidate and skips this entirely. A URL that carries its own host counts only
+ * when its origin equals the page's `origin` — same scheme, host and port — so another
+ * deployment on this machine, another port on the same localhost, stays external; when no page
+ * origin is known, no host-bearing URL counts, and with no page table nothing counts at all.
+ */
+function internalRoute(
+  href: string,
+  absolute: URL | null,
+  origin: string | null,
+  isRoute: AppRouteTest | null,
+): string | null {
+  if (isRoute === null) return null;
+  // A root-relative href is the page's own by definition — the parser resolves it against the
+  // page. `//host/…` is protocol-relative and carries a host after all; anything else without
+  // a scheme (a bare relative href) is a Workspace file candidate.
+  const rootRelative = href.startsWith("/") && !href.startsWith("//");
+  if (!rootRelative && absolute === null && !href.startsWith("//")) return null;
+  let url: URL;
+  try {
+    url = absolute ?? new URL(href, origin ?? "http://localhost/");
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  if (!rootRelative && (origin === null || url.origin !== origin)) return null;
+  return isRoute(url.pathname) ? `${url.pathname}${url.search}${url.hash}` : null;
+}
 
 const EXTERNAL: ReplyLink = { kind: "external" };
 const NONE: ReplyLink = { kind: "none" };
@@ -47,26 +89,77 @@ function decode(text: string): string | null {
   }
 }
 
-/** Sorts one href from a conversation's Markdown; `workspace` is the Session's absolute Workspace path. */
-export function resolveReplyLink(href: string | undefined, workspace: string | null): ReplyLink {
+/** The href without its query or hash — where a Workspace file's own name ends. */
+function stripQueryHash(href: string): string {
+  const query = href.indexOf("?");
+  const hash = href.indexOf("#");
+  const cut = query === -1 ? hash : hash === -1 ? query : Math.min(query, hash);
+  return cut === -1 ? href : href.slice(0, cut);
+}
+
+/** The Workspace file an href names once decoded and stripped of its query and hash, or `none`. */
+function workspaceFile(href: string, workspace: string | null): ReplyLink {
+  const decoded = decode(stripQueryHash(href));
+  if (decoded === null) return NONE;
+  const path = toWorkspaceRelative(decoded, workspace);
+  return path === null ? NONE : { kind: "file", path };
+}
+
+/**
+ * Sorts one href from a conversation's Markdown; `workspace` is the Session's absolute Workspace
+ * path, `origin` the page's `location.origin`, which a URL carrying its own host must match
+ * exactly to count as a route, and `isRoute` the live page table's route test (lib/app-route.ts),
+ * absent where no page table is mounted and no path counts as a route (see {@link internalRoute}).
+ */
+export function resolveReplyLink(
+  href: string | undefined,
+  workspace: string | null,
+  origin?: string | null,
+  isRoute?: AppRouteTest | null,
+): ReplyLink {
   if (href === undefined || href === "") return NONE;
   if (href.startsWith("#")) {
     const id = decode(href.slice(1));
     return id === null || id === "" ? NONE : { kind: "anchor", id };
   }
-  if (href.startsWith("//") || SCHEME_RE.test(href)) return EXTERNAL;
-  const decoded = decode(href.replace(/[?#].*$/, ""));
-  if (decoded === null) return NONE;
-  const path = toWorkspaceRelative(decoded, workspace);
-  return path === null ? NONE : { kind: "file", path };
+  // The parser's own scheme test: a URL carries a scheme exactly when it parses without a base.
+  let absolute: URL | null = null;
+  try {
+    absolute = new URL(href);
+  } catch {
+    // Relative — rooted, protocol-relative or bare.
+  }
+  // A rooted path inside the Workspace is the file a model reported, even where a route shares
+  // its shape (a Workspace under `/app` against the workbench pages): file links open as before.
+  if (href.startsWith("/") && !href.startsWith("//")) {
+    const file = workspaceFile(href, workspace);
+    if (file.kind === "file") return file;
+  }
+  const route = internalRoute(href, absolute, origin ?? null, isRoute ?? null);
+  if (route !== null) return { kind: "route", to: route };
+  if (href.startsWith("//") || absolute !== null) return EXTERNAL;
+  return workspaceFile(href, workspace);
 }
 
 /** What a conversation hands the Markdown it renders, so a link to a Workspace file opens in place. */
 export interface WorkspaceLinks {
   /** The Session's absolute Workspace path, which an absolute href must lie inside. */
   workspace: string | null;
-  /** Opens a Workspace-relative path in the conversation's Files panel. */
-  openFile: (path: string) => void;
+  /**
+   * The page's `location.origin`. A URL carrying its own host counts as a route only on exactly
+   * this origin — another deployment on this machine stays external — and when absent, no
+   * host-bearing URL is claimed as a route at all.
+   */
+  origin?: string | null;
+  /**
+   * Whether a path is one of the App's routes — the live page table's test (lib/app-route.ts).
+   * Absent or null where no page table is mounted: no path is then claimed as a route.
+   */
+  isRoute?: AppRouteTest | null;
+  /** Opens a Workspace-relative path in the conversation's Files panel; absent when the surface has no Files panel, and a file link then keeps a new tab. */
+  openFile?: (path: string) => void;
+  /** Navigates to an internal SPA route (any path `isRoute` answers, query and hash kept) through the app's Router. */
+  openRoute: (to: string) => void;
 }
 
 /** The attributes a rendered link adds on top of its own. */
@@ -107,15 +200,25 @@ function scrollToAnchor(from: Element, id: string): void {
  * included — the href they would follow is a route of the App, never a page.
  */
 export function replyLinkBehavior(href: string | undefined, links: WorkspaceLinks): LinkBehavior {
-  const link = resolveReplyLink(href, links.workspace);
+  const link = resolveReplyLink(href, links.workspace, links.origin ?? null, links.isRoute ?? null);
   switch (link.kind) {
     case "external":
       return NEW_TAB;
     case "file":
+      return links.openFile
+        ? {
+            onClick: (event) => {
+              event.preventDefault();
+              links.openFile!(link.path);
+            },
+          }
+        : NEW_TAB;
+    case "route":
       return {
         onClick: (event) => {
+          if (!isPlainClick(event)) return;
           event.preventDefault();
-          links.openFile(link.path);
+          links.openRoute(link.to);
         },
       };
     case "anchor":

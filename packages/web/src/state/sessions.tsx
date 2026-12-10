@@ -396,7 +396,7 @@ interface SessionsStoreState {
    * machineId → the Agents THAT machine runs, which are not this Project's.
    *
    * An Agent is per server: a machine has its own set, and the Agents page offers a new chat
-   * on one of them (features/agents/agents-page.tsx). The Session that follows belongs to an
+   * on one of them (the agents feature's agents-page.tsx). The Session that follows belongs to an
    * Agent this server has never heard of, so a list built from this server's Agent ids alone
    * would ask the machine the wrong question and drop the row on the next reload — and with
    * it the record of which machine holds that Session, which is what a deep link needs to
@@ -1760,6 +1760,9 @@ export function applyUserEvent(
   // company mode reads, so those surfaces re-read their snapshots and fall back to them — as
   // does every other handler that derived something from the events.
   if (ev.type === "resync_required") {
+    // A `machines_changed` may be among the events lost: the machines are read again too, or a
+    // machine's retry row keeps counting down to an attempt that ran long ago.
+    if (source === null) publishMachinesChanged();
     store.setState({ liveStatuses: new Map() });
     void store.getState().reload();
     for (const handler of handlers) handler.resync?.(source);
@@ -1904,7 +1907,7 @@ export function SessionsProvider({
   // read them from (lib/terminal-machines.ts). Told "none" out loud when there is no account: it
   // waits for this word before it may drop a tab whose terminal is gone, and a user who can never
   // read the machine list would otherwise keep every dead tab in their dock forever
-  // (features/terminal/terminal-list.ts).
+  // (library/terminal/src/web/terminal-list.ts).
   useEffect(() => {
     if (!machines.settled) return;
     setTerminalMachines(machineIdsKey === "" ? [] : machineIdsKey.split(","));
