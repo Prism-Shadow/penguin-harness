@@ -38,12 +38,12 @@ import {
 ```tsx showLineNumbers
 <FieldSet>
   <FieldLegend>Profile</FieldLegend>
-  <FieldDescription>This appears on invoices and emails.</FieldDescription>
+  <FieldDescription>People you share a Project with see this.</FieldDescription>
   <FieldGroup>
     <Field>
       <FieldLabel htmlFor="name">Full name</FieldLabel>
-      <Input id="name" autoComplete="off" placeholder="Mira Chen" />
-      <FieldDescription>This appears on invoices and emails.</FieldDescription>
+      <Input id="name" autoComplete="off" placeholder="Mia Lin" />
+      <FieldDescription>Shown in the sidebar.</FieldDescription>
     </Field>
     <Field>
       <FieldLabel htmlFor="username">Username</FieldLabel>
@@ -51,8 +51,8 @@ import {
       <FieldError>Choose another username.</FieldError>
     </Field>
     <Field orientation="horizontal">
-      <Switch id="newsletter" />
-      <FieldLabel htmlFor="newsletter">Subscribe to the newsletter</FieldLabel>
+      <Switch id="run-email" />
+      <FieldLabel htmlFor="run-email">Email me when a run finishes</FieldLabel>
     </Field>
   </FieldGroup>
 </FieldSet>
@@ -314,8 +314,8 @@ Renders a title with label styling inside `FieldContent`.
 
 ```tsx
 <FieldContent>
-  <FieldTitle>Enable Touch ID</FieldTitle>
-  <FieldDescription>Unlock your device faster.</FieldDescription>
+  <FieldTitle>Auto-approve reads</FieldTitle>
+  <FieldDescription>Read-only tool calls run without asking.</FieldDescription>
 </FieldContent>
 ```
 

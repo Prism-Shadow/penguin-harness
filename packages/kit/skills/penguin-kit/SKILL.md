@@ -212,7 +212,7 @@ Reference: [references/forms.md](references/forms.md)
 - **Field** ([field](references/forms.md#field)): A label, a control, a hint and an error, laid out together.
 - **Label** ([label](references/forms.md#label)): A control’s name, which clicks through to the control.
 - **Input** ([input](references/forms.md#input)): A one-line text box.
-- **Input Group** ([input-group](references/forms.md#input-group)): Add addons, buttons, and helper content to inputs.
+- **Input Group** ([input-group](references/forms.md#input-group)): Icons, text and buttons inside an input’s border.
 - **Search Input** ([search-input](references/forms.md#search-input)): A search box with a clear button that empties on Escape.
 - **Password Input** ([password-input](references/forms.md#password-input)): A password field with a button that shows and hides what was typed.
 - **Textarea** ([textarea](references/forms.md#textarea)): Multi-line text input, such as a prompt or a commit message.
@@ -300,7 +300,7 @@ Reference: [references/navigation.md](references/navigation.md)
 - **Accordion** ([accordion](references/navigation.md#accordion)): A vertically stacked set of interactive headings that each reveal a section of content.
 - **Collapsible** ([collapsible](references/navigation.md#collapsible)): Shows and hides one panel under its trigger.
 - **Breadcrumb** ([breadcrumb](references/navigation.md#breadcrumb)): Displays the path to the current resource using a hierarchy of links.
-- **Pagination** ([pagination](references/navigation.md#pagination)): Pagination with page navigation, next and previous links.
+- **Pagination** ([pagination](references/navigation.md#pagination)): Page links with previous and next, for a list too long for one screen.
 - **Navigation Menu** ([navigation-menu](references/navigation.md#navigation-menu)): Top-level links that open panels of destinations, for an app or site header.
 - **Sidebar** ([sidebar](references/navigation.md#sidebar)): The app’s side navigation, built from groups and menus, that collapses to icons or slides off-canvas.
 - **Resizable** ([resizable](references/navigation.md#resizable)): Panels the person resizes by dragging the handle between them, or with the keyboard.
@@ -337,7 +337,7 @@ Reference: [references/content.md](references/content.md)
 Reference: [references/chat.md](references/chat.md)
 
 - **Message Scroller** ([message-scroller](references/chat.md#message-scroller)): A chat scroll container that keeps the reader’s place while replies stream.
-- **Message** ([message](references/chat.md#message)): Displays a message in a conversation, with optional avatar, header, footer, and alignment.
+- **Message** ([message](references/chat.md#message)): Lays out one turn of a chat: the avatar, the side and the sender’s name around a Bubble.
 - **Bubble** ([bubble](references/chat.md#bubble)): One message in a conversation, aligned to the side of who sent it.
 - **Prompt Input** ([prompt-input](references/chat.md#prompt-input)): A message field with attachments, a toolbar and a send button that turns into a stop button.
 - **Attachment** ([attachment](references/chat.md#attachment)): Displays a file or image attachment with media, metadata, upload state, and actions.
@@ -348,7 +348,7 @@ Reference: [references/chat.md](references/chat.md)
 - **Trace** ([trace](references/chat.md#trace)): The building block for reasoning, tool calls, sources and more.
 - **Plan** ([plan](references/chat.md#plan)): The agent’s plan, as a line with its progress that expands to its steps.
 - **Questionnaire** ([questionnaire](references/chat.md#questionnaire)): A multi-step questionnaire with single-choice, multiple-choice, freeform, and skippable questions.
-- **Marker** ([marker](references/chat.md#marker)): Displays an inline status, system note, bordered row, or labeled separator in a conversation.
+- **Marker** ([marker](references/chat.md#marker)): A one-line note between messages, such as a status, an app event or a date.
 - **Suggestions** ([suggestions](references/chat.md#suggestions)): A row of prompts the person can send with one press.
 - **Context** ([context](references/chat.md#context)): How full the model’s context window is, as a small ring that opens a breakdown.
 - **Model Selector** ([model-selector](references/chat.md#model-selector)): A trigger showing the chosen model and a searchable list of models grouped by provider.

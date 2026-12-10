@@ -1,7 +1,7 @@
 ---
 title: Marker
-description: Displays an inline status, system note, bordered row, or labeled separator in a conversation.
-descriptionZh: "在对话中展示行内状态、系统提示、带边框的行或带标签的分隔线。"
+description: "A one-line note between messages, such as a status, an app event or a date."
+descriptionZh: "消息之间的一行提示，比如状态、应用事件或日期。"
 base: base
 component: true
 ---
@@ -151,7 +151,7 @@ Use a marker for something the app did rather than the agent, such as the schedu
 
 ### Status and Progress
 
-For streaming or progress markers such as "Thinking..." or a running tool, set `role="status"` so assistive tech announces the update as it appears. `Marker` forwards `role` to the underlying element.
+For streaming or progress markers such as "Thinking…" or a running tool, set `role="status"` so assistive tech announces the update as it appears. `Marker` forwards `role` to the underlying element.
 
 ```tsx showLineNumbers
 <Marker role="status">

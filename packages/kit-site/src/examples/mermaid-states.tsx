@@ -4,7 +4,7 @@ const source = `stateDiagram-v2
   direction LR
   [*] --> Queued
   Queued --> Running
-  Running --> Waiting: Needs approval
+  Running --> Waiting: Needs you to approve
   Waiting --> Running: Allowed
   Running --> Done
   Running --> Failed

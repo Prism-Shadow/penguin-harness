@@ -321,9 +321,9 @@ import {
 
 ```tsx
 <HoverCard>
-  <HoverCardTrigger>Hover</HoverCardTrigger>
+  <HoverCardTrigger>@penguin-kit</HoverCardTrigger>
   <HoverCardContent>
-    The React Framework – created and maintained by @vercel.
+    The component library behind PenguinHarness.
   </HoverCardContent>
 </HoverCard>
 ```

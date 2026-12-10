@@ -29,7 +29,10 @@ export function MessageDemo() {
         </MessageAvatar>
         <MessageContent>
           <Bubble>
-            <BubbleContent>Deploy the preview to build-box-02.</BubbleContent>
+            <BubbleContent>
+              Deploy the preview to{" "}
+              <span className="whitespace-nowrap">build-box-02.</span>
+            </BubbleContent>
           </Bubble>
         </MessageContent>
       </Message>

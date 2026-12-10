@@ -201,7 +201,7 @@ Breadcrumb
 
 ## Pagination
 
-Pagination with page navigation, next and previous links.
+Page links with previous and next, for a list too long for one screen.
 
 - Exports: `Pagination`, `PaginationContent`, `PaginationEllipsis`, `PaginationItem`, `PaginationLink`, `PaginationNext`, `PaginationPageField`, `PaginationPrevious`
 - Full page, every example's source inline: `/docs/components/pagination.md` on the kit site
