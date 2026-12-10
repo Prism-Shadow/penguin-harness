@@ -10,6 +10,8 @@ import {
   FieldSet,
 } from "@prismshadow/penguin-kit"
 
+import { sessionBudget } from "../blocks/demo-data"
+
 export function FieldCheckbox() {
   return (
     <FieldGroup className="w-full max-w-xs">
@@ -50,7 +52,7 @@ export function FieldCheckbox() {
               htmlFor="notify-budget"
               className="font-normal"
             >
-              Spend passes 80% of the budget
+              {`Spend passes ${sessionBudget.warnPercent}% of the budget`}
             </FieldLabel>
           </Field>
         </FieldGroup>

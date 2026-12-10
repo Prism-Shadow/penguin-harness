@@ -2,6 +2,8 @@ import { CalendarClockIcon, ChevronRightIcon, CornerDownRightIcon, PaperclipIcon
 
 import { Badge, Marker, MarkerContent, MarkerIcon } from "@prismshadow/penguin-kit"
 
+import { nightlyAudit } from "../blocks/demo-data"
+
 export function MarkerTranscriptNote() {
   return (
     <div className="flex w-full max-w-md flex-col items-start gap-3">
@@ -19,7 +21,7 @@ export function MarkerTranscriptNote() {
           <SparklesIcon />
         </MarkerIcon>
         <MarkerContent>
-          Used the skills <span className="text-foreground">release-notes, changelog</span>
+          Used the skills <span className="text-foreground">{nightlyAudit.skills.join(", ")}</span>
         </MarkerContent>
       </Marker>
       <Marker>
@@ -27,7 +29,7 @@ export function MarkerTranscriptNote() {
           <PaperclipIcon />
         </MarkerIcon>
         <MarkerContent className="min-w-0 truncate">
-          Attached <span className="text-foreground font-mono">build.log</span>, 2.4 MB
+          Attached <span className="text-foreground font-mono">{nightlyAudit.log.name}</span>{`, ${nightlyAudit.log.mb} MB`}
         </MarkerContent>
       </Marker>
       <Marker render={<button type="button" />}>

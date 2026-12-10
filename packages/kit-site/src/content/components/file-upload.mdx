@@ -19,7 +19,7 @@ import { FileUpload, FileUploadDropzone } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<FileUpload multiple accept="image/*,.pdf" maxSize={10_000_000} onValueChange={(files) => console.log(files)}>
+<FileUpload multiple accept="image/*,.pdf" maxSize={10 * 1024 * 1024} onValueChange={(files) => console.log(files)}>
   <FileUploadDropzone />
 </FileUpload>
 ```

@@ -3,15 +3,17 @@
 import * as React from "react"
 import { Badge, LogView, LogViewContent, LogViewHeader, LogViewTitle, Spinner } from "@prismshadow/penguin-kit"
 
+import { deployPreview } from "../blocks/demo-data"
+
 const steps = [
   "Resolving packages",
-  "Fetching 412 packages",
+  `Fetching ${deployPreview.packages} packages`,
   "Linking dependencies",
   "Building @prismshadow/penguin-kit",
   "Building @prismshadow/penguin-kit-site",
   "Writing dist/index.html",
-  "Uploading 38 files",
-  "Done in 41.2s",
+  `Uploading ${deployPreview.files} files`,
+  `Done in ${deployPreview.seconds}s`,
 ]
 
 export function LogViewLive() {

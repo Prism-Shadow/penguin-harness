@@ -5,7 +5,7 @@ import { RotateCcwIcon } from "lucide-react"
 
 import { Button, Suggestion, Suggestions } from "@prismshadow/penguin-kit"
 
-const all = ["Rerun the suite", "Open a pull request", "Explain the backoff", "Show the CI log"]
+const all = ["Rerun the test", "Open a pull request", "Explain the failure", "Show the CI log"]
 
 export function MotionSuggestions() {
   const [left, setLeft] = React.useState(all)

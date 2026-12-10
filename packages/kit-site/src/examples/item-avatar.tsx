@@ -15,7 +15,7 @@ import {
   ItemTitle,
 } from "@prismshadow/penguin-kit"
 
-import { teammates } from "../blocks/demo-data"
+import { teammateList, teammates } from "../blocks/demo-data"
 
 const { mira, leo, ada } = teammates
 const picture = (src: string) => `${import.meta.env.BASE_URL}${src}`
@@ -32,7 +32,7 @@ export function ItemAvatar() {
         </ItemMedia>
         <ItemContent>
           <ItemTitle>{ada.name}</ItemTitle>
-          <ItemDescription>Last active 5 months ago</ItemDescription>
+          <ItemDescription>{`Last active ${ada.lastActive.en}`}</ItemDescription>
         </ItemContent>
         <ItemActions>
           <Button
@@ -62,7 +62,7 @@ export function ItemAvatar() {
           </div>
         </ItemMedia>
         <ItemContent className="basis-56">
-          <ItemTitle>3 teammates not invited</ItemTitle>
+          <ItemTitle>{`${teammateList.length} teammates not invited`}</ItemTitle>
           <ItemDescription>
             Mira, Leo and Ada can’t see this Project yet.
           </ItemDescription>

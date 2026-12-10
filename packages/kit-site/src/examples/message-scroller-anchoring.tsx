@@ -30,6 +30,8 @@ import {
   ToggleGroupItem,
 } from "@prismshadow/penguin-kit"
 
+import { backupStory } from "../blocks/demo-data"
+
 type ChatMessage = {
   id: string
   role: "user" | "assistant"
@@ -37,6 +39,9 @@ type ChatMessage = {
 }
 
 type AnchorRole = ChatMessage["role"]
+
+// The backup story from demo-data: build-box-02's backup volume filled up and the nightly backup failed.
+const b = backupStory
 
 const script: ChatMessage[] = [
   {
@@ -47,17 +52,17 @@ const script: ChatMessage[] = [
   {
     id: "anchor-1-assistant",
     role: "assistant",
-    text: "The cron entry is still there, but the job exited at 02:00 with `disk quota exceeded`. The backup volume is at 100%.\n\nThe oldest snapshots go back 94 days, while the retention policy says 30. The cleanup step has been failing quietly since the volume was remounted in March.",
+    text: `The cron entry is still there, but the job exited at ${b.failedAt} with \`${b.error}\`. The backup volume is at 100%.\n\nThe oldest snapshots go back ${b.oldestDays} days, while the retention policy says ${b.retentionDays}. The cleanup step has been failing quietly since the volume was remounted in March.`,
   },
   {
     id: "anchor-2-user",
     role: "user",
-    text: "Delete snapshots older than 30 days.",
+    text: `Delete snapshots older than ${b.retentionDays} days.`,
   },
   {
     id: "anchor-2-assistant",
     role: "assistant",
-    text: "That removes 64 snapshots and frees 412 GB. Deleting them cannot be undone, so the command is waiting in your approvals list.\n\nOnce you allow it, I will run the cleanup and then start tonight’s backup by hand.",
+    text: `That removes ${b.oldSnapshots} snapshots and frees ${b.oldGB} GB. Deleting them cannot be undone, so the command is waiting in your approvals list.\n\nOnce you allow it, I will run the cleanup and then start tonight’s backup by hand.`,
   },
   {
     id: "anchor-3-user",
@@ -67,7 +72,7 @@ const script: ChatMessage[] = [
   {
     id: "anchor-3-assistant",
     role: "assistant",
-    text: "Done. The cleanup now exits non-zero when it cannot delete a snapshot, and the backup job posts its exit code to the session.\n\nThe backup finished at 10:52 and the volume is at 38%.",
+    text: `Done. The cleanup now exits non-zero when it cannot delete a snapshot, and the backup job posts its exit code to the session.\n\nThe backup finished at ${b.finishedAt} and the volume is at ${b.percentAfterBackup}%.`,
   },
 ]
 

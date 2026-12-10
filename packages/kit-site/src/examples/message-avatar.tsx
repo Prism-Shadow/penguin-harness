@@ -14,7 +14,7 @@ import {
   MessageContent,
 } from "@prismshadow/penguin-kit"
 
-import { person } from "../blocks/demo-data"
+import { baseUiBump, person } from "../blocks/demo-data"
 
 export function MessageAvatarDemo() {
   return (
@@ -57,14 +57,13 @@ export function MessageAvatarDemo() {
             <Bubble variant="muted">
               <BubbleContent>
                 This line in the log: <code className="font-mono">
-                  ERR_PNPM_FETCH_404 @base-ui/react@1.6.1
+                  {`ERR_PNPM_FETCH_404 @base-ui/react@${baseUiBump.missing}`}
                 </code>
               </BubbleContent>
             </Bubble>
             <Bubble variant="muted">
               <BubbleContent>
-                That version isn’t in the registry. I’ll pin it to 1.6.0 and
-                rerun.
+                {`That version isn’t in the registry. I’ll pin it to ${baseUiBump.pinned} and rerun.`}
               </BubbleContent>
             </Bubble>
           </BubbleGroup>

@@ -3,6 +3,8 @@ import { GitBranchIcon, SearchIcon } from "lucide-react"
 import { Marker, MarkerContent, MarkerIcon } from "@prismshadow/penguin-kit"
 import { Spinner } from "@prismshadow/penguin-kit"
 
+import { tokenRefresh } from "../blocks/demo-data"
+
 export function MarkerDemo() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-8 py-12">
@@ -10,7 +12,9 @@ export function MarkerDemo() {
         <MarkerIcon>
           <GitBranchIcon />
         </MarkerIcon>
-        <MarkerContent>Switched to a new branch</MarkerContent>
+        <MarkerContent>
+          Switched to <span className="font-mono">{tokenRefresh.branch}</span>
+        </MarkerContent>
       </Marker>
       <Marker role="status">
         <MarkerIcon>
@@ -25,7 +29,7 @@ export function MarkerDemo() {
         <MarkerIcon>
           <SearchIcon />
         </MarkerIcon>
-        <MarkerContent>Explored 4 files</MarkerContent>
+        <MarkerContent>{`Explored ${tokenRefresh.reads.length} files`}</MarkerContent>
       </Marker>
     </div>
   )

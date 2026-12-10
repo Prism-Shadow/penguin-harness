@@ -9,7 +9,7 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Slider } from "@prismshadow/penguin-kit"
 
-import { monthlyBudget } from "../blocks/demo-data"
+import { monthlyBudget, monthlyBudgetRange } from "../blocks/demo-data"
 
 export default function FieldSlider() {
   const [value, setValue] = React.useState([monthlyBudget])
@@ -23,9 +23,9 @@ export default function FieldSlider() {
       <Slider
         value={value}
         onValueChange={(value) => setValue(value as [number])}
-        max={1000}
+        max={monthlyBudgetRange.max}
         min={0}
-        step={10}
+        step={monthlyBudgetRange.step}
         className="mt-2 w-full"
         aria-labelledby="field-slider-budget"
       />

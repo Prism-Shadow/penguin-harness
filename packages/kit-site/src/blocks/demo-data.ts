@@ -574,3 +574,104 @@ export const toolTimes = { gitStatus: "0.4s", pnpmTest: "12s", e2e: "4m 12s", ti
 export const nodeVersion = toolchain.node
 /** The commit the flaky-e2e session made before it asked to push: its spec and sidebar changes. */
 export const fixFlakyCommit = { hash: "4f9c2e1" }
+// components-b r8 facts
+/**
+ * The upload story's files as a chat attaches them, by name, with their size in KB: the three files
+ * sessions.uploadTest changes, and the screenshot the failing spec left.
+ */
+export const uploadFiles = [
+  { name: "upload.spec.ts", kind: "TS", kb: 2, code: true },
+  { name: "upload-failure.png", kind: "PNG", kb: 240, code: false },
+  { name: "files.ts", kind: "TS", kb: 3, code: true },
+  { name: "playwright.config.ts", kind: "TS", kb: 1, code: true },
+]
+/** Each model's context window, in thousands of tokens: the Claude 5.5 models share `contextWindowK`. */
+export const modelContextK: Record<ModelKey, number> = {
+  opus: contextWindowK, sonnet: contextWindowK, haiku: contextWindowK, gpt: 400, gptMini: 400, gemini: 1000,
+}
+/** A context window as a model list prints it: 200K, 1M. */
+export const contextLabel = (k: number) => (k >= 1000 ? `${k / 1000}M` : `${k}K`)
+/** How long the finished tool calls in the elapsed-time demos took, in milliseconds (`pnpm test` is `testRun`). */
+export const toolDurationsMs = { readPackageJson: 412, buildSite: 185_000, indexRepository: 3_840_000 }
+/** The most turns a Project lets a session's limit go to. */
+export const maxTurnsLimit = 100
+/** The shortest password an account takes, in characters. */
+export const passwordMinLength = 12
+/** How long a dropped connection waits before it retries, in seconds, and how many tries it makes. */
+export const retryPolicy = { seconds: 12, attempts: 5 }
+/** How long a name may be, in characters: a machine's, a username and a Project's. */
+export const nameLimits = { machine: { min: 2, max: 40 }, username: { min: 3, max: 20 }, project: { min: 1, max: 40 } }
+/** The range the monthly budget slider covers, in dollars. */
+export const monthlyBudgetRange = { max: 1000, step: 10 }
+/** What a chat takes as attachments: up to 5 files of 10 MB each; a profile picture up to 5 MB. */
+export const uploadLimits = { files: 5, mb: 10, avatarMb: 5 }
+/** The components in Penguin Kit, one docs page each. */
+export const kitComponentCount = 133
+/** How soon the team answers feedback sent from the app, in days. */
+export const supportReplyDays = 2
+/** The files the penguin-harness checkout indexes for search. */
+export const repoFileCount = 1204
+/** The most tokens a reply may write by default, and the ceiling a Project can raise it to. */
+export const outputTokens = { default: 8000, max: 64_000, step: 1000 }
+/** How long a Project's instructions may be, in characters. */
+export const instructionsMaxChars = 2000
+/** The most times a Project lets a failed tool call retry, and how many workers a test run uses. */
+export const retryLimit = 10
+export const parallelWorkers = 4
+/**
+ * A run of three of the kit's test files (Vitest): badge and markdown pass, and one test in diff
+ * fails, the word diff splitting at a space.
+ */
+export const kitTestRun = {
+  command: "pnpm --filter @prismshadow/penguin-kit test badge markdown diff",
+  vitest: "4.1.12",
+  passing: [
+    { file: "test/badge.test.tsx", tests: 3, ms: 18 },
+    { file: "test/markdown.test.tsx", tests: 12, ms: 64 },
+  ],
+  failing: { file: "test/diff.test.tsx", test: "joins changed words separated by spaces", tests: 4 },
+}
+/** The preview deploy of the docs site: the packages it installs, the files it uploads, its time in seconds. */
+export const deployPreview = { packages: 412, files: 38, seconds: 36.8 }
+/** The lines in this morning's server.log on This Mac. */
+export const serverLogLines = 100_000
+/** The nightly dependency audit (sessions.dependencyAudit): the packages it found with a newer patch release, the skills it used and the log it attached. */
+export const nightlyAudit = { patchUpdates: 2, skills: ["release-notes", "changelog"], log: { name: "build.log", mb: 2.4 } }
+/** The failed Base UI bump (sessions.bumpBaseUi): the version the registry lacked, and the one it pins instead. */
+export const baseUiBump = { missing: "1.6.1", pinned: "1.6.0" }
+/** The login page fix: the phone width it broke at, in pixels, the file it changed and the diff it sent. */
+export const loginFix = { widthPx: 390, file: "auth/login.tsx", diff: { name: "login-fix.diff", kb: 4 } }
+/**
+ * build-box-02's backup story: the nightly backup failed at 02:00 because the backup volume was full.
+ * Snapshots went back 94 days against a 30-day retention, one a day, so 64 were out of policy; deleting
+ * them freed 420 GB of the 1,000 GB volume, and tonight's 90 GB backup, run by hand, finished at 10:52.
+ */
+const backupVolumeGB = 1000
+const backupBase = {
+  failedAt: "02:00", error: "disk quota exceeded", oldestDays: 94, retentionDays: 30, oldGB: 420,
+  backupGB: 90, releaseBuildGB: 20, alertPercent: 90, finishedAt: "10:52",
+}
+export const backupStory = {
+  ...backupBase,
+  oldSnapshots: backupBase.oldestDays - backupBase.retentionDays,
+  percentAfterCleanup: Math.round(100 - (backupBase.oldGB / backupVolumeGB) * 100),
+  percentAfterBackup: Math.round(100 - ((backupBase.oldGB - backupBase.backupGB) / backupVolumeGB) * 100),
+}
+/**
+ * The rows in the server database's tables, as a schema migration copies them: every session and its
+ * transcript since the start, the three machines, and one budget per Project.
+ */
+export const serverTables = {
+  sessions: 18_204,
+  machines: Object.keys(machines).length,
+  approvals: 3_911,
+  tool_calls: 96_550,
+  transcripts: 18_204,
+  budgets: projects.length,
+}
+/** The API key the key fields show: a demo key, not a real one. */
+export const demoApiKey = "pk-demo-4f9a1c7e2b"
+/** The theme the theme-pack project ships, as its card and its wallpaper name it. */
+export const iceShelfTheme = "Ice Shelf"
+/** The port the agent host listens on, on every machine. */
+export const agentHostPort = 7391

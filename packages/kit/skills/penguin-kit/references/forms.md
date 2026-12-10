@@ -261,7 +261,7 @@ import {
 ```
 
 ```tsx
-<NumberInput defaultValue={20} min={1} max={100} aria-label="Max turns" />
+<NumberInput defaultValue={50} min={1} max={100} aria-label="Max turns" />
 ```
 
 Built on Base UI’s [Number Field](https://base-ui.com/react/components/number-field). The value is a number, or `null` when empty. `↑` and `↓` step by `step`; hold `Shift` (or press `PageUp` and `PageDown`) for `largeStep`, or `Alt` for `smallStep`.
@@ -269,7 +269,7 @@ Built on Base UI’s [Number Field](https://base-ui.com/react/components/number-
 To arrange the parts yourself, pass them as children. Give `NumberInputInput` the `id` that your `FieldLabel htmlFor` points to.
 
 ```tsx
-<NumberInput defaultValue={20} min={1} max={100}>
+<NumberInput defaultValue={50} min={1} max={100}>
   <NumberInputGroup>
     <NumberInputDecrement />
     <NumberInputInput id="max-turns" />
@@ -887,7 +887,7 @@ import { FileUpload, FileUploadDropzone } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<FileUpload multiple accept="image/*,.pdf" maxSize={10_000_000} onValueChange={(files) => console.log(files)}>
+<FileUpload multiple accept="image/*,.pdf" maxSize={10 * 1024 * 1024} onValueChange={(files) => console.log(files)}>
   <FileUploadDropzone />
 </FileUpload>
 ```

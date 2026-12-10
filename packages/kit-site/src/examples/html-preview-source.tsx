@@ -1,8 +1,11 @@
 import { HtmlPreview, HtmlPreviewContent, HtmlPreviewHeader, HtmlPreviewToggle } from "@prismshadow/penguin-kit"
 
+import { testRun } from "../blocks/demo-data"
+
+// The page the last full `pnpm test` wrote.
 const html = `<main style="font: 15px system-ui; padding: 16px">
-  <h2 style="margin: 0">Build passed</h2>
-  <p>128 tests in 42 seconds.</p>
+  <h2 style="margin: 0">Tests passed</h2>
+  <p>${testRun.passed} tests in ${testRun.seconds} seconds.</p>
 </main>`
 
 export function HtmlPreviewSource() {

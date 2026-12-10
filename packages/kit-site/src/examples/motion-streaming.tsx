@@ -17,20 +17,24 @@ import {
   MessageScrollerViewport,
 } from "@prismshadow/penguin-kit"
 
+import { uploadStory } from "../blocks/demo-data"
+
 type Turn = { id: number; role: "user" | "assistant"; text: string }
 
-const reply =
-  "CI loads .env.ci, which sets UPLOAD_BACKOFF_MS to the production value, 1.5 seconds. Your laptop loads .env.local, which sets it to 100. The test drops the connection after 200 ms and expects the retry within a second, so on CI it times out before the retry begins. Passing backoffMs: 50 to the uploader in the test removes the dependency on the environment."
+// The upload story from demo-data: how often it fails and the check that reruns it.
+const { failsOneIn, check } = uploadStory
 
-// "build‑box‑02" is written with a non-breaking hyphen (U+2011): a machine name never splits.
+const reply =
+  "The test clicks Upload before the file input is attached. Your laptop usually attaches the input first; CI’s runners are slower, so the click often comes first. Waiting for the input before the click removes the race."
+
 const asks = ["Why does the upload test fail only on CI?", "And on my laptop?", "Fix it."]
 
 export function MotionStreaming() {
   const [turns, setTurns] = React.useState<Turn[]>([
-    { id: 0, role: "user", text: "The upload test fails about one run in five on CI." },
-    { id: 1, role: "assistant", text: "I ran it 40 times on build‑box‑02: it failed 7 times, always in the test that drops the connection after 200 ms and expects the retry within a second." },
-    { id: 2, role: "user", text: "Is it the network on build‑box‑02?" },
-    { id: 3, role: "assistant", text: "No. The retry waits for the full backoff, which starts at 1.5 seconds on CI, so the test gives up before the retry begins. The network is fine: the same run passes when the backoff is short." },
+    { id: 0, role: "user", text: `The upload test fails about 1 run in ${failsOneIn}.` },
+    { id: 1, role: "assistant", text: `I ran it ${check.runs} times on This Mac: it failed ${check.runs / failsOneIn} times, always at the Upload click.` },
+    { id: 2, role: "user", text: "Is it the network on CI?" },
+    { id: 3, role: "assistant", text: "No. The test clicks Upload before the file input is attached, so the click lands on nothing. The network is fine: the same run passes once the input is there." },
   ])
   const [streaming, setStreaming] = React.useState(false)
   const id = React.useRef(4)

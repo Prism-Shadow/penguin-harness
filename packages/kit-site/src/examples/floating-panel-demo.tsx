@@ -24,7 +24,7 @@ export default function FloatingPanelDemo() {
       <FloatingPanel defaultOpen>
         <div className="flex max-w-sm flex-col gap-2 text-sm">
           <p className="font-medium">Fix the flaky upload test</p>
-          <p className="text-muted-foreground">Running the upload suite…</p>
+          <p className="text-muted-foreground">Running the upload test…</p>
           <FloatingPanelTrigger render={<Button variant="outline" className="mt-2 w-fit" />}>
             <MessageSquarePlusIcon />
             Ask on the side
@@ -39,8 +39,8 @@ export default function FloatingPanelDemo() {
             <FloatingPanelBody className="flex flex-col gap-3">
               <p>Why does the upload test only fail in CI?</p>
               <p className="text-muted-foreground">
-                CI loads <code className="font-mono">.env.ci</code>, whose upload backoff is longer than the
-                test’s one-second timeout. Pass the backoff to the uploader in the test instead.
+                The test clicks Upload before the file input is attached, and CI’s slower runners expose it.
+                Wait for the input in the test.
               </p>
             </FloatingPanelBody>
             <FloatingPanelFooter>

@@ -19,9 +19,9 @@ type Rule = { id: string; effect: PermissionEffect; pattern: string; meta: strin
 
 const initial: Rule[] = [
   { id: "1", effect: "deny", pattern: "Bash(git push --force *)", meta: "Project · added by you" },
-  { id: "2", effect: "ask", pattern: "Bash(npm publish *)", meta: "Project · from .penguin/settings.json" },
-  { id: "3", effect: "allow", pattern: "Bash(npm test *)", meta: "Project · added today" },
-  { id: "4", effect: "allow", pattern: "WebFetch(domain:github.com)", meta: "All projects · added 3 days ago" },
+  { id: "2", effect: "ask", pattern: "Bash(pnpm publish *)", meta: "Project · from .penguin/settings.json" },
+  { id: "3", effect: "allow", pattern: "Bash(pnpm test *)", meta: "Project · added today" },
+  { id: "4", effect: "allow", pattern: "WebFetch(domain:github.com)", meta: "All projects · added by you" },
 ]
 
 export function PermissionRuleDemo() {

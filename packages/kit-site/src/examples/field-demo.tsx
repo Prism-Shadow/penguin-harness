@@ -20,7 +20,7 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Textarea } from "@prismshadow/penguin-kit"
 
-import { newMachine } from "../blocks/demo-data"
+import { nameLimits, newMachine } from "../blocks/demo-data"
 
 const shells = [
   { label: "zsh", value: "zsh" },
@@ -44,7 +44,7 @@ export default function FieldDemo() {
               <Field>
                 <FieldLabel htmlFor="machine-name">Name</FieldLabel>
                 <Input id="machine-name" placeholder={newMachine.name} required />
-                <FieldDescription>2–40 characters; shown in the sidebar</FieldDescription>
+                <FieldDescription>{`${nameLimits.machine.min}–${nameLimits.machine.max} characters; shown in the sidebar`}</FieldDescription>
               </Field>
               <Field>
                 <FieldLabel htmlFor="machine-host">Address</FieldLabel>
