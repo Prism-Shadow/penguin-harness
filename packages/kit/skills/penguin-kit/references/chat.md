@@ -129,7 +129,6 @@ import {
 <Message>
   <MessageAvatar>
     <Avatar>
-      <AvatarImage src="/avatars/02.png" alt="Agent" />
       <AvatarFallback>A</AvatarFallback>
     </Avatar>
   </MessageAvatar>
@@ -514,7 +513,7 @@ import {
 <PermissionRuleList>
   <PermissionRule effect="allow">
     <PermissionRuleEffect />
-    <PermissionRulePattern>Bash(npm test *)</PermissionRulePattern>
+    <PermissionRulePattern>Bash(pnpm test *)</PermissionRulePattern>
     <PermissionRuleMeta>Project · added today</PermissionRuleMeta>
     <PermissionRuleActions>
       <Button variant="ghost" size="sm">Remove</Button>

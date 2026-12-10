@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:4cdd0aa936fe */}
+{/* en: sha256:fe2321bb9fe3 */}
 
 <ComponentPreview
   name="permission-rule-demo"
@@ -37,7 +37,7 @@ import {
 <PermissionRuleList>
   <PermissionRule effect="allow">
     <PermissionRuleEffect />
-    <PermissionRulePattern>Bash(npm test *)</PermissionRulePattern>
+    <PermissionRulePattern>Bash(pnpm test *)</PermissionRulePattern>
     <PermissionRuleMeta>Project · added today</PermissionRuleMeta>
     <PermissionRuleActions>
       <Button variant="ghost" size="sm">Remove</Button>
@@ -72,7 +72,7 @@ PermissionRuleList
 
 ## 匹配 \{#matching\}
 
-组件库不负责匹配模式。由你的运行时决定什么算匹配，再把 `matched` 传给每个示例。屏幕阅读器会播报每条结果，比如「匹配：npm test -- src/auth」。
+组件库不负责匹配模式。由你的运行时决定什么算匹配，再把 `matched` 传给每个示例。屏幕阅读器会播报每条结果，比如「匹配：pnpm test -- src/auth」。
 
 ## API 参考 \{#api-reference\}
 
