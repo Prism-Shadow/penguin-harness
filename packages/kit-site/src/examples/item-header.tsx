@@ -5,6 +5,7 @@ import {
   ItemDescription,
   ItemGroup,
   ItemHeader,
+  ItemMedia,
   ItemTitle,
 } from "@prismshadow/penguin-kit"
 
@@ -38,13 +39,24 @@ export function ItemHeaderDemo() {
       <ItemGroup className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         {models.map((model) => (
           <Item key={model.name} variant="outline">
-            <ItemHeader>
+            {/* Below sm the cards stack, so each one turns into a row with a
+                thumbnail beside the name instead of a full-width image on top. */}
+            <ItemMedia variant="image" className="size-12 sm:hidden">
+              <img
+                src={model.image}
+                alt=""
+                width={48}
+                height={48}
+                className="object-cover"
+              />
+            </ItemMedia>
+            <ItemHeader className="max-sm:hidden">
               <img
                 src={model.image}
                 alt=""
                 width={128}
                 height={128}
-                className="aspect-video w-full rounded-sm object-cover sm:aspect-square"
+                className="aspect-square w-full rounded-sm object-cover"
               />
             </ItemHeader>
             <ItemContent>

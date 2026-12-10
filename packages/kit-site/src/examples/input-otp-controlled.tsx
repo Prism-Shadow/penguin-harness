@@ -30,7 +30,7 @@ export default function InputOTPControlled() {
       </InputOTP>
       <div className="text-center text-sm">
         {value === "" ? (
-          <>Enter your one-time password.</>
+          <>Sent to mia@example.com</>
         ) : (
           <>You entered: {value}</>
         )}
