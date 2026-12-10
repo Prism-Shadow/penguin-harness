@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-agent",
-  "version": "0.2.20",
-  "description": "The agent domain: the AgentConfig and Memory mechanisms and their services (the Web App's Agent config, vault, skills/schedules prompt templates and Memory tabs), the Agent package import/export/zip caps, the avatar plumbing and the API vocabulary. One package, no server dependencies — the server imports these; nothing here imports the server.",
+  "version": "0.2.22",
+  "description": "The agent domain: the AgentConfig and Memory mechanisms and their services (the Web App's Agent config, vault, skills/schedules prompt templates and Memory tabs), the Agent package import/export/zip caps, the avatar plumbing and the API vocabulary. One package, no server dependencies — the server imports these; nothing here imports the server. Its web half (./web, the Agent settings pages) is TypeScript source the Web App compiles with itself.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -20,6 +20,39 @@
   "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
+    "./web": "./src/web/index.ts",
+    "./web/agents/agent-groups": "./src/web/agents/agent-groups.ts",
+    "./web/agents/agent-select": "./src/web/agents/agent-select.tsx",
+    "./web/agents/agent-settings-page": "./src/web/agents/agent-settings-page.tsx",
+    "./web/agents/agents-page": "./src/web/agents/agents-page.tsx",
+    "./web/agents/api-tab": "./src/web/agents/api-tab.tsx",
+    "./web/agents/api-try-log": "./src/web/agents/api-try-log.ts",
+    "./web/agents/api-try-panel": "./src/web/agents/api-try-panel.tsx",
+    "./web/agents/create-agent-dialog": "./src/web/agents/create-agent-dialog.tsx",
+    "./web/agents/hook-import": "./src/web/agents/hook-import.ts",
+    "./web/agents/kernel-labels": "./src/web/agents/kernel-labels.ts",
+    "./web/agents/mcp-servers-form": "./src/web/agents/mcp-servers-form.ts",
+    "./web/agents/mcp-servers-section": "./src/web/agents/mcp-servers-section.tsx",
+    "./web/agents/memory-chat-prompts": "./src/web/agents/memory-chat-prompts.ts",
+    "./web/agents/memory-transfer": "./src/web/agents/memory-transfer.ts",
+    "./web/agents/module": "./src/web/agents/module.ts",
+    "./web/agents/plugins-subpages": "./src/web/agents/plugins-subpages.ts",
+    "./web/agents/plugins-tab": "./src/web/agents/plugins-tab.tsx",
+    "./web/agents/runtime-form": "./src/web/agents/runtime-form.ts",
+    "./web/agents/skill-import-source": "./src/web/agents/skill-import-source.ts",
+    "./web/agents/vault-tab": "./src/web/agents/vault-tab.tsx",
+    "./web/agents/workbench-import": "./src/web/agents/workbench-import.ts",
+    "./web/ai-create": "./src/web/ai-create/index.ts",
+    "./web/ai-create/ai-bridge": "./src/web/ai-create/ai-bridge.ts",
+    "./web/ai-create/ai-create-buttons": "./src/web/ai-create/ai-create-buttons.tsx",
+    "./web/ai-create/ai-create-modal": "./src/web/ai-create/ai-create-modal.tsx",
+    "./web/ai-create/ai-create-panel": "./src/web/ai-create/ai-create-panel.tsx",
+    "./web/ai-create/ai-create-prompt": "./src/web/ai-create/ai-create-prompt.ts",
+    "./web/ai-create/workbench-repair": "./src/web/ai-create/workbench-repair.tsx",
+    "./web/skills": "./src/web/skills/index.ts",
+    "./web/skills/skill-icon-view": "./src/web/skills/skill-icon-view.tsx",
+    "./web/skills/skill-pick-list": "./src/web/skills/skill-pick-list.tsx",
+    "./web/skills/skill-selection": "./src/web/skills/skill-selection.ts",
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
@@ -27,6 +60,10 @@
     "./contract": {
       "types": "./dist/contract.d.ts",
       "import": "./dist/contract.js"
+    },
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "import": "./dist/cli/index.js"
     },
     "./ports": {
       "types": "./dist/ports.d.ts",
@@ -40,6 +77,26 @@
       "types": "./dist/agent-vocab.d.ts",
       "import": "./dist/agent-vocab.js"
     },
+    "./agent-service": {
+      "types": "./dist/agent-service.d.ts",
+      "import": "./dist/agent-service.js"
+    },
+    "./agent-deletion": {
+      "types": "./dist/agent-deletion.d.ts",
+      "import": "./dist/agent-deletion.js"
+    },
+    "./agent-author-migration": {
+      "types": "./dist/agent-author-migration.d.ts",
+      "import": "./dist/agent-author-migration.js"
+    },
+    "./agent-tasks": {
+      "types": "./dist/agent-tasks.d.ts",
+      "import": "./dist/agent-tasks.js"
+    },
+    "./agent-skills": {
+      "types": "./dist/agent-skills.d.ts",
+      "import": "./dist/agent-skills.js"
+    },
     "./agent-config-service": {
       "types": "./dist/agent-config-service.d.ts",
       "import": "./dist/agent-config-service.js"
@@ -51,6 +108,14 @@
     "./workbench-dirs": {
       "types": "./dist/workbench-dirs.d.ts",
       "import": "./dist/workbench-dirs.js"
+    },
+    "./tree-purge": {
+      "types": "./dist/tree-purge.d.ts",
+      "import": "./dist/tree-purge.js"
+    },
+    "./ids": {
+      "types": "./dist/ids.d.ts",
+      "import": "./dist/ids.js"
     },
     "./system-agent": {
       "types": "./dist/system-agent.d.ts",
@@ -91,23 +156,64 @@
     "./avatar-file": {
       "types": "./dist/avatar-file.d.ts",
       "import": "./dist/avatar-file.js"
+    },
+    "./routes/agents": {
+      "types": "./dist/routes/agents.d.ts",
+      "import": "./dist/routes/agents.js"
+    },
+    "./routes/agent-config": {
+      "types": "./dist/routes/agent-config.d.ts",
+      "import": "./dist/routes/agent-config.js"
+    },
+    "./routes/agent-archive": {
+      "types": "./dist/routes/agent-archive.d.ts",
+      "import": "./dist/routes/agent-archive.js"
+    },
+    "./routes/agent-avatar": {
+      "types": "./dist/routes/agent-avatar.d.ts",
+      "import": "./dist/routes/agent-avatar.js"
+    },
+    "./routes/agent-api": {
+      "types": "./dist/routes/agent-api.d.ts",
+      "import": "./dist/routes/agent-api.js"
+    },
+    "./routes/memory": {
+      "types": "./dist/routes/memory.d.ts",
+      "import": "./dist/routes/memory.js"
     }
   },
   "scripts": {
-    "build": "tsup"
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-agent-api": "workspace:*",
+    "@prismshadow/penguin-library-auth": "workspace:*",
+    "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
+    "@prismshadow/penguin-library-workspace": "workspace:*",
+    "@prismshadow/penguin-ui": "workspace:*",
+    "commander": "^13.0.0",
     "fflate": "^0.8.3",
-    "yaml": "^2.5.0",
-    "tar": "^7.5.21"
+    "hono": "^4.13.11",
+    "react": "^19.1.0",
+    "react-router": "^8.3.0",
+    "tar": "^7.5.21",
+    "yaml": "^2.5.0"
   },
   "devDependencies": {
     "@types/node": "^24",
-    "tsup": "^8"
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tsup": "^8",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
   },
   "private": true
 }

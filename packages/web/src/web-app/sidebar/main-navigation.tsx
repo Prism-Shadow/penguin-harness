@@ -15,7 +15,7 @@ import { glyphOf } from "../../lib/nav-icons";
 import { pageTitle } from "../index";
 import { UserMenu } from "./user-menu";
 import { isCurrentPath, renderRouterLink } from "./router-link";
-import type { MainSidebarState } from "../../features/session-list";
+import type { MainSidebarState } from "@prismshadow/penguin-library-session/web";
 
 /** One page entry as the nav draws it, in either mode. */
 interface NavEntryView {
@@ -182,11 +182,7 @@ export function createMainSidebarNavigation(
               }
             : {})}
           avatar={
-            <UserAvatar
-              userId={user?.userId ?? "?"}
-              {...(user?.displayName !== undefined ? { displayName: user.displayName } : {})}
-              {...(user?.avatar !== undefined ? { avatar: user.avatar } : {})}
-            >
+            <UserAvatar {...(user?.avatar !== undefined ? { avatar: user.avatar } : {})}>
               {/* Update reminder: the menu behind this trigger holds the row that acts on it,
                   and the trigger's tooltip/label above say what it is. */}
               {badges.software !== null && <UpdateDot />}

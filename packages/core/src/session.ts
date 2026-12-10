@@ -58,6 +58,7 @@ import type {
   EnvironmentInterface,
   LLMInterface,
   ThinkingLevelName,
+  ToolCallListing,
   ToolDetachResult,
   ToolPermission,
 } from "./interfaces/index.js";
@@ -131,9 +132,9 @@ export interface SessionConfig {
    * composition layer assembles them from the Agent State as it is then — and the records it
    * produced while opening (its MCP connect pair and tool_list_ready, through `opts.emit`).
    * The Session adopts the meta as its current one (`metaMessage`); the engine yields the
-   * records live, writes meta and records at the head of the rotated Trace file (streaming the
-   * meta as it writes it), and seeds
-   * the new LLM's cumulative session counts itself. Context compaction is unavailable if not
+   * records once the context is open, behind the `compaction_end`, writes meta and records at
+   * the head of the rotated Trace file (streaming the meta as it writes it), and keeps the
+   * Session's cumulative token counts itself. Context compaction is unavailable if not
    * provided. The hooks it answers with become the Session's (see
    * {@link SessionOpenedContext}).
    */
@@ -190,8 +191,8 @@ export interface SessionConfig {
    * the next rotation. `run` wraps the injected approval callback with it — the refusal
    * happens at the approval boundary, above every approval mode and below no Human
    * implementation.
-   * Absent, or a source yielding nothing = the factory rule set applies;
-   * `{ enabled: false }` opts out. Docs: /docs/configuration § "Command policy".
+   * Only a policy that says `enabled: true` applies: absent, a source yielding nothing, or a
+   * policy without the key applies no rule. Docs: /docs/configuration § "Command policy".
    */
   commandPolicy?: CommandPolicySource;
 }
@@ -485,7 +486,7 @@ export class Session {
       ...(config.compaction ? { compaction: config.compaction } : {}),
       ...(config.readCompaction ? { readCompaction: config.readCompaction } : {}),
       ...(config.compactionToolGate ? { compactionToolGate: config.compactionToolGate } : {}),
-      buildHandoff: (template) => this.compactionHandoff(template),
+      buildHandoff: (template, closing) => this.compactionHandoff(template, closing),
       ...(config.initialEngineState ? { initialState: config.initialEngineState } : {}),
       // The engine assembles one input of its own — a steering message with images — and folds
       // it through the same converter `runTask` uses, failures included: a scratchpad that
@@ -849,8 +850,8 @@ export class Session {
    * per-server outcomes; the wall time is the pair's timestamp difference), then the
    * `tool_list_ready` carrying the resolved toolset (split out of session_meta precisely
    * so the meta never has to wait for this phase) — and a merge queue turns them into
-   * live yields here while it runs: the same pump the engine's post-compaction opener
-   * uses, because opening the first context and opening a later one are one procedure.
+   * live yields here while it runs. Opening a later context is the same procedure, whose
+   * records the engine holds until that context is open.
    *
    * The records are yielded live, but their Trace writes are DEFERRED to the engine
    * (ContextEngineDeps.bootstrapRecords / toolList): the engine writes them right after
@@ -1139,15 +1140,19 @@ export class Session {
 
   /**
    * The hand-off note (see ContextEngineDeps.buildHandoff), built from the running Trace file —
-   * the one being closed, since the rotation comes after it; an unreadable file gives the note
-   * without its digest.
+   * the one being closed, since the rotation comes after it — with `closing`, the
+   * `compaction_end` the engine writes next, behind its records: the note reads the file as a
+   * restart will find it. An unreadable file gives the note without its digest.
    */
-  private async compactionHandoff(template?: string): Promise<AmspRecord> {
+  private async compactionHandoff(
+    template: string | undefined,
+    closing: AmspRecord,
+  ): Promise<AmspRecord> {
     const tracePath = this.trace?.currentPath?.();
-    const records =
+    const written =
       tracePath !== undefined ? await readTraceTolerant(tracePath).catch(() => []) : [];
     return userText(
-      buildCompactionHandoff(records, {
+      buildCompactionHandoff([...written, closing], {
         ...(tracePath !== undefined ? { tracePath } : {}),
         ...(template !== undefined ? { template } : {}),
       }),
@@ -1376,6 +1381,31 @@ export class Session {
     for (const child of this.listBackgroundSubagents())
       this.abortBackgroundSubagentRun(child.sessionId);
     return Promise.resolve();
+  }
+
+  /** The calls currently executing (EnvironmentInterface.listToolCalls): what a task monitor reads. */
+  listToolCalls(): ToolCallListing[] {
+    return this.environment.listToolCalls?.() ?? [];
+  }
+
+  /** Executing tool calls of one live subagent child session. */
+  listSubagentToolCalls(childSessionId: string): ToolCallListing[] {
+    return this.environment.listSubagentToolCalls?.(childSessionId) ?? [];
+  }
+
+  /** Background command processes owned by one live subagent child session. */
+  listSubagentBackgroundCommands(childSessionId: string): BackgroundCommandInfo[] {
+    return this.environment.listSubagentBackgroundCommands?.(childSessionId) ?? [];
+  }
+
+  /** Kills one background command process of one live subagent child session. */
+  killSubagentBackgroundCommand(childSessionId: string, processId: string): boolean {
+    return this.environment.killSubagentBackgroundCommand?.(childSessionId, processId) ?? false;
+  }
+
+  /** Detaches one executing tool call of one live subagent child session. */
+  detachSubagentToolCall(childSessionId: string, toolCallId: string): ToolDetachResult {
+    return this.environment.detachSubagentToolCall?.(childSessionId, toolCallId) ?? "not_running";
   }
 
   /** Whether a background subagent of this Session is mid-round (see EnvironmentInterface.hasRunningBackgroundSubagents). */

@@ -22,6 +22,12 @@
  * approval or a retry opens the group in every mode, so its actions are on screen. A search
  * temporarily exposes all loaded rows without changing the reader's page or disclosures.
  *
+ * A work group is any card given `stepNavigation`: the agent's run and a compaction alike, so the
+ * two share one head, one body and one expand policy. Its head is the step header whenever the
+ * card expands, before its first row lands too (a compaction's chevron is there from its start),
+ * and it carries a `mark` and `attention` as the plain head does; a work group that cannot expand
+ * (a discard, a failed compaction, whose reason is its `detail`) keeps the plain static head.
+ *
  * The head is a title bar of its own (the muted ground, a short title that doubles as the state),
  * a different layer from the rows on the surface below it, so the parent and its children read
  * apart. It is sticky against the transcript's scrollport, so a long open card can be collapsed
@@ -369,7 +375,7 @@ export function ActivityGroup({
       className={`ui-frame ${DISCLOSURE_CARD_CLASS}`}
       data-step-view={stepNavigation ? (finding ? "find" : displayMode) : undefined}
     >
-      {stepNavigation && (rows?.length ?? 0) > 0 ? (
+      {stepNavigation && expandable ? (
         <button
           type="button"
           data-slot="head"
@@ -378,6 +384,7 @@ export function ActivityGroup({
           data-kind={summary.kind ?? kind}
           data-state={activityState(summary.state)}
           data-step-terminal={terminal ? true : undefined}
+          data-attention={attention ? "" : undefined}
           aria-expanded={shown}
           onClick={toggle}
           className={`ui-activity ${DISCLOSURE_HEADER_STICKY_CLASS} ${DISCLOSURE_HEADER_ROW_CLASS} min-w-0 max-sm:gap-1 max-sm:pe-[var(--activity-head-reserve,0.75rem)]`}
@@ -385,6 +392,7 @@ export function ActivityGroup({
           <WallpaperBackdrop />
           <WorkStepHeader
             summary={summary}
+            mark={currentRow === undefined ? mark : undefined}
             compactStep={currentRow !== undefined}
             progress={inFlight && !terminal}
             settledHere={settledHere}

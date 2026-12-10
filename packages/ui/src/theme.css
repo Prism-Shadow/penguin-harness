@@ -148,6 +148,28 @@
   --color-accent-tint: var(--wallpaper-tint-fill, var(--ui-accent-tint));
   --color-accent-line: var(--ui-accent-line);
 
+  /* shadcn/ui semantic colour names, aliased onto existing tokens for code written against
+     `@prismshadow/penguin-ui/primitives` (bg-card, text-muted-foreground, border-border). They
+     only generate utilities: no bare --card-style properties are declared on elements. */
+  --color-background: var(--ui-canvas);
+  --color-foreground: var(--ui-fg);
+  --color-card: var(--ui-surface);
+  --color-card-foreground: var(--ui-fg);
+  --color-popover: var(--ui-overlay);
+  --color-popover-foreground: var(--ui-fg);
+  --color-primary: var(--ui-accent);
+  --color-primary-foreground: var(--ui-accent-fg);
+  --color-secondary: var(--ui-surface-muted);
+  --color-secondary-foreground: var(--ui-fg);
+  --color-muted: var(--ui-surface-muted);
+  --color-muted-foreground: var(--ui-fg-muted);
+  --color-accent-foreground: var(--ui-accent-fg);
+  --color-destructive: var(--ui-tone-danger-emphasis);
+  --color-destructive-foreground: var(--ui-tone-danger-emphasis-fg);
+  --color-border: var(--ui-line);
+  --color-input: var(--ui-line-emphasis);
+  --color-ring: var(--ui-accent);
+
   /* The switch: bg-switch-track (off), bg-switch-knob (the knob on it), bg-switch-knob-on (the
      knob on the accent), border-switch-knob-line (the knob's hairline edge). */
   --color-switch-track: var(--ui-switch-track);
@@ -792,9 +814,8 @@
 
   /* The showcase family (components/showcase/showcase.css) names no token: this maps its
      properties onto the theme's, so a cover card, the selected carousel and a product page take
-     every theme's surfaces, lines, radii, text rungs and icon tints in both modes. A generated
-     cover's field is a wash of its hue over the surface; a dark theme takes a little more of
-     the hue, so the field still reads as a colour against a near-black surface. */
+     every theme's surfaces, lines, radii and text rungs in both modes. A cover's field is the
+     muted surface, its icon tile the surface: one calm pair per theme and mode. */
   .showcase {
     --showcase-surface: var(--ui-surface);
     --showcase-surface-muted: var(--ui-surface-muted);
@@ -811,19 +832,6 @@
     --showcase-text-xs: var(--ui-text-small-size);
     --showcase-font-mono: var(--ui-font-mono);
     --showcase-dur: var(--ui-dur-fast);
-    --showcase-hue-blue: var(--ui-icon-tint-blue);
-    --showcase-hue-violet: var(--ui-icon-tint-violet);
-    --showcase-hue-pink: var(--ui-icon-tint-pink);
-    --showcase-hue-red: var(--ui-icon-tint-red);
-    --showcase-hue-orange: var(--ui-icon-tint-orange);
-    --showcase-hue-amber: var(--ui-icon-tint-amber);
-    --showcase-hue-green: var(--ui-icon-tint-green);
-    --showcase-hue-teal: var(--ui-icon-tint-teal);
-    --showcase-hue-slate: var(--ui-icon-tint-slate);
-    --showcase-field-mix: 14%;
-  }
-  .dark .showcase {
-    --showcase-field-mix: 22%;
   }
 
   /* A notice's tone as one ink every theme's recipe reads: the tone tokens keyed by the hook's

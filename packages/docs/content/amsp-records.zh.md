@@ -219,7 +219,7 @@ partial_text(start) → partial_text(delta) → … → partial_text(stop) → t
 | `subagent` | 父 Trace 中指向直接子 Session 的指针 |
 | `hook` | 一次钩子回答：钩子点、名称、决策，以及钩子自己的记录 |
 
-这套词汇是封闭的：只有当既有记录都不承载某个事实、读端也推导不出来时，才新增记录或字段。`task_begin` / `task_end` 是三处明示例外之一（另两处是 `request_begin.thinking_level` 与 `session_update`）：此前没有任何记录说明一个 Task 从哪里开始、是否走到终点，各读端只能从用户的 Prompt 推导。
+这套词汇是封闭的：只有当既有记录都不承载某个事实、读端也推导不出来时，才新增记录或字段。`task_begin` / `task_end` 是四处明示例外之一（另三处是 `request_begin.thinking_level`、`session_update` 与 `compaction_end.handoff`）：此前没有任何记录说明一个 Task 从哪里开始、是否走到终点，各读端只能从用户的 Prompt 推导。
 
 Session 在每个 Task 两侧各写一条：一次 Prompt 的执行，加上随后 stop 钩子留下的 `hook` 记录。stop 钩子以 `continue` 续出的 Task（例如 goal 的一轮）各成一对。手动压缩与模型切换不是 Task，不写这对记录。载荷只有类型：Task 如何结束，由这对记录之间的记录读出（`abort`、终局的 `request_end` 或 `compaction_end`）；由谁发起，由输入本身读出。抛出异常的 Task 不写 `task_end`，因此未闭合的 `task_begin` 表示该 Task 没有走到终点。这对记录在 Trace 中的位置见 [Trace 设计](/sessions-and-traces#trace-设计)。
 
@@ -391,6 +391,13 @@ interface CompactionEndPayload {
                               // request's hand-off)
   error_code?: ErrorCode;     // the last failure's cause and detail; on a completed end,
   error_message?: string;     // why there was no full summary
+  handoff?: {                 // on a completed end that carries the error pair:
+    text: string;             // the user text the next context opens with, whole (the
+                              // hand-off note's [context_summary] block, or a model
+                              // switch's [model_switch_from] block)
+    trace_path?: string;      // the closed Trace file's absolute path; absent when the
+                              // Session writes no Trace
+  };
 }
 
 interface AbortPayload {
@@ -426,7 +433,7 @@ interface HookPayload {
 
 因条目引用了 Agent 的 Vault 中没有的键、或需要 OAuth 登录而被跳过、没有连接的 MCP Server，在 `results` 中记为 `fatal`，错误码为 `mcp_needs_setup` 或 `mcp_sign_in_required`；其 `error_message` 列出缺少的键名，从不包含值。见 [Vault 引用](/tools#vault-引用)。
 
-`compaction_end` 从不携带 `retry_in_ms`：压缩的重试由压缩请求自己的 `request_end` 宣告，而这条记录只写入 Trace。`completed` 的结束事件可以带错误字段：表示压缩完成但没有完整的摘要，错误字段说明原因。重放只读这一个事实，按恢复时的 `compaction.handoff_note` 模板重建那段开头（交接说明），因此不带错误字段的 `completed` 与此前的重放完全一致（见[上下文压缩](/agent-loop#取不到摘要时)）。区间内也可以没有任何请求：供应商在已有完成轮次的上下文上拒绝普通请求时，该请求的 `request_end` 为 `retryable`，带 `error_code: "rejected"` 与 `retry_in_ms: 0`；随后的 `compaction_begin` / `compaction_end` 事件对以 `completed` 结束，带这对错误字段、不带 `attempt`，两者之间没有任何记录；重放据此重建交接说明（见[请求被拒时的交接](/agent-loop#请求被拒时的交接)）。只有非 `completed` 的 `compaction_end` 才可能结束一次运行。旧 Trace 可能仍把 MCP 连接失败或被放弃的压缩记为 `failed`，逐个 Server 的结果里也可能是 `error` 字段，而不是这对错误字段。
+`compaction_end` 从不携带 `retry_in_ms`：压缩的重试由压缩请求自己的 `request_end` 宣告，而这条记录只写入 Trace。`completed` 的结束事件可以带错误字段：表示压缩完成但没有完整的摘要，错误字段说明原因。重放只读这一个事实，按恢复时的 `compaction.handoff_note` 模板重建那段开头（交接说明），因此不带错误字段的 `completed` 与此前的重放完全一致（见[上下文压缩](/agent-loop#取不到摘要时)）。这样的结束事件另带 `handoff`：新上下文开头的那段文本，与被关闭的 Trace 文件路径，流的读端因此可以立即显示交接说明，不必等新的 Trace 文件开出。重放不读 `handoff`；该字段出现之前写下的结束事件没有它，其交接说明仍是下一个文件开头的那条 user 文本。区间内也可以没有任何请求：供应商在已有完成轮次的上下文上拒绝普通请求时，该请求的 `request_end` 为 `retryable`，带 `error_code: "rejected"` 与 `retry_in_ms: 0`；随后的 `compaction_begin` / `compaction_end` 事件对以 `completed` 结束，带这对错误字段、不带 `attempt`，两者之间没有任何记录；重放据此重建交接说明（见[请求被拒时的交接](/agent-loop#请求被拒时的交接)）。只有非 `completed` 的 `compaction_end` 才可能结束一次运行。旧 Trace 可能仍把 MCP 连接失败或被放弃的压缩记为 `failed`，逐个 Server 的结果里也可能是 `error` 字段，而不是这对错误字段。
 
 ## 结束原因
 

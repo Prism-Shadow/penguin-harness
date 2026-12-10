@@ -19,11 +19,11 @@ import { describe, expect, it } from "vitest";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import { createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
-import { attachTerminalWebSocket } from "../src/terminal/ws.js";
+import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { answerStartingUpgrades, startingResponse, TRY_AGAIN_LATER } from "../src/hmr/starting.js";
 import { liveNode } from "../src/hmr/live-node.js";
 import type { Reassembly } from "../src/hmr/capabilities.js";
-import { apiSocketPath } from "../src/socket/ref.js";
+import { apiSocketPath } from "../src/api/types.js";
 
 /** A listener over `fetch`, on an ephemeral port; `close` ends it and its connections. */
 async function listen(

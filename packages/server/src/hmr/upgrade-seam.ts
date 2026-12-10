@@ -15,7 +15,7 @@
  */
 import type { IncomingMessage, Server as HttpServer } from "node:http";
 import type { Duplex } from "node:stream";
-import { isRuntimeUpgradePath, upgradeTarget } from "../terminal/ws.js";
+import { isRuntimeUpgradePath, upgradeTarget } from "@prismshadow/penguin-library-terminal/ws";
 import { legacyExtensionUpgrade } from "./legacy-browser.js";
 import type { ServerHmrHost } from "./platform.js";
 

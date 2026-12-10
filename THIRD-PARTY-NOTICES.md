@@ -61,6 +61,52 @@ The bundled binaries are byte-identical to the `MinGit-<version>-64-bit.zip` ass
 no patches are applied. If you need the corresponding source and cannot obtain it from the URLs
 above, open an issue on this repository and we will provide it.
 
+## ripgrep (`@vscode/ripgrep`) — `lib/node_modules/@vscode/` and `dist/node_modules/@vscode/`
+
+Present in every release archive, the desktop application, pushed HMR assets, and npm
+installations (through `@prismshadow/penguin-core`'s and `@prismshadow/penguin-cli`'s
+`@vscode/ripgrep` dependency and its platform-specific `@vscode/ripgrep-<os>-<cpu>` optional
+dependencies).
+
+PenguinHarness ships prebuilt `rg` (`rg.exe` on Windows) from `@vscode/ripgrep` at the tail of
+`exec_command`'s `PATH`, so `rg` resolves on machines that have no ripgrep of their own while any
+user-installed `rg` on `PATH` takes precedence.
+
+**License: MIT** (`@vscode/ripgrep` wrapper Copyright (c) Microsoft Corporation; upstream
+`ripgrep` Copyright (c) 2015 Andrew Gallant, dual-licensed under MIT or the Unlicense). In binary
+release archives, the desktop application, and pushed HMR assets, Microsoft's wrapper notice ships
+at `node_modules/@vscode/ripgrep/LICENSE` and `node_modules/@vscode/ripgrep-<os>-<cpu>/LICENSE`,
+and Andrew Gallant's upstream ripgrep MIT notice ships alongside each at
+`node_modules/@vscode/ripgrep/LICENSE-RIPGREP-MIT` and
+`node_modules/@vscode/ripgrep-<os>-<cpu>/LICENSE-RIPGREP-MIT`.
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2015 Andrew Gallant
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+Source: <https://github.com/BurntSushi/ripgrep> and <https://github.com/microsoft/vscode-ripgrep> —
+the version resolved in `pnpm-lock.yaml`.
+
 ## KaTeX fonts — `KaTeX_*.woff2` in the web assets
 
 Present wherever the Web App ships: every release archive, the desktop application, the assets the
