@@ -1,6 +1,7 @@
 "use client"
 
-// The other two sets in use: Kubai icons in PenguinHarness's sidebar (through NavIcon), and
+// The other two sets in use: Kubai icons in PenguinHarness's sidebar (through NavIcon: destinations
+// in colour, controls in line), and
 // Simple Icons brand marks beside model names (through brandMark), with an initial where Simple
 // Icons has no mark.
 import {
@@ -8,6 +9,7 @@ import {
   MessageCircleIcon,
   ServerIcon,
 } from "kubai-icons-react"
+import { ChevronDownIcon, PlusIcon } from "kubai-icons-react/line"
 
 import { cn, ModelSelectorLogo } from "@prismshadow/penguin-kit"
 
@@ -31,6 +33,12 @@ export function DesignIconSets() {
     <div className="grid w-full max-w-md grid-cols-1 gap-6 sm:grid-cols-2">
       <figure className="flex flex-col gap-2">
         <ul className="bg-sidebar text-sidebar-foreground flex flex-col gap-0.5 rounded-lg border p-2 text-sm">
+          {/* Controls stay in Kubai's line style; only destinations take a colour. */}
+          <li className="text-muted-foreground flex h-8 items-center gap-1 px-2 text-xs font-medium">
+            <span className="min-w-0 flex-1 truncate">Projects</span>
+            <NavIcon icon={ChevronDownIcon} aria-hidden />
+            <NavIcon icon={PlusIcon} aria-hidden />
+          </li>
           {nav.map((item) => (
             <li
               key={item.label}
