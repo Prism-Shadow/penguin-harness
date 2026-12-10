@@ -291,3 +291,8 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 - **The Changes row's hint still reserves its width while invisible** (V3R4-ca4-006). On a fine pointer `ChangesItemHint` is `opacity-0` until hover, so a narrow window (the 390 capture runs with a mouse) loses about 60px of the path. On a touch screen the hint is visible by design, so hiding it there, as proposed, removes the only cue that a row opens something. Collapsing it to zero width until hover would move the stat on every hover. A container query on the list could drop it below 24rem, but `container-type` would collapse a Changes that sizes to its content. The file name already has `title={path}`.
 - **Still open from R3**: zh punctuation opening a line after an inline code chip (code-block 「，Shiki」, code-editor 「，而不是」 and 「。普通文字」, data-table, drawer) comes from `.kit-prose code` being `inline-block` in `app.css`, the shell fixer's file. The Drawer variables table and the dock tab strip are as logged in R3.
 - **Date demos now follow the page language** (closes the R3 entry): they format with `toLocaleDateString` and `useKitLocale()`. The natural-language demo still parses English phrases only, by design.
+
+## V3 R5 components b (editable-text to permission-rule)
+
+- **Message scroller replies can split a number from its unit at 390** ("200 / ms" in the upload-suite reply). The text is a shared zh.json key across five demos; a no-break space there would ride along into every copy. Not raised by the reviewer.
+- **The model-selector dropdown trigger joins "Effort" and its value with `{" "}`**, which reads 「思考等级 中」 in innerText. On screen the space is inside an inline-flex with a gap, so nothing shows; left alone.
