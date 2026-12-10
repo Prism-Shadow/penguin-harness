@@ -419,11 +419,12 @@ export const DEFAULT_APP_ART: AppArt = {
     { d: rect(20.5, 30.5, 12, 3.4, 1.7), fill: t("blue", 200), fine: true },
     gloss(rect(7.5, 9, 33, 4, 2), 0.25),
   ],
-  // The round mark: the same window filling more of the disc, its pane and parts bolder.
+  // The round mark: on the white disc only the window carries the colour, so it fills the disc
+  // (its rounded corners still inside the circle), its parts bolder and fewer.
   mark: [
-    { d: rect(4, 7, 40, 34, 8), fill: lit("blue") },
-    { d: rect(8, 14, 32, 23.5, 4.5), fill: [W, t("blue", 100)] },
-    { d: rect(11.5, 17.5, 7, 16.5, 3.5), fill: t("blue", 200) },
-    { d: rect(21.5, 17.5, 15, 11, 3), fill: [t("yellow", 300), t("yellow", 500)] },
+    { d: rect(1.5, 5, 45, 38, 9.5), fill: lit("blue") },
+    { d: rect(6, 13, 36, 26, 5), fill: [W, t("blue", 100)] },
+    { d: rect(10, 17, 7.5, 18, 3.75), fill: t("blue", 200) },
+    { d: rect(21, 17, 17, 12, 3.5), fill: [t("yellow", 300), t("yellow", 500)] },
   ],
 };
