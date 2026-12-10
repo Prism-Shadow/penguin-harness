@@ -15,8 +15,8 @@ import {
 const plugins = [
   { name: "Web search", description: "Searches the web and cites its sources.", icon: GlobeIcon, tags: ["Search"], installed: true },
   { name: "Notes", description: "Reads and writes notes in your vault.", icon: NotebookPenIcon, tags: ["Files", "Writing"], installed: false },
-  { name: "Shell", description: "Runs commands on the session's machine, with approval.", icon: TerminalIcon, tags: ["Tools"], installed: true },
-  { name: "Docs", description: "Answers from your team's handbook.", icon: BookOpenIcon, tags: ["Search"], installed: false },
+  { name: "Shell", description: "Runs commands on the session’s machine, with approval.", icon: TerminalIcon, tags: ["Tools"], installed: true },
+  { name: "Docs", description: "Answers from your team’s handbook.", icon: BookOpenIcon, tags: ["Search"], installed: false },
 ]
 
 export function EntityCardGrid() {

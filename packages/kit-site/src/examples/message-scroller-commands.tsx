@@ -17,6 +17,7 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuTrigger,
+  Markdown,
   Message,
   MessageContent,
   MessageScroller,
@@ -43,7 +44,7 @@ const script: ChatMessage[] = [
   {
     id: "turn-1-assistant",
     role: "assistant",
-    text: "I ran the upload suite 40 times on build-box-02 and it failed 7 times, always in `resumes after a dropped connection`.\n\nThe test drops the connection after 200 ms and expects the retry to start within a second. On CI the retry waits for the full backoff, which starts at 1.5 seconds, so the assertion times out before the retry begins.",
+    text: "I ran the upload suite 40 times on `build-box-02` and it failed 7 times, always in `resumes after a dropped connection`.\n\nThe test drops the connection after 200 ms and expects the retry to start within a second. On CI the retry waits for the full backoff, which starts at 1.5 seconds, so the assertion times out before the retry begins.",
   },
   {
     id: "turn-2-user",
@@ -58,12 +59,12 @@ const script: ChatMessage[] = [
   {
     id: "turn-3-user",
     role: "user",
-    text: "Fix it so the test doesn't depend on the environment.",
+    text: "Fix it so the test doesn’t depend on the environment.",
   },
   {
     id: "turn-3-assistant",
     role: "assistant",
-    text: "I changed the test to pass `backoffMs: 50` to the uploader directly instead of reading the environment, and left `.env.ci` alone.\n\nThe suite passed 40 runs out of 40 on build-box-02. The change is on the branch `fix/upload-test-backoff`, ready for review.",
+    text: "I changed the test to pass `backoffMs: 50` to the uploader directly instead of reading the environment, and left `.env.ci` alone.\n\nThe suite passed 40 runs out of 40 on `build-box-02`. The change is on the branch `fix/upload-test-backoff`, ready for review.",
   },
   {
     id: "turn-4-user",
@@ -141,30 +142,6 @@ function JumpMenu() {
   )
 }
 
-/** Splits a reply into paragraphs and renders `inline code`. */
-function MessageText({ text }: { text: string }) {
-  return text
-    .split(/\n\s*\n/)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean)
-    .map((paragraph, index) => (
-      <p key={index} className="whitespace-pre-wrap">
-        {paragraph.split(/(`[^`]+`)/).map((piece, pieceIndex) =>
-          /^`[^`]+`$/.test(piece) ? (
-            <code
-              key={pieceIndex}
-              className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]"
-            >
-              {piece.slice(1, -1)}
-            </code>
-          ) : (
-            piece
-          )
-        )}
-      </p>
-    ))
-}
-
 function ChatRow({
   message,
   scrollAnchor,
@@ -185,8 +162,8 @@ function ChatRow({
       <Message align={isUser ? "end" : "start"}>
         <MessageContent>
           <Bubble variant={isUser ? "muted" : "ghost"} align={isUser ? "end" : "start"}>
-            <BubbleContent className="space-y-2">
-              <MessageText text={message.text} />
+            <BubbleContent>
+              <Markdown size="sm">{message.text}</Markdown>
             </BubbleContent>
           </Bubble>
         </MessageContent>

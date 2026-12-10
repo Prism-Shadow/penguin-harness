@@ -94,30 +94,42 @@ function EditableText({
       {...props}
     >
       {isEditing ? (
-        <input
-          ref={input}
-          data-slot="editable-text-input"
-          value={draft}
-          maxLength={maxLength}
-          placeholder={placeholder}
-          aria-label={ariaLabel ?? placeholder}
-          onChange={(event) => setDraft(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return
-            if (event.key === "Enter") {
-              event.preventDefault()
-              finish(true, true)
-            } else if (event.key === "Escape") {
-              event.preventDefault()
-              event.stopPropagation()
-              finish(false, true)
-            }
-          }}
-          onBlur={() => finish(true, false)}
-          className="pk-editable-text-input w-full min-w-0 outline-none"
-          // The box is as wide as its text (plus room for the caret), never wider than the row.
-          size={Math.max(4, draft.length + 1)}
-        />
+        <>
+          {/* The box takes this hidden copy's width: measured text, so a Chinese title fits as
+              well as a Latin one (a `size` counts Latin-width characters). One space more holds the caret. */}
+          <span
+            aria-hidden
+            data-slot="editable-text-mirror"
+            className="pk-editable-text-input pk-editable-text-mirror invisible min-w-0 overflow-hidden whitespace-pre [grid-area:1/1]"
+          >
+            {(draft || placeholder || "") + " "}
+          </span>
+          <input
+            ref={input}
+            data-slot="editable-text-input"
+            value={draft}
+            maxLength={maxLength}
+            placeholder={placeholder}
+            aria-label={ariaLabel ?? placeholder}
+            onChange={(event) => setDraft(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return
+              if (event.key === "Enter") {
+                event.preventDefault()
+                finish(true, true)
+              } else if (event.key === "Escape") {
+                event.preventDefault()
+                event.stopPropagation()
+                finish(false, true)
+              }
+            }}
+            onBlur={() => finish(true, false)}
+            className="pk-editable-text-input w-[calc(100%+--spacing(3))] min-w-0 outline-none [grid-area:1/1]"
+            // As wide as the copy above (the cell is that copy less its negative margins), never
+            // wider than the row.
+            size={1}
+          />
+        </>
       ) : (
         <button
           ref={preview}
@@ -128,7 +140,9 @@ function EditableText({
           onClick={() => setEditing(true)}
           className="pk-editable-text-preview group/editable-text inline-flex max-w-full min-w-0 items-center text-left outline-none disabled:cursor-default"
         >
-          <span className="pk-editable-text-value min-w-0 wrap-break-word">{current || placeholder}</span>
+          <span className="pk-editable-text-value min-w-0 wrap-break-word">
+            {current || placeholder}
+          </span>
           <PencilIcon aria-hidden className="pk-editable-text-icon shrink-0" />
           <span className="sr-only">{t.edit}</span>
         </button>

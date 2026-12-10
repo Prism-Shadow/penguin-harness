@@ -118,6 +118,50 @@ function remarkCitationMarkers() {
   return (tree: MdNode) => walk(tree)
 }
 
+interface HastNode {
+  type: string
+  tagName?: string
+  value?: string
+  properties?: Record<string, unknown>
+  children?: HastNode[]
+}
+
+/**
+ * rehype plugin: a code chip and the punctuation right after it travel together (a nowrap pair),
+ * so a line never opens with `。` or `.` left behind by the chip.
+ */
+function rehypePunctAfterCode() {
+  const walk = (node: HastNode) => {
+    if (!node.children || node.tagName === "pre") return
+    const out: HastNode[] = []
+    for (const child of node.children) {
+      const prev = out[out.length - 1]
+      if (
+        child.type === "text" &&
+        prev?.type === "element" &&
+        prev.tagName === "code" &&
+        /^[。，；：！？、」』）.,;:!?)]/.test(child.value ?? "")
+      ) {
+        out.pop()
+        out.push({
+          type: "element",
+          tagName: "span",
+          properties: { className: ["pk-markdown-code-punct"] },
+          children: [prev, { type: "text", value: child.value![0] }],
+        })
+        if (child.value!.length > 1) out.push({ type: "text", value: child.value!.slice(1) })
+      } else {
+        walk(child)
+        out.push(child)
+      }
+    }
+    node.children = out
+  }
+  return (tree: HastNode) => walk(tree)
+}
+
+const BASE_REHYPE_PLUGINS: RehypePluginList = [rehypePunctAfterCode]
+
 const BASE_REMARK_PLUGINS: PluginList = [
   remarkGfm,
   remarkCjkFriendly,
@@ -496,8 +540,8 @@ function Markdown({
   const rehype = React.useMemo(
     () =>
       inherited.rehypePlugins || rehypePlugins
-        ? [...(inherited.rehypePlugins ?? []), ...(rehypePlugins ?? [])]
-        : undefined,
+        ? [...BASE_REHYPE_PLUGINS, ...(inherited.rehypePlugins ?? []), ...(rehypePlugins ?? [])]
+        : BASE_REHYPE_PLUGINS,
     [inherited.rehypePlugins, rehypePlugins]
   )
   const source = children ?? ""

@@ -33,44 +33,46 @@ import {
   TooltipTrigger,
 } from "@prismshadow/penguin-kit"
 
-const currentUser = "Grace"
+import { person } from "../blocks/demo-data"
+
+const currentUser = person.name
 
 const initialItems = [
   {
     id: "group-1",
     type: "message",
-    sender: "Grace",
+    sender: person.name,
     role: "participant",
-    text: "Can you find out why the upload test is flaky, @mary?",
+    text: "Agent, can you find out why the upload test is flaky?",
   },
   {
     id: "group-2",
     type: "message",
-    sender: "Mary (Agent)",
+    sender: "Agent",
     role: "assistant",
-    text: "It waits a fixed 500 ms for the file input. If @rocky agrees, I'll make it wait for the input instead.",
+    text: "It waits a fixed 500 ms for the file input. If @leo agrees, I’ll make it wait for the input instead.",
   },
   {
     id: "group-3",
     type: "message",
-    sender: "Grace",
+    sender: person.name,
     role: "participant",
-    text: "Can you take a look, @rocky?",
+    text: "Can you take a look, @leo?",
     scrollAnchor: true,
   },
 ] satisfies GroupChatItem[]
 
-const rockyMarker = {
+const leoMarker = {
   id: "group-4",
   type: "event",
-  text: "Rocky has joined the chat",
+  text: "Leo Park joined the chat",
   scrollAnchor: true,
 } satisfies GroupChatItem
 
-const rockyMessage = {
+const leoMessage = {
   id: "group-5",
   type: "message",
-  sender: "Rocky",
+  sender: "Leo Park",
   role: "participant",
   text: "Agreed. The input mounts late on slow machines. Go ahead.",
 } satisfies GroupChatItem
@@ -93,18 +95,18 @@ type GroupChatItem =
 
 export function MessageScrollerGroupChat() {
   const [demoKey, setDemoKey] = React.useState(0)
-  const [rockyTurn, setRockyTurn] = React.useState<
+  const [leoTurn, setLeoTurn] = React.useState<
     "idle" | "marker" | "message"
   >("idle")
   const items =
-    rockyTurn === "message"
-      ? [...initialItems, rockyMarker, rockyMessage]
-      : rockyTurn === "marker"
-        ? [...initialItems, rockyMarker]
+    leoTurn === "message"
+      ? [...initialItems, leoMarker, leoMessage]
+      : leoTurn === "marker"
+        ? [...initialItems, leoMarker]
         : initialItems
   const buttonLabel =
-    rockyTurn === "idle" ? "Add Rocky" : "Send message as Rocky"
-  const isComplete = rockyTurn === "message"
+    leoTurn === "idle" ? "Add Leo Park" : "Send as Leo Park"
+  const isComplete = leoTurn === "message"
 
   return (
     <MessageScrollerProvider>
@@ -121,9 +123,9 @@ export function MessageScrollerGroupChat() {
                       variant="outline"
                       size="icon"
                       aria-label="Reset conversation"
-                      disabled={rockyTurn === "idle"}
+                      disabled={leoTurn === "idle"}
                       onClick={() => {
-                        setRockyTurn("idle")
+                        setLeoTurn("idle")
                         setDemoKey((key) => key + 1)
                       }}
                     />
@@ -164,7 +166,7 @@ export function MessageScrollerGroupChat() {
               type="button"
               disabled={isComplete}
               onClick={() =>
-                setRockyTurn((turn) => (turn === "idle" ? "marker" : "message"))
+                setLeoTurn((turn) => (turn === "idle" ? "marker" : "message"))
               }
               className="w-full"
               variant="secondary"

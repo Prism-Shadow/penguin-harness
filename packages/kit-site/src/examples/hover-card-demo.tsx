@@ -1,8 +1,3 @@
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@prismshadow/penguin-kit"
 import { Button } from "@prismshadow/penguin-kit"
 import {
   HoverCard,
@@ -20,7 +15,7 @@ export default function HoverCardDemo() {
         <div className="font-semibold">@penguin-kit</div>
         <div>The component library behind PenguinHarness.</div>
         <div className="mt-1 text-xs text-muted-foreground">
-          Joined December 2021
+          133 components
         </div>
       </HoverCardContent>
     </HoverCard>

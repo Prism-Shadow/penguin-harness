@@ -179,6 +179,8 @@ interface KitStrings {
   message: string
   /** ModelSelectorContent and ModelSelectorDialog's name. */
   chooseModel: string
+  /** ModelSelectorDialog's description, read after its name. */
+  chooseModelDescription: string
   /** Read after the chosen model's name in ModelSelectorTrigger ("GPT-5, model"). */
   modelSuffix: string
   /** ContextContent's name. */
@@ -419,6 +421,7 @@ const en: KitStrings = {
   planProgress: "{done} of {total} done",
   message: "Message",
   chooseModel: "Choose a model",
+  chooseModelDescription: "Type to search; Enter picks the highlighted model.",
   modelSuffix: ", model",
   contextWindow: "Context window",
   contextInput: "Input",
@@ -621,6 +624,7 @@ const zh: KitStrings = {
   planProgress: "{done} / {total} 步已完成",
   message: "消息",
   chooseModel: "选择模型",
+  chooseModelDescription: "输入以搜索，按 Enter 选择高亮的模型。",
   modelSuffix: "，模型",
   contextWindow: "上下文窗口",
   contextInput: "输入",

@@ -59,7 +59,7 @@ export function ItemAvatar() {
             </Avatar>
           </div>
         </ItemMedia>
-        <ItemContent>
+        <ItemContent className="basis-56">
           <ItemTitle>3 teammates not invited</ItemTitle>
           <ItemDescription>
             Mira, Leo and Sam can’t see this Project yet.

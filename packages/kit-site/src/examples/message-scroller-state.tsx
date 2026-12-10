@@ -42,7 +42,7 @@ export function MessageScrollerState() {
           <MessageScroller>
             <StatusBar />
             <MessageScrollerViewport aria-label="Messages, state example">
-              <MessageScrollerContent className="gap-4 p-4 pt-12">
+              <MessageScrollerContent className="gap-4 p-4 pt-20 sm:pt-12">
                 {messages.map((message) => (
                   <MessageScrollerItem
                     key={message.id}

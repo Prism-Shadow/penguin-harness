@@ -18,6 +18,7 @@ import {
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
+  Markdown,
   Message,
   MessageContent,
   MessageScroller,
@@ -58,6 +59,8 @@ type ChatMessage = {
   id: string
   role: "user" | "assistant"
   text: string
+  /** The reply is still arriving. */
+  streaming?: boolean
 }
 
 type ChatStatus = "ready" | "submitted" | "streaming"
@@ -93,7 +96,7 @@ function useScriptedChat(script: ChatMessage[], initialCount = 0) {
 
   const messages =
     status === "streaming" && reply
-      ? [...script.slice(0, count), { ...reply, text: reply.text.slice(0, streamed) }]
+      ? [...script.slice(0, count), { ...reply, text: reply.text.slice(0, streamed), streaming: true }]
       : script.slice(0, count)
 
   return {
@@ -121,7 +124,7 @@ const script: ChatMessage[] = [
   {
     id: "anim-1-assistant",
     role: "assistant",
-    text: "Two sessions are waiting. `Fix the flaky upload test` wants to run `gh pr create` on build-box-02, and `Migrate the docs site` wants to write 14 files under `packages/docs`.\n\nBoth have been waiting for less than ten minutes.",
+    text: "Two sessions are waiting. `Fix the flaky upload test` wants to run `gh pr create` on `build-box-02`, and `Migrate the docs site` wants to write 14 files under `packages/docs`.\n\nBoth have been waiting for less than ten minutes.",
   },
   {
     id: "anim-2-user",
@@ -248,30 +251,6 @@ export function MessageScrollerAnimation() {
   )
 }
 
-/** Splits a reply into paragraphs and renders `inline code`. */
-function MessageText({ text }: { text: string }) {
-  return text
-    .split(/\n\s*\n/)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean)
-    .map((paragraph, index) => (
-      <p key={index} className="whitespace-pre-wrap">
-        {paragraph.split(/(`[^`]+`)/).map((piece, pieceIndex) =>
-          /^`[^`]+`$/.test(piece) ? (
-            <code
-              key={pieceIndex}
-              className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]"
-            >
-              {piece.slice(1, -1)}
-            </code>
-          ) : (
-            piece
-          )
-        )}
-      </p>
-    ))
-}
-
 function ChatRow({
   message,
   scrollAnchor,
@@ -293,8 +272,10 @@ function ChatRow({
       <Message align={isUser ? "end" : "start"}>
         <MessageContent>
           <Bubble variant={isUser ? "muted" : "ghost"} align={isUser ? "end" : "start"}>
-            <BubbleContent className="space-y-2">
-              <MessageText text={message.text} />
+            <BubbleContent>
+              <Markdown size="sm" streaming={message.streaming}>
+                {message.text}
+              </Markdown>
             </BubbleContent>
           </Bubble>
         </MessageContent>

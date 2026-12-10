@@ -56,8 +56,7 @@ export function MessageAvatarDemo() {
           <BubbleGroup>
             <Bubble variant="muted">
               <BubbleContent>
-                This line in the log:{" "}
-                <code className="font-mono">
+                This line in the log: <code className="font-mono">
                   ERR_PNPM_FETCH_404 @acme/ui@2.1.0
                 </code>
               </BubbleContent>

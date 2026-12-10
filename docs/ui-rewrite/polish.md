@@ -304,3 +304,8 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 
 - **Terminal-style blocks wrap inside names at 390**: code-block's lint output breaks `message-/list.tsx` and the dock terminal breaks `--repeat-each` from its `20`. Both wrap on purpose (the `wrap` toggle is on), and a wrapping terminal breaks where the browser can. The non-wrapping variants scroll instead.
 - **Chinese dates read spaced on screen but are unspaced in the DOM** (「2026年12月12日」): the browser's `text-autospace` adds the gap. The rt scan and AutoCorrect see the literal string; no change needed unless we drop autospace.
+
+## V3 R5 components b (editable-text to permission-rule)
+
+- **Message scroller replies can split a number from its unit at 390** ("200 / ms" in the upload-suite reply). The text is a shared zh.json key across five demos; a no-break space there would ride along into every copy. Not raised by the reviewer.
+- **The model-selector dropdown trigger joins "Effort" and its value with `{" "}`**, which reads 「思考等级 中」 in innerText. On screen the space is inside an inline-flex with a gap, so nothing shows; left alone.

@@ -39,7 +39,7 @@ export function FindBarClose() {
           The agent host keeps one process per machine. It restarts on its own after a crash and
           reports the crash in the session that was running.
         </p>
-        <p>To restart the host by hand, stop it from the machine's menu and start it again.</p>
+        <p>To restart the host by hand, stop it from the machine’s menu and start it again.</p>
       </Typography>
     </div>
   )

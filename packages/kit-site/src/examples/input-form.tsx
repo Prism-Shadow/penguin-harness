@@ -40,7 +40,7 @@ export function InputForm() {
             Invoices are sent here.
           </FieldDescription>
         </Field>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="form-phone">Phone</FieldLabel>
             <Input id="form-phone" type="tel" placeholder="+1 (555) 123-4567" />

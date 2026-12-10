@@ -33,7 +33,7 @@ export default function FloatingPanelPlacementDemo() {
                 container={stage}
                 initialFocus={(type) => Boolean(type)}
                 placement={placement.value}
-                className="absolute h-48 w-72 min-w-0 max-w-[calc(100%-2rem)]"
+                className="absolute h-36 min-h-36 w-72 min-w-0 max-w-[calc(100%-2rem)] sm:h-48 sm:min-h-48"
               >
                 <FloatingPanelHeader>
                   <FloatingPanelTitle>Task output</FloatingPanelTitle>

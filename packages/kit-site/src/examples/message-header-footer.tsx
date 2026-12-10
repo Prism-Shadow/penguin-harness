@@ -11,7 +11,7 @@ export function MessageHeaderFooterDemo() {
     <div className="flex w-full max-w-sm flex-col gap-8 py-12">
       <Message>
         <MessageContent>
-          <MessageHeader>Olivia</MessageHeader>
+          <MessageHeader>Leo Park</MessageHeader>
           <Bubble variant="muted">
             <BubbleContent>I already checked the logs.</BubbleContent>
           </Bubble>

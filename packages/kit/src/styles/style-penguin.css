@@ -4211,6 +4211,15 @@
     @apply min-w-24 align-top whitespace-normal wrap-break-word;
   }
 
+  /* A code chip keeps the punctuation after it on its own line (rehypePunctAfterCode). */
+  .pk-markdown-code-punct {
+    @apply whitespace-nowrap;
+
+    & > code {
+      @apply whitespace-normal;
+    }
+  }
+
   /* The streaming caret: a thin bar after the last text while the reply arrives. */
   .pk-markdown[data-streaming] {
     & > :where(p, h1, h2, h3, h4, h5, h6, blockquote):last-child::after,

@@ -1,6 +1,6 @@
 import { ChevronRightIcon, FolderIcon } from "lucide-react"
 
-import { GlideHighlight, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from "@prismshadow/penguin-kit"
+import { GlideHighlight, Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle, Truncate } from "@prismshadow/penguin-kit"
 
 const projects = [
   { name: "penguin-harness", path: "~/Developer/penguin-harness" },
@@ -19,7 +19,9 @@ export default function GlideHighlightDemo() {
           </ItemMedia>
           <ItemContent>
             <ItemTitle>{p.name}</ItemTitle>
-            <ItemDescription className="font-mono">{p.path}</ItemDescription>
+            <ItemDescription className="font-mono">
+              <Truncate position="middle">{p.path}</Truncate>
+            </ItemDescription>
           </ItemContent>
           <ItemActions>
             <ChevronRightIcon className="text-muted-foreground size-4" />

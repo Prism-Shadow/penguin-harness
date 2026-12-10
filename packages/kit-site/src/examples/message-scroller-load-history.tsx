@@ -13,6 +13,7 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
+  Markdown,
   Marker,
   MarkerContent,
   Message,
@@ -58,7 +59,7 @@ const history: ChatMessage[] = [
   {
     id: "hist-4-assistant",
     role: "assistant",
-    text: "Not yet. Queue depth is falling since retry concurrency was lowered, and the oldest pending job is under five minutes old.\n\nThe rollback is prepared on build-box-02 if the queue starts climbing again.",
+    text: "Not yet. Queue depth is falling since retry concurrency was lowered, and the oldest pending job is under five minutes old.\n\nThe rollback is prepared on `build-box-02` if the queue starts climbing again.",
   },
   { id: "hist-5-user", role: "user", text: "Keep watching for anything customers can see." },
   {
@@ -144,30 +145,6 @@ export function MessageScrollerLoadHistory() {
   )
 }
 
-/** Splits a reply into paragraphs and renders `inline code`. */
-function MessageText({ text }: { text: string }) {
-  return text
-    .split(/\n\s*\n/)
-    .map((paragraph) => paragraph.trim())
-    .filter(Boolean)
-    .map((paragraph, index) => (
-      <p key={index} className="whitespace-pre-wrap">
-        {paragraph.split(/(`[^`]+`)/).map((piece, pieceIndex) =>
-          /^`[^`]+`$/.test(piece) ? (
-            <code
-              key={pieceIndex}
-              className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]"
-            >
-              {piece.slice(1, -1)}
-            </code>
-          ) : (
-            piece
-          )
-        )}
-      </p>
-    ))
-}
-
 function ChatRow({
   message,
   scrollAnchor,
@@ -188,8 +165,8 @@ function ChatRow({
       <Message align={isUser ? "end" : "start"}>
         <MessageContent>
           <Bubble variant={isUser ? "muted" : "ghost"} align={isUser ? "end" : "start"}>
-            <BubbleContent className="space-y-2">
-              <MessageText text={message.text} />
+            <BubbleContent>
+              <Markdown size="sm">{message.text}</Markdown>
             </BubbleContent>
           </Bubble>
         </MessageContent>
