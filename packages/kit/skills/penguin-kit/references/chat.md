@@ -274,7 +274,7 @@ PromptInput
 
 ## Attachment
 
-Displays a file or image attachment with media, metadata, upload state, and actions.
+A file attached to a message, while it uploads and after, with its preview, size and actions.
 
 - Exports: `Attachment`, `AttachmentGroup`, `AttachmentMedia`, `AttachmentContent`, `AttachmentTitle`, `AttachmentDescription`, `AttachmentActions`, `AttachmentAction`, `AttachmentTrigger`, `attachmentVariants`, `attachmentMediaVariants`
 - Full page, every example's source inline: `/docs/components/attachment.md` on the kit site
@@ -303,11 +303,11 @@ import {
     <FileTextIcon />
   </AttachmentMedia>
   <AttachmentContent>
-    <AttachmentTitle>sales-dashboard.pdf</AttachmentTitle>
-    <AttachmentDescription>PDF · 2.4 MB</AttachmentDescription>
+    <AttachmentTitle>build-log.txt</AttachmentTitle>
+    <AttachmentDescription>Text · 18 KB</AttachmentDescription>
   </AttachmentContent>
   <AttachmentActions>
-    <AttachmentAction aria-label="Remove sales-dashboard.pdf">
+    <AttachmentAction aria-label="Remove build-log.txt">
       <XIcon />
     </AttachmentAction>
   </AttachmentActions>

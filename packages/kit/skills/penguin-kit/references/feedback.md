@@ -6,7 +6,7 @@ Import every part from `@prismshadow/penguin-kit`. Each `##` is one component; i
 
 ## Alert
 
-Displays a callout for user attention.
+A message in the page that stays until the problem it reports is gone.
 
 - Exports: `Alert`, `AlertBanner`, `AlertTitle`, `AlertDescription`, `AlertAction`, `alertVariants`
 - Full page, every example's source inline: `/docs/components/alert.md` on the kit site

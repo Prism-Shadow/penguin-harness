@@ -62,7 +62,7 @@ Use the `variant="line"` prop on `TabsList` for a line style.
 
 ## Accordion
 
-A vertically stacked set of interactive headings that each reveal a section of content.
+Headings that each open a section below them, for FAQs and settings that most people skip.
 
 - Exports: `Accordion`, `AccordionItem`, `AccordionTrigger`, `AccordionContent`
 - Base UI: https://base-ui.com/react/components/accordion
@@ -143,7 +143,7 @@ Collapsible
 
 ## Breadcrumb
 
-Displays the path to the current resource using a hierarchy of links.
+The path to the current page, each step a link back up.
 
 - Exports: `Breadcrumb`, `BreadcrumbList`, `BreadcrumbItem`, `BreadcrumbLink`, `BreadcrumbPage`, `BreadcrumbSeparator`, `BreadcrumbEllipsis`, `BreadcrumbTrail`
 - Types: `BreadcrumbTrailItem`
@@ -166,17 +166,17 @@ import {
 <Breadcrumb>
   <BreadcrumbList>
     <BreadcrumbItem>
-      <BreadcrumbLink render={<a href="/" />}>Home</BreadcrumbLink>
+      <BreadcrumbLink render={<a href="/projects" />}>Projects</BreadcrumbLink>
     </BreadcrumbItem>
     <BreadcrumbSeparator />
     <BreadcrumbItem>
-      <BreadcrumbLink render={<a href="/components" />}>
-        Components
+      <BreadcrumbLink render={<a href="/projects/penguin-harness" />}>
+        penguin-harness
       </BreadcrumbLink>
     </BreadcrumbItem>
     <BreadcrumbSeparator />
     <BreadcrumbItem>
-      <BreadcrumbPage>Breadcrumb</BreadcrumbPage>
+      <BreadcrumbPage>Sessions</BreadcrumbPage>
     </BreadcrumbItem>
   </BreadcrumbList>
 </Breadcrumb>
@@ -532,7 +532,7 @@ import { AspectRatio } from "@prismshadow/penguin-kit"
 
 ## Carousel
 
-A carousel with motion and swipe built using Embla.
+Slides that scroll sideways, one or a few at a time, by swipe or buttons.
 
 - Exports: `Carousel`, `CarouselContent`, `CarouselItem`, `CarouselPrevious`, `CarouselNext`, `useCarousel`
 - Types: `CarouselApi`
@@ -580,7 +580,7 @@ Carousel
 
 ## Direction
 
-A provider component that sets the text direction for your application.
+Sets left-to-right or right-to-left for the kit’s components in a subtree.
 
 - Base UI: https://base-ui.com/react/utils/direction-provider
 - Full page, every example's source inline: `/docs/components/direction.md` on the kit site

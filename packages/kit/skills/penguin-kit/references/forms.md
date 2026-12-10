@@ -411,7 +411,7 @@ NativeSelect
 
 ## Combobox
 
-Autocomplete input with a list of suggestions.
+A field that filters a long list as the person types, such as models or machines.
 
 - Exports: `Combobox`, `ComboboxInput`, `ComboboxContent`, `ComboboxList`, `ComboboxItem`, `ComboboxGroup`, `ComboboxLabel`, `ComboboxCollection`, `ComboboxEmpty`, `ComboboxSeparator`, `ComboboxChips`, `ComboboxChip`, `ComboboxChipsInput`, `ComboboxTrigger`, `ComboboxValue`, `useComboboxAnchor`, `ComboboxClear`
 - Base UI: https://base-ui.com/react/components/combobox
@@ -510,7 +510,7 @@ Combobox
 
 ## Checkbox
 
-A control that allows the user to toggle between checked and not checked.
+Turns one option on or off, or picks several from a list.
 
 - Exports: `Checkbox`
 - Base UI: https://base-ui.com/react/components/checkbox

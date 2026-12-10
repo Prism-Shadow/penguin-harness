@@ -198,7 +198,7 @@ Every component, grouped as on the kit site. Each group's reference holds the ex
 Reference: [references/actions.md](references/actions.md)
 
 - **Button** ([button](references/actions.md#button)): Starts an action. A link can borrow its look.
-- **Button Group** ([button-group](references/actions.md#button-group)): A container that groups related buttons together with consistent styling.
+- **Button Group** ([button-group](references/actions.md#button-group)): Related buttons joined into one control, such as a split button.
 - **Toggle** ([toggle](references/actions.md#toggle)): A button that stays pressed, such as Bold.
 - **Toggle Group** ([toggle-group](references/actions.md#toggle-group)): A row of toggles where one or several stay pressed, such as filters or text styles.
 - **Copy Button** ([copy-button](references/actions.md#copy-button)): A button that copies text to the clipboard and confirms it in place.
@@ -219,8 +219,8 @@ Reference: [references/forms.md](references/forms.md)
 - **Number Input** ([number-input](references/forms.md#number-input)): A number box with minus and plus buttons, keyboard stepping and an optional unit.
 - **Select** ([select](references/forms.md#select)): Pick one value from a list behind a button, when there are too many to show.
 - **Native Select** ([native-select](references/forms.md#native-select)): The browser’s own select, styled like the kit.
-- **Combobox** ([combobox](references/forms.md#combobox)): Autocomplete input with a list of suggestions.
-- **Checkbox** ([checkbox](references/forms.md#checkbox)): A control that allows the user to toggle between checked and not checked.
+- **Combobox** ([combobox](references/forms.md#combobox)): A field that filters a long list as the person types, such as models or machines.
+- **Checkbox** ([checkbox](references/forms.md#checkbox)): Turns one option on or off, or picks several from a list.
 - **Radio Group** ([radio-group](references/forms.md#radio-group)): Pick exactly one of a few options that should all stay in view.
 - **Switch** ([switch](references/forms.md#switch)): Turns a setting on or off, and the change takes effect at once.
 - **Slider** ([slider](references/forms.md#slider)): Set a number in a range by dragging, such as volume or temperature.
@@ -245,7 +245,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Table** ([table](references/data-display.md#table)): Rows and columns of data, with an optional caption and footer.
 - **Data Table** ([data-table](references/data-display.md#data-table)): Sortable, filterable tables built with TanStack Table.
 - **Badge** ([badge](references/data-display.md#badge)): A small label for a status, a count or a tag.
-- **Avatar** ([avatar](references/data-display.md#avatar)): An image element with a fallback for representing the user.
+- **Avatar** ([avatar](references/data-display.md#avatar)): A person’s or an agent’s picture, with their initials until it loads.
 - **Typography** ([typography](references/data-display.md#typography)): Styles for headings, body text, lists, quotes, tables and code.
 - **Empty** ([empty](references/data-display.md#empty)): What a list or panel shows when there’s nothing in it yet.
 - **Skeleton** ([skeleton](references/data-display.md#skeleton)): Shapes that hold the layout while content loads, so nothing jumps when it arrives.
@@ -268,7 +268,7 @@ Reference: [references/data-display.md](references/data-display.md)
 
 Reference: [references/feedback.md](references/feedback.md)
 
-- **Alert** ([alert](references/feedback.md#alert)): Displays a callout for user attention.
+- **Alert** ([alert](references/feedback.md#alert)): A message in the page that stays until the problem it reports is gone.
 - **Progress** ([progress](references/feedback.md#progress)): How far a task with a known end has got, such as an upload or an install.
 - **Usage Bar** ([usage-bar](references/feedback.md#usage-bar)): One stacked bar that shows how a total splits into its parts.
 - **Spinner** ([spinner](references/feedback.md#spinner)): Shows that something is loading, inline or in a button.
@@ -281,7 +281,7 @@ Reference: [references/feedback.md](references/feedback.md)
 Reference: [references/overlays.md](references/overlays.md)
 
 - **Dialog** ([dialog](references/overlays.md#dialog)): A window over the page for one short task. The page behind waits until it closes.
-- **Alert Dialog** ([alert-dialog](references/overlays.md#alert-dialog)): A modal dialog that interrupts the user with important content and expects a response.
+- **Alert Dialog** ([alert-dialog](references/overlays.md#alert-dialog)): Asks before an action that can’t be undone, and waits for an answer.
 - **Sheet** ([sheet](references/overlays.md#sheet)): A panel that slides in from an edge, for detail or settings beside the page.
 - **Drawer** ([drawer](references/overlays.md#drawer)): A panel that slides in from an edge of the screen and swipes away.
 - **Popover** ([popover](references/overlays.md#popover)): A panel that opens from a button, for a short note or a few settings beside it.
@@ -290,16 +290,16 @@ Reference: [references/overlays.md](references/overlays.md)
 - **Dropdown Menu** ([dropdown-menu](references/overlays.md#dropdown-menu)): A list of actions or options that opens from a button.
 - **Context Menu** ([context-menu](references/overlays.md#context-menu)): The actions for what’s under the pointer, opened with a right-click or a long press.
 - **Menubar** ([menubar](references/overlays.md#menubar)): A desktop app’s row of window menus.
-- **Command** ([command](references/overlays.md#command)): Command menu for search and quick actions.
+- **Command** ([command](references/overlays.md#command)): A searchable list of actions, opened from the keyboard.
 
 ### Navigation and layout
 
 Reference: [references/navigation.md](references/navigation.md)
 
 - **Tabs** ([tabs](references/navigation.md#tabs)): Switch between views of the same thing, one panel at a time.
-- **Accordion** ([accordion](references/navigation.md#accordion)): A vertically stacked set of interactive headings that each reveal a section of content.
+- **Accordion** ([accordion](references/navigation.md#accordion)): Headings that each open a section below them, for FAQs and settings that most people skip.
 - **Collapsible** ([collapsible](references/navigation.md#collapsible)): Shows and hides one panel under its trigger.
-- **Breadcrumb** ([breadcrumb](references/navigation.md#breadcrumb)): Displays the path to the current resource using a hierarchy of links.
+- **Breadcrumb** ([breadcrumb](references/navigation.md#breadcrumb)): The path to the current page, each step a link back up.
 - **Pagination** ([pagination](references/navigation.md#pagination)): Page links with previous and next, for a list too long for one screen.
 - **Navigation Menu** ([navigation-menu](references/navigation.md#navigation-menu)): Top-level links that open panels of destinations, for an app or site header.
 - **Sidebar** ([sidebar](references/navigation.md#sidebar)): The app’s side navigation, which collapses to icons or slides off-canvas.
@@ -307,8 +307,8 @@ Reference: [references/navigation.md](references/navigation.md)
 - **Scroll Area** ([scroll-area](references/navigation.md#scroll-area)): A scrolling region with a thin scrollbar that looks the same in every browser.
 - **Separator** ([separator](references/navigation.md#separator)): A hairline between groups of content.
 - **Aspect Ratio** ([aspect-ratio](references/navigation.md#aspect-ratio)): Keeps media at a fixed width-to-height ratio as it resizes.
-- **Carousel** ([carousel](references/navigation.md#carousel)): A carousel with motion and swipe built using Embla.
-- **Direction** ([direction](references/navigation.md#direction)): A provider component that sets the text direction for your application.
+- **Carousel** ([carousel](references/navigation.md#carousel)): Slides that scroll sideways, one or a few at a time, by swipe or buttons.
+- **Direction** ([direction](references/navigation.md#direction)): Sets left-to-right or right-to-left for the kit’s components in a subtree.
 - **Stepper** ([stepper](references/navigation.md#stepper)): The steps of a process and where it stands.
 - **Toc** ([toc](references/navigation.md#toc)): A page’s table of contents that follows the section being read.
 - **Sortable List** ([sortable-list](references/navigation.md#sortable-list)): A list people put in order by dragging, or from the keyboard.
@@ -340,7 +340,7 @@ Reference: [references/chat.md](references/chat.md)
 - **Message** ([message](references/chat.md#message)): Lays out one turn of a chat: the avatar, the side and the sender’s name around a Bubble.
 - **Bubble** ([bubble](references/chat.md#bubble)): One message in a conversation, aligned to the side of who sent it.
 - **Prompt Input** ([prompt-input](references/chat.md#prompt-input)): A message field with attachments and a toolbar, whose send button turns into stop.
-- **Attachment** ([attachment](references/chat.md#attachment)): Displays a file or image attachment with media, metadata, upload state, and actions.
+- **Attachment** ([attachment](references/chat.md#attachment)): A file attached to a message, while it uploads and after, with its preview, size and actions.
 - **Reasoning** ([reasoning](references/chat.md#reasoning)): The model’s thinking, streamed in one line with a clock, then folded to “Thought for 12s”.
 - **Tool** ([tool](references/chat.md#tool)): One tool call the agent makes, with its input, output, errors and approval.
 - **Confirmation** ([confirmation](references/chat.md#confirmation)): Asks a person to allow or deny a tool call.

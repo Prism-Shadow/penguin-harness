@@ -23,7 +23,7 @@ import { Button } from "@prismshadow/penguin-kit"
 
 ## Button Group
 
-A container that groups related buttons together with consistent styling.
+Related buttons joined into one control, such as a split button.
 
 - Exports: `ButtonGroup`, `ButtonGroupSeparator`, `ButtonGroupText`, `buttonGroupVariants`
 - Full page, every example's source inline: `/docs/components/button-group.md` on the kit site

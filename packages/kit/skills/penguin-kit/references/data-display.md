@@ -302,7 +302,7 @@ import { Badge } from "@prismshadow/penguin-kit"
 
 ## Avatar
 
-An image element with a fallback for representing the user.
+A person’s or an agent’s picture, with their initials until it loads.
 
 - Exports: `Avatar`, `AvatarImage`, `AvatarFallback`, `AvatarGroup`, `AvatarGroupCount`, `AvatarBadge`
 - Base UI: https://base-ui.com/react/components/avatar

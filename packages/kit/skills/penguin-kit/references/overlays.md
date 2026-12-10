@@ -57,7 +57,7 @@ Dialog
 
 ## Alert Dialog
 
-A modal dialog that interrupts the user with important content and expects a response.
+Asks before an action that can’t be undone, and waits for an answer.
 
 - Exports: `AlertDialog`, `AlertDialogAction`, `AlertDialogCancel`, `AlertDialogContent`, `AlertDialogDescription`, `AlertDialogFooter`, `AlertDialogHeader`, `AlertDialogMedia`, `AlertDialogOverlay`, `AlertDialogPortal`, `AlertDialogTitle`, `AlertDialogTrigger`
 - Base UI: https://base-ui.com/react/components/alert-dialog
@@ -619,7 +619,7 @@ Menubar
 
 ## Command
 
-Command menu for search and quick actions.
+A searchable list of actions, opened from the keyboard.
 
 - Exports: `Command`, `CommandDialog`, `CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandItem`, `CommandShortcut`, `CommandSeparator`
 - Base UI: https://github.com/dip/cmdk
