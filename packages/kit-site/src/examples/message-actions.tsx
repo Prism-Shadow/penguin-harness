@@ -20,8 +20,7 @@ export function MessageActionsDemo() {
         <MessageContent>
           <Bubble variant="muted">
             <BubbleContent>
-              The install fails in one package:{" "}
-              <code className="font-mono">packages/shared</code>
+              The install fails in one package: <code className="font-mono">packages/shared</code>
             </BubbleContent>
           </Bubble>
           <MessageFooter>

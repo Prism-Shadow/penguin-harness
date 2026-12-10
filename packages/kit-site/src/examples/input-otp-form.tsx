@@ -65,8 +65,7 @@ export function InputOTPForm() {
             Verify
           </Button>
           <div className="text-sm text-muted-foreground">
-            Having trouble signing in?{" "}
-            <a
+            Having trouble signing in? <a
               href="#"
               className="underline underline-offset-4 transition-colors hover:text-primary"
             >
