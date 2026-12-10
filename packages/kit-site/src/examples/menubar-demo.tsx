@@ -15,6 +15,8 @@ import {
   MenubarTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { projects } from "../blocks/demo-data"
+
 export default function MenubarDemo() {
   return (
     <Menubar>
@@ -36,9 +38,9 @@ export default function MenubarDemo() {
               <MenubarSubTrigger>Move to Project</MenubarSubTrigger>
               <MenubarSubContent>
                 <MenubarGroup>
-                  <MenubarItem>penguin-harness</MenubarItem>
-                  <MenubarItem>billing-api</MenubarItem>
-                  <MenubarItem>docs-site</MenubarItem>
+                  {projects.map((p) => (
+                    <MenubarItem key={p}>{p}</MenubarItem>
+                  ))}
                 </MenubarGroup>
               </MenubarSubContent>
             </MenubarSub>

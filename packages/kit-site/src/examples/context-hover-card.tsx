@@ -8,25 +8,23 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Progress, useKitLocale } from "@prismshadow/penguin-kit"
 
-const usage = {
-  input: 8420,
-  output: 1260,
-  reasoning: 980,
-  limit: 200000,
-}
+import { contextWindowK, sessions } from "../blocks/demo-data"
 
-const used = usage.input + usage.output + usage.reasoning
+// The session in the Context demo (Fix flaky e2e in session list), against the model’s window.
+const usage = { ...sessions.fixFlaky.context!, limit: contextWindowK * 1000 }
+
+const used = usage.input + usage.output + usage.reasoning + usage.cached
 const percent = Math.round((used / usage.limit) * 100)
-
 
 const rows = [
   { label: "Input", value: usage.input },
   { label: "Output", value: usage.output },
   { label: "Reasoning", value: usage.reasoning },
+  { label: "Cache", value: usage.cached },
 ]
 
 export function ContextHoverCard() {
-  // Compact counts in the KitProvider locale, as Context shows them: 10.7K in en, 1.1万 in zh.
+  // Compact counts in the KitProvider locale, as Context shows them: 82.5K in en, 8.3万 in zh.
   const locale = useKitLocale()
   const { format: formatTokens } = new Intl.NumberFormat(locale === "zh" ? "zh-CN" : "en", {
     notation: "compact",

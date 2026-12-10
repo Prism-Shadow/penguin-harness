@@ -14,8 +14,10 @@ import {
   PopoverTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { today } from "../blocks/demo-data"
+
 /**
- * The range in the page's language: "Dec 10 – 17, 2026", or 「2026年12月10日 – 12月17日」
+ * The range in the page's language: "Jun 30 – Jul 7, 2026", or 「2026年6月30日 – 7月7日」
  * (Chinese formatRange falls back to slashes, so the two ends are written out).
  */
 function formatRange(from: Date, to: Date | undefined, locale: string) {
@@ -33,8 +35,8 @@ function formatRange(from: Date, to: Date | undefined, locale: string) {
 export function DatePickerWithRange() {
   const locale = useKitLocale()
   const [date, setDate] = React.useState<DateRange | undefined>({
-    from: new Date(),
-    to: addDays(new Date(), 7),
+    from: today,
+    to: addDays(today, 7),
   })
 
   return (
@@ -61,6 +63,7 @@ export function DatePickerWithRange() {
           <Calendar
             mode="range"
             defaultMonth={date?.from}
+            today={today}
             selected={date}
             onSelect={setDate}
             numberOfMonths={2}

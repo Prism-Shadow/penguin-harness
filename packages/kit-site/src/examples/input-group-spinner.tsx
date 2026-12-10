@@ -8,6 +8,8 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Spinner } from "@prismshadow/penguin-kit"
 
+import { machines, models } from "../blocks/demo-data"
+
 export default function InputGroupSpinner() {
   return (
     <div className="grid w-full max-w-sm gap-4">
@@ -18,13 +20,13 @@ export default function InputGroupSpinner() {
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder="Connecting to build-box-02…" />
+        <InputGroupInput placeholder={`Connecting to ${machines.buildBox.name}…`} />
         <InputGroupAddon>
           <Spinner />
         </InputGroupAddon>
       </InputGroup>
       <InputGroup>
-        <InputGroupInput placeholder="Fix flaky upload test" />
+        <InputGroupInput placeholder="Fix the flaky upload test" />
         <InputGroupAddon align="inline-end">
           <InputGroupText>Saving…</InputGroupText>
           <Spinner />
@@ -37,7 +39,7 @@ export default function InputGroupSpinner() {
         </InputGroupAddon>
         <InputGroupAddon align="inline-end">
           <InputGroupText className="text-muted-foreground">
-            3 of 12
+            {`3 of ${Object.keys(models).length}`}
           </InputGroupText>
         </InputGroupAddon>
       </InputGroup>

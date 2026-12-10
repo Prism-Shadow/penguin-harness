@@ -11,7 +11,7 @@ export default defineConfig({
     run_command: "ask",
     read_file: "allow",
   },
-  budget: { daily: 20 },
+  budget: { weekly: 50 },
 })
 `
 

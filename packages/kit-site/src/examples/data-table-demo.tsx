@@ -28,6 +28,8 @@ import {
   TableRow,
 } from "@prismshadow/penguin-kit"
 
+import { machines, sessionCost, sessions, type Session as SessionData } from "../blocks/demo-data"
+
 type Session = {
   id: string
   title: string
@@ -36,14 +38,21 @@ type Session = {
   cost: number
 }
 
+const row = (session: SessionData, title: string, machine: string): Session => ({
+  id: session.id,
+  title,
+  machine,
+  status: session.status,
+  cost: sessionCost(session),
+})
+
+// The sessions with a cost so far: the ones the dashboard lists by tokens.
 const data: Session[] = [
-  { id: "ses_8f2k1", title: "Fix the flaky upload test", machine: "This Mac", status: "running", cost: 0.84 },
-  { id: "ses_3m9x7", title: "Fix flaky e2e in session list", machine: "This Mac", status: "waiting", cost: 0.71 },
-  { id: "ses_7q4n2", title: "Migrate settings forms to Field", machine: "build-box-02", status: "running", cost: 3.71 },
-  { id: "ses_1c6v8", title: "Bump Base UI to 1.6", machine: "build-box-02", status: "failed", cost: 0.37 },
-  { id: "ses_5h0p3", title: "Draft release notes for 0.3", machine: "This Mac", status: "done", cost: 0.05 },
-  { id: "ses_9t2r5", title: "Bump Vite and fix the build", machine: "build-box-02", status: "running", cost: 0.58 },
-  { id: "ses_4b8w6", title: "Audit theme-pack importer", machine: "This Mac", status: "done", cost: 2.75 },
+  row(sessions.fixFlaky, "Fix flaky e2e in session list", "This Mac"),
+  row(sessions.migrate, "Migrate settings forms to Field", machines.buildBox.name),
+  row(sessions.bumpBaseUi, "Bump Base UI to 1.6", machines.buildBox.name),
+  row(sessions.releaseNotes, "Draft release notes for 0.3", "This Mac"),
+  row(sessions.auditImporter, "Audit theme-pack importer", "This Mac"),
 ]
 
 const statusLabel: Record<Session["status"], string> = {
@@ -61,7 +70,7 @@ const hideable = [
 
 type HideableColumn = (typeof hideable)[number]["id"]
 
-const PAGE_SIZE = 5
+const PAGE_SIZE = 3
 
 const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
 

@@ -50,7 +50,7 @@ const initialItems = [
     type: "message",
     sender: "Agent",
     role: "assistant",
-    text: "It waits a fixed 500 ms for the file input. If @leo agrees, I’ll make it wait for the input instead.",
+    text: "CI sets a longer upload backoff than the test waits for. If @leo agrees, I’ll pass the backoff to the uploader in the test instead.",
   },
   {
     id: "group-3",
@@ -74,7 +74,7 @@ const leoMessage = {
   type: "message",
   sender: "Leo Park",
   role: "participant",
-  text: "Agreed. The input mounts late on slow machines. Go ahead.",
+  text: "Agreed. The test shouldn’t read the CI settings at all. Go ahead.",
 } satisfies GroupChatItem
 
 type GroupChatItem =

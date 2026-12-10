@@ -7,14 +7,51 @@
 
 export type Lang = "en" | "zh"
 
-/**
- * Versions: the app runs 0.2.19 and is downloading 0.2.20 (the status page); 0.3 is the next
- * release, whose notes and checklist are sessions below. The tools are the ones the repo pins.
- */
-export const versions = { app: "0.2.19", update: "0.2.20", nextRelease: "0.3", pnpm: "10.18.0", vite: "7.3.7" }
-
 /** The person signed in. */
-export const person = { name: "Mia Lin", initials: "ML", email: "mia@example.com" }
+export const person = { name: "Mia Lin", initials: "ML", email: "mia@example.com", username: "mia_lin", avatar: "avatars/02.png" }
+
+/**
+ * Her teammates. None of them is in a Project yet (the invite rows say "3 teammates"); Leo and Ada
+ * have pictures and Mira shows her initials. `handle` is how a chat mentions them.
+ */
+export type Teammate = { name: string; initials: string; email: string; handle: string; avatar?: string; lastActive?: Record<Lang, string> }
+export const teammates = {
+  mira: { name: "Mira Chen", initials: "MC", email: "mira@example.com", handle: "mira" },
+  leo: { name: "Leo Park", initials: "LP", email: "leo@example.com", handle: "leo", avatar: "avatars/03.png" },
+  ada: {
+    name: "Ada Wu", initials: "AW", email: "ada@example.com", handle: "ada", avatar: "avatars/10.png",
+    lastActive: { en: "5 months ago", zh: "5 个月前" },
+  },
+} satisfies Record<string, Teammate>
+export const teammateList: Teammate[] = Object.values(teammates)
+
+/** The three agents, each with its default model. Spend by project splits by these. */
+export const agents = {
+  coder: { name: "Coder", model: "opus" },
+  reviewer: { name: "Reviewer", model: "sonnet" },
+  planner: { name: "Planner", model: "haiku" },
+} as const
+export const agentList = Object.values(agents)
+
+/**
+ * The plugins on the Plugins page. Three installed ones have an update waiting (`pluginUpdates`);
+ * Charts is up to date and every agent uses it.
+ */
+export const plugins = {
+  charts: { name: "Charts", version: "2.4.1", installed: true, update: false },
+  github: { name: "GitHub", version: "1.6.0", installed: true, update: true },
+  webSearch: { name: "Web search", version: "3.0.2", installed: true, update: true },
+  shell: { name: "Shell", version: "1.8.0", installed: true, update: true },
+  notes: { name: "Notes", version: "0.9.4", installed: false, update: false },
+  docs: { name: "Docs", version: "2.1.0", installed: false, update: false },
+}
+export const pluginUpdates = Object.values(plugins).filter((p) => p.update).length
+
+/**
+ * The machine the setup forms add next, on the same network as build-box-02. It isn't connected,
+ * so no list of machines shows it.
+ */
+export const newMachine = { name: "build-box-03", address: "10.0.4.12", user: "mia", port: 22 }
 
 /**
  * The models, by provider name. `brandMark` (site/brand-mark.tsx) maps a provider to its mark.
@@ -42,6 +79,8 @@ type MachineKey = "local" | "buildBox" | "gpuRunner"
 /** The three projects. Spend, sessions and the dashboard's scope all count these. */
 export const projects = ["penguin-harness", "theme-pack", "docs"] as const
 type Project = (typeof projects)[number]
+/** Where a project lives on This Mac: ~/Developer/penguin-harness. */
+export const projectPath = (p: Project) => `~/Developer/${p}`
 
 export type SessionStatus = "running" | "waiting" | "done" | "failed"
 
@@ -62,6 +101,10 @@ export type Session = {
   tokensK?: number
   /** The files it changed, with lines added and removed: every count of its changes adds these up. */
   files?: { path: string; added: number; removed: number }[]
+  /** What fills its context window now, in tokens; cached input is counted apart. */
+  context?: { input: number; output: number; reasoning: number; cached: number }
+  /** The context a compaction took it from and to, in tokens. */
+  compaction?: { before: number; after: number }
   /** What it did, in a sentence or two, where a screen shows more than the title. */
   summary?: Record<Lang, string>
   /** For a waiting session, the command it asks to run and why, the same on every screen. */
@@ -69,10 +112,13 @@ export type Session = {
   unread?: boolean
   scheduled?: boolean
   channel?: boolean
+  /** The session's id, as a share link or a table's ID column shows it. */
+  id: string
 }
 
 const sessionData = {
   migrate: {
+    id: "ses_7q4n2",
     title: { en: "Migrate settings forms to Field", zh: "把设置表单迁移到 Field" },
     project: "penguin-harness", model: "opus", machine: "buildBox", status: "running", when: { ago: 14 }, tokensK: 412,
     files: [
@@ -80,10 +126,13 @@ const sessionData = {
       { path: "packages/web/src/settings/page.tsx", added: 64, removed: 97 },
       { path: "packages/kit/test/field.test.tsx", added: 52, removed: 0 },
     ],
+    compaction: { before: 182_400, after: 23_900 },
   },
   fixFlaky: {
+    id: "ses_3m9x7",
     title: { en: "Fix flaky e2e in session list", zh: "修复会话列表里不稳定的 e2e" },
     project: "penguin-harness", model: "sonnet", machine: "local", status: "waiting", when: { ago: 8 }, tokensK: 188,
+    context: { input: 61_200, output: 14_900, reasoning: 6_400, cached: 1_800 },
     files: [
       { path: "packages/web/src/session-list.tsx", added: 24, removed: 9 },
       { path: "packages/web/test/session-list.spec.ts", added: 12, removed: 3 },
@@ -98,26 +147,37 @@ const sessionData = {
     },
   },
   uploadTest: {
+    id: "ses_8f2k1",
     title: { en: "Fix the flaky upload test", zh: "修复不稳定的上传测试" },
     project: "penguin-harness", model: "opus", machine: "local", status: "running", when: { ago: 0 },
+    files: [
+      { path: "e2e/upload.spec.ts", added: 6, removed: 2 },
+      { path: "e2e/fixtures/files.ts", added: 14, removed: 0 },
+      { path: "playwright.config.ts", added: 1, removed: 1 },
+    ],
   },
   bumpVite: {
+    id: "ses_9t2r5",
     title: { en: "Bump Vite and fix the build", zh: "升级 Vite 并修好构建" },
     project: "penguin-harness", model: "sonnet", machine: "buildBox", status: "running", when: { ago: 3 },
+    files: [{ path: "package.json", added: 2, removed: 2 }],
     summary: {
       en: "The upgrade made the HMR test flaky; it now waits for the reload before it checks the page.",
       zh: "升级后 HMR 测试变得不稳定，现在它会等页面重新加载完再检查。",
     },
   },
   releaseNotes: {
+    id: "ses_5h0p3",
     title: { en: "Draft release notes for 0.3", zh: "起草 0.3 的发布说明" },
     project: "docs", model: "haiku", machine: "local", status: "done", when: { ago: 60 }, tokensK: 54,
   },
   auditImporter: {
+    id: "ses_4b8w6",
     title: { en: "Audit theme-pack importer", zh: "审查主题包导入器" },
     project: "theme-pack", model: "opus", machine: "local", status: "done", when: { ago: 180 }, tokensK: 306,
   },
   windowsInstaller: {
+    id: "ses_2d7j4",
     title: {
       en: "Investigate why the Windows installer leaves an empty program folder behind after an upgrade from 0.2.18",
       zh: "排查 Windows 安装程序从 0.2.18 升级后为什么会留下一个空的程序文件夹，以及卸载时是否也会出现同样的问题",
@@ -130,39 +190,49 @@ const sessionData = {
     },
   },
   releaseChecklist: {
+    id: "ses_6k1m8",
     title: { en: "Release checklist for 0.3", zh: "0.3 版本发布清单" },
     project: "penguin-harness", model: "haiku", machine: "local", status: "done", when: { ago: 124 }, scheduled: true,
   },
   blogCaching: {
+    id: "ses_0w5e3",
     title: { en: "Draft the blog post on prompt caching", zh: "起草关于提示词缓存的博客文章" },
     project: "docs", model: "sonnet", machine: "local", status: "done", when: { ago: 181 },
   },
   dependencyAudit: {
+    id: "ses_3r8u1",
     title: { en: "Nightly dependency audit", zh: "每晚依赖审计" },
     project: "penguin-harness", model: "haiku", machine: "buildBox", status: "done", when: { ago: 556 }, scheduled: true,
   },
   bumpBaseUi: {
+    id: "ses_1c6v8",
     title: { en: "Bump Base UI to 1.6", zh: "把 Base UI 升到 1.6" },
     project: "penguin-harness", model: "sonnet", machine: "buildBox", status: "failed", when: { yesterday: "18:40" }, tokensK: 97,
   },
   telegramProxies: {
+    id: "ses_7y2a9",
     title: { en: "Answer the Telegram question about proxies", zh: "回复 Telegram 上关于代理服务器的问题" },
     project: "docs", model: "haiku", machine: "local", status: "done", when: { yesterday: "16:05" }, channel: true,
   },
   translateDocs: {
+    id: "ses_5n4b6",
     title: { en: "Translate the docs landing page", zh: "翻译文档首页" },
     project: "docs", model: "sonnet", machine: "local", status: "done", when: { day: { en: "Sun", zh: "周日" }, daysAgo: 2 },
   },
   profileTrace: {
+    id: "ses_8g3f0",
     title: { en: "Profile the trace view", zh: "分析 Trace 视图的性能" },
     project: "penguin-harness", model: "opus", machine: "local", status: "done", when: { day: { en: "Jun 12", zh: "6 月 12 日" }, daysAgo: 18 },
   },
   dockBlank: {
+    id: "ses_2x9c7",
     title: { en: "Why is the dock blank on Linux?", zh: "为什么 Linux 上的 Dock 是空的？" },
     project: "penguin-harness", model: "opus", machine: "local", status: "done", when: { day: { en: "Jun 2", zh: "6 月 2 日" }, daysAgo: 28 },
   },
 } satisfies Record<string, Session>
 export type SessionId = keyof typeof sessionData
+/** A session's share link: penguin.ooo/s/ses_3m9x7. */
+export const shareUrl = (s: Session) => `https://penguin.ooo/s/${s.id}`
 
 /**
  * The run the Agent pattern pictures follow (Tool calls, Plan, Streaming, Interrupting, Review and
@@ -197,6 +267,38 @@ export const tokenRefresh = {
 export const sessions: Record<SessionId, Session> = sessionData
 
 const NOW = 11 * 60 + 16
+
+/** Today in the demo world, Tuesday, June 30, 2026, at 11:16: calendars and date pickers open on it. */
+export const today = new Date(2026, 5, 30, 11, 16)
+
+/**
+ * The upload-test story (sessions.uploadTest, running on This Mac): the e2e upload test fails about
+ * one run in five; the check runs it twenty times; the fix goes up as pull request #412.
+ */
+export const uploadStory = {
+  spec: "e2e/upload.spec.ts",
+  failsOneIn: 5,
+  check: { command: "pnpm test e2e/upload.spec.ts --repeat-each 20", runs: 20, seconds: 41.3 },
+  pr: { number: 412, title: { en: "Wait for the file input before upload", zh: "上传前先等待文件输入框就绪" } },
+}
+
+/** The last full `pnpm test` in penguin-harness, the same in every terminal, dock and log. */
+export const testRun = { command: "pnpm test", passed: 128, skipped: 3, seconds: 14.2 }
+
+/** The versions a terminal or config prints: pnpm, Node and the Vite that bumpVite moves to. */
+export const toolchain = { pnpm: "10.18.0", node: "24.18.0", vite: "7.3.7" }
+
+/**
+ * The release out now, 0.2.19 (the status page's version; the Windows installer question upgrades
+ * to it from 0.2.18); 0.2.20 is downloading, and 0.3 is still in draft.
+ */
+export const release = { current: "0.2.19", next: "0.3" }
+
+/** The same versions by what reads them: the app, the update it downloads, the next release and the pinned tools. */
+export const versions = { app: release.current, update: "0.2.20", nextRelease: release.next, pnpm: toolchain.pnpm, vite: toolchain.vite }
+
+/** A model's context window, in thousands of tokens: every Claude 5.5 model has 200K. */
+export const contextWindowK = 200
 
 /** Minutes since a session last did something, for sorting: yesterday at 18:40 is 16h36m ago. */
 export function minutesAgo(s: Session) {
@@ -371,6 +473,9 @@ export function usagePeriod(days: 7 | 30) {
 }
 export type UsagePeriod = ReturnType<typeof usagePeriod>
 
+/** The last thirty days, ending today: "this month" (1,283 sessions, $104.40). */
+export const month = usagePeriod(30)
+
 /** The last seven days, ending today: the dashboard's 7 days and every "last 7 days" card. */
 export const week = usagePeriod(7)
 /** The last seven days of tokens: what the home Model usage card counts. */
@@ -379,15 +484,18 @@ export const weekTokens = week.tokens
 /** Today's cost: the month's cost by today's share of its tokens ($4.85). */
 export const todayCost = costOf(dailyTokensK.slice(-1))
 
-/** The last thirty days: the month the dashboard's 30 days and the month's trends count. */
-export const month = usagePeriod(30)
-
 /** How long the median session ran this month, in minutes: the dashboard's "Median run". */
 export const medianRunMin = 6.4
+
+/** The limits a new session starts with, from the Project's settings: dollars, turns, minutes. */
+export const sessionLimits = { budget: 20, turns: 50, timeoutMin: 30 }
 
 /** The weekly budget: the last seven days' cost against $50 ($30.62, 61%). */
 export const weeklyBudget = { spent: week.cost, limit: 50 }
 export const weeklyBudgetPercent = Math.round((weeklyBudget.spent / weeklyBudget.limit) * 100)
+
+/** The monthly budget, in dollars: runs pause when the month's spend reaches it ($104.40 so far). */
+export const monthlyBudget = 250
 
 /** A change against the period before, as a signed percent with a true minus: +14.3%, −4.1%. */
 export function percentChange(now: number, before: number, digits = 1) {
@@ -405,15 +513,15 @@ export function tokensLabel(n: number, lang: Lang) {
 
 // Facts added by the round 7 demo-data audit of the components plan–video pages, one block per auditor.
 // audit-A facts
-/** The per-session budget a run pauses at, and where it warns: the costliest session, Migrate settings forms to Field, is at $3.71 and 412K tokens, under both. */
-export const sessionBudget = { cost: 5, tokens: 500_000, warnPercent: 80 }
+/** The per-session budget a run pauses at, and where it warns: the dollars are `sessionLimits.budget`; the costliest session, Migrate settings forms to Field, is at $3.71 and 412K tokens, under both. */
+export const sessionBudget = { cost: sessionLimits.budget, tokens: 500_000, warnPercent: 80 }
 /** How far the 0.2.20 download has got: the status page's "Downloading 0.2.20, 64%". */
 export const updateDownloadPercent = 64
 /** The context the composer demos show: Claude Opus 5.5's 200K window, 42.6K of it used by messages, tools and the system prompt. */
-export const composerContext = { max: 200_000, messages: 31_200, tools: 9_800, system: 1_600 }
+export const composerContext = { max: contextWindowK * 1000, messages: 31_200, tools: 9_800, system: 1_600 }
 // audit-B facts
 /** Where the penguin-harness project lives on This Mac: the workspace its sessions run in. */
-export const workspacePath = "~/Developer/penguin-harness"
+export const workspacePath = projectPath("penguin-harness")
 /** The latest reply in the Field migration (Claude Opus 5.5): its input and output tokens and its speed in tokens a second. */
 export const lastReply = { session: "migrate" as SessionId, input: 12_400, output: 1_208, tokensPerSecond: 84 }
 /** That reply's cost: its tokens at its model's rate ($0.12). */
@@ -423,8 +531,8 @@ export const fixFlakyThoughtSeconds = 12
 // audit-C facts
 /** Today's date, for a `dateTime` attribute: Tuesday, June 30, 2026. */
 export const todayISO = "2026-06-30"
-/** The three agents the month's spend splits by, in `spendByProject`'s order. */
-export const agentNames = ["Coder", "Reviewer", "Planner"] as const
+/** The three agents' names, in `spendByProject`'s order. */
+export const agentNames = agentList.map((agent) => agent.name)
 /** The month's spend by agent, summed over the projects: $57.00, $39.00, $8.40 ($104.40 in all). */
 export const agentMonthSpend = agentNames.map((name, i) => ({ name, spent: cents(spendByProject.reduce((a, p) => a + (p.parts[i] ?? 0), 0)) }))
 /** The Field migration (started 11:02 on build-box-02): when it asked to run `pnpm test`, which Mia approved, and when it had changed its 3 files. */
@@ -457,6 +565,6 @@ export const fixFlakyAgents = {
 export const toolTimes = { gitStatus: "0.4s", pnpmTest: "12s", e2e: "4m 12s", timeoutSeconds: 120 }
 // audit-D facts
 /** The Node.js the repo runs on, as `node --version` prints it without the v: the trace demos run it. */
-export const nodeVersion = "24.18.0"
+export const nodeVersion = toolchain.node
 /** The commit the flaky-e2e session made before it asked to push: its spec and sidebar changes. */
 export const fixFlakyCommit = { hash: "4f9c2e1" }

@@ -9,7 +9,7 @@ export function ClampedTextShort() {
       </ClampedText>
       <ClampedText lines={1}>
         <ClampedTextContent className="text-muted-foreground">
-          Last run 4 minutes ago on build-box-02 by mia@example.com, with Claude Sonnet 5.5, 14 tool calls and 2 approvals.
+          Last run 3 minutes ago on build-box-02 by mia@example.com, with Claude Sonnet 5.5.
         </ClampedTextContent>
         <ClampedTextTrigger />
       </ClampedText>

@@ -12,16 +12,18 @@ import {
   TableRow,
 } from "@prismshadow/penguin-kit"
 
+import { sessionCost, sessions, usd } from "../blocks/demo-data"
+
 const tableData = [
-  { id: "1", name: "Fix the flaky upload test", machine: "This Mac", cost: "$0.84" },
-  { id: "2", name: "Migrate settings forms to Field", machine: "build-box-02", cost: "$3.71" },
-  { id: "3", name: "Draft release notes for 0.3", machine: "This Mac", cost: "$0.05" },
-  { id: "4", name: "Bump Base UI to 1.6", machine: "build-box-02", cost: "$0.37" },
-]
+  { session: sessions.fixFlaky, name: "Fix flaky e2e in session list", machine: "This Mac" },
+  { session: sessions.migrate, name: "Migrate settings forms to Field", machine: "build-box-02" },
+  { session: sessions.releaseNotes, name: "Draft release notes for 0.3", machine: "This Mac" },
+  { session: sessions.bumpBaseUi, name: "Bump Base UI to 1.6", machine: "build-box-02" },
+].map(({ session, ...row }) => ({ ...row, id: session.id, cost: usd(sessionCost(session)) }))
 
 export function CheckboxInTable() {
   const [selectedRows, setSelectedRows] = React.useState<Set<string>>(
-    new Set(["1"])
+    new Set([sessions.fixFlaky.id])
   )
 
   const selectAll = selectedRows.size === tableData.length

@@ -12,7 +12,20 @@ import {
   DrawerTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { machines, minutesAgo, sessionChanges, sessions, toolchain } from "../blocks/demo-data"
+
 const SNAP_POINTS = ["31rem", 1]
+
+// The run log of "Bump Vite and fix the build", running on build-box-02.
+const session = sessions.bumpVite
+const changes = sessionChanges(session)
+const log = [
+  `$ pnpm up vite@${toolchain.vite}`,
+  `package.json: +${changes.added} −${changes.removed}`,
+  "$ pnpm build",
+  `vite v${toolchain.vite} building for production...`,
+  "transforming...",
+]
 
 export function DrawerSnapPoints() {
   return (
@@ -24,11 +37,11 @@ export function DrawerSnapPoints() {
         <DrawerHeader>
           <DrawerTitle>Run log</DrawerTitle>
           <DrawerDescription>
-            build-box-02, started 4 minutes ago.
+            {`${machines.buildBox.name}, started ${minutesAgo(session)} minutes ago.`}
           </DrawerDescription>
         </DrawerHeader>
-        <div className="flex-1 p-4">
-          <div className="rounded-2xl bg-muted group-data-[swipe-axis=x]/drawer-popup:size-full group-data-[swipe-axis=y]/drawer-popup:h-80 group-data-[swipe-axis=y]/drawer-popup:w-full" />
+        <div className="min-h-0 flex-1 overflow-auto p-4">
+          <pre className="font-mono text-xs leading-relaxed">{log.join("\n")}</pre>
         </div>
         <DrawerFooter>
           <DrawerClose render={<Button />}>Close</DrawerClose>

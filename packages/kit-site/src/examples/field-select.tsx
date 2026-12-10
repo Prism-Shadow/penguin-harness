@@ -13,8 +13,8 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const items = [
-  { label: "Claude Sonnet 5.5", value: "claude-sonnet-5-5" },
   { label: "Claude Opus 5.5", value: "claude-opus-5-5" },
+  { label: "Claude Sonnet 5.5", value: "claude-sonnet-5-5" },
   { label: "GPT-5", value: "gpt-5" },
   { label: "GPT-5 mini", value: "gpt-5-mini" },
 ]
@@ -23,7 +23,7 @@ export default function FieldSelect() {
   return (
     <Field className="w-full max-w-xs">
       <FieldLabel htmlFor="field-select-model">Default model</FieldLabel>
-      <Select items={items} defaultValue="claude-sonnet-5-5">
+      <Select items={items} defaultValue="claude-opus-5-5">
         <SelectTrigger id="field-select-model">
           <SelectValue />
         </SelectTrigger>

@@ -126,7 +126,7 @@ import {
 <Collapsible>
   <CollapsibleTrigger>Session details</CollapsibleTrigger>
   <CollapsibleContent>
-    Ran on build-box-02 with Claude Sonnet 5.5. Cost $0.84.
+    Ran on build-box-02 with Claude Opus 5.5. Cost $3.71.
   </CollapsibleContent>
 </Collapsible>
 ```
@@ -291,9 +291,9 @@ import {
 <NavigationMenu>
   <NavigationMenuList>
     <NavigationMenuItem>
-      <NavigationMenuTrigger>Item One</NavigationMenuTrigger>
+      <NavigationMenuTrigger>Machines</NavigationMenuTrigger>
       <NavigationMenuContent>
-        <NavigationMenuLink>Link</NavigationMenuLink>
+        <NavigationMenuLink href="#machines/this-mac">This Mac</NavigationMenuLink>
       </NavigationMenuContent>
     </NavigationMenuItem>
   </NavigationMenuList>

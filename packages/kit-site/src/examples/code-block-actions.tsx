@@ -14,8 +14,8 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const output = `$ pnpm lint
-packages/web/src/components/message-list.tsx
-  18:22  error  'messages' is possibly 'undefined'. Add a guard before calling map  @typescript-eslint/no-unsafe-call
+packages/web/src/session-list.tsx
+  18:22  error  'sessions' is possibly 'undefined'. Add a guard before calling map  @typescript-eslint/no-unsafe-call
   42:7   warning  React Hook React.useEffect has a missing dependency: 'scrollToBottom'  react-hooks/exhaustive-deps
 
 ✖ 2 problems (1 error, 1 warning)`

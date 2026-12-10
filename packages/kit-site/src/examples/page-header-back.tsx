@@ -12,6 +12,8 @@ import {
   TabsTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { machines } from "../blocks/demo-data"
+
 export default function PageHeaderBack() {
   return (
     <div className="flex w-full max-w-3xl flex-col gap-4">
@@ -21,8 +23,8 @@ export default function PageHeaderBack() {
       </Button>
       <PageHeader>
         <PageHeaderContent>
-          <PageHeaderTitle>build-box-02</PageHeaderTitle>
-          <PageHeaderDescription>Connected over SSH · 2 sessions running</PageHeaderDescription>
+          <PageHeaderTitle>{machines.buildBox.name}</PageHeaderTitle>
+          <PageHeaderDescription>{`Connected over SSH · ${machines.buildBox.sessions} sessions running`}</PageHeaderDescription>
         </PageHeaderContent>
         <PageHeaderActions>
           <Button variant="outline">Disconnect</Button>

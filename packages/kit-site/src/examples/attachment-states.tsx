@@ -18,6 +18,12 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Spinner } from "@prismshadow/penguin-kit"
 
+import { sessions, uploadStory } from "../blocks/demo-data"
+
+// The upload story's files (sessions.uploadTest), by name, and the screenshot its failing spec left.
+const [spec, fixture, config] = sessions.uploadTest.files!.map((f) => f.path.split("/").pop()!)
+const screenshot = uploadStory.spec.split("/").pop()!.replace(".spec.ts", "-failure.png")
+
 export function AttachmentStates() {
   return (
     <div className="mx-auto flex w-full max-w-sm flex-col gap-2 py-12">
@@ -26,11 +32,11 @@ export function AttachmentStates() {
           <ClockIcon />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>upload.spec.ts</AttachmentTitle>
+          <AttachmentTitle>{spec}</AttachmentTitle>
           <AttachmentDescription>Ready to upload</AttachmentDescription>
         </AttachmentContent>
         <AttachmentActions>
-          <AttachmentAction aria-label="Remove upload.spec.ts">
+          <AttachmentAction aria-label={`Remove ${spec}`}>
             <XIcon />
           </AttachmentAction>
         </AttachmentActions>
@@ -40,7 +46,7 @@ export function AttachmentStates() {
           <Spinner />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>screenshot-failure.png</AttachmentTitle>
+          <AttachmentTitle>{screenshot}</AttachmentTitle>
           <AttachmentDescription>Uploading · 64%</AttachmentDescription>
         </AttachmentContent>
         <AttachmentActions>
@@ -54,11 +60,11 @@ export function AttachmentStates() {
           <FileTextIcon />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>playwright-report.zip</AttachmentTitle>
-          <AttachmentDescription>Processing report</AttachmentDescription>
+          <AttachmentTitle>{fixture}</AttachmentTitle>
+          <AttachmentDescription>Processing</AttachmentDescription>
         </AttachmentContent>
         <AttachmentActions>
-          <AttachmentAction aria-label="Remove playwright-report.zip">
+          <AttachmentAction aria-label={`Remove ${fixture}`}>
             <XIcon />
           </AttachmentAction>
         </AttachmentActions>
@@ -68,7 +74,7 @@ export function AttachmentStates() {
           <FileWarningIcon />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>build-log.txt</AttachmentTitle>
+          <AttachmentTitle>{config}</AttachmentTitle>
           <AttachmentDescription>
             Upload failed. Try again.
           </AttachmentDescription>
@@ -77,7 +83,7 @@ export function AttachmentStates() {
           <AttachmentAction aria-label="Retry upload">
             <RefreshCwIcon />
           </AttachmentAction>
-          <AttachmentAction aria-label="Remove build-log.txt">
+          <AttachmentAction aria-label={`Remove ${config}`}>
             <XIcon />
           </AttachmentAction>
         </AttachmentActions>
@@ -87,11 +93,11 @@ export function AttachmentStates() {
           <CheckIcon />
         </AttachmentMedia>
         <AttachmentContent>
-          <AttachmentTitle>release-notes-0.3.md</AttachmentTitle>
-          <AttachmentDescription>Uploaded · 1.8 MB</AttachmentDescription>
+          <AttachmentTitle>ice-shelf.svg</AttachmentTitle>
+          <AttachmentDescription>Uploaded · 4 KB</AttachmentDescription>
         </AttachmentContent>
         <AttachmentActions>
-          <AttachmentAction aria-label="Remove release-notes-0.3.md">
+          <AttachmentAction aria-label="Remove ice-shelf.svg">
             <XIcon />
           </AttachmentAction>
         </AttachmentActions>

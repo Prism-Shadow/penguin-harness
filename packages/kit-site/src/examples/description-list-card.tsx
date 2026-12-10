@@ -10,26 +10,24 @@ import {
   DescriptionListTerm,
 } from "@prismshadow/penguin-kit"
 
+import { release } from "../blocks/demo-data"
+
 export function DescriptionListCard() {
   return (
     <Card size="sm" className="w-full max-w-xs">
       <CardHeader>
-        <CardTitle>Release 0.3.0</CardTitle>
+        <CardTitle>{`Release ${release.current}`}</CardTitle>
         <CardDescription>Published to the stable channel.</CardDescription>
       </CardHeader>
       <CardContent>
         <DescriptionList size="sm">
           <DescriptionListItem>
             <DescriptionListTerm>Version</DescriptionListTerm>
-            <DescriptionListDetails>0.3.0</DescriptionListDetails>
+            <DescriptionListDetails>{release.current}</DescriptionListDetails>
           </DescriptionListItem>
           <DescriptionListItem>
-            <DescriptionListTerm>Size</DescriptionListTerm>
-            <DescriptionListDetails>84.2 MB</DescriptionListDetails>
-          </DescriptionListItem>
-          <DescriptionListItem>
-            <DescriptionListTerm>Released</DescriptionListTerm>
-            <DescriptionListDetails>December 8, 2026</DescriptionListDetails>
+            <DescriptionListTerm>Next release</DescriptionListTerm>
+            <DescriptionListDetails>{`${release.next}, in draft`}</DescriptionListDetails>
           </DescriptionListItem>
         </DescriptionList>
       </CardContent>

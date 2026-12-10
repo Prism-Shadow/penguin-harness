@@ -254,7 +254,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Meta Line** ([meta-line](references/data-display.md#meta-line)): Short facts on one line, such as a version, a status and a count.
 - **Stat** ([stat](references/data-display.md#stat)): One reading, such as a count, a spend or a duration, with its label and a line of detail.
 - **Animated Number** ([animated-number](references/data-display.md#animated-number)): A number that counts to its new value when it changes.
-- **Elapsed Time** ([elapsed-time](references/data-display.md#elapsed-time)): How long something has been running, its final duration, or the time left until it runs again.
+- **Elapsed Time** ([elapsed-time](references/data-display.md#elapsed-time)): How long something has run, its final duration, or the time until it runs again.
 - **Tree** ([tree](references/data-display.md#tree)): A hierarchy people expand and walk with the keyboard, such as a file tree.
 - **File Icon** ([file-icon](references/data-display.md#file-icon)): The icon of a file or folder, picked from its name.
 - **Icon** ([icon](references/data-display.md#icon)): Draws an icon by component, by name or from an image.
@@ -317,11 +317,11 @@ Reference: [references/navigation.md](references/navigation.md)
 
 Reference: [references/content.md](references/content.md)
 
-- **Code Block** ([code-block](references/content.md#code-block)): Displays code, terminal output and diffs with an optional header, line numbers and a copy button.
+- **Code Block** ([code-block](references/content.md#code-block)): Code, terminal output or a diff, with an optional header, line numbers and copy button.
 - **Markdown** ([markdown](references/content.md#markdown)): Renders Markdown with code, diagrams, math and citations, while it streams.
-- **Diff** ([diff](references/content.md#diff)): Shows the difference between two versions of a file, or a patch, with highlighting and changed words marked.
+- **Diff** ([diff](references/content.md#diff)): Two versions of a file, or a patch, with changed lines and words marked.
 - **Log View** ([log-view](references/content.md#log-view)): Shows command output or a long log as it arrives, with ANSI colors.
-- **Code Editor** ([code-editor](references/content.md#code-editor)): Edits code with CodeMirror 6, with syntax highlighting and line numbers. Loads on first use.
+- **Code Editor** ([code-editor](references/content.md#code-editor)): A CodeMirror 6 field for editing code, loaded on first use.
 - **Mermaid** ([mermaid](references/content.md#mermaid)): Draws a Mermaid diagram from its source, in the kit’s colors.
 - **Math Formula** ([math-formula](references/content.md#math-formula)): Typesets a TeX formula with KaTeX, inline or on its own line.
 - **HTML Preview** ([html-preview](references/content.md#html-preview)): Runs an HTML page in a sandboxed frame, with a toggle to its source.
@@ -340,7 +340,7 @@ Reference: [references/chat.md](references/chat.md)
 - **Message** ([message](references/chat.md#message)): Lays out one turn of a chat: the avatar, the side and the sender’s name around a Bubble.
 - **Bubble** ([bubble](references/chat.md#bubble)): One message in a conversation, aligned to the side of who sent it.
 - **Prompt Input** ([prompt-input](references/chat.md#prompt-input)): A message field with attachments and a toolbar, whose send button turns into stop.
-- **Attachment** ([attachment](references/chat.md#attachment)): A file attached to a message, while it uploads and after, with its preview, size and actions.
+- **Attachment** ([attachment](references/chat.md#attachment)): A file on a message, during upload and after, with its preview, size and actions.
 - **Reasoning** ([reasoning](references/chat.md#reasoning)): The model’s thinking, streamed in one line with a clock, then folded to “Thought for 12s”.
 - **Tool** ([tool](references/chat.md#tool)): One tool call the agent makes, with its input, output, errors and approval.
 - **Confirmation** ([confirmation](references/chat.md#confirmation)): Asks a person to allow or deny a tool call.
@@ -354,7 +354,7 @@ Reference: [references/chat.md](references/chat.md)
 - **Model Selector** ([model-selector](references/chat.md#model-selector)): A trigger showing the chosen model and a searchable list of models grouped by provider.
 - **Subagent Chip** ([subagent-chip](references/chat.md#subagent-chip)): The row a spawned subagent leaves in its parent’s conversation, with its status.
 - **Subagent Tree** ([subagent-tree](references/chat.md#subagent-tree)): Every agent in a run and who started whom, with each one’s status and cost.
-- **Compaction** ([compaction](references/chat.md#compaction)): The line a compaction leaves in the conversation, opening to what was kept and what was dropped.
+- **Compaction** ([compaction](references/chat.md#compaction)): The line a compaction leaves in the conversation; it opens to what was kept and dropped.
 - **Changes** ([changes](references/chat.md#changes)): The card that lists the files a task touched, with what changed in each.
 - **Chat Header** ([chat-header](references/chat.md#chat-header)): The bar above a conversation: its title on one side, its actions on the other.
 
@@ -366,7 +366,7 @@ Reference: [references/app-shell.md](references/app-shell.md)
 - **Title Bar** ([title-bar](references/app-shell.md#title-bar)): A desktop window’s own title bar, which drags the window and holds the app’s controls.
 - **Page Header** ([page-header](references/app-shell.md#page-header)): A page’s title, description and actions.
 - **Section** ([section](references/app-shell.md#section)): A titled part of a page, with a rule under its title instead of a box around it.
-- **Dock** ([dock](references/app-shell.md#dock)): A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the user drags.
+- **Dock** ([dock](references/app-shell.md#dock)): A panel at the bottom or end of the page, with closable tabs and a size people drag.
 - **Tab Bar** ([tab-bar](references/app-shell.md#tab-bar)): The phone’s bottom tab bar: three to five destinations, each an icon over a short label.
 - **Floating Panel** ([floating-panel](references/app-shell.md#floating-panel)): A panel in a corner of the window that leaves the page usable.
 - **Floating Ball** ([floating-ball](references/app-shell.md#floating-ball)): A round button over the page that users drag to either side or tuck into the edge.

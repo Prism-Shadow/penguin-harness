@@ -12,6 +12,8 @@ import {
   TooltipTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { sessionClock, sessions } from "../blocks/demo-data"
+
 export function BubbleTooltipDemo() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-4 py-12">
@@ -25,7 +27,7 @@ export function BubbleTooltipDemo() {
             <TooltipTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Read" />}>
               <CheckIcon />
             </TooltipTrigger>
-            <TooltipContent>Read on Jan 5, 2026 at 4:32 PM</TooltipContent>
+            <TooltipContent>{`Read today at ${sessionClock(sessions.migrate, "en")}`}</TooltipContent>
           </Tooltip>
         </BubbleReactions>
       </Bubble>

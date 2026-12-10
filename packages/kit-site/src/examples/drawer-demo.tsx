@@ -29,7 +29,7 @@ const runTimes = [
     value: "now",
     id: "run-now",
     label: "Now",
-    description: "build-box-02 is free",
+    description: "Starts right away",
     badge: "Fastest",
   },
   {
@@ -42,7 +42,7 @@ const runTimes = [
     value: "22-00",
     id: "run-22-00",
     label: "22:00",
-    description: "Off-peak, at half the GPU price",
+    description: "After today’s sessions finish",
   },
   {
     value: "02-00",

@@ -8,6 +8,8 @@ import {
   InputOTPSlot,
 } from "@prismshadow/penguin-kit"
 
+import { person } from "../blocks/demo-data"
+
 export default function InputOTPControlled() {
   const [value, setValue] = React.useState("")
 
@@ -30,7 +32,7 @@ export default function InputOTPControlled() {
       </InputOTP>
       <div className="text-center text-sm">
         {value === "" ? (
-          <>Sent to mia@example.com</>
+          <>{`Sent to ${person.email}`}</>
         ) : (
           <>You entered: {value}</>
         )}

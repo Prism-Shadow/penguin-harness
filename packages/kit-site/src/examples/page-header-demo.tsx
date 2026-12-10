@@ -12,12 +12,14 @@ import {
   PageHeaderTitle,
 } from "@prismshadow/penguin-kit"
 
+import { agentList } from "../blocks/demo-data"
+
 export default function PageHeaderDemo() {
   return (
     <PageHeader className="w-full max-w-3xl">
       <PageHeaderContent>
         <PageHeaderTitle>Agents</PageHeaderTitle>
-        <PageHeaderDescription>2 running</PageHeaderDescription>
+        <PageHeaderDescription>{`${agentList.length} agents`}</PageHeaderDescription>
       </PageHeaderContent>
       <PageHeaderActions>
         <InputGroup className="w-56 max-sm:flex-1">

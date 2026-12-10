@@ -7,17 +7,21 @@ import { type DateRange } from "react-day-picker"
 import { Calendar, CalendarDayButton, calendarDayLabel, useKitLocale } from "@prismshadow/penguin-kit"
 import { Card, CardContent } from "@prismshadow/penguin-kit"
 
-// What the agents spent that day: little at the weekend, more on weekdays.
-const cost = (date: Date) =>
-  date.getDay() === 0 || date.getDay() === 6
-    ? "$1"
-    : `$${3 + (date.getDate() % 5)}`
+import { dailyTokensK, monthCost, today } from "../blocks/demo-data"
+
+// What the agents spent each day in June: the month's cost by that day's share of its tokens.
+const monthTokens = dailyTokensK.reduce((a, d) => a + d.input + d.output, 0)
+const cost = (date: Date) => {
+  if (date.getFullYear() !== today.getFullYear() || date.getMonth() !== today.getMonth()) return undefined
+  const day = dailyTokensK[date.getDate() - 1]
+  return day && `$${Math.round((monthCost * (day.input + day.output)) / monthTokens)}`
+}
 
 export function CalendarCustomDays() {
   const locale = useKitLocale()
   const [range, setRange] = React.useState<DateRange | undefined>({
-    from: new Date(new Date().getFullYear(), 11, 8),
-    to: addDays(new Date(new Date().getFullYear(), 11, 8), 10),
+    from: addDays(today, -10),
+    to: today,
   })
 
   return (
@@ -25,7 +29,8 @@ export function CalendarCustomDays() {
       <CardContent className="p-0">
         <Calendar
           mode="range"
-          defaultMonth={range?.from}
+          defaultMonth={today}
+          today={today}
           selected={range}
           onSelect={setRange}
           numberOfMonths={1}
@@ -38,10 +43,11 @@ export function CalendarCustomDays() {
           }}
           components={{
             DayButton: ({ children, modifiers, day, ...props }) => {
+              const dayCost = cost(day.date)
               return (
                 <CalendarDayButton day={day} modifiers={modifiers} {...props}>
                   {children}
-                  {!modifiers.outside && <> <span>{cost(day.date)}</span></>}
+                  {!modifiers.outside && dayCost && <> <span>{dayCost}</span></>}
                 </CalendarDayButton>
               )
             },

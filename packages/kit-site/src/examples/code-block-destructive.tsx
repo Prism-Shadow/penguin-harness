@@ -8,7 +8,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const error = `TypeError: Cannot read properties of undefined (reading 'map')
-    at MessageList (components/message-list.tsx:18:22)
+    at SessionList (packages/web/src/session-list.tsx:18:22)
     at renderWithHooks (react-dom.development.js:16305:18)`
 
 export function CodeBlockDestructive() {

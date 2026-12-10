@@ -9,6 +9,8 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Input } from "@prismshadow/penguin-kit"
 
+import { person } from "../blocks/demo-data"
+
 export function FieldResponsive() {
   return (
     <div className="w-full max-w-lg">
@@ -20,7 +22,7 @@ export function FieldResponsive() {
               <FieldContent>
                 <FieldLabel htmlFor="name">Name</FieldLabel>
               </FieldContent>
-              <Input id="name" placeholder="Mia Lin" required />
+              <Input id="name" placeholder={person.name} required />
             </Field>
             <Field orientation="responsive">
               <Button type="submit">Submit</Button>

@@ -17,10 +17,14 @@ import {
   type ToolState,
 } from "@prismshadow/penguin-kit"
 
+import { testRun } from "../blocks/demo-data"
+
+const rule = `Bash(${testRun.command} *)`
+
 const outcomes: Record<string, string> = {
-  once: "Allowed once. 42 tests passed.",
-  session: "Allowed for this session. 42 tests passed.",
-  project: "Allowed in this project: Bash(npm test *). 42 tests passed.",
+  once: `Allowed once. ${testRun.passed} tests passed.`,
+  session: `Allowed for this session. ${testRun.passed} tests passed.`,
+  project: `Allowed in this project: ${rule}. ${testRun.passed} tests passed.`,
 }
 
 export function ConfirmationScopeDemo() {
@@ -36,7 +40,7 @@ export function ConfirmationScopeDemo() {
         <ConfirmationTitle>Allow the agent to run this command?</ConfirmationTitle>
         <ConfirmationRequest>
           <CodeBlock size="sm">
-            <CodeBlockContent wrap>npm test -- --watch=false</CodeBlockContent>
+            <CodeBlockContent wrap>{testRun.command}</CodeBlockContent>
           </CodeBlock>
         </ConfirmationRequest>
         <ConfirmationScope value={scope} onValueChange={(value) => setScope(value as string)}>
@@ -46,7 +50,7 @@ export function ConfirmationScopeDemo() {
             value="project"
             description={
               <>
-                Saves <code>Bash(npm test *)</code> to the project rules
+                Saves <code>{rule}</code> to the project rules
               </>
             }
           >

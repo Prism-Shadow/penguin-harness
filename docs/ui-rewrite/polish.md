@@ -319,3 +319,16 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 - **`subagent-details.tsx` shows the model id `anthropic/claude-sonnet-5-5.5`** (a doubled version). Outside this slice; code-block-wrap, which had the same typo, now reads `anthropic/claude-sonnet-5.5`.
 - **Confirmation and compaction demos run `npm`** (`npm test`, `npm run lint`, `Bash(npm test *)`), where PenguinHarness itself uses pnpm. The commands read as a user's project, not ours, so they were left; switch them if the reviewer wants the agent's own repo everywhere.
 - **The right Dock's overlay breakpoint is the window (38rem), not its AppShellBody.** A container query would need `container-type` on the body, which adds layout containment and would trap fixed-position descendants; the shell is always the window in practice.
+
+## V3 R7 components b (editable-text to permission-rule)
+
+- **The backup story in Message Scroller's Anchoring and Opening Position demos is its own**: build-box-02's disk is at 100% and the 02:00 backup failed, while demo-data has two sessions running there and its nightly dependency audit finishing at 02:00. Nothing contradicts a count, but a full disk under two running sessions is a stretch; moving the story to a fourth, offline machine would need one in demo-data.
+- **Native Select's API section keeps upstream's one-line descriptions** ("The main select component that wraps the native HTML select element."). The snippets under them now use models and effort levels; the sentences still restate the part names.
+- **Avatars on other slices still mix pictures**: `avatars/02.png` is Mia (person.avatar) in demo-data and most demos, but avatar-agent uses it for the Builder agent and avatar-badge-icon gives `03.png` to Priya Nair. Outside this slice.
+## V3 R7 components a (accordion to dropdown-menu)
+
+- **Confirmation Queue's next button reads "3 waiting for approval"** for three requests from one session, while demo-data has one waiting session. The label is the kit's `ConfirmationQueueNext` string; rewording it to "3 requests" is a kit i18n change for another round.
+- **zh Confirmation title puts 「。允许吗？」 after an inline code span**, so at 390 the full stop can start a line after `fix/session-list`. Shared pattern with other code-then-punctuation titles.
+- **The split Diff scrolls sideways at 390** (two `minmax(14rem,1fr)` columns); the right column is off screen until you scroll. Intended by the kit, but a reader may not see the added lines.
+- **Outside this slice:** `sidebar-demo.tsx` still says "Log out" and `input-group-button.tsx` still shows `10.0.4.18:7391`; both should follow Sign out and `machines.buildBox.address`.
+- **Compaction's pinned path breaks inside the file name at 390** (`fi/eld.tsx`) in the code-face chip.

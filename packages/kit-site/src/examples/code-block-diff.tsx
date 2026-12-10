@@ -8,6 +8,8 @@ import {
   CodeBlockTitle,
 } from "@prismshadow/penguin-kit"
 
+import { sessions } from "../blocks/demo-data"
+
 const patch = ` export function SessionTitle({ title }: { title: string }) {
 -  return <p>{title}</p>
 +  return <p className="truncate text-sm font-medium">
@@ -32,7 +34,7 @@ export function CodeBlockDiff() {
     <div className="w-full max-w-md">
       <CodeBlock>
         <CodeBlockHeader>
-          <CodeBlockTitle>components/session-title.tsx</CodeBlockTitle>
+          <CodeBlockTitle>{sessions.fixFlaky.files![0].path}</CodeBlockTitle>
           <CodeBlockActions>
             <CodeBlockCopyButton value={patch} />
           </CodeBlockActions>

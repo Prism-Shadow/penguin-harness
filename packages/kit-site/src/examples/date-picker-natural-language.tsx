@@ -18,6 +18,8 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
+import { today as demoToday } from "../blocks/demo-data"
+
 const weekdays = [
   "sunday",
   "monday",
@@ -72,7 +74,7 @@ function parseDate(input: string, now = new Date()): Date | undefined {
   return Number.isNaN(parsed.getTime()) ? undefined : parsed
 }
 
-/** The date in the page's language: "Dec 10, 2026" or 「2026年12月10日」. */
+/** The date in the page's language: "Jul 2, 2026" or 「2026年7月2日」. */
 function formatDate(date: Date | undefined, locale: string) {
   if (!date) return ""
   return date.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", { year: "numeric", month: "short", day: "numeric" })
@@ -82,7 +84,7 @@ export function DatePickerNaturalLanguage() {
   const locale = useKitLocale()
   const [open, setOpen] = React.useState(false)
   const [value, setValue] = React.useState("In 2 days")
-  const [date, setDate] = React.useState<Date | undefined>(() => parseDate(value))
+  const [date, setDate] = React.useState<Date | undefined>(() => parseDate(value, demoToday))
 
   return (
     <Field className="mx-auto max-w-xs">
@@ -94,7 +96,7 @@ export function DatePickerNaturalLanguage() {
           placeholder="Tomorrow or next friday"
           onChange={(event) => {
             setValue(event.target.value)
-            const next = parseDate(event.target.value)
+            const next = parseDate(event.target.value, demoToday)
             if (next) setDate(next)
           }}
           onKeyDown={(event) => {
@@ -127,6 +129,7 @@ export function DatePickerNaturalLanguage() {
                 selected={date}
                 captionLayout="dropdown"
                 defaultMonth={date}
+                today={demoToday}
                 onSelect={(next) => {
                   setDate(next)
                   setValue(formatDate(next, locale))
@@ -138,7 +141,7 @@ export function DatePickerNaturalLanguage() {
         </InputGroupAddon>
       </InputGroup>
       <FieldDescription>
-        The cleanup session starts on{locale === "zh" ? null : " "}
+        “Release checklist for 0.3” runs on{locale === "zh" ? null : " "}
         <span className="font-medium whitespace-nowrap text-foreground">{formatDate(date, locale)}</span>
         {locale === "zh" ? "。" : "."}
       </FieldDescription>

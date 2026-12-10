@@ -14,6 +14,8 @@ import {
   InputGroupTextarea,
 } from "@prismshadow/penguin-kit"
 
+import { person } from "../blocks/demo-data"
+
 export function InputGroupBlockStart() {
   return (
     <FieldGroup className="max-w-sm">
@@ -22,7 +24,7 @@ export function InputGroupBlockStart() {
         <InputGroup className="h-auto">
           <InputGroupInput
             id="block-start-input"
-            placeholder="Mia Lin"
+            placeholder={person.name}
           />
           <InputGroupAddon align="block-start">
             <InputGroupText>Shown on shared sessions</InputGroupText>

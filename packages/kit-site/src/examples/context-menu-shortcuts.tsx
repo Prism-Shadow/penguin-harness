@@ -45,7 +45,7 @@ export function ContextMenuShortcuts() {
           </ContextMenuItem>
           <ContextMenuItem>
             Archive
-            <ContextMenuShortcut>⌘E</ContextMenuShortcut>
+            <ContextMenuShortcut>⌘⌫</ContextMenuShortcut>
           </ContextMenuItem>
         </ContextMenuGroup>
       </ContextMenuContent>

@@ -9,6 +9,8 @@ import {
   NumberInputUnit,
 } from "@prismshadow/penguin-kit"
 
+import { monthlyBudget } from "../blocks/demo-data"
+
 export default function NumberInputUnitDemo() {
   return (
     <div className="flex w-full max-w-xs flex-col gap-6">
@@ -25,7 +27,7 @@ export default function NumberInputUnitDemo() {
       </Field>
       <Field>
         <FieldLabel htmlFor="budget">Monthly budget</FieldLabel>
-        <NumberInput defaultValue={250} min={0} step={10} format={{ style: "currency", currency: "USD", maximumFractionDigits: 0 }} aria-label="Monthly budget" />
+        <NumberInput defaultValue={monthlyBudget} min={0} step={10} format={{ style: "currency", currency: "USD", maximumFractionDigits: 0 }} aria-label="Monthly budget" />
       </Field>
     </div>
   )

@@ -17,7 +17,9 @@ import {
   PopoverTrigger,
 } from "@prismshadow/penguin-kit"
 
-/** The date in the page's language: "Dec 10, 2026" or 「2026年12月10日」. */
+import { today } from "../blocks/demo-data"
+
+/** The date in the page's language: "Jun 30, 2026" or 「2026年6月30日」. */
 function formatDate(date: Date | undefined, locale: string) {
   if (!date) {
     return ""
@@ -26,7 +28,7 @@ function formatDate(date: Date | undefined, locale: string) {
   return date.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", { year: "numeric", month: "short", day: "numeric" })
 }
 
-/** Reads what was typed: "Dec 10, 2026", 2026-12-10, or 「2026年12月10日」. */
+/** Reads what was typed: "Jun 30, 2026", 2026-06-30, or 「2026年6月30日」. */
 function parseDate(text: string) {
   const zh = /^\s*(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日?\s*$/.exec(text)
   return zh ? new Date(Number(zh[1]), Number(zh[2]) - 1, Number(zh[3])) : new Date(text)
@@ -43,7 +45,7 @@ export function DatePickerInput() {
   const locale = useKitLocale()
   const [open, setOpen] = React.useState(false)
   const [date, setDate] = React.useState<Date | undefined>(
-    () => new Date()
+    () => new Date(today)
   )
   const [month, setMonth] = React.useState<Date | undefined>(date)
   const [value, setValue] = React.useState(formatDate(date, locale))
@@ -55,7 +57,7 @@ export function DatePickerInput() {
         <InputGroupInput
           id="date-required"
           value={value}
-          placeholder={formatDate(new Date(), locale)}
+          placeholder={formatDate(today, locale)}
           onChange={(e) => {
             const date = parseDate(e.target.value)
             setValue(e.target.value)
@@ -96,6 +98,7 @@ export function DatePickerInput() {
                 mode="single"
                 selected={date}
                 month={month}
+                today={today}
                 onMonthChange={setMonth}
                 onSelect={(date) => {
                   setDate(date)

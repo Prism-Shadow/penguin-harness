@@ -14,14 +14,16 @@ import {
   ChangesTitle,
 } from "@prismshadow/penguin-kit"
 
-const files = [
-  { path: "app/api/chat/route.ts", additions: 24, deletions: 6, kind: "edit" },
-  { path: "packages/web/src/components/chat/prompt-input-attachments.tsx", additions: 112, deletions: 0, kind: "add" },
-  { path: "components/chat/composer.tsx", additions: 0, deletions: 87, kind: "delete" },
-  { path: "lib/models.ts", additions: 3, deletions: 1, kind: "edit" },
-  { path: "README.md", additions: 8, deletions: 2, kind: "edit" },
-  { path: "package.json", additions: 1, deletions: 1, kind: "edit" },
-]
+import { sessions } from "../blocks/demo-data"
+
+// The files the running session changed (sessions.migrate in the shared demo data). A file with
+// nothing removed is new.
+const files = (sessions.migrate.files ?? []).map((file) => ({
+  path: file.path,
+  additions: file.added,
+  deletions: file.removed,
+  kind: file.removed === 0 ? "add" : file.added === 0 ? "delete" : "edit",
+}))
 
 const icons = { add: FilePlusIcon, edit: FilePenIcon, delete: FileXIcon }
 
@@ -37,7 +39,7 @@ export function ChangesDemo() {
           </Button>
         </ChangesAction>
       </ChangesHeader>
-      <ChangesList foldAt={3}>
+      <ChangesList foldAt={2}>
         {files.map((file) => {
           const Icon = icons[file.kind as keyof typeof icons]
           return (

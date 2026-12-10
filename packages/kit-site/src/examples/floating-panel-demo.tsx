@@ -23,8 +23,8 @@ export default function FloatingPanelDemo() {
     <div ref={setStage} className="relative h-[28rem] w-full max-w-3xl overflow-hidden rounded-xl border bg-background p-4">
       <FloatingPanel defaultOpen>
         <div className="flex max-w-sm flex-col gap-2 text-sm">
-          <p className="font-medium">Refactor auth</p>
-          <p className="text-muted-foreground">Running the test suite…</p>
+          <p className="font-medium">Fix the flaky upload test</p>
+          <p className="text-muted-foreground">Running the upload suite…</p>
           <FloatingPanelTrigger render={<Button variant="outline" className="mt-2 w-fit" />}>
             <MessageSquarePlusIcon />
             Ask on the side
@@ -37,10 +37,10 @@ export default function FloatingPanelDemo() {
               <FloatingPanelDescription>The running session isn’t interrupted.</FloatingPanelDescription>
             </FloatingPanelHeader>
             <FloatingPanelBody className="flex flex-col gap-3">
-              <p>Why does the session list test only fail in CI?</p>
+              <p>Why does the upload test only fail in CI?</p>
               <p className="text-muted-foreground">
-                CI runs the suite with four workers, so two tests write to the same fixture directory.
-                Give each worker its own directory, or mark the suite serial.
+                CI loads <code className="font-mono">.env.ci</code>, whose upload backoff is longer than the
+                test’s one-second timeout. Pass the backoff to the uploader in the test instead.
               </p>
             </FloatingPanelBody>
             <FloatingPanelFooter>

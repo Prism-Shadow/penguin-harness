@@ -16,6 +16,11 @@ import {
   type ToolState,
 } from "@prismshadow/penguin-kit"
 
+import { sessions } from "../blocks/demo-data"
+
+// The one session waiting for approval, and the push it asks for.
+const { command } = sessions.fixFlaky.waitingFor!
+
 export function ConfirmationDemo() {
   const [state, setState] = React.useState<ToolState>("approval-requested")
   const [approved, setApproved] = React.useState<boolean | undefined>(undefined)
@@ -23,18 +28,18 @@ export function ConfirmationDemo() {
   return (
     <Confirmation state={state} approval={{ approved }} className="w-full max-w-md">
       <ConfirmationTitle>
-        This session wants to push to <code>origin/main</code>. Allow it?
+        This session wants to push to <code>fix/session-list</code>. Allow it?
       </ConfirmationTitle>
       <ConfirmationDescription>
         The project asks before any push, whatever the session’s approval mode.
       </ConfirmationDescription>
       <ConfirmationRequest>
         <CodeBlock size="sm">
-          <CodeBlockContent wrap>git push origin main</CodeBlockContent>
+          <CodeBlockContent wrap>{command}</CodeBlockContent>
         </CodeBlock>
       </ConfirmationRequest>
       <ConfirmationAccepted>
-        Allowed. <code>origin/main</code> has 3 new commits.
+        Allowed. The fix is on <code>fix/session-list</code>. Nothing is merged.
       </ConfirmationAccepted>
       <ConfirmationRejected>Denied. Nothing was pushed.</ConfirmationRejected>
       <ConfirmationActions>

@@ -124,27 +124,27 @@ const script: ChatMessage[] = [
   {
     id: "anim-1-assistant",
     role: "assistant",
-    text: "Two sessions are waiting. `Fix the flaky upload test` wants to run `gh pr create` on `build-box-02`, and `Migrate the docs site` wants to write 14 files under `packages/docs`.\n\nBoth have been waiting for less than ten minutes.",
+    text: "One session is waiting. Fix flaky e2e in session list wants to run `git push origin fix/session-list`.\n\nIt has been waiting for 8 minutes.",
   },
   {
     id: "anim-2-user",
     role: "user",
-    text: "Allow the pull request, hold the docs migration.",
+    text: "Allow it, then open a pull request for Leo to review.",
   },
   {
     id: "anim-2-assistant",
     role: "assistant",
-    text: "Allowed `gh pr create` once. The pull request is open and Mia has been asked to review it.\n\nThe docs migration stays paused. It will keep its place in the approvals list until you allow or deny it.",
+    text: "Allowed `git push origin fix/session-list` once. The fix is on origin, and the pull request is open with Leo as the reviewer.\n\nNothing is merged until he approves.",
   },
   {
     id: "anim-3-user",
     role: "user",
-    text: "Tell me when Mia approves.",
+    text: "Tell me when Leo approves.",
   },
   {
     id: "anim-3-assistant",
     role: "assistant",
-    text: "I will watch the pull request and post here when the review lands. If Mia asks for changes, I will summarize them before touching the branch.",
+    text: "I will watch the pull request and post here when the review lands. If Leo asks for changes, I will summarize them before touching the branch.",
   },
 ]
 

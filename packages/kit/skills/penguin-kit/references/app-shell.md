@@ -140,7 +140,7 @@ import {
 <PageHeader>
   <PageHeaderContent>
     <PageHeaderTitle>Agents</PageHeaderTitle>
-    <PageHeaderDescription>2 running</PageHeaderDescription>
+    <PageHeaderDescription>3 agents</PageHeaderDescription>
   </PageHeaderContent>
   <PageHeaderActions>
     <Button>New agent</Button>
@@ -199,7 +199,7 @@ Section
 
 ## Dock
 
-A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the user drags.
+A panel at the bottom or end of the page, with closable tabs and a size people drag.
 
 - Exports: `Dock`, `DockHeader`, `DockTabList`, `DockTab`, `DockActions`, `DockContent`, `DockClose`, `DockResizeHandle`, `useDock`
 - Types: `DockSide`

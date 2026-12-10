@@ -16,8 +16,8 @@ export function ItemSizeDemo() {
           <MessageSquareIcon />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>Refactor auth</ItemTitle>
-          <ItemDescription>Running for 4 min</ItemDescription>
+          <ItemTitle>Migrate settings forms to Field</ItemTitle>
+          <ItemDescription>Running for 14 min</ItemDescription>
         </ItemContent>
       </Item>
       <Item variant="outline" size="sm">
@@ -25,7 +25,7 @@ export function ItemSizeDemo() {
           <MessageSquareIcon />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>Fix flaky tests</ItemTitle>
+          <ItemTitle>Fix flaky e2e in session list</ItemTitle>
           <ItemDescription>Waiting for approval</ItemDescription>
         </ItemContent>
       </Item>
@@ -34,8 +34,8 @@ export function ItemSizeDemo() {
           <MessageSquareIcon />
         </ItemMedia>
         <ItemContent>
-          <ItemTitle>Update the README</ItemTitle>
-          <ItemDescription>Done 2 hours ago</ItemDescription>
+          <ItemTitle>Draft release notes for 0.3</ItemTitle>
+          <ItemDescription>Done an hour ago</ItemDescription>
         </ItemContent>
       </Item>
     </div>

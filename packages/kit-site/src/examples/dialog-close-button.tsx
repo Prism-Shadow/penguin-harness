@@ -12,6 +12,8 @@ import {
 import { Input } from "@prismshadow/penguin-kit"
 import { Label } from "@prismshadow/penguin-kit"
 
+import { sessions, shareUrl } from "../blocks/demo-data"
+
 export function DialogCloseButton() {
   return (
     <Dialog>
@@ -31,7 +33,7 @@ export function DialogCloseButton() {
             </Label>
             <Input
               id="link"
-              defaultValue="https://penguin.ooo/share/s_412"
+              defaultValue={shareUrl(sessions.fixFlaky)}
               readOnly
             />
           </div>

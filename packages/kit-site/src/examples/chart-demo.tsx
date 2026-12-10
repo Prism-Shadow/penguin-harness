@@ -17,63 +17,39 @@ import {
   type ChartConfig,
 } from "@prismshadow/penguin-kit"
 
+import { dailyTokensK } from "../blocks/demo-data"
+
 export const description = "An interactive bar chart"
 
-const chartData = [
-  { date: "2026-04-01", desktop: 222, web: 150 },
-  { date: "2026-04-02", desktop: 97, web: 180 },
-  { date: "2026-04-03", desktop: 167, web: 120 },
-  { date: "2026-04-04", desktop: 242, web: 260 },
-  { date: "2026-04-05", desktop: 373, web: 290 },
-  { date: "2026-04-06", desktop: 301, web: 340 },
-  { date: "2026-04-07", desktop: 245, web: 180 },
-  { date: "2026-04-08", desktop: 409, web: 320 },
-  { date: "2026-04-09", desktop: 59, web: 110 },
-  { date: "2026-04-10", desktop: 261, web: 190 },
-  { date: "2026-04-11", desktop: 327, web: 350 },
-  { date: "2026-04-12", desktop: 292, web: 210 },
-  { date: "2026-04-13", desktop: 342, web: 380 },
-  { date: "2026-04-14", desktop: 137, web: 220 },
-  { date: "2026-04-15", desktop: 120, web: 170 },
-  { date: "2026-04-16", desktop: 138, web: 190 },
-  { date: "2026-04-17", desktop: 446, web: 360 },
-  { date: "2026-04-18", desktop: 364, web: 410 },
-  { date: "2026-04-19", desktop: 243, web: 180 },
-  { date: "2026-04-20", desktop: 89, web: 150 },
-  { date: "2026-04-21", desktop: 137, web: 200 },
-  { date: "2026-04-22", desktop: 224, web: 170 },
-  { date: "2026-04-23", desktop: 138, web: 230 },
-  { date: "2026-04-24", desktop: 387, web: 290 },
-  { date: "2026-04-25", desktop: 215, web: 250 },
-  { date: "2026-04-26", desktop: 75, web: 130 },
-  { date: "2026-04-27", desktop: 383, web: 420 },
-  { date: "2026-04-28", desktop: 122, web: 180 },
-  { date: "2026-04-29", desktop: 315, web: 240 },
-  { date: "2026-04-30", desktop: 454, web: 380 },
-]
+// June 2026, day by day: the tokens the agents read and wrote.
+const chartData = dailyTokensK.map((d) => ({
+  date: `2026-06-${String(d.day).padStart(2, "0")}T00:00`,
+  input: d.input * 1000,
+  output: d.output * 1000,
+}))
 
 const chartConfig = {
   views: {
-    label: "Sessions",
+    label: "Tokens",
   },
-  desktop: {
-    label: "Desktop",
+  input: {
+    label: "Input tokens",
     color: "var(--chart-1)",
   },
-  web: {
-    label: "Web",
+  output: {
+    label: "Output tokens",
     color: "var(--chart-2)",
   },
 } satisfies ChartConfig
 
 export function ChartDemo() {
   const [activeChart, setActiveChart] =
-    React.useState<keyof typeof chartConfig>("desktop")
+    React.useState<keyof typeof chartConfig>("input")
 
   const total = React.useMemo(
     () => ({
-      desktop: chartData.reduce((acc, curr) => acc + curr.desktop, 0),
-      web: chartData.reduce((acc, curr) => acc + curr.web, 0),
+      input: chartData.reduce((acc, curr) => acc + curr.input, 0),
+      output: chartData.reduce((acc, curr) => acc + curr.output, 0),
     }),
     []
   )
@@ -82,11 +58,11 @@ export function ChartDemo() {
     <Card className="w-full py-0 pb-4">
       <CardHeader className="flex flex-col items-stretch border-b p-0! sm:flex-row">
         <div className="flex flex-1 flex-col justify-center gap-1 px-6 pt-4 pb-3 sm:py-0!">
-          <CardTitle>Sessions per day</CardTitle>
-          <CardDescription>April 2026</CardDescription>
+          <CardTitle>Tokens per day</CardTitle>
+          <CardDescription>June 2026</CardDescription>
         </div>
         <div className="flex">
-          {["desktop", "web"].map((key) => {
+          {["input", "output"].map((key) => {
             const chart = key as keyof typeof chartConfig
             return (
               <button
@@ -101,7 +77,7 @@ export function ChartDemo() {
                   {chartConfig[chart].label}
                 </span>
                 <span className="text-lg leading-none font-bold sm:text-3xl">
-                  {total[key as keyof typeof total].toLocaleString()}
+                  {`${(total[key as keyof typeof total] / 1_000_000).toFixed(1)}M`}
                 </span>
               </button>
             )

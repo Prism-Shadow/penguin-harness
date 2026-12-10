@@ -37,35 +37,35 @@ type ChatMessage = {
 }
 
 const history: ChatMessage[] = [
-  { id: "hist-1-user", role: "user", text: "Summarize what happened with the export queue this morning." },
+  { id: "hist-1-user", role: "user", text: "Summarize what happened on build-box-02 overnight." },
   {
     id: "hist-1-assistant",
     role: "assistant",
-    text: "The export worker started backing up at 09:42 UTC. The retry queue crossed its warning threshold at 09:51 and paged the on-call channel.\n\nExports for large workspaces ran about 12 minutes behind. Nothing customer-facing outside exports was affected.",
+    text: "The nightly dependency audit finished at 02:00. It found two packages with a newer patch release and no advisories.\n\nNothing else ran on `build-box-02` until Migrate settings forms to Field started at 11:02.",
   },
-  { id: "hist-2-user", role: "user", text: "Was checkout affected?" },
+  { id: "hist-2-user", role: "user", text: "Did the failed Base UI bump run again?" },
   {
     id: "hist-2-assistant",
     role: "assistant",
-    text: "No. Payment authorization, order creation and confirmation emails stayed inside their normal latency.\n\nThe only metric out of range was the export queue depth.",
+    text: "No. Bump Base UI to 1.6 failed yesterday at 18:40 and nobody restarted it.\n\nIts log ends in a type error in `packages/kit/src/components/select.tsx`.",
   },
-  { id: "hist-3-user", role: "user", text: "What changed in the last deploy?" },
+  { id: "hist-3-user", role: "user", text: "What is running on it now?" },
   {
     id: "hist-3-assistant",
     role: "assistant",
-    text: "Only the export worker. The deploy moved large CSV jobs onto the shared retry policy, so each failed attempt held a worker slot longer than before.\n\nThe deploy did not touch checkout, pricing or billing.",
+    text: "Two sessions: Migrate settings forms to Field, for 14 minutes, and Bump Vite and fix the build, for 3.\n\nEach has its own checkout, so they don’t share a working tree.",
   },
-  { id: "hist-4-user", role: "user", text: "Do we need to roll back?" },
+  { id: "hist-4-user", role: "user", text: "Will the Vite bump hit the same error?" },
   {
     id: "hist-4-assistant",
     role: "assistant",
-    text: "Not yet. Queue depth is falling since retry concurrency was lowered, and the oldest pending job is under five minutes old.\n\nThe rollback is prepared on `build-box-02` if the queue starts climbing again.",
+    text: "Not likely. The Base UI error came from a changed `Select` type, and the Vite bump doesn’t touch the kit.\n\nIf the build breaks, its log stays on `build-box-02` next to the session.",
   },
-  { id: "hist-5-user", role: "user", text: "Keep watching for anything customers can see." },
+  { id: "hist-5-user", role: "user", text: "Keep an eye on both and tell me if either fails." },
   {
     id: "hist-5-assistant",
     role: "assistant",
-    text: "I will watch the queue and the support tags for another 15 minutes: export failures, delayed downloads and any thread that mentions missing reports.\n\nIf those stay quiet through the next batch window, this can close as an internal degradation.",
+    text: "I will check both sessions every few minutes and post here if either stops with an error.\n\nIf both finish, I will list what each changed so you can review them together.",
   },
 ]
 

@@ -21,13 +21,15 @@ import {
   InputOTPSlot,
 } from "@prismshadow/penguin-kit"
 
+import { person } from "../blocks/demo-data"
+
 export function InputOTPForm() {
   return (
     <Card className="mx-auto max-w-md">
       <CardHeader>
         <CardTitle>Verify your login</CardTitle>
         <CardDescription>
-          Sent to <span className="font-medium">mia@example.com</span>
+          Sent to <span className="font-medium">{person.email}</span>
         </CardDescription>
       </CardHeader>
       <CardContent>

@@ -274,7 +274,7 @@ PromptInput
 
 ## Attachment
 
-A file attached to a message, while it uploads and after, with its preview, size and actions.
+A file on a message, during upload and after, with its preview, size and actions.
 
 - Exports: `Attachment`, `AttachmentGroup`, `AttachmentMedia`, `AttachmentContent`, `AttachmentTitle`, `AttachmentDescription`, `AttachmentActions`, `AttachmentAction`, `AttachmentTrigger`, `attachmentVariants`, `attachmentMediaVariants`
 - Full page, every example's source inline: `/docs/components/attachment.md` on the kit site
@@ -300,14 +300,14 @@ import {
 ```tsx
 <Attachment>
   <AttachmentMedia>
-    <FileTextIcon />
+    <FileCodeIcon />
   </AttachmentMedia>
   <AttachmentContent>
-    <AttachmentTitle>build-log.txt</AttachmentTitle>
-    <AttachmentDescription>Text · 18 KB</AttachmentDescription>
+    <AttachmentTitle>upload.spec.ts</AttachmentTitle>
+    <AttachmentDescription>TypeScript · 2 KB</AttachmentDescription>
   </AttachmentContent>
   <AttachmentActions>
-    <AttachmentAction aria-label="Remove build-log.txt">
+    <AttachmentAction aria-label="Remove upload.spec.ts">
       <XIcon />
     </AttachmentAction>
   </AttachmentActions>
@@ -449,7 +449,7 @@ import {
   <ConfirmationTitle>Allow the agent to run this command?</ConfirmationTitle>
   <ConfirmationRequest>
     <CodeBlock size="sm">
-      <CodeBlockContent wrap>git push origin main</CodeBlockContent>
+      <CodeBlockContent wrap>git push origin fix/session-list</CodeBlockContent>
     </CodeBlock>
   </ConfirmationRequest>
   <ConfirmationAccepted>You allowed this command</ConfirmationAccepted>
@@ -1087,7 +1087,7 @@ SubagentTree
 
 ## Compaction
 
-The line a compaction leaves in the conversation, opening to what was kept and what was dropped.
+The line a compaction leaves in the conversation; it opens to what was kept and dropped.
 
 - Exports: `Compaction`, `CompactionTrigger`, `CompactionContent`, `CompactionGroup`, `CompactionItem`, `useCompaction`
 - Types: `CompactionStatus`, `CompactionKind`
@@ -1110,7 +1110,7 @@ import {
   <CompactionTrigger />
   <CompactionContent>
     <CompactionGroup kind="dropped">
-      <CompactionItem value={96_000}>npm test output</CompactionItem>
+      <CompactionItem value={96_000}>pnpm test output</CompactionItem>
     </CompactionGroup>
   </CompactionContent>
 </Compaction>

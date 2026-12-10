@@ -7,6 +7,8 @@ import {
   ContextTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { contextWindowK } from "../blocks/demo-data"
+
 const readings = [
   { label: "Not measured", used: undefined },
   { label: "Under 80%", used: 52_000 },
@@ -19,7 +21,7 @@ export function ContextLevels() {
     <div className="grid grid-cols-2 items-center gap-4 sm:grid-cols-4">
       {readings.map((reading) => (
         <div key={reading.label} className="flex flex-col items-center gap-1">
-          <Context usedTokens={reading.used} maxTokens={200_000}>
+          <Context usedTokens={reading.used} maxTokens={contextWindowK * 1000}>
             <ContextTrigger />
             <ContextContent>
               <ContextContentHeader />

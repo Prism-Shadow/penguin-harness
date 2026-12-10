@@ -6,6 +6,10 @@ import {
   DescriptionListTerm,
 } from "@prismshadow/penguin-kit"
 
+import { machines } from "../blocks/demo-data"
+
+const machine = machines.buildBox
+
 export function DescriptionListOutline() {
   return (
     <DescriptionList variant="outline" className="w-full max-w-md">
@@ -21,11 +25,13 @@ export function DescriptionListOutline() {
       </DescriptionListItem>
       <DescriptionListItem>
         <DescriptionListTerm>Connection</DescriptionListTerm>
-        <DescriptionListDetails>SSH, key ending in 4f60</DescriptionListDetails>
+        <DescriptionListDetails>
+          SSH, <code className="font-mono">{machine.address}</code>
+        </DescriptionListDetails>
       </DescriptionListItem>
       <DescriptionListItem>
-        <DescriptionListTerm>Last seen</DescriptionListTerm>
-        <DescriptionListDetails>2 minutes ago</DescriptionListDetails>
+        <DescriptionListTerm>Active sessions</DescriptionListTerm>
+        <DescriptionListDetails>{machine.sessions}</DescriptionListDetails>
       </DescriptionListItem>
     </DescriptionList>
   )

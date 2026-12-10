@@ -17,14 +17,16 @@ import {
   MessageFooter,
 } from "@prismshadow/penguin-kit"
 
+import { person } from "../blocks/demo-data"
+
 export function MessageDemo() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-6 py-12">
       <Message align="end">
         <MessageAvatar>
           <Avatar>
-            <AvatarImage src="/avatars/10.png" alt="Mia Lin" />
-            <AvatarFallback>ML</AvatarFallback>
+            <AvatarImage src={`${import.meta.env.BASE_URL}${person.avatar}`} alt={person.name} />
+            <AvatarFallback>{person.initials}</AvatarFallback>
           </Avatar>
         </MessageAvatar>
         <MessageContent>
@@ -39,7 +41,6 @@ export function MessageDemo() {
       <Message>
         <MessageAvatar>
           <Avatar>
-            <AvatarImage src="/avatars/02.png" alt="Agent" />
             <AvatarFallback>A</AvatarFallback>
           </Avatar>
         </MessageAvatar>
@@ -52,8 +53,8 @@ export function MessageDemo() {
       <Message align="end">
         <MessageAvatar>
           <Avatar>
-            <AvatarImage src="/avatars/10.png" alt="Mia Lin" />
-            <AvatarFallback>ML</AvatarFallback>
+            <AvatarImage src={`${import.meta.env.BASE_URL}${person.avatar}`} alt={person.name} />
+            <AvatarFallback>{person.initials}</AvatarFallback>
           </Avatar>
         </MessageAvatar>
         <MessageContent>
@@ -66,7 +67,6 @@ export function MessageDemo() {
       <Message>
         <MessageAvatar>
           <Avatar>
-            <AvatarImage src="/avatars/02.png" alt="Agent" />
             <AvatarFallback>A</AvatarFallback>
           </Avatar>
         </MessageAvatar>

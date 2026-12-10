@@ -11,7 +11,7 @@ import {
 const saved = `{
   "name": "penguin-harness",
   "private": true,
-  "packageManager": "pnpm@11.18.0"
+  "packageManager": "pnpm@10.18.0"
 }
 `
 

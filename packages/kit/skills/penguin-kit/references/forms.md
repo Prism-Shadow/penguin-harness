@@ -375,11 +375,10 @@ import {
 
 ```tsx
 <NativeSelect>
-  <NativeSelectOption value="">Select a fruit</NativeSelectOption>
-  <NativeSelectOption value="apple">Apple</NativeSelectOption>
-  <NativeSelectOption value="banana">Banana</NativeSelectOption>
-  <NativeSelectOption value="blueberry">Blueberry</NativeSelectOption>
-  <NativeSelectOption value="pineapple">Pineapple</NativeSelectOption>
+  <NativeSelectOption value="">Choose a model</NativeSelectOption>
+  <NativeSelectOption value="claude-opus-5-5">Claude Opus 5.5</NativeSelectOption>
+  <NativeSelectOption value="claude-sonnet-5-5">Claude Sonnet 5.5</NativeSelectOption>
+  <NativeSelectOption value="claude-haiku-5-5">Claude Haiku 5.5</NativeSelectOption>
 </NativeSelect>
 ```
 

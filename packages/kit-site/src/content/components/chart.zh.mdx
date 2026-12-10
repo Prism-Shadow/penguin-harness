@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:28ccff348f87 */}
+{/* en: sha256:561a629877eb */}
 
 <ComponentPreview
   name="chart-demo"
@@ -390,11 +390,11 @@ const chartData = [
 
 ## 工具提示 \{#tooltip\}
 
-图表的工具提示包含标签、名称、指示符和数值。可以组合使用它们来定制工具提示。
+图表的工具提示包含标签、名称、指示符和数值。
 
 <ComponentPreview name="chart-tooltip" hideCode />
 
-用 `hideLabel`、`hideIndicator` 属性开关其中的部分，用 `indicator` 属性定制指示符的样式。
+用 `hideLabel` 和 `hideIndicator` 隐藏其中的部分，用 `indicator` 设置指示符样式。
 
 用 `labelKey` 和 `nameKey` 为工具提示的标签和名称指定自定义的键。
 
@@ -409,8 +409,6 @@ import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
 ```
 
 ### 属性 \{#props\}
-
-用下面的属性定制工具提示。
 
 | 属性 | 类型 | 说明 |
 | :-------------- | :----------------------- | :------------------------------------------- |
@@ -459,7 +457,7 @@ const chartConfig = {
 
 ## 图例 \{#legend\}
 
-用自定义的 `<ChartLegend>` 和 `<ChartLegendContent>` 组件给图表加上图例。
+用 `<ChartLegend>` 和 `<ChartLegendContent>` 加图例。
 
 ```tsx title="components/example-chart.tsx"
 import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
@@ -530,7 +528,7 @@ const chartConfig = {
 
 ## 无障碍 \{#accessibility\}
 
-打开 `accessibilityLayer` 属性，给图表加上无障碍层。
+打开 `accessibilityLayer`，键盘和读屏软件的用户就能读到数据。
 
 这个属性为图表提供键盘操作和读屏支持。
 

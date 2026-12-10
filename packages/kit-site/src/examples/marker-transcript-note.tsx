@@ -10,7 +10,7 @@ export function MarkerTranscriptNote() {
           <CalendarClockIcon />
         </MarkerIcon>
         <MarkerContent>
-          Started by the schedule <span className="text-foreground">Nightly dependency check</span>
+          Started by the schedule <span className="text-foreground">Nightly dependency audit</span>
         </MarkerContent>
         <Badge variant="secondary">Cron</Badge>
       </Marker>

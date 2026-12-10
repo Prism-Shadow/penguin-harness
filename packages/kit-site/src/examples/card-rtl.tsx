@@ -18,6 +18,8 @@ import {
   ToggleGroupItem,
 } from "@prismshadow/penguin-kit"
 
+import { machines } from "../blocks/demo-data"
+
 const copy = {
   ar: {
     language: "العربية",
@@ -79,13 +81,13 @@ export default function CardRtl() {
             <form className="flex flex-col gap-6">
               <div className="grid gap-2">
                 <Label htmlFor="rtl-machine-name">{t.name}</Label>
-                <Input id="rtl-machine-name" defaultValue="build-box-02" dir="ltr" className="text-end" />
+                <Input id="rtl-machine-name" defaultValue={machines.buildBox.name} dir="ltr" className="text-end" />
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="rtl-machine-address">{t.address}</Label>
                 <Input
                   id="rtl-machine-address"
-                  defaultValue="10.0.4.18:7391"
+                  defaultValue={machines.buildBox.address}
                   dir="ltr"
                   className="text-end"
                 />
