@@ -14,7 +14,9 @@
  * every surface sees the same machines at the same moment, and a job's steps arrive as they
  * happen rather than between polls. Reads are coalesced — one in flight, at most one more after
  * it, so a burst of changes costs two reads — and an answer about a Project the user has since
- * left is dropped.
+ * left is dropped. A push can be missed (a window in the background, a socket back past the
+ * server's replay), so the list is also read again when the reader comes back and when a
+ * machine's next attempt was due (state/machines-return.ts).
  *
  * Machines are an admin's: anyone else has nothing to read, which is not a failure — `settled`
  * says the account is complete either way, and is what a surface waits for before it decides that
@@ -33,9 +35,17 @@ import {
 
 import type { MachinesResponse } from "@prismshadow/penguin-server/api";
 import * as api from "../api/endpoints";
-import { apiErrorText } from "../lib/api-error";
+import {
+  catalogAccessDenied,
+  catalogKey,
+  catalogScope,
+  forgetCatalogs,
+  inCatalogScope,
+} from "../lib/catalog-storage";
 import { useAuth } from "./auth";
 import { useProject } from "./project";
+import { failureNode } from "../lib/failure";
+import { useReadAgainOnReturn, useReadAgainWhenDue } from "./machines-return";
 
 const changeListeners = new Set<() => void>();
 
@@ -57,8 +67,8 @@ export interface MachinesAccount {
   state: MachinesResponse | null;
   /** The first read has answered — or there is none to make for this user. */
   settled: boolean;
-  /** The last read's failure, in words; null when it answered. */
-  error: string | null;
+  /** The last read's failure, in words and with its report for a failure; null when it answered. */
+  error: ReactNode;
   /** Reads the list again now. */
   refresh: () => Promise<void>;
   /** Takes an answer a request already brought: every machines POST answers with the list. */
@@ -78,20 +88,38 @@ const MachinesContext = createContext<MachinesAccount>(NONE);
 export function MachinesProvider({ children }: { children: ReactNode }) {
   const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
-  const admin = useAuth().user?.isAdmin === true;
+  const { user } = useAuth();
+  const admin = user?.isAdmin === true;
+  /** The Project and the account the list is read for: another account's answer is not shown. */
+  const scope = admin && projectId !== null ? catalogScope(projectId, user.userId) : null;
   const [state, setState] = useState<MachinesResponse | null>(null);
   const [settled, setSettled] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  /** The Project the current answers are about: a late one about another is dropped. */
+  const [error, setError] = useState<ReactNode>(null);
+  /** The scope the current answers are about: a late one about another is dropped. */
   const current = useRef<string | null>(null);
-  /** The read in flight and the Project it asks about, and whether another is owed after it. */
-  const reading = useRef<{ projectId: string; done: Promise<void> } | null>(null);
+  /** The read in flight and the scope it asks about, and whether another is owed after it. */
+  const reading = useRef<{ scope: string; done: Promise<void> } | null>(null);
   const owed = useRef(false);
 
+  const adopt = useCallback(
+    (next: MachinesResponse | null) => {
+      if (!scope || current.current !== scope) return;
+      // A machine the Project no longer lists takes what it answered with it.
+      const allowed = new Set(
+        next?.machines
+          .filter((m) => !m.local && m.installed && m.machineId)
+          .map((m) => catalogKey(scope, m.machineId!)),
+      );
+      forgetCatalogs((key) => inCatalogScope(key, scope) && !allowed.has(key));
+      setState(next);
+    },
+    [scope],
+  );
+
   const refresh = useCallback((): Promise<void> => {
-    if (projectId === null || !admin) return Promise.resolve();
+    if (projectId === null || scope === null) return Promise.resolve();
     const inFlight = reading.current;
-    if (inFlight !== null && inFlight.projectId === projectId) {
+    if (inFlight !== null && inFlight.scope === scope) {
       owed.current = true;
       return inFlight.done;
     }
@@ -100,26 +128,29 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
         owed.current = false;
         try {
           const next = await api.getMachines(projectId);
-          if (current.current !== projectId) return;
-          setState(next);
+          if (current.current !== scope) return;
+          adopt(next);
           setError(null);
         } catch (err) {
-          if (current.current !== projectId) return;
-          setError(apiErrorText(err));
+          if (current.current !== scope) return;
+          if (catalogAccessDenied(err)) adopt(null);
+          setError(
+            failureNode(err, { what: "the machines could not be read", mask: { hosts: true } }),
+          );
         } finally {
-          if (current.current === projectId) setSettled(true);
+          if (current.current === scope) setSettled(true);
         }
-      } while (owed.current && current.current === projectId);
+      } while (owed.current && current.current === scope);
     };
     const done = run().finally(() => {
       if (reading.current?.done === done) reading.current = null;
     });
-    reading.current = { projectId, done };
+    reading.current = { scope, done };
     return done;
-  }, [projectId, admin]);
+  }, [projectId, scope, adopt]);
 
   useEffect(() => {
-    current.current = projectId;
+    current.current = scope;
     setState(null);
     setError(null);
     // No Project yet is still waiting; a user who reads no machines has an account already.
@@ -127,17 +158,31 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
     if (projectId === null || !admin) return;
     void refresh();
     return subscribeMachinesChanged(() => void refresh());
-  }, [projectId, admin, refresh]);
+  }, [projectId, admin, scope, refresh]);
 
-  const accept = useCallback((next: MachinesResponse) => {
-    setState(next);
-    setError(null);
-    setSettled(true);
-  }, []);
+  const accept = useCallback(
+    (next: MachinesResponse) => {
+      if (!scope || current.current !== scope) return;
+      adopt(next);
+      setError(null);
+      setSettled(true);
+    },
+    [scope, adopt],
+  );
 
+  const visible = scope !== null && current.current === scope;
+  const readAgain = useCallback(() => void refresh(), [refresh]);
+  useReadAgainOnReturn(readAgain, projectId !== null && admin);
+  useReadAgainWhenDue(visible ? state : null, readAgain);
   const value = useMemo<MachinesAccount>(
-    () => ({ state, settled, error, refresh, accept }),
-    [state, settled, error, refresh, accept],
+    () => ({
+      state: visible ? state : null,
+      settled: visible ? settled : projectId !== null && !admin,
+      error: visible ? error : null,
+      refresh,
+      accept,
+    }),
+    [visible, projectId, admin, state, settled, error, refresh, accept],
   );
   return <MachinesContext.Provider value={value}>{children}</MachinesContext.Provider>;
 }

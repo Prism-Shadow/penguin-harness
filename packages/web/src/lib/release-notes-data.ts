@@ -9,6 +9,76 @@ import type { ReleaseNote } from "./release-notes";
 
 export const RELEASE_NOTES: readonly ReleaseNote[] = [
   {
+    version: "0.2.22",
+    date: "2026-12-10",
+    zh: [
+      "安装插件从「安装」到「打开」一次走完，每一步的进度都看得到，失败后从那一步接着重试。插件市场以列表打开，卸载插件时保留它的工作台数据。",
+      "每个应用和插件都有了全彩图标。应用中心可以搜索，有「最近使用」一行，其他机器的应用放在「远程机器应用」文件夹里。",
+      "让 Agent 做一个应用，它会做成插件包，装到 Agent 上并放进应用中心。",
+      "远程机器连不上时，停靠栏和文件夹会盖上状态卡，等机器回来；机器上的对话显示机器实际计费的费用。",
+      "Project 的命令策略改为默认关闭；如果你依赖它，请在 Project 设置的「安全策略」页打开「启用策略」。",
+    ],
+    en: [
+      "Installing a plugin is one run from Install to Open, with every step shown and Retry picking up where it failed. The plugin market opens as a list, and uninstalling a plugin keeps its workbench data.",
+      "Every app and plugin has a full-colour icon. The App Center has search, a Recently used row, and a Remote machine apps folder for other machines' apps.",
+      "Ask an agent for an app and it builds a plugin package, adds it to the agent and puts it in the App Center.",
+      "When a remote machine is out of reach, the dock and folders wait under a cover until it is back, and a conversation on a machine shows the cost that machine bills.",
+      "The Project command policy is now off by default; if you rely on it, turn on Enable policy in the Security policy tab of Project settings.",
+    ],
+  },
+  {
+    version: "0.2.21",
+    date: "2026-12-04",
+    zh: [
+      "远程机器上的对话可以使用你自己的浏览器：桌面应用的内置浏览器，或你配对的 Chrome。在「机器管理」里把机器更新到本版本即可使用。Agent 浏览器还可以设定固定的页面尺寸。",
+      "自进化工作台改为内置插件，每个 Agent 有自己的 Benchmark；已有的 Benchmark 会在首次启动时迁移过去。",
+      "插件下载的进度显示在右下角的下载面板里；应用中心新增「任务管理器」，显示当前正在运行的内容。",
+      "较旧的 Linux 系统上终端恢复可用，服务端启动时收到连接不再退出，连不上的机器上的对话照常可读，QQ 和微信也能收发图片和文件。",
+    ],
+    en: [
+      "A conversation on a remote machine can use your own browser: the desktop app's built-in browser, or your paired Chrome. Update the machine from Machines to use it. The agent browser can also take a fixed page size.",
+      "The Self-Evolution Workbench now comes as a built-in plugin, and each agent keeps its own Benchmarks; existing Benchmarks move over at the first start.",
+      "Plugin downloads show their progress in a download panel at the bottom right, and the App Center has a Task Manager that shows what is running right now.",
+      "Terminals work again on older Linux systems, the server no longer exits when a connection arrives while it starts, a conversation on an unreachable machine stays readable, and QQ and WeChat carry images and files.",
+    ],
+  },
+  {
+    version: "0.2.20",
+    date: "2026-11-26",
+    zh: [
+      "桌面应用里的工作台恢复正常加载。",
+      "工作台加载失败时，除了「重新加载」，还可以「用 AI 修复」：确认后会打开一个新对话，修复说明已填好，由你决定是否发送。也可以直接报告问题。",
+      "压缩或切换模型没能生成完整摘要时，展开「压缩完毕」一行即可查看交接说明：没有摘要的原因、Trace 文件和新上下文开头的交接内容。",
+      "插件市场恢复列出发布的插件索引。有插件来源读取失败时，点「详情」可以看到每个来源的地址和失败原因。插件安装失败时，显示的是 npm 给出的错误。",
+      "连接远程机器时会等它的服务端启动完成，提示气泡里的长路径会在气泡内折行。",
+    ],
+    en: [
+      "Workbenches load again in the desktop app.",
+      "A workbench that fails to load offers Fix with AI beside Reload: after you confirm, it opens a new chat with the repair request filled in, for you to send. You can also report the problem directly.",
+      "When a compaction or a model switch could not produce a full summary, its Compacted row opens to the hand-off note: why there is no summary, the Trace file, and the text the next context starts with.",
+      "The plugin market lists the published plugin index again. When a plugin source cannot be read, Details shows each source's address and the reason. A failed plugin install shows npm's own error.",
+      "Connecting a remote machine waits for its server to finish starting, and long paths wrap inside tooltips.",
+    ],
+  },
+  {
+    version: "0.2.19",
+    date: "2026-11-26",
+    zh: [
+      "「应用中心」是主屏幕。Project 的每个应用都有一个图标，可以拖进文件夹。点击图标，应用会在独立窗口打开。「模型库」「插件市场」等系统页面也有图标。",
+      "「新建对话页」上的「构建新应用」「优化已有应用」「发布应用」各自填入一条对应的消息，让 Agent 构建、优化或发布应用。",
+      "「插件市场」页面有封面卡片或紧凑列表两种视图，还有搜索和筛选。安装时有一条进度条显示各个步骤。更新会先显示已安装版本和目标版本。",
+      "主题就是主题包，管理员往服务器添加一个文件即可，每个账号都可以选用。新的 Doodle（卡通）主题与 Frost（白领）、Console（极客）、Primer（朴素）并列。有三种方式可以跟踪对话中的思考过程和工具步骤。",
+      "选定语音模型后，可以用麦克风把语音听写成消息草稿，回复消息上的扬声器会朗读最终答案。「计划模式」让 Agent 先定下方案再执行。「存储空间」页显示数据占用情况，可以审查后再清理缓存和临时工作文件。",
+    ],
+    en: [
+      "The App Center is the home screen: every app of the Project is a tile, tiles drag into folders, a click opens an app in its own window, and Models, Plugins and the other system pages are tiles too.",
+      "Build New App, Optimize App and Publish App on the new chat page each fill a message that asks the agent to build, improve or publish an app.",
+      "The Plugins page is a market with cover cards or a compact list, search and filters; installing runs through one progress bar that shows its steps, and updates show the installed and target versions first.",
+      "Themes are packs an administrator adds to the server as one file and every account can pick; the new Doodle theme joins Frost, Console and Primer; and there are three ways to follow a conversation's reasoning and tool steps.",
+      "With a voice model chosen, the microphone dictates into the message draft and the speaker on a reply reads the final answer aloud; Plan mode asks the agent to settle on an approach before carrying it out; and the Storage page shows what the data takes up and cleans up caches and temporary work after a review.",
+    ],
+  },
+  {
     version: "0.2.18",
     date: "2026-10-27",
     zh: [

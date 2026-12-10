@@ -19,6 +19,7 @@ export const zh = {
     plugins: "插件",
     benchmarks: "评估集",
     leaderboards: "榜单",
+    rfcs: "RFCs",
     amsp: "AMSP",
     docs: "文档",
     gallery: "主题包",
@@ -58,6 +59,7 @@ export const zh = {
     next: "下一页",
     notFound: "页面不存在",
     backHome: "返回文档首页",
+    apiReference: "API 参考",
   },
 
   search: {

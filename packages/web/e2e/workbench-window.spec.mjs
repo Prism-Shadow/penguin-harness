@@ -1,17 +1,5 @@
-/**
- * A workbench tab is a window beside Chat, and the docks belong to Chat (features/chat/
- * chat-page.tsx, the UI package's AppWindow and layers.css). Layering is what a real engine
- * computes, so these run in one.
- *
- * - Given a conversation with a dock open and its transcript scrolled, when a workbench tab is
- *   shown, nothing of Chat is on top anywhere over the page, focus cannot reach the dock, and
- *   when Chat is shown again the dock has its size and the transcript its scroll.
- * - The page is see-through: a page that paints no background leaves its root and body clear,
- *   in the app's color scheme, so the app's surface shows through it; a page that paints its own
- *   background keeps it.
- * - A dock shortcut pressed on a workbench tab switches to Chat, then toggles that dock there.
- * - The toolbar's details card, opened over a dock lifted to fullscreen, is on top of it.
- */
+/** The real window host, Apps rows, and workbench subpages in the conversation workspace. */
+import { readFile } from "node:fs/promises";
 import { test, expect } from "@playwright/test";
 import { provisionAndLogin } from "./auth.mjs";
 import { zip } from "./workbench-zip.mjs";
@@ -29,6 +17,7 @@ const MANIFEST = {
   version: "1.0.0",
   type: "module",
   penguin: {
+    appCenter: { show: true, title: "Window demo" },
     modules: [
       {
         name: "Workbench",
@@ -61,8 +50,8 @@ export default {
   modules: { Workbench: { create() { return { api: { main: { async handle() { return { body: null }; } } } }; } } },
 } satisfies WorkbenchPackage;
 `;
-const page = (style) =>
-  `<!doctype html><html><head><meta charset="utf-8">${style}</head><body><h1>Board</h1><p>Rows.</p></body></html>`;
+const boardDocument = (style, title = "Board") =>
+  `<!doctype html><html><head><meta charset="utf-8">${style}</head><body><h1>${title}</h1><p>Rows.</p></body></html>`;
 
 let projectId;
 let sessionId;
@@ -93,8 +82,10 @@ test.beforeAll(async ({ browser }) => {
       dataBase64: zip({
         "window-demo/package.json": JSON.stringify(MANIFEST),
         "window-demo/index.ts": INDEX,
-        "window-demo/ui/clear.html": page(""),
-        "window-demo/ui/solid.html": page("<style>body { background: rgb(1, 2, 3); }</style>"),
+        "window-demo/ui/clear.html": boardDocument(""),
+        "window-demo/ui/solid.html": boardDocument(
+          "<style>body { background: rgb(1, 2, 3); }</style>",
+        ),
       }).toString("base64"),
     },
   });
@@ -114,13 +105,36 @@ test.beforeAll(async ({ browser }) => {
 
 const dockAt = (page, position) =>
   page.locator(`[data-testid="dock"][data-position="${position}"][data-open="true"]`);
-const tab = (page, name) => page.getByRole("tab", { name, exact: true });
+const KEY = "default_agent/window-demo";
+const row = (page, key = KEY) =>
+  page.getByRole("navigation", { name: "应用", exact: true }).locator(`[data-app-row="${key}"]`);
+async function launchFromChat(page) {
+  await page.getByRole("button", { name: "快捷方式", exact: true }).click();
+  await page.getByRole("button", { name: "打开应用中心", exact: true }).click();
+  await page
+    .getByRole("list", { name: "应用中心", exact: true })
+    .locator(`li[data-app="${KEY}"] > button`)
+    .first()
+    .click();
+}
+async function action(page, name, key = KEY) {
+  const item = row(page, key);
+  // Close is the row's always-shown button; the menu holds the rest.
+  if (name === "关闭") {
+    return item.locator("xpath=ancestor::li").getByRole("button", { name, exact: true }).click();
+  }
+  await item.hover();
+  await item.locator("xpath=ancestor::li").getByRole("button", { name: "更多操作" }).click();
+  await page.getByRole("menuitem", { name, exact: true }).click();
+}
+/** The app's window: named by its App Center title, which the manifest declares. */
+const appWindow = (page) => page.getByRole("region", { name: "Window demo" });
 
 async function openChat(page) {
   await provisionAndLogin(page.request, U, P);
   await page.goto(`${BASE}/chat/${sessionId}`);
   await expect(page.getByText(REPLY)).toBeVisible({ timeout: 30_000 });
-  await expect(tab(page, "Clear")).toBeVisible({ timeout: 30_000 });
+  await expect(row(page)).toHaveCount(0);
 }
 
 async function openDock(page, position, kind) {
@@ -129,10 +143,12 @@ async function openDock(page, position, kind) {
   await expect(dockAt(page, position)).toBeVisible();
 }
 
-/** Each point of a grid over the page's frame where something other than the frame is on top. */
+/** Each point of a grid over the shown page's frame where something other than it is on top. */
 const coveredPoints = (page) =>
   page.evaluate(() => {
-    const frame = document.querySelector("iframe[title]");
+    const frame = [...document.querySelectorAll("iframe[title]")].find(
+      (f) => f.closest('[data-window][data-shown="true"]') !== null,
+    );
     const box = frame.getBoundingClientRect();
     const covered = [];
     for (let fy = 0.05; fy < 1; fy += 0.15) {
@@ -144,10 +160,12 @@ const coveredPoints = (page) =>
     return covered;
   });
 
-/** The frame document's root and body backgrounds and color schemes, and the frame element's. */
+/** The shown frame document's root and body backgrounds and color schemes, and the frame's. */
 const frameSurface = (page) =>
   page.evaluate(() => {
-    const frame = document.querySelector("iframe[title]");
+    const frame = [...document.querySelectorAll("iframe[title]")].find(
+      (f) => f.closest('[data-window][data-shown="true"]') !== null,
+    );
     const doc = frame.contentDocument;
     return {
       root: getComputedStyle(doc.documentElement).backgroundColor,
@@ -157,62 +175,93 @@ const frameSurface = (page) =>
     };
   });
 
-test("a workbench tab hides Chat's docks whole, and Chat comes back as it was", async ({
+test("the workbench opened beside a conversation returns to its docked App Center on Back and close", async ({
   page,
 }) => {
   await openChat(page);
-  await openDock(page, "right", "trace");
-  // Open the work group and a tool's output, so the transcript has somewhere to scroll to.
-  await page.locator("[data-group-header]").click();
-  await page.locator("button[aria-expanded]").filter({ hasText: "执行命令" }).first().click();
-  const scroller = page.locator('[data-find-region="conversation"]');
-  await scroller.evaluate((el) => (el.scrollTop = Math.floor(el.scrollHeight / 3)));
-  const scrolled = await scroller.evaluate((el) => el.scrollTop);
-  expect(scrolled).toBeGreaterThan(0);
-  const width = await dockAt(page, "right").evaluate((el) => el.getBoundingClientRect().width);
+  // The conversation has no tab strip of its own.
+  await expect(page.getByRole("tablist", { name: "聊天与工作台" })).toHaveCount(0);
+  // A Trace panel tab on the right, put away: the bottom dock's start page opens it, and the
+  // whole dock moves over.
+  await openDock(page, "bottom", "trace");
+  await dockAt(page, "bottom").getByTestId("dock-move").click();
+  await page.getByTestId("dock-toggle-right").click();
+  await expect(dockAt(page, "right")).toHaveCount(0);
 
-  await tab(page, "Clear").click();
-  await expect(page.locator("iframe[title]")).toBeVisible();
+  await launchFromChat(page);
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/apps" &&
+      url.searchParams.get("app") === KEY &&
+      url.searchParams.get("beside") === sessionId,
+  );
+  await expect(appWindow(page).locator("iframe[title='Clear']")).toBeVisible();
   await page.waitForTimeout(300);
   expect(await coveredPoints(page)).toEqual([]);
-  for (let i = 0; i < 12; i++) await page.keyboard.press("Tab");
-  expect(
-    await page.evaluate(() => document.activeElement?.closest('[data-testid="dock"]') ?? null),
-  ).toBeNull();
+  await expect(row(page)).toHaveAttribute("aria-current", "page");
+  // Tag the frame's document, to tell the same frame from a new one.
+  await appWindow(page)
+    .locator("iframe[title='Clear']")
+    .evaluate((f) => (f.contentWindow.__tag = "kept"));
 
-  await tab(page, "聊天").click();
-  await expect(dockAt(page, "right")).toBeVisible();
-  expect(await dockAt(page, "right").evaluate((el) => el.getBoundingClientRect().width)).toBe(
-    width,
+  // Back leaves the window for the App Center it was opened from; the app keeps running.
+  await page.goBack();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/apps" &&
+      !url.searchParams.has("app") &&
+      url.searchParams.get("beside") === sessionId,
   );
-  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(scrolled);
+  await expect(page.getByRole("list", { name: "应用中心", exact: true })).toBeVisible();
+  // Exact: the Trace dock's row for the reply previews the same text.
+  await expect(
+    page
+      .locator(`[data-workspace-page="chat:${sessionId}"]`)
+      .getByText(REPLY, { exact: true })
+      .first(),
+  ).toBeVisible();
+  await expect(row(page)).toHaveAttribute("aria-label", "Window demo，运行中");
+
+  await row(page).click();
+  await expect(
+    appWindow(page)
+      .locator("iframe[title='Clear']")
+      .evaluate((f) => f.contentWindow.__tag),
+  ).resolves.toBe("kept");
+
+  await action(page, "关闭");
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/apps" &&
+      !url.searchParams.has("app") &&
+      url.searchParams.get("beside") === sessionId,
+  );
+  await expect(page.getByRole("list", { name: "应用中心", exact: true })).toBeVisible();
+  await expect(page.locator("iframe[title='Clear']")).toHaveCount(0);
+  await dockAt(page, "right")
+    .locator('[data-tab-id=":catalog"]')
+    .getByTestId("dock-tab-close")
+    .click();
+  // The dock stays where the App Center was, on the conversation's own tab.
+  await expect(page).toHaveURL(`${BASE}/chat/${sessionId}`);
+  await expect(dockAt(page, "right").locator('[data-tab-id="trace"]')).toBeVisible();
 });
 
-test("the page is see-through unless it paints its own background", async ({ page }) => {
+test("the page is see-through unless it paints its own background, and the bar switches pages", async ({
+  page,
+}) => {
   await openChat(page);
-  await tab(page, "Clear").click();
-  await expect(page.locator("iframe[title]")).toBeVisible();
+  await launchFromChat(page);
+  await expect(appWindow(page).locator("iframe[title='Clear']")).toBeVisible();
   await expect.poll(() => frameSurface(page).then((s) => s.body)).toBe("rgba(0, 0, 0, 0)");
   const clear = await frameSurface(page);
   expect(clear.root).toBe("rgba(0, 0, 0, 0)");
   expect(clear.scheme).toBe(clear.appScheme);
 
-  await tab(page, "Solid").click();
+  await appWindow(page).getByRole("button", { name: "Solid", exact: true }).click();
+  await expect(appWindow(page).locator("iframe[title='Solid']")).toBeVisible();
   await expect.poll(() => frameSurface(page).then((s) => s.body)).toBe("rgb(1, 2, 3)");
-});
-
-test("a dock shortcut on a workbench tab switches to Chat, then toggles that dock", async ({
-  page,
-}) => {
-  await openChat(page);
-  await openDock(page, "right", "trace");
-  await tab(page, "Clear").click();
-  await expect(page.locator("iframe[title]")).toBeVisible();
-
-  await page.keyboard.press("Control+Alt+Digit2");
-
-  await expect(tab(page, "聊天")).toHaveAttribute("aria-selected", "true");
-  await expect(dockAt(page, "right")).toHaveCount(0);
+  await action(page, "关闭");
 });
 
 test("the toolbar's details card opens on top of a dock lifted to fullscreen", async ({ page }) => {
@@ -230,4 +279,121 @@ test("the toolbar's details card opens on top of a dock lifted to fullscreen", a
     { x: box.x + box.width / 2, y: box.y + box.height / 2 },
   );
   expect(onTop).toBe("复制 Session ID");
+});
+
+test("opening a workbench in a second window leaves the first window's Apps list alone", async ({
+  page,
+  context,
+}) => {
+  await openChat(page);
+  const settings = await context.newPage();
+  await settings.goto(`${BASE}/agents/default_agent?tab=workbenches`);
+  await settings.getByRole("button", { name: "更多 Clear" }).click();
+  await expect(settings.getByRole("menuitemcheckbox", { name: "展示到侧边栏" })).toHaveCount(0);
+  await settings.keyboard.press("Escape");
+  await settings.getByRole("button", { name: "打开工作台 Clear", exact: true }).click();
+  await expect(row(settings)).toHaveCount(1);
+  await expect(row(page)).toHaveCount(0);
+  await page.goto(`${BASE}/apps`);
+  await page.locator(`li[data-app="${KEY}"] > button`).first().click();
+  await expect(row(page)).toHaveCount(1);
+  const appLink = page.url();
+  await page.goto("about:blank");
+  await page.goto(appLink);
+  await expect(
+    page.frameLocator("iframe[title='Clear']").getByRole("heading", { name: "Board" }),
+  ).toBeVisible();
+  await action(page, "关闭");
+  await expect(row(page)).toHaveCount(0);
+  await expect(row(settings)).toHaveCount(1);
+  await settings.close();
+});
+
+test("a running workbench's versions, portable download and scoped removal live in its Agent's settings", async ({
+  page,
+}) => {
+  await openChat(page);
+  await launchFromChat(page);
+  const window = appWindow(page);
+  // The pane draws the page switcher and nothing else above the app.
+  await expect(window.getByRole("button", { name: /更多/ })).toHaveCount(0);
+  // The Apps row holds window controls only: the workbench's own menu is on its Agent's settings,
+  // reached from the App Center tile while the app keeps running behind its window.
+  const manage = async (name, key = KEY) => {
+    await page
+      .getByRole("link", { name: /^应用中心(?: ·|$)/ })
+      .first()
+      .click();
+    await page.locator(`li[data-app="${key}"] > button`).first().click({ button: "right" });
+    await page.getByRole("menuitem", { name: "在 Agent 设置中查看" }).click();
+    await page.getByRole("button", { name: "更多 Clear" }).click();
+    if (name !== null) await page.getByRole("menuitem", { name, exact: true }).click();
+  };
+  await manage("历史版本");
+  const history = page.getByRole("dialog");
+  await expect(history.getByText("当前", { exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(row(page)).toHaveCount(1);
+  await page.getByRole("button", { name: "更多 Clear" }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("menuitem", { name: "下载到本地（ZIP）" }).click(),
+  ]);
+  const body = await readFile(await download.path());
+  expect(download.suggestedFilename()).toMatch(/window-demo.*\.zip$/);
+  const agent = "download_review";
+  const agentRoot = `${BASE}/api/projects/${projectId}/agents`;
+  const created = await page.request.post(agentRoot, {
+    data: { agentId: agent, name: "Review copy" },
+  });
+  expect(created.ok(), await created.text()).toBeTruthy();
+  const copy = `${agentRoot}/${agent}/workbenches`;
+  const imported = await page.request.post(`${copy}/archive`, {
+    data: { dataBase64: body.toString("base64") },
+  });
+  expect(imported.ok(), await imported.text()).toBeTruthy();
+  const changed = await page.request.post(`${copy}/archive`, {
+    data: {
+      overwrite: true,
+      dataBase64: zip({
+        "window-demo/package.json": JSON.stringify({ ...MANIFEST, version: "1.1.0" }),
+        "window-demo/index.ts": INDEX,
+        "window-demo/ui/clear.html": boardDocument("", "Second edition"),
+        "window-demo/ui/solid.html": boardDocument(""),
+      }).toString("base64"),
+    },
+  });
+  expect(changed.ok(), await changed.text()).toBeTruthy();
+  const copyKey = `${agent}/window-demo`;
+  await page.goto(`${BASE}/apps`);
+  await page.locator(`li[data-app="${copyKey}"] > button`).first().click();
+  const board = (name) => page.frameLocator("iframe[title='Clear']").getByRole("heading", { name });
+  await expect(board("Second edition")).toBeVisible();
+  await manage("历史版本", copyKey);
+  await page.getByRole("dialog").getByRole("button", { name: "恢复", exact: true }).last().click();
+  await page
+    .getByRole("dialog", { name: "恢复版本" })
+    .getByRole("button", { name: "恢复", exact: true })
+    .click();
+  await row(page, copyKey).click();
+  await expect(board("Board")).toBeVisible();
+  await manage("移除", copyKey);
+  await expect(page.getByRole("dialog")).toContainText(agent);
+  await page.keyboard.press("Escape");
+  await expect(row(page, copyKey)).toHaveCount(1);
+  await page.getByRole("button", { name: "更多 Clear" }).click();
+  await page.getByRole("menuitem", { name: "移除", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "确认移除" }).click();
+  await expect
+    .poll(
+      async () =>
+        (await (await page.request.get(`${copy}?id=window-demo`)).json()).workbenches.length,
+    )
+    .toBe(0);
+  await expect(row(page, copyKey)).toHaveCount(0);
+  expect(
+    (await (await page.request.get(`${agentRoot}/default_agent/workbenches?id=window-demo`)).json())
+      .workbenches,
+  ).toHaveLength(1);
+  expect((await page.request.get(`${BASE}/api/sessions/${sessionId}`)).status()).toBe(200);
 });

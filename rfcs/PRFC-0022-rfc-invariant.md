@@ -1,11 +1,10 @@
-# PRFC-0022 RFC Invariants: a permanent section for what must always hold
+# PRFC-0022 RFC Invariant
 
 [中文版](PRFC-0022-rfc-invariant.zh.md)
 
 - Feature Name: `rfc-invariants`
 - Start Date: 2026-10-23
-- PRFC PR: none yet (native to this repository)
-- Implementation PR: — (carried by its own implementation pull request once this RFC lands)
+- Category: Meta
 
 ## Summary
 [summary]: #summary

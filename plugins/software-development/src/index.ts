@@ -7,15 +7,16 @@ import type { Plugin } from "@prismshadow/penguin-core/plugin";
  */
 @Component({
   contributes: {
+    "PluginLibraryModule.docs": [{ id: "software-development.docs", path: "docs" }],
     "PluginLibraryModule.cards": [
       {
         id: "software-development.card",
         title: "Software Development",
         titleZh: "软件开发",
         descriptionZh:
-          "端到端的软件开发——面向真实任务的软件工程实践准则，加上生成网页与应用界面的 Penguin 视觉规范。",
-        shortDescription: "Engineering practice and web UI defaults in one plugin.",
-        shortDescriptionZh: "软件工程实践与网页视觉规范合一。",
+          "端到端的软件开发——面向真实任务的软件工程实践准则，加上以一流产品为标杆的网页与应用界面设计流程。",
+        shortDescription: "Engineering practice and product-grade web design in one plugin.",
+        shortDescriptionZh: "软件工程实践与产品级网页设计合一。",
         category: "software-development",
         icon: "icon.svg",
         quickStart: {

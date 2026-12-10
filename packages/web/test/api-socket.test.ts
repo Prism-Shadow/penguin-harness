@@ -1,7 +1,8 @@
 /**
  * The API socket client (api/socket.ts) against a scripted WebSocket: frames out, answers
  * in, streams that outlive the socket, the identity it settles by itself, and a socket that
- * is retried on the backoff however often its handshake fails.
+ * is retried on the backoff however often its handshake fails. A read already sent when
+ * the identity changes is rejected without retrying under the new cookie.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiSocket, SocketTimeoutError } from "../src/api/socket";
@@ -146,6 +147,27 @@ describe("calls", () => {
     expect(socket.isOpen()).toBe(false);
   });
 
+  it("rejects queued calls as session revoked when the server closes with 1008", async () => {
+    const answer = socket.call("GET", "/api/projects");
+    await settle();
+    last().drop({ code: 1008, reason: "login expired or revoked", wasClean: true });
+    await expect(answer).rejects.toThrow("session_revoked");
+  });
+
+  it("stops reconnecting and surfaces host_upgrade_required when the server closes with 4026", async () => {
+    const h = handlers();
+    socket.stream("/api/events", h);
+    const answer = socket.call("GET", "/api/projects");
+    await settle();
+    const opened = FakeSocket.instances.length;
+    last().drop({ code: 4026, reason: "API socket requires a host upgrade", wasClean: true });
+    await expect(answer).rejects.toThrow("host_upgrade_required");
+    expect(h.errors).toEqual([true]);
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.instances).toHaveLength(opened);
+    await expect(socket.call("GET", "/api/projects")).rejects.toThrow("host_upgrade_required");
+  });
+
   it("sends two or more queued calls in the order they were made, every answer reaching its own caller", async () => {
     const first = socket.call("GET", "/api/a");
     const second = socket.call("POST", "/api/b", { body: { n: 2 } });
@@ -233,6 +255,30 @@ describe("identity", () => {
     expect(last().url).toBe("ws://test/socket/alice");
   });
 
+  it.each(["identityChanged", "identityIs"] as const)(
+    "%s immediately refuses in-flight calls before the socket close event arrives",
+    async (change) => {
+      await openViaReady();
+      const ws = last();
+      const pending = socket.call("GET", "/api/projects");
+      const close = vi.spyOn(ws, "close").mockImplementation(() => undefined);
+      const rejected = expect(pending).rejects.toThrow("identity_changed");
+
+      if (change === "identityChanged") socket.identityChanged();
+      else socket.identityIs("bob");
+      expect(close).toHaveBeenCalledOnce();
+      await rejected;
+      ws.drop();
+    },
+  );
+
+  it("rejects in-flight calls as session_revoked on a clean 1008 close", async () => {
+    await openViaReady();
+    const pending = socket.call("GET", "/api/projects");
+    last().drop({ code: 1008, reason: "login expired or revoked", wasClean: true });
+    await expect(pending).rejects.toThrow("session_revoked");
+  });
+
   it("closes on an identity change and opens the next user's on the next call", async () => {
     await openViaReady();
     const h = handlers();
@@ -249,6 +295,28 @@ describe("identity", () => {
 });
 
 describe("identity boundary of the queue", () => {
+  it("keeps newer-identity calls queued through a delayed 1008 close from the previous socket", async () => {
+    await openViaReady();
+    const previous = last();
+    vi.spyOn(previous, "close").mockImplementation(() => undefined);
+    socket.identityIs("bob");
+
+    const answer = socket.call("GET", "/api/projects");
+    const result = expect(answer).resolves.toMatchObject({ status: 200, body: { projects: [] } });
+    const revoked = { code: 1008, reason: "login expired or revoked", wasClean: true };
+    previous.drop(revoked); // The old socket is still current when the browser delivers the close.
+    expect(socket.report().pendingCalls).toEqual(["GET /api/projects (waiting for the socket)"]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const current = last();
+    expect(current.url).toBe("ws://test/socket/bob");
+
+    previous.drop(revoked); // A stale callback must not touch the replacement's queue either.
+    current.open();
+    expect(current.frames()).toEqual([{ id: 1, call: { method: "GET", path: "/api/projects" } }]);
+    current.receive({ id: 1, status: 200, headers: {}, body: { projects: [] } });
+    await result;
+  });
+
   it("never sends a call queued under one identity on the next identity's socket", async () => {
     await openViaReady(); // settled as admin
     const h = handlers();

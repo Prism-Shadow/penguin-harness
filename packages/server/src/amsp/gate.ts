@@ -19,14 +19,14 @@
  */
 import { isValidId } from "@prismshadow/penguin-core";
 import type { MiddlewareHandler } from "hono";
-import type { AppEnv } from "../auth/middleware.js";
-import { bearerToken } from "../auth/middleware.js";
-import type { SessionRow } from "../db/repos/sessions.js";
-import { HttpError } from "../http/errors.js";
-import type { AgentApi, AgentApiRow } from "../mechanisms/agent-api.js";
-import type { AgentConfig } from "../mechanisms/agents.js";
-import type { SessionIndex } from "../mechanisms/sessions.js";
-import type { Settings } from "../mechanisms/settings.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { bearerToken } from "@prismshadow/penguin-library-auth/middleware";
+import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import type { AgentApi, AgentApiRow } from "@prismshadow/penguin-library-agent-api/agent-api";
+import type { AgentConfig } from "@prismshadow/penguin-library-agent/contract";
+import type { SessionIndex } from "@prismshadow/penguin-library-session";
+import type { Settings } from "@prismshadow/penguin-library-setting";
 import { hashAgentApiKey } from "./keys.js";
 
 /** What the gate resolved a request to: the Agent it is for, the key it presented, the Session it names. */
@@ -95,27 +95,40 @@ function segmentsOf(path: string, prefix: string): string[] | null {
   }
 }
 
-export function amspGate(prefix: string, deps: AmspGateDeps): MiddlewareHandler<AmspEnv> {
-  /**
-   * The caller, against the Agent's settings: the key it presents (null when it presents none),
-   * or the refusal. `notTheKeys` is the 404 a key of another Agent gets.
-   */
-  const authenticate = (
-    header: string | undefined,
-    api: AgentApiRow,
-    notTheKeys: () => HttpError,
-  ): string | null => {
-    if (header === undefined) {
-      if (!api.open) throw unauthorized("This Agent requires an API key.");
-      return null;
-    }
-    const token = bearerToken(header);
-    const key = token === null ? null : deps.agentApi.findKeyByHash(hashAgentApiKey(token));
-    if (key === null) throw unauthorized("Invalid API key.");
-    if (key.projectId !== api.projectId || key.agentId !== api.agentId) throw notTheKeys();
-    return key.keyId;
-  };
+/** The presented key, or keyless access to an open Agent; wrong-Agent keys receive a 404. */
+function authenticate(
+  deps: Pick<AmspGateDeps, "agentApi">,
+  header: string | undefined,
+  api: AgentApiRow,
+  notTheKeys: () => HttpError,
+): string | null {
+  if (header === undefined) {
+    if (!api.open) throw unauthorized("This Agent requires an API key.");
+    return null;
+  }
+  const token = bearerToken(header);
+  const key = token === null ? null : deps.agentApi.findKeyByHash(hashAgentApiKey(token));
+  if (key === null) throw unauthorized("Invalid API key.");
+  if (key.projectId !== api.projectId || key.agentId !== api.agentId) throw notTheKeys();
+  return key.keyId;
+}
 
+/** The Session gate, also re-run by an existing subscription before it sends more data. */
+export function requireApiSession(
+  deps: AmspGateDeps,
+  sessionId: string,
+  header: string | undefined,
+): AmspContext {
+  if (!isValidId(sessionId)) throw sessionNotFound();
+  const row = deps.sessions.findById(sessionId);
+  if (row === null || row.client !== "api") throw sessionNotFound();
+  const api = deps.agentApi.get(row.projectId, row.agentId);
+  if (api === null || !api.enabled) throw sessionNotFound();
+  const keyId = authenticate(deps, header, api, sessionNotFound);
+  return { projectId: row.projectId, agentId: row.agentId, keyId, session: row };
+}
+
+export function amspGate(prefix: string, deps: AmspGateDeps): MiddlewareHandler<AmspEnv> {
   return async (c, next) => {
     requireAgentApiOn(deps.settings);
     const segments = segmentsOf(c.req.path, prefix);
@@ -123,17 +136,10 @@ export function amspGate(prefix: string, deps: AmspGateDeps): MiddlewareHandler<
     if (segments !== null && segments[0] === "agents" && segments.length >= 3) {
       const [, projectId, agentId] = segments as [string, string, string];
       const api = await requireExposedAgent(deps, projectId, agentId);
-      const keyId = authenticate(header, api, agentNotFound);
+      const keyId = authenticate(deps, header, api, agentNotFound);
       c.set("amsp", { projectId, agentId, keyId, session: null });
     } else if (segments !== null && segments[0] === "sessions" && segments.length >= 2) {
-      const sessionId = segments[1]!;
-      if (!isValidId(sessionId)) throw sessionNotFound();
-      const row = deps.sessions.findById(sessionId);
-      if (row === null || row.client !== "api") throw sessionNotFound();
-      const api = deps.agentApi.get(row.projectId, row.agentId);
-      if (api === null || !api.enabled) throw sessionNotFound();
-      const keyId = authenticate(header, api, sessionNotFound);
-      c.set("amsp", { projectId: row.projectId, agentId: row.agentId, keyId, session: row });
+      c.set("amsp", requireApiSession(deps, segments[1]!, header));
     }
     await next();
   };

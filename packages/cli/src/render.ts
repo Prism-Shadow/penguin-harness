@@ -215,6 +215,8 @@ export interface RenderOptions {
    * Off for `penguin run`, whose input is its argument.
    */
   echoInput?: boolean;
+  /** Vacate an editable line before an approval or task completion takes the screen. */
+  hideInput?: () => (() => void) | undefined;
 }
 
 /**
@@ -227,20 +229,44 @@ export function renderHistory(
   messages: AmspRecord[],
   out: NodeJS.WritableStream,
   t: Messages = defaultMessages(),
-  opts: RenderOptions = {},
+  opts: RenderOptions & { tail?: number } = {},
 ): void {
   const c = paletteFor(out);
+  const first = opts.tail === undefined ? 0 : Math.max(0, messages.length - opts.tail);
   // tool_call_id -> tool name (keyed with the origin chain: parent/child ids may collide),
   // so output lines can be labeled with the tool name of their preceding call.
   const toolNames = new Map<string, string>();
-  const nameKey = (msg: AmspRecord, id: string): string => `${msg.origin?.join("/") ?? ""}:${id}`;
-  for (const msg of messages) {
-    if (isEventMessage(msg)) {
-      const p = msg.payload as { type?: string } & AbortPayload;
-      if (p.type === "abort") out.write(`${formatAbort(p, t, c)}\n`);
+  const originKey = (msg: AmspRecord): string => msg.origin?.join("/") ?? "";
+  const nameKey = (msg: AmspRecord, id: string): string => `${originKey(msg)}:${id}`;
+  // A successful summary rotates the Trace. Its new file starts with metadata, bootstrap
+  // events and the generated opening, before the first real input. Read boundaries even
+  // before --tail's display cutoff, so a tail beginning inside a span inherits its state.
+  const compactions = new Map<string, "active" | "rotating" | "opening">();
+  for (const [index, msg] of messages.entries()) {
+    const origin = originKey(msg);
+    if (msg.type === "session_meta") {
+      if (compactions.get(origin) === "rotating") compactions.set(origin, "opening");
+      else compactions.delete(origin);
       continue;
     }
-    if (!isModelMessage(msg)) continue;
+    if (isEventMessage(msg)) {
+      const p = msg.payload;
+      if (p.type === "compaction_begin") compactions.set(origin, "active");
+      else if (p.type === "compaction_end") {
+        if (p.mode === "summarize" && p.status === "completed") compactions.set(origin, "rotating");
+        else compactions.delete(origin);
+      } else if (p.type === "request_begin" && compactions.get(origin) === "rotating") {
+        // A request in the old file reopens that context. An input alone can be left there
+        // by a run stopped during bootstrap, before the pending rotation took place.
+        compactions.delete(origin);
+      } else if (p.type === "abort" && index >= first)
+        out.write(`${formatAbort(p as AbortPayload, t, c)}\n`);
+      continue;
+    }
+    if (!isModelMessage(msg) || compactions.get(origin) === "active") continue;
+    const opening = compactions.get(origin) === "opening";
+    if (opening) compactions.delete(origin);
+    if (index < first) continue;
     const p = msg.payload as {
       type?: string;
       role?: string;
@@ -256,13 +282,20 @@ export function renderHistory(
     switch (p.type) {
       case "text":
         if (p.role === "user") {
+          const text = p.text ?? "";
+          if (
+            opening &&
+            ((text.startsWith("[context_summary]") && text.endsWith("[/context_summary]")) ||
+              (text.startsWith("<context_summary>") && text.endsWith("</context_summary>")))
+          )
+            break;
           // Mid-run steering ([user_steering]-wrapped user text delivered between turns):
           // rendered as distinct user-speech lines instead of a raw marker block or a prompt.
-          const steering = parseUserSteeringText(p.text ?? "");
+          const steering = parseUserSteeringText(text);
           if (steering !== null) {
             writeSteeringLines(out, steering, t, c);
           } else {
-            out.write(`\n> ${p.text ?? ""}\n`);
+            out.write(`\n> ${text}\n`);
           }
         } else {
           // A reply's a2ui blocks print as their text fallback, as they do while streaming.
@@ -354,6 +387,7 @@ export class StreamRenderer {
   private collapseToolOutput: boolean;
   /** Print a run's input (see RenderOptions.echoInput). */
   private readonly echoInput: boolean;
+  private readonly hideInput?: () => (() => void) | undefined;
   /** The message this screen just sent, whose echoed input is not printed again (expectInput). */
   private expectedInput: string | null = null;
   /** Per-stream collapse state (keyed by tool_call_id), created lazily on the first output delta; settled and dropped at the stream's stop (endTask settles leftovers of aborted streams). */
@@ -386,6 +420,7 @@ export class StreamRenderer {
   }> = [];
   /** Reentrancy guard for drain. */
   private draining = false;
+  private notices: string[] = [];
   /**
    * Keys (origin chain + tool_call_id) of call lines already **rendered in place** from
    * a complete message: rendered ahead of the streaming copy at approval time, so any
@@ -449,6 +484,7 @@ export class StreamRenderer {
    */
   private subagentTotal = 0;
   /** Current context (= input+output = total of the most recent request), the context at the end of the previous task, and cumulative Session elapsed time (ms). */
+  private contextWindow: number | undefined;
   private contextNow = 0;
   private contextAtTaskStart = 0;
   private sessionElapsedMs = 0;
@@ -489,7 +525,7 @@ export class StreamRenderer {
   private pendingRetryCode: string | undefined;
   /** The pending failure's attempt ordinal (request_end.attempt — the core's authoritative count, printed on the retry line). */
   private pendingRetryAttempt: number | undefined;
-  /** The Session the stream is of, as its last main-session session_meta named it: what tells a model switch's Trace handoff (it names this Session) from any other origin block. */
+  /** The Session the stream is of — as its last main-session session_meta named it, or as the follower named it (see `followSession`): what tells a model switch's Trace handoff (it names this Session) from any other origin block. */
   private sessionId: string | undefined;
 
   constructor(
@@ -502,6 +538,7 @@ export class StreamRenderer {
     this.c = paletteFor(out);
     this.collapseToolOutput = opts.collapseToolOutput === true;
     this.echoInput = opts.echoInput === true;
+    this.hideInput = opts.hideInput;
   }
 
   /**
@@ -527,6 +564,22 @@ export class StreamRenderer {
   }
 
   /**
+   * Names the Session the stream is of, ahead of any session_meta: a switch streams its
+   * `session_update` and then its handoff, and the new context's session_meta comes only with
+   * the next message — a chat that resumed a Session and has sent nothing yet has seen none.
+   */
+  followSession(sessionId: string): void {
+    if (this.sessionId !== sessionId) this.contextWindow = undefined;
+    this.sessionId = sessionId;
+  }
+
+  /** Adopt the effective window of the parent context, including a move to an unknown model. */
+  setContextWindow(raw: number | string): void {
+    const window = typeof raw === "number" ? raw : Number(raw);
+    this.contextWindow = Number.isFinite(window) && window > 0 ? window : undefined;
+  }
+
+  /**
    * Enters user interaction (approval prompt): first ensures the call line awaiting
    * approval is **immediately adjacent to the current position** (if unrendered or
    * separated by other output, render it in place from the complete message directly),
@@ -535,6 +588,7 @@ export class StreamRenderer {
    * for both the main Agent and subagents.
    */
   beginUserPrompt(toolCall?: AmspRecord<ToolCallPayload>): void {
+    this.hideInput?.();
     if (toolCall) this.ensureAdjacentCallLine(toolCall);
     this.finishLine();
     // File-tool approvals: the one-line preview shows only the (shortened) path, but the
@@ -580,10 +634,12 @@ export class StreamRenderer {
     }
     if (this.renderedDecisions.has(key)) return;
     this.renderedDecisions.add(key);
+    const redraw = this.hideInput?.();
     this.ensureAdjacentCallLine(toolCall);
     this.finishLine();
     this.out.write(`${dim(this.t.approvalDecision(decision), this.c)}\n`);
     this.lastLineKey = null;
+    redraw?.();
   }
 
   /** Call-line dedup key: origin chain + tool_call_id (parent/child session ids may collide, so the chain is needed to disambiguate). */
@@ -636,7 +692,8 @@ export class StreamRenderer {
   setInputHold(active: boolean): void {
     if (this.inputHold === active) return;
     this.inputHold = active;
-    if (!active) this.drain();
+    if (active) this.finishLine();
+    else this.drain();
   }
 
   /**
@@ -649,6 +706,20 @@ export class StreamRenderer {
     this.finishLine();
     this.out.write(`${text}\n`);
     this.lastLineKey = null;
+  }
+
+  /** An asynchronous submission result waits for the current draft or approval to finish. */
+  printSubmissionResult(text: string): void {
+    this.notices.push(text);
+    this.drain();
+  }
+
+  /** A goal round can finish while the same draft is still being edited. */
+  printGoalRound(text: string, previousRoundElapsed?: number): void {
+    const redraw = this.hideInput?.();
+    if (previousRoundElapsed !== undefined) this.endTask(previousRoundElapsed);
+    this.printLine(text);
+    redraw?.();
   }
 
   /** User interaction ends: unlocks the screen, first renders approval results deferred during the lock, then drains the queue. */
@@ -696,6 +767,9 @@ export class StreamRenderer {
     if (this.draining) return;
     this.draining = true;
     try {
+      if (!this.promptActive && !this.inputHold) {
+        for (const notice of this.notices.splice(0)) this.printLine(notice);
+      }
       while (!this.promptActive && !this.inputHold && this.pending.length > 0) {
         if (this.holder === null) {
           const msg = this.pending.shift()!;
@@ -738,6 +812,11 @@ export class StreamRenderer {
       this.handleNested(msg);
       return;
     }
+    // A session_update (a Session setting changed: today the model the next context opens on)
+    // prints nothing — the switch's "model: A → B" line is read from the Session it returns —
+    // and is no part of a Task: it lands at a Task boundary, possibly long before the next Task,
+    // so it must not start that Task's clock either.
+    if (isEventMessage(msg) && msg.payload.type === "session_update") return;
     // The timestamp of this task's first (non-session_meta) message = the start point for
     // the stats-line elapsed time. session_meta can predate this turn by a long time (a
     // session may sit idle for a day before the first question), so it is excluded,
@@ -747,7 +826,9 @@ export class StreamRenderer {
       if (Number.isFinite(ms)) this.taskFirstTsMs = ms;
     }
     if (msg.type === "session_meta") {
-      this.sessionId = (msg.payload as SessionMetaPayload).session_id;
+      const meta = msg.payload as SessionMetaPayload;
+      this.sessionId = meta.session_id;
+      this.setContextWindow(meta.model_context_window);
     }
     if (isModelMessage(msg)) {
       const payload = msg.payload;
@@ -784,8 +865,8 @@ export class StreamRenderer {
               writeSteeringLines(this.out, steering, this.t, this.c);
               this.lastLineKey = null;
             }
-            // And a model switch's Trace handoff (it streams right after the new context's
-            // session_meta): one line naming the file the new model reads the history from.
+            // And a model switch's Trace handoff (it streams right after the switch's
+            // session_update): one line naming the file the new model reads the history from.
             const handover = parseInPlaceModelSwitch(p.text, this.sessionId);
             if (handover !== null) {
               this.finishLine();
@@ -1338,6 +1419,7 @@ export class StreamRenderer {
    * reset.
    */
   endTask(elapsedMs = 0): void {
+    this.hideInput?.();
     this.promptActive = false;
     this.promptKey = null;
     this.inputHold = false;
@@ -1368,6 +1450,10 @@ export class StreamRenderer {
           this.t.taskStats({
             context: humanizeTokens(this.contextNow),
             contextDelta: signedDelta(humanizeTokens(contextDelta)),
+            contextPercent:
+              this.contextWindow === undefined
+                ? undefined
+                : Math.round((this.contextNow / this.contextWindow) * 100),
             tokens: humanizeTokens(this.sessionTotal + this.subagentTotal),
             tokensDelta: signedDelta(humanizeTokens(this.taskTokens)),
             elapsed: humanizeDuration(this.sessionElapsedMs),

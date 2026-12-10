@@ -1,0 +1,626 @@
+/** @vitest-environment jsdom */
+/** The real window host and Apps group share one page workspace. */
+import { createElement as h, useEffect } from "react";
+import { afterEach, expect, it } from "vitest";
+import { DEFAULT_APP_ART } from "@prismshadow/penguin-ui";
+import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
+import * as api from "../src/api/endpoints";
+import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
+import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
+import { detachDockPage, isTabShown } from "@prismshadow/penguin-library-session/web";
+import { useAppDockDrop } from "@prismshadow/penguin-library-workspace/web/page-workspace/app-dock-drop";
+import { PAGE_DRAG_TYPE } from "../src/lib/page-layout";
+import { usePageWorkspace } from "../src/lib/page-workspace-context";
+import { dockPageKey, sessionAppPair } from "../src/lib/session-app-dock";
+import { useRestoreApp } from "../src/lib/running-apps";
+import { shortcutOfWorkbench } from "../src/lib/workbench-shortcut";
+import { locatedAppKey } from "../src/lib/app-center-path";
+import { publishPageAgent } from "../src/lib/page-agent";
+import { setActiveStrings, zh } from "../src/lib/strings";
+import { en } from "../src/lib/strings-en";
+import { WORKBENCH_UPDATED_EVENT } from "../src/lib/workbench-tabs";
+import { useProject } from "../src/state/project";
+import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
+import { ThemeProvider } from "../src/state/theme";
+import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
+import { sidebarDeps } from "../src/web-app/sidebar/deps";
+import { Sidebar } from "../src/web-app/sidebar/sidebar";
+import {
+  AGENT_ID,
+  PROJECT_ID,
+  agentServer,
+  buttonIn,
+  mountAgentApp,
+  whereIs,
+} from "./helpers/agent-app";
+import { button, click, menuItem, pressEscape, run, unmountAll } from "./helpers/dom";
+
+const page = (id: string, key: string, title: string) => ({
+  id: `${id}.${key}`,
+  key,
+  title,
+  renderer: {
+    iframe: {
+      src: `/api/projects/${PROJECT_ID}/agents/${AGENT_ID}/workbenches/${id}/ui/${key}.html`,
+    },
+  },
+});
+
+const workbench = (id: string, over: Partial<WorkbenchInfo> = {}): WorkbenchInfo => ({
+  id,
+  name: id,
+  version: "1.0.0",
+  revision: "abcdef012345",
+  uiRev: "0123456789ab",
+  loadedAt: "2026-11-04T00:00:00Z",
+  error: null,
+  hints: [],
+  tabs: [page(id, "main", id[0]!.toUpperCase() + id.slice(1))],
+  appCenter: { show: true },
+  ...over,
+});
+
+const key = (id: string, agentId = AGENT_ID) => `${agentId}/${id}`;
+
+/** Open a fixture workbench through the same action used by Agent settings. */
+function Launchers({ items }: { items: WorkbenchInfo[] }) {
+  const restore = useRestoreApp();
+  return items.flatMap((item) =>
+    [null, "m1"].map((machine) => {
+      const id = locatedAppKey(AGENT_ID, item.id, machine);
+      return h(
+        "button",
+        {
+          key: id,
+          onClick: () =>
+            restore(
+              id,
+              shortcutOfWorkbench(
+                PROJECT_ID,
+                { agentId: AGENT_ID, agentName: "Helper" },
+                item,
+                machine,
+              ),
+            ),
+        },
+        "Launch " + id,
+      );
+    }),
+  );
+}
+const launch = (id: string) => click(button("Launch " + id));
+
+/** Makes another Agent the current one, as the new-chat picker does. */
+function SwitchAgent() {
+  const { setCurrentAgentId } = useProject();
+  return h("button", { type: "button", onClick: () => setCurrentAgentId("second") }, "Switch");
+}
+
+/** A conversation of `agentId` on `machineId`: the chat page says which Agent for the list. */
+function Conversation({ agentId, machineId }: { agentId: string; machineId: string | null }) {
+  const projectId = useProject().currentProject?.projectId ?? null;
+  useEffect(
+    () => (projectId === null ? undefined : publishPageAgent({ projectId, agentId, machineId })),
+    [projectId, agentId, machineId],
+  );
+  return h("p", null, `Conversation of ${agentId}`);
+}
+const HERE = "/chat/here";
+
+/** The page area's drop target, reduced to the drag it tracks and the drop it performs. */
+function DropTarget() {
+  const workspace = usePageWorkspace()!;
+  const { draggingId } = useAppDockDrop();
+  const pair = sessionAppPair(workspace.layout);
+  return h(
+    "button",
+    {
+      type: "button",
+      "data-dragging": draggingId,
+      onClick: () => pair && workspace.dockRunningApp(pair.session, pair.app),
+    },
+    "Drop on its conversation",
+  );
+}
+const dragging = () => button("Drop on its conversation").dataset.dragging;
+
+/** The real column with nothing but its fixed nav block, beside the Apps list. */
+const Column = sidebarDeps.provide(
+  {
+    sections: [],
+    modes: [],
+    badges: [],
+    useModes: () => [],
+    useNotes: () => new Map(),
+    drafts: {} as never,
+  },
+  Sidebar,
+);
+/** The nav rows that are the current page, by their names. */
+const litNav = () =>
+  [...document.querySelectorAll('aside[aria-label="Nav"] nav [aria-current="page"]')].map((el) =>
+    el.textContent?.trim(),
+  );
+
+async function open(
+  workbenches: WorkbenchInfo[],
+  options: { second?: WorkbenchInfo[]; at?: string; admin?: boolean; nav?: boolean } = {},
+) {
+  setActiveStrings(en);
+  const server = agentServer(undefined, {
+    workbenches,
+    admin: options.admin ?? true,
+    moreAgents: [{ agentId: "second", name: "Second" }],
+    otherWorkbenches: { second: options.second ?? [] },
+    machines: [{ machineId: "m1", alias: "box", agents: [AGENT_ID] }],
+  });
+  const router = await mountAgentApp(h(ThemeProvider, null, h(AppCenterPage)), {
+    route: "/apps",
+    at: options.at ?? HERE,
+    pages: SYSTEM_APP_PAGES,
+    extra: [
+      ...SYSTEM_APP_PAGES.filter((p) => p.app).map((p) => ({
+        path: p.path,
+        element: h("p", null, p.key),
+      })),
+      { path: HERE, element: h(Conversation, { agentId: AGENT_ID, machineId: null }) },
+      { path: "/chat/second", element: h(Conversation, { agentId: "second", machineId: null }) },
+      {
+        path: "/chat/on-machine",
+        element: h(Conversation, { agentId: AGENT_ID, machineId: "m1" }),
+      },
+    ],
+    // Beside every page, as the shell mounts them: the windows' layer and the sidebar.
+    layers: [
+      h(
+        ThemeProvider,
+        null,
+        h(
+          WorkspaceWindows,
+          null,
+          h(DropTarget),
+          options.nav
+            ? h(CompanyProvider, null, h("aside", { "aria-label": "Nav" }, h(Column)))
+            : null,
+        ),
+      ),
+      h(SwitchAgent),
+      h(Launchers, { items: workbenches }),
+    ],
+  });
+  current = router;
+  return { server, router };
+}
+
+/** Settles, letting real time pass too (a list gathers workbench news for a moment). */
+let current: { state: { location: { pathname: string; search: string } } } | null = null;
+async function until(ready: () => boolean): Promise<void> {
+  for (let i = 0; i < 60; i++) {
+    if (ready()) return;
+    await run(() => new Promise((resolve) => setTimeout(resolve, 10)));
+  }
+  throw new Error(
+    `the page never reached the awaited state: ${current === null ? "" : whereIs(current)} ${JSON.stringify(rows())} ${document.body.textContent?.slice(0, 300)}`,
+  );
+}
+
+/** What a reader reads of an element: its text outside `aria-hidden` subtrees (a letter tile). */
+function spoken(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+  if (node instanceof Element && node.getAttribute("aria-hidden") === "true") return "";
+  return [...node.childNodes].map(spoken).join(" ").replace(/\s+/g, " ").trim();
+}
+
+const group = () => document.querySelector<HTMLElement>(`ul[aria-label="${en.sidebarApps.title}"]`);
+const row = (appKey: string) =>
+  group()?.querySelector<HTMLButtonElement>(`[data-app-row="${appKey}"]`) ?? null;
+/** The rows in order, each as its name, with "(lit)" on the one whose window is in front. */
+const rows = () =>
+  [...(group()?.querySelectorAll<HTMLButtonElement>("[data-app-row]") ?? [])].map(
+    (b) =>
+      `${b.getAttribute("aria-label") ?? spoken(b)}${b.getAttribute("aria-current") === "page" ? " (lit)" : ""}`,
+  );
+/** Opens a row's menu from its "more" button. */
+const openMenu = (appKey: string) =>
+  click(row(appKey)!.closest("li")!.querySelector(`button[aria-label="${en.chat.moreActions}"]`)!);
+/** A row's close button, always shown at its end. */
+const closeOf = (appKey: string) =>
+  row(appKey)!
+    .closest("li")!
+    .querySelector<HTMLButtonElement>(`button[aria-label="${en.common.close}"]`)!;
+const menuLabels = () =>
+  [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].map((item) =>
+    item.textContent?.trim(),
+  );
+const windowOf = (title: string) =>
+  document.querySelector<HTMLElement>(`section[aria-label="${title}"]`);
+const frameOf = (title: string) => windowOf(title)?.querySelector("iframe") ?? null;
+/** Whether the element is on screen and reachable: no window around it is hidden. */
+const reachable = (el: Element) => el.closest("[data-window]")?.hasAttribute("inert") === false;
+const news = (agentId = AGENT_ID) =>
+  run(() =>
+    window.dispatchEvent(
+      new CustomEvent(WORKBENCH_UPDATED_EVENT, { detail: { projectId: PROJECT_ID, agentId } }),
+    ),
+  );
+/** Leaves the window in front the way a user does now: Back, to the view it was opened over. */
+const back = (router: { navigate(to: number): unknown }) => run(() => router.navigate(-1));
+const running = (title: string, agent: string | null = null) =>
+  en.sidebarApps.rowName(title, agent, en.appCenter.running);
+
+afterEach(async () => {
+  await unmountAll();
+  setActiveStrings(zh);
+  // The current Agent is remembered per browser: a switch in one scenario must not open the next.
+  localStorage.clear();
+});
+
+it("leaves installed workbenches out of Apps until this window opens them", async () => {
+  const { server, router } = await open(
+    [
+      workbench("board"),
+      workbench("quiet", { showInSidebar: false }),
+      workbench("headless", { tabs: [] }),
+    ],
+    { second: [workbench("notes")] },
+  );
+  expect(group()).toBeNull();
+  server.putWorkbench(workbench("newly-installed"));
+  await news();
+  await run(() => router.navigate("/chat/second"));
+  expect(group()).toBeNull();
+  expect(server.writes().filter((request) => request.path.endsWith("/sidebar"))).toEqual([]);
+});
+
+it("marks an app's row with its App Center tile and drawing: the default app icon for an app with none", async () => {
+  await open([workbench("board")], { at: "/apps" });
+  await until(
+    () => document.querySelector(`li[data-app="${key("board")}"] [data-app-tile]`) !== null,
+  );
+  const tile = document.querySelector<HTMLElement>(
+    `li[data-app="${key("board")}"] [data-app-tile]`,
+  )!;
+  await launch(key("board"));
+  await until(() => row(key("board")) !== null);
+  const mark = row(key("board"))!.querySelector<HTMLElement>("[data-app-favicon]")!;
+  // The drawing's main shape, its first layer.
+  const body = (el: Element) => el.querySelector("[data-app-art] path")?.getAttribute("d");
+
+  expect(mark.dataset.appId).toBe(tile.dataset.appId);
+  expect(mark.dataset.appHue).toBe(tile.dataset.appHue);
+  expect(mark.style.background).toBe(tile.style.background);
+  expect(body(mark)).toBe(body(tile));
+  // A third party's app with no icon of its own wears the default app icon, never a letter.
+  expect(body(mark)).toBe(DEFAULT_APP_ART.layers[0]!.d);
+  expect(mark.textContent).toBe("");
+});
+
+it("opens an app's window over the conversation, lit while in front, and Close returns there", async () => {
+  const { router } = await open([workbench("board")]);
+  await launch(key("board"));
+  expect(whereIs(router)).toBe(`/apps?app=${encodeURIComponent(key("board"))}`);
+  await until(() => frameOf("Board") !== null);
+  expect(reachable(frameOf("Board")!)).toBe(true);
+  expect(rows()).toEqual([`${running("Board")} (lit)`]);
+
+  await pageAction("Board", en.appCenter.windowClose);
+  expect(whereIs(router)).toBe(HERE);
+  expect(windowOf("Board")).toBeNull();
+  expect(group()).toBeNull();
+});
+
+it("lights the App Center only while its grid shows, never beside the open app's own row", async () => {
+  const { router } = await open([workbench("board")], { nav: true, at: "/apps" });
+  await until(() => litNav().length > 0);
+  expect(litNav()).toEqual([en.appCenter.title]);
+
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  expect(rows()).toEqual([`${running("Board")} (lit)`]);
+  expect(litNav()).toEqual([]);
+  expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
+
+  await back(router);
+  await run(() => router.navigate("/apps"));
+  expect(litNav()).toEqual([en.appCenter.title]);
+  expect(rows()).toEqual([running("Board")]);
+});
+
+it("leaving the window for the conversation keeps the app running, and its row brings back the same frame", async () => {
+  const { router } = await open([workbench("board")]);
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  const frame = frameOf("Board")!;
+
+  await back(router);
+  expect(whereIs(router)).toBe(HERE);
+  expect(frame.isConnected).toBe(true);
+  expect(reachable(frame)).toBe(false);
+  expect(rows()).toEqual([running("Board")]);
+
+  await click(row(key("board"))!);
+  expect(frameOf("Board")).toBe(frame);
+  expect(reachable(frame)).toBe(true);
+});
+
+it("leaves a restored workspace window back to its remaining conversation", async () => {
+  const { router } = await open([workbench("board")]);
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  const frame = frameOf("Board");
+  await back(router);
+  await click(row(key("board"))!);
+  await back(router);
+  expect(whereIs(router)).toBe(HERE);
+  expect(frame?.isConnected).toBe(true);
+  await click(row(key("board"))!);
+  await pageAction("Board", en.common.close);
+  expect(whereIs(router)).toBe(HERE);
+  expect(frame?.isConnected).toBe(false);
+});
+
+it("sorts the same open tabs by page order, name, and the most recent selection", async () => {
+  await open([workbench("notes"), workbench("board")]);
+  await launch(key("notes"));
+  await until(() => row(key("notes")) !== null);
+  await launch(key("board"));
+  await until(() => row(key("board")) !== null);
+  const order = () =>
+    [...group()!.querySelectorAll("[data-app-row]")].map((el) => el.getAttribute("data-app-row"));
+  const sort = async (label: string) => {
+    await click(button(en.sidebarApps.sort));
+    await click(menuItem(label));
+  };
+  expect(order()).toEqual([key("notes"), key("board")]);
+  await sort(en.sidebarApps.order.name);
+  expect(order()).toEqual([key("board"), key("notes")]);
+  await sort(en.sidebarApps.order.recent);
+  expect(order()).toEqual([key("board"), key("notes")]);
+  await click(row(key("notes"))!);
+  expect(order()).toEqual([key("notes"), key("board")]);
+  await click(row(key("board"))!);
+  expect(order()).toEqual([key("board"), key("notes")]);
+  await sort(en.sidebarApps.order.default);
+  expect(order()).toEqual([key("notes"), key("board")]);
+});
+
+it("keeps the open app when changing Agents and leaves the next Agent's unopened apps out", async () => {
+  const { router } = await open([workbench("board")], { second: [workbench("notes")] });
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  await back(router);
+
+  await run(() => router.navigate("/chat/second"));
+  await until(() => rows().includes(running("Board", "Helper")));
+  expect(rows()).toEqual([running("Board", "Helper")]);
+  await openMenu(key("board"));
+  // Out of sight, the row's menu still holds full screen and reload; the row brings it back.
+  expect(menuLabels()).toEqual([en.sidebarApps.fullScreen, en.sidebarApps.reload]);
+});
+
+it("offers full screen and reload alone in the row's menu and on a right-click, and closes from its ×", async () => {
+  const { router } = await open([workbench("board")]);
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  const item = row(key("board"))!.closest("li")!;
+  const controls = [...item.querySelectorAll("button")].slice(1);
+  // The close button is the row's last control, after the "more" button the hover reveals.
+  expect(controls.map((b) => b.getAttribute("aria-label"))).toEqual([
+    en.chat.moreActions,
+    en.common.close,
+  ]);
+  // A tab has nothing to minimize: leaving its window for another page keeps the app running.
+  const expected = [en.sidebarApps.fullScreen, en.sidebarApps.reload];
+  await openMenu(key("board"));
+  expect(menuLabels()).toEqual(expected);
+  await pressEscape();
+  await run(() =>
+    row(key("board"))!.dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 20, clientY: 20 }),
+    ),
+  );
+  expect(menuLabels()).toEqual(expected);
+  await pressEscape();
+
+  await click(controls[1]!);
+  expect(whereIs(router)).toBe(HERE);
+  expect(windowOf("Board")).toBeNull();
+  expect(group()).toBeNull();
+});
+
+it("reloads the app from its row's menu: the same window loads its page afresh", async () => {
+  await open([workbench("board")]);
+  await launch(key("board"));
+  await until(() => frameOf("Board") !== null);
+  const frame = frameOf("Board")!;
+  const src = frame.getAttribute("src");
+
+  await pageAction("Board", en.sidebarApps.reload);
+  await until(() => frameOf("Board") !== null && frameOf("Board") !== frame);
+  expect(frame.isConnected).toBe(false);
+  expect(frameOf("Board")!.getAttribute("src")).toBe(src);
+  expect(reachable(frameOf("Board")!)).toBe(true);
+  expect(rows()).toEqual([`${running("Board")} (lit)`]);
+});
+
+it("keeps remote and local pages with the same Agent and workbench ID distinct", async () => {
+  const { router, server } = await open([workbench("board", { showInSidebar: false })], {
+    at: "/chat/on-machine",
+    second: [workbench("notes")],
+  });
+  const remote = "m1:" + key("board");
+  expect(group()).toBeNull();
+  await launch(remote);
+  await until(() => row(remote) !== null && frameOf("Board") !== null);
+  expect(whereIs(router)).toBe("/apps?app=" + encodeURIComponent(remote));
+  expect(frameOf("Board")!.getAttribute("src")).toContain("/server/m1/");
+  expect(row(remote)?.textContent).toContain("Board [SSH: box]");
+  expect(row(remote)?.getAttribute("aria-label")).toContain("Board [SSH: box]");
+  await back(router);
+  await launch(key("board"));
+  await until(() => row(key("board")) !== null);
+  await click(button("Switch"));
+  expect(rows()).toHaveLength(2);
+  await click(closeOf(remote));
+  expect(row(remote)).toBeNull();
+  expect(row(key("board"))).not.toBeNull();
+  expect(server.writes().filter((request) => request.path.endsWith("/sidebar"))).toEqual([]);
+});
+
+it("keeps an app hidden from the App Center running through a visit there, and ends one whose workbench is removed", async () => {
+  const { server, router } = await open([
+    workbench("desk", { appCenter: { show: false } }),
+    workbench("board"),
+  ]);
+  expect(group()).toBeNull();
+  for (const [id, title] of [
+    ["desk", "Desk"],
+    ["board", "Board"],
+  ] as const) {
+    await launch(key(id));
+    await until(() => frameOf(title) !== null);
+    await back(router);
+  }
+  const desk = frameOf("Desk")!;
+
+  await run(() => router.navigate("/apps"));
+  await until(() => document.querySelector(`li[data-app="${key("board")}"]`) !== null);
+  expect(document.querySelector(`li[data-app="${key("desk")}"]`)).toBeNull();
+  expect(desk.isConnected).toBe(true);
+
+  await run(() => router.navigate(HERE));
+  await run(() => api.removeWorkbench(PROJECT_ID, AGENT_ID, "board", null));
+  await news();
+  await until(() => frameOf("Board") === null);
+  expect(desk.isConnected).toBe(true);
+  expect(rows()).toEqual([running("Desk")]);
+});
+
+it("switches subpages in a multi-page workbench", async () => {
+  await open([
+    workbench("board", {
+      tabs: [page("board", "clear", "Clear"), page("board", "solid", "Solid")],
+    }),
+  ]);
+  await launch(key("board"));
+  await until(() => frameOf("Clear") !== null);
+  const bar = windowOf("Clear")!;
+  expect(buttonIn(bar, "Clear").getAttribute("aria-pressed")).toBe("true");
+
+  await click(buttonIn(bar, "Solid"));
+  expect(windowOf("Clear")!.querySelector("iframe")!.getAttribute("title")).toBe("Solid");
+  expect(buttonIn(bar, "Solid").getAttribute("aria-pressed")).toBe("true");
+});
+
+it("lists each opened native app once in Apps and restores its last address", async () => {
+  const { router } = await open([], { at: "/apps" });
+  expect(group()).toBeNull();
+  for (const name of ["models", "plugins", "machines", "usage"]) {
+    await run(() => router.navigate("/" + name));
+    expect(
+      group()?.querySelector(`[data-app-row="system_agent/${name}"]`)?.getAttribute("aria-current"),
+    ).toBe("page");
+  }
+  await run(() => router.navigate("/plugins?tab=installed"));
+  const app = "system_agent/plugins";
+  expect(group()?.querySelectorAll(`[data-app-row="${app}"]`)).toHaveLength(1);
+  // Leaving its page for the App Center keeps the app in Apps, no longer the current one.
+  await run(() => router.navigate("/apps"));
+  expect(whereIs(router)).not.toContain("/plugins");
+  expect(row(app)?.getAttribute("aria-current")).toBeNull();
+  await click(row(app)!);
+  expect(whereIs(router)).toBe("/plugins?tab=installed");
+  await click(closeOf(app));
+  expect(row(app)).toBeNull();
+  await run(() => router.navigate("/apps"));
+  expect(document.querySelector(`li[data-app="${app}"]`)).not.toBeNull();
+});
+
+it("limits native Apps rows to the viewer's released pages even on direct navigation", async () => {
+  const { router } = await open([], { at: "/machines", admin: false });
+  expect(group()).toBeNull();
+  await run(() => router.navigate("/models"));
+  expect(row("system_agent/models")).not.toBeNull();
+  expect(row("system_agent/machines")).toBeNull();
+});
+
+it("jumps to the hosting conversation's docked view when clicking a sidebar tab opened beside a session", async () => {
+  const { router } = await open([workbench("board"), workbench("notes")]);
+  await run(() => router.navigate("/apps?beside=here&fromCatalog=1"));
+  await until(() => document.querySelector(`li[data-app="${key("board")}"] > button`) !== null);
+  await click(
+    document.querySelector<HTMLButtonElement>(`li[data-app="${key("board")}"] > button`)!,
+  );
+  const dockedBoard = `/apps?app=${encodeURIComponent(key("board"))}&beside=here&fromCatalog=1`;
+  await until(() => frameOf("Board") !== null);
+  const frame = frameOf("Board")!;
+
+  // Clicking the active sidebar tab while already in the session keeps the docked view.
+  await click(row(key("board"))!);
+  expect(whereIs(router)).toBe(dockedBoard);
+  expect(frameOf("Board")).toBe(frame);
+
+  // Switching to another conversation and clicking the sidebar tab jumps back to the docked session view.
+  await run(() => router.navigate("/chat/second"));
+  expect(whereIs(router)).toBe("/chat/second");
+  await click(row(key("board"))!);
+  expect(whereIs(router)).toBe(dockedBoard);
+  expect(frameOf("Board")).toBe(frame);
+  expect(reachable(frame)).toBe(true);
+
+  // Opening a second app in the same session dock allows switching between both docked apps via sidebar tabs.
+  await run(() => router.navigate("/apps?beside=here&fromCatalog=1"));
+  await until(() => document.querySelector(`li[data-app="${key("notes")}"] > button`) !== null);
+  await click(
+    document.querySelector<HTMLButtonElement>(`li[data-app="${key("notes")}"] > button`)!,
+  );
+  const dockedNotes = `/apps?app=${encodeURIComponent(key("notes"))}&beside=here&fromCatalog=1`;
+  await until(() => frameOf("Notes") !== null);
+  await run(() => router.navigate("/chat/second"));
+  await click(row(key("board"))!);
+  expect(whereIs(router)).toBe(dockedBoard);
+  await click(row(key("notes"))!);
+  expect(whereIs(router)).toBe(dockedNotes);
+});
+
+it("ends a drag whose row left the list before the pointer was released", async () => {
+  await open([workbench("board")]);
+  await launch(key("board"));
+  await until(() => row(key("board")) !== null);
+  const source = row(key("board"))!;
+  const data = new Map<string, string>();
+  const start = Object.assign(new Event("dragstart", { bubbles: true }), {
+    dataTransfer: {
+      effectAllowed: "",
+      setData: (type: string, value: string) => data.set(type, value),
+      getData: (type: string) => data.get(type) ?? "",
+      get types() {
+        return [...data.keys()];
+      },
+    },
+  });
+  await run(() => source.dispatchEvent(start));
+  expect(data.get(PAGE_DRAG_TYPE)).toBe("app:" + key("board"));
+  expect(dragging()).toBe("app:" + key("board"));
+
+  await pageAction("Board", en.common.close);
+  expect(source.isConnected).toBe(false);
+  await run(() => source.dispatchEvent(new Event("dragend", { bubbles: true })));
+  expect(dragging()).toBe("");
+});
+
+it("brings the tab forward when an app is dropped on the conversation it is already beside", async () => {
+  const { router } = await open([workbench("board")]);
+  await run(() => router.navigate("/apps?beside=here&fromCatalog=1"));
+  await until(() => document.querySelector(`li[data-app="${key("board")}"] > button`) !== null);
+  await click(
+    document.querySelector<HTMLButtonElement>(`li[data-app="${key("board")}"] > button`)!,
+  );
+  await until(() => frameOf("Board") !== null);
+  const tab = dockPageKey("app:" + key("board"));
+  // Nothing in this harness opens the tab, as when its dock was hidden after the app docked.
+  expect(isTabShown(tab)).toBe(false);
+  await click(button("Drop on its conversation"));
+  expect(isTabShown(tab)).toBe(true);
+  detachDockPage(tab);
+});

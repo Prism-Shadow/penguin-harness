@@ -331,7 +331,7 @@
      on a soft spring (a touch of overshoot, never a bounce) scaling up from 0.96 with a 6px
      blur-in and an 8px slide from their edge, and leave quickly on the overlay-out curve;
      streamed text de-blurs in word by word over 360ms; the sidebar's width settles on a long
-     ease-out. */
+     ease-out. A change of page has no motion: the next page is simply there. */
   --ui-dur-fast: 120ms;
   --ui-dur-base: 200ms;
   --ui-dur-slow: 320ms;
@@ -348,10 +348,13 @@
   --ui-enter-shift: 8px;
   --ui-enter-scale: 0.96;
   --ui-enter-blur: 6px;
+  --ui-page-duration: 0ms;
+  --ui-page-enter: none;
+  --ui-page-exit: none;
   --ui-dur-reveal: 360ms;
   --ui-reveal-blur: 4px;
-  --ui-dur-layout: 320ms;
-  --ui-ease-layout: cubic-bezier(0.22, 1, 0.36, 1);
+  --ui-dur-layout: 280ms;
+  --ui-ease-layout: cubic-bezier(0.4, 0, 0.2, 1);
 
   /* Streaming: a reply surfaces word by word at about 220 characters a second — quick enough
      never to hold a fast model back for long, even enough to read as a calm flow — through
@@ -376,6 +379,12 @@
   --ui-icon-tint-green: oklch(57.5% 0.105 150);
   --ui-icon-tint-teal: oklch(57.5% 0.085 190);
   --ui-icon-tint-slate: oklch(58.5% 0.03 250);
+
+  /* App tiles: the shadow an app icon casts (its colours are its own): a soft drop. */
+  --ui-app-tile-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 0 1px rgb(24 25 27 / 0.07),
+    0 1px 2px rgb(24 25 27 / 0.06), 0 4px 10px -3px rgb(24 25 27 / 0.14);
+  --ui-app-tile-shadow-sm: 0 0 0 1px rgb(24 25 27 / 0.09), 0 1px 1.5px rgb(24 25 27 / 0.1);
 
   /* Focus, selection and scrollbar. The outline follows the element's radius, so pills get a
      round halo; inputs draw theirs as a box-shadow. */
@@ -522,6 +531,12 @@
   --ui-icon-tint-green: oklch(72% 0.09 150);
   --ui-icon-tint-teal: oklch(72% 0.075 190);
   --ui-icon-tint-slate: oklch(72% 0.025 250);
+
+  --ui-app-tile-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.35), 0 2px 4px rgb(0 0 0 / 0.3),
+    0 6px 14px -4px rgb(0 0 0 / 0.45);
+  --ui-app-tile-shadow-sm:
+    inset 0 1px 0 rgb(255 255 255 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.3), 0 1px 2px rgb(0 0 0 / 0.35);
 
   /* Focus, selection and scrollbar */
   --ui-focus-ring: 3px solid color-mix(in srgb, var(--ui-accent) 40%, transparent);

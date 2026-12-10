@@ -149,26 +149,49 @@ describe("workbench theme", () => {
     expect(doc.attributes).toEqual({ "data-theme": "geek", [WORKBENCH_FRAME_ATTR]: "" });
   });
 
-  it("gives a page carrying the components' stylesheet no base stylesheet, and still themes it", () => {
+  it.each([PENGUIN_UI_ATTR, "data-workbench-base"])(
+    "themes a page that already carries a marked stylesheet (%s)",
+    (marker) => {
+      const doc = fakeDocument();
+      const components = new FakeElement("link", () => undefined);
+      components.setAttribute(marker, "");
+      doc.head.push(components);
+      const theme: WorkbenchTheme = {
+        dark: false,
+        fontSize: "15px",
+        attrs: { "data-theme": "geek" },
+        vars: { "--ui-accent": "#e32a01" },
+        fontFaces: '@font-face { font-family: "MiSans"; }',
+      };
+      applyWorkbenchTheme(doc.document, theme);
+      expect(doc.head.map((el) => el.tag)).toEqual(["style", "link"]);
+      expect(doc.head[1]).toBe(components);
+      expect(doc.head[0]!.textContent).toBe(theme.fontFaces);
+      expect(doc.classes).toEqual({ dark: false, light: true });
+      expect(doc.attributes).toEqual({ ...theme.attrs, [WORKBENCH_FRAME_ATTR]: "" });
+      expect(doc.properties).toEqual(theme.vars);
+      expect(doc.root.style.fontSize).toBe("15px");
+    },
+  );
+
+  it("skips workbench-ui.css when the root element carries data-penguin-ui", () => {
     const doc = fakeDocument();
-    const components = new FakeElement("link", () => undefined);
-    components.setAttribute(PENGUIN_UI_ATTR, "");
-    doc.head.push(components);
+    doc.root.setAttribute(PENGUIN_UI_ATTR, "");
     const theme: WorkbenchTheme = {
-      dark: false,
-      fontSize: "15px",
-      attrs: { "data-theme": "geek" },
-      vars: { "--ui-accent": "#e32a01" },
-      fontFaces: '@font-face { font-family: "MiSans"; }',
+      dark: true,
+      fontSize: "16px",
+      attrs: { "data-theme": "modern", "data-theme-base": "modern" },
+      vars: { "--ui-accent": "#232527" },
+      fontFaces: "",
     };
     applyWorkbenchTheme(doc.document, theme);
-    expect(doc.head.map((el) => el.tag)).toEqual(["style", "link"]);
-    expect(doc.head[1]).toBe(components);
-    expect(doc.head[0]!.textContent).toBe(theme.fontFaces);
-    expect(doc.classes).toEqual({ dark: false, light: true });
-    expect(doc.attributes).toEqual({ ...theme.attrs, [WORKBENCH_FRAME_ATTR]: "" });
-    expect(doc.properties).toEqual(theme.vars);
-    expect(doc.root.style.fontSize).toBe("15px");
+    expect(doc.head).toHaveLength(0);
+    expect(doc.classes).toEqual({ dark: true, light: false });
+    expect(doc.attributes).toEqual({
+      ...theme.attrs,
+      [PENGUIN_UI_ATTR]: "",
+      [WORKBENCH_FRAME_ATTR]: "",
+    });
   });
 
   it("marks the page see-through and gives it the app's color scheme, both ways", () => {
@@ -333,6 +356,7 @@ function fakeDocument() {
   const head: FakeElement[] = [];
   const root = {
     classList: { toggle: (token: string, on: boolean) => void (classes[token] = on) },
+    getAttribute: (name: string) => attributes[name] ?? null,
     setAttribute: (name: string, value: string) => void (attributes[name] = value),
     removeAttribute: (name: string) => void delete attributes[name],
     style: {

@@ -37,6 +37,8 @@ import {
   installPluginWorkbenches,
 } from "./plugin-workbenches.js";
 import { loadAgentVault } from "./agent-vault.js";
+import { assertValidId, isValidId } from "./ids.js";
+import { isWindowsReservedName, WINDOWS_RESERVED_RULE } from "./reserved-names.js";
 import {
   AGENT_ID_PLACEHOLDER,
   AGENTS_MD_PLACEHOLDER,
@@ -77,7 +79,13 @@ import {
   SHELL_PLACEHOLDER,
   type SystemConfig,
 } from "./default-config.js";
-import { builtinProjectAgentPresets, type AgentPreset } from "./builtin-agents.js";
+import {
+  builtinProjectAgentPresets,
+  SYSTEM_AGENT_ID,
+  systemAgentPreset,
+  type AgentPreset,
+} from "./builtin-agents.js";
+import { isSystemAgentConfig } from "./system-agent.js";
 import { ensureUserMemoryDir, type SessionMemory } from "./memory.js";
 import {
   agentDir,
@@ -95,21 +103,9 @@ import {
   toolsDir,
 } from "./paths.js";
 
-/** project_id / agent_id / skill_name only allow letters, digits, underscore `_`, and hyphen `-` (prevents path traversal). */
-const ID_PATTERN = /^[A-Za-z0-9_-]+$/;
-export type IdKind = "project_id" | "agent_id" | "skill_name";
-
-export function isValidId(id: string): boolean {
-  return ID_PATTERN.test(id);
-}
-
-export function assertValidId(kind: IdKind, id: string): void {
-  if (!ID_PATTERN.test(id)) {
-    throw new Error(
-      `Invalid ${kind} ${JSON.stringify(id)}: only letters, digits, "_" and "-" are allowed.`,
-    );
-  }
-}
+// The id rule lives in its own module, which a code plugin bundles through core's plugin subpath.
+export { assertValidId, isValidId };
+export type { IdKind } from "./ids.js";
 
 /** A loaded Agent State handle. */
 export interface AgentState {
@@ -227,6 +223,7 @@ export async function loadAgentState(opts?: {
     ...defaultSystemConfig(),
     ...(preset?.name !== undefined ? { name: preset.name } : {}),
     ...(preset?.description !== undefined ? { description: preset.description } : {}),
+    ...(preset?.system === true ? { system: true } : {}),
   };
   const agentsMd = preset?.agentsMd ?? defaultAgentsMd();
   // Only installs the plugins specified by preset (a plain newly created Agent gets none
@@ -252,8 +249,8 @@ export async function loadAgentState(opts?: {
       ) as MCPServerConfig[],
     };
   }
-  // The Project's Benchmarks are no Agent's to write, default_agent's included: they are
-  // written when the Project is created (project-benchmarks.ts), never on this path.
+  // A workbench's data is never written on this path: a workbench seeds its own data folder when
+  // it first loads (the Self-Evolution Workbench's Benchmarks included).
   await Promise.all([
     atomicWriteFile(agentsMdPath(root, projectId, agentId), agentsMd, { followSymlinks: true }),
     ...plugins.map((plugin) => installPluginFiles(root, projectId, agentId, plugin)),
@@ -272,7 +269,7 @@ export async function loadAgentState(opts?: {
  * Calls the init-enabled `loadAgentState` for each one: an Agent whose directory already
  * exists (including a default_agent created earlier by the CLI) is only loaded, never
  * overwritten (preset only takes effect on initialization). Returns the list of built-in
- * Agent ids.
+ * Agent ids, without `system_agent` where an Agent of the user's holds that id.
  */
 export async function provisionProjectAgents(opts?: {
   root?: string;
@@ -282,15 +279,36 @@ export async function provisionProjectAgents(opts?: {
   for (const { agentId, preset } of builtinProjectAgentPresets(
     opts?.projectId ?? DEFAULT_PROJECT_ID,
   )) {
-    await loadAgentState({
+    const state = await loadAgentState({
       ...(opts?.root !== undefined ? { root: opts.root } : {}),
       ...(opts?.projectId !== undefined ? { projectId: opts.projectId } : {}),
       agentId,
       init: { preset },
     });
+    // An Agent of the user's that already held the system Agent's id is not built in.
+    if (preset.system === true && !isSystemAgentConfig(agentId, state.systemConfig)) continue;
     agentIds.push(agentId);
   }
   return agentIds;
+}
+
+/**
+ * Gives a Project made before the system Agent existed its system Agent, the way Project
+ * creation provisions it: initialized from its preset where the Project has no `system_agent`,
+ * while one that exists is only loaded, never changed (an Agent the user already named so stays
+ * theirs, system-agent.ts). Answers whether the Project's `system_agent` is the system Agent.
+ */
+export async function provisionSystemAgent(opts?: {
+  root?: string;
+  projectId?: string;
+}): Promise<boolean> {
+  const state = await loadAgentState({
+    ...(opts?.root !== undefined ? { root: opts.root } : {}),
+    ...(opts?.projectId !== undefined ? { projectId: opts.projectId } : {}),
+    agentId: SYSTEM_AGENT_ID,
+    init: { preset: systemAgentPreset() },
+  });
+  return isSystemAgentConfig(SYSTEM_AGENT_ID, state.systemConfig);
 }
 
 /**
@@ -299,8 +317,8 @@ export async function provisionProjectAgents(opts?: {
  * the current library version.
  *
  * Exact semantics: only the identity fields of the existing file are preserved — `name`,
- * `description`, `author` and the Agent State `version` (an invalid or missing version
- * normalizes to 1); **everything else is replaced by the defaults**: `system_prompt`, `max_turns`,
+ * `description`, `author`, the system Agent's `system` key and the Agent State `version` (an
+ * invalid or missing version normalizes to 1); **everything else is replaced by the defaults**: `system_prompt`, `max_turns`,
  * `model.*`, `compaction.*` (including its prompt) and `tools` (the builtin list and
  * `mcpServers` — a plugin's servers too: installing the plugin again puts them back). Keys
  * outside the default schema are dropped, and YAML comments are not
@@ -331,6 +349,8 @@ export async function resetSystemConfigToDefaults(
     ...(typeof prev.description === "string" ? { description: prev.description } : {}),
     // Kept as written, an unknown value included: who made the Agent is not a default.
     ...(prev.author !== undefined ? { author: prev.author } : {}),
+    // What the Agent is, not a default: the system Agent stays the system Agent.
+    ...(prev.system === true ? { system: true } : {}),
     ...defaultSystemConfig(),
     version: agentStateVersion(prev),
   };
@@ -555,6 +575,11 @@ export async function replaceSkillDirectory(
   dir: string,
   files: Iterable<[string, string | Uint8Array]>,
 ): Promise<void> {
+  // A new directory takes no name Windows refuses; one already on disk is replaced as it is.
+  const name = path.basename(dir);
+  if (isWindowsReservedName(name) && (await fs.lstat(dir).catch(() => null)) === null) {
+    throw new Error(`Invalid name ${JSON.stringify(name)}: ${WINDOWS_RESERVED_RULE}.`);
+  }
   const staging = `${path.join(path.dirname(dir), `.${path.basename(dir)}`)}.incoming`;
   await fs.rm(staging, { recursive: true, force: true });
   await fs.mkdir(staging, { recursive: true });
@@ -727,9 +752,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /**
  * The `tools.mcpServers` entries installing `plugin` writes: its servers in manifest order, each
- * carrying the plugin's name as provenance and with `${PLUGIN_ROOT}` replaced by the package's
- * directory on this machine — the one reference resolved at install time; the `${KEY}` vault
- * references stay as written.
+ * carrying the plugin's name as provenance (and its npm version, for display) and with
+ * `${PLUGIN_ROOT}` replaced by the package's directory on this machine — the one reference
+ * resolved at install time; the `${KEY}` vault references stay as written.
  */
 export function pluginMcpServerEntries(plugin: LibraryPlugin): MCPServerConfig[] {
   const rooted = plugin.mcpServers.some((server) =>
@@ -744,6 +769,7 @@ export function pluginMcpServerEntries(plugin: LibraryPlugin): MCPServerConfig[]
   return plugin.mcpServers.map((server) => ({
     name: server.name,
     plugin: plugin.name,
+    ...(plugin.version !== "" ? { pluginVersion: plugin.version } : {}),
     config:
       dir === undefined
         ? server.config
@@ -918,6 +944,11 @@ export async function listInstalledMcpServers(
       name: raw.name,
       config: raw.config,
       ...(typeof raw.plugin === "string" ? { plugin: raw.plugin } : {}),
+      ...(typeof raw.plugin === "string" &&
+      typeof raw.pluginVersion === "string" &&
+      raw.pluginVersion !== ""
+        ? { pluginVersion: raw.pluginVersion }
+        : {}),
     };
     const refs = readsVaultReferences(entry) ? collectVaultRefs(entry.config) : [];
     servers.push({
@@ -977,6 +1008,9 @@ async function readHookManifest(dir: string): Promise<HookManifest | null> {
       ? { description_zh: manifest.description_zh }
       : {}),
     version: typeof manifest.version === "string" ? manifest.version : "",
+    ...(typeof manifest.plugin_version === "string" && manifest.plugin_version !== ""
+      ? { plugin_version: manifest.plugin_version }
+      : {}),
     stop: readHookCommands(dir, manifest.stop),
     pre_tool_use: readHookCommands(dir, manifest.pre_tool_use),
     user_prompt: readHookCommands(dir, manifest.user_prompt),
