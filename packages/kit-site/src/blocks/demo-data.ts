@@ -530,11 +530,9 @@ export const lastReplyCost = cents(((lastReply.input + lastReply.output) * model
 export const fixFlakyThoughtSeconds = 12
 // audit-C facts
 /** Today's date, for a `dateTime` attribute: Tuesday, June 30, 2026. */
-export const todayISO = "2026-06-30"
-/** The three agents' names, in `spendByProject`'s order. */
-export const agentNames = agentList.map((agent) => agent.name)
+export const todayISO = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
 /** The month's spend by agent, summed over the projects: $57.00, $39.00, $8.40 ($104.40 in all). */
-export const agentMonthSpend = agentNames.map((name, i) => ({ name, spent: cents(spendByProject.reduce((a, p) => a + (p.parts[i] ?? 0), 0)) }))
+export const agentMonthSpend = agentList.map(({ name }, i) => ({ name, spent: cents(spendByProject.reduce((a, p) => a + (p.parts[i] ?? 0), 0)) }))
 /** The Field migration (started 11:02 on build-box-02): when it asked to run `pnpm test`, which Mia approved, and when it had changed its 3 files. */
 export const migrateEvents = { askedToTest: "11:05", changedFiles: "11:09" }
 /** The Vite bump's tool calls in its first 90 seconds, in seconds from its start; its subagent was still running at 90 s. */
