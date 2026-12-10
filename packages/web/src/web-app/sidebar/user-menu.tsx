@@ -81,11 +81,7 @@ export function UserMenu({
             <div
               className={`mb-1 flex items-center ${ICON_GAP.menu} border-b border-gray-100 px-3.5 pb-2.5 dark:border-gray-800`}
             >
-              <UserAvatar
-                userId={user.userId}
-                {...(user.displayName !== undefined ? { displayName: user.displayName } : {})}
-                {...(user.avatar !== undefined ? { avatar: user.avatar } : {})}
-              />
+              <UserAvatar {...(user.avatar !== undefined ? { avatar: user.avatar } : {})} />
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">{user.displayName ?? user.userId}</p>
                 {user.displayName !== undefined && (

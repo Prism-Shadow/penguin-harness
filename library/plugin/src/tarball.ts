@@ -87,6 +87,9 @@ function mapTarError(err: unknown, gzipped: boolean): TarballError {
   return new TarballError(`the tarball could not be read (${msg}); it is not installed`);
 }
 
+/** The bytes of an in-memory archive handed to the parser at once: what one write may inflate from. */
+const FEED_BYTES = 64 * 1024;
+
 function isRegularTarEntry(entry: tar.ReadEntry): boolean {
   return (entry.type === "File" || entry.type === "ContiguousFile") && !entry.path.endsWith("/");
 }
@@ -195,7 +198,14 @@ export function readPackageTarball(
     if (failure === null) failure = mapTarError(err, gzipped);
   });
 
-  parser.end(Buffer.from(archive));
+  // Fed a slice at a time, so a cap ends the parse before the rest inflates: the gzip stream is
+  // inflated per write, and a small gzip of zeros would otherwise inflate whole in one write.
+  const bytes = Buffer.from(archive.buffer, archive.byteOffset, archive.byteLength);
+  for (let at = 0; at < bytes.byteLength; at += FEED_BYTES) {
+    if ((failure as TarballError | null) !== null) break;
+    parser.write(bytes.subarray(at, at + FEED_BYTES));
+  }
+  if ((failure as TarballError | null) === null) parser.end();
 
   if (failure !== null) throw failure;
   if (!sawValidEntry && archive.some((b) => b !== 0)) {

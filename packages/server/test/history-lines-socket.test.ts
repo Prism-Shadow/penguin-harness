@@ -21,8 +21,11 @@ import {
   userText,
 } from "@prismshadow/penguin-core";
 import type { HistoryLinesFrame, HistoryPartFrame } from "../src/api/types.js";
-import { FRAME_TEXT_BUDGET, LineCommitter } from "../src/socket/line-frames.js";
-import { apiSocketPath } from "../src/socket/ref.js";
+import {
+  FRAME_TEXT_BUDGET,
+  LineCommitter,
+} from "@prismshadow/penguin-library-http/socket-line-frames";
+import { apiSocketPath } from "../src/api/types.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
 import { createTestApp, loginAdmin, writeTraceFile } from "./helpers.js";

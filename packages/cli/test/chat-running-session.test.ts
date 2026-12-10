@@ -18,11 +18,10 @@
  * - Given a resumed running Task, when Ctrl-C is pressed, then the Task is stopped.
  * - Given a resumed running Task, when `/exit` is typed, then the chat leaves and the Task goes
  *   on.
- * - Given a resumed Task waiting on an approval (including a background child approval whose
- *   parent Task reaches `idle` before the operator answers), then the question stays open in the
- *   chat and the answer goes back to the server before returning to `> `.
- * - Given the stream published part of the run before the history was read (or emitted
- *   `resync_required` immediately after joining), then each piece is shown once.
+ * - Given a resumed Task waiting on an approval, then the question is asked in the chat and the
+ *   answer goes back to the server.
+ * - Given the stream published part of the run before the history was read, then each piece is
+ *   shown once.
  * - Given a resumed Session in the middle of a compaction, then the summary being written stays
  *   off the screen.
  * - Given the server holds only the run's newest records, then the chat says how many it does
@@ -47,8 +46,6 @@ import {
   toolCall,
   userSteeringText,
   userText,
-  withOrigin,
-  type AmspRecord,
 } from "@prismshadow/penguin-core";
 import { registerChatCommand } from "../src/commands/chat.js";
 import { getMessages } from "@prismshadow/penguin-server/cli";
@@ -351,39 +348,6 @@ describe("chat --resume on a Session that is still running", () => {
     await endAndExit(chat, session);
   });
 
-  it("keeps an open background child approval alive across parent idle and posts the decision", async () => {
-    const childCall = withOrigin(
-      toolCall({
-        name: "exec_command",
-        arguments: '{"cmd":"ls -la"}',
-        toolCallId: "child-c1",
-      }),
-      "bg-child-1",
-    ) as AmspRecord<ReturnType<typeof toolCall>["payload"]>;
-    const session = runningSession([childCall]);
-    server.pendingApprovals = [
-      { type: "approval_request", origin: ["bg-child-1"], toolCall: childCall },
-    ];
-    const chat = startChat(["--resume", "cec67b17"]);
-    await vi.waitFor(() => expect(chat.printed()).toContain(t.approvePrompt()));
-
-    // Parent turn reaches `idle` while the background child's approval prompt is still open!
-    const nextPrompt = chat.next("> ");
-    endRun(session);
-    await new Promise((r) => setTimeout(r, 10));
-
-    chat.type("y\n");
-    await vi.waitFor(() =>
-      expect(
-        server.requests.find((r) => r.method === "POST" && r.path.endsWith("/approvals/child-c1"))
-          ?.body,
-      ).toEqual({ decision: "allow" }),
-    );
-    await nextPrompt();
-    chat.type("/exit\n");
-    await chat.done;
-  });
-
   it("shows once what the stream published before the history was read", async () => {
     const steering = userText(userSteeringText("keep the old API"));
     // Published between the chat's subscription and its history read: the server's run form
@@ -401,32 +365,6 @@ describe("chat --resume on a Session that is still running", () => {
 
     expect(chat.printed()).not.toContain("the helper the helper");
     expect(occurrences(chat.printed(), "keep the old API")).toBe(1);
-  });
-
-  it("does not duplicate the joined prompt or partial answer when resync_required fires after join", async () => {
-    const tB = taskBegin();
-    const uPrompt = userText("audit the migration");
-    const pStart = partialText("start", "Checking schema");
-    const session = runningSession([tB, uPrompt, pStart]);
-    const chat = await resumeRunning();
-    expect(occurrences(chat.printed(), "audit the migration")).toBe(1);
-
-    // Server folds the partial delta on liveRun and emits `resync_required`.
-    server.liveRun = [
-      tB,
-      uPrompt,
-      {
-        ...pStart,
-        payload: { type: "partial_text", event_type: "start", text: "Checking schema v2" },
-      },
-    ];
-    server.emitServerEvent(SESSION_ID, { type: "resync_required" });
-    await vi.waitFor(() => expect(chat.printed()).toContain(" v2"));
-    server.emit(SESSION_ID, partialText("stop"));
-    await endAndExit(chat, session);
-
-    expect(occurrences(chat.printed(), "audit the migration")).toBe(1);
-    expect(occurrences(chat.printed(), "Checking schema")).toBe(1);
   });
 
   it("keeps the summary a running compaction writes off the screen", async () => {

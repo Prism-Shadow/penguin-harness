@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "paths": {
+      "@prismshadow/penguin-core": ["../../packages/core/src/index.ts"],
+      "@prismshadow/penguin-core/kernel": ["../../packages/core/src/kernel/index.ts"],
+      "@prismshadow/penguin-core/plugin": ["../../packages/core/src/plugin/index.ts"],
+      "@prismshadow/penguin-library-plugin/host": ["../plugin/src/host.ts"],
+      "@prismshadow/penguin-library-plugin/library-module": ["../plugin/src/library-module.ts"],
+      "@prismshadow/penguin-library-toolchain/docs-schema": ["../toolchain/src/docs-schema.ts"]
+    }
+  },
+  "include": ["src"]
+}

@@ -392,6 +392,11 @@
   --ui-icon-tint-teal: oklch(60% 0.118 184.704); /* teal-600 */
   --ui-icon-tint-slate: oklch(55.4% 0.046 257.417); /* slate-500 */
 
+  /* App tiles: the shadow an app icon casts (its colours are its own): on a hairline. */
+  --ui-app-tile-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 0 1px rgb(0 0 0 / 0.08), 0 1px 3px rgb(0 0 0 / 0.1);
+  --ui-app-tile-shadow-sm: 0 0 0 1px rgb(0 0 0 / 0.1), 0 1px 1px rgb(0 0 0 / 0.08);
+
   /* ---- Focus, selection and scrollbar ---- */
   --ui-focus-ring: 3px solid rgb(107 114 128 / 0.4); /* gray-500 */
   --ui-focus-ring-offset: 2px;
@@ -522,6 +527,11 @@
   --ui-icon-tint-green: oklch(79.2% 0.209 151.711); /* green-400 */
   --ui-icon-tint-teal: oklch(77.7% 0.152 181.912); /* teal-400 */
   --ui-icon-tint-slate: oklch(70.4% 0.04 256.788); /* slate-400 */
+
+  --ui-app-tile-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.1), 0 0 0 1px rgb(0 0 0 / 0.4), 0 2px 6px rgb(0 0 0 / 0.4);
+  --ui-app-tile-shadow-sm:
+    inset 0 1px 0 rgb(255 255 255 / 0.1), 0 0 0 1px rgb(0 0 0 / 0.4), 0 1px 2px rgb(0 0 0 / 0.4);
 
   /* ---- Selection and scrollbar ---- */
   --ui-selection-bg: rgb(255 255 255 / 0.18);

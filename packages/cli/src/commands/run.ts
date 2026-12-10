@@ -1,44 +1,46 @@
 /**
- * `penguin run` — single-task non-interactive execution over the server.
+ * `penguin run` — send a single Task through the server and render its stream.
  *
- *   penguin run -m <message> [--project-id <id>] [--agent-id <id>] [--workspace <path>]
+ *   penguin run -m <msg> [--project-id <id>] [--agent-id <id>] [--workspace <path>]
  *               [--model-id <id> --provider <group>] [--approve <mode>]
- *               [--thinking <level>] [--session <sessionId>] [--title <title>]
- *               [--goal [budget]] [--timeout <duration>] [--background] [--json]
- *               [--server <url>]
+ *               [--thinking <level>] [--session <session_id>] [--title <title>]
+ *               [--background] [--goal [budget]] [--json] [--server <url>]
  *
- * Creates a fresh Session (or reuses `--session`), POSTs the task, and streams its output
- * through `StreamRenderer` until `task_state` returns to `idle`. Inside an agent turn
- * (`PENGUIN_SESSION_ID` set), unspecified `--workspace`, `--model-id`/`--provider`,
- * `--approve` and `--thinking` inherit from the calling Session (the `run_subagent`
- * inheritance rule); `--session` excludes `--workspace` and the model pair, since an
- * existing Session already owns both.
+ * The CLI is a thin client: it creates a Session over the API (or reuses `--session`),
+ * POSTs the task, subscribes to the SSE stream and renders records until the task
+ * ends, then prints the stats line. Exit 0 on completed; a goal run exits 0 only when
+ * the goal outcome is `complete`.
  *
+ * - Defaults: project/agent from PENGUIN_PROJECT_ID / PENGUIN_AGENT_ID (else
+ *   default_project / default_agent); Workspace = the CLI's cwd (resolved locally —
+ *   server and CLI share the machine in the default flow); model = the Project default;
+ *   approval mode allow-all (the historical run default).
+ * - Every Session it creates is recorded as a `cli` Session (`session_meta.source`), which is
+ *   archived until the user unarchives it (the Web App's Settings › Archived chats, `session ls
+ *   -a`); `penguin chat` creates `user` Sessions instead.
+ * - `--session` accepts a full id or a unique fragment; it excludes `--workspace` and the
+ *   model pair (neither can change after creation); `--approve` PATCHes the mode.
+ * - `--title` names the Session (the manual rename the Web App's "Rename chat" does —
+ *   the auto-title generator never overwrites it); with `--session` it renames the
+ *   reused Session instead. Checked client-side (checkSessionTitle) before any request.
  * - `--background`: POST the task and exit immediately, printing the session id
  *   (`{"sessionId"}` under `--json`) — the task keeps running on the server.
- * - `--json` (non-background): suppress rendering and local approval prompts; print
- *   `{sessionId, status, text}` (with `error: {code, message}` on terminal failure).
- * - Ctrl-C: during an approval prompt → deny that call; before the Task request is sent →
- *   exit locally without starting or aborting a Task; once running → POST /abort (exit 1).
+ * - `--json` (non-background): suppress rendering; print `{sessionId, status, text}`
+ *   where `text` joins the main session's assistant text messages of this task.
+ * - Ctrl-C: during an approval prompt → deny that call; otherwise POST /abort and let
+ *   the stream wind down (the abort event maps to exit code 1).
  * Docs: /docs/cli § "penguin run".
  */
 import type { Command } from "commander";
 import { Option } from "commander";
 
-import {
-  buildInfo,
-  isModelMessage,
-  parseUserSteeringText,
-  type AmspRecord,
-} from "@prismshadow/penguin-core";
-import { renderHistory, StreamRenderer, dim } from "../render.js";
+import { buildInfo } from "@prismshadow/penguin-core";
+import { StreamRenderer, dim } from "../render.js";
 import { parseDurationMs } from "../duration.js";
 import { parseTokenBudget, UNLIMITED_BUDGET } from "../goal-command.js";
 import { resolveThinkingLevel } from "../thinking-command.js";
-import type { MessagesResponse, TaskCreateResponse } from "@prismshadow/penguin-server/api";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 import {
-  ApiError,
   denyActivePrompt,
   promptApproval,
   resolveApprovalMode,
@@ -60,95 +62,9 @@ import {
   renameSession,
   resolveWorkspace,
 } from "../server-session.js";
-import {
-  capturePrePostAnchor,
-  evaluateTaskRecords,
-  hydrateLiveRunRecords,
-  raceDeadline,
-  recoverGoalOutcome,
-  requestBounded,
-  SessionStream,
-  sliceTargetRunRecords,
-  waitForTaskStart,
-  watchTask,
-  type PrePostHistoryAnchor,
-  type RecoveredRunSlice,
-  type ServerEventFrame,
-  type TaskFailure,
-  type WatchTaskResult,
-} from "../server-task.js";
+import { SessionStream, watchTask } from "../server-task.js";
 import { Bind, Component } from "@prismshadow/penguin-core/kernel";
 import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-core/cli";
-
-function renderCompletedRun(
-  records: readonly AmspRecord[],
-  result: WatchTaskResult,
-  out: NodeJS.WritableStream,
-  t: Messages,
-  promptText: string,
-  tailCount?: number,
-): void {
-  if (tailCount !== undefined) {
-    if (tailCount > 0 && records.length > 0) {
-      let droppedInitialPrompt = false;
-      let removedInTail = 0;
-      const cutoff = Math.max(0, records.length - tailCount);
-      const filtered: AmspRecord[] = [];
-      for (let i = 0; i < records.length; i++) {
-        const m = records[i]!;
-        if (!droppedInitialPrompt && (m.origin?.length ?? 0) === 0 && isModelMessage(m)) {
-          const p = m.payload as { type?: string; role?: string; text?: string; sender?: string };
-          if (
-            p.type === "text" &&
-            p.role === "user" &&
-            p.sender !== "harness" &&
-            typeof p.text === "string" &&
-            parseUserSteeringText(p.text) === null &&
-            p.text === promptText
-          ) {
-            droppedInitialPrompt = true;
-            if (i >= cutoff) removedInTail += 1;
-            continue;
-          }
-        }
-        filtered.push(m);
-      }
-      const effectiveTail = Math.max(0, tailCount - removedInTail);
-      if (effectiveTail > 0 && filtered.length > 0) {
-        renderHistory(filtered, out, t, { tail: effectiveTail });
-      }
-    }
-    if (result.failed && result.error !== undefined) {
-      out.write(`${dim(t.llmFatalLabel(result.error.message))}\n`);
-    }
-    return;
-  }
-
-  let droppedInitialPrompt = false;
-  const filtered = records.filter((m) => {
-    if (!droppedInitialPrompt && (m.origin?.length ?? 0) === 0 && isModelMessage(m)) {
-      const p = m.payload as { type?: string; role?: string; text?: string; sender?: string };
-      if (
-        p.type === "text" &&
-        p.role === "user" &&
-        p.sender !== "harness" &&
-        typeof p.text === "string" &&
-        parseUserSteeringText(p.text) === null &&
-        p.text === promptText
-      ) {
-        droppedInitialPrompt = true;
-        return false;
-      }
-    }
-    return true;
-  });
-  if (filtered.length > 0) {
-    renderHistory(filtered, out, t);
-  }
-  if (result.failed && result.error !== undefined) {
-    out.write(`${dim(t.llmFatalLabel(result.error.message))}\n`);
-  }
-}
 
 /** The node the host located for a key, typed with this package's commander. */
 const node = (command: CliCommandProgram): Command => command as Command;
@@ -172,11 +88,16 @@ export function registerRunCommand(run: Command, t: Messages): void {
     .option("--json", t.common.json)
     .option("--server <url>", t.common.server)
     .action(async (opts) => {
+      // The model reference is a pair: commander can only require each option on its own,
+      // so the "both or neither" rule is enforced here. Giving neither is the normal case
+      // and falls back to the Project's default model.
       if (Boolean(opts.modelId) !== Boolean(opts.provider)) {
         process.stderr.write(`${t.error(t.modelRefIncomplete())}\n`);
         process.exitCode = 1;
         return;
       }
+      // --goal's optional value is the token budget (`--goal 500k`); a bare --goal means no
+      // budget. Validated before anything touches the server.
       let goalBudget: number | null = null;
       if (opts.goal !== undefined) {
         goalBudget = opts.goal === true ? UNLIMITED_BUDGET : parseTokenBudget(String(opts.goal));
@@ -191,6 +112,9 @@ export function registerRunCommand(run: Command, t: Messages): void {
           return;
         }
       }
+      // compat(0.3.0): `--source` is gone, since every Session `penguin run` creates is `cli`.
+      // Installed copies of the agent-evaluation skill still pass `--source benchmark`, so that
+      // value is accepted as a no-op with a note; any other value stays an error.
       if (opts.source !== undefined) {
         if (String(opts.source) !== "benchmark") {
           process.stderr.write(`${t.error(t.run.sourceInvalid(String(opts.source)))}\n`);
@@ -200,10 +124,13 @@ export function registerRunCommand(run: Command, t: Messages): void {
         process.stderr.write(`${dim(t.run.sourceIgnored())}\n`);
       }
       if (opts.session !== undefined && (opts.workspace || opts.modelId || opts.provider)) {
+        // Workspace and model are fixed at creation; a reused Session keeps its own.
         process.stderr.write(`${t.error(t.run.sessionNoOverride())}\n`);
         process.exitCode = 1;
         return;
       }
+      // --timeout is a soft-yield budget on the WAIT: meaningless when the command does
+      // not wait at all.
       let timeoutMs: number | undefined;
       if (opts.timeout !== undefined) {
         if (opts.background === true) {
@@ -219,10 +146,11 @@ export function registerRunCommand(run: Command, t: Messages): void {
         }
         timeoutMs = parsed;
       }
-
       const mode = resolveApprovalMode(opts.approve, t);
       const thinking = resolveThinkingLevel(opts.thinking, t);
       const json = opts.json === true;
+      // The title is checked BEFORE the Session is created, so a bad title fails fast
+      // without leaving an orphaned Session (the server enforces the same rule).
       const title = opts.title === undefined ? undefined : checkSessionTitle(String(opts.title), t);
       if (title === null) return;
 
@@ -230,18 +158,21 @@ export function registerRunCommand(run: Command, t: Messages): void {
       const projectId = resolveProjectId(opts.projectId);
       const agentId = resolveAgentId(opts.agentId);
 
-      const existingSession = opts.session !== undefined;
       let session;
       let callerThinking: string | undefined;
-      if (existingSession) {
+      if (opts.session !== undefined) {
         const sessionId = await resolveSessionRef(client, projectId, String(opts.session), t);
         session = await getSessionInfo(client, sessionId);
         if (opts.approve !== undefined) {
-          await client.request("PATCH", `/api/sessions/${encodeURIComponent(session.sessionId)}`, {
+          await client.request("PATCH", `/api/sessions/${session.sessionId}`, {
             approvalMode: mode,
           });
         }
       } else {
+        // Inside a harness agent, unspecified fields default to the CALLING session's
+        // values — the run_subagent inheritance, applied to the CLI surface. Per field:
+        // explicit flag > caller value > the plain fallback (cwd / Project default /
+        // allow-all / no level).
         const caller = await callerSessionContext(client, t);
         session = await createServerSession(client, {
           projectId,
@@ -252,6 +183,8 @@ export function registerRunCommand(run: Command, t: Messages): void {
             : caller
               ? { modelId: caller.modelId, provider: caller.provider }
               : {}),
+          // The historical run default is allow-all — also the server default; sent
+          // explicitly only when the user picked a mode (or the caller carries one).
           ...(opts.approve !== undefined
             ? { approvalMode: mode }
             : caller
@@ -264,40 +197,43 @@ export function registerRunCommand(run: Command, t: Messages): void {
         }
       }
 
+      // The level is pinned on the Session, never sent with the task: core applies it from
+      // the Session's next LLM request (and every context opened from then on).
       const effectiveThinking = thinking ?? callerThinking;
       if (effectiveThinking) await pinThinkingLevel(client, session.sessionId, effectiveThinking);
+      // The rename is a PATCH like the thinking pin: on a new Session it names it at
+      // creation; with `--session` it renames the reused one (both branches converge
+      // here, before the --background early exit, so background runs are named too).
       if (title !== undefined) await renameSession(client, session.sessionId, title);
-      const messageText = String(opts.message);
-      const encInitialId = encodeURIComponent(session.sessionId);
       const taskBody = {
-        input: [{ type: "text", text: messageText }],
+        input: [{ type: "text", text: String(opts.message) }],
         ...(goalBudget !== null ? { goal: { budget: goalBudget } } : {}),
       };
 
       if (opts.background === true) {
-        const created = await client.request<TaskCreateResponse>(
-          "POST",
-          `/api/sessions/${encInitialId}/tasks`,
-          taskBody,
-        );
-        const targetId = created?.sessionId || session.sessionId;
+        // POST and leave: the task runs on the server; the id is what `penguin session
+        // input` / `penguin session log` address later.
+        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
         process.stdout.write(
-          json ? `${JSON.stringify({ sessionId: targetId })}\n` : `${targetId}\n`,
+          json ? `${JSON.stringify({ sessionId: session.sessionId })}\n` : `${session.sessionId}\n`,
         );
         return;
       }
 
       if (timeoutMs === 0) {
-        const created = await client.request<TaskCreateResponse>(
-          "POST",
-          `/api/sessions/${encInitialId}/tasks`,
-          taskBody,
-        );
-        const targetId = created?.sessionId || session.sessionId;
+        // The zero window (`--timeout 0`): deliver and return, no subscription — the
+        // same return-after-POST shape `input --timeout 0` has. `--background` remains
+        // the idiomatic fire-and-forget for NEW tasks (it prints the bare session id for
+        // scripts); the zero timeout exists for symmetry with the wait budget.
+        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
         if (json) {
-          process.stdout.write(`${JSON.stringify({ sessionId: targetId, status: "running" })}\n`);
+          process.stdout.write(
+            `${JSON.stringify({ sessionId: session.sessionId, status: "running" })}\n`,
+          );
         } else {
-          process.stdout.write(`${dim(t.client.stillRunning(shortSessionId(targetId)))}\n`);
+          process.stdout.write(
+            `${dim(t.client.stillRunning(shortSessionId(session.sessionId)))}\n`,
+          );
         }
         return;
       }
@@ -316,443 +252,71 @@ export function registerRunCommand(run: Command, t: Messages): void {
         );
       }
 
-      let stream = new SessionStream(client, session.sessionId, t);
-      let targetId = session.sessionId;
+      // Subscribe BEFORE posting so no early frame is missed; the first task_state is
+      // the authoritative snapshot.
+      const stream = new SessionStream(client, session.sessionId, t);
       const renderer = json ? undefined : new StreamRenderer(out, t);
       const texts: string[] = [];
       let interrupted = false;
-      const sigintController = new AbortController();
-      const postingAbort = new AbortController();
-      let postingGraceTimer: ReturnType<typeof setTimeout> | undefined;
-      let sigintPhase: "before_post" | "posting" | "awaiting_start" | "watching" | "done" =
-        "before_post";
-      let abortDispatched = false;
-
-      const clearPostingGraceTimer = (): void => {
-        if (postingGraceTimer !== undefined) {
-          clearTimeout(postingGraceTimer);
-          postingGraceTimer = undefined;
-        }
-      };
-
-      const dispatchAbortOnce = (): void => {
-        if (abortDispatched) return;
-        abortDispatched = true;
-        void requestBounded(
-          client,
-          "POST",
-          `/api/sessions/${encodeURIComponent(targetId)}/abort`,
-          undefined,
-          { deadlineMs: Date.now() + 2000 },
-        ).catch(() => undefined);
-      };
-
-      const emitSoftYield = () => {
-        if (json) {
-          out.write(
-            `${JSON.stringify({ sessionId: targetId, status: "running", text: texts.join("\n") })}\n`,
-          );
-        } else {
-          out.write(`${dim(t.client.stillRunning(shortSessionId(targetId)))}\n`);
-        }
-      };
-
-      const emitAbortedAndExit = () => {
-        if (json) {
-          out.write(
-            `${JSON.stringify({
-              sessionId: targetId,
-              status: "aborted",
-              text: "",
-            })}\n`,
-          );
-        }
-        process.exitCode = 1;
-      };
-
       const onSigint = () => {
+        // Ctrl-C during approval collapses to "deny this tool" (see approval.ts); at all
+        // other times it aborts the server-side task — the stream then winds down on its
+        // own (abort event + idle flip).
         if (denyActivePrompt()) return;
-        if (interrupted) {
-          if (sigintPhase === "posting") {
-            clearPostingGraceTimer();
-            postingAbort.abort();
-          }
-          return;
-        }
+        if (interrupted) return;
         interrupted = true;
-        sigintController.abort();
         if (!json) out.write(`\n${t.taskInterrupted()}\n`);
-        if (sigintPhase === "before_post") {
-          stream.close();
-          return;
-        }
-        if (sigintPhase === "posting") {
-          postingGraceTimer = setTimeout(() => {
-            postingGraceTimer = undefined;
-            postingAbort.abort();
-          }, 500);
-          postingGraceTimer.unref?.();
-        }
+        void client
+          .request("POST", `/api/sessions/${session.sessionId}/abort`)
+          .catch(() => undefined);
       };
       process.on("SIGINT", onSigint);
       try {
-        try {
-          await stream.waitReady();
-        } catch (err) {
-          if (interrupted) {
-            emitAbortedAndExit();
-            return;
-          }
-          throw err;
-        }
-        let preAnchor: PrePostHistoryAnchor | undefined;
-        let anchorFailed = false;
-        let liveCursor: string | undefined;
-        if (existingSession) {
-          const anchorCap = await capturePrePostAnchor(
-            client,
-            session.sessionId,
-            sigintController.signal,
-          );
-          if (anchorCap.interrupted || interrupted) {
-            emitAbortedAndExit();
-            return;
-          }
-          preAnchor = anchorCap.anchor;
-          anchorFailed = anchorCap.anchorFailed === true;
-          liveCursor = anchorCap.liveCursor;
-        }
-        const pre = await stream.drainBeforePost(liveCursor);
-        if (interrupted) {
-          emitAbortedAndExit();
-          return;
-        }
-        sigintPhase = "posting";
-        let created: TaskCreateResponse | undefined;
-        try {
-          const postRaced = await requestBounded<TaskCreateResponse>(
-            client,
-            "POST",
-            `/api/sessions/${encInitialId}/tasks`,
-            taskBody,
-            { interruptSignal: postingAbort.signal },
-          );
-          clearPostingGraceTimer();
-          if (postRaced.interrupted || postRaced.timedOut) {
-            if (!existingSession || (pre.state === "idle" && !stream.hasBufferedIdle())) {
-              dispatchAbortOnce();
-            }
-            emitAbortedAndExit();
-            return;
-          }
-          created = postRaced.value;
-        } catch (postErr) {
-          clearPostingGraceTimer();
-          if (postingAbort.signal.aborted) {
-            if (!existingSession || (pre.state === "idle" && !stream.hasBufferedIdle())) {
-              dispatchAbortOnce();
-            }
-            emitAbortedAndExit();
-            return;
-          }
-          throw postErr;
-        }
-        targetId = created?.sessionId || session.sessionId;
-        const deadlineMs = timeoutMs !== undefined ? Date.now() + timeoutMs : undefined;
-        const effectivePreAnchor = targetId === session.sessionId ? preAnchor : undefined;
-        const effectiveAnchorFailed = targetId === session.sessionId && anchorFailed;
-
-        let result: WatchTaskResult | undefined;
-        let seedRecords: AmspRecord[] | undefined;
-        let seedOmitted: number | undefined;
-        let seedRenderedToStream = false;
-        let initialApprovals: ServerEventFrame[] | undefined = pre.pendingApprovals;
-        let initialResyncError: TaskFailure | undefined;
-
-        if (targetId !== session.sessionId) {
-          sigintPhase = "awaiting_start";
-          initialApprovals = undefined;
-          stream.close();
-          stream = new SessionStream(client, targetId, t);
-          const readyRaced = await raceDeadline(stream.waitReady(), deadlineMs, {
-            interruptSignal: sigintController.signal,
-          });
-          if (readyRaced.interrupted) {
-            dispatchAbortOnce();
-            emitAbortedAndExit();
-            return;
-          }
-          if (readyRaced.timedOut) {
-            emitSoftYield();
-            return;
-          }
-          const replacedState = readyRaced.value;
-          let replacedRes: MessagesResponse | undefined;
-          let replacedErr: unknown;
-          for (let attempt = 0; attempt < 2; attempt++) {
-            try {
-              const msgRaced = await requestBounded<MessagesResponse>(
-                client,
-                "GET",
-                `/api/sessions/${encodeURIComponent(targetId)}/messages?live=run`,
-                undefined,
-                {
-                  ...(deadlineMs !== undefined ? { deadlineMs } : {}),
-                  interruptSignal: sigintController.signal,
-                },
-              );
-              if (msgRaced.interrupted) {
-                if (replacedState !== "idle" && !stream.hasBufferedIdle()) {
-                  dispatchAbortOnce();
-                }
-                emitAbortedAndExit();
-                return;
-              }
-              if (msgRaced.timedOut) {
-                emitSoftYield();
-                return;
-              }
-              replacedRes = msgRaced.value;
-              break;
-            } catch (err) {
-              replacedErr = err;
-              if (err instanceof ApiError && err.status === 404) break;
-              if (attempt === 0) {
-                const waitRaced = await raceDeadline(
-                  new Promise<void>((r) => setTimeout(r, 150)),
-                  deadlineMs,
-                  { interruptSignal: sigintController.signal },
-                );
-                if (waitRaced.interrupted) {
-                  if (replacedState !== "idle" && !stream.hasBufferedIdle()) {
-                    dispatchAbortOnce();
-                  }
-                  emitAbortedAndExit();
-                  return;
-                }
-                if (waitRaced.timedOut) {
-                  emitSoftYield();
-                  return;
-                }
-              }
-            }
-          }
-          if (replacedRes !== undefined) {
-            const res = replacedRes;
-            const allMessages = res.messages as unknown as AmspRecord[];
-            if (res.live?.records !== undefined) {
-              if (res.live.status === "idle") {
-                const target = sliceTargetRunRecords(allMessages, {
-                  expectedInputText: messageText,
-                });
-                const evaluated = evaluateTaskRecords(target, { requireNonEmptyTranscript: true });
-                if (!json) renderCompletedRun(target, evaluated.result, out, t, messageText);
-                texts.push(...evaluated.texts);
-                result = evaluated.result;
-              } else {
-                const hydrated = await hydrateLiveRunRecords(client, targetId, res.live, {
-                  expectedInputText: messageText,
-                  ...(deadlineMs !== undefined ? { deadlineMs } : {}),
-                  interruptSignal: sigintController.signal,
-                });
-                if (hydrated.timedOut) {
-                  if (hydrated.interrupted) {
-                    if (!stream.hasBufferedIdle()) dispatchAbortOnce();
-                    emitAbortedAndExit();
-                    return;
-                  }
-                  emitSoftYield();
-                  return;
-                }
-                if (hydrated.records.length > 0 || hydrated.omitted > 0) {
-                  if (renderer !== undefined && hydrated.records.length > 0) {
-                    for (const rec of hydrated.records) renderer.handle(rec);
-                    seedRenderedToStream = true;
-                  }
-                  stream.skipThrough(res.live.cursor);
-                  seedRecords = hydrated.records;
-                  seedOmitted = hydrated.omitted;
-                }
-              }
-            } else if (replacedState === "idle") {
-              const target = sliceTargetRunRecords(allMessages, {
-                expectedInputText: messageText,
-              });
-              const evaluated = evaluateTaskRecords(target, { requireNonEmptyTranscript: true });
-              if (!json) renderCompletedRun(target, evaluated.result, out, t, messageText);
-              texts.push(...evaluated.texts);
-              result = evaluated.result;
-            }
-          } else if (
-            replacedState === "idle" &&
-            !stream.hasBufferedQueuedOrRunningWork() &&
-            !(replacedErr instanceof ApiError && replacedErr.status === 404)
-          ) {
-            const failure: TaskFailure = {
-              code: replacedErr instanceof ApiError ? replacedErr.code : "resync_failed",
-              message:
-                replacedErr instanceof Error
-                  ? replacedErr.message
-                  : String(replacedErr ?? "Replacement session history read failed."),
-            };
-            if (!json) out.write(`${dim(t.llmFatalLabel(failure.message))}\n`);
-            result = {
-              aborted: false,
-              failed: true,
-              error: failure,
-              errorNeedsPrint: false,
-              timedOut: false,
-            };
-          }
-          sigintPhase = result === undefined ? "watching" : "done";
-        } else {
-          sigintPhase = "awaiting_start";
-          const started = await waitForTaskStart(stream, {
-            initialState: pre.state,
-            queued: false,
-            existingSession,
-            ...(effectivePreAnchor !== undefined ? { preAnchor: effectivePreAnchor } : {}),
-            ...(effectiveAnchorFailed ? { anchorFailed: true } : {}),
-            initialApprovals: pre.pendingApprovals,
-            expectedInputText: messageText,
-            client,
-            sessionId: targetId,
-            t,
-            ...(renderer ? { renderer } : {}),
-            ...(deadlineMs !== undefined ? { deadlineMs } : {}),
-          });
-          if (started.status === "timeout") {
-            emitSoftYield();
-            return;
-          }
-          if (started.status === "cancelled" || started.status === "ambiguous") {
-            emitAbortedAndExit();
-            return;
-          }
-          if (started.finished !== undefined) {
-            sigintPhase = "done";
-            if (!json) {
-              renderCompletedRun(
-                started.finished.records,
-                started.finished.result,
-                out,
-                t,
-                messageText,
-              );
-            }
-            texts.push(...started.finished.texts);
-            result = started.finished.result;
-          } else {
-            sigintPhase = "watching";
-            if (started.seedRecords !== undefined) {
-              for (const rec of started.seedRecords) renderer?.handle(rec);
-              seedRenderedToStream = renderer !== undefined;
-            }
-            seedRecords = started.seedRecords;
-            seedOmitted = started.seedOmitted;
-            initialApprovals = started.pendingApprovals ?? pre.pendingApprovals;
-            initialResyncError = started.resyncError;
-          }
-        }
-
-        if (result === undefined) {
-          let recoveredSlice: RecoveredRunSlice | undefined;
-          result = await watchTask(stream, {
-            client,
-            sessionId: targetId,
-            t,
-            existingSession,
-            ...(effectivePreAnchor !== undefined ? { preAnchor: effectivePreAnchor } : {}),
-            ...(effectiveAnchorFailed ? { anchorFailed: true } : {}),
-            ...(renderer ? { renderer } : {}),
-            ...(!json ? { approvalPrompt: () => promptApproval({ t }) } : {}),
-            ...(initialApprovals !== undefined && initialApprovals.length > 0
-              ? { initialApprovals }
-              : {}),
-            ...(initialResyncError !== undefined ? { initialResyncError } : {}),
-            expectedInputText: messageText,
-            ...(seedRecords !== undefined ? { seedRecords } : {}),
-            ...(seedOmitted !== undefined ? { seedOmitted } : {}),
-            ...(seedRenderedToStream ? { seedRenderedToStream: true } : {}),
-            ...(goalBudget !== null && !json ? { goal: { out } } : {}),
-            ...(goalBudget !== null && json ? { goal: { out: new NullSink() } } : {}),
-            interruptSignal: sigintController.signal,
-            onAbortConfirmed: dispatchAbortOnce,
-            onAssistantText: (text) => {
-              texts.push(text);
-            },
-            onResetAssistantText: (next) => {
-              texts.splice(0, texts.length, ...next);
-            },
-            onRecoveredRecords: (recs) => {
-              recoveredSlice = recs;
-            },
-            ...(deadlineMs !== undefined ? { deadlineMs } : {}),
-          });
-          sigintPhase = "done";
-          if (!json && !result.timedOut) {
-            if (recoveredSlice !== undefined) {
-              renderCompletedRun(
-                recoveredSlice.records,
-                result,
-                out,
-                t,
-                messageText,
-                recoveredSlice.tailCount,
-              );
-            } else if (result.failed && result.error !== undefined && result.errorNeedsPrint) {
-              out.write(`${dim(t.llmFatalLabel(result.error.message))}\n`);
-            }
-          }
-        }
-
-        if (
-          goalBudget !== null &&
-          !result.timedOut &&
-          result.goal === undefined &&
-          !result.failed
-        ) {
-          const goalRecovered = await recoverGoalOutcome(client, targetId, messageText, deadlineMs);
-          if (goalRecovered.timedOut) {
-            emitSoftYield();
-            return;
-          }
-          if (goalRecovered.goal !== undefined) {
-            result = { ...result, goal: goalRecovered.goal };
-          }
-        }
-
+        await stream.waitReady();
+        await client.request("POST", `/api/sessions/${session.sessionId}/tasks`, taskBody);
+        // The soft-yield clock starts once the task is actually posted: the budget bounds
+        // the wait for THIS turn, never the connection setup.
+        const result = await watchTask(stream, {
+          client,
+          sessionId: session.sessionId,
+          t,
+          ...(renderer ? { renderer } : {}),
+          approvalPrompt: () => promptApproval({ t }),
+          ...(goalBudget !== null && !json ? { goal: { out } } : {}),
+          ...(goalBudget !== null && json ? { goal: { out: new NullSink() } } : {}),
+          onAssistantText: (text) => {
+            texts.push(text);
+          },
+          ...(timeoutMs !== undefined ? { deadlineMs: Date.now() + timeoutMs } : {}),
+        });
         if (result.timedOut) {
-          emitSoftYield();
+          // Soft yield, not an error: detach and leave the task running server-side.
+          if (json) {
+            out.write(
+              `${JSON.stringify({ sessionId: session.sessionId, status: "running", text: texts.join("\n") })}\n`,
+            );
+          } else {
+            out.write(`${dim(t.client.stillRunning(shortSessionId(session.sessionId)))}\n`);
+          }
           return;
         }
-        const goalComplete = goalBudget !== null && result.goal?.outcome === "complete";
         const status =
           goalBudget !== null
-            ? (result.goal?.outcome ?? (result.failed ? "failed" : "aborted"))
-            : result.failed
-              ? "failed"
-              : result.aborted
-                ? "aborted"
-                : "completed";
-        const error = !goalComplete ? result.error : undefined;
+            ? (result.goal?.outcome ?? "aborted")
+            : result.aborted
+              ? "aborted"
+              : "completed";
         if (json) {
           out.write(
-            `${JSON.stringify({
-              sessionId: targetId,
-              status,
-              text: texts.join("\n"),
-              ...(error !== undefined ? { error } : {}),
-            })}\n`,
+            `${JSON.stringify({ sessionId: session.sessionId, status, text: texts.join("\n") })}\n`,
           );
         }
         if (goalBudget !== null) {
-          if (!goalComplete) process.exitCode = 1;
-        } else if (result.failed || result.aborted) {
+          if (result.goal?.outcome !== "complete") process.exitCode = 1;
+        } else if (result.aborted) {
           process.exitCode = 1;
         }
       } finally {
-        clearPostingGraceTimer();
         process.off("SIGINT", onSigint);
         stream.close();
       }

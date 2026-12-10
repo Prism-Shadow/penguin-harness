@@ -22,6 +22,7 @@ import type {
 } from "react";
 import { ICON_GAP } from "../../../icon-scale";
 import { APP_ICON_PX } from "../../icons/app-icon-shape/app-icon-shape";
+import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 
 /** Edge of an app icon in a launch row, in px: a glyph still reads in it, and a row stays one line. */
 export const LAUNCH_ROW_ICON_PX = 28;
@@ -83,6 +84,24 @@ export function LaunchTile({
       </span>
       {children}
     </button>
+  );
+}
+
+/**
+ * A launch tile's icon drawn as a bare line glyph (a dock's start page, where only the App Center
+ * draws an app on its tile): the glyph alone, in the text colour, in the middle half of the
+ * icon's square, so the tile keeps the box an app icon would give it.
+ */
+export function LaunchGlyph({ d, size }: { d: string; size: number }) {
+  return (
+    <span
+      aria-hidden
+      data-launch-glyph=""
+      className="flex shrink-0 items-center justify-center text-fg"
+      style={{ width: size, height: size }}
+    >
+      <GlyphIcon d={d} size={Math.round(size / 2)} />
+    </span>
   );
 }
 

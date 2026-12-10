@@ -22,7 +22,7 @@ import type {
   IconRef,
   PluginItem,
   PluginLibraryResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-plugin/types";
 import {
   api,
   localizedText,

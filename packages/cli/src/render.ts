@@ -722,20 +722,6 @@ export class StreamRenderer {
     redraw?.();
   }
 
-  /** Synchronizes compaction suppression state when joining or resyncing mid-run, releasing any unclosed partial segment when requested or when compaction state flips. */
-  syncCompactionState(active: boolean, opts?: { releaseOpenSegment?: boolean }): void {
-    if (
-      this.holder !== null &&
-      (opts?.releaseOpenSegment === true || this.compactionActive !== active)
-    ) {
-      if (!this.compactionActive) this.writeReply(this.replyBlocks.flush());
-      this.finishLine();
-      this.holder = null;
-    }
-    this.compactionActive = active;
-    this.drain();
-  }
-
   /** User interaction ends: unlocks the screen, first renders approval results deferred during the lock, then drains the queue. */
   endUserPrompt(): void {
     this.promptActive = false;
@@ -768,24 +754,6 @@ export class StreamRenderer {
 
   private isStop(msg: AmspRecord): boolean {
     return (msg.payload as { event_type?: string }).event_type === "stop";
-  }
-
-  /** Main-session lifecycle boundaries across which no earlier partial segment can continue if its `stop` frame was lost. */
-  private breaksHolder(msg: AmspRecord): boolean {
-    if (msg.origin && msg.origin.length > 0) return false;
-    if (msg.type === "session_meta") return true;
-    if (!isEventMessage(msg)) return false;
-    const type = msg.payload.type;
-    if (
-      type === "compaction_begin" ||
-      type === "compaction_end" ||
-      type === "abort" ||
-      type === "task_begin" ||
-      type === "task_end"
-    ) {
-      return true;
-    }
-    return this.holder === "llm" && (type === "request_begin" || type === "request_end");
   }
 
   /**
@@ -826,13 +794,6 @@ export class StreamRenderer {
             if (this.isStop(msg)) this.holder = null;
             this.renderNow(msg);
             progressed = true;
-          } else if (this.breaksHolder(msg)) {
-            if (!this.compactionActive) this.writeReply(this.replyBlocks.flush());
-            this.finishLine();
-            this.holder = null;
-            keep.push(...this.pending.slice(i));
-            progressed = true;
-            break;
           } else {
             keep.push(msg);
           }
@@ -867,7 +828,6 @@ export class StreamRenderer {
     if (msg.type === "session_meta") {
       const meta = msg.payload as SessionMetaPayload;
       this.sessionId = meta.session_id;
-      this.compactionActive = false;
       this.setContextWindow(meta.model_context_window);
     }
     if (isModelMessage(msg)) {

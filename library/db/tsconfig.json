@@ -2,6 +2,8 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "paths": {
+      "@prismshadow/penguin-library-http/avatar-limits": ["../http/src/avatar-limits.ts"],
+      "@prismshadow/penguin-library-http/mask": ["../http/src/mask.ts"],
       "@prismshadow/penguin-library-messaging": ["../messaging/src/index.ts"],
       "@prismshadow/penguin-library-messaging/messaging": ["../messaging/src/messaging.ts"],
       "@prismshadow/penguin-library-messaging/repos/messaging-bindings": [

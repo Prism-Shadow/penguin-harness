@@ -663,13 +663,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
 
       rl.on("close", () => {
         closed = true;
-        view?.close();
         markClosed();
-        if (pendingApproval) {
-          const resolve = pendingApproval;
-          pendingApproval = null;
-          resolve("deny");
-        }
         if (pendingLine) {
           const resolve = pendingLine;
           pendingLine = null;

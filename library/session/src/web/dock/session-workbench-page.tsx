@@ -16,11 +16,13 @@ import {
   isSessionWorkbenchKind,
   listSessionResourceCounts,
   listSessions,
+  machineLink,
   mixAgents,
   parseSessionWorkbenchPage,
   sessionWorkbenchEntries,
   sessionWorkbenchPage,
   useMachineAgents,
+  useMachines,
   usePageWorkspace,
   useProject,
 } from "@prismshadow/penguin-web/internal";
@@ -91,12 +93,34 @@ function BoundSession({
   open.current = workspace?.openBesideSession;
   const [error, setError] = useState("");
   const { sessionId, machineId, projectId } = address;
+  // A Session on a machine the machines account reads as out of reach is not asked for: the page
+  // says where the machine stands, by its alias, and asks once the account reads it back.
+  const machines = useMachines();
+  const entry =
+    machineId === null
+      ? undefined
+      : machines.state?.machines.find((m) => !m.local && m.machineId === machineId);
+  const link =
+    entry === undefined || machineId === null
+      ? null
+      : machineLink(machines.state, machines.settled, machineId);
+  const awayHeadline =
+    entry === undefined ||
+    link === null ||
+    link === "connected" ||
+    link === "unknown" ||
+    link === "missing"
+      ? null
+      : S.chat.machineAway[link](entry.alias);
+  const held = awayHeadline !== null;
   useEffect(() => {
     let active = true;
     if (projectId !== project || !open.current) {
       setError(S.dock.toolUnavailable);
       return;
     }
+    if (held) return;
+    setError("");
     void getSession(sessionId, machineId).then(
       ({ session }) => {
         if (!active) return;
@@ -104,10 +128,13 @@ function BoundSession({
           setError(S.dock.toolUnavailable);
           return;
         }
+        // The tool's own address docks it beside its Session again; nobody asked for it just
+        // now, so a dock the user put away stays away.
         open.current?.(
           sessionId,
           sessionWorkbenchPage(kind, { projectId, machineId, sessionId }, title),
           { projectId, machineId, session },
+          { returning: true },
         );
       },
       (e) => {
@@ -117,10 +144,10 @@ function BoundSession({
     return () => {
       active = false;
     };
-  }, [project, projectId, sessionId, machineId, kind, title]);
+  }, [project, projectId, sessionId, machineId, kind, title, held]);
   return (
     <p className="p-4" role="status">
-      {error || S.common.loading}
+      {awayHeadline ?? (error || S.common.loading)}
     </p>
   );
 }

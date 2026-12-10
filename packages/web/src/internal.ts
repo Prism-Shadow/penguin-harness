@@ -20,7 +20,7 @@
 
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
 export * from "./lib/account-sync/cache";
-export { LAUNCHER_HIDDEN_KEY, STEER_MODE_KEY } from "./lib/account-sync/prefs";
+export { LAUNCHER_HIDDEN_KEY, PLUGINS_LAYOUT_KEY, STEER_MODE_KEY } from "./lib/account-sync/prefs";
 export { onCommand } from "./lib/shortcuts/dispatcher";
 export * from "./lib/shortcuts/chord";
 export * from "./api/client";
@@ -134,10 +134,15 @@ export type {
 } from "./lib/amsp/stream-controller";
 export {
   approvalKey,
+  agentIdFromStatePath,
+  buildDedupIndex,
   createStreamModel,
+  discardFragmentFor,
   elidedRecordsOf,
   finalizeHistory,
+  findToolCard,
   hasPendingWithinOrigin,
+  isDuplicate,
   localWorkTime,
   pushMessage,
   pushMessages,
@@ -154,11 +159,13 @@ export type {
   NestedSessionMeta,
   ReconnectItem,
   StreamModel,
+  SubagentItem,
   ThinkingItem,
   ToolCallItem,
 } from "./lib/amsp/stream-model";
 export {
   bucketCostUsd,
+  createTaskStatsTracker,
   formatTaskStats,
   liveSessionElapsedMs,
   mergedIntervalMs,
@@ -234,15 +241,20 @@ export type { OpenPage } from "./lib/page-layout";
 export * from "./lib/canvas-view";
 export * from "./lib/page-slot";
 export * from "./lib/page-workspace-context";
+export * from "./lib/page-reload";
 export {
+  BUILTIN_PRESETS,
   PERMISSION_LEVEL_GLYPH,
   PERMISSION_LEVEL_TONE,
   UNCONFINED,
   approvalModePick,
   draftSandboxAfter,
   firstUnavailableBackend,
+  fsModeBlock,
   matchPreset,
+  menuPresets,
   menuRowLevel,
+  networkBlock,
   permissionLevel,
   permissionMenu,
   presetBlock,
@@ -251,10 +263,16 @@ export {
   presetsOf,
   sandboxSwitchOff,
 } from "./lib/permission-level";
-export type { PermissionLevel, PermissionPick, PresetBlock } from "./lib/permission-level";
+export type {
+  PermissionLevel,
+  PermissionMenuRow,
+  PermissionPick,
+  PresetBlock,
+} from "./lib/permission-level";
 export * from "./lib/plugin-config-event";
 export { randomHex } from "./lib/random-id";
 export * from "./lib/reply-link";
+export * from "./lib/app-route";
 export { inEditable, writeSelectionCopy } from "./lib/selection-copy";
 export {
   LINK_MENU_ITEMS,
@@ -290,6 +308,7 @@ export * from "./lib/session-row-contributions";
 export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-seen";
 export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
+export * from "./lib/app-marks";
 export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export * from "./lib/shortcuts/types";
@@ -365,6 +384,7 @@ export * from "./lib/use-visual-viewport-height";
 export * from "./lib/shortcuts/terminal-clipboard";
 export * from "./lib/shortcuts/terminal-keys";
 export * from "./lib/terminal-http";
+export * from "./lib/terminal-failure";
 export { SETTINGS_SCOPE } from "@prismshadow/penguin-library-setting/web/lib/unsaved/scopes";
 
 // Leaf bindings for the plugin web half's shared lib layer (moved in S20-S22; the entities
@@ -376,3 +396,9 @@ export * from "@prismshadow/penguin-library-agent/web";
 export * from "@prismshadow/penguin-library-model/web";
 export * from "@prismshadow/penguin-library-project/web";
 export * from "@prismshadow/penguin-library-trace/web";
+
+// Leaf bindings consumed by the moved schedules/skills/ai-create/admin web halves:
+export * from "./lib/install-scope";
+export { ReportEnvironmentSync } from "./lib/report-environment";
+export * from "./lib/strings-en";
+export * from "./lib/unsaved/unsaved-prompt";
