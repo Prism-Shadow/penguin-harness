@@ -9,6 +9,8 @@ import {
   PopoverTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { sessionBudget, usd } from "../blocks/demo-data"
+
 export function PopoverForm() {
   return (
     <>
@@ -25,13 +27,13 @@ export function PopoverForm() {
               <FieldLabel htmlFor="form-budget-tokens" className="w-1/2">
                 Tokens
               </FieldLabel>
-              <Input id="form-budget-tokens" defaultValue="200,000" />
+              <Input id="form-budget-tokens" defaultValue={sessionBudget.tokens.toLocaleString("en-US")} />
             </Field>
             <Field orientation="horizontal">
               <FieldLabel htmlFor="form-budget-cost" className="w-1/2">
                 Cost
               </FieldLabel>
-              <Input id="form-budget-cost" defaultValue="$5.00" />
+              <Input id="form-budget-cost" defaultValue={usd(sessionBudget.cost)} />
             </Field>
           </FieldGroup>
         </PopoverContent>

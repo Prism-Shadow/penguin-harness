@@ -4,10 +4,12 @@ import {
   ProgressValue,
 } from "@prismshadow/penguin-kit"
 
+import { updateDownloadPercent, versions } from "../blocks/demo-data"
+
 export function ProgressWithLabel() {
   return (
-    <Progress value={56} className="w-full max-w-sm">
-      <ProgressLabel>Upload progress</ProgressLabel>
+    <Progress value={updateDownloadPercent} className="w-full max-w-sm">
+      <ProgressLabel>{`Downloading ${versions.update}`}</ProgressLabel>
       <ProgressValue />
     </Progress>
   )

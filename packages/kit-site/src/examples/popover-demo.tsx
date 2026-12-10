@@ -9,6 +9,8 @@ import {
   PopoverTrigger,
 } from "@prismshadow/penguin-kit";
 
+import { sessionBudget, usd } from "../blocks/demo-data";
+
 export default function PopoverDemo() {
   return (
     // Open at rest: the stage leaves room below the trigger for the popup.
@@ -23,15 +25,15 @@ export default function PopoverDemo() {
             <div className="grid gap-2">
               <div className="grid grid-cols-3 items-center gap-4">
                 <Label htmlFor="budget-tokens">Tokens</Label>
-                <Input id="budget-tokens" defaultValue="200,000" className="col-span-2 h-8" />
+                <Input id="budget-tokens" defaultValue={sessionBudget.tokens.toLocaleString("en-US")} className="col-span-2 h-8" />
               </div>
               <div className="grid grid-cols-3 items-center gap-4">
                 <Label htmlFor="budget-cost">Cost</Label>
-                <Input id="budget-cost" defaultValue="$5.00" className="col-span-2 h-8" />
+                <Input id="budget-cost" defaultValue={usd(sessionBudget.cost)} className="col-span-2 h-8" />
               </div>
               <div className="grid grid-cols-3 items-center gap-4">
                 <Label htmlFor="budget-warn">Warn at</Label>
-                <Input id="budget-warn" defaultValue="80%" className="col-span-2 h-8" />
+                <Input id="budget-warn" defaultValue={`${sessionBudget.warnPercent}%`} className="col-span-2 h-8" />
               </div>
               <div className="grid grid-cols-3 items-center gap-4">
                 <Label htmlFor="budget-reached">At limit</Label>

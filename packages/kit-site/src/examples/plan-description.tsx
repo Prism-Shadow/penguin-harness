@@ -11,12 +11,14 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+// The plan of the running session "Bump Vite and fix the build" (demo-data `sessions.bumpVite`).
 const steps = [
-  "Add a dark variant to the theme tokens",
-  "Read the theme from a cookie on the server",
-  "Add a toggle to the settings page",
-  "Check contrast on the charts",
+  "Bump Vite in the workspace",
+  "Run the build",
+  "Fix what the build reports",
+  "Run the tests",
 ]
+const done = 1
 
 export function PlanDescription() {
   return (
@@ -27,20 +29,20 @@ export function PlanDescription() {
             <TraceIcon>
               <RouteIcon />
             </TraceIcon>
-            <TraceTitle>Plan: add dark mode</TraceTitle>
-            <TraceDescription>1 of {steps.length} done</TraceDescription>
+            <TraceTitle>Plan: bump Vite and fix the build</TraceTitle>
+            <TraceDescription>{`${done} of ${steps.length} done`}</TraceDescription>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent className="flex flex-col gap-3">
           <p>
-            Store the theme in a cookie so the server renders the right one and
-            the page does not flash on load.
+            Bump Vite on its own, so a broken build points at this one
+            change.
           </p>
           <Trace>
             {steps.map((step, index) => (
-              <TraceLine key={step} status={index > 0 ? "pending" : undefined}>
+              <TraceLine key={step} status={index >= done ? "pending" : undefined}>
                 <TraceIcon>
-                  {index === 0 ? <CircleCheckIcon /> : <CircleIcon />}
+                  {index < done ? <CircleCheckIcon /> : <CircleIcon />}
                 </TraceIcon>
                 <TraceTitle>{step}</TraceTitle>
               </TraceLine>

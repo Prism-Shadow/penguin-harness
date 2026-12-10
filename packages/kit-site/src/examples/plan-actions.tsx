@@ -19,7 +19,7 @@ export function PlanActions() {
   return (
     <Plan className="max-w-md">
       <PlanHeader>
-        <PlanTitle>Plan: add dark mode</PlanTitle>
+        <PlanTitle>Plan: fix the flaky upload test</PlanTitle>
         <PlanDescription className="hidden sm:inline">3 steps</PlanDescription>
         <PlanAction>
           <PlanTrigger />
@@ -32,13 +32,13 @@ export function PlanActions() {
       <PlanContent>
         <PlanSteps>
           <PlanStep>
-            <PlanStepTitle>Store the theme in a cookie</PlanStepTitle>
+            <PlanStepTitle>Run the upload test until it fails</PlanStepTitle>
           </PlanStep>
           <PlanStep>
-            <PlanStepTitle>Read it in the root layout</PlanStepTitle>
+            <PlanStepTitle>Find what the test waits on</PlanStepTitle>
           </PlanStep>
           <PlanStep>
-            <PlanStepTitle>Add the toggle to the header</PlanStepTitle>
+            <PlanStepTitle>Make it wait for the upload to finish</PlanStepTitle>
           </PlanStep>
         </PlanSteps>
       </PlanContent>

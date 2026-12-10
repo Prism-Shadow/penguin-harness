@@ -4,13 +4,15 @@ import * as React from "react"
 
 import { Progress } from "@prismshadow/penguin-kit"
 
+import { updateDownloadPercent, versions } from "../blocks/demo-data"
+
 export default function ProgressDemo() {
   const [progress, setProgress] = React.useState(13)
 
   React.useEffect(() => {
-    const timer = setTimeout(() => setProgress(66), 500)
+    const timer = setTimeout(() => setProgress(updateDownloadPercent), 500)
     return () => clearTimeout(timer)
   }, [])
 
-  return <Progress value={progress} aria-label="Upload progress" className="w-[60%]" />
+  return <Progress value={progress} aria-label={`Downloading ${versions.update}`} className="w-[60%]" />
 }

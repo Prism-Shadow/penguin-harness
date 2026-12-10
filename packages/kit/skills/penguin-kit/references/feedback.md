@@ -79,8 +79,8 @@ import {
   ProgressValue,
 } from "@prismshadow/penguin-kit"
 
-<Progress value={56} className="w-full max-w-sm">
-  <ProgressLabel>Upload progress</ProgressLabel>
+<Progress value={64} className="w-full max-w-sm">
+  <ProgressLabel>Downloading 0.2.20</ProgressLabel>
   <ProgressValue />
 </Progress>
 ```
@@ -184,8 +184,8 @@ import { toast } from "@prismshadow/penguin-kit"
 
 ```tsx
 toast.add({
-  title: "Run finished",
-  description: "42 passed in 3.1s",
+  title: "Session finished",
+  description: "Draft release notes for 0.3",
 })
 ```
 

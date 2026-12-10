@@ -65,8 +65,8 @@ export function QuestionnaireSkipExample() {
           <QuestionnaireChoice value="no-dependencies">
             Do not add dependencies
           </QuestionnaireChoice>
-          <QuestionnaireChoice value="no-migrations">
-            Do not change the database
+          <QuestionnaireChoice value="no-lockfile">
+            Do not change the lockfile
           </QuestionnaireChoice>
           <QuestionnaireChoice value="preserve-api">
             Preserve the public API

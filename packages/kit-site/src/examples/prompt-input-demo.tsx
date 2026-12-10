@@ -36,7 +36,7 @@ import {
 
 // Provider marks come from Simple Icons.
 import { brandMark } from "../site/brand-mark"
-import { sessionModels } from "../blocks/demo-data"
+import { composerContext, sessionModels } from "../blocks/demo-data"
 
 
 // The models a session can pick (demo-data), the same list and marks as the hero.
@@ -105,14 +105,17 @@ export function PromptInputDemo() {
               </ModelSelectorContent>
             </ModelSelector>
           </PromptInputTools>
-          <Context usedTokens={42_600} maxTokens={200_000}>
+          <Context
+            usedTokens={composerContext.messages + composerContext.tools + composerContext.system}
+            maxTokens={composerContext.max}
+          >
             <ContextTrigger />
             <ContextContent>
               <ContextContentHeader />
               <ContextContentBody>
-                <ContextItem value={31_200}>Messages</ContextItem>
-                <ContextItem value={9_800}>Tools</ContextItem>
-                <ContextItem value={1_600}>System prompt</ContextItem>
+                <ContextItem value={composerContext.messages}>Messages</ContextItem>
+                <ContextItem value={composerContext.tools}>Tools</ContextItem>
+                <ContextItem value={composerContext.system}>System prompt</ContextItem>
               </ContextContentBody>
             </ContextContent>
           </Context>

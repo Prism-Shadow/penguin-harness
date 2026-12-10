@@ -360,3 +360,61 @@ export const usd = (n: number) => `$${n.toFixed(2)}`
 export function tokensLabel(n: number, lang: Lang) {
   return lang === "zh" ? `${Math.round(n / 10_000)} 万` : `${(n / 1_000_000).toFixed(2).replace(/0$/, "")}M`
 }
+
+// Facts added by the round 7 demo-data audit of the components plan–video pages, one block per auditor.
+// audit-A facts
+/** The per-session budget a run pauses at, and where it warns: the costliest session, Migrate settings forms to Field, is at $3.71 and 412K tokens, under both. */
+export const sessionBudget = { cost: 5, tokens: 500_000, warnPercent: 80 }
+/** How far the 0.2.20 download has got: the status page's "Downloading 0.2.20, 64%". */
+export const updateDownloadPercent = 64
+/** The context the composer demos show: Claude Opus 5.5's 200K window, 42.6K of it used by messages, tools and the system prompt. */
+export const composerContext = { max: 200_000, messages: 31_200, tools: 9_800, system: 1_600 }
+// audit-B facts
+/** Where the penguin-harness project lives on This Mac: the workspace its sessions run in. */
+export const workspacePath = "~/Developer/penguin-harness"
+/** The latest reply in the Field migration (Claude Opus 5.5): its input and output tokens and its speed in tokens a second. */
+export const lastReply = { session: "migrate" as SessionId, input: 12_400, output: 1_208, tokensPerSecond: 84 }
+/** That reply's cost: its tokens at its model's rate ($0.12). */
+export const lastReplyCost = cents(((lastReply.input + lastReply.output) * models.opus.rate) / 1_000_000)
+/** How long the flaky-e2e session thought before it settled on fixing the test, in seconds: Thought for 12s. */
+export const fixFlakyThoughtSeconds = 12
+// audit-C facts
+/** Today's date, for a `dateTime` attribute: Tuesday, June 30, 2026. */
+export const todayISO = "2026-06-30"
+/** The three agents the month's spend splits by, in `spendByProject`'s order. */
+export const agentNames = ["Coder", "Reviewer", "Planner"] as const
+/** The month's spend by agent, summed over the projects: $57.00, $39.00, $8.40 ($104.40 in all). */
+export const agentMonthSpend = agentNames.map((name, i) => ({ name, spent: cents(spendByProject.reduce((a, p) => a + (p.parts[i] ?? 0), 0)) }))
+/** The Field migration (started 11:02 on build-box-02): when it asked to run `pnpm test`, which Mia approved, and when it had changed its 3 files. */
+export const migrateEvents = { askedToTest: "11:05", changedFiles: "11:09" }
+/** The Vite bump's tool calls in its first 90 seconds, in seconds from its start; its subagent was still running at 90 s. */
+export const bumpViteTools = [
+  { name: "plan", spans: [{ from: 0, to: 6, variant: "secondary" as const }] },
+  { name: "read_file", spans: [{ from: 6, to: 9 }, { from: 31, to: 33 }] },
+  { name: "bash", spans: [{ from: 10, to: 28 }, { from: 52, to: 61, variant: "destructive" as const }] },
+  { name: "edit_file", spans: [{ from: 34, to: 50 }] },
+  { name: "subagent", spans: [{ from: 62, to: 90, variant: "live" as const }] },
+]
+/** What PenguinHarness keeps on This Mac, in GB, against the 64 GB it may use: 33.5 GB in all. */
+export const storageGB = { limit: 64, sessions: 18.4, models: 9.1, worktrees: 4.7, logs: 1.2, cache: 0.08 }
+/** The Windows-installer session's id, for a demo that shows one. */
+export const windowsInstallerSessionId = "sess_01HZX8M4Q2K9WZ7RTV3B6N"
+/**
+ * The flaky-e2e session's agents: its lead and the subagents it started, each with a short tag and
+ * what it cost. They add up to the session's cost, $0.71. The Coder waits for the push approval; the
+ * Reviewer it started is reading the spec; the Planner took 48 s.
+ */
+export const fixFlakyAgents = {
+  lead: { name: "Lead", cost: 0.18 },
+  planner: { name: "Planner", tag: "a3f9", status: "done", cost: 0.06, seconds: 48 },
+  coder: { name: "Coder", tag: "7c21", status: "waiting", cost: 0.31 },
+  reviewer: { name: "Reviewer", tag: "e04b", status: "running", cost: 0.12 },
+  failedCoder: { name: "Coder", tag: "19d2", status: "error", cost: 0.04 },
+} as const
+/** How long the tool calls the tool demos show took: the Field migration's `git status` and its `pnpm test` so far, an e2e run so far, and the command timeout in seconds. */
+export const toolTimes = { gitStatus: "0.4s", pnpmTest: "12s", e2e: "4m 12s", timeoutSeconds: 120 }
+// audit-D facts
+/** The Node.js the repo runs on, as `node --version` prints it without the v: the trace demos run it. */
+export const nodeVersion = "24.18.0"
+/** The commit the flaky-e2e session made before it asked to push: its spec and sidebar changes. */
+export const fixFlakyCommit = { hash: "4f9c2e1" }

@@ -74,10 +74,10 @@ export function QuestionnaireCard() {
                 Fix the failing tests
               </QuestionnaireChoice>
               <QuestionnaireChoice value="refactor">
-                Refactor the data layer
+                Refactor the settings forms
               </QuestionnaireChoice>
               <QuestionnaireChoice value="docs">
-                Update the integration guide
+                Update the docs landing page
               </QuestionnaireChoice>
             </QuestionnaireChoices>
             <QuestionnaireError />

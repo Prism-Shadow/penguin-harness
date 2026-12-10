@@ -651,16 +651,16 @@ import {
 ```tsx
 <Plan>
   <PlanHeader>
-    <PlanTitle>Plan: migrate to Base UI</PlanTitle>
+    <PlanTitle>Plan: migrate settings forms to Field</PlanTitle>
     <PlanProgress done={2} total={5} />
   </PlanHeader>
   <PlanContent>
     <PlanSteps>
       <PlanStep status="done">
-        <PlanStepTitle>Install @base-ui/react</PlanStepTitle>
+        <PlanStepTitle>Update field.tsx</PlanStepTitle>
       </PlanStep>
       <PlanStep status="running">
-        <PlanStepTitle>Rename asChild to render</PlanStepTitle>
+        <PlanStepTitle>Move settings/page.tsx to Field</PlanStepTitle>
       </PlanStep>
     </PlanSteps>
   </PlanContent>
@@ -1018,8 +1018,8 @@ import { SearchIcon } from "lucide-react"
   <SubagentChipAvatar>
     <SearchIcon />
   </SubagentChipAvatar>
-  <SubagentChipName>Researcher</SubagentChipName>
-  <SubagentChipTag>a3f9</SubagentChipTag>
+  <SubagentChipName>Reviewer</SubagentChipName>
+  <SubagentChipTag>e04b</SubagentChipTag>
 </SubagentChip>
 ```
 
@@ -1060,12 +1060,12 @@ import {
   <SubagentTreeItem value="lead" status={rollupSubagentStatus(["done", "waiting"])}>
     <SubagentTreeRow>
       <SubagentChipName>Lead</SubagentChipName>
-      <SubagentTreeMeta>$0.42</SubagentTreeMeta>
+      <SubagentTreeMeta>$0.18</SubagentTreeMeta>
     </SubagentTreeRow>
     <TreeGroup>
-      <SubagentTreeItem value="fixer" status="waiting">
+      <SubagentTreeItem value="coder" status="waiting">
         <SubagentTreeRow>
-          <SubagentChipName>Fixer</SubagentChipName>
+          <SubagentChipName>Coder</SubagentChipName>
         </SubagentTreeRow>
       </SubagentTreeItem>
     </TreeGroup>

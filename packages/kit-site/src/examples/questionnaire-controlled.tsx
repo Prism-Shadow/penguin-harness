@@ -47,7 +47,7 @@ export function QuestionnaireControlled() {
         className="absolute end-0 top-0 text-sm text-muted-foreground"
         role="status"
       >
-        Now answering: {itemLabels[item]}
+        {`Now answering: ${itemLabels[item]}`}
       </p>
 
       <Questionnaire
