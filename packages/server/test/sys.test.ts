@@ -239,7 +239,7 @@ describe.runIf(hasPqTlsRuntime)("Sys TLS 1.3 bootstrap and WebSocket control", (
         stdout: Buffer;
         stderr: Buffer;
         status: Record<string, unknown> | null;
-        closedChannels: number[];
+        serverCloseFrames: number[];
         closeCode: number;
       }> =>
         new Promise((resolve, reject) => {
@@ -247,7 +247,7 @@ describe.runIf(hasPqTlsRuntime)("Sys TLS 1.3 bootstrap and WebSocket control", (
           const stdoutChunks: Buffer[] = [];
           const stderrChunks: Buffer[] = [];
           const errChunks: Buffer[] = [];
-          const closedChannels: number[] = [];
+          const serverCloseFrames: number[] = [];
           ws.on("open", () => onOpen?.(ws));
           ws.on("message", (data: Buffer, isBinary: boolean) => {
             expect(isBinary).toBe(true);
@@ -255,7 +255,7 @@ describe.runIf(hasPqTlsRuntime)("Sys TLS 1.3 bootstrap and WebSocket control", (
             if (ch === K8S_CHANNEL.STDOUT) stdoutChunks.push(data.subarray(1));
             else if (ch === K8S_CHANNEL.STDERR) stderrChunks.push(data.subarray(1));
             else if (ch === K8S_CHANNEL.ERR) errChunks.push(data.subarray(1));
-            else if (ch === K8S_CHANNEL.CLOSE && data.length === 2) closedChannels.push(data[1]!);
+            else if (ch === K8S_CHANNEL.CLOSE) serverCloseFrames.push(data[1] ?? -1);
           });
           ws.on("close", (closeCode) => {
             const errRaw = Buffer.concat(errChunks).toString("utf8");
@@ -264,7 +264,7 @@ describe.runIf(hasPqTlsRuntime)("Sys TLS 1.3 bootstrap and WebSocket control", (
               stdout: Buffer.concat(stdoutChunks),
               stderr: Buffer.concat(stderrChunks),
               status: errRaw ? (JSON.parse(errRaw) as Record<string, unknown>) : null,
-              closedChannels,
+              serverCloseFrames,
               closeCode,
             });
           });
@@ -310,9 +310,7 @@ describe.runIf(hasPqTlsRuntime)("Sys TLS 1.3 bootstrap and WebSocket control", (
       expect(okRun.stdout).toEqual(binaryPayload);
       expect(okRun.stderr.toString("utf8")).toBe("stripped");
       expect(okRun.status).toEqual({ metadata: {}, status: "Success" });
-      expect(okRun.closedChannels).toContain(K8S_CHANNEL.STDOUT);
-      expect(okRun.closedChannels).toContain(K8S_CHANNEL.STDERR);
-      expect(okRun.closedChannels).toContain(K8S_CHANNEL.ERR);
+      expect(okRun.serverCloseFrames).toEqual([]);
       expect(okRun.closeCode).toBe(1000);
 
       // Non-zero exit code reports K8s metav1.Status with reason="ExitCode".

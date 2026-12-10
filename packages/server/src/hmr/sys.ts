@@ -260,17 +260,11 @@ function offersSubprotocol(req: IncomingMessage, expected: string): boolean {
     .includes(expected);
 }
 
-function sendK8sClose(ws: WebSocket, channel: number): void {
-  if (ws.readyState !== ws.OPEN) return;
-  ws.send(Buffer.from([K8S_CHANNEL.CLOSE, channel]), { binary: true });
-}
-
 function sendK8sStatus(ws: WebSocket, status: Record<string, unknown>): void {
   if (ws.readyState !== ws.OPEN) return;
   ws.send(Buffer.concat([Buffer.from([K8S_CHANNEL.ERR]), Buffer.from(JSON.stringify(status))]), {
     binary: true,
   });
-  sendK8sClose(ws, K8S_CHANNEL.ERR);
 }
 
 function signalExitCode(signal: NodeJS.Signals | null): number {
@@ -318,7 +312,6 @@ function pipeChildOutput(
     });
     if (ws.bufferedAmount > WS_HIGH_WATER) stream.pause();
   });
-  stream.on("end", () => sendK8sClose(ws, channel));
 }
 
 /** Creates the minimal Sys HTTP + WebSocket surface under `/api/v1/sys/*`. */
