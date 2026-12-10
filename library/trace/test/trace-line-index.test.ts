@@ -17,11 +17,20 @@
  *   unless a caller retains it, which keeps it however many files come after.
  * - Given `subagent` records, the index keeps each one's child Session and time, in order, also
  *   across growth and for a pointer that is still an unterminated tail.
+ * - Given `run_subagent` tool outputs for background launches, soft-deadline promotions with an
+ *   approval hint, user detaches, and foreground-idle completions, `childContext` records each
+ *   call's handle alias.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readTraceTolerant, subagentEvent, userText } from "@prismshadow/penguin-core";
+import {
+  readTraceTolerant,
+  subagentEvent,
+  toolCall,
+  toolCallOutput,
+  userText,
+} from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { TraceLineIndex } from "../src/trace-line-index.js";
 import { makeTempRoot } from "./helpers.js";
@@ -244,6 +253,59 @@ describe("trace line index", () => {
       [1, "child-1"],
       [2, "child-2"],
       [4, "child-3"],
+    ]);
+  });
+
+  it("records childContext handle aliases across background, soft-deadline with approval hint, detached, and foreground-idle outputs", async () => {
+    const records: AmspRecord[] = [
+      toolCall({ name: "run_subagent", arguments: "{}", toolCallId: "tc-bg" }),
+      toolCallOutput({
+        toolCallId: "tc-bg",
+        output: "[subagent running in background with subagent_id 1111aaaa; Session ID: s-1]",
+        status: "completed",
+      }),
+      toolCall({ name: "run_subagent", arguments: "{}", toolCallId: "tc-soft" }),
+      toolCallOutput({
+        toolCallId: "tc-soft",
+        output:
+          "[subagent running with subagent_id 2222bbbb; use input_subagent to poll. Session ID: s-2]\n" +
+          "[subagent waiting for approval to call exec_command]",
+        status: "completed",
+      }),
+      toolCall({ name: "run_subagent", arguments: "{}", toolCallId: "tc-detach" }),
+      toolCallOutput({
+        toolCallId: "tc-detach",
+        output: "[moved to the background by the user with subagent_id 3333cccc; Session ID: s-3]",
+        status: "completed",
+      }),
+      toolCall({ name: "run_subagent", arguments: "{}", toolCallId: "tc-idle" }),
+      toolCallOutput({
+        toolCallId: "tc-idle",
+        output:
+          "Quoted: [subagent idle with subagent_id wrong000; Session ID: s-0]\n" +
+          "[subagent idle with subagent_id 4444dddd; Session ID: s-4]",
+        status: "completed",
+      }),
+      toolCall({ name: "input_subagent", arguments: "{}", toolCallId: "tc-poll" }),
+      toolCallOutput({
+        toolCallId: "tc-poll",
+        output: "[subagent idle with subagent_id 1111aaaa; send a follow-up prompt to continue]",
+        status: "completed",
+      }),
+      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc-exec" }),
+      toolCallOutput({
+        toolCallId: "tc-exec",
+        output: "[subagent running in background with subagent_id 9999eeee; Session ID: s-9]",
+        status: "completed",
+      }),
+    ];
+    await fs.writeFile(file, records.map(line).join(""));
+    const entry = await index.ensure(file);
+    expect(entry.childContext.filter((item) => item.kind === "handle")).toEqual([
+      { ordinal: 1, kind: "handle", id: "tc-bg", alias: "1111aaaa" },
+      { ordinal: 3, kind: "handle", id: "tc-soft", alias: "2222bbbb" },
+      { ordinal: 5, kind: "handle", id: "tc-detach", alias: "3333cccc" },
+      { ordinal: 7, kind: "handle", id: "tc-idle", alias: "4444dddd" },
     ]);
   });
 });
