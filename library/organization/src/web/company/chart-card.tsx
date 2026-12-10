@@ -39,7 +39,10 @@
  */
 import { useEffect, type ReactNode } from "react";
 
-import type { OrgEmployeeItem, OrgEmployeeState } from "@prismshadow/penguin-server/api";
+import type {
+  OrgEmployeeItem,
+  OrgEmployeeState,
+} from "@prismshadow/penguin-library-organization/types";
 import {
   Dot,
   Dropdown,

@@ -3,31 +3,49 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "paths": {
+      "@prismshadow/penguin-library-http/avatar-limits": ["../http/src/avatar-limits.ts"],
+      "@prismshadow/penguin-library-http/mask": ["../http/src/mask.ts"],
       "@prismshadow/penguin-library-agent-api": ["../agent-api/src/index.ts"],
+      "@prismshadow/penguin-library-agent-api/agent-api": ["../agent-api/src/agent-api.ts"],
       "@prismshadow/penguin-library-agent-api/agent-api-repo": [
         "../agent-api/src/agent-api-repo.ts"
       ],
-      "@prismshadow/penguin-library-agent-api/agent-api": ["../agent-api/src/agent-api.ts"],
+      "@prismshadow/penguin-library-cli/client": ["../cli/src/client.ts"],
+      "@prismshadow/penguin-library-cli/connection": ["../cli/src/connection.ts"],
+      "@prismshadow/penguin-library-cli/messages": ["../cli/src/messages.ts"],
+      "@prismshadow/penguin-library-cli/table": ["../cli/src/table.ts"],
       "@prismshadow/penguin-library-db": ["../db/src/index.ts"],
       "@prismshadow/penguin-library-db/database": ["../db/src/database.ts"],
-      "@prismshadow/penguin-library-db/schema": ["../db/src/schema.ts"],
       "@prismshadow/penguin-library-db/migrations": ["../db/src/migrations/index.ts"],
       "@prismshadow/penguin-library-db/migrations/runner": ["../db/src/migrations/runner.ts"],
+      "@prismshadow/penguin-library-db/schema": ["../db/src/schema.ts"],
       "@prismshadow/penguin-library-http": ["../http/src/index.ts"],
+      "@prismshadow/penguin-library-http/app-env": ["../http/src/app-env.ts"],
+      "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
+      "@prismshadow/penguin-library-http/host-ports": ["../http/src/host-ports.ts"],
+      "@prismshadow/penguin-library-http/observability-ports": [
+        "../http/src/observability-ports.ts"
+      ],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
       "@prismshadow/penguin-library-model": ["../model/src/index.ts"],
       "@prismshadow/penguin-library-model/model-catalog/catalog": [
         "../model/src/model-catalog/catalog.ts"
       ],
+      "@prismshadow/penguin-library-observability": ["./src/index.ts"],
       "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
+      "@prismshadow/penguin-library-session/repos/sessions": ["../session/src/repos/sessions.ts"],
+      "@prismshadow/penguin-library-session/runtime/channel": ["../session/src/runtime/channel.ts"],
+      "@prismshadow/penguin-library-session/runtime/title-generator": [
+        "../session/src/runtime/title-generator.ts"
+      ],
       "@prismshadow/penguin-library-trace": ["../trace/src/index.ts"],
-      "@prismshadow/penguin-library-trace/trace": ["../trace/src/trace.ts"],
-      "@prismshadow/penguin-library-trace/repos/trace-index": ["../trace/src/repos/trace-index.ts"],
-      "@prismshadow/penguin-library-trace/repos": ["../trace/src/repos/index.ts"],
+      "@prismshadow/penguin-library-trace/cost": ["../trace/src/cost.ts"],
       "@prismshadow/penguin-library-trace/dates": ["../trace/src/dates.ts"],
-      "@prismshadow/penguin-library-trace/cost": ["../trace/src/cost.ts"]
+      "@prismshadow/penguin-library-trace/repos": ["../trace/src/repos/index.ts"],
+      "@prismshadow/penguin-library-trace/repos/trace-index": ["../trace/src/repos/trace-index.ts"],
+      "@prismshadow/penguin-library-trace/trace": ["../trace/src/trace.ts"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "test"],
   "exclude": ["src/web"]
 }

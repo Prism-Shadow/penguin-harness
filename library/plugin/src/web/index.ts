@@ -47,8 +47,21 @@ export {
 } from "./plugin-marks";
 
 export { PluginUpdateParts } from "./plugin-update-parts";
+export {
+  KeptPluginData,
+  ServerKeptPluginData,
+  pluginDataSize,
+  sumPluginData,
+} from "./plugin-kept-data";
 
-export { pluginCategories, pluginRows, rowMatches } from "./plugin-groups";
+export {
+  filterCompatibleRows,
+  isRowCompatible,
+  pluginCategories,
+  pluginRows,
+  rowCompatible,
+  rowMatches,
+} from "./plugin-groups";
 export type { PluginRow } from "./plugin-groups";
 
 export { agentPluginGroups, hasParts } from "./agent-plugin-groups";

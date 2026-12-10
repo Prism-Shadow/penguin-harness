@@ -11,6 +11,8 @@ export interface InstalledWorkbench {
   name: string;
   plugin: string;
   version: string;
+  /** The plugin's npm version the install recorded in the receipt: display only. Absent on a receipt written before the field. */
+  pluginVersion?: string;
 }
 interface Receipt extends InstalledWorkbench {
   files: string[];
@@ -76,7 +78,14 @@ export async function listInstalledWorkbenches(
           : typeof pkg.penguin?.version === "string"
             ? pkg.penguin.version
             : "";
-      installed.push({ name: dir.name, plugin: item.plugin, version });
+      installed.push({
+        name: dir.name,
+        plugin: item.plugin,
+        version,
+        ...(typeof item.pluginVersion === "string" && item.pluginVersion !== ""
+          ? { pluginVersion: item.pluginVersion }
+          : {}),
+      });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT" && !(error instanceof SyntaxError))
         throw error;
@@ -183,6 +192,7 @@ export async function installPluginWorkbenches(
         name: workbench.name,
         plugin: plugin.name,
         version: workbench.version,
+        ...(plugin.version !== "" ? { pluginVersion: plugin.version } : {}),
         files: Object.keys(workbench.files),
       } satisfies Receipt),
     );

@@ -134,3 +134,48 @@ export interface WorkspaceFileStat {
   rel: string;
   mtimeMs: number;
 }
+
+/** Server directory browsing (the Workspace picker): starts from the home directory by default, can navigate up to the root. */
+export interface DirEntryInfo {
+  name: string;
+  /** Absolute path of this entry (a folder's can be submitted directly as a Workspace). */
+  path: string;
+  /**
+   * `file` for anything that is not a folder (a symlink counts as what it points to). Absent
+   * means a folder: a machine listed over ssh reports folders only.
+   */
+  kind?: "dir" | "file";
+  /** Last modification, epoch milliseconds; absent when unknown (listings over ssh, an entry stat could not reach). */
+  mtime?: number;
+  /** Hidden by the machine's own rules beyond the dot-name convention (Windows hidden/system attribute). */
+  hidden?: true;
+}
+/** A storage location the machine offers beside its folders: a Windows drive, a macOS volume, a Linux root or mount. */
+export interface DirLocation {
+  /** Absolute path it opens (`C:\\`, `/`, `/Volumes/USB`, `/media/me/USB`, `/mnt/c`). */
+  path: string;
+  kind: "drive" | "removable" | "network" | "optical" | "volume" | "root";
+  /** The machine's own name for it (volume label, volume name, share `\\nas\media`, WSL `C:`); absent when none. */
+  label?: string;
+}
+/** The platform's standard folders as that machine resolves them; only those that exist. */
+export interface DirStandardFolders {
+  desktop?: string;
+  documents?: string;
+  downloads?: string;
+  pictures?: string;
+}
+export interface DirListResponse {
+  /** Absolute path of the current directory (realpath). */
+  path: string;
+  /** Absolute path of the parent directory; null when already at the root. */
+  parent: string | null;
+  /** Entries sorted by name, hidden ones included (the picker drops them). */
+  entries: DirEntryInfo[];
+  /** The listed machine's `process.platform`; absent for a machine listed over ssh. */
+  platform?: string;
+  /** Home request with `places=1` only. */
+  standardFolders?: DirStandardFolders;
+  /** Home request with `places=1` only, in the order the sidebar lists them. */
+  locations?: DirLocation[];
+}

@@ -3,9 +3,22 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "paths": {
-      "@prismshadow/penguin-library-session": ["../session/src/index.ts"]
+      "@prismshadow/penguin-library-http/avatar-limits": ["../http/src/avatar-limits.ts"],
+      "@prismshadow/penguin-library-http/mask": ["../http/src/mask.ts"],
+      "@prismshadow/penguin-library-http/data-dirs": ["../http/src/data-dirs.ts"],
+      "@prismshadow/penguin-library-agent/contract": ["../agent/src/contract.ts"],
+      "@prismshadow/penguin-library-agent/workbench-dirs": ["../agent/src/workbench-dirs.ts"],
+      "@prismshadow/penguin-library-db": ["../db/src/index.ts"],
+      "@prismshadow/penguin-library-db/migrations": ["../db/src/migrations/index.ts"],
+      "@prismshadow/penguin-library-db/schema": ["../db/src/schema.ts"],
+      "@prismshadow/penguin-library-session": ["../session/src/index.ts"],
+      "@prismshadow/penguin-library-session/repos/sessions": ["../session/src/repos/sessions.ts"],
+      "@prismshadow/penguin-library-session/session-service": ["../session/src/session-service.ts"],
+      "@prismshadow/penguin-library-trace": ["../trace/src/index.ts"],
+      "@prismshadow/penguin-library-trace/repos/trace-index": ["../trace/src/repos/trace-index.ts"],
+      "@prismshadow/penguin-library-workbench/data-dirs": ["../workbench/src/data-dirs.ts"]
     }
   },
-  "include": ["src"],
+  "include": ["src", "test"],
   "exclude": ["src/web"]
 }

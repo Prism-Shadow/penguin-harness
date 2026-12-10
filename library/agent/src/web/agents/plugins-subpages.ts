@@ -9,7 +9,7 @@
  * directory of the Agent State, named as the server's lists name the part, and its browser opens
  * on the file that says what the part is.
  */
-import type { IconRef } from "@prismshadow/penguin-server/api";
+import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
 
 /** The Plugins tab's sub-pages, each by the `?tab=` value that opens it; the first is the default. */
 export const PLUGINS_SUBPAGES = ["plugins", "skills", "hooks", "workbenches"] as const;

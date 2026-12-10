@@ -8,6 +8,24 @@
       "@prismshadow/penguin-core/model-connection": [
         "./packages/core/src/state/model-connection.ts"
       ],
+      "@prismshadow/penguin-library-http/plugin-ports": ["./library/http/src/plugin-ports.ts"],
+      "@prismshadow/penguin-library-workbench/api-types": ["./library/workbench/src/api-types.ts"],
+      "@prismshadow/penguin-library-workbench/engines": ["./library/workbench/src/engines.ts"],
+      "@prismshadow/penguin-library-workbench/errors": ["./library/workbench/src/errors.ts"],
+      "@prismshadow/penguin-library-workbench/harness-types": [
+        "./library/workbench/src/harness-types.ts"
+      ],
+      "@prismshadow/penguin-library-workbench/legacy-evaluation-skills": [
+        "./library/workbench/src/legacy-evaluation-skills.ts"
+      ],
+      "@prismshadow/penguin-library-workbench/mechanism": ["./library/workbench/src/mechanism.ts"],
+      "@prismshadow/penguin-library-workbench/ports": ["./library/workbench/src/ports.ts"],
+      "@prismshadow/penguin-library-workbench/routes": ["./library/workbench/src/routes.ts"],
+      "@prismshadow/penguin-library-workbench/rsi-workbench-migration": [
+        "./library/workbench/src/rsi-workbench-migration.ts"
+      ],
+      "@prismshadow/penguin-library-workbench/service": ["./library/workbench/src/service.ts"],
+      "@prismshadow/penguin-library-workbench/subscribe": ["./library/workbench/src/subscribe.ts"],
       "@prismshadow/penguin-server": ["./packages/server/src/index.ts"],
       "@prismshadow/penguin-server/*": ["./packages/server/src/*"],
       "@prismshadow/penguin-server/api": ["./packages/server/src/api/types.ts"],

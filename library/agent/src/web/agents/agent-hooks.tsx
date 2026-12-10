@@ -23,7 +23,7 @@
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
-import type { HookItem } from "@prismshadow/penguin-server/api";
+import type { HookItem } from "@prismshadow/penguin-library-plugin/types";
 import {
   Badge,
   ConfirmModal,

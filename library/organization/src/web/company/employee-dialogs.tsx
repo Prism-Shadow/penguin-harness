@@ -21,12 +21,12 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 
+import type { AgentModelConfigDto } from "@prismshadow/penguin-library-agent/types";
 import type {
-  AgentModelConfigDto,
   OrgEmployeeItem,
   OrgHireRequest,
-  PluginItem,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-organization/types";
+import type { PluginItem } from "@prismshadow/penguin-library-plugin/types";
 import {
   Button,
   ConfirmModal,
@@ -70,7 +70,7 @@ import {
   removeSkillNames,
   toggleSkillName,
   type PickableItem,
-} from "@prismshadow/penguin-web/features/skills";
+} from "@prismshadow/penguin-library-agent/web/skills";
 import { StdioDisclosure, stdioServers } from "@prismshadow/penguin-library-plugin/web";
 
 import { useCompany } from "./company-state";
@@ -402,6 +402,7 @@ function HireForm({
                           library === null ? S.common.loading : S.company.chart.pluginsEmpty
                         }
                         searchPlaceholder={S.plugins.searchPlaceholder}
+                        noMatchHint={S.chat.pluginsNoMatch}
                       />
                     </FormPicker>
                   </div>
