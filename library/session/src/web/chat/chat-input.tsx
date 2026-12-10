@@ -2048,8 +2048,8 @@ export function ChatInput({
   const addFiles = (files: Iterable<File>) => {
     // Images had no size check at all: an oversize paste was read into a data URL, JSON'd and
     // uploaded, freezing the tab on the way to a generic body-cap 413. They are capped well
-    // below file attachments on purpose — an inline image rides the conversation and the Trace,
-    // where its size is paid again on every history page and every resume.
+    // below file attachments on purpose — the model is sent the picture itself, and providers
+    // refuse images far smaller than an attachment may be.
     const imageFiles: File[] = [];
     for (const file of files) if (file.type.startsWith("image/")) imageFiles.push(file);
     const { accepted, rejected } = splitBySize(imageFiles, uploadLimits.imageMaxMb);

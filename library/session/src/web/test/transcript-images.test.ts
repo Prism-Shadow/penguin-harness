@@ -9,6 +9,9 @@
  * - Given a Session on this server, the reference is fetched here, as written.
  * - Given a steering message's image on a machine's Session, it is fetched from that machine.
  * - An image that arrived inline (live, or a subagent's) renders from its own bytes.
+ * - Given a prompt (or a steering message) whose text names its image by an `[attached image: …]`
+ *   line and whose image record follows it — what every image looks like since the Trace keeps
+ *   only references — the picture is drawn once, from the line.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createElement } from "react";
@@ -92,6 +95,25 @@ describe("transcript images", () => {
     ]);
     expect(tags).toHaveLength(1);
     expect(tags[0]).toContain(`src="/server/M1${ref("s-remote")}"`);
+  });
+
+  it("an image named by its path line and followed by its record is drawn once, from the line", () => {
+    const line = "[attached image: /data/scratchpad/s-local/upload-0a1b2c3d.png]";
+    const fromLine = "/api/sessions/s-local/scratchpad/upload-0a1b2c3d.png";
+    const record = "/api/sessions/s-local/trace-image?file=1&ordinal=2";
+    const prompt = imgTags([
+      { kind: "user_text", id: 1, text: `what is this?\n\n${line}` },
+      { kind: "user_image", id: 2, imageUrl: record },
+    ]);
+    expect(prompt).toHaveLength(1);
+    expect(prompt[0]).toContain(`src="${fromLine}"`);
+
+    const steering = imgTags([
+      { kind: "user_text", id: 1, text: "start" },
+      { kind: "user_steering", id: 2, text: `and this\n\n${line}`, images: [record] },
+    ]);
+    expect(steering).toHaveLength(1);
+    expect(steering[0]).toContain(`src="${fromLine}"`);
   });
 
   it("an image that arrived inline renders from its own bytes", () => {

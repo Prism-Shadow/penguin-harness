@@ -158,7 +158,7 @@ type InputItem =
 ```
 
 - `input` must carry a non-empty text or an image.
-- An image is a `data:` URL of an image type, within the 20 MB inline-image cap and the server's attachment total, or an `http(s)` URL, which goes to the model as it is. Files are not accepted.
+- An image is a `data:` URL of an image type, within the 20 MB per-image cap and the server's attachment total, or an `http(s)` URL, which goes to the model as it is. Files are not accepted.
 - Without `session_id`, the run starts a new conversation, and its `session_meta`, the stream's first record, names it. With it, the run continues that conversation, which must be an API conversation of the same agent; any other id is `404` `session_not_found`.
 
 ### Run without holding the connection

@@ -1724,8 +1724,8 @@ describe("Session.switchModel on a real Agent (the composition layer's half)", (
     try {
       await bootstrapped(session);
       const open = openerOf(session);
-      // The fold the engine asks for a steering message's images: `null` means the running
-      // context's model takes them as they are.
+      // The fold the engine asks for a steering message's images: the image record stays (as a
+      // reference) only while the running context's model takes images.
       const { foldInputImages } = (
         session as unknown as {
           engine: {
@@ -1739,7 +1739,11 @@ describe("Session.switchModel on a real Agent (the composition layer's half)", (
       const kept = await open();
       expect((kept.sessionMeta!.payload as { model_id: string }).model_id).toBe("deepseek-flash");
       const deepseek = agent.projectConfig.models.find((m) => m.model_id === "deepseek-flash")!;
-      expect((await foldInputImages(picture)) === null).toBe(deepseek.vision !== false);
+      const keepsImage = async () =>
+        (await foldInputImages(picture))!.some(
+          (m) => (m.payload as { type: string }).type === "image_url",
+        );
+      expect(await keepsImage()).toBe(deepseek.vision !== false);
       expect(lastBuilt()!.modelId).toBe("deepseek-flash");
       expect(session.modelId).toBe("deepseek-flash");
 
@@ -1748,7 +1752,7 @@ describe("Session.switchModel on a real Agent (the composition layer's half)", (
       expect((switched.sessionMeta!.payload as { model_id: string }).model_id).toBe(
         "claude-sonnet-4-6",
       );
-      expect(await foldInputImages(picture)).toBeNull();
+      expect(await keepsImage()).toBe(true);
       expect(lastBuilt()!.modelId).toBe("claude-sonnet-4-6");
       expect(lastBuilt()!.systemPrompt).toContain("claude-sonnet-4-6");
       // The Session's own answer follows the opened context.

@@ -344,7 +344,7 @@ export function historyResponse(
   const merged = appendPendingInputs(read.messages, envelope.pendingInputs);
   if (read.page === undefined) return { messages: merged, ...live };
   // Images by reference, after the held inputs were merged: the dedup compares raw
-  // envelopes, and a held input carries its image inline exactly as its Trace copy does.
+  // envelopes, and a held input carries its image exactly as its Trace copy does.
   return {
     messages: merged.map((m) => withImagesByReference(sessionId, m, imageBase)),
     ...live,

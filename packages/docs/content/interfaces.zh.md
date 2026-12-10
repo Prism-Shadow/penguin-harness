@@ -163,6 +163,7 @@ interface GenerativeModelConfig {
   requestTimeoutMs?: number;       // Request idle budget: the longest wait for the next upstream event, default 600000; <=0 disables
   sessionId?: string;              // the Session's id, sent only to endpoints whose attribution header names the conversation
   toolCallIds?: ToolCallIdAllocator;   // Session-level tool_call_id registry (pass the same instance across compaction)
+  scratchpadDir?: string;          // the Session scratchpad a penguin-file: image reference is read from at request assembly
 }
 ```
 

@@ -244,7 +244,10 @@ export interface TextPayload {
 export interface ImageUrlPayload {
   type: "image_url";
   role: "user";
-  /** A web URL or a base64 data URL. */
+  /**
+   * A web URL, a base64 data URL, or `penguin-file:<file name>` — a file in the Session's own
+   * scratchpad, which is what core records for an input image (see image-reference.ts).
+   */
   image_url: string;
 }
 
