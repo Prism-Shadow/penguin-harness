@@ -15,7 +15,7 @@ function useDelayed(active: boolean, delay = 1000) {
   return shown
 }
 
-const sessions = ["Refactor auth", "Fix flaky tests", "Release notes"]
+const sessions = ["Fix flaky e2e in session list", "Migrate settings forms to Field", "Draft release notes for 0.3"]
 
 export function PatternLoadingDelay() {
   const [loading, setLoading] = React.useState(false)

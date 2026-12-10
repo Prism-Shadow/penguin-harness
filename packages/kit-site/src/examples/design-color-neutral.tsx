@@ -1,40 +1,35 @@
 "use client"
 
-import { CircleAlertIcon, CircleCheckIcon, CircleXIcon } from "lucide-react"
+import { Item, ItemContent, ItemGroup, ItemSeparator, ItemTitle, Status } from "@prismshadow/penguin-kit"
 
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from "@prismshadow/penguin-kit"
-
-/** Color only where a run needs the person: a failure, a pending approval, a finished task, on the icon (and the waiting row's word). */
+/** Color only on the icon, where a run needs the person: each state keeps its shape, and the word stays muted. */
 export function DesignColorNeutral() {
   return (
     <ItemGroup className="w-full max-w-sm rounded-xl border">
       <Item size="sm">
-        <ItemMedia variant="icon">
-          <CircleXIcon className="text-destructive" />
-        </ItemMedia>
         <ItemContent>
-          <ItemTitle>Fix the flaky upload test</ItemTitle>
-          <ItemDescription>Failed · 2 min</ItemDescription>
+          <ItemTitle>Bump Base UI to 1.6</ItemTitle>
+          <Status status="error" className="text-muted-foreground text-sm">
+            Failed · yesterday 18:40
+          </Status>
         </ItemContent>
       </Item>
       <ItemSeparator />
       <Item size="sm">
-        <ItemMedia variant="icon">
-          <CircleAlertIcon className="text-warning" />
-        </ItemMedia>
         <ItemContent>
-          <ItemTitle>Migrate the docs site</ItemTitle>
-          <ItemDescription className="text-[color-mix(in_oklab,var(--warning)_70%,var(--foreground))]">Waiting for approval</ItemDescription>
+          <ItemTitle>Fix flaky e2e in session list</ItemTitle>
+          <Status status="pending" className="text-muted-foreground text-sm">
+            Waiting for approval · 8 min
+          </Status>
         </ItemContent>
       </Item>
       <ItemSeparator />
       <Item size="sm">
-        <ItemMedia variant="icon">
-          <CircleCheckIcon className="text-success" />
-        </ItemMedia>
         <ItemContent>
-          <ItemTitle>Nightly dependency audit</ItemTitle>
-          <ItemDescription>Done · 12:40</ItemDescription>
+          <ItemTitle>Draft release notes for 0.3</ItemTitle>
+          <Status status="success" className="text-muted-foreground text-sm">
+            Done · 10:16
+          </Status>
         </ItemContent>
       </Item>
     </ItemGroup>

@@ -31,9 +31,9 @@ import { AgentSays, C, Pane, UserSays, useT } from "./common"
    the commit trailer. */
 
 const files = [
-  { path: "src/auth/refresh.ts", add: 18, del: 4, who: "agent" },
-  { path: "src/auth/session.ts", add: 5, del: 1, who: "both" },
-  { path: "src/auth/config.ts", add: 3, del: 1, who: "you" },
+  { path: "src/auth/refresh.ts", add: 2, del: 1, who: "agent" },
+  { path: "src/api/client.ts", add: 9, del: 2, who: "both" },
+  { path: "src/auth/refresh.test.ts", add: 42, del: 0, who: "you" },
 ]
 
 function FilesByWho({ marked = true, pin = false }: { marked?: boolean; pin?: boolean }) {
@@ -69,7 +69,7 @@ function FilesByWho({ marked = true, pin = false }: { marked?: boolean; pin?: bo
 }
 
 /** What unmarked files lead to: "Undo agent changes" can't tell the person's edit from the
- *  agent's, so it reverts all three, the person's own config.ts with them. */
+ *  agent's, so it reverts all three, the person's own refresh.test.ts with them. */
 function FilesUndoneTogether() {
   const t = useT()
   return (
@@ -92,7 +92,7 @@ function FilesUndoneTogether() {
       </Changes>
       <UserSays>
         {t("My own change to ", "我自己改的 ")}
-        <C>config.ts</C>
+        <C>refresh.test.ts</C>
         {t(" is gone too.", " 也没了。")}
       </UserSays>
     </div>

@@ -56,6 +56,8 @@ export type Session = {
   tokensK?: number
   /** The files it changed, with lines added and removed: every count of its changes adds these up. */
   files?: { path: string; added: number; removed: number }[]
+  /** What it did, in a sentence or two, where a screen shows more than the title. */
+  summary?: Record<Lang, string>
   /** For a waiting session, the command it asks to run and why, the same on every screen. */
   waitingFor?: { command: string; reason: Record<Lang, string> }
   unread?: boolean
@@ -96,6 +98,10 @@ const sessionData = {
   bumpVite: {
     title: { en: "Bump Vite and fix the build", zh: "升级 Vite 并修好构建" },
     project: "penguin-harness", model: "sonnet", machine: "buildBox", status: "running", when: { ago: 3 },
+    summary: {
+      en: "The upgrade made the HMR test flaky; it now waits for the reload before it checks the page.",
+      zh: "升级后 HMR 测试变得不稳定，现在它会等页面重新加载完再检查。",
+    },
   },
   releaseNotes: {
     title: { en: "Draft release notes for 0.3", zh: "起草 0.3 的发布说明" },
@@ -111,6 +117,10 @@ const sessionData = {
       zh: "排查 Windows 安装程序从 0.2.18 升级后为什么会留下一个空的程序文件夹，以及卸载时是否也会出现同样的问题",
     },
     project: "penguin-harness", model: "opus", machine: "local", status: "done", when: { ago: 45 }, unread: true, channel: true,
+    summary: {
+      en: "The upgrade removes the old files but not the folder, because the uninstaller of 0.2.18 still holds a handle on it. The new installer waits for that process to exit, then deletes the folder, and logs the path it removed so support can check it.",
+      zh: "升级会删掉旧文件，却留下文件夹，因为 0.2.18 的卸载程序还占着它。新的安装程序会等这个进程退出后再删除文件夹，并把删除的路径写进日志，方便支持人员核对。",
+    },
   },
   releaseChecklist: {
     title: { en: "Release checklist for 0.3", zh: "0.3 版本发布清单" },
@@ -146,6 +156,30 @@ const sessionData = {
   },
 } satisfies Record<string, Session>
 export type SessionId = keyof typeof sessionData
+
+/**
+ * The run the Agent pattern pictures follow (Tool calls, Plan, Streaming, Interrupting, Review and
+ * undo, Cost, Background tasks, Provenance): the agent fixes the token refresh in penguin-harness.
+ * It is the conversation those pictures zoom into, not a row of the session lists, so it is not in
+ * `sessions` and no count includes it. `reads` are the files it reads; `files` the three it changes,
+ * the same three with the same counts on every picture.
+ */
+export const tokenRefresh = {
+  title: { en: "Fix token refresh", zh: "修复令牌刷新" },
+  project: "penguin-harness" as Project,
+  model: "opus" as ModelKey,
+  /** The tests under src/auth, all passing once it is fixed. */
+  tests: 24,
+  /** How long the run took, in minutes, and how many steps its trace holds. */
+  minutes: 14,
+  steps: 86,
+  reads: ["src/auth/refresh.ts", "src/auth/session.ts", "src/auth/token.ts", "src/api/client.ts"],
+  files: [
+    { path: "src/auth/refresh.ts", added: 2, removed: 1 },
+    { path: "src/api/client.ts", added: 9, removed: 2 },
+    { path: "src/auth/refresh.test.ts", added: 42, removed: 0 },
+  ],
+}
 export const sessions: Record<SessionId, Session> = sessionData
 
 const NOW = 11 * 60 + 16

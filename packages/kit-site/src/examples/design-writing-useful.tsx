@@ -9,20 +9,20 @@ export function DesignWritingUseful() {
         <Card size="sm">
           <CardHeader>
             <CardTitle>Machines</CardTitle>
-            <CardDescription>2 offline</CardDescription>
+            <CardDescription>1 offline</CardDescription>
           </CardHeader>
         </Card>
         <Card size="sm">
           <CardHeader>
             <CardTitle>Models</CardTitle>
-            <CardDescription>4 available</CardDescription>
+            <CardDescription>3 available</CardDescription>
           </CardHeader>
         </Card>
       </div>
       <Item variant="outline" size="sm" className="flex-col items-start sm:flex-row sm:items-center">
         <ItemContent>
           <ItemTitle>Nightly dependency audit</ItemTitle>
-          <ItemDescription>Done · 12:40</ItemDescription>
+          <ItemDescription>Done · 02:00</ItemDescription>
         </ItemContent>
         <ItemActions>
           <Button variant="outline" size="sm" onClick={() => toast("Archived “Nightly dependency audit”")}>

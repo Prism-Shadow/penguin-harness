@@ -59,6 +59,7 @@ const agentHeroes = { ...agentHeroesA, ...agentHeroesB }
 const agentThumbs = { ...agentThumbsA, ...agentThumbsB }
 const agentArt = { ...agentArtA, ...agentArtB }
 import { usePrefs } from "./prefs"
+import { sessionAge, sessionClock, sessions, tokenRefresh, type SessionId, type SessionStatus } from "../blocks/demo-data"
 
 /**
  * The pictures of the pattern pages (src/content/patterns): each page's hero, the static pictures
@@ -71,6 +72,43 @@ type Lang = "en" | "zh"
 export const useT = () => {
   const { lang } = usePrefs()
   return React.useCallback((en: string, zh: string) => (lang === "zh" ? zh : en), [lang]) as (en: string, zh: string) => string
+}
+
+/** One word for each state, on every picture: the row, the group, the filter. */
+const stateWord: Record<SessionStatus, [en: string, zh: string]> = {
+  running: ["Running", "运行中"],
+  waiting: ["Waiting for approval", "等待审批"],
+  done: ["Done", "已完成"],
+  failed: ["Failed", "失败"],
+}
+/** A session's state as the kit's Status: waiting is the hourglass, done the check. */
+export const kitStatus = { running: "running", waiting: "pending", done: "success", failed: "error" } as const
+
+/**
+ * The sessions of src/blocks/demo-data.ts in the page language, so a picture shows the same title,
+ * state and age as the blocks: `meta` is "Running · 14 min", "Done · 10:16", "Failed · yesterday 18:40".
+ */
+export function useDemo() {
+  const { lang } = usePrefs()
+  return React.useMemo(() => {
+    const zh = lang === "zh"
+    const title = (id: SessionId) => sessions[id].title[lang]
+    const word = (id: SessionId) => stateWord[sessions[id].status][zh ? 1 : 0]
+    const when = (id: SessionId) => {
+      const s = sessions[id]
+      if (s.status === "running" || s.status === "waiting") return sessionAge(s, lang, true)
+      if ("yesterday" in s.when) return zh ? `昨天 ${s.when.yesterday}` : `yesterday ${s.when.yesterday}`
+      return sessionClock(s, lang)
+    }
+    return {
+      lang,
+      title,
+      word,
+      when,
+      meta: (id: SessionId) => `${word(id)} · ${when(id)}`,
+      status: (id: SessionId) => kitStatus[sessions[id].status],
+    }
+  }, [lang])
 }
 
 /** A numbered marker on a hero, matching the numbered list under it (`<Anatomy>`). */
@@ -109,13 +147,10 @@ function MiniWindow({ children, className }: { children?: React.ReactNode; class
 /** The sessions behind a banner, a toast or a dialog: the kit's Item list, with real copy.
  *  `skip` leaves one out (the row a toast just archived). */
 function SessionItems({ n = 3, skip }: { n?: number; skip?: number }) {
-  const t = useT()
-  const rows = [
-    { title: t("Refactor auth", "重构认证"), meta: t("Running · 4 min", "运行中 · 4 分钟") },
-    { title: t("Fix flaky tests", "修复不稳定的测试"), meta: t("Done · 12:40", "已完成 · 12:40") },
-    { title: t("Release notes", "发布说明"), meta: t("Done · 11:05", "已完成 · 11:05") },
-    { title: t("Migrate the docs site", "迁移文档站"), meta: t("Stopped · yesterday", "已停止 · 昨天") },
-  ]
+  const d = useDemo()
+  // demo-data's finished sessions, newest first; a toast archives the first.
+  const rows = (["releaseNotes", "auditImporter", "dependencyAudit", "bumpBaseUi"] as const)
+    .map((id) => ({ title: d.title(id), meta: d.meta(id) }))
     .slice(0, n)
     .filter((_, i) => i !== skip)
   return (
@@ -256,18 +291,18 @@ function SessionPage() {
       <Message align="end">
         <MessageContent>
           <Bubble variant="muted" align="end">
-            <BubbleContent>{t("Why does upload.spec.ts fail on CI?", "upload.spec.ts 为什么在 CI 上失败？")}</BubbleContent>
+            <BubbleContent>{t("Why does field.test.tsx fail?", "field.test.tsx 为什么失败？")}</BubbleContent>
           </Bubble>
         </MessageContent>
       </Message>
       <Tool state="output-available">
         <ToolHeader>
           <ToolTitle>
-            {t("Ran", "运行了")} <code className="font-mono">npm test</code>
+            {t("Ran", "运行了")} <code className="font-mono">pnpm test field</code>
           </ToolTitle>
         </ToolHeader>
       </Tool>
-      <p className="text-pretty">{t("The retry gives up before the backoff ends. I’ll raise the timeout.", "重试在退避结束前就放弃了，我来调大超时。")}</p>
+      <p className="text-pretty">{t("The label isn’t linked to the input yet. I’ll pass the field’s id to both.", "标签还没有关联到输入框，我把 Field 的 id 传给两者。")}</p>
     </div>
   )
 }
@@ -275,6 +310,7 @@ function SessionPage() {
 /** The five surfaces, from least to most disruptive: one list, opened five ways. */
 function SurfacesHero() {
   const t = useT()
+  const d = useDemo()
   const [id, setId] = React.useState<(typeof surfaces)[number]["id"]>("inline")
   const scenes: Record<(typeof surfaces)[number]["id"], React.ReactNode> = {
     inline: (
@@ -283,9 +319,9 @@ function SurfacesHero() {
           <div className="bg-muted/50 text-muted-foreground flex flex-col gap-1 border-b px-3 py-2">
             <span className="flex items-center gap-1.5">
               <OctagonXIcon aria-hidden="true" className="text-destructive size-3" />
-              {t("2 tests failed in the last run", "上次运行有 2 个测试失败")}
+              {t("1 test failed in the last run", "上次运行有 1 个测试失败")}
             </span>
-            <span className="font-mono text-[11px]">src/auth.test.ts</span>
+            <span className="font-mono text-[11px]">packages/kit/test/field.test.tsx</span>
           </div>
         }
       />
@@ -299,7 +335,7 @@ function SurfacesHero() {
           <ArrowLeftIcon aria-hidden="true" className="size-3" />
           {t("Sessions", "会话")}
         </span>
-        <span className="font-heading text-sm font-semibold">{t("Fix flaky tests", "修复不稳定的测试")}</span>
+        <span className="font-heading text-sm font-semibold">{d.title("migrate")}</span>
         <SessionPage />
       </div>
     ),
@@ -363,7 +399,9 @@ function SessionList({
   children?: React.ReactNode
 }) {
   const t = useT()
-  const rows = [t("Refactor auth", "重构认证"), t("Fix flaky tests", "修复不稳定的测试"), t("Release notes", "发布说明")]
+  const d = useDemo()
+  // demo-data's sessions, newest first. The second is the one every surface opens.
+  const rows = [d.title("fixFlaky"), d.title("migrate"), d.title("releaseNotes")]
   return (
     <div className={cn("bg-card relative w-full overflow-hidden rounded-lg border text-xs", dim && "min-h-56")}>
       <div className="flex items-center justify-between border-b px-3 py-2">
@@ -401,7 +439,7 @@ function FilterOptions() {
   const t = useT()
   return (
     <>
-      {[t("Running", "运行中"), t("Waiting for approval", "待审批"), t("Archived", "已归档")].map((o, i) => (
+      {[t("Running", "运行中"), t("Waiting for approval", "等待审批"), t("Archived", "已归档")].map((o, i) => (
         <label key={o} className="flex items-center gap-2">
           <Checkbox defaultChecked={i < 2} tabIndex={-1} />
           {o}
@@ -440,12 +478,13 @@ const ownArt: Record<string, () => React.ReactNode> = {
   },
   "surface-delete-alert": function DeleteAlert() {
     const t = useT()
+    const d = useDemo()
     return (
       <SessionList dim>
         <div className={cn(dialogSurface, "absolute inset-x-5 top-12 flex flex-col gap-1.5 rounded-xl p-3 text-xs")}>
-          <span className="text-sm font-medium">{t("Delete “Refactor auth”?", "删除「重构认证」？")}</span>
+          <span className="text-sm font-medium">{t(`Delete “${d.title("releaseNotes")}”?`, `删除「${d.title("releaseNotes")}」？`)}</span>
           <span className="text-muted-foreground text-pretty">
-            {t("Its 48 messages and 3 checkpoints will be deleted. This can’t be undone.", "它的 48 条消息和 3 个检查点都会被删除，无法恢复。")}
+            {t("Its messages and checkpoints will be deleted. This can’t be undone.", "它的消息和检查点都会被删除，无法恢复。")}
           </span>
           <span className="mt-1 flex justify-end gap-1.5">
             <Button size="xs" variant="outline" tabIndex={-1}>
@@ -481,6 +520,7 @@ const ownArt: Record<string, () => React.ReactNode> = {
   },
   "surface-edit-sheet": function EditSheet() {
     const t = useT()
+    const d = useDemo()
     return (
       <SessionList dim="sheet" selected>
         <div className={cn(floating, "absolute inset-y-1.5 right-1.5 flex w-[55%] flex-col gap-2 rounded-xl p-3 shadow-lg")}>
@@ -488,7 +528,7 @@ const ownArt: Record<string, () => React.ReactNode> = {
             {t("Edit session", "编辑会话")}
             <XIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
           </span>
-          <Input className="h-7 text-xs" defaultValue={t("Fix flaky tests", "修复不稳定的测试")} tabIndex={-1} readOnly />
+          <Input className="h-7 text-xs" defaultValue={d.title("migrate")} tabIndex={-1} readOnly />
           <span className="flex justify-end">
             <Button size="xs" tabIndex={-1}>
               {t("Save", "保存")}
@@ -500,11 +540,12 @@ const ownArt: Record<string, () => React.ReactNode> = {
   },
   "surface-edit-dialog": function EditDialog() {
     const t = useT()
+    const d = useDemo()
     return (
       <SessionList dim>
         <div className={cn(dialogSurface, "absolute inset-x-6 top-12 flex flex-col gap-2 rounded-xl p-3")}>
           <span className="text-sm font-medium">{t("Edit session", "编辑会话")}</span>
-          <Input className="h-7 text-xs" defaultValue={t("Fix flaky tests", "修复不稳定的测试")} tabIndex={-1} readOnly />
+          <Input className="h-7 text-xs" defaultValue={d.title("migrate")} tabIndex={-1} readOnly />
           <span className="flex justify-end gap-1.5">
             <Button size="xs" variant="outline" tabIndex={-1}>
               {t("Cancel", "取消")}
@@ -526,7 +567,7 @@ const ownArt: Record<string, () => React.ReactNode> = {
           <AlertTitle>{t("The run failed", "运行失败")}</AlertTitle>
           <AlertDescription>
             <span>
-              <code className="font-mono">npm test</code>
+              <code className="font-mono">pnpm test field</code>
               {t(" exited with code 1.", " 以退出码 1 结束。")}
             </span>
           </AlertDescription>
@@ -536,7 +577,7 @@ const ownArt: Record<string, () => React.ReactNode> = {
           {t("Hide the log", "隐藏日志")}
         </span>
         <pre className="bg-code text-code-foreground ring-foreground/5 rounded-lg p-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap ring-1">
-          {"FAIL src/auth.test.ts\n  ✕ refreshes the token (31 ms)"}
+          {"FAIL packages/kit/test/field.test.tsx\n  ✕ links the label to the control (31 ms)"}
         </pre>
       </div>
     )
@@ -556,7 +597,7 @@ const ownArt: Record<string, () => React.ReactNode> = {
             <XIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
           </span>
           <pre className="font-mono text-[11px] leading-relaxed whitespace-pre-wrap">
-            {"FAIL src/auth.test.ts\n  ✕ refreshes the token (31 ms)"}
+            {"FAIL packages/kit/test/field.test.tsx\n  ✕ links the label to the control (31 ms)"}
           </pre>
         </div>
       </div>
@@ -626,12 +667,13 @@ const ownArt: Record<string, () => React.ReactNode> = {
   },
   "notify-toast-undo": function NotifyToastUndo() {
     const t = useT()
+    const d = useDemo()
     return (
       <div className="bg-card relative w-full overflow-hidden rounded-lg border text-xs">
         <div className="pb-14">
           <SessionItems skip={0} />
         </div>
-        <StaticToast className="absolute right-2 bottom-2 left-8" title={t("Archived “Refactor auth”", "已归档「重构认证」")} action={t("Undo", "撤销")} />
+        <StaticToast className="absolute right-2 bottom-2 left-8" title={t(`Archived “${d.title("releaseNotes")}”`, `已归档「${d.title("releaseNotes")}」`)} action={t("Undo", "撤销")} />
       </div>
     )
   },
@@ -698,6 +740,7 @@ export function StaticToast({
 /** Everything a page can show at once, numbered as in the list under it. */
 function NotificationsHero() {
   const t = useT()
+  const d = useDemo()
   return (
     <div className="relative ml-8 w-[calc(100%-2rem)] max-w-xl text-sm sm:ml-0 sm:w-full">
       <div className="bg-card ring-foreground/10 rounded-xl ring-1">
@@ -736,7 +779,7 @@ function NotificationsHero() {
       </div>
       <div className="mt-4 flex items-center justify-end gap-2">
         <Pin n={4} className="static -ml-8 sm:ml-0" />
-        <StaticToast className="min-w-0 flex-1 sm:w-80 sm:flex-none" title={t("Archived “Refactor auth”", "已归档「重构认证」")} action={t("Undo", "撤销")} />
+        <StaticToast className="min-w-0 flex-1 sm:w-80 sm:flex-none" title={t(`Archived “${d.title("releaseNotes")}”`, `已归档「${d.title("releaseNotes")}」`)} action={t("Undo", "撤销")} />
       </div>
     </div>
   )
@@ -837,7 +880,7 @@ function ApprovalHero() {
             <div className="flex flex-wrap items-center justify-end gap-2">
               <Pin n={5} className="static" />
               <Button size="sm" variant="secondary" tabIndex={-1} className="rounded-full px-3">
-                {t("2 waiting for approval", "2 项等待审批")}
+                {t("1 more waiting", "还有 1 项待审批")}
                 <Kbd aria-hidden="true">J</Kbd>
               </Button>
             </div>
@@ -867,9 +910,9 @@ function ApprovalHero() {
                 )}
             </p>
             <p className="text-sm">
-              {t("All 24 tests in ", "")}
+              {t(`All ${tokenRefresh.tests} tests in `, "")}
               <code className="font-mono">src/auth</code>
-              {t(" pass.", " 的 24 个测试全部通过。")}
+              {t(" pass.", ` 的 ${tokenRefresh.tests} 个测试全部通过。`)}
             </p>
           </>
         ))}

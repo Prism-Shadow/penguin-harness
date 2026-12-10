@@ -5,13 +5,14 @@ import { ArchiveIcon, PlusIcon } from "lucide-react"
 
 import { Button, MotionItem, MotionList } from "@prismshadow/penguin-kit"
 
+// demo-data's sessions, newest first: the first four start the list, the rest arrive as new ones.
 const titles = [
   "Fix the flaky upload test",
-  "Migrate the docs site",
-  "Nightly dependency audit",
+  "Bump Vite and fix the build",
+  "Fix flaky e2e in session list",
+  "Migrate settings forms to Field",
+  "Draft release notes for 0.3",
   "Release checklist for 0.3",
-  "Review the billing export",
-  "Rename the session store",
 ]
 
 export function MotionListDemo() {

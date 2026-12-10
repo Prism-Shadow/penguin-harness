@@ -20,7 +20,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const files = [
-  { path: "src/auth/refresh.ts", additions: 18, deletions: 4 },
+  { path: "src/auth/refresh.ts", additions: 2, deletions: 1 },
   { path: "src/api/client.ts", additions: 9, deletions: 2 },
   { path: "src/auth/refresh.test.ts", additions: 42, deletions: 0 },
 ]

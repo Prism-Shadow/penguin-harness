@@ -68,7 +68,8 @@ import {
   Truncate,
 } from "@prismshadow/penguin-kit"
 
-import { dialogSurface, floating, Line, Pin, Rows, scrim, StaticToast, useT } from "./pattern-art"
+import { dialogSurface, floating, Line, Pin, Rows, scrim, StaticToast, useDemo, useT } from "./pattern-art"
+import { machineName, machines, models, projects, sessionList, sessions, tokenRefresh, type SessionId } from "../blocks/demo-data"
 import { Composer as AgentComposer, UserSays } from "./pattern-art-agent/common"
 
 /**
@@ -188,7 +189,10 @@ function Row({ children, end, className }: { children?: React.ReactNode; end?: R
   )
 }
 
-const sessionNames = (t: T) => [t("Refactor auth", "重构认证"), t("Fix flaky tests", "修复不稳定的测试"), t("Release notes", "发布说明")]
+/** demo-data's sessions a list shows, newest first. */
+const listed = ["fixFlaky", "migrate", "releaseNotes"] as const satisfies readonly SessionId[]
+/** demo-data's finished sessions, newest first: what a person archives or deletes. */
+const finished = ["releaseNotes", "auditImporter", "dependencyAudit"] as const satisfies readonly SessionId[]
 
 /** A menu drawn in place: the kit's menu look, without the popup. */
 function StaticMenu({ items, className }: { items: { label: string; keys?: string[]; disabled?: boolean }[]; className?: string }) {
@@ -416,10 +420,10 @@ function EmptyHero() {
           caption: t("What was searched, and a way back.", "说明搜了什么，并给出退路。"),
           node: (
             <Panel title={t("Sessions", "会话")} className="min-h-60">
-              <SessionsSearch query="flaky" />
+              <SessionsSearch query="deploy" />
               <EmptyBlock
                 icon={<SearchXIcon />}
-                title={t("No sessions match “flaky”", "没有会话匹配「flaky」")}
+                title={t("No sessions match “deploy”", "没有会话匹配「deploy」")}
                 action={
                   <Button size="sm" variant="outline" tabIndex={-1}>
                     {t("Clear search", "清除搜索")}
@@ -434,7 +438,7 @@ function EmptyHero() {
           label: t("All done", "全部完成"),
           caption: t("Nothing to do, and nothing to add.", "没有待办，也无需添加。"),
           node: (
-            <Panel title={t("Waiting for approval", "待审批")} className="flex min-h-60 flex-col" bodyClassName="flex flex-1 flex-col">
+            <Panel title={t("Waiting for approval", "等待审批")} className="flex min-h-60 flex-col" bodyClassName="flex flex-1 flex-col">
               {/* The body fills the card, so the empty state sits in its middle. */}
               <EmptyBlock className="flex-1" icon={<CircleCheckIcon />} title={t("Nothing is waiting for you", "没有需要你处理的事")} />
             </Panel>
@@ -487,10 +491,10 @@ const emptyArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <Panel title={t("Sessions", "会话")}>
-        <SessionsSearch query="flaky" />
+        <SessionsSearch query="deploy" />
         <EmptyBlock
           icon={<SearchXIcon />}
-          title={t("No sessions match “flaky”", "没有会话匹配「flaky」")}
+          title={t("No sessions match “deploy”", "没有会话匹配「deploy」")}
           action={
             <Button size="sm" variant="outline" tabIndex={-1}>
               {t("Clear search", "清除搜索")}
@@ -504,7 +508,7 @@ const emptyArt: Record<string, () => React.ReactNode> = {
     const t = useT()
     return (
       <Panel title={t("Sessions", "会话")}>
-        <SessionsSearch query="flaky" />
+        <SessionsSearch query="deploy" />
         <EmptyBlock icon={<SearchXIcon />} title={t("No data", "暂无数据")} />
       </Panel>
     )
@@ -570,14 +574,12 @@ function SkeletonRows({ n = 3 }: { n?: number }) {
 }
 
 function SessionRows() {
-  const t = useT()
-  const names = sessionNames(t)
-  const ages = [t("2 min", "2 分钟"), t("1 h", "1 小时"), t("3 d", "3 天")]
+  const d = useDemo()
   return (
     <>
-      {names.map((n, i) => (
-        <Row key={n} end={<span className="text-muted-foreground shrink-0">{ages[i]}</span>}>
-          {n}
+      {listed.map((id) => (
+        <Row key={id} end={<span className="text-muted-foreground shrink-0">{d.when(id)}</span>}>
+          {d.title(id)}
         </Row>
       ))}
     </>
@@ -748,7 +750,7 @@ function OfflineSession({
         </AlertBanner>
       ) : null}
       <div className="flex flex-col gap-3 p-3">
-        <span className="text-sm text-pretty">{t("All 24 tests pass. I pushed the branch.", "24 个测试全部通过，分支已推送。")}</span>
+        <span className="text-sm text-pretty">{t(`All ${tokenRefresh.tests} tests pass. I pushed the branch.`, `${tokenRefresh.tests} 个测试全部通过，分支已推送。`)}</span>
         {lost ? (
           // No banner and no queue: the failure itself is the whole story.
           <Sent
@@ -784,17 +786,19 @@ function OfflineSession({
 
 function ProviderSessions({ banner }: { banner: "named" | "vague" | "none" }) {
   const t = useT()
-  const rows = [
-    { name: t("Refactor auth", "重构认证"), model: "OpenRouter", paused: true },
-    { name: t("Fix flaky tests", "修复不稳定的测试"), model: "Anthropic", paused: false },
-    { name: t("Release notes", "发布说明"), model: "OpenRouter", paused: true },
-  ]
+  const d = useDemo()
+  // demo-data's running sessions: the two on Opus pause, the one on Sonnet goes on.
+  const rows = (["uploadTest", "bumpVite", "migrate"] as const).map((id) => ({
+    name: d.title(id),
+    model: models[sessions[id].model].name,
+    paused: sessions[id].model === "opus",
+  }))
   return (
     <Panel>
       {banner === "named" ? (
         <AlertBanner variant="warning">
           <TriangleAlertIcon />
-          <AlertDescription className="break-keep">{t("OpenRouter isn’t responding. Sessions that use it are paused.", "OpenRouter 没有响应，使用它的会话已暂停。")}</AlertDescription>
+          <AlertDescription className="break-keep">{t(`${models.opus.provider} isn’t serving ${models.opus.name}. Sessions that use it are paused.`, `${models.opus.provider} 暂时无法提供 ${models.opus.name}，使用它的会话已暂停。`)}</AlertDescription>
         </AlertBanner>
       ) : banner === "vague" ? (
         <AlertBanner variant="warning">
@@ -827,22 +831,24 @@ function ProviderSessions({ banner }: { banner: "named" | "vague" | "none" }) {
 
 function MachinesPartial() {
   const t = useT()
+  const d = useDemo()
+  const box = machines.buildBox.name
   return (
     <Panel title={t("Machines", "机器")}>
-      <Row end={<span className="text-muted-foreground tabular-nums">{t("3 sessions", "3 个会话")}</span>}>
+      <Row end={<span className="text-muted-foreground tabular-nums">{t(`${machines.local.sessions} sessions`, `${machines.local.sessions} 个会话`)}</span>}>
         <span className="flex items-center gap-2">
           <ServerIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
-          macbook-pro
+          {machineName(machines.local, d.lang)}
         </span>
       </Row>
       <div className="flex flex-col gap-2 border-b px-3 py-2">
         <span className="flex items-center gap-2">
           <ServerIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
-          mac-mini
+          {box}
         </span>
         <Alert variant="destructive" className="py-2">
           <OctagonXIcon />
-          <AlertTitle className="font-normal break-keep">{t("Couldn’t load the sessions on mac-mini.", "无法加载 mac-mini 上的会话。")}</AlertTitle>
+          <AlertTitle className="font-normal break-keep">{t(`Couldn’t load the sessions on ${box}.`, `无法加载 ${box} 上的会话。`)}</AlertTitle>
           <AlertAction>
             <Button size="xs" variant="outline" tabIndex={-1}>
               <RefreshCwIcon data-icon="inline-start" />
@@ -851,10 +857,10 @@ function MachinesPartial() {
           </AlertAction>
         </Alert>
       </div>
-      <Row end={<span className="text-muted-foreground tabular-nums">{t("1 session", "1 个会话")}</span>}>
+      <Row end={<Status status="stopped" className="text-muted-foreground shrink-0">{t("Offline", "离线")}</Status>}>
         <span className="flex items-center gap-2">
           <ServerIcon aria-hidden="true" className="text-muted-foreground size-3.5" />
-          gpu-runner
+          {machines.gpuRunner.name}
         </span>
       </Row>
     </Panel>
@@ -876,7 +882,7 @@ function DegradedHero() {
         {
           id: "provider",
           label: t("Provider down", "Provider 无响应"),
-          caption: t("Only the sessions on that provider pause.", "只有用这个 Provider 的会话暂停。"),
+          caption: t("Only the sessions that use it pause.", "只有用到它的会话暂停。"),
           node: <ProviderSessions banner="named" />,
         },
         {
@@ -1047,11 +1053,11 @@ const disabledArt: Record<string, () => React.ReactNode> = {
 
 function ListBehind({ minus, tall }: { minus?: boolean; tall?: boolean }) {
   const t = useT()
-  const names = sessionNames(t)
+  const d = useDemo()
   return (
     <Panel title={t("Sessions", "会话")} className={tall ? "min-h-72" : "min-h-52"}>
-      {(minus ? names.slice(1) : names).map((n) => (
-        <Row key={n}>{n}</Row>
+      {(minus ? finished.slice(1) : finished).map((id) => (
+        <Row key={id}>{d.title(id)}</Row>
       ))}
     </Panel>
   )
@@ -1059,16 +1065,18 @@ function ListBehind({ minus, tall }: { minus?: boolean; tall?: boolean }) {
 
 function UndoScene() {
   const t = useT()
+  const d = useDemo()
   return (
     <div className="relative w-full">
       <ListBehind minus />
-      <StaticToast className="absolute right-2 bottom-2 left-8" title={t("Archived “Refactor auth”", "已归档「重构认证」")} action={t("Undo", "撤销")} />
+      <StaticToast className="absolute right-2 bottom-2 left-8" title={t(`Archived “${d.title(finished[0])}”`, `已归档「${d.title(finished[0])}」`)} action={t("Undo", "撤销")} />
     </div>
   )
 }
 
 function DeleteSessionScene({ vague }: { vague?: boolean }) {
   const t = useT()
+  const d = useDemo()
   return (
     <ModalOver
       over={
@@ -1085,8 +1093,8 @@ function DeleteSessionScene({ vague }: { vague?: boolean }) {
           </AlertCard>
         ) : (
           <AlertCard
-            title={t("Delete “Refactor auth”?", "删除「重构认证」？")}
-            body={t("Its 48 messages and 3 checkpoints will be deleted. This can’t be undone.", "它的 48 条消息和 3 个检查点都会被删除，无法恢复。")}
+            title={t(`Delete “${d.title(finished[0])}”?`, `删除「${d.title(finished[0])}」？`)}
+            body={t("Its messages and checkpoints will be deleted. This can’t be undone.", "它的消息和检查点都会被删除，无法恢复。")}
           >
             <span className="flex flex-wrap justify-end gap-1.5">
               <Button size="xs" variant="outline" tabIndex={-1}>
@@ -1107,16 +1115,18 @@ function DeleteSessionScene({ vague }: { vague?: boolean }) {
 
 function TypeToConfirm({ small }: { small?: boolean }) {
   const t = useT()
-  const name = small ? t("Untitled draft", "未命名草稿") : "penguin"
+  // The docs project, with demo-data's sessions in it.
+  const name = small ? t("Untitled draft", "未命名草稿") : projects[2]
+  const count = sessionList.filter((s) => s.project === projects[2]).length
   return (
     <ModalOver
       over={
         <AlertCard
-          title={small ? t("Delete the draft?", "删除这份草稿？") : t("Delete the workspace “penguin”?", "删除工作区「penguin」？")}
+          title={small ? t("Delete the draft?", "删除这份草稿？") : t(`Delete the project “${name}”?`, `删除项目「${name}」？`)}
           body={
             small
               ? undefined
-              : t("Its 12 sessions, 640 messages and every checkpoint will be deleted.", "其中的 12 个会话、640 条消息和所有检查点都会被删除。")
+              : t(`Its ${count} sessions, their messages and every checkpoint will be deleted.`, `其中的 ${count} 个会话、它们的消息和所有检查点都会被删除。`)
           }
         >
           <Field className="gap-1.5">
@@ -1130,7 +1140,7 @@ function TypeToConfirm({ small }: { small?: boolean }) {
               {t("Cancel", "取消")}
             </Button>
             <Button size="xs" variant="destructive" tabIndex={-1}>
-              {small ? t("Delete draft", "删除草稿") : t("Delete workspace", "删除工作区")}
+              {small ? t("Delete draft", "删除草稿") : t("Delete project", "删除项目")}
             </Button>
           </span>
         </AlertCard>
@@ -1159,10 +1169,11 @@ const destructiveArt: Record<string, () => React.ReactNode> = {
   "destructive-undo": () => <UndoScene />,
   "destructive-confirm-archive": function DestructiveConfirmArchive() {
     const t = useT()
+    const d = useDemo()
     return (
       <ModalOver
         over={
-          <AlertCard title={t("Archive “Refactor auth”?", "归档「重构认证」？")} body={t("You can find it under Archived.", "可以在「已归档」中找到它。")}>
+          <AlertCard title={t(`Archive “${d.title(finished[0])}”?`, `归档「${d.title(finished[0])}」？`)} body={t("You can find it under Archived.", "可以在「已归档」中找到它。")}>
             <span className="flex flex-wrap justify-end gap-1.5">
               <Button size="xs" variant="outline" tabIndex={-1}>
                 {t("Cancel", "取消")}
@@ -1190,22 +1201,16 @@ const destructiveArt: Record<string, () => React.ReactNode> = {
 
 type Run = { name: string; status: "running" | "pending" | "error" | "success"; word: string }
 
+/** One demo-data session in each state: running, waiting, failed, done. */
+const runIds = ["migrate", "fixFlaky", "bumpBaseUi", "releaseNotes"] as const
+
 function useRuns(): Run[] {
-  const t = useT()
-  return [
-    { name: t("Refactor auth", "重构认证"), status: "running", word: t("Running", "运行中") },
-    { name: t("Fix flaky tests", "修复不稳定的测试"), status: "pending", word: t("Waiting for approval", "待审批") },
-    { name: t("Upgrade Base UI", "升级 Base UI"), status: "error", word: t("Failed", "失败") },
-    { name: t("Release notes", "发布说明"), status: "success", word: t("Completed", "已完成") },
-  ]
+  const d = useDemo()
+  return runIds.map((id) => ({ name: d.title(id), status: d.status(id), word: d.word(id) }))
 }
 
-function dotStates(t: T) {
-  return [
-    { name: t("Refactor auth", "重构认证"), status: "running" as const, word: t("Running", "运行中") },
-    { name: t("Fix flaky tests", "修复不稳定的测试"), status: "pending" as const, word: t("Waiting for approval", "待审批") },
-    { name: t("Upgrade Base UI", "升级 Base UI"), status: "error" as const, word: t("Failed", "失败") },
-  ]
+function useDotStates() {
+  return useRuns().slice(0, 3)
 }
 
 const toneText: Record<Run["status"], string> = {
@@ -1249,9 +1254,10 @@ function StatusHero() {
 const statusArt: Record<string, () => React.ReactNode> = {
   "status-icon-word": function StatusIconWord() {
     const t = useT()
+    const dots = useDotStates()
     return (
       <Panel title={t("Sessions", "会话")}>
-        {dotStates(t).map((m) => (
+        {dots.map((m) => (
           <Row key={m.name} end={<Status status={m.status} className="shrink-0">{m.word}</Status>}>
             {m.name}
           </Row>
@@ -1261,10 +1267,11 @@ const statusArt: Record<string, () => React.ReactNode> = {
   },
   "status-dot-only": function StatusDotOnly() {
     const t = useT()
-    const dot = { running: "bg-muted-foreground", pending: "bg-warning", error: "bg-destructive" } as const
+    const dots = useDotStates()
+    const dot = { running: "bg-muted-foreground", pending: "bg-warning", error: "bg-destructive", success: "bg-success" } as const
     return (
       <Panel title={t("Sessions", "会话")}>
-        {dotStates(t).map((m) => (
+        {dots.map((m) => (
           <Row key={m.name} end={<span className={cn("size-2 shrink-0 rounded-full", dot[m.status])} />}>
             {m.name}
           </Row>
@@ -1348,37 +1355,51 @@ function Chip({ children }: { children?: React.ReactNode }) {
 
 /** `hidden` adds a row that matched on a field the list doesn't show: "why" shows that field under
  *  it with the match marked, "bare" shows only the title. */
+/** The search: "flaky" in English, 不稳定 in Chinese, which demo-data's titles match twice. */
+const useQuery = () => (useDemo().lang === "zh" ? "不稳定" : "flaky")
+
+/** `text` with the first match of `query` marked. */
+function Marked({ text, query }: { text: string; query: string }) {
+  const at = text.toLowerCase().indexOf(query.toLowerCase())
+  if (at < 0) return <>{text}</>
+  return (
+    <>
+      {text.slice(0, at)}
+      <Mark>{text.slice(at, at + query.length)}</Mark>
+      {text.slice(at + query.length)}
+    </>
+  )
+}
+
+/** The sessions whose title matches, and (`hidden`) bumpVite, which matches only in its summary. */
+const matchIds = ["uploadTest", "fixFlaky"] as const
+
 function Results({ hidden }: { hidden?: "why" | "bare" }) {
   const t = useT()
-  const rows: [string, string, string][] = [
-    [t("Refactor ", "重构 "), "auth", t(" middleware", " 中间件")],
-    [t("Fix the ", "修复 "), "auth", t(" token refresh", " 令牌刷新")],
-    [t("Test ", "测试 "), "auth", t(" on mac-mini", "（mac-mini）")],
-  ]
+  const d = useDemo()
+  const q = useQuery()
+  const machine = (id: SessionId) => machineName(machines[sessions[id].machine], d.lang)
+  const summary = sessions.bumpVite.summary![d.lang]
+  const at = summary.toLowerCase().indexOf(q.toLowerCase())
   return (
     <div>
-      {rows.map(([a, m, b]) => (
-        <Row key={a + b} end={<span className="text-muted-foreground shrink-0" lang="en">mac-mini</span>}>
-          {a}
-          <Mark>{m}</Mark>
-          {b}
+      {matchIds.map((id) => (
+        <Row key={id} end={<span className="text-muted-foreground shrink-0">{machine(id)}</span>}>
+          <Marked text={d.title(id)} query={q} />
         </Row>
       ))}
       {hidden ? (
         <div className="flex min-h-9 items-center justify-between gap-3 px-3 py-2">
           <span className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate">{t("Release notes", "发布说明")}</span>
+            <span className="truncate">{d.title("bumpVite")}</span>
             {hidden === "why" ? (
               <span className="text-muted-foreground truncate text-xs">
-                {t("description: …refresh the ", "描述：…刷新 ")}
-                <Mark>auth</Mark>
-                {t(" token…", " 令牌…")}
+                {t("summary: …", "摘要：…")}
+                <Marked text={summary.slice(Math.max(0, at - 14), at + q.length + 16)} query={q} />…
               </span>
             ) : null}
           </span>
-          <span className="text-muted-foreground shrink-0" lang="en">
-            mac-mini
-          </span>
+          <span className="text-muted-foreground shrink-0">{machine("bumpVite")}</span>
         </div>
       ) : null}
     </div>
@@ -1386,10 +1407,10 @@ function Results({ hidden }: { hidden?: "why" | "bare" }) {
 }
 
 function FilterBar({
-  query = "auth",
+  query,
   chips = true,
   count = true,
-  found = 3,
+  found = matchIds.length,
   pins = false,
 }: {
   query?: string
@@ -1399,22 +1420,23 @@ function FilterBar({
   pins?: boolean
 }) {
   const t = useT()
+  const q = useQuery()
   return (
     <div className="flex flex-col gap-2 border-b p-2.5">
       <div className="relative">
-        <SearchInput defaultValue={query} aria-label={t("Search sessions", "搜索会话")} tabIndex={-1} readOnly className="h-7 text-xs" />
+        <SearchInput defaultValue={query ?? q} aria-label={t("Search sessions", "搜索会话")} tabIndex={-1} readOnly className="h-7 text-xs" />
         {pins ? <Pin n={1} className="top-1/2 -left-10.5 -translate-y-1/2" /> : null}
       </div>
       {chips ? (
         <div className="relative flex flex-wrap items-center gap-1.5">
-          <Chip>{t("Status: Waiting for approval", "状态：待审批")}</Chip>
-          <Chip>{t("Machine: mac-mini", "机器：mac-mini")}</Chip>
+          <Chip>{t(`Project: ${projects[0]}`, `项目：${projects[0]}`)}</Chip>
+          <Chip>{t(`Machine: ${machineName(machines.local, "en")}`, `机器：${machineName(machines.local, "zh")}`)}</Chip>
           {pins ? <Pin n={2} className="top-1/2 -left-10.5 -translate-y-1/2" /> : null}
         </div>
       ) : null}
       {count ? (
         <span className="text-muted-foreground relative flex items-center justify-between gap-2 text-xs">
-          {t(`${found} of 48 sessions`, `48 个会话中的 ${found} 个`)}
+          {t(`${found} of ${sessionList.length} sessions`, `${sessionList.length} 个会话中的 ${found} 个`)}
           {chips ? (
             <Button size="xs" variant="ghost" tabIndex={-1} className="h-5 px-1.5">
               {t("Clear all", "全部清除")}
@@ -1439,7 +1461,7 @@ function SearchHero() {
         </div>
       </div>
       {/* The pins stand outside the card, so they are not clipped by it. */}
-      <span className="sr-only">{t("Sessions filtered by “auth”", "按「auth」筛选的会话")}</span>
+      <span className="sr-only">{t("Sessions filtered by “flaky”", "按「不稳定」筛选的会话")}</span>
     </PinFrame>
   )
 }
@@ -1455,18 +1477,19 @@ const searchArt: Record<string, () => React.ReactNode> = {
   },
   "search-hidden-filters": function SearchHiddenFilters() {
     const t = useT()
+    const q = useQuery()
     return (
       <Panel>
         <div className="flex flex-col gap-2 border-b p-2.5">
           <div className="flex items-center gap-2">
-            <SearchInput defaultValue="auth" aria-label={t("Search sessions", "搜索会话")} tabIndex={-1} readOnly className="h-7 flex-1 text-xs" />
+            <SearchInput defaultValue={q} aria-label={t("Search sessions", "搜索会话")} tabIndex={-1} readOnly className="h-7 flex-1 text-xs" />
             <Button size="xs" variant="outline" tabIndex={-1} className="relative">
               <FilterIcon data-icon="inline-start" />
               {t("Filter", "筛选")}
               <span className="bg-foreground absolute -top-1 -right-1 size-2 rounded-full" />
             </Button>
           </div>
-          <span className="text-muted-foreground text-xs">{t("3 of 48 sessions", "48 个会话中的 3 个")}</span>
+          <span className="text-muted-foreground text-xs">{t(`${matchIds.length} of ${sessionList.length} sessions`, `${sessionList.length} 个会话中的 ${matchIds.length} 个`)}</span>
         </div>
         <Results />
       </Panel>
@@ -1501,13 +1524,13 @@ const searchArt: Record<string, () => React.ReactNode> = {
   },
   "search-highlight": () => (
     <Panel>
-      <FilterBar chips={false} found={4} />
+      <FilterBar chips={false} found={matchIds.length + 1} />
       <Results hidden="why" />
     </Panel>
   ),
   "search-no-highlight": () => (
     <Panel>
-      <FilterBar chips={false} found={4} />
+      <FilterBar chips={false} found={matchIds.length + 1} />
       <Results hidden="bare" />
     </Panel>
   ),
@@ -1547,7 +1570,7 @@ function KeyboardHero() {
           </Pinned>
           <Pinned n={3}>
             <Button size="sm" variant="secondary" tabIndex={-1} className="rounded-full px-3">
-              {t("2 waiting for approval", "2 项待审批")}
+              {t("1 waiting for approval", "1 项待审批")}
               <Kbd aria-hidden="true">J</Kbd>
             </Button>
           </Pinned>
@@ -1568,6 +1591,7 @@ function KeyboardHero() {
  *  (the run stops, the dev server keeps going). */
 function TerminalDock({ stopKeys }: { stopKeys: string[] }) {
   const t = useT()
+  const d = useDemo()
   const stole = stopKeys.includes("C")
   return (
     <div className="flex w-full flex-col gap-2">
@@ -1584,7 +1608,7 @@ function TerminalDock({ stopKeys }: { stopKeys: string[] }) {
             </span>
           }
         >
-          {t("Fix flaky tests", "修复不稳定的测试")}
+          {d.title("uploadTest")}
         </Row>
       </Panel>
       <LogView className="text-xs" lang="en">
@@ -1769,17 +1793,14 @@ function ComposerChips({ all }: { all: boolean }) {
 /* Long content                                                                                  */
 /* -------------------------------------------------------------------------------------------- */
 
-const paths = [
-  "packages/kit/src/components/confirmation.tsx",
-  "packages/kit/src/components/permission-rule.tsx",
-  "packages/kit/src/components/tool-call-input.tsx",
-]
+/** The files demo-data's migrate session changed. */
+const changed = sessions.migrate.files!
 
 function FileList({ middle }: { middle: boolean }) {
   const t = useT()
   return (
-    <Panel title={t("3 files changed", "改动了 3 个文件")}>
-      {paths.map((p) => (
+    <Panel title={t(`${changed.length} files changed`, `改动了 ${changed.length} 个文件`)}>
+      {changed.map(({ path: p, added, removed }) => (
         <div key={p} className="flex min-h-8 items-center gap-2 border-b px-3 py-1.5 last:border-b-0">
           {middle ? (
             <Truncate position="middle" className="font-mono text-[11px]" lang="en">
@@ -1790,7 +1811,9 @@ function FileList({ middle }: { middle: boolean }) {
               {p}
             </span>
           )}
-          <span className="text-success ml-auto shrink-0 font-mono text-[11px]">+12</span>
+          <span className="ml-auto shrink-0 font-mono text-[11px] tabular-nums">
+            <span className="text-success">+{added}</span> <span className="text-destructive">−{removed}</span>
+          </span>
         </div>
       ))}
     </Panel>
@@ -1798,8 +1821,8 @@ function FileList({ middle }: { middle: boolean }) {
 }
 
 const logLines = [
-  "FAIL src/auth.test.ts",
-  "  ✕ refreshes the token (31 ms)",
+  `FAIL ${tokenRefresh.files[2].path}`,
+  "  ✕ refreshes 30 s before expiry (31 ms)",
   "    Expected: \"sk-or-v1-8f2c4d1e9a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0\"",
 ]
 
@@ -1826,26 +1849,23 @@ function LogWell({ widen }: { widen?: boolean }) {
 const heroPaths = ["packages/kit-site/src/content/patterns/agent/notification-hierarchy.zh.md", "packages/kit-site/src/examples/pattern-destructive-type-name.tsx"]
 
 function LongHero() {
-  const t = useT()
+  const d = useDemo()
+  // demo-data's longest title, and its summary: both run past the card in either language.
+  const name = d.title("windowsInstaller")
   return (
     <PinFrame>
       <div className="bg-card ring-foreground/10 flex flex-col gap-3 rounded-xl p-4 text-xs ring-1">
         <div className="relative flex flex-col items-start gap-1.5">
           <Truncate className="max-w-full text-sm font-medium">
-            {t("Refactor the auth module and move the token refresh into a hook", "重构认证模块，并把令牌刷新移到一个 Hook 里")}
+            {name}
           </Truncate>
-          <StaticTooltip className="max-w-full whitespace-normal">
-            {t("Refactor the auth module and move the token refresh into a hook", "重构认证模块，并把令牌刷新移到一个 Hook 里")}
-          </StaticTooltip>
+          <StaticTooltip className="max-w-full whitespace-normal">{name}</StaticTooltip>
           <Pin n={1} className="top-0 -left-12" />
         </div>
         <div className="relative">
           <ClampedText lines={2}>
             <ClampedTextContent render={<p />} className="text-muted-foreground text-pretty">
-              {t(
-                "Moves the refresh logic out of the fetch wrapper into useSession, so every caller shares one refresh. The old wrapper stays for a release, logs a warning when used, and is removed in 0.9.",
-                "把刷新逻辑从请求封装里移到 useSession，这样所有调用方共用一次刷新。旧的封装再保留一个版本，被调用时会记录警告，并在 0.9 中移除。"
-              )}
+              {sessions.windowsInstaller.summary![d.lang]}
             </ClampedTextContent>
             <ClampedTextTrigger tabIndex={-1} />
           </ClampedText>
@@ -1864,7 +1884,7 @@ function LongHero() {
         <div className="relative">
           <div className="bg-code text-code-foreground ring-foreground/5 scroll-fade-x overflow-hidden rounded-lg p-2 ring-1" lang="en">
             <pre className="font-mono text-[11px] leading-relaxed whitespace-pre">
-              {"FAIL src/auth.test.ts\n  ✕ refreshes the token (31 ms)\n    Expected: \"sk-or-v1-8f2c4d1e9a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0\""}
+              {`FAIL ${tokenRefresh.files[2].path}\n  ✕ refreshes 30 s before expiry (31 ms)\n    Expected: "sk-or-v1-8f2c4d1e9a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0"`}
             </pre>
           </div>
           <Pin n={4} className="top-2 -left-12" />

@@ -3,7 +3,9 @@
 import * as React from "react"
 import { RefreshCwIcon, OctagonXIcon } from "lucide-react"
 
-import { Alert, AlertAction, AlertTitle, Button, Item, ItemContent, ItemDescription, ItemGroup, ItemTitle, Spinner } from "@prismshadow/penguin-kit"
+import { Alert, AlertAction, AlertTitle, Button, Item, ItemContent, ItemDescription, ItemGroup, ItemTitle, Spinner, Status } from "@prismshadow/penguin-kit"
+
+import { machines } from "../blocks/demo-data"
 
 export function PatternDegradedRetry() {
   const [state, setState] = React.useState<"failed" | "retrying" | "loaded">("failed")
@@ -17,19 +19,19 @@ export function PatternDegradedRetry() {
     <ItemGroup className="w-full max-w-sm rounded-xl border">
       <Item size="sm">
         <ItemContent>
-          <ItemTitle>macbook-pro</ItemTitle>
-          <ItemDescription>3 sessions</ItemDescription>
+          <ItemTitle>This Mac</ItemTitle>
+          <ItemDescription>{`${machines.local.sessions} sessions`}</ItemDescription>
         </ItemContent>
       </Item>
       <Item size="sm" className="flex-col items-stretch">
         <ItemContent>
-          <ItemTitle>mac-mini</ItemTitle>
-          {state === "loaded" ? <ItemDescription>2 sessions</ItemDescription> : null}
+          <ItemTitle>build-box-02</ItemTitle>
+          {state === "loaded" ? <ItemDescription>{`${machines.buildBox.sessions} sessions`}</ItemDescription> : null}
         </ItemContent>
         {state !== "loaded" ? (
           <Alert variant="destructive">
             <OctagonXIcon />
-            <AlertTitle className="font-normal">Couldn’t load the sessions on mac-mini.</AlertTitle>
+            <AlertTitle className="font-normal">Couldn’t load the sessions on build-box-02.</AlertTitle>
             <AlertAction>
               <Button size="xs" variant="outline" onClick={retry} disabled={state === "retrying"}>
                 {state === "retrying" ? <Spinner data-icon="inline-start" /> : <RefreshCwIcon data-icon="inline-start" />}
@@ -42,7 +44,9 @@ export function PatternDegradedRetry() {
       <Item size="sm">
         <ItemContent>
           <ItemTitle>gpu-runner</ItemTitle>
-          <ItemDescription>1 session</ItemDescription>
+          <Status status="stopped" className="text-muted-foreground text-sm">
+            Offline
+          </Status>
         </ItemContent>
       </Item>
     </ItemGroup>
