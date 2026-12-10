@@ -33,7 +33,7 @@ export default {
 }
 \`\`\`
 
-Each deploy then waits in the approvals list. Use \`Allow once\` to let a single run through.`
+Each deploy then waits in the approvals list. Press “Allow once” to let a single run through.`
 
 type Block =
   | { type: "text"; text: string }
