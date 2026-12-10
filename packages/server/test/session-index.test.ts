@@ -42,7 +42,7 @@ import type {
   SessionResponse,
   SessionsResponse,
 } from "../src/api/types.js";
-import { sessionIdCreatedAt } from "../src/services/session-service.js";
+import { sessionIdCreatedAt } from "@prismshadow/penguin-library-session/session-service";
 import { apiClient, createTestApp, provisionUser, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -218,6 +218,54 @@ describe("session-index", () => {
       expect((await api.get(`${base()}${bad}`)).status, bad).toBe(400);
     }
     expect((await api.get(`${base()}?limit=2&offset=-1`)).status).toBe(400);
+  });
+
+  it("searches the full authorized Agent list before paging, including children outside the sidebar categories", async () => {
+    const oldest = "session-2026-07-01-00-00-00-dead0001";
+    const second = "session-2026-07-02-00-00-00-dead0002";
+    for (const [id, at] of [
+      [oldest, "2026-07-01"],
+      [second, "2026-07-02"],
+    ] as const) {
+      const stamp = at + "T00:00:00.000Z";
+      t.deps.sessionsRepo.insert({
+        sessionId: id,
+        projectId,
+        agentId,
+        provider: "custom",
+        modelId: "m1",
+        workspace: "/work/past",
+        title: "Prior child",
+        approvalMode: "allow-all",
+        hasTrace: true,
+        createdAt: stamp,
+        lastActiveAt: stamp,
+      });
+      await writeTraceFile(t.root, projectId, agentId, at, id, 1, [
+        sessionMeta({
+          session_id: id,
+          provider: "custom",
+          model_id: "m1",
+          model_context_window: 1000,
+          system_prompt: "",
+          agent_state: "/tmp/a",
+          workspace: "/work/past",
+          source: "subagent",
+        }),
+      ]);
+    }
+    const get = async (query: string) =>
+      ((await (await api.get(base() + query)).json()) as SessionsResponse).sessions;
+    expect(
+      (await get("?limit=1&order=activity&search=" + encodeURIComponent("PRIOR CHILD")))[0]
+        ?.sessionId,
+    ).toBe(second);
+    expect((await get("?limit=1&order=activity&search=dead0001"))[0]).toMatchObject({
+      sessionId: oldest,
+      source: "subagent",
+    });
+    expect(await get("?limit=1&search=dead0001&category=active")).toHaveLength(0);
+    expect(await get("?limit=1&search=dead0001&category=archived")).toHaveLength(0);
   });
 
   it("workspaceGroup pages one Workspace group's own stream, temporary workspaces as one group", async () => {
@@ -507,7 +555,7 @@ describe("session-index", () => {
 
   it("an explicit Workspace only needs to exist; it may live outside the Project directory", async () => {
     await configureModels();
-    const inside = path.join(t.root, projectId, "my-workdir");
+    const inside = path.join(t.root, "projects", projectId, "my-workdir");
     await fs.mkdir(inside, { recursive: true });
     const ok = await api.post(base(), { workspace: inside });
     expect(ok.status).toBe(201);
@@ -522,7 +570,8 @@ describe("session-index", () => {
 
     // A nonexistent directory is still 400 (not auto-created).
     expect(
-      (await api.post(base(), { workspace: path.join(t.root, projectId, "ghost") })).status,
+      (await api.post(base(), { workspace: path.join(t.root, "projects", projectId, "ghost") }))
+        .status,
     ).toBe(400);
   });
 
@@ -687,7 +736,7 @@ describe("session-index", () => {
 
   it("DELETE Session: the Workspace directory is not removed (user-supplied directories must survive)", async () => {
     await configureModels();
-    const inside = path.join(t.root, projectId, "keep-me");
+    const inside = path.join(t.root, "projects", projectId, "keep-me");
     await fs.mkdir(inside, { recursive: true });
     const { session } = (await (
       await api.post(base(), { workspace: inside })

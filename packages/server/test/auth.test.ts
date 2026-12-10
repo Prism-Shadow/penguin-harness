@@ -27,22 +27,22 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { EventEmitter } from "node:events";
 import type { Server } from "node:http";
-import { attachTerminalWebSocket } from "../src/terminal/ws.js";
+import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { AgentApiKeyCreateResponse, MeResponse, ProjectsResponse } from "../src/api/types.js";
 import { bootAppDeps } from "../src/app.js";
-import { hashPassword, ScryptHasher } from "../src/auth/password.js";
+import { hashPassword, ScryptHasher } from "@prismshadow/penguin-library-auth/password";
 import {
   isOwnOrigin,
   parseCookieHeader,
   sessionCookieName,
   sameOriginWrites,
   jsonOnlyWrites,
-} from "../src/auth/middleware.js";
+} from "@prismshadow/penguin-library-auth/middleware";
 import { Hono } from "hono";
-import { identityFrom } from "../src/terminal/identity.js";
-import { mediaType } from "../src/http/media-type.js";
-import { handleError } from "../src/http/errors.js";
+import { identityFrom } from "@prismshadow/penguin-library-terminal/identity";
+import { mediaType } from "@prismshadow/penguin-library-http/media-type";
+import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { generateInitialAdminPassword } from "../src/auth/service.js";
 import {
   apiClient,
@@ -104,7 +104,9 @@ describe("auth", () => {
     expect(projects.projects[0]!.role).toBe("owner");
     // default_agent has been initialized (directory exists).
     await expect(
-      fs.access(path.join(t.root, "default_project", "agents", "default_agent", "agent_state")),
+      fs.access(
+        path.join(t.root, "projects", "default_project", "agents", "default_agent", "agent_state"),
+      ),
     ).resolves.toBeUndefined();
     // Seeding is idempotent: re-seeding neither duplicates the account nor rerolls its
     // password — the original still signs in.
@@ -125,15 +127,15 @@ describe("auth", () => {
     expect(p.name).toBe("bob");
     expect(p.role).toBe("owner");
     expect(p.ownerUserId).toBe("bob");
-    // The initial Project's .project_config.toml carries the display name and preset model config (the default model is written along with it).
+    // The initial Project's .project_config.toml carries the display name and the preset model
+    // config, and no default model: its owner chooses one.
     const toml = await fs.readFile(
-      path.join(t.root, "bob-default_project", ".project_config.toml"),
+      path.join(t.root, "projects", "bob-default_project", ".project_config.toml"),
       "utf8",
     );
     expect(toml).toContain('name = "bob"');
-    expect(toml).toContain(
-      'default_model = { provider = "deepseek", model_id = "deepseek-flash" }',
-    );
+    expect(toml).toContain('provider = "deepseek"');
+    expect(toml).not.toContain("default_model");
   });
 
   it("login / me / logout round trip; wrong password 401", async () => {

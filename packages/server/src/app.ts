@@ -13,6 +13,7 @@
  * version rather than with this build. Swap semantics for anything the platform holds that
  * is not parked is a HARD STOP: approvals deny, runs abort, the scheduler dies with its App.
  */
+import type { ServerEvent, Access } from "@prismshadow/penguin-library-project";
 import { createHash } from "node:crypto";
 import zlib from "node:zlib";
 import fs from "node:fs";
@@ -22,8 +23,11 @@ import { Hono } from "hono";
 import type { Context, MiddlewareHandler } from "hono";
 import type { HttpBindings } from "@hono/node-server";
 import { bodyLimit } from "hono/body-limit";
-import { bodyLimitBytes, toAttachmentLimits } from "./services/attachment-limits.js";
-import { isAgentImport, MAX_PACKAGE_BYTES } from "./services/agent-zip.js";
+import {
+  bodyLimitBytes,
+  toAttachmentLimits,
+} from "@prismshadow/penguin-library-setting/attachment-limits";
+import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
 import type { DatabaseSync } from "node:sqlite";
 import type { Instance, ModuleTree } from "@prismshadow/penguin-core/kernel";
 import type { ServerConfig } from "./config.js";
@@ -51,78 +55,72 @@ import {
   type ProxyControl,
 } from "./hmr/capabilities.js";
 import { ensureCliShim, resolveCli, shimFromResolution } from "./services/cli-shim.js";
-import { openDatabase } from "./db/database.js";
-import { MachinesRepo } from "./db/repos/machines.js";
-import { ErrorsRepo } from "./db/repos/errors.js";
-import { MessagingBindingsRepo } from "./db/repos/messaging-bindings.js";
-import { SchedulesRepo } from "./db/repos/schedules.js";
-import { ServerSettingsRepo } from "./db/repos/server-settings.js";
-import { SessionsRepo } from "./db/repos/sessions.js";
-import { UiPrefsRepo } from "./db/repos/ui-prefs.js";
-import { UsersRepo } from "./db/repos/users.js";
-import type { UserRow } from "./db/repos/users.js";
-import { authMiddleware, jsonOnlyWrites, sameOriginWrites } from "./auth/middleware.js";
-import { originRule } from "./http/public-origin.js";
-import { WEB_APP_CSP } from "./http/page-csp.js";
+import { openDatabase } from "@prismshadow/penguin-library-db";
+import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
+import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
+import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
+import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
+import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
+import { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
+import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
+import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import {
+  authMiddleware,
+  jsonOnlyWrites,
+  sameOriginWrites,
+} from "@prismshadow/penguin-library-auth/middleware";
+import type { Http } from "./http/app.js";
+import { legacyOwnOrigin } from "./hmr/legacy-browser.js";
+import { originRule } from "@prismshadow/penguin-library-http/public-origin";
+import { WEB_APP_CSP } from "@prismshadow/penguin-library-http/page-csp";
 import { AMSP_PREFIX, amspAllowOrigin } from "./amsp/cors.js";
-import { mintApiToken, storeApiToken } from "./auth/api-token.js";
-import type { Identity } from "./terminal/identity.js";
-import { terminalRoutes } from "./terminal/routes.js";
+import { mintApiToken, storeApiToken } from "@prismshadow/penguin-library-auth/api-token";
+import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
+import { terminalRoutes } from "@prismshadow/penguin-library-terminal/routes";
 import type { TerminalManager } from "./terminal/manager.js";
-import { PLUGINS_RESOURCE_ID, type PluginHost } from "./plugin/host.js";
-import type { AppEnv } from "./auth/middleware.js";
+import {
+  PLUGINS_RESOURCE_ID,
+  pluginHostFrom,
+  type PluginHost,
+} from "@prismshadow/penguin-library-plugin/host";
+import {
+  getCachedPluginWebState,
+  MODULES_MANIFEST_PATH,
+  MODULES_STATIC_PREFIX,
+  parsePluginStaticPath,
+  resolveStaticModuleFile,
+} from "@prismshadow/penguin-library-plugin/web-compile";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { AuthService } from "./auth/service.js";
-import { newAuthRuntimeState } from "./auth/runtime-state.js";
-import { AuthSessionsRepo } from "./db/repos/auth-sessions.js";
-import { ensureInstallId } from "./install-id.js";
-import { handleError, HttpError, errorBody } from "./http/errors.js";
-import { attributedProjectId } from "./http/attribution.js";
+import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
+import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
+import { ensureInstallId } from "@prismshadow/penguin-library-setting/install-id";
+import { handleError, HttpError, errorBody } from "@prismshadow/penguin-library-http/errors";
+import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
 import { STREAM_IDLE_MS } from "./http/sse.js";
-import { installRoutes } from "./http/routes/install.js";
-import { ChannelHub } from "./runtime/channel.js";
-import { ErrorRecorder } from "./runtime/error-recorder.js";
+import { installRoutes } from "@prismshadow/penguin-library-setting/install-routes";
+import { ChannelHub } from "@prismshadow/penguin-library-session/runtime/channel";
+import { ErrorRecorder } from "@prismshadow/penguin-library-observability/error-recorder";
 import {
   createCoreSessionLoader,
   SessionLoader,
   SessionManager,
-} from "./runtime/session-manager.js";
-import { SessionSources } from "./runtime/session-sources.js";
-import { Scheduler } from "./runtime/scheduler.js";
-import { MessagingBridge } from "./runtime/messaging/bridge.js";
-import { FeishuConnector } from "./runtime/messaging/feishu-connector.js";
-import { createLarkSdk } from "./runtime/messaging/feishu-sdk.js";
-import type { FeishuSdk } from "./runtime/messaging/feishu-sdk.js";
-import { TelegramConnector } from "./runtime/messaging/telegram-connector.js";
-import { createTelegramTransport } from "./runtime/messaging/telegram-api.js";
-import type { TelegramTransport } from "./runtime/messaging/telegram-api.js";
-import { QQConnector } from "./runtime/messaging/qq-connector.js";
-import { createQQTransport } from "./runtime/messaging/qq-api.js";
-import type { QQTransport } from "./runtime/messaging/qq-api.js";
-import { QQScanService, createQQScanTransport } from "./runtime/messaging/qq-scan.js";
-import { WeChatConnector } from "./runtime/messaging/wechat-connector.js";
-import { createWeChatTransport } from "./runtime/messaging/wechat-api.js";
-import type { WeChatTransport } from "./runtime/messaging/wechat-api.js";
-import { WeChatScanService, createWeChatScanTransport } from "./runtime/messaging/wechat-scan.js";
-import type { WeChatScanTransport } from "./runtime/messaging/wechat-scan.js";
-import type { QQScanTransport } from "./runtime/messaging/qq-scan.js";
-import { TitleGenerator, TitleNotifier } from "./runtime/title-generator.js";
-import { AdminService } from "./services/admin-service.js";
-import { DesktopService } from "./services/desktop-service.js";
-import { AgentConfigService } from "./services/agent-config-service.js";
-import { MemoryService } from "./services/memory-service.js";
+} from "@prismshadow/penguin-library-platform/session-manager";
+import { SessionSources } from "@prismshadow/penguin-library-session/runtime/session-sources";
+import { Scheduler } from "@prismshadow/penguin-library-platform/scheduler";
+import {
+  TitleGenerator,
+  TitleNotifier,
+} from "@prismshadow/penguin-library-session/runtime/title-generator";
+import { AdminService } from "@prismshadow/penguin-library-auth/admin-service";
+import { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import { AgentService } from "./services/agent-service.js";
-import { BenchmarkService } from "./services/benchmark-service.js";
 import { SnapshotService } from "./services/snapshot-service.js";
 import { ProjectConfigService } from "./services/project-config-service.js";
-import { ModelOAuthService } from "./services/model-oauth-service.js";
 import { ProjectService } from "./services/project-service.js";
-import { SessionService } from "./services/session-service.js";
-import { TraceIndexService } from "./services/trace-index.js";
-import { TraceService } from "./services/trace-service.js";
+import { SessionService } from "@prismshadow/penguin-library-session/session-service";
 import { UpdateCheckService } from "./services/update-check-service.js";
 import { UpdateJobService } from "./services/update-job.js";
-import { UsageService } from "./services/usage-service.js";
-import { WorkspaceFilesService } from "./services/workspace-files-service.js";
 import { HmrHost, hmrControl } from "@prismshadow/penguin-hmr";
 import type { Hmr } from "@prismshadow/penguin-hmr";
 import type { PlatformApi, ServerHmrHost } from "./hmr/platform.js";
@@ -133,52 +131,51 @@ import {
   hostOnly,
   loopbackHostRoles,
   requestAuthority,
-} from "./services/preview-token.js";
-import type { PreviewTokenSigner } from "./services/preview-token.js";
+} from "@prismshadow/penguin-library-platform/preview-token";
+import type { PreviewTokenSigner } from "@prismshadow/penguin-library-platform/preview-token";
 
 import type { ControlEnvContext, ProxyEnvPolicy, SpawnConfiner } from "@prismshadow/penguin-core";
 import { declined } from "./hmr/hono-seam.js";
-import { AgentsRepo } from "./db/repos/agents.js";
-import { MembersRepo } from "./db/repos/members.js";
-import { ProjectsRepo } from "./db/repos/projects.js";
-import { TraceIndexRepo } from "./db/repos/trace-index.js";
-import { UsageRepo } from "./db/repos/usage.js";
+import { AgentsRepo } from "@prismshadow/penguin-library-project/repos/agents";
+import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
+import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
+import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
+import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
 import { adminUsersRoutes } from "./http/routes/admin.js";
-import { adminSettingsRoutes } from "./http/routes/admin-settings.js";
-import type { ServerEvent } from "./api/types.js";
+import { adminSettingsRoutes } from "@prismshadow/penguin-library-setting/admin-settings-routes";
 import { meRoutes } from "./http/routes/me.js";
 import { eventsRoutes, userChannelKey } from "./http/routes/events.js";
-import { projectsRoutes } from "./http/routes/projects.js";
-import { membersRoutes } from "./http/routes/members.js";
-import { modelsRoutes } from "./http/routes/models.js";
-import { modelOAuthCallbackRoutes, modelOAuthRoutes } from "./http/routes/model-oauth.js";
+import { projectsRoutes } from "@prismshadow/penguin-library-project/projects-routes";
+import { membersRoutes } from "@prismshadow/penguin-library-project/members-routes";
+import { modelsRoutes } from "@prismshadow/penguin-library-model/models-routes";
+import {
+  modelOAuthCallbackRoutes,
+  modelOAuthRoutes,
+} from "@prismshadow/penguin-library-model/model-oauth-routes";
 import { chatDefaultsRoutes } from "./http/routes/chat-defaults.js";
-import { commandPolicyRoutes } from "./http/routes/command-policy.js";
-import { vaultRoutes } from "./http/routes/vault.js";
-import { memoryRoutes } from "./http/routes/memory.js";
-import { scheduleRoutes } from "./http/routes/schedules.js";
-import { benchmarksRoutes } from "./http/routes/benchmarks.js";
-import { agentSkillsRoutes } from "./http/routes/skills.js";
-import { agentHooksRoutes } from "./http/routes/hooks.js";
+import { commandPolicyRoutes } from "@prismshadow/penguin-library-project/command-policy-routes";
+import { vaultRoutes } from "@prismshadow/penguin-library-project/vault-routes";
+import { memoryRoutes } from "@prismshadow/penguin-library-agent/routes/memory";
+import { scheduleRoutes } from "@prismshadow/penguin-library-session/schedules";
+import { agentSkillsRoutes } from "@prismshadow/penguin-library-plugin/routes/skills";
+import { agentHooksRoutes } from "@prismshadow/penguin-library-plugin/routes/hooks";
 import { agentPluginsRoutes, pluginLibraryRoutes } from "./http/routes/plugins.js";
-import { agentsRoutes } from "./http/routes/agents.js";
-import { dirsRoutes } from "./http/routes/dirs.js";
-import { directorySkillsRoutes } from "./http/routes/directory-skills.js";
-import { agentConfigRoutes } from "./http/routes/agent-config.js";
-import { agentTracesRoutes } from "./http/routes/agent-traces.js";
-import { usageRoutes } from "./http/routes/usage.js";
+import { agentsRoutes } from "@prismshadow/penguin-library-agent/routes/agents";
+import { dirsRoutes } from "@prismshadow/penguin-library-workspace/dirs-routes";
+import { directorySkillsRoutes } from "@prismshadow/penguin-library-workspace/directory-skills-routes";
+import { agentConfigRoutes } from "@prismshadow/penguin-library-agent/routes/agent-config";
+import { agentTracesRoutes } from "@prismshadow/penguin-library-trace/routes";
+import { usageRoutes } from "@prismshadow/penguin-library-observability/usage-routes";
 import { agentSessionsRoutes, sessionsRoutes } from "./http/routes/sessions.js";
-import { sessionMessagingRoutes } from "./http/routes/messaging.js";
-import { versionRoutes } from "./http/routes/version.js";
-import { machinesRoutes } from "./http/routes/machines.js";
-import { UsageRecorder } from "./runtime/usage-recorder.js";
+import { versionRoutes } from "@prismshadow/penguin-library-setting/version-routes";
+import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
+import { UsageRecorder } from "@prismshadow/penguin-library-observability/usage-recorder";
 import { previewRoutes } from "./http/routes/preview.js";
 import { MachinesService } from "./machines/service.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
-import type { Settings } from "./mechanisms/settings.js";
-import type { Errors } from "./mechanisms/observability.js";
-import type { Access } from "./mechanisms/projects.js";
-import type { Auth } from "./mechanisms/identity.js";
+import type { Settings } from "@prismshadow/penguin-library-setting";
+import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { Auth } from "@prismshadow/penguin-library-auth";
 
 /**
  * What the runtime process holds after boot: the capabilities it owns for the process
@@ -423,6 +420,13 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   const settings = current(() => boot.tree.api<Settings>("SettingsModule", "Settings"));
   const access = current(() => boot.tree.api<Access>("ProjectsModule", "Access"));
   const authService = current(() => boot.tree.api<Auth>("IdentityModule", "Auth"));
+  const http = current(() => boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("ApiModule", "Http"));
+  const ownOrigin = (path: string): boolean => {
+    const surface = http();
+    return typeof surface.ownOrigin === "function"
+      ? surface.ownOrigin(path)
+      : legacyOwnOrigin(path);
+  };
   const deps = {
     config: boot.config,
     desktop: boot.desktop,
@@ -543,7 +547,10 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
     }
     return capped.mw(c, next);
   });
-  app.use("/api/*", sameOriginWrites(originRule(deps.config)));
+  // The route groups that judge their callers' origin themselves are the current generation's
+  // to name (`origin: "own"`, Http.ownOrigin); one pushed before it could name them has the
+  // pairing route exempted by its path, as before (hmr/legacy-browser.ts).
+  app.use("/api/*", sameOriginWrites(originRule(deps.config), ownOrigin));
   app.use("/api/*", jsonOnlyWrites(originRule(deps.config)));
 
   // THE seam: every route is one the platform may take over by push — the upgrade channel
@@ -565,10 +572,15 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // triggers — without this, a request landing right after a restart (before any
   // /api/hmr/* call warms the host up) would miss a restored version entirely and
   // silently fall back to the packaged webDist.
-  registerStaticRoutes(app, async () => {
-    await deps.hmr.ensure();
-    return deps.hmr.resolveWebSource() ?? { kind: "dir", dir: deps.config.webDist };
-  });
+  registerStaticRoutes(
+    app,
+    async () => {
+      await deps.hmr.ensure();
+      return deps.hmr.resolveWebSource() ?? { kind: "dir", dir: deps.config.webDist };
+    },
+    () => pluginHostFrom(deps.hmr.resources),
+    path.join(deps.config.root, ".cache", "plugin-web"),
+  );
 
   return app;
 }
@@ -603,6 +615,7 @@ export type WebSource = { kind: "mem"; files: Map<string, Buffer> } | { kind: "d
  *   very next load anywhere picks the new app up.
  */
 function cacheControlFor(servedPath: string): string {
+  if (servedPath === "assets/modules.json") return "no-cache";
   return servedPath.startsWith("assets/") ? "public, max-age=31536000, immutable" : "no-cache";
 }
 
@@ -731,7 +744,7 @@ function staticResponse(
     "Cache-Control": cacheControlFor(servedPath),
     ETag: responseEtag,
   };
-  // The page's own policy (http/page-csp.ts), on HTML only: a header governs the document it
+  // The page's own policy (@prismshadow/penguin-library-http/page-csp), on HTML only: a header governs the document it
   // arrives with, and the scripts, stylesheets and fonts are not documents. On the 304 too: a
   // revalidation updates the stored response's headers, so a shell cached before the policy
   // existed picks it up without a re-download.
@@ -768,7 +781,10 @@ function staticResponse(
  * the route names a tab (a fourth segment), that tab's own manifest: one app per tab, the
  * launcher opening THAT tab. Null for every other path.
  */
-function workbenchAppPage(reqPath: string): {
+function workbenchAppPage(
+  reqPath: string,
+  machineId?: string,
+): {
   projectId: string;
   agentId: string;
   workbenchId: string;
@@ -777,13 +793,14 @@ function workbenchAppPage(reqPath: string): {
 } | null {
   const m = /^\/app\/([^/]+)\/([^/]+)\/([^/]+)(?:\/([^/]+))?/.exec(reqPath);
   if (m === null) return null;
-  const machine = new URL(`http://localhost${reqPath}`).searchParams.get("machine") ?? undefined;
   return {
     projectId: m[1]!,
     agentId: m[2]!,
     workbenchId: m[3]!,
     ...(m[4] === undefined ? {} : { tabKey: m[4] }),
-    ...(machine === undefined || machine === "" ? {} : { machineId: machine }),
+    // The machine rides the query, which the request path does not carry — the caller
+    // reads it off the request and hands it in.
+    ...(machineId === undefined || machineId === "" ? {} : { machineId }),
   };
 }
 
@@ -793,8 +810,8 @@ function workbenchAppPage(reqPath: string): {
  * file ever words it differently the page is passed through untouched rather than
  * half-rewritten. Other pages keep the main app's manifest.
  */
-function withWorkbenchManifestLink(content: Buffer, reqPath: string): Buffer {
-  const page = workbenchAppPage(reqPath);
+function withWorkbenchManifestLink(content: Buffer, reqPath: string, machineId?: string): Buffer {
+  const page = workbenchAppPage(reqPath, machineId);
   if (page === null) return content;
   const segments = [page.projectId, page.agentId, page.workbenchId].map(encodeURIComponent);
   // `tabs/` is a literal, not a segment: only the tab key is encoded. A remote machine's
@@ -809,11 +826,61 @@ function withWorkbenchManifestLink(content: Buffer, reqPath: string): Buffer {
   return rewritten === html ? content : Buffer.from(rewritten, "utf8");
 }
 
-function registerStaticRoutes(app: Hono<AppEnv>, resolveSource: () => Promise<WebSource>): void {
+function registerStaticRoutes(
+  app: Hono<AppEnv>,
+  resolveSource: () => Promise<WebSource>,
+  resolvePluginHost?: () => PluginHost,
+  pluginWebCacheDir?: string,
+): void {
+  // The machine query rides the app page's URL (`/app/...?machine=<id>`) and must reach the
+  // manifest-link rewrite; the request path alone does not carry it.
+  const machineOf = (c: { req: { query(name: string): string | undefined } }) => {
+    const machine = c.req.query("machine");
+    return machine === undefined || machine === "" ? undefined : machine;
+  };
   app.get("*", async (c) => {
     const reqPath = decodeURIComponent(c.req.path);
     if (reqPath.startsWith("/api/")) {
       return c.json(errorBody("not_found", "Endpoint does not exist."), 404);
+    }
+    if (
+      resolvePluginHost !== undefined &&
+      pluginWebCacheDir !== undefined &&
+      (reqPath === MODULES_MANIFEST_PATH || reqPath.startsWith(`${MODULES_STATIC_PREFIX}/`))
+    ) {
+      const source = await resolveSource();
+      const host = resolvePluginHost();
+      if (reqPath === MODULES_MANIFEST_PATH) {
+        const state = await getCachedPluginWebState(host, source, pluginWebCacheDir);
+        const body = Buffer.from(JSON.stringify(state.manifest), "utf8");
+        return staticResponse(c, body, "assets/modules.json", etagOfBuffer(body));
+      }
+      const parsed = parsePluginStaticPath(reqPath);
+      if (parsed === null) {
+        return c.json(errorBody("not_found", "Resource does not exist."), 404);
+      }
+      const assetFile = await resolveStaticModuleFile(
+        host,
+        source,
+        pluginWebCacheDir,
+        parsed.specifier,
+        parsed.hash,
+        parsed.relPath,
+      );
+      if (assetFile === null) {
+        return c.json(errorBody("not_found", "Resource does not exist."), 404);
+      }
+      try {
+        const content = await fsp.readFile(assetFile);
+        return staticResponse(
+          c,
+          content,
+          `assets/modules/${parsed.specifier}/${parsed.hash}/${parsed.relPath}`,
+          `"${parsed.hash}:${parsed.relPath}"`,
+        );
+      } catch {
+        return c.json(errorBody("not_found", "Resource does not exist."), 404);
+      }
     }
     const rel = reqPath.replace(/^\/+/, "") || "index.html";
     // Resolved per request: the hot host may retarget it between requests.
@@ -828,7 +895,9 @@ function registerStaticRoutes(app: Hono<AppEnv>, resolveSource: () => Promise<We
         return c.json(errorBody("not_found", "Resource does not exist."), 404);
       }
       const served =
-        servedPath === "index.html" ? withWorkbenchManifestLink(content, reqPath) : content;
+        servedPath === "index.html"
+          ? withWorkbenchManifestLink(content, reqPath, machineOf(c))
+          : content;
       return staticResponse(c, served, servedPath, etagOfBuffer(served));
     }
 
@@ -870,7 +939,7 @@ function registerStaticRoutes(app: Hono<AppEnv>, resolveSource: () => Promise<We
     }
     const served =
       file === path.join(base, "index.html")
-        ? withWorkbenchManifestLink(content, reqPath)
+        ? withWorkbenchManifestLink(content, reqPath, machineOf(c))
         : content;
     // A weak size+mtime validator, the classic disk-file shape — hashing every response
     // would cost more than the 304s save. A rewritten page is where that shape lies: the

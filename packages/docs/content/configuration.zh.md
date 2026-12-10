@@ -12,6 +12,7 @@ CLI 和服务器启动时会从工作目录加载 `.env` 文件。
 | 变量 | 说明 | 默认值 |
 | --- | --- | --- |
 | `PENGUIN_HOME` | 数据根目录 | `~/.penguin/data` |
+| `PENGUIN_MACHINE_HOME` | 工作台存放这台电脑上本 OS 用户的所有 PenguinHarness 共用内容的位置（machine 级） | `~/.penguin/machine` |
 | `PORT` | Web 服务监听端口 | `7364` |
 | `HOST` | Web 服务监听地址 | `127.0.0.1` |
 | `PENGUIN_WEB_DB` | 服务器 SQLite 数据库路径 | `<root>/web.db` |
@@ -45,7 +46,7 @@ Agent 用 `exec_command` 运行的命令继承宿主环境，但有以下改动�
 - **代理：** 在服务器运行的 Session 中，由[设置](/settings#代理选项)里的 **Agent 环境使用代理** 开关决定代理变量。关闭时移除 `HTTP_PROXY`、`HTTPS_PROXY` 和 `ALL_PROXY`；开启时注入已配置的代理地址，没有配置地址时透传宿主的变量。
 - **密钥保险柜：** 之后再叠加 Agent 的[密钥保险柜](#vault)，所以在保险柜里设置的 `PORT` 或 `PENGUIN_*` 变量确实能传给命令。
 - **控制变量：** 由服务器驱动的 Session 随后注入 `PENGUIN_API_URL`、`PENGUIN_API_TOKEN`、`PENGUIN_PROJECT_ID`、`PENGUIN_AGENT_ID` 和 `PENGUIN_SESSION_ID`（公司模式下还有 `PENGUIN_ORG_ID`），Agent 自己发起的 `penguin` 调用因此能到达运行它的服务器。这些变量会覆盖密钥保险柜里的同名条目。见 [CLI 参考](/cli)。
-- **强制：** `GIT_EDITOR`、`GIT_TERMINAL_PROMPT`、`TERM`、`NO_COLOR`、`PAGER` 和 `GIT_PAGER` 始终取固定值，命令不会因为等待编辑器、凭证提示或分页器而卡住。任何来源都无法覆盖它们，密钥保险柜也不例外。
+- **强制：** `GIT_EDITOR`、`GIT_TERMINAL_PROMPT`、`TERM`、`PAGER` 和 `GIT_PAGER` 始终取固定值，命令不会因为等待编辑器、凭证提示或分页器而卡住。任何来源都无法覆盖它们，密钥保险柜也不例外。 命令继承已设置的 `NO_COLOR`。
 
 ### PATH 启动脚本
 
@@ -86,15 +87,16 @@ Agent 运行的每条命令，PATH 的第一位都是本安装自带的 `penguin
 
 ## Project 配置
 
-`<root>/<project>/.project_config.toml` 是 Project 唯一的配置文件：隐藏文件，以 0600 权限写入，凭证内联在文件里：每个分组在 `[providers.<id>]` 存一份，模型条目上只存覆盖分组的值。模型的标识始终是 `(provider, model_id)` 这一对，绝不把字符串拼接成单个 id；指向这个文件的每处引用都同时带上两部分，也绝不会只凭 `model_id` 推断供应商。
+`<root>/projects/<project>/.project_config.toml` 是 Project 唯一的配置文件：隐藏文件，以 0600 权限写入，凭证内联在文件里：每个分组在 `[providers.<id>]` 存一份，模型条目上只存覆盖分组的值。模型的标识始终是 `(provider, model_id)` 这一对，绝不把字符串拼接成单个 id；指向这个文件的每处引用都同时带上两部分，也绝不会只凭 `model_id` 推断供应商。
 
 | 键 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `name` | 字符串 | — | Project 显示名；未设置时显示 id |
 | `default_model` | 成对引用 | — | 指向默认模型的 `{ provider, model_id }` 成对引用；必须指向 `models` 里的条目 |
 | `vision_model` | 成对引用 | — | 为纯文本模型读取图像的视觉模型（`read_file` 会把图像交给它）；成对引用 |
+| `[tools]` | 表 | — | 插件所提供工具绑定的模型，每个绑定一行 `key = { provider = "…", model_id = "…" }`，键由插件声明。在 Project 设置中选择；删除模型即解除绑定 |
 | `[default_chat]` | 表 | — | 新对话的预填默认值；见[新对话默认值](#新对话默认值) |
-| `[command_policy]` | 表 | 出厂规则集 | shell 命令的需确认与拒绝规则，先于审批模式生效；见[命令策略](#命令策略) |
+| `[command_policy]` | 表 | 关闭，带出厂规则集 | shell 命令的需确认与拒绝规则，打开后先于审批模式生效；见[命令策略](#命令策略) |
 | `[plugins]` | 表 | — | Project 要求的服务端插件；见[插件](#插件) |
 | `[providers.<id>]` | 表 | — | 分组的连接信息，组内模型跟随它；见[分组连接信息](#分组连接信息) |
 | `[[models]]` | 表数组 | — | 可用的模型条目 |
@@ -102,7 +104,16 @@ Agent 运行的每条命令，PATH 的第一位都是本安装自带的 `penguin
 
 ### 模型条目
 
-Gemini 4 Argon 在 `google` 和 `penguin-go` 分组使用 `model_id = "gemini-4-argon"`，在 `openrouter` 分组使用 `model_id = "google/gemini-4-argon"`。预置条目分别使用 Google 官方 Interactions 客户端、MMSP HTTP 和 OpenRouter Responses。已有 Project 可在模型库页面点击**同步新增模型**补齐这些条目。
+Gemini 4 Argon 在 `google` 和 `penguin-go` 分组使用 `model_id = "gemini-4-argon"`，在 `openrouter` 分组使用 `model_id = "google/gemini-4-argon"`。预置条目分别使用 Google 官方 Interactions 客户端、MMSP HTTP 和 OpenRouter Responses。Gemini 4 Neon 在 `google` 分组使用 `model_id = "gemini-4-neon"`，在 `openrouter` 分组使用 `model_id = "google/gemini-4-neon"`，分别使用 Google 官方 Interactions 客户端和 OpenRouter Responses。已有 Project 可在模型库页面点击**同步新增模型**补齐这些条目。
+
+协议与所在分组不同的条目会在自身存储 `client_type`。例如 OpenRouter 的图像预置固定使用 Images 客户端，而分组使用 Responses：
+
+```toml
+[[models]]
+provider = "openrouter"
+model_id = "google/gemini-nano-banana-2.1"
+client_type = "openai-image"
+```
 
 | 键 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -121,11 +132,13 @@ Gemini 4 Argon 在 `google` 和 `penguin-go` 分组使用 `model_id = "gemini-4-
 
 字段说明：
 
-- `client_type`：自定义端点使用通用协议客户端：`openai-responses`、`ant-messages`、`openai-chat`、`google-genai`（Google 的 generateContent）或 `mmsp`（MMSP 服务器）。Web 对话框能根据 base URL 识别前三种中的哪一种；后两种需手动选择。0.4.2 之前的写法 `openai` 是 `openai-chat` 的废弃别名，读取时会规范化。MMSP 的其他客户端类型同样可用：厂商的官方客户端（`openai-official`、`anthropic-official`、`google-official`、`zai-official`、`moonshot-official`、`deepseek-official`、`minimax-official`），以及其余通用客户端（`openai-chat-vllm-adapter`、`openai-embedding`）。`gemini-official` 是 MMSP 0.5.2 之前 `google-official` 的名称，仍然可用，并按原样保留。不设置时，模型 id 路由到它开头的厂商系列（`gpt-`、`text-embedding-`、`claude-`、`gemini-`、`glm-`、`kimi-`、`deepseek-`、`minimax-`）的官方客户端；其他系列的 id 必须设置 `client_type`。
+- `client_type`：自定义端点使用通用协议客户端：`openai-responses`、`ant-messages`、`openai-chat`、`google-genai`（Google 的 generateContent）或 `mmsp`（MMSP 服务器）。Web 对话框能根据 base URL 检测前四种协议。MMSP 需要手动选择。0.4.2 之前的写法 `openai` 是 `openai-chat` 的废弃别名，读取时会规范化。MMSP 的其他客户端类型同样可用：厂商的官方客户端（`openai-official`、`anthropic-official`、`google-official`、`zai-official`、`moonshot-official`、`deepseek-official`、`minimax-official`），以及其余通用客户端（`openai-chat-vllm-adapter`、`openai-embedding`）。`gemini-official` 是 MMSP 0.5.2 之前 `google-official` 的名称，仍然可用，并按原样保留。不设置时，模型 id 路由到它开头的厂商系列（`gpt-`、`text-embedding-`、`claude-`、`gemini-`、`glm-`、`kimi-`、`deepseek-`、`minimax-`）的官方客户端；其他系列的 id 必须设置 `client_type`。
 - `fast_mode`：只持久化 `true`。只有 MMSP 客户端能支持快速模式的模型才会提供这个选项，其他模型会拒绝携带它的请求。见[模型](/models#快速模式)。
 - `pricing`：这里记的是牌价。正在进行的促销不写入这个文件：服务端把它保存在 `web.db` 里，计算成本时再从牌价中扣除。见[价格与促销](/models#价格与促销)。
 - `base_url`：新建 Project 时，各网关的端点存在其分组上；预置条目只在与分组不同时才存自己的（OpenCode Go 的 Anthropic Messages 条目、custom 里的 Atria Dawn）。使用模型时不会补上缺少的值：直连厂商的条目没有 base URL，请求发往厂商的缺省端点，或它的 `*_BASE_URL` 变量。
 - `api_key`：为空时使用分组密钥，除非条目自己的 `base_url` 与分组的不同 origin（见[分组连接信息](#分组连接信息)）。两者都没有时，只有解析不出 `base_url`、或解析出的是客户端缺省端点时，才使用客户端自己的环境变量（见[供应商凭证变量](#供应商凭证变量)）；其余条目需要自己的或分组的 key。
+
+配置 Hy4 时，TokenDance 使用 `provider = "tokendance"` 和 `model_id = "hy4"`，OpenRouter 使用 `provider = "openrouter"` 和 `model_id = "tencent/hy4"`。这两条预设的协议均为 `openai-responses`。
 
 ```toml
 default_model = { provider = "deepseek", model_id = "deepseek-flash" }
@@ -183,7 +196,7 @@ deepseek 条目不存 key，使用分组密钥；openrouter 条目发往其分�
 | `client_type` | 模型条目 → 分组 → 无：按 `model_id` 路由 |
 | `api_key` | 模型条目 → 分组（以能借给该模型为限）→ 无：客户端自己的环境变量，仅限不带 `base_url` 或为客户端缺省端点时（见[供应商凭证变量](#供应商凭证变量)） |
 
-这些值的唯一来源是这个文件。内置模型目录只是参考：新建 Project 时，以及模型库页面的**同步新增模型**与**恢复默认**会把目录写进文件，构建请求时从不读目录。key 属于签发它的端点：分组密钥只借给没有自己 `base_url` 的模型，或自己的 `base_url` 与分组 `base_url` 同 origin（scheme、host、port）的模型。OpenCode Go 的 Anthropic Messages 条目位于 `https://opencode.ai/zen/go`，与分组的 `https://opencode.ai/zen/go/v1` 同 origin，能借到；custom 里自带端点的 Atria Dawn 借不到。
+这些值的唯一来源是这个文件。内置模型目录只是参考：新建 Project 时，以及模型库页面的**同步新增模型**与**恢复默认**会把目录写进文件，构建请求时从不读目录。key 属于签发它的端点：分组密钥只借给没有自己 `base_url` 的模型，或自己的 `base_url` 与分组 `base_url` 同 origin（scheme、host、port）的模型。OpenCode Go 的 Anthropic Messages 条目位于 `https://opencode.ai/inference/go/anthropic`，与分组的 `https://opencode.ai/inference/go/openai/v1` 同 origin，能借到；custom 里自带端点的 Atria Dawn 借不到。
 
 ### 新对话默认值
 
@@ -202,7 +215,7 @@ deepseek 条目不存 key，使用分组密钥；openrouter 条目发往其分�
 
 `[plugins]` 表列出 Project 要求的[服务端插件](/skills#服务端插件)，供所有机器共用，在**插件市场**页面只读；页面安装与移除写入所看机器的 `[plugins.<machineId>]` 表。每个键是一个包名，值是形如 Cargo `[dependencies]` 的要求：
 
-插件页不提供会移除共用表与其他机器条目的整包 Delete plugin。Manage installs 仍管理 Agent 副本，模块 Remove 只写所看机器自己的表。前一次 Project 访问的响应（包括离开后再回到同一 Project）不会替换当前模块快照。
+插件页不提供会移除共用表与其他机器条目的整包 Delete plugin。「安装到 Agent」仍管理 Agent 副本，模块 Remove 只写所看机器自己的表。前一次 Project 访问的响应（包括离开后再回到同一 Project）不会替换当前模块快照。
 
 ```toml
 [plugins]
@@ -215,14 +228,17 @@ deepseek 条目不存 key，使用分组密钥；openrouter 条目发往其分�
 - 服务器运行所有 Project 表的并集，因此任何一个 Project 要求的插件，都会为所有 Project 加载。
 - 读取文件时，其他形式的条目会被丢弃，文件的其余部分照常加载。`plugins` 键不是表时，视为不要求任何插件。
 - 空表照样写成空表，表示这个 Project 不要求任何插件。
+- 随 PenguinHarness 发布、提供应用中心系统应用的插件始终留在列表里：会让本服务端不再为该 Project 运行它的写入以 `409` `system_app_module_locked` 拒绝；手工从文件中删掉的条目，服务器下次启动时写回本服务端的 `[plugins.<machineId>]` 表。
 
 ## 命令策略
 
 `[command_policy]` 块是 Project 为 shell 命令设下的护栏：一组在审批边界直接生效的规则。每条规则对命中的命令要么直接拒绝（`deny`），要么等人允许后才放行（`ask`）。
 
+只有块里写着 `enabled = true` 时策略才生效。块里没有这个键，或者根本没有这个块，都算关闭。新建的 Project 带着出厂规则，策略处于关闭状态。
+
 | 键 | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `enabled` | 布尔 | 启用 | 总开关；只以 `enabled = false` 的形式存储 |
+| `enabled` | 布尔 | 关闭 | 总开关。只有 `enabled = true` 才打开策略；每次保存都写成 `true` 或 `false` |
 | `[[command_policy.rules]]` | 表数组 | 出厂规则集 | 规则列表。存储为空列表表示没有规则；不存储列表则表示使用出厂规则集 |
 
 每条规则包含以下键：
@@ -257,7 +273,7 @@ pattern = "git push [^;|&]*--force"
 enabled = false
 ```
 
-打开 Web App 的 **Project 设置**，在 **安全策略** 标签页管理这套策略。只有 Project 所有者能编辑；成员看到的是当前生效的策略。
+打开 Web App 的 **Project 设置**，在 **安全策略** 标签页管理这套策略，打开那里的 **启用策略**，规则才会生效。只有 Project 所有者能编辑；成员看到的是当前生效的策略。
 
 ### 生效方式
 
@@ -324,7 +340,7 @@ enabled = false
 - **不在清单上的命令不覆盖。** `shred`、`wipefs`、`find -delete`、`git clean -xfd`、`chmod -R 000 /` 都匹配不到任何出厂规则。为你的 Project 在意的命令自行添加规则。
 - **它不是文件系统权限。** 能写任意路径的工具仍然可以改写配置文件本身，改动在下一次轮换时生效。
 
-这套策略确实换来的是：一条破坏性的单行命令，无论通过哪个触达 shell 的工具、写成 POSIX 还是 Windows 的形式、处于哪种审批模式，都不会未经人同意就执行。这是一道减速带，而在不可逆的命令前面，减速带值得设置。至于真正的边界，也就是让进程无论执行什么都碰不到文件系统的其他部分，靠的是隔离机制（bubblewrap、dsh）。那是独立的另一层，这套策略补充它，而不是取代它。
+策略打开后，确实换来的是：一条破坏性的单行命令，无论通过哪个触达 shell 的工具、写成 POSIX 还是 Windows 的形式、处于哪种审批模式，都不会未经人同意就执行。这是一道减速带，而在不可逆的命令前面，减速带值得设置。至于真正的边界，也就是让进程无论执行什么都碰不到文件系统的其他部分，靠的是隔离机制（bubblewrap、dsh）。那是独立的另一层，这套策略补充它，而不是取代它。
 
 ## Agent 配置
 
@@ -432,7 +448,7 @@ harness 填入以下占位符：
 | `{{LAST_TURN}}` | `handoff_note` | 压缩之前最后完成的一次请求：它的文本与最后四个工具调用及其输出，每项至多 500 字符 |
 | `{{TRACE_PATH}}` | `handoff_note` | 被关闭的 Trace 文件的绝对路径 |
 
-没有内容可引的占位符读作 `(not recorded)`。空白即 harness 不发这段文字：空白的 `reminder` 只发一轮的工具输出，空响应此时没有可发的内容，即转入交接说明；空白的 `handoff_note` 只留四项引述，各占一行。文件中缺少的键读作默认值：没有 `max_rounds`、`reminder` 与 `handoff_note` 的旧文件按默认值运行，其中编辑过的 `prompt` 照常保留；这几个键要等[内核更新](#内核更新)或还原默认改写这一节之后才出现在文件里。
+没有内容可引的占位符读作 `(not recorded)`。空白即 harness 不发这段文字：空白的 `reminder` 只发一轮的工具输出，空响应此时没有可发的内容，即转入交接说明；空白的 `handoff_note` 只留四项引述，各占一行。文件中缺少的键读作默认值：没有 `max_rounds`、`reminder` 与 `handoff_note` 的旧文件按默认值运行，其中编辑过的 `prompt` 照常保留；这几个键要等[内核更新](#内核更新)或还原默认改写这一节，或在 Agent 的**运行参数**标签页保存其中一项之后，才出现在文件里；三项都在该标签页与 `prompt` 一起编辑。
 
 ### 供应商拒绝请求时
 
@@ -455,7 +471,7 @@ harness 填入以下占位符：
 - 最后，配置会打上当前 `kernel_version` 的标记。
 - 匹配是**保守**的：只有哈希与某一已记录代一致的标签页才算旧默认值。代太老、不在记录之内的标签页，会当作自定义内容保留。
 
-**还原为默认配置**的工作方式类似 Skill 更新：用当前默认值覆盖配置，只保留 `name`、`description`、`author` 和 `version`。其余全部替换，包括自定义系统提示词、工具列表、模型与压缩设置，以及 MCP Server，插件安装的也不例外（在**插件市场**页面用**管理安装**可以把它们装回来）。当内核更新的保守匹配留下旧字段时，用它做一次彻底刷新。
+**还原为默认配置**的工作方式类似 Skill 更新：用当前默认值覆盖配置，只保留 `name`、`description`、`author` 和 `version`。其余全部替换，包括自定义系统提示词、工具列表、模型与压缩设置，以及 MCP Server，插件安装的也不例外（在**插件市场**页面用**安装到 Agent** 可以把它们装回来）。当内核更新的保守匹配留下旧字段时，用它做一次彻底刷新。
 
 面向开发者的说明：
 

@@ -42,13 +42,17 @@ skills/core output, the prestep also clears the web app's Vite dep cache
 otherwise keep serving the browser the previous core. `dev:docs` / `dev:landing`
 run the install check only (`--install-only`).
 
-The prestep also builds `packages/cli`, because a dev server hands the Agents it runs the
-CLI of the checkout it was started from: it writes a launcher at `<root>/bin/penguin`
-pointing at `packages/cli/dist/penguin.js` and puts that directory at the front of every
-command's PATH. Nothing rebuilds that file while a dev server runs — `tsx watch` covers the
-server's own sources only — so after editing the CLI, run
-`pnpm --filter @prismshadow/penguin-cli build` (or restart `pnpm dev`) before asking an
-Agent to use it.
+The prestep builds `packages/cli`: the build generates the command tables the CLI reads and
+leaves a built CLI to fall back to. The dev server writes a launcher in the data root's `bin/`
+directory and puts that directory first on the PATH of its Agents and terminals. Because the
+server runs from TypeScript source, the launcher prefers `packages/cli/src/penguin.ts` with the
+checkout's `tsx` loader, so the next CLI invocation picks up edits under `packages/cli/src`
+without restarting the server; code the CLI imports from `packages/server` or `packages/core`
+still comes from their builds. If you add a command or change its `contributes` entry, run
+`pnpm --filter @prismshadow/penguin-cli gen:ifaces` to refresh the generated command tables
+before the next invocation. If source execution is unavailable, the launcher uses
+`packages/cli/dist/penguin.js`. A built server prefers that same built CLI; after editing the
+CLI for one, run `pnpm --filter @prismshadow/penguin-cli build`.
 
 One rule when bypassing the dev commands: **rebuild skills/core through pnpm, in that
 order** (`pnpm build`, or restart `pnpm dev`) — the workspace uses injected dependencies
@@ -66,7 +70,9 @@ the test suites at once. What a plugin declares (its card, its skills, its hook 
 MCP servers) lives in its `src/index.ts` and reaches the loader through the `ifaces.json` the
 plugin's `build` writes: `pnpm -r build` builds every plugin and `pnpm dev` builds the content
 plugins first, and after changing a declaration you run that plugin's `build` again. A plugin's
-own version is its npm version (`package.json`, bumped by the release); the date versions
+own version is its npm version (`package.json`, bumped by the release); a plugin listed in
+`scripts/lib/own-version-plugins.mjs` (Computer Use) carries its own version instead, which you
+raise in its `package.json` whenever anything it is built or packed from changes. The date versions
 (`YYYY.MM.DD.N`) sit on the parts an install writes into an Agent. Any change under
 `skills/<name>/` must raise that skill's `version` in its SKILL.md frontmatter, and any change
 to the hook scripts or to the commands of the hooks contribution in `src/index.ts` must raise
@@ -137,7 +143,6 @@ single data directory (`~/.penguin/data`) and a single message format (AMSP reco
 | [`packages/server`](../packages/server)   | `@prismshadow/penguin-server` | Web backend: HTTP API + SSE streaming, multi-user auth, Project authorization, usage stats              |
 | [`packages/amsp`](../packages/amsp) | `@prismshadow/amsp` | AMSP records (their types, guards, builders and markers, which core re-exports), the Agent API's wire types, and a zero-dependency client for Node and browsers |
 | [`packages/a2ui`](../packages/a2ui) | `@prismshadow/a2ui` | The A2UI grammar of a reply's rich blocks (catalog, validation, scoring, text fallback, fill texts), with no dependencies: the Web App's components, the CLI, the messaging bridge and the a2ui Skill's checker share it |
-| [`packages/chat-markdown`](../packages/chat-markdown) | `@prismshadow/chat-markdown` | The Markdown dialect a reply is read in (GFM, bare URLs of ASCII URL characters only, CJK-friendly emphasis): one remark plugin the Web App's renderer and the server's chat channels both register |
 | [`packages/web`](../packages/web)         | `@prismshadow/penguin-web`    | Web App: multi-session chat, Agent/skill/model management, Trace observability, evaluation center       |
 | [`plugins/*`](../plugins) | `@penguinharness/<name>` | The built-in plugins, one npm package each (`plugins/<name>` is `@penguinharness/<name>`): Agent plugins — skills (software development, model development, agent development/tuning, …) and session hooks (goal mode, skill summaries) — which `packages/core` depends on and loads; and server plugins a Project asks for on the Plugins page (its `[plugins]` table), such as the sandbox backends |
 | [`packages/landing`](../packages/landing) | —                             | Product landing page (this repo's website)                                                              |
@@ -153,10 +158,19 @@ is in [Architecture → Division of responsibilities](https://penguin.ooo/docs/a
 ## Quality gates
 
 PRs and pushes to `main` use pnpm's dependency graph to select changed packages and
-their downstream consumers. CI builds their dependencies, then runs typechecks and tests.
-Browser and site suites run on Linux; affected native runtime packages also run on macOS
-and Windows. Changes to shared build scripts, the lockfile or unclassified inputs select
-the whole workspace. The plan job lists the selection and its reason.
+their downstream consumers. CI builds their dependencies, then runs typechecks and tests,
+on Linux only. macOS and Windows run in the nightly workflow (the whole workspace on all
+three platforms) and before every release; browser and site suites run there only in that
+full pass. A PR that touches OS-sensitive input — the plan job's summary says so — can run
+macOS and Windows before merging, with the `ci:full` label or
+`gh workflow run ci.yml --ref <branch> -f platforms=all`. The label runs once, when it is
+added, against the PR's head at that moment; after new commits, remove it and add it again (or
+run the `gh workflow run` command) to test the new head. Changes to shared build scripts,
+the lockfile or unclassified inputs select the whole workspace. The plan job lists the
+selection and its reason. A failing scheduled nightly run opens a `nightly-failure` issue with
+its failed jobs, their OS and first error lines; later failing runs comment on that issue and the
+next green run closes it. Jobs that never got a hosted runner are listed as runner capacity, not as
+failures.
 
 Core, server and web tests collect branch and line coverage during their Linux run; each
 shard uploads LCOV and JSON summaries. There is no arbitrary coverage threshold. Add
@@ -184,13 +198,16 @@ pnpm test           # unit suites for every package
 Working on this repo with a coding agent: [`.agents/skills/penguin-harness-dev/`](../.agents/skills/penguin-harness-dev/SKILL.md)
 collects the conventions that are easy to get wrong from the outside — the two-repo symlink
 layout, the CI-parity chain, the record-and-ship contract, the model catalog's pricing rules,
-and the seams that are intentional. `.claude` is a symlink to `.agents`, so a Claude Code
-session and any other agent read the same directory.
+and the seams that are intentional. For design RFCs and changelogs, always use the bundled
+[ArtificialSpectrum (`artspec`)](https://github.com/Prism-Shadow/artspec) skills
+[`.agents/skills/artspec-rfcs/`](../.agents/skills/artspec-rfcs/SKILL.md) and
+[`.agents/skills/artspec-changelog/`](../.agents/skills/artspec-changelog/SKILL.md). `.claude`
+is a symlink to `.agents`, so a Claude Code session and any other agent read the same directory.
 
 End-to-end suites (optional locally, slower):
 
 ```bash
-npx playwright install chromium                      # once
+npx playwright install chromium webkit                      # once
 pnpm --filter @prismshadow/penguin-web test:e2e      # browser e2e against a mock LLM
 pnpm --filter @prismshadow/penguin-web test:e2e smoke.spec.mjs project-switch.spec.mjs sticky-rows.spec.mjs  # what CI runs
 pnpm test:e2e                                        # core live-model e2e, needs DEEPSEEK_API_KEY
@@ -227,7 +244,7 @@ pnpm test:e2e                                        # core live-model e2e, need
   repository is created public on the first push.
 - **Release prep bumps the repo version**: the same `release: X.Y.Z` PR that renames
   `changelog/unreleased/` also bumps the root and every workspace `package.json`
-  (`packages/*` and `plugins/*`)
+  (`packages/*` and `plugins/*`, except the plugins that carry their own version)
   `version`, plus core's `VERSION` constant (`packages/core/src/index.ts`), to the release
   version. The release workflow refuses a tag push whose version does not match the
   repo's, so a forgotten bump fails before anything is published (v0.2.1 was tagged with a
@@ -284,15 +301,17 @@ For smaller tasks (bug fixes, minor refactors, performance optimizations), an RF
    the top.
 
 2. **Submit an RFC PR** to this repository, adding your document under `rfcs/`. The RFC is
-   reviewed before any implementation begins — design and code reviews are separate.
+   reviewed before any implementation begins — design and code reviews are separate. The PR is
+   labeled `request-for-comments` automatically.
 
-3. **Implementation PRs reference the RFC** — mention the RFC number in your implementation PR title
-   or body so readers can find the design behind the code. RFC and implementation merge independently:
-   an RFC can be approved while implementation is still in draft, or vice versa.
+3. **Implementation PRs reference the RFC** — link the RFC in your implementation PR description
+   so reviewers have design context, and do not write PR links into the RFC's header. RFC and
+   implementation merge independently: an RFC can be approved while implementation is still in
+   draft, or vice versa.
 
-4. **Modify an approved RFC carefully**: once an RFC lands, changes should be rare. If you must update
-   it, raise the version number (e.g., `v1.0.0` → `v2.0.0`) and document the change in a `## Changes`
-   section at the end of the file. See the template for the format.
+4. **Modify an approved RFC carefully**: once an RFC lands, changes should be rare. If you must change
+   its body, raise the version number (e.g., `v1.0.0` → `v2.0.0`) and document the change in a
+   `## Changes` section at the end of the file. See the template for the format.
 
 ### RFC format and required sections
 
@@ -305,17 +324,27 @@ Every RFC must include:
 - **Drawbacks** — what could go wrong, what we give up
 - **Rationale and alternatives** — why this design, what else was considered
 - **Unresolved questions** — what will be decided during implementation or after merging
+- **Changes** — every revision as a `### vX.Y.Z` heading, starting at `v1.0.0`
+
+**Invariants** is optional ([PRFC-0022](../rfcs/PRFC-0022-rfc-invariant.md)). The header holds only
+`Feature Name`, `Start Date` and optionally `Related`: the RFC page computes the current version from
+`## Changes`, and the related PRs and the update time from the `request-for-comments` pull requests.
 
 See [`rfcs/TEMPLATE.md`](../rfcs/TEMPLATE.md) for a complete example and filling guide.
 
 ### Continuous integration for RFCs
 
-Pull requests that modify `rfcs/` are checked for:
+Always draft and review RFCs with the bundled [`artspec-rfcs`](../.agents/skills/artspec-rfcs/SKILL.md)
+skill. Pull requests that modify `rfcs/` are checked by the reusable `artspec` workflow
+(`.github/workflows/check-rfcs.yml`, configured via `artspec.config.json`; run locally with
+`pnpm --filter @prismshadow/penguin-landing exec artspec check-rfcs --base origin/main`):
 
-- Proper file naming (`PRFC-NNNN-slug.md`)
-- Consecutive numbering and no unexpected duplicates
-- Presence of required sections (Summary, Motivation, etc.)
-- For existing RFCs: version bump and `## Changes` section when content is modified
+- Proper file naming (`PRFC-NNNN-slug.md` with its `.zh.md` pair) and no unexpected duplicate numbers
+- Presence of required sections (Summary, Motivation, Reference-level explanation, Changes)
+- SemVer `## Changes` versions, the same in both languages, with **at most one new SemVer entry per RFC per PR**; well-formed `## Invariants` entries
+- No hand-kept header lines (`PRFC PR`, `Implementation PR`, `Rev`, provenance markers) and no new GitHub code permalinks (`/blob/`, `/tree/`, `/commit/`)
+- For existing RFCs: a version bump in `## Changes` when the body is modified
+- A checked `artspec-rfcs` confirmation box in the PR description
 
 If any check fails, CI will report the error and suggest corrections.
 

@@ -18,11 +18,13 @@
  * - A Trace with Task records is cut after the selected Task's task_end, before the next Task's
  *   task_begin: the fork never ends on an unclosed Task.
  * - A compaction summary's hand-off file paths and the Trace file its block names are rewritten
- *   to the fork's scratchpad copy and the fork's copy of the file; a quoted tool call's JSON
- *   arguments (a hand-off note quotes the last turn; a Windows path's backslashes doubled) are
- *   rewritten too.
+ *   to the fork's scratchpad copy and the fork's copy of the file (a shard past `_999.jsonl`
+ *   too); a quoted tool call's JSON arguments (a hand-off note quotes the last turn; a Windows
+ *   path's backslashes doubled) are rewritten too.
  * - An in-session switch's Trace handoff is rewritten to name the fork and the fork's copy of the
  *   file it points at.
+ * - A compaction that handed off carries the hand-off on its end: in the fork it names the fork's
+ *   copies too, and still reads the same as the text the fork's next file opens with.
  * - Concurrent forks get unique Sessions and never overwrite the source.
  * - A user without Project access is not told the endpoint exists.
  */
@@ -40,6 +42,7 @@ import {
   parseTraceLines,
   scratchpadDir,
   sessionMeta,
+  sessionUpdate,
   subagentEvent,
   taskBegin,
   taskEnd,
@@ -62,8 +65,8 @@ import type {
 } from "../src/api/types.js";
 import { apiClient, createTestApp, provisionUser, writeTraceFile, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
-import type { SessionRow } from "../src/db/repos/sessions.js";
-import type { RuntimeSession } from "../src/runtime/session-manager.js";
+import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
+import type { RuntimeSession } from "@prismshadow/penguin-library-platform/session-manager";
 import { rewriteSummaryPaths } from "../src/services/trace-service.js";
 import { fakeSession } from "./fixtures/session.js";
 
@@ -142,7 +145,14 @@ describe("session fork", () => {
       model_id: "fork-model",
       model_context_window: 10_000,
       system_prompt: `Session ${SID}; scratchpad ${modelVisiblePath(scratch)}`,
-      agent_state: path.join(t.root, projectId, "agents", "default_agent", "agent_state"),
+      agent_state: path.join(
+        t.root,
+        "projects",
+        projectId,
+        "agents",
+        "default_agent",
+        "agent_state",
+      ),
       workspace,
       source: "cli",
     };
@@ -327,6 +337,53 @@ describe("session fork", () => {
     expect(kinds.filter((k) => k === "task_begin")).toHaveLength(1);
   });
 
+  it("the last reply before a switch can be forked: the cut stops at the switch's session_update, and the fork runs on the model of the context it copies", async () => {
+    await seedSource();
+    const file = path.join(
+      tracesDir(t.root, projectId, "default_agent"),
+      "2026-08-14",
+      `${SID}_001.jsonl`,
+    );
+    // The source then switched away from a model it could no longer reach: no compaction, the
+    // target recorded behind the last reply, the next file not opened yet.
+    await fs.appendFile(
+      file,
+      JSON.stringify(
+        at(
+          "2026-08-14T11:00:00.000Z",
+          sessionUpdate({ provider: "custom", model_id: "fork-model-b" }),
+        ),
+      ) + "\n",
+      "utf8",
+    );
+    const history = (await (
+      await api.get(`/api/sessions/${SID}/messages`)
+    ).json()) as MessagesResponse;
+    const selected = history.messages.find(
+      (message) => (message.payload as { text?: string }).text === "later answer",
+    );
+
+    const response = await api.post(`/api/sessions/${SID}/fork`, {
+      position: selected!.tracePosition,
+    });
+    expect(response.status).toBe(201);
+    const { session } = (await response.json()) as SessionForkResponse;
+    expect(session).toMatchObject({ provider: "custom", modelId: "fork-model" });
+    const forked = parseTraceLines(
+      await fs.readFile(
+        path.join(
+          tracesDir(t.root, projectId, "default_agent"),
+          "2026-08-14",
+          `${session.sessionId}_001.jsonl`,
+        ),
+        "utf8",
+      ),
+    );
+    expect(forked.map((m) => (m.payload as { type?: string }).type)).not.toContain(
+      "session_update",
+    );
+  });
+
   it("shares one persistent number sequence across different reply positions", async () => {
     await seedSource();
 
@@ -462,7 +519,14 @@ describe("session fork", () => {
       model_id: "fork-model",
       model_context_window: 10_000,
       system_prompt: `Session ${sessionId}`,
-      agent_state: path.join(t.root, projectId, "agents", "default_agent", "agent_state"),
+      agent_state: path.join(
+        t.root,
+        "projects",
+        projectId,
+        "agents",
+        "default_agent",
+        "agent_state",
+      ),
       workspace,
       source: from,
     });
@@ -549,7 +613,14 @@ describe("session fork", () => {
       model_id: "fork-model",
       model_context_window: 10_000,
       system_prompt: `Session ${SID}; scratchpad ${modelVisiblePath(scratch)}`,
-      agent_state: path.join(t.root, projectId, "agents", "default_agent", "agent_state"),
+      agent_state: path.join(
+        t.root,
+        "projects",
+        projectId,
+        "agents",
+        "default_agent",
+        "agent_state",
+      ),
       workspace,
       source: "user",
     };
@@ -632,7 +703,14 @@ describe("session fork", () => {
       model_id: "fork-model",
       model_context_window: 10_000,
       system_prompt: `Session ${SID}`,
-      agent_state: path.join(t.root, projectId, "agents", "default_agent", "agent_state"),
+      agent_state: path.join(
+        t.root,
+        "projects",
+        projectId,
+        "agents",
+        "default_agent",
+        "agent_state",
+      ),
       workspace,
       source: "user",
     };
@@ -714,7 +792,14 @@ describe("session fork", () => {
       model_id: nextModel.model_id,
       model_context_window: 20_000,
       system_prompt: `Session ${SID}; scratchpad ${modelVisiblePath(scratch)}`,
-      agent_state: path.join(t.root, projectId, "agents", "default_agent", "agent_state"),
+      agent_state: path.join(
+        t.root,
+        "projects",
+        projectId,
+        "agents",
+        "default_agent",
+        "agent_state",
+      ),
       workspace,
       source: "user",
     };
@@ -785,7 +870,14 @@ describe("session fork", () => {
           model_id: "fork-model",
           model_context_window: 10_000,
           system_prompt: `Session ${SID}; scratchpad ${modelVisiblePath(scratch)}`,
-          agent_state: path.join(t.root, projectId, "agents", "default_agent", "agent_state"),
+          agent_state: path.join(
+            t.root,
+            "projects",
+            projectId,
+            "agents",
+            "default_agent",
+            "agent_state",
+          ),
           workspace,
           source: "user",
         }),
@@ -856,7 +948,14 @@ describe("session fork", () => {
           model_id: "fork-model-b",
           model_context_window: 20_000,
           system_prompt: `Session ${SID}; scratchpad ${modelVisiblePath(scratch)}`,
-          agent_state: path.join(t.root, projectId, "agents", "default_agent", "agent_state"),
+          agent_state: path.join(
+            t.root,
+            "projects",
+            projectId,
+            "agents",
+            "default_agent",
+            "agent_state",
+          ),
           workspace,
           source: "user",
         }),
@@ -893,6 +992,94 @@ describe("session fork", () => {
     await expect(
       fs.access(path.join(path.dirname(sourceFile), `${forkId}_001.jsonl`)),
     ).resolves.toBeUndefined();
+  });
+
+  it("a compaction's recorded hand-off names the fork's copies, and still matches the text the fork's next file opens with", async () => {
+    const { scratch } = await seedSource();
+    const sourceFile = path.join(
+      tracesDir(t.root, projectId, "default_agent"),
+      "2026-08-14",
+      `${SID}_001.jsonl`,
+    );
+    const plan = modelVisiblePath(path.join(scratch, "handoff", "plan.md"));
+    const note = buildContextSummaryText(
+      `No summary could be written.\nTrace file (JSONL, one record per line): ${sourceFile}\nHand-off file: ${plan}`,
+    );
+    // Shard 1 ends on a compaction its provider refused; shard 2 opens with the hand-off note.
+    await fs.appendFile(
+      sourceFile,
+      [
+        at(
+          "2026-08-14T10:01:05.000Z",
+          compactionBegin({ reason: "context", mode: "summarize", context: 500, turns: 2 }),
+        ),
+        at(
+          "2026-08-14T10:01:05.400Z",
+          compactionEnd({
+            reason: "context",
+            mode: "summarize",
+            status: "completed",
+            errorCode: "rejected",
+            errorMessage: "prompt is too long",
+            handoff: { text: note, tracePath: sourceFile },
+          }),
+        ),
+      ]
+        .map((message) => JSON.stringify(message))
+        .join("\n") + "\n",
+      "utf8",
+    );
+    await writeTraceFile(t.root, projectId, "default_agent", "2026-08-14", SID, 2, [
+      at(
+        "2026-08-14T10:01:05.000Z",
+        sessionMeta({
+          session_id: SID,
+          provider: "custom",
+          model_id: "fork-model",
+          model_context_window: 10_000,
+          system_prompt: `Session ${SID}; scratchpad ${modelVisiblePath(scratch)}`,
+          agent_state: path.join(
+            t.root,
+            "projects",
+            projectId,
+            "agents",
+            "default_agent",
+            "agent_state",
+          ),
+          workspace,
+          source: "user",
+        }),
+      ),
+      at("2026-08-14T10:01:06.000Z", userText(note)),
+      at("2026-08-14T10:01:07.000Z", userText("after the hand-off")),
+      at("2026-08-14T10:01:08.000Z", requestBegin()),
+      at("2026-08-14T10:01:09.000Z", assistantText("carried on")),
+      at("2026-08-14T10:01:10.000Z", requestEnd("completed")),
+      at("2026-08-14T10:01:10.100Z", tokenUsage(counts(300), counts(100))),
+    ]);
+
+    const fork = (await (
+      await api.post(`/api/sessions/${SID}/fork`, { position: { fileIndex: 2, ordinal: 4 } })
+    ).json()) as SessionForkResponse;
+    const forkId = fork.session.sessionId;
+    const shard = async (index: number) =>
+      parseTraceLines(
+        await fs.readFile(
+          path.join(path.dirname(sourceFile), `${forkId}_00${index}.jsonl`),
+          "utf8",
+        ),
+      );
+    const end = (await shard(1)).at(-1)!.payload as {
+      type: string;
+      handoff?: { text: string; trace_path?: string };
+    };
+    const opening = ((await shard(2))[1]!.payload as { text: string }).text;
+    const forkFile = path.join(path.dirname(sourceFile), `${forkId}_001.jsonl`);
+
+    expect(end.type).toBe("compaction_end");
+    expect(end.handoff).toEqual({ text: opening, trace_path: forkFile });
+    expect(opening).toContain(forkFile);
+    expect(opening).not.toContain(SID);
   });
 
   it("gives concurrent forks unique Sessions without overwriting the source", async () => {
@@ -938,7 +1125,7 @@ describe("a forked summary's paths", () => {
   const traces = String.raw`C:\Users\u\.penguin\data\p1\agents\default_agent\traces\2026-08-14`;
 
   /** An opening naming a hand-off file, a quoted write of it, and the Trace file it came from. */
-  function summaryOf(sessionId: string): string {
+  function summaryOf(sessionId: string, shardSuffix = "001"): string {
     const plan = `${scratchpads}\\${sessionId}\\handoff\\plan.md`;
     return buildContextSummaryText(
       [
@@ -950,7 +1137,7 @@ describe("a forked summary's paths", () => {
         ),
         transcribeToolCallOutput("toolu_h1", "completed", `Created "${plan}" (1 lines, 10 bytes).`),
       ].join("\n"),
-      `${traces}\\${sessionId}_001.jsonl`,
+      `${traces}\\${sessionId}_${shardSuffix}.jsonl`,
     );
   }
 
@@ -961,5 +1148,16 @@ describe("a forked summary's paths", () => {
         fork: FORK,
       }),
     ).toBe(summaryOf(FORK));
+  });
+
+  it("rewrites the Trace file of a summary written past shard 999", () => {
+    expect(
+      rewriteSummaryPaths(
+        summaryOf(SID, "1000"),
+        `${scratchpads}\\${SID}`,
+        `${scratchpads}\\${FORK}`,
+        { source: SID, fork: FORK },
+      ),
+    ).toBe(summaryOf(FORK, "1000"));
   });
 });

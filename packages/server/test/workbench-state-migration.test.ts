@@ -56,11 +56,14 @@ import type {
   WorkbenchInfo,
   WorkbenchVersion,
 } from "../src/api/types.js";
-import { FsLimiter, purgeTree } from "../src/services/tree-purge.js";
-import { migrateWorkbenches } from "../src/workbenches/migrate.js";
-import { migrateWorkbenchesIntoState, SETTLE_MS } from "../src/workbenches/migrate-state.js";
-import { AgentStateRepo, agentStateRepoDir } from "../src/workbenches/repo.js";
-import { readFolder } from "../src/workbenches/store.js";
+import { FsLimiter, purgeTree } from "@prismshadow/penguin-library-agent/tree-purge";
+import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
+import {
+  migrateWorkbenchesIntoState,
+  SETTLE_MS,
+} from "@prismshadow/penguin-library-workbench/migrate-state";
+import { AgentStateRepo, agentStateRepoDir } from "@prismshadow/penguin-library-workbench/repo";
+import { readFolder } from "@prismshadow/penguin-library-workbench/store";
 import { apiClient, createTestApp, provisionUser, type TestApp } from "./helpers.js";
 
 /** The versions the old history recorded, oldest first. */
@@ -508,7 +511,9 @@ describe(
     it.each(installs)("updates the moved workbench, keeping its data: %s", async (_, install) => {
       const { agentId, dir, route } = await newAgent();
       const support = await oldSupport(dir);
+      await fs.writeFile(path.join(dir, "workbenches", "support", ".hidden-from-sidebar"), "");
       await install(route, agentId);
+      expect((await listOf(route)).find((w) => w.id === "support")?.showInSidebar).toBe(false);
       expect(await fs.readFile(path.join(support, "state.json"), "utf8")).toBe(STATE);
       expect(await fs.stat(path.join(support, "index.ts"))).toBeTruthy();
       await expectLinked(dir);

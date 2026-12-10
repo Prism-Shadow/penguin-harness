@@ -1,104 +1,114 @@
-/** The plugin library: every package under the repository's plugins/, read at build time. */
-import { useSiteLocale } from "@prismshadow/penguin-ui/site";
-import { CardFact, HubCard } from "../../components/hub/hub-card";
+/** The day's featured plugin is usable while the full searchable directory loads. */
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "react-router";
+import {
+  dayNumber,
+  leadIndex,
+  ShowcaseCarousel,
+  useSiteLocale,
+} from "@prismshadow/penguin-ui/site";
+import type { ShowcaseSlide } from "@prismshadow/penguin-ui/site";
+import { directoryUrl, featured, leads } from "virtual:penguin-plugin-featured";
 import { HubTile } from "../../components/hub/hub-icon";
-import { HubList } from "../../components/hub/hub-list";
-import type { HubFacet } from "../../components/hub/hub-list";
+import { PluginCover, pluginIcon, PRIMARY_ACTION, useEntryLink } from "../../components/hub/market";
 import { useDocumentMeta } from "../../lib/document-meta";
-import { plugins } from "../../lib/hub/data";
-import { titleOf } from "../../lib/hub/text";
+import { listState } from "../../lib/hub/back";
+import { pick, plainText, titleOf } from "../../lib/hub/text";
 import type { PluginSummary } from "../../lib/hub/types";
-import { PLUGINS_SOURCE } from "../../lib/links";
-import { categoryTone } from "../../lib/hub/tones";
 import { S } from "../../lib/strings";
 
-const CATEGORY_ORDER = [
-  "rsi",
-  "office-productivity",
-  "software-development",
-  "ai-app-development",
-  "sandbox",
-  "other",
-];
+import { PluginDirectory } from "./plugin-directory";
 
-const categoryLabel = (id: string) => S.hub.plugins.categories[id] ?? id;
-
-/** Position in CATEGORY_ORDER; an unknown category sorts with "other". */
-const rank = (category: string) => {
-  const index = CATEGORY_ORDER.indexOf(category);
-  return index === -1 ? CATEGORY_ORDER.length - 1 : index;
-};
+let savedDirectory: PluginSummary[] | undefined;
+const selected = featured as PluginSummary[];
 
 export function PluginsPage() {
   const { locale } = useSiteLocale();
+  const location = useLocation();
+  const entryLink = useEntryLink();
   useDocumentMeta(S.hub.pageTitle(S.hub.plugins.title), S.hub.plugins.description);
-  const facets: HubFacet<PluginSummary>[] = [
-    {
-      id: "category",
-      label: S.hub.plugins.facetCategory,
-      values: (plugin) => [CATEGORY_ORDER.includes(plugin.category) ? plugin.category : "other"],
-      valueLabel: categoryLabel,
-      order: CATEGORY_ORDER,
-    },
-    {
-      id: "contents",
-      label: S.hub.plugins.facetContents,
-      values: (plugin) =>
-        [
-          plugin.skillCount > 0 && "skills",
-          plugin.hookCount > 0 && "hooks",
-          plugin.workbenchCount > 0 && "workbenches",
-        ].filter((value): value is string => Boolean(value)),
-      valueLabel: (value) =>
-        S.hub.plugins.contents[value as keyof typeof S.hub.plugins.contents] ?? value,
-      order: ["skills", "hooks", "workbenches"],
-    },
-    {
-      id: "author",
-      label: S.hub.plugins.facetAuthor,
-      values: (plugin) => (plugin.author ? [plugin.author.name] : []),
-      valueLabel: (value) => value,
-    },
-  ];
+  const [plugins, setPlugins] = useState(savedDirectory);
+  const [failed, setFailed] = useState(false);
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    if (savedDirectory) return;
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch(directoryUrl, {
+          signal: controller.signal,
+          cache: "no-cache",
+        });
+        if (!response.ok) throw new Error(`Plugin directory HTTP ${response.status}`);
+        const records: PluginSummary[] = await response.json();
+        if (!Array.isArray(records)) throw new Error("Invalid plugin directory");
+        if (!controller.signal.aborted) {
+          savedDirectory = records;
+          setPlugins(records);
+        }
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      }
+    }
+    void load();
+    return () => controller.abort();
+  }, [attempt]);
+  const t = S.hub.plugins;
+  const slides: ShowcaseSlide[] = selected.map((plugin) => {
+    const to = `/plugins/${plugin.id}`;
+    const tagline = plainText(pick(locale, plugin.short, plugin.shortZh));
+    const description = plainText(pick(locale, plugin.description, plugin.descriptionZh));
+    return {
+      key: plugin.id,
+      cover: <PluginCover plugin={plugin} />,
+      lead: <HubTile tone="slate" icon={pluginIcon(plugin)} glyph="puzzle" />,
+      title: titleOf(locale, plugin),
+      tagline,
+      // A card whose one line is its whole description has nothing more to say here.
+      description: description !== tagline ? description : undefined,
+      ...entryLink(to),
+      actions: (
+        <Link to={to} state={listState(location)} className={PRIMARY_ACTION}>
+          {t.viewDetails}
+        </Link>
+      ),
+    };
+  });
+
   return (
-    <HubList
-      title={S.hub.plugins.title}
-      description={S.hub.plugins.description}
-      source={{ href: PLUGINS_SOURCE, label: "Prism-Shadow/penguin-harness/plugins" }}
-      items={plugins}
-      keyOf={(plugin) => plugin.id}
-      texts={(plugin) => [
-        plugin.id,
-        plugin.title,
-        plugin.titleZh,
-        plugin.short,
-        plugin.shortZh,
-        plugin.author?.name,
-      ]}
-      facets={facets}
-      sorts={[
-        {
-          id: "category",
-          label: S.hub.plugins.facetCategory,
-          compare: (a, b) =>
-            rank(a.category) - rank(b.category) ||
-            titleOf(locale, a).localeCompare(titleOf(locale, b), locale),
-        },
-      ]}
-      renderItem={(plugin) => (
-        <HubCard
-          to={`/plugins/${plugin.id}`}
-          lead={<HubTile tone={categoryTone(plugin.category)} icon={plugin.icon} glyph="puzzle" />}
-          title={titleOf(locale, plugin)}
-          facts={[
-            ...(plugin.author ? [<CardFact glyph="user">{plugin.author.name}</CardFact>] : []),
-            <CardFact glyph="hash">{plugin.version}</CardFact>,
-            ...(plugin.skillCount > 0
-              ? [<CardFact glyph="sparkle">{S.hub.plugins.skillCount(plugin.skillCount)}</CardFact>]
-              : []),
-          ]}
-        />
+    <>
+      <div className="mx-auto max-w-6xl px-4 pt-12 sm:px-6">
+        {slides.length > 0 && (
+          <ShowcaseCarousel
+            className="site-ui mb-6"
+            navigation="controls"
+            slides={slides}
+            label={t.selectedPlugins}
+            eyebrow={t.selected}
+            labels={t.carousel}
+            start={leadIndex(slides.length, leads, dayNumber(new Date()))}
+          />
+        )}
+      </div>
+      {plugins ? (
+        <PluginDirectory plugins={plugins} selected={selected} />
+      ) : failed ? (
+        <div className="mx-auto max-w-6xl px-4 pb-12 sm:px-6" role="status">
+          <p>{t.directoryUnavailable}</p>
+          <button
+            type="button"
+            className="mt-2 text-brand-700 underline dark:text-brand-300"
+            onClick={() => {
+              setFailed(false);
+              retry((n) => n + 1);
+            }}
+          >
+            {t.retryDirectory}
+          </button>
+        </div>
+      ) : (
+        <div className="min-h-screen" aria-busy="true" />
       )}
-    />
+    </>
   );
 }

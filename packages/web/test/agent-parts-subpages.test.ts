@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The Skills, Hooks and Workbenches sub-pages of the Agent settings Plugins tab
- * (features/agents/plugins-tab.tsx with agent-skills.tsx, agent-hooks.tsx and
+ * (the agents feature's plugins-tab.tsx with agent-skills.tsx, agent-hooks.tsx and
  * agent-workbenches.tsx): one kind each, a plugin's parts and the user's own in one list.
  *
  * - Given an old `?tab=hooks` address, the Plugins tab is selected on its Hooks sub-page: the hook
@@ -16,12 +16,13 @@
  * - Given the owner uninstalls a Skill a plugin installed, the confirmation also says which plugin
  *   installed it; the user's own Skill's does not.
  * - Given a member, each sub-page's switch shows its state greyed and nothing is written.
- * - Given a machine's Agent, pressing another sub-page keeps the machine in the address.
+ * - Given a machine's Agent, pressing another sub-page keeps the machine in the address, and its
+ *   workbench's sidebar setting is written on that machine.
  * - Given the skills prompt holds unsaved edits, pressing another sub-page asks first, and "keep
  *   editing" leaves the address and the text alone.
  * - Given the Workbenches sub-page, the owner switches Board off by itself and its Open goes; with
  *   "Enable workbenches" off every row's switch is greyed at its own value; a machine older than
- *   the switches shows none.
+ *   the switches shows none, and its More menu has no sidebar setting.
  * - Given an Agent with no hook package, the Hooks sub-page says so and Import hook is still there.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -46,6 +47,7 @@ import {
   dialogs,
   field,
   hasButton,
+  menuItem,
   pressScrim,
   switchNamed,
   type,
@@ -153,7 +155,7 @@ describe("the kind sub-pages of the Plugins tab", () => {
     {
       kind: "workbench",
       tab: "workbenches",
-      ready: `${en.workbenches.more} Board`,
+      ready: `${en.workbenches.open} Board`,
       row: "Board",
       body: "board",
       folder: "workbenches/board",
@@ -223,21 +225,29 @@ describe("the kind sub-pages of the Plugins tab", () => {
     await waitFor(() => hasButton(`${en.hooks.exportHook} charts`));
     await greyed(en.hooks.injection.enable);
     await click(subPageButton(en.agentPlugins.subPages.workbenches));
-    await waitFor(() => hasButton(`${en.workbenches.more} Board`));
+    await waitFor(() => hasButton(`${en.workbenches.open} Board`));
     await greyed(en.workbenches.enableAll);
     await greyed(en.workbenches.enableOne("Board"));
     expect(server.writes()).toEqual([]);
   });
 
   it("keeps a machine's Agent on its machine when another sub-page is pressed", async () => {
-    const { router } = await openAgentPlugins({
+    const { router, server } = await openAgentPlugins({
       machines: [GPU],
       at: `${PAGE}?machine=gpu1&tab=skills`,
       ready: () => hasButton(`${en.skills.uninstall} notes`),
     });
     await click(subPageButton(en.agentPlugins.subPages.workbenches));
     expect(whereIs(router)).toBe(`${PAGE}?machine=gpu1&tab=workbenches`);
-    await waitFor(() => hasButton(`${en.workbenches.more} Board`));
+    await waitFor(() => hasButton(`${en.workbenches.open} Board`));
+    await click(switchNamed(en.workbenches.enableOne("Board")));
+    await waitFor(() => server.writes().some((write) => write.path.endsWith("/enabled")));
+    expect(server.writes().at(-1)).toMatchObject({
+      machine: "gpu1",
+      method: "PUT",
+      path: `${AGENT_PATH}/workbenches/board/enabled`,
+      body: { enabled: false },
+    });
   });
 
   it("asks before another sub-page replaces an edited skills prompt, and keep editing stays", async () => {
@@ -258,7 +268,7 @@ describe("the kind sub-pages of the Plugins tab", () => {
       at: `${PAGE}?tab=workbenches`,
       ready: () => hasButton(`${en.workbenches.open} Board`),
     });
-    expect(markOf(rowOf("Board"))).not.toBeNull();
+    expect(markOf(rowOf("Board"))).toBeNull();
     expect(markOf(rowOf("Todo"))).toBeNull();
     await click(switchNamed(en.workbenches.enableOne("Board")));
     await waitFor(() => !hasButton(`${en.workbenches.open} Board`));
@@ -284,10 +294,14 @@ describe("the kind sub-pages of the Plugins tab", () => {
       machines: [GPU],
       older: true,
       at: `${PAGE}?machine=gpu1&tab=workbenches`,
-      ready: () => hasButton(`${en.workbenches.more} Board`),
+      ready: () => hasButton(`${en.workbenches.open} Board`),
     });
     expect(() => switchNamed(en.workbenches.enableAll)).toThrow();
     expect(() => switchNamed(en.workbenches.enableOne("Board"))).toThrow();
+    await click(rowOf("Board").querySelector("button")!);
+    await click(button(`${en.workbenches.more} Board`));
+    expect(menuItem(en.workbenches.reload)).toBeDefined();
+    expect(() => menuItem("Show in the sidebar")).toThrow();
   });
 
   it("says an Agent has no hook package, and keeps Import hook", async () => {

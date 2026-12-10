@@ -28,6 +28,7 @@ import {
   DEFAULT_COMPACTION_MAX_ROUNDS,
   DEFAULT_COMPACTION_PROMPT,
   DEFAULT_COMPACTION_REMINDER,
+  ensureDataRootLayout,
   formatModelRef,
   getModel,
   listInstalledSkills,
@@ -41,6 +42,9 @@ import {
   providerConnectionShape,
   resolveEntryCredential,
   resolveModelRef,
+  resolveRoot,
+  relocatedSystemPrompt,
+  relocatedWorkspace,
   sameModelRef,
   sessionScratchpadDir,
   systemConfigPath,
@@ -488,8 +492,13 @@ function withPromptSections(prompt: string, sections: readonly PromptSection[]):
   return [prompt, ...sections.map((s) => `# ${s.title}\n${s.text}`)].join("\n\n");
 }
 
-/** Create or load an Agent (the one init-enabled use of `loadAgentState`). */
+/**
+ * Create or load an Agent (the one init-enabled use of `loadAgentState`). A data root still in
+ * the layout before `projects/` is migrated first when no server holds it, and refused while one
+ * does (state/layout-migration/, until 1.0).
+ */
 export async function createAgent(opts: CreateAgentOptions = {}): Promise<Agent> {
+  await ensureDataRootLayout(opts.root ?? resolveRoot());
   const state = await loadAgentState({
     ...(opts.agentId !== undefined ? { agentId: opts.agentId } : {}),
     ...(opts.projectId !== undefined ? { projectId: opts.projectId } : {}),
@@ -842,11 +851,12 @@ export class Agent {
    *
    * The resume source is the Session's **latest-index** Trace file: the Session-fixed facts
    * are read from its `session_meta` (the Workspace carries over from the original Session and
-   * cannot be changed), the model is the one that file's `session_meta` records — a model switch
-   * opens its new context's file at once, so the latest file always names the model the Session
-   * runs on — and the context is assembled from the current Agent State, keeping the recorded
-   * system prompt when the file's context is still open (see below). A resume never changes the
-   * model on its own; switching goes through `Session.switchModel`. The replayed,
+   * cannot be changed), the model is the one that file's `session_meta` records — or, when the
+   * file ends with a completed switch's `session_update` that no request followed, the model it
+   * names, which the next context opens on — and the context is assembled from the current Agent
+   * State, keeping the recorded system prompt when the file's context is still open (see
+   * below). A resume never changes the model on its own; switching goes through
+   * `Session.switchModel`. The replayed,
    * already-committed history is injected once via MMSP's
    * setHistory (used only on resume); any leftover input is rebuilt as carry-over (paired
    * fallback placeholders are synthesized in memory only, never written to the Trace).
@@ -886,7 +896,7 @@ export class Agent {
     }
 
     // The Workspace carries over from the original Session and must still exist (throw if missing, never auto-create).
-    const workspaceDir = meta.workspace;
+    const workspaceDir = relocatedWorkspace(this.state.root, meta.workspace);
     let stat;
     try {
       stat = await fs.stat(workspaceDir);
@@ -901,10 +911,15 @@ export class Agent {
       );
     }
 
-    // The Model carries over from the Trace (the latest file's paired reference) and must still
-    // be present in the Project config, with a client that can be built — unless the caller
-    // resumes only to switch away from it (see ResumeSessionOptions.allowUnreachableModel).
-    const ref: ModelRef = { provider: meta.provider, model_id: meta.model_id };
+    // The Model carries over from the Trace (the latest file's paired reference, or the target
+    // of a completed switch whose session_update is still pending there — the next context
+    // opens on it) and must still be present in the Project config, with a client that can be
+    // built — unless the caller resumes only to switch away from it (see
+    // ResumeSessionOptions.allowUnreachableModel).
+    const ref: ModelRef = resumed.pendingModel ?? {
+      provider: meta.provider,
+      model_id: meta.model_id,
+    };
     const configured = getModel(this.projectConfig, ref);
     let unreachable: string | undefined;
     try {
@@ -920,10 +935,11 @@ export class Agent {
       if (!opts.allowUnreachableModel) throw err;
       unreachable = err instanceof Error ? err.message : String(err);
     }
-    // An unconfigured model's context is assembled on what its own Trace recorded of it.
+    // An unconfigured model's context is assembled on what its own Trace recorded of it (a
+    // pending switch's target has no record of its window).
     const modelEntry: ModelEntry = configured ?? {
       ...ref,
-      ...(typeof meta.model_context_window === "number"
+      ...(typeof meta.model_context_window === "number" && resumed.pendingModel === undefined
         ? { context_window: meta.model_context_window }
         : {}),
     };
@@ -943,8 +959,8 @@ export class Agent {
       subagentDepth: 0,
       source: normalizeSessionSource(meta.source),
     };
-    // The context follows the Trace. A context a completed compaction closed is opened here
-    // for the first time — nothing was produced under any configuration yet — so it is
+    // The context follows the Trace. A closed context (a completed compaction, or a switch
+    // whose session_update is pending) is opened here for the first time — nothing was produced under any configuration yet — so it is
     // assembled from the current Agent State exactly as the compaction would have opened it,
     // and the rotation deferred to the first write records its meta at the new file's head.
     // An open context keeps the system prompt its file recorded — the history replayed into
@@ -956,7 +972,9 @@ export class Agent {
     const context = await this.assembleContext(
       spec,
       modelEntry,
-      resumed.contextClosed ? {} : { systemPrompt: meta.system_prompt },
+      resumed.contextClosed
+        ? {}
+        : { systemPrompt: relocatedSystemPrompt(this.state.root, meta.system_prompt) },
     );
     const rt = this.buildRuntime(spec, context, { validateClient: unreachable === undefined });
 
@@ -992,7 +1010,7 @@ export class Agent {
     });
 
     // A compaction the user quit out of (a compaction_begin with no end — the process died
-    // mid-request) is simply a **failed** compaction: close the span with a `failed`
+    // mid-request) is simply an abandoned compaction: close the span with a `retryable`
     // compaction_end before any new record lands, and discard whatever half-summary it had
     // written — nothing is reconstructed from it (the original context is intact and the
     // standing threshold makes the compaction up at the next trigger). Closing the span is
@@ -1036,12 +1054,13 @@ export class Agent {
         sessionTokens: resumed.sessionTokens,
         lastRequestTotal: resumed.lastRequestTotal,
         pendingTraceRotation: resumed.contextClosed,
-        // A closed context is one a completed compaction opened: the same fact drives the
-        // deferred Trace rotation above and the "just compacted" compaction reason, but they
+        // A closed context is one a completed compaction (or switch) opened: the same fact drives
+        // the deferred Trace rotation above and the "just compacted" compaction reason, but they
         // are separate meanings and stay separate fields. A file past the first was opened by
-        // a compaction too, so one with no completed turn yet — a model switch's eagerly opened
-        // file, or any new context the process died in before its first answer — is just as
-        // freshly compacted (read structurally, from the index, never from its records).
+        // a compaction too, so one with no completed turn yet — a file an older harness opened
+        // eagerly for a switch, or any new context the process died in before its first
+        // answer — is just as freshly compacted (read structurally, from the index, never from
+        // its records).
         fromCompaction: resumed.contextClosed || (located.index > 1 && resumed.sessionTurns === 0),
       },
       resumedHistory: resumed.renderMessages,
@@ -1294,7 +1313,7 @@ export class Agent {
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
               });
         const childSession = await childAgent.resumeSession({ sessionId });
-        return subagentHandleFor(childSession);
+        return subagentHandleFor(childSession, true);
       },
     };
 
@@ -1304,11 +1323,14 @@ export class Agent {
      * one hop from outer to inner); the first turn forwards the child's session_meta first
      * (including agent_state and other metadata) so the parent frontend can recognize the
      * nested session (for rendering, stats, approval visibility); the parent Trace skips
-     * these accordingly (the child Session has its own Trace, linked by session id).
+     * these accordingly (the child Session has its own Trace, linked by session id). A
+     * resumed child has already recorded its pointer in the parent Trace at spawn time, so
+     * it skips re-sending session_meta to avoid recording a duplicate subagent pointer in a
+     * later Task.
      */
-    function subagentHandleFor(childSession: Session): SubagentHandle {
+    function subagentHandleFor(childSession: Session, resumed = false): SubagentHandle {
       const hop: MessageOrigin = childSession.sessionId;
-      let metaSent = false;
+      let metaSent = resumed;
       return {
         sessionId: hop,
         // One-shot upfront meta for background launches (see SubagentHandle.takeMeta):
@@ -1381,6 +1403,35 @@ export class Agent {
         },
         setThinkingLevel(level) {
           childSession.thinkingLevel = level;
+        },
+        listToolCalls(targetSessionId) {
+          return targetSessionId && targetSessionId !== childSession.sessionId
+            ? childSession.listSubagentToolCalls(targetSessionId)
+            : childSession.listToolCalls();
+        },
+        listBackgroundCommands(targetSessionId) {
+          return targetSessionId && targetSessionId !== childSession.sessionId
+            ? childSession.listSubagentBackgroundCommands(targetSessionId)
+            : childSession.listBackgroundCommands();
+        },
+        killBackgroundCommand(processId, targetSessionId) {
+          return targetSessionId && targetSessionId !== childSession.sessionId
+            ? childSession.killSubagentBackgroundCommand(targetSessionId, processId)
+            : childSession.killBackgroundCommand(processId);
+        },
+        detachToolCall(toolCallId, targetSessionId) {
+          return targetSessionId && targetSessionId !== childSession.sessionId
+            ? childSession.detachSubagentToolCall(targetSessionId, toolCallId)
+            : childSession.detachToolCall(toolCallId);
+        },
+        listBackgroundSubagents() {
+          return childSession.listBackgroundSubagents();
+        },
+        abortBackgroundSubagentRun(nestedSessionId) {
+          return childSession.abortBackgroundSubagentRun(nestedSessionId);
+        },
+        onSubagentState(listener) {
+          childSession.onSubagentState(listener);
         },
         dispose() {
           return childSession.dispose();
@@ -1517,8 +1568,9 @@ export class Agent {
     // whatever MCP Servers are still pending on the Environment (publishing the connect
     // pair around the wait when there are any — at the first open that is every configured
     // server), resolves the toolset, publishes the toolset record, and builds the context's
-    // LLM object. The caller's `emit` decides where the records go live (the Session's
-    // first-run pump, or the engine's rotation pump).
+    // LLM object. The caller's `emit` decides when the records reach the stream: the Session's
+    // first-run pump yields them as they are published, the engine holds a rotation's until
+    // the context is open.
     const openAssembled = async (
       context: AssembledContext,
       emit: OpenContextOptions["emit"],

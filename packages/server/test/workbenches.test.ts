@@ -7,9 +7,23 @@
  *   under ui/ (no default document, nothing outside it) and dispatches to its handler, and its
  *   state persists on disk across a reload.
  * - Its own state write is not an edit: the revision holds and nothing is left staged.
+ * - It has three folders of its own — data and cache beside the Agent State, state at a short
+ *   path under the data root's `run/` — made when asked for, which its handler reads and writes
+ *   with Node's own `fs` (typed for it): what one side writes the other reads, and neither write
+ *   reloads it. It listens on a local socket in its state folder, and a socket path past the
+ *   103 bytes a Unix socket path holds is refused naming the limit.
+ * - An Agent named `aux` and a workbench named `report.v2`, made before such names were refused,
+ *   still open; a new Agent under a name Windows reserves is refused, and so is a new Project
+ *   named `projects`, the data root's folder of Projects (its other folders' names are free).
  * - With a configured model credential, it opens and runs Sessions the SDK's way, inside
  *   its own Project only, with allow-all: nobody is there to answer an ask. Its Sessions
  *   are archived with workbench provenance, including before their first run after a restart.
+ *   The Project's system Agent is neither listed nor opened: it runs no Sessions.
+ * - A Session that only talks can select its own model and deny-all: that model's tool call is denied
+ *   and the model reads the denial, while one opened without the option still runs its calls;
+ *   a mode that would wait for a person is refused by name.
+ * - The default Agent serves its preset alongside an authored workbench. Its history only
+ *   accepts revisions belonging to the requested workbench.
  * - Agent counts include installed workbenches and follow removal without a compiler load.
  * - A handler takes any body (a form only from the app's own pages) and sends back any
  *   content type, a stream as it is produced and a redirect relative to its mount, never the
@@ -21,6 +35,8 @@
  * An edited workbench:
  * - A file that disappears mid-read is a change, not a failed request.
  * - Concurrent first reads share the same loaded instance rather than replacing it for each reader.
+ * - Listed by id, one workbench loads alone and the Agent's others are not compiled; an unknown
+ *   id lists none.
  * - An edited folder is re-imported and committed once per loaded revision to the Agent State
  *   repository, made beside agent_state/ at the first load; a rollback restores a version's
  *   files exactly, keeps the state, and is itself the newest version.
@@ -37,21 +53,41 @@
  * - Adding a host method since authoring does not break a workbench.
  * - An unreadable type table is refused; removing it installs fresh types and recovers.
  * - Several contributed tabs are exposed in order.
- * - A tab outside ui/, a closed contribution slot and a malformed tab are each refused.
+ * - A tab outside ui/, a tab whose renderer is not an iframe (the retired `builtin` one, say),
+ *   a closed contribution slot and a malformed tab are each refused, naming the contribution
+ *   where it is the tab's.
  * - Pages with no tab get a hint in the API and status file; adding a tab clears it.
- * - Removing a workbench removes its folder and its versions are no longer listed.
+ * - Its folders are at the agent level unless it names another. Installed from a plugin, it also
+ *   has a server and a machine level, the same for every copy of the app, and removing one copy
+ *   leaves them; made in place, a shared level is refused naming the agent level.
+ * - Removing a workbench removes its folder, its data, cache and state folders, and its versions
+ *   are no longer listed; another workbench's data stays.
  * - A legacy Workflow package loads through the new route after one-time conversion, with its state intact.
+ *
+ * With an engine a plugin contributes to `AgentStateHistoryModule.engines`:
+ * - A large workbench's load is written by it, and a restore read through it; the restore a
+ *   member asked for is authored under their display name.
  *
  * Every load runs the TypeScript compiler, so the loaded-once group shares one app and one
  * compile; each editing scenario gets an Agent of its own within the editing group's one app.
  * Keep independent edits in separate cases: six or seven compiler runs under one deadline
  * raced the coverage runner even though each individual operation completed normally.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { agentDir, agentStateDir } from "@prismshadow/penguin-core";
-import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
+import {
+  agentDir,
+  agentStateDir,
+  createAgent,
+  runDir,
+  serverAppDir,
+  sharedWorkbenchDirs,
+  workbenchStateDir,
+  type PluginTables,
+} from "@prismshadow/penguin-core";
+import { parseManifest } from "@prismshadow/penguin-core/kernel";
+import type { IfaceTable, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import type {
   WorkbenchInfo,
   WorkbenchVersion,
@@ -60,8 +96,22 @@ import type {
   ArchivedSessionsResponse,
   AgentsResponse,
 } from "../src/api/types.js";
-import { apiClient, createTestApp, provisionUser } from "./helpers.js";
+import nodeFs from "node:fs";
+import git from "isomorphic-git";
+import type { AgentStateEngine, AgentStateEngineSource } from "@prismshadow/penguin-core/plugin";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
+import { builtinEngine } from "@prismshadow/penguin-library-workbench/repo";
+import {
+  apiClient,
+  createTestApp,
+  loginAdmin,
+  PRESET_WORKBENCH_HOOK_MS,
+  provisionUser,
+  restartTestApp,
+  waitFor,
+} from "./helpers.js";
 import type { TestApp } from "./helpers.js";
+import { MOCK_MODEL_ID, requestText, startMockLLM } from "./live-session.js";
 
 const PROJECT = "owner-wf";
 const AGENT = "default_agent";
@@ -96,16 +146,20 @@ function packageJson(modules: unknown[] = [MANIFEST], extra: Record<string, unkn
 }
 
 function indexSource(greeting: string): string {
-  // These handlers only use ES2022 APIs. Loading the DOM declarations on every fixture
-  // compilation adds work without exercising another part of the workbench contract.
+  // These handlers only use ES2022 APIs and Node's own modules, which the server types for
+  // every workbench. Loading the DOM declarations on every fixture compilation adds work
+  // without exercising another part of the workbench contract.
   return `/// <reference no-default-lib="true" />
 /// <reference lib="es2022" />
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import net from "node:net";
+import path from "node:path";
 import type { WorkbenchPackage } from "@prismshadow/penguin-server/plugin";
 
 export default {
   modules: {
     Workbench: {
-      create({ use }) {
+      create({ use, pageId }) {
         const host = use.host;
         let releaseEvents: (() => void) | undefined;
         return {
@@ -118,7 +172,22 @@ export default {
                   // No argument at all is this Agent: the rendered types keep the parameter optional.
                   const opened = await (agent ? host.createSession({ agentId: agent }) : host.createSession()).catch((e: Error) => e.message);
                   const ran = await host.run(req.query["session"] ?? "", [{ text: "hi" }]).catch((e: Error) => e.message);
-                  return { body: { opened, ran, agents: host.listAgents().map((a) => a.agentId) } };
+                  return { body: { opened, ran, pageId, hostPageId: host.pageId, agents: host.listAgents().map((a) => a.agentId) } };
+                }
+                if (req.path === "/talk") {
+                  // The mode is whatever the page sent, cast past its type as plain JavaScript could.
+                  const mode = req.query["mode"];
+                  const modelId = req.query["model"];
+                  const opened = await host
+                    .createSession({
+                      ...(mode === undefined ? {} : { approvalMode: mode as "deny-all" }),
+                      ...(modelId ? { model: { provider: "custom", modelId } } : {}),
+                    })
+                    .catch((e: Error) => e.message);
+                  if (typeof opened !== "string") {
+                    await host.run(opened.sessionId, [{ text: "read the probe: " + (mode ?? "default") }]);
+                  }
+                  return { body: { opened } };
                 }
                 if (req.path === "/page") {
                   const headers: Record<string, string> = { "content-type": "text/html; charset=utf-8", "set-cookie": "x=1" };
@@ -150,6 +219,49 @@ export default {
                 if (req.path === "/moved") {
                   const headers: Record<string, string> = { location: "page" };
                   return { status: 302, headers };
+                }
+                if (req.path === "/files" && req.method === "POST") {
+                  // The page saves a document the Agent edits with its own file tools: Node's
+                  // own fs on the workbench's data folder, behind a route of its own.
+                  const paths = host.dataPaths();
+                  const at = path.join(paths.dataDir, "decks", "a.json");
+                  await mkdir(path.dirname(at), { recursive: true });
+                  await writeFile(at, JSON.stringify(req.body));
+                  return { body: { at, size: (await stat(at)).size, paths } };
+                }
+                if (req.path === "/files") {
+                  const at = path.join(host.dataPaths().dataDir, "notes", "agent.md");
+                  return { body: { notes: await readFile(at, "utf8").catch(() => null) } };
+                }
+                if (req.path === "/levels") {
+                  // Every level this copy of the app has, and why a level it has none of is refused.
+                  const ask = (level: "agent" | "server" | "machine") => {
+                    try {
+                      return host.dataPaths(level);
+                    } catch (e) {
+                      return (e as Error).message;
+                    }
+                  };
+                  return { body: { default: host.dataPaths(), agent: ask("agent"), server: ask("server"), machine: ask("machine") } };
+                }
+                if (req.path === "/socket") {
+                  // A local socket in the state folder: listen, connect, and say what came back.
+                  const level = req.query["level"] as "agent" | "server" | undefined;
+                  const at = host.socketPath("t.sock", level);
+                  let tooLong: string | null = null;
+                  try {
+                    host.socketPath("x".repeat(120));
+                  } catch (e) {
+                    tooLong = (e as Error).message;
+                  }
+                  const server = net.createServer((socket) => socket.end("pong"));
+                  await new Promise<void>((resolve) => server.listen(at, resolve));
+                  const reply = await new Promise<string>((resolve) => {
+                    let text = "";
+                    net.connect(at).on("data", (chunk) => (text += chunk.toString())).on("end", () => resolve(text));
+                  });
+                  await new Promise<void>((resolve) => server.close(() => resolve()));
+                  return { body: { at, reply, tooLong } };
                 }
                 if (req.path === "/count" && req.method === "POST") {
                   const n = (((host.getState() ?? {}) as { count?: number }).count ?? 0) + 1;
@@ -196,7 +308,7 @@ function packageJsonWithPenguinIcon(): string {
 
 /** An app with the owner's Project and the demo workbench written into its default Agent. */
 async function workbenchApp() {
-  const t = await createTestApp();
+  const t = await createTestApp({ preinstallRsiWorkbench: true });
   const a = await provisionUser(t.app, "owner");
   const owner = apiClient(t.app, a.cookie);
   const created = await owner.post("/api/projects", { projectId: PROJECT, name: "wf" });
@@ -212,6 +324,13 @@ async function listOf(owner: ReturnType<typeof apiClient>, base = BASE): Promise
   return ((await res.json()) as { workbenches: WorkbenchInfo[] }).workbenches;
 }
 
+/** Read the demo by its installed id; the default Agent also owns its preset workbenches. */
+async function demoOf(owner: ReturnType<typeof apiClient>): Promise<WorkbenchInfo> {
+  const [demo] = await listOf(owner, `${BASE}?id=demo`);
+  expect(demo?.id).toBe("demo");
+  return demo!;
+}
+
 // Most of these run the TypeScript compiler, several times each: on a CI runner a single test
 // can pass 5s, the default POSIX limit, without anything being wrong.
 describe("a loaded workbench", { timeout: 30_000 }, () => {
@@ -222,25 +341,25 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
   /** The demo as its one load left it. */
   let wf: WorkbenchInfo;
 
-  // The shared fixture performs the first real compiler load: use the integration budget.
+  // The shared fixture performs the first real compiler load, beside the preset workbench every
+  // Project it creates installs: use that budget.
   beforeAll(async () => {
     ({ t, owner, ownerCookie, dir } = await workbenchApp());
-    [wf] = (await listOf(owner)) as [WorkbenchInfo];
-  }, 30_000);
+    wf = await demoOf(owner);
+  }, PRESET_WORKBENCH_HOOK_MS);
   afterAll(async () => {
     await t.cleanup();
   });
 
-  const list = () => listOf(owner);
   /** The count after one more POST: the handler's state as it now stands. */
   const count = async (): Promise<number> =>
     ((await (await owner.post(`${BASE}/demo/api/count`, {})).json()) as { count: number }).count;
 
   it("checks and transpiles the TypeScript, boots the tree, serves its UI and dispatches to its handler", async () => {
     expect(wf).toMatchObject({ id: "demo", name: "Demo", version: "1.0.0", error: null });
-    expect(wf!.uiRev).toMatch(/^[0-9a-f]{12}$/);
+    expect(wf.uiRev).toMatch(/^[0-9a-f]{12}$/);
     // The tab is the contribution, its page path turned into the URL it is served from.
-    expect(wf!.tabs).toEqual([
+    expect(wf.tabs).toEqual([
       {
         ...TAB,
         renderer: { iframe: { src: `${BASE}/demo/ui/index.html` } },
@@ -249,12 +368,12 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     // The emitted code lives in a dot-directory: no part of the revision or the versions.
     // Beside it, what the load came to — the Agent's only view of it is its own files.
     expect((await fs.readdir(path.join(dir, ".build"))).sort()).toEqual(
-      [wf!.revision, "status.json"].sort(),
+      [wf.revision, "status.json"].sort(),
     );
     expect(JSON.parse(await fs.readFile(path.join(dir, ".build", "status.json"), "utf8"))).toEqual({
       ok: true,
-      revision: wf!.revision,
-      checkedAt: wf!.loadedAt,
+      revision: wf.revision,
+      checkedAt: wf.loadedAt,
       error: null,
       tabs: ["board"],
       hints: [],
@@ -293,17 +412,169 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     });
   });
 
+  it("lists both workbenches and scopes each history and rollback to its installed id", async () => {
+    const installed = await listOf(owner);
+    const preset = installed.find((workbench) => workbench.id === "benchmark");
+    expect(preset).toMatchObject({ error: null });
+    expect(installed.find((workbench) => workbench.id === "demo")).toMatchObject({
+      revision: wf.revision,
+      error: null,
+    });
+    for (const workbench of [wf, preset!]) {
+      const history = await owner.get(`${BASE}/${workbench.id}/history`);
+      expect(history.status).toBe(200);
+      expect(await history.json()).toMatchObject({ versions: [{ revision: workbench.revision }] });
+    }
+    const otherRevision = await owner.post(`${BASE}/demo/rollback`, { revision: preset!.revision });
+    expect(otherRevision.status).toBe(404);
+    expect((await demoOf(owner)).revision).toBe(wf.revision);
+  });
+
   it("does not treat its own state write as an edit: the revision holds and nothing is staged", async () => {
-    const [before] = await list();
+    const before = await demoOf(owner);
     // Writing state used to leave a `state.json.tmp` behind, which the watcher read as an
     // edit (recompiling the workbench and tearing down the tree that had just written it) and
     // the revision hash read as content.
     await count();
-    const [after] = await list();
-    expect(after!.revision).toBe(before!.revision);
-    expect(after!.loadedAt).toBe(before!.loadedAt);
+    const after = await demoOf(owner);
+    expect(after.revision).toBe(before.revision);
+    expect(after.loadedAt).toBe(before.loadedAt);
     const left = (await fs.readdir(dir)).filter((n) => n.includes("tmp"));
     expect(left).toEqual([]);
+  });
+
+  it("has three folders of its own, read and written with Node's fs: the Agent reads what the handler wrote, and neither write is an edit", async () => {
+    const before = await demoOf(owner);
+    const agent = agentDir(t.root, PROJECT, AGENT);
+    const expected = {
+      dataDir: path.join(agent, "app", "data", "demo"),
+      cacheDir: path.join(agent, "app", "cache", "demo"),
+      stateDir: workbenchStateDir(t.root, PROJECT, AGENT, "demo"),
+    };
+
+    const saved = await owner.post(`${BASE}/demo/api/files`, { title: "A" });
+    expect(saved.status, await saved.clone().text()).toBe(200);
+    const { at, size, paths } = (await saved.json()) as {
+      at: string;
+      size: number;
+      paths: typeof expected;
+    };
+    expect(paths).toEqual(expected);
+    for (const dir of Object.values(paths)) expect((await fs.stat(dir)).isDirectory()).toBe(true);
+    // The state folder sits at a short path of its own, beside no Agent folder.
+    expect(paths.stateDir.startsWith(path.join(t.root, "run") + path.sep)).toBe(true);
+    // The path the handler names is where the Agent finds its write.
+    expect(at).toBe(path.join(expected.dataDir, "decks", "a.json"));
+    expect(size).toBe(13);
+    expect(await fs.readFile(at, "utf8")).toBe('{"title":"A"}');
+
+    // The Agent writes a second file with its own file tools; the handler reads it.
+    await fs.mkdir(path.join(expected.dataDir, "notes"), { recursive: true });
+    await fs.writeFile(path.join(expected.dataDir, "notes", "agent.md"), "from the Agent");
+    expect(await (await owner.get(`${BASE}/demo/api/files`)).json()).toEqual({
+      notes: "from the Agent",
+    });
+
+    // Past the watcher's settle time, the same load still serves: no reload, no new version.
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    const after = await demoOf(owner);
+    expect(after.revision).toBe(before.revision);
+    expect(after.loadedAt).toBe(before.loadedAt);
+    expect(after.error).toBeNull();
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "listens on a local socket in its state folder, and a socket path past the limit is refused naming it",
+    async (ctx) => {
+      const state = workbenchStateDir(t.root, PROJECT, AGENT, "demo");
+      // A temp folder as long as macOS's leaves no room: the limit is the case below.
+      if (Buffer.byteLength(path.join(state, "t.sock")) > 103) ctx.skip();
+      const res = await owner.get(`${BASE}/demo/api/socket`);
+      expect(res.status, await res.clone().text()).toBe(200);
+      const body = (await res.json()) as { at: string; reply: string; tooLong: string };
+      expect(body.at).toBe(path.join(state, "t.sock"));
+      expect(body.reply).toBe("pong");
+      expect(body.tooLong).toMatch(/a Unix socket path holds at most 103/);
+    },
+  );
+
+  it("an Agent named aux and a workbench named report.v2, made before such names were refused, still open", async () => {
+    // A Project of its own, so the shared Project's Agent list stays as the other cases expect.
+    const project = "owner-odd";
+    const created = await owner.post("/api/projects", { projectId: project, name: "odd" });
+    expect(created.status, await created.text()).toBe(201);
+    // Made the way the CLI or an older server made them, straight on disk.
+    await createAgent({ root: t.root, projectId: project, agentId: "aux" });
+    const old = path.join(agentStateDir(t.root, project, "aux"), "workbenches", "report.v2");
+    await writeDemo(old);
+
+    const agents = (await (
+      await owner.get(`/api/projects/${project}/agents`)
+    ).json()) as AgentsResponse;
+    expect(agents.agents.map((a) => a.agentId)).toContain("aux");
+    expect((await owner.get(`/api/projects/${project}/agents/aux/config`)).status).toBe(200);
+    const route = `/api/projects/${project}/agents/aux/workbenches`;
+    const [loaded] = await listOf(owner, route);
+    expect(loaded).toMatchObject({ id: "report.v2", error: null });
+    const res = await owner.get(`${route}/report.v2/api/greet`);
+    expect(await res.json()).toMatchObject({ greeting: "hello", path: "/greet" });
+  });
+
+  // Three new Projects, each installing the preset workbench of this suite's app.
+  it(
+    "takes a new Project named after the data root's own folders, and refuses only projects",
+    async () => {
+      const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+      // Projects are folders of projects/ now: the data root's top level takes no id.
+      await fs.mkdir(path.join(t.root, "plugins"), { recursive: true });
+      for (const projectId of ["app", "run", "plugins"]) {
+        expect((await admin.post("/api/projects", { projectId, name: projectId })).status).toBe(
+          201,
+        );
+      }
+      const res = await admin.post("/api/projects", { projectId: "projects", name: "projects" });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: { code: "invalid_project_id" } });
+    },
+    PRESET_WORKBENCH_HOOK_MS,
+  );
+
+  it("refuses a new Agent under a name Windows reserves", async () => {
+    for (const agentId of ["nul", "com1"]) {
+      const res = await owner.post(`/api/projects/${PROJECT}/agents`, { agentId });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: { code: "invalid_agent_id" } });
+      await expect(fs.stat(agentDir(t.root, PROJECT, agentId))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    }
+  });
+
+  it("isolates host.createSession when a second app boots in the same process", async () => {
+    const other = await createTestApp();
+    try {
+      const configured = await owner.put(`/api/projects/${PROJECT}/models`, {
+        defaultModel: { provider: "custom", modelId: "workbench-iso" },
+        models: [
+          {
+            provider: "custom",
+            modelId: "workbench-iso",
+            clientType: "openai",
+            baseUrl: "https://workbench.invalid/v1",
+            apiKey: "sk-workbench-iso",
+            contextWindow: 128000,
+          },
+        ],
+      });
+      expect(configured.status).toBe(200);
+      const res = await owner.get(`${BASE}/demo/api/open`);
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { opened: { sessionId: string } };
+      expect(t.deps.sessionsRepo.findById(body.opened.sessionId)).not.toBeNull();
+      expect(other.deps.sessionsRepo.findById(body.opened.sessionId)).toBeNull();
+    } finally {
+      await other.cleanup();
+    }
   });
 
   it("opens and runs Sessions the SDK's way, inside its own Project only", async () => {
@@ -327,14 +598,28 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     expect(await res.json()).toEqual({
       opened: "createSession: this Project has no Agent 'nobody'",
       ran: "run: this Project has no Session 'not-a-session'",
+      pageId: wf.pageId,
+      hostPageId: wf.pageId,
       agents: [AGENT],
     });
+    const system = (await (await owner.get(`${BASE}/demo/api/open?agent=system_agent`)).json()) as {
+      opened: unknown;
+    };
+    expect(system.opened).toBe("The system Agent owns the system apps and runs no Sessions.");
+    expect(t.deps.sessionsRepo.listByAgent(PROJECT, "system_agent")).toEqual([]);
     const own = (await (await owner.get(`${BASE}/demo/api/open`)).json()) as {
       opened: { sessionId: string };
+      pageId: string;
+      hostPageId: string;
     };
     // Assert the Session the workbench caller receives, including its unattended approval
-    // mode, rather than the arguments of an internal service or a missing ambient key.
+    // mode, rather than the arguments of an internal service or a missing ambient key. The
+    // source is the page's own id: the page is what opened it, and its id is what tells this
+    // page's Sessions from another page's.
+    expect(wf.pageId).toMatch(/^page-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-[0-9a-f]{8}$/);
     expect(own).toMatchObject({
+      pageId: wf.pageId,
+      hostPageId: wf.pageId,
       opened: {
         sessionId: expect.any(String),
         projectId: PROJECT,
@@ -342,7 +627,7 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
         provider: "custom",
         modelId: "workbench-test",
         approvalMode: "allow-all",
-        source: "workbench",
+        source: wf.pageId,
         archived: true,
       },
     });
@@ -353,6 +638,10 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
         `/api/me/archived-sessions?source=workbench&projectId=${PROJECT}&workspace=temp&limit=100`,
       )
     ).json()) as ArchivedSessionsResponse;
+    // A Session that never ran records its source in session_meta, which its first run writes:
+    // with the in-process registry dropped, what is left is the row's client hint, and that
+    // names the kind (`unrunSource`), not the page. A page's id is the archive's `workbench`
+    // filter all the same — the page is what opened it.
     expect(archived.sessions).toEqual(
       expect.arrayContaining([expect.objectContaining({ sessionId, source: "workbench" })]),
     );
@@ -362,7 +651,85 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     expect(active.sessions.map((s: { sessionId: string }) => s.sessionId)).not.toContain(sessionId);
     expect((await owner.patch(`/api/sessions/${sessionId}`, { archived: false })).status).toBe(200);
     const kept = (await (await owner.get(`/api/sessions/${sessionId}`)).json()) as SessionResponse;
+    // Same reason as the archive listing above: the registry was dropped and this Session never
+    // ran, so the row's client hint is what is left to read — the kind, not the page.
     expect(kept.session).toMatchObject({ source: "workbench", archived: false });
+  });
+
+  it("opens a Session that only talks with deny-all: its tool calls are denied, while a Session opened without the option runs them", async () => {
+    const probe = path.join(t.root, "approval-probe.txt");
+    await fs.writeFile(probe, "the probe was read");
+    // The model reads the probe once per Session, then answers; a request that does not come
+    // from a Session's turn (a title, say) gets plain text.
+    const mock = await startMockLLM((n) => {
+      const sent = requestText(mock.requests[n - 1]!);
+      const mode = /read the probe: ([a-z-]+)/.exec(sent)?.[1];
+      if (mode === undefined) return "A title";
+      if (sent.includes('"tool_result"')) return "done";
+      return { toolUse: { id: `toolu_${mode}`, name: "read_file", input: { file_path: probe } } };
+    });
+    try {
+      const talkModel = "claude-bento-quiet";
+      const configured = await owner.put(`/api/projects/${PROJECT}/models`, {
+        defaultModel: { provider: "custom", modelId: MOCK_MODEL_ID },
+        models: [MOCK_MODEL_ID, talkModel].map((modelId) => ({
+          provider: "custom",
+          modelId,
+          apiKey: "sk-mock",
+          baseUrl: mock.url,
+          contextWindow: 200_000,
+        })),
+      });
+      expect(configured.status).toBe(200);
+      /** What the model was told the tool call came to, once the Session's turn has ended. */
+      const talk = async (mode?: string, model?: string) => {
+        const query = new URLSearchParams({
+          ...(mode ? { mode } : {}),
+          ...(model ? { model } : {}),
+        });
+        const res = await owner.get(`${BASE}/demo/api/talk?${query}`);
+        const { opened } = (await res.json()) as {
+          opened: { sessionId: string; approvalMode: string } | string;
+        };
+        if (typeof opened === "string") return { opened, toolResult: null };
+        await waitFor(() => t.deps.manager.statusOf(opened.sessionId) === "idle", 20_000);
+        const answered = mock.requests.find((req) => {
+          const text = requestText(req);
+          return text.includes('"tool_result"') && text.includes(`toolu_${mode ?? "default"}`);
+        });
+        return {
+          opened,
+          model: answered?.model,
+          toolResult: answered ? requestText(answered) : null,
+        };
+      };
+
+      const quiet = await talk("deny-all", talkModel);
+      expect(quiet.opened).toMatchObject({
+        provider: "custom",
+        modelId: talkModel,
+        approvalMode: "deny-all",
+        source: expect.stringMatching(/^page-/),
+      });
+      expect(quiet.model).toBe(talkModel);
+      expect(quiet.toolResult).toContain("Tool call denied by user.");
+      expect(quiet.toolResult).not.toContain("the probe was read");
+
+      const working = await talk();
+      expect(working.opened).toMatchObject({
+        approvalMode: "allow-all",
+        source: expect.stringMatching(/^page-/),
+      });
+      expect(working.toolResult).toContain("the probe was read");
+      expect(working.toolResult).not.toContain("Tool call denied");
+
+      // Nobody watches a workbench Session: a mode that asks a person is refused, by name.
+      expect((await talk("always-ask")).opened).toBe(
+        'createSession: approvalMode is "allow-all" or "deny-all", not "always-ask"',
+      );
+    } finally {
+      await mock.close();
+    }
   });
 
   it("hands a handler any body and sends back any content type; JSON stays the default", async () => {
@@ -535,13 +902,22 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
   let dir: string;
   let editors = 0;
   let agentId: string;
+  let existingPlugins: PluginTables;
   const logged: string[] = [];
 
   beforeAll(async () => {
-    t = await createTestApp({ log: (line) => logged.push(line) });
-    owner = apiClient(t.app, (await provisionUser(t.app, "owner")).cookie);
+    const log = (line: string) => logged.push(line);
+    t = await createTestApp({ durableDatabase: true, log });
+    const { cookie } = await provisionUser(t.app, "owner");
+    owner = apiClient(t.app, cookie);
     const created = await owner.post("/api/projects", { projectId: PROJECT, name: "wf" });
     expect(created.status, await created.text()).toBe(201);
+    existingPlugins = await t.deps.projectConfigService.getPluginTables(PROJECT);
+    const tables = [existingPlugins.all, ...Object.values(existingPlugins.machines)];
+    expect(tables.every((table) => !("@penguinharness/agent-state-git" in table))).toBe(true);
+    // Agents created after this cold boot inherit the existing Project's history configuration.
+    t = await restartTestApp(t, { log });
+    owner = apiClient(t.app, cookie);
   });
   afterAll(async () => {
     await t.cleanup();
@@ -569,6 +945,32 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     expect(results.every(([w]) => w?.error === null)).toBe(true);
     expect(new Set(results.map(([w]) => w!.loadedAt)).size).toBe(1);
     expect((await list())[0]?.loadedAt).toBe(results[0]![0]!.loadedAt);
+  });
+
+  it("lists one workbench by id and loads that one alone", async () => {
+    const other = path.join(path.dirname(dir), "other");
+    await writeDemo(other);
+    // Only the HTTP read is under test. A native watcher can separately build a sibling
+    // when the fixture's creation events arrive during the requested compile.
+    const watcher = vi.spyOn(nodeFs, "watch").mockImplementationOnce(() => {
+      throw new Error("Native notifications are unavailable for this query");
+    });
+    let res: Response;
+    try {
+      res = await owner.get(`${base}?id=demo`);
+    } finally {
+      watcher.mockRestore();
+    }
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { workbenches: WorkbenchInfo[]; enabled: boolean };
+    expect(body.workbenches.map((w) => [w.id, w.error])).toEqual([["demo", null]]);
+    expect(body.enabled).toBe(true);
+    // Never compiled: a load writes its output and its status under `.build/`.
+    await expect(fs.stat(path.join(other, ".build"))).rejects.toMatchObject({ code: "ENOENT" });
+    const none = (await (await owner.get(`${base}?id=missing`)).json()) as {
+      workbenches: WorkbenchInfo[];
+    };
+    expect(none.workbenches).toEqual([]);
   });
 
   async function reload(): Promise<WorkbenchInfo> {
@@ -615,6 +1017,18 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     const v2 = await reload();
     expect(v2.revision).not.toBe(v1!.revision);
     expect(v2.uiRev).not.toBe(v1!.uiRev);
+    const gitdir = path.join(agent, "agent_state.git");
+    const [latest, initial] = await git.log({ fs: nodeFs, gitdir, depth: 2 });
+    expect(latest!.commit.parent).toContain(initial!.oid);
+    expect(latest!.commit.message).toContain("workbench demo");
+    const { blob } = await git.readBlob({
+      fs: nodeFs,
+      gitdir,
+      oid: latest!.oid,
+      filepath: "workbenches/demo/ui/index.html",
+    });
+    expect(Buffer.from(blob).toString("utf8")).toBe("<h1>demo v2</h1>");
+    expect(await t.deps.projectConfigService.getPluginTables(PROJECT)).toEqual(existingPlugins);
     expect(
       (await (await owner.get(`${base}/demo/api/`)).json()) as { greeting: string },
     ).toMatchObject({
@@ -820,6 +1234,24 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     expect(await reloadError()).toContain("renderer.iframe.src must be a file under ui/");
   });
 
+  it("refuses a tab whose renderer is not an iframe, naming it, and keeps the previous instance serving", async () => {
+    await list();
+    await writeContributions({
+      "WebModule.sessionTabs": [
+        TAB,
+        {
+          ...TAB,
+          id: "demo.evaluation",
+          key: "evaluation",
+          renderer: { builtin: "SelfEvolutionWorkbench" },
+        },
+      ],
+    });
+    const error = await reloadError();
+    expect(error).toContain("contribution 'demo.evaluation'");
+    expect(error).toContain("renderer must be");
+  });
+
   it("refuses a closed contribution slot and keeps the previous instance serving", async () => {
     await list();
     await writeContributions({
@@ -830,7 +1262,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
           path: "/p",
           nav: "main",
           admin: false,
-          renderer: { builtin: "x" },
+          renderer: { iframe: { src: "/p.html", namespace: "demo" } },
         },
       ],
     });
@@ -897,7 +1329,106 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     expect(((await reload()) as { hints: string[] }).hints).toEqual([]);
   });
 
-  it("removes the folder on request, and its versions are no longer listed", async () => {
+  it("keeps its files at the agent level by default; installed from a plugin it also has a server and a machine level, which every copy shares and no removal takes", async () => {
+    const machineHome = path.join(t.root, "machine-home");
+    const before = process.env.PENGUIN_MACHINE_HOME;
+    process.env.PENGUIN_MACHINE_HOME = machineHome;
+    try {
+      // Two Agents with the same plugin's workbench, installed before their first load.
+      const receipt = JSON.stringify({
+        name: "demo",
+        plugin: "demo-plugin",
+        version: "2026.11.19.1",
+        files: [],
+      });
+      await fs.writeFile(path.join(dir, ".plugin.json"), receipt);
+      const twin = `${agentId}_twin`;
+      expect((await owner.post(`/api/projects/${PROJECT}/agents`, { agentId: twin })).status).toBe(
+        201,
+      );
+      const twinDir = path.join(agentStateDir(t.root, PROJECT, twin), "workbenches", "demo");
+      await writeDemo(twinDir);
+      await fs.writeFile(path.join(twinDir, ".plugin.json"), receipt);
+      type Levels = Record<"default" | "agent" | "server" | "machine", Record<string, string>>;
+      const levelsOf = async (agent: string): Promise<Levels> => {
+        const res = await owner.get(
+          `/api/projects/${PROJECT}/agents/${agent}/workbenches/demo/api/levels`,
+        );
+        expect(res.status, await res.clone().text()).toBe(200);
+        return (await res.json()) as Levels;
+      };
+      const mine = await levelsOf(agentId);
+      const theirs = await levelsOf(twin);
+
+      const agentLevel = path.join(agentDir(t.root, PROJECT, agentId), "app");
+      expect(mine.default).toEqual(mine.agent);
+      expect(mine.agent).toEqual({
+        dataDir: path.join(agentLevel, "data", "demo"),
+        cacheDir: path.join(agentLevel, "cache", "demo"),
+        stateDir: workbenchStateDir(t.root, PROJECT, agentId, "demo"),
+      });
+      expect(mine.server).toEqual(
+        sharedWorkbenchDirs(
+          serverAppDir(t.root),
+          path.join(runDir(t.root), "server"),
+          "demo-plugin",
+          "demo",
+        ),
+      );
+      expect(mine.machine).toEqual(
+        sharedWorkbenchDirs(machineHome, path.join(machineHome, "run"), "demo-plugin", "demo"),
+      );
+      // The other copy of the app has its own agent level and the same shared ones.
+      expect(theirs.agent.dataDir).not.toBe(mine.agent.dataDir);
+      expect(theirs.server).toEqual(mine.server);
+      expect(theirs.machine).toEqual(mine.machine);
+      for (const level of [mine.agent, mine.server, mine.machine]) {
+        for (const folder of Object.values(level)) {
+          expect((await fs.stat(folder)).isDirectory()).toBe(true);
+        }
+      }
+
+      // A local socket at the server level, where the path is short enough to hold one.
+      const serverSocket = path.join(mine.server.stateDir!, "t.sock");
+      if (process.platform !== "win32" && Buffer.byteLength(serverSocket) <= 103) {
+        const res = await owner.get(`${base}/demo/api/socket?level=server`);
+        expect(await res.json()).toMatchObject({ at: serverSocket, reply: "pong" });
+      }
+
+      // Removing one copy takes its agent level and leaves what every copy shares.
+      await fs.writeFile(path.join(mine.server.dataDir!, "weights.bin"), "w");
+      await fs.writeFile(path.join(mine.machine.dataDir!, "server.bin"), "m");
+      expect((await owner.delete(`${base}/demo`)).status).toBe(204);
+      await expect(fs.stat(mine.agent.dataDir!)).rejects.toMatchObject({ code: "ENOENT" });
+      expect(await fs.readFile(path.join(mine.server.dataDir!, "weights.bin"), "utf8")).toBe("w");
+      expect(await fs.readFile(path.join(mine.machine.dataDir!, "server.bin"), "utf8")).toBe("m");
+      expect((await fs.stat(mine.server.stateDir!)).isDirectory()).toBe(true);
+    } finally {
+      if (before === undefined) delete process.env.PENGUIN_MACHINE_HOME;
+      else process.env.PENGUIN_MACHINE_HOME = before;
+    }
+  });
+
+  it("made in place, it has the agent level only: a shared level is refused, naming the agent level", async () => {
+    const res = await owner.get(`${base}/demo/api/levels`);
+    expect(res.status, await res.clone().text()).toBe(200);
+    const levels = (await res.json()) as Record<string, unknown>;
+    expect(levels.default).toEqual(levels.agent);
+    for (const shared of ["server", "machine"]) {
+      expect(levels[shared]).toMatch(/was made in place: keep its files at the agent level/);
+    }
+  });
+
+  it("removes the folder and its data on request, and its versions are no longer listed", async () => {
+    const app = path.join(agentDir(t.root, PROJECT, agentId), "app");
+    // What the workbench and its Agent wrote beside the State, and another workbench's data.
+    for (const rel of ["data/demo/decks/a.json", "cache/demo/thumb.png", "data/other/keep.md"]) {
+      await fs.mkdir(path.dirname(path.join(app, rel)), { recursive: true });
+      await fs.writeFile(path.join(app, rel), "x");
+    }
+    const state = workbenchStateDir(t.root, PROJECT, agentId, "demo");
+    await fs.mkdir(state, { recursive: true });
+    await fs.writeFile(path.join(state, "dev.lock"), "x");
     const count = async () => {
       const response = (await (
         await owner.get(`/api/projects/${PROJECT}/agents`)
@@ -911,9 +1442,135 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     expect(await count()).toBe(0);
     expect(await list()).toEqual([]);
     await expect(fs.stat(dir)).rejects.toThrow();
+    // Its data, cache and state went with it, so a workbench made again under this id starts empty.
+    await expect(fs.stat(path.join(app, "data", "demo"))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(fs.stat(path.join(app, "cache", "demo"))).rejects.toMatchObject({
+      code: "ENOENT",
+    });
+    await expect(fs.stat(state)).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await fs.readFile(path.join(app, "data", "other", "keep.md"), "utf8")).toBe("x");
     expect((await owner.get(`${base}/demo/api/`)).status).toBe(404);
     expect((await owner.delete(`${base}/demo`)).status).toBe(404);
     // The removal is a commit of its own: the history walk stops there.
     expect(await versions()).toEqual([]);
+  });
+});
+
+describe("an engine a plugin contributes", { timeout: 30_000 }, () => {
+  it("writes a load's version, reads the history and a restore, and the member's restore is under their name", async () => {
+    const calls: string[] = [];
+    const engine: AgentStateEngine = {
+      name: "recording",
+      fasterFrom: { commit: 40, read: 40 },
+      commit: (c) => {
+        calls.push("commit");
+        return builtinEngine.commit(c);
+      },
+      readBlobs: (at, oids) => {
+        calls.push("readBlobs");
+        return builtinEngine.readBlobs(at, oids);
+      },
+    };
+    let cacheDir = "";
+    const source: AgentStateEngineSource = (host) => {
+      cacheDir = host.cacheDir;
+      return engine;
+    };
+    const module: ModuleDef = {
+      manifest: parseManifest({
+        name: "RecordingEngine",
+        requires: {},
+        provides: {},
+        contributes: {
+          "AgentStateHistoryModule.engines": [{ id: "recording.engine", name: "recording" }],
+        },
+        children: [],
+      }),
+      create: () => ({ api: {}, bind: { "recording.engine": source } }),
+    };
+    const plugins = new PluginHost();
+    plugins.use({ specifier: "recording-engine", modules: [module], replaces: [] });
+    const logged: string[] = [];
+    const t = await createTestApp({ plugins, log: (line) => logged.push(line) });
+    try {
+      const owner = apiClient(t.app, (await provisionUser(t.app, "owner")).cookie);
+      expect((await owner.post("/api/projects", { projectId: PROJECT, name: "wf" })).status).toBe(
+        201,
+      );
+      const dir = path.join(agentStateDir(t.root, PROJECT, AGENT), "workbenches", "demo");
+      await writeDemo(dir);
+      // Large enough that a commit and a restore are worth handing to this engine (`fasterFrom`).
+      for (let i = 0; i < 40; i++) {
+        await fs.writeFile(path.join(dir, "ui", `page-${i}.html`), `<p>${i}</p>`);
+      }
+      expect(cacheDir).toBe(path.join(t.root, "cache", "recording.engine"));
+      await waitFor(() => logged.some((line) => line.includes("recording records Agent State")));
+
+      const demo = await demoOf(owner);
+      expect(calls).toEqual(["commit"]);
+      await fs.writeFile(path.join(dir, "ui", "index.html"), "<h1>demo v2</h1>");
+      await owner.post(`${BASE}/demo/reload`);
+      expect(
+        (await owner.put("/api/me/profile", { displayName: "Ada Lovelace" })).status,
+      ).toBeLessThan(300);
+      const back = await owner.post(`${BASE}/demo/rollback`, { revision: demo.revision });
+      expect(back.status, await back.text()).toBe(200);
+
+      expect(calls).toEqual(["commit", "commit", "readBlobs", "commit"]);
+      const gitdir = path.join(agentDir(t.root, PROJECT, AGENT), "agent_state.git");
+      const tip = await git.resolveRef({ fs: nodeFs, gitdir, ref: "HEAD" });
+      const { commit } = await git.readCommit({ fs: nodeFs, gitdir, oid: tip });
+      expect(commit.author.name).toBe("Ada Lovelace");
+      expect(commit.message).toBe(`workbench demo @${demo.revision}\n`);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("drops a workbench's in-memory page id when its Agent is deleted and recreated via HTTP", async () => {
+    const t = await createTestApp();
+    try {
+      const owner = apiClient(t.app, (await provisionUser(t.app, "owner_page_id")).cookie);
+      const created = await owner.post("/api/projects", {
+        projectId: "owner_page_id-wb",
+        name: "owner_page_id-wb",
+      });
+      expect(created.status).toBe(201);
+      const agentCreated = await owner.post("/api/projects/owner_page_id-wb/agents", {
+        agentId: "helper",
+        name: "Helper",
+      });
+      expect(agentCreated.status).toBe(201);
+
+      const dir = path.join(
+        agentStateDir(t.root, "owner_page_id-wb", "helper"),
+        "workbenches",
+        "demo",
+      );
+      const base = "/api/projects/owner_page_id-wb/agents/helper/workbenches";
+      await writeDemo(dir);
+      const list = async () =>
+        ((await (await owner.get(base)).json()) as { workbenches: Array<{ pageId?: string }> })
+          .workbenches;
+
+      const [before] = await list();
+      expect(before?.pageId).toMatch(/^page-/);
+      const firstId = before!.pageId!;
+
+      const delAgent = await owner.delete("/api/projects/owner_page_id-wb/agents/helper");
+      expect(delAgent.status).toBe(202);
+      const recreatedAgent = await owner.post("/api/projects/owner_page_id-wb/agents", {
+        agentId: "helper",
+        name: "Helper",
+      });
+      expect(recreatedAgent.status).toBe(201);
+      await writeDemo(dir);
+
+      const [after] = await list();
+      expect(after?.pageId).toMatch(/^page-/);
+      expect(after?.pageId).not.toBe(firstId);
+    } finally {
+      await t.cleanup();
+    }
   });
 });

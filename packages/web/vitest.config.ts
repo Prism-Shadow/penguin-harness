@@ -8,6 +8,7 @@
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vitest/config";
+import { libraryWebAliases } from "./vite.config";
 
 /**
  * A path in vite's spelling: forward slashes on every OS. vite hands `resolveId` its importers
@@ -47,14 +48,81 @@ const socketStandInPlugin: Plugin = {
   },
 };
 
+/**
+ * Test-only aliases, on top of the app build's table: a moved half's test reads the host's test
+ * helpers and the socket stand-in through the app's package name, never through a fragile
+ * relative path out of the library tree. The leaf seams (reply-link, sse, machines) are what a
+ * moved suite mocks: a vi.mock of the app package name only rewrites the test's own import, so
+ * the mock has to name the leaf file for the whole transformed graph to see it.
+ */
+const testOnlyAliases = [
+  {
+    find: /^@prismshadow\/penguin-web\/test-helpers\/(.*)$/,
+    replacement: fileURLToPath(new URL("./test/helpers/$1", import.meta.url)),
+  },
+  {
+    find: /^@prismshadow\/penguin-web\/test\/socket-stand-in$/,
+    replacement: socketStandIn,
+  },
+  {
+    find: /^@prismshadow\/penguin-web\/test\/reply-link$/,
+    replacement: fileURLToPath(new URL("./src/lib/reply-link.ts", import.meta.url)),
+  },
+  {
+    find: /^@prismshadow\/penguin-web\/test\/sse$/,
+    replacement: fileURLToPath(new URL("./src/api/sse.ts", import.meta.url)),
+  },
+  {
+    find: /^@prismshadow\/penguin-web\/test\/machines$/,
+    replacement: fileURLToPath(new URL("./src/state/machines.tsx", import.meta.url)),
+  },
+  {
+    find: /^@prismshadow\/penguin-web\/test\/ui-strings$/,
+    replacement: fileURLToPath(new URL("./src/lib/ui-strings.ts", import.meta.url)),
+  },
+  {
+    find: /^@prismshadow\/penguin-web\/test\/plugin-host$/,
+    replacement: fileURLToPath(new URL("./src/web-app/plugin-host.ts", import.meta.url)),
+  },
+];
+
 export default defineConfig({
+  // The library web halves' faces resolve to their TypeScript source, like the app build's
+  // (vite.config.ts, which owns the table; keep the two in step through that export).
+  // dedupe, like the app build's: the moved suites render components whose react and react-dom
+  // resolve through their own package trees, and without it those trees answer with a second
+  // copy — a react-dom the test's own mock never sees, and two portals of one renderer.
+  resolve: {
+    alias: [...libraryWebAliases, ...testOnlyAliases],
+    dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
+  },
   plugins: [socketStandInPlugin],
   test: {
     environment: "node",
-    include: ["test/**/*.test.ts", "src/features/*/test/**/*.test.ts"],
+    // The scroll-driven component tests simulate a run of animation frames over a tall trace;
+    // under a loaded CI runner (the import pass alone can take minutes) the default 5 s has let
+    // a passing test time out. A larger deadline changes nothing for passing tests.
+    testTimeout: 15_000,
+    // Dynamic `await import(...)` in `beforeAll` (e.g. dock-state.test.ts) shares the same
+    // cold-import load on hosted Windows runners, where the default 10 s hook deadline flakes.
+    hookTimeout: 30_000,
+    include: [
+      "test/**/*.test.ts",
+      "src/features/*/test/**/*.test.ts",
+      "../../library/terminal/src/web/test/**/*.test.ts",
+      "../../library/*/src/web/test/**/*.test.ts",
+      "../../plugins/*/test/web/**/*.test.ts",
+    ],
     // Every vi.stubGlobal (fetch, localStorage, …) is undone before the next test starts.
     unstubGlobals: true,
-    // `vitest run --coverage`: branch and line coverage of the app's own source.
-    coverage: { provider: "v8", include: ["src/**"] },
+    // `vitest run --coverage`: branch and line coverage of the app's own source, including the
+    // library web halves it compiles in (their moved feature code stays reported). The halves
+    // sit outside this package's root, and the coverage provider drops out-of-root files before
+    // include patterns apply, so the patterns alone would never match them; admit them here.
+    coverage: {
+      provider: "v8",
+      include: ["src/**", "../../library/*/src/web/**"],
+      allowExternal: true,
+    },
   },
 });
