@@ -112,29 +112,26 @@ function parseAuthority(raw: string): { host: string; hostname: string; hasPort:
   if (
     trimmed === "" ||
     trimmed.includes("@") ||
+    trimmed.includes("/") ||
     trimmed.includes("\\") ||
-    trimmed.endsWith("/") ||
-    trimmed.endsWith("?") ||
-    trimmed.endsWith("#")
+    trimmed.includes("?") ||
+    trimmed.includes("#") ||
+    trimmed.includes("\t") ||
+    trimmed.includes("\r") ||
+    trimmed.includes("\n") ||
+    trimmed.includes(" ")
   ) {
     return null;
   }
+  const hasPort = trimmed.startsWith("[") ? trimmed.includes("]:") : trimmed.includes(":");
   let url: URL;
   try {
     url = new URL(`https://${trimmed}`);
   } catch {
     return null;
   }
-  if (
-    url.username !== "" ||
-    url.password !== "" ||
-    url.pathname !== "/" ||
-    url.search !== "" ||
-    url.hash !== ""
-  ) {
-    return null;
-  }
-  const hasPort = url.port !== "" || trimmed.endsWith(":443");
+  if (url.username !== "" || url.password !== "" || url.pathname !== "/") return null;
+  if (hasPort && (trimmed.endsWith(":") || trimmed.endsWith("]:"))) return null;
   const hostname = url.hostname.toLowerCase();
   const port = url.port || (hasPort ? "443" : "");
   return { host: port ? `${hostname}:${port}` : hostname, hostname, hasPort };
@@ -284,7 +281,8 @@ function signalExitCode(signal: NodeJS.Signals | null): number {
 /** Stateless RFC 6455 Ping for NAT traversal; Node `ws` auto-replies to peer Pings. */
 function startNatPing(ws: WebSocket): () => void {
   const timer = setInterval(() => {
-    if (ws.readyState === ws.OPEN) ws.ping(undefined, undefined, () => {});
+    if (ws.readyState === ws.OPEN && ws.bufferedAmount === 0)
+      ws.ping(undefined, undefined, () => {});
   }, WS_PING_INTERVAL_MS);
   timer.unref();
   return () => clearInterval(timer);
@@ -346,7 +344,9 @@ export function createSysSurface(
         resolve();
       };
       const killer = setTimeout(() => {
-        if (proc.exitCode === null && proc.signalCode === null) proc.kill("SIGKILL");
+        if (proc.exitCode === null && proc.signalCode === null && !proc.kill("SIGKILL")) {
+          terminating.delete(proc);
+        }
         finish();
       }, DISPOSE_KILL_GRACE_MS);
       killer.unref();
