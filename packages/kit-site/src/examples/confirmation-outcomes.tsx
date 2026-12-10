@@ -4,15 +4,19 @@ import {
   ConfirmationRejected,
 } from "@prismshadow/penguin-kit"
 
+import { sessions } from "../blocks/demo-data"
+
+const push = sessions.fixFlaky.waitingFor?.command
+
 export function ConfirmationOutcomes() {
   return (
     <div className="flex flex-col gap-3">
       <Confirmation state="output-available" approval={{ approved: true }}>
         <ConfirmationAccepted>
-          You allowed <code>git push origin main</code>
+          You allowed <code>{push}</code>
         </ConfirmationAccepted>
         <ConfirmationRejected>
-          You denied <code>git push origin main</code>
+          You denied <code>{push}</code>
         </ConfirmationRejected>
       </Confirmation>
       <Confirmation state="output-denied" approval={{ approved: false }}>

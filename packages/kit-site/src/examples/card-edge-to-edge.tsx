@@ -21,8 +21,8 @@ export function CardEdgeToEdge() {
           className="-mx-(--card-spacing) max-h-72 scroll-fade-y [--scroll-fade-size:--spacing(8)] sm:max-h-48 space-y-4 overflow-y-auto border-t bg-muted/50 px-(--card-spacing) py-4 text-sm leading-relaxed"
         >
           <p>
-            1. Reproduce the failure: run the upload test 20 times on
-            build-box-02.
+            1. Reproduce the failure: run the upload test 20 times on This
+            Mac.
           </p>
           <p>
             2. Wait for the file input to attach before clicking Upload.

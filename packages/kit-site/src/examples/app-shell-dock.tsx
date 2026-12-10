@@ -43,12 +43,10 @@ import {
   Toggle,
 } from "@prismshadow/penguin-kit"
 
-const files = [
-  { path: "e2e/upload.spec.ts", additions: 6, deletions: 2 },
-  { path: "e2e/fixtures/files.ts", additions: 14, deletions: 0 },
-  { path: "playwright.config.ts", additions: 1, deletions: 1 },
-]
+import { sessions, uploadStory } from "../blocks/demo-data"
 
+const files = sessions.uploadTest.files!.map((f) => ({ path: f.path, additions: f.added, deletions: f.removed }))
+const { check } = uploadStory
 
 export default function AppShellDockDemo() {
   // On a phone the dock lies over the conversation, so it starts closed there.
@@ -102,8 +100,7 @@ export default function AppShellDockDemo() {
               <Message>
                 <MessageContent className="gap-4 text-sm">
                   <p>
-                    The test clicked Upload before the file input was attached. It
-                    now waits for the input, and 20 runs in a row pass.
+                    {`The test clicked Upload before the file input was attached. It now waits for the input, and ${check.runs} runs in a row pass. Opening a pull request next.`}
                   </p>
                   <Changes>
                     <ChangesHeader>
@@ -145,7 +142,7 @@ export default function AppShellDockDemo() {
               </DockActions>
             </DockHeader>
             <DockContent value="terminal" className="p-3 font-mono text-xs leading-relaxed">
-              <pre className="whitespace-pre-wrap">{"$ pnpm test e2e/upload.spec.ts --repeat-each 20\n✓ 20 passed (41.3s)"}</pre>
+              <pre className="whitespace-pre-wrap">{`$ ${check.command}\n✓ ${check.runs} passed (${check.seconds}s)`}</pre>
             </DockContent>
           </Dock>
         </AppShellBody>

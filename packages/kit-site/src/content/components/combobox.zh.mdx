@@ -9,7 +9,7 @@ links:
   api: https://base-ui.com/react/components/combobox#api-reference
 ---
 
-{/* en: sha256:65628de3da1b */}
+{/* en: sha256:66d690494747 */}
 
 <ComponentPreview
   name="combobox-demo"
@@ -218,19 +218,17 @@ export function ExampleComboboxMultiple() {
 
 ### 基础 \{#basic\}
 
-一个列出模型的 Combobox。
-
 <ComponentPreview name="combobox-basic" />
 
 ### 多选 \{#multiple\}
 
-用 `multiple` 和 `ComboboxChips` 实现多选的 Combobox。
+设 `multiple`，用 `ComboboxChips` 显示已选项。
 
 <ComponentPreview name="combobox-multiple" />
 
 ### 清除按钮 \{#clear-button\}
 
-用 `showClear` 属性显示清除按钮。它的标签在 `KitProvider` 里翻译（见 [i18n](/docs/i18n)）。
+`showClear` 会加一个清空所选值的按钮。它的标签在 `KitProvider` 里翻译（见 [i18n](/docs/i18n)）。
 
 <ComponentPreview name="combobox-clear" />
 
@@ -242,37 +240,37 @@ export function ExampleComboboxMultiple() {
 
 ### 自定义选项渲染 \{#custom-item-rendering\}
 
-可以在 `ComboboxItem` 里渲染自定义组件。
+`ComboboxItem` 里可以放任意内容，不只是文字。
 
 <ComponentPreview name="combobox-custom" />
 
 ### 无效 \{#invalid\}
 
-用 `aria-invalid` 属性把 Combobox 标为无效。
+值没有通过校验时设 `aria-invalid`，输入框会显示错误样式。
 
 <ComponentPreview name="combobox-invalid" />
 
 ### 禁用 \{#disabled\}
 
-用 `disabled` 属性禁用 Combobox。
+`disabled` 禁止输入和选择。
 
 <ComponentPreview name="combobox-disabled" />
 
 ### 自动高亮 \{#auto-highlight\}
 
-用 `autoHighlight` 属性在筛选时自动高亮第一项。
+设 `autoHighlight` 后，输入时第一个匹配项会被高亮，按 Enter 就能选中。
 
 <ComponentPreview name="combobox-auto-highlight" />
 
 ### 弹出式 \{#popup\}
 
-用 `render` 属性，就能从按钮或其他组件打开 Combobox。把 `ComboboxInput` 移到 `ComboboxContent` 里面。
+要从按钮或其他组件打开 Combobox，用 `render` 属性，并把 `ComboboxInput` 移到 `ComboboxContent` 里面。
 
 <ComponentPreview name="combobox-popup" />
 
 ### 输入组 \{#input-group\}
 
-在 `ComboboxInput` 里用 `InputGroupAddon` 组件给 Combobox 加上附加内容。
+在 `ComboboxInput` 里放 `InputGroupAddon`，加上图标或前缀。
 
 <ComponentPreview name="combobox-input-group" />
 

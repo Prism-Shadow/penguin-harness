@@ -17,6 +17,8 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Textarea } from "@prismshadow/penguin-kit"
 
+import { sessionModels } from "../blocks/demo-data"
+
 export default function ButtonGroupPopover() {
   return (
     <ButtonGroup>
@@ -48,7 +50,7 @@ export default function ButtonGroupPopover() {
               className="resize-none"
             />
             <FieldDescription>
-              Runs on build-box-02 with Claude Sonnet 5.5.
+              {`Runs on This Mac with ${sessionModels[0].name}.`}
             </FieldDescription>
           </Field>
         </PopoverContent>

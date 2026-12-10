@@ -1,7 +1,5 @@
 import {
-  FileArchiveIcon,
   FileCodeIcon,
-  FileTextIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react"
@@ -17,6 +15,12 @@ import {
   AttachmentTitle,
 } from "@prismshadow/penguin-kit"
 
+import { sessions, uploadStory } from "../blocks/demo-data"
+
+// The upload story's files (sessions.uploadTest), by name, and the screenshot its failing spec left.
+const [spec, fixture, config] = sessions.uploadTest.files!.map((f) => f.path.split("/").pop()!)
+const screenshot = uploadStory.spec.split("/").pop()!.replace(".spec.ts", "-failure.png")
+
 type Item = {
   name: string
   meta: string
@@ -25,14 +29,14 @@ type Item = {
 }
 
 const items: Item[] = [
-  { name: "build-log.txt", meta: "Text · 18 KB", icon: FileTextIcon },
+  { name: spec, meta: "TypeScript · 2 KB", icon: FileCodeIcon },
   {
-    name: "screenshot-failure.png",
+    name: screenshot,
     meta: "PNG · 240 KB",
     src: `${import.meta.env.BASE_URL}images/login-error.svg`,
   },
-  { name: "playwright-report.zip", meta: "ZIP · 3.2 MB", icon: FileArchiveIcon },
-  { name: "upload.spec.ts", meta: "TypeScript · 2 KB", icon: FileCodeIcon },
+  { name: fixture, meta: "TypeScript · 3 KB", icon: FileCodeIcon },
+  { name: config, meta: "TypeScript · 1 KB", icon: FileCodeIcon },
 ]
 
 export function AttachmentGroupDemo() {

@@ -28,7 +28,7 @@ const files = [
   },
   {
     id: "tool",
-    title: "src/tools/deploy.ts",
+    title: "packages/web/src/deploy.ts",
     language: "ts",
     code: `export async function deploy(session: Session, target: string) {
   await session.requestApproval({ tool: "deploy", summary: target })

@@ -1,33 +1,31 @@
 import { Diff, DiffContent, DiffHeader, DiffStat, DiffTitle } from "@prismshadow/penguin-kit"
 
-const before = `export const approvals = {
-  deploy: "allow",
-  run_command: "ask",
-  read_file: "allow",
-}
+import { sessions } from "../blocks/demo-data"
 
-export function canRun(tool: string) {
-  return approvals[tool] === "allow"
+const file = sessions.fixFlaky.files?.[2]
+
+const before = `export function sidebarItemProps(id: string) {
+  return {
+    "data-slot": "sidebar-menu-item",
+    "data-id": id,
+  }
 }
 `
 
-const after = `export const approvals = {
-  deploy: "ask",
-  run_command: "ask",
-  read_file: "allow",
-  write_file: "ask",
-}
-
-export function canRun(tool: keyof typeof approvals) {
-  return approvals[tool] === "allow"
+const after = `export function sidebarItemProps(id: string, active: boolean) {
+  return {
+    "data-slot": "sidebar-menu-item",
+    "data-id": id,
+    "data-active": active || undefined,
+  }
 }
 `
 
 export function DiffDemo() {
   return (
-    <Diff before={before} after={after} language="ts" className="w-full max-w-2xl">
+    <Diff before={before} after={after} language="tsx" className="w-full max-w-2xl">
       <DiffHeader>
-        <DiffTitle>src/approvals.ts</DiffTitle>
+        <DiffTitle>{file?.path}</DiffTitle>
         <DiffStat />
       </DiffHeader>
       <DiffContent />

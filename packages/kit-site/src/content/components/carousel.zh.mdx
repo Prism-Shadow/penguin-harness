@@ -9,7 +9,7 @@ links:
   api: https://www.embla-carousel.com/api
 ---
 
-{/* en: sha256:f38de3cd1544 */}
+{/* en: sha256:77eff4a9d6b2 */}
 
 <ComponentPreview
   name="carousel-demo"
@@ -121,7 +121,7 @@ Carousel
 
 ## 方向 \{#orientation\}
 
-用 `orientation` 属性设置轮播的方向。
+`orientation` 可选 `horizontal`（默认）或 `vertical`。
 
 <ComponentPreview
   name="carousel-orientation"
@@ -140,7 +140,7 @@ Carousel
 
 ## 选项 \{#options\}
 
-用 `opts` 属性给轮播传入选项。详见 [Embla Carousel 文档](https://www.embla-carousel.com/api/options/)。
+把 `align`、`loop` 等 [Embla Carousel 选项](https://www.embla-carousel.com/api/options/)传给 `opts`。
 
 ```tsx showLineNumbers {2-5}
 <Carousel
@@ -201,7 +201,7 @@ export function Example() {
 
 ## 事件 \{#events\}
 
-可以用 `setApi` 拿到的 API 实例监听事件。
+要在切换时做出响应，在 `setApi` 拿到的 API 实例上监听事件。
 
 ```tsx showLineNumbers {1,4-14,16}
 import { type CarouselApi } from "@prismshadow/penguin-kit"
@@ -235,7 +235,7 @@ export function Example() {
 
 ## 插件 \{#plugins\}
 
-用 `plugins` 属性给轮播添加插件。
+把 Embla 插件（比如自动播放）传给 `plugins`。
 
 ```tsx showLineNumbers {1,6-10} fragment
 import Autoplay from "embla-carousel-autoplay"

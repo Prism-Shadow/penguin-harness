@@ -14,13 +14,12 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const output = `$ pnpm test
-\x1b[32m✓\x1b[39m src/format.test.ts \x1b[2m(4 tests)\x1b[22m
-\x1b[32m✓\x1b[39m src/parse.test.ts \x1b[2m(7 tests)\x1b[22m
-\x1b[31m✗\x1b[39m src/stream.test.ts \x1b[2m(3 tests | 1 failed)\x1b[22m
+\x1b[32m✓\x1b[39m packages/kit/test/field.test.tsx \x1b[2m(7 tests)\x1b[22m
+\x1b[31m✗\x1b[39m packages/web/test/session-list.spec.ts \x1b[2m(3 tests | 1 failed)\x1b[22m
 
 \x1b[31mAssertionError: expected 'hello' to be 'hello world'\x1b[39m
 
-Tests  \x1b[31m1 failed\x1b[39m | \x1b[32m13 passed\x1b[39m (14)`
+Tests  \x1b[31m1 failed\x1b[39m | \x1b[32m9 passed\x1b[39m (10)`
 
 export function CodeBlockAnsi() {
   const lines = useHighlightedCode(output, "ansi")

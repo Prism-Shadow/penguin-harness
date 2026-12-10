@@ -5,12 +5,16 @@ import {
   BubbleReactions,
 } from "@prismshadow/penguin-kit"
 
+import { uploadStory } from "../blocks/demo-data"
+
+const { failsOneIn, check, pr } = uploadStory
+
 export function BubbleDemo() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-8 py-12">
       <Bubble align="end">
         <BubbleContent>
-          The upload test fails about one run in five.
+          {`The upload test fails about 1 run in ${failsOneIn}.`}
         </BubbleContent>
       </Bubble>
       <BubbleGroup>
@@ -21,7 +25,7 @@ export function BubbleDemo() {
         </Bubble>
         <Bubble variant="muted">
           <BubbleContent>
-            I added a wait for the input. It passed 20 runs in a row.
+            {`I added a wait for the input. It passed ${check.runs} runs in a row.`}
           </BubbleContent>
           <BubbleReactions role="img" aria-label="Reaction: thumbs up">
             <span>👍</span>
@@ -33,7 +37,7 @@ export function BubbleDemo() {
       </Bubble>
       <Bubble variant="muted">
         <BubbleContent>
-          Opened #412: Wait for the file input before upload.
+          {`Opened #${pr.number}: Wait for the file input before upload.`}
         </BubbleContent>
         <BubbleReactions
           role="img"

@@ -16,6 +16,8 @@ import {
   useHighlightedCode,
 } from "@prismshadow/penguin-kit"
 
+import { sessions } from "../blocks/demo-data"
+
 const code = `"use client"
 
 import * as React from "react"
@@ -79,7 +81,7 @@ export function CodeBlockShowMoreScroll() {
     <div className="w-full max-w-md">
       <CodeBlock>
         <CodeBlockHeader>
-          <CodeBlockTitle>components/session-list.tsx</CodeBlockTitle>
+          <CodeBlockTitle>{sessions.fixFlaky.files![0].path}</CodeBlockTitle>
           <CodeBlockActions>
             <CodeBlockCopyButton value={code} />
           </CodeBlockActions>

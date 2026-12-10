@@ -119,7 +119,7 @@ To set the spacing between the items, we use a `pl-[VALUE]` utility on the `<Car
 
 ## Orientation
 
-Use the `orientation` prop to set the orientation of the carousel.
+`orientation` is `horizontal` (the default) or `vertical`.
 
 <ComponentPreview
   name="carousel-orientation"
@@ -138,7 +138,7 @@ Use the `orientation` prop to set the orientation of the carousel.
 
 ## Options
 
-You can pass options to the carousel using the `opts` prop. See the [Embla Carousel docs](https://www.embla-carousel.com/api/options/) for more information.
+Pass [Embla Carousel options](https://www.embla-carousel.com/api/options/) such as `align` and `loop` to `opts`.
 
 ```tsx showLineNumbers {2-5}
 <Carousel
@@ -199,7 +199,7 @@ export function Example() {
 
 ## Events
 
-You can listen to events using the api instance from `setApi`.
+To react when the slide changes, listen on the API instance from `setApi`.
 
 ```tsx showLineNumbers {1,4-14,16}
 import { type CarouselApi } from "@prismshadow/penguin-kit"
@@ -233,7 +233,7 @@ See the [Embla Carousel docs](https://www.embla-carousel.com/api/events/) for mo
 
 ## Plugins
 
-You can use the `plugins` prop to add plugins to the carousel.
+Pass Embla plugins, such as autoplay, to `plugins`.
 
 ```tsx showLineNumbers {1,6-10} fragment
 import Autoplay from "embla-carousel-autoplay"

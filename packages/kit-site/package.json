@@ -20,7 +20,7 @@
     "gen:glossary": "node scripts/gen-glossary.mjs",
     "check:copy": "node scripts/check-copy.mjs",
     "check:icons": "node scripts/check-icons.mjs",
-    "test": "node scripts/check-frontmatter.mjs && node scripts/check-snippets.mjs && node scripts/check-demo-zh.mjs && node scripts/check-glossary.mjs && node scripts/gen-glossary.mjs --check && node scripts/check-copy.mjs && node scripts/check-icons.mjs && node scripts/check-design-zh.mjs && node scripts/check-zh-pages.mjs && node scripts/check-links.mjs && node scripts/gen-skill.mjs --check && node scripts/check-served.mjs"
+    "test": "node --test scripts/lib/smart-quotes.test.mjs && node scripts/check-frontmatter.mjs && node scripts/check-snippets.mjs && node scripts/check-demo-zh.mjs && node scripts/check-glossary.mjs && node scripts/gen-glossary.mjs --check && node scripts/check-copy.mjs && node scripts/check-icons.mjs && node scripts/check-design-zh.mjs && node scripts/check-zh-pages.mjs && node scripts/check-links.mjs && node scripts/gen-skill.mjs --check && node scripts/check-served.mjs"
   },
   "dependencies": {
     "@prismshadow/penguin-kit": "workspace:*",

@@ -3,6 +3,12 @@
 import * as React from "react"
 import { cn } from "@prismshadow/penguin-kit"
 
+import { dailyTokensK } from "../blocks/demo-data"
+
+// Today, June 30, and the month's sessions.
+const today = dailyTokensK[dailyTokensK.length - 1]
+const monthSessions = dailyTokensK.reduce((a, d) => a + d.sessions, 0)
+
 export function ChartTooltipDemo() {
   return (
     <div className="grid aspect-video w-full max-w-md justify-center text-foreground md:grid-cols-2 [&>div]:relative [&>div]:flex [&>div]:h-[137px] [&>div]:w-[224px] [&>div]:items-center [&>div]:justify-center [&>div]:p-4">
@@ -31,10 +37,10 @@ export function ChartTooltipDemo() {
           </defs>
         </svg>
         <TooltipDemo
-          label="Sessions"
+          label="June 30"
           payload={[
-            { name: "Desktop", value: 186, fill: "var(--chart-1)" },
-            { name: "Web", value: 80, fill: "var(--chart-2)" },
+            { name: "Input", value: `${today.input}K`, fill: "var(--chart-1)" },
+            { name: "Output", value: `${today.output}K`, fill: "var(--chart-2)" },
           ]}
           className="w-[8rem]"
         />
@@ -67,8 +73,8 @@ export function ChartTooltipDemo() {
           label="Tokens"
           hideLabel
           payload={[
-            { name: "Input", value: 1286, fill: "var(--chart-1)" },
-            { name: "Output", value: 1000, fill: "var(--chart-2)" },
+            { name: "Input", value: `${today.input}K`, fill: "var(--chart-1)" },
+            { name: "Output", value: `${today.output}K`, fill: "var(--chart-2)" },
           ]}
           indicator="dashed"
           className="w-[8rem]"
@@ -77,7 +83,7 @@ export function ChartTooltipDemo() {
       <div className="hidden! md:flex!">
         <TooltipDemo
           label="Sessions"
-          payload={[{ name: "Desktop", value: 12486, fill: "var(--chart-1)" }]}
+          payload={[{ name: "June", value: monthSessions, fill: "var(--chart-1)" }]}
           className="w-[9rem]"
           indicator="line"
         />
@@ -89,7 +95,7 @@ export function ChartTooltipDemo() {
         <TooltipDemo
           label="Tokens"
           hideLabel
-          payload={[{ name: "Input", value: 1286, fill: "var(--chart-1)" }]}
+          payload={[{ name: "Input", value: `${today.input}K`, fill: "var(--chart-1)" }]}
           indicator="dot"
           className="w-[8rem]"
         />
@@ -132,7 +138,7 @@ function TooltipDemo({
   indicator?: "line" | "dot" | "dashed"
   payload: {
     name: string
-    value: number
+    value: number | string
     fill: string
   }[]
   nameKey?: string

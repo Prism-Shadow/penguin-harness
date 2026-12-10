@@ -43,7 +43,7 @@ export function CommandDemo() {
           <CommandItem>
             <ServerIcon />
             <span>Machines</span>
-            <CommandShortcut>⌘M</CommandShortcut>
+            <CommandShortcut>⌥⌘M</CommandShortcut>
           </CommandItem>
           <CommandItem>
             <GaugeIcon />

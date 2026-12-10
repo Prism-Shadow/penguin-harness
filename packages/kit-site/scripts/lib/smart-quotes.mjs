@@ -9,8 +9,16 @@
 
 const CJK = /[　-〿㐀-鿿豈-﫿＀-￯]/
 
-/** A quote here opens: at the start, after a space, an opening bracket or a dash. */
-const opens = (before) => before === "" || /[\s([{—–/-]/.test(before)
+/**
+ * A quote here opens: at the start, after a space, an opening bracket or a dash. After a dash it
+ * closes when punctuation, a space or the end of the text follows, as in reads "–". or "—", which
+ * quote the dash itself.
+ */
+const opens = (before, after = "") => {
+  if (before === "" || /[\s([{/]/.test(before)) return true
+  if (!/[—–-]/.test(before)) return false
+  return after !== "" && !/[\s.,;:!?)\]}'"]/.test(after)
+}
 
 export const hasCjk = (text) => CJK.test(text)
 
@@ -24,8 +32,9 @@ export function smartQuotes(text, prev = "") {
   for (let i = 0; i < text.length; i++) {
     const c = text[i]
     const before = i ? text[i - 1] : prev
-    if (c === "'") out += opens(before) && /\S/.test(text[i + 1] ?? "") ? "‘" : "’"
-    else if (c === '"') out += opens(before) ? "“" : "”"
+    const after = text[i + 1] ?? ""
+    if (c === "'") out += opens(before, after) && /\S/.test(after) ? "‘" : "’"
+    else if (c === '"') out += opens(before, after) ? "“" : "”"
     else if (c === "." && text.startsWith("...", i) && before !== "." && text[i + 3] !== ".") {
       out += "…"
       i += 2

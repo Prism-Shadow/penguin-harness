@@ -11,6 +11,12 @@ import {
   ChatHeaderTitle,
 } from "@prismshadow/penguin-kit"
 
+import { models, sessions } from "../blocks/demo-data"
+import { brandMark } from "../site/brand-mark"
+
+// The session's model, shown by its maker's mark.
+const model = models[sessions.fixFlaky.model]
+
 export function ChatHeaderDemo() {
   return (
     <div className="w-full max-w-xl overflow-hidden rounded-xl border">
@@ -19,7 +25,7 @@ export function ChatHeaderDemo() {
           <ArrowLeftIcon />
         </Button>
         <Avatar size="sm">
-          <AvatarFallback>FE</AvatarFallback>
+          <AvatarFallback>{brandMark(model.provider, { className: "size-3.5" })}</AvatarFallback>
         </Avatar>
         <ChatHeaderContent>
           <ChatHeaderTitle>Fix flaky e2e in session list</ChatHeaderTitle>

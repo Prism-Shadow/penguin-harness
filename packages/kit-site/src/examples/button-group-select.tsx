@@ -14,10 +14,13 @@ import {
   SelectTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { machines } from "../blocks/demo-data"
+
+// The three machines from the shared demo data; gpu-runner is offline, so it can't be picked.
 const MACHINES = [
-  { label: "This Mac", value: "local" },
-  { label: "Build server", value: "build" },
-  { label: "GPU box", value: "gpu" },
+  { label: "This Mac", value: "local", disabled: false },
+  { label: machines.buildBox.name, value: machines.buildBox.name, disabled: !machines.buildBox.online },
+  { label: machines.gpuRunner.name, value: machines.gpuRunner.name, disabled: !machines.gpuRunner.online },
 ]
 
 export default function ButtonGroupSelect() {
@@ -37,7 +40,7 @@ export default function ButtonGroupSelect() {
           <SelectContent alignItemWithTrigger={false} align="start">
             <SelectGroup>
               {MACHINES.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
+                <SelectItem key={item.value} value={item.value} disabled={item.disabled}>
                   {item.label}
                 </SelectItem>
               ))}

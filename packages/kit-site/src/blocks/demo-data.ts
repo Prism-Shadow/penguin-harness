@@ -101,6 +101,10 @@ export type Session = {
   tokensK?: number
   /** The files it changed, with lines added and removed: every count of its changes adds these up. */
   files?: { path: string; added: number; removed: number }[]
+  /** What fills its context window now, in tokens; cached input is counted apart. */
+  context?: { input: number; output: number; reasoning: number; cached: number }
+  /** The context a compaction took it from and to, in tokens. */
+  compaction?: { before: number; after: number }
   /** What it did, in a sentence or two, where a screen shows more than the title. */
   summary?: Record<Lang, string>
   /** For a waiting session, the command it asks to run and why, the same on every screen. */
@@ -108,10 +112,13 @@ export type Session = {
   unread?: boolean
   scheduled?: boolean
   channel?: boolean
+  /** The session's id, as a share link or a table's ID column shows it. */
+  id: string
 }
 
 const sessionData = {
   migrate: {
+    id: "ses_7q4n2",
     title: { en: "Migrate settings forms to Field", zh: "把设置表单迁移到 Field" },
     project: "penguin-harness", model: "opus", machine: "buildBox", status: "running", when: { ago: 14 }, tokensK: 412,
     files: [
@@ -119,10 +126,13 @@ const sessionData = {
       { path: "packages/web/src/settings/page.tsx", added: 64, removed: 97 },
       { path: "packages/kit/test/field.test.tsx", added: 52, removed: 0 },
     ],
+    compaction: { before: 182_400, after: 23_900 },
   },
   fixFlaky: {
+    id: "ses_3m9x7",
     title: { en: "Fix flaky e2e in session list", zh: "修复会话列表里不稳定的 e2e" },
     project: "penguin-harness", model: "sonnet", machine: "local", status: "waiting", when: { ago: 8 }, tokensK: 188,
+    context: { input: 61_200, output: 14_900, reasoning: 6_400, cached: 1_800 },
     files: [
       { path: "packages/web/src/session-list.tsx", added: 24, removed: 9 },
       { path: "packages/web/test/session-list.spec.ts", added: 12, removed: 3 },
@@ -137,26 +147,37 @@ const sessionData = {
     },
   },
   uploadTest: {
+    id: "ses_8f2k1",
     title: { en: "Fix the flaky upload test", zh: "修复不稳定的上传测试" },
     project: "penguin-harness", model: "opus", machine: "local", status: "running", when: { ago: 0 },
+    files: [
+      { path: "e2e/upload.spec.ts", added: 6, removed: 2 },
+      { path: "e2e/fixtures/files.ts", added: 14, removed: 0 },
+      { path: "playwright.config.ts", added: 1, removed: 1 },
+    ],
   },
   bumpVite: {
+    id: "ses_9t2r5",
     title: { en: "Bump Vite and fix the build", zh: "升级 Vite 并修好构建" },
     project: "penguin-harness", model: "sonnet", machine: "buildBox", status: "running", when: { ago: 3 },
+    files: [{ path: "package.json", added: 2, removed: 2 }],
     summary: {
       en: "The upgrade made the HMR test flaky; it now waits for the reload before it checks the page.",
       zh: "升级后 HMR 测试变得不稳定，现在它会等页面重新加载完再检查。",
     },
   },
   releaseNotes: {
+    id: "ses_5h0p3",
     title: { en: "Draft release notes for 0.3", zh: "起草 0.3 的发布说明" },
     project: "docs", model: "haiku", machine: "local", status: "done", when: { ago: 60 }, tokensK: 54,
   },
   auditImporter: {
+    id: "ses_4b8w6",
     title: { en: "Audit theme-pack importer", zh: "审查主题包导入器" },
     project: "theme-pack", model: "opus", machine: "local", status: "done", when: { ago: 180 }, tokensK: 306,
   },
   windowsInstaller: {
+    id: "ses_2d7j4",
     title: {
       en: "Investigate why the Windows installer leaves an empty program folder behind after an upgrade from 0.2.18",
       zh: "排查 Windows 安装程序从 0.2.18 升级后为什么会留下一个空的程序文件夹，以及卸载时是否也会出现同样的问题",
@@ -169,39 +190,49 @@ const sessionData = {
     },
   },
   releaseChecklist: {
+    id: "ses_6k1m8",
     title: { en: "Release checklist for 0.3", zh: "0.3 版本发布清单" },
     project: "penguin-harness", model: "haiku", machine: "local", status: "done", when: { ago: 124 }, scheduled: true,
   },
   blogCaching: {
+    id: "ses_0w5e3",
     title: { en: "Draft the blog post on prompt caching", zh: "起草关于提示词缓存的博客文章" },
     project: "docs", model: "sonnet", machine: "local", status: "done", when: { ago: 181 },
   },
   dependencyAudit: {
+    id: "ses_3r8u1",
     title: { en: "Nightly dependency audit", zh: "每晚依赖审计" },
     project: "penguin-harness", model: "haiku", machine: "buildBox", status: "done", when: { ago: 556 }, scheduled: true,
   },
   bumpBaseUi: {
+    id: "ses_1c6v8",
     title: { en: "Bump Base UI to 1.6", zh: "把 Base UI 升到 1.6" },
     project: "penguin-harness", model: "sonnet", machine: "buildBox", status: "failed", when: { yesterday: "18:40" }, tokensK: 97,
   },
   telegramProxies: {
+    id: "ses_7y2a9",
     title: { en: "Answer the Telegram question about proxies", zh: "回复 Telegram 上关于代理服务器的问题" },
     project: "docs", model: "haiku", machine: "local", status: "done", when: { yesterday: "16:05" }, channel: true,
   },
   translateDocs: {
+    id: "ses_5n4b6",
     title: { en: "Translate the docs landing page", zh: "翻译文档首页" },
     project: "docs", model: "sonnet", machine: "local", status: "done", when: { day: { en: "Sun", zh: "周日" }, daysAgo: 2 },
   },
   profileTrace: {
+    id: "ses_8g3f0",
     title: { en: "Profile the trace view", zh: "分析 Trace 视图的性能" },
     project: "penguin-harness", model: "opus", machine: "local", status: "done", when: { day: { en: "Jun 12", zh: "6 月 12 日" }, daysAgo: 18 },
   },
   dockBlank: {
+    id: "ses_2x9c7",
     title: { en: "Why is the dock blank on Linux?", zh: "为什么 Linux 上的 Dock 是空的？" },
     project: "penguin-harness", model: "opus", machine: "local", status: "done", when: { day: { en: "Jun 2", zh: "6 月 2 日" }, daysAgo: 28 },
   },
 } satisfies Record<string, Session>
 export type SessionId = keyof typeof sessionData
+/** A session's share link: penguin.ooo/s/ses_3m9x7. */
+export const shareUrl = (s: Session) => `https://penguin.ooo/s/${s.id}`
 
 /**
  * The run the Agent pattern pictures follow (Tool calls, Plan, Streaming, Interrupting, Review and
@@ -236,6 +267,49 @@ export const tokenRefresh = {
 export const sessions: Record<SessionId, Session> = sessionData
 
 const NOW = 11 * 60 + 16
+
+/** Today in the demo world, Tuesday, June 30, 2026, at 11:16: calendars and date pickers open on it. */
+export const today = new Date(2026, 5, 30, 11, 16)
+
+/**
+ * The upload-test story (sessions.uploadTest, running on This Mac): the e2e upload test fails about
+ * one run in five; the check runs it twenty times; the fix goes up as pull request #412.
+ */
+export const uploadStory = {
+  spec: "e2e/upload.spec.ts",
+  failsOneIn: 5,
+  check: { command: "pnpm test e2e/upload.spec.ts --repeat-each 20", runs: 20, seconds: 41.3 },
+  pr: { number: 412, title: { en: "Wait for the file input before upload", zh: "上传前先等待文件输入框就绪" } },
+}
+
+/** The last full `pnpm test` in penguin-harness, the same in every terminal, dock and log. */
+export const testRun = { command: "pnpm test", passed: 128, skipped: 3, seconds: 14.2 }
+
+/** The versions a terminal or config prints: pnpm, Node and the Vite that bumpVite moves to. */
+export const toolchain = { pnpm: "10.18.0", node: "24.18.0", vite: "7.3.7" }
+
+/** The release out now (the Windows installer question upgrades from it); 0.3 is still in draft. */
+export const release = { current: "0.2.18", next: "0.3" }
+
+/** A model's context window, in thousands of tokens: every Claude 5.5 model has 200K. */
+export const contextWindowK = 200
+
+/** The three agents a Project runs, with the model each uses; spendByProject splits by them. */
+export const agents = [
+  { name: "Coder", model: "opus" },
+  { name: "Reviewer", model: "sonnet" },
+  { name: "Planner", model: "haiku" },
+] as const
+
+/** The people Mia shares Projects with. An avatar stack shows the first few and counts the rest. */
+export const teammates = [
+  { name: "Leo Park", initials: "LP" },
+  { name: "Ana Ruiz", initials: "AR" },
+  { name: "Priya Nair", initials: "PN" },
+  { name: "Sam Ito", initials: "SI" },
+  { name: "Noah Berg", initials: "NB" },
+  { name: "Zoe Chen", initials: "ZC" },
+]
 
 /** Minutes since a session last did something, for sorting: yesterday at 18:40 is 16h36m ago. */
 export function minutesAgo(s: Session) {
@@ -415,6 +489,9 @@ export const month = usagePeriod(30)
 export const week = usagePeriod(7)
 /** The last seven days of tokens: what the home Model usage card counts. */
 export const weekTokens = week.tokens
+
+/** The limits a new session starts with, from the Project's settings: dollars, turns, minutes. */
+export const sessionLimits = { budget: 20, turns: 50, timeoutMin: 30 }
 
 /** The weekly budget: the last seven days' cost against $50 ($30.62, 61%). */
 export const weeklyBudget = { spent: week.cost, limit: 50 }

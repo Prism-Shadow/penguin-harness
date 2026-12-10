@@ -5,7 +5,7 @@ import * as React from "react"
 import { DatePicker, type DatePickerRange, Field, FieldGroup, FieldLabel } from "@prismshadow/penguin-kit"
 
 export default function DatePickerModes() {
-  const [range, setRange] = React.useState<DatePickerRange>({ from: "2026-11-01", to: "2026-11-16" })
+  const [range, setRange] = React.useState<DatePickerRange>({ from: "2026-06-24", to: "2026-06-30" })
   const [time, setTime] = React.useState("09:30")
   const [at, setAt] = React.useState("")
   return (

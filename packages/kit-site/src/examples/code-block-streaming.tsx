@@ -24,7 +24,7 @@ const blocks: {
   diff?: boolean
 }[] = [
   {
-    title: "src/tools/run-command.ts",
+    title: "packages/web/src/run-command.ts",
     language: "ts",
     lineNumbers: true,
     code: `export async function runCommand(session: Session, command: string) {
@@ -42,7 +42,7 @@ const blocks: {
     code: "pnpm add @prismshadow/penguin-kit",
   },
   {
-    title: "src/session.ts",
+    title: "packages/web/src/session.ts",
     language: "ts",
     lineNumbers: true,
     diff: true,

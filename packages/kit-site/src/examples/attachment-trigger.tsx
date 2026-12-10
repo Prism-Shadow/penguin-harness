@@ -19,6 +19,12 @@ import {
   DialogTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { uploadStory } from "../blocks/demo-data"
+
+// The upload story (sessions.uploadTest, on This Mac): its spec and the screenshot it left.
+const spec = uploadStory.spec.split("/").pop()!
+const screenshot = spec.replace(".spec.ts", "-failure.png")
+
 export function AttachmentTriggerDemo() {
   return (
     <div className="mx-auto w-full max-w-sm py-12">
@@ -28,29 +34,29 @@ export function AttachmentTriggerDemo() {
             <FileImageIcon />
           </AttachmentMedia>
           <AttachmentContent>
-            <AttachmentTitle>screenshot-failure.png</AttachmentTitle>
+            <AttachmentTitle>{screenshot}</AttachmentTitle>
             <AttachmentDescription>PNG · 240 KB</AttachmentDescription>
           </AttachmentContent>
           <AttachmentActions>
             <AttachmentAction aria-label="Copy link">
               <CopyIcon />
             </AttachmentAction>
-            <AttachmentAction aria-label="Remove screenshot-failure.png">
+            <AttachmentAction aria-label={`Remove ${screenshot}`}>
               <XIcon />
             </AttachmentAction>
           </AttachmentActions>
           <DialogTrigger
             render={
-              <AttachmentTrigger aria-label="Preview screenshot-failure.png" />
+              <AttachmentTrigger aria-label={`Preview ${screenshot}`} />
             }
           />
         </Attachment>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>screenshot-failure.png</DialogTitle>
+            <DialogTitle>{screenshot}</DialogTitle>
             <DialogDescription>
-              <code className="font-mono text-xs">upload.spec.ts</code> failed on build-box-02
-              with this page on screen.
+              <code className="font-mono text-xs">{spec}</code> failed on This Mac with
+              this page on screen.
             </DialogDescription>
           </DialogHeader>
           <img

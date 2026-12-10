@@ -1,6 +1,6 @@
 ---
 title: Attachment
-description: A file attached to a message, while it uploads and after, with its preview, size and actions.
+description: A file on a message, during upload and after, with its preview, size and actions.
 descriptionZh: "附在消息里的文件，上传中和上传后都用它展示，带预览、大小和操作。"
 base: base
 component: true
@@ -38,14 +38,14 @@ import {
 ```tsx
 <Attachment>
   <AttachmentMedia>
-    <FileTextIcon />
+    <FileCodeIcon />
   </AttachmentMedia>
   <AttachmentContent>
-    <AttachmentTitle>build-log.txt</AttachmentTitle>
-    <AttachmentDescription>Text · 18 KB</AttachmentDescription>
+    <AttachmentTitle>upload.spec.ts</AttachmentTitle>
+    <AttachmentDescription>TypeScript · 2 KB</AttachmentDescription>
   </AttachmentContent>
   <AttachmentActions>
-    <AttachmentAction aria-label="Remove build-log.txt">
+    <AttachmentAction aria-label="Remove upload.spec.ts">
       <XIcon />
     </AttachmentAction>
   </AttachmentActions>
@@ -125,7 +125,7 @@ Add an `AttachmentTrigger` to make the whole card open a link or dialog. It fill
   <Attachment>
     {/* media, content, actions */}
     <DialogTrigger
-      render={<AttachmentTrigger aria-label="Preview screenshot-failure.png" />}
+      render={<AttachmentTrigger aria-label="Preview upload-failure.png" />}
     />
   </Attachment>
   <DialogContent>{/* ... */}</DialogContent>
@@ -141,7 +141,7 @@ Add an `AttachmentTrigger` to make the whole card open a link or dialog. It fill
 `AttachmentAction` is usually icon-only, so give each one an `aria-label` describing the action and its target.
 
 ```tsx showLineNumbers
-<AttachmentAction aria-label="Remove build-log.txt">
+<AttachmentAction aria-label="Remove upload.spec.ts">
   <XIcon />
 </AttachmentAction>
 ```
@@ -154,10 +154,10 @@ Add an `AttachmentTrigger` to make the whole card open a link or dialog. It fill
 <AttachmentTrigger
   render={
     <a
-      href="/files/screenshot-failure.png"
+      href="/files/upload-failure.png"
       target="_blank"
       rel="noreferrer"
-      aria-label="Open screenshot-failure.png"
+      aria-label="Open upload-failure.png"
     />
   }
 />

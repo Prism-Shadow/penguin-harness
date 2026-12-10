@@ -13,7 +13,7 @@ export default function AlertDemo() {
         <CheckCircle2Icon />
         <AlertTitle>Session finished</AlertTitle>
         <AlertDescription>
-          Draft release notes for 0.3: 2 files changed.
+          “Draft release notes for 0.3” is ready to review.
         </AlertDescription>
       </Alert>
       <Alert>

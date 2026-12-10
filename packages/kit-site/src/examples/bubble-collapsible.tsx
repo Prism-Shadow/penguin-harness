@@ -10,13 +10,17 @@ import {
   CollapsibleTrigger,
 } from "@prismshadow/penguin-kit"
 
-const text = `The upload test fails because it clicks Upload before the file input is attached. On a slow machine the input mounts about 200 ms after the button.
+import { sessions, uploadStory } from "../blocks/demo-data"
 
-I checked the three other tests that upload files. They wait for the input already.
+// The upload story: the check's runs, on This Mac (sessions.uploadTest.machine), and the files it changed.
+const { runs } = uploadStory.check
+const changed = sessions.uploadTest.files!.length
 
-I added the same wait to the upload test and ran it 20 times on build-box-02. All 20 runs passed.
+const text = `The upload test fails because it clicks Upload before the file input is attached. On a slow machine the input mounts after the button.
 
-The change is one line in the test. The app itself doesn’t change.`
+I added a wait for the input and ran the test ${runs} times on This Mac. All ${runs} runs passed.
+
+The change touches ${changed} files, all test code: the spec, its fixtures and the Playwright config. The app itself doesn’t change.`
 
 // Short enough that the Chinese reply, about 120 characters, folds too.
 const previewLength = 100

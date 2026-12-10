@@ -17,10 +17,13 @@ import {
   type ToolState,
 } from "@prismshadow/penguin-kit"
 
+import { sessions, testRun } from "../blocks/demo-data"
+
+// What the waiting session runs before its push: the suite, then the push it asks for.
 const calls = [
-  { id: "lint", command: "npm run lint" },
-  { id: "migrate", command: "npm run db:migrate" },
-  { id: "push", command: "git push origin feature/auth" },
+  { id: "lint", command: "pnpm lint" },
+  { id: "test", command: testRun.command },
+  { id: "push", command: sessions.fixFlaky.waitingFor!.command },
 ]
 
 export function ConfirmationQueueDemo() {

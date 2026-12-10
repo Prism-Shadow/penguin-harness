@@ -126,7 +126,7 @@ import {
 <Collapsible>
   <CollapsibleTrigger>Session details</CollapsibleTrigger>
   <CollapsibleContent>
-    Ran on build-box-02 with Claude Sonnet 5.5. Cost $0.84.
+    Ran on build-box-02 with Claude Opus 5.5. Cost $3.71.
   </CollapsibleContent>
 </Collapsible>
 ```

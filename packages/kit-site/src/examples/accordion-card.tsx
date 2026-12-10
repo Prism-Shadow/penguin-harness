@@ -11,6 +11,8 @@ import {
   CardTitle,
 } from "@prismshadow/penguin-kit"
 
+import { weeklyBudget } from "../blocks/demo-data"
+
 const items = [
   {
     value: "counts",
@@ -21,7 +23,7 @@ const items = [
   {
     value: "reset",
     trigger: "When does the budget reset?",
-    content: "On the first of each month, at 00:00 in your workspace’s time zone.",
+    content: `It doesn’t reset on a date. It counts the last seven days, up to $${weeklyBudget.limit} a week.`,
   },
   {
     value: "over",

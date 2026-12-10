@@ -388,11 +388,11 @@ const chartData = [
 
 ## Tooltip
 
-A chart tooltip contains a label, name, indicator and value. You can use a combination of these to customize your tooltip.
+A chart tooltip contains a label, name, indicator and value.
 
 <ComponentPreview name="chart-tooltip" hideCode />
 
-You can turn on/off any of these using the `hideLabel`, `hideIndicator` props and customize the indicator style using the `indicator` prop.
+Hide parts with `hideLabel` and `hideIndicator`; set the indicator’s style with `indicator`.
 
 Use `labelKey` and `nameKey` to use a custom key for the tooltip label and name.
 
@@ -407,8 +407,6 @@ import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
 ```
 
 ### Props
-
-Use the following props to customize the tooltip.
 
 | Prop            | Type                     | Description                                  |
 | :-------------- | :----------------------- | :------------------------------------------- |
@@ -457,7 +455,7 @@ This will use `Sessions` for label and `Laptop` and `Build server` for the toolt
 
 ## Legend
 
-You can use the custom `<ChartLegend>` and `<ChartLegendContent>` components to add a legend to your chart.
+Add a legend with `<ChartLegend>` and `<ChartLegendContent>`.
 
 ```tsx title="components/example-chart.tsx"
 import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
@@ -528,7 +526,7 @@ Use a `ScatterChart` with two `type="number"` axes and one `Scatter` per series.
 
 ## Accessibility
 
-You can turn on the `accessibilityLayer` prop to add an accessible layer to your chart.
+Turn on `accessibilityLayer` so keyboard and screen reader users can reach the data.
 
 This prop adds keyboard access and screen reader support to your charts.
 

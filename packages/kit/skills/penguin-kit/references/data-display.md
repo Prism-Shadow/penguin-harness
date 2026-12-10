@@ -262,22 +262,22 @@ The table shows sessions. The data looks like this:
 type Session = {
   id: string
   cost: number
-  status: "running" | "needs-approval" | "done" | "failed"
+  status: "running" | "waiting" | "done" | "failed"
   title: string
 }
 
 export const sessions: Session[] = [
   {
-    id: "s_412",
-    cost: 0.84,
+    id: "ses_7q4n2",
+    cost: 3.71,
     status: "running",
-    title: "Fix the flaky upload test",
+    title: "Migrate settings forms to Field",
   },
   {
-    id: "s_411",
-    cost: 0.12,
-    status: "needs-approval",
-    title: "Upgrade the test runner",
+    id: "ses_3m9x7",
+    cost: 0.71,
+    status: "waiting",
+    title: "Fix flaky e2e in session list",
   },
   // ...
 ]
@@ -520,7 +520,7 @@ import {
 <DescriptionList>
   <DescriptionListItem>
     <DescriptionListTerm>Model</DescriptionListTerm>
-    <DescriptionListDetails>Opus 5.5</DescriptionListDetails>
+    <DescriptionListDetails>Claude Opus 5.5</DescriptionListDetails>
   </DescriptionListItem>
 </DescriptionList>
 ```
@@ -628,7 +628,7 @@ import { AnimatedNumber } from "@prismshadow/penguin-kit"
 
 ## Elapsed Time
 
-How long something has been running, its final duration, or the time left until it runs again.
+How long something has run, its final duration, or the time until it runs again.
 
 - Exports: `ElapsedTime`, `Countdown`, `formatDuration`
 - Types: `ElapsedTimeProps`, `CountdownProps`

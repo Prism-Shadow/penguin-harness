@@ -24,6 +24,8 @@ import {
   useIsMobile,
 } from "@prismshadow/penguin-kit"
 
+import { machines } from "../blocks/demo-data"
+
 export function DrawerDialogDemo() {
   const [open, setOpen] = React.useState(false)
   const isMobile = useIsMobile()
@@ -77,11 +79,11 @@ function MachineForm({ className }: React.ComponentProps<"form">) {
     >
       <div className="grid gap-3">
         <Label htmlFor="machine-name">Name</Label>
-        <Input id="machine-name" defaultValue="build-box-02" />
+        <Input id="machine-name" defaultValue={machines.buildBox.name} />
       </div>
       <div className="grid gap-3">
         <Label htmlFor="machine-address">Address</Label>
-        <Input id="machine-address" defaultValue="10.0.4.18:7391" />
+        <Input id="machine-address" defaultValue={machines.buildBox.address} />
       </div>
       <Button type="submit">Save changes</Button>
     </form>

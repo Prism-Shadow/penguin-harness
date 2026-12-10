@@ -1,12 +1,12 @@
 ---
 title: Compaction
-description: The line a compaction leaves in the conversation, opening to what was kept and what was dropped.
+description: The line a compaction leaves in the conversation; it opens to what was kept and dropped.
 descriptionZh: "上下文压缩在对话里留下的一行，展开可见保留了什么、丢弃了什么。"
 base: base
 component: true
 ---
 
-{/* en: sha256:39b83e33f5b8 */}
+{/* en: sha256:a0196950bd29 */}
 
 <ComponentPreview
   name="compaction-demo"
@@ -36,7 +36,7 @@ import {
   <CompactionTrigger />
   <CompactionContent>
     <CompactionGroup kind="dropped">
-      <CompactionItem value={96_000}>npm test output</CompactionItem>
+      <CompactionItem value={96_000}>pnpm test output</CompactionItem>
     </CompactionGroup>
   </CompactionContent>
 </Compaction>

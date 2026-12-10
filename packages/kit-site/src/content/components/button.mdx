@@ -29,7 +29,7 @@ Buttons keep the default arrow cursor, as in Tailwind v4. The hover fill shows t
 
 ## Size
 
-Use the `size` prop to change the size of the button.
+`size` takes `xs`, `sm`, `default` or `lg`; an icon-only button takes the matching `icon` size.
 
 <ComponentPreview name="button-size" />
 
@@ -69,7 +69,7 @@ Remember to add the `data-icon="inline-start"` or `data-icon="inline-end"` attri
 
 ## Rounded
 
-Use the `rounded-full` class to make the button rounded.
+Add `rounded-full` for a round icon button or a pill-shaped call to action.
 
 <ComponentPreview name="button-rounded" />
 
@@ -87,7 +87,7 @@ To create a button group, use the `ButtonGroup` component. See the [Button Group
 
 ## As Link
 
-You can use the `buttonVariants` helper to make a link look like a button.
+To make a link look like a button, use `buttonVariants`.
 
 **Do not use `<Button render={<a />} nativeButton={false} />` for links.** The Base UI `Button` component always applies `role="button"`, which overrides the semantic link role on `<a>` elements. Use `buttonVariants` with a plain `<a>` tag instead.
 
