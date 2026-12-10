@@ -62,7 +62,7 @@ function Failed({
         <ToolTitle>
           {t("Ran", "运行了")} <C>{cmd}</C>
         </ToolTitle>
-        {summary ? <ToolDescription>{t("1 test failed", "1 个测试失败")}</ToolDescription> : null}
+        {summary ? <ToolDescription>{t("1 failed", "1 个失败")}</ToolDescription> : null}
       </ToolHeader>
       <ToolContent>
         <ToolOutput errorText={failure} />

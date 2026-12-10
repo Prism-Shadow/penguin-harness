@@ -218,7 +218,7 @@ export function SpringCurves({ caption }: { caption?: React.ReactNode }) {
           <li key={c.speed} className="flex min-w-0 gap-2">
             <span aria-hidden className={cn("mt-2 h-0.5 w-3 shrink-0 rounded-full", SPEED_BG[c.speed])} />
             <span className="flex min-w-0 flex-col">
-              <code className="font-mono text-xs">
+              <code className="self-start font-mono text-xs">
                 {c.family}.{c.speed}
               </code>
               <span className="text-muted-foreground text-pretty break-keep">{uses[`${c.family}.${c.speed}`]?.[lang]}</span>
