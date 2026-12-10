@@ -1,11 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { addDays, format } from "date-fns"
+import { addDays } from "date-fns"
 import { CalendarIcon } from "lucide-react"
 import { type DateRange } from "react-day-picker"
 
-import { Button } from "@prismshadow/penguin-kit"
+import { Button, useKitLocale } from "@prismshadow/penguin-kit"
 import { Calendar } from "@prismshadow/penguin-kit"
 import { Field, FieldLabel } from "@prismshadow/penguin-kit"
 import {
@@ -14,7 +14,24 @@ import {
   PopoverTrigger,
 } from "@prismshadow/penguin-kit"
 
+/**
+ * The range in the page's language: "Dec 10 – 17, 2026", or 「2026年12月10日 – 12月17日」
+ * (Chinese formatRange falls back to slashes, so the two ends are written out).
+ */
+function formatRange(from: Date, to: Date | undefined, locale: string) {
+  const day = { year: "numeric", month: "short", day: "numeric" } as const
+  if (locale !== "zh") {
+    const dates = new Intl.DateTimeFormat("en-US", day)
+    return to ? dates.formatRange(from, to) : dates.format(from)
+  }
+  const start = from.toLocaleDateString("zh-CN", day)
+  if (!to) return start
+  const sameYear = to.getFullYear() === from.getFullYear()
+  return `${start} – ${to.toLocaleDateString("zh-CN", sameYear ? { month: "short", day: "numeric" } : day)}`
+}
+
 export function DatePickerWithRange() {
+  const locale = useKitLocale()
   const [date, setDate] = React.useState<DateRange | undefined>({
     from: new Date(),
     to: addDays(new Date(), 7),
@@ -35,14 +52,7 @@ export function DatePickerWithRange() {
         >
           <CalendarIcon data-icon="inline-start" />
           {date?.from ? (
-            date.to ? (
-              <>
-                {format(date.from, "MMM d, yyyy")} –{" "}
-                {format(date.to, "MMM d, yyyy")}
-              </>
-            ) : (
-              format(date.from, "MMM d, yyyy")
-            )
+            formatRange(date.from, date.to, locale)
           ) : (
             <span>Pick a date</span>
           )}

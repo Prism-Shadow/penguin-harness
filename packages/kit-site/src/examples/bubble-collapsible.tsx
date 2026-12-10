@@ -18,7 +18,8 @@ I added the same wait to the upload test and ran it 20 times on build-box-02. Al
 
 The change is one line in the test. The app itself doesn’t change.`
 
-const previewLength = 180
+// Short enough that the Chinese reply, about 120 characters, folds too.
+const previewLength = 100
 
 export function BubbleCollapsible() {
   const [open, setOpen] = React.useState(false)

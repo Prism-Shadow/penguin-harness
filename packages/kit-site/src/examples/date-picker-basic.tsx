@@ -1,9 +1,8 @@
 "use client"
 
 import * as React from "react"
-import { format } from "date-fns"
 
-import { Button } from "@prismshadow/penguin-kit"
+import { Button, useKitLocale } from "@prismshadow/penguin-kit"
 import { Calendar } from "@prismshadow/penguin-kit"
 import { Field, FieldLabel } from "@prismshadow/penguin-kit"
 import {
@@ -12,7 +11,13 @@ import {
   PopoverTrigger,
 } from "@prismshadow/penguin-kit"
 
+/** The date in the page's language: "Dec 10, 2026" or 「2026年12月10日」. */
+function formatDate(date: Date, locale: string) {
+  return date.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", { year: "numeric", month: "short", day: "numeric" })
+}
+
 export function DatePickerSimple() {
+  const locale = useKitLocale()
   const [date, setDate] = React.useState<Date>()
 
   return (
@@ -28,7 +33,7 @@ export function DatePickerSimple() {
             />
           }
         >
-          {date ? format(date, "MMM d, yyyy") : <span>Pick a date</span>}
+          {date ? formatDate(date, locale) : <span>Pick a date</span>}
         </PopoverTrigger>
         <PopoverContent aria-label="Choose a date" className="w-auto p-0" align="start">
           <Calendar

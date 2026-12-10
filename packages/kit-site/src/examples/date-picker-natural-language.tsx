@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { format } from "date-fns"
 import { CalendarIcon } from "lucide-react"
 
 import {
@@ -16,6 +15,7 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
+  useKitLocale,
 } from "@prismshadow/penguin-kit"
 
 const weekdays = [
@@ -72,12 +72,14 @@ function parseDate(input: string, now = new Date()): Date | undefined {
   return Number.isNaN(parsed.getTime()) ? undefined : parsed
 }
 
-function formatDate(date: Date | undefined) {
+/** The date in the page's language: "Dec 10, 2026" or 「2026年12月10日」. */
+function formatDate(date: Date | undefined, locale: string) {
   if (!date) return ""
-  return format(date, "MMM d, yyyy")
+  return date.toLocaleDateString(locale === "zh" ? "zh-CN" : "en-US", { year: "numeric", month: "short", day: "numeric" })
 }
 
 export function DatePickerNaturalLanguage() {
+  const locale = useKitLocale()
   const [open, setOpen] = React.useState(false)
   const [value, setValue] = React.useState("In 2 days")
   const [date, setDate] = React.useState<Date | undefined>(() => parseDate(value))
@@ -127,7 +129,7 @@ export function DatePickerNaturalLanguage() {
                 defaultMonth={date}
                 onSelect={(next) => {
                   setDate(next)
-                  setValue(formatDate(next))
+                  setValue(formatDate(next, locale))
                   setOpen(false)
                 }}
               />
@@ -137,7 +139,8 @@ export function DatePickerNaturalLanguage() {
       </InputGroup>
       <FieldDescription>
         The cleanup session starts on{" "}
-        <span className="font-medium whitespace-nowrap text-foreground">{formatDate(date)}</span>.
+        <span className="font-medium whitespace-nowrap text-foreground">{formatDate(date, locale)}</span>
+        {locale === "zh" ? "。" : "."}
       </FieldDescription>
     </Field>
   )

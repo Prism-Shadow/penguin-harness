@@ -18,9 +18,9 @@ import { machines as demoMachines } from "../blocks/demo-data"
 
 // The three machines from the shared demo data; host names take the code face, This Mac does not.
 const machines = [
-  { name: "This Mac", host: false, detail: "1 session running, 1 waiting" },
-  { name: demoMachines.buildBox.name, host: true, detail: "2 sessions running" },
-  { name: demoMachines.gpuRunner.name, host: true, detail: "Offline, last seen 2 days ago" },
+  { name: "This Mac", host: false, detail: "Online · 2 sessions" },
+  { name: demoMachines.buildBox.name, host: true, detail: "Online · 2 sessions" },
+  { name: demoMachines.gpuRunner.name, host: true, detail: "Offline · last seen 2 days ago" },
 ]
 
 /** Advances every `delay` ms, pauses while hovered and stops for good once the reader takes over. */

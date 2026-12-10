@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:e78fb9fd148e */}
+{/* en: sha256:d16630ded197 */}
 
 <ComponentPreview name="date-picker-demo" />
 
@@ -14,7 +14,7 @@ component: true
 
 `@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
 
-示例用 `date-fns` 格式化日期。复制这些示例时，记得安装它。
+示例用 `toLocaleDateString` 格式化日期，语言取自 `useKitLocale()`。范围选择的示例还用了 `date-fns` 的 `addDays`，复制它时记得安装。
 
 ## 用法 \{#usage\}
 
@@ -22,7 +22,6 @@ component: true
 "use client"
 
 import * as React from "react"
-import { format } from "date-fns"
 import { CalendarIcon } from "lucide-react"
 
 import { cn } from "@prismshadow/penguin-kit"
@@ -49,7 +48,7 @@ export function DatePickerDemo() {
         }
       >
         <CalendarIcon />
-        {date ? format(date, "MMM d, yyyy") : <span>Pick a date</span>}
+        {date ? date.toLocaleDateString(undefined, { dateStyle: "medium" }) : <span>Pick a date</span>}
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0">
         <Calendar mode="single" selected={date} onSelect={setDate} />

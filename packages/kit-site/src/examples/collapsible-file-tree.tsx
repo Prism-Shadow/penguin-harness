@@ -108,7 +108,7 @@ export function CollapsibleFileTree() {
         <Tabs defaultValue="explorer">
           <TabsList className="w-full">
             <TabsTrigger value="explorer">Explorer</TabsTrigger>
-            <TabsTrigger value="settings">Outline</TabsTrigger>
+            <TabsTrigger value="outline">Outline</TabsTrigger>
           </TabsList>
         </Tabs>
       </CardHeader>

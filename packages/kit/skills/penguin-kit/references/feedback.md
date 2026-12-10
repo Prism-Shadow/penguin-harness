@@ -25,10 +25,10 @@ import {
 
 ```tsx
 <Alert>
-  <InfoIcon />
+  <CheckCircle2Icon />
   <AlertTitle>Session finished</AlertTitle>
   <AlertDescription>
-    Fix the flaky upload test: 3 files changed.
+    Draft release notes for 0.3: 2 files changed.
   </AlertDescription>
   <AlertAction>
     <Button variant="outline">Review</Button>
