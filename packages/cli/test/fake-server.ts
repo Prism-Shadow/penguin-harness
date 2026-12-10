@@ -50,6 +50,8 @@ export interface FakeSessionState {
   thinkingLevel?: string;
   title?: string;
   archived: boolean;
+  /** The source its Trace head records (`SessionInfo.source`); absent reads as a person's. */
+  source?: string;
   status: "idle" | "running" | "compacting";
   createdAt: string;
   lastActiveAt: string;
@@ -600,6 +602,7 @@ export class FakeServer {
       pendingFollowUpCount: 0,
       hasTrace: s.tasks.length > 0,
       archived: s.archived,
+      ...(s.source !== undefined ? { source: s.source } : {}),
     };
   }
 
@@ -2164,17 +2167,22 @@ export class FakeServer {
           // The server's listing rule: a Session `penguin run` opens is archived until someone
           // keeps it, so `session ls` shows it only with -a.
           ...(body?.source === "cli" ? { archived: true } : {}),
+          ...(typeof body?.source === "string" ? { source: body.source } : {}),
         });
         return this.json({ session: this.sessionInfo(s) }, 201);
       }
       const agentId = decodeURIComponent(m[2]!);
-      // Newest first, session id breaking ties — the server's own
-      // `ORDER BY created_at DESC, session_id DESC`, which is what makes [0] "the latest".
+      // The server's two orders: `created` (the default) newest creation first, `activity`
+      // the latest `lastActiveAt` first; both break ties by session id descending, and the
+      // activity order compares by code point.
+      const activity = url.searchParams.get("order") === "activity";
+      const byCodePoint = (x: string, y: string): number => (x === y ? 0 : x > y ? -1 : 1);
       const sessions = [...this.sessions.values()]
         .filter((s) => s.agentId === agentId)
-        .sort(
-          (a, b) =>
-            b.createdAt.localeCompare(a.createdAt) || b.sessionId.localeCompare(a.sessionId),
+        .sort((a, b) =>
+          activity
+            ? byCodePoint(a.lastActiveAt, b.lastActiveAt) || byCodePoint(a.sessionId, b.sessionId)
+            : b.createdAt.localeCompare(a.createdAt) || b.sessionId.localeCompare(a.sessionId),
         )
         .map((s) => this.sessionInfo(s));
       return this.json({ sessions });
