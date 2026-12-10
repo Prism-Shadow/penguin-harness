@@ -48,6 +48,8 @@ import {
   DropdownMenuTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { projects } from "../blocks/demo-data"
+
 export function DropdownMenuComplex() {
   const [notifications, setNotifications] = React.useState({
     email: true,
@@ -83,14 +85,12 @@ export function DropdownMenuComplex() {
               <DropdownMenuSubContent>
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>Recent Projects</DropdownMenuLabel>
-                  <DropdownMenuItem>
-                    <FileCodeIcon />
-                    Checkout
-                  </DropdownMenuItem>
-                  <DropdownMenuItem>
-                    <FileCodeIcon />
-                    Docs site
-                  </DropdownMenuItem>
+                  {projects.slice(0, 2).map((project) => (
+                    <DropdownMenuItem key={project}>
+                      <FileCodeIcon />
+                      {project}
+                    </DropdownMenuItem>
+                  ))}
                   <DropdownMenuSub>
                     <DropdownMenuSubTrigger>
                       <MoreHorizontalIcon />
@@ -98,14 +98,12 @@ export function DropdownMenuComplex() {
                     </DropdownMenuSubTrigger>
                     <DropdownMenuPortal>
                       <DropdownMenuSubContent>
-                        <DropdownMenuItem>
-                          <FileCodeIcon />
-                          Infra
-                        </DropdownMenuItem>
-                        <DropdownMenuItem>
-                          <FileCodeIcon />
-                          Mobile app
-                        </DropdownMenuItem>
+                        {projects.slice(2).map((project) => (
+                          <DropdownMenuItem key={project}>
+                            <FileCodeIcon />
+                            {project}
+                          </DropdownMenuItem>
+                        ))}
                       </DropdownMenuSubContent>
                     </DropdownMenuPortal>
                   </DropdownMenuSub>

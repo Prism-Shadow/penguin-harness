@@ -10,15 +10,15 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const code = `  if (!session) {
-    redirect("/login")
+    throw new Error("No session " + id)
   }
 
-  const projects = await db.project.findMany({
-    where: { ownerId: session.user.id },
-    orderBy: { updatedAt: "desc" },
+  const runs = await store.runs.list({
+    sessionId: session.id,
+    orderBy: { startedAt: "desc" },
   })
 
-  return <ProjectList projects={projects} />
+  return { session, runs }
 }`
 
 export function CodeBlockStartLine() {
@@ -28,7 +28,7 @@ export function CodeBlockStartLine() {
     <div className="w-full max-w-md">
       <CodeBlock>
         <CodeBlockHeader>
-          <CodeBlockTitle>app/dashboard/page.tsx</CodeBlockTitle>
+          <CodeBlockTitle>src/sessions/load.ts</CodeBlockTitle>
         </CodeBlockHeader>
         <CodeBlockContent lineNumbers startLine={995}>
           {lines.map((line, index) => (

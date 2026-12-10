@@ -14,7 +14,7 @@ export function BreadcrumbEllipsisDemo() {
     <Breadcrumb aria-label="Collapsed breadcrumb">
       <BreadcrumbList>
         <BreadcrumbItem>
-          <BreadcrumbLink render={<a href="/" />}>Home</BreadcrumbLink>
+          <BreadcrumbLink render={<a href="/" />}>Projects</BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator />
         <BreadcrumbItem>
@@ -22,13 +22,13 @@ export function BreadcrumbEllipsisDemo() {
         </BreadcrumbItem>
         <BreadcrumbSeparator />
         <BreadcrumbItem>
-          <BreadcrumbLink render={<a href="/docs/components" />}>
-            Components
+          <BreadcrumbLink render={<a href="#" />}>
+            penguin-harness
           </BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator />
         <BreadcrumbItem>
-          <BreadcrumbPage>Breadcrumb</BreadcrumbPage>
+          <BreadcrumbPage>Sessions</BreadcrumbPage>
         </BreadcrumbItem>
       </BreadcrumbList>
     </Breadcrumb>

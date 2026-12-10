@@ -18,7 +18,7 @@ export function CardEdgeToEdge() {
           tabIndex={0}
           role="region"
           aria-label="Plan"
-          className="-mx-(--card-spacing) max-h-48 space-y-4 overflow-y-scroll border-t bg-muted/50 px-(--card-spacing) py-4 text-sm leading-relaxed"
+          className="-mx-(--card-spacing) max-h-72 scroll-fade-y [--scroll-fade-size:--spacing(8)] sm:max-h-48 space-y-4 overflow-y-auto border-t bg-muted/50 px-(--card-spacing) py-4 text-sm leading-relaxed"
         >
           <p>
             1. Reproduce the failure: run the upload test 20 times on

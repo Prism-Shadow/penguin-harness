@@ -16,10 +16,10 @@ export function BubbleTooltipDemo() {
   return (
     <div className="flex w-full max-w-sm flex-col gap-4 py-12">
       <Bubble variant="secondary">
-        <BubbleContent>Did you remove the old billing page?</BubbleContent>
+        <BubbleContent>Did you remove the old settings forms?</BubbleContent>
       </Bubble>
       <Bubble align="end">
-        <BubbleContent>Yes. It’s gone from the router and its tests.</BubbleContent>
+        <BubbleContent>Yes. They’re gone from the router and their tests.</BubbleContent>
         <BubbleReactions>
           <Tooltip>
             <TooltipTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Read" />}>

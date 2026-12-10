@@ -313,3 +313,9 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 ## v3 round 6 leftovers (lead)
 
 - **V3R6-pd-002, zh short bullets at 390 break inside words** (失/去多少, 提/供清除, 之/间切换) on design/iconography, design/shape, destructive-actions, choosing-a-surface, empty-states, response-feedback, review-and-undo, tool-approval, tool-results. Ordinary Chinese line breaking allows these; the reflow came with round 5's pretty wrapping and lone-last-character fix. A real fix needs phrase-aware breaking (`word-break: auto-phrase`, Chromium only, needs `lang="zh"` on the element) applied to short zh list items; try it when Safari ships it.
+
+## V3 R6 components a (accordion to dropdown-menu)
+
+- **`subagent-details.tsx` shows the model id `anthropic/claude-sonnet-5-5.5`** (a doubled version). Outside this slice; code-block-wrap, which had the same typo, now reads `anthropic/claude-sonnet-5.5`.
+- **Confirmation and compaction demos run `npm`** (`npm test`, `npm run lint`, `Bash(npm test *)`), where PenguinHarness itself uses pnpm. The commands read as a user's project, not ours, so they were left; switch them if the reviewer wants the agent's own repo everywhere.
+- **The right Dock's overlay breakpoint is the window (38rem), not its AppShellBody.** A container query would need `container-type` on the body, which adds layout containment and would trap fixed-position descendants; the shell is always the window in practice.

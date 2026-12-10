@@ -1,4 +1,4 @@
-import { CopyIcon, FileSearchIcon, XIcon } from "lucide-react"
+import { CopyIcon, FileImageIcon, XIcon } from "lucide-react"
 
 import {
   Attachment,
@@ -25,34 +25,39 @@ export function AttachmentTriggerDemo() {
       <Dialog>
         <Attachment className="w-full">
           <AttachmentMedia>
-            <FileSearchIcon />
+            <FileImageIcon />
           </AttachmentMedia>
           <AttachmentContent>
-            <AttachmentTitle>research-summary.pdf</AttachmentTitle>
-            <AttachmentDescription>Open preview dialog</AttachmentDescription>
+            <AttachmentTitle>screenshot-failure.png</AttachmentTitle>
+            <AttachmentDescription>PNG · 240 KB</AttachmentDescription>
           </AttachmentContent>
           <AttachmentActions>
             <AttachmentAction aria-label="Copy link">
               <CopyIcon />
             </AttachmentAction>
-            <AttachmentAction aria-label="Remove research-summary.pdf">
+            <AttachmentAction aria-label="Remove screenshot-failure.png">
               <XIcon />
             </AttachmentAction>
           </AttachmentActions>
           <DialogTrigger
             render={
-              <AttachmentTrigger aria-label="Preview research-summary.pdf" />
+              <AttachmentTrigger aria-label="Preview screenshot-failure.png" />
             }
           />
         </Attachment>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>research-summary.pdf</DialogTitle>
+            <DialogTitle>screenshot-failure.png</DialogTitle>
             <DialogDescription>
-              The attachment trigger fills the card and opens the dialog, while
-              the actions stay independently clickable above it.
+              <code className="font-mono text-xs">upload.spec.ts</code> failed on build-box-02
+              with this page on screen.
             </DialogDescription>
           </DialogHeader>
+          <img
+            src={`${import.meta.env.BASE_URL}images/login-error.svg`}
+            alt="The upload page when the test failed"
+            className="aspect-video w-full rounded-md border object-cover"
+          />
         </DialogContent>
       </Dialog>
     </div>

@@ -1,15 +1,14 @@
 import { CodeBlock, CodeBlockContent } from "@prismshadow/penguin-kit"
 
 const output = `$ pnpm build
-> next build
+> vite build
 
- ✓ Compiled successfully in 4.2s
- ✓ Generating static pages (12/12)
-
-Route (app)                Size  First Load JS
-┌ ○ /                    1.9 kB         112 kB
-├ ○ /_not-found           993 B         103 kB
-└ ƒ /api/chat             141 B         102 kB`
+vite v7.3.7 building for production...
+✓ 2114 modules transformed.
+dist/index.html                  0.62 kB │ gzip:   0.38 kB
+dist/assets/index-B3f9a2.css    84.10 kB │ gzip:  14.02 kB
+dist/assets/index-D81c4e.js    612.44 kB │ gzip: 182.75 kB
+✓ built in 4.21s`
 
 export function CodeBlockBasic() {
   return (

@@ -14,21 +14,21 @@ export function BreadcrumbSeparatorDemo() {
     <Breadcrumb aria-label="Breadcrumb with a custom separator">
       <BreadcrumbList>
         <BreadcrumbItem>
-          <BreadcrumbLink render={<a href="/" />}>Home</BreadcrumbLink>
+          <BreadcrumbLink render={<a href="/" />}>Projects</BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator>
           <DotIcon />
         </BreadcrumbSeparator>
         <BreadcrumbItem>
-          <BreadcrumbLink render={<a href="/components" />}>
-            Components
+          <BreadcrumbLink render={<a href="#" />}>
+            penguin-harness
           </BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator>
           <DotIcon />
         </BreadcrumbSeparator>
         <BreadcrumbItem>
-          <BreadcrumbPage>Breadcrumb</BreadcrumbPage>
+          <BreadcrumbPage>Sessions</BreadcrumbPage>
         </BreadcrumbItem>
       </BreadcrumbList>
     </Breadcrumb>

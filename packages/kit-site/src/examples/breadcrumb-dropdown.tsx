@@ -16,12 +16,14 @@ import {
   DropdownMenuTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { projects } from "../blocks/demo-data"
+
 export function BreadcrumbDropdown() {
   return (
     <Breadcrumb aria-label="Breadcrumb with a menu">
       <BreadcrumbList>
         <BreadcrumbItem>
-          <BreadcrumbLink render={<a href="/" />}>Home</BreadcrumbLink>
+          <BreadcrumbLink render={<a href="/" />}>Projects</BreadcrumbLink>
         </BreadcrumbItem>
         <BreadcrumbSeparator>
           <DotIcon />
@@ -31,14 +33,14 @@ export function BreadcrumbDropdown() {
             <DropdownMenuTrigger
               render={<button className="flex items-center gap-1" />}
             >
-              Components
+              penguin-harness
               <ChevronDownIcon data-icon="inline-end" className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
               <DropdownMenuGroup>
-                <DropdownMenuItem>Documentation</DropdownMenuItem>
-                <DropdownMenuItem>Themes</DropdownMenuItem>
-                <DropdownMenuItem>GitHub</DropdownMenuItem>
+                {projects.map((project) => (
+                  <DropdownMenuItem key={project}>{project}</DropdownMenuItem>
+                ))}
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -47,7 +49,7 @@ export function BreadcrumbDropdown() {
           <DotIcon />
         </BreadcrumbSeparator>
         <BreadcrumbItem>
-          <BreadcrumbPage>Breadcrumb</BreadcrumbPage>
+          <BreadcrumbPage>Sessions</BreadcrumbPage>
         </BreadcrumbItem>
       </BreadcrumbList>
     </Breadcrumb>

@@ -39,6 +39,24 @@ describe("Dock", () => {
   })
 })
 
+describe("Dock in a narrow window", () => {
+  it("lays a right dock over the main column in a narrow window, capped to its width", () => {
+    const html = renderToStaticMarkup(
+      <Dock side="right" defaultValue="a">
+        <DockTabList>
+          <DockTab value="a">Terminal</DockTab>
+        </DockTabList>
+      </Dock>
+    )
+    const root = html.match(/<div[^>]*data-slot="dock"[^>]*>/)?.[0] ?? ""
+    expect(root).toContain("max-[38rem]:data-[side=right]:absolute")
+    expect(root).toContain("max-[38rem]:data-[side=right]:end-0")
+    expect(root).toContain("max-[38rem]:data-[side=right]:max-w-full")
+    const inner = html.match(/<div[^>]*data-slot="dock-inner"[^>]*>/)?.[0] ?? ""
+    expect(inner).toContain("max-[38rem]:in-data-[side=right]:max-w-[100vw]")
+  })
+})
+
 describe("TitleBar", () => {
   it("names the window controls from the kit strings", () => {
     const html = renderToStaticMarkup(

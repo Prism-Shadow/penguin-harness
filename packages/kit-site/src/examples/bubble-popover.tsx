@@ -43,7 +43,9 @@ export function BubblePopoverDemo() {
                   Command failed with exit code 1
                 </PopoverTitle>
                 <PopoverDescription className="text-sm">
-                  ENOENT: no such file or directory, open pnpm-lock.yaml
+                  <code className="font-mono text-xs">
+                    ENOENT: no such file or directory, open pnpm-lock.yaml
+                  </code>
                 </PopoverDescription>
               </PopoverHeader>
             </PopoverContent>

@@ -9,7 +9,7 @@ import {
   CodeBlockTitle,
 } from "@prismshadow/penguin-kit"
 
-const command = "pnpm add ai @ai-sdk/react zod"
+const command = "pnpm add @prismshadow/penguin-kit"
 
 const output = `$ ${command}
 Packages: +14

@@ -1,11 +1,11 @@
 import { CodeBlock, CodeBlockContent } from "@prismshadow/penguin-kit"
 
 const code = `{
-  "name": "chat",
+  "name": "penguin-harness",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build"
+    "dev": "pnpm --filter @prismshadow/penguin-web dev",
+    "build": "pnpm -r build"
   }
 }`
 

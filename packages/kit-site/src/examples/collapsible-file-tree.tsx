@@ -14,54 +14,45 @@ type FileTreeItem = { name: string } | { name: string; items: FileTreeItem[] }
 export function CollapsibleFileTree() {
   const fileTree: FileTreeItem[] = [
     {
-      name: "components",
+      name: "src",
       items: [
         {
-          name: "ui",
+          name: "components",
           items: [
-            { name: "button.tsx" },
-            { name: "card.tsx" },
-            { name: "dialog.tsx" },
-            { name: "input.tsx" },
-            { name: "select.tsx" },
-            { name: "table.tsx" },
+            { name: "attachment.tsx" },
+            { name: "breadcrumb.tsx" },
+            { name: "collapsible.tsx" },
+            { name: "dock.tsx" },
           ],
         },
-        { name: "login-form.tsx" },
-        { name: "register-form.tsx" },
+        {
+          name: "hooks",
+          items: [
+            { name: "use-highlighted-code.ts" },
+            { name: "use-mobile.ts" },
+            { name: "use-theme.ts" },
+          ],
+        },
+        {
+          name: "lib",
+          items: [{ name: "duration.ts" }, { name: "text.tsx" }, { name: "utils.ts" }],
+        },
+        {
+          name: "styles",
+          items: [{ name: "base.css" }, { name: "tokens.css" }],
+        },
+        { name: "index.ts" },
       ],
     },
     {
-      name: "lib",
-      items: [{ name: "utils.ts" }, { name: "cn.ts" }, { name: "api.ts" }],
+      name: "test",
+      items: [{ name: "app-shell.test.tsx" }, { name: "dialog-focus.test.tsx" }],
     },
-    {
-      name: "hooks",
-      items: [
-        { name: "use-media-query.ts" },
-        { name: "use-debounce.ts" },
-        { name: "use-local-storage.ts" },
-      ],
-    },
-    {
-      name: "types",
-      items: [{ name: "index.d.ts" }, { name: "api.d.ts" }],
-    },
-    {
-      name: "public",
-      items: [
-        { name: "favicon.ico" },
-        { name: "logo.svg" },
-        { name: "images" },
-      ],
-    },
-    { name: "app.tsx" },
-    { name: "layout.tsx" },
-    { name: "globals.css" },
+    { name: "AGENTS.md" },
+    { name: "DESIGN.md" },
     { name: "package.json" },
-    { name: "tsconfig.json" },
     { name: "README.md" },
-    { name: ".gitignore" },
+    { name: "tsconfig.json" },
   ]
 
   const renderItem = (fileItem: FileTreeItem) => {
