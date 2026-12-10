@@ -47,6 +47,30 @@ Since 0.2.15 the npm job's stamping and its test suites live in `scripts/release
 build, run the suites — so the tree the release tests is one CI already tested. A file that copies a
 package's version is stamped there too; add any new one to the script, not to the workflow.
 
+### The npm job's suites run without the docs bundle
+
+CI's `npm packaging` job runs only `release-npm.sh test-smoke`; the full suites run in the test
+jobs, which build with `PENGUIN_BUILD_JS_ONLY=1` and so build no docs bundle. The npm job runs them
+after a full `pnpm -r build`, which puts the bundle in `packages/server/dist/docs-bundle` and
+`packages/docs/references/dist/docs-bundle` — exactly where a source checkout's server looks. With
+it present, every test server starts the background `$PENGUIN_HOME/docs` sync
+([#2055](https://github.com/Prism-Shadow/penguin-harness/pull/2055)) and leaves it writing past
+dispose, so the tests that delete or measure their data root race it. 0.2.22's npm
+job failed that way on all three attempts: four `hmr-host` teardowns with ENOTEMPTY under
+`docs/reference/interfaces`, and `storage.test.ts` counting ~124 KB of docs under "other".
+
+So the workflow moves both bundle directories aside for `release-npm.sh test` and back before
+publishing, and fails if the server package lost its bundle. That is the condition the release's
+own `validate` gate already tested every suite in, not a narrower one. The release workflow is
+read from the dispatching ref while the scripts come from the tag, so this lives in `release.yml`,
+where a dispatch of main's workflow applies it to an unmoved tag: that is how 0.2.22 reached npm.
+
+A dispatch for a tag whose Release exists skips `validate`, `desktop` and `release`, but reruns
+`mirror-oss` (idempotent: identical objects are skipped), both npm jobs (versions already on npm
+are skipped) and `docker`, which rebuilds and pushes the version's image again — a new digest under
+the same tag, since the build is not reproducible byte for byte. When the image was already pushed,
+dispatch with `-f docker=false`.
+
 ### A package npm has never seen cannot be published by the release
 
 npm's trusted publishing is configured **per package**. A name that does not exist yet has no
@@ -114,10 +138,47 @@ the build script, and `TERMINAL_GLIBC` in `packages/server/src/machines/diagnose
 1. Branch `release/<version>` off `main`, in a worktree.
 2. Prepare everything below and push the branch. `desktop-build.yml` runs the full signed
    matrix on any push to `release/**` — that is the point of the branch.
-3. Open the PR, `release: <version> — <one line>`. Merge when the matrix and `ci` are green.
+3. Open the PR, `release: <version> — <one line>`. Its `ci` tests on Linux only, as every pull
+   request's does since [#2082](https://github.com/Prism-Shadow/penguin-harness/pull/2082), while
+   the tag's `validate` job runs the same workflow on Linux, macOS and Windows. So run that
+   matrix on the branch too, right after the push: `gh workflow run ci.yml --ref
+   release/<version> -f platforms=all`. A macOS or Windows failure found there costs a push;
+   found in `validate`, it costs the version number. Merge when the signed matrix, `ci` and that
+   run are green.
 4. Tag `v<version>` on the merge commit. `release.yml` reads
    `changelog/<version>/RELEASE.md` **out of the tag's own checkout** — a RELEASE.md added
    afterwards never reaches the Release page.
+
+## Keep the signed macOS build off the critical path
+
+The Apple-signed and notarized macOS build is the longest job in both runs that matter, and it runs
+twice per release: once on the `release/<version>` push (`desktop-build.yml`), once from the tag
+(`release.yml`). 0.2.20's tag run spent 75 minutes in it; 0.2.21's spent 78, inside a 4 h 54 min
+run — validate about 1 h 15 min, `Publish npm packages` 14 min, the signed macOS build 78 min, the
+`release` job 14 min, then the Docker image 80 min. What users wait for is the installers: the
+Release page, with every installer on it, appears when the `release` job ends (about 3 h 20 min
+into 0.2.21's run). The Docker image builds after that and delays nothing a desktop user sees, so
+its length is not worth optimising. Plan the day around the two signed builds:
+
+- **Before branching, check what the tag will need.** `node scripts/check-publishable.mjs
+  --registry --strict` passes (no npm name the release has never published), `npm view
+  @prismshadow/penguin-cli dist-tags.latest` shows the previous release, and the last nightly
+  `desktop-build.yml` run on `main` signed successfully. A nightly macOS job *cancelled* by a newer
+  push to `main` is not a signing failure; one that failed in a signing or notarization step is,
+  and it fails the release the same way.
+- **Push `release/<version>` once, complete.** Every push to `release/**` restarts the full signed
+  matrix, and the workflow has no path filter, so a prose-only follow-up costs another 75–80
+  minutes before the PR may merge. Finish the changelog fold, the version bump, `RELEASE.md`, the
+  release-notes entry and the blog post first; take the screenshots against a local build; then
+  push the branch. Push again only to fix something the matrix or `ci` found.
+- **Work while it signs.** Polish prose, review the blog pages, or prepare the next change during
+  the matrix; wait on the run with one long watcher (`gh run watch <id>`), not short polls.
+- **Tag as soon as the release PR merges**, on the merge commit. The tag run repeats the signed
+  build; nothing in it can be pre-warmed from the branch run.
+- **When a job fails, rerun only that job** (`gh run rerun <id> --failed`). npm publishing and the
+  OSS mirror are idempotent, and a re-run on the same tag skips what already exists. Re-running the
+  whole workflow repeats the signed build for nothing, and moving the tag is never an option (see
+  above).
 
 ## What changes
 
@@ -127,10 +188,9 @@ the build script, and `TERMINAL_GLIBC` in `packages/server/src/machines/diagnose
 | `changelog/<version>/RELEASE.md` | New. The Release body, verbatim. Shape below. |
 | `CHANGELOG.md`, `CHANGELOG.zh.md` | One line at the top, linking `changelog/<version>/`. |
 | `packages/web/src/lib/release-notes-data.ts` | One entry at the top: the version, the release line's date, and 2–5 short user-facing lines in zh and in en (App Store "What's New" register, no internal names). The App info dialog renders it; it is edited here and nowhere else. |
-| `README.md`, `README.zh.md` | The Docker example pins the exact version (`hiyouga/penguinharness:<version>`). |
 | `package.json`, `packages/*/package.json`, `library/*/package.json`, `plugins/*/package.json` | Version, in lockstep, except the plugins in `scripts/lib/own-version-plugins.mjs`. |
 | `packages/core/src/index.ts` | `export const VERSION`. |
-| `library/plugin/src/builtin-market.json`, `library/plugin/src/market-covers/` | Refreshed from the community repository's `main` (`Prism-Shadow/penguin-harness-community`, a fresh checkout): `node scripts/sync-market-assets.mjs <community checkout>` copies `assets/plugins/market.json` over `builtin-market.json`, and replaces `market-covers/` with every built-in plugin's `cover.webp` and `cover-640.webp` as the document names them. It prints the bytes the build now carries. Then `pnpm exec prettier --write library/plugin/src/builtin-market.json`, so only the formatting differs. The server answers with this copy and these covers until the published document arrives, and serves the covers offline; the landing site falls back to the copy. Run the server's `plugin-market.test.ts` afterwards: a copy the server refuses fails it. Screenshots are not copied; the server fetches them. |
+| `library/plugin/src/builtin-market.json` | Refreshed from the community repository's `main` (`Prism-Shadow/penguin-harness-community`, a fresh checkout): `node scripts/sync-market-assets.mjs <community checkout>` copies `assets/plugins/market.json` over `builtin-market.json`, dropping each plugin's legacy `cover` (ignored by the server; see `changelog/0.2.22/2026-12-08-backward-compatibility.md`) and keeping its `coverShot`, the opt-in screenshot cover. Then `pnpm exec prettier --write library/plugin/src/builtin-market.json`, so only the formatting differs. The server answers with this copy until the published document arrives; the landing site falls back to it. Run the server's `plugin-market.test.ts` afterwards: a copy the server refuses fails it. No picture ships: covers are drawn by the page unless an entry names a `coverShot`, and the server fetches icons and screenshots. The copy is the community document's: a `coverShot` set only here is lost on the next sync, so set it in the community document. |
 | `packages/landing/content/blog/penguinharness-<v-with-dashes>.{en,zh}.md` | The post pair. |
 
 **Anything whose version already differs is a decision, not a sweep.** Bump what sits on the

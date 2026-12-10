@@ -23,6 +23,13 @@
 @import "@prismshadow/penguin-ui/themes/doodle/index.css";
 @import "@prismshadow/penguin-ui/fonts.css";
 
+/* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
+@layer base {
+  :where(:root[data-workbench-frame]) body {
+    background-color: transparent;
+  }
+}
+
 /* Tailwind scans the Vite root only: the package's components carry class strings too. The test
    helpers are excluded, so the class patterns they spell never enter the app's sheet. */
 @source "../../ui/src";

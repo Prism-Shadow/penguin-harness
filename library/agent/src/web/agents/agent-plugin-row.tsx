@@ -3,8 +3,9 @@
  * shape of a hook package's row on the Hooks sub-page.
  *
  * - The plugin's tile, then its display name with — right after it — its status on this Agent
- *   where the section does not already say it (Update available, Incomplete, Not in library: the
- *   glyph in the status's tone, the word in muted ink, the meaning on hover), the marks of its
+ *   where the section does not already say it (Update available, Newer than library, Incomplete,
+ *   Not in library: the glyph in the status's tone, the word in muted ink, the meaning on hover —
+ *   naming the library's version where the server named it), the marks of its
  *   MCP servers while they wait for vault keys or a sign-in, and the Plugins page card's tags
  *   (`pluginTags`, each with its hover sentence; the category always, since the sub-page groups by
  *   installed and available rather than by category). The marks wrap under the name as a hook
@@ -14,8 +15,10 @@
  *   restart), said on hover.
  * - Under the name, the plugin's one-line description, read as the card reads it. A plugin gone
  *   from the library has none to read, and no line, as a hook package without one has none.
- * - The npm version, quiet, then the actions: Install for an available plugin; Update while an
- *   installed one is behind the library or missing a part; Enable server module, or Ask the
+ * - The npm version, quiet — the Agent's copy's own where its install recorded one, else the
+ *   library's, but not beside a copy newer than it (agent-plugin-version.ts) — then the
+ *   actions: Install for an available plugin; Update while an installed one is behind the library or missing a part; Use library version while its copy is
+ *   newer than the library's (the same reinstall, which then brings the older version back); Enable server module, or Ask the
  *   administrator, while its module is off (plugin-status.ts `agentModuleMark`); the owner's
  *   Uninstall, the glyph alone as on a hook package's row.
  *
@@ -24,7 +27,7 @@
  * A part's puzzle on another sub-page lands here: the plugin's row is marked for a moment.
  */
 import type { ReactNode } from "react";
-import type { PluginModuleStatus } from "@prismshadow/penguin-server/api";
+import type { PluginModuleStatus } from "@prismshadow/penguin-library-plugin/types";
 import {
   Button,
   EntityCardAction,
@@ -54,28 +57,55 @@ import {
   SkillTile,
 } from "@prismshadow/penguin-web/internal-hub";
 import type { AgentPluginActions } from "./agent-plugin-actions";
+import { aheadVersionChange, rowMetaVersion } from "./agent-plugin-version";
 
 /** Each status's glyph, and its tone; a status without one recedes. */
 const STATUS_MARK: Record<AgentPluginStatus, { glyph: string; tone?: ToneName }> = {
   installed: { glyph: ICONS.checkCircle, tone: "success" },
   update: { glyph: ICONS.rotateCw, tone: "attention" },
+  ahead: { glyph: ICONS.alertCircle, tone: "attention" },
   incomplete: { glyph: ICONS.alertCircle, tone: "attention" },
   "not-in-library": { glyph: ICONS.server },
   available: { glyph: ICONS.download },
 };
 
+/**
+ * What a plugin's status means on this Agent, in a sentence: for one behind or ahead of the
+ * library, naming the library's version when the server named it — and, for a copy ahead of it
+ * that recorded its own npm version, the move back (`0.3.0 → 0.2.0`).
+ */
+export function agentStatusHint(
+  entry: Pick<AgentPluginGroup, "status" | "libraryVersion" | "installedVersion">,
+): string {
+  const { status, libraryVersion } = entry;
+  const change = aheadVersionChange(entry);
+  if (change !== null) return S.agentPlugins.statusHintAheadOf(change.from, change.to);
+  if (libraryVersion !== null && (status === "update" || status === "ahead")) {
+    return S.agentPlugins.statusHintVersion[status](libraryVersion);
+  }
+  return S.agentPlugins.statusHint[status];
+}
+
 /** A plugin's status on this Agent: the UI package's status mark, the word and its meaning ours. */
-export function AgentStatusMark({ status }: { status: AgentPluginStatus }) {
-  const { glyph, tone } = STATUS_MARK[status];
+export function AgentStatusMark({
+  entry,
+}: {
+  entry: Pick<AgentPluginGroup, "status" | "libraryVersion" | "installedVersion">;
+}) {
+  const { glyph, tone } = STATUS_MARK[entry.status];
   return (
     <StatusMark
       glyph={glyph}
       {...(tone !== undefined ? { tone } : {})}
-      label={S.agentPlugins.status[status]}
-      hint={S.agentPlugins.statusHint[status]}
+      label={S.agentPlugins.status[entry.status]}
+      hint={agentStatusHint(entry)}
     />
   );
 }
+
+/** The reinstall a row offers, in words: Update, or Use library version for a copy ahead of it. */
+const reinstallLabel = (entry: AgentPluginGroup): string =>
+  entry.status === "ahead" ? S.agentPlugins.useLibraryVersion : S.skills.updateAction;
 
 /** A plugin's server module on the Agent's server: how it stands, and its mark while it does not run. */
 export interface AgentModule {
@@ -114,7 +144,7 @@ export function StatusWithMcp({
   return (
     // The status word reads as a quiet fact beside the name, as it does on a facts line.
     <span className={`inline-flex shrink-0 items-center ${ICON_GAP.row} text-xs text-fg-muted`}>
-      {status && <AgentStatusMark status={entry.status} />}
+      {status && <AgentStatusMark entry={entry} />}
       {module !== undefined && moduleMark !== null && (
         <ModuleStatusMark mark={moduleMark} onMachine={module.onMachine} words="row" />
       )}
@@ -196,8 +226,13 @@ export function agentPluginActions(
     return out;
   }
   const release = actions.releaseFor(entry);
-  if (release || entry.status === "update" || entry.status === "incomplete") {
-    const label = release ? S.plugins.updatePackageTo(release.to) : S.skills.updateAction;
+  if (
+    release ||
+    entry.status === "update" ||
+    entry.status === "ahead" ||
+    entry.status === "incomplete"
+  ) {
+    const label = release ? S.plugins.updatePackageTo(release.to) : reinstallLabel(entry);
     out.push(
       <EntityCardAction
         key="update"
@@ -260,10 +295,13 @@ function rowActions(
     <>
       {entry.status === "available" &&
         worded(ICONS.download, S.skills.install, () => actions.install(entry))}
-      {(release || entry.status === "update" || entry.status === "incomplete") &&
+      {(release ||
+        entry.status === "update" ||
+        entry.status === "ahead" ||
+        entry.status === "incomplete") &&
         worded(
           ICONS.rotateCw,
-          release ? S.plugins.updatePackageTo(release.to) : S.skills.updateAction,
+          release ? S.plugins.updatePackageTo(release.to) : reinstallLabel(entry),
           () => actions.update(entry),
         )}
       <ModuleActionButton entry={entry} title={title} module={module} actions={actions} />
@@ -311,7 +349,7 @@ export function AgentPluginRow({
   marked: boolean;
   onOpen: () => void;
 }) {
-  const version = row === undefined ? undefined : rowVersion(row);
+  const version = rowMetaVersion(entry, row === undefined ? undefined : rowVersion(row));
   return (
     <ListRow
       as="li"

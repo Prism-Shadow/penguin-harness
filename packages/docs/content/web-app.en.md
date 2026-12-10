@@ -144,7 +144,7 @@ The interface language (English / 中文 / System) and the theme (Light / Dark /
 
 ## The App Center
 
-The **App Center** is the Project's home screen: a grid of tiles, one for each workbench of the Project's agents that is set to show there. A workbench is a page an agent hosts beside the chat; see [Workbench plugins](/skills#workbench-plugins). A tile is the workbench's icon, or a coloured letter when it has none, and its name, as on a phone. Hover a tile to see its full name and the agent it belongs to.
+The **App Center** is the Project's home screen: a grid of tiles, one for each workbench of the Project's agents that is set to show there. A workbench is a page an agent hosts beside the chat; see [Workbench plugins](/skills#workbench-plugins). A tile is the workbench's icon, or the shared default app icon when it has none of its own, and its name, as on a phone. Hover a tile to see its full name and the agent it belongs to.
 
 Select a tile to open the workbench in a window over the grid. The sidebar stays, and the window's close button brings you back to the grid. To open it full screen instead, right-click the tile and choose **Open full screen**; that page's **Exit full screen** button brings you back.
 
@@ -190,7 +190,7 @@ The id is 2–64 characters long. It starts with a lowercase letter and uses onl
 | **General** | The display name, the **Project ID**, and **Delete Project**, which removes the Project's directory recursively and cannot be undone |
 | **Members** | Who belongs to the Project, and with what role. The owner adds an existing user by username (**Add member**) and removes members (**Remove**). Not in the desktop app. |
 | **Defaults** | **New chat defaults**: the agent, working directory, approval mode, thinking level and default model that every new chat starts with |
-| **Security policy** | Command policy rules. A command matching an enabled rule waits for a person's go-ahead or is refused, as the rule says, whatever the approval mode. See [Command policy](/configuration#command-policy) |
+| **Security policy** | Command policy rules, off until you turn on **Enable policy**. While it is on, a command matching an enabled rule waits for a person's go-ahead or is refused, as the rule says, whatever the approval mode. See [Command policy](/configuration#command-policy) |
 
 ### Roles
 

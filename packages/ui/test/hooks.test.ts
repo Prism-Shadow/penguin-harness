@@ -288,13 +288,14 @@ const GLYPH_PARTS = new Set(["duo"]);
 /** The parts a showcase host's root names itself by. */
 const SHOWCASE_ROOTS = new Set(["card", "cover", "carousel", "product-hero"]);
 /**
- * The showcase family's anatomy: the hosts' roots, a generated cover's drawing and its tile, and
- * the product page's parts beside the hero.
+ * The showcase family's anatomy: the hosts' roots, a drawn cover's art and its tile, a screenshot
+ * cover's picture, and the product page's parts beside the hero.
  */
 const SHOWCASE_PARTS = new Set([
   ...SHOWCASE_ROOTS,
   "art",
   "tile",
+  "shot",
   "gallery",
   "section",
   "parts",

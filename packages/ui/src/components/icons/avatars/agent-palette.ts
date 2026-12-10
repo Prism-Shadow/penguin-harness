@@ -3,7 +3,7 @@
  *
  * The slot comes from the same FNV-1a hash of the id that has always coloured an Agent's avatar
  * (`avatarHue`), rounded to the nearest of the twelve hues the slots sit on (0°, 30°, … 330°), so
- * an Agent keeps the colour family it had as a letter tile, and keeps it across renames, themes
+ * an Agent keeps the colour family it has always had, and keeps it across renames, themes
  * and modes. Twelve rather than a continuous hue: two Agents next to each other in a list must be
  * told apart at 16 px, and twelve picked colours, each a step from its neighbours in hue and in
  * lightness, are easier to tell apart there than 360 hues, half of which sit within a few degrees
@@ -33,7 +33,7 @@
  * 0.83 (0.765 for odd slots). In OKLab, the face is the cream #fffaf3 mixed 25% toward the light
  * tile, the marks the brown #4a342b mixed 30% toward the dark tile, and the blush the pink #ffb1bc
  * mixed 20% toward the hue's pastel (L 0.84 / C 0.09). Each is clamped into sRGB. The colours are
- * identity data, not theme colours, like the letter tiles' in `avatar.ts`.
+ * identity data, not theme colours, like the tinted tiles' in `avatar.ts`.
  */
 import { avatarHue } from "./avatar";
 
@@ -57,7 +57,7 @@ export interface AgentSlotColors {
   blush: ModePair;
 }
 
-/** The slots, in hue order (the old letter tile's hue anchor, 30° × slot, in the comment). */
+/** The slots, in hue order (the hashed hue's anchor, 30° × slot, in the comment). */
 export const AGENT_PALETTE: readonly AgentSlotColors[] = [
   // 0°: red
   {

@@ -5,18 +5,19 @@
  * (waiting with its live countdown, going out, sent, given up, stopped, a fatal error, earlier
  * messages that failed to load), every press a bracketed text action; the failure details dialog
  * the lines' Details opens; and the "could not load" notice a pane shows in place of its content,
- * with the machine's row inside it while it is being brought back; and a conversation's input box
- * as it is and under the cover that stands on it while its machine is out of reach. The wait
- * counts down live, and a press holds its actions until the board starts the next attempt.
+ * with the machine's row inside it while it is being brought back; and the cover that stands while
+ * a conversation's machine is out of reach, in its states on the input box and over a dock's panel.
+ * The wait counts down live, and a press holds its actions until the board starts the next attempt.
  */
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { DEFAULT_MAX_TURN_ATTEMPTS } from "@prismshadow/penguin-core/interfaces";
 import {
+  AwayCover,
   Button,
   ComposerCard,
-  ComposerCover,
   CountdownText,
+  CoveredPane,
   ICONS,
   LoadFailed,
   MachineCard,
@@ -207,6 +208,66 @@ export function RetryBoard() {
     />
   );
 
+  // The cover's states, each with the note of the surface it stands on: the input box says what
+  // it means for sending, the dock's panels that they resume.
+  const covers = (note: string) => [
+    <AwayCover
+      key="reconnecting"
+      title={t.boxUnreachable("mini")}
+      status={<RetryStatus {...lines[1]!} reason={null} size="sm" className="justify-center" />}
+      note={note}
+    />,
+    <AwayCover
+      key="stopped"
+      title={t.boxStoppedTrying("mini")}
+      status={
+        <RetryStatus
+          {...lines[3]!}
+          reason={null}
+          secondary={{ label: t.openMachines, onClick: noop }}
+          size="sm"
+          className="justify-center"
+        />
+      }
+      note={note}
+    />,
+    <AwayCover
+      key="working"
+      title={t.boxWorking("mini")}
+      status={
+        <span className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm">
+          <span className="flex items-center gap-1.5 text-fg-muted">
+            <span aria-hidden="true">
+              <Spinner size="sm" label={t.boxWorkingStep} />
+            </span>
+            {t.boxWorkingStep}
+          </span>
+          <TextAction onClick={noop}>{t.openMachines}</TextAction>
+        </span>
+      }
+      note={note}
+    />,
+    <AwayCover
+      key="refreshing"
+      title={t.boxRefreshing("mini")}
+      status={
+        <span aria-hidden="true">
+          <Spinner size="sm" label={t.boxRefreshing("mini")} />
+        </span>
+      }
+    />,
+  ];
+  // A dock panel's body at a dock's size: a terminal's screen, kept under the cover.
+  const panel = (cover: ReactNode, key?: string) => (
+    <div key={key} className="lib-box" style={{ height: "15rem", width: "22rem" }}>
+      <CoveredPane cover={cover} className="h-full">
+        <pre className="h-full overflow-hidden whitespace-pre-wrap p-3 font-mono text-xs text-fg">
+          {t.dockPane}
+        </pre>
+      </CoveredPane>
+    </div>
+  );
+
   return (
     <div className="gf-board">
       <BoardGroup title={t.phases} aside={t.phasesHint}>
@@ -233,47 +294,22 @@ export function RetryBoard() {
       <BoardGroup title={t.inBox} aside={t.inBoxHint}>
         <div className="lib-stack" style={{ maxWidth: "46rem" }}>
           {box(null)}
+          {covers(t.boxNote).map((cover) => (
+            <div key={cover.key}>{box(cover)}</div>
+          ))}
           {box(
-            <ComposerCover
-              title={t.boxUnreachable("mini")}
-              status={
-                <RetryStatus {...lines[1]!} reason={null} size="sm" className="justify-center" />
-              }
-              note={t.boxNote}
-            />,
-          )}
-          {box(
-            <ComposerCover
-              title={t.boxStoppedTrying("mini")}
-              status={
-                <RetryStatus
-                  {...lines[3]!}
-                  reason={null}
-                  secondary={{ label: t.openMachines, onClick: noop }}
-                  size="sm"
-                  className="justify-center"
-                />
-              }
-              note={t.boxNote}
-            />,
-          )}
-          {box(
-            <ComposerCover
+            <AwayCover
               title={t.boxServerStopped("mini")}
               status={<TextAction onClick={noop}>{t.openMachines}</TextAction>}
               note={t.boxNote}
             />,
           )}
-          {box(
-            <ComposerCover
-              title={t.boxRefreshing("mini")}
-              status={
-                <span aria-hidden="true">
-                  <Spinner size="sm" label={t.boxRefreshing("mini")} />
-                </span>
-              }
-            />,
-          )}
+        </div>
+      </BoardGroup>
+      <BoardGroup title={t.inDock} aside={t.inDockHint}>
+        <div className="lib-row" style={{ alignItems: "stretch" }}>
+          {panel(null)}
+          {covers(t.dockNote).map((cover) => panel(cover, cover.key ?? undefined))}
         </div>
       </BoardGroup>
       <BoardGroup title={t.inChat} aside={t.inChatHint}>

@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import type { AppCenterShortcut, IconRef } from "@prismshadow/penguin-server/api";
+import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
+import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
   SYSTEM_AGENT_ID,
   agentDisplayName,
@@ -21,6 +22,8 @@ export interface SidebarAppRow {
   page: OpenPage;
   agentId: string;
   workbenchId: string;
+  /** The plugin that installed the workbench (the shipped apps' marks key on it). */
+  plugin?: string;
   machineId: string | null;
   title: string;
   icon: IconRef | null;
@@ -79,6 +82,7 @@ export function useSidebarApps(pages: readonly OpenPage[] | undefined) {
         page,
         agentId: shortcut.agentId,
         workbenchId: shortcut.workbenchId,
+        ...(shortcut.plugin !== undefined && { plugin: shortcut.plugin }),
         machineId,
         title: nameOnMachine(
           localizedText(locale, shortcut.title, shortcut.titleZh),

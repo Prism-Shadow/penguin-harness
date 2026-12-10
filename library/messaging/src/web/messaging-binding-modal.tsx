@@ -15,7 +15,7 @@
  * asks about the other's. For a conversation on a machine out of reach the editor reads nothing
  * and the dialog stays open on the machine's last answer, read-only, with Save disabled.
  */
-import type { MessagingChannel } from "@prismshadow/penguin-server/api";
+import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
 import { Button, Modal, useGuardedClose, useUnsavedChanges } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import {

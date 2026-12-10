@@ -379,7 +379,11 @@ export class FakeServer {
    * what POST …/plugins/installed answers for a specifier — npm's refusal unless a test says
    * otherwise — and what POST …/plugins/installed/archive answers for an uploaded zip (its body:
    * `dataBase64`, `overwrite`) — an install of a library package unless a test says otherwise.
-   * DELETE drops the name from both lists.
+   * DELETE drops the name from both lists. On an Agent, POST …/agents/:agentId/plugins answers
+   * `agentInstall` for the names it was sent — an install with no server module to report unless a
+   * test says otherwise — and DELETE …/plugins/:name answers `agentUninstall` for the name, decoded:
+   * every part taken off unless a test says otherwise. POST …/plugins/installed/link answers `link`
+   * for the directory it names (its body: `dir`, `overwrite`, `force`).
    */
   plugins: {
     listed: Json[];
@@ -387,6 +391,9 @@ export class FakeServer {
     agentHooks: Map<string, string[]>;
     install: (specifier: string) => { status?: number; body: unknown };
     archive: (body: Json) => { status?: number; body: unknown };
+    agentInstall: (names: string[]) => { status?: number; body: unknown };
+    agentUninstall: (name: string) => { status?: number; body: unknown };
+    link: (body: Json) => { status?: number; body: unknown };
   } = {
     listed: [],
     library: [],
@@ -400,6 +407,30 @@ export class FakeServer {
     archive: () => ({
       status: 201,
       body: { installed: { name: "@acme/notes", version: "1.0.0", library: true, modules: false } },
+    }),
+    agentInstall: () => ({ body: { skills: [], hooks: [], moduleActions: [] } }),
+    agentUninstall: () => ({
+      body: { removed: { skills: ["notes"], hooks: [], mcpServers: [], workbenches: [] } },
+    }),
+    link: (body) => ({
+      status: 201,
+      body: {
+        installed: { name: "@acme/notes", version: null, library: true, modules: false },
+        plugins: [
+          {
+            specifier: "@acme/notes",
+            active: false,
+            builtin: false,
+            modules: [],
+            replaces: [],
+            linked: true,
+            linkPath: String(body.dir),
+            everywhere: false,
+            machines: [],
+            here: false,
+          },
+        ],
+      },
     }),
   };
 
@@ -1960,6 +1991,16 @@ export class FakeServer {
     }
 
     const agentPlugins = /^\/api\/projects\/([^/]+)\/agents\/([^/]+)\/plugins$/.exec(apiPath);
+    if (agentPlugins && method === "POST") {
+      const names = Array.isArray(body?.names) ? (body.names as unknown[]).map(String) : [];
+      const answer = this.plugins.agentInstall(names);
+      return this.json(answer.body, answer.status ?? 200);
+    }
+    const agentPlugin = /^\/api\/projects\/[^/]+\/agents\/[^/]+\/plugins\/([^/]+)$/.exec(apiPath);
+    if (agentPlugin && method === "DELETE") {
+      const answer = this.plugins.agentUninstall(decodeURIComponent(agentPlugin[1]!));
+      return this.json(answer.body, answer.status ?? 200);
+    }
     if (agentPlugins && method === "GET") {
       const hooks =
         this.plugins.agentHooks.get(agentPlugins.slice(1).map(decodeURIComponent).join("/")) ?? [];
@@ -1970,7 +2011,9 @@ export class FakeServer {
         groups: [{ id: "other", title: "Other", plugins: this.plugins.library }],
       });
     }
-    const pluginsMatch = /^\/api\/projects\/([^/]+)\/plugins\/installed(\/archive)?$/.exec(apiPath);
+    const pluginsMatch = /^\/api\/projects\/([^/]+)\/plugins\/installed(\/archive|\/link)?$/.exec(
+      apiPath,
+    );
     if (pluginsMatch) {
       const view = () => ({
         plugins: this.plugins.listed,
@@ -1979,6 +2022,14 @@ export class FakeServer {
         machineId: "Self000000000000",
         restartPending: false,
       });
+      if (pluginsMatch[2] === "/link") {
+        const answer = this.plugins.link(body ?? {});
+        const status = answer.status ?? 201;
+        return this.json(
+          status < 300 ? { ...view(), ...(answer.body as Json) } : answer.body,
+          status,
+        );
+      }
       if (pluginsMatch[2] !== undefined) {
         const answer = this.plugins.archive(body ?? {});
         const status = answer.status ?? 201;

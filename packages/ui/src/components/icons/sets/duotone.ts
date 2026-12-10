@@ -81,6 +81,8 @@ export const DUOTONE: Readonly<Partial<Record<GlyphKey, string>>> = {
   eye: EYE,
   eyeOff: EYE,
   /** The package; the die and the pins stay lines on and around it. */
+  /** The box whole: the three faces are the shape. */
+  cube: "M12 2.3 20.9 7.4v9.2L12 21.7 3.1 16.6V7.4z",
   chip: "M5 5h14v14H5z",
   /** Both units: the pair is the shape. */
   server: "M4 4h16v6H4zM4 14h16v6H4z",
@@ -216,6 +218,11 @@ export const DUOTONE: Readonly<Partial<Record<GlyphKey, string>>> = {
   /** The chrome bar above the rule, which is what makes the frame a window. */
   anvil: "M3 7h5V4h13v5l-4 3H8c-3 0-5-2-5-5Z",
   appWindow: "M3 9V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v3z",
+  /** The four blocks, the L filled whole. */
+  /** The guide circle; the frame and the diagonals stay lines. */
+  appTemplate: "M12 7.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z",
+  blocks:
+    "M14 4a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1zM4 7h5a1 1 0 0 1 1 1v6h6a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z",
   /** All four tiles, as drawn (and so for `dashboard`). */
   tiles: ICONS.tiles,
   dashboard: ICONS.dashboard,
@@ -278,11 +285,13 @@ export const ICON_TINTS: Readonly<Record<IconName, IconTint>> = {
   network: "violet",
 
   /**
-   * Models and their measures, and files: the chip, the gauge, the eye that watches a run, pages,
-   * folders and what holds or copies them, pictures and windows, the overview and the info mark.
+   * Models and their measures, and files: the chip and the cube, the gauge, the eye that watches a
+   * run, pages, folders and what holds or copies them, pictures and windows, the overview and the
+   * info mark.
    */
   eye: "blue",
   eyeOff: "blue",
+  cube: "blue",
   chip: "blue",
   gauge: "blue",
   file: "blue",
@@ -301,6 +310,8 @@ export const ICON_TINTS: Readonly<Record<IconName, IconTint>> = {
   archiveRestore: "blue",
   image: "blue",
   appWindow: "blue",
+  appTemplate: "blue",
+  blocks: "blue",
   dashboard: "blue",
   info: "blue",
 

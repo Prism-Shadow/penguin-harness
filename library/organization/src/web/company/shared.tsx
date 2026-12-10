@@ -14,7 +14,7 @@ import type {
   OrgStatus,
   OrgTicketPriority,
   OrgTicketStatus,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-organization/types";
 import {
   Badge,
   FieldError,
@@ -28,6 +28,7 @@ import {
   Pill,
   ProgressBar,
   Ring,
+  UserAvatar,
   type BadgeStyle,
   type ToneName,
 } from "@prismshadow/penguin-ui";
@@ -476,7 +477,7 @@ export function principalLabel(principal: string, names: ReadonlyMap<string, str
   }
 }
 
-/** A principal as an avatar plus its name (agents get their tile; people a plain initial disc). */
+/** A principal as an avatar plus its name (agents get their tile; people the default person disc). */
 export function PrincipalChip({
   principal,
   names,
@@ -493,13 +494,7 @@ export function PrincipalChip({
       {p.kind === "agent" ? (
         <EmployeeAvatar id={p.id} size={size} className="shrink-0 rounded" />
       ) : (
-        <span
-          aria-hidden
-          style={{ width: size, height: size, fontSize: Math.round(size * 0.6) }}
-          className="flex shrink-0 items-center justify-center rounded-full bg-gray-900 font-bold text-white dark:bg-gray-200 dark:text-gray-900"
-        >
-          {label.slice(0, 1).toUpperCase()}
-        </span>
+        <UserAvatar size={size} />
       )}
       <span className="truncate">{label}</span>
     </span>

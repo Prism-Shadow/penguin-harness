@@ -37,7 +37,7 @@ import type {
   OrgChartResponse,
   OrgTicketStatus,
   OrganizationDetail,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-organization/types";
 import {
   Badge,
   Button,

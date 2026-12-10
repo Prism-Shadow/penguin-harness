@@ -225,6 +225,30 @@ const RECONNECT_FIRST_MS = 15_000;
 /** How soon a machine a job is working on is looked at again, to see whether the job brought it back. */
 const JOB_RECHECK_MS = 5_000;
 /**
+ * How long a reconnect attempt may go without a word of progress before it is cut and counted as
+ * a failure. Each step of a connect says a line as it begins, so only a step that hangs goes
+ * quiet this long: a link that drops packets rather than refusing them would otherwise hold the
+ * attempt — and the row that says it runs — for as long as the slowest timeout under it. A
+ * settle's install and restart are not timed again (OWN_DEADLINE_PHASES).
+ */
+const RECONNECT_QUIET_MS = 2 * 60_000;
+/**
+ * The steps of a connect that carry deadlines of their own (SETTLE_TIMEOUTS) and may go quiet
+ * for longer than RECONNECT_QUIET_MS without hanging — a release carried over a slow link.
+ */
+const OWN_DEADLINE_PHASES: ReadonlySet<MachinePhase> = new Set(["install", "restart"]);
+/**
+ * An attempt running this long is past what one takes — a connect over a live link is seconds,
+ * one to a host that does not answer ends at ssh's 10 s connect timeout — and a person's Retry
+ * cuts it and starts a fresh one rather than leaving them to wait on it.
+ */
+const RECONNECT_OVERDUE_MS = 30_000;
+/**
+ * How far past its moment an attempt that has not started is run by a read of the list
+ * (catchUp): its own timer is due by then unless this process's timers fell behind the clock.
+ */
+const CATCH_UP_SLACK_MS = 2_000;
+/**
  * After this many failed attempts in a row the streak stops and is said as failed: a restart or
  * a network blip is back inside it, and a machine still down after it needs someone to look —
  * who can try again at once with Retry. Probing on and on would only fill its auth log.
@@ -298,6 +322,8 @@ interface Reconnecting {
    * clear the mark of the attempt that runs after it.
    */
   running?: AbortSignal;
+  /** When the attempt under way began (epoch ms): a person's Retry cuts one past RECONNECT_OVERDUE_MS. */
+  runningSince?: number;
   /**
    * The streak stopped: nothing runs until a person's Retry (retryReconnect) begins another —
    * `cancelled` when that person stopped it (stopReconnecting).
@@ -340,6 +366,8 @@ type WithImage = (
 export interface MachinesEffects {
   /** How long after boot the second out-of-date sweep runs (see start()). */
   lateSweepMs: number;
+  /** How long a reconnect attempt may say nothing before it is cut as failed (RECONNECT_QUIET_MS). */
+  reconnectQuietMs: number;
   listAliases: typeof listHostAliases;
   /** The hosts with what each one's own block says (user, host, port): the add dialog's rows. */
   listHosts: typeof listHostEntries;
@@ -512,6 +540,12 @@ export class MachinesService {
    * person's job never waits behind it: the job cuts it and starts (#drain).
    */
   readonly #auto = new Map<string, AbortController>();
+  /**
+   * The signals of this server's own work that gives way to a reconnect attempt that is due — a
+   * settle a stream asked for, a connection check — rather than holding the attempt back until it
+   * ends (#bringBack). The attempt's connect settles the build itself, and a check can wait.
+   */
+  readonly #yields = new WeakSet<AbortSignal>();
   /** Sessions minted on machines, by address, reused until near their TTL. */
   readonly #sessions = new Map<string, { cookie: string; at: number }>();
   /**
@@ -629,6 +663,7 @@ export class MachinesService {
       watchSessions: onSessionChange,
       passwordSignIn,
       lateSweepMs: 20_000,
+      reconnectQuietMs: RECONNECT_QUIET_MS,
       socketFact: () => null,
       historyCache: null,
       answers: null,
@@ -1516,6 +1551,7 @@ export class MachinesService {
     const state = this.#reconnects.get(address);
     if (state !== undefined && state.running === work.signal) {
       delete state.running;
+      delete state.runningSince;
       if (state.gaveUp === undefined) {
         state.nextAt = this.#effects.now().getTime() + JOB_RECHECK_MS;
         this.#schedule(address, JOB_RECHECK_MS);
@@ -1604,7 +1640,7 @@ export class MachinesService {
     if (machine === undefined) return;
     job.diagnosis = { state: "running" };
     this.#changed();
-    void this.#withMachine(address, (signal) => this.#diagnoseNow(machine, signal)).then(
+    void this.#withMachine(address, (signal) => this.#diagnoseNow(machine, signal), true).then(
       (diagnosis) => {
         // Something else took the machine first (a retry), or a job cut the check: it can wait
         // for that outcome.
@@ -1779,7 +1815,7 @@ export class MachinesService {
       return {
         ok: false,
         step: "restart its server",
-        message: `installed, but ${restarted.detail} The old process is still serving; restart it.`,
+        message: restarted.message,
       };
     }
     return {
@@ -2041,7 +2077,8 @@ export class MachinesService {
    * count; one that stopped (`gaveUp`) begins again from the first attempt, its last failure
    * and check still said until the new attempt answers; a machine that is down with no streak
    * yet begins one. An attempt already running, or a machine that is up, is left alone, so a
-   * second press starts no second attempt. Refused before anything runs: while a job is queued
+   * second press starts no second attempt — unless that attempt has run past RECONNECT_OVERDUE_MS:
+   * it is cut, uncounted, and a fresh one starts. Refused before anything runs: while a job is queued
    * or running for it (the job decides how it ends), while its stored password is refused (a
    * try could lock the account; saving a password tries again), and for a machine not kept
    * connected (nothing to bring back — Start it).
@@ -2069,7 +2106,17 @@ export class MachinesService {
       state.diagnosedFor = null;
       state.nextAt = now;
     } else if (state.nextAt === null) {
-      return { ok: true, started: false };
+      const now = this.#effects.now().getTime();
+      const since = state.runningSince;
+      if (
+        state.running === undefined ||
+        since === undefined ||
+        now - since < RECONNECT_OVERDUE_MS
+      ) {
+        return { ok: true, started: false };
+      }
+      this.#cutAuto(address);
+      state.nextAt = now;
     } else {
       state.nextAt = this.#effects.now().getTime();
     }
@@ -2499,8 +2546,10 @@ export class MachinesService {
     // Refused while this server's own work is on the machine: a reconnect or the boot's hand-over
     // settles it on the way, and a settle already asked for is the one this stream waits on.
     const alias = row.address.slice("ssh:".length);
-    void this.#withMachine(row.address, (signal) =>
-      this.#settleBuild(row.address, this.#targetOf(alias, signal), plan, () => {}),
+    void this.#withMachine(
+      row.address,
+      (signal) => this.#settleBuild(row.address, this.#targetOf(alias, signal), plan, () => {}),
+      true,
     ).catch(() => undefined);
     return { kind: "upgrading", detail: `it is being brought onto ${plan.version}` };
   }
@@ -2644,6 +2693,17 @@ export class MachinesService {
   }
 
   /**
+   * Arms the timer for a streak's next attempt at its own moment. The timer is one per machine
+   * and a later ask replaces it, so a look that found the machine held, or its attempt not yet
+   * due, must leave it armed for that moment: a recheck that replaced it and then found nothing
+   * due left the attempt to the look-over up to a minute later, while the page said it ran.
+   */
+  #armNext(address: string, state: Reconnecting, now: number): void {
+    if (state.nextAt === null || state.running !== undefined) return;
+    this.#schedule(address, Math.max(0, state.nextAt - now));
+  }
+
+  /**
    * Runs a machine's due attempt now rather than when its timer fires. The attempt marks itself
    * running before the first thing it awaits, so the list read right after already says so.
    */
@@ -2653,6 +2713,27 @@ export class MachinesService {
     this.#retryTimers.delete(address);
     this.#changed();
     void this.#bringBack([address]);
+  }
+
+  /**
+   * Runs, now, every attempt whose moment passed more than CATCH_UP_SLACK_MS ago and that has not
+   * started: its timer fell behind the clock. Node's timers count the time this process ran, and
+   * a laptop that slept or an App the system throttled in the background runs them late, while
+   * the moments the page counts down to are times of day. The machines list route calls this
+   * before it answers, so a page that comes back and reads the list finds the attempt it counted
+   * down to running, rather than waiting on a timer — or the look-over a minute later — to catch
+   * up. Nothing before the boot's own pass has armed the look-over (start()).
+   */
+  catchUp(): void {
+    if (this.#stopped || this.#keepHeld === null) return;
+    const now = this.#effects.now().getTime();
+    const late: string[] = [];
+    for (const [address, state] of this.#reconnects) {
+      if (state.running === undefined && state.nextAt !== null) {
+        if (state.nextAt + CATCH_UP_SLACK_MS <= now) late.push(address);
+      }
+    }
+    if (late.length > 0) void this.#bringBack(late);
   }
 
   /** A machine stops being brought back: it came back, or it is no longer to be kept connected. */
@@ -2694,13 +2775,33 @@ export class MachinesService {
         return false;
       }
       const state = this.#reconnects.get(address);
+      const due = state !== undefined && state.nextAt !== null && state.nextAt <= now;
       if (this.#taken(address)) {
-        // A job or this server's own work has it: looked at again in a while, when that may
-        // have brought it back.
-        if (state !== undefined) this.#schedule(address, JOB_RECHECK_MS);
-        return false;
+        // This server's own work that gives way — a stream's settle, a check — is cut for an
+        // attempt that is due: held back behind it, the attempt the page counts down to would
+        // not run while the page says it does, and a stream re-dialling the machine starts
+        // another settle as soon as one ends.
+        const work = this.#auto.get(address);
+        if (
+          due &&
+          !this.#machineBusy(address) &&
+          work !== undefined &&
+          this.#yields.has(work.signal)
+        ) {
+          this.#cutAuto(address);
+        } else {
+          // A job, the attempt under way or the boot's hand-over has it: a due attempt is looked
+          // at again in a while, when that may have brought it back; one not yet due keeps its
+          // own moment.
+          if (due) this.#schedule(address, JOB_RECHECK_MS);
+          else if (state !== undefined) this.#armNext(address, state, now);
+          return false;
+        }
       }
-      if (state !== undefined) return state.nextAt !== null && state.nextAt <= now;
+      if (state !== undefined) {
+        if (!due) this.#armNext(address, state, now);
+        return due;
+      }
       return !this.#isUp(address);
     });
     // Said at once for every machine on its way back, not as each one's turn comes.
@@ -2727,26 +2828,61 @@ export class MachinesService {
    * connection check, whose answer the page shows as the explanation. The streak stops at
    * RECONNECT_MAX_ATTEMPTS failures, or at the first that no retry can fix. `signal` cuts the
    * attempt — a person's Stop retrying or job, this App going away (#cutAuto) — and a cut attempt
-   * leaves the streak as it was: not counted, its failure not said, nothing scheduled by it.
+   * leaves the streak as it was: not counted, its failure not said, nothing scheduled by it. An
+   * attempt that goes RECONNECT_QUIET_MS without a word of progress is cut by its own deadline
+   * instead, and that one is a failure like any other: the machine did not answer.
    */
   async #attempt(address: string, signal: AbortSignal): Promise<void> {
     const state = this.#reconnects.get(address);
     if (state === undefined || this.#stopped || state.running !== undefined) return;
     state.nextAt = null;
     state.running = signal;
+    state.runningSince = this.#effects.now().getTime();
     this.#changed();
     const machine = this.#allMachines().find((entry) => entry.id === address);
+    // The attempt's own deadline, pushed back by every line the connect says, and held off
+    // while a step with a deadline of its own runs.
+    const quietMs = this.#effects.reconnectQuietMs;
+    const quiet = new AbortController();
+    let quietTimer: ReturnType<typeof setTimeout> | undefined;
+    let timed = true;
+    const heard: Say = (_line, phase) => {
+      if (phase !== undefined) timed = !OWN_DEADLINE_PHASES.has(phase);
+      if (quietTimer !== undefined) clearTimeout(quietTimer);
+      quietTimer = undefined;
+      if (!timed) return;
+      quietTimer = setTimeout(() => quiet.abort(), quietMs);
+      quietTimer.unref?.();
+    };
+    heard("", "check");
     let result: MachineJob["result"];
     try {
       result =
         machine === undefined
           ? { ok: false, step: "connect", message: "that host is no longer in the ssh config." }
-          : await this.#connect(machine, () => {}, "check", await this.#readyPlan(), signal);
+          : await this.#connect(
+              machine,
+              heard,
+              "check",
+              await this.#readyPlan(),
+              AbortSignal.any([signal, quiet.signal]),
+            );
     } finally {
-      if (state.running === signal) delete state.running;
+      if (quietTimer !== undefined) clearTimeout(quietTimer);
+      if (state.running === signal) {
+        delete state.running;
+        delete state.runningSince;
+      }
     }
     // Cut, stopped, deleted or disposed meanwhile: what the attempt learned is nobody's now.
     if (signal.aborted || this.#stopped || this.#reconnects.get(address) !== state) return;
+    if (quiet.signal.aborted && (result === null || !result.ok)) {
+      result = {
+        ok: false,
+        step: "connect",
+        message: `it stopped answering: nothing came back from it for ${Math.round(quietMs / 1000)} s.`,
+      };
+    }
     if (result !== null && result.ok) {
       this.#settle(address);
       return;
@@ -2792,6 +2928,9 @@ export class MachinesService {
       state.diagnosedFor !== state.lastError
     ) {
       state.diagnosedFor = state.lastError;
+      // From here the attempt is only its check, which gives way to the next attempt when that
+      // comes due first (#bringBack).
+      this.#yields.add(signal);
       const diagnosis = await this.#diagnoseNow(machine, signal).catch(() => null);
       // Cut before it answered: no check was taken for this failure, so the next one runs it.
       if (signal.aborted) {
@@ -3540,13 +3679,19 @@ export class MachinesService {
     address: string,
     target: RemoteTarget,
     say: Say,
-  ): Promise<{ ok: true } | { ok: false; detail: string }> {
-    const before = await this.#effects.probe(
-      target,
-      this.#layout,
-      this.#effects.runOn,
-      this.repo.get(address)?.platform ?? null,
-    );
+  ): Promise<{ ok: true } | { ok: false; message: string }> {
+    const platform = this.repo.get(address)?.platform ?? null;
+    const before = await this.#effects.probe(target, this.#layout, this.#effects.runOn, platform);
+    if (before.state.kind === "unreachable") {
+      if (platform === "win32") {
+        say("The Windows build is installed. Server status is unavailable over this connection.");
+        return { ok: true };
+      }
+      return {
+        ok: false,
+        message: `installed, but could not check server status (${before.state.detail}); restart was not attempted.`,
+      };
+    }
     if (before.state.kind !== "running") {
       say("Its server was not running; the new build will be used when it next starts.");
       return { ok: true };
@@ -3556,7 +3701,10 @@ export class MachinesService {
       say(`Restarted on port ${done.port}.`);
       return { ok: true };
     }
-    return { ok: false, detail: done.detail };
+    return {
+      ok: false,
+      message: `installed, but ${done.detail} The old process is still serving; restart it.`,
+    };
   }
 
   // --- the automatic sweeps, run when an App boots ----------------------------------------------
@@ -3569,9 +3717,12 @@ export class MachinesService {
   async #withMachine<T>(
     address: string,
     work: (signal: AbortSignal) => Promise<T>,
+    /** The work gives way to a reconnect attempt that comes due meanwhile (#yields). */
+    yields = false,
   ): Promise<T | null> {
     if (this.#taken(address)) return null;
     const auto = new AbortController();
+    if (yields) this.#yields.add(auto.signal);
     this.#auto.set(address, auto);
     try {
       const result = await work(auto.signal);
@@ -3646,6 +3797,11 @@ export class MachinesService {
    * credential either — the two do not contend for the shell.
    */
   async syncConfigEverywhere(projectId: string): Promise<void> {
+    // A stopped generation reads nothing: its store may already be closed, and stop() closed
+    // every connection a sync would go over. Callers fire this and forget it, so a request that
+    // outlives its generation (a hot push, a shutdown) would otherwise end in a rejection no
+    // one handles.
+    if (this.#stopped) return;
     // A machine left on another build than this server's image keeps the config it has: what
     // this server writes is for its own build (#inLine says the same at connect). Updating the
     // machine is what brings it back into the sync.
