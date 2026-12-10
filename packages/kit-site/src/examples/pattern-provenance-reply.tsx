@@ -19,9 +19,9 @@ import {
 
 // Who changed each file: the agent, the person, or both.
 const files = [
-  { path: "src/auth/refresh.ts", additions: 18, deletions: 4, by: ["agent"] },
-  { path: "src/auth/session.ts", additions: 5, deletions: 1, by: ["agent", "you"] },
-  { path: "src/auth/config.ts", additions: 3, deletions: 1, by: ["you"] },
+  { path: "src/auth/refresh.ts", additions: 2, deletions: 1, by: ["agent"] },
+  { path: "src/api/client.ts", additions: 9, deletions: 2, by: ["agent", "you"] },
+  { path: "src/auth/refresh.test.ts", additions: 42, deletions: 0, by: ["you"] },
 ]
 
 export function PatternProvenanceReply() {

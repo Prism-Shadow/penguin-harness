@@ -33,7 +33,7 @@ export function PatternCitations() {
           </CitationContent>
         </Citation>
         {", but the docs still say an hour"}
-        <Citation index={2} href="https://docs.acme.dev/sessions">
+        <Citation index={2} href="https://penguin.ooo/docs/sessions">
           <CitationTrigger />
           <CitationContent>
             <CitationSource />
@@ -61,10 +61,10 @@ export function PatternCitations() {
             <li className="flex items-center gap-2">
               <span className="text-muted-foreground tabular-nums">2</span>
               <GlobeIcon aria-hidden="true" className="text-muted-foreground size-4" />
-              <a href="https://docs.acme.dev/sessions" className="underline-offset-4 hover:underline">
+              <a href="https://penguin.ooo/docs/sessions" className="underline-offset-4 hover:underline">
                 Session lifetime
               </a>
-              <span className="text-muted-foreground">docs.acme.dev</span>
+              <span className="text-muted-foreground">penguin.ooo</span>
             </li>
           </ol>
         </TraceCollapsibleContent>
