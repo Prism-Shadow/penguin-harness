@@ -8,7 +8,7 @@ export function ToastTypes() {
     <div className="flex flex-wrap gap-2">
       <Button
         variant="outline"
-        onClick={() => toast.add({ description: "Event has been created." })}
+        onClick={() => toast.add({ description: "Session archived." })}
       >
         Default
       </Button>
@@ -17,7 +17,7 @@ export function ToastTypes() {
         onClick={() =>
           toast.add({
             type: "success",
-            description: "Event has been created.",
+            description: "Run finished: 42 passed.",
           })
         }
       >
@@ -28,7 +28,7 @@ export function ToastTypes() {
         onClick={() =>
           toast.add({
             type: "info",
-            description: "Arrive 10 minutes before the event.",
+            description: "build-box-02 is back online.",
           })
         }
       >
@@ -39,7 +39,7 @@ export function ToastTypes() {
         onClick={() =>
           toast.add({
             type: "warning",
-            description: "The event cannot start before 8:00 AM.",
+            description: "80% of this week’s budget is used.",
           })
         }
       >
@@ -50,7 +50,7 @@ export function ToastTypes() {
         onClick={() =>
           toast.add({
             type: "error",
-            description: "The event could not be created.",
+            description: "Couldn’t start the session: gpu-runner is offline.",
             priority: "high",
           })
         }
