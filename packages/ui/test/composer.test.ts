@@ -96,7 +96,6 @@ describe("COMPOSER_TRANSFORMERS", () => {
     expect(textFormatTags).toContain("***");
     expect(textFormatTags).toContain("`");
     expect(textFormatTags).toContain("~~");
-    // Underscore emphasis is omitted so snake_case and __dunder__ identifiers stay literal.
     expect(textFormatTags).not.toContain("_");
     expect(textFormatTags).not.toContain("__");
     expect(textFormatTags).not.toContain("___");

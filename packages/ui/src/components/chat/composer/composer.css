@@ -1,14 +1,3 @@
-/*
- * The composer's Lexical rich-text surface (`.composer-lexical`) and the synchronized `<textarea>`
- * backing it (`.composer-textarea`).
- *
- * Lexical owns the single interactive `contenteditable` tree — native browser caret, native
- * selection highlight, native word-wrap navigation, and native IME composition — while plain text
- * stays literal `ParagraphNode` + `TextNode` content unless the user triggers a Markdown shortcut
- * (`# `, `> `, `- `, `1. `, `- [ ] `, ```` ``` ````, `**bold**`, `*italic*`, `` `code` ``,
- * `~~strike~~`) or a rich-text command (`Ctrl/Cmd+B`, `Ctrl/Cmd+I`).
- */
-
 .composer-lexical,
 .composer-textarea {
   font-family: var(--ui-font-sans);
@@ -22,7 +11,6 @@
 }
 
 .composer-lexical {
-  position: relative;
   caret-color: var(--ui-fg);
 }
 
@@ -43,8 +31,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-/* ---------- Block nodes ---------- */
 
 .composer-lexical-p {
   margin: 0;
@@ -83,8 +69,6 @@
   border-bottom-right-radius: var(--ui-radius-xs);
   line-height: 1.5rem;
 }
-
-/* ---------- Lists & checklists ---------- */
 
 .composer-lexical-ul,
 .composer-lexical-ol {
@@ -154,8 +138,6 @@
   box-shadow: inset 0 0 0 1px var(--ui-accent);
 }
 
-/* ---------- Fenced code block ---------- */
-
 .composer-lexical-code {
   display: block;
   position: relative;
@@ -186,8 +168,6 @@
   border-top-right-radius: var(--ui-radius-sm);
   box-shadow: inset 0 -1px 0 0 color-mix(in srgb, var(--ui-code-line) 65%, transparent);
 }
-
-/* ---------- Inline text formats ---------- */
 
 .composer-lexical-bold {
   color: var(--ui-fg-emphasis);

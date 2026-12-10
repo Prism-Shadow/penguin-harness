@@ -70,6 +70,8 @@ import {
   $setComposerValue,
   COMPOSER_LEXICAL_THEME,
   COMPOSER_TRANSFORMERS,
+  applyTextareaCodeFenceEnter,
+  applyTextareaTypingStep,
   mountComposerLexicalEditor,
   serializeComposerState,
 } from "./composer-lexical";
@@ -159,6 +161,7 @@ export function ComposerCard({
     onPaste,
     onFocus,
     onBlur,
+    onScroll,
     onCompositionStart,
     onCompositionEnd,
     ...text
@@ -169,8 +172,12 @@ export function ComposerCard({
   const boxRef = useRef<HTMLTextAreaElement | null>(null);
   const lexicalRootRef = useRef<HTMLDivElement | null>(null);
   const lexicalEditorRef = useRef<LexicalEditor | null>(null);
-  // The shared hook returns focus to the element inside the editor that had it.
-  const coverFocus = useCoverFocus(covered, editorRef, coverRef);
+  const [richActive, setRichActive] = useState(false);
+  const richActiveRef = useRef(false);
+  richActiveRef.current = richActive;
+  const coverFocus = useCoverFocus(covered, editorRef, coverRef, () =>
+    richActiveRef.current ? lexicalRootRef.current : boxRef.current,
+  );
 
   const controlled = typeof value === "string";
   const [uncontrolledText, setUncontrolledText] = useState(() =>
@@ -182,7 +189,7 @@ export function ComposerCard({
   const lastEmittedValueRef = useRef(currentText);
   const hasRichFormattingRef = useRef(false);
   const internalSelectionSyncRef = useRef(false);
-  const usedLexicalRef = useRef(Boolean(autoFocus));
+  const initialAutoFocusRef = useRef(Boolean(autoFocus));
 
   const handlersRef = useRef({
     controlled,
@@ -202,13 +209,12 @@ export function ComposerCard({
   const setBoxRef = useCallback(
     (node: HTMLTextAreaElement | null) => {
       if (node !== null) {
-        const origSetSelectionRange = node.setSelectionRange.bind(node);
         node.setSelectionRange = (
           start: number | null,
           end: number | null,
           direction?: "forward" | "backward" | "none",
         ) => {
-          origSetSelectionRange(start, end, direction);
+          HTMLTextAreaElement.prototype.setSelectionRange.call(node, start, end, direction);
           if (!internalSelectionSyncRef.current && lexicalEditorRef.current !== null) {
             const s = start ?? 0;
             const e = end ?? s;
@@ -238,6 +244,10 @@ export function ComposerCard({
       initialValue: lastEmittedValueRef.current,
       onStateChange: (state, isUserEdit) => {
         hasRichFormattingRef.current = state.hasRichFormatting;
+        if (richActiveRef.current !== state.hasRichFormatting) {
+          richActiveRef.current = state.hasRichFormatting;
+          setRichActive(state.hasRichFormatting);
+        }
         const box = boxRef.current;
         if (box !== null) {
           const proto = HTMLTextAreaElement.prototype;
@@ -311,17 +321,26 @@ export function ComposerCard({
     });
 
     lexicalEditorRef.current = editor;
-    if (autoFocus) {
-      usedLexicalRef.current = true;
-      rootEl.focus();
+    if (initialAutoFocusRef.current) {
+      boxRef.current?.focus();
     }
     return () => {
       lexicalEditorRef.current = null;
       destroy();
     };
-    // Mounted once for the lifetime of the ComposerCard.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useLayoutEffect(() => {
+    const box = boxRef.current;
+    const lex = lexicalRootRef.current;
+    if (richActive) {
+      if (box !== null && lex !== null && document.activeElement === box) {
+        lex.focus();
+      }
+    } else if (box !== null && lex !== null && lex.contains(document.activeElement)) {
+      box.focus();
+    }
+  }, [richActive]);
 
   useEffect(() => {
     const editor = lexicalEditorRef.current;
@@ -338,6 +357,10 @@ export function ComposerCard({
     lastEmittedValueRef.current = currentText;
     if (currentText === "") {
       hasRichFormattingRef.current = false;
+      if (richActiveRef.current) {
+        richActiveRef.current = false;
+        setRichActive(false);
+      }
     }
     editor.update(
       () => {
@@ -371,52 +394,92 @@ export function ComposerCard({
           <div className="mb-2">{attachments}</div>
         )}
         {chips}
-        {/* The body rung rather than the form controls' small one: this is a typing surface for
-          prose the user composes and re-reads, and the toolbar under it is the small rung.
-          Lexical owns the single interactive contenteditable surface on top, while the backing
-          textarea stays synchronized in the same grid cell for form/test measurement. */}
         <div
           data-slot="composer-editor"
           data-composing={composing}
-          className="composer-editor grid min-w-0"
+          data-rich={richActive}
+          className="composer-editor relative min-w-0"
         >
           <textarea
             ref={setBoxRef}
             rows={2}
-            tabIndex={-1}
-            aria-hidden="true"
+            tabIndex={richActive ? -1 : undefined}
+            aria-hidden={richActive ? "true" : undefined}
             disabled={disabled}
             readOnly={readOnly}
             {...(value !== undefined ? { value } : {})}
             {...(defaultValue !== undefined ? { defaultValue } : {})}
             onChange={(e) => {
+              const prevText = lastEmittedValueRef.current;
               const nextVal = e.currentTarget.value;
+              const selEnd = e.currentTarget.selectionEnd ?? nextVal.length;
               lastEmittedValueRef.current = nextVal;
-              if (nextVal === "") hasRichFormattingRef.current = false;
               if (!controlled) setUncontrolledText(nextVal);
               const editor = lexicalEditorRef.current;
               if (editor !== null) {
-                editor.update(
-                  () => {
-                    $setComposerValue(nextVal, false);
-                  },
-                  { tag: "external-sync", discrete: true },
-                );
+                const triggeredRich =
+                  !composing && applyTextareaTypingStep(editor, prevText, nextVal, selEnd);
+                if (!triggeredRich) {
+                  if (nextVal === "") {
+                    hasRichFormattingRef.current = false;
+                    if (richActiveRef.current) {
+                      richActiveRef.current = false;
+                      setRichActive(false);
+                    }
+                  }
+                  editor.update(
+                    () => {
+                      $setComposerValue(nextVal, false);
+                      $setComposerSelectionRange(selEnd, selEnd);
+                    },
+                    { tag: "external-sync", discrete: true },
+                  );
+                }
               }
               onChange?.(e);
             }}
             onSelect={onSelect}
-            onKeyDown={onKeyDown}
+            onKeyDown={(e) => {
+              onKeyDown?.(e);
+              if (
+                !e.defaultPrevented &&
+                e.key === "Enter" &&
+                e.shiftKey &&
+                !composing &&
+                !e.nativeEvent.isComposing &&
+                lexicalEditorRef.current !== null
+              ) {
+                const start = e.currentTarget.selectionStart ?? 0;
+                const end = e.currentTarget.selectionEnd ?? start;
+                if (
+                  applyTextareaCodeFenceEnter(
+                    lexicalEditorRef.current,
+                    e.currentTarget.value,
+                    start,
+                    end,
+                    e.nativeEvent,
+                  )
+                ) {
+                  e.preventDefault();
+                }
+              }
+            }}
             onKeyUp={onKeyUp}
             onPaste={onPaste}
             onFocus={(e) => {
-              if (usedLexicalRef.current && lexicalRootRef.current !== null) {
+              if (richActiveRef.current && lexicalRootRef.current !== null) {
                 lexicalRootRef.current.focus();
                 return;
               }
               onFocus?.(e);
             }}
             onBlur={onBlur}
+            onScroll={(e) => {
+              if (!richActiveRef.current && lexicalRootRef.current !== null) {
+                lexicalRootRef.current.scrollTop = e.currentTarget.scrollTop;
+              }
+              onScroll?.(e);
+            }}
             onCompositionStart={(e) => {
               setComposing(true);
               onCompositionStart?.(e);
@@ -426,7 +489,7 @@ export function ComposerCard({
               onCompositionEnd?.(e);
             }}
             {...text}
-            className={`${resizeHandle ? "" : "max-h-44"} composer-textarea pointer-events-none col-start-1 row-start-1 block min-h-[60px] w-full resize-none bg-transparent px-1 py-0.5 font-sans text-base leading-6 opacity-0 focus:outline-none`}
+            className={`${resizeHandle ? "" : "max-h-44"} composer-textarea block min-h-[60px] w-full resize-none bg-transparent px-1 py-0.5 font-sans text-base leading-6 placeholder:text-fg-subtle focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${richActive ? "pointer-events-none opacity-0" : ""}`}
           />
           <div
             ref={lexicalRootRef}
@@ -449,11 +512,7 @@ export function ComposerCard({
             spellCheck={text.spellCheck}
             style={text.style}
             suppressContentEditableWarning
-            onMouseDown={() => {
-              usedLexicalRef.current = true;
-            }}
             onFocus={(e) => {
-              usedLexicalRef.current = true;
               const box = boxRef.current;
               if (box !== null && onFocus) {
                 onFocus(
@@ -467,6 +526,11 @@ export function ComposerCard({
                 onBlur(
                   makeTextareaSyntheticEvent(box, e.nativeEvent) as FocusEvent<HTMLTextAreaElement>,
                 );
+              }
+            }}
+            onScroll={(e) => {
+              if (richActiveRef.current && boxRef.current !== null) {
+                boxRef.current.scrollTop = e.currentTarget.scrollTop;
               }
             }}
             onKeyUp={(e) => {
@@ -502,7 +566,7 @@ export function ComposerCard({
                 );
               }
             }}
-            className={`${resizeHandle ? "" : "max-h-44"} composer-lexical col-start-1 row-start-1 block min-h-[60px] w-full overflow-y-auto px-1 py-0.5 font-sans text-base leading-6 text-fg focus:outline-none`}
+            className={`composer-lexical absolute inset-0 block overflow-y-auto px-1 py-0.5 font-sans text-base leading-6 text-fg focus:outline-none ${richActive ? "" : "pointer-events-none opacity-0"}`}
           />
         </div>
         {resizeHandle}

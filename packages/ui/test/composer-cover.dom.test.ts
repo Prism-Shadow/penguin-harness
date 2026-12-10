@@ -1,19 +1,4 @@
 // @vitest-environment jsdom
-/**
- * The composer card's cover and Lexical editor surface (components/chat/composer/composer.tsx):
- *
- * - Given text in the editor and focus in its text body, when a cover comes, then the editor is
- *   still the same mounted text body holding the same text, not drawn, the cover's words stand in
- *   the card's status region, and focus moves to the cover's first press; when the cover goes,
- *   focus is back in the text body and the text is as it was.
- * - Given focus in the cover, when the press it was on leaves as the cover's words change, focus
- *   goes to the cover's first press rather than to the page.
- * - Given focus elsewhere on the page, a cover coming and going never takes it.
- * - Ordinary typing, pasted text, and external fills stay literal plain text (`ParagraphNode` +
- *   `TextNode`) without assuming the buffer is Markdown; progressive Markdown shortcuts transform
- *   nodes only when actively typed, can be undone back to literal characters via `UNDO_COMMAND`,
- *   and serialize back to exact Markdown strings with synchronized `<textarea>` selection offsets.
- */
 import { act, createElement } from "react";
 import type { ReactNode } from "react";
 import {
@@ -58,7 +43,6 @@ const region = () => document.querySelector<HTMLElement>('[data-slot="cover"]')!
 const named = (label: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent === label)!;
 
-/** Simulate character-by-character typing into a Lexical editor so `registerMarkdownShortcuts` fires. */
 function typeIntoLexical(
   editor: ReturnType<typeof mountComposerLexicalEditor>["editor"],
   text: string,
@@ -77,7 +61,6 @@ function typeIntoLexical(
       },
       { discrete: true },
     );
-    // Flush any follow-up transform update queued by `registerMarkdownShortcuts`.
     editor.update(() => {}, { discrete: true });
   }
 }
@@ -171,7 +154,6 @@ describe("a composer card's Lexical editor", () => {
       expect(latestState.text).toBe("# Heading");
       expect(latestState.hasRichFormatting).toBe(true);
 
-      // Shift+Enter exits the heading into a new plain paragraph
       editor.dispatchCommand(
         KEY_ENTER_COMMAND,
         new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, cancelable: true }),
@@ -190,8 +172,6 @@ describe("a composer card's Lexical editor", () => {
         "# Heading\nUse **bold**, *italic*, `code`, ~~strike~~, and [docs](https://example.com)!",
       );
 
-      // Test Undo after a Markdown shortcut: typing `**literal**` transforms to bold, and UNDO_COMMAND
-      // restores the literal `**literal**` text node without bold formatting.
       editor.update(
         () => {
           $setComposerValue("", false);
@@ -231,7 +211,6 @@ describe("a composer card's Lexical editor", () => {
       typeIntoLexical(editor, "- [ ] first task");
       expect(host.querySelector(".composer-lexical-li-unchecked")?.textContent).toBe("first task");
 
-      // Shift+Enter creates the next checklist item
       editor.dispatchCommand(
         KEY_ENTER_COMMAND,
         new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, cancelable: true }),
@@ -241,7 +220,6 @@ describe("a composer card's Lexical editor", () => {
         "- [ ] first task\n- [ ] second task",
       );
 
-      // Shift+Enter twice on an empty list item exits the list back to a paragraph
       editor.dispatchCommand(
         KEY_ENTER_COMMAND,
         new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, cancelable: true }),
@@ -251,7 +229,6 @@ describe("a composer card's Lexical editor", () => {
         new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, cancelable: true }),
       );
 
-      // Typing ```ts + Shift+Enter opens a fenced CodeNode with language "ts"
       typeIntoLexical(editor, "```ts");
       editor.dispatchCommand(
         KEY_ENTER_COMMAND,
@@ -265,7 +242,6 @@ describe("a composer card's Lexical editor", () => {
         "- [ ] first task\n- [ ] second task\n```ts\nconst x = 1;\n```",
       );
 
-      // Typing a closing ``` line inside the code block + Shift+Enter exits the code block to a paragraph
       editor.dispatchCommand(
         KEY_ENTER_COMMAND,
         new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, cancelable: true }),
@@ -280,7 +256,6 @@ describe("a composer card's Lexical editor", () => {
         "quoted line",
       );
 
-      // Round-trip selection offsets across rich blocks
       const fullText = serializeComposerState(editor.getEditorState()).text;
       for (const offset of [6, 12, 25, fullText.length - 5, fullText.length]) {
         editor.update(
@@ -293,6 +268,17 @@ describe("a composer card's Lexical editor", () => {
         expect(snap.selectionStart).toBe(offset);
         expect(snap.selectionEnd).toBe(offset);
       }
+
+      editor.update(
+        () => {
+          $setComposerValue("**bold**\nnext", true);
+          $setComposerSelectionRange(8, 8);
+        },
+        { discrete: true },
+      );
+      const afterClosingDelimiter = serializeComposerState(editor.getEditorState());
+      expect(afterClosingDelimiter.selectionStart).toBe(6);
+      expect(afterClosingDelimiter.selectionEnd).toBe(6);
     } finally {
       destroy();
       host.remove();
@@ -320,7 +306,6 @@ describe("a composer card's Lexical editor", () => {
     expect(lex.getAttribute("data-empty")).toBe("true");
     expect(editorContainer.getAttribute("data-composing")).toBe("false");
 
-    // Simulate IME composition lifecycle on the Lexical root
     act(() => {
       lex.dispatchEvent(new CompositionEvent("compositionstart", { bubbles: true }));
     });
@@ -330,7 +315,6 @@ describe("a composer card's Lexical editor", () => {
     });
     expect(editorContainer.getAttribute("data-composing")).toBe("false");
 
-    // Verify paste into Lexical keeps literal Markdown characters unformatted
     const host = document.createElement("div");
     host.contentEditable = "true";
     document.body.appendChild(host);
@@ -365,5 +349,26 @@ describe("a composer card's Lexical editor", () => {
     }
 
     expect(body.value).toBe(observedValue);
+
+    const setNativeValue = Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      "value",
+    )!.set!;
+    act(() => {
+      body.focus();
+      setNativeValue.call(body, "#");
+      body.setSelectionRange(1, 1);
+      body.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(editorContainer.getAttribute("data-rich")).toBe("false");
+
+    act(() => {
+      setNativeValue.call(body, "# ");
+      body.setSelectionRange(2, 2);
+      body.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(editorContainer.getAttribute("data-rich")).toBe("true");
+    expect(lex.querySelector("h1.composer-lexical-h1")).not.toBeNull();
+    expect(document.activeElement).toBe(lex);
   });
 });

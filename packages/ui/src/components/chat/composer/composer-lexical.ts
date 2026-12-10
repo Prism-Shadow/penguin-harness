@@ -1,17 +1,6 @@
 /**
  * Lexical editor configuration, Markdown shortcut registration, and AST ↔ string serialization for
  * `ComposerCard`.
- *
- * Unlike a regex overlay that re-parses the entire raw buffer on every keystroke, the composer runs
- * a single real `contenteditable` surface managed by Meta's Lexical (`lexical`, `@lexical/rich-text`,
- * `@lexical/markdown`, `@lexical/list`, `@lexical/code`, `@lexical/link`, `@lexical/history`).
- *
- * - Ordinary typing and plain-text pasting remain literal `ParagraphNode` + `TextNode` content by
- *   default — the editor never assumes the user's input is Markdown.
- * - Formatting happens progressively when the user triggers a Markdown shortcut while typing
- *   (`# `, `> `, `- `, `1. `, `- [ ] `, ```` ``` ````, `**bold**`, `*italic*`, `` `code` ``,
- *   `~~strike~~`, `[label](url)`) or a rich-text command (`Ctrl/Cmd+B`, `Ctrl/Cmd+I`), and any
- *   auto-triggered shortcut can be undone back to literal characters with `Ctrl/Cmd+Z`.
  */
 import { CodeHighlightNode, CodeNode, $isCodeNode } from "@lexical/code";
 import { createEmptyHistoryState, registerHistory } from "@lexical/history";
@@ -377,6 +366,19 @@ export function $setComposerSelectionRange(rawStart: number, rawEnd: number): vo
   let startResolved: { key: string; offset: number; type: "text" | "element" } | null = null;
   let endResolved: { key: string; offset: number; type: "text" | "element" } | null = null;
 
+  const pointAtEndOf = (
+    el: ElementNode,
+  ): { key: string; offset: number; type: "text" | "element" } => {
+    const last = el.getLastDescendant();
+    if ($isTextNode(last)) {
+      return { key: last.getKey(), offset: last.getTextContentSize(), type: "text" };
+    }
+    if ($isElementNode(last)) {
+      return { key: last.getKey(), offset: last.getChildrenSize(), type: "element" };
+    }
+    return { key: el.getKey(), offset: el.getChildrenSize(), type: "element" };
+  };
+
   const resolveInInline = (parent: ElementNode) => {
     const children = parent.getChildren();
     if (children.length === 0) {
@@ -396,25 +398,31 @@ export function $setComposerSelectionRange(rawStart: number, rawEnd: number): vo
         cursor += open.length;
         const textStart = cursor;
         const textEnd = textStart + text.length;
-        if (startResolved === null && rawStart <= textEnd) {
+        cursor = textEnd + close.length;
+        if (startResolved === null && rawStart <= cursor) {
           startResolved = {
             key: child.getKey(),
             offset: Math.max(0, Math.min(text.length, rawStart - textStart)),
             type: "text",
           };
         }
-        if (endResolved === null && rawEnd <= textEnd) {
+        if (endResolved === null && rawEnd <= cursor) {
           endResolved = {
             key: child.getKey(),
             offset: Math.max(0, Math.min(text.length, rawEnd - textStart)),
             type: "text",
           };
         }
-        cursor = textEnd + close.length;
       } else if ($isLinkNode(child)) {
         cursor += 1;
         resolveInInline(child);
         cursor += 3 + child.getURL().length;
+        if (startResolved === null && rawStart <= cursor) {
+          startResolved = pointAtEndOf(child);
+        }
+        if (endResolved === null && rawEnd <= cursor) {
+          endResolved = pointAtEndOf(child);
+        }
       } else if ($isLineBreakNode(child) || $isTabNode(child)) {
         cursor += 1;
       } else if ($isElementNode(child)) {
@@ -468,19 +476,18 @@ export function $setComposerSelectionRange(rawStart: number, rawEnd: number): vo
       cursor += 4 + lang.length;
       resolveInInline(block);
       cursor += 4;
+      if (startResolved === null && rawStart <= cursor) {
+        startResolved = pointAtEndOf(block);
+      }
+      if (endResolved === null && rawEnd <= cursor) {
+        endResolved = pointAtEndOf(block);
+      }
     } else if ($isElementNode(block)) {
       resolveInInline(block);
     }
   }
 
-  const lastDescendant = root.getLastDescendant();
-  const fallback: { key: string; offset: number; type: "text" | "element" } = $isTextNode(
-    lastDescendant,
-  )
-    ? { key: lastDescendant.getKey(), offset: lastDescendant.getTextContentSize(), type: "text" }
-    : $isElementNode(lastDescendant)
-      ? { key: lastDescendant.getKey(), offset: lastDescendant.getChildrenSize(), type: "element" }
-      : { key: root.getKey(), offset: root.getChildrenSize(), type: "element" };
+  const fallback = pointAtEndOf(root);
 
   const s = startResolved ?? fallback;
   const e = endResolved ?? s;
@@ -550,19 +557,13 @@ export function mountComposerLexicalEditor(
     registerHistory(editor, createEmptyHistoryState(), 300),
     registerList(editor),
     registerCheckList(editor),
-    registerMarkdownShortcuts(editor, COMPOSER_LEXICAL_TRANSFORMERS),
-    // Keep focus inside the composer when Escape dismisses a menu or popover.
+    registerMarkdownShortcuts(editor, COMPOSER_TRANSFORMERS),
     editor.registerCommand(KEY_ESCAPE_COMMAND, () => true, COMMAND_PRIORITY_HIGH),
-    // Let the caller's onKeyDown (slash menu navigation, Enter send, ↑/↓ history recall,
-    // Backspace chip removal, Alt+Shift+↑/↓ resize) run before Lexical's built-in key bindings.
     editor.registerCommand(
       KEY_DOWN_COMMAND,
       (event) => options.onKeyDownIntercept?.(event) ?? false,
       COMMAND_PRIORITY_HIGH,
     ),
-    // In a chat composer, plain Enter sends (handled by onKeyDownIntercept) and Shift+Enter is the
-    // newline / block-continuation key (continues lists, exits empty list items/headings, opens or
-    // closes fenced code blocks).
     editor.registerCommand(
       KEY_ENTER_COMMAND,
       (event) => {
@@ -600,8 +601,6 @@ export function mountComposerLexicalEditor(
       },
       COMMAND_PRIORITY_HIGH,
     ),
-    // Paste as literal plain text (once the caller's file/long-paste handler has had first refusal)
-    // so copied code, logs, and Markdown source are never mangled into unexpected rich-text nodes.
     editor.registerCommand(
       PASTE_COMMAND,
       (event) => {
@@ -642,4 +641,68 @@ export function mountComposerLexicalEditor(
   };
 }
 
-const COMPOSER_LEXICAL_TRANSFORMERS = COMPOSER_TRANSFORMERS;
+const SHORTCUT_TRIGGER_CHARS = new Set([" ", "*", "`", "~", ")"]);
+
+export function applyTextareaTypingStep(
+  editor: LexicalEditor,
+  prevText: string,
+  nextText: string,
+  selEnd: number,
+): boolean {
+  if (nextText.length !== prevText.length + 1 || selEnd < 1 || selEnd > nextText.length) {
+    return false;
+  }
+  const ch = nextText[selEnd - 1]!;
+  if (
+    !SHORTCUT_TRIGGER_CHARS.has(ch) ||
+    prevText.slice(0, selEnd - 1) !== nextText.slice(0, selEnd - 1) ||
+    prevText.slice(selEnd - 1) !== nextText.slice(selEnd)
+  ) {
+    return false;
+  }
+  editor.update(
+    () => {
+      $setComposerValue(prevText, false);
+      $setComposerSelectionRange(selEnd - 1, selEnd - 1);
+    },
+    { discrete: true },
+  );
+  editor.update(
+    () => {
+      let sel = $getSelection();
+      if (!$isRangeSelection(sel)) {
+        $getRoot().selectEnd();
+        sel = $getSelection();
+      }
+      if ($isRangeSelection(sel)) {
+        sel.insertText(ch);
+      }
+    },
+    { discrete: true },
+  );
+  editor.update(() => {}, { discrete: true });
+  return serializeComposerState(editor.getEditorState()).hasRichFormatting;
+}
+
+export function applyTextareaCodeFenceEnter(
+  editor: LexicalEditor,
+  currentText: string,
+  selStart: number,
+  selEnd: number,
+  nativeEvent: KeyboardEvent,
+): boolean {
+  if (selStart !== selEnd) return false;
+  const lineStart = currentText.lastIndexOf("\n", selStart - 1) + 1;
+  const linePrefix = currentText.slice(lineStart, selStart);
+  if (!/^`{3,}[\w-]*$/.test(linePrefix)) return false;
+  editor.update(
+    () => {
+      $setComposerValue(currentText, false);
+      $setComposerSelectionRange(selStart, selEnd);
+    },
+    { discrete: true },
+  );
+  editor.dispatchCommand(KEY_ENTER_COMMAND, nativeEvent);
+  editor.update(() => {}, { discrete: true });
+  return serializeComposerState(editor.getEditorState()).hasRichFormatting;
+}
