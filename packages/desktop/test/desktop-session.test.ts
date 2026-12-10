@@ -1,18 +1,21 @@
 /**
- * The shell signing its own window in: what it plans for each outcome the minter can return,
- * what it tells the user when it cannot sign in, and which pages count as the sign-in page.
+ * The desktop app's credential: the window's sign-in and the shell's own link credential, what
+ * each plans for every outcome the minter can return, what the user is told when the window
+ * cannot sign in, and which pages count as the sign-in page.
  */
 import { describe, expect, it } from "vitest";
 import type { MintedVia, MintTokenResult } from "@prismshadow/penguin-server/auth-token";
 import {
-  ATTACH_SESSION_TTL_MS,
   createSignInGuard,
   isLoginPageUrl,
+  mintShellCredential,
   planSignIn,
   SESSION_COOKIE,
+  SHELL_CREDENTIAL_TTL_MS,
   signInFailureDialog,
-} from "../src/attach-session.js";
-import type { SessionMinter } from "../src/attach-session.js";
+  WINDOW_SESSION_TTL_MS,
+} from "../src/desktop-session.js";
+import type { SessionMinter } from "../src/desktop-session.js";
 
 const ORIGIN = "http://localhost:53187";
 const ROOT = "/home/someone/.penguin/data";
@@ -46,7 +49,7 @@ describe("planSignIn", () => {
     const plan = planSignIn({ root: ROOT, origin: ORIGIN, mint });
     // `desktop`, not `cli`: the window this signs in IS the desktop shell's, and the App reads
     // that back to leave the current-password field out of its change-password form.
-    expect(calls).toEqual([{ root: ROOT, ttlMs: ATTACH_SESSION_TTL_MS, via: "desktop" }]);
+    expect(calls).toEqual([{ root: ROOT, ttlMs: WINDOW_SESSION_TTL_MS, via: "desktop" }]);
     expect(plan).toEqual({
       outcome: "cookie",
       cookie: {
@@ -91,11 +94,29 @@ describe("planSignIn", () => {
   });
 });
 
+describe("mintShellCredential", () => {
+  it("mints a short-lived desktop session apart from the window's, as a cookie header", () => {
+    const { mint, calls } = minter(MINTED);
+    const credential = mintShellCredential({ root: ROOT, mint });
+    // Its own row, so the window signing out (which revokes the window's) leaves the link up.
+    expect(calls).toEqual([{ root: ROOT, ttlMs: SHELL_CREDENTIAL_TTL_MS, via: "desktop" }]);
+    expect(credential).toEqual({ outcome: "minted", cookie: `${SESSION_COOKIE}=s3cr3t-token` });
+  });
+
+  it("reports the same failures the window's sign-in does", () => {
+    const { mint } = minter({ outcome: "no_server" });
+    const credential = mintShellCredential({ root: ROOT, mint });
+    expect(credential.outcome).toBe("failed");
+    if (credential.outcome !== "failed") return;
+    expect(credential.failure.reason).toBe("no_server");
+  });
+});
+
 describe("signInFailureDialog", () => {
   it("names the data root, the server holding it, the reason and the way out", () => {
     const box = signInFailureDialog({
       dataRoot: ROOT,
-      other: { pid: 4242, port: 7364 },
+      server: { pid: 4242, port: 7364 },
       failure: { reason: "failed", detail: "the database belongs to another account" },
     });
     expect(box.message).toContain("could not sign itself in");
@@ -107,10 +128,10 @@ describe("signInFailureDialog", () => {
     expect(box.buttons).toEqual(["Continue to the sign-in page"]);
   });
 
-  it("claims no other server when the shell started its own", () => {
+  it("names no server when no lock could be read", () => {
     const box = signInFailureDialog({
       dataRoot: ROOT,
-      other: null,
+      server: null,
       failure: { reason: "no_server", detail: "there is no web.db" },
     });
     expect(box.detail).not.toContain("Server using it");

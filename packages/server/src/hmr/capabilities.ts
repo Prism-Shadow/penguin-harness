@@ -104,7 +104,8 @@ interface HmrInterfaces extends Interfaces {
   channels: MembersOf<ChannelHub>;
   proxy: MembersOf<ProxyControl>;
   hmr: MembersOf<HmrHost>;
-  desktop: MembersOf<DesktopService>;
+  /** The older layers' desktop-mode service (see the list's own note): names, not this layer's type. */
+  desktop: readonly string[];
 }
 
 export const HMR_INTERFACES: HmrInterfaces = {
@@ -136,6 +137,10 @@ export const HMR_INTERFACES: HmrInterfaces = {
   // The replacement seam (Replacements): production publishes [], tests publish the nodes
   // they stand in for. Presence-only — a list has no members to verify.
   overrides: [],
+  // `desktopToken` above and these four names describe the desktop-mode service layers before
+  // the desktop link published at `platform.desktop`. Names only: this layer offers them so a
+  // platform pushed before the link still passes the handshake (its object here is null, which
+  // it reads as "no desktop"), and nothing holds the link's service to them. Remove at 1.0.
   desktop: ["onShutdownRequest", "requestShutdown", "verifyToken", "redeemLoginToken"],
 };
 
@@ -195,11 +200,19 @@ export const HMR_HOST_RESOURCE_ID = "platform.host";
 /** The frozen operations over the host (packages/hmr's main.ts): what the upgrade route drives. */
 export const HMR_CONTROL_RESOURCE_ID = "platform.hmrControl";
 /**
- * Desktop mode's one service (one-shot login + shutdown token holder). Registered even
- * when null — the platform reads desktop-ness too (`/api/me`, single-user mode), so the
- * claim must distinguish "not desktop" from "not published".
+ * The desktop service as layers before the desktop link published it: non-null only in the
+ * old desktop mode (a server forked by an older shell with PENGUIN_DESKTOP_TOKEN, its relay on
+ * the utilityProcess port). This layer always registers null here, so a platform pushed before
+ * the link reads "no desktop" and runs as the plain server it is; a platform pushed onto an
+ * older layer falls back to it (claimHmrCapabilities). Remove with that fallback at 1.0.
  */
 export const HMR_DESKTOP_RESOURCE_ID = "platform.desktop";
+/**
+ * The desktop service every server has: what a linked desktop shell pushed, and the commands
+ * relayed to it over the desktop link (the setting library's desktop-link.ts). Claimed
+ * optionally — a layer older than the link publishes none.
+ */
+export const HMR_DESKTOP_LINK_RESOURCE_ID = "platform.desktopLink";
 
 /**
  * Process-scoped auth values (auth/runtime-state.ts), not an auth service. Claimed
@@ -271,7 +284,10 @@ export interface HmrCapabilities {
   proxyControl: ProxyControl;
   hmr: HmrHost;
   hmrControl: HmrControlApi;
-  /** Null on a non-desktop server (a real value, not an absent capability). */
+  /**
+   * The desktop service: always present on a layer with the desktop link; on an older layer
+   * its desktop-mode service, or null outside that mode.
+   */
   desktop: DesktopService | null;
   /** The host's port as state; null from a runtime that predates the holder. */
   shellFrames: ShellFrames | null;
@@ -327,8 +343,11 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
   if (!config || !db || !channels || !proxyControl || !hmr || !hmrControl) {
     return { kind: "refused", reason: "a declared capability was not actually published" };
   }
-  // Desktop is nullable by meaning, so it sits outside the all-present check.
-  const desktop = resources.claim<DesktopService | null>(HMR_DESKTOP_RESOURCE_ID) ?? null;
+  // The link's service when the layer has one; otherwise an older layer's desktop-mode service,
+  // nullable by meaning, so both sit outside the all-present check.
+  const linked = resources.claim<DesktopService>(HMR_DESKTOP_LINK_RESOURCE_ID) ?? null;
+  const legacyDesktop = resources.claim<DesktopService | null>(HMR_DESKTOP_RESOURCE_ID) ?? null;
+  const desktop = linked ?? legacyDesktop;
   // The slot's older occupant is the overrides bag ({}), not a list: a platform pushed onto
   // an older runtime reads that as "no replacements" rather than tripping over it.
   const claimedReplacements = resources.claim<unknown>(HMR_OVERRIDES_RESOURCE_ID);
@@ -347,7 +366,9 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
   authState.apiToken ??= null;
   // …then the objects themselves. A descriptor is a claim about what is there; this is
   // the part that checks it, so an honest-but-wrong runtime is caught here rather than at
-  // the first call site. `desktop` is exempt when null — that is a value, not a shortfall.
+  // the first call site. `desktop` is exempt when null — that is a value, not a shortfall — and
+  // the descriptor's desktop members describe the older layers' desktop-mode service only, so the
+  // link's service (which has no token to verify) is not held to them.
   const live: Array<[string, unknown]> = [
     ["config", config],
     ["db", db],
@@ -355,7 +376,9 @@ export function claimHmrCapabilities(resources: Resources): HmrClaim {
     ["proxy", proxyControl],
     ["hmr", hmr],
     ["hmrControl", hmrControl],
-    ...(desktop === null ? [] : ([["desktop", desktop]] as Array<[string, unknown]>)),
+    ...(legacyDesktop === null || linked !== null
+      ? []
+      : ([["desktop", legacyDesktop]] as Array<[string, unknown]>)),
   ];
   for (const [name, value] of live) {
     const need = HMR_INTERFACES[name];
@@ -427,8 +450,6 @@ export type _HmrCheck = HmrHost extends Hmr ? true : never;
 
 export type DesktopApi = Pick<
   DesktopService,
-  | "verifyToken"
-  | "redeemLoginToken"
   | "onShutdownRequest"
   | "requestShutdown"
   | "getUpdateStatus"
@@ -447,7 +468,10 @@ export type DesktopApi = Pick<
   | "requestOpenWindow"
 >;
 
-/** The desktop shell's service, or null when this server is not the shell's child. */
+/**
+ * The desktop service: what a linked desktop shell pushed and the commands relayed to it. Null
+ * only on a layer older than the desktop link outside its desktop mode.
+ */
 @Interface()
 export abstract class Desktop {
   abstract current(): DesktopApi | null;

@@ -9,8 +9,8 @@
  *
  * - Identity: the logo, the product name, the running version with its build date, and the two
  *   ways out — the homepage and the GitHub repository, each shown as the address it opens.
- * - Software Update, only where this session can update (see `updateModeFor`), for both backends
- *   (the server release, and the desktop shell's own updater in its window). It walks the flow
+ * - Software Update, in every session, for both backends (see `updateModeFor`): the server
+ *   release, and the desktop shell's own updater in its window. It walks the flow
  *   the way an app updater does: a release offered with its notes and a confirmation before
  *   anything is fetched, a progress bar while it downloads (closing never cancels; the row keeps
  *   reporting and the outcome toasts), then "restart and update" once the release is ready.
@@ -144,12 +144,10 @@ export function AppInfoBody(props: AppInfoBodyProps) {
   return (
     <div className="space-y-6">
       <Identity currentVersion={currentVersion} buildDate={props.buildDate} locale={props.locale} />
-      {mode !== "none" && (
-        <RuledSection level={3} title={S.update.title}>
-          <UpdateStatus mode={mode} flow={flow} />
-          <p className="mt-3 text-xs text-fg-muted">{S.update.unresponsiveHint}</p>
-        </RuledSection>
-      )}
+      <RuledSection level={3} title={S.update.title}>
+        <UpdateStatus mode={mode} flow={flow} />
+        <p className="mt-3 text-xs text-fg-muted">{S.update.unresponsiveHint}</p>
+      </RuledSection>
       <ReleaseNotesList
         currentVersion={currentVersion}
         locale={props.locale}

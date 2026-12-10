@@ -8,6 +8,9 @@
  * process cannot be restarted from the page, the dialog says so instead of pretending. A
  * restart the shell was asked for and did not make ends the wait: the restart step comes back
  * as the user's. The row speaks under its label only while something moves or waits.
+ *
+ * Which backend: the desktop shell's own window updates through the shell, whatever started the
+ * server; every other session through the server's release path.
  */
 import { describe, expect, it } from "vitest";
 import type {
@@ -59,11 +62,11 @@ const release = (
 ) => releaseFlow({ version: null, update, job: j, isAdmin }, { ...NO_LOCAL, ...local });
 
 describe("updateModeFor", () => {
-  it("is the shell's own window, an ordinary server, or nothing at all", () => {
-    expect(updateModeFor({ desktopMode: true, sessionVia: "desktop" })).toBe("client");
-    expect(updateModeFor({ desktopMode: false, sessionVia: "password" })).toBe("release");
-    // A browser signed into a desktop-mode server can update neither.
-    expect(updateModeFor({ desktopMode: true, sessionVia: "password" })).toBe("none");
+  it("updates the shell's own window through the shell and every other session through the server", () => {
+    expect(updateModeFor({ sessionVia: "desktop" })).toBe("client");
+    expect(updateModeFor({ sessionVia: "password" })).toBe("release");
+    expect(updateModeFor({ sessionVia: "setup" })).toBe("release");
+    expect(updateModeFor({ sessionVia: "remote" })).toBe("release");
   });
 });
 

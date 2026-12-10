@@ -232,15 +232,18 @@ export class BuiltinBrowser {
   readonly settings: SettingsStore;
   /** The chrome backend: every user's extension; null on a server that offers none. */
   readonly extensions: ExtensionHub | null;
-  /** The built-in browser; null when this server is not the desktop shell's child. */
+  /**
+   * The built-in browser's runtime; null when this server has no way to reach a desktop app. Whether
+   * it can be offered right now is {@link live}: a desktop app links to any server, and may come and go.
+   */
   private readonly builtin: BrowserBackendRuntime | null;
   /** What `tabs` answers on a server without the built-in browser. */
   private readonly noTabs: TabRegistry;
   /** This server was started as another one's machine. */
   private readonly machine: boolean;
   /**
-   * Without a shell: the person's browser as a hub relays it here (null on a desktop server).
-   * Its link outlives the hub's sockets, and its registry the time between them.
+   * The person's browser as a hub relays it here, used while no desktop app is linked. Its link
+   * outlives the hub's sockets, and its registry the time between them.
    */
   private readonly hub: BrowserBackendRuntime | null;
   private readonly hubLink: HubLink | null;
@@ -253,7 +256,7 @@ export class BuiltinBrowser {
   constructor(private readonly deps: BuiltinBrowserDeps) {
     const now = deps.now ?? Date.now;
     this.importer = deps.importer ?? { listImportSources, readCookies, readHistory };
-    this.machine = deps.port === null && deps.machine === true;
+    this.machine = deps.machine === true;
     this.noTabs = new TabRegistry(now);
     this.history = new HistoryStore(historyFile(deps.root), { now, log: deps.log });
     this.settings = new SettingsStore(settingsFile(deps.root), deps.log);
@@ -278,7 +281,7 @@ export class BuiltinBrowser {
             ...(deps.systemMemory ? { systemMemory: deps.systemMemory } : {}),
             ...(deps.platform !== undefined ? { platform: deps.platform } : {}),
           });
-    this.hubLink = deps.port === null ? new HubLink(deps.hubLinkTiming, deps.log) : null;
+    this.hubLink = new HubLink(deps.hubLinkTiming, deps.log);
     this.hub =
       this.hubLink === null
         ? null
@@ -307,14 +310,20 @@ export class BuiltinBrowser {
 
   /** The built-in browser's tab registry (an empty one on a server without it). */
   get tabs(): TabRegistry {
-    return this.builtin?.tabs ?? this.noTabs;
+    return this.live()?.tabs ?? this.noTabs;
+  }
+
+  /** The built-in browser while a desktop app is linked to this server; null otherwise. */
+  private live(): BrowserBackendRuntime | null {
+    if (this.builtin === null) return null;
+    return (this.deps.port?.connected?.() ?? true) ? this.builtin : null;
   }
 
   // --- the hub (on a machine) ----------------------------------------------------
 
   /** Whether this server is another one's machine: started as one, or reached by a hub since. */
   private get isMachine(): boolean {
-    return this.machine || this.hubSeen;
+    return (this.machine || this.hubSeen) && this.live() === null;
   }
 
   /** An admin's calls on a machine go to the person's browser the hub relays. */
@@ -327,9 +336,9 @@ export class BuiltinBrowser {
     return this.isMachine && !actor.isAdmin && this.extensions === null;
   }
 
-  /** Whether a hub may connect: any server outside the desktop app. */
+  /** Whether a hub may connect: any server no desktop app is linked to. */
   acceptsHub(): boolean {
-    return this.hubLink !== null && !this.disposed;
+    return this.hubLink !== null && this.live() === null && !this.disposed;
   }
 
   /** The hub's socket, admitted by hub-ws.ts: it takes over the link (a socket before it is replaced). */
@@ -349,7 +358,7 @@ export class BuiltinBrowser {
     const choices: BrowserBackend[] = [];
     // The person chooses on the server that added this machine; there is nothing to pick here.
     if (this.viaHub(actor) !== null) return choices;
-    if (this.builtin !== null && actor.isAdmin) choices.push("builtin");
+    if (this.live() !== null && actor.isAdmin) choices.push("builtin");
     if (this.extensions !== null) choices.push("chrome");
     return choices;
   }
@@ -358,7 +367,7 @@ export class BuiltinBrowser {
   backendOf(actor: Actor): BrowserBackend {
     const relayed = this.viaHub(actor);
     if (relayed !== null) return relayed.backend;
-    if (this.builtin === null) return this.extensions !== null ? "chrome" : "builtin";
+    if (this.live() === null) return this.extensions !== null ? "chrome" : "builtin";
     if (this.extensions === null) return "builtin";
     const chosen = this.deps.prefs?.get(actor.userId) ?? null;
     if (chosen !== null) return chosen;
@@ -376,7 +385,7 @@ export class BuiltinBrowser {
    */
   setBackend(actor: Actor, backend: BrowserBackend): BrowserBackendResponse {
     if (!this.choices(actor).includes(backend) || this.deps.prefs === undefined) {
-      if (backend === "builtin" && this.builtin !== null && !actor.isAdmin) throw adminRequired();
+      if (backend === "builtin" && this.live() !== null && !actor.isAdmin) throw adminRequired();
       throw new HttpError(
         405,
         "not_supported",
@@ -413,13 +422,14 @@ export class BuiltinBrowser {
     if (relayed !== null) return this.hubStatus(relayed, sessionId);
     if (this.refusedOnMachine(actor)) throw adminRequired();
     const backend = this.backendOf(actor);
-    if (backend === "builtin" && this.builtin !== null && !actor.isAdmin) throw adminRequired();
+    if (backend === "builtin" && this.live() !== null && !actor.isAdmin) throw adminRequired();
     const backends: BrowserBackendInfo[] = [];
-    if (this.builtin === null && this.extensions === null) {
+    const builtin = this.live();
+    if (builtin === null && this.extensions === null) {
       backends.push({ backend: "builtin", available: false, reason: "not_desktop" });
     }
-    if (this.builtin !== null && actor.isAdmin) {
-      const reason = await this.builtin.unavailability(true);
+    if (builtin !== null && actor.isAdmin) {
+      const reason = await builtin.unavailability(true);
       backends.push({
         backend: "builtin",
         available: reason === null,
@@ -472,7 +482,7 @@ export class BuiltinBrowser {
     // On a machine, the Sessions' pages are those the hub opened for them in the person's browser.
     const relayed = this.viaHub(actor);
     if (relayed !== null) return relayed.tabs.list();
-    return this.builtin === null ? [] : this.managedTabs(actor);
+    return this.live() === null ? [] : this.managedTabs(actor);
   }
 
   openManagedTab(actor: Actor, sessionId: string, url?: string): Promise<BuiltinBrowserTab> {
@@ -541,7 +551,7 @@ export class BuiltinBrowser {
 
   /** POST /tabs/on-screen: the built-in browser's tab a window shows; nothing to do elsewhere. */
   setOnScreen(actor: Actor, tabId: number | null): void {
-    if (this.builtin !== null && actor.isAdmin) this.builtin.setOnScreen(tabId);
+    if (actor.isAdmin) this.live()?.setOnScreen(tabId);
   }
 
   /** DELETE /tabs/:tab. */
@@ -865,7 +875,7 @@ export class BuiltinBrowser {
 
   /** The runtime of `backend` for `userId`, when there is one (no checks). */
   private runtimeOf(userId: string, backend: BrowserBackend): BrowserBackendRuntime | null {
-    return backend === "builtin" ? this.builtin : (this.extensions?.runtimeFor(userId) ?? null);
+    return backend === "builtin" ? this.live() : (this.extensions?.runtimeFor(userId) ?? null);
   }
 
   /** The actor's backend's runtime, or why it cannot be driven (503 with the reason, 403). */
@@ -891,15 +901,17 @@ export class BuiltinBrowser {
     const relayed = this.viaHub(actor);
     if (relayed !== null) return relayed;
     if (this.refusedOnMachine(actor)) throw adminRequired();
-    if (this.builtin === null) throw new BrowserUnavailableError("not_desktop");
+    const builtin = this.live();
+    if (builtin === null) throw new BrowserUnavailableError("not_desktop");
     if (!actor.isAdmin) throw adminRequired();
-    return this.builtin;
+    return builtin;
   }
 
   /** The built-in browser's shell, for what only it holds (the cookie store). */
   private shellRuntime(): BrowserBackendRuntime {
-    if (this.builtin === null) throw new BrowserUnavailableError("not_desktop");
-    return this.builtin;
+    const builtin = this.live();
+    if (builtin === null) throw new BrowserUnavailableError("not_desktop");
+    return builtin;
   }
 
   /** What only the built-in browser has: refused on chrome (405), and to a non-admin (403). */

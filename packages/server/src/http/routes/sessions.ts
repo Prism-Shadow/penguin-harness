@@ -130,8 +130,6 @@ export interface SessionsRouteDeps {
   sessionsRepo: SessionIndex;
   traceService: Traces;
   workspaceFiles: WorkspaceFiles;
-  /** Whether this server was spawned by the desktop shell — half of the reveal route's gate. */
-  desktopMode: boolean;
   /** Opens a Workspace file's directory in the machine's file manager (the reveal route). */
   fileReveal: FileReveal;
   /** The registry that ends a Session stream when the session behind it is revoked. */
@@ -159,7 +157,7 @@ import {
 import type { AttachmentLimits } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import { Channels, Config, Desktop } from "../../hmr/capabilities.js";
+import { Channels, Config } from "../../hmr/capabilities.js";
 import {
   Sessions as ManagerIface,
   SessionServiceIface,
@@ -1954,7 +1952,6 @@ export class SessionApiRoutes {
   @Use() private readonly traceStore!: TraceIndexStore;
   @Use() private readonly workspaceFiles!: WorkspaceFiles;
   @Use() private readonly fileReveal!: FileReveal;
-  @Use() private readonly desktop!: Desktop;
   @Use() private readonly previewTokens!: PreviewTokens;
   @Use() private readonly settings!: Settings;
   @Use() private readonly sessionsRepo!: SessionIndex;
@@ -2012,9 +2009,6 @@ export class SessionApiRoutes {
       sessionsRepo,
       traceService: this.traces,
       workspaceFiles: this.workspaceFiles,
-      // Read once per generation, as the desktop routes read it: the shell either spawned
-      // this process or it did not, and that cannot change under a running server.
-      desktopMode: this.desktop.current() !== null,
       fileReveal: this.fileReveal,
       liveStreams: this.liveStreams,
       auth: this.auth,
@@ -2095,7 +2089,6 @@ export class SessionApiRoutes {
     this.workspaceFilesRoutes = workspaceFilesRoutes({
       access,
       workspaceFiles: this.workspaceFiles,
-      desktopMode: sessionsDeps.desktopMode,
       fileReveal: this.fileReveal,
     });
     this.sessionsRoutes = sessionsRoutes(sessionsDeps);

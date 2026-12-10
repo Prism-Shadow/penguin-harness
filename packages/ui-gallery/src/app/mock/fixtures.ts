@@ -2233,7 +2233,6 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
     users: [user, member],
     me: {
       previewIsolated: true,
-      desktopMode: false,
       sessionVia: "password",
       uploadLimits: {
         attachmentMaxMb: 100,

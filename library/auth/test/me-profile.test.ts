@@ -2,9 +2,9 @@
  * PUT /api/me/profile: the nickname and avatar an account sets for itself.
  *
  * Mounted standalone (standalone-app.ts): the /api/me and /api/admin groups behind the real
- * auth middleware; desktop mode stands in only the shell's one-shot token redemption
- * (DesktopLoginRedeemer), which is the one thing of the shell these cases touch. Migrated
- * from packages/server/test/me-profile.test.ts unchanged in its assertions.
+ * auth middleware; the desktop app's window is a `desktop` session minted into the database,
+ * the one thing of the shell these cases touch. Migrated from
+ * packages/server/test/me-profile.test.ts unchanged in its assertions.
  *
  * Two properties carry the rest. The route is a PATCH — an absent field keeps what is
  * stored and `null` clears it — so every case asserts what it did NOT touch as well as what
@@ -14,13 +14,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { MeResponse, UpdateProfileResponse } from "../src/me-routes.js";
-import {
-  apiClient,
-  desktopLoginCookie,
-  loginAdmin,
-  provisionUser,
-  TEST_DESKTOP_TOKEN,
-} from "./helpers.js";
+import { apiClient, desktopLoginCookie, loginAdmin, provisionUser } from "./helpers.js";
 import { createAuthTestApp } from "./standalone-app.js";
 import type { AuthTestApp } from "./standalone-app.js";
 
@@ -173,11 +167,11 @@ describe("PUT /api/me/profile", () => {
   });
 });
 
-describe("PUT /api/me/profile in desktop mode", () => {
+describe("PUT /api/me/profile from the desktop app's window", () => {
   let t: AuthTestApp;
 
   beforeEach(async () => {
-    t = await createAuthTestApp({ desktopToken: TEST_DESKTOP_TOKEN });
+    t = await createAuthTestApp();
   });
   afterEach(async () => {
     await t.cleanup();
@@ -189,8 +183,8 @@ describe("PUT /api/me/profile in desktop mode", () => {
    * window is the only session some desktop installs ever have, so gating it out would put the
    * Profile page behind a login that install does not have.
    */
-  it("accepts the desktop shell's own token session", async () => {
-    const cookie = await desktopLoginCookie(t.app);
+  it("accepts the desktop shell's own session", async () => {
+    const cookie = desktopLoginCookie(t.db);
     const res = await apiClient(t.app, cookie).put("/api/me/profile", { displayName: "Penguin" });
     expect(res.status).toBe(200);
     expect(((await res.json()) as UpdateProfileResponse).user.displayName).toBe("Penguin");

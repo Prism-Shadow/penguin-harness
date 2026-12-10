@@ -5,17 +5,19 @@
  *
  * - The update status reads as null before the shell's first push, then as the pushed snapshot.
  * - check / download / install are forwarded to the shell and answered 202.
- * - A password session against the same desktop-mode server gets 403, and nothing reaches the
- *   shell (install replaces the running app, so its gate is pinned every way); with no shell
- *   wired a command answers 503; where no service is mounted the routes answer 404.
+ * - A browser's password session against the same server gets 403, and nothing reaches the
+ *   shell (install replaces the running app, so its gate is pinned every way); while no shell is
+ *   linked a command answers 503 even with the relay wired, and nothing is sent; a layer with no
+ *   desktop service reads no status and answers 503 too.
  * - /api/command lists what the host offers and forwards a run, for any admin session; whatever
  *   the host offers is forwarded, words included, and an id it did not offer answers 409; a
  *   non-admin session is refused.
  * - Only a well-formed updater frame is read; a wired port stores pushed frames, ignores
- *   garbage, and carries commands out; a plain Node process has no shell port to wire.
+ *   garbage, and carries commands out while a shell is linked; the process's published desktop
+ *   link is the shell port, and a plain Node process with none has no shell port to wire.
  *
- * The assembly cases (the routes absent on a plain server) stay with the server suite
- * (packages/server/test/desktop-update.test.ts).
+ * The assembly cases (the routes behind the session gate, the real link) stay with the server
+ * suite (packages/server/test/desktop.test.ts).
  */
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
@@ -28,6 +30,7 @@ import {
   shellPortOf,
   wireShellUpdatePort,
 } from "../src/desktop-update-port.js";
+import { DesktopLink, publishDesktopLink } from "../src/desktop-link.js";
 import type {
   DesktopUpdateStatus,
   DesktopUpdateStatusResponse,
@@ -44,12 +47,13 @@ const STATUS: DesktopUpdateStatus = {
 };
 
 /**
- * The relay over a real service. `shell` is the desktop's own window; `password` a browser
- * signed into the same desktop-mode server; `admin` any admin session (host commands are not
- * the window's alone); `plain` a caller with no service behind the routes.
+ * The relay over a real service with a shell linked. `shell` is the desktop's own window;
+ * `password` a browser signed into the same server; `admin` any admin session (host commands are
+ * not the window's alone); `plain` the desktop's window on a layer with no desktop service.
  */
 function mount() {
-  const desktop = new DesktopService("t");
+  const desktop = new DesktopService();
+  desktop.setLinked(true);
   const make = (via: "desktop" | "password") => {
     const app = new Hono();
     app.onError(handleError);
@@ -69,6 +73,7 @@ function mount() {
   member.route("/api/command", commandRoutes({ shell: () => shellFrames }));
   const plain = new Hono();
   plain.onError(handleError);
+  plain.use("*", asUser(userRow("admin", true), "desktop"));
   plain.route("/api/desktop/update", desktopUpdateRoutes({ desktop: null }));
   // The host's port as the platform holds it: the frames the route reads, the post it uses.
   const shellFrames = {
@@ -99,10 +104,20 @@ describe("GET /api/desktop/update", () => {
     );
   });
 
-  it("answers 404 where no service is mounted (outside desktop mode)", async () => {
+  it("reads no status, and relays nothing, on a layer with no desktop service", async () => {
     const { plain } = mount();
     const res = await plain.request("/api/desktop/update");
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(200);
+    expect((await res.json()) as DesktopUpdateStatusResponse).toEqual({ status: null });
+    const check = await plain.request("/api/desktop/update/check", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(check.status).toBe(503);
+    expect(((await check.json()) as { error: { code: string } }).error.code).toBe(
+      "shell_unreachable",
+    );
   });
 });
 
@@ -148,8 +163,11 @@ describe("POST /api/desktop/update/{check,download,install}", () => {
     expect(commanded).toBe(0);
   });
 
-  it("answers 503 shell_unreachable while no port is wired", async () => {
-    const { shell } = mount();
+  it("answers 503 shell_unreachable while no shell is linked, and sends nothing", async () => {
+    const { desktop, shell } = mount();
+    const port = new FakePort();
+    wireShellUpdatePort(desktop, port);
+    desktop.setLinked(false);
     const res = await shell.request("/api/desktop/update/check", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -159,6 +177,7 @@ describe("POST /api/desktop/update/{check,download,install}", () => {
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
       "shell_unreachable",
     );
+    expect(port.sent).toEqual([]);
   });
 });
 
@@ -252,9 +271,10 @@ describe("desktop-update-port", () => {
   });
 
   it("stores pushed frames and posts commands through a wired port", () => {
-    const desktop = new DesktopService("t");
+    const desktop = new DesktopService();
     const port = new FakePort();
     wireShellUpdatePort(desktop, port);
+    desktop.setLinked(true);
 
     port.emit({ type: "desktop-updater-status", status: STATUS });
     expect(desktop.getUpdateStatus()).toEqual(STATUS);
@@ -291,6 +311,17 @@ describe("desktop-update-port", () => {
   });
 
   it("finds no shell port on a plain Node process without parentPort", () => {
+    expect(shellPortOf(process)).toBeNull();
+  });
+
+  it("finds the process's published desktop link as the shell port", () => {
+    const link = new DesktopLink(new DesktopService(), () => undefined);
+    publishDesktopLink(link);
+    try {
+      expect(shellPortOf(process)).toBe(link);
+    } finally {
+      publishDesktopLink(null);
+    }
     expect(shellPortOf(process)).toBeNull();
   });
 });

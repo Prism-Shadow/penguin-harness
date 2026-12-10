@@ -144,12 +144,25 @@ export interface StoredKeybindings {
 }
 
 // ---------------------------------------------------------------------------
-// Desktop client update (desktop mode only)
+// The desktop link and the frames it carries
 // ---------------------------------------------------------------------------
 
 /**
- * The desktop shell's updater snapshot, pushed to the embedded server over the
- * utilityProcess message channel and served at GET /api/desktop/update. `state` is the
+ * The desktop link's WebSocket path: a desktop shell signed in with a session it minted into
+ * the data root (`via = desktop`) opens it to whichever server holds that root, and every frame
+ * below travels over it, one JSON message per WebSocket message (desktop-link.ts).
+ */
+export const DESKTOP_LINK_PATH = "/api/desktop/link";
+
+/**
+ * The close code of a link another desktop shell took over: the server keeps one link at a
+ * time, and a shell whose link was closed with this code does not reconnect.
+ */
+export const DESKTOP_LINK_REPLACED = 4001;
+
+/**
+ * The desktop shell's updater snapshot, pushed over the desktop link and served at
+ * GET /api/desktop/update. `state` is the
  * discriminator; the optional fields belong to the states named on them.
  *
  * The shell never downloads on its own: a check ends in `available`, and the download
@@ -194,14 +207,14 @@ export interface DesktopUpdateStatusResponse {
   status: DesktopUpdateStatus | null;
 }
 
-/** Shell → server push over the utilityProcess message channel. */
+/** Shell → server push over the desktop link. */
 export interface DesktopUpdaterStatusMessage {
   type: "desktop-updater-status";
   status: DesktopUpdateStatus;
 }
 
 /**
- * Server → shell command over the utilityProcess message channel (relayed from
+ * Server → shell command over the desktop link (relayed from
  * POST /api/desktop/update/check|download|install): look for a release, fetch the one
  * offered, or restart into the one downloaded.
  */
@@ -210,11 +223,11 @@ export interface DesktopUpdaterCommandMessage {
   action: "check" | "download" | "install";
 }
 
-// Desktop tray icon (desktop mode only)
+// Desktop tray icon (over the desktop link)
 //
 // The shell keeps an icon in the system tray for as long as the app runs, and Settings ›
-// Appearance is where it is turned off and on. The switch rides the same utilityProcess
-// message channel as the client updater above: the shell pushes what it currently shows,
+// Appearance is where it is turned off and on. The switch rides the desktop link with the
+// client updater above: the shell pushes what it currently shows,
 // the page reads it at GET /api/desktop/tray and writes through PUT, which is relayed
 // back. The window stays a plain browser — no renderer IPC bridge.
 //
@@ -254,14 +267,14 @@ export interface DesktopTrayStatusResponse {
   status: DesktopTrayStatus | null;
 }
 
-/** Shell → server push over the utilityProcess message channel. */
+/** Shell → server push over the desktop link. */
 export interface DesktopTrayStatusMessage {
   type: "desktop-tray-status";
   status: DesktopTrayStatus;
 }
 
 /**
- * Server → shell command over the utilityProcess message channel (relayed from PUT
+ * Server → shell command over the desktop link (relayed from PUT
  * /api/desktop/tray). A patch, not a snapshot: the switch and the language are written by
  * different parts of the page at different moments, and neither should have to restate the
  * other's value to change its own.
@@ -272,15 +285,16 @@ export interface DesktopTrayCommandMessage {
   locale?: DesktopTrayLocale;
 }
 
-// Desktop folder access (desktop mode, macOS)
+// Desktop folder access (macOS, over the desktop link)
 //
 // macOS privacy protection (TCC) guards Desktop, Documents, Downloads and removable and network
 // volumes. It asks the user only on behalf of an app it holds responsible for a read, and lists
 // under Files and Folders only the apps it has asked about; any other read gets a silent EPERM.
-// The Workspace picker's "Allow access" therefore goes to the shell, over the same
-// utilityProcess message channel as the updater and tray above: its main process reads the
-// folder once in the app's own name and says whether it could, and once the app is allowed its
-// children (this server, the agents' shells) read too. The page can also have the shell open
+// The Workspace picker's "Allow access" therefore goes to the shell, over the desktop
+// link with the updater and tray above: its main process reads the folder once in the app's own
+// name and says whether it could, and once the app is allowed its children read too — a server
+// the app started and the agents' shells under it; a server started from a terminal or by
+// launchd answers to whoever started it. The page can also have the shell open
 // the Privacy & Security pane to change it. What either outcome means for the user is the
 // page's to say; the shell only reports.
 
@@ -298,7 +312,7 @@ export interface DesktopFolderAccessResult {
   packaged: boolean;
 }
 
-/** Server → shell request over the utilityProcess message channel (relayed from POST /api/projects/:projectId/dirs/access). */
+/** Server → shell request over the desktop link (relayed from POST /api/projects/:projectId/dirs/access). */
 export interface DesktopFolderAccessMessage {
   type: "desktop-folder-access";
   /** Pairs the reply with its request. */
@@ -322,13 +336,13 @@ export interface DirAccessResponse {
 /** The Privacy & Security panes the page may open: Files and Folders, and Full Disk Access. */
 export type DesktopPrivacyPane = "files" | "fullDisk";
 
-/** Server → shell command over the utilityProcess message channel (relayed from POST /api/desktop/privacy-settings). No reply. */
+/** Server → shell command over the desktop link (relayed from POST /api/desktop/privacy-settings). No reply. */
 export interface DesktopOpenPrivacySettingsMessage {
   type: "desktop-open-privacy-settings";
   pane: DesktopPrivacyPane;
 }
 
-/** Server → shell command over the utilityProcess message channel (relayed from POST /api/desktop/window). No reply. */
+/** Server → shell command over the desktop link (relayed from POST /api/desktop/window). No reply. */
 export interface DesktopOpenWindowMessage {
   type: "desktop-open-window";
 }
@@ -381,7 +395,7 @@ export interface HostCommandOffer {
   labelZh: string;
 }
 
-/** Shell → server push over the utilityProcess message channel, once per wiring: what this host offers. */
+/** Shell → server push over the desktop link, once per link: what this host offers. */
 export interface HostCommandsMessage {
   type: "host-commands";
   commands: HostCommandOffer[];

@@ -176,12 +176,14 @@ export abstract class Config {
    */
   abstract authSessionRenewMs: number;
   /**
-   * Desktop mode (PENGUIN_DESKTOP_TOKEN): the per-launch token minted by the desktop
-   * shell. Non-null enables the one-shot claim link and the Bearer-token shutdown
-   * endpoints and requires a loopback HOST — desktop mode passes the token through a
-   * URL, which must never leave the machine.
+   * Always null on a current layer (an older one sets it in its desktop mode). There is no desktop mode any more — the server behaves the same whoever
+   * started it — and PENGUIN_DESKTOP_TOKEN is no longer read. The member stays, null, only
+   * because platforms pushed before its removal name it in the handshake (the server's hmr/capabilities.ts
+   * HMR_INTERFACES) and read null as "no desktop shell"; remove it at 1.0.
    */
   abstract desktopToken: string | null;
+  /** PENGUIN_ACCEPT_OWN_ORIGIN=1 (see public-origin.ts originRule); absent on a layer that predates it. */
+  abstract acceptOwnOrigin?: boolean;
   /**
    * Port announcement file (PENGUIN_PORT_FILE): once the App is up, the actual
    * bound port is written here — the supervising process's way to learn the port when

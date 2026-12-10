@@ -10,8 +10,8 @@ import { isDesktopShellWindow, type AccountMenuSession } from "./account-menu";
 
 /**
  * Whether to offer New Window at all: only a window of the desktop app, because only there is
- * there a shell to open one — see isDesktopShellWindow for why both halves of that are
- * required. The server enforces the same pair on the route.
+ * there a shell to open one — see isDesktopShellWindow. The server gates the route on the same
+ * session.
  */
 export function offersNewWindow(session: AccountMenuSession): boolean {
   return isDesktopShellWindow(session);

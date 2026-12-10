@@ -2,8 +2,9 @@
  * The public origin and the origin check behind a trusted proxy, in the two deployments that
  * trust one.
  *
- * A desktop reached through the Penguin Remote relay: the relay terminates TLS and forwards to the
- * server over plain HTTP, keeping `Host` and setting `X-Forwarded-Proto: https`.
+ * A server the desktop app started (PENGUIN_ACCEPT_OWN_ORIGIN=1), reached through the Penguin
+ * Remote relay: the relay terminates TLS and forwards to the server over plain HTTP, keeping
+ * `Host` and setting `X-Forwarded-Proto: https`.
  * - A key authorization started there, over HTTP or over the API socket, sends the provider's
  *   redirect back to the https address the browser is on, and a pairing code names that address.
  * - A write from that origin passes, and so does one whose `Origin` a relay rewrote to `http://`
@@ -22,7 +23,7 @@ import { WebSocket } from "ws";
 import type { BrowserExtensionPairingResponse, ModelOAuthStartResponse } from "../src/api/types.js";
 import { apiSocketPath } from "../src/api/types.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
-import { createDesktopApp, createTestApp, loginAdmin } from "./helpers.js";
+import { createTestApp, loginAdmin } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { browserPlugin } from "./builtin-browser/plugin.js";
 
@@ -119,9 +120,12 @@ async function onSocket(
   }
 }
 
-describe("a desktop behind the relay", () => {
+describe("a server the desktop app started, behind the relay", () => {
   const d = deployment(() =>
-    createDesktopApp({ plugins: browserPlugin(), config: { trustProxy: true } }),
+    createTestApp({
+      plugins: browserPlugin(),
+      config: { trustProxy: true, acceptOwnOrigin: true },
+    }),
   );
 
   it("redirects a key authorization back to the https address the browser is on", async () => {

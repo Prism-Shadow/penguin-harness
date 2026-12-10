@@ -25,7 +25,7 @@ If you are unsure, take the [desktop app](/quickstart-desktop). It has the fewes
 ## What all routes share
 
 - **One data root**: `~/.penguin/data` (`%USERPROFILE%\.penguin\data` on Windows; `/data` inside the container). Agents, model configuration and past Sessions live there, so routes on the same machine can be mixed freely: a model configured in the desktop app is immediately usable from the CLI and the SDK.
-- **One server at a time**: a data root only ever runs one server process. If you already started one with `penguin web`, the desktop app attaches to it instead of starting a second one.
+- **One server at a time**: a data root only ever runs one server process. If you already started one with `penguin web`, the desktop app connects to it instead of starting a second one.
 - **One interface**: the desktop app and `penguin web` open the same Web App. The desktop app embeds the server and skips the login.
 
 ## Next steps

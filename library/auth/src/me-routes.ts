@@ -37,7 +37,6 @@ import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { Config } from "@prismshadow/penguin-library-http/host-ports";
 import type { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import type { StoredKeybindings } from "@prismshadow/penguin-library-setting/types";
-import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import type { BackgroundSettingsDto } from "./account-settings.js";
 import { validateAccountSettings } from "./account-settings.js";
 
@@ -253,15 +252,11 @@ export interface MeResponse {
    */
   previewIsolated: boolean;
   /**
-   * Whether this server runs in desktop mode (spawned by the desktop shell with
-   * PENGUIN_DESKTOP_TOKEN). The web app then hides the logout entry, the
-   * initial-password banner and the self-update entry.
-   */
-  desktopMode: boolean;
-  /**
-   * How THIS session was established — distinct from desktopMode, which describes the
-   * server: a browser signed into a desktop-mode server holds a "password" session.
-   * "desktop" is the shell's own window (one-shot token); "setup" was claimed through the
+   * How THIS session was established. The server never says who started it — the desktop
+   * shell, `penguin server|web` and a launchd job all run the same server — so this is the one
+   * fact the page reads to know it is the desktop app's window: "desktop" is a session the shell
+   * minted into the data root for its own window (see the desktop package's desktop-session.ts),
+   * whoever started the server it talks to. "setup" was claimed through the
    * first-login link on a server whose admin password has never been set. Both may set a
    * password without the old one (it is random and was never shown); only "desktop" opens
    * desktop-only routes. "remote" is the one-hour session Penguin Remote exchanged the local
@@ -322,7 +317,6 @@ export interface FixedUploadLimits {
 export interface MeRouteDeps {
   authService: Auth;
   config: Pick<Config, "host" | "port" | "previewOrigin" | "trustProxy">;
-  desktop: DesktopService | null;
   prefsRepo: UiPrefsStore;
   draftsRepo: UserDraftsStore;
   backgroundImages: BackgroundImageStore;
@@ -461,7 +455,6 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
     return c.json({
       user: toUserInfo(c.var.user),
       previewIsolated: target !== null,
-      desktopMode: deps.desktop !== null,
       sessionVia: c.var.sessionVia,
       uploadLimits: {
         ...deps.serverSettingsRepo.getAttachmentLimitsMb(),
@@ -476,12 +469,13 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
 
   // Self-service password change (user settings): validates the old password; on success, the initial-password prompt disappears from GET /api/me.
   // Two kinds of session may omit oldPassword, because for them there is no old password to
-  // know — the account's current one is random and was never shown: the desktop shell's own
-  // window, and a session claimed through this boot's first-login link.
+  // know — the account's current one is random and was never shown: the desktop app's own
+  // window (a session the shell minted into the data root, whoever started the server), and a
+  // session claimed through this boot's first-login link.
   app.put("/password", async (c) => {
     const body = await readJson(c);
     const newPassword = requireString(body, "newPassword", { label: "newPassword" });
-    const desktopSession = deps.desktop !== null && c.var.sessionVia === "desktop";
+    const desktopSession = c.var.sessionVia === "desktop";
     const setupSession = c.var.sessionVia === "setup";
     if ((desktopSession || setupSession) && body.oldPassword === undefined) {
       await deps.authService.setInitialPassword(c.var.user.userId, newPassword);

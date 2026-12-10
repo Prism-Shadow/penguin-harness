@@ -73,7 +73,7 @@ interface FlowState extends FlowLocal {
 }
 
 const store = createStore<FlowState>(() => ({
-  mode: "none",
+  mode: "release",
   isAdmin: false,
   modalOpen: false,
   checking: false,
@@ -86,13 +86,6 @@ const store = createStore<FlowState>(() => ({
 /** The flow for the current caches and local state — the one computation every surface renders. */
 function currentFlow(): UpdateFlow {
   const s = store.getState();
-  // Nothing this session can act on (a browser signed into a desktop-mode server, and the
-  // beat before the owner has read the session): the flow stays `unknown`, so the row
-  // announces nothing, the badge stays down and the dialog has no update section to show it
-  // in. It must not fall through to the release flow — the avatar's dot reads this without a
-  // mode gate of its own, and a dot leading to a row with nothing to act on is exactly the
-  // dead end update-badges.ts forbids.
-  if (s.mode === "none") return { kind: "unknown" };
   // The armed client check is the shell store's own flag: it spins the flow until the
   // shell's `checking` frame lands, exactly as `checking` does for the release lookup.
   if (s.mode === "client") {
@@ -218,8 +211,7 @@ export function useUpdateFlow(): {
   isAdmin: boolean;
   /**
    * The running version, for the dialog's identity block and the row's chip: the shell's own in
-   * its window, the server's otherwise — including a session that can update nothing, which
-   * still reads its version.
+   * its window, the server's otherwise.
    */
   currentVersion: string | null;
 } {
@@ -244,8 +236,8 @@ export function useUpdateFlow(): {
  * outcomes that land while the dialog is closed. Mounted once, by the App info dialog.
  */
 export function useUpdateFlowOwner(): void {
-  const { user, desktopMode, sessionVia } = useAuth();
-  const mode = updateModeFor({ desktopMode, sessionVia });
+  const { user, sessionVia } = useAuth();
+  const mode = updateModeFor({ sessionVia });
   const isAdmin = user?.isAdmin === true;
   useEffect(() => {
     store.setState({ mode, isAdmin });

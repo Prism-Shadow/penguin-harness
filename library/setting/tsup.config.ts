@@ -7,6 +7,7 @@ export default defineConfig({
     "src/attachment-limits.ts",
     "src/cli/lang-config.ts",
     "src/command-routes.ts",
+    "src/desktop-link.ts",
     "src/desktop-routes.ts",
     "src/desktop-service.ts",
     "src/desktop-update-port.ts",

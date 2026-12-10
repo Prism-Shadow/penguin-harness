@@ -44,10 +44,6 @@ import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview
 import { acquireServerLock, liveServerLock, releaseServerLock } from "./lock.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
-import {
-  shellPortOf,
-  wireShellUpdatePort,
-} from "@prismshadow/penguin-library-setting/desktop-update-port";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { Auth } from "@prismshadow/penguin-library-auth";
@@ -366,9 +362,9 @@ class PenguinServer {
    * sign-in LINK instead, carrying this boot's first-login token. The notice re-prints on
    * every start until a password is set, because the link is regenerated every start.
    *
-   * Nothing is printed in desktop mode: the shell's own window signs in through its one-shot
-   * token, so a link in a log would be a credential nobody needs. Nothing is printed either
-   * when the pinned PENGUIN_SEED_ADMIN_PASSWORD is still the admin's actual password — the
+   * The same whoever started the server — the desktop app's server prints it too, into the
+   * app's log (the desktop window signs in with a session minted into the data root, which is
+   * the same authority as reading the log). Nothing is printed when the pinned PENGUIN_SEED_ADMIN_PASSWORD is still the admin's actual password — the
    * operator knows it. The pin alone is not enough: an offline reset-admin-password replaces
    * the password with an unknowable one while the pin stays configured, and the rescue flow
    * IS this link, so the gate verifies the pin against the hash rather than trusting it.
@@ -383,7 +379,6 @@ class PenguinServer {
   async seedAdmin(): Promise<void> {
     await this.auth().seedAdmin();
     clearInitialAdminPassword(this.config.root);
-    if (this.config.desktopToken !== null) return;
     if (!this.auth().adminPasswordIsInitial()) return;
     const pinned = this.config.seedAdminPassword;
     if (pinned !== null && (await this.auth().adminPasswordIs(pinned))) return;
@@ -438,21 +433,11 @@ class PenguinServer {
     process.on("SIGINT", () => void this.shutdown("SIGINT"));
     process.on("SIGTERM", () => void this.shutdown("SIGTERM"));
 
-    // Desktop shell quit path: POST /api/desktop/shutdown lands here — the same graceful
-    // shutdown as the signals, reachable over HTTP because a Windows child kill is a hard
-    // TerminateProcess with no signal delivery.
-    this.deps.desktop?.onShutdownRequest(() => void this.shutdown("desktop-shutdown"));
-
-    // Client-update relay: under the shell this process is an Electron utilityProcess and
-    // carries process.parentPort; wire it to the desktop service so the update routes can
-    // read the shell's updater snapshot and forward check/install. Absent port (a plain
-    // `penguin server|web` run, or tests) wires nothing.
-    if (this.deps.desktop !== null) {
-      const shellPort = shellPortOf(process);
-      if (shellPort !== null) {
-        wireShellUpdatePort(this.deps.desktop, shellPort, this.deps.shellFrames);
-      }
-    }
+    // The desktop shell's stop: POST /api/desktop/shutdown lands here — the same graceful
+    // shutdown as the signals, reachable over HTTP because on Windows killing a process is a
+    // hard TerminateProcess with no signal delivery. Whoever started this server, a linked
+    // desktop shell may ask (before an app update, for one).
+    this.deps.desktop.onShutdownRequest(() => void this.shutdown("desktop-shutdown"));
 
     // Process-level error fallback: once a background fire-and-forget promise (title
     // generation, Session drive, etc.) throws, the error reaches the process without
@@ -495,7 +480,6 @@ class PenguinServer {
           `version is restored. Build packages/web or point PENGUIN_WEB_DIST at a build.`,
       );
     }
-    if (this.config.desktopToken !== null) console.log("Desktop mode: enabled");
     // PORT=0 asked for an ephemeral port: record the real one so everything derived from
     // the server's own port is correct — Workspace preview URLs above all, which are built
     // from the bind port on purpose (see resolvePreviewTarget) and would otherwise point at
@@ -602,6 +586,7 @@ class PenguinServer {
       get authService() {
         return auth();
       },
+      desktopLink: this.deps.desktopLink,
       log: (line: string) => console.log(line),
     };
   }

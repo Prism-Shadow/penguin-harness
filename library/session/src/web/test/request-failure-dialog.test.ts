@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The details a failed model request opens from 「[详情]」 (features/chat/request-failure-dialog.tsx),
- * on a page signed in to the desktop app's own server.
+ * in the desktop app's own window.
  *
  * - Given a failure on this server, the dialog shows the report as it would be shared: the
  *   provider's message, the model, the attempts of how many, the version, how it is installed
@@ -73,7 +73,7 @@ const FAILURE: RequestFailure = {
 function server() {
   return stubFetch((request) => {
     if (request.path === "/api/me") {
-      return json({ ...ADMIN_ME, desktopMode: true, sessionVia: "desktop" });
+      return json({ ...ADMIN_ME, sessionVia: "desktop" });
     }
     if (request.path === "/api/me/prefs") return json({ prefs: {} });
     if (request.path === "/api/version") {

@@ -4,7 +4,6 @@ import {
   appOriginFor,
   childGoneLine,
   classifyWindowOpen,
-  desktopLoginUrl,
   hidesOnClose,
   isAppUrl,
   isExternalScheme,
@@ -30,12 +29,9 @@ describe("parsePortFile", () => {
   });
 });
 
-describe("app origin and login URL", () => {
-  it("builds the localhost origin and the one-shot login URL", () => {
+describe("app origin", () => {
+  it("builds the localhost origin", () => {
     expect(appOriginFor(7364)).toBe("http://localhost:7364");
-    expect(desktopLoginUrl("http://localhost:7364", "a b/c")).toBe(
-      "http://localhost:7364/api/auth/claim?token=a%20b%2Fc",
-    );
   });
 });
 

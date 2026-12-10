@@ -18,11 +18,11 @@ const SAFARI_UA =
 
 describe("isElectronRenderer", () => {
   it("recognises the shell's window by Electron's own token, in any session", () => {
-    // In attach mode the shell's window holds no desktop-mode session; it is still Electron.
+    // On the login page the shell's window holds no session at all; it is still Electron.
     expect(isElectronRenderer(ELECTRON_UA)).toBe(true);
   });
 
-  it("answers false for every browser, including one signed into a desktop-mode server", () => {
+  it("answers false for every browser, including one on the same machine as the server", () => {
     for (const ua of [CHROME_UA, FIREFOX_UA, SAFARI_UA, "", "Node.js/24"]) {
       expect(isElectronRenderer(ua), ua).toBe(false);
     }
