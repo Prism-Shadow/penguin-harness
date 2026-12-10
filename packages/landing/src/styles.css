@@ -1122,7 +1122,9 @@ html.dark .post-figure.timestamp-prefix-figure {
   overflow-x: auto;
 }
 .timestamp-prefix-figure[lang="en"] .timestamp-prefix-grid {
-  grid-template-columns: max-content minmax(min-content, 0.9fr) minmax(min-content, 1.4fr) minmax(min-content, 1.05fr) minmax(min-content, 0.65fr);
+  grid-template-columns:
+    max-content minmax(min-content, 0.9fr) minmax(min-content, 1.4fr) minmax(min-content, 1.05fr)
+    minmax(min-content, 0.65fr);
 }
 .timestamp-prefix-figure[lang="en"] .timestamp-system {
   flex-wrap: wrap;
@@ -1400,7 +1402,9 @@ html.dark .site-prose .post-image-caption {
   stroke: var(--site-gray-300);
   stroke-width: 1;
 }
-html:not(.dark) [aria-labelledby="testing-agent-harnesses-prompt-cache-prefix-zh-title"] .fig-cache-read {
+html:not(.dark)
+  [aria-labelledby="testing-agent-harnesses-prompt-cache-prefix-zh-title"]
+  .fig-cache-read {
   fill: #fff;
 }
 .fig-svg .fig-cache-new {

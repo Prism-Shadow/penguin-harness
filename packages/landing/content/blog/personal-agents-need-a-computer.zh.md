@@ -5,7 +5,7 @@ category: perspectives
 excerpt: "Personal Agent 跨任务工作需要持久的运行环境。这台 Agent 原生云电脑应预装带适配接口的软件，并统一管理应用连接。"
 ---
 
-Personal Agent 是面向个人用户、支持长期工作的智能体，需要在用户离开对话后跨任务持续使用软件、推进工作。从系统构成来看，**Personal Agent = 模型 + Agent Loop + 运行环境**。目前，模型厂商正通过面向 Agent 环境的后训练不断提升模型能力，Agent Loop 的核心形态也已相对稳定；真正决定 Personal Agent 能否长期稳定工作的瓶颈，正在向运行环境转移。
+Personal Agent 是面向个人用户、支持长期工作的 Agent，需要在用户离开对话后跨任务持续使用软件、推进工作。从系统构成来看，**Personal Agent = 模型 + Agent Loop + 运行环境**。目前，模型厂商正通过面向 Agent 环境的后训练不断提升模型能力，Agent Loop 的核心形态也已相对稳定；真正决定 Personal Agent 能否长期稳定工作的瓶颈，正在向运行环境转移。
 
 但在运行环境上，现有方案仍难以支撑这种长期工作：临时沙箱在会话结束后就会重置销毁，留不住文件与进度；传统桌面则是为人操作图形界面设计的，缺少供 Agent 直接调用的软件接口；应用账号与授权也分散在各应用或会话中单独配置，难以统一复用。因此，我们认为 Personal Agent 需要一台 **Agent 原生云电脑**：它在云端持续在线并保留文件、配置与执行状态，配备带 CLI、API 或 MCP 等适配接口的软件，同时统一管理应用连接。即使本地关机或切换任务，云电脑也能支撑 Personal Agent 持续推进并完成长期工作。
 
@@ -48,7 +48,7 @@ Agent 通过软件接口访问用户的邮件、日历等应用时，需要相�
 
 ## PenguinHarness 当前的进展
 
-PenguinHarness 已支持在用户已有的远程主机上运行 Agent，使任务执行与本地终端分开：远端服务负责运行 Agent、执行命令并保存工作文件与会话记录，在服务正常运行时，已启动的任务可在本地电脑关机后继续执行；用户可以通过「机器管理」接入可经 SSH 访问的 Linux 或 macOS 主机，并选择目标主机上的工作目录。在应用接入方面，PenguinHarness 也已支持 MCP 工具调用、应用密钥保存和浏览器登录。
+PenguinHarness 已支持在用户已有的远程主机上运行 Agent，使任务执行与本地终端分开：远端服务负责运行 Agent、执行命令并保存工作文件与会话记录，在服务正常运行时，已启动的任务可在本地电脑关机后继续执行；用户可以通过「机器管理」接入可经 SSH 访问的 Linux、macOS 或 Windows 主机，并选择目标主机上的工作目录。在应用接入方面，PenguinHarness 也已支持 MCP 工具调用、应用密钥保存和浏览器登录。
 
 <figure class="post-figure machine-progress-figure" data-figure="personal-agent-machines" lang="zh"><img src="/blog-assets/personal-agent-machines.jpg" alt="PenguinHarness「机器管理」页面，展示本地主机 workstation 和通过 SSH 接入的远程主机 devbox。" width="2560" height="716" loading="lazy" decoding="async"/><figcaption>「机器管理」统一展示已接入的主机，用户可选择目标主机运行 Agent。</figcaption></figure>
 

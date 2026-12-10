@@ -48,7 +48,7 @@ Agents need connections and authorization to access a user's email, calendar, an
 
 ## Where PenguinHarness stands today
 
-PenguinHarness supports running agents on remote hosts users already own, separating task execution from the local device: the remote service runs the agent, executes commands, and stores working files and conversation records so tasks underway can continue after the local computer shuts down, while users can connect Linux or macOS hosts over SSH and select a working directory through the "Machines" page. For app access, PenguinHarness also supports MCP tool calls, storage for app credentials, and browser sign-in.
+PenguinHarness supports running agents on remote hosts users already own, separating task execution from the local device: the remote service runs the agent, executes commands, and stores working files and conversation records so tasks underway can continue after the local computer shuts down as long as the remote service keeps running, while users can connect Linux, macOS or Windows hosts over SSH and select a working directory through the "Machines" page. For app access, PenguinHarness also supports MCP tool calls, storage for app credentials, and browser sign-in.
 
 <figure class="post-figure machine-progress-figure" data-figure="personal-agent-machines" lang="en"><img src="/blog-assets/personal-agent-machines.jpg" alt="The PenguinHarness Machines page showing the local workstation and the remote devbox connected over SSH." width="2560" height="716" loading="lazy" decoding="async"/><figcaption>The &quot;Machines&quot; page brings connected hosts together so users can choose where to run an agent.</figcaption></figure>
 

@@ -1,335 +1,620 @@
-<!DOCTYPE html>
+<!doctype html>
 <html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN" xml:lang="zh-CN">
-<head>
-  <meta charset="utf-8" />
-  <meta name="generator" content="pandoc" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
-  <title>PenguinHarness 三类缓存失效案例成对实验报告</title>
-  <style>
-    code{white-space: pre-wrap;}
-    span.smallcaps{font-variant: small-caps;}
-    span.underline{text-decoration: underline;}
-    div.column{display: inline-block; vertical-align: top; width: 50%;}
-    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
-    ul.task-list{list-style: none;}
-    pre > code.sourceCode { white-space: pre; position: relative; }
-    pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
-    pre > code.sourceCode > span:empty { height: 1.2em; }
-    .sourceCode { overflow: visible; }
-    code.sourceCode > span { color: inherit; text-decoration: inherit; }
-    div.sourceCode { margin: 1em 0; }
-    pre.sourceCode { margin: 0; }
-    @media screen {
-    div.sourceCode { overflow: auto; }
-    }
-    @media print {
-    pre > code.sourceCode { white-space: pre-wrap; }
-    pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
-    }
-    pre.numberSource code
-      { counter-reset: source-line 0; }
-    pre.numberSource code > span
-      { position: relative; left: -4em; counter-increment: source-line; }
-    pre.numberSource code > span > a:first-child::before
-      { content: counter(source-line);
-        position: relative; left: -1em; text-align: right; vertical-align: baseline;
-        border: none; display: inline-block;
-        -webkit-touch-callout: none; -webkit-user-select: none;
-        -khtml-user-select: none; -moz-user-select: none;
-        -ms-user-select: none; user-select: none;
-        padding: 0 4px; width: 4em;
+  <head>
+    <meta charset="utf-8" />
+    <meta name="generator" content="pandoc" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+    <title>PenguinHarness 三类缓存失效案例成对实验报告</title>
+    <style>
+      code {
+        white-space: pre-wrap;
+      }
+      span.smallcaps {
+        font-variant: small-caps;
+      }
+      span.underline {
+        text-decoration: underline;
+      }
+      div.column {
+        display: inline-block;
+        vertical-align: top;
+        width: 50%;
+      }
+      div.hanging-indent {
+        margin-left: 1.5em;
+        text-indent: -1.5em;
+      }
+      ul.task-list {
+        list-style: none;
+      }
+      pre > code.sourceCode {
+        white-space: pre;
+        position: relative;
+      }
+      pre > code.sourceCode > span {
+        display: inline-block;
+        line-height: 1.25;
+      }
+      pre > code.sourceCode > span:empty {
+        height: 1.2em;
+      }
+      .sourceCode {
+        overflow: visible;
+      }
+      code.sourceCode > span {
+        color: inherit;
+        text-decoration: inherit;
+      }
+      div.sourceCode {
+        margin: 1em 0;
+      }
+      pre.sourceCode {
+        margin: 0;
+      }
+      @media screen {
+        div.sourceCode {
+          overflow: auto;
+        }
+      }
+      @media print {
+        pre > code.sourceCode {
+          white-space: pre-wrap;
+        }
+        pre > code.sourceCode > span {
+          text-indent: -5em;
+          padding-left: 5em;
+        }
+      }
+      pre.numberSource code {
+        counter-reset: source-line 0;
+      }
+      pre.numberSource code > span {
+        position: relative;
+        left: -4em;
+        counter-increment: source-line;
+      }
+      pre.numberSource code > span > a:first-child::before {
+        content: counter(source-line);
+        position: relative;
+        left: -1em;
+        text-align: right;
+        vertical-align: baseline;
+        border: none;
+        display: inline-block;
+        -webkit-touch-callout: none;
+        -webkit-user-select: none;
+        -khtml-user-select: none;
+        -moz-user-select: none;
+        -ms-user-select: none;
+        user-select: none;
+        padding: 0 4px;
+        width: 4em;
         color: #aaaaaa;
       }
-    pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
-    div.sourceCode
-      {   }
-    @media screen {
-    pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
-    }
-    code span.al { color: #ff0000; font-weight: bold; } /* Alert */
-    code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
-    code span.at { color: #7d9029; } /* Attribute */
-    code span.bn { color: #40a070; } /* BaseN */
-    code span.bu { color: #008000; } /* BuiltIn */
-    code span.cf { color: #007020; font-weight: bold; } /* ControlFlow */
-    code span.ch { color: #4070a0; } /* Char */
-    code span.cn { color: #880000; } /* Constant */
-    code span.co { color: #60a0b0; font-style: italic; } /* Comment */
-    code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
-    code span.do { color: #ba2121; font-style: italic; } /* Documentation */
-    code span.dt { color: #902000; } /* DataType */
-    code span.dv { color: #40a070; } /* DecVal */
-    code span.er { color: #ff0000; font-weight: bold; } /* Error */
-    code span.ex { } /* Extension */
-    code span.fl { color: #40a070; } /* Float */
-    code span.fu { color: #06287e; } /* Function */
-    code span.im { color: #008000; font-weight: bold; } /* Import */
-    code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
-    code span.kw { color: #007020; font-weight: bold; } /* Keyword */
-    code span.op { color: #666666; } /* Operator */
-    code span.ot { color: #007020; } /* Other */
-    code span.pp { color: #bc7a00; } /* Preprocessor */
-    code span.sc { color: #4070a0; } /* SpecialChar */
-    code span.ss { color: #bb6688; } /* SpecialString */
-    code span.st { color: #4070a0; } /* String */
-    code span.va { color: #19177c; } /* Variable */
-    code span.vs { color: #4070a0; } /* VerbatimString */
-    code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
-    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
-  </style>
-  <style type="text/css">body{max-width:1080px;margin:28px auto;padding:32px 42px;border:1px solid #dce3ec;border-radius:12px;background:white;color:#283545;font:16px/1.8 system-ui,"Noto Sans CJK SC",sans-serif}h1{font-size:28px;line-height:1.5}h2{font-size:21px;margin-top:34px}h3{font-size:18px;margin-top:26px}a{color:#285f99}strong{color:#214871}table{width:100%;border-collapse:collapse;font-size:14px;margin:20px 0}thead{background:#eff4fa}th,td{padding:10px;border-bottom:1px solid #dce3ec;vertical-align:top}pre{padding:18px;background:#f1f5f9;overflow:auto;font-size:13px;line-height:1.65}code{font-size:.88em;overflow-wrap:anywhere}pre code{overflow-wrap:normal}@media(max-width:680px){body{margin:0;padding:20px;border:0}h1{font-size:24px}table{display:block;overflow:auto}th,td{min-width:90px}}</style>
-</head>
-<body>
-<h1 id="penguinharness-三类缓存失效案例成对实验报告">PenguinHarness
-三类缓存失效案例成对实验报告</h1>
-<p>实验日期：2026-11-12</p>
-<p><a href="evidence.zip">完整实验附件</a> · <a href="per-request.csv">逐请求数据</a> · <a href="comparison.csv">对比数据</a> · <a href="summary.json">精确汇总</a>
-· <a href="blog-alignment.html">与博客逐项核对</a></p>
-<p>本轮分别重现三个问题：<strong>每次请求刷新系统提示词时间戳、在上下文中途修改工具定义、恢复历史时丢失思考签名</strong>。每个案例都实际执行问题版本与
-PenguinHarness 正确处理后的版本，两侧使用相同任务、配置和时间安排。</p>
-<p>三个案例等权平均后，模拟缓存命中率由 <strong>54.02% 提高到
-86.79%</strong>，提高 <strong>32.78
-个百分点</strong>；各案例估算输入成本降幅平均为
-<strong>39.61%</strong>。这些数字来自实际流程生成的请求，缓存和费用仍由项目原有模拟器估算。</p>
-<p>提示词固定和工具配置延迟生效体现同一原则：当前上下文内保持配置稳定，在下一上下文开启时更新。它们是前两个问题的处理方式，不据此将实验划为两种独立机制。第三个案例检查恢复历史时是否完整保留签名。</p>
-<h2 id="三个案例的效果">三个案例的效果</h2>
-<table>
-<thead>
-<tr class="header">
-<th>案例</th>
-<th style="text-align: right;">问题版本命中率</th>
-<th style="text-align: right;">PenguinHarness 命中率</th>
-<th style="text-align: right;">提升</th>
-<th style="text-align: right;">估算输入成本降低</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>每次请求刷新系统提示词时间戳</td>
-<td style="text-align: right;">0.00%</td>
-<td style="text-align: right;">86.79%</td>
-<td style="text-align: right;">86.79 个百分点</td>
-<td style="text-align: right;">79.85%</td>
-</tr>
-<tr class="even">
-<td>在上下文中途修改工具定义</td>
-<td style="text-align: right;">77.54%</td>
-<td style="text-align: right;">86.79%</td>
-<td style="text-align: right;">9.26 个百分点</td>
-<td style="text-align: right;">29.71%</td>
-</tr>
-<tr class="odd">
-<td>恢复历史时丢失思考签名</td>
-<td style="text-align: right;">84.52%</td>
-<td style="text-align: right;">86.79%</td>
-<td style="text-align: right;">2.28 个百分点</td>
-<td style="text-align: right;">9.26%</td>
-</tr>
-<tr class="even">
-<td><strong>三案例等权平均</strong></td>
-<td style="text-align: right;"><strong>54.02%</strong></td>
-<td style="text-align: right;"><strong>86.79%</strong></td>
-<td style="text-align: right;"><strong>32.78 个百分点</strong></td>
-<td style="text-align: right;"><strong>39.61%</strong></td>
-</tr>
-</tbody>
-</table>
-<p>每个版本的主要统计都包含完整的 <strong>10
-次请求</strong>，包括第一次没有缓存的请求。三个案例分别执行，正常结果相同是统一任务和配置下独立运行的结果，没有共用一份测量记录。</p>
-<h2 id="实验设置与顺序">实验设置与顺序</h2>
-<p>代码固定在
-<code>6aa4ed195aba111bbbf74a58b09b6c5c56cd8a63</code>，环境为 Node.js
-v24.20.0、Vitest 3.2.7、MMSP
-0.5.3。输入文件是该提交中的缓存测试源码片段。系统提示词、工具初始定义、模型配置、任务文字、文件内容和响应脚本在所有组中相同。</p>
-<p>每组先执行第一个源码阅读任务，完成 3 次真实文件读取并回答，共发出 4
-次模型请求。随后保存会话记录、释放会话对象，再通过新 Agent 的
-<code>resumeSession</code> 恢复会话。第二个任务完成 5
-次文件读取并回答，共发出 6 次请求。因此，三组都符合博客的“两个任务、10
-次请求、任务之间保存并恢复会话”设置。</p>
-<p>模型响应由脚本给出，以固定工具调用、思考内容和回答；配置读取、文件读取、会话记录写入、历史恢复及请求转换均运行实际代码。时钟在每次响应结束时推进
-1
-秒，下一请求使用新的时间点；全部请求位于同一天，不靠跨日制造一次性变化，也不会触发缓存过期。</p>
-<p>主要任务结束后，两侧再执行压缩和新上下文中的一次文件读取及回答，共 3
-次请求。这部分只验证提示词与工具配置能否在新上下文更新，单独保存，<strong>不计入上述
-10
-次请求的收益</strong>。该统计边界在对齐后的正式运行前写入实验方案。</p>
-<h2 id="每组问题如何重现">每组问题如何重现</h2>
-<h3 id="每次请求刷新系统提示词时间戳">每次请求刷新系统提示词时间戳</h3>
-<p>通过项目现有 <code>AgentAssembly.promptSections</code>
-接口向系统提示词加入秒级 ISO 时间戳。两侧配置同一扩展：PenguinHarness
-原有代码在开启上下文时求值并保存完整提示词；问题版本在每次请求前调用真实
-<code>assembleContext</code>
-重新生成提示词，因此每个请求都获得不同的时间戳。</p>
-<p>问题版本的 10 次主要请求全部未命中缓存，命中率为 0%；PenguinHarness
-在恢复会话后仍使用保存的提示词，整段命中率为
-86.79%。问题版本估算输入成本为 PenguinHarness 的 4.96 倍，对应成本降低
-79.85%。</p>
-<p>默认模板中的 <code>{{DATE}}</code>
-是日级日期。这里额外配置秒级时间戳是为了准确重现博客所说的逐请求变化，不声称项目默认提示词就包含该字段。日期模板及其他提示词内容保持不变。</p>
-<h3 id="在上下文中途修改工具定义">在上下文中途修改工具定义</h3>
-<p>第一个任务结束并调用恢复接口后，将实际配置文件中的
-<code>read_file</code> 描述 A 改为等长的
-B，再执行第二个任务。修改发生在恢复接口读取旧配置之后、第二个任务开始之前，因而测量的是当前上下文运行期间保存新配置的影响。</p>
-<p>问题版本在每次请求前读取真实配置，重新配置工具环境并生成工具定义，立即采用
-B。PenguinHarness 继续使用当前上下文已经加载的
-A；后续开启新上下文时，再读取并应用 B。工具功能及读取结果保持一致。</p>
-<p>问题版本仅在首次带入 B 的第 5
-次请求额外损失缓存复用，此后可以复用新前缀。整段命中率由 77.54% 提高到
-86.79%，估算输入成本降低 29.71%。附加验证确认两侧的新上下文都采用
-B，排除了“永远忽略新配置”这种假优化。</p>
-<h3 id="恢复历史时丢失思考签名">恢复历史时丢失思考签名</h3>
-<p>第一个任务产生的三段思考内容及签名实际写入会话记录。两侧均从磁盘恢复会话；问题版本在
-<code>setHistory</code>
-装载历史时删除这三个签名，保留思考文本、工具调用和工具结果。PenguinHarness
-使用未修改的恢复逻辑，完整保留签名。</p>
-<p>问题版本在恢复后的首个请求，即第 5
-次请求，额外损失部分缓存复用；后续新产生的签名仍正常保留。整段命中率由
-84.52% 提高到 86.79%，估算输入成本降低 9.26%。</p>
-<p>以下第 5
-次请求的记录说明了三类差异。第一组除这里列出的请求外，其余主要请求也都未命中；后两组只有这次请求额外损失复用。</p>
-<table>
-<thead>
-<tr class="header">
-<th>案例</th>
-<th style="text-align: right;">上一请求前缀 Token</th>
-<th style="text-align: right;">问题版本模拟读取 Token</th>
-<th style="text-align: right;">PenguinHarness 模拟读取 Token</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>每次请求刷新系统提示词时间戳</td>
-<td style="text-align: right;">9,604</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">9,604</td>
-</tr>
-<tr class="even">
-<td>在上下文中途修改工具定义</td>
-<td style="text-align: right;">9,604</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">9,604</td>
-</tr>
-<tr class="odd">
-<td>恢复历史时丢失思考签名</td>
-<td style="text-align: right;">9,604</td>
-<td style="text-align: right;">7,238</td>
-<td style="text-align: right;">9,604</td>
-</tr>
-</tbody>
-</table>
-<h2 id="原始结果与计算">原始结果与计算</h2>
-<table>
-<thead>
-<tr class="header">
-<th>案例</th>
-<th>版本</th>
-<th style="text-align: right;">缓存读取 Token</th>
-<th style="text-align: right;">缓存写入 Token</th>
-<th style="text-align: right;">全部输入 Token</th>
-<th style="text-align: right;">估算输入成本</th>
-</tr>
-</thead>
-<tbody>
-<tr class="odd">
-<td>每次请求刷新系统提示词时间戳</td>
-<td>问题版本</td>
-<td style="text-align: right;">0</td>
-<td style="text-align: right;">103,758</td>
-<td style="text-align: right;">103,758</td>
-<td style="text-align: right;">$0.38909250</td>
-</tr>
-<tr class="even">
-<td>每次请求刷新系统提示词时间戳</td>
-<td>PenguinHarness</td>
-<td style="text-align: right;">90,056</td>
-<td style="text-align: right;">13,702</td>
-<td style="text-align: right;">103,758</td>
-<td style="text-align: right;">$0.07839930</td>
-</tr>
-<tr class="odd">
-<td>在上下文中途修改工具定义</td>
-<td>问题版本</td>
-<td style="text-align: right;">80,452</td>
-<td style="text-align: right;">23,306</td>
-<td style="text-align: right;">103,758</td>
-<td style="text-align: right;">$0.11153310</td>
-</tr>
-<tr class="even">
-<td>在上下文中途修改工具定义</td>
-<td>PenguinHarness</td>
-<td style="text-align: right;">90,056</td>
-<td style="text-align: right;">13,702</td>
-<td style="text-align: right;">103,758</td>
-<td style="text-align: right;">$0.07839930</td>
-</tr>
-<tr class="odd">
-<td>恢复历史时丢失思考签名</td>
-<td>问题版本</td>
-<td style="text-align: right;">87,540</td>
-<td style="text-align: right;">16,038</td>
-<td style="text-align: right;">103,578</td>
-<td style="text-align: right;">$0.08640450</td>
-</tr>
-<tr class="even">
-<td>恢复历史时丢失思考签名</td>
-<td>PenguinHarness</td>
-<td style="text-align: right;">90,056</td>
-<td style="text-align: right;">13,702</td>
-<td style="text-align: right;">103,758</td>
-<td style="text-align: right;">$0.07839930</td>
-</tr>
-</tbody>
-</table>
-<p>三次重复的计数一致，表中采用一轮结果，不把重复执行当作新的场景样本。未缓存输入均为
-0。签名删除改变了输入长度，因此该问题版本使用自己的总输入量作为分母。</p>
-<pre class="text"><code>命中率 = 10 次请求的缓存读取 Token 总量 / 10 次请求的全部输入 Token 总量
+      pre.numberSource {
+        margin-left: 3em;
+        border-left: 1px solid #aaaaaa;
+        padding-left: 4px;
+      }
+      div.sourceCode {
+      }
+      @media screen {
+        pre > code.sourceCode > span > a:first-child::before {
+          text-decoration: underline;
+        }
+      }
+      code span.al {
+        color: #ff0000;
+        font-weight: bold;
+      } /* Alert */
+      code span.an {
+        color: #60a0b0;
+        font-weight: bold;
+        font-style: italic;
+      } /* Annotation */
+      code span.at {
+        color: #7d9029;
+      } /* Attribute */
+      code span.bn {
+        color: #40a070;
+      } /* BaseN */
+      code span.bu {
+        color: #008000;
+      } /* BuiltIn */
+      code span.cf {
+        color: #007020;
+        font-weight: bold;
+      } /* ControlFlow */
+      code span.ch {
+        color: #4070a0;
+      } /* Char */
+      code span.cn {
+        color: #880000;
+      } /* Constant */
+      code span.co {
+        color: #60a0b0;
+        font-style: italic;
+      } /* Comment */
+      code span.cv {
+        color: #60a0b0;
+        font-weight: bold;
+        font-style: italic;
+      } /* CommentVar */
+      code span.do {
+        color: #ba2121;
+        font-style: italic;
+      } /* Documentation */
+      code span.dt {
+        color: #902000;
+      } /* DataType */
+      code span.dv {
+        color: #40a070;
+      } /* DecVal */
+      code span.er {
+        color: #ff0000;
+        font-weight: bold;
+      } /* Error */
+      code span.ex {
+      } /* Extension */
+      code span.fl {
+        color: #40a070;
+      } /* Float */
+      code span.fu {
+        color: #06287e;
+      } /* Function */
+      code span.im {
+        color: #008000;
+        font-weight: bold;
+      } /* Import */
+      code span.in {
+        color: #60a0b0;
+        font-weight: bold;
+        font-style: italic;
+      } /* Information */
+      code span.kw {
+        color: #007020;
+        font-weight: bold;
+      } /* Keyword */
+      code span.op {
+        color: #666666;
+      } /* Operator */
+      code span.ot {
+        color: #007020;
+      } /* Other */
+      code span.pp {
+        color: #bc7a00;
+      } /* Preprocessor */
+      code span.sc {
+        color: #4070a0;
+      } /* SpecialChar */
+      code span.ss {
+        color: #bb6688;
+      } /* SpecialString */
+      code span.st {
+        color: #4070a0;
+      } /* String */
+      code span.va {
+        color: #19177c;
+      } /* Variable */
+      code span.vs {
+        color: #4070a0;
+      } /* VerbatimString */
+      code span.wa {
+        color: #60a0b0;
+        font-weight: bold;
+        font-style: italic;
+      } /* Warning */
+      .display.math {
+        display: block;
+        text-align: center;
+        margin: 0.5rem auto;
+      }
+    </style>
+    <style type="text/css">
+      body {
+        max-width: 1080px;
+        margin: 28px auto;
+        padding: 32px 42px;
+        border: 1px solid #dce3ec;
+        border-radius: 12px;
+        background: white;
+        color: #283545;
+        font:
+          16px/1.8 system-ui,
+          "Noto Sans CJK SC",
+          sans-serif;
+      }
+      h1 {
+        font-size: 28px;
+        line-height: 1.5;
+      }
+      h2 {
+        font-size: 21px;
+        margin-top: 34px;
+      }
+      h3 {
+        font-size: 18px;
+        margin-top: 26px;
+      }
+      a {
+        color: #285f99;
+      }
+      strong {
+        color: #214871;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+        margin: 20px 0;
+      }
+      thead {
+        background: #eff4fa;
+      }
+      th,
+      td {
+        padding: 10px;
+        border-bottom: 1px solid #dce3ec;
+        vertical-align: top;
+      }
+      pre {
+        padding: 18px;
+        background: #f1f5f9;
+        overflow: auto;
+        font-size: 13px;
+        line-height: 1.65;
+      }
+      code {
+        font-size: 0.88em;
+        overflow-wrap: anywhere;
+      }
+      pre code {
+        overflow-wrap: normal;
+      }
+      @media (max-width: 680px) {
+        body {
+          margin: 0;
+          padding: 20px;
+          border: 0;
+        }
+        h1 {
+          font-size: 24px;
+        }
+        table {
+          display: block;
+          overflow: auto;
+        }
+        th,
+        td {
+          min-width: 90px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <h1 id="penguinharness-三类缓存失效案例成对实验报告">
+      PenguinHarness 三类缓存失效案例成对实验报告
+    </h1>
+    <p>实验日期：2026-11-12</p>
+    <p>
+      <a
+        href="https://github.com/Prism-Shadow/penguin-harness-community/blob/main/assets/blog-assets/cache-case-pairs-evidence.zip"
+        >完整实验附件</a
+      >
+      · <a href="per-request.csv">逐请求数据</a> · <a href="comparison.csv">对比数据</a> ·
+      <a href="summary.json">精确汇总</a>
+    </p>
+    <p>
+      本轮分别重现三个问题：<strong>每次请求刷新系统提示词时间戳、在上下文中途修改工具定义、恢复历史时丢失思考签名</strong>。每个案例都实际执行问题版本与
+      PenguinHarness 正确处理后的版本，两侧使用相同任务、配置和时间安排。
+    </p>
+    <p>
+      三个案例等权平均后，模拟缓存命中率由 <strong>54.02% 提高到 86.79%</strong>，提高
+      <strong>32.78 个百分点</strong>；各案例估算输入成本降幅平均为
+      <strong>39.61%</strong>。这些数字来自实际流程生成的请求，缓存和费用仍由项目原有模拟器估算。
+    </p>
+    <p>
+      提示词固定和工具配置延迟生效体现同一原则：当前上下文内保持配置稳定，在下一上下文开启时更新。它们是前两个问题的处理方式，不据此将实验划为两种独立机制。第三个案例检查恢复历史时是否完整保留签名。
+    </p>
+    <h2 id="三个案例的效果">三个案例的效果</h2>
+    <table>
+      <thead>
+        <tr class="header">
+          <th>案例</th>
+          <th style="text-align: right">问题版本命中率</th>
+          <th style="text-align: right">PenguinHarness 命中率</th>
+          <th style="text-align: right">提升</th>
+          <th style="text-align: right">估算输入成本降低</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="odd">
+          <td>每次请求刷新系统提示词时间戳</td>
+          <td style="text-align: right">0.00%</td>
+          <td style="text-align: right">86.79%</td>
+          <td style="text-align: right">86.79 个百分点</td>
+          <td style="text-align: right">79.85%</td>
+        </tr>
+        <tr class="even">
+          <td>在上下文中途修改工具定义</td>
+          <td style="text-align: right">77.54%</td>
+          <td style="text-align: right">86.79%</td>
+          <td style="text-align: right">9.26 个百分点</td>
+          <td style="text-align: right">29.71%</td>
+        </tr>
+        <tr class="odd">
+          <td>恢复历史时丢失思考签名</td>
+          <td style="text-align: right">84.52%</td>
+          <td style="text-align: right">86.79%</td>
+          <td style="text-align: right">2.28 个百分点</td>
+          <td style="text-align: right">9.26%</td>
+        </tr>
+        <tr class="even">
+          <td><strong>三案例等权平均</strong></td>
+          <td style="text-align: right"><strong>54.02%</strong></td>
+          <td style="text-align: right"><strong>86.79%</strong></td>
+          <td style="text-align: right"><strong>32.78 个百分点</strong></td>
+          <td style="text-align: right"><strong>39.61%</strong></td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      每个版本的主要统计都包含完整的
+      <strong>10 次请求</strong
+      >，包括第一次没有缓存的请求。三个案例分别执行，正常结果相同是统一任务和配置下独立运行的结果，没有共用一份测量记录。
+    </p>
+    <h2 id="实验设置与顺序">实验设置与顺序</h2>
+    <p>
+      代码固定在 <code>6aa4ed195aba111bbbf74a58b09b6c5c56cd8a63</code>，环境为 Node.js
+      v24.20.0、Vitest 3.2.7、MMSP
+      0.5.3。输入文件是该提交中的缓存测试源码片段。系统提示词、工具初始定义、模型配置、任务文字、文件内容和响应脚本在所有组中相同。
+    </p>
+    <p>
+      每组先执行第一个源码阅读任务，完成 3 次真实文件读取并回答，共发出 4
+      次模型请求。随后保存会话记录、释放会话对象，再通过新 Agent 的
+      <code>resumeSession</code> 恢复会话。第二个任务完成 5 次文件读取并回答，共发出 6
+      次请求。因此，三组都符合博客的“两个任务、10 次请求、任务之间保存并恢复会话”设置。
+    </p>
+    <p>
+      模型响应由脚本给出，以固定工具调用、思考内容和回答；配置读取、文件读取、会话记录写入、历史恢复及请求转换均运行实际代码。时钟在每次响应结束时推进
+      1 秒，下一请求使用新的时间点；全部请求位于同一天，不靠跨日制造一次性变化，也不会触发缓存过期。
+    </p>
+    <p>
+      主要任务结束后，两侧再执行压缩和新上下文中的一次文件读取及回答，共 3
+      次请求。这部分只验证提示词与工具配置能否在新上下文更新，单独保存，<strong
+        >不计入上述 10 次请求的收益</strong
+      >。该统计边界在对齐后的正式运行前写入实验方案。
+    </p>
+    <h2 id="每组问题如何重现">每组问题如何重现</h2>
+    <h3 id="每次请求刷新系统提示词时间戳">每次请求刷新系统提示词时间戳</h3>
+    <p>
+      通过项目现有 <code>AgentAssembly.promptSections</code>
+      接口向系统提示词加入秒级 ISO 时间戳。两侧配置同一扩展：PenguinHarness
+      原有代码在开启上下文时求值并保存完整提示词；问题版本在每次请求前调用真实
+      <code>assembleContext</code>
+      重新生成提示词，因此每个请求都获得不同的时间戳。
+    </p>
+    <p>
+      问题版本的 10 次主要请求全部未命中缓存，命中率为 0%；PenguinHarness
+      在恢复会话后仍使用保存的提示词，整段命中率为 86.79%。问题版本估算输入成本为 PenguinHarness 的
+      4.96 倍，对应成本降低 79.85%。
+    </p>
+    <p>
+      默认模板中的
+      <code>{{DATE}}</code>
+      是日级日期。这里额外配置秒级时间戳是为了准确重现博客所说的逐请求变化，不声称项目默认提示词就包含该字段。日期模板及其他提示词内容保持不变。
+    </p>
+    <h3 id="在上下文中途修改工具定义">在上下文中途修改工具定义</h3>
+    <p>
+      第一个任务结束并调用恢复接口后，将实际配置文件中的 <code>read_file</code> 描述 A 改为等长的
+      B，再执行第二个任务。修改发生在恢复接口读取旧配置之后、第二个任务开始之前，因而测量的是当前上下文运行期间保存新配置的影响。
+    </p>
+    <p>
+      问题版本在每次请求前读取真实配置，重新配置工具环境并生成工具定义，立即采用 B。PenguinHarness
+      继续使用当前上下文已经加载的 A；后续开启新上下文时，再读取并应用
+      B。工具功能及读取结果保持一致。
+    </p>
+    <p>
+      问题版本仅在首次带入 B 的第 5 次请求额外损失缓存复用，此后可以复用新前缀。整段命中率由 77.54%
+      提高到 86.79%，估算输入成本降低 29.71%。附加验证确认两侧的新上下文都采用
+      B，排除了“永远忽略新配置”这种假优化。
+    </p>
+    <h3 id="恢复历史时丢失思考签名">恢复历史时丢失思考签名</h3>
+    <p>
+      第一个任务产生的三段思考内容及签名实际写入会话记录。两侧均从磁盘恢复会话；问题版本在
+      <code>setHistory</code>
+      装载历史时删除这三个签名，保留思考文本、工具调用和工具结果。PenguinHarness
+      使用未修改的恢复逻辑，完整保留签名。
+    </p>
+    <p>
+      问题版本在恢复后的首个请求，即第 5
+      次请求，额外损失部分缓存复用；后续新产生的签名仍正常保留。整段命中率由 84.52% 提高到
+      86.79%，估算输入成本降低 9.26%。
+    </p>
+    <p>
+      以下第 5
+      次请求的记录说明了三类差异。第一组除这里列出的请求外，其余主要请求也都未命中；后两组只有这次请求额外损失复用。
+    </p>
+    <table>
+      <thead>
+        <tr class="header">
+          <th>案例</th>
+          <th style="text-align: right">上一请求前缀 Token</th>
+          <th style="text-align: right">问题版本模拟读取 Token</th>
+          <th style="text-align: right">PenguinHarness 模拟读取 Token</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="odd">
+          <td>每次请求刷新系统提示词时间戳</td>
+          <td style="text-align: right">9,604</td>
+          <td style="text-align: right">0</td>
+          <td style="text-align: right">9,604</td>
+        </tr>
+        <tr class="even">
+          <td>在上下文中途修改工具定义</td>
+          <td style="text-align: right">9,604</td>
+          <td style="text-align: right">0</td>
+          <td style="text-align: right">9,604</td>
+        </tr>
+        <tr class="odd">
+          <td>恢复历史时丢失思考签名</td>
+          <td style="text-align: right">9,604</td>
+          <td style="text-align: right">7,238</td>
+          <td style="text-align: right">9,604</td>
+        </tr>
+      </tbody>
+    </table>
+    <h2 id="原始结果与计算">原始结果与计算</h2>
+    <table>
+      <thead>
+        <tr class="header">
+          <th>案例</th>
+          <th>版本</th>
+          <th style="text-align: right">缓存读取 Token</th>
+          <th style="text-align: right">缓存写入 Token</th>
+          <th style="text-align: right">全部输入 Token</th>
+          <th style="text-align: right">估算输入成本</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr class="odd">
+          <td>每次请求刷新系统提示词时间戳</td>
+          <td>问题版本</td>
+          <td style="text-align: right">0</td>
+          <td style="text-align: right">103,758</td>
+          <td style="text-align: right">103,758</td>
+          <td style="text-align: right">$0.38909250</td>
+        </tr>
+        <tr class="even">
+          <td>每次请求刷新系统提示词时间戳</td>
+          <td>PenguinHarness</td>
+          <td style="text-align: right">90,056</td>
+          <td style="text-align: right">13,702</td>
+          <td style="text-align: right">103,758</td>
+          <td style="text-align: right">$0.07839930</td>
+        </tr>
+        <tr class="odd">
+          <td>在上下文中途修改工具定义</td>
+          <td>问题版本</td>
+          <td style="text-align: right">80,452</td>
+          <td style="text-align: right">23,306</td>
+          <td style="text-align: right">103,758</td>
+          <td style="text-align: right">$0.11153310</td>
+        </tr>
+        <tr class="even">
+          <td>在上下文中途修改工具定义</td>
+          <td>PenguinHarness</td>
+          <td style="text-align: right">90,056</td>
+          <td style="text-align: right">13,702</td>
+          <td style="text-align: right">103,758</td>
+          <td style="text-align: right">$0.07839930</td>
+        </tr>
+        <tr class="odd">
+          <td>恢复历史时丢失思考签名</td>
+          <td>问题版本</td>
+          <td style="text-align: right">87,540</td>
+          <td style="text-align: right">16,038</td>
+          <td style="text-align: right">103,578</td>
+          <td style="text-align: right">$0.08640450</td>
+        </tr>
+        <tr class="even">
+          <td>恢复历史时丢失思考签名</td>
+          <td>PenguinHarness</td>
+          <td style="text-align: right">90,056</td>
+          <td style="text-align: right">13,702</td>
+          <td style="text-align: right">103,758</td>
+          <td style="text-align: right">$0.07839930</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      三次重复的计数一致，表中采用一轮结果，不把重复执行当作新的场景样本。未缓存输入均为
+      0。签名删除改变了输入长度，因此该问题版本使用自己的总输入量作为分母。
+    </p>
+    <pre class="text"><code>命中率 = 10 次请求的缓存读取 Token 总量 / 10 次请求的全部输入 Token 总量
 提升百分点 = PenguinHarness 命中率 − 问题版本命中率
 成本降幅 = (问题版本成本 − PenguinHarness 成本) / 问题版本成本
 平均提升与平均降幅 = 三个案例对应结果的等权平均</code></pre>
-<p>模拟器为原有
-<code>PromptCacheSim</code>，每个请求只在末尾设置一个自动缓存断点，最低写入长度
-1,024 Token，TTL 5 分钟。Token
-使用仓库原有分块字符估算器。固定估算费率为每百万读取 0.30 美元、写入
-3.75 美元、未缓存输入 3.00 美元，不含输出。</p>
-<p>三个案例平均成本倍率为 2.4959× 对
-1×。平均成本降幅按每组分别求降幅后取平均，不能先对倍率取平均再换算。结果不混入此前的共用基线实验，也不混入将时间戳变化缩为一次跨日变化的那轮结果。</p>
-<h2 id="复核结果">复核结果</h2>
-<p>三案例 × 两版本 × 三次重复，共 <strong>18
-次完整执行全部通过</strong>；主要范围保留 <strong>180
-条请求记录</strong>，附加验证保留 54 条，总计 234 条。原有 33
-个缓存测试也全部通过。</p>
-<p>独立分析脚本逐对核对初始配置、文件、任务、响应脚本、操作顺序、请求时间与传输内容。去除临时目录和会话标识的无关差异后，两侧只存在各案例预期的时间戳、工具描述或原有思考签名差异。归一化只用于比较，未改动模拟器使用的原始请求。</p>
-<p>三组正常版本都完整复用同一上下文上一请求的前缀。时间戳问题版本每次请求的时间戳都不同且读取为
-0；工具与签名问题版本仅在第 5
-次请求额外损失复用。故障改动位于独立源码副本，不是对录制请求副本的修改，也不冒充历史版本；运行结束后源码已还原。</p>
-<p>本轮原始输入与旧实验并非逐字相同，因此数值不应与旧实验拼接。供应商响应及签名为脚本提供，会话恢复重建
-Agent 与 Session
-对象但不重启操作系统进程。结论限于这三个明确场景下的离线估算，不代表线上账单或所有用户任务的平均收益。</p>
-<h2 id="复现与附件">复现与附件</h2>
-<div class="sourceCode" id="cb2"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/Prism-Shadow/penguin-harness.git penguin-case-check</span>
+    <p>
+      模拟器为原有 <code>PromptCacheSim</code>，每个请求只在末尾设置一个自动缓存断点，最低写入长度
+      1,024 Token，TTL 5 分钟。Token 使用仓库原有分块字符估算器。固定估算费率为每百万读取 0.30
+      美元、写入 3.75 美元、未缓存输入 3.00 美元，不含输出。
+    </p>
+    <p>
+      三个案例平均成本倍率为 2.4959× 对
+      1×。平均成本降幅按每组分别求降幅后取平均，不能先对倍率取平均再换算。结果不混入此前的共用基线实验，也不混入将时间戳变化缩为一次跨日变化的那轮结果。
+    </p>
+    <h2 id="复核结果">复核结果</h2>
+    <p>
+      三案例 × 两版本 × 三次重复，共 <strong>18 次完整执行全部通过</strong>；主要范围保留
+      <strong>180 条请求记录</strong>，附加验证保留 54 条，总计 234 条。原有 33
+      个缓存测试也全部通过。
+    </p>
+    <p>
+      独立分析脚本逐对核对初始配置、文件、任务、响应脚本、操作顺序、请求时间与传输内容。去除临时目录和会话标识的无关差异后，两侧只存在各案例预期的时间戳、工具描述或原有思考签名差异。归一化只用于比较，未改动模拟器使用的原始请求。
+    </p>
+    <p>
+      三组正常版本都完整复用同一上下文上一请求的前缀。时间戳问题版本每次请求的时间戳都不同且读取为
+      0；工具与签名问题版本仅在第 5
+      次请求额外损失复用。故障改动位于独立源码副本，不是对录制请求副本的修改，也不冒充历史版本；运行结束后源码已还原。
+    </p>
+    <p>
+      本轮原始输入与旧实验并非逐字相同，因此数值不应与旧实验拼接。供应商响应及签名为脚本提供，会话恢复重建
+      Agent 与 Session
+      对象但不重启操作系统进程。结论限于这三个明确场景下的离线估算，不代表线上账单或所有用户任务的平均收益。
+    </p>
+    <h2 id="复现与附件">复现与附件</h2>
+    <div class="sourceCode" id="cb2">
+      <pre
+        class="sourceCode bash"
+      ><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> clone https://github.com/Prism-Shadow/penguin-harness.git penguin-case-check</span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="fu">git</span> <span class="at">-C</span> penguin-case-check checkout 6aa4ed195aba111bbbf74a58b09b6c5c56cd8a63</span>
 <span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> penguin-case-check</span>
 <span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a><span class="ex">pnpm</span> install <span class="at">--frozen-lockfile</span></span>
 <span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> ..</span>
-<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> /path/to/cache-case-pairs-20261112/run.py <span class="at">--repo</span> ./penguin-case-check <span class="at">--out</span> ./case-results</span></code></pre></div>
-<p>输出目录须为空。实验会临时修改独立副本中的对应实现，并在每次运行后恢复。安装依赖后无需模型
-API 网络请求或有效密钥。</p>
-<p>仅复核已有结果：</p>
-<div class="sourceCode" id="cb3"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> analyze.py <span class="at">--results</span> ./results</span>
-<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> package_evidence.py</span></code></pre></div>
-<p>HTML 报告生成需要 Pandoc。主要附件包括：</p>
-<ul>
-<li><code>protocol.md</code>、<code>case-pair-experiment.test.ts</code>：预定场景、统计边界、全部输入及实际流程。</li>
-<li><code>run.py</code>、<code>analyze.py</code>：执行、源码问题注入、恢复、配对核对及独立重算。</li>
-<li><code>results/patches/</code>：三个问题版本的完整代码差异。</li>
-<li><code>results/repeat-1/</code> 至
-<code>repeat-3/</code>：逐请求原始内容、实际配置、磁盘会话记录、事件、模拟结果和测试日志。</li>
-<li><code>per-request.csv</code>：用 <code>scope=primary</code>
-标识主要统计，<code>activation_check</code> 标识附加验证。</li>
-<li><code>comparison.csv</code>、<code>summary.json</code>：精确对比及平均值。</li>
-<li><code>blog-alignment.md</code>、<code>blog-source-snapshot.json</code>：博客逐项核对和原文快照；博客本身未修改。</li>
-<li><code>results/manifest.json</code>、<code>sha256.json</code>：环境、源码及实验方案哈希。</li>
-</ul>
-<p>试运行及对齐前的记录均不纳入本轮结果或附件数据集。</p>
-</body>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> /path/to/cache-case-pairs-20261112/run.py <span class="at">--repo</span> ./penguin-case-check <span class="at">--out</span> ./case-results</span></code></pre>
+    </div>
+    <p>
+      输出目录须为空。实验会临时修改独立副本中的对应实现，并在每次运行后恢复。安装依赖后无需模型 API
+      网络请求或有效密钥。
+    </p>
+    <p>仅复核已有结果：</p>
+    <div class="sourceCode" id="cb3">
+      <pre
+        class="sourceCode bash"
+      ><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> analyze.py <span class="at">--results</span> ./results</span>
+<span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> package_evidence.py</span></code></pre>
+    </div>
+    <p>HTML 报告生成需要 Pandoc。主要附件包括：</p>
+    <ul>
+      <li>
+        <code>protocol.md</code
+        >、<code>case-pair-experiment.test.ts</code>：预定场景、统计边界、全部输入及实际流程。
+      </li>
+      <li>
+        <code>run.py</code>、<code>analyze.py</code>：执行、源码问题注入、恢复、配对核对及独立重算。
+      </li>
+      <li><code>results/patches/</code>：三个问题版本的完整代码差异。</li>
+      <li>
+        <code>results/repeat-1/</code> 至
+        <code>repeat-3/</code>：逐请求原始内容、实际配置、磁盘会话记录、事件、模拟结果和测试日志。
+      </li>
+      <li>
+        <code>per-request.csv</code>：用 <code>scope=primary</code> 标识主要统计，<code
+          >activation_check</code
+        >
+        标识附加验证。
+      </li>
+      <li><code>comparison.csv</code>、<code>summary.json</code>：精确对比及平均值。</li>
+      <li>
+        <code>blog-alignment.md</code
+        >、<code>blog-source-snapshot.json</code>：博客逐项核对和原文快照；博客本身未修改。
+      </li>
+      <li>
+        <code>results/manifest.json</code>、<code>sha256.json</code>：环境、源码及实验方案哈希。
+      </li>
+    </ul>
+    <p>试运行及对齐前的记录均不纳入本轮结果或附件数据集。</p>
+  </body>
 </html>
