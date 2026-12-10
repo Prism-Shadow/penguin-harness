@@ -256,6 +256,23 @@ export const tokenRefresh = {
   /** The test that fails until the fix, and the tests under src/auth, all passing once it is fixed. */
   failure: "FAIL src/auth/refresh.test.ts\n  ✕ refreshes 30 s before expiry\n    Expected 1 call, received 0",
   tests: 24,
+  /** How it runs those tests (penguin-harness uses pnpm, as `testRun` does), and the rule that allows that in the project. */
+  testCommand: "pnpm test src/auth",
+  testRule: "Bash(pnpm test *)",
+  /**
+   * What was wrong, and what the fix does. `scheduleRefresh` waits for `expiresAt`, so the first
+   * request after it fails with 401, and the retry in src/api/client.ts then signs the person out.
+   * The fix starts the refresh 30 seconds early. (Feedback's “Not correct” retry blames a
+   * middleware: that answer is wrong on purpose.)
+   */
+  cause: {
+    en: "The refresh starts only at expiry, so the first request after it fails.",
+    zh: "刷新要到过期时才开始，所以过期后的第一个请求会失败。",
+  },
+  fix: {
+    en: "The refresh now starts 30 seconds before the token expires.",
+    zh: "现在会在令牌过期前 30 秒开始刷新。",
+  },
   /** How long an access token lives, in minutes: `TOKEN_TTL = 15 * 60` in src/auth/token.ts. The docs still say an hour. */
   ttlMinutes: 15,
   /** How long the run took, in minutes, and how many steps its trace holds. */
@@ -268,11 +285,12 @@ export const tokenRefresh = {
    *  the same $1.64 by kind (0.71 + 0.38 + 0.24 + 0.31) and by agent (0.20 + 0.31 + 0.98 + 0.15). */
   cost: { spent: 1.64, limit: 2 },
   reads: ["src/auth/refresh.ts", "src/auth/session.ts", "src/auth/token.ts", "src/auth/refresh.test.ts", "src/api/client.ts", "src/api/retry.ts"],
+  /** The files it changes, and who changed each: the agent wrote the test; the person also edited client.ts. */
   files: [
-    { path: "src/auth/refresh.ts", added: 2, removed: 1 },
-    { path: "src/api/client.ts", added: 9, removed: 2 },
-    { path: "src/auth/refresh.test.ts", added: 42, removed: 0 },
-  ],
+    { path: "src/auth/refresh.ts", added: 2, removed: 1, by: "agent" },
+    { path: "src/api/client.ts", added: 9, removed: 2, by: "both" },
+    { path: "src/auth/refresh.test.ts", added: 42, removed: 0, by: "agent" },
+  ] as { path: string; added: number; removed: number; by: "agent" | "both" }[],
 }
 export const sessions: Record<SessionId, Session> = sessionData
 
