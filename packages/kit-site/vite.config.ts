@@ -116,6 +116,51 @@ function rehypePunctAfterCode() {
 
 const isZhPage = (file: { path?: string }) => /\.zh\.mdx$/.test(file.path ?? "");
 
+/**
+ * A Chinese paragraph never ends on one character (「提/供。」): its last two Han characters and the
+ * punctuation after them become one nowrap run (`.kit-zh-tail`). text-wrap: pretty does this for
+ * plain text, but Chromium gives up on a paragraph with a code chip in it (an inline-block), and the
+ * docs' paragraphs are full of them. zh pages only; code and fences are left alone.
+ */
+function rehypeZhTail() {
+  const TAIL = /\p{Script=Han}{2}[。，；：！？、」』）》”]*$/u;
+  return (tree: HastNode, file: { path?: string }) => {
+    if (!isZhPage(file)) return;
+    // The last text node of a block, outside code: where its last line ends.
+    const lastText = (n: HastNode): { parent: HastNode; index: number } | null => {
+      const kids = n.children ?? [];
+      for (let i = kids.length - 1; i >= 0; i--) {
+        const c = kids[i];
+        if (c.type === "text") {
+          if (!(c.value ?? "").trim()) continue;
+          return { parent: n, index: i };
+        }
+        if (c.type === "element" && !SKIP.has(c.tagName ?? "")) return lastText(c);
+        return null;
+      }
+      return null;
+    };
+    const walk = (n: HastNode) => {
+      if (n.type === "element" && PROSE.has(n.tagName ?? "") && !/^h\d$/.test(n.tagName ?? "")) {
+        const hit = lastText(n);
+        const node = hit && hit.parent.children![hit.index];
+        const m = node && (node.value ?? "").trimEnd().match(TAIL);
+        if (hit && node && m && m.index! > 0) {
+          const value = (node.value ?? "").trimEnd();
+          hit.parent.children!.splice(
+            hit.index,
+            1,
+            { type: "text", value: value.slice(0, m.index) },
+            { type: "element", tagName: "span", properties: { className: ["kit-zh-tail"] }, children: [{ type: "text", value: m[0] }] }
+          );
+        }
+      }
+      for (const c of n.children ?? []) walk(c);
+    };
+    walk(tree);
+  };
+}
+
 /** The front matter's English title and description take typographic quotes too (smart-quotes.mjs). */
 function remarkSmartQuotesFrontmatter() {
   return (tree: { children: { type: string; value?: string }[] }, file: { path?: string }) => {
@@ -274,7 +319,7 @@ export default defineConfig({
         include: /\.mdx$/,
         remarkPlugins: [remarkGfm, remarkFrontmatter, remarkSmartQuotesFrontmatter, [remarkMdxFrontmatter, { name: "frontmatter" }]],
         // Smart quotes after the heading ids, so an anchor (#the-kit-s-own-strings) does not move.
-        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle, rehypeKeepQuotes, rehypePunctAfterCode, rehypeSmartQuotes],
+        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle, rehypeKeepQuotes, rehypePunctAfterCode, rehypeSmartQuotes, rehypeZhTail],
         providerImportSource: undefined,
       }),
     },
