@@ -10,13 +10,13 @@
  */
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { LiveStreams } from "../../auth/live-streams.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Traces } from "@prismshadow/penguin-library-trace";
-import type { Sessions as ManagerIface } from "../../runtime/session-manager.js";
+import type { Sessions as ManagerIface } from "@prismshadow/penguin-library-platform/session-manager";
 import { historyRoutes } from "@prismshadow/penguin-library-trace/routes";
 import type { Channels } from "../../hmr/capabilities.js";
 import { streamRevocation } from "../sse.js";

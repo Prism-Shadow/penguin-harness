@@ -5,11 +5,14 @@ import type { LibraryPlugin } from "../plugin/library-reader.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
 import { workbenchesDir } from "./paths.js";
 import { isWindowsReservedName, WINDOWS_RESERVED_RULE } from "./reserved-names.js";
+import { currentWorkbenchOwner } from "./workbench-owner-renames.js";
 
 export interface InstalledWorkbench {
   name: string;
   plugin: string;
   version: string;
+  /** The plugin's npm version the install recorded in the receipt: display only. Absent on a receipt written before the field. */
+  pluginVersion?: string;
 }
 interface Receipt extends InstalledWorkbench {
   files: string[];
@@ -32,7 +35,7 @@ async function receipt(dir: string): Promise<Receipt | null> {
       !data.files.every((file: unknown) => typeof file === "string" && safeSource(file))
     )
       return null;
-    return data;
+    return { ...data, plugin: currentWorkbenchOwner(data.plugin, path.basename(dir)) };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT" || error instanceof SyntaxError)
       return null;
@@ -75,7 +78,14 @@ export async function listInstalledWorkbenches(
           : typeof pkg.penguin?.version === "string"
             ? pkg.penguin.version
             : "";
-      installed.push({ name: dir.name, plugin: item.plugin, version });
+      installed.push({
+        name: dir.name,
+        plugin: item.plugin,
+        version,
+        ...(typeof item.pluginVersion === "string" && item.pluginVersion !== ""
+          ? { pluginVersion: item.pluginVersion }
+          : {}),
+      });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT" && !(error instanceof SyntaxError))
         throw error;
@@ -182,6 +192,7 @@ export async function installPluginWorkbenches(
         name: workbench.name,
         plugin: plugin.name,
         version: workbench.version,
+        ...(plugin.version !== "" ? { pluginVersion: plugin.version } : {}),
         files: Object.keys(workbench.files),
       } satisfies Receipt),
     );

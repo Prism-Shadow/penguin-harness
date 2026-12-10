@@ -26,6 +26,11 @@
   --ui-space-unit: 4px;
   --ui-radius-md: 6px;
   --ui-radius-lg: 8px;
+  /* The shadow an app icon casts on the page (its colours are its own). */
+  --ui-app-tile-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.3), 0 0 0 1px rgb(24 25 27 / 0.07),
+    0 1px 2px rgb(24 25 27 / 0.06), 0 4px 10px -3px rgb(24 25 27 / 0.14);
+  --ui-app-tile-shadow-sm: 0 0 0 1px rgb(24 25 27 / 0.09), 0 1px 1.5px rgb(24 25 27 / 0.1);
   --ui-text-small-size: 12px;
   --ui-text-small-lh: calc(1 / 0.75);
   --ui-text-body-size: 14px;
@@ -49,6 +54,11 @@
   -webkit-font-smoothing: antialiased;
 }
 :root.dark .site-ui {
+  --ui-app-tile-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.35), 0 2px 4px rgb(0 0 0 / 0.3),
+    0 6px 14px -4px rgb(0 0 0 / 0.45);
+  --ui-app-tile-shadow-sm:
+    inset 0 1px 0 rgb(255 255 255 / 0.12), 0 0 0 1px rgb(0 0 0 / 0.3), 0 1px 2px rgb(0 0 0 / 0.35);
   --site-canvas: #141414;
   --site-surface: #1c1c1c;
   --site-hover: #1c1c1c;
@@ -247,31 +257,15 @@
   --showcase-text-xs: 0.75rem;
   --showcase-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --showcase-dur: var(--site-dur-fast);
-  --showcase-hue-blue: #2f6bd8;
-  --showcase-hue-violet: #6d4fd8;
-  --showcase-hue-pink: #c2417f;
-  --showcase-hue-red: #c8453c;
-  --showcase-hue-orange: #c2601f;
-  --showcase-hue-amber: #a87400;
-  --showcase-hue-green: #2f8552;
-  --showcase-hue-teal: #1f857c;
-  --showcase-hue-slate: #5f6b78;
-  --showcase-field-mix: 12%;
+  /* The covers' one calm field: a pale grey-blue, the same behind every plugin. */
+  --showcase-cover-field: #f1f4f8;
 }
 :root.dark .site-ui .showcase,
 :root.dark .site-ui.showcase {
   --showcase-surface-muted: #242424;
+  --showcase-cover-field: #222427;
+  --showcase-cover-tile: #2c2e32;
   --showcase-line-strong: var(--site-gray-600);
-  --showcase-hue-blue: #8fb0ec;
-  --showcase-hue-violet: #b49ae9;
-  --showcase-hue-pink: #ee8fbc;
-  --showcase-hue-red: #ff8a7a;
-  --showcase-hue-orange: #ef9a6a;
-  --showcase-hue-amber: #e3ad4f;
-  --showcase-hue-green: #7fc193;
-  --showcase-hue-teal: #6cc5b8;
-  --showcase-hue-slate: #a7b2bf;
-  --showcase-field-mix: 20%;
 }
 
 /* Public chrome keeps the same appearance while the gallery changes application themes.

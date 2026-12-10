@@ -2,20 +2,18 @@
  * GET /api/contributions — the web slots' contributions, as data, and the start page's
  * contributed counts (`startMetrics`, routes/start-page.ts). What a pushed platform or an
  * installed plugin adds to the web app arrives here; the app merges it with its own pages and
- * renders what it has a renderer for. It also names the server modules plugins run in this
+ * draws each one in an iframe. It also names the server modules plugins run in this
  * generation (`modules`), which is how the app knows to draw a plugin's web half.
  */
 import { Hono } from "hono";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { Interface, Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Hmr } from "../../hmr/capabilities.js";
-import { pluginHostFrom, runningPluginModules } from "../../plugin/host.js";
+import { pluginHostFrom, runningPluginModules } from "@prismshadow/penguin-library-plugin/host";
 import type {
   ContributionsResponse,
   RendererRef,
   WebContribution,
-  WebFileRendererContribution,
-  WebFileRendererData,
   WebPageContribution,
   WebPageData,
   WebPageRemovalContribution,
@@ -23,7 +21,7 @@ import type {
 } from "../../api/types.js";
 import type { WorkbenchTabRenderer } from "@prismshadow/penguin-library-workbench";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import type { StartPage } from "./start-page.js";
+import type { StartPage } from "@prismshadow/penguin-library-setting/start-page";
 
 export interface ContributionsRouteDeps {
   web: WebShell;
@@ -37,10 +35,10 @@ export function contributionsRoutes(deps: ContributionsRouteDeps): Hono<AppEnv> 
 
 /**
  * The frontend's slots, declared on the SERVER so a server module (or a plugin) can
- * contribute a page, a page removal, a file renderer, an Agent settings tab or a Session tab
- * as manifest data. The web app reads them back through GET /api/contributions and renders
- * the ones whose renderer it knows: a `builtin` name from its own registry, or an `iframe`.
- * No code crosses this boundary — only data.
+ * contribute a page, a page removal, an Agent settings tab or a Session tab as manifest data.
+ * The web app reads them back through GET /api/contributions and draws each surface in an
+ * iframe of a document the contributing module serves, the only renderer there is. No code
+ * crosses this boundary — only data.
  */
 
 @Interface()
@@ -52,8 +50,6 @@ export abstract class WebShell {
 export interface WebShellSlots {
   /** A page (WebPageData says what each field means). */
   pages: WebPageData;
-  /** Linked Workspace file renderer data. */
-  fileRenderers: WebFileRendererData;
   /** A page the web app drops, its own or a contributed one (WebPageRemovalData). */
   pageRemovals: WebPageRemovalData;
   /** A tab on the Agent settings page. */
@@ -110,7 +106,6 @@ export class WebModule {
       );
     const response: ContributionsResponse = {
       pages: collect<WebPageContribution>("pages"),
-      fileRenderers: collect<WebFileRendererContribution>("fileRenderers"),
       pageRemovals: collect<WebPageRemovalContribution>("pageRemovals"),
       agentTabs: collect("agentTabs"),
       sessionTabs: collect("sessionTabs"),

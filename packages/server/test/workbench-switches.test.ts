@@ -53,7 +53,7 @@ import type {
   WorkbenchSidebarResponse,
   WorkbenchVersion,
 } from "../src/api/types.js";
-import { userChannelKey } from "../src/http/routes/events.js";
+import { userChannelKey } from "@prismshadow/penguin-library-http/user-channel";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { contentTable, writePrefixPackage } from "./plugin-fixtures.js";
@@ -207,6 +207,8 @@ describe("workbench switches", { timeout: 30_000 }, () => {
   /** What a workbench that does not run is listed as. */
   const idle = (id: string, enabled: boolean) => ({
     id,
+    // The page id the server assigns in memory for the workbench.
+    pageId: expect.stringMatching(/^page-/),
     revision: expect.stringMatching(/^[0-9a-f]{12}$/),
     tabs: [],
     hints: [],

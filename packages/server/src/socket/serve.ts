@@ -26,12 +26,17 @@
 import type { WebSocket } from "ws";
 import { API_SOCKET_PATH, sessionKindPath } from "../api/types.js";
 import { declined } from "../hmr/hono-seam.js";
-import { CALL_HEADERS, CREDIT_FLOW, parseClientFrame } from "./frames.js";
-import type { CallFrame, ServerFrame } from "./frames.js";
-import { StreamAnswer } from "./stream-answer.js";
+import {
+  CALL_HEADERS,
+  CREDIT_FLOW,
+  parseClientFrame,
+} from "@prismshadow/penguin-library-http/socket-frames";
+import type { CallFrame, ServerFrame } from "@prismshadow/penguin-library-http/socket-frames";
+import { StreamAnswer } from "@prismshadow/penguin-library-http/socket-stream-answer";
+import { HEARTBEAT_MS } from "@prismshadow/penguin-library-http/heartbeat";
 
 /** Same cadence as the SSE heartbeat: a peer that answers no ping within two beats is gone. */
-export const HEARTBEAT_MS = 20_000;
+export { HEARTBEAT_MS };
 /** A client this far behind on a stream is fast-forwarded (its stream ends with reason "lagging") rather than buffered without bound. */
 export const HIGH_WATER_BYTES = 4 * 1024 * 1024;
 
@@ -105,15 +110,30 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
   const answers = new Map<number, StreamAnswer>();
   let alive = true;
   let revoked = false;
+  /** Ends the socket for good, its calls and streams with it. */
+  const end = (code: number, reason: string): false => {
+    revoked = true;
+    for (const controller of inflight.values()) controller.abort();
+    ws.close(code, reason);
+    return false;
+  };
   // A signed-out login ends the socket, its calls and streams with it: HTTP would refuse its
   // next request, and so does this transport of the same routes.
   const authorized = (): boolean => {
     if (revoked) return false;
-    if (deps.sessionIsLive()) return true;
-    revoked = true;
-    for (const controller of inflight.values()) controller.abort();
-    ws.close(1008, "login expired or revoked");
-    return false;
+    let live: boolean;
+    try {
+      live = deps.sessionIsLive();
+    } catch (err) {
+      // No answer about the login at all. It is asked from the frame handler and the beat, where
+      // a throw would be uncaught and end the process, so the socket ends instead — as an
+      // internal error, not a revocation: the client reconnects, and its handshake asks again.
+      deps.log(
+        `[socket] the login could not be checked: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return end(1011, "the login could not be checked");
+    }
+    return live || end(1008, "login expired or revoked");
   };
 
   const send = (frame: ServerFrame): void => {

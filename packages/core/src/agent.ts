@@ -1010,7 +1010,7 @@ export class Agent {
     });
 
     // A compaction the user quit out of (a compaction_begin with no end — the process died
-    // mid-request) is simply a **failed** compaction: close the span with a `failed`
+    // mid-request) is simply an abandoned compaction: close the span with a `retryable`
     // compaction_end before any new record lands, and discard whatever half-summary it had
     // written — nothing is reconstructed from it (the original context is intact and the
     // standing threshold makes the compaction up at the next trigger). Closing the span is
@@ -1404,6 +1404,35 @@ export class Agent {
         setThinkingLevel(level) {
           childSession.thinkingLevel = level;
         },
+        listToolCalls(targetSessionId) {
+          return targetSessionId && targetSessionId !== childSession.sessionId
+            ? childSession.listSubagentToolCalls(targetSessionId)
+            : childSession.listToolCalls();
+        },
+        listBackgroundCommands(targetSessionId) {
+          return targetSessionId && targetSessionId !== childSession.sessionId
+            ? childSession.listSubagentBackgroundCommands(targetSessionId)
+            : childSession.listBackgroundCommands();
+        },
+        killBackgroundCommand(processId, targetSessionId) {
+          return targetSessionId && targetSessionId !== childSession.sessionId
+            ? childSession.killSubagentBackgroundCommand(targetSessionId, processId)
+            : childSession.killBackgroundCommand(processId);
+        },
+        detachToolCall(toolCallId, targetSessionId) {
+          return targetSessionId && targetSessionId !== childSession.sessionId
+            ? childSession.detachSubagentToolCall(targetSessionId, toolCallId)
+            : childSession.detachToolCall(toolCallId);
+        },
+        listBackgroundSubagents() {
+          return childSession.listBackgroundSubagents();
+        },
+        abortBackgroundSubagentRun(nestedSessionId) {
+          return childSession.abortBackgroundSubagentRun(nestedSessionId);
+        },
+        onSubagentState(listener) {
+          childSession.onSubagentState(listener);
+        },
         dispose() {
           return childSession.dispose();
         },
@@ -1539,8 +1568,9 @@ export class Agent {
     // whatever MCP Servers are still pending on the Environment (publishing the connect
     // pair around the wait when there are any — at the first open that is every configured
     // server), resolves the toolset, publishes the toolset record, and builds the context's
-    // LLM object. The caller's `emit` decides where the records go live (the Session's
-    // first-run pump, or the engine's rotation pump).
+    // LLM object. The caller's `emit` decides when the records reach the stream: the Session's
+    // first-run pump yields them as they are published, the engine holds a rotation's until
+    // the context is open.
     const openAssembled = async (
       context: AssembledContext,
       emit: OpenContextOptions["emit"],

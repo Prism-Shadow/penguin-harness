@@ -47,7 +47,7 @@
  *   `data-depth` is a digit 0–8 and its `data-last` is `"true"`, a decorative icon's
  *   `data-role` is one of the four the recipes tint apart, `.ui-activity` names its kind
  *   (`thinking` / `tool` / `event`), its state (`running` / `done` / `error`) and its slots
- *   (`label`, `detail`, `progress`), `.ui-notice` its tone (the five) and its slots (`icon`,
+ *   (`label`, `detail`, `progress`), `.ui-notice` its tone (the five) and its slots (`lead`, `icon`,
  *   `title`, `body`, `actions`), `.ui-stream` its state (`streaming` / `done`) and its one slot
  *   (`caret`), `.ui-widget` its kind (the six widgets) and its slots (`head`, `body`, `foot`),
  *   a chart's parts are the seven the recipes style and a legend's swatch, and a glyph's the one
@@ -61,7 +61,7 @@
  *   `cover`, `carousel`, `product-hero`), and the family's other parts are the ones its anatomy
  *   lists, wherever a `data-part` is written.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { HOOKS } from "../src/hooks";
@@ -238,11 +238,11 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
     "WorkspaceSelect",
   ],
   // The section hooks (2026-11-05): the start page, the model library, a ledger of figures (the
-  // usage summary card, the company KPI tile, a Benchmark card's score), an empty state and the
-  // chat toolbar's run indicator.
+  // usage summary card, the company KPI tile), an empty state and the chat toolbar's run
+  // indicator.
   "ui-start": ["StartDashboard"],
   "ui-library": ["ModelsPage"],
-  "ui-ledger": ["SummaryCard", "StatTile", "BenchmarkCard"],
+  "ui-ledger": ["SummaryCard", "StatTile"],
   "ui-empty": ["EmptyState"],
   "ui-run": ["RunStatus"],
   // An Agent's default avatar in every theme's style (2026-11-04): the one avatar component.
@@ -270,7 +270,7 @@ const ACTIVITY_KINDS = new Set(["thinking", "tool", "event"]);
 const ACTIVITY_STATES = new Set(["running", "done", "error"]);
 const ACTIVITY_SLOTS = new Set(["label", "detail", "progress", "mark", "toggle", "toggle-end"]);
 const NOTICE_TONES = new Set(["info", "success", "warning", "danger", "neutral"]);
-const NOTICE_SLOTS = new Set(["icon", "title", "body", "actions"]);
+const NOTICE_SLOTS = new Set(["lead", "icon", "title", "body", "actions"]);
 const STREAM_STATES = new Set(["streaming", "done"]);
 const STREAM_SLOTS = new Set(["caret"]);
 const WIDGET_KINDS = new Set(["weather", "clock", "countdown", "metrics", "chart", "resources"]);
@@ -288,13 +288,14 @@ const GLYPH_PARTS = new Set(["duo"]);
 /** The parts a showcase host's root names itself by. */
 const SHOWCASE_ROOTS = new Set(["card", "cover", "carousel", "product-hero"]);
 /**
- * The showcase family's anatomy: the hosts' roots, a generated cover's drawing and its tile, and
- * the product page's parts beside the hero.
+ * The showcase family's anatomy: the hosts' roots, a drawn cover's art and its tile, a screenshot
+ * cover's picture, and the product page's parts beside the hero.
  */
 const SHOWCASE_PARTS = new Set([
   ...SHOWCASE_ROOTS,
   "art",
   "tile",
+  "shot",
   "gallery",
   "section",
   "parts",
@@ -318,10 +319,23 @@ const TREE_DEPTH = /^[0-8]$/;
 const NOT_UI = ["testing/", "hooks.ts"];
 
 const GALLERY_DIR = join(REPO_ROOT, "packages", "ui-gallery", "src");
+const LIBRARIES_DIR = join(REPO_ROOT, "library");
 const ROOTS = {
   ui: SRC_DIR,
   web: join(WEB_DIR, "src"),
   ...(existsSync(GALLERY_DIR) ? { gallery: GALLERY_DIR } : {}),
+  // The domain packages' web halves render with the same hooks as the app (they moved here from
+  // packages/web/src), so the guards read them too, under their library's name.
+  ...Object.fromEntries(
+    existsSync(LIBRARIES_DIR)
+      ? readdirSync(LIBRARIES_DIR, { withFileTypes: true })
+          .filter(
+            (entry) =>
+              entry.isDirectory() && existsSync(join(LIBRARIES_DIR, entry.name, "src", "web")),
+          )
+          .map((entry) => [`library-${entry.name}`, join(LIBRARIES_DIR, entry.name, "src", "web")])
+      : [],
+  ),
 };
 const SCAN = scanSourceRoots(ROOTS, { repoRoot: REPO_ROOT });
 const filesOf = (root: string) =>
@@ -385,8 +399,15 @@ describe("style hooks", () => {
   }
 
   // Hooks are applied in markup; a .ts module that names one (a catalog entry) is data, not a host.
-  // The web app is where the hosts live now, so its markup is checked alongside the package's.
-  const markup = [...filesOf("ui"), ...filesOf("web")].filter((f) => f.name.endsWith(".tsx"));
+  // The web app is where the hosts live now, so its markup is checked alongside the package's —
+  // and the domain packages' web halves, which render with the same hooks from their libraries.
+  // The gallery only frames the app's real components (it names HooksBoard and the boards' own
+  // hosts in its exhibits), so its markup stays out of the host checks.
+  const markup = [
+    ...Object.keys(ROOTS)
+      .filter((root) => root !== "gallery")
+      .flatMap((root) => filesOf(root)),
+  ].filter((f) => f.name.endsWith(".tsx"));
 
   it("find markup to check", () => {
     expect(markup.length).toBeGreaterThan(0);
@@ -504,7 +525,7 @@ describe("style hooks", () => {
             }
           }
         }
-        // A notice names its tone as a literal the recipes select on, and its slots are the four.
+        // A notice names its tone as a literal the recipes select on, and its slots are the five.
         if (names.has("ui-notice")) {
           const tone = element.attributes.get("data-tone");
           if (tone !== null && (typeof tone !== "string" || !NOTICE_TONES.has(tone))) {

@@ -10,6 +10,10 @@ import type {
   ThinkingLevelName,
   ToolDefinitionConfig,
 } from "@prismshadow/penguin-core";
+import type { AgentApiKeyInfo, AgentApiSettings } from "@prismshadow/penguin-library-agent-api";
+import type { AgentPackage } from "./contract.js";
+
+export type { AgentAuthor };
 
 /** Read-only vault entry display: key name + masked value; plaintext is never sent. */
 export interface VaultEntryInfo {
@@ -364,7 +368,7 @@ export interface MemoryImportResponse {
  * re-encodes against, so the browser and the server cannot disagree about what "too large"
  * means.
  */
-export const AVATAR_MAX_CHARS = 131072;
+export { AVATAR_MAX_CHARS } from "@prismshadow/penguin-library-http/avatar-limits";
 
 /**
  * The archive route's query. Each part is `1` (carried) or `0` (left out); an absent part takes
@@ -385,4 +389,338 @@ export interface AgentArchiveQuery {
    * lies in the range, both ends included.
    */
   traces?: "none" | `last:${number}` | `${string}..${string}`;
+}
+
+// ---------------------------------------------------------------------------
+// The Agent lifecycle: the list card, the creation request and a deletion's state
+// ---------------------------------------------------------------------------
+
+/** One library plugin an Agent's installed copy is behind on — one of its skills or its hook package carries an older dated version than the library's same part (see {@link AgentListItem.pluginUpdates}). */
+export interface PluginUpdateRef {
+  /** Plugin name — what `POST …/plugins` reinstalls to bring the Agent up to date. */
+  name: string;
+  /**
+   * The LIBRARY's content version: the newest dated version (`YYYY.MM.DD.N`) among the plugin's
+   * parts, i.e. the date of what installing again would bring, not what is on disk. A label —
+   * it moves whenever any part changes, so a dismissed update comes back for the next one.
+   */
+  version: string;
+}
+
+/** One Agent as the list carries it (the service's answer, the list route's projection). */
+export interface AgentListItem {
+  agentId: string;
+  name?: string;
+  description?: string;
+  /** Who made the Agent (system_config.yaml `author`; missing or unknown = `user`). */
+  author: AgentAuthor;
+  createdAt?: string;
+  /** Last config modification time: the later of system_config.yaml / AGENTS.md mtime. */
+  updatedAt?: string;
+  /** Tool count: number of tools.builtin + tools.mcpServers entries (MCP counted per server). */
+  toolCount: number;
+  /** Agent State version number (missing field treated as 1). */
+  version: number;
+  /** Whether the config's kernel stamp is behind the current defaults generation (missing stamp = outdated) — the list card's update hint. */
+  kernelOutdated: boolean;
+  /** Number of vault keys. */
+  vaultKeyCount: number;
+  /** Number of scheduled tasks (count of .toml files directly under schedule/, including invalid ones; archived files under schedule/expired/ are not counted). */
+  scheduleCount: number;
+  /** Workbench folders with a manifest, including ones with a load error. */
+  workbenchCount: number;
+  /** Distinct packages with at least one installed Agent part. */
+  pluginCount?: number;
+  /** Number of installed Skills (count of skills/<name>/ directories that contain a SKILL.md). */
+  skillCount: number;
+  /** Number of installed hook packages (hooks/<name>/ directories with a hooks.json). */
+  hookCount: number;
+  /** Installed skills and hook packages the library has a newer version of, by plugin, each carrying that library version. */
+  pluginUpdates: PluginUpdateRef[];
+  /** Installed plugins whose copy is newer than the library's, each carrying the library's (older) version (see {@link AgentSummary.pluginsAhead}). */
+  pluginsAhead?: PluginUpdateRef[];
+  /** Number of memory topic files across every scope directory under memory/ (independent of the memory switch, like skillCount). */
+  memoryCount: number;
+  /** The content revision of the Agent's own picture (the agent domain library's agent-avatar); absent when it has none. */
+  avatarRev?: string;
+  /** Present on the system Agent only (core state/system-agent.ts). */
+  system?: true;
+}
+
+/** Who acts on a plugin's server module: a signed-in user, and whether that user is the administrator. */
+export interface ModuleActor {
+  userId: string;
+  isAdmin: boolean;
+}
+
+/** What a new Agent starts with, besides its id. Every field is optional. */
+export interface AgentCreation {
+  /** Display name; the id when omitted (an imported package keeps its own instead). */
+  name?: string;
+  description?: string;
+  /** Who is creating it; `user` when omitted. An imported package keeps its own. */
+  author?: AgentAuthor;
+  /** Library plugin names to install into it. */
+  plugins?: readonly string[];
+  /**
+   * Whether the library's default-install plugins (cards with `defaultInstall`) join `plugins`;
+   * omitted = true. An Agent made from a package (`archive`) never gets them: an import moves an
+   * existing Agent, with the plugins it already has.
+   */
+  defaultPlugins?: boolean;
+  /** Skills to import from a directory the creator picked. */
+  directory?: { path: string; names: readonly string[] };
+  /** An Agent package (the import route's) to start from instead of the default template. */
+  archive?: AgentPackage;
+  /**
+   * Who creates it, for the `plugins`' server modules (PRFC-0031): once the Agent exists, they
+   * are brought along as this actor would bring them, and that is the last thing creation does —
+   * it may re-assemble the App. `null` is the system (built-in modules only, never a request).
+   * Absent, creation leaves the modules to its caller: company mode brings them along at the end
+   * of its own flow, which goes on with this generation's services after the Agent exists.
+   */
+  actor?: ModuleActor | null;
+}
+
+/**
+ * Where a deleted Agent's files stand. The Agent itself is gone the moment DELETE answers: its
+ * folder was moved out of the Project's agents directory in one rename, and every list and route
+ * stopped seeing it. What follows is the removal of that folder's contents in the background,
+ * which this reports.
+ */
+export interface AgentDeletionInfo {
+  /** Names this deletion (GET /api/projects/:projectId/agent-deletions/:deletionId). */
+  deletionId: string;
+  agentId: string;
+  /**
+   * `counting`: the folder is walked to learn how many entries it holds (`total` grows);
+   * `removing`: they are removed (`removed` grows towards `total`); `done`: nothing is left;
+   * `failed`: some entries could not be removed (`error` says why). What is left is tried again
+   * when the server next starts.
+   */
+  phase: "counting" | "removing" | "done" | "failed";
+  /** Entries found: so far while counting, then in all. Files and folders alike. */
+  total: number;
+  /** Entries removed so far. */
+  removed: number;
+  /** The first error the removal met, as the operating system worded it (`failed` only). */
+  error?: string;
+}
+
+/**
+ * Organization status: `paused` stops every automatic trigger; humans can still talk to any
+ * desk. These two values are the whole lifecycle — no route deletes an organization, so a
+ * paused one keeps its conversations, employees, desks and tickets.
+ */
+export type OrgStatus = "active" | "paused";
+
+/** One organization employing an Agent, as the Agent list and a deletion's guard carry it. */
+export interface Employment {
+  orgId: string;
+  /** The organization's display name (`org_config.toml`), the id when the config does not parse. */
+  orgName: string;
+  /** The Agent's title in that organization's chart; "CEO" for the CEO of a chart that does not parse. */
+  title: string;
+  status: OrgStatus;
+}
+
+/** DELETE /api/projects/:projectId/agents/:agentId (202). */
+export interface AgentDeleteResponse {
+  deletion: AgentDeletionInfo;
+}
+
+/** GET /api/projects/:projectId/agent-deletions/:deletionId. */
+export interface AgentDeletionResponse {
+  deletion: AgentDeletionInfo;
+}
+
+// ---------------------------------------------------------------------------
+// The agent CLI's responses (from packages/server, api/types.ts)
+// ---------------------------------------------------------------------------
+
+/** From packages/server (api/types.ts): the Agent list row. The `unreadableCharts` its listing response also carries stays with the server's shape — it is the organization domain's, which this package sits below; every field here is this package's own vocabulary. */
+export interface AgentSummary {
+  agentId: string;
+  name?: string;
+  description?: string;
+  /**
+   * The system Agent (PRFC-0033): the owner of the system apps, which runs no Session, takes no
+   * plugin and keeps its identity. Present only on it, so a list from an older server (a
+   * machine) has none. The Web App shows its name and description from its own dictionary.
+   */
+  system?: true;
+  /** Who made the Agent, as its config reads (absent there = `user`); the Agents page groups by it. This server always sends it; absent (a machine on an older server) reads as `user`. */
+  author?: AgentAuthor;
+  createdAt?: string;
+  /** Last config modification time: the larger mtime of system_config.yaml / AGENTS.md (unset if stat fails). */
+  updatedAt?: string;
+  /** Number of this Agent's Sessions currently running / compacting. */
+  activeSessionCount: number;
+  /** Total Session count (DB index ∪ Trace directory discovery, including archived). */
+  sessionCount: number;
+  /** Daily active Session count for the last 30 days (index 0 = earliest, last = today; active = created that day or has a Trace record that day). */
+  sessionActivity: number[];
+  /** Tool count: number of tools.builtin + tools.mcpServers config entries (MCP counted per server). */
+  toolCount: number;
+  /** Agent State version number (the `version` in system_config.yaml; treated as 1 if missing). */
+  version: number;
+  /** Whether the config's kernel stamp is behind the current defaults generation (a missing stamp counts as outdated) — drives the list card's update hint. */
+  kernelOutdated: boolean;
+  /** Vault key count (number of keys in agent_state/.vault.toml). */
+  vaultKeyCount: number;
+  /** Schedule count (number of .toml files directly under agent_state/schedule/, including invalid ones; archived files under schedule/expired/ are not counted). */
+  scheduleCount: number;
+  /** Workbench folders with a manifest, including ones with a load error. */
+  workbenchCount: number;
+  /** Distinct installed plugin packages on this Agent. Older servers and unreadable configurations omit it. */
+  pluginCount?: number;
+  /** Installed Skill count (number of agent_state/skills/<name>/ directories with a SKILL.md). */
+  skillCount: number;
+  /** Installed hook-package count (number of agent_state/hooks/<name>/ directories with a hooks.json). */
+  hookCount: number;
+  /**
+   * Installed plugins the built-in library has moved past — a skill or a hook package whose
+   * on-disk dated version is behind the library's same part (compared part by part, never
+   * against the plugin's npm version) — each with the library's content version on offer: the
+   * plugin-library update gate, riding along on the Agent list so a badge over that page costs
+   * no request of its own. Empty when nothing is behind. Skills the library does not carry
+   * (installed from a zip or a picked directory) are never listed: there is no library version
+   * for them to be behind.
+   */
+  pluginUpdates: PluginUpdateRef[];
+  /**
+   * The other way round: installed plugins none of whose parts is behind the library and some of
+   * whose parts are AHEAD of it — the library was given an older version after the Agent's copy
+   * was installed (a library install never rewrites an Agent's copy) — each with the library's
+   * content version, which reinstalling would bring. Empty when nothing is ahead; absent from a
+   * server older than this field.
+   */
+  pluginsAhead?: PluginUpdateRef[];
+  /** Memory count (topic files summed over the scope directories under agent_state/memory/, independent of the memory switch). */
+  memoryCount: number;
+  /** Whether the Agent's API tab switch is on (this server's web.db, see AgentApiSettings.enabled): the list card's API mark. */
+  apiEnabled: boolean;
+  /**
+   * The organizations of this Project that employ the Agent, one entry per organization:
+   * every organization directory the Project holds, paused ones included, plus the CEO id of
+   * an organization whose chart does not parse. Absent or empty = not an employee. An
+   * employed Agent cannot be deleted (`DELETE` answers 409 `agent_employed`) until it leaves
+   * every one of them; development mode lists employees in a section of their own.
+   */
+  employments?: Employment[];
+  /**
+   * Present when the Agent has a picture of its own (`agent_state/avatar.<png|jpg|webp>`): its
+   * content revision. The image is served at `GET …/agents/:agentId/avatar` (append it as
+   * `?rev=` — the image is cached for good). Absent, surfaces draw the default avatar.
+   */
+  avatarRev?: string;
+}
+
+/**
+ * One organization whose `org_chart.yaml` is missing or does not parse (the organization
+ * domain's vocabulary, copied here the way `Employment` is: this package sits below it).
+ */
+export interface UnreadableChart {
+  orgId: string;
+  /** Its display name (`org_config.toml`), the id when the config does not parse. */
+  orgName: string;
+}
+
+/**
+ * From packages/server (api/types.ts) AgentsResponse: the Agent list as the agents routes
+ * answer it. `unreadableCharts` names the organizations whose `org_chart.yaml` does not parse:
+ * beyond their CEO, whom they employ is unknown, so `employments` may miss those (absent when
+ * none).
+ */
+export interface AgentsResponse {
+  agents: AgentSummary[];
+  /**
+   * The Project's organizations whose `org_chart.yaml` is missing or does not parse; absent when
+   * none. Beyond its CEO, whom such an organization employs is unknown, so `employments` may miss
+   * it — and deleting another organization with its Agents keeps them all (`employment_unknown`).
+   */
+  unreadableCharts?: UnreadableChart[];
+}
+
+/**
+ * From packages/server (api/types.ts): POST …/config/mcp-test result — reachability of one MCP
+ * Server entry. Its `${KEY}` references are filled in from the Agent's vault only when the entry
+ * is saved on the Agent exactly as tested (same name, same config — the user's rule); a new or
+ * changed entry that references the vault is not filled in and not contacted (`saveFirst`).
+ */
+export interface McpServerTestResponse {
+  ok: boolean;
+  /** Discovered tool names (`mcp__<server>__<tool>`), present on success. */
+  tools?: string[];
+  /** Failure detail (connect error, timeout, server stderr tail; "needs setup: …" naming a vault key a saved entry references and the vault lacks, with nothing contacted), present on failure. */
+  error?: string;
+  /** The entry references the vault and is not saved as it is: nothing was filled in or contacted — save it, then test (`error` says so in English). */
+  saveFirst?: boolean;
+  /** Connect + discovery wall time (both outcomes) — the models test reports latency, this matches. */
+  latencyMs?: number;
+}
+
+/** From packages/server (api/types.ts): what PUT …/agents/:a/avatar answers — the picture's new revision, absent once it was removed. */
+export interface AgentAvatarResponse {
+  avatarRev?: string;
+}
+
+/** PUT /api/projects/:projectId/agents/:agentId/avatar. */
+export interface AgentAvatarRequest {
+  /** A png, jpeg or webp data URL of at most 131072 characters; `null` removes the picture. */
+  avatar: string | null;
+}
+
+/** From packages/server (api/types.ts): what creating an Agent answers. */
+export interface AgentCreateResponse {
+  agent: AgentSummary;
+}
+
+/** From packages/server (api/types.ts): the Agent's API settings and the server-wide switch, as `agent api status|enable|disable|set` print them. */
+export interface AgentApiResponse {
+  api: AgentApiSettings;
+  /**
+   * The admin's server-wide switch (`ServerSettings.agentApiEnabled`), which only an admin can
+   * read through /api/admin/settings: off, every Agent's API is refused (403 `api_off`) whatever `api` says.
+   */
+  serverEnabled: boolean;
+}
+
+/** POST …/api/keys body (owner only). */
+export interface AgentApiKeyCreateRequest {
+  /** 1-64 characters. */
+  name: string;
+}
+
+/** From packages/server (api/types.ts): the one response that carries the secret (`penguin_` + 43 base64url characters); only its hash is stored. */
+export interface AgentApiKeyCreateResponse {
+  key: AgentApiKeyInfo;
+  secret: string;
+}
+
+/**
+ * From packages/server (api/types.ts) ServerSettingsResponse, the slice the CLI reads: `agent
+ * api server on|off` prints the Agent API switch and nothing else, so the rest of the settings
+ * stays unnamed here.
+ */
+export interface ServerSettingsResponse {
+  settings: {
+    agentApiEnabled: boolean;
+  };
+}
+
+/** From packages/server (api/types.ts): what importing an Agent package answers (201; the import caps' refusals aside, a taken id is 409 `agent_exists`). */
+export interface AgentArchiveImportResponse {
+  agent: Pick<AgentSummary, "agentId" | "name" | "description">;
+  mode: "created" | "overwritten";
+  /** The Agent State version the package carried. */
+  version: number;
+  /** Overwrite only: the snapshot of the replaced State, a file name in the Agent's `snapshots/`. */
+  backup?: string;
+  sessions: {
+    /** Sessions whose Traces landed as Sessions of this Agent. */
+    imported: number;
+    /** The package's Sessions this install already has, by id: their Traces were not imported. */
+    skipped: string[];
+  };
 }

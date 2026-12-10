@@ -12,13 +12,13 @@
  * group (machines/session-forward.ts) takes it.
  */
 import { Hono } from "hono";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import { historyLinesRoutes } from "@prismshadow/penguin-library-trace/routes";
-import type { Sessions } from "../../runtime/session-manager.js";
+import type { Sessions } from "@prismshadow/penguin-library-platform/session-manager";
 import type { Channels, Log } from "../../hmr/capabilities.js";
 
 @Component({
