@@ -686,7 +686,7 @@ export const approvalPolicy = {
   ],
 }
 /** The full e2e suite on This Mac, `toolTimes.e2e` into its run when the tool demo offers to cancel it. */
-export const e2eRun = { command: "pnpm e2e", elapsed: toolTimes.e2e }
+export const e2eRun = { command: "pnpm test e2e", elapsed: toolTimes.e2e }
 /** The command that adds a machine from a terminal; the machine then shows on the Machines page. */
 export const connectCommand = "penguin connect"
 // components-b r8 facts

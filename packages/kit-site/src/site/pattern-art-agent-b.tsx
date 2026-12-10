@@ -249,7 +249,7 @@ function ContextHero() {
               <Tool state="output-error">
                 <ToolHeader>
                   <ToolTitle>
-                    {t("Ran", "运行了")} <code className={mono}>{testRun.command}</code>
+                    {t("Ran", "运行了")} <code className={mono}>{tokenRefresh.testCommand}</code>
                   </ToolTitle>
                   <ToolDescription>{t("1 failed", "1 个失败")}</ToolDescription>
                 </ToolHeader>
