@@ -233,7 +233,7 @@ import {
 
 ```tsx
 <PromptInput onSubmit={({ text, files }) => console.log(text, files)}>
-  <PromptInputTextarea placeholder="Ask the agent to change your code..." />
+  <PromptInputTextarea placeholder="Ask the agent to change your code…" />
   <PromptInputFooter>
     <PromptInputTools />
     <PromptInputSubmit status="streaming" onStop={() => console.log("stop")} />
