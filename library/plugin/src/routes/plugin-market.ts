@@ -5,24 +5,21 @@
  *
  * The document is the published one once it has answered, else the one embedded in this build
  * (plugin/market.ts). Every picture it names is served by this server, never by the page from
- * another host: a built-in plugin's cover from the copy shipped in this build when the embedded
- * document names that path (plugin/market-covers.ts), anything else from what the server fetched
- * and kept (plugin/market-pictures.ts). The picture route answers only a path the current
- * document names — a cover, its thumbnail, an icon, a screenshot — so it is not a proxy: any
- * other path is 404 and nothing is fetched. A picture that cannot be had is 404 too, which the
- * page answers with the cover it draws itself. `rev` is only the picture's cache key.
+ * another host: from what the server fetched and kept (plugin/market-pictures.ts). The picture
+ * route answers only a path the current document names — an icon, a screenshot, or a cover the
+ * document still lists, which no page draws any more (every cover is drawn by the page itself
+ * since 2026-12-08) — so it is not a proxy: any other path is 404 and nothing is fetched. A
+ * picture that cannot be had is 404 too. `rev` is only the picture's cache key.
  *
  * The route group's own component (which binds the platform's config, log and hot-update
  * assets, and the parked document) stays with the server's assembly; the routes themselves are
- * this package's, built from a document source, a picture cache and the folder of covers this
- * build ships.
+ * this package's, built from a document source and a picture cache.
  */
 import { Hono } from "hono";
 import { ICON_CONTENT_TYPES } from "@prismshadow/penguin-core";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import { embeddedMarketDocument, marketPicturePaths, marketResponse } from "../market.js";
+import { marketPicturePaths, marketResponse } from "../market.js";
 import type { MarketSource } from "../market.js";
-import { readBundledPicture } from "../market-covers.js";
 import type { MarketPicture, MarketPictures } from "../market-pictures.js";
 import { errorBody } from "@prismshadow/penguin-library-http/errors";
 
@@ -40,23 +37,18 @@ function pictureResponse(picture: MarketPicture): Response {
   });
 }
 
-/**
- * The two routes over a document source, a picture cache and the folder of covers this build
- * ships (`bundled`, read on first need; null when there is none). All three are built by the caller.
- */
+/** The two routes over a document source and a picture cache, both built by the caller. */
 export function pluginMarketRoutes({
   source,
   pictures,
-  bundled = () => null,
 }: {
   source: MarketSource;
   pictures: MarketPictures;
-  bundled?: () => string | null;
 }): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
   app.get("/", async (c) => c.json(marketResponse(await source.read())));
   // The refusals are answered here rather than thrown: an `<img>` asks for these, and a 404 is
-  // the ordinary outcome the page draws its own cover for, not an error to record.
+  // the ordinary outcome the page draws its own fallback for, not an error to record.
   app.get("/asset", async (c) => {
     const path = c.req.query("path");
     if (path === undefined || path === "") {
@@ -65,13 +57,6 @@ export function pluginMarketRoutes({
     const { document } = await source.read();
     if (!marketPicturePaths(document).has(path)) {
       return c.json(errorBody("not_found", "The plugin market names no such picture."), 404);
-    }
-    // A path the embedded document names may be a cover this build ships: served as shipped,
-    // with no fetch, which is what holds offline and with the published document off.
-    if (marketPicturePaths(embeddedMarketDocument()).has(path)) {
-      const dir = bundled();
-      const shipped = dir === null ? null : await readBundledPicture(dir, path);
-      if (shipped !== null) return pictureResponse(shipped);
     }
     // Either document's paths sit beside the published one, of which the embedded is a copy. With
     // the published document off there is nowhere to fetch from, and nothing was ever kept.

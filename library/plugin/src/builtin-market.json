@@ -148,11 +148,6 @@
   },
   "plugins": {
     "@penguinharness/a2ui": {
-      "cover": {
-        "src": "a2ui/cover.webp",
-        "thumb": "a2ui/cover-640.webp",
-        "tone": "#745fac"
-      },
       "screenshots": [
         {
           "src": "a2ui/shot-1.webp",
@@ -178,14 +173,10 @@
           "caption": "A rollout plan as a flow diagram, numbered steps and callouts.",
           "captionZh": "上线方案以流程图、编号步骤与提示块呈现。"
         }
-      ]
+      ],
+      "coverShot": "a2ui/shot-1.webp"
     },
     "@penguinharness/agent-company": {
-      "cover": {
-        "src": "agent-company/cover.webp",
-        "thumb": "agent-company/cover-640.webp",
-        "tone": "#dda734"
-      },
       "screenshots": [
         {
           "src": "agent-company/shot-1.webp",
@@ -205,14 +196,10 @@
           "caption": "The ticket board, where the employees' work moves from proposed to done.",
           "captionZh": "工单板：员工的工作从提议一路推进到完成。"
         }
-      ]
+      ],
+      "coverShot": "agent-company/shot-1.webp"
     },
     "@penguinharness/browser-automation": {
-      "cover": {
-        "src": "browser-automation/cover.webp",
-        "thumb": "browser-automation/cover-640.webp",
-        "tone": "#3a70b3"
-      },
       "screenshots": [
         {
           "src": "browser-automation/shot-1.webp",
@@ -226,14 +213,10 @@
           "caption": "In Chrome mode the agent works in a tab of your own Chrome.",
           "captionZh": "Chrome 模式下，Agent 在你自己的 Chrome 标签页中操作。"
         }
-      ]
+      ],
+      "coverShot": "browser-automation/shot-1.webp"
     },
     "@penguinharness/default-rsi-toolkit": {
-      "cover": {
-        "src": "default-rsi-toolkit/cover.webp",
-        "thumb": "default-rsi-toolkit/cover-640.webp",
-        "tone": "#a14e78"
-      },
       "screenshots": [
         {
           "src": "default-rsi-toolkit/shot-1.webp",
@@ -250,11 +233,6 @@
       ]
     },
     "@penguinharness/goal": {
-      "cover": {
-        "src": "goal/cover.webp",
-        "thumb": "goal/cover-640.webp",
-        "tone": "#2f8247"
-      },
       "screenshots": [
         {
           "src": "goal/shot-1.webp",
@@ -265,11 +243,6 @@
       ]
     },
     "@penguinharness/penguin-support": {
-      "cover": {
-        "src": "penguin-support/cover.webp",
-        "thumb": "penguin-support/cover-640.webp",
-        "tone": "#00847e"
-      },
       "screenshots": [
         {
           "src": "penguin-support/shot-1.webp",
@@ -280,11 +253,6 @@
       ]
     },
     "@penguinharness/rsi-workbench": {
-      "cover": {
-        "src": "rsi-workbench/cover.webp",
-        "thumb": "rsi-workbench/cover-640.webp",
-        "tone": "#00847e"
-      },
       "screenshots": [
         {
           "src": "rsi-workbench/shot-1.webp",
@@ -306,159 +274,28 @@
         }
       ]
     },
-    "@penguinharness/ace-rsi-toolkit": {
-      "cover": {
-        "src": "ace-rsi-toolkit/cover.webp",
-        "thumb": "ace-rsi-toolkit/cover-640.webp",
-        "tone": "#3a70b3"
-      }
-    },
-    "@penguinharness/agent-development": {
-      "cover": {
-        "src": "agent-development/cover.webp",
-        "thumb": "agent-development/cover-640.webp",
-        "tone": "#3a70b3"
-      }
-    },
-    "@penguinharness/ape-rsi-toolkit": {
-      "cover": {
-        "src": "ape-rsi-toolkit/cover.webp",
-        "thumb": "ape-rsi-toolkit/cover-640.webp",
-        "tone": "#d97230"
-      }
-    },
-    "@penguinharness/awm-rsi-toolkit": {
-      "cover": {
-        "src": "awm-rsi-toolkit/cover.webp",
-        "thumb": "awm-rsi-toolkit/cover-640.webp",
-        "tone": "#00847e"
-      }
-    },
-    "@penguinharness/continual-learning": {
-      "cover": {
-        "src": "continual-learning/cover.webp",
-        "thumb": "continual-learning/cover-640.webp",
-        "tone": "#745fac"
-      }
-    },
-    "@penguinharness/data-analysis": {
-      "cover": {
-        "src": "data-analysis/cover.webp",
-        "thumb": "data-analysis/cover-640.webp",
-        "tone": "#2f8247"
-      }
-    },
-    "@penguinharness/humanizer": {
-      "cover": {
-        "src": "humanizer/cover.webp",
-        "thumb": "humanizer/cover-640.webp",
-        "tone": "#a14e78"
-      }
-    },
-    "@penguinharness/model-development": {
-      "cover": {
-        "src": "model-development/cover.webp",
-        "thumb": "model-development/cover-640.webp",
-        "tone": "#d97230"
-      }
-    },
-    "@penguinharness/openskill-rsi-toolkit": {
-      "cover": {
-        "src": "openskill-rsi-toolkit/cover.webp",
-        "thumb": "openskill-rsi-toolkit/cover-640.webp",
-        "tone": "#2f8247"
-      }
-    },
-    "@penguinharness/opro-rsi-toolkit": {
-      "cover": {
-        "src": "opro-rsi-toolkit/cover.webp",
-        "thumb": "opro-rsi-toolkit/cover-640.webp",
-        "tone": "#c34f4b"
-      }
-    },
-    "@penguinharness/rrsi-rsi-toolkit": {
-      "cover": {
-        "src": "rrsi-rsi-toolkit/cover.webp",
-        "thumb": "rrsi-rsi-toolkit/cover-640.webp",
-        "tone": "#745fac"
-      }
-    },
-    "@penguinharness/sandbox-bwrap": {
-      "cover": {
-        "src": "sandbox-bwrap/cover.webp",
-        "thumb": "sandbox-bwrap/cover-640.webp",
-        "tone": "#5c6b7a"
-      }
-    },
-    "@penguinharness/sandbox-dsh": {
-      "cover": {
-        "src": "sandbox-dsh/cover.webp",
-        "thumb": "sandbox-dsh/cover-640.webp",
-        "tone": "#5c6b7a"
-      }
-    },
-    "@penguinharness/sandbox-seatbelt": {
-      "cover": {
-        "src": "sandbox-seatbelt/cover.webp",
-        "thumb": "sandbox-seatbelt/cover-640.webp",
-        "tone": "#5c6b7a"
-      }
-    },
-    "@penguinharness/sandbox-wsl": {
-      "cover": {
-        "src": "sandbox-wsl/cover.webp",
-        "thumb": "sandbox-wsl/cover-640.webp",
-        "tone": "#5c6b7a"
-      }
-    },
-    "@penguinharness/skill-porting": {
-      "cover": {
-        "src": "skill-porting/cover.webp",
-        "thumb": "skill-porting/cover-640.webp",
-        "tone": "#3a70b3"
-      }
-    },
-    "@penguinharness/skilladam-rsi-toolkit": {
-      "cover": {
-        "src": "skilladam-rsi-toolkit/cover.webp",
-        "thumb": "skilladam-rsi-toolkit/cover-640.webp",
-        "tone": "#dda734"
-      }
-    },
-    "@penguinharness/skillopt-rsi-toolkit": {
-      "cover": {
-        "src": "skillopt-rsi-toolkit/cover.webp",
-        "thumb": "skillopt-rsi-toolkit/cover-640.webp",
-        "tone": "#a14e78"
-      }
-    },
-    "@penguinharness/software-development": {
-      "cover": {
-        "src": "software-development/cover.webp",
-        "thumb": "software-development/cover-640.webp",
-        "tone": "#745fac"
-      }
-    },
-    "@penguinharness/trace-lookup": {
-      "cover": {
-        "src": "trace-lookup/cover.webp",
-        "thumb": "trace-lookup/cover-640.webp",
-        "tone": "#dda734"
-      }
-    },
-    "@penguinharness/trace-rsi-toolkit": {
-      "cover": {
-        "src": "trace-rsi-toolkit/cover.webp",
-        "thumb": "trace-rsi-toolkit/cover-640.webp",
-        "tone": "#c34f4b"
-      }
-    },
+    "@penguinharness/ace-rsi-toolkit": {},
+    "@penguinharness/agent-development": {},
+    "@penguinharness/ape-rsi-toolkit": {},
+    "@penguinharness/awm-rsi-toolkit": {},
+    "@penguinharness/continual-learning": {},
+    "@penguinharness/data-analysis": {},
+    "@penguinharness/humanizer": {},
+    "@penguinharness/model-development": {},
+    "@penguinharness/openskill-rsi-toolkit": {},
+    "@penguinharness/opro-rsi-toolkit": {},
+    "@penguinharness/rrsi-rsi-toolkit": {},
+    "@penguinharness/sandbox-bwrap": {},
+    "@penguinharness/sandbox-dsh": {},
+    "@penguinharness/sandbox-seatbelt": {},
+    "@penguinharness/sandbox-wsl": {},
+    "@penguinharness/skill-porting": {},
+    "@penguinharness/skilladam-rsi-toolkit": {},
+    "@penguinharness/skillopt-rsi-toolkit": {},
+    "@penguinharness/software-development": {},
+    "@penguinharness/trace-lookup": {},
+    "@penguinharness/trace-rsi-toolkit": {},
     "@penguinharness/use-bento-slides": {
-      "cover": {
-        "src": "use-bento-slides/cover.webp",
-        "thumb": "use-bento-slides/cover-640.webp",
-        "tone": "#d97230"
-      },
       "screenshots": [
         {
           "src": "use-bento-slides/shot-1.webp",
@@ -478,21 +315,10 @@
           "caption": "A second request adds a closing slide in the deck's own style.",
           "captionZh": "再提一句，Agent 补上一页风格一致的结尾页。"
         }
-      ]
+      ],
+      "coverShot": "use-bento-slides/shot-1.webp"
     },
-    "@penguinharness/use-claude-code": {
-      "cover": {
-        "src": "use-claude-code/cover.webp",
-        "thumb": "use-claude-code/cover-640.webp",
-        "tone": "#00847e"
-      }
-    },
-    "@penguinharness/use-firecrawl": {
-      "cover": {
-        "src": "use-firecrawl/cover.webp",
-        "thumb": "use-firecrawl/cover-640.webp",
-        "tone": "#c34f4b"
-      }
-    }
+    "@penguinharness/use-claude-code": {},
+    "@penguinharness/use-firecrawl": {}
   }
 }

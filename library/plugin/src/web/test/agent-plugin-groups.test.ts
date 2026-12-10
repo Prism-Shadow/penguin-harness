@@ -9,8 +9,15 @@
  * - Given a plugin an admin removed from the library, the parts its records name stay under it,
  *   marked "not in library"; its Skills can no longer be told apart and are the user's, and a hook
  *   package named after nothing anyone knows is the user's too.
- * - A plugin the server lists the Agent as behind on reads "update"; one missing a part reads
- *   "incomplete"; one with every part reads "installed".
+ * - A plugin the server lists the Agent as behind on reads "update"; one it lists the Agent's copy
+ *   as newer than the library on reads "ahead"; one missing a part reads "incomplete"; one with
+ *   every part reads "installed". "update" and "ahead" carry the library's version, what
+ *   reinstalling brings: its npm version as the row shows it, or the content version the server
+ *   named when the library entry has none; the others carry none.
+ * - Given parts that recorded the plugin's npm version at install, the plugin carries it as the
+ *   Agent's own version — gone from the library too; a part without one (installed before the
+ *   record, or the user's own Skill of the same name) says nothing; parts at odds, or none
+ *   recorded, leave it unknown, and an available plugin has none.
  * - Given a plugin missing one Skill, it names that Skill as missing and nothing else.
  * - Given a library plugin the Agent carries nothing of, it is available under the category its
  *   group gave it; a package of server modules alone is not.
@@ -110,23 +117,100 @@ describe("an Agent's parts by plugin", () => {
   });
 
   it.each([
-    { state: "behind the library", lists: installed(), behind: ["charts"], status: "update" },
+    {
+      state: "behind the library",
+      lists: installed(),
+      behind: ["charts"],
+      ahead: [],
+      status: "update",
+      libraryVersion: "2",
+    },
+    {
+      state: "newer than the library",
+      lists: installed(),
+      behind: [],
+      ahead: ["charts"],
+      status: "ahead",
+      libraryVersion: "0",
+    },
     {
       state: "missing a part",
       lists: installed({ skills: [skill("chart")] }),
       behind: [],
+      ahead: [],
       status: "incomplete",
+      libraryVersion: null,
     },
-    { state: "whole", lists: installed(), behind: [], status: "installed" },
-  ])("reads a plugin $state as $status", ({ lists, behind, status }) => {
-    const updates = behind.map((name) => ({ name, version: "2" }));
+    {
+      state: "whole",
+      lists: installed(),
+      behind: [],
+      ahead: [],
+      status: "installed",
+      libraryVersion: null,
+    },
+  ])("reads a plugin $state as $status", ({ lists, behind, ahead, status, libraryVersion }) => {
     const { groups } = agentPluginGroups(
       lib(["visual", [CHARTS]]),
       lists,
       [workbench("board")],
-      updates,
+      behind.map((name) => ({ name, version: "2" })),
+      ahead.map((name) => ({ name, version: "0" })),
     );
-    expect(groups[0]!.status).toBe(status);
+    expect([groups[0]!.status, groups[0]!.libraryVersion]).toEqual([status, libraryVersion]);
+  });
+
+  it("names the library's npm version for a plugin behind or ahead of it, as its row shows it", () => {
+    const released = { ...CHARTS, version: "0.2.0" } as PluginItem;
+    for (const [behind, ahead] of [
+      [["charts"], []],
+      [[], ["charts"]],
+    ] as const) {
+      const { groups } = agentPluginGroups(
+        lib(["visual", [released]]),
+        installed(),
+        [workbench("board")],
+        behind.map((name) => ({ name, version: "2026.12.08.1" })),
+        ahead.map((name) => ({ name, version: "2026.12.06.1" })),
+      );
+      expect(groups[0]!.libraryVersion).toBe("0.2.0");
+    }
+  });
+
+  it("reads the Agent's own npm version from what its parts recorded at install", () => {
+    const at = <T extends object>(part: T, pluginVersion: string): T => ({
+      ...part,
+      pluginVersion,
+    });
+    const recorded = (version: string) =>
+      installed({
+        skills: [at(skill("chart"), version), at(skill("plot"), version), skill("notes")],
+        hooks: [at(hook("charts"), version), hook("mine")],
+        mcpServers: [at(mcp("chart-api", "charts"), version), mcp("my-api")],
+        workbenches: [{ name: "board", plugin: "charts", version: "1", pluginVersion: version }],
+      });
+    const versionOf = (lists: AgentPluginsInstallResponse, library = lib(["visual", [CHARTS]])) => {
+      const { groups, available } = agentPluginGroups(library, lists, [workbench("board")], []);
+      return [groups[0]!.installedVersion, available.map((g) => g.installedVersion)];
+    };
+    expect(versionOf(recorded("0.3.0"))).toEqual(["0.3.0", []]);
+    // Gone from the library, the copy still names the version its records hold.
+    expect(versionOf(recorded("0.3.0"), [])).toEqual(["0.3.0", []]);
+    // One part installed before the record says nothing; the others still agree.
+    expect(
+      versionOf({ ...recorded("0.3.0"), skills: [at(skill("chart"), "0.3.0"), skill("plot")] }),
+    ).toEqual(["0.3.0", []]);
+    // Installed before the record: nothing to name.
+    expect(versionOf(installed())).toEqual([null, []]);
+    // Parts at odds: no one version is the copy's.
+    expect(
+      versionOf({ ...recorded("0.3.0"), hooks: [at(hook("charts"), "0.2.0"), hook("mine")] }),
+    ).toEqual([null, []]);
+    // An available plugin carries nothing, so no version of its own.
+    expect(versionOf(recorded("0.3.0"), lib(["visual", [CHARTS, NOTES_KIT]]))).toEqual([
+      "0.3.0",
+      [null],
+    ]);
   });
 
   it("names the one Skill a plugin is missing, and nothing else", () => {

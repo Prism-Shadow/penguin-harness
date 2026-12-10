@@ -97,6 +97,7 @@ import { machineHistory } from "@prismshadow/penguin-library-machine/history-rou
 import type { HistorySync } from "@prismshadow/penguin-library-machine/history-sync";
 import { TraceCache } from "@prismshadow/penguin-library-machine/trace-cache";
 import type { Access } from "@prismshadow/penguin-library-project";
+import { docsSyncSettled } from "../src/services/docs-sync.js";
 
 /** The roots {@link makeTempRoot} handed out that nothing has removed yet. */
 const tempRoots = new Set<string>();
@@ -118,8 +119,13 @@ export async function makeTempRoot(): Promise<string> {
  * own just-closed files (SQLite, trace writers) are still being released — Node's rm retries
  * these codes with a delay. A plain rm was the top cause of ci-windows cascades (cleanup throws →
  * hook timeout → "database is not open" in later files).
+ *
+ * The root's $PENGUIN_HOME/docs sync is awaited first: a booted App starts one whenever a docs
+ * bundle is built, and a disposed one still lands the write it has in flight, which an rm already
+ * walking the tree reports as ENOTEMPTY.
  */
 export async function removeTempRoot(root: string): Promise<void> {
+  await docsSyncSettled(root);
   await fs.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   tempRoots.delete(root);
 }
@@ -585,7 +591,11 @@ async function bootTestApp(
     // Consistent with the startup entrypoint: seed the built-in admin (owning default_project).
     await flattenForTests(boot).authService.seedAdmin();
   } catch (error) {
-    if (boot !== undefined) flattenForTests(boot).db.close();
+    // The platform is already up when the seed fails, its fire-and-forget starts included: it
+    // goes down as cleanup takes it down. Closing only the database would leave its timers (the
+    // machines' look-over) reading a closed store, as unhandled rejections in whichever file
+    // the worker runs next.
+    if (boot !== undefined) disposeApp(flattenForTests(boot), config.root);
     throw error;
   }
   const deps = flattenForTests(boot);
@@ -606,16 +616,21 @@ async function bootTestApp(
     root,
     adminPassword,
     cleanup: async () => {
-      replacedHistorySyncs.get(config.root)?.close();
-      replacedHistorySyncs.delete(config.root);
-      // Terminals are real child processes owned by the platform: disposing the hot host
-      // sweeps its resource registry, which is where every live pty is registered.
-      deps.hmr.dispose();
-      deps.channels.dispose();
-      deps.db.close();
+      disposeApp(deps, config.root);
       await removeTempRoot(root);
     },
   };
+}
+
+/** Takes a booted App down: its platform and channels disposed, then its database closed. */
+function disposeApp(deps: TestDeps, configRoot: string): void {
+  replacedHistorySyncs.get(configRoot)?.close();
+  replacedHistorySyncs.delete(configRoot);
+  // Terminals are real child processes owned by the platform: disposing the hot host sweeps its
+  // resource registry, which is where every live pty is registered.
+  deps.hmr.dispose();
+  deps.channels.dispose();
+  deps.db.close();
 }
 
 /** The desktop-mode fixture token (see createDesktopApp). */

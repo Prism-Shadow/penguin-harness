@@ -58,7 +58,6 @@ import {
 import { checkoutFacts, originUrl } from "./build-git-stamp.mjs";
 import { compilePushBundle, pushBundleOptions } from "./push-bundle.mjs";
 import { FAR_SIDE_SCRIPTS } from "./far-side-scripts.mjs";
-import { MARKET_COVERS_NAME, MARKET_COVERS_SOURCE, marketCoverFiles } from "./market-covers.mjs";
 import { DOCS_BUNDLE_NAME, DOCS_BUNDLE_SOURCE, ensureDocsBundle } from "./docs-bundle.mjs";
 import { buildBuiltinPlugins } from "./build-plugins.mjs";
 import { shippedCliPackages } from "./gen-cli-modules.mjs";
@@ -418,15 +417,6 @@ async function readNativeAssets() {
   for (const { name, from } of FAR_SIDE_SCRIPTS) {
     files[name] = await fsp.readFile(path.join(ROOT, from));
   }
-  // The built-in plugins' market covers (scripts/market-covers.mjs), one archive for the folder:
-  // a pushed platform reads them from its unpacked assets (src/plugin/market-covers.ts).
-  files[`archives/${MARKET_COVERS_NAME}.tgz`] = await packArchive(
-    marketCoverFiles(ROOT).map((rel) => ({
-      rel: `${MARKET_COVERS_NAME}/${rel}`,
-      abs: path.join(ROOT, MARKET_COVERS_SOURCE, ...rel.split("/")),
-      exec: false,
-    })),
-  );
   // Pre-generated Markdown guides + AST API reference bundle for runtime $PENGUIN_HOME/docs hot-update.
   files[`archives/${DOCS_BUNDLE_NAME}.tgz`] = await packArchive(
     ensureDocsBundle(ROOT).map((rel) => ({

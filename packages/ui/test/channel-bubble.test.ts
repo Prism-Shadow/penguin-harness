@@ -11,6 +11,7 @@ import type {
   ChannelBubbleProps,
   ChannelRunProps,
 } from "../src/components/chat/channel-bubble/channel-bubble";
+import { ICONS } from "../src/components/icons/icons";
 import { renderStatic } from "../src/testing";
 
 const run = (props: Partial<ChannelRunProps> = {}) =>
@@ -43,12 +44,17 @@ describe("ChannelRun", () => {
     expect(html).not.toContain("sr-only");
   });
 
-  it("draws a person as a decorative initial tile on the foreground ink", () => {
+  it("draws a person as the decorative person glyph on the foreground ink, never a letter", () => {
     const html = run({ sender: { kind: "user", id: "u1", name: "dana" } });
-    expect(html).toMatch(
-      /<span aria-hidden="true" class="[^"]*bg-fg[^"]*text-canvas[^"]*">D<\/span>/,
-    );
-    expect(html).not.toContain("<svg");
+    const tile =
+      /<span aria-hidden="true" data-default-avatar="user" class="([^"]*)">(.*?)<\/span>/.exec(
+        html,
+      );
+    expect(tile![1]).toContain("bg-fg");
+    expect(tile![1]).toContain("text-canvas");
+    const inner = tile![2]!;
+    expect(inner).toContain(`d="${ICONS.user}"`);
+    expect(inner.replace(/<[^>]+>/g, "")).toBe("");
   });
 
   it("puts the reader's own run on the right, with a screen reader's word for the name", () => {

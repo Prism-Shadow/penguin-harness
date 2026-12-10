@@ -403,7 +403,6 @@
       "@prismshadow/penguin-library-plugin/library-module": ["../plugin/src/library-module.ts"],
       "@prismshadow/penguin-library-plugin/loader": ["../plugin/src/loader.ts"],
       "@prismshadow/penguin-library-plugin/market": ["../plugin/src/market.ts"],
-      "@prismshadow/penguin-library-plugin/market-covers": ["../plugin/src/market-covers.ts"],
       "@prismshadow/penguin-library-plugin/market-pictures": ["../plugin/src/market-pictures.ts"],
       "@prismshadow/penguin-library-plugin/mechanisms": ["../plugin/src/mechanisms.ts"],
       "@prismshadow/penguin-library-plugin/mirror-settings": ["../plugin/src/mirror-settings.ts"],

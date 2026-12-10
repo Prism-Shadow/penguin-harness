@@ -5,6 +5,12 @@
  * carries no handlers, so replyLinkBehavior is wrapped rather than replaced: every call still
  * returns the real behaviour, and the test keeps what the link adapter spread onto each rendered
  * anchor in order to click it.
+ * Under the App's page table, one reply's links each go where they name (a live DOM):
+ * - Given a link to a workbench page (`/app/<project>/<agent>/<workbench>/<tab>?at=…`), a click
+ *   navigates the Router there in place, query kept.
+ * - Given a link to a Workspace file, the click opens it in the Files panel.
+ * - Given an absolute path outside the Workspace, the click goes nowhere.
+ * - Given an https link, it keeps its new tab.
  * It also draws a run-ending LLM failure as its error line. The line a run ended on — that line,
  * the marker of a run the user stopped, or a retry ladder that gave up — offers Retry while it is
  * the stream's last item and no Task runs.
@@ -56,6 +62,7 @@ import type {
 import {
   type ChatItem,
   type LinkBehavior,
+  PagesContext,
   S,
   setActiveStrings,
   zh,
@@ -133,6 +140,101 @@ describe("MessageStream links", () => {
       rendered.get(href)!.onClick!({ preventDefault } as unknown as MouseEvent<HTMLAnchorElement>);
       expect(preventDefault).toHaveBeenCalledOnce();
       expect(onOpenFile).toHaveBeenCalledExactlyOnceWith(path);
+    }
+  });
+});
+
+describe("MessageStream links under the page table", () => {
+  /** A page as the table holds it; the stream only reads its path and frame. */
+  const page = (path: string) => ({
+    id: path,
+    key: path,
+    path,
+    frame: "shell" as const,
+    nav: "none" as const,
+    admin: false,
+    released: true,
+    order: 0,
+    Component: () => null,
+  });
+  // The shapes the App's modules declare: home's catch-all, conversations and a workbench's pages.
+  const table = {
+    pages: [
+      "*",
+      "/chat/:sessionId?",
+      "/app/:projectId/:agentId/:workbenchId",
+      "/app/:projectId/:agentId/:workbenchId/:tabKey",
+    ].map(page),
+    pending: false,
+    quickStarts: [],
+    refresh: async () => null,
+  };
+
+  it("a workbench link navigates in place with its query; files, outside paths and https keep their own ways", async () => {
+    const TASK = "/app/proj-1/agent-1/llamaboard/main?at=%2Ftasks%2Frun-7";
+    const seen: string[] = [];
+    const LocationSpy = () => {
+      const { pathname, search } = useLocation();
+      seen.push(pathname + search);
+      return null;
+    };
+    const onOpenFile = vi.fn();
+    await mount(
+      createElement(
+        PagesContext.Provider,
+        { value: table },
+        createElement(
+          MemoryRouter,
+          { initialEntries: ["/chat/s-1"] },
+          createElement(LocationSpy),
+          createElement(MessageStream, {
+            items: [
+              {
+                kind: "assistant_text",
+                id: 1,
+                text: `[task](${TASK}) [file](out/a.html) [hosts](/etc/hosts) [docs](https://example.com/docs)`,
+                streaming: false,
+              },
+            ],
+            version: 1,
+            ctx: {
+              pendingApprovals: new Map(),
+              onApprove: async () => {},
+              origin: [],
+              taskRunning: false,
+              workspace: WS,
+              onOpenFile,
+            },
+            onAddExcerpt: () => {},
+          }),
+        ),
+      ),
+    );
+    const link = (name: string) =>
+      [...document.querySelectorAll("a")].find((a) => a.textContent === name)!;
+    // What the page was left to do with each click once every handler ran.
+    let prevented: boolean | null = null;
+    const record = (event: Event) => (prevented = event.defaultPrevented);
+    document.addEventListener("click", record);
+    try {
+      await click(link("hosts"));
+      expect(prevented).toBe(true);
+      expect(seen.at(-1)).toBe("/chat/s-1");
+
+      await click(link("file"));
+      expect(prevented).toBe(true);
+      expect(onOpenFile).toHaveBeenCalledExactlyOnceWith("out/a.html");
+
+      expect(link("docs").getAttribute("target")).toBe("_blank");
+
+      expect(link("task").getAttribute("target")).toBeNull();
+      await click(link("task"));
+      expect(prevented).toBe(true);
+      expect(seen.at(-1)).toBe(TASK);
+      expect(onOpenFile).toHaveBeenCalledOnce();
+    } finally {
+      document.removeEventListener("click", record);
+      await unmountAll();
     }
   });
 });

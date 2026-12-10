@@ -2,9 +2,12 @@
  * The administrator's server-wide plugin verbs (05 「插件库」 「安装模型」), whatever Projects they
  * belong to:
  *
- *   GET    /api/admin/plugins/holders?package=…   who would lose it (the confirm's list)
- *   DELETE /api/admin/plugins?package=…           uninstall it from every Agent here, then from
- *                                                 this server (services/plugin-server-uninstall.ts)
+ *   GET    /api/admin/plugins/holders?package=…   who would lose it, and the workbench data each
+ *                                                 keeps (the confirm's list)
+ *   DELETE /api/admin/plugins?package=…[&deleteData=1]
+ *                                                 uninstall it from every Agent here, then from
+ *                                                 this server (plugin-server-uninstall.ts); the
+ *                                                 workbenches' data stays unless deleteData=1
  *
  * Both take a person's sign-in: the local API token every Agent's shell holds may not uninstall a
  * plugin from every other Agent.
@@ -41,8 +44,11 @@ export function adminPluginRoutes(service: PluginServerUninstall): Hono<AppEnv> 
   app.delete("/", async (c) => {
     requireHuman(c);
     const pkg = packageOf(c.req.query("package"));
+    const deleteData = c.req.query("deleteData") === "1";
     return c.json(
-      (await service.uninstall(pkg, c.var.user.userId)) satisfies PluginServerUninstallResponse,
+      (await service.uninstall(pkg, c.var.user.userId, {
+        deleteData,
+      })) satisfies PluginServerUninstallResponse,
     );
   });
   return app;

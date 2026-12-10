@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-terminal",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "The terminals domain: the TerminalManager mechanism and the Terminals vocabulary, the terminal stream protocol, the shell startup and CLI notice writers, and the runtime's WebSocket upgrade seam. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {

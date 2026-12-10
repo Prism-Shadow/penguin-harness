@@ -271,13 +271,15 @@ export abstract class Workbenches {
   ): Promise<WorkbenchInfo>;
   /**
    * Deletes the folder, state and switch included, and records the removal; its earlier
-   * versions are no longer listed. The instance goes with it.
+   * versions are no longer listed. The instance goes with it. Its data folder goes too unless
+   * `keepData`, which a plugin's uninstall asks for, so installing the plugin again finds it.
    */
   abstract remove(
     projectId: string,
     agentId: string,
     workbenchId: string,
     by?: VersionAuthor,
+    options?: { keepData?: boolean },
   ): Promise<void>;
   /**
    * The App Center of a Project: a shortcut for every workbench of its Agents on this server

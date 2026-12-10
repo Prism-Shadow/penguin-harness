@@ -69,6 +69,7 @@ import type {
   AgentMcpServersResponse,
   AgentPluginsInstallResponse,
   PluginUninstallResponse,
+  PluginDataResponse,
   PluginFilesResponse,
   PluginIndexEntry,
   PluginIndexResponse,
@@ -103,7 +104,8 @@ import { installedPackageDir, prefixDependencies } from "../install.js";
 import { pluginArchiveResponse, unscopedName, zipPluginPackage } from "../plugin-archive.js";
 import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
 import type { PluginLibrary } from "../library-module.js";
-import { uninstallAgentPlugin } from "../plugin-uninstall.js";
+import { pluginPartsOn, uninstallAgentPlugin } from "../plugin-uninstall.js";
+import { pluginDataOn } from "../plugin-data.js";
 import type {
   PluginAgentConfig,
   PluginProcessConfig,
@@ -140,12 +142,15 @@ import {
 import {
   badRequest,
   optionalStringArray,
+  pathParam,
   readJson,
   requireValidId,
 } from "@prismshadow/penguin-library-http/validate";
+import { isValidId } from "@prismshadow/penguin-core/plugin";
 import {
   agentHookIconRoute,
   agentSkillIconRoute,
+  findLibraryPlugin,
   pluginFiles,
   resolveLibraryPlugins,
   toAgentMcpServerItem,
@@ -273,13 +278,15 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     await deps.agentConfigService.requireExists(projectId, agentId);
     await deps.refuseSystemAgentInstall(projectId, agentId);
     const body = await readJson(c);
-    const names = optionalStringArray(body, "names") ?? [];
-    if (names.length === 0) throw badRequest("names must be a non-empty array.");
+    // Each a library plugin's name, or the npm package name it was installed as.
+    const refs = optionalStringArray(body, "names") ?? [];
+    if (refs.length === 0) throw badRequest("names must be a non-empty array.");
     const skipModules = body.skipModules === true;
     // Verify every name up front before writing anything: an unknown name, or an MCP server
     // name the Agent already has from someone else, rejects the whole request rather than
     // leaving a half-installed state.
-    const plugins = resolveLibraryPlugins(deps.library, names);
+    const plugins = resolveLibraryPlugins(deps.library, refs);
+    const names = plugins.map((p) => p.name);
     const root = deps.config.root;
     // Before the install: one that wrote a workbench into Agent State ahead of the move would
     // take its id, and the Agent's existing folder, data included, would stay in the old place.
@@ -321,13 +328,49 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     );
   });
 
-  // Owner only, unlike an install: it takes the plugin's workbenches with their data and
-  // history, which is the owner's call like deleting the Agent.
+  /**
+   * The plugin's name, or the npm package name the library knows it by (`@scope/name`, sent with
+   * its slash encoded): either is the one plugin. What is left must be a plugin name, the id its
+   * parts are kept under.
+   */
+  const pluginNameOf = (c: Parameters<typeof pathParam>[0]): string => {
+    const ref = pathParam(c, "name");
+    const name = findLibraryPlugin(deps.library, ref)?.name ?? ref;
+    if (!isValidId(name)) {
+      throw new HttpError(404, "not_found", "Resource does not exist or you do not have access.");
+    }
+    return name;
+  };
+
+  // The data the plugin's workbenches keep on the Agent, measured for the uninstall confirm,
+  // which keeps it unless asked to delete it.
+  app.get("/:name/data", async (c) => {
+    const projectId = requireValidId(c, "projectId");
+    const agentId = requireValidId(c, "agentId");
+    deps.access.requireProjectAccess(c.var.user.userId, projectId);
+    const name = pluginNameOf(c);
+    await deps.agentConfigService.requireExists(projectId, agentId);
+    const root = deps.config.root;
+    await migrateWorkbenches(agentDir(root, projectId, agentId));
+    const { workbenches } = await pluginPartsOn(
+      { root, library: deps.library },
+      projectId,
+      agentId,
+      name,
+    );
+    return c.json({
+      folders: await pluginDataOn(root, projectId, agentId, workbenches),
+    } satisfies PluginDataResponse);
+  });
+
+  // Owner only, unlike an install: it takes the plugin's workbenches with their history — and,
+  // with `?deleteData=1`, their data — which is the owner's call like deleting the Agent.
   app.delete("/:name", async (c) => {
     const projectId = requireValidId(c, "projectId");
     const agentId = requireValidId(c, "agentId");
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
-    const name = requireValidId(c, "name");
+    const name = pluginNameOf(c);
+    const deleteData = c.req.query("deleteData") === "1";
     await deps.agentConfigService.requireExists(projectId, agentId);
     const root = deps.config.root;
     // Workbenches in the layout before Agent State are found where they move to.
@@ -337,6 +380,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
       projectId,
       agentId,
       name,
+      { deleteData },
     );
     if (result === null) {
       throw new HttpError(
@@ -532,7 +576,7 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
   };
 
   app.get("/", async (c) => {
-    const { entries, failures, pending } = await listing();
+    const { entries, failures, pending, owners } = await listing();
     // Default `GET /` stays unfiltered so direct `?plugin=` detail views and installed-package
     // update checks never lose hidden `internal` / non-host-target rows. Callers performing
     // marketplace browsing opt into display filtering via `?browse=1` (or explicit
@@ -563,10 +607,13 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
     const plugins = (await Promise.all(visibleEntries.map((entry) => described(entry, here)))).map(
       (d) => {
         const archive = archives.find((a) => a.name === d.entry.name);
+        // Which source listed it: the install guide says where the plugin comes from.
+        const listedBy = owners.get(d.entry.name)?.source;
+        const entry = listedBy !== undefined ? { ...d.entry, listedBy } : d.entry;
         return archive === undefined
-          ? d.entry
+          ? entry
           : {
-              ...d.entry,
+              ...entry,
               offline: {
                 version: archive.version,
                 library: archive.library,

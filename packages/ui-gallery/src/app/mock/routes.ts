@@ -139,6 +139,7 @@ import type {
   AgentMcpServerItem,
   AgentPluginsInstallResponse,
   PluginUninstallResponse,
+  PluginDataResponse,
   PluginModuleAskResponse,
   PluginModuleRequestsResponse,
   PluginHoldersResponse,
@@ -344,6 +345,8 @@ router
         projectName: store.f.project.name ?? IDS.project,
         agentId: a.agentId,
         agentName: a.name ?? a.agentId,
+        // The demo's plugins keep no workbench data.
+        data: [],
       }));
     return {
       package: pkg,
@@ -2697,6 +2700,10 @@ router
       "content-disposition": `attachment; filename="${params.name}.zip"`,
     }),
   )
+  // The data a plugin's workbenches keep on the Agent: none in the demo, which has no workbenches.
+  .get("/api/projects/:projectId/agents/:agentId/plugins/:name/data", (): PluginDataResponse => ({
+    folders: [],
+  }))
   // A whole plugin at once, as the server does it: the Skills its library entry contributes, its
   // hook package and the MCP entries it installed (the demo has no workbenches).
   .delete(

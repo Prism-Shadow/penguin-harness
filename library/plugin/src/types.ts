@@ -22,6 +22,8 @@ export interface AgentMcpServerItem {
   target: string;
   /** The plugin that installed it; absent for an entry the user added. */
   plugin?: string;
+  /** That plugin's npm version when it installed the entry (display only); absent for an entry the user added, one written before the field, and from an older server. */
+  pluginVersion?: string;
   /** `${KEY}` references of its config that the Agent's vault does not hold (names only); empty = nothing to set up. */
   missingKeys: string[];
   /** It needs an OAuth sign-in, which this version cannot do: skipped at connect time. */
@@ -39,6 +41,8 @@ export interface HookItem {
   descriptionZh?: string;
   /** Version (`YYYY.MM.DD.N`; a copy installed before that spelling still carries `YYYY-MM-DD.N`); an empty string when the manifest carries none. */
   version: string;
+  /** The npm version of the plugin the package was installed from (hooks.json `plugin_version`, display only); absent on a copy installed before the field, one written by hand, and from an older server. */
+  pluginVersion?: string;
   /** The hook points the package answers at, e.g. `["stop"]`. */
   events: string[];
   /** The plugin's icon, written beside the manifest at install time and served at `GET …/agents/:a/hooks/:name/icon`; absent when there is none (the frontend draws the hook glyph). */
@@ -76,7 +80,11 @@ export interface MarketPopularity {
 
 /** What the market document says a plugin looks like. Every part is optional. */
 export interface PluginArt {
-  cover?: MarketImage;
+  /**
+   * The screenshot the plugin wears as its cover, one of `screenshots` (the document's opt-in
+   * `coverShot`); absent, the page draws the unified cover around the plugin's icon.
+   */
+  coverShot?: MarketImage;
   /**
    * A raster icon, for a plugin whose package is not on this server (an index row has none of its
    * own); once the package is here, the package's own icon is drawn instead.
@@ -94,10 +102,8 @@ export interface PluginArt {
 export interface MarketImage {
   /** The full rendition. */
   url: string;
-  /** The small rendition a card draws; absent, a card draws `url`. */
+  /** The small rendition a row draws; absent, the row draws `url`. */
   thumbUrl?: string;
-  /** The picture's dominant colour (`#rrggbb`): the field it fades in over. */
-  tone?: string;
 }
 
 /** A screenshot on a plugin's detail: a picture and what it shows. */
@@ -257,6 +263,11 @@ export interface PluginIndexEntry {
   integrity?: string;
   /** Where this version's release asset can be fetched from. */
   channels?: PluginIndexChannel[];
+  /**
+   * The source that listed this entry: `builtin` (the index this build embeds, or this server's
+   * own prefix) or the address of the `index.json` it came from. Absent on older servers.
+   */
+  listedBy?: string;
 }
 
 /** One place a version can be installed from. */
@@ -630,12 +641,40 @@ export interface PluginStatusCheck {
   page?: string;
 }
 
+/**
+ * One workbench data folder of a plugin on an Agent (`<agentDir>/app/data/<workbench>`), as an
+ * uninstall leaves it in place: the absolute path on the Agent's server, and what it holds —
+ * regular files counted and their bytes summed, links never followed. `complete` is false when the
+ * count stopped at its bound (see plugin-data.ts): the figures are then at least that much.
+ */
+export interface PluginDataFolder {
+  workbench: string;
+  path: string;
+  files: number;
+  bytes: number;
+  complete: boolean;
+}
+
+/**
+ * GET /api/projects/:p/agents/:a/plugins/:name/data (Project members): the data folders of the
+ * plugin's workbenches on the Agent that hold anything, for the uninstall confirm — an uninstall
+ * keeps them unless asked to delete them (`?deleteData=1`). Empty when there are none.
+ */
+export interface PluginDataResponse {
+  folders: PluginDataFolder[];
+}
+
 /** One Agent that carries a plugin, as the server-uninstall confirm names it. */
 export interface PluginHolder {
   projectId: string;
   projectName: string;
   agentId: string;
   agentName: string;
+  /**
+   * The data folders of the plugin's workbenches on this Agent, which the uninstall keeps unless
+   * asked to delete them. Absent from a server older than that rule, whose uninstall deletes them.
+   */
+  data?: PluginDataFolder[];
 }
 
 /**
@@ -730,6 +769,8 @@ export interface SkillMetadataItem {
   icon?: IconRef;
   /** The skill's own dated version (`YYYY.MM.DD.N`, frontmatter version; a copy installed before that spelling still carries `YYYY-MM-DD.N`); an empty string when the frontmatter carries none or a malformed one. */
   version: string;
+  /** The npm version of the plugin the skill came with (frontmatter `plugin_version`, display only); absent on a copy installed before the field, a skill the user wrote, and from an older server. */
+  pluginVersion?: string;
 }
 
 /** A quick start: a prompt pre-filled into a new-chat draft — never sent by the page. */
@@ -1013,14 +1054,20 @@ export interface PluginModuleRequestView {
 
 /**
  * DELETE /api/admin/plugins?package=… (admin): uninstalls the plugin from every Agent here, then
- * from this server. 409 `plugin_shipped`, 404 `plugin_not_installed`, 409 `plugin_shared` (a
- * Project's shared table lists it), 409 `module_failed`, 500 `plugin_remove_failed`.
+ * from this server. Each Agent's workbench data stays unless `&deleteData=1` (see
+ * PluginUninstallResponse). 409 `plugin_shipped`, 404 `plugin_not_installed`, 409 `plugin_shared`
+ * (a Project's shared table lists it), 409 `module_failed`, 500 `plugin_remove_failed`.
  */
 export interface PluginServerUninstallResponse {
   package: string;
   plugin: string | null;
-  /** Each Agent it was uninstalled from, with the parts that could not be removed. */
-  agents: Array<PluginHolder & { failed?: PluginUninstallResponse["failed"] }>;
+  /** Each Agent it was uninstalled from, with the parts that could not be removed and the data kept. */
+  agents: Array<
+    PluginHolder & {
+      failed?: PluginUninstallResponse["failed"];
+      keptData?: PluginUninstallResponse["keptData"];
+    }
+  >;
 }
 
 /**
@@ -1030,6 +1077,10 @@ export interface PluginServerUninstallResponse {
  * (`agent_state/hooks/<name>/`), and every Skill whose name the library plugin contributes (none
  * when the plugin has left the library). A part that fails is reported in `failed` and the rest
  * are still removed; nothing is rolled back. Nothing to remove is 404 `plugin_not_installed`.
+ *
+ * A removed workbench's data folder (`<agentDir>/app/data/<workbench>`) stays, listed in
+ * `keptData`, so installing the plugin again finds it; `?deleteData=1` deletes it with the
+ * workbench. Its cache and runtime folders go either way.
  */
 export interface PluginUninstallResponse {
   removed: {
@@ -1043,6 +1094,8 @@ export interface PluginUninstallResponse {
     name: string;
     error: string;
   }>;
+  /** The data folders left in place, by workbench, with their absolute paths; absent when none. */
+  keptData?: Array<{ workbench: string; path: string }>;
 }
 
 /**
@@ -1101,7 +1154,8 @@ export interface PluginInstallRequest {
 }
 
 export interface AgentPluginsInstallResponse {
-  workbenches?: Array<{ name: string; plugin: string; version: string }>;
+  /** Each plugin workbench's install receipt; `pluginVersion` is the plugin's npm version it recorded (absent before the field). */
+  workbenches?: Array<{ name: string; plugin: string; version: string; pluginVersion?: string }>;
   skills: SkillMetadataItem[];
   hooks: HookItem[];
   /** The Agent's MCP servers after the install (a plugin's servers join its `tools.mcpServers`). A server name the Agent already has from someone else is 409 `mcp_server_name_taken`, nothing installed. */

@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-workbench",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "description": "The workbenches domain: what a workbench is as the server holds it and shows it, the request/response pair its main handler speaks, and the host surface a workbench's SDK calls. A library package - the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
@@ -139,7 +139,9 @@
     "./web": "./src/web/index.ts",
     "./web/app-center/app-center-page": "./src/web/app-center/app-center-page.tsx",
     "./web/app-center/app-center-windows": "./src/web/app-center/app-center-windows.tsx",
+    "./web/app-center/app-search": "./src/web/app-center/app-search.ts",
     "./web/app-center/arrangement": "./src/web/app-center/arrangement.ts",
+    "./web/app-center/recent-apps": "./src/web/app-center/recent-apps.ts",
     "./web/app-center/legacy-benchmark-redirect": "./src/web/app-center/legacy-benchmark-redirect.tsx",
     "./web/app-center/system-app-page": "./src/web/app-center/system-app-page.tsx",
     "./web/app-center/tile-drag": "./src/web/app-center/tile-drag.ts",

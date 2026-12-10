@@ -258,6 +258,7 @@ export function PluginsTab({
           lists.installed,
           lists.workbenches.workbenches,
           agent?.pluginUpdates ?? [],
+          agent?.pluginsAhead ?? [],
         );
 
   /** Which plugin each part came from, for the rows' marks and their removals' notes. */

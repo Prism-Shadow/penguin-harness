@@ -1,12 +1,10 @@
 /**
- * The Plugins page's pieces, rendered: the header actions with the grouping select, a card's
- * actions by kind and role, a server module's confirm, and the detail dialog's sections by kind.
+ * The Plugins page's pieces, rendered: the header actions, a card's actions by kind and role, a
+ * server module's confirm, and the detail dialog's sections by kind.
  *
- * - A member sees the search box, and neither Import plugin nor
- *   Settings; an admin sees, after it, Import plugin and then Settings, with their words.
- * - Choosing a grouping in the header regroups the cards that way.
- * - The grouping select shows the chosen grouping as its own phrase, and keeps an accessible name
- *   for what it groups.
+ * - The header holds the search box, the list / cards switch, an admin's "Import plugin" button
+ *   with its words, and one overflow menu that no longer lists import; no grouping or sort
+ *   select. A member gets no Import button.
  * - A server module's card offers an admin Install, or Remove once listed, each with its words;
  *   a member gets the card read-only — its status, and no way to change the server.
  * - A library plugin's card offers any member quick start and "Install on Agent".
@@ -38,7 +36,7 @@
  * - Installing a plugin with a stdio server asks first, and the question shows the command; an
  *   install of several plugins at once (a bulk update, a new Agent's plugins) names each plugin
  *   that runs one, with its commands.
- * - In the install flow, an Agent whose copy waits for vault values says which; its owner gets
+ * - In the detail's 「已安装到」, an Agent whose copy waits for vault values says which; its owner gets
  *   Set up, a member is told the owner sets them. Only the owner may uninstall: a member reads
  *   "Installed" with no Uninstall behind it. Saving writes the vault with every existing
  *   key kept, the new values added, an empty field left out.
@@ -47,18 +45,12 @@
  * Rendered to static markup inside the locale provider, as `owner-only-actions.test.ts` renders
  * its cards. Static markup has no layout, so how the header row wraps on a phone is not here.
  */
-import {
-  createElement,
-  isValidElement,
-  type FunctionComponent,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { createElement, type FunctionComponent } from "react";
+import { ShowcaseLayoutToggle } from "@prismshadow/penguin-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { PluginIndexEntry, PluginItem } from "@prismshadow/penguin-server/api";
 import {
-  InstallRow,
   ModuleApplyBody,
   PluginCard,
   pluginArchiveUrl,
@@ -74,23 +66,16 @@ import {
   type PluginDetailHead,
   type ReadmeState,
 } from "@prismshadow/penguin-library-plugin/web/plugin-detail";
-import {
-  groupRows,
-  rowMatches,
-  type PluginGroupBy,
-  type PluginRow,
-} from "@prismshadow/penguin-library-plugin/web/plugin-groups";
+import { rowMatches, type PluginRow } from "@prismshadow/penguin-library-plugin/web/plugin-groups";
 import {
   PluginStatusMark,
   rowTitle,
   webLink,
 } from "@prismshadow/penguin-library-plugin/web/plugin-marks";
 import type { PluginStatus } from "@prismshadow/penguin-library-plugin/web/plugin-status";
-import {
-  IncompatibleNotice,
-  PluginsHeaderActions,
-  PluginsListControls,
-} from "@prismshadow/penguin-library-plugin/web/plugins-page";
+import { PluginsHeaderActions } from "@prismshadow/penguin-library-plugin/web/plugins-page";
+import { MarketOverflowMenu } from "@prismshadow/penguin-library-plugin/web/market-overflow-menu";
+import { InstalledOnSection } from "@prismshadow/penguin-library-plugin/web/plugin-installed-on";
 import { setActiveStrings, en, LocaleProvider } from "@prismshadow/penguin-web/internal";
 import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
@@ -128,48 +113,50 @@ const text = (html: string) =>
     .replace(/&amp;/g, "&")
     .replace(/\s+/g, " ");
 
-/** Every element in a tree of plain elements, depth first, its children (and lists of them) followed. */
-const elements = (node: ReactNode): ReactElement<Record<string, unknown>>[] => {
-  if (Array.isArray(node)) return node.flatMap(elements);
-  if (!isValidElement(node)) return [];
-  const element = node as ReactElement<Record<string, unknown>>;
-  return [element, ...elements(element.props.children as ReactNode)];
-};
-
-type HeaderProps = Parameters<typeof PluginsHeaderActions>[0];
-const headerProps = (overrides: Partial<HeaderProps> = {}): HeaderProps => ({
-  query: "",
-  onQuery: () => undefined,
-  isAdmin: false,
-  machinePicker: null,
-  onOpenSettings: () => undefined,
-  onImport: () => undefined,
-  ...overrides,
-});
-const header = (isAdmin: boolean) => inLocale(PluginsHeaderActions, headerProps({ isAdmin }));
+const header = (
+  menu: Partial<Parameters<typeof MarketOverflowMenu>[0]> = {},
+  onImport?: () => void,
+) =>
+  inLocale(PluginsHeaderActions, {
+    query: "",
+    onQuery: () => undefined,
+    ...(onImport !== undefined ? { onImport } : {}),
+    toggle: createElement(ShowcaseLayoutToggle, {
+      value: "list",
+      onChange: () => undefined,
+      labels: {
+        group: en.plugins.layoutLabel,
+        cards: en.plugins.cardsLayout,
+        list: en.plugins.listLayout,
+      },
+    }),
+    menu: createElement(MarketOverflowMenu, {
+      machines: null,
+      incompatible: { hidden: 0, on: true, onToggle: () => undefined },
+      batch: null,
+      ...menu,
+    }),
+  });
 
 describe("the plugins page header", () => {
-  it("offers a member the search box, and neither Import plugin nor Settings", () => {
-    const html = header(false);
+  it("holds the search box, the list / cards switch, an admin's Import plugin and one overflow menu", () => {
+    const html = header({ onOpenSources: () => undefined }, () => undefined);
     expect(html).toContain(`aria-label="${en.plugins.searchPlaceholder}"`);
     expect(html).not.toContain(`aria-label="${en.plugins.groupByLabel}"`);
+    expect(html).not.toContain(`aria-label="${en.plugins.sortLabel}"`);
+    // The switch's two icons, Import with its words, and the menu's trigger.
+    expect([...html.matchAll(/<button/g)]).toHaveLength(4);
+    expect(html).toContain(`aria-label="${en.plugins.listLayout}"`);
+    expect(html).toContain(`aria-label="${en.plugins.cardsLayout}"`);
+    expect(html).toContain(`aria-label="${en.plugins.market.more}"`);
+    expect(buttonWords(html)).toContain(en.plugins.importPlugin);
+  });
+
+  it("offers a member no Import, and no overflow menu with nothing in it", () => {
+    const html = header();
     expect(buttonWords(html)).not.toContain(en.plugins.importPlugin);
-    expect(buttonWords(html)).not.toContain(en.plugins.openSettings);
+    expect(html).not.toContain(`aria-label="${en.plugins.market.more}"`);
   });
-
-  it("offers an admin, after the search box, Import plugin and then Settings", () => {
-    const html = header(true);
-    const search = html.indexOf(`aria-label="${en.plugins.searchPlaceholder}"`);
-    expect(search).toBeGreaterThanOrEqual(0);
-    expect(buttonWords(html)).toEqual([en.plugins.importPlugin, en.plugins.openSettings]);
-  });
-});
-
-it("counts incompatible plugins while keeping the catalog visible", () => {
-  expect(text(inLocale(IncompatibleNotice, { unsatisfied: 2 }))).toContain(
-    en.plugins.unsatisfiedNotice(2),
-  );
-  expect(inLocale(IncompatibleNotice, { unsatisfied: 0 })).toBe("");
 });
 
 const BWRAP: PluginIndexEntry = {
@@ -312,77 +299,96 @@ describe("a library plugin's card", () => {
   });
 });
 
-describe("the market’s versioned actions", () => {
-  const current = { marketCard: true, currentAgentId: "alice", showPackageUpdates: true };
-  it("offers a verified package update before applying the new resources to the Agent", () => {
-    const newer = {
+describe("the market row's one action", () => {
+  const market = {
+    marketCard: true,
+    currentAgentId: "alice",
+    showPackageUpdates: true,
+    onOpenChat: () => undefined,
+  };
+  const alice = {
+    key: "alice",
+    agent: { agentId: "alice", name: "Alice" },
+    machine: null,
+  } as unknown as PluginCardProps["targets"][number];
+  /** The action buttons a row offers, as `kind: words`. */
+  const actions = (html: string) =>
+    [...html.matchAll(/<button[^>]*data-market-action="([^"]+)"[^>]*>([^<]*)</g)].map(
+      (m) => `${m[1]}: ${m[2]}`,
+    );
+  const installedOnAlice = new Map([
+    [
+      "alice",
+      { skills: new Map([["data-analysis", "2026.10.04.1"]]), hooks: new Map(), mcp: new Map() },
+    ],
+  ]);
+
+  it("offers Install, and nothing else, for a plugin no Agent has", () => {
+    const html = card(libraryRow, false, { ...market, targets: [alice] });
+    expect(actions(html)).toEqual(["install: Install"]);
+    expect(html).toContain(`aria-label="${en.plugins.market.installNamed("data-analysis")}"`);
+    expect(buttonText(html, `${en.skills.quickInvoke} data-analysis`)).toBeUndefined();
+  });
+
+  it("offers Open once an Agent carries it, naming the Agent it opens with", () => {
+    const html = card(libraryRow, false, {
+      ...market,
+      targets: [alice],
+      installed: installedOnAlice,
+      usage: { usedBy: ["alice"], behind: [], lastSeen: [] },
+    });
+    expect(actions(html)).toEqual([`open: ${en.plugins.openApp}`]);
+    // No workbench: Open starts a chat with the Agent, and says so.
+    expect(html).toContain(en.plugins.market.openChatWith("Alice"));
+    expect(text(html)).toContain(en.plugins.usedByAgents(1));
+  });
+
+  it("reads Installed for a running server module, and offers Install for one not running", () => {
+    const running = card(moduleRow("active"), true, market);
+    expect(actions(running)).toEqual([]);
+    expect(text(running)).toContain(en.plugins.market.installed);
+    expect(actions(card(moduleRow("none"), true, market))).toEqual(["install: Install"]);
+  });
+
+  it("holds a member's Install on a server package, saying only an admin changes the server", () => {
+    const row = moduleRow("none", false);
+    row.module!.entry = {
       ...BWRAP,
-      version: "1.1.0",
-      localInstall: { version: "1.0.0", libraryOnly: true, updateAvailable: true },
+      offline: { version: BWRAP.version, library: false, modules: true },
     };
-    const row = {
-      ...libraryRow,
-      module: { specifier: newer.name, state: "none" as const, shipped: false, entry: newer },
+    const html = card(row, false, market);
+    const tag = /<button[^>]*data-market-action="install"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(tag).toContain('disabled=""');
+    expect(tag).toContain(en.plugins.installModel.adminOnly);
+  });
+
+  it("shows no action while an Agent's list is still coming, and says an update waits in the meta line", () => {
+    expect(actions(card(libraryRow, false, { ...market, pending: true }))).toEqual([]);
+    const behind = card(libraryRow, false, {
+      ...market,
+      targets: [alice],
+      installed: installedOnAlice,
+      usage: { usedBy: ["alice"], behind: ["alice"], lastSeen: [] },
+    });
+    expect(text(behind)).toContain(en.plugins.market.updatable);
+    expect(actions(behind)).toEqual([`open: ${en.plugins.openApp}`]);
+  });
+
+  it("says in the meta line that this build cannot fully run it, the reason on hover", () => {
+    const base = moduleRow("active");
+    const row: PluginRow = {
+      ...base,
+      module: { ...base.module!, unsatisfied: "needs a newer sandbox" },
     };
-    const html = card(row, true, current);
-    expect(buttonWords(html).slice(-2)).toEqual(["Update to v1.1.0", "Quick start"]);
-    expect(html).toContain('class="showcase-card-version">v1.0.0</span>');
-    expect(html).toContain(en.plugins.quickStartAfterInstall);
+    const html = card(row, true, market);
+    expect(text(html)).toContain(en.plugins.market.cannotRunHere);
+    expect(html).toContain(`data-tooltip="${en.plugins.runsPartly("needs a newer sandbox")}"`);
   });
-  it("offers to update a reachable Agent other than the current one", () => {
-    for (const layout of ["cover", "row"] as const) {
-      const usage = { usedBy: ["bob"], behind: ["bob"] };
-      expect(buttonWords(card(libraryRow, true, { ...current, layout, usage })).at(-2)).toBe(
-        en.skills.updateAction,
-      );
-      expect(
-        buttonWords(
-          card(libraryRow, true, { ...current, layout, usage: { ...usage, lastSeen: ["bob"] } }),
-        ).at(-2),
-      ).toBe(en.plugins.marketAgentInstalls(1));
-    }
-  });
-  it("only enables a demo on the Agent that carries it", () => {
-    const installed = new Map([
-      [
-        "alice",
-        { skills: new Map([["data-analysis", "2026.10.04.1"]]), hooks: new Map(), mcp: new Map() },
-      ],
-    ]);
-    const usage = { usedBy: ["alice"], behind: [], lastSeen: [] };
-    const ready = card(libraryRow, false, { ...current, installed, usage });
-    expect(buttonWords(ready).slice(-2)).toEqual(["Installed on 1 Agent", "Quick start"]);
-    expect(ready).toContain(en.plugins.quickStartHint);
-    expect(ready).toContain('class="showcase-card-version">v0.2.13</span>');
-    // Another Agent has it: the count alone, never Install beside it; the demo waits.
-    const other = card(libraryRow, false, { ...current, installed, usage, currentAgentId: "bob" });
-    expect(buttonWords(other).slice(-2)).toEqual(["Installed on 1 Agent", "Quick start"]);
-    expect(other).toContain(en.plugins.quickStartAfterInstall);
-  });
-  it("distinguishes a running server plugin from a shipped or downloaded package", () => {
-    for (const layout of ["row", "cover"] as const) {
-      const props = { ...current, layout };
-      expect(buttonWords(card(moduleRow("active"), true, props)).at(-2)).toBe(
-        "Installed on server",
-      );
-      expect(buttonWords(card(moduleRow("none"), true, props)).at(-2)).toBe("Install");
-      expect(buttonWords(card(libraryRow, true, props)).at(-2)).toBe("Install");
-      const usage = { usedBy: ["alice", "bob"], behind: [], lastSeen: [] };
-      expect(buttonWords(card(libraryRow, true, { ...props, usage })).at(-2)).toBe(
-        "Installed on 2 Agents",
-      );
-    }
-  });
-  it("keeps a workbench with no example readable in both layouts", () => {
-    const row = {
-      ...libraryRow,
-      library: { ...LIBRARY, skills: [], workbenches: [{ name: "slides", version: "1" }] },
-    };
-    for (const layout of ["cover", "row"] as const) {
-      const html = card(row as PluginRow, true, { ...current, layout });
-      expect(html).toContain(en.plugins.noQuickAction);
-      expect(html).toMatch(/<button[^>]*disabled[^>]*aria-label="Quick start/);
-    }
+
+  it("keeps the same one action on the card view", () => {
+    const html = card(libraryRow, false, { ...market, layout: "cover", targets: [alice] });
+    expect(buttonWords(html).filter((w) => w === "Install")).toHaveLength(1);
+    expect(buttonWords(html)).not.toContain(en.skills.quickInvoke);
   });
 });
 
@@ -436,59 +442,6 @@ describe("installing a server module", () => {
     const cost = html.indexOf(en.plugins.applyConfirmWarning(true));
     expect(body).toBeGreaterThanOrEqual(0);
     expect(cost).toBeGreaterThan(body);
-  });
-});
-
-describe("the grouping select", () => {
-  const rows = [libraryRow, moduleRow("none")];
-  const statusOf = (row: PluginRow): PluginStatus =>
-    row.library !== undefined ? "installed" : "available";
-  const categories = [
-    { id: "office-productivity", title: "Office Productivity" },
-    { id: "sandbox", title: "Agent Sandbox" },
-  ];
-
-  /** Picks the option showing `words` in the select named `name`, as a reader choosing it would. */
-  const choose = (tree: ReactNode, name: string, words: string) => {
-    const select = elements(tree).find((el) => el.props["aria-label"] === name);
-    const option = elements(select?.props.children as ReactNode).find(
-      (el) => el.type === "option" && el.props.children === words,
-    );
-    if (select === undefined || option === undefined) throw new Error(`no "${words}" in ${name}`);
-    (select.props.onChange as (e: { target: { value: unknown } }) => void)({
-      target: { value: option.props.value },
-    });
-  };
-
-  const controls = (overrides: Partial<Parameters<typeof PluginsListControls>[0]> = {}) => ({
-    groupBy: "category" as PluginGroupBy,
-    onGroupBy: () => undefined,
-    sort: "featured" as const,
-    sorts: ["featured", "recent", "used", "name"] as const,
-    onSort: () => undefined,
-    locale: "en" as const,
-    ...overrides,
-  });
-
-  it("choosing to group by status at the tab row's end regroups the cards by status", () => {
-    let chosen: PluginGroupBy = "category";
-    const tree = PluginsListControls(
-      controls({
-        onGroupBy: (by) => {
-          chosen = by;
-        },
-      }),
-    );
-    choose(tree, en.plugins.groupByLabel, en.plugins.groupBy.status);
-    expect(groupRows(rows, statusOf, chosen, categories).map((group) => group.id)).toEqual([
-      "installed",
-      "available",
-    ]);
-  });
-
-  it("shows the chosen grouping as its own phrase, under a name that says what it groups", () => {
-    const html = inLocale(PluginsListControls, controls({ groupBy: "status" }));
-    expect(buttonText(html, en.plugins.groupByLabel)).toBe(en.plugins.groupBy.status);
   });
 });
 
@@ -784,37 +737,36 @@ describe("a plugin's MCP servers", () => {
     expect(inLocale(StdioDisclosure, { plugins: [LIBRARY] })).toBe("");
   });
 
-  it("names the values an Agent's copy waits for, and offers its owner Set up and Uninstall", () => {
-    const row = (isOwner: boolean) =>
-      inLocale(InstallRow, {
-        targetKey: "default_agent",
-        radioGroup: "agents",
-        selected: true,
-        onSelect: () => undefined,
-        onDone: () => undefined,
-        agentId: "default_agent",
-        name: "General Agent",
-        installed: true,
-        outdated: false,
-        mcp: { missingKeys: ["MAIL_CLIENT_SECRET"], signIn: true },
+  it("names the values an Agent's copy waits for in the detail, and offers its owner Set up and Uninstall", () => {
+    const section = (isOwner: boolean) =>
+      inLocale(InstalledOnSection, {
+        rows: [
+          {
+            key: "default_agent",
+            agentId: "default_agent",
+            name: "General Agent",
+            machine: null,
+            outdated: false,
+            mcp: { missingKeys: ["MAIL_CLIENT_SECRET"], signIn: true },
+            held: null,
+          },
+        ],
         isOwner,
-        onToggle: () => undefined,
         onUpdate: () => undefined,
         onSetUp: () => undefined,
+        onUninstall: () => undefined,
       });
-    const owner = row(true);
-    expect(buttonText(owner, `${en.plugins.setUp} default_agent`)).toBe(en.plugins.setUp);
+    const owner = section(true);
+    expect(buttonText(owner, `${en.plugins.setUp} General Agent`)).toBe(en.plugins.setUp);
     expect(owner).toContain(
       `${en.plugins.mcpNeedsSetup(["MAIL_CLIENT_SECRET"])} · ${en.plugins.mcpSetUpWhere}`,
     );
-    expect(buttonText(owner, `${en.skills.uninstall} default_agent`)).toContain(
-      en.skills.uninstall,
-    );
-    const member = row(false);
-    expect(buttonText(member, `${en.plugins.setUp} default_agent`)).toBeUndefined();
-    // Uninstalling is the owner's alone: a member reads that it is installed and nothing more.
-    expect(buttonText(member, `${en.skills.uninstall} default_agent`)).toBeUndefined();
-    expect(member).toContain(en.plugins.installModel.addedToAgent);
+    expect(buttonText(owner, `${en.skills.uninstall} General Agent`)).toBe(en.skills.uninstall);
+    const member = section(false);
+    expect(buttonText(member, `${en.plugins.setUp} General Agent`)).toBeUndefined();
+    // Uninstalling is the owner's alone: a member sees who has it and nothing more.
+    expect(buttonText(member, `${en.skills.uninstall} General Agent`)).toBeUndefined();
+    expect(text(member)).toContain("General Agent");
     expect(member).toContain(
       `${en.plugins.mcpNeedsSetup(["MAIL_CLIENT_SECRET"])} · ${en.plugins.mcpSetUpByOwner}`,
     );

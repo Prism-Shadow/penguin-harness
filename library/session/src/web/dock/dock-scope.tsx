@@ -12,24 +12,18 @@ import {
  * every page). The docks belong to the conversation they were arranged in, so switching Sessions
  * switches the arrangement with it (dock-state.ts). The draft page's route id ("new" / a parked
  * draft id), qualified by its Project, is a scope of its own, handed to the Session the first
- * send creates; pages with no Session scope to a placeholder. The modules listening on
- * `DockModule.scopeListeners` hear of each change first (dock-listeners.ts). Layout effect, not a
- * plain one: it has to land before the chat page's docks paint, or the outgoing conversation's
- * docks flash on the incoming one.
+ * send creates; pages with no Session scope to a placeholder. A Session's paired tool page takes
+ * its tab here; it brings a dock the user put away back only when the user asked for it. The
+ * modules listening on `DockModule.scopeListeners` hear of each change first (dock-listeners.ts).
+ * Layout effect, not a plain one: it has to land before the chat page's docks paint, or the
+ * outgoing conversation's docks flash on the incoming one.
  */
 import { useLayoutEffect, useRef } from "react";
 import { useLocation, useMatch } from "react-router";
 
 import { announceDockScope } from "./dock-listeners";
 
-import {
-  setDockScope,
-  openDockPage,
-  activateTab,
-  panelDock,
-  detachDockPage,
-  setDockFullscreen,
-} from "./dock-state";
+import { setDockScope, attachDockPage, detachDockPage, setDockFullscreen } from "./dock-state";
 
 export function DockScope() {
   const sessionRoute = useMatch("/chat/:sessionId")?.params.sessionId;
@@ -57,6 +51,8 @@ export function DockScope() {
   const appId = pair ? pair.app.id : null;
   const existingPanel = pair ? existingDockPanel(pair.app) : null;
   const previousScope = useRef<string | null>(null);
+  const paired = useRef({ workspace, session: pair ? pair.session : undefined });
+  paired.current = { workspace, session: pair ? pair.session : undefined };
   const { currentProject } = useProject();
   useLayoutEffect(() => {
     const projectId = currentProject?.projectId ?? null;
@@ -72,8 +68,11 @@ export function DockScope() {
     if (!appId || !scope) return;
     const key = dockPageKey(appId);
     detachDockPage(key, owner!);
-    if (!panelDock(key) || sameScope) openDockPage(key, existingPanel);
-    else activateTab(key);
+    if (attachDockPage(key, existingPanel, sameScope)) return;
+    // The tool stays in a dock the user put away, so its pane is out of sight: the conversation
+    // keeps the focus, and with it the floating button that opens the dock again.
+    const { workspace: shell, session } = paired.current;
+    if (shell && session && shell.layout.focus !== session.id) shell.focus(session);
   }, [appId, existingPanel, scope, windowKey]);
   useLayoutEffect(() => {
     if (!appId || location.state?.fullScreenSessionTool !== appId) return;
