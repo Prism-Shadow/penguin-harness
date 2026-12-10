@@ -13,13 +13,15 @@ import {
   PlanTitle,
 } from "@prismshadow/penguin-kit"
 
+import { tokenRefresh } from "../blocks/demo-data"
+
 const steps = [
   "Start the refresh 30 seconds before expiry",
   "Retry a 401 once, with the new token",
   "Add a test that moves the clock past expiry",
 ]
 
-const files = ["src/auth/refresh.ts", "src/api/client.ts", "src/auth/refresh.test.ts"]
+const files = tokenRefresh.files.map((f) => f.path)
 
 // Each approve button names how the agent runs next, so "yes" never changes the mode by surprise.
 export function PatternPlanPreview() {

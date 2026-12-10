@@ -36,7 +36,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 3. Mark a task that waits for the person as Waiting for approval, never as still running. Count those in the app’s badge (desktop) or the tab title (web).
 4. Notify only when a task needs the person, finishes or fails. Never for a step.
 5. On desktop, notify through the system. On the web, change the tab title and, if the tab is open, show a toast. Ask before enabling browser notifications.
-6. The notification says what the task needs: “Allow `npm publish`?”. Clicking it opens the task at that question.
+6. The notification says what the task needs: “Allow `pnpm publish`?”. Clicking it opens the task at that question.
 7. Open a finished task on its summary: the changed files, the checks that ran, and “Review changes”. Fold its steps below.
 
 ## Copy

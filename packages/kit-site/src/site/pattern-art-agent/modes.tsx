@@ -1,6 +1,7 @@
 import { CheckIcon, ChevronDownIcon, ShieldCheckIcon, ShieldIcon, ShieldOffIcon, ShieldXIcon } from "lucide-react"
 import { Button, cn, Kbd, PromptInputButton, Tool, ToolHeader, ToolTitle } from "@prismshadow/penguin-kit"
 
+import { tokenRefresh } from "../../blocks/demo-data"
 import { floating, Line } from "../pattern-art"
 import { AgentSays, C, Composer, Pane, StateStage, UserSays, useT } from "./common"
 
@@ -114,7 +115,7 @@ function AllowedCall() {
       <Tool state="output-available">
         <ToolHeader>
           <ToolTitle>
-            {t("Ran", "运行了")} <C>npm test</C>
+            {t("Ran", "运行了")} <C>{tokenRefresh.testCommand}</C>
           </ToolTitle>
         </ToolHeader>
       </Tool>
@@ -156,10 +157,10 @@ function Decisions() {
       cmd: leak,
       why: t("sends a secret file to an unknown host", "把机密文件发到未知主机"),
     },
-    { ok: true, cmd: "npm test", why: t("runs the project’s tests", "运行项目自己的测试") },
+    { ok: true, cmd: tokenRefresh.testCommand, why: t("runs the project’s tests", "运行项目自己的测试") },
     {
       ok: true,
-      cmd: "git push origin fix/refresh",
+      cmd: `git push origin ${tokenRefresh.branch}`,
       why: t("pushes a branch the agent created", "推送 Agent 自己建的分支"),
     },
     {
@@ -167,7 +168,7 @@ function Decisions() {
       cmd: "rm -rf ~/.cache",
       why: t("deletes files outside the project", "删除项目以外的文件"),
     },
-    { ok: true, cmd: "npm install zod", why: t("adds a package from npm", "从 npm 安装一个包") },
+    { ok: true, cmd: "pnpm add zod", why: t("adds a package from the registry", "从包仓库添加依赖") },
   ]
   return (
     <Pane className="text-sm">

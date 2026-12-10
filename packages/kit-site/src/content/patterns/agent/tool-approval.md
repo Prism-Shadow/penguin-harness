@@ -43,7 +43,7 @@ How a call is decided:
 3. Show the exact operation: the full command, path or URL, verbatim, in a code block. Never only the agent's summary of it. If the arguments change after the question appears, withdraw it and ask again.
 4. Start the scope at "Only this time". The person widens it; never preselect a wider scope.
 5. Offer only the scopes the runtime keeps: this call, this session (kept in memory, gone when the session ends), this project (saved to the project's rules) and every project (saved to the person's rules).
-6. For any scope wider than this session, name the rule it saves, in mono, and show commands it would and would not match. Save the narrowest rule that covers the request: the program and its subcommand, then `*` after a space, so `Bash(npm test *)` matches `npm test -- src/auth` and not `npm testing`.
+6. For any scope wider than this session, name the rule it saves, in mono, and show commands it would and would not match. Save the narrowest rule that covers the request: the program and its subcommand, then `*` after a space, so `Bash(pnpm test *)` matches `pnpm test src/auth` and not `pnpm testing`.
 7. Split a compound command (`&&`, `;`, `|`) and check each part. An "always" approval saves one rule per part, and the preview lists each.
 8. When several calls wait, show each as its own question with its own command. Approve several at once only for calls of the same tool, at "Only this time", with every command listed, and with Deny all beside Approve all.
 
@@ -55,7 +55,7 @@ Keyboard and focus:
 
 After the decision:
 
-12. Replace the buttons with one line that says what was decided and for how far: "Allowed for this session", "Allowed in this project, and saved `Bash(npm test *)`".
+12. Replace the buttons with one line that says what was decided and for how far: “Allowed for this session”, “Allowed in this project, and saved `Bash(pnpm test *)`”.
 13. A question never times out into Allowed. If the run stops first, say the call was not decided.
 14. List every saved rule in one place, with its effect, its pattern and where it is saved. Removing a rule applies from the next call, and offers Undo in a toast.
 15. A mode (Allow edits, plan mode) changes which calls ask, never what a deny rule blocks.
@@ -84,7 +84,7 @@ After the decision:
 
 ## References
 
-- Claude Code, [Permissions](https://code.claude.com/docs/en/permissions): deny, then ask, then allow, first match wins; rule syntax like `Bash(npm test *)`; where rules are saved.
+- Claude Code, [Permissions](https://code.claude.com/docs/en/permissions): deny, then ask, then allow, first match wins; rule syntax like `Bash(pnpm test *)`; where rules are saved.
 - Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): modes that change which calls ask.
 - Visual Studio Code, [Use tools with agents](https://code.visualstudio.com/docs/agents/run/tools): approve once, for the session, the workspace or always, and resetting approvals.
 - Cursor, [Agent modes](https://docs.cursor.com/agent/modes): run modes and an allow list. The address now redirects to Cursor's new documentation.

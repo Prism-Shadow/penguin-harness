@@ -30,7 +30,7 @@ The summary itself streams as the last `TEXT_MESSAGE_START` … `TEXT_MESSAGE_EN
 ## Behaviour rules
 
 1. End a turn that changed something with three groups, in this order: Verified, Assumed, Skipped. Leave out an empty group.
-2. Under Verified, name each check: the command or the action, and its result (“Ran `npm test`: 24 passed”). Link it to its tool line.
+2. Under Verified, name each check: the command or the action, and its result (“Ran `pnpm test src/auth`: 24 passed”). Link it to its tool line.
 3. Only a check that ran in this turn and passed is verified. Never “I verified that everything works”.
 4. Under Assumed, say what the agent took as true and what it rests on (“per `.env.example`”).
 5. Under Skipped, list every check that applies and didn't run, with the reason. Never leave a skipped check out.

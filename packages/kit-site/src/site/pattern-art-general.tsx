@@ -1637,8 +1637,8 @@ function TerminalDock({ stopKeys }: { stopKeys: string[] }) {
         <LogViewContent
           lines={
             stole
-              ? ["$ npm run dev", "  ready on http://localhost:5173", "  page reload src/App.tsx"]
-              : ["$ npm run dev", "  ready on http://localhost:5173", "^C", "$"]
+              ? ["$ pnpm dev", "  ready on http://localhost:5173", "  page reload src/App.tsx"]
+              : ["$ pnpm dev", "  ready on http://localhost:5173", "^C", "$"]
           }
           aria-label={t("Terminal", "终端")}
         />

@@ -24,17 +24,15 @@ import {
   Status,
 } from "@prismshadow/penguin-kit"
 
+import { tokenRefresh } from "../../blocks/demo-data"
 import { Line, Pin } from "../pattern-art"
 import { AgentSays, C, Pane, UserSays, useT } from "./common"
 
 /* Who did what: the agent's name on its reply, what it is doing now, who changed each file, and
    the commit trailer. */
 
-const files = [
-  { path: "src/auth/refresh.ts", add: 2, del: 1, who: "agent" },
-  { path: "src/api/client.ts", add: 9, del: 2, who: "both" },
-  { path: "src/auth/refresh.test.ts", add: 42, del: 0, who: "you" },
-]
+/** demo-data's three files: the agent changed all of them, and the person client.ts as well. */
+const files = tokenRefresh.files
 
 function FilesByWho({ marked = true, pin = false }: { marked?: boolean; pin?: boolean }) {
   const t = useT()
@@ -43,7 +41,7 @@ function FilesByWho({ marked = true, pin = false }: { marked?: boolean; pin?: bo
       <Changes className="w-full">
         <ChangesHeader>
           <FileDiffIcon />
-          <ChangesTitle>{t("3 files changed", "改动了 3 个文件")}</ChangesTitle>
+          <ChangesTitle>{t(`${files.length} files changed`, `改动了 ${files.length} 个文件`)}</ChangesTitle>
         </ChangesHeader>
         <ChangesList>
           {files.map((f) => (
@@ -54,11 +52,11 @@ function FilesByWho({ marked = true, pin = false }: { marked?: boolean; pin?: bo
               <ChangesPath path={f.path} />
               {marked ? (
                 <span className="me-2 flex shrink-0 gap-1">
-                  {f.who !== "you" ? <Badge variant="secondary">Agent</Badge> : null}
-                  {f.who !== "agent" ? <Badge variant="outline">{t("You", "你")}</Badge> : null}
+                  <Badge variant="secondary">Agent</Badge>
+                  {f.by === "both" ? <Badge variant="outline">{t("You", "你")}</Badge> : null}
                 </span>
               ) : null}
-              <ChangesStat additions={f.add} deletions={f.del} className="max-sm:hidden" />
+              <ChangesStat additions={f.added} deletions={f.removed} className="max-sm:hidden" />
             </ChangesItem>
           ))}
         </ChangesList>
@@ -69,7 +67,7 @@ function FilesByWho({ marked = true, pin = false }: { marked?: boolean; pin?: bo
 }
 
 /** What unmarked files lead to: "Undo agent changes" can't tell the person's edit from the
- *  agent's, so it reverts all three, the person's own refresh.test.ts with them. */
+ *  agent's, so it reverts all three, the person's own change to client.ts with them. */
 function FilesUndoneTogether() {
   const t = useT()
   return (
@@ -77,7 +75,7 @@ function FilesUndoneTogether() {
       <Changes className="w-full">
         <ChangesHeader>
           <Undo2Icon />
-          <ChangesTitle>{t("Undid 3 files", "撤销了 3 个文件")}</ChangesTitle>
+          <ChangesTitle>{t(`Undid ${files.length} files`, `撤销了 ${files.length} 个文件`)}</ChangesTitle>
         </ChangesHeader>
         <ChangesList>
           {files.map((f) => (
@@ -91,9 +89,9 @@ function FilesUndoneTogether() {
         </ChangesList>
       </Changes>
       <UserSays>
-        {t("My own change to ", "我自己改的 ")}
-        <C>refresh.test.ts</C>
-        {t(" is gone too.", " 也没了。")}
+        {t("My own change to ", "我自己对 ")}
+        <C>client.ts</C>
+        {t(" is gone too.", " 的改动也没了。")}
       </UserSays>
     </div>
   )

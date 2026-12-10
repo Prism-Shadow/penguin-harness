@@ -28,7 +28,10 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
-const reads = ["src/auth/session.ts", "src/auth/token.ts", "src/auth/refresh.ts"]
+import { tokenRefresh } from "../blocks/demo-data"
+
+// demo-data's token-refresh run: what it read, the test that failed, the files it changed.
+const { reads, files } = tokenRefresh
 
 export function PatternToolResults() {
   return (
@@ -41,7 +44,7 @@ export function PatternToolResults() {
               <TraceIcon>
                 <FileTextIcon />
               </TraceIcon>
-              <TraceTitle>Read 3 files</TraceTitle>
+              <TraceTitle>{`Read ${reads.length} files`}</TraceTitle>
             </TraceLine>
           </TraceCollapsibleTrigger>
           <TraceCollapsibleContent>
@@ -60,12 +63,12 @@ export function PatternToolResults() {
         <Tool state="output-error" defaultOpen>
           <ToolHeader>
             <ToolTitle>
-              Ran <code className="font-mono">npm test</code>
+              Ran <code className="font-mono">{tokenRefresh.testCommand}</code>
             </ToolTitle>
             <ToolDescription>1 failed</ToolDescription>
           </ToolHeader>
           <ToolContent>
-            <ToolOutput output={"FAIL src/auth/refresh.test.ts\n  ✕ refreshes 30 s before expiry"} />
+            <ToolOutput output={tokenRefresh.failure} />
           </ToolContent>
         </Tool>
       </Trace>
@@ -73,7 +76,7 @@ export function PatternToolResults() {
       <Changes>
         <ChangesHeader>
           <FileDiffIcon />
-          <ChangesTitle>3 files changed</ChangesTitle>
+          <ChangesTitle>{`${files.length} files changed`}</ChangesTitle>
           <ChangesAction>
             <Button variant="ghost" size="xs">
               Review
@@ -81,27 +84,15 @@ export function PatternToolResults() {
           </ChangesAction>
         </ChangesHeader>
         <ChangesList>
-          <ChangesItem>
-            <ChangesItemIcon>
-              <FilePenIcon />
-            </ChangesItemIcon>
-            <ChangesPath path="src/auth/refresh.ts" />
-            <ChangesStat additions={2} deletions={1} />
-          </ChangesItem>
-          <ChangesItem>
-            <ChangesItemIcon>
-              <FilePenIcon />
-            </ChangesItemIcon>
-            <ChangesPath path="src/api/client.ts" />
-            <ChangesStat additions={9} deletions={2} />
-          </ChangesItem>
-          <ChangesItem>
-            <ChangesItemIcon>
-              <FilePenIcon />
-            </ChangesItemIcon>
-            <ChangesPath path="src/auth/refresh.test.ts" />
-            <ChangesStat additions={42} deletions={0} />
-          </ChangesItem>
+          {files.map((f) => (
+            <ChangesItem key={f.path}>
+              <ChangesItemIcon>
+                <FilePenIcon />
+              </ChangesItemIcon>
+              <ChangesPath path={f.path} />
+              <ChangesStat additions={f.added} deletions={f.removed} />
+            </ChangesItem>
+          ))}
         </ChangesList>
       </Changes>
     </div>

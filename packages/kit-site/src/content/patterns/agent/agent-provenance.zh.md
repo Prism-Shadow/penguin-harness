@@ -45,7 +45,7 @@ Agent 写的每样东西都带着它的名字：回复、改过的文件、提�
 | 场景 | en | zh |
 |---|---|---|
 | 署名（名字，后跟弱化显示的模型） | Fixer  Claude Opus 5.5 | Fixer  Claude Opus 5.5 |
-| 工作中 | Running `npm test -- src/auth` | 正在运行 `npm test -- src/auth` |
+| 工作中 | Running `pnpm test src/auth` | 正在运行 `pnpm test src/auth` |
 | 文件标记 | Agent / You | Agent / 你 |
 | 改动的文件 | 3 files changed | 改动了 3 个文件 |
 | 提交尾注 | `Co-authored-by: Fixer (Claude Opus 5.5) <agent@penguin.ooo>` | 同左，不翻译 |

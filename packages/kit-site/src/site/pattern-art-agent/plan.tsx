@@ -17,6 +17,7 @@ import {
   type PlanStepStatus,
 } from "@prismshadow/penguin-kit"
 
+import { tokenRefresh } from "../../blocks/demo-data"
 import { Line, Pin } from "../pattern-art"
 import { AgentSays, C, Pane, StateStage, UserSays, useT } from "./common"
 
@@ -34,15 +35,12 @@ const steps: Step[] = [
 const revised: Step[] = [
   steps[0],
   { en: "Keep the old /token endpoint", zh: "保留旧的 /token 接口", mark: "new" },
-  {
-    en: "Retry a 401 once, then sign out",
-    zh: "401 时重试一次，不行就登出",
-    mark: "changed",
-  },
+  // The comment asks to keep old clients working, so the retry covers both endpoints.
+  { en: "Retry a 401 once on both endpoints", zh: "两个端点上的 401 都只重试一次", mark: "changed" },
   steps[2],
 ]
 
-const files = ["src/auth/refresh.ts", "src/api/client.ts", "src/auth/refresh.test.ts"]
+const files = tokenRefresh.files.map((f) => f.path)
 
 /** A step's text, with the endpoint `/token` in code face. */
 function Rich({ text }: { text: string }) {

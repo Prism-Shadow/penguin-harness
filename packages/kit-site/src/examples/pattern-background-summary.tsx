@@ -19,11 +19,10 @@ import {
   Status,
 } from "@prismshadow/penguin-kit"
 
-const files = [
-  { path: "src/auth/refresh.ts", additions: 2, deletions: 1 },
-  { path: "src/api/client.ts", additions: 9, deletions: 2 },
-  { path: "src/auth/refresh.test.ts", additions: 42, deletions: 0 },
-]
+import { tokenRefresh } from "../blocks/demo-data"
+
+// demo-data's token-refresh run changed these three files.
+const files = tokenRefresh.files.map((f) => ({ path: f.path, additions: f.added, deletions: f.removed }))
 
 // What a person returns to: the files that changed and the check that ran, with the steps one
 // click away instead of on top.

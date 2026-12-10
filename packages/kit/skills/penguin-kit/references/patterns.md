@@ -1543,7 +1543,7 @@ The agent’s reply looks like the person’s own message.
 The person sees which files they changed, which the agent did, and which both did.
 **Don’t**
 
-Nothing marks whose edit is whose, so undoing the agent also undid the person’s `refresh.test.ts`.
+Nothing marks whose edit is whose, so undoing the agent also undid the person’s `client.ts`.
 **Do**
 
 The history names the agent beside the person who committed.
@@ -1611,7 +1611,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 | Moment | en | zh |
 |---|---|---|
 | Byline (name, then the model in muted text) | Fixer  Claude Opus 5.5 | Fixer  Claude Opus 5.5 |
-| Working | Running `npm test -- src/auth` | 正在运行 `npm test -- src/auth` |
+| Working | Running `pnpm test src/auth` | 正在运行 `pnpm test src/auth` |
 | File mark | Agent / You | Agent / 你 |
 | Changed files | 3 files changed | 改动了 3 个文件 |
 | Commit trailer | `Co-authored-by: Fixer (Claude Opus 5.5) <agent@penguin.ooo>` | 同左，不翻译 |
@@ -1718,7 +1718,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 |---|---|---|
 | Jump | Jump to latest | 跳到最新 |
 | Diff writing | Writing | 正在写入 |
-| Log running | Running `npm test` | 正在运行 `npm test` |
+| Log running | Running `pnpm test src/auth` | 正在运行 `pnpm test src/auth` |
 
 #### References
 
@@ -1802,7 +1802,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 
 #### Behaviour rules
 
-1. Title each call with a verb and its target: “Read `src/auth.ts`”, “Ran `npm test`”. Never the tool’s internal name or raw JSON.
+1. Title each call with a verb and its target: “Read `src/auth.ts`”, “Ran `pnpm test`”. Never the tool’s internal name or raw JSON.
 2. Use the -ing form while it runs and the past tense once done.
 3. Put a short result after the title: lines changed, files read, tests failed.
 4. Fold reads and searches in a row into one line: “Read 6 files”, with each one inside.
@@ -1923,7 +1923,7 @@ How a call is decided:
 3. Show the exact operation: the full command, path or URL, verbatim, in a code block. Never only the agent’s summary of it. If the arguments change after the question appears, withdraw it and ask again.
 4. Start the scope at “Only this time”. The person widens it; never preselect a wider scope.
 5. Offer only the scopes the runtime keeps: this call, this session (kept in memory, gone when the session ends), this project (saved to the project’s rules) and every project (saved to the person’s rules).
-6. For any scope wider than this session, name the rule it saves, in mono, and show commands it would and would not match. Save the narrowest rule that covers the request: the program and its subcommand, then `*` after a space, so `Bash(npm test *)` matches `npm test -- src/auth` and not `npm testing`.
+6. For any scope wider than this session, name the rule it saves, in mono, and show commands it would and would not match. Save the narrowest rule that covers the request: the program and its subcommand, then `*` after a space, so `Bash(pnpm test *)` matches `pnpm test src/auth` and not `pnpm testing`.
 7. Split a compound command (`&&`, `;`, `|`) and check each part. An “always” approval saves one rule per part, and the preview lists each.
 8. When several calls wait, show each as its own question with its own command. Approve several at once only for calls of the same tool, at “Only this time”, with every command listed, and with Deny all beside Approve all.
 
@@ -1935,7 +1935,7 @@ Keyboard and focus:
 
 After the decision:
 
-12. Replace the buttons with one line that says what was decided and for how far: “Allowed for this session”, “Allowed in this project, and saved `Bash(npm test *)`”.
+12. Replace the buttons with one line that says what was decided and for how far: “Allowed for this session”, “Allowed in this project, and saved `Bash(pnpm test *)`”.
 13. A question never times out into Allowed. If the run stops first, say the call was not decided.
 14. List every saved rule in one place, with its effect, its pattern and where it is saved. Removing a rule applies from the next call, and offers Undo in a toast.
 15. A mode (Allow edits, plan mode) changes which calls ask, never what a deny rule blocks.
@@ -1964,7 +1964,7 @@ After the decision:
 
 #### References
 
-- Claude Code, [Permissions](https://code.claude.com/docs/en/permissions): deny, then ask, then allow, first match wins; rule syntax like `Bash(npm test *)`; where rules are saved.
+- Claude Code, [Permissions](https://code.claude.com/docs/en/permissions): deny, then ask, then allow, first match wins; rule syntax like `Bash(pnpm test *)`; where rules are saved.
 - Claude Code, [Permission modes](https://code.claude.com/docs/en/permission-modes): modes that change which calls ask.
 - Visual Studio Code, [Use tools with agents](https://code.visualstudio.com/docs/agents/run/tools): approve once, for the session, the workspace or always, and resetting approvals.
 - Cursor, [Agent modes](https://docs.cursor.com/agent/modes): run modes and an allow list. The address now redirects to Cursor’s new documentation.
@@ -2276,7 +2276,7 @@ What the person sees in each state, keyed to the [AG-UI events](https://docs.ag-
 3. Mark a task that waits for the person as Waiting for approval, never as still running. Count those in the app’s badge (desktop) or the tab title (web).
 4. Notify only when a task needs the person, finishes or fails. Never for a step.
 5. On desktop, notify through the system. On the web, change the tab title and, if the tab is open, show a toast. Ask before enabling browser notifications.
-6. The notification says what the task needs: “Allow `npm publish`?”. Clicking it opens the task at that question.
+6. The notification says what the task needs: “Allow `pnpm publish`?”. Clicking it opens the task at that question.
 7. Open a finished task on its summary: the changed files, the checks that ran, and “Review changes”. Fold its steps below.
 
 #### Copy
@@ -2553,16 +2553,16 @@ The person sees the window filling while there’s still room.
 The first sign is an error, after the turn is lost.
 **Do**
 
-The person sees the `npm test` output is gone.
+The person sees the `pnpm test` output is gone.
 **Don’t**
 
 Nothing says what the agent no longer sees.
 **Do**
 
-`AGENTS.md` comes through word for word, so the agent still runs `npm test`.
+`AGENTS.md` comes through word for word, so the agent still runs `pnpm test`.
 **Don’t**
 
-`AGENTS.md` was summarized, and the agent now runs `pnpm test`.
+`AGENTS.md` was summarized, and the agent now runs `yarn test`.
 
 ### Related
 
@@ -3159,7 +3159,7 @@ The summary itself streams as the last `TEXT_MESSAGE_START` … `TEXT_MESSAGE_EN
 #### Behaviour rules
 
 1. End a turn that changed something with three groups, in this order: Verified, Assumed, Skipped. Leave out an empty group.
-2. Under Verified, name each check: the command or the action, and its result (“Ran `npm test`: 24 passed”). Link it to its tool line.
+2. Under Verified, name each check: the command or the action, and its result (“Ran `pnpm test src/auth`: 24 passed”). Link it to its tool line.
 3. Only a check that ran in this turn and passed is verified. Never “I verified that everything works”.
 4. Under Assumed, say what the agent took as true and what it rests on (“per `.env.example`”).
 5. Under Skipped, list every check that applies and didn’t run, with the reason. Never leave a skipped check out.

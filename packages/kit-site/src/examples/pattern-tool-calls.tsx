@@ -16,14 +16,10 @@ import {
   Trace,
 } from "@prismshadow/penguin-kit"
 
-const reads = [
-  "src/auth/refresh.ts",
-  "src/auth/session.ts",
-  "src/auth/token.ts",
-  "src/auth/refresh.test.ts",
-  "src/api/client.ts",
-  "src/api/retry.ts",
-]
+import { e2eRun, tokenRefresh } from "../blocks/demo-data"
+
+// demo-data's token-refresh run: what it read, and the test command that fails before the fix.
+const { reads } = tokenRefresh
 
 export function PatternToolCalls() {
   const [cancelled, setCancelled] = React.useState(false)
@@ -69,22 +65,23 @@ export function PatternToolCalls() {
       <Tool state="output-error" defaultOpen>
         <ToolHeader>
           <ToolTitle>
-            Ran <code className="font-mono">npm test -- src/auth</code>
+            Ran <code className="font-mono">{tokenRefresh.testCommand}</code>
           </ToolTitle>
           <ToolDescription>1 test failed</ToolDescription>
         </ToolHeader>
         <ToolContent>
-          <ToolOutput errorText={"FAIL src/auth/refresh.test.ts\n  ✕ refreshes 30 s before expiry"} />
+          <ToolOutput errorText={tokenRefresh.failure} />
         </ToolContent>
       </Tool>
       {/* A slow call shows its time and can be cancelled on its own. */}
       <Tool ref={slow} state={cancelled ? "output-cancelled" : "input-available"}>
         <ToolHeader>
           <ToolTitle>
-            {cancelled ? "Cancelled" : "Running"} <code className="font-mono">npm run e2e</code>
+            {cancelled ? "Cancelled" : "Running"} <code className="font-mono">{e2eRun.command}</code>
           </ToolTitle>
           <ToolDescription>
-            <ElapsedTime running={!cancelled} offset={240_000} />
+            {/* e2eRun.elapsed: 4m 12s in */}
+            <ElapsedTime running={!cancelled} offset={252_000} />
           </ToolDescription>
           {cancelled ? null : (
             <ToolAction>

@@ -14,7 +14,7 @@ export function PatternApprovalExact() {
       <ConfirmationTitle>Allow the agent to run this command?</ConfirmationTitle>
       <ConfirmationRequest>
         <CodeBlock size="sm">
-          <CodeBlockContent wrap>rm -rf node_modules dist &amp;&amp; npm ci</CodeBlockContent>
+          <CodeBlockContent wrap>rm -rf node_modules dist &amp;&amp; pnpm install</CodeBlockContent>
         </CodeBlock>
       </ConfirmationRequest>
       <ConfirmationActions>

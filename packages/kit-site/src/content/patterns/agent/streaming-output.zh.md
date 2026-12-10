@@ -47,7 +47,7 @@
 |---|---|---|
 | 跳转 | Jump to latest | 跳到最新 |
 | Diff 写入中 | Writing | 正在写入 |
-| 日志运行中 | Running `npm test` | 正在运行 `npm test` |
+| 日志运行中 | Running `pnpm test src/auth` | 正在运行 `pnpm test src/auth` |
 
 ## 参考
 
