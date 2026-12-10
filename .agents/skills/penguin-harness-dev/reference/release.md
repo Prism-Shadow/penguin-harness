@@ -114,7 +114,13 @@ the build script, and `TERMINAL_GLIBC` in `packages/server/src/machines/diagnose
 1. Branch `release/<version>` off `main`, in a worktree.
 2. Prepare everything below and push the branch. `desktop-build.yml` runs the full signed
    matrix on any push to `release/**` — that is the point of the branch.
-3. Open the PR, `release: <version> — <one line>`. Merge when the matrix and `ci` are green.
+3. Open the PR, `release: <version> — <one line>`. Its `ci` tests on Linux only, as every pull
+   request's does since [#2082](https://github.com/Prism-Shadow/penguin-harness/pull/2082), while
+   the tag's `validate` job runs the same workflow on Linux, macOS and Windows. So run that
+   matrix on the branch too, right after the push: `gh workflow run ci.yml --ref
+   release/<version> -f platforms=all`. A macOS or Windows failure found there costs a push;
+   found in `validate`, it costs the version number. Merge when the signed matrix, `ci` and that
+   run are green.
 4. Tag `v<version>` on the merge commit. `release.yml` reads
    `changelog/<version>/RELEASE.md` **out of the tag's own checkout** — a RELEASE.md added
    afterwards never reaches the Release page.
@@ -158,10 +164,9 @@ its length is not worth optimising. Plan the day around the two signed builds:
 | `changelog/<version>/RELEASE.md` | New. The Release body, verbatim. Shape below. |
 | `CHANGELOG.md`, `CHANGELOG.zh.md` | One line at the top, linking `changelog/<version>/`. |
 | `packages/web/src/lib/release-notes-data.ts` | One entry at the top: the version, the release line's date, and 2–5 short user-facing lines in zh and in en (App Store "What's New" register, no internal names). The App info dialog renders it; it is edited here and nowhere else. |
-| `README.md`, `README.zh.md` | The Docker example pins the exact version (`hiyouga/penguinharness:<version>`). |
 | `package.json`, `packages/*/package.json`, `library/*/package.json`, `plugins/*/package.json` | Version, in lockstep, except the plugins in `scripts/lib/own-version-plugins.mjs`. |
 | `packages/core/src/index.ts` | `export const VERSION`. |
-| `library/plugin/src/builtin-market.json` | Refreshed from the community repository's `main` (`Prism-Shadow/penguin-harness-community`, a fresh checkout): `node scripts/sync-market-assets.mjs <community checkout>` copies `assets/plugins/market.json` over `builtin-market.json`, dropping each plugin's legacy `cover` (ignored by the server; see `changelog/unreleased/2026-12-08-backward-compatibility.md`) and keeping its `coverShot`, the opt-in screenshot cover. Then `pnpm exec prettier --write library/plugin/src/builtin-market.json`, so only the formatting differs. The server answers with this copy until the published document arrives; the landing site falls back to it. Run the server's `plugin-market.test.ts` afterwards: a copy the server refuses fails it. No picture ships: covers are drawn by the page unless an entry names a `coverShot`, and the server fetches icons and screenshots. The copy is the community document's: a `coverShot` set only here is lost on the next sync, so set it in the community document. |
+| `library/plugin/src/builtin-market.json` | Refreshed from the community repository's `main` (`Prism-Shadow/penguin-harness-community`, a fresh checkout): `node scripts/sync-market-assets.mjs <community checkout>` copies `assets/plugins/market.json` over `builtin-market.json`, dropping each plugin's legacy `cover` (ignored by the server; see `changelog/0.2.22/2026-12-08-backward-compatibility.md`) and keeping its `coverShot`, the opt-in screenshot cover. Then `pnpm exec prettier --write library/plugin/src/builtin-market.json`, so only the formatting differs. The server answers with this copy until the published document arrives; the landing site falls back to it. Run the server's `plugin-market.test.ts` afterwards: a copy the server refuses fails it. No picture ships: covers are drawn by the page unless an entry names a `coverShot`, and the server fetches icons and screenshots. The copy is the community document's: a `coverShot` set only here is lost on the next sync, so set it in the community document. |
 | `packages/landing/content/blog/penguinharness-<v-with-dashes>.{en,zh}.md` | The post pair. |
 
 **Anything whose version already differs is a decision, not a sweep.** Bump what sits on the

@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-library-platform",
-  "version": "0.2.20",
+  "version": "0.2.22",
   "description": "The platform: the Active Session runtime (SessionManager, Scheduler, PreviewToken, and shared agent environment helpers). One package above every domain library, below the server's host assembly — the server imports it; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {

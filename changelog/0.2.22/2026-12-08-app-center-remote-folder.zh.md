@@ -1,7 +1,7 @@
 # 应用中心只显示本机应用，并新增搜索与最近使用
 
 - **Date:** 2026-12-08
-- **Type:** feat
+- **Type:** feature
 - **Scope:** `web`, `ui`, `library/workbench`, `library/agent`
 - **PR:** [#2074](https://github.com/Prism-Shadow/penguin-harness/pull/2074)
 

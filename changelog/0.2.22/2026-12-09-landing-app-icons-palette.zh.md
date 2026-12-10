@@ -3,6 +3,7 @@
 - **Date:** 2026-12-09
 - **Type:** fix
 - **Scope:** `landing`
+- **PR:** [#2092](https://github.com/Prism-Shadow/penguin-harness/pull/2092)
 
 [English](2026-12-09-landing-app-icons-palette.md)
 
