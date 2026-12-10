@@ -11,7 +11,7 @@ import { Button } from "@prismshadow/penguin-kit"
 export default function AlertActionExample() {
   return (
     <Alert className="max-w-md">
-      <AlertTitle>Fix flaky e2e in session list is waiting for approval</AlertTitle>
+      <AlertTitle>“Fix flaky e2e in session list” is waiting for approval</AlertTitle>
       <AlertDescription>
         It pauses until someone allows or denies the push.
       </AlertDescription>

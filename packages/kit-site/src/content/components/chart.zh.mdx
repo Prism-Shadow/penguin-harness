@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:561a629877eb */}
+{/* en: sha256:7053687ee478 */}
 
 <ComponentPreview
   name="chart-demo"
@@ -437,11 +437,11 @@ const chartConfig = {
     label: "Sessions",
   },
   laptop: {
-    label: "Laptop",
+    label: "This Mac",
     color: "var(--chart-1)",
   },
   build: {
-    label: "Build server",
+    label: "build-box-02",
     color: "var(--chart-2)",
   },
 } satisfies ChartConfig
@@ -453,7 +453,7 @@ const chartConfig = {
 />
 ```
 
-这样标签会显示 `Sessions`，工具提示里的名称会显示 `Laptop` 和 `Build server`。
+这样标签会显示 `Sessions`，工具提示里的名称会显示 `This Mac` 和 `build-box-02`。
 
 ## 图例 \{#legend\}
 
@@ -483,11 +483,11 @@ const chartData = [
 
 const chartConfig = {
   laptop: {
-    label: "Laptop",
+    label: "This Mac",
     color: "var(--chart-1)",
   },
   build: {
-    label: "Build server",
+    label: "build-box-02",
     color: "var(--chart-2)",
   },
 } satisfies ChartConfig
@@ -497,7 +497,7 @@ const chartConfig = {
 <ChartLegend content={<ChartLegendContent nameKey="machine" />} />
 ```
 
-这样图例名称会显示 `Laptop` 和 `Build server`。
+这样图例名称会显示 `This Mac` 和 `build-box-02`。
 
 ## 迷你图 \{#sparklines\}
 

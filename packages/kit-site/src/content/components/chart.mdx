@@ -435,11 +435,11 @@ const chartConfig = {
     label: "Sessions",
   },
   laptop: {
-    label: "Laptop",
+    label: "This Mac",
     color: "var(--chart-1)",
   },
   build: {
-    label: "Build server",
+    label: "build-box-02",
     color: "var(--chart-2)",
   },
 } satisfies ChartConfig
@@ -451,7 +451,7 @@ const chartConfig = {
 />
 ```
 
-This will use `Sessions` for label and `Laptop` and `Build server` for the tooltip names.
+This will use `Sessions` for label and `This Mac` and `build-box-02` for the tooltip names.
 
 ## Legend
 
@@ -481,11 +481,11 @@ const chartData = [
 
 const chartConfig = {
   laptop: {
-    label: "Laptop",
+    label: "This Mac",
     color: "var(--chart-1)",
   },
   build: {
-    label: "Build server",
+    label: "build-box-02",
     color: "var(--chart-2)",
   },
 } satisfies ChartConfig
@@ -495,7 +495,7 @@ const chartConfig = {
 <ChartLegend content={<ChartLegendContent nameKey="machine" />} />
 ```
 
-This will use `Laptop` and `Build server` for the legend names.
+This will use `This Mac` and `build-box-02` for the legend names.
 
 ## Sparklines
 
