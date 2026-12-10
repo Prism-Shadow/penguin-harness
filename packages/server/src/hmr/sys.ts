@@ -277,35 +277,33 @@ function signalExitCode(signal: NodeJS.Signals | null): number {
   return 1;
 }
 
-function attachWsKeepalive(ws: WebSocket): { stop: () => void; noteProgress: () => void } {
+function attachWsKeepalive(ws: WebSocket, socket: Duplex): () => void {
+  const rawSock = socket as net.Socket;
   let awaitingPong = false;
-  let progress = 0;
-  let lastProgress = -1;
+  let lastWritten = rawSock.bytesWritten ?? 0;
   let stalledTicks = 0;
-  const noteProgress = () => {
-    progress += 1;
+  const markPeerAlive = () => {
     awaitingPong = false;
     stalledTicks = 0;
   };
-  ws.on("pong", noteProgress);
-  ws.on("message", noteProgress);
+  ws.on("pong", markPeerAlive);
+  ws.on("message", markPeerAlive);
   const timer = setInterval(() => {
     if (ws.readyState !== ws.OPEN) return;
+    const written = rawSock.bytesWritten ?? 0;
     // While backpressured (paused reads or queued outbound frames), allow active transfers to
-    // proceed, but terminate sockets that make zero progress for WS_MAX_STALLED_TICKS intervals.
+    // proceed, but terminate sockets making zero write progress for WS_MAX_STALLED_TICKS ticks.
     if (ws.isPaused || ws.bufferedAmount > 0) {
-      awaitingPong = false;
-      if (progress !== lastProgress) {
-        lastProgress = progress;
+      if (written !== lastWritten) {
+        lastWritten = written;
         stalledTicks = 0;
-        return;
+      } else if (++stalledTicks >= WS_MAX_STALLED_TICKS) {
+        ws.terminate();
       }
-      stalledTicks += 1;
-      if (stalledTicks > WS_MAX_STALLED_TICKS) ws.terminate();
       return;
     }
+    lastWritten = written;
     stalledTicks = 0;
-    lastProgress = progress;
     if (awaitingPong) {
       ws.terminate();
       return;
@@ -318,7 +316,7 @@ function attachWsKeepalive(ws: WebSocket): { stop: () => void; noteProgress: () 
     }
   }, WS_PING_INTERVAL_MS);
   timer.unref();
-  return { stop: () => clearInterval(timer), noteProgress };
+  return () => clearInterval(timer);
 }
 
 type ChildOutputStream = NodeJS.ReadableStream & {
@@ -423,12 +421,12 @@ export function createSysSurface(
   function handleSpawn(ws: WebSocket, socket: Duplex, spec: ParsedSpawnQuery): void {
     let proc: ChildProcess | null = null;
     let closed = false;
-    let keepalive: { stop: () => void; noteProgress: () => void } | null = null;
+    let stopKeepalive: (() => void) | null = null;
     let detachSocketDrain: (() => void) | null = null;
 
     const cleanup = () => {
-      keepalive?.stop();
-      keepalive = null;
+      stopKeepalive?.();
+      stopKeepalive = null;
       detachSocketDrain?.();
       detachSocketDrain = null;
       if (closed) return;
@@ -466,7 +464,7 @@ export function createSysSurface(
       return;
     }
 
-    keepalive = attachWsKeepalive(ws);
+    stopKeepalive = attachWsKeepalive(ws, socket);
     activeChildren.add(proc);
     proc.once("exit", () => activeChildren.delete(proc!));
 
@@ -474,7 +472,6 @@ export function createSysSurface(
     const resumeWs = () => {
       if (!stdinPausedWs) return;
       stdinPausedWs = false;
-      keepalive?.noteProgress();
       if (ws.readyState === ws.OPEN || ws.readyState === ws.CLOSING) ws.resume();
     };
     proc.stdin?.on("drain", resumeWs);
@@ -483,7 +480,6 @@ export function createSysSurface(
 
     const outputs: ChildOutputStream[] = [];
     const resumeOutputs = () => {
-      keepalive?.noteProgress();
       if (ws.bufferedAmount < WS_HIGH_WATER / 2) {
         for (const stream of outputs) {
           if (stream.isPaused()) stream.resume();
@@ -567,13 +563,9 @@ export function createSysSurface(
   }
 
   function handleForward(ws: WebSocket, socket: Duplex, url: URL): void {
-    const keepalive = attachWsKeepalive(ws);
-    socket.on("drain", keepalive.noteProgress);
+    const stopKeepalive = attachWsKeepalive(ws, socket);
     ws.on("error", () => {});
-    ws.once("close", () => {
-      keepalive.stop();
-      socket.off("drain", keepalive.noteProgress);
-    });
+    ws.once("close", stopKeepalive);
     if (disposed) return void ws.close(1001, "server_shutdown");
     const port = Number(url.searchParams.get("port"));
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -582,7 +574,6 @@ export function createSysSurface(
     const sock = net.connect({ host: "127.0.0.1", port });
     activeSockets.add(sock);
     sock.once("close", () => activeSockets.delete(sock));
-    sock.on("drain", keepalive.noteProgress);
     ws.once("close", () => sock.destroy());
     const stream = createWebSocketStream(ws);
     pipeline(stream, sock, () => {});
