@@ -54,6 +54,10 @@
   .kit-code-punct > code {
     white-space: normal;
   }
+  /* A chip can take the whole line, so leave room for the glued mark, or it runs past the column. */
+  .kit-prose :is(.kit-code-punct, .pk-markdown-code-punct) > code:not(pre code) {
+    max-width: calc(100% - 1em);
+  }
   /* A zh paragraph's last two characters and their punctuation (vite.config.ts rehypeZhTail). */
   .kit-zh-tail {
     white-space: nowrap;
