@@ -8,7 +8,6 @@ import {
   QuestionnaireActions,
   QuestionnaireChoice,
   QuestionnaireChoices,
-  QuestionnaireDescription,
   QuestionnaireError,
   QuestionnaireItem,
   QuestionnaireNext,
@@ -53,9 +52,6 @@ export function QuestionnaireAnimated() {
 
       <QuestionnaireItem className={itemClassName} name="task" required>
         <QuestionnaireTitle>What should the agent do?</QuestionnaireTitle>
-        <QuestionnaireDescription>
-          Choose the task for this run.
-        </QuestionnaireDescription>
         <QuestionnaireChoices>
           <QuestionnaireChoice value="implement">
             Implement the requested change
@@ -74,9 +70,6 @@ export function QuestionnaireAnimated() {
         <QuestionnaireTitle>
           How should the work be reviewed?
         </QuestionnaireTitle>
-        <QuestionnaireDescription>
-          Select the verification depth.
-        </QuestionnaireDescription>
         <QuestionnaireChoices>
           <QuestionnaireChoice value="targeted">
             Targeted checks
@@ -95,9 +88,6 @@ export function QuestionnaireAnimated() {
         <QuestionnaireTitle>
           How should the result be delivered?
         </QuestionnaireTitle>
-        <QuestionnaireDescription>
-          Choose the final handoff format.
-        </QuestionnaireDescription>
         <QuestionnaireChoices>
           <QuestionnaireChoice value="summary">
             Concise summary

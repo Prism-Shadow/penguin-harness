@@ -123,7 +123,7 @@ export function QuestionnaireValidation() {
               How much detail should the answer include?
             </QuestionnaireTitle>
             <QuestionnaireDescription>
-              Choose the response depth.
+              Required before you can continue.
             </QuestionnaireDescription>
             <CardAction>
               <ValidationProgress />

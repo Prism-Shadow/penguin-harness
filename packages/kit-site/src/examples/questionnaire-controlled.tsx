@@ -62,7 +62,7 @@ export function QuestionnaireControlled() {
         <QuestionnaireItem name="scope" required>
           <QuestionnaireTitle>What may the agent change?</QuestionnaireTitle>
           <QuestionnaireDescription>
-            Your answer sets what the agent may edit.
+            Edits outside this scope ask first.
           </QuestionnaireDescription>
           <QuestionnaireChoices>
             <QuestionnaireChoice value="component">

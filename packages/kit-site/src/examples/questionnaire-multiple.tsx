@@ -49,7 +49,7 @@ export function QuestionnaireMultiple() {
           What context should the agent inspect?
         </QuestionnaireTitle>
         <QuestionnaireDescription>
-          Select every source that may affect the implementation.
+          Pick as many as apply.
         </QuestionnaireDescription>
         <QuestionnaireChoices>
           <QuestionnaireChoice value="source">
