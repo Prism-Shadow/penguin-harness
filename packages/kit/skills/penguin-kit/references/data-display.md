@@ -200,7 +200,7 @@ import {
 
 ```tsx
 <Table>
-  <TableCaption>Sessions this week</TableCaption>
+  <TableCaption>Recent sessions</TableCaption>
   <TableHeader>
     <TableRow>
       <TableHead>Session</TableHead>
@@ -214,7 +214,7 @@ import {
       <TableCell className="font-medium">Migrate settings forms to Field</TableCell>
       <TableCell>Claude Opus 5.5</TableCell>
       <TableCell>Running</TableCell>
-      <TableCell className="text-right">$1.24</TableCell>
+      <TableCell className="text-right">$3.71</TableCell>
     </TableRow>
   </TableBody>
 </Table>
@@ -660,12 +660,12 @@ import { Tree, TreeGroup, TreeItem, TreeItemLabel } from "@prismshadow/penguin-k
 ```
 
 ```tsx
-<Tree aria-label="Files" defaultExpanded={["src"]}>
-  <TreeItem value="src">
-    <TreeItemLabel>src</TreeItemLabel>
+<Tree aria-label="Files" defaultExpanded={["test"]}>
+  <TreeItem value="test">
+    <TreeItemLabel>test</TreeItemLabel>
     <TreeGroup>
-      <TreeItem value="src/index.ts">
-        <TreeItemLabel>index.ts</TreeItemLabel>
+      <TreeItem value="test/field.test.tsx">
+        <TreeItemLabel>field.test.tsx</TreeItemLabel>
       </TreeItem>
     </TreeGroup>
   </TreeItem>
@@ -890,7 +890,7 @@ import { Truncate } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<Truncate position="middle">packages/kit/src/components/confirmation.tsx</Truncate>
+<Truncate position="middle">packages/kit/src/components/field.tsx</Truncate>
 ```
 
 Give it a parent with a width: a flex row needs `min-w-0` on the item that holds it.

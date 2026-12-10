@@ -10,6 +10,7 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+// What the Vite bump read (bumpViteStory): the guide from Vite 6, the releases, and pnpm's release-age setting.
 const sources = [
   {
     title: "Migration from v6 | vite.dev",

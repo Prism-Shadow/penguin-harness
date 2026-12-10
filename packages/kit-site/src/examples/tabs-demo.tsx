@@ -12,6 +12,10 @@ import {
   TabsTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { machines, monthCost, projects, runningSessions, sessionLimits, usd, waitingSessions } from "../blocks/demo-data"
+
+const online = Object.values(machines).filter((m) => m.online).length
+
 export function TabsDemo() {
   return (
     <Tabs defaultValue="sessions" className="w-[400px]">
@@ -28,7 +32,7 @@ export function TabsDemo() {
             <CardDescription>Today</CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            3 running, 1 waiting for approval.
+            {`${runningSessions.length} running, ${waitingSessions.length} waiting for approval.`}
           </CardContent>
         </Card>
       </TabsContent>
@@ -39,7 +43,7 @@ export function TabsDemo() {
             <CardDescription>This month</CardDescription>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            $104.40 across 3 projects.
+            {`${usd(monthCost)} across ${projects.length} projects.`}
           </CardContent>
         </Card>
       </TabsContent>
@@ -49,7 +53,7 @@ export function TabsDemo() {
             <CardTitle>Machines</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            2 of 3 online. gpu-runner was last seen 2 days ago.
+            {`${online} of ${Object.keys(machines).length} online. gpu-runner was last seen 2 days ago.`}
           </CardContent>
         </Card>
       </TabsContent>
@@ -59,7 +63,7 @@ export function TabsDemo() {
             <CardTitle>Settings</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Notifications are on for approvals.
+            {`New sessions stop at $${sessionLimits.budget}, ${sessionLimits.turns} turns or ${sessionLimits.timeoutMin} minutes.`}
           </CardContent>
         </Card>
       </TabsContent>

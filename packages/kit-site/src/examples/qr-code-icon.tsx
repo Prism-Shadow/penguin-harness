@@ -1,9 +1,11 @@
 import { QRCode, QRCodeIcon } from "@prismshadow/penguin-kit"
 import { BirdIcon } from "lucide-react"
 
+import { downloadUrl } from "../blocks/demo-data"
+
 export function QRCodeIconDemo() {
   return (
-    <QRCode value="https://penguin.ooo/download">
+    <QRCode value={downloadUrl}>
       <QRCodeIcon>
         <BirdIcon />
       </QRCodeIcon>

@@ -7,7 +7,7 @@ import { Progress } from "@prismshadow/penguin-kit"
 import { updateDownloadPercent, versions } from "../blocks/demo-data"
 
 export default function ProgressDemo() {
-  const [progress, setProgress] = React.useState(13)
+  const [progress, setProgress] = React.useState(0)
 
   React.useEffect(() => {
     const timer = setTimeout(() => setProgress(updateDownloadPercent), 500)

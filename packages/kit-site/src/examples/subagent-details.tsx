@@ -27,9 +27,9 @@ export function SubagentDetails() {
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent keepMounted className="flex flex-col gap-3">
           <div className="flex flex-wrap gap-1.5">
-            <Badge variant="secondary" className="font-mono">anthropic/claude-sonnet-5.5</Badge>
+            <Badge variant="secondary" className="font-mono">anthropic/claude-haiku-5.5</Badge>
             <Badge variant="outline" className="font-mono">
-              runCommand
+              bash
             </Badge>
           </div>
           <p>Find out why the session list e2e is flaky.</p>
@@ -47,7 +47,7 @@ export function SubagentDetails() {
               <TraceTitle>Ran <code className="font-mono">sed -n 40,50p packages/web/test/session-list.spec.ts</code></TraceTitle>
             </TraceLine>
           </Trace>
-          <p>The test checks the selection before the list has refreshed.</p>
+          <p>The test fails when a refresh lands between the click and the selection.</p>
         </TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>

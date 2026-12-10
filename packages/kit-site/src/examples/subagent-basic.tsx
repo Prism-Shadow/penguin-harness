@@ -37,7 +37,7 @@ export function SubagentBasic() {
               <TraceTitle>Ran <code className="font-mono">sed -n 40,50p packages/web/test/session-list.spec.ts</code></TraceTitle>
             </TraceLine>
           </Trace>
-          <p>The test checks the selection before the list has refreshed.</p>
+          <p>The test fails when a refresh lands between the click and the selection.</p>
         </TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>

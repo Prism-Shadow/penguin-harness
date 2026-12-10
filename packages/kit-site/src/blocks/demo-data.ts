@@ -566,3 +566,104 @@ export const toolTimes = { gitStatus: "0.4s", pnpmTest: "12s", e2e: "4m 12s", ti
 export const nodeVersion = toolchain.node
 /** The commit the flaky-e2e session made before it asked to push: its spec and sidebar changes. */
 export const fixFlakyCommit = { hash: "4f9c2e1" }
+// Facts added by the round 8 demo-data audit of the components plan–video pages, one block per auditor.
+// audit8-A facts
+/** The product's site, which the share links and the install script also live on. */
+export const siteUrl = "https://penguin.ooo"
+/** The landing page's download page, for the desktop app. */
+export const downloadUrl = `${siteUrl}/download`
+/** Pairing a phone with This Mac: the code it shows, and the one Refresh issues once that code expires. */
+export const phonePairing = { code: "7F3A-9C2B", next: "8D1E-4F60", url: (code: string) => `${siteUrl}/pair?code=${code}` }
+/** The two files the composer demos attach: the notes of the release out now and the checklist of the next, in bytes. */
+export const releaseDocs = [
+  { name: `release-notes-${versions.app}.md`, bytes: 6_200 },
+  { name: `release-checklist-${versions.nextRelease}.md`, bytes: 2_400 },
+]
+// audit8-B facts
+/** What the flaky-e2e session found before it changed session-list.tsx and its spec: why the test fails, and the fix in both files. */
+export const fixFlakyThought = {
+  en: "The session list test fails only when a refresh lands between the click and the selection: the refresh rebuilds the list and drops the selected row. The list should keep its selection across a refresh, and the test should wait for the list to settle before it clicks.",
+  zh: "会话列表的测试只在刷新恰好落在点击和选中之间时失败：刷新会重建列表，丢掉选中的那一行。列表应当在刷新后保留选中项，测试也应当等列表稳定后再点击。",
+}
+/** How long the upload-test session thought before it named the cause in `uploadStory`, in seconds: Thought for 4s. */
+export const uploadThoughtSeconds = 4
+/** The environment variables the penguin-harness Project passes to every command its agents run. */
+export const projectEnv = ["NODE_ENV", "CI", "PNPM_HOME"]
+/** The permission modes, least freedom first, as the Permission modes pattern lists them; Mia's settings use Allow edits. */
+export const permissionModes = { names: ["Always ask", "Allow reads", "Allow edits", "Auto-review", "Allow all"], current: "Allow edits" }
+/** The thinking level a new session starts with. */
+export const defaultThinkingLevel = "High"
+/** Where PenguinHarness can tell Mia a run finished: a desktop notification, an email to `person.email`, or the Telegram chat her channel sessions come from. */
+export const notifyChannels = ["Desktop", "Email", "Telegram"]
+/** The app's keyboard shortcuts, as the menu, command and sheet demos show them. */
+export const appShortcuts = { searchSessions: "⌘K", newSession: "⌘N", resume: "⌘↵", archive: "⌘⌫", copyLink: "⌘L", rename: "F2" }
+// audit8-C facts
+/** The flaky-e2e spec's failing test, as the test results show it: it times out at 5000 ms on line 45 of `sessions.fixFlaky.files[1]`. */
+export const fixFlakyFailure = { test: "keeps the selection after a refresh", line: 45, timeoutMs: 5000 }
+/** The steps of connecting a machine by its address: connecting gpu-runner fails there, as it is offline. */
+export const addMachineSteps = ["Enter the address", "Choose a name", "Connect"]
+/** The steps of setting PenguinHarness up on a machine: build-box-03 (`newMachine`) is at the download of the 0.2.19 runtime. */
+export const setupSteps = ["Check the machine", "Download the runtime", "Start the service", "Choose a default model"]
+/** The stages of installing the 0.2.20 update on This Mac: it is in the download, at `updateDownloadPercent`. */
+export const updateStages = ["Checking", "Downloading", "Starting"]
+/** How far the runtime download to gpu-runner got before the machine went offline, 2 days ago, in percent. */
+export const gpuRunnerDownloadPercent = 62
+// audit8-D facts
+/**
+ * The Field migration on build-box-02, beyond `migrateEvents`. Its checks, in order: `pnpm lint` failed with 2 errors
+ * in the settings page, the build after it transformed 1342 modules in 4.21 s, and `pnpm test` is the run it asked for.
+ * Its turn on the settings page took 1m 12s, 8 s of it thinking; it found `FieldError` in 8 places; it first asked for
+ * the settings page under a misspelt path; Mia denied `rm -rf node_modules`; and `pnpm dev` ran past the command timeout.
+ */
+export const migrateRun = {
+  checks: ["pnpm install", "pnpm lint", "pnpm build", "pnpm test"],
+  lintErrors: 2,
+  build: { modules: 1342, seconds: 4.21 },
+  settingsTurn: { worked: "1m 12s", thoughtSeconds: 8 },
+  fieldErrorMatches: 8,
+  misreadPath: "packages/web/src/setting/page.tsx",
+  denied: "rm -rf node_modules",
+  timedOut: "pnpm dev",
+  /** The three tests it wrote in field.test.tsx; on an earlier run the second failed at line 31, before Field linked its error. */
+  fieldTests: ["links the label to its control", "shows the error under the control", "marks a required field"],
+  earlyFailure: { test: "shows the error under the control", at: "31:18" },
+}
+/** The flaky-e2e session's first turn on This Mac: 2m 4s, then `pnpm install` and the spec on its own, which failed on `fixFlakyFailure`. */
+export const fixFlakyTurn = { worked: "2m 4s", commands: ["pnpm install", "pnpm test session-list"] }
+/** The title of the flaky-e2e session's commit, `fixFlakyCommit`. */
+export const fixFlakyCommitTitle = "Wait for the session list before checking the selection"
+/** The crash in session-list.tsx the stack-trace demos show: during a refresh a row renders before its session has loaded. */
+export const sessionListCrash = {
+  error: "TypeError: Cannot read properties of undefined (reading 'title')",
+  frames: [{ name: "SessionRow", at: "42:31" }, { name: "SessionList", at: "18:12" }],
+}
+/**
+ * The Vite bump on build-box-02: it read Vite's guide to migrating from v6 and pnpm's `minimumReleaseAge`, set in
+ * pnpm-workspace.yaml, before `pnpm install`. Its first commit changed package.json (`sessions.bumpVite.files`) but not
+ * pnpm-lock.yaml, so CI's frozen install stopped; asked why, the agent thought for 2 s before it checked.
+ */
+export const bumpViteStory = {
+  fromMajor: 6,
+  setting: "minimumReleaseAge",
+  workspaceFile: "pnpm-workspace.yaml",
+  ci: { command: "pnpm install --frozen-lockfile", error: "ERR_PNPM_OUTDATED_LOCKFILE", thoughtSeconds: 2 },
+}
+/** Files of the penguin-harness repo the file trees show around the sessions' changes, at the root and in packages/kit. */
+export const repoFiles = { root: [".github/workflows/release.yml", "README.md", "install.sh", "pnpm-lock.yaml"], kit: ["package.json", "tsconfig.json"] }
+/**
+ * A Project's approval policy, as the 0.3 release notes describe it: `penguin init` writes it to .penguin/settings.json;
+ * a session keeps the policy it started with.
+ */
+export const approvalPolicy = {
+  init: "penguin init",
+  file: ".penguin/settings.json",
+  rules: [
+    { tool: "Read files", policy: "Allow" },
+    { tool: "Run commands", policy: "Ask once per session" },
+    { tool: "Push to main", policy: "Always ask" },
+  ],
+}
+/** The full e2e suite on This Mac, `toolTimes.e2e` into its run when the tool demo offers to cancel it. */
+export const e2eRun = { command: "pnpm e2e", elapsed: toolTimes.e2e }
+/** The command that adds a machine from a terminal; the machine then shows on the Machines page. */
+export const connectCommand = "penguin connect"

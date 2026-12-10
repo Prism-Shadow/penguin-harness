@@ -9,11 +9,13 @@ import {
   SheetTrigger,
 } from "@prismshadow/penguin-kit"
 
+import { appShortcuts } from "../blocks/demo-data"
+
 const shortcuts = [
-  { label: "Command palette", keys: "⌘K" },
-  { label: "New session", keys: "⌘N" },
-  { label: "Allow once", keys: "⌘↵" },
-  { label: "Deny", keys: "⌘⌫" },
+  { label: "Search sessions", keys: appShortcuts.searchSessions },
+  { label: "New session", keys: appShortcuts.newSession },
+  { label: "Resume", keys: appShortcuts.resume },
+  { label: "Archive", keys: appShortcuts.archive },
 ]
 
 export default function SheetNoCloseButton() {

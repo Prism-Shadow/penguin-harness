@@ -9,16 +9,11 @@ import {
   SelectValue,
 } from "@prismshadow/penguin-kit"
 
+import { models } from "../blocks/demo-data"
+
 export function SelectGroups() {
-  const anthropic = [
-    { label: "Claude Opus 5.5", value: "opus" },
-    { label: "Claude Sonnet 5.5", value: "sonnet" },
-    { label: "Claude Haiku 5.5", value: "haiku" },
-  ]
-  const openai = [
-    { label: "GPT-5", value: "gpt" },
-    { label: "GPT-5 mini", value: "gpt-mini" },
-  ]
+  const anthropic = [models.opus, models.sonnet, models.haiku].map((m) => ({ label: m.name, value: m.id }))
+  const openai = [models.gpt, models.gptMini].map((m) => ({ label: m.name, value: m.id }))
   const allItems = [
     { label: "Choose a model", value: null },
     ...anthropic,
@@ -31,7 +26,7 @@ export function SelectGroups() {
       </SelectTrigger>
       <SelectContent>
         <SelectGroup>
-          <SelectLabel>Anthropic</SelectLabel>
+          <SelectLabel>{models.opus.provider}</SelectLabel>
           {anthropic.map((item) => (
             <SelectItem key={item.value} value={item.value}>
               {item.label}
@@ -40,7 +35,7 @@ export function SelectGroups() {
         </SelectGroup>
         <SelectSeparator />
         <SelectGroup>
-          <SelectLabel>OpenAI</SelectLabel>
+          <SelectLabel>{models.gpt.provider}</SelectLabel>
           {openai.map((item) => (
             <SelectItem key={item.value} value={item.value}>
               {item.label}

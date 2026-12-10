@@ -240,7 +240,7 @@ import { StagedProgress, StagedProgressStage } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<StagedProgress value={1} stageValue={0.4} aria-label="Install" aria-valuetext="Downloading">
+<StagedProgress value={1} stageValue={0.64} aria-label="Install" aria-valuetext="Downloading">
   <StagedProgressStage />
   <StagedProgressStage weight={3} />
   <StagedProgressStage />

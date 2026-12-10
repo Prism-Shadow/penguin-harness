@@ -7,8 +7,9 @@ import {
   StepperTitle,
 } from "@prismshadow/penguin-kit"
 
+// Setting up build-box-03, the machine the setup forms add next: its runtime is downloading.
 const steps = [
-  { title: "Check the machine", description: "This Mac: macOS 27 · 12 cores." },
+  { title: "Check the machine", description: "build-box-03 at 10.0.4.12" },
   { title: "Download the runtime", description: "PenguinHarness 0.2.19" },
   { title: "Start the service" },
   { title: "Choose a default model" },

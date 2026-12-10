@@ -8,8 +8,9 @@ export function ReasoningFinished() {
       <ReasoningTrigger />
       <ReasoningContent>
         The session list test fails only when a refresh lands between the click and
-        the selection. Waiting for the list to settle before it selects a row removes
-        the race, so the fix belongs in the test.
+        the selection: the refresh rebuilds the list and drops the selected row. The
+        list should keep its selection across a refresh, and the test should wait for
+        the list to settle before it clicks.
       </ReasoningContent>
     </Reasoning>
   )

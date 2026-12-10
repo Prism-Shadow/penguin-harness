@@ -1,10 +1,12 @@
 import { Slider } from "@prismshadow/penguin-kit"
 
+import { sessionBudget } from "../blocks/demo-data"
+
 export function SliderDisabled() {
   return (
     <Slider
-      aria-label="Volume"
-      defaultValue={[50]}
+      aria-label="Budget warning"
+      defaultValue={[sessionBudget.warnPercent]}
       max={100}
       step={1}
       disabled

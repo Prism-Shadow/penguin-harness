@@ -11,6 +11,9 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+import { migrateRun, toolTimes } from "../blocks/demo-data"
+
+// The Field migration's commands on build-box-02.
 export function ToolStates() {
   return (
     <Trace className="max-w-sm">
@@ -27,7 +30,8 @@ export function ToolStates() {
           <CodeBlock size="sm">
             <CodeBlockContent wrap className="max-h-64">
               {` M packages/kit/src/components/field.tsx
- M packages/web/src/settings/page.tsx`}
+ M packages/web/src/settings/page.tsx
+?? packages/kit/test/field.test.tsx`}
             </CodeBlockContent>
           </CodeBlock>
         </TraceCollapsibleContent>
@@ -38,13 +42,13 @@ export function ToolStates() {
             <TraceIcon>
               <TerminalIcon />
             </TraceIcon>
-            <TraceTitle>Failed to run <code className="font-mono">pnpm dev</code></TraceTitle>
+            <TraceTitle>Failed to run <code className="font-mono">{migrateRun.timedOut}</code></TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
           <CodeBlock size="sm">
             <CodeBlockContent wrap className="max-h-64">
-              Command timed out after 120 seconds.
+              {`Command timed out after ${toolTimes.timeoutSeconds} seconds.`}
             </CodeBlockContent>
           </CodeBlock>
         </TraceCollapsibleContent>
@@ -53,7 +57,7 @@ export function ToolStates() {
         <TraceIcon>
           <TerminalIcon />
         </TraceIcon>
-        <TraceTitle>Denied <code className="font-mono">rm -rf dist</code></TraceTitle>
+        <TraceTitle>Denied <code className="font-mono">{migrateRun.denied}</code></TraceTitle>
       </TraceLine>
       <TraceLine status="running">
         <TraceIcon>

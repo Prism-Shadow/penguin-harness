@@ -1,5 +1,7 @@
 import { QRCode } from "@prismshadow/penguin-kit"
 
+import { phonePairing } from "../blocks/demo-data"
+
 export function QRCodeDemo() {
-  return <QRCode value="https://penguin.ooo/pair?code=7F3A-9C2B" aria-label="Pairing code for your phone" />
+  return <QRCode value={phonePairing.url(phonePairing.code)} aria-label="Pairing code for your phone" />
 }

@@ -25,6 +25,8 @@ import {
   QuestionnaireTitle,
 } from "@prismshadow/penguin-kit"
 
+// The tasks are the titles of three sessions (demo-data `sessions.uploadTest`, `sessions.migrate`,
+// `sessions.releaseNotes`).
 const items = [
   {
     choices: [{ value: "fix" }, { value: "refactor" }, { value: "docs" }],
@@ -71,13 +73,13 @@ export function QuestionnaireCard() {
           <CardContent>
             <QuestionnaireChoices>
               <QuestionnaireChoice value="fix">
-                Fix the failing tests
+                Fix the flaky upload test
               </QuestionnaireChoice>
               <QuestionnaireChoice value="refactor">
-                Refactor the settings forms
+                Migrate settings forms to Field
               </QuestionnaireChoice>
               <QuestionnaireChoice value="docs">
-                Update the docs landing page
+                Draft release notes for 0.3
               </QuestionnaireChoice>
             </QuestionnaireChoices>
             <QuestionnaireError />

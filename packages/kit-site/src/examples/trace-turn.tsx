@@ -16,16 +16,17 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
-import { sessions } from "../blocks/demo-data"
+import { fixFlakyFailure, fixFlakyTurn, sessions } from "../blocks/demo-data"
 
-// The flaky-e2e session: its failing test, and the file the test covers.
+// The flaky-e2e session's first turn (fixFlakyTurn; 12s is fixFlakyThoughtSeconds): its failing test, and the file the test covers.
 const listSpec = sessions.fixFlaky.files![1].path
 const listFile = sessions.fixFlaky.files![0].path
 
+const [install, runSpec] = fixFlakyTurn.commands
 const TEST_OUTPUT = `FAIL  ${listSpec}
-  ✕ keeps the selection after a refresh
+  ✕ ${fixFlakyFailure.test}
 
-Exceeded timeout of 5000 ms for a test.`
+Exceeded timeout of ${fixFlakyFailure.timeoutMs} ms for a test.`
 
 export function TraceTurn() {
   return (
@@ -66,7 +67,7 @@ export function TraceTurn() {
                     <TraceIcon>
                       <TerminalIcon />
                     </TraceIcon>
-                    <TraceTitle>Ran <code className="font-mono">pnpm install</code></TraceTitle>
+                    <TraceTitle>Ran <code className="font-mono">{install}</code></TraceTitle>
                   </TraceLine>
                   <TraceCollapsible>
                     <TraceCollapsibleTrigger>
@@ -74,7 +75,7 @@ export function TraceTurn() {
                         <TraceIcon>
                           <TerminalIcon />
                         </TraceIcon>
-                        <TraceTitle>Failed to run <code className="font-mono">pnpm test session-list</code></TraceTitle>
+                        <TraceTitle>Failed to run <code className="font-mono">{runSpec}</code></TraceTitle>
                       </TraceLine>
                     </TraceCollapsibleTrigger>
                     <TraceCollapsibleContent>

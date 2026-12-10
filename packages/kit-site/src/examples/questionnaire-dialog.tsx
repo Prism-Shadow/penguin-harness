@@ -47,7 +47,7 @@ export function QuestionnaireDialog() {
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="outline" />}>
-        Answer 2 questions
+        {`Answer ${items.length} questions`}
       </DialogTrigger>
       <DialogContent>
         <Questionnaire

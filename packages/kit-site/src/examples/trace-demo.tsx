@@ -29,7 +29,7 @@ import {
 
 import { versions } from "../blocks/demo-data"
 
-// A scripted agent turn. Each step takes `ms` to play out; reasoning and text stream over it.
+// The agent asked why CI fails after the Vite bump (bumpViteStory): a scripted turn. Each step takes `ms` to play out; reasoning and text stream over it.
 type Step =
   | { type: "reasoning"; text: string; ms: number }
   | { type: "tool"; command: string; ms: number; output?: string; error?: string }
@@ -49,14 +49,14 @@ const script: Step[] = [
   {
     type: "reasoning",
     text: "CI installs with a frozen lockfile, so the install stops when package.json and pnpm-lock.yaml disagree. I should check what the last commit changed, then reproduce the install.",
-    ms: 2400,
+    ms: 2000,
   },
   { type: "tool", command: "pnpm --version", ms: 700, output: versions.pnpm },
   {
     type: "tool",
     command: "git diff --stat HEAD~1 -- package.json pnpm-lock.yaml",
     ms: 900,
-    output: " package.json | 2 +-\n 1 file changed, 1 insertion(+), 1 deletion(-)",
+    output: " package.json | 4 ++--\n 1 file changed, 2 insertions(+), 2 deletions(-)",
   },
   {
     type: "tool",
@@ -70,7 +70,7 @@ const script: Step[] = [
   { type: "sleep", ms: 1000 },
   {
     type: "text",
-    text: "The last commit bumped a version in package.json without updating pnpm-lock.yaml, so the frozen install fails. Run pnpm install locally and commit the lockfile.",
+    text: "The Vite bump changed package.json without updating pnpm-lock.yaml, so the frozen install fails. Run pnpm install locally and commit the lockfile.",
     ms: 1600,
   },
 ]

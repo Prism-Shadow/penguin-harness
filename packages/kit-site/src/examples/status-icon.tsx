@@ -1,10 +1,11 @@
 import { StatusIcon } from "@prismshadow/penguin-kit"
 
+// Four sessions, newest first; each line says its state, so the icon needs no label.
 const runs = [
-  { title: "Run unit tests", status: "success" },
-  { title: "Build the desktop app", status: "running" },
-  { title: "Publish to the stable channel", status: "pending" },
-  { title: "Notify the release channel", status: "idle" },
+  { title: "Fix flaky e2e in session list is waiting for you", status: "pending" },
+  { title: "Migrate settings forms to Field is running", status: "running" },
+  { title: "Draft release notes for 0.3 is done", status: "success" },
+  { title: "Bump Base UI to 1.6 failed yesterday", status: "error" },
 ] as const
 
 export function StatusIconDemo() {

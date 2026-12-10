@@ -13,28 +13,30 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Message, MessageContent } from "@prismshadow/penguin-kit"
 
+import { sessionChanges, sessions, uploadStory, versions } from "../blocks/demo-data"
+
+// The sessions' own prompts, newest first.
 const suggestions = [
-  "Add a dark mode toggle",
-  "Fix the failing build",
-  "Write tests for the form",
+  "Fix the flaky upload test",
   "Bump Vite and fix the build",
-  "Add a loading state",
-  "Find unused dependencies",
+  "Fix flaky e2e in session list",
+  "Migrate settings forms to Field",
+  "Draft release notes for 0.3",
 ]
 
+// What each of those sessions did.
+const migrate = sessionChanges(sessions.migrate)
 const replies: Record<string, string> = {
-  "Add a dark mode toggle":
-    "Added a theme toggle to the settings header. It follows the system until you pick one.",
-  "Fix the failing build":
-    "The build failed on a missing import. I added it back and the build passes.",
-  "Write tests for the form":
-    "Added tests for Field: the label, the error and a required field.",
+  "Fix the flaky upload test":
+    `The test clicked Upload before the file input mounted. It now waits for the input, passes ${uploadStory.check.runs} runs in a row, and the fix is up as pull request #${uploadStory.pr.number}.`,
   "Bump Vite and fix the build":
-    "Bumped Vite to 7.3.7 and renamed the plugin options it dropped. The build passes.",
-  "Add a loading state":
-    "The session list now shows skeleton rows while sessions load, so nothing jumps.",
-  "Find unused dependencies":
-    "Every dependency is imported somewhere, so there is nothing to remove.",
+    `Bumped Vite to ${versions.vite}. The upgrade made the HMR test flaky; it now waits for the reload before it checks the page.`,
+  "Fix flaky e2e in session list":
+    "A refresh between the click and the selection dropped the selected row. The list now keeps its selection, and the test waits for the list to settle. Pushing the fix needs your approval.",
+  "Migrate settings forms to Field":
+    `Moved the settings forms to Field and added its tests: ${migrate.files} files, +${migrate.added} −${migrate.removed}.`,
+  "Draft release notes for 0.3":
+    "Drafted the release notes for 0.3 in the docs project.",
 }
 
 export function SuggestionDemo() {

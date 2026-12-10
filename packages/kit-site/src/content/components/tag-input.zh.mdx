@@ -6,7 +6,7 @@ base: base
 component: true
 ---
 
-{/* en: sha256:ae436617cfdf */}
+{/* en: sha256:f9870922dd95 */}
 
 
 <ComponentPreview name="tag-input-demo" />
@@ -22,7 +22,7 @@ import { TagInput } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<TagInput defaultValue={["frontend", "kit"]} placeholder="Add a label…" />
+<TagInput defaultValue={["kit", "web"]} placeholder="Add a label…" />
 ```
 
 按 Enter、逗号或 Tab，把输入的内容添加为标签；输入框为空时，Tab 照常移动焦点，Backspace 删除最后一个标签。粘贴的列表按逗号和换行拆分。重复的标签，或被 `validate` 拒绝的标签，会留在输入框里等你修改。

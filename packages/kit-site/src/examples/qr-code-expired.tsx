@@ -4,6 +4,8 @@ import * as React from "react"
 import { RotateCwIcon } from "lucide-react"
 import { Button, QRCode, QRCodeOverlay, Spinner } from "@prismshadow/penguin-kit"
 
+import { phonePairing } from "../blocks/demo-data"
+
 export function QRCodeExpired() {
   const [state, setState] = React.useState<"expired" | "loading" | "active">("expired")
   const refresh = () => {
@@ -11,7 +13,7 @@ export function QRCodeExpired() {
     setTimeout(() => setState("active"), 1200)
   }
   return (
-    <QRCode value={`https://penguin.ooo/pair?code=${state === "active" ? "8D1E-4F60" : "7F3A-9C2B"}`}>
+    <QRCode value={phonePairing.url(state === "active" ? phonePairing.next : phonePairing.code)}>
       {state === "expired" && (
         <QRCodeOverlay>
           <p>This code expired.</p>

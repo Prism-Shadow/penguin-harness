@@ -5,12 +5,14 @@ import { RotateCcwIcon } from "lucide-react"
 
 import { Button, Reasoning, ReasoningContent, ReasoningTrigger } from "@prismshadow/penguin-kit"
 
-const thinking = `The web app’s dev script runs vite with no --port, so it takes Vite’s default, 5173.
+import { uploadStory, uploadThoughtSeconds } from "../blocks/demo-data"
 
-Nothing in vite.config.ts sets server.port either. The error says 5173 is in use: a dev server from an earlier session is probably still running.`
+// The upload-test session (demo-data's uploadStory) finding why its test is flaky.
+const thinking = `The upload test fails about one run in ${uploadStory.failsOneIn}, always at the Upload click.
 
-const answer =
-  "Port 5173 is still held by a dev server from an earlier session. Stop that one, or start this one with --port 5174."
+In the failing runs the click comes before the file input has mounted, so no file is attached. Waiting for the file input before the click should fix it.`
+
+const answer = `The test clicked Upload before the file input mounted. It now waits for the input: ${uploadStory.check.runs} runs in a row pass, and the fix is up as #${uploadStory.pr.number}.`
 
 export function ReasoningDemo() {
   // Run 0 is the settled message: the thinking finished, open, with the answer under it. Replay
@@ -36,7 +38,7 @@ export function ReasoningDemo() {
 
   return (
     <div className="flex w-full max-w-md flex-col items-start gap-4">
-      <Reasoning key={run} isStreaming={streaming} duration={run === 0 ? 4 : undefined} defaultOpen={run === 0 ? true : undefined}>
+      <Reasoning key={run} isStreaming={streaming} duration={run === 0 ? uploadThoughtSeconds : undefined} defaultOpen={run === 0 ? true : undefined}>
         <ReasoningTrigger />
         <ReasoningContent>{thinking.slice(0, shown)}</ReasoningContent>
       </Reasoning>

@@ -6,18 +6,20 @@ import {
 } from "@prismshadow/penguin-kit"
 import { Switch } from "@prismshadow/penguin-kit"
 
+import { monthlyBudget } from "../blocks/demo-data"
+
 export function SwitchInvalid() {
   return (
     <Field orientation="horizontal" className="max-w-sm" data-invalid>
       <FieldContent>
-        <FieldLabel htmlFor="switch-share-usage">
-          Share usage with your team
+        <FieldLabel htmlFor="switch-pause-at-budget">
+          Pause runs at the monthly budget
         </FieldLabel>
         <FieldDescription>
-          Your admin requires this for team workspaces.
+          {`Required while the monthly budget is $${monthlyBudget}.`}
         </FieldDescription>
       </FieldContent>
-      <Switch id="switch-share-usage" aria-invalid />
+      <Switch id="switch-pause-at-budget" aria-invalid />
     </Field>
   )
 }

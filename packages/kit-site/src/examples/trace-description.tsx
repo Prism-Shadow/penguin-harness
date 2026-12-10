@@ -10,7 +10,7 @@ import {
 
 import { sessions } from "../blocks/demo-data"
 
-// The settings page, as the Field migration edits it.
+// The settings page, as the Field migration edits it; its test run (testRun) and FieldError search (migrateRun).
 const settings = sessions.migrate.files![1]
 
 export function TraceDescriptionDemo() {

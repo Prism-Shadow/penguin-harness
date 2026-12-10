@@ -28,7 +28,7 @@ const todos: { title: string; description?: string; done: boolean }[] = [
     description: "The settings page still builds its own labels and errors.",
     done: false,
   },
-  { title: "Remove the old form helpers", done: false },
+  { title: "Remove the settings page’s old form helpers", done: false },
   {
     title: "Run the tests",
     description: "The kit’s and the web app’s, then the settings page by hand.",

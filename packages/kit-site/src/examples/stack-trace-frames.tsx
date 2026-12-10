@@ -13,7 +13,7 @@ import {
 
 import { sessions } from "../blocks/demo-data"
 
-// The file the flaky-e2e session is fixing.
+// The file the flaky-e2e session is fixing, and the crash it hit there (sessionListCrash).
 const listFile = sessions.fixFlaky.files![0].path
 
 const STACK = `TypeError: Cannot read properties of undefined (reading 'title')

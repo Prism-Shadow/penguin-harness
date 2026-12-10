@@ -20,11 +20,12 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
-import { sessions } from "../blocks/demo-data"
+import { migrateRun, sessions } from "../blocks/demo-data"
 
-// The flaky-e2e session's spec, and the Field migration's test file.
-const listSpec = sessions.fixFlaky.files![1]
+// The Field migration on build-box-02: its turn on the settings page, then its checks (migrateRun; 12s is toolTimes.pnpmTest).
+const settingsPage = sessions.migrate.files![1]
 const fieldTest = sessions.migrate.files![2].path
+const [install, lint, build, test] = migrateRun.checks
 
 export function TraceActivityGroup() {
   return (
@@ -42,20 +43,20 @@ export function TraceActivityGroup() {
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent keepMounted>
           <Trace>
-            <Reasoning duration={8}>
+            <Reasoning duration={migrateRun.settingsTurn.thoughtSeconds}>
               <ReasoningTrigger />
-              <ReasoningContent>The test checks the selection before the list has reloaded.</ReasoningContent>
+              <ReasoningContent>The settings page builds its own labels and errors.</ReasoningContent>
             </Reasoning>
             <Tool>
               <ToolHeader>
-                <ToolTitle>Read <code className="font-mono">{listSpec.path}</code></ToolTitle>
+                <ToolTitle>Read <code className="font-mono">{settingsPage.path}</code></ToolTitle>
               </ToolHeader>
             </Tool>
             <Tool>
               <ToolHeader>
-                <ToolTitle>Edited <code className="font-mono">{listSpec.path}</code></ToolTitle>
+                <ToolTitle>Edited <code className="font-mono">{settingsPage.path}</code></ToolTitle>
                 <ToolDescription>
-                  +{listSpec.added} −{listSpec.removed}
+                  +{settingsPage.added} −{settingsPage.removed}
                 </ToolDescription>
               </ToolHeader>
             </Tool>
@@ -69,28 +70,33 @@ export function TraceActivityGroup() {
             <TraceIcon>
               <LoaderCircleIcon className="animate-spin" />
             </TraceIcon>
-            <TraceTitle>Running <code className="font-mono">pnpm test</code></TraceTitle>
-            <TraceDescription>step 3, 41s</TraceDescription>
+            <TraceTitle>Running <code className="font-mono">{test}</code></TraceTitle>
+            <TraceDescription>step 4, 12s</TraceDescription>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
           <Trace>
             <Tool>
               <ToolHeader>
-                <ToolTitle>Ran <code className="font-mono">pnpm install</code></ToolTitle>
+                <ToolTitle>Ran <code className="font-mono">{install}</code></ToolTitle>
+              </ToolHeader>
+            </Tool>
+            <Tool state="output-error">
+              <ToolHeader>
+                <ToolTitle>Failed to run <code className="font-mono">{lint}</code></ToolTitle>
               </ToolHeader>
             </Tool>
             <Tool>
               <ToolHeader>
-                <ToolTitle>Ran <code className="font-mono">pnpm build</code></ToolTitle>
+                <ToolTitle>Ran <code className="font-mono">{build}</code></ToolTitle>
               </ToolHeader>
             </Tool>
             <Tool state="input-available">
               <ToolHeader>
-                <ToolTitle>Running <code className="font-mono">pnpm test</code></ToolTitle>
+                <ToolTitle>Running <code className="font-mono">{test}</code></ToolTitle>
               </ToolHeader>
               <ToolContent>
-                <ToolOutput output={`✓ ${fieldTest} (3 tests)`} />
+                <ToolOutput output={`✓ ${fieldTest} (${migrateRun.fieldTests.length} tests)`} />
               </ToolContent>
             </Tool>
           </Trace>

@@ -12,6 +12,7 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
+// The Field migration's checks (migrateRun.checks): lint failed, the build is running, the tests are next.
 export function TraceStatus() {
   return (
     <Trace className="max-w-sm">

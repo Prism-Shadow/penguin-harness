@@ -14,13 +14,10 @@ import {
   PromptInputTools,
 } from "@prismshadow/penguin-kit"
 
-import { versions } from "../blocks/demo-data"
+import { releaseDocs } from "../blocks/demo-data"
 
 // The release notes of the version the app runs, and the checklist of the next release.
-const draft = [
-  new File([new Uint8Array(6_200)], `release-notes-${versions.app}.md`, { type: "text/markdown" }),
-  new File([new Uint8Array(2_400)], `release-checklist-${versions.nextRelease}.md`, { type: "text/markdown" }),
-]
+const draft = releaseDocs.map(({ name, bytes }) => new File([new Uint8Array(bytes)], name, { type: "text/markdown" }))
 
 export function PromptInputAttachmentsDemo() {
   return (

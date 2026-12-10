@@ -11,14 +11,15 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
-import { versions } from "../blocks/demo-data"
+import { migrateRun, versions } from "../blocks/demo-data"
 
+// The Field migration's build on build-box-02, after its lint.
 const BUILD_OUTPUT = `> @prismshadow/penguin-web@${versions.app} build
 > vite build
 
 vite v${versions.vite} building for production...
-✓ 1342 modules transformed.
-✓ built in 4.21s`
+✓ ${migrateRun.build.modules} modules transformed.
+✓ built in ${migrateRun.build.seconds}s`
 
 export function TerminalBasic() {
   return (

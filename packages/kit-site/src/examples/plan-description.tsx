@@ -11,14 +11,17 @@ import {
   TraceTitle,
 } from "@prismshadow/penguin-kit"
 
-// The plan of the running session "Bump Vite and fix the build" (demo-data `sessions.bumpVite`).
+import { versions } from "../blocks/demo-data"
+
+// The plan of the running session "Bump Vite and fix the build" (demo-data `sessions.bumpVite`): the
+// upgrade made the HMR test flaky, and the session made it wait for the reload (its `summary`).
 const steps = [
-  "Bump Vite in the workspace",
+  `Bump Vite to ${versions.vite}`,
   "Run the build",
-  "Fix what the build reports",
+  "Make the HMR test wait for the reload",
   "Run the tests",
 ]
-const done = 1
+const done = 3
 
 export function PlanDescription() {
   return (
