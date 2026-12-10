@@ -44,7 +44,8 @@ import {
   type ReactNode,
 } from "react";
 import { useNavigate, useParams } from "react-router";
-import type { OrgChannelDetail, OrgChannelMessage } from "@prismshadow/penguin-server/api";
+import type { OrgChannelMessage } from "@prismshadow/penguin-server/api";
+import type { OrgChannelDetail } from "@prismshadow/penguin-library-organization/types";
 import {
   Button,
   ChannelBubble,

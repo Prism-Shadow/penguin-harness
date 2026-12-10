@@ -1,17 +1,11 @@
 /**
- * Letter-avatar helpers (src/components/icons/avatars/avatar.ts): hue and tile determinism and
- * spread across names; initial extraction — grapheme based (CJK, ZWJ emoji and flags stay whole),
- * uppercasing, and the empty/whitespace → fallback → "?" chain; and an exhaustive WCAG check that
- * both inks the tile's one `light-dark()` value carries keep ≥ 4.5:1 against the tinted tile over
- * every surface the themes declare, for all 360 hues.
+ * Identity-colour helpers (src/components/icons/avatars/avatar.ts): hue and tile determinism and
+ * spread across names, and an exhaustive WCAG check that both inks the tile's one `light-dark()`
+ * value carries keep ≥ 4.5:1 against the tinted tile over every surface the themes declare, for
+ * all 360 hues.
  */
 import { describe, expect, it } from "vitest";
-import {
-  avatarHue,
-  avatarInitial,
-  avatarTile,
-  avatarTileOfHue,
-} from "../src/components/icons/avatars/avatar";
+import { avatarHue, avatarTile, avatarTileOfHue } from "../src/components/icons/avatars/avatar";
 import { INITIAL_THEME_ID, THEME_IDS, THEME_MODES } from "../src/tokens";
 import type { ThemeId, ThemeModeName } from "../src/tokens";
 import {
@@ -57,38 +51,7 @@ describe("avatarHue / avatarTile", () => {
   });
 });
 
-describe("avatarInitial", () => {
-  it("takes the first character, uppercased", () => {
-    expect(avatarInitial("my-provider")).toBe("M");
-    expect(avatarInitial("Zeta")).toBe("Z");
-  });
-
-  it("keeps case-less characters (CJK) as-is", () => {
-    expect(avatarInitial("深度求索")).toBe("深");
-  });
-
-  it("treats a surrogate-pair character as one initial", () => {
-    expect(avatarInitial("🐧 harness")).toBe("🐧");
-  });
-
-  it("keeps multi-code-point grapheme clusters whole (ZWJ emoji, flags)", () => {
-    expect(avatarInitial("👩‍💻 dev tools")).toBe("👩‍💻");
-    expect(avatarInitial("🇨🇦 north")).toBe("🇨🇦");
-  });
-
-  it("trims whitespace before picking the initial", () => {
-    expect(avatarInitial("  agent")).toBe("A");
-  });
-
-  it("falls back to the fallback's initial, then ?", () => {
-    expect(avatarInitial("", "agent-1")).toBe("A");
-    expect(avatarInitial("   ", " x")).toBe("X");
-    expect(avatarInitial("")).toBe("?");
-    expect(avatarInitial("  ", "  ")).toBe("?");
-  });
-});
-
-// ---- WCAG contrast of the initial ink on the tinted tile (every theme, both modes, all hues) ----
+// ---- WCAG contrast of the mark's ink on the tinted tile (every theme, both modes, all hues) ----
 
 /**
  * The surfaces a tile sits on, per theme and mode, read from the theme packs: the page, a card
@@ -135,7 +98,7 @@ describe("avatarTile contrast (WCAG AA)", () => {
       continue;
     }
     for (const mode of THEME_MODES) {
-      it(`${id} ${mode}: the initial keeps ≥ 4.5:1 on the tile, for every hue on every surface`, () => {
+      it(`${id} ${mode}: the mark keeps ≥ 4.5:1 on the tile, for every hue on every surface`, () => {
         const failures: string[] = [];
         const surfaces = SURFACES[mode].flatMap((name) => {
           const value = resolveThemeValue(name, mode, theme, baseTheme);

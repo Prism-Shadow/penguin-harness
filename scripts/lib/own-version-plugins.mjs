@@ -6,7 +6,7 @@
  * the version its package.json was committed with:
  *
  *   - nothing in the release path rewrites it, and the server's embedded index
- *     (packages/server/src/plugin/builtin-index.json) lists it at that version;
+ *     (library/plugin/src/builtin-index.json) lists it at that version;
  *   - it is raised by hand whenever anything the package is built or packed from changes, which
  *     scripts/check-plugin-versions.mjs enforces on every pull request;
  *   - the release packs it once (scripts/pack-own-plugins.mjs), attaches that tarball to the

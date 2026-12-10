@@ -276,28 +276,34 @@ import { toastDetectFailed, type DetectMiss } from "./detect-failure";
  * group's catalog descriptor. Everything the two differ in lives here — the four
  * endpoint calls and the copy — because everything else about the dialog is shared, and a
  * group picks its entry by carrying `bridgeAuth` rather than by being named in this file.
+ *
+ * Built per call, not at module scope: a moved module's body can run while the web host's
+ * barrel is still loading, and this table reads the endpoint objects through it (the
+ * endpoints module lands later than this one in the app's bundle).
  */
-const KEY_AUTH: Record<
+function keyAuth(): Record<
   ModelProviderBridgeAuth["flow"],
   { endpoints: api.KeyAuthEndpoints; texts: KeyAuthTexts }
-> = {
-  "penguin-go": {
-    endpoints: api.platformAuthEndpoints,
-    texts: {
-      intro: S.models.platformKeyIntro,
-      appliedBody: S.models.platformKeyAppliedBody,
-      errors: S.models.platformKeyErrors,
+> {
+  return {
+    "penguin-go": {
+      endpoints: api.platformAuthEndpoints,
+      texts: {
+        intro: S.models.platformKeyIntro,
+        appliedBody: S.models.platformKeyAppliedBody,
+        errors: S.models.platformKeyErrors,
+      },
     },
-  },
-  modelscope: {
-    endpoints: api.modelScopeAuthEndpoints,
-    texts: {
-      intro: S.models.modelScopeKeyIntro,
-      appliedBody: S.models.modelScopeKeyAppliedBody,
-      errors: S.models.modelScopeKeyErrors,
+    modelscope: {
+      endpoints: api.modelScopeAuthEndpoints,
+      texts: {
+        intro: S.models.modelScopeKeyIntro,
+        appliedBody: S.models.modelScopeKeyAppliedBody,
+        errors: S.models.modelScopeKeyErrors,
+      },
     },
-  },
-};
+  };
+}
 
 /** Display currency follows the user setting (pricing is always stored in USD/million tokens; conversion happens only for display and input). */
 const CURRENCY_SYMBOL: Record<Currency, string> = { USD: "$", CNY: "¥" };
@@ -1509,7 +1515,7 @@ export function ModelsPage() {
   // a bridge flow gets the shared bridge dialog and every other authorizable group gets the
   // PKCE one. Null means the open group authorizes some other way (or none).
   const oauthFlow = oauthFor === null ? undefined : providerInfo(oauthFor)?.bridgeAuth?.flow;
-  const oauthKeyAuth = oauthFlow === undefined ? null : KEY_AUTH[oauthFlow];
+  const oauthKeyAuth = oauthFlow === undefined ? null : keyAuth()[oauthFlow];
 
   /** TokenDance's rows, for the banner: shown while the group has models and no key of its own. */
   const tokenDanceRows = rows?.filter((row) => row.provider === TOKENDANCE_PROVIDER_ID) ?? [];

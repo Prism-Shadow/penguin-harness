@@ -25,6 +25,7 @@ import type { Hmr } from "@prismshadow/penguin-hmr";
 import type { Instance } from "@prismshadow/penguin-core/kernel";
 import { nodeFloorRefusal } from "@prismshadow/penguin-core";
 import { packagedPlatform } from "./hmr/platform.js";
+import { docsSyncSettled } from "./services/docs-sync.js";
 import { answerStartingUpgrades, startingResponse } from "./hmr/starting.js";
 import { liveNode } from "./hmr/live-node.js";
 import { carriedBody, syncCarriedImage } from "./carried-image.js";
@@ -34,12 +35,12 @@ import { ADMIN_USER_ID } from "./auth/service.js";
 import { resolveServerConfig, type ServerConfig } from "./config.js";
 import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-password.js";
 import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
-import { PluginHost } from "./plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { loadPlugins } from "./plugin/loader.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
-import { loopbackHostRoles } from "./services/preview-token.js";
+import { loopbackHostRoles } from "@prismshadow/penguin-library-platform/preview-token";
 import { acquireServerLock, liveServerLock, releaseServerLock } from "./lock.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { migrateDataRoot as migrateRootLayout } from "./layout/migrate-data-root.js";
@@ -636,6 +637,13 @@ class PenguinServer {
     this.deps.hmr.dispose();
     this.deps.channels.dispose();
     this.ipv6Loopback?.close();
+    // The disposed App's $PENGUIN_HOME/docs sync stops before its next file; the write it has
+    // in flight lands before the root's lock is released, so the next server on this root never
+    // starts beside a writer from this one. Capped, like the waits above.
+    await Promise.race([
+      docsSyncSettled(this.config.root),
+      new Promise<void>((resolve) => setTimeout(resolve, 1000).unref()),
+    ]);
     this.httpServer.close(() => {
       this.deps.db.close();
       this.cleanupInstanceFiles();

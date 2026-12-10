@@ -190,6 +190,16 @@
   "/blog-assets/penguinharness-0-2-20-themes-zh.png": [1920, 1416],
   "/blog-assets/penguinharness-0-2-20-workbench-fix-en.png": [2360, 876],
   "/blog-assets/penguinharness-0-2-20-workbench-fix-zh.png": [2360, 876],
+  "/blog-assets/penguinharness-0-2-21-download-dock-en.png": [1538, 1164],
+  "/blog-assets/penguinharness-0-2-21-download-dock-zh.png": [1538, 1164],
+  "/blog-assets/penguinharness-0-2-21-offline-machine-en.png": [1648, 1432],
+  "/blog-assets/penguinharness-0-2-21-offline-machine-zh.png": [1648, 1432],
+  "/blog-assets/penguinharness-0-2-21-page-size-en.png": [1262, 1646],
+  "/blog-assets/penguinharness-0-2-21-page-size-zh.png": [1262, 1646],
+  "/blog-assets/penguinharness-0-2-21-self-evolution-workbench-en.png": [2154, 1800],
+  "/blog-assets/penguinharness-0-2-21-self-evolution-workbench-zh.png": [2154, 1800],
+  "/blog-assets/penguinharness-0-2-21-task-manager-en.png": [2143, 1026],
+  "/blog-assets/penguinharness-0-2-21-task-manager-zh.png": [2143, 1026],
   "/blog-assets/penguinharness-0-2-3-compaction-collapsed-en.png": [1888, 330],
   "/blog-assets/penguinharness-0-2-3-compaction-collapsed-zh.png": [1888, 268],
   "/blog-assets/penguinharness-0-2-3-compaction-expanded-en.png": [1888, 1214],
@@ -275,5 +285,9 @@
   "/blog-assets/harness-comparison-case-004-flow-zh.svg": [820, 244],
   "/blog-assets/harness-comparison-case-004-flow-en.svg": [820, 244],
   "/blog-assets/harness-comparison-case-008-flow-zh.svg": [1000, 172],
-  "/blog-assets/harness-comparison-case-008-flow-en.svg": [1000, 172]
+  "/blog-assets/harness-comparison-case-008-flow-en.svg": [1000, 172],
+  "/blog-assets/penguinharness-0-2-22-plugin-install-en.png": [1184, 848],
+  "/blog-assets/penguinharness-0-2-22-plugin-install-zh.png": [1184, 848],
+  "/blog-assets/penguinharness-0-2-22-app-center-en.png": [2234, 1212],
+  "/blog-assets/penguinharness-0-2-22-app-center-zh.png": [2234, 1212]
 }

@@ -57,6 +57,7 @@ import {
 import type { TestApp } from "../helpers.js";
 import { fakeSession } from "../fixtures/session.js";
 import { deletingDir } from "../../src/services/agent-service.js";
+import { docsSyncSettled } from "../../src/services/docs-sync.js";
 import { storagePlugin } from "./plugin.js";
 
 const P = "default_project";
@@ -89,6 +90,9 @@ describe("the Storage page", () => {
 
   /** The figures once a fresh measurement has ended. */
   async function measured(client: Client): Promise<StorageUsage> {
+    // The root's docs sync (started at boot whenever a docs bundle is built) must not land files
+    // between two measurements.
+    await docsSyncSettled(t.root);
     expect((await client.post("/api/me/storage/refresh")).status).toBe(200);
     const deadline = Date.now() + 20_000;
     for (;;) {

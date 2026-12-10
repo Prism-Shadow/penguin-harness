@@ -56,7 +56,7 @@ import type {
   WorkbenchInfo,
   WorkbenchVersion,
 } from "../src/api/types.js";
-import { FsLimiter, purgeTree } from "../src/services/tree-purge.js";
+import { FsLimiter, purgeTree } from "@prismshadow/penguin-library-agent/tree-purge";
 import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
 import {
   migrateWorkbenchesIntoState,

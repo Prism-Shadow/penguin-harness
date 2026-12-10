@@ -25,7 +25,7 @@ import { TLSSocket } from "node:tls";
 import { format } from "node:url";
 import type { Auth, SessionVia } from "@prismshadow/penguin-library-auth";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
-import { parseCookieHeader, sessionCookies } from "../auth/middleware.js";
+import { parseCookieHeader, sessionCookies } from "@prismshadow/penguin-library-auth/middleware";
 import { acceptsOrigin, sameOriginSite } from "@prismshadow/penguin-library-http/public-origin";
 import type { OriginRule } from "@prismshadow/penguin-library-http/public-origin";
 import { mostSpecific, prefixPatternProblem } from "./route-prefix.js";

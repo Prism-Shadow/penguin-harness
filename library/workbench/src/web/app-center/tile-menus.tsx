@@ -111,10 +111,16 @@ export function AppMenu({
   app,
   actions,
   close,
+  arrangeable = true,
 }: {
   app: GridApp;
   actions: GridActions;
   close: () => void;
+  /**
+   * False for a tile outside the arrangement — a machine's app in the "Remote machine apps" folder, a
+   * search result, the recently used row: only its open and app rows, no moves.
+   */
+  arrangeable?: boolean;
 }) {
   const [page, setPage] = useState<"main" | "move">("main");
   const box = useFocusFirstRow(page);
@@ -170,20 +176,24 @@ export function AppMenu({
           onSelect={act(close, () => actions.openFullScreen(app))}
         />
       )}
-      <MenuSeparator />
-      <MenuItem
-        glyph={ICONS.folder}
-        label={S.appCenter.menu.moveTo}
-        trailing={<GlyphIcon d={ICONS.chevronRight} size={ICON_SIZE.chevronDense} />}
-        onSelect={() => setPage("move")}
-      />
-      <StepRows id={app.id} actions={actions} close={close} />
-      {holder !== null && (
-        <MenuItem
-          glyph={ICONS.boxArrowOut}
-          label={S.appCenter.menu.removeFromFolder}
-          onSelect={act(close, () => actions.arrange(takeOutOfFolder(grid, app.id)))}
-        />
+      {arrangeable && (
+        <>
+          <MenuSeparator />
+          <MenuItem
+            glyph={ICONS.folder}
+            label={S.appCenter.menu.moveTo}
+            trailing={<GlyphIcon d={ICONS.chevronRight} size={ICON_SIZE.chevronDense} />}
+            onSelect={() => setPage("move")}
+          />
+          <StepRows id={app.id} actions={actions} close={close} />
+          {holder !== null && (
+            <MenuItem
+              glyph={ICONS.boxArrowOut}
+              label={S.appCenter.menu.removeFromFolder}
+              onSelect={act(close, () => actions.arrange(takeOutOfFolder(grid, app.id)))}
+            />
+          )}
+        </>
       )}
       {!system && (
         <>
@@ -209,7 +219,7 @@ export function AppMenu({
           />
         </>
       )}
-      {actions.customized && (
+      {arrangeable && actions.customized && (
         <>
           <MenuSeparator />
           <RestoreRow actions={actions} close={close} />

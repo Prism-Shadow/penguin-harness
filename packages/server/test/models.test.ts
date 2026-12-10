@@ -100,7 +100,7 @@ import type {
 } from "../src/api/types.js";
 import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usage";
 import { ProjectConfigService } from "../src/services/project-config-service.js";
-import type { ChannelEvent } from "../src/runtime/channel.js";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session/runtime/channel";
 import { jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import { fakeSession, sessionRow } from "./fixtures/session.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser, waitFor } from "./helpers.js";
@@ -276,14 +276,28 @@ describe("models preset & catalog enrichment", () => {
       clientType: "ant-messages",
       baseUrl: "https://opencode.ai/inference/go/anthropic",
     });
-    for (const modelId of ["hy4-flash", "qwen4-max", "glm-5.4"]) {
+    // TokenDance rows stay on the group's endpoint. One the gateway serves only on Chat
+    // Completions follows the group's protocol; the others store the client that carries the
+    // thinking level.
+    expect(pick(body, "tokendance", "seed-evolving").effective).toMatchObject({
+      baseUrl: "https://tokendance.space/gateway/v1",
+      baseUrlSource: "provider",
+      clientType: "openai-chat",
+      clientTypeSource: "provider",
+    });
+    for (const [modelId, clientType] of [
+      ["hy4-flash", "openai-responses"],
+      ["qwen4-max", "openai-responses"],
+      ["glm-5.4", "zai-official"],
+    ] as const) {
       expect(pick(body, "tokendance", modelId)).toMatchObject({
         contextWindow: 1_000_000,
+        clientType,
         effective: {
           baseUrl: "https://tokendance.space/gateway/v1",
           baseUrlSource: "provider",
-          clientType: "openai-chat",
-          clientTypeSource: "provider",
+          clientType,
+          clientTypeSource: "model",
         },
       });
     }
@@ -2570,7 +2584,7 @@ describe("preset sync: add new models / restore defaults", () => {
       // OpenCode Go, on its catalog endpoint: a Messages preset dropped.
       .filter(without("opencode-go", ["qwen4-max"]))
       // TokenDance, its base URL cleared: one preset dropped.
-      .filter(without("tokendance", ["glm-5.3"]))
+      .filter(without("tokendance", ["seed-evolving"]))
       // Fireworks, its table cleared but its models kept: one preset dropped.
       .filter(without("fireworks", ["accounts/fireworks/models/glm-5p3"]))
       // SiliconFlow: every model and the table gone.
@@ -2611,10 +2625,10 @@ describe("preset sync: add new models / restore defaults", () => {
     expect(messages.credential?.baseUrl).toBe(catalogEntryFor("opencode-go", "qwen4-max")!.baseUrl);
     // A table lacking the field: the row carries the catalog's value itself, so it never
     // falls to the client's default endpoint with the group's key.
-    const glm = pick(body, "tokendance", "glm-5.3");
-    expect(glm.credential?.baseUrl).toBe(catalogGroupConnection("tokendance")!.base_url);
-    expect(glm.clientType).toBeUndefined();
-    expect(glm.effective.clientTypeSource).toBe("provider");
+    const seed = pick(body, "tokendance", "seed-evolving");
+    expect(seed.credential?.baseUrl).toBe(catalogGroupConnection("tokendance")!.base_url);
+    expect(seed.clientType).toBeUndefined();
+    expect(seed.effective.clientTypeSource).toBe("provider");
     // A group with models but no table gets none: the added row carries both values.
     const fireworks = pick(body, "fireworks", "accounts/fireworks/models/glm-5p3");
     expect(fireworks.clientType).toBe(catalogGroupConnection("fireworks")!.client_type);
@@ -3133,5 +3147,39 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
     expect(typeof getBody.updatedAt).toBe("string");
     // Reads don't bump it: still the PUT's write time (same file mtime).
     expect(Date.parse(getBody.updatedAt!)).toBeGreaterThanOrEqual(Date.parse(putBody.updatedAt!));
+  });
+
+  it("POST /models/list rejects malformed body with 400 and non-owner member with 403", async () => {
+    const listUrl = `/api/projects/${projectId}/models/list`;
+    const missingClient = await api.post(listUrl, {
+      baseUrl: "https://example.invalid/v1",
+      apiKey: "sk-test",
+    });
+    expect(missingClient.status).toBe(400);
+    expect(
+      ((await missingClient.json()) as { error: { message: string } }).error.message,
+    ).toContain("clientType");
+
+    const badKey = await api.post(listUrl, {
+      baseUrl: "https://example.invalid/v1",
+      clientType: "openai-chat",
+      apiKey: 123,
+    });
+    expect(badKey.status).toBe(400);
+    expect(((await badKey.json()) as { error: { message: string } }).error.message).toBe(
+      "apiKey must be a string.",
+    );
+
+    const { cookie: memberCookie } = await provisionUser(t.app, "bob_list_member");
+    expect(
+      (await api.post(`/api/projects/${projectId}/members`, { userId: "bob_list_member" })).status,
+    ).toBe(201);
+    const memberApi = apiClient(t.app, memberCookie);
+    const forbidden = await memberApi.post(listUrl, {
+      baseUrl: "https://example.invalid/v1",
+      clientType: "openai-chat",
+      apiKey: "sk-test",
+    });
+    expect(forbidden.status).toBe(403);
   });
 });

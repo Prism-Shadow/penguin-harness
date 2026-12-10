@@ -3,7 +3,7 @@ import type { Duplex } from "node:stream";
 import { Interface, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Opaque, Slot, ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { Hono } from "hono";
-import type { AppEnv } from "../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { Config, Log } from "../hmr/capabilities.js";
 import type { MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -12,9 +12,9 @@ import {
   bearerToken,
   jsonOnlyWrites,
   sameOriginWrites,
-} from "../auth/middleware.js";
+} from "@prismshadow/penguin-library-auth/middleware";
 import { AMSP_PREFIX, amspAllowOrigin } from "../amsp/cors.js";
-import { HttpError, handleError } from "./errors.js";
+import { HttpError, handleError } from "@prismshadow/penguin-library-http/errors";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { ownOriginPrefixes } from "./own-origin.js";
 import { adoptGroup } from "./foreign-groups.js";

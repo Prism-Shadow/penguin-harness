@@ -12,6 +12,7 @@ import { mockWebNetwork } from "./src/app/mock/vite-plugin";
 import { RSI_WORKBENCH_SEEDS, rsiWorkbenchSeedsDir } from "./src/app/mock/rsi-workbench-seeds";
 
 export default defineConfig({
+  esbuild: { jsx: "automatic" },
   plugins: [mockWebNetwork()],
   resolve: {
     alias: [
