@@ -893,7 +893,9 @@ jobs:
               echo "$name@$version already on the registry, skipping."
               continue
             fi
-            npm publish "$file" --provenance --access public
+            # "./" keeps npm from reading `plugin-artifacts/<name>.tgz` as a GitHub `owner/repo`
+            # shorthand: a spec with a slash is a file path only when it starts with ".", "/" or "~/".
+            npm publish "./$file" --provenance --access public
           done
 
   # The image is built from the tag's source and installs nothing from npm, so this no longer waits
