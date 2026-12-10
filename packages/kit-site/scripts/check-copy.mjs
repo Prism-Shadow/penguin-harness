@@ -598,8 +598,14 @@ function straightQuotes(file) {
   visit(sf)
   return out
 }
-for (const dir of ["examples", "blocks", "site"])
-  for (const f of ls(path.join(src, dir), /\.tsx?$/)) for (const v of straightQuotes(f)) report("43", f, v.line, "en", v.text, "use ’ “ ” in prose")
+// Every TypeScript file under src, its folders' folders included: pages, cards, charts (their
+// `description`, which /charts.md serves), stress, site's art. Only examples sit in the baseline.
+const walkTs = (dir) =>
+  fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap((e) => {
+    const p = path.join(dir, e.name)
+    return e.isDirectory() ? walkTs(p) : /\.tsx?$/.test(e.name) ? [p] : []
+  })
+for (const f of walkTs(src)) for (const v of straightQuotes(f)) report("43", f, v.line, "en", v.text, "use ’ “ ” in prose")
 
 // The kit's default strings: no opener (38).
 const kitProvider = path.join(kit, "src/components/kit-provider.tsx")

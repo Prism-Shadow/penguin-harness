@@ -6,7 +6,7 @@ import { toast } from "@prismshadow/penguin-kit"
 export function ToastDemo() {
   function showToast() {
     const id = toast.add({
-      title: "Archived “Refactor auth”",
+      title: "Archived “Audit theme-pack importer”",
       actionProps: {
         children: "Undo",
         onClick() {

@@ -133,7 +133,7 @@ const worst: Record<"en" | "zh", Copy> = {
       description: `Requested by ${EMAIL}.`,
       command: `cd /Users/aleksandra.wisniewska-kowalczyk/Developer/northwind-industries-holdings/monorepo && git reset --hard ${HASH} && pnpm install --frozen-lockfile`,
       deny: "No",
-      allow: "Allow once and don't ask again for this command",
+      allow: "Allow once and don’t ask again for this command",
     },
     small: { title: LONG_MACHINE, description: "" },
     machinesTitle: "M",

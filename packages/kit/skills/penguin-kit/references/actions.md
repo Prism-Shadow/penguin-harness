@@ -73,7 +73,7 @@ import { Toggle } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<Toggle>Toggle</Toggle>
+<Toggle>Bookmark</Toggle>
 ```
 
 ## Toggle Group
@@ -93,10 +93,10 @@ import { ToggleGroup, ToggleGroupItem } from "@prismshadow/penguin-kit"
 ```
 
 ```tsx
-<ToggleGroup defaultValue={["a"]}>
-  <ToggleGroupItem value="a">A</ToggleGroupItem>
-  <ToggleGroupItem value="b">B</ToggleGroupItem>
-  <ToggleGroupItem value="c">C</ToggleGroupItem>
+<ToggleGroup defaultValue={["all"]}>
+  <ToggleGroupItem value="all">All</ToggleGroupItem>
+  <ToggleGroupItem value="running">Running</ToggleGroupItem>
+  <ToggleGroupItem value="waiting">Waiting</ToggleGroupItem>
 </ToggleGroup>
 ```
 

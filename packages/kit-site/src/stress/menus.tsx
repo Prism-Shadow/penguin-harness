@@ -59,7 +59,7 @@ const normal = {
     popover: {
       trigger: "Share",
       title: "Share this session",
-      description: "Anyone with the link can read the transcript. They can't send messages.",
+      description: "Anyone with the link can read the transcript. They can’t send messages.",
       link: "https://penguin.ooo/s/k3x9q2",
       copy: "Copy link",
       allowReplies: "Let viewers fork it",

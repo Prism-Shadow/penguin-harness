@@ -11,7 +11,7 @@ export function ToolActionDemo() {
       <Tool state={cancelled ? "output-cancelled" : "input-available"}>
         <ToolHeader>
           <ToolTitle>
-            {cancelled ? "Cancelled" : "Running"} <code className="font-mono">npm run e2e</code>
+            {cancelled ? "Cancelled" : "Running"} <code className="font-mono">pnpm e2e</code>
           </ToolTitle>
           <ToolDescription>4m 12s</ToolDescription>
           {cancelled ? null : (

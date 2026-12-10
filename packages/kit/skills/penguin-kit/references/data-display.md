@@ -211,7 +211,7 @@ import {
   </TableHeader>
   <TableBody>
     <TableRow>
-      <TableCell className="font-medium">Refactor settings forms</TableCell>
+      <TableCell className="font-medium">Migrate settings forms to Field</TableCell>
       <TableCell>Claude Opus 5.5</TableCell>
       <TableCell>Running</TableCell>
       <TableCell className="text-right">$1.24</TableCell>
@@ -436,7 +436,7 @@ Empty
 
 ## Skeleton
 
-Shapes that hold the layout in place while its content loads, so nothing jumps when it arrives.
+Shapes that hold the layout while content loads, so nothing jumps when it arrives.
 
 - Exports: `Skeleton`
 - Full page, every example's source inline: `/docs/components/skeleton.md` on the kit site
@@ -756,7 +756,7 @@ import {
         <TimelineTitle>Session started</TimelineTitle>
         <TimelineTime>09:41</TimelineTime>
       </TimelineHeader>
-      <TimelineDescription>Opus 5.5 on build-box-02.</TimelineDescription>
+      <TimelineDescription>Claude Opus 5.5 on build-box-02.</TimelineDescription>
     </TimelineContent>
   </TimelineItem>
 </Timeline>
@@ -878,7 +878,7 @@ import { ClampedText, ClampedTextContent, ClampedTextTrigger } from "@prismshado
 
 ## Truncate
 
-One line of text cut with an ellipsis, at the end or in the middle, with the full text on hover.
+One line cut with an ellipsis at the end or in the middle, with the full text on hover.
 
 - Exports: `Truncate`, `splitTail`
 - Full page, every example's source inline: `/docs/components/truncate.md` on the kit site

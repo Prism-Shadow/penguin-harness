@@ -5,7 +5,7 @@ import { MessageCircleIcon, SquarePenIcon } from "lucide-react"
 import {
   ArchiveIcon,
   CalendarClockIcon,
-  CircleAlertIcon,
+  HourglassIcon,
   LoaderCircleIcon,
   MessageCircleIcon as KubaiMessageCircleIcon,
   MoreHorizontalIcon,
@@ -56,7 +56,7 @@ import {
   useKitLocale,
 } from "@prismshadow/penguin-kit"
 
-import { sessionClock, sessionDay, sessions as shared, type SessionId } from "./demo-data"
+import { minutesAgo, sessionClock, sessionDay, sessions as shared, type SessionId } from "./demo-data"
 
 export const meta = {
   description: {
@@ -78,19 +78,13 @@ type Session = {
   channel?: boolean
 }
 
-// The sessions, from the shared list (demo-data.ts): each lands in its day's group, with the
-// clock time of its last activity, and its state marked when it runs or waits for the person.
+// The sessions, from the shared list (demo-data.ts), newest first: each lands in its day's group,
+// with the clock time of its last activity, and its state marked when it runs or waits for the
+// person. The pinned ones stay in Pinned and are not listed again under their day.
 const pinnedIds: SessionId[] = ["releaseChecklist", "dependencyAudit"]
-const listedIds: SessionId[] = [
-  "fixFlaky",
-  "migrate",
-  "windowsInstaller",
-  "blogCaching",
-  "bumpBaseUi",
-  "telegramProxies",
-  "translateDocs",
-  "profileTrace",
-]
+const listedIds = (Object.keys(shared) as SessionId[])
+  .filter((id) => !pinnedIds.includes(id))
+  .sort((a, b) => minutesAgo(shared[a]) - minutesAgo(shared[b]))
 function toRow(id: SessionId): Session {
   const s = shared[id]
   return {
@@ -165,7 +159,7 @@ function LiveMark({ live, t }: { live?: Live; t: (typeof copy)["en"] }) {
         <NavIcon icon={LoaderCircleIcon} data-slot="spinner" role="status" aria-hidden={false} aria-label={t.running} box={14} className="animate-spin" />
       ) : live === "waiting" ? (
         <>
-          <NavIcon icon={CircleAlertIcon} box={14} className="text-warning" />
+          <NavIcon icon={HourglassIcon} box={14} className="text-warning" />
           <span className="sr-only">{t.waiting}</span>
         </>
       ) : live === "unread" ? (

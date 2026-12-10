@@ -5,19 +5,70 @@ import { BotIcon, MessageSquareIcon, ServerIcon, SettingsIcon } from "lucide-rea
 
 import { Badge, TabBar, TabBarItem } from "@prismshadow/penguin-kit"
 
+import { models } from "../blocks/demo-data"
+
 const items = [
-  { value: "sessions", label: "Sessions", icon: MessageSquareIcon, badge: 2 },
-  { value: "agents", label: "Agents", icon: BotIcon, badge: 0 },
-  { value: "machines", label: "Machines", icon: ServerIcon, badge: 0 },
-  { value: "settings", label: "Settings", icon: SettingsIcon, badge: 0 },
+  {
+    value: "sessions",
+    label: "Sessions",
+    icon: MessageSquareIcon,
+    badge: 2,
+    rows: [
+      { title: "Migrate settings forms to Field", meta: models.opus.name },
+      { title: "Fix flaky e2e in session list", meta: models.sonnet.name },
+      { title: "Draft release notes for 0.3", meta: models.haiku.name },
+    ],
+  },
+  {
+    value: "agents",
+    label: "Agents",
+    icon: BotIcon,
+    badge: 0,
+    rows: [
+      { title: "Coder", meta: models.opus.name },
+      { title: "Reviewer", meta: models.sonnet.name },
+      { title: "Planner", meta: models.haiku.name },
+    ],
+  },
+  {
+    value: "machines",
+    label: "Machines",
+    icon: ServerIcon,
+    badge: 0,
+    rows: [
+      { title: "This Mac", meta: "Online" },
+      { title: "build-box-02", meta: "Online" },
+      { title: "gpu-runner", meta: "Offline" },
+    ],
+  },
+  {
+    value: "settings",
+    label: "Settings",
+    icon: SettingsIcon,
+    badge: 0,
+    rows: [
+      { title: "General", meta: null },
+      { title: "Models", meta: null },
+      { title: "Usage limits", meta: null },
+    ],
+  },
 ]
 
 export default function TabBarDemo() {
   const [active, setActive] = React.useState("sessions")
+  const current = items.find((item) => item.value === active) ?? items[0]
   return (
     <div className="bg-background flex h-[28rem] w-full max-w-sm flex-col overflow-hidden rounded-xl border">
-      <div className="text-muted-foreground flex-1 p-4 text-sm">
-        {items.find((item) => item.value === active)?.label}
+      <div className="min-h-0 flex-1 overflow-auto px-4 pt-4">
+        <h3 className="text-base font-semibold">{current.label}</h3>
+        <ul className="divide-y text-sm">
+          {current.rows.map((row) => (
+            <li key={row.title} className="flex min-w-0 flex-col gap-0.5 py-2.5">
+              <span className="truncate font-medium">{row.title}</span>
+              {row.meta && <span className="text-muted-foreground text-xs">{row.meta}</span>}
+            </li>
+          ))}
+        </ul>
       </div>
       <TabBar aria-label="App">
         {items.map((item) => (

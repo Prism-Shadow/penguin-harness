@@ -123,7 +123,7 @@ On wider screens, footer buttons that don’t fit wrap onto a second line. Add `
 
 ## Sheet
 
-Extends the Dialog component to display content that complements the main content of the screen.
+A panel that slides in from an edge, for detail or settings beside the page.
 
 - Exports: `Sheet`, `SheetTrigger`, `SheetClose`, `SheetContent`, `SheetHeader`, `SheetFooter`, `SheetTitle`, `SheetDescription`
 - Base UI: https://base-ui.com/react/components/dialog
@@ -146,11 +146,11 @@ import {
 
 ```tsx
 <Sheet>
-  <SheetTrigger>Open</SheetTrigger>
+  <SheetTrigger>Edit agent</SheetTrigger>
   <SheetContent>
     <SheetHeader>
-      <SheetTitle>Are you absolutely sure?</SheetTitle>
-      <SheetDescription>This action cannot be undone.</SheetDescription>
+      <SheetTitle>Edit agent</SheetTitle>
+      <SheetDescription>Changes apply to the next session.</SheetDescription>
     </SheetHeader>
   </SheetContent>
 </Sheet>
@@ -274,12 +274,12 @@ import {
 ```tsx
 <Popover>
   <PopoverTrigger render={<Button variant="outline" />}>
-    Open Popover
+    Budget
   </PopoverTrigger>
   <PopoverContent>
     <PopoverHeader>
-      <PopoverTitle>Title</PopoverTitle>
-      <PopoverDescription>Description text here.</PopoverDescription>
+      <PopoverTitle>Session limits</PopoverTitle>
+      <PopoverDescription>The session pauses at $5.00.</PopoverDescription>
     </PopoverHeader>
   </PopoverContent>
 </Popover>

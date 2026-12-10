@@ -11,7 +11,7 @@ import {
 } from "@prismshadow/penguin-kit"
 
 export const title = "Sparkline - Area"
-export const description = "A filled sparkline that runs to the card's edges"
+export const description = "A filled sparkline that runs to the card’s edges"
 
 const chartData = [12, 18, 15, 22, 19, 27, 24, 31, 29, 36, 33, 41, 38, 46].map((spend, day) => ({ day, spend }))
 

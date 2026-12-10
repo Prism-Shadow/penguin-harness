@@ -9,18 +9,18 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const items = [
-  { label: "Select a fruit", value: null },
-  { label: "Apple", value: "apple" },
-  { label: "Banana", value: "banana" },
-  { label: "Blueberry", value: "blueberry" },
+  { label: "Choose a machine", value: null },
+  { label: "This Mac", value: "local" },
+  { label: "build-box-02", value: "build-box-02" },
+  { label: "gpu-runner", value: "gpu-runner" },
 ]
 
 export function SelectInvalid() {
   return (
     <Field data-invalid className="w-full max-w-48">
-      <FieldLabel htmlFor="select-invalid-fruit">Fruit</FieldLabel>
+      <FieldLabel htmlFor="select-invalid-machine">Machine</FieldLabel>
       <Select items={items}>
-        <SelectTrigger id="select-invalid-fruit" aria-invalid>
+        <SelectTrigger id="select-invalid-machine" aria-invalid>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -35,7 +35,7 @@ export function SelectInvalid() {
           </SelectGroup>
         </SelectContent>
       </Select>
-      <FieldError>Please select a fruit.</FieldError>
+      <FieldError>Choose a machine to run the session on.</FieldError>
     </Field>
   )
 }

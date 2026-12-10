@@ -217,7 +217,7 @@ Reference: [references/forms.md](references/forms.md)
 - **Password Input** ([password-input](references/forms.md#password-input)): A password field with a button that shows and hides what was typed.
 - **Textarea** ([textarea](references/forms.md#textarea)): Multi-line text input, such as a prompt or a commit message.
 - **Number Input** ([number-input](references/forms.md#number-input)): A number box with minus and plus buttons, keyboard stepping and an optional unit.
-- **Select** ([select](references/forms.md#select)): Pick one value from a list that opens from a button, for when the options are too many to show at once.
+- **Select** ([select](references/forms.md#select)): Pick one value from a list behind a button, when there are too many to show.
 - **Native Select** ([native-select](references/forms.md#native-select)): The browser’s own select, styled like the kit.
 - **Combobox** ([combobox](references/forms.md#combobox)): Autocomplete input with a list of suggestions.
 - **Checkbox** ([checkbox](references/forms.md#checkbox)): A control that allows the user to toggle between checked and not checked.
@@ -248,7 +248,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Avatar** ([avatar](references/data-display.md#avatar)): An image element with a fallback for representing the user.
 - **Typography** ([typography](references/data-display.md#typography)): Styles for headings, body text, lists, quotes, tables and code.
 - **Empty** ([empty](references/data-display.md#empty)): What a list or panel shows when there’s nothing in it yet.
-- **Skeleton** ([skeleton](references/data-display.md#skeleton)): Shapes that hold the layout in place while its content loads, so nothing jumps when it arrives.
+- **Skeleton** ([skeleton](references/data-display.md#skeleton)): Shapes that hold the layout while content loads, so nothing jumps when it arrives.
 - **Chart** ([chart](references/data-display.md#chart)): Charts built on Recharts, styled by the kit.
 - **Description List** ([description-list](references/data-display.md#description-list)): Label and value pairs, such as the details of a session, a machine or a release.
 - **Meta Line** ([meta-line](references/data-display.md#meta-line)): Short facts on one line, such as a version, a status and a count.
@@ -262,7 +262,7 @@ Reference: [references/data-display.md](references/data-display.md)
 - **Entity Card** ([entity-card](references/data-display.md#entity-card)): A card for one plugin, model or agent in a grid.
 - **Image** ([image](references/data-display.md#image)): An image with a loading placeholder, a failed state and a lightbox.
 - **Clamped Text** ([clamped-text](references/data-display.md#clamped-text)): Long text cut after a few lines, with Show more to read the rest.
-- **Truncate** ([truncate](references/data-display.md#truncate)): One line of text cut with an ellipsis, at the end or in the middle, with the full text on hover.
+- **Truncate** ([truncate](references/data-display.md#truncate)): One line cut with an ellipsis at the end or in the middle, with the full text on hover.
 
 ### Feedback
 
@@ -282,7 +282,7 @@ Reference: [references/overlays.md](references/overlays.md)
 
 - **Dialog** ([dialog](references/overlays.md#dialog)): A window over the page for one short task. The page behind waits until it closes.
 - **Alert Dialog** ([alert-dialog](references/overlays.md#alert-dialog)): A modal dialog that interrupts the user with important content and expects a response.
-- **Sheet** ([sheet](references/overlays.md#sheet)): Extends the Dialog component to display content that complements the main content of the screen.
+- **Sheet** ([sheet](references/overlays.md#sheet)): A panel that slides in from an edge, for detail or settings beside the page.
 - **Drawer** ([drawer](references/overlays.md#drawer)): A panel that slides in from an edge of the screen and swipes away.
 - **Popover** ([popover](references/overlays.md#popover)): A panel that opens from a button, for a short note or a few settings beside it.
 - **Hover Card** ([hover-card](references/overlays.md#hover-card)): Preview what a link points to when the pointer rests on it.
@@ -302,7 +302,7 @@ Reference: [references/navigation.md](references/navigation.md)
 - **Breadcrumb** ([breadcrumb](references/navigation.md#breadcrumb)): Displays the path to the current resource using a hierarchy of links.
 - **Pagination** ([pagination](references/navigation.md#pagination)): Page links with previous and next, for a list too long for one screen.
 - **Navigation Menu** ([navigation-menu](references/navigation.md#navigation-menu)): Top-level links that open panels of destinations, for an app or site header.
-- **Sidebar** ([sidebar](references/navigation.md#sidebar)): The app’s side navigation, built from groups and menus, that collapses to icons or slides off-canvas.
+- **Sidebar** ([sidebar](references/navigation.md#sidebar)): The app’s side navigation, which collapses to icons or slides off-canvas.
 - **Resizable** ([resizable](references/navigation.md#resizable)): Panels the person resizes by dragging the handle between them, or with the keyboard.
 - **Scroll Area** ([scroll-area](references/navigation.md#scroll-area)): A scrolling region with a thin scrollbar that looks the same in every browser.
 - **Separator** ([separator](references/navigation.md#separator)): A hairline between groups of content.
@@ -328,8 +328,8 @@ Reference: [references/content.md](references/content.md)
 - **Find Bar** ([find-bar](references/content.md#find-bar)): Find text on a page, with a match counter and previous and next.
 - **Editable Text** ([editable-text](references/content.md#editable-text)): Text that turns into a text box in place when pressed.
 - **Citation** ([citation](references/content.md#citation)): A numbered reference in text that shows its source.
-- **QR Code** ([qr-code](references/content.md#qr-code)): Encodes a link or a token as a QR code, with an optional logo and an overlay for expired codes.
-- **Video** ([video](references/content.md#video)): A video player built from parts, with keyboard control, and an embed for YouTube, Vimeo and Bilibili.
+- **QR Code** ([qr-code](references/content.md#qr-code)): Encodes a link or a token as a QR code, with an optional logo and an overlay once expired.
+- **Video** ([video](references/content.md#video)): A video player with keyboard control, and an embed for YouTube, Vimeo and Bilibili.
 - **Emoji Picker** ([emoji-picker](references/content.md#emoji-picker)): Search or browse emoji, with skin tones, in the page’s language.
 
 ### Chat and agent
@@ -339,15 +339,15 @@ Reference: [references/chat.md](references/chat.md)
 - **Message Scroller** ([message-scroller](references/chat.md#message-scroller)): A chat scroll container that keeps the reader’s place while replies stream.
 - **Message** ([message](references/chat.md#message)): Lays out one turn of a chat: the avatar, the side and the sender’s name around a Bubble.
 - **Bubble** ([bubble](references/chat.md#bubble)): One message in a conversation, aligned to the side of who sent it.
-- **Prompt Input** ([prompt-input](references/chat.md#prompt-input)): A message field with attachments, a toolbar and a send button that turns into a stop button.
+- **Prompt Input** ([prompt-input](references/chat.md#prompt-input)): A message field with attachments and a toolbar, whose send button turns into stop.
 - **Attachment** ([attachment](references/chat.md#attachment)): Displays a file or image attachment with media, metadata, upload state, and actions.
-- **Reasoning** ([reasoning](references/chat.md#reasoning)): The model’s thinking, as one line that streams with a live clock and folds to “Thought for 12s”.
-- **Tool** ([tool](references/chat.md#tool)): A tool call the agent makes, from its input to its output, including errors and calls that wait for approval.
+- **Reasoning** ([reasoning](references/chat.md#reasoning)): The model’s thinking, streamed in one line with a clock, then folded to “Thought for 12s”.
+- **Tool** ([tool](references/chat.md#tool)): One tool call the agent makes, with its input, output, errors and approval.
 - **Confirmation** ([confirmation](references/chat.md#confirmation)): Asks a person to allow or deny a tool call.
 - **Permission Rule** ([permission-rule](references/chat.md#permission-rule)): One saved rule that allows, asks for or denies a tool.
 - **Trace** ([trace](references/chat.md#trace)): The building block for reasoning, tool calls, sources and more.
 - **Plan** ([plan](references/chat.md#plan)): The agent’s plan, as a line with its progress that expands to its steps.
-- **Questionnaire** ([questionnaire](references/chat.md#questionnaire)): A multi-step questionnaire with single-choice, multiple-choice, freeform, and skippable questions.
+- **Questionnaire** ([questionnaire](references/chat.md#questionnaire)): Questions the agent asks one at a time, with the answers sent back as one reply.
 - **Marker** ([marker](references/chat.md#marker)): A one-line note between messages, such as a status, an app event or a date.
 - **Suggestions** ([suggestions](references/chat.md#suggestions)): A row of prompts the person can send with one press.
 - **Context** ([context](references/chat.md#context)): How full the model’s context window is, as a small ring that opens a breakdown.
@@ -367,7 +367,7 @@ Reference: [references/app-shell.md](references/app-shell.md)
 - **Page Header** ([page-header](references/app-shell.md#page-header)): A page’s title, description and actions.
 - **Section** ([section](references/app-shell.md#section)): A titled part of a page, with a rule under its title instead of a box around it.
 - **Dock** ([dock](references/app-shell.md#dock)): A panel docked to the bottom or the end of the page, with closable tabs, actions, and a size the user drags.
-- **Tab Bar** ([tab-bar](references/app-shell.md#tab-bar)): The phone’s bottom tab bar, with three to five destinations, each an icon over a short label.
+- **Tab Bar** ([tab-bar](references/app-shell.md#tab-bar)): The phone’s bottom tab bar: three to five destinations, each an icon over a short label.
 - **Floating Panel** ([floating-panel](references/app-shell.md#floating-panel)): A panel in a corner of the window that leaves the page usable.
 - **Floating Ball** ([floating-ball](references/app-shell.md#floating-ball)): A round button over the page that users drag to either side or tuck into the edge.
 <!-- /generated:catalogue -->

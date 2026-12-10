@@ -9,23 +9,21 @@ import {
 } from "@prismshadow/penguin-kit"
 
 const items = [
-  { label: "Select a fruit", value: null },
-  { label: "Apple", value: "apple" },
-  { label: "Banana", value: "banana" },
-  { label: "Blueberry", value: "blueberry" },
-  { label: "Grapes", value: "grapes" },
-  { label: "Pineapple", value: "pineapple" },
+  { label: "Choose a machine", value: null },
+  { label: "This Mac", value: "local" },
+  { label: "build-box-02", value: "build-box-02" },
+  { label: "gpu-runner", value: "gpu-runner" },
 ]
 
 export function SelectDemo() {
   return (
     <Select items={items}>
-      <SelectTrigger className="w-full max-w-48" aria-label="Fruit">
+      <SelectTrigger className="w-full max-w-48" aria-label="Machine">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
         <SelectGroup>
-          <SelectLabel>Fruits</SelectLabel>
+          <SelectLabel>Machines</SelectLabel>
           {items
             .filter((item) => item.value !== null)
             .map((item) => (

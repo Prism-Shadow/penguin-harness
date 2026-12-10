@@ -17,7 +17,7 @@ export function TooltipKeyboard() {
         <SaveIcon />
       </TooltipTrigger>
       <TooltipContent>
-        Save Changes <Kbd>S</Kbd>
+        Save changes <Kbd>⌘S</Kbd>
       </TooltipContent>
     </Tooltip>
   )

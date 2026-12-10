@@ -1,5 +1,5 @@
 import * as React from "react"
-import { FileCodeIcon, ShieldCheckIcon, SmartphoneIcon } from "lucide-react"
+import { FileCodeIcon, SmartphoneIcon } from "lucide-react"
 
 import {
   Button,
@@ -15,6 +15,7 @@ import {
   StatValue,
   Status,
   StatusDot,
+  StatusIcon,
   cn,
   useKitLocale,
 } from "@prismshadow/penguin-kit"
@@ -56,7 +57,8 @@ const copy = {
     ],
   },
   zh: {
-    heading: "一次 Agent 运行需要的一切，都在一屏里",
+    // "|" marks a phrase boundary: Chinese display lines break only there (see `phrases`).
+    heading: "一次 Agent 运行|需要的一切，|都在一屏里",
     approve: { title: "随时随地批准", text: "命令会同时在电脑和手机上等你处理，在哪边都能允许或拒绝。" },
     command: waitingCommand,
     allow: "仅本次允许",
@@ -77,11 +79,22 @@ const copy = {
   },
 }
 
-const files = [
-  { path: "packages/web/src/session-list.tsx", add: 24, del: 9 },
-  { path: "packages/web/test/session-list.spec.ts", add: 12, del: 3 },
-  { path: "packages/kit/src/components/sidebar.tsx", add: 2, del: 1 },
-]
+// The waiting session's changes (demo-data.ts), the same files the dock's Changes counts.
+const files = waitingSessions[0].files ?? []
+
+/**
+ * Chinese has no spaces, so a balanced display line can break before a particle ("需要/的一切"). The
+ * copy marks its phrase boundaries with "|"; these become <wbr>, and `break-keep` allows a break
+ * nowhere else (`wrap-break-word` still splits a phrase that cannot fit a line on its own).
+ */
+function phrases(text: string) {
+  return text.split("|").map((part, i) => (
+    <React.Fragment key={i}>
+      {i > 0 ? <wbr /> : null}
+      {part}
+    </React.Fragment>
+  ))
+}
 
 function Cell({ title, text, className, children }: { title: string; text: string; className?: string; children: React.ReactNode }) {
   return (
@@ -110,14 +123,15 @@ export default function LandingBento() {
   return (
     <main className="mx-auto flex min-h-svh w-full max-w-6xl flex-col gap-10 px-4 py-16 sm:px-8 sm:py-24">
       <header className="flex max-w-2xl flex-col gap-3">
-        <h1 className="font-heading text-3xl leading-tight font-semibold tracking-tight text-balance sm:text-4xl">{t.heading}</h1>
+        <h1 className="font-heading text-3xl leading-tight font-semibold tracking-tight text-balance break-keep wrap-break-word sm:text-4xl">{phrases(t.heading)}</h1>
       </header>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-6">
         <Cell title={t.approve.title} text={t.approve.text} className="md:col-span-4">
           <div className="bg-background flex flex-col gap-3 rounded-lg border p-3">
             <div className="flex items-center gap-2 text-sm">
-              <ShieldCheckIcon className="text-warning size-4 shrink-0" />
+              {/* Waiting for the person: the hourglass, as on every screen that shows this command. */}
+              <StatusIcon status="pending" className="size-4" />
               <code className="min-w-0 flex-1 truncate font-mono text-xs">{t.command}</code>
               <SmartphoneIcon className="text-muted-foreground size-4 shrink-0" />
             </div>
@@ -165,8 +179,8 @@ export default function LandingBento() {
               <li key={f.path} className="flex items-center gap-2 text-xs">
                 <FileCodeIcon className="text-muted-foreground size-3.5 shrink-0" />
                 <span className="min-w-0 flex-1 truncate font-mono">{f.path.split("/").pop()}</span>
-                <span className="text-success font-mono tabular-nums">+{f.add}</span>
-                <span className="text-destructive font-mono tabular-nums">−{f.del}</span>
+                <span className="text-success font-mono tabular-nums">+{f.added}</span>
+                <span className="text-destructive font-mono tabular-nums">−{f.removed}</span>
               </li>
             ))}
           </ul>

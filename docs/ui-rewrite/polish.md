@@ -292,6 +292,14 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 - **Still open from R3**: zh punctuation opening a line after an inline code chip (code-block 「，Shiki」, code-editor 「，而不是」 and 「。普通文字」, data-table, drawer) comes from `.kit-prose code` being `inline-block` in `app.css`, the shell fixer's file. The Drawer variables table and the dock tab strip are as logged in R3.
 - **Date demos now follow the page language** (closes the R3 entry): they format with `toLocaleDateString` and `useKitLocale()`. The natural-language demo still parses English phrases only, by design.
 
+## V3 R5 components c (plan to video)
+
+- **Tool parameters still wrap at a hyphen** (V3R5-cc-007): `CodeBlockContent wrap` breaks `--short` or `penguin-harness` where the line runs out, which is ordinary line breaking, not `wrap-anywhere`; `wrap-normal` would not change it. The hero no longer carries the `cwd` that wrapped at 390. Keeping tool input on one scrolling line would be a kit decision for every Tool.
+- **check-zh-pages compares descriptions for component pages only.** Six docs pages disagree on `description` and twelve design pages on `descriptionZh` between their `.mdx` and `.zh.mdx`; those owners can widen the check once their files agree.
+- **Scroll Area keeps shadcn's demos**: the horizontal one shows three Unsplash photos with their photographers' credits, and the vertical one lists `v1.2.0-beta.N` tags. Releases (`v0.3.N`) and session screenshots would fit the product; the photos need replacing as assets.
+- **Slider's vertical demo is labelled Bass and Treble** for assistive tech only. Nothing on screen shows it.
+- Closes the R3 b entry: the "..." placeholders in `prompt-input-demo`, `prompt-input-input-group`, `suggestion-demo`, `prompt-input-select` and `spinner-input-group` now end in "…".
+
 ## V3 R5 components a (accordion to dropdown-menu)
 
 - **Terminal-style blocks wrap inside names at 390**: code-block's lint output breaks `message-/list.tsx` and the dock terminal breaks `--repeat-each` from its `20`. Both wrap on purpose (the `wrap` toggle is on), and a wrapping terminal breaks where the browser can. The non-wrapping variants scroll instead.
