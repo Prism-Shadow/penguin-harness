@@ -2845,7 +2845,12 @@
 
   /* MARK: Subagent Chip */
   .pk-subagent-chip {
-    @apply gap-2 rounded-lg border bg-card px-3 py-2 text-sm transition-colors [button,a]:hover:bg-muted [button,a]:focus-visible:ring-2 [button,a]:focus-visible:ring-ring [button,a]:focus-visible:ring-offset-2 [button,a]:focus-visible:ring-offset-background;
+    @apply @container/subagent-chip rounded-lg border bg-card px-3 py-2 text-sm transition-colors [button,a]:hover:bg-muted [button,a]:focus-visible:ring-2 [button,a]:focus-visible:ring-ring [button,a]:focus-visible:ring-offset-2 [button,a]:focus-visible:ring-offset-background;
+  }
+
+  /* Under 22rem the row wraps, so the description can take a line of its own. */
+  .pk-subagent-chip-body {
+    @apply gap-x-2 gap-y-0.5 @max-[22rem]/subagent-chip:flex-wrap;
   }
 
   .pk-subagent-chip-avatar {
@@ -2862,8 +2867,10 @@
     @apply text-xs text-muted-foreground;
   }
 
+  /* In a narrow chip a description beside the name would be cut to a stub ("Readi…"): it goes
+     under the name instead, after the status, indented past the avatar (size-5 + gap-2). */
   .pk-subagent-chip-description {
-    @apply shrink-[4] text-muted-foreground;
+    @apply shrink-[4] text-muted-foreground @max-[22rem]/subagent-chip:order-last @max-[22rem]/subagent-chip:basis-full @max-[22rem]/subagent-chip:ps-7;
   }
 
   /* The status at the chip's end: a mark and a word. */

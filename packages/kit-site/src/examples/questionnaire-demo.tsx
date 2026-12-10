@@ -127,7 +127,7 @@ export function QuestionnaireDemo() {
       <QuestionnaireActions>
         <QuestionnairePrevious />
         <QuestionnaireSkip />
-        <QuestionnaireNext>Next</QuestionnaireNext>
+        <QuestionnaireNext />
         <QuestionnaireSubmit>Save plan</QuestionnaireSubmit>
       </QuestionnaireActions>
     </Questionnaire>

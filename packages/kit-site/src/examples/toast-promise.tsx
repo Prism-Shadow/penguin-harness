@@ -11,8 +11,8 @@ export function ToastPromise() {
       }),
       {
         loading: "Starting the session on build-box-02…",
-        success: "Session started.",
-        error: "Couldn’t start the session.",
+        success: "Session started",
+        error: "Couldn’t start the session",
       }
     )
   }

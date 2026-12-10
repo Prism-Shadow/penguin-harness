@@ -18,7 +18,8 @@ type SubagentChipStatus = "running" | "waiting" | "done" | "error"
  * opens the child (a button by default; `render={<a href="…" />}` for a link). The status shows
  * at the row's end as a mark and a word (nothing once it is done). While an approval waits
  * anywhere under the child, `status="waiting"` shows Status's hourglass and "Waiting", so the
- * approval stays findable with the child closed.
+ * approval stays findable with the child closed. In a chip under 22rem the description takes its own
+ * line under the name, so what the child is doing is never cut to a stub.
  */
 function SubagentChip({
   status = "done",
@@ -47,7 +48,7 @@ function SubagentChip({
           className
         ),
         children: (
-          <>
+          <span data-slot="subagent-chip-body" className="pk-subagent-chip-body flex w-full min-w-0 items-center">
             {children}
             <span className="min-w-0 flex-1" />
             {label && (
@@ -58,7 +59,7 @@ function SubagentChip({
                 {label}
               </span>
             )}
-          </>
+          </span>
         ),
       },
       props
@@ -104,7 +105,10 @@ function SubagentChipTag({ className, ...props }: React.ComponentProps<"span">) 
   )
 }
 
-/** A short line of what the child is doing now, muted and cut to the row. */
+/**
+ * A short line of what the child is doing now, muted and cut to the row. In a chip under 22rem it
+ * moves under the name, aligned with it.
+ */
 function SubagentChipDescription({ className, ref, ...props }: React.ComponentProps<"span">) {
   const titleRef = useOverflowTitle<HTMLSpanElement>({ title: props.title })
   const composedRef = useComposedRefs(titleRef, ref)

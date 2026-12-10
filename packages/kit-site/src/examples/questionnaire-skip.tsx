@@ -99,7 +99,7 @@ export function QuestionnaireSkipExample() {
       <QuestionnaireActions>
         <QuestionnairePrevious />
         <QuestionnaireSkip />
-        <QuestionnaireNext>Next</QuestionnaireNext>
+        <QuestionnaireNext />
         <QuestionnaireSubmit>Submit brief</QuestionnaireSubmit>
       </QuestionnaireActions>
     </Questionnaire>

@@ -261,7 +261,7 @@ function QuestionnairePrevious({
       )}
       {...props}
     >
-      {children ?? t.previous}
+      {children ?? t.questionnairePrevious}
     </QuestionnairePrimitive.Previous>
   )
 }
@@ -313,7 +313,7 @@ function QuestionnaireNext({
       )}
       {...props}
     >
-      {children ?? t.next}
+      {children ?? t.questionnaireNext}
     </QuestionnairePrimitive.Next>
   )
 }

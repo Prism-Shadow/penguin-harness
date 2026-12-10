@@ -184,7 +184,7 @@ export function QuestionnaireValidation() {
         <CardFooter>
           <QuestionnaireActions>
             <QuestionnairePrevious />
-            <QuestionnaireNext>Next</QuestionnaireNext>
+            <QuestionnaireNext />
             <QuestionnaireSubmit>Validate answers</QuestionnaireSubmit>
           </QuestionnaireActions>
         </CardFooter>

@@ -116,7 +116,7 @@ export function QuestionnaireControlled() {
 
         <QuestionnaireActions>
           <QuestionnairePrevious />
-          <QuestionnaireNext>Next</QuestionnaireNext>
+          <QuestionnaireNext />
           <QuestionnaireSubmit>Save workflow</QuestionnaireSubmit>
         </QuestionnaireActions>
       </Questionnaire>

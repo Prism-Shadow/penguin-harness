@@ -51,7 +51,7 @@ const southAmerica = [
 ]
 
 const items = [
-  { label: "Select a timezone", value: null },
+  { label: "Choose a timezone", value: null },
   ...northAmerica,
   ...europeAfrica,
   ...asia,

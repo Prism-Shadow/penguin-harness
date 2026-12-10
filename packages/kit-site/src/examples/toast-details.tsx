@@ -12,10 +12,17 @@ import {
   toast,
 } from "@prismshadow/penguin-kit"
 
+import { machines } from "../blocks/demo-data"
+
+const gpuRunner = machines.gpuRunner
+
+// A word joiner after the hyphen keeps gpu-runner on one line: the line breaks before the name,
+// not inside it.
+const machine = gpuRunner.name.replace("-", "-\u2060")
+
 const error = {
-  title: "Couldn’t connect to gpu-runner",
-  description:
-    "The connection to gpu-runner (10.0.4.31) timed out. It was last seen 2 days ago; sessions can’t start on it until it is back online.",
+  title: `Couldn’t connect to ${machine}`,
+  description: `The connection to ${machine} (${gpuRunner.address}) timed out. It was last seen 2 days ago; sessions can’t start on it until it is back online.`,
 }
 
 export function ToastDetails() {
