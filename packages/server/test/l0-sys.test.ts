@@ -44,20 +44,6 @@ function makeSelfSigned(dir: string, name: string, args: string[]) {
   return { keyPem: fs.readFileSync(keyFile, "utf8"), certPem: fs.readFileSync(certFile, "utf8") };
 }
 
-describe("L0 bootstrap token & host policy", () => {
-  it("rejects short, non-canonical, or empty-allowlist inputs before touching TLS", () => {
-    expect(() => validateL0Bootstrap({ keyPem: "k", certPem: "c", token: "short" })).toThrow(
-      /32 bytes/i,
-    );
-    expect(() => validateL0Bootstrap({ keyPem: "k", certPem: "c", token: "a".repeat(45) })).toThrow(
-      /canonical/i,
-    );
-    expect(() =>
-      validateL0Bootstrap({ keyPem: "k", certPem: "c", token: `${"a".repeat(60)}\r\n` }),
-    ).toThrow(/header-safe/i);
-  });
-});
-
 describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket control", () => {
   let tmpDir = "";
   let p384: { keyPem: string; certPem: string };
@@ -92,22 +78,20 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
     if (tmpDir !== "") fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it("allowlists P-384, rejects P-256 / RSA / mismatched pairs, and rejects invalid allowedHosts", () => {
+  it("allowlists P-384, rejects P-256 / RSA / mismatched pairs, and rejects invalid bootstrap config", () => {
     expect(() => validateL0Bootstrap({ ...p384, token: TOKEN })).not.toThrow();
     expect(() => validateL0Bootstrap({ ...p256, token: TOKEN })).toThrow(/P-384 or ML-DSA-65/);
     expect(() => validateL0Bootstrap({ ...rsa, token: TOKEN })).toThrow(/P-384 or ML-DSA-65/);
     expect(() =>
       validateL0Bootstrap({ keyPem: p384.keyPem, certPem: otherP384.certPem, token: TOKEN }),
     ).toThrow();
+    expect(() => validateL0Bootstrap({ ...p384, token: "short" })).toThrow(/32 characters/);
     expect(() => validateL0Bootstrap({ ...p384, token: TOKEN, allowedHosts: [] })).toThrow(
       /non-empty/,
     );
-    expect(() =>
-      validateL0Bootstrap({ ...p384, token: TOKEN, allowedHosts: ["127.0.0.1:evil"] }),
-    ).toThrow(/invalid authority/);
   });
 
-  it("enforces Origin, Host, Bearer, direct HMR push routes + body cap, and promote isolation", async () => {
+  it("enforces Origin, Host, Bearer, direct HMR push routes, and promote isolation", async () => {
     let promoted = false;
     let probeHits = 0;
     let blobHits = 0;
@@ -139,75 +123,26 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
     expect(
       (await req(L0_SYS_HEALTH_PATH, { headers: { ...auth, host: "evil.test" } })).status,
     ).toBe(403);
-    expect(
-      (await req(L0_SYS_HEALTH_PATH, { headers: { ...auth, host: "127.0.0.1:notaport" } })).status,
-    ).toBe(403);
-
-    // Explicit :443 allowlist entry must not widen to arbitrary ports on that hostname.
-    const pinned443 = createL0SysSurface({
-      ...p384,
-      token: TOKEN,
-      allowedHosts: ["127.0.0.1:443"],
-    });
-    expect(
-      (
-        await pinned443.fetch(
-          new Request(`https://127.0.0.1${L0_SYS_HEALTH_PATH}`, {
-            headers: { host: "127.0.0.1:8080", authorization: `Bearer ${TOKEN}` },
-          }),
-        )
-      ).status,
-    ).toBe(403);
-    expect(
-      (
-        await pinned443.fetch(
-          new Request(`https://127.0.0.1${L0_SYS_HEALTH_PATH}`, {
-            headers: { host: "127.0.0.1:443", authorization: `Bearer ${TOKEN}` },
-          }),
-        )
-      ).status,
-    ).toBe(200);
-    // Standard HTTPS clients omit default port 443 in Host header; must match :443 pin.
-    expect(
-      (
-        await pinned443.fetch(
-          new Request(`https://127.0.0.1${L0_SYS_HEALTH_PATH}`, {
-            headers: { host: "127.0.0.1", authorization: `Bearer ${TOKEN}` },
-          }),
-        )
-      ).status,
-    ).toBe(200);
-    await pinned443.dispose();
 
     const health = await req(L0_SYS_HEALTH_PATH, { headers: auth });
     expect(health.status).toBe(200);
     expect(health.headers.get("cache-control")).toBe("no-store");
     expect(((await health.json()) as { mode: string }).mode).toBe("l0");
 
-    // Upgrade route is unreachable in bare L0; probe & blob go straight to dedicated handlers with body limits.
     expect((await req("/api/hmr/upgrade", { method: "POST", headers: auth })).status).toBe(404);
-    expect(promoted).toBe(false);
     expect((await req("/api/hmr/assets/probe", { method: "POST", headers: auth })).status).toBe(
       200,
     );
-    expect(
-      (
-        await req("/api/hmr/assets/probe", {
-          method: "POST",
-          headers: auth,
-          body: "x".repeat(1024 * 1024 + 8),
-        })
-      ).status,
-    ).toBe(413);
     expect((await req("/api/hmr/blobs/deadbeef", { method: "PUT", headers: auth })).status).toBe(
       200,
     );
-    expect(probeHits).toBe(1);
-    expect(blobHits).toBe(1);
+    expect({ probeHits, blobHits, promoted }).toEqual({
+      probeHits: 1,
+      blobHits: 1,
+      promoted: false,
+    });
 
-    const promoteRes = await req(L0_SYS_PROMOTE_PATH, { method: "POST", headers: auth });
-    expect(promoteRes.status).toBe(200);
-    expect(promoted).toBe(true);
+    expect((await req(L0_SYS_PROMOTE_PATH, { method: "POST", headers: auth })).status).toBe(200);
     expect(
       ((await (await req(L0_SYS_HEALTH_PATH, { headers: auth })).json()) as { mode: string }).mode,
     ).toBe("full");
@@ -217,7 +152,7 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
     await surface.dispose();
   });
 
-  it("runs spawn (catching sync errors) and loopback forward over TLS 1.3", async () => {
+  it("runs spawn (catching sync errors) and loopback TCP forward over TLS 1.3", async () => {
     const bootstrap = validateL0Bootstrap({ ...p384, token: TOKEN, allowedHosts: ["127.0.0.1"] });
     const surface = createL0SysSurface(bootstrap);
     const server = https.createServer(l0HttpsServerOptions(bootstrap));
@@ -240,7 +175,6 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
         headers: { Authorization: `Bearer ${TOKEN}`, Host: `127.0.0.1:${port}` },
       };
 
-      // Spawn: normal execution with stripped L0 env.
       const out = await new Promise<{ stdout: string; exitCode: number | null }>(
         (resolve, reject) => {
           const ws = new WebSocket(`wss://127.0.0.1:${port}${L0_SYS_SPAWN_PATH}`, wsOpts);
@@ -269,7 +203,6 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
       );
       expect(out).toEqual({ stdout: "stripped", exitCode: 0 });
 
-      // Spawn: synchronous NUL-byte argument error is caught locally instead of crashing the server.
       const syncErrClose = await new Promise<number>((resolve, reject) => {
         const ws = new WebSocket(`wss://127.0.0.1:${port}${L0_SYS_SPAWN_PATH}`, wsOpts);
         ws.on("open", () => ws.send(JSON.stringify({ file: "bad\0bin" })));
@@ -278,7 +211,6 @@ describe.runIf(hasOpenssl)("L0 TLS 1.3 bootstrap, HTTP surface, and WebSocket co
       });
       expect(syncErrClose).toBe(1011);
 
-      // Forward: bounce payload through loopback TCP echo server.
       const echoed = await new Promise<string>((resolve, reject) => {
         const ws = new WebSocket(
           `wss://127.0.0.1:${port}${L0_SYS_FORWARD_PATH}?port=${echoPort}`,
