@@ -24,7 +24,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, "")
 
 /** The prompt ui.shadcn.com puts in its "Open in …" links, naming the page's Markdown. */
 function askPrompt(url: string) {
-  return `I'm looking at this Penguin Kit documentation: ${url}\nHelp me understand how to use it. Be ready to explain concepts, give examples, or help debug based on it.`
+  return `I’m looking at this Penguin Kit documentation: ${url}\nHelp me understand how to use it. Be ready to explain concepts, give examples, or help debug based on it.`
 }
 
 /**

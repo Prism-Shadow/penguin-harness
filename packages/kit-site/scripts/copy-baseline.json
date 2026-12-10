@@ -144,12 +144,6 @@
       "file": "packages/kit-site/src/examples/typography-lead.tsx",
       "lang": "en",
       "text": "Every tool call an agent makes is checked against the project's policy before it runs."
-    },
-    {
-      "check": "43",
-      "file": "packages/kit-site/src/site/page-actions.tsx",
-      "lang": "en",
-      "text": "I'm looking at this Penguin Kit documentation:"
     }
   ]
 }
