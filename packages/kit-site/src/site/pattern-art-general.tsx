@@ -135,11 +135,11 @@ function StateHero({
           </SegmentedItem>
         ))}
       </Segmented>
-      <div className={cn("grid w-full", width)}>
+      <div className={cn("grid w-full grid-cols-[minmax(0,1fr)]", width)}>
         {states.map((s) => (
           <div
             key={s.id}
-            className={cn("col-start-1 row-start-1 flex items-center", s.id !== id && "invisible")}
+            className={cn("col-start-1 row-start-1 flex min-w-0 items-center", s.id !== id && "invisible")}
             inert={s.id !== id}
             aria-hidden={s.id !== id || undefined}
           >
