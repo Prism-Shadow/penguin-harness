@@ -48,7 +48,7 @@ function TagInputItem({
           tabIndex={-1}
           disabled={disabled}
           data-slot="tag-input-item-remove"
-          aria-label={removeLabel ?? (label ? `${t.remove} ${label}` : t.remove)}
+          aria-label={removeLabel ?? (label ? t.removeItem.replace("{label}", () => label) : t.remove)}
           className="pk-tag-input-item-remove"
           onClick={(event) => {
             event.stopPropagation()
@@ -132,7 +132,7 @@ function TagInput({
       ...added.map((tag) => t.tagAdded.replace("{tag}", tag)),
       ...removed.map((tag) => t.tagRemoved.replace("{tag}", tag)),
     ]
-    if (parts.length > 0) setAnnouncement(parts.join(", "))
+    if (parts.length > 0) setAnnouncement(parts.join(t.listSeparator))
   }
   /** Adds what can be added from `items`; returns the ones that were refused. */
   const add = (items: string[]) => {

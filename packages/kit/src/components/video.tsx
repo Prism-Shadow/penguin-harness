@@ -335,7 +335,7 @@ function VideoSpeed({
             data-slot="video-speed"
             variant="ghost"
             size="sm"
-            aria-label={`${t.playbackSpeed}: ${rate}×`}
+            aria-label={t.playbackSpeedRate.replace("{rate}", String(rate))}
             className={cn("pk-video-button pk-video-speed tabular-nums", className)}
             {...props}
           />

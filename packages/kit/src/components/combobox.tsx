@@ -260,7 +260,7 @@ function ComboboxChip({
           render={<Button variant="ghost" size="icon-xs" />}
           className="pk-combobox-chip-remove"
           data-slot="combobox-chip-remove"
-          aria-label={label ? `${t.remove} ${label}` : t.remove}
+          aria-label={label ? t.removeItem.replace("{label}", () => label) : t.remove}
         >
           <XIcon className="pk-combobox-chip-indicator-icon pointer-events-none" />
         </ComboboxPrimitive.ChipRemove>

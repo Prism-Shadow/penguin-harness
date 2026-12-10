@@ -562,7 +562,7 @@ function PromptInputAttachment({
         <AttachmentDescription>{formatBytes(data.file.size)}</AttachmentDescription>
       </AttachmentContent>
       <AttachmentActions>
-        <AttachmentAction aria-label={`${t.remove} ${data.file.name}`} onClick={() => removeFile(data.id)}>
+        <AttachmentAction aria-label={t.removeItem.replace("{label}", () => data.file.name)} onClick={() => removeFile(data.id)}>
           <XIcon />
         </AttachmentAction>
       </AttachmentActions>
