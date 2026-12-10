@@ -120,6 +120,8 @@ export function createDownloadManager(deps: DownloadManagerDeps) {
   const transfers = new Map<string, Transfer>();
   let stopTicker: (() => void) | null = null;
   const shellMeters = new Map<string, DownloadMeter>();
+  /** Shell downloads this page let go of (sign-out): a late report about one adds no row. */
+  const forgotten = new Set<string>();
 
   const item = (id: string): DownloadItem | undefined =>
     store.getState().items.find((entry) => entry.id === id);
@@ -323,6 +325,7 @@ export function createDownloadManager(deps: DownloadManagerDeps) {
   }
 
   function adoptShell(download: ShellDownload, announced: boolean): void {
+    if (forgotten.has(download.id)) return;
     const known = item(download.id);
     const state = download.state;
     const meter = shellMeters.get(download.id);
@@ -510,6 +513,25 @@ export function createDownloadManager(deps: DownloadManagerDeps) {
       for (const entry of store.getState().items) {
         if (FINISHED.has(entry.state)) remove(entry.id);
       }
+    },
+
+    /**
+     * Lets go of every download, the moving ones stopped (sign-out): the list is empty and the
+     * panel gone. The shell is told to forget each of its own, which stops a running one.
+     */
+    reset(): void {
+      for (const entry of store.getState().items) {
+        if (entry.engine !== "shell") continue;
+        forgotten.add(entry.id);
+        shell?.act(entry.id, "forget");
+      }
+      for (const transfer of transfers.values()) {
+        transfer.cancelled = true;
+        transfer.controller?.abort();
+      }
+      transfers.clear();
+      shellMeters.clear();
+      store.setState({ items: [], visible: false, expanded: false, startedThisPage: false });
     },
   };
 }

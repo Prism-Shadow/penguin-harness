@@ -10,7 +10,7 @@
  * - Progress reaches the page at most four times a second, and the end of a download at once.
  * - A landed file opens and shows in the file manager by its saved path; a running one cancels; a
  *   failed one that cannot resume is downloaded again under the same id; a forgotten one is gone
- *   from the list.
+ *   from the list, and a running one forgotten (its user signed out) is stopped first.
  * - Given a message from another page, or a URL off the page's origin, nothing is downloaded and
  *   nothing is acted on; an id the shell does not hold names nothing.
  */
@@ -165,7 +165,7 @@ describe("the shell's downloads", () => {
     ]);
   });
 
-  it("opens and shows a landed file by its path, cancels a running one, downloads a dead one again, and forgets", () => {
+  it("opens and shows a landed file by its path, cancels a running one, downloads a dead one again, and forgets, stopping a running one", () => {
     const w = world();
     const landed = fakeItem(`${ORIGIN}/a.txt`, "a.txt");
     w.arrive(landed);
@@ -183,11 +183,15 @@ describe("the shell's downloads", () => {
     running.end("interrupted");
     w.act("shell-2", "retry");
     expect(w.downloaded).toEqual([`${ORIGIN}/b.txt`]);
-    w.arrive(fakeItem(`${ORIGIN}/b.txt`, "b.txt"));
+    const again = fakeItem(`${ORIGIN}/b.txt`, "b.txt");
+    w.arrive(again);
     expect(w.sent.at(-1)).toMatchObject({ id: "shell-2", state: "running" });
 
     w.act("shell-1", "forget");
     expect((w.list() as ShellDownload[]).map((d) => d.id)).toEqual(["shell-2"]);
+    w.act("shell-2", "forget");
+    expect(again.calls).toEqual(["cancel"]);
+    expect(w.list()).toEqual([]);
   });
 
   it("does nothing for another page, a URL off the page's origin, or an id it does not hold", () => {

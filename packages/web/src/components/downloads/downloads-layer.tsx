@@ -1,11 +1,12 @@
 /**
  * The download panel bound to the app's download list (lib/downloads/): the shared UI package's
  * card in the bottom-right corner, drawn under the long operations' progress cards in their
- * column (app.tsx hands it to `ProgressToasts` as `after`, which portals the column above
- * dialogs), there while someone is signed in, the list has rows and the user has not closed it. Each row's actions follow where it stands — Cancel while it moves or
- * waits; Retry once it stopped short; Open (and, in the desktop shell, Show in folder) once it
- * landed; Remove once it is over. While the list has rows, the command palette offers to bring the
- * panel back after it was closed.
+ * column (web-app/corner-stack.tsx hands it to `ProgressToasts` as `after`, which portals the
+ * column above dialogs), there while someone is signed in, the list has rows and the user has
+ * not closed it. Each row's actions follow where it stands — Cancel while it moves or waits;
+ * Retry once it stopped short; Open (and, in the desktop shell, Show in folder) once it landed;
+ * Remove once it is over. While the list has rows, the command palette offers to bring the panel
+ * back after it was closed.
  */
 import { useMemo } from "react";
 import { DownloadPanel, ICONS } from "@prismshadow/penguin-ui";
@@ -103,12 +104,13 @@ export function DownloadsLayer() {
   );
   usePaletteActions(user ? palette : NO_ACTIONS);
   if (!user || !visible || items.length === 0) return null;
-  const active = items.filter((item) => item.state === "running" || item.state === "waiting");
+  const running = items.filter((item) => item.state === "running").length;
+  const waiting = items.filter((item) => item.state === "waiting").length;
   const anyFinished = items.some((item) => FINISHED.has(item.state));
   return (
     <DownloadPanel
       floating={false}
-      title={active.length > 0 ? S.downloads.titleActive(active.length) : S.downloads.title}
+      title={running + waiting > 0 ? S.downloads.titleCounts(running, waiting) : S.downloads.title}
       rows={items.map(rowView)}
       listLabel={S.downloads.list}
       expanded={expanded}

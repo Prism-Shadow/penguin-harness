@@ -39,6 +39,7 @@ export * from "./lib/api-error";
 export * from "./lib/app-center-path";
 export * from "./lib/archive-download";
 export { downloadsStore, startDownload } from "./lib/downloads";
+export { useKeepCornerClear } from "./lib/corner-clearance";
 export type { DownloadRequest } from "./lib/downloads";
 export * from "./lib/builtin-agents";
 export * from "./lib/card-open";

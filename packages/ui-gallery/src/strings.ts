@@ -1143,7 +1143,7 @@ export const zh = {
       transferBodyLabel: "正在加载完整内容",
       downloads: "下载面板",
       downloadsHint: "进行中、等待中、已完成与失败的下载各一行；收起后只留标题栏",
-      downloadsTitle: (n: number) => `下载（${n} 项进行中）`,
+      downloadsTitle: "下载（1 项进行中，1 项等待）",
       downloadsList: "下载",
       downloadsFold: "收起下载",
       downloadsUnfold: "展开下载",

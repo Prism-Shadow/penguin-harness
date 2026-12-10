@@ -21,6 +21,9 @@
  *   shell, and a download the app did not start is listed when the shell reports it.
  * - The panel comes up with every new download; the page's first download unfolds it, later ones
  *   leave the fold as the user left it.
+ * - Letting go of everything (sign-out) stops a moving download and throws its bytes away, empties
+ *   the list and hides the panel; in the desktop shell's window each shell download is forgotten,
+ *   and a late report about one adds no row.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDownloadManager } from "../src/lib/downloads/download-manager";
@@ -330,6 +333,26 @@ describe("the downloader", () => {
   });
 });
 
+describe("letting go of every download", () => {
+  it("stops a moving one, throws its bytes away and empties the list", async () => {
+    fetchWith((request) => {
+      const held = heldBody("abc", request.signal);
+      return new Response(held.body, { headers: { "content-length": "9" } });
+    });
+    const w = world();
+    await w.manager.start({ url: "/api/files/moving", name: "moving" });
+    await vi.waitFor(() => {
+      w.advance();
+      expect(w.row("d1").received).toBe(3);
+    });
+    w.manager.reset();
+    expect(w.store.getState()).toMatchObject({ items: [], visible: false });
+    await vi.waitFor(() => expect(w.sinks[0]!.discarded).toBe(true));
+    expect(w.sinks[0]!.saved).toBeNull();
+    expect(w.store.getState().items).toEqual([]);
+  });
+});
+
 describe("the list across a reload", () => {
   it("brings a moving or waiting row back interrupted with nothing received, and a finished one as it was", async () => {
     fetchWith((request) => {
@@ -410,6 +433,18 @@ describe("in the desktop shell's window", () => {
       ["d1", "show"],
       ["d1", "forget"],
     ]);
+  });
+
+  it("forgets every shell download on letting go, and adds no row for a late report", async () => {
+    const s = fakeShell();
+    const w = world({ shell: s.shell });
+    await w.manager.start({ url: "/api/files/a.zip", name: "a.zip" });
+    const base = { id: "d1", url: s.started[0]![1], name: "a.zip", total: 10 };
+    s.report({ ...base, state: "running", received: 4 });
+    w.manager.reset();
+    expect(s.acts).toEqual([["d1", "forget"]]);
+    s.report({ ...base, state: "cancelled", received: 4 });
+    expect(w.store.getState().items).toEqual([]);
   });
 
   it("lists a download the app did not start once the shell reports it", () => {

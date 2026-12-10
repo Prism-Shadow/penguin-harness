@@ -1613,7 +1613,8 @@ export const en: Strings = {
 
   downloads: {
     title: "Downloads",
-    titleActive: (n: number): string => `Downloads (${n} in progress)`,
+    titleCounts: (running: number, waiting: number): string =>
+      `Downloads (${[running > 0 ? `${running} in progress` : "", waiting > 0 ? `${waiting} waiting` : ""].filter(Boolean).join(", ")})`,
     list: "Downloads",
     expand: "Show downloads",
     collapse: "Hide downloads",

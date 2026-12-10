@@ -145,6 +145,7 @@ import {
   splitDroppedFiles,
   useAgentAvatarSrc,
   useAuth,
+  useKeepCornerClear,
   useLocale,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -999,6 +1000,10 @@ export function ChatInput({
   // Cursor position (tracked via onChange/onSelect): the slash menu matches the token at the caret.
   const [caret, setCaret] = useState(0);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // The composer, its notices and its send button are never under the corner's progress cards
+  // and download panel: the corner column stands above it where they would meet.
+  const rootRef = useRef<HTMLDivElement>(null);
+  useKeepCornerClear(rootRef);
   // Shell-style ↑/↓ history recall state (null = not navigating); ended by the text-mismatch effect below.
   const historyNavRef = useRef<HistoryStep["nav"]>(null);
   // Short placeholder on narrow screens: a long hint would wrap and get clipped in a single-line textarea.
@@ -2309,7 +2314,7 @@ export function ChatInput({
   );
 
   return (
-    <div className="relative">
+    <div ref={rootRef} className="relative">
       {/* Drag-and-drop upload: mounted with the composer (chat page and draft page alike, and
           kept while a Task runs), so dropping works exactly when there is a composer to attach
           to — but bounded to the enclosing ChatDropRegion, so only the chat area reacts.

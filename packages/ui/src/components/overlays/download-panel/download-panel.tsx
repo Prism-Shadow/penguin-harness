@@ -21,7 +21,8 @@
  * The list scrolls inside the card past about five rows. The card is drawn in place
  * (`floating={false}`: in the progress cards' corner column, `ProgressToasts`' `after`, or on a
  * gallery board), or floating on its own at the bottom right above the page; either way it is a
- * fixed width, across the width at phone size, and only the card takes the pointer.
+ * fixed width, across the width at phone size, and only the card takes the pointer. In a column
+ * capped in height the card gives way first: its header stays and its list scrolls in what is left.
  *
  * Props only: every word is the caller's.
  */
@@ -155,9 +156,9 @@ export function DownloadPanel({
     <section
       aria-label={title}
       data-download-panel=""
-      className="pointer-events-auto w-full rounded-lg border border-line bg-overlay shadow-lg sm:w-96"
+      className="pointer-events-auto flex min-h-0 w-full flex-col rounded-lg border border-line bg-overlay shadow-lg sm:w-96"
     >
-      <header className="flex items-center gap-2 py-1.5 pl-3 pr-1.5">
+      <header className="flex shrink-0 items-center gap-2 py-1.5 pl-3 pr-1.5">
         <h2 className="min-w-0 flex-1 truncate text-sm font-medium text-fg">{title}</h2>
         {clear !== null && (
           <TextAction onClick={clear.onClick} className="px-1 text-xs text-fg-muted hover:text-fg">
@@ -179,7 +180,7 @@ export function DownloadPanel({
       {expanded && rows.length > 0 && (
         <ul
           aria-label={listLabel}
-          className="max-h-80 divide-y divide-line-muted overflow-y-auto border-t border-line-muted"
+          className="max-h-80 min-h-0 divide-y divide-line-muted overflow-y-auto border-t border-line-muted"
         >
           {rows.map((row) => (
             <DownloadRow key={row.id} row={row} />

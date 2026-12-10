@@ -273,7 +273,7 @@ function DownloadSamples() {
   const panel = (expanded: boolean) => (
     <DownloadPanel
       floating={false}
-      title={t.downloadsTitle(2)}
+      title={t.downloadsTitle}
       rows={rows}
       listLabel={t.downloadsList}
       expanded={expanded}

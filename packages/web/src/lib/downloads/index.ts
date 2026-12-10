@@ -11,7 +11,7 @@ import { randomHex } from "../random-id";
 import { createDownloadManager } from "./download-manager";
 import type { DownloadRequest } from "./download-manager";
 import { MemorySink, savePicker } from "./download-sinks";
-import { createDownloadsStore, restoreDownloads } from "./download-store";
+import { STORAGE_KEY, createDownloadsStore, restoreDownloads } from "./download-store";
 import type { DownloadsState } from "./download-store";
 import { shellDownloads } from "./shell-bridge";
 
@@ -42,6 +42,19 @@ export const downloads = createDownloadManager({
 /** Downloads one file through the app's downloader. Call it from the click itself. */
 export function startDownload(request: DownloadRequest): Promise<void> {
   return downloads.start(request);
+}
+
+/**
+ * Forgets every download on sign-out, the stored list included, so the next person on a shared
+ * browser finds no file names behind; the moving ones stop.
+ */
+export function clearDownloads(): void {
+  downloads.reset();
+  try {
+    storage?.removeItem(STORAGE_KEY);
+  } catch {
+    // A refused storage holds nothing to clear.
+  }
 }
 
 /** The list and the panel's state, re-rendering on every change. */

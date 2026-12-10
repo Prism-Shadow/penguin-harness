@@ -1152,7 +1152,7 @@ export const en: GalleryStrings = {
       downloads: "Download panel",
       downloadsHint:
         "One row each for a running, a waiting, a finished and a failed download; folded, only the header stays",
-      downloadsTitle: (n: number) => `Downloads (${n} in progress)`,
+      downloadsTitle: "Downloads (1 in progress, 1 waiting)",
       downloadsList: "Downloads",
       downloadsFold: "Hide downloads",
       downloadsUnfold: "Show downloads",

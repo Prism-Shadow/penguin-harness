@@ -246,7 +246,9 @@ export function createShellDownloads(deps: ShellDownloadsDeps): void {
         if (state === "done" && entry.savePath !== null) deps.showItemInFolder(entry.savePath);
         return;
       case "forget":
-        if (state !== "running") entries.delete(entry.download.id);
+        // A running one is stopped first: the page let go of it (its user signed out).
+        if (state === "running") entry.item?.cancel();
+        entries.delete(entry.download.id);
         return;
     }
   });
