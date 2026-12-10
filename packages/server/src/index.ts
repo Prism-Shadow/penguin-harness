@@ -110,7 +110,7 @@ class PenguinServer {
   private tlsOptions: HttpsServerOptions | null = null;
   /** Handed off once to createSysSurface() and cleared immediately so the token stays closure-only. */
   private pendingBootstrap: SysBootstrapConfig | null = null;
-  /** True when booted with `--bare` (or `{ bare: true }` in bootstrap stdin) without Full Mode. */
+  /** True when booted with `--bare` without Full Mode. */
   private bareMode = false;
   /** Assigned by startSysSurface() when running with the `/api/v1/sys/*` control surface. */
   private sysSurface: SysSurface | null = null;
@@ -183,7 +183,7 @@ class PenguinServer {
     if (args.has("--bootstrap-stdin")) {
       const cfg = await readSysBootstrapStdin();
       this.tlsOptions = sysHttpsServerOptions(cfg);
-      this.bareMode = bareArg || cfg.bare === true;
+      this.bareMode = bareArg;
       if (this.bareMode) this.pendingBootstrap = cfg;
     } else if (bareArg) {
       console.error("--bare requires --bootstrap-stdin with TLS 1.3 credentials and Bearer token.");
@@ -570,19 +570,6 @@ class PenguinServer {
     const port = await this.bound;
     if (this.app !== undefined) {
       this.writePortAnnouncement(port);
-    }
-    if (this.tlsOptions !== null) {
-      process.stdout.write(
-        `PENGUIN_SYS_READY ${JSON.stringify({
-          ready: true,
-          mode: this.isBareMode() ? "bare" : "full",
-          scheme: "https",
-          host: this.config.host,
-          port,
-          pid: process.pid,
-          instanceId: this.sysSurface?.instanceId ?? null,
-        })}\n`,
-      );
     }
   }
 

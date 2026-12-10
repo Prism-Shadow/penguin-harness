@@ -21,6 +21,7 @@ import { STATUS_CODES } from "node:http";
 import type { IncomingMessage, Server as HttpServer } from "node:http";
 import type { ServerOptions as HttpsServerOptions } from "node:https";
 import net from "node:net";
+import os from "node:os";
 import { pipeline } from "node:stream";
 import type { Duplex } from "node:stream";
 import tls from "node:tls";
@@ -38,6 +39,17 @@ export const SYS_PROMOTE_PATH = `${SYS_PREFIX}/promote`;
 export const SYS_TLS_GROUPS = "SecP384r1MLKEM1024:MLKEM1024:MLKEM768";
 export const SYS_TLS_CIPHERS = "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256";
 
+/** Kubernetes remotecommand WebSocket subprotocol (KEP-4006). */
+export const K8S_CHANNEL_V5_PROTOCOL = "v5.channel.k8s.io";
+export const K8S_CHANNEL = {
+  STDIN: 0,
+  STDOUT: 1,
+  STDERR: 2,
+  ERR: 3,
+  RESIZE: 4,
+  CLOSE: 255,
+} as const;
+
 const MAX_BOOTSTRAP_BYTES = 256 * 1024;
 const WS_HIGH_WATER = 256 * 1024;
 const DISPOSE_KILL_GRACE_MS = 500;
@@ -49,7 +61,6 @@ export interface SysBootstrapConfig {
   certPem: string;
   token: string;
   allowedHosts?: string[];
-  bare?: boolean;
 }
 
 export interface SysSurfaceDeps {
@@ -64,7 +75,6 @@ export interface SysSurfaceDeps {
 }
 
 export interface SysSurface {
-  readonly instanceId: string;
   fetch(request: Request): Promise<Response>;
   attachUpgrade(server: HttpServer): void;
   dispose(): Promise<void>;
@@ -144,13 +154,12 @@ export function validateSysBootstrap(config: Partial<SysBootstrapConfig>): SysBo
     certPem: config.certPem,
     token: config.token,
     allowedHosts: normalizeAllowedHosts(config.allowedHosts),
-    ...(config.bare === true ? { bare: true } : {}),
   };
   tls.createSecureContext(sysHttpsServerOptions(normalized));
   return normalized;
 }
 
-/** Reads one-shot `{ keyPem, certPem, token, allowedHosts?, bare? }` JSON from `stdin`. */
+/** Reads one-shot `{ keyPem, certPem, token, allowedHosts? }` JSON from `stdin`. */
 export async function readSysBootstrapStdin(
   stream: NodeJS.ReadableStream = process.stdin,
 ): Promise<SysBootstrapConfig> {
@@ -201,20 +210,92 @@ function buildChildEnv(extra?: Record<string, string>): Record<string, string> {
   return env;
 }
 
+function parseQueryBool(raw: string | null): boolean | null {
+  if (raw === null) return false;
+  if (raw === "true" || raw === "1") return true;
+  if (raw === "false" || raw === "0") return false;
+  return null;
+}
+
+interface ParsedSpawnQuery {
+  file: string;
+  args: string[];
+  stdin: boolean;
+  stdout: boolean;
+  stderr: boolean;
+  cwd?: string;
+  env?: Record<string, string>;
+}
+
+function parseSpawnQuery(url: URL): ParsedSpawnQuery | null {
+  const command = url.searchParams.getAll("command");
+  if (command.length === 0 || command[0] === "") return null;
+  const stdin = parseQueryBool(url.searchParams.get("stdin"));
+  const stdout = parseQueryBool(url.searchParams.get("stdout"));
+  const stderr = parseQueryBool(url.searchParams.get("stderr"));
+  const tty = parseQueryBool(url.searchParams.get("tty"));
+  if (stdin === null || stdout === null || stderr === null || tty === null) return null;
+  if (tty || (!stdin && !stdout && !stderr)) return null;
+  const cwd = url.searchParams.get("cwd") || undefined;
+  const envEntries = url.searchParams.getAll("env");
+  let env: Record<string, string> | undefined;
+  if (envEntries.length > 0) {
+    env = {};
+    for (const entry of envEntries) {
+      const idx = entry.indexOf("=");
+      if (idx <= 0) return null;
+      env[entry.slice(0, idx)] = entry.slice(idx + 1);
+    }
+  }
+  return { file: command[0]!, args: command.slice(1), stdin, stdout, stderr, cwd, env };
+}
+
+function offersSubprotocol(req: IncomingMessage, expected: string): boolean {
+  const raw = req.headers["sec-websocket-protocol"];
+  if (typeof raw !== "string") return false;
+  return raw
+    .split(",")
+    .map((part) => part.trim())
+    .includes(expected);
+}
+
+function sendK8sClose(ws: WebSocket, channel: number): void {
+  if (ws.readyState !== ws.OPEN) return;
+  ws.send(Buffer.from([K8S_CHANNEL.CLOSE, channel]), { binary: true });
+}
+
+function sendK8sStatus(ws: WebSocket, status: Record<string, unknown>): void {
+  if (ws.readyState !== ws.OPEN) return;
+  ws.send(Buffer.concat([Buffer.from([K8S_CHANNEL.ERR]), Buffer.from(JSON.stringify(status))]), {
+    binary: true,
+  });
+  sendK8sClose(ws, K8S_CHANNEL.ERR);
+}
+
+function signalExitCode(signal: NodeJS.Signals | null): number {
+  if (signal !== null) {
+    const signum = (os.constants.signals as Record<string, number>)[signal];
+    if (typeof signum === "number") return 128 + signum;
+  }
+  return 1;
+}
+
 function pipeChildOutput(
   stream: NodeJS.ReadableStream & { pause(): unknown; resume(): unknown; isPaused(): boolean },
   ws: WebSocket,
-  prefixByte: number,
+  channel: number,
 ): void {
-  const prefix = Buffer.from([prefixByte]);
+  const prefix = Buffer.from([channel]);
   stream.on("data", (chunk: Buffer | string) => {
     if (ws.readyState !== ws.OPEN) return;
     const raw = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    if (raw.byteLength === 0) return;
     ws.send(Buffer.concat([prefix, raw]), { binary: true }, () => {
       if (stream.isPaused() && ws.bufferedAmount < WS_HIGH_WATER / 2) stream.resume();
     });
     if (ws.bufferedAmount > WS_HIGH_WATER) stream.pause();
   });
+  stream.on("end", () => sendK8sClose(ws, channel));
 }
 
 /** Creates the minimal Sys HTTP + WebSocket surface under `/api/v1/sys/*`. */
@@ -223,7 +304,6 @@ export function createSysSurface(
   deps: SysSurfaceDeps = {},
 ): SysSurface {
   const token = bootstrap.token;
-  const instanceId = crypto.randomBytes(8).toString("hex");
   const allowedHosts = new Set(normalizeAllowedHosts(bootstrap.allowedHosts));
   const activeChildren = new Set<ChildProcess>();
   const signaledChildren = new WeakSet<ChildProcess>();
@@ -264,92 +344,104 @@ export function createSysSurface(
     return { ok: true };
   }
 
-  const wss = new WebSocketServer({ noServer: true, perMessageDeflate: false });
+  const spawnWss = new WebSocketServer({
+    noServer: true,
+    perMessageDeflate: false,
+    handleProtocols: (protocols) =>
+      protocols.has(K8S_CHANNEL_V5_PROTOCOL) ? K8S_CHANNEL_V5_PROTOCOL : false,
+  });
+  const forwardWss = new WebSocketServer({ noServer: true, perMessageDeflate: false });
 
-  function handleSpawn(ws: WebSocket): void {
+  function handleSpawn(ws: WebSocket, spec: ParsedSpawnQuery): void {
     activeWs.add(ws);
-    let child: ChildProcess | null = null;
-    let started = false;
-    let closed = false;
+    if (disposed) {
+      activeWs.delete(ws);
+      ws.close(1001, "server_shutdown");
+      return;
+    }
 
+    let proc: ChildProcess;
+    try {
+      proc = spawn(spec.file, spec.args, {
+        cwd: spec.cwd,
+        env: buildChildEnv(spec.env),
+        shell: false,
+        stdio: [
+          spec.stdin ? "pipe" : "ignore",
+          spec.stdout ? "pipe" : "ignore",
+          spec.stderr ? "pipe" : "ignore",
+        ],
+      });
+    } catch (err) {
+      activeWs.delete(ws);
+      sendK8sStatus(ws, {
+        metadata: {},
+        status: "Failure",
+        message: err instanceof Error ? err.message : String(err),
+      });
+      ws.close(1000);
+      return;
+    }
+
+    let closed = false;
     const cleanup = () => {
       activeWs.delete(ws);
       if (closed) return;
       closed = true;
-      if (child !== null) termChild(child);
+      termChild(proc);
     };
     ws.on("close", cleanup);
     ws.on("error", cleanup);
 
-    ws.on("message", (data: RawData, isBinary: boolean) => {
-      const buf = rawToBuffer(data);
-      if (!started) {
-        if (disposed) return void ws.close(1001, "server_shutdown");
-        if (isBinary) return void ws.close(1003, "expected_json_init");
-        started = true;
-        let spec: { file: string; args?: string[]; cwd?: string; env?: Record<string, string> };
-        try {
-          spec = JSON.parse(buf.toString("utf8"));
-          if (typeof spec.file !== "string" || spec.file === "") throw new Error("bad file");
-        } catch {
-          return void ws.close(1003, "invalid_init");
-        }
-        let proc: ChildProcess;
-        try {
-          proc = spawn(spec.file, spec.args ?? [], {
-            cwd: spec.cwd,
-            env: buildChildEnv(spec.env),
-            shell: false,
-            stdio: ["pipe", "pipe", "pipe"],
-          });
-        } catch (err) {
-          if (ws.readyState === ws.OPEN) {
-            ws.send(
-              JSON.stringify({
-                type: "error",
-                message: err instanceof Error ? err.message : String(err),
-              }),
-            );
-            ws.close(1011, "spawn_error");
-          }
-          return;
-        }
-        child = proc;
-        activeChildren.add(proc);
-        proc.stdin?.on("error", () => {});
-        if (proc.stdout) pipeChildOutput(proc.stdout, ws, 0x01);
-        if (proc.stderr) pipeChildOutput(proc.stderr, ws, 0x02);
-        proc.on("error", (err) => {
-          if (proc.pid === undefined) activeChildren.delete(proc);
-          if (closed || ws.readyState !== ws.OPEN) return;
-          closed = true;
-          ws.send(JSON.stringify({ type: "error", message: err.message }));
-          ws.close(1011, "spawn_error");
-        });
-        // Node's `close` event fires only after stdout/stderr have ended and the process exited.
-        proc.once("close", (code, signal) => {
-          activeChildren.delete(proc);
-          if (closed || ws.readyState !== ws.OPEN) return;
-          closed = true;
-          ws.send(JSON.stringify({ type: "exit", code, signal }));
-          ws.close(1000, "exited");
-        });
-        return;
-      }
+    activeChildren.add(proc);
+    proc.stdin?.on("error", () => {});
+    if (spec.stdout && proc.stdout) pipeChildOutput(proc.stdout, ws, K8S_CHANNEL.STDOUT);
+    if (spec.stderr && proc.stderr) pipeChildOutput(proc.stderr, ws, K8S_CHANNEL.STDERR);
 
-      if (child === null) return;
-      if (isBinary) {
-        if (buf.length > 1 && buf[0] === 0x00 && child.stdin && !child.stdin.destroyed) {
-          child.stdin.write(buf.subarray(1));
-        }
-        return;
+    proc.on("error", (err) => {
+      if (proc.pid === undefined) activeChildren.delete(proc);
+      if (closed || ws.readyState !== ws.OPEN) return;
+      closed = true;
+      sendK8sStatus(ws, { metadata: {}, status: "Failure", message: err.message });
+      ws.close(1000);
+    });
+
+    // Node's `close` fires only after stdout/stderr have ended and the process exited.
+    proc.once("close", (code, signal) => {
+      activeChildren.delete(proc);
+      if (closed || ws.readyState !== ws.OPEN) return;
+      closed = true;
+      if (code === 0) {
+        sendK8sStatus(ws, { metadata: {}, status: "Success" });
+      } else {
+        const exitCode = typeof code === "number" ? code : signalExitCode(signal);
+        sendK8sStatus(ws, {
+          metadata: {},
+          status: "Failure",
+          message: `command terminated with non-zero exit code: ${exitCode}`,
+          reason: "NonZeroExitCode",
+          details: { causes: [{ reason: "ExitCode", message: String(exitCode) }] },
+        });
       }
-      try {
-        const ctrl = JSON.parse(buf.toString("utf8")) as { type: string; signal?: NodeJS.Signals };
-        if (ctrl.type === "stdinEOF") child.stdin?.end();
-        else if (ctrl.type === "kill") child.kill(ctrl.signal ?? "SIGTERM");
-      } catch {
-        // Ignore malformed control frames.
+      ws.close(1000);
+    });
+
+    ws.on("message", (data: RawData, isBinary: boolean) => {
+      if (!isBinary) return;
+      const buf = rawToBuffer(data);
+      if (buf.length === 0) return;
+      if (buf[0] === K8S_CHANNEL.STDIN) {
+        if (
+          spec.stdin &&
+          buf.length > 1 &&
+          proc.stdin &&
+          !proc.stdin.destroyed &&
+          !proc.stdin.writableEnded
+        ) {
+          proc.stdin.write(buf.subarray(1));
+        }
+      } else if (buf[0] === K8S_CHANNEL.CLOSE && buf.length === 2 && buf[1] === K8S_CHANNEL.STDIN) {
+        if (spec.stdin) proc.stdin?.end();
       }
     });
   }
@@ -388,17 +480,15 @@ export function createSysSurface(
     c.json({
       ok: true,
       mode: isPromoted() ? "full" : "bare",
-      instanceId,
       node: process.version,
       openssl: process.versions.openssl,
-      activeSpawns: activeChildren.size,
     }),
   );
   app.post(SYS_PROMOTE_PATH, async (c) => {
     if (deps.promote === undefined) return c.json({ error: "promote_unavailable" }, 501);
     try {
       await deps.promote();
-      return c.json({ ok: true, mode: "full", instanceId });
+      return c.json({ ok: true, mode: "full" });
     } catch (err) {
       return c.json(
         { error: "promote_failed", message: err instanceof Error ? err.message : String(err) },
@@ -419,7 +509,6 @@ export function createSysSurface(
   app.notFound((c) => c.json({ error: "not_found" }, 404));
 
   return {
-    instanceId,
     fetch: (request: Request) => Promise.resolve(app.fetch(request)),
     attachUpgrade(server: HttpServer): void {
       server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
@@ -441,13 +530,20 @@ export function createSysSurface(
           authorization: req.headers.authorization,
         });
         if (!check.ok) return void refuseUpgrade(socket, check.status);
-        if (url.pathname !== SYS_SPAWN_PATH && url.pathname !== SYS_FORWARD_PATH) {
-          return void refuseUpgrade(socket, 404);
+        if (url.pathname === SYS_SPAWN_PATH) {
+          if (!offersSubprotocol(req, K8S_CHANNEL_V5_PROTOCOL)) {
+            return void refuseUpgrade(socket, 400);
+          }
+          const spec = parseSpawnQuery(url);
+          if (spec === null) return void refuseUpgrade(socket, 400);
+          spawnWss.handleUpgrade(req, socket, head, (ws) => handleSpawn(ws, spec));
+          return;
         }
-        wss.handleUpgrade(req, socket, head, (ws) => {
-          if (url.pathname === SYS_SPAWN_PATH) handleSpawn(ws);
-          else handleForward(ws, url);
-        });
+        if (url.pathname === SYS_FORWARD_PATH) {
+          forwardWss.handleUpgrade(req, socket, head, (ws) => handleForward(ws, url));
+          return;
+        }
+        refuseUpgrade(socket, 404);
       });
     },
     async dispose(): Promise<void> {
@@ -456,7 +552,8 @@ export function createSysSurface(
       activeSockets.clear();
       for (const ws of activeWs) ws.close(1001, "server_shutdown");
       activeWs.clear();
-      wss.close();
+      spawnWss.close();
+      forwardWss.close();
 
       const live = [...activeChildren].filter(
         (proc) => proc.exitCode === null && proc.signalCode === null,

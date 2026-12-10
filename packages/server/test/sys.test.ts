@@ -10,6 +10,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import WebSocket from "ws";
 import {
   createSysSurface,
+  K8S_CHANNEL,
+  K8S_CHANNEL_V5_PROTOCOL,
   SYS_FORWARD_PATH,
   SYS_HEALTH_PATH,
   SYS_PROMOTE_PATH,
@@ -223,41 +225,109 @@ describe.runIf(hasPqTlsRuntime)("Sys TLS 1.3 bootstrap and WebSocket control", (
         headers: { Authorization: `Bearer ${TOKEN}`, Host: `127.0.0.1:${port}` },
       };
 
-      const out = await new Promise<{ stdout: string; exitCode: number | null }>(
-        (resolve, reject) => {
-          const ws = new WebSocket(`wss://127.0.0.1:${port}${SYS_SPAWN_PATH}`, wsOpts);
-          const chunks: Buffer[] = [];
-          let exitCode: number | null = null;
-          ws.on("open", () => {
-            ws.send(
-              JSON.stringify({
-                file: process.execPath,
-                args: [
-                  "-e",
-                  "process.stdout.write(String(process.env.PENGUIN_DESKTOP_TOKEN ?? 'stripped'))",
-                ],
-              }),
-            );
-          });
+      const spawnQuery = (args: string[], extra: Record<string, string> = {}) => {
+        const params = new URLSearchParams({ stdout: "true", stderr: "true", ...extra });
+        for (const arg of args) params.append("command", arg);
+        return `wss://127.0.0.1:${port}${SYS_SPAWN_PATH}?${params.toString()}`;
+      };
+
+      const runK8sExec = (
+        url: string,
+        onOpen?: (ws: WebSocket) => void,
+      ): Promise<{
+        protocol: string;
+        stdout: Buffer;
+        stderr: Buffer;
+        status: Record<string, unknown> | null;
+        closedChannels: number[];
+        closeCode: number;
+      }> =>
+        new Promise((resolve, reject) => {
+          const ws = new WebSocket(url, [K8S_CHANNEL_V5_PROTOCOL], wsOpts);
+          const stdoutChunks: Buffer[] = [];
+          const stderrChunks: Buffer[] = [];
+          const errChunks: Buffer[] = [];
+          const closedChannels: number[] = [];
+          ws.on("open", () => onOpen?.(ws));
           ws.on("message", (data: Buffer, isBinary: boolean) => {
-            if (isBinary && data[0] === 0x01) chunks.push(data.subarray(1));
-            else if (!isBinary) exitCode = JSON.parse(data.toString("utf8")).code;
+            expect(isBinary).toBe(true);
+            const ch = data[0];
+            if (ch === K8S_CHANNEL.STDOUT) stdoutChunks.push(data.subarray(1));
+            else if (ch === K8S_CHANNEL.STDERR) stderrChunks.push(data.subarray(1));
+            else if (ch === K8S_CHANNEL.ERR) errChunks.push(data.subarray(1));
+            else if (ch === K8S_CHANNEL.CLOSE && data.length === 2) closedChannels.push(data[1]!);
           });
-          ws.on("close", () =>
-            resolve({ stdout: Buffer.concat(chunks).toString("utf8"), exitCode }),
-          );
+          ws.on("close", (closeCode) => {
+            const errRaw = Buffer.concat(errChunks).toString("utf8");
+            resolve({
+              protocol: ws.protocol,
+              stdout: Buffer.concat(stdoutChunks),
+              stderr: Buffer.concat(stderrChunks),
+              status: errRaw ? (JSON.parse(errRaw) as Record<string, unknown>) : null,
+              closedChannels,
+              closeCode,
+            });
+          });
           ws.on("error", reject);
+        });
+
+      // Reject missing subprotocol and unsupported tty=true at upgrade time.
+      const rejectStatus = (url: string, protocols?: string[]) =>
+        new Promise<number>((resolve, reject) => {
+          const ws = protocols ? new WebSocket(url, protocols, wsOpts) : new WebSocket(url, wsOpts);
+          ws.on("unexpected-response", (_req, res) => resolve(res.statusCode ?? 0));
+          ws.on("open", () => {
+            ws.close();
+            reject(new Error("expected upgrade rejection"));
+          });
+        });
+      expect(await rejectStatus(spawnQuery([process.execPath, "-e", ""]))).toBe(400);
+      expect(
+        await rejectStatus(spawnQuery([process.execPath, "-e", ""], { tty: "true" }), [
+          K8S_CHANNEL_V5_PROTOCOL,
+        ]),
+      ).toBe(400);
+
+      // Binary stdin + [255, 0] half-close + separated stdout/stderr + stripped secrets.
+      const binaryPayload = Buffer.from([0x00, 0x68, 0x69, 0xff, 0x0a]);
+      const okRun = await runK8sExec(
+        spawnQuery(
+          [
+            process.execPath,
+            "-e",
+            "const chunks=[]; process.stdin.on('data',c=>chunks.push(c)); process.stdin.on('end',()=>{ process.stdout.write(Buffer.concat(chunks)); process.stderr.write(String(process.env.PENGUIN_DESKTOP_TOKEN ?? 'stripped')); });",
+          ],
+          { stdin: "true" },
+        ),
+        (ws) => {
+          ws.send(Buffer.concat([Buffer.from([K8S_CHANNEL.STDIN]), binaryPayload]), {
+            binary: true,
+          });
+          ws.send(Buffer.from([K8S_CHANNEL.CLOSE, K8S_CHANNEL.STDIN]), { binary: true });
         },
       );
-      expect(out).toEqual({ stdout: "stripped", exitCode: 0 });
+      expect(okRun.protocol).toBe(K8S_CHANNEL_V5_PROTOCOL);
+      expect(okRun.stdout).toEqual(binaryPayload);
+      expect(okRun.stderr.toString("utf8")).toBe("stripped");
+      expect(okRun.status).toEqual({ metadata: {}, status: "Success" });
+      expect(okRun.closedChannels).toContain(K8S_CHANNEL.STDOUT);
+      expect(okRun.closedChannels).toContain(K8S_CHANNEL.STDERR);
+      expect(okRun.closedChannels).toContain(K8S_CHANNEL.ERR);
+      expect(okRun.closeCode).toBe(1000);
 
-      const syncErrClose = await new Promise<number>((resolve, reject) => {
-        const ws = new WebSocket(`wss://127.0.0.1:${port}${SYS_SPAWN_PATH}`, wsOpts);
-        ws.on("open", () => ws.send(JSON.stringify({ file: "bad\0bin" })));
-        ws.on("close", (code) => resolve(code));
-        ws.on("error", reject);
+      // Non-zero exit code reports K8s metav1.Status with reason="ExitCode".
+      const nonZero = await runK8sExec(spawnQuery([process.execPath, "-e", "process.exit(42)"]));
+      expect(nonZero.status).toMatchObject({
+        status: "Failure",
+        reason: "NonZeroExitCode",
+        details: { causes: [{ reason: "ExitCode", message: "42" }] },
       });
-      expect(syncErrClose).toBe(1011);
+      expect(nonZero.closeCode).toBe(1000);
+
+      // Sync spawn errors report Failure metav1.Status on channel 3 instead of crashing the server.
+      const syncErr = await runK8sExec(spawnQuery(["bad\0bin"]));
+      expect(syncErr.status).toMatchObject({ status: "Failure" });
+      expect(syncErr.closeCode).toBe(1000);
 
       const echoed = await new Promise<string>((resolve, reject) => {
         const ws = new WebSocket(
