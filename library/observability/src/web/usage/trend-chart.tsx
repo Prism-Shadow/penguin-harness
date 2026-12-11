@@ -1,52 +1,29 @@
 /**
- * Cost trend chart (hand-drawn SVG, no chart library; a single accent color +
- * gray grid, desaturated in dark mode, no clashing red/green): a straight
- * polyline with a dot on every data point + a semi-transparent area layered
- * down to the baseline to reinforce the trend over time, with a hover vertical
- * line + whole-column hit area + bubble. The coordinate system / grid / hover
- * logic is chart-svg.tsx's ChartFrame (shared with the other usage charts).
+ * Cost trend chart, on the kit's Chart: one series, so it takes the first chart colour — a line
+ * with a dot on every data point over a faint area down to the baseline, which reinforces the
+ * trend over time. Hovering (or walking the buckets with the arrow keys, Recharts' accessibility
+ * layer) opens the bucket's tooltip.
  *
- * Canvas width = the container's measured pixels (1 unit = 1 pixel, see
- * chart-svg): the chart simply fills the container and never scrolls
- * horizontally.
- *
- * The caller hands over a series whose empty buckets have already been
- * dropped (usage-controls' compactSeries), so the points sit left to right
- * over only the intervals that recorded something and the geometry spreads
- * them across the card. A bucket that ran but has no priced model still
- * counts: it reads as a cost of 0, not a dash. `breaks` marks where the axis
- * skipped an interval. The chart can be inspected without a mouse (ChartFrame's
- * `inspectable`).
+ * The chart fills its card and never scrolls. The caller hands over a series whose empty buckets
+ * have already been dropped (usage-controls' compactSeries), so the points sit left to right over
+ * only the intervals that recorded something. A bucket that ran but has no priced model still
+ * counts: it reads as a cost of 0, not a dash. `breaks` marks where the axis skipped an interval.
  */
-import { useState } from "react";
+import { Area, CartesianGrid, ComposedChart, YAxis } from "recharts";
 import type { UsageGranularity, UsageSeriesPoint } from "@prismshadow/penguin-server/api";
-import {
-  ChartArea,
-  ChartFrame,
-  ChartLine,
-  ChartPoint,
-  makeGeom,
-  seriesPoints,
-  useChartWidth,
-  type ChartPaint,
-} from "@prismshadow/penguin-ui";
+import { ChartContainer, ChartTooltip, type ChartConfig } from "@prismshadow/penguin-kit";
 
-import {
-  formatMoney,
-  bucketAxisLabel,
-  bucketFullLabel,
-  type Currency,
-} from "@prismshadow/penguin-web/internal";
-import { Empty } from "./usage-charts";
+import { formatMoney, bucketFullLabel, type Currency } from "@prismshadow/penguin-web/internal";
+import { Empty, TooltipBox, TooltipRow, axisBreaks, closeOnEscape } from "./chart-parts";
+import { CHART_CLASS, bucketAxis } from "./usage-charts";
+
+const COST_COLOR = "var(--chart-1)";
 
 /**
- * The cost line's paint: the chart's own ink (the frame's text colour) — one series with no
- * identity to tell apart, so it takes no palette slot.
+ * Buckets past which per-point dots stop being drawn: a dot needs room or the row fuses into a
+ * rope (61 minute buckets in a half-width card). Past it only the hovered point gets its dot.
  */
-const COST_PAINT: ChartPaint = { ink: "" };
-
-/** Cell width (CSS pixels) below which per-point dots stop being drawn: 2.5px radius plus breathing room. */
-const MIN_DOT_STEP = 8;
+const MAX_DOTTED_POINTS = 40;
 
 export function TrendChart({
   label,
@@ -60,81 +37,68 @@ export function TrendChart({
   series: UsageSeriesPoint[];
   granularity: UsageGranularity;
   currency?: Currency;
-  /** Indices after which the series skipped at least one empty bucket (see compactSeries): ChartFrame marks the axis there. */
+  /** Indices after which the series skipped at least one empty bucket (see compactSeries). */
   breaks?: number[];
 }) {
-  const [hover, setHover] = useState<number | null>(null);
-  const [ref, width] = useChartWidth();
-  // Nothing was recorded anywhere in the range: an empty grid would read as a
-  // flat zero cost, so say there is nothing rather than draw nothing.
+  // Nothing was recorded anywhere in the range: an empty grid would read as a flat zero cost,
+  // so say there is nothing rather than draw nothing.
   if (series.length === 0) return <Empty />;
 
-  const cost = series.map((p) => p.cost ?? 0);
-  const max = Math.max(1e-9, ...cost);
-  const geom = makeGeom(series.length, max, width);
+  const rows = series.map((p) => ({ bucket: p.bucket, cost: p.cost ?? 0 }));
   const buckets = series.map((p) => p.bucket);
-  // Dots are drawn only where the cells are wide enough to hold them apart: a
-  // 2.5px-radius dot needs roughly this much room or the row fuses into a rope
-  // (61 minute buckets in a half-width card sit ~7px apart). Below that the
-  // line stands alone and only the hovered point gets its dot.
-  const everyDot = geom.step >= MIN_DOT_STEP;
-  const points = seriesPoints(geom, cost);
+  const config: ChartConfig = { cost: { label, color: COST_COLOR } };
+  const dotted = series.length <= MAX_DOTTED_POINTS;
 
   return (
-    <div ref={ref}>
-      {width > 0 && (
-        <ChartFrame
-          label={label}
-          inspectable
-          geom={geom}
-          fmtY={(v) => formatMoney(v, currency)}
-          dates={buckets}
-          fmtX={(b) => bucketAxisLabel(granularity, b)}
-          hover={hover}
-          onHover={setHover}
-          axisBreaks={breaks}
-          bubble={(i) => {
-            const p = series[i]!;
+    <ChartContainer
+      config={config}
+      className={CHART_CLASS}
+      aria-label={label}
+      role="group"
+      onKeyDown={closeOnEscape}
+    >
+      <ComposedChart data={rows} margin={{ top: 6, right: 8, bottom: 0, left: 0 }}>
+        <CartesianGrid vertical={false} />
+        {bucketAxis(granularity, { left: 12, right: 12 })}
+        <YAxis
+          tickFormatter={(v: number) => formatMoney(v, currency)}
+          tickLine={false}
+          axisLine={false}
+          width={56}
+        />
+        {axisBreaks(buckets, breaks)}
+        <ChartTooltip
+          cursor={{ stroke: "var(--border)" }}
+          content={({ active, label: bucket }) => {
+            const i = buckets.indexOf(String(bucket));
+            if (!active || i < 0) return null;
             return (
-              <>
-                <p className="text-gray-400">{bucketFullLabel(granularity, p.bucket)}</p>
-                <p className="font-mono">{formatMoney(p.cost ?? 0, currency)}</p>
-              </>
+              <TooltipBox title={bucketFullLabel(granularity, buckets[i]!)}>
+                <TooltipRow
+                  color={COST_COLOR}
+                  label={label}
+                  values={[formatMoney(rows[i]!.cost, currency)]}
+                />
+              </TooltipBox>
             );
           }}
-        >
-          <g>
-            {/* Area fill: the line closes down to the baseline, low opacity reinforces the trend's sense of "volume" */}
-            <ChartArea
-              points={points}
-              baseY={geom.y(0)}
-              paint={COST_PAINT}
-              // Dimmed while a point is singled out.
-              strength={hover !== null ? 0.6 : 1}
-            />
-            <ChartLine points={points} paint={COST_PAINT} opacity={hover !== null ? 0.35 : 1} />
-            {everyDot &&
-              series.map((p, i) => (
-                <ChartPoint
-                  key={p.bucket}
-                  cx={geom.x(i)}
-                  cy={geom.y(cost[i] ?? 0)}
-                  paint={COST_PAINT}
-                  grow={hover === i}
-                  opacity={hover !== null && hover !== i ? 0.25 : 1}
-                />
-              ))}
-            {!everyDot && hover !== null && (
-              <ChartPoint
-                cx={geom.x(hover)}
-                cy={geom.y(cost[hover] ?? 0)}
-                paint={COST_PAINT}
-                grow
-              />
-            )}
-          </g>
-        </ChartFrame>
-      )}
-    </div>
+        />
+        <Area
+          dataKey="cost"
+          type="linear"
+          stroke={COST_COLOR}
+          strokeWidth={1.5}
+          fill={COST_COLOR}
+          fillOpacity={0.12}
+          isAnimationActive={false}
+          dot={
+            dotted
+              ? { r: 2.5, fill: COST_COLOR, fillOpacity: 1, stroke: COST_COLOR, strokeWidth: 0 }
+              : false
+          }
+          activeDot={{ r: 4, fill: COST_COLOR, stroke: "var(--background)", strokeWidth: 1 }}
+        />
+      </ComposedChart>
+    </ChartContainer>
   );
 }
