@@ -1,6 +1,6 @@
 /**
  * Package tarball inspection and streaming extraction backed by npm's authoritative `tar`
- * (`node-tar` v7) parser:
+ * (`node-tar` v8) reader:
  *
  * - `extractTarballToDirectory(filePath, destDir)`: streams a verified tarball from disk
  *   directly into a staging directory in constant O(1) memory (no hardcoded file-size,
@@ -8,14 +8,20 @@
  *   path safety (no absolute paths, `..`, backslashes, colons, or case/Unicode collisions) and
  *   ignoring links/devices/FIFOs.
  * - `readTarballPackageJson(filePath)`: streams a staged tarball from disk in constant O(1)
- *   memory to read only the package-root `package.json` text, skipping all other entries of any
- *   size via `entry.resume()`.
+ *   memory to read only the package-root `package.json` text, skipping the bodies of all other
+ *   entries of any size unread.
  * - `readPackageTarball(archive)`: synchronous in-memory parser for callers/tests that already
  *   hold a tarball buffer.
+ *
+ * Every reader runs tar's `strict` mode, so an archive that other tar programs would read
+ * differently (tar's `TAR_BAD_ARCHIVE`) is refused rather than half-read, and sets no
+ * decompression ratio limit: a package compresses as well as it compresses, and the caps a caller
+ * passes are what bound it.
  */
-import { createReadStream, createWriteStream, mkdirSync, type WriteStream } from "node:fs";
+import { createReadStream, createWriteStream, type WriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { gunzipSync } from "node:zlib";
 import * as tar from "tar";
 
 /** One regular file of the package, by its path inside the package. */
@@ -60,7 +66,7 @@ function packagePath(raw: string): string | null {
   return inside.length === 0 ? null : inside.join("/");
 }
 
-/** Maps a `tar.Parser` warning or error into a clear `TarballError`. */
+/** Maps an error of the tar reader, zlib or the file system into a clear `TarballError`. */
 function mapTarError(err: unknown, gzipped: boolean): TarballError {
   if (err instanceof TarballError) return err;
   const code = (err as { code?: unknown } | null)?.code;
@@ -73,10 +79,8 @@ function mapTarError(err: unknown, gzipped: boolean): TarballError {
       `the tarball is not a readable gzip archive (${msg}); it is not installed`,
     );
   }
-  if (/checksum/i.test(msg)) {
-    return new TarballError("the tarball header checksum does not match; it is not installed");
-  }
-  if (/truncated|unexpected eof|premature/i.test(msg)) {
+  if (/checksum/i.test(msg)) return checksumError();
+  if (/truncated|unexpected eof|premature|cut off/i.test(msg)) {
     return new TarballError("the tarball is truncated; it is not installed");
   }
   if (gzipped && /zlib|gzip|incorrect header|unexpected end/i.test(msg)) {
@@ -87,10 +91,10 @@ function mapTarError(err: unknown, gzipped: boolean): TarballError {
   return new TarballError(`the tarball could not be read (${msg}); it is not installed`);
 }
 
-/** The bytes of an in-memory archive handed to the parser at once: what one write may inflate from. */
-const FEED_BYTES = 64 * 1024;
+/** The options every reader here passes to tar. */
+const READ_OPTIONS = { strict: true, maxDecompressionRatio: Infinity } as const;
 
-function isRegularTarEntry(entry: tar.ReadEntry): boolean {
+function isRegularTarEntry(entry: tar.EntryData): boolean {
   return (entry.type === "File" || entry.type === "ContiguousFile") && !entry.path.endsWith("/");
 }
 
@@ -100,9 +104,25 @@ function unpackedCapError(maxUnpackedBytes: number): TarballError {
   );
 }
 
+function collisionError([a, b]: [string, string]): TarballError {
+  return new TarballError(
+    `the tarball's entries ${JSON.stringify(a)} and ${JSON.stringify(b)} would land on one path on some file systems; it is not installed`,
+  );
+}
+
+/**
+ * How far an in-memory gzip may inflate under `maxUnpackedBytes`. The cap counts each entry's
+ * header and body; the tar stream around them adds each body's padding to 512 bytes, PAX and long
+ * name records, and the end blocks, which can take a package of tiny files with long names to
+ * three or four times its counted size. The bound is there so a small gzip of zeros cannot
+ * inflate past memory before the counting below sees a single entry; one past it is refused as
+ * over the cap.
+ */
+const inflateBound = (maxUnpackedBytes: number): number => 4 * maxUnpackedBytes + 1024 * 1024;
+
 /**
  * The regular files of a package tarball (gzipped or plain), by their path inside the package,
- * parsed by npm's authoritative `tar.Parser`. Enforces `maxUnpackedBytes` and `maxFiles` only
+ * parsed by npm's authoritative tar reader. Enforces `maxUnpackedBytes` and `maxFiles` only
  * when explicitly passed by the caller.
  */
 export function readPackageTarball(
@@ -113,112 +133,86 @@ export function readPackageTarball(
     throw new TarballError("the tarball is empty; it is not installed");
   }
   const gzipped = archive.byteLength >= 2 && archive[0] === 0x1f && archive[1] === 0x8b;
-  if (!gzipped) {
-    if (maxUnpackedBytes !== undefined && archive.byteLength > maxUnpackedBytes) {
-      throw unpackedCapError(maxUnpackedBytes);
+  let plain: Uint8Array = archive;
+  if (gzipped) {
+    try {
+      plain = gunzipSync(
+        archive,
+        maxUnpackedBytes === undefined ? {} : { maxOutputLength: inflateBound(maxUnpackedBytes) },
+      );
+    } catch (err) {
+      if ((err as { code?: unknown } | null)?.code === "ERR_BUFFER_TOO_LARGE") {
+        throw unpackedCapError(maxUnpackedBytes!);
+      }
+      throw mapTarError(err, true);
     }
-    const rem = archive.byteLength % 512;
-    if (rem !== 0 && archive.subarray(archive.byteLength - rem).some((b) => b !== 0)) {
-      throw new TarballError("the tarball is truncated; it is not installed");
-    }
+  } else if (maxUnpackedBytes !== undefined && archive.byteLength > maxUnpackedBytes) {
+    throw unpackedCapError(maxUnpackedBytes);
   }
+  const rem = plain.byteLength % 512;
+  if (rem !== 0 && plain.subarray(plain.byteLength - rem).some((b) => b !== 0)) {
+    throw new TarballError("the tarball is truncated; it is not installed");
+  }
+
   const files = new Map<string, TarballFile>();
   let unpackedBytes = 0;
-  let failure: TarballError | null = null;
   let sawValidEntry = false;
-
-  const fail = (err: TarballError, parser: tar.Parser) => {
-    if (failure === null) {
-      failure = err;
-      parser.abort(err);
-    }
-  };
-
-  const parser = new tar.Parser({
-    strict: true,
-    maxDecompressionRatio: Infinity,
-    onReadEntry(entry) {
-      if (failure !== null) {
-        entry.resume();
-        return;
-      }
+  try {
+    for (const entry of tar.entriesSync(plain, READ_OPTIONS)) {
       sawValidEntry = true;
       unpackedBytes += 512;
       if (maxUnpackedBytes !== undefined && unpackedBytes > maxUnpackedBytes) {
-        fail(unpackedCapError(maxUnpackedBytes), parser);
-        entry.resume();
-        return;
+        throw unpackedCapError(maxUnpackedBytes);
       }
-      let inside: string | null;
-      try {
-        inside = packagePath(entry.path);
-      } catch (err) {
-        fail(err instanceof TarballError ? err : mapTarError(err, gzipped), parser);
-        entry.resume();
-        return;
-      }
-      if (inside === null || !isRegularTarEntry(entry)) {
-        entry.resume();
-        return;
-      }
-      const chunks: Buffer[] = [];
-      const executable = ((entry.mode ?? 0) & 0o111) !== 0;
-      const target = inside;
-      entry.on("data", (chunk: Buffer) => {
-        if (failure !== null) return;
+      const inside = packagePath(entry.path);
+      if (inside === null || !isRegularTarEntry(entry)) continue;
+      const chunks: Uint8Array[] = [];
+      for (const chunk of entry.body) {
         unpackedBytes += chunk.byteLength;
         if (maxUnpackedBytes !== undefined && unpackedBytes > maxUnpackedBytes) {
-          fail(unpackedCapError(maxUnpackedBytes), parser);
-          return;
+          throw unpackedCapError(maxUnpackedBytes);
         }
-        chunks.push(Buffer.from(chunk));
+        // A chunk is a view into the input; the file keeps a copy of its own.
+        chunks.push(chunk.slice());
+      }
+      files.set(inside, {
+        data: chunks.length === 1 ? chunks[0]! : new Uint8Array(Buffer.concat(chunks)),
+        executable: ((entry.mode ?? 0) & 0o111) !== 0,
       });
-      entry.on("end", () => {
-        if (failure !== null) return;
-        files.set(target, {
-          data:
-            chunks.length === 1
-              ? new Uint8Array(chunks[0]!)
-              : new Uint8Array(Buffer.concat(chunks)),
-          executable,
-        });
-        if (maxFiles !== undefined && files.size > maxFiles) {
-          fail(
-            new TarballError(
-              `the tarball carries more than ${maxFiles} files; it is not installed`,
-            ),
-            parser,
-          );
-        }
-      });
-    },
-  });
-
-  parser.on("error", (err: unknown) => {
-    if (failure === null) failure = mapTarError(err, gzipped);
-  });
-
-  // Fed a slice at a time, so a cap ends the parse before the rest inflates: the gzip stream is
-  // inflated per write, and a small gzip of zeros would otherwise inflate whole in one write.
-  const bytes = Buffer.from(archive.buffer, archive.byteOffset, archive.byteLength);
-  for (let at = 0; at < bytes.byteLength; at += FEED_BYTES) {
-    if ((failure as TarballError | null) !== null) break;
-    parser.write(bytes.subarray(at, at + FEED_BYTES));
+      if (maxFiles !== undefined && files.size > maxFiles) {
+        throw new TarballError(
+          `the tarball carries more than ${maxFiles} files; it is not installed`,
+        );
+      }
+    }
+  } catch (err) {
+    if (!sawValidEntry && isNoEntries(err)) {
+      // tar refuses an archive with no entries under `strict`. One of nothing but zero blocks is
+      // an empty package, which the callers report in their own words; any other has no header
+      // that checks out.
+      if (!plain.some((b) => b !== 0)) return files;
+      throw checksumError();
+    }
+    throw mapTarError(err, gzipped);
   }
-  if ((failure as TarballError | null) === null) parser.end();
-
-  if (failure !== null) throw failure;
-  if (!sawValidEntry && archive.some((b) => b !== 0)) {
-    throw new TarballError("the tarball header checksum does not match; it is not installed");
-  }
+  if (!sawValidEntry && plain.some((b) => b !== 0)) throw checksumError();
   const collision = collidingPaths(files.keys());
-  if (collision !== null) {
-    throw new TarballError(
-      `the tarball's entries ${JSON.stringify(collision[0])} and ${JSON.stringify(collision[1])} would land on one path on some file systems; it is not installed`,
-    );
-  }
+  if (collision !== null) throw collisionError(collision);
   return files;
 }
+
+/** tar's refusal of an archive in which it found no header at all (under `strict`). */
+function isNoEntries(err: unknown): boolean {
+  const e = err as { tarCode?: unknown; message?: unknown } | null;
+  return (
+    e?.tarCode === "TAR_BAD_ARCHIVE" &&
+    typeof e.message === "string" &&
+    /unrecognized archive format/i.test(e.message)
+  );
+}
+
+const checksumError = () =>
+  new TarballError("the tarball header checksum does not match; it is not installed");
 
 /**
  * Two of `paths` that a file system would take for one: a file that is also another file's
@@ -265,10 +259,35 @@ async function probeTarballFile(filePath: string): Promise<{ gzipped: boolean; s
   return { gzipped: probeBytes >= 2 && probe[0] === 0x1f && probe[1] === 0x8b, size };
 }
 
+/** Resolves once `stream` has closed its descriptor (at once if it already has). */
+function closedOf(stream: NodeJS.EventEmitter & { readonly closed: boolean }): Promise<void> {
+  if (stream.closed) return Promise.resolve();
+  return new Promise<void>((done) => stream.once("close", () => done()));
+}
+
+/** Writes `chunk` to `ws`, waiting for `drain` when its buffer is full: backpressure on the read. */
+function writeChunk(ws: WriteStream, chunk: Uint8Array, failed: () => Error | null): Promise<void> {
+  if (ws.write(chunk)) return Promise.resolve();
+  return new Promise<void>((resolve, reject) => {
+    const onDrain = () => {
+      ws.off("close", onClose);
+      resolve();
+    };
+    const onClose = () => {
+      ws.off("drain", onDrain);
+      reject(failed() ?? new Error("the file closed before it was written"));
+    };
+    ws.once("drain", onDrain);
+    ws.once("close", onClose);
+  });
+}
+
 /**
  * Streams a gzipped or plain package tarball from disk directly into `destDir` using npm's
- * authoritative `tar.Parser` in constant O(1) memory with backpressure. Never buffers the
- * archive or extracted files in RAM (only captures the small package-root `package.json` text).
+ * authoritative tar reader in constant O(1) memory with backpressure: the reader inflates and
+ * reads only as fast as each file is written. Never buffers the archive or extracted files in
+ * RAM (only captures the small package-root `package.json` text). Settles only once every file it
+ * opened is closed, so a caller removing `destDir` straight after a refusal races nothing.
  */
 export async function extractTarballToDirectory(
   filePath: string,
@@ -281,288 +300,108 @@ export async function extractTarballToDirectory(
   }
   await fs.mkdir(destDir, { recursive: true });
 
-  return new Promise<ExtractedTarball>((resolve, reject) => {
-    let settled = false;
-    let parserEnded = false;
-    let sawValidEntry = false;
-    let pendingWrites = 0;
-    let unpackedBytes = 0;
-    let manifestChunks: Buffer[] | null = null;
-    let hasBindingGyp = false;
-    const extractedFiles = new Set<string>();
-    const openStreams = new Set<WriteStream>();
-    // Every stream this extraction opened, settled once its descriptor is closed. The promise
-    // settles only after all of them: a WriteStream destroyed before its open completes still
-    // creates its file, so a caller removing `destDir` straight after a refusal would otherwise
-    // race files still being opened and fail with ENOTEMPTY instead of the refusal.
-    const closed: Promise<void>[] = [];
-    const tracked = <S extends NodeJS.EventEmitter>(stream: S): S => {
-      closed.push(new Promise<void>((done) => stream.once("close", () => done())));
-      return stream;
-    };
-    const afterClose = (settle: () => void) => {
-      void Promise.all(closed).then(settle);
-    };
-    const fileStream = tracked(createReadStream(filePath));
+  let sawValidEntry = false;
+  let unpackedBytes = 0;
+  let manifestChunks: Uint8Array[] | null = null;
+  let hasBindingGyp = false;
+  const extractedFiles = new Set<string>();
+  const fileStream = createReadStream(filePath);
+  // Every file this extraction opened, and the first error any of them reported. A file is
+  // ended as soon as its body is written and the next entry is read meanwhile; all of them are
+  // waited for before the result is given.
+  const opened: WriteStream[] = [];
+  let writeError: Error | null = null;
+  const capCheck = () => {
+    if (maxUnpackedBytes !== undefined && unpackedBytes > maxUnpackedBytes) {
+      throw unpackedCapError(maxUnpackedBytes);
+    }
+  };
 
-    // Backpressure has one owner, the feed loop at the bottom: it hands the parser one chunk of
-    // the archive at a time and, before the next, waits until the parser and every file being
-    // written have room again. A write stream that fills up on its file's last chunk is ended at
-    // once and never emits 'drain' (Node emits it only while a stream is not ending), so its
-    // 'finish' or 'close' gives the room back too; waiting on that 'drain' alone left the archive
-    // unread with nothing pending, and a CLI process exited 0 with the install never sent.
-    const fullStreams = new Set<WriteStream>();
-    let parserFull = false;
-    let wake: (() => void) | null = null;
-    const nudge = () => {
-      const waiting = wake;
-      wake = null;
-      waiting?.();
-    };
-    const room = async () => {
-      while (!settled && (parserFull || fullStreams.size > 0)) {
-        await new Promise<void>((done) => {
-          wake = done;
-        });
-      }
-    };
-    const roomFor = (ws: WriteStream) => {
-      if (fullStreams.delete(ws)) nudge();
-    };
-
-    const fail = (err: TarballError) => {
-      if (settled) return;
-      settled = true;
-      fileStream.destroy();
-      for (const ws of openStreams) ws.destroy();
-      openStreams.clear();
-      nudge();
-      afterClose(() => reject(err));
-    };
-
-    const maybeFinish = () => {
-      if (settled || !parserEnded || pendingWrites > 0) return;
-      if (!sawValidEntry && size > 0) {
-        fail(new TarballError("the tarball header checksum does not match; it is not installed"));
-        return;
+  try {
+    for await (const entry of tar.entries(fileStream, READ_OPTIONS)) {
+      if (writeError !== null) throw writeError;
+      sawValidEntry = true;
+      unpackedBytes += 512;
+      capCheck();
+      const inside = packagePath(entry.path);
+      if (inside === null || !isRegularTarEntry(entry)) continue;
+      extractedFiles.add(inside);
+      if (maxFiles !== undefined && extractedFiles.size > maxFiles) {
+        throw new TarballError(
+          `the tarball carries more than ${maxFiles} files; it is not installed`,
+        );
       }
       const collision = collidingPaths(extractedFiles);
-      if (collision !== null) {
-        fail(
-          new TarballError(
-            `the tarball's entries ${JSON.stringify(collision[0])} and ${JSON.stringify(collision[1])} would land on one path on some file systems; it is not installed`,
-          ),
+      if (collision !== null) throw collisionError(collision);
+      const target = path.join(destDir, ...inside.split("/"));
+      if (!target.startsWith(destDir + path.sep)) {
+        throw new TarballError(
+          `the tarball's entry ${JSON.stringify(inside)} leaves its directory; nothing is installed`,
         );
-        return;
       }
-      settled = true;
-      const manifestText =
-        manifestChunks === null ? null : Buffer.concat(manifestChunks).toString("utf8");
-      afterClose(() => resolve({ manifestText, hasBindingGyp, files: [...extractedFiles] }));
-    };
+      if (inside === "binding.gyp") hasBindingGyp = true;
+      const isManifest = inside === "package.json";
+      if (isManifest) manifestChunks = [];
 
-    const parser = new tar.Parser({
-      strict: true,
-      maxDecompressionRatio: Infinity,
-      onReadEntry(entry) {
-        if (settled) {
-          entry.resume();
-          return;
-        }
-        sawValidEntry = true;
-        unpackedBytes += 512;
-        if (maxUnpackedBytes !== undefined && unpackedBytes > maxUnpackedBytes) {
-          const err = unpackedCapError(maxUnpackedBytes);
-          parser.abort(err);
-          fail(err);
-          entry.resume();
-          return;
-        }
-        let inside: string | null;
-        try {
-          inside = packagePath(entry.path);
-        } catch (err) {
-          const mapped = err instanceof TarballError ? err : mapTarError(err, gzipped);
-          parser.abort(mapped);
-          fail(mapped);
-          entry.resume();
-          return;
-        }
-        if (inside === null || !isRegularTarEntry(entry)) {
-          entry.resume();
-          return;
-        }
-        extractedFiles.add(inside);
-        if (maxFiles !== undefined && extractedFiles.size > maxFiles) {
-          const err = new TarballError(
-            `the tarball carries more than ${maxFiles} files; it is not installed`,
-          );
-          parser.abort(err);
-          fail(err);
-          entry.resume();
-          return;
-        }
-        const collision = collidingPaths(extractedFiles);
-        if (collision !== null) {
-          const err = new TarballError(
-            `the tarball's entries ${JSON.stringify(collision[0])} and ${JSON.stringify(collision[1])} would land on one path on some file systems; it is not installed`,
-          );
-          parser.abort(err);
-          fail(err);
-          entry.resume();
-          return;
-        }
-        const target = path.join(destDir, ...inside.split("/"));
-        if (!target.startsWith(destDir + path.sep)) {
-          const err = new TarballError(
-            `the tarball's entry ${JSON.stringify(inside)} leaves its directory; nothing is installed`,
-          );
-          parser.abort(err);
-          fail(err);
-          entry.resume();
-          return;
-        }
-        if (inside === "binding.gyp") hasBindingGyp = true;
-        const isManifest = inside === "package.json";
-        if (isManifest) manifestChunks = [];
-
-        try {
-          mkdirSync(path.dirname(target), { recursive: true });
-        } catch (err) {
-          const mapped = mapTarError(err, gzipped);
-          parser.abort(mapped);
-          fail(mapped);
-          entry.resume();
-          return;
-        }
-        const mode = ((entry.mode ?? 0) & 0o111) !== 0 ? 0o755 : 0o644;
-        const ws = tracked(createWriteStream(target, { mode }));
-        openStreams.add(ws);
-        pendingWrites += 1;
-
-        ws.on("drain", () => roomFor(ws));
-        ws.on("close", () => roomFor(ws));
-        ws.on("error", (err) => {
-          openStreams.delete(ws);
-          const mapped = mapTarError(err, gzipped);
-          parser.abort(mapped);
-          fail(mapped);
-        });
-        ws.on("finish", () => {
-          openStreams.delete(ws);
-          roomFor(ws);
-          pendingWrites -= 1;
-          maybeFinish();
-        });
-
-        entry.on("data", (chunk: Buffer) => {
-          if (settled) return;
-          unpackedBytes += chunk.byteLength;
-          if (maxUnpackedBytes !== undefined && unpackedBytes > maxUnpackedBytes) {
-            const err = unpackedCapError(maxUnpackedBytes);
-            parser.abort(err);
-            fail(err);
-            return;
-          }
-          if (isManifest && manifestChunks !== null) {
-            manifestChunks.push(Buffer.from(chunk));
-          }
-          if (!ws.write(chunk)) fullStreams.add(ws);
-        });
-        entry.on("end", () => {
-          if (!settled) ws.end();
-        });
-      },
-    });
-
-    parser.on("error", (err: unknown) => fail(mapTarError(err, gzipped)));
-    parser.on("drain", () => {
-      parserFull = false;
-      nudge();
-    });
-    parser.on("end", () => {
-      parserEnded = true;
-      maybeFinish();
-    });
-
-    const feed = async () => {
-      for await (const chunk of fileStream) {
-        if (settled) return;
-        parserFull = !parser.write(chunk as Buffer);
-        await room();
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      const mode = ((entry.mode ?? 0) & 0o111) !== 0 ? 0o755 : 0o644;
+      const ws = createWriteStream(target, { mode });
+      opened.push(ws);
+      ws.on("error", (err) => {
+        writeError ??= err;
+      });
+      for await (const chunk of entry.body) {
+        unpackedBytes += chunk.byteLength;
+        capCheck();
+        // A chunk is a view into the input; the manifest keeps a copy of its own.
+        if (isManifest) manifestChunks?.push(chunk.slice());
+        await writeChunk(ws, chunk, () => writeError);
       }
-      if (!settled) parser.end();
-    };
-    feed().catch((err: unknown) => {
-      // A refusal destroyed the file stream mid-read; that refusal is the answer.
-      if (settled) return;
-      const mapped = mapTarError(err, gzipped);
-      parser.abort(mapped);
-      fail(mapped);
-    });
-  });
+      ws.end();
+    }
+    await Promise.all(opened.map(closedOf));
+    if (writeError !== null) throw writeError;
+  } catch (err) {
+    for (const ws of opened) ws.destroy();
+    fileStream.destroy();
+    await Promise.all([...opened, fileStream].map(closedOf));
+    if (!sawValidEntry && isNoEntries(err)) throw checksumError();
+    throw mapTarError(err, gzipped);
+  }
+  fileStream.destroy();
+  await closedOf(fileStream);
+  if (!sawValidEntry && size > 0) throw checksumError();
+  const collision = collidingPaths(extractedFiles);
+  if (collision !== null) throw collisionError(collision);
+  return {
+    manifestText: manifestChunks === null ? null : Buffer.concat(manifestChunks).toString("utf8"),
+    hasBindingGyp,
+    files: [...extractedFiles],
+  };
 }
 
 /**
- * Streams a gzipped or plain package tarball from disk using npm's authoritative `tar.Parser` in
+ * Streams a gzipped or plain package tarball from disk using npm's authoritative tar reader in
  * constant O(1) memory to extract only the package-root `package.json` text (with the archive's
- * first path segment stripped). Non-`package.json` entries of any size (including multi-gigabyte
- * model/binary plugins) are skipped via `entry.resume()` without buffering, and streaming stops as
- * soon as `package.json` is read.
+ * first path segment stripped). The bodies of other entries of any size (including
+ * multi-gigabyte model/binary plugins) are skipped unread, and streaming stops as soon as
+ * `package.json` is read.
  */
 export async function readTarballPackageJson(filePath: string): Promise<string | null> {
   const { gzipped } = await probeTarballFile(filePath);
-
-  return new Promise<string | null>((resolve, reject) => {
-    let settled = false;
-    const fileStream = createReadStream(filePath);
-    const done = (err: TarballError | null, result: string | null = null) => {
-      if (settled) return;
-      settled = true;
-      fileStream.destroy();
-      if (err !== null) reject(err);
-      else resolve(result);
-    };
-
-    const parser = new tar.Parser({
-      strict: true,
-      maxDecompressionRatio: Infinity,
-      onReadEntry(entry) {
-        if (settled) {
-          entry.resume();
-          return;
-        }
-        let inside: string | null;
-        try {
-          inside = packagePath(entry.path);
-        } catch (err) {
-          const mapped = err instanceof TarballError ? err : mapTarError(err, gzipped);
-          parser.abort(mapped);
-          done(mapped);
-          entry.resume();
-          return;
-        }
-        if (inside === "package.json" && isRegularTarEntry(entry)) {
-          const chunks: Buffer[] = [];
-          entry.on("data", (chunk: Buffer) => {
-            chunks.push(Buffer.from(chunk));
-          });
-          entry.on("end", () => {
-            done(null, Buffer.concat(chunks).toString("utf8"));
-          });
-          return;
-        }
-        entry.resume();
-      },
-    });
-
-    parser.on("error", (err: unknown) => done(mapTarError(err, gzipped)));
-    parser.on("end", () => done(null, null));
-    fileStream.on("error", (err: unknown) => {
-      const mapped = mapTarError(err, gzipped);
-      parser.abort(mapped);
-      done(mapped);
-    });
-    fileStream.pipe(parser as unknown as NodeJS.WritableStream);
-  });
+  const fileStream = createReadStream(filePath);
+  try {
+    for await (const entry of tar.entries(fileStream, READ_OPTIONS)) {
+      const inside = packagePath(entry.path);
+      if (inside === "package.json" && isRegularTarEntry(entry)) {
+        return Buffer.from(await entry.bytes()).toString("utf8");
+      }
+    }
+    return null;
+  } catch (err) {
+    throw mapTarError(err, gzipped);
+  } finally {
+    fileStream.destroy();
+    await closedOf(fileStream);
+  }
 }

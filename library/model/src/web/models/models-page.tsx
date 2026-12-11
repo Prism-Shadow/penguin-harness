@@ -4096,7 +4096,7 @@ function ModelDialog({
           // Truncated for the same reason as the context window beside it.
           className="truncate font-mono"
           affix={{ trailing: S.models.tokenUnit }}
-          // Short placeholder (fits the half-width box); the full explanation incl. the small-context advice is the hover title.
+          // Short placeholder (fits the half-width box); the full explanation, including the clamp to the model and its window, is the hover title.
           title={S.models.maxTokensTitle}
           placeholder={S.models.maxTokensHint}
         />

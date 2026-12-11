@@ -999,7 +999,10 @@ export function defaultSystemConfig(): SystemConfig {
     // cut off by a turn cap unless the user configures a positive limit themselves.
     max_turns: -1,
     model: {
-      max_tokens: 32000,
+      // A ceiling, not a reservation: each request is clamped to the model's own output limit
+      // and to what its window has left (llm/context-limits.ts effectiveMaxOutputTokens), so the
+      // seed can be large enough that a long answer finishes instead of stopping at `length`.
+      max_tokens: 128000,
       thinking_level: "medium",
       // Idle budget between two upstream events, not a cap on how long a response may take
       // (see GenerativeModelConfig.requestTimeoutMs). It has to cover the wait for the FIRST

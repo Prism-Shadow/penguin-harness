@@ -585,6 +585,7 @@ try {
   $MovedOld = @()
   $MovedNew = @()
   New-Item -ItemType Directory -Path $OldDir | Out-Null
+  Write-Host "Installing ..."
   try {
     foreach ($d in $Dirs) {
       $Existing = Join-Path $InstallDir $d
@@ -657,6 +658,7 @@ try {
     throw $InstallFailure
   }
 
+  if ($MovedOld.Count -gt 0) { Write-Host "Removing the previous version ..." }
   Remove-Item -LiteralPath $OldDir -Recurse -Force -ErrorAction SilentlyContinue
   if (Test-Path -LiteralPath $OldDir) {
     Write-Host "warning: could not fully remove $OldDir; delete it after closing running penguin processes."

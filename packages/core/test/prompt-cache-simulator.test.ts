@@ -72,7 +72,7 @@ function request(spec: RequestSpec = {}): RecordedRequest {
       stream: true,
       // Present on every request and part of none of them: the transport flag above, the
       // window-derived output cap here, and the breakpoint below.
-      max_tokens: 32000,
+      max_tokens: 128000,
       cache_control: { type: "ephemeral" },
       tools: spec.tools ?? TOOLS,
       system: spec.system ?? SYSTEM,

@@ -2556,7 +2556,7 @@ export const en: GalleryStrings = {
       openDetails: "Details",
       reportTitle: "Request failure details",
       reportLead:
-        "Most of these failures come from the model provider or the network. If you think PenguinHarness is at fault, filing an issue on GitHub helps improve this open-source project.",
+        "Most of these failures come from the model provider or the network. If PenguinHarness is at fault, please file an issue on GitHub.",
       reportCheck:
         "Key-shaped strings are taken out of the report; still check it for anything private before you send it.",
       reportLabel: "Failure report",

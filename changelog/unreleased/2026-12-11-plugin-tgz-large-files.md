@@ -1,13 +1,14 @@
-# Installing a plugin tarball with large files no longer exits without a word
+# Regression tests: a plugin tarball with large files unpacks and installs whole
 
 - **Date:** 2026-12-11
-- **Type:** fix
-- **Scope:** `library/plugin`, `cli`, `server`
+- **Type:** test
+- **Scope:** `library/plugin`, `cli`
 - **PR:** [#2149](https://github.com/Prism-Shadow/penguin-harness/pull/2149)
 - **Issue:** [#2130](https://github.com/Prism-Shadow/penguin-harness/issues/2130)
 
 [中文版](2026-12-11-plugin-tgz-large-files.zh.md)
 
-`penguin plugin install <file.tgz>` now unpacks a tarball whose files are larger than a write stream's buffer, such as a workbench carrying base64 previews, and uploads it the same way as the unpacked folder. Before, `extractTarballToDirectory` paused reading the archive whenever a file's write stream filled up, and resumed only on that stream's `drain`. A stream that filled up on its file's last chunk was ended at once and never drained, so reading stopped with nothing pending: the CLI exited 0 without printing anything or sending the package. The extractor now waits, before each chunk of the archive, until every file being written has room again, and a write stream that finishes or closes gives its room back as well. A tarball past the caps is still refused with `tarballRefused` and a failing exit code.
+Tests only; no behaviour changes. `penguin plugin install <file.tgz>` exited 0 without printing anything or sending the package when the tarball held files larger than a write stream's buffer, such as a workbench carrying base64 previews. The tar 8 rewrite of `extractTarballToDirectory` ([#2141](https://github.com/Prism-Shadow/penguin-harness/pull/2141)) already fixes this, because it waits for each chunk's write before it ends the file. Two tests now hold the fix in place:
 
-The server's plugin installs that run without npm (registry and published-index downloads) read their tarball with the same function and may have stalled on such a package; this fix covers them too.
+- `library/plugin/test/tarball-extract-large.test.ts`: a tarball of a few MB whose large text files come before small ones unpacks every file with its bytes, and the same package over the unpacked cap the caller passes is refused, naming the cap.
+- `packages/cli/test/plugin-commands.test.ts`: such a tarball installs the same way as its directory, and one that unpacks past the server's 50 MB is refused with the reason, a failing exit code and nothing posted.
