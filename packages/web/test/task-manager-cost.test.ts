@@ -5,7 +5,7 @@
  *
  * - With CNY chosen, a $1.50 machine total reads `¥10.50`; with USD, `$1.50`.
  * - A change of currency in Settings re-reads the open page's total without reopening it.
- * - A charge below a tenth of a cent keeps four significant digits instead of reading as zero.
+ * - A charge below a tenth of a cent reads `<$0.001` instead of reading as zero.
  */
 // The face's host first: the page reads the tree through the app's `apiFetch`.
 import "../src/web-app/plugin-host";
@@ -85,6 +85,6 @@ describe("the Task Manager page's total cost", () => {
   });
 
   it("keeps a charge below a tenth of a cent readable", async () => {
-    expect((await open(0.0000123, "USD")).textContent).toContain("$0.0000123");
+    expect((await open(0.0000123, "USD")).textContent).toContain("<$0.001");
   });
 });

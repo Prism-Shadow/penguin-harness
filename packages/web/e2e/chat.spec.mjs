@@ -176,8 +176,8 @@ test("chat + tool approval + stats/cost/copy + traces + files", async ({ page })
   // prove nothing about this line.
   const copyBtn = page.getByRole("button", { name: "复制回复" }).first();
   const statsLine = copyBtn.locator("xpath=..");
-  // Cost chip (pricing set). visible-filtered: the chip renders a desktop value plus a
-  // display:none compact twin for phones, and both match the money pattern.
+  // Cost chip (pricing set). visible-filtered so a hidden copy elsewhere in the line (another
+  // chip's phone-only twin) can never satisfy the assertion.
   await expect(statsLine.locator("text=/\\$0\\.\\d+/").filter({ visible: true })).toBeVisible();
 
   // Hidden by default but SPACE-RESERVED (opacity-0, not hidden). Park the cursor first: after

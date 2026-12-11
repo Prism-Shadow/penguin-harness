@@ -811,8 +811,8 @@ describe("penguin cost", () => {
     expect(out()).toContain(t.cost.today());
     expect(out()).toContain(t.cost.last7d());
     expect(out()).toContain(t.cost.total());
-    expect(out()).toContain("$2.2500");
-    expect(out()).toContain("$4.5000+"); // hasUncosted marks a partial sum
+    expect(out()).toContain("$2.25");
+    expect(out()).toContain("$4.50+"); // hasUncosted marks a partial sum
   });
 
   it("--days sets from/to; --by maps to groupBy and prints the grouped table", async () => {
