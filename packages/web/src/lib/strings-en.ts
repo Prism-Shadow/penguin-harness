@@ -6481,7 +6481,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
     },
     tickets: {
       title: "Tickets",
-      info: "Five columns are a ticket's life: proposed → in progress → review → done / rejected. Click a card to open its detail in place, and drag it to another column to move it (on a touch screen, press and hold the card first); a blocked ticket stays in its column with a badge.",
+      info: "Five columns are a ticket's life: proposed → in progress → review → done / rejected. Click a card to open it and drag it to another column to move it (press and hold first on a touch screen); a blocked ticket keeps its column with a badge. Use New ticket, top right, to create one and name an owner.",
       columns: {
         proposed: "Proposed",
         in_progress: "In progress",
