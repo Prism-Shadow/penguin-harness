@@ -148,6 +148,28 @@
   --color-accent-tint: var(--wallpaper-tint-fill, var(--ui-accent-tint));
   --color-accent-line: var(--ui-accent-line);
 
+  /* shadcn/ui semantic colour names, aliased onto existing tokens for code written against
+     `@prismshadow/penguin-ui/primitives` (bg-card, text-muted-foreground, border-border). They
+     only generate utilities: no bare --card-style properties are declared on elements. */
+  --color-background: var(--ui-canvas);
+  --color-foreground: var(--ui-fg);
+  --color-card: var(--ui-surface);
+  --color-card-foreground: var(--ui-fg);
+  --color-popover: var(--ui-overlay);
+  --color-popover-foreground: var(--ui-fg);
+  --color-primary: var(--ui-accent);
+  --color-primary-foreground: var(--ui-accent-fg);
+  --color-secondary: var(--ui-surface-muted);
+  --color-secondary-foreground: var(--ui-fg);
+  --color-muted: var(--ui-surface-muted);
+  --color-muted-foreground: var(--ui-fg-muted);
+  --color-accent-foreground: var(--ui-accent-fg);
+  --color-destructive: var(--ui-tone-danger-emphasis);
+  --color-destructive-foreground: var(--ui-tone-danger-emphasis-fg);
+  --color-border: var(--ui-line);
+  --color-input: var(--ui-line-emphasis);
+  --color-ring: var(--ui-accent);
+
   /* The switch: bg-switch-track (off), bg-switch-knob (the knob on it), bg-switch-knob-on (the
      knob on the accent), border-switch-knob-line (the knob's hairline edge). */
   --color-switch-track: var(--ui-switch-track);

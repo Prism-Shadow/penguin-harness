@@ -16,6 +16,14 @@ variants library. Classes are composed with template literals, and a component's
 `Record<Key, string>` next to it (`button.tsx`'s `VARIANT`, `input.tsx`'s `sizeClass`). Match
 that shape; do not introduce a styling dependency.
 
+Existing code imports from the package's root entry, `@prismshadow/penguin-ui`. New code may
+instead use the two additive entries: `@prismshadow/penguin-ui/primitives` (shadcn/ui-shaped
+compound components such as `Dialog` + `DialogContent` + `DialogHeader`, `AlertDialog*`,
+`DropdownMenu*`, `Alert*`, `Card*`, `Tabs*`, `Table*`, and the dependency-free `cn`) and
+`@prismshadow/penguin-ui/icons` (named icons over `ICONS`, such as `PlusIcon`). They render the same
+components, so do not migrate existing call sites to them, and keep `cn` inside code that uses
+`/primitives`. Neither entry is part of the npm package or the Workbench page runtime.
+
 This file records the decisions that already exist so they are not re-litigated per PR. Read
 `penguin-harness-dev` for the repo-wide contract (verification chain, changelog, two-repo layout).
 

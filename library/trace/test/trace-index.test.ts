@@ -5,6 +5,8 @@
  * A cache row registered before the source was required (NULL, or the retired `benchmark`)
  * reads as a head that records no source (which the session list reads with the row's client)
  * / as `cli`, without being rewritten.
+ * Four-digit shard filenames (`_1000.jsonl` and above) are indexed in numeric order while
+ * non-canonical `_0001.jsonl` files are ignored.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -243,5 +245,21 @@ describe("trace-index", () => {
     await fs.rm(dir, { recursive: true });
     await h.traceIndex.reconcileAgent(P, A); // the root's mtime moved: date dir purged
     expect(h.traceIndex.repo.listFilesByAgent(P, A)).toEqual([]);
+  });
+
+  it("indexes 4-digit shards (_1000.jsonl) in numeric order and ignores non-canonical _0002.jsonl", async () => {
+    await writeTraceFile(root, P, A, "2026-07-05", S1, 1, [
+      sessionMeta(meta(S1)),
+      userText("turn 1"),
+    ]);
+    await writeTraceFile(root, P, A, "2026-07-05", S1, 999, [userText("turn 999")]);
+    await writeTraceFile(root, P, A, "2026-07-05", S1, 1000, [userText("turn 1000")]);
+    const dir = path.join(tracesRoot(root), "2026-07-05");
+    await fs.writeFile(path.join(dir, `${S1}_0002.jsonl`), `${JSON.stringify(userText("dup"))}\n`);
+
+    await h.traceIndex.reconcileAgent(P, A, { force: true });
+    expect(h.traceIndex.repo.listFilesBySession(P, A, S1).map((r) => r.fileIndex)).toEqual([
+      1, 999, 1000,
+    ]);
   });
 });
