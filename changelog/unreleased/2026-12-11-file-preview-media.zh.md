@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** feature
 - **Scope:** `workspace`, `ui`, `web`
+- **PR:** [#2168](https://github.com/Prism-Shadow/penguin-harness/pull/2168)
 
 [English](2026-12-11-file-preview-media.md)
 
