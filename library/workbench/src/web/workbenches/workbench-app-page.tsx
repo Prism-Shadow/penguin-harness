@@ -23,6 +23,8 @@
 import { useMemo } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import type { PaletteAction } from "@prismshadow/penguin-ui";
+import { AlertBanner, AlertDescription } from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
 import {
   useShortcutLabel,
   S,
@@ -141,16 +143,14 @@ export function WorkbenchAppPage() {
     // A window of its own (`isolate`): its layers order only among themselves, under the
     // palette and every other overlay in the portal root. The theme's canvas shows through a
     // page that paints no background of its own.
-    <div className="relative isolate flex h-full w-full flex-col bg-canvas pt-[var(--window-band-height,0px)]">
-      {/* A list request that fails after the page is up says so over it, rather than leaving
+    <div className="relative isolate flex h-full w-full flex-col bg-background pt-(--window-band-height,0px)">
+      {/* A list request that fails after the page is up says so above it, rather than leaving
           a frame that quietly stopped following the workbench. */}
       {tab && failure !== null && (
-        <div
-          className="absolute inset-x-0 top-[var(--window-band-height,0px)] z-window-overlay bg-amber-50 px-3 py-1 text-center text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200"
-          role="status"
-        >
-          {failure}
-        </div>
+        <AlertBanner variant="warning">
+          <TriangleAlertIcon />
+          <AlertDescription>{failure}</AlertDescription>
+        </AlertBanner>
       )}
       <div className="relative min-h-0 flex-1">
         {tab ? (
@@ -172,7 +172,9 @@ export function WorkbenchAppPage() {
             off={off}
             failure={failure}
           >
-            <span>{S.workbenches.exitHint(paletteShortcut)}</span>
+            <p className="text-sm text-muted-foreground">
+              {S.workbenches.exitHint(paletteShortcut)}
+            </p>
           </WorkbenchPageStatus>
         )}
       </div>

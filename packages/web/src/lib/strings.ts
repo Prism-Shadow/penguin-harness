@@ -3583,6 +3583,8 @@ export const zh = {
           ...failed.map((f) => `- ${f.specifier}: ${f.error}`),
         ].join("\n"),
       batch: {
+        /** The fold over what the download changes on the machine. */
+        impactTitle: "会有什么影响",
         headerReview: (count: number) => `下载 ${count} 个插件`,
         headerRunning: (current: number, total: number) => `正在下载 ${current}/${total} 个插件…`,
         headerDone: (done: number, total: number) => `已安装 ${done}/${total} 个插件`,
@@ -3736,6 +3738,8 @@ export const zh = {
     waitingFor: (machine: string) => `等待 ${machine} 答复`,
     /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
     openSettings: "设置",
+    /** The header's "⋯" menu: plugin settings and batch download. */
+    moreActions: "更多",
     pageDesc:
       "所有插件按分类列出。只含技能和／或钩子包的插件随本次构建自带，装到 Agent 上使用；服务端模块插件（如 Agent 运行沙箱后端）由管理员安装到整个服务端。",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -3849,6 +3853,10 @@ export const zh = {
     /** Sections of the plugin detail dialog: the description (and the package's README), then the files it installs. */
     detailDescription: "说明",
     detailFiles: "文件",
+    /** The detail's first tab, beside Files. */
+    detailOverview: "概览",
+    /** The detail's section of the package's own facts. */
+    detailDetails: "基本信息",
     detailSkills: "技能",
     uninstallWorkbenchRecords: "其工作台及保存的记录也会被删除。",
     detailHooks: "钩子",
@@ -3919,6 +3927,10 @@ export const zh = {
       `PenguinHarness 插件是一个 npm 包：package.json（npm 字段：name、version、description），\`src/index.ts\`（其装饰器声明插件携带的一切：卡片、\`skills/<name>/SKILL.md\`、MCP 服务器），以及构建时据此写出的 \`ifaces.json\`——服务端读取的正是它。无论来源是什么，安装前先读完它的 package.json、src/index.ts 和随附的全部脚本，说明它做什么、会运行什么；有任何可疑之处就停下来告诉我。来源本身已是这样的包时——在 npm 上、在指向 git 仓库或 tarball 的 https 链接处，或在本地文件夹中（先构建：\`npm install && npm run build\`）——用 \`penguin plugin install <npm 包名、https 链接或文件夹> --project-id ${projectId}\` 安装。来源是其他形态时——GitHub 仓库中的文件夹或文件、Codex（\`.codex-plugin\`）或 Claude Code（\`.claude-plugin\`）插件、Skill 仓库——先读 \`plugin-porting\` Skill 并照做：在固定的 commit 上获取来源，在临时文件夹中构建插件包并审阅，再以同样的方式安装该文件夹。插件的 MCP 服务器（\`.mcp.json\` 或 \`mcpServers\` 映射）是插件的一部分：把它们转成模块的 \`mcpServers\` 条目带入，包内绝不写入任何密钥值。最后报告装上的包名和版本、包含的 Skill 与 MCP 服务器、我需要为这些服务器在密钥保险柜中设置的键，以及你舍弃了哪些内容。`,
     importUploadDesc: "package.json 位于 zip 根目录或唯一顶层目录，不含 node_modules。",
     importUploadAction: "选择 zip 文件",
+    /** A dropped file that is not a zip. */
+    importZipOnly: "只能导入 .zip 文件。",
+    /** The drop target's line under its action. */
+    importUploadDrop: "或拖放到这里",
     importExamples: [
       {
         key: "browser-automation",

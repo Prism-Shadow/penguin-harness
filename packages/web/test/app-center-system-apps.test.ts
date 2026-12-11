@@ -35,6 +35,7 @@ import { AGENT_ID, agentServer, mountAgentApp, whereIs } from "./helpers/agent-a
 import type { FakeMachine } from "./helpers/agent-app";
 import { button, click, menuItem, unmountAll, waitFor } from "./helpers/dom";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
+import { hint } from "./helpers/kit-dom";
 
 const board: WorkbenchInfo = {
   id: "board",
@@ -101,6 +102,11 @@ const tile = (key: string) =>
   document.querySelector<HTMLButtonElement>(`li[data-app="${key}"] > button`)!;
 
 /** The labels of the open menu's rows, top to bottom. */
+/** A kit menu row by its text (a submenu's trigger included). */
+const menuRow = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].find(
+    (row) => row.textContent?.trim() === label,
+  )!;
 const menuRows = () =>
   [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')].map(
     (row) => row.textContent?.trim() ?? "",
@@ -127,7 +133,7 @@ it("shows a member the system apps without Machines", async () => {
 
 it("opens a system app as its own page, and says it is a system app", async () => {
   const { router } = await open();
-  expect(tile(system("models")).dataset["tooltip"]).toBe(
+  expect(await hint(tile(system("models")))).toBe(
     en.appCenter.systemTileName("Models", null),
   );
   await click(tile(system("models")));
@@ -150,7 +156,7 @@ it("offers only opening and arranging on a system app, and moves it into an exis
     en.appCenter.menu.moveBackward,
     en.appCenter.menu.restoreDefault,
   ]);
-  await click(menuItem(en.appCenter.menu.moveTo));
+  await click(menuRow(en.appCenter.menu.moveTo));
   await click(menuItem(folder.name));
   await waitFor(
     () =>

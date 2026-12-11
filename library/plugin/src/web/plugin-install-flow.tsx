@@ -17,18 +17,31 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
   Button,
-  CloseButton,
-  FailureText,
-  GlyphIcon,
-  ICON_SIZE,
-  ICONS,
-  InstallRing,
-  Modal,
-} from "@prismshadow/penguin-ui";
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Fold,
+  FoldContent,
+  FoldTrigger,
+  MetaLine,
+  MetaLineItem,
+  Skeleton,
+  Spinner,
+  StatusIcon,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
+import { FailureText } from "@prismshadow/penguin-ui";
 import type { Failure } from "@prismshadow/penguin-ui";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
-import { S, toneInk } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
 import { InstallProgress } from "./install-bar";
 import {
   installAmount,
@@ -65,7 +78,7 @@ export interface InstallFlowProps {
   /** The plugin's display name. */
   title: string;
   icon: ReactNode;
-  /** The icon's edge in px, for the ring it wears while the install runs. */
+  /** The icon's edge in px: the box its marks sit on. */
   iconSize: number;
   /** The plugin's one-line description, shown before the install starts. */
   description?: string | undefined;
@@ -165,31 +178,36 @@ export function InstallFlow(props: InstallFlowProps) {
   const amount = installAmount(props.progress);
   const mark = failed && ranServer ? "failed" : finished ? "done" : props.busy ? "running" : null;
 
-  const close = (
-    <Button size="sm" variant="primary" onClick={props.onClose}>
-      {words.finish}
-    </Button>
-  );
+  const close = <Button onClick={props.onClose}>{words.finish}</Button>;
+  const serverAction = props.server === "install" || props.server === "enable";
 
   return (
-    <Modal open headerless title={words.flowTitle(props.title)} onClose={props.onClose}>
-      <div className="space-y-4">
-        <div className="flex items-start gap-3">
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) props.onClose();
+      }}
+    >
+      <DialogContent className="sm:max-w-md" aria-label={words.flowTitle(props.title)}>
+        <DialogHeader className="flex-row items-center gap-3 pe-8">
           <InstallIcon icon={props.icon} size={props.iconSize} mark={mark} />
-          <div className="min-w-0 flex-1 self-center">
-            <h2 className="break-words text-base font-semibold text-fg">{props.title}</h2>
-            <p className="flex flex-wrap gap-x-2 break-words text-xs text-fg-muted">
-              {props.version !== undefined && <span className="font-mono">v{props.version}</span>}
-              <span>
-                {props.machineLabel ? S.chat.machineTag(props.machineLabel) : words.thisServer}
-              </span>
-            </p>
+          <div className="flex min-w-0 flex-col gap-1">
+            <DialogTitle className="break-words">{props.title}</DialogTitle>
+            <DialogDescription render={<div />}>
+              <MetaLine>
+                {props.version !== undefined && (
+                  <MetaLineItem className="font-mono">v{props.version}</MetaLineItem>
+                )}
+                <MetaLineItem>
+                  {props.machineLabel ? S.chat.machineTag(props.machineLabel) : words.thisServer}
+                </MetaLineItem>
+              </MetaLine>
+            </DialogDescription>
           </div>
-          <CloseButton onClose={props.onClose} />
-        </div>
+        </DialogHeader>
 
         {showBar && (
-          <div className="space-y-2" role="status">
+          <div className="flex flex-col gap-2" role="status">
             <InstallProgress
               plan={plan}
               phase={phase}
@@ -199,10 +217,10 @@ export function InstallFlow(props: InstallFlowProps) {
               valueText={props.busy ? sentence : undefined}
             />
             {props.busy && (
-              <p className="flex items-baseline justify-between gap-3 text-sm text-fg">
+              <p className="flex items-baseline justify-between gap-3 text-sm">
                 <span className="min-w-0 break-words">{sentence}</span>
                 {amount !== null && (
-                  <span className="shrink-0 tabular-nums text-fg-muted">{amount}</span>
+                  <span className="shrink-0 tabular-nums text-muted-foreground">{amount}</span>
                 )}
               </p>
             )}
@@ -210,10 +228,10 @@ export function InstallFlow(props: InstallFlowProps) {
         )}
 
         {finished ? (
-          <section className="space-y-3 text-sm">
-            <div className="space-y-1">
-              <h3 className="font-semibold text-fg">{words.doneTitle(props.title)}</h3>
-              <p className="break-words text-fg-muted">
+          <>
+            <div className="flex flex-col gap-1 text-sm">
+              <h3 className="font-medium">{words.doneTitle(props.title)}</h3>
+              <p className="break-words text-muted-foreground">
                 {props.steps === 2
                   ? words.doneAgents(added.join(S.todo.listSeparator))
                   : props.server === "done" && plan.includes("check")
@@ -221,73 +239,82 @@ export function InstallFlow(props: InstallFlowProps) {
                     : words.projectReady}
               </p>
             </div>
-            <div className="flex flex-wrap items-center justify-end gap-2">
+            <DialogFooter>
               {props.steps === 2 && (
-                <Button
-                  size="sm"
-                  variant="link"
-                  className="mr-auto"
-                  onClick={() => setAddingMore(true)}
-                >
+                <Button variant="ghost" className="sm:me-auto" onClick={() => setAddingMore(true)}>
                   {words.addAnother}
                 </Button>
               )}
               {props.next != null ? (
                 <>
-                  <Button size="sm" variant="ghost" onClick={props.onClose}>
+                  <Button variant="outline" onClick={props.onClose}>
                     {words.finish}
                   </Button>
-                  <Button size="sm" variant="primary" onClick={props.next.onClick}>
-                    {props.next.label}
-                  </Button>
+                  <Button onClick={props.next.onClick}>{props.next.label}</Button>
                 </>
               ) : (
                 close
               )}
-            </div>
-          </section>
+            </DialogFooter>
+          </>
         ) : step === 1 ? (
-          <section className="space-y-3 text-sm">
+          <>
             {props.busy ? (
-              <p className="text-xs text-fg-muted">{words.noCancel}</p>
+              <p className="text-xs text-muted-foreground">{words.noCancel}</p>
             ) : failed ? (
-              <div className="space-y-1.5" data-testid="install-failure">
-                <h3 className="break-words font-semibold text-fg">
-                  {words.failedTitle(props.title)}
-                </h3>
-                <p className="break-words text-fg-muted">
-                  <FailureText failure={props.failure!.failure} />
-                </p>
-                <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-fg-muted">
-                  <span>{words.failedHelp}</span>
-                  {props.onOpenSources !== undefined && (
-                    <Button variant="link" size="sm" onClick={props.onOpenSources}>
-                      {words.sourcesSettings}
-                    </Button>
-                  )}
-                  {props.onConfigureWithAi !== undefined && (
-                    <Button variant="link" size="sm" onClick={props.onConfigureWithAi}>
-                      {words.configureWithAi}
-                    </Button>
-                  )}
-                  {props.onImportFile !== undefined && (
-                    <Button variant="link" size="sm" onClick={props.onImportFile}>
-                      {words.importFromFile}
-                    </Button>
-                  )}
-                </p>
-              </div>
+              <Alert variant="warning" data-testid="install-failure">
+                <TriangleAlertIcon />
+                <AlertTitle>{words.failedTitle(props.title)}</AlertTitle>
+                <AlertDescription className="flex flex-col gap-1.5">
+                  <p className="break-words">
+                    <FailureText failure={props.failure!.failure} />
+                  </p>
+                  <p>{words.failedHelp}</p>
+                  <span className="flex flex-wrap gap-x-3 gap-y-1">
+                    {props.onOpenSources !== undefined && (
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="h-auto px-0"
+                        onClick={props.onOpenSources}
+                      >
+                        {words.sourcesSettings}
+                      </Button>
+                    )}
+                    {props.onConfigureWithAi !== undefined && (
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="h-auto px-0"
+                        onClick={props.onConfigureWithAi}
+                      >
+                        {words.configureWithAi}
+                      </Button>
+                    )}
+                    {props.onImportFile !== undefined && (
+                      <Button
+                        variant="link"
+                        size="sm"
+                        className="h-auto px-0"
+                        onClick={props.onImportFile}
+                      >
+                        {words.importFromFile}
+                      </Button>
+                    )}
+                  </span>
+                </AlertDescription>
+              </Alert>
             ) : (
-              <div className="space-y-1">
+              <div className="flex flex-col gap-1 text-sm">
                 {(serverDone || props.server === "ask") && (
-                  <h3 className="font-semibold text-fg">
+                  <h3 className="font-medium">
                     {serverDone ? words.ready : asked ? words.askedTitle : words.askTitle}
                   </h3>
                 )}
-                {(props.server === "install" || props.server === "enable") && props.description && (
-                  <p className="break-words text-fg">{props.description}</p>
+                {serverAction && props.description && (
+                  <p className="break-words">{props.description}</p>
                 )}
-                <p className="break-words text-fg-muted">
+                <p className="break-words text-muted-foreground">
                   {props.server === "install" &&
                     (props.steps === 2
                       ? words.prepareForAgents
@@ -306,31 +333,32 @@ export function InstallFlow(props: InstallFlowProps) {
               </div>
             )}
 
-            {(props.server === "install" || props.server === "enable") &&
-              !props.busy &&
-              !failed && (
-                <details className="text-xs text-fg-muted">
-                  <summary tabIndex={0} className="cursor-pointer">
-                    {words.installDetails}
-                  </summary>
-                  <p className="mt-1">{S.plugins.applyConfirmWarning(true)}</p>
-                </details>
-              )}
+            {serverAction && !props.busy && !failed && (
+              <Fold>
+                <FoldTrigger size="xs" className="text-muted-foreground">
+                  {words.installDetails}
+                </FoldTrigger>
+                <FoldContent>
+                  <p className="pt-1 text-xs text-muted-foreground">
+                    {S.plugins.applyConfirmWarning(true)}
+                  </p>
+                </FoldContent>
+              </Fold>
+            )}
 
-            <div className="flex flex-wrap justify-end gap-2">
+            <DialogFooter>
               {props.busy && (
-                <Button size="sm" variant="secondary" onClick={props.onClose}>
+                <Button variant="outline" onClick={props.onClose}>
                   {words.background}
                 </Button>
               )}
               {failed && props.onDismissFailure !== undefined && (
-                <Button size="sm" variant="ghost" onClick={props.onDismissFailure}>
+                <Button variant="ghost" onClick={props.onDismissFailure}>
                   {words.dismiss}
                 </Button>
               )}
               {serverDone && props.onRemoveServer && (
                 <Button
-                  size="sm"
                   variant="ghost"
                   disabled={props.busy || props.blocked}
                   onClick={props.onRemoveServer}
@@ -339,21 +367,12 @@ export function InstallFlow(props: InstallFlowProps) {
                 </Button>
               )}
               {canInstallAgents && !props.busy && (
-                <Button
-                  size="sm"
-                  variant={serverDone ? "primary" : "ghost"}
-                  onClick={() => setStep(2)}
-                >
+                <Button variant={serverDone ? "default" : "outline"} onClick={() => setStep(2)}>
                   {words.toAgents}
                 </Button>
               )}
-              {(props.server === "install" || props.server === "enable") && !props.busy && (
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={props.blocked}
-                  onClick={props.onServer}
-                >
+              {serverAction && !props.busy && (
+                <Button disabled={props.blocked} onClick={props.onServer}>
                   {failed
                     ? S.common.retry
                     : props.server === "enable"
@@ -362,7 +381,8 @@ export function InstallFlow(props: InstallFlowProps) {
                 </Button>
               )}
               {props.server === "ask" && !asked && (
-                <Button size="sm" variant="primary" loading={asking} onClick={() => void ask()}>
+                <Button disabled={asking} aria-busy={asking} onClick={() => void ask()}>
+                  {asking && <Spinner data-icon="inline-start" />}
                   {words.askAdmin}
                 </Button>
               )}
@@ -371,49 +391,49 @@ export function InstallFlow(props: InstallFlowProps) {
                 (!canInstallAgents &&
                   (props.server === "held" || props.server === "unavailable"))) &&
                 close}
-            </div>
-          </section>
+            </DialogFooter>
+          </>
         ) : (
-          <section className="space-y-3">
-            <div className="space-y-1 text-sm">
-              <h3 className="font-semibold text-fg">{words.chooseAgent}</h3>
-              <p className="text-fg-muted">
+          <>
+            <div className="flex flex-col gap-1 text-sm">
+              <h3 className="font-medium">{words.chooseAgent}</h3>
+              <p className="text-muted-foreground">
                 {ranServer && added.length === 0 ? words.chooseAfterInstall : words.chooseAgentHelp}
               </p>
             </div>
             {!serverDone && props.moduleStatus && (
-              <p className="text-xs text-fg-muted">{props.moduleStatus}</p>
+              <p className="text-xs text-muted-foreground">{props.moduleStatus}</p>
             )}
-            {props.agents ?? <p className="py-1.5 text-xs text-fg-muted">{S.common.loading}</p>}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button size="sm" variant="link" onClick={() => setStep(1)}>
+            {props.agents ?? (
+              <div className="flex flex-col gap-2" aria-busy>
+                <Skeleton className="h-12 w-full" />
+                <Skeleton className="h-12 w-full" />
+              </div>
+            )}
+            <DialogFooter>
+              <Button variant="ghost" className="sm:me-auto" onClick={() => setStep(1)}>
                 {words.backToServer}
               </Button>
               {ranServer &&
                 (added.length === 0 ? (
-                  <Button size="sm" variant="ghost" onClick={props.onClose}>
+                  <Button variant="outline" onClick={props.onClose}>
                     {words.chooseLater}
                   </Button>
                 ) : (
-                  <Button size="sm" variant="primary" onClick={() => setAddingMore(false)}>
-                    {words.finish}
-                  </Button>
+                  <Button onClick={() => setAddingMore(false)}>{words.finish}</Button>
                 ))}
-            </div>
-          </section>
+            </DialogFooter>
+          </>
         )}
-      </div>
-    </Modal>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-/** The ring stands this far outside the icon, as the App Center's does around a tile. */
-const RING_GAP_PX = 6;
-
 /**
- * The plugin's icon as the App Center draws an app being installed: dimmed under a turning ring
- * while the install runs, the attention mark on its corner when it failed, a check when it is
- * ready. The marks overhang the icon, so the row's layout is the same in every state.
+ * The plugin's icon while it installs: dimmed while the install runs, with the kit's status icon
+ * on its corner — running, a warning when it failed, success when it is ready. The mark overhangs
+ * the icon, so the header's layout is the same in every state.
  */
 function InstallIcon({
   icon,
@@ -426,23 +446,12 @@ function InstallIcon({
 }) {
   return (
     <span className="relative flex shrink-0" style={{ width: size, height: size }}>
-      <span className={`flex ${mark === "running" ? "opacity-50" : ""}`}>{icon}</span>
-      {mark === "running" && (
-        <InstallRing
-          size={size + 2 * RING_GAP_PX}
-          className="pointer-events-none absolute -left-1.5 -top-1.5 text-accent"
-        />
-      )}
-      {(mark === "failed" || mark === "done") && (
-        <span
-          aria-hidden
-          className={`absolute -left-1.5 -top-1.5 rounded-full bg-canvas ${
-            mark === "failed" ? toneInk.attention : toneInk.success
-          }`}
-        >
-          <GlyphIcon
-            d={mark === "failed" ? ICONS.triangleAlert : ICONS.checkCircle}
-            size={ICON_SIZE.rowLead}
+      <span className={cn("flex", mark === "running" && "opacity-50")}>{icon}</span>
+      {mark !== null && (
+        <span className="absolute -start-1.5 -top-1.5 flex rounded-full bg-background">
+          <StatusIcon
+            status={mark === "running" ? "running" : mark === "failed" ? "warning" : "success"}
+            className="size-4"
           />
         </span>
       )}
@@ -453,7 +462,7 @@ function InstallIcon({
 /**
  * Why a server install failed, as a note under the plugin's row card, with what to do next
  * instead of a dead end: another registry or mirror in Plugin Sources, or a zip import (an
- * admin's). Attention ink with its mark, never red text; it stays until dismissed or the next
+ * admin's). Warning ink with its mark, never red text; it stays until dismissed or the next
  * attempt.
  */
 export function InstallFailureNote({
@@ -472,33 +481,29 @@ export function InstallFailureNote({
   const words = S.plugins.installModel;
   return (
     <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1" data-testid="install-failure">
-      <span className={`inline-flex min-w-0 items-baseline gap-1 ${toneInk.attention}`}>
-        <GlyphIcon
-          d={ICONS.triangleAlert}
-          size={ICON_SIZE.inlineGlyph}
-          className="shrink-0 self-center"
-        />
+      <span className="inline-flex min-w-0 items-baseline gap-1 text-warning">
+        <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0 self-center" />
         <span className="min-w-0 break-words">
           <FailureText failure={{ ...failure, text: words.failedNote(failure.text) }} />
         </span>
       </span>
       {onOpenSources !== undefined && (
-        <Button variant="link" size="sm" onClick={onOpenSources}>
+        <Button variant="link" size="sm" className="h-auto px-0" onClick={onOpenSources}>
           {words.sourcesSettings}
         </Button>
       )}
       {onConfigureWithAi !== undefined && (
-        <Button variant="link" size="sm" onClick={onConfigureWithAi}>
+        <Button variant="link" size="sm" className="h-auto px-0" onClick={onConfigureWithAi}>
           {words.configureWithAi}
         </Button>
       )}
       {onImportFile !== undefined && (
-        <Button variant="link" size="sm" onClick={onImportFile}>
+        <Button variant="link" size="sm" className="h-auto px-0" onClick={onImportFile}>
           {words.importFromFile}
         </Button>
       )}
       {onDismiss !== undefined && (
-        <Button variant="link" size="sm" onClick={onDismiss}>
+        <Button variant="link" size="sm" className="h-auto px-0" onClick={onDismiss}>
           {words.dismiss}
         </Button>
       )}

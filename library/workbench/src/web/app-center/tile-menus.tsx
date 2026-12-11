@@ -1,25 +1,39 @@
 /**
  * What the App Center's context menus hold: an app tile's, a folder tile's, and the grid's own
- * for its empty space. Every arrangement the pointer makes by dragging is here too, so the
- * keyboard (Shift+F10, the ContextMenu key) and touch (press and hold) reach all of it: "Move
- * to…" opens the new-folder dialog with the app picked, or puts it into an existing folder, and forward / backward step an item through the grid or its folder.
- * The empty space's menu opens the new-folder dialog too. A workbench's menu also carries the
- * App Center visibility action. System tiles can be opened and arranged. An iframe system app also offers full screen.
- *
- * "Move to…" opens a second page in the same menu rather than a submenu, which a phone has no
- * room for: Back returns to the first page, and focus moves to the first row of whichever page
- * is shown.
+ * for its empty space, in kit ContextMenu rows. Every arrangement the pointer makes by dragging is
+ * here too, so the keyboard (Shift+F10, the ContextMenu key) and touch (press and hold) reach all of
+ * it: "Move to" is a submenu with "New folder…" (the new-folder dialog with the app picked) and the
+ * existing folders, and forward / backward step an item through the grid or its folder. The empty
+ * space's menu opens the new-folder dialog too. A workbench's menu also carries the App Center
+ * visibility action. System tiles can be opened and arranged. A row runs its action and the menu
+ * closes, handing focus back to the tile.
  */
-import { useEffect, useRef, useState } from "react";
 import {
-  FOCUSABLE_SELECTOR,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  MenuItem,
-  MenuLabel,
-  MenuSeparator,
-} from "@prismshadow/penguin-ui";
+  ContextMenuGroup,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuSub,
+  ContextMenuSubContent,
+  ContextMenuSubTrigger,
+} from "@prismshadow/penguin-kit";
+import {
+  AppWindowIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CircleAlertIcon,
+  EyeOffIcon,
+  FolderIcon,
+  FolderInputIcon,
+  FolderOpenIcon,
+  FolderOutputIcon,
+  FolderPlusIcon,
+  LayoutGridIcon,
+  Maximize2Icon,
+  PencilIcon,
+  RotateCcwIcon,
+  SettingsIcon,
+} from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import {
   canStep,
@@ -54,203 +68,164 @@ export interface GridActions {
   restoreDefault: () => void;
 }
 
-/** A row that runs an action: the menu closes first, handing focus back to the tile. */
-function act(close: () => void, run: () => void): () => void {
-  return () => {
-    close();
-    run();
-  };
-}
-
-function StepRows({ id, actions, close }: { id: string; actions: GridActions; close: () => void }) {
+function StepRows({ id, actions }: { id: string; actions: GridActions }) {
   const { grid } = actions;
   return (
     <>
-      <MenuItem
-        glyph={ICONS.arrowLeftCentered}
-        label={S.appCenter.menu.moveForward}
+      <ContextMenuItem
         disabled={!canStep(grid, id, -1)}
-        onSelect={act(close, () => actions.arrange(stepItem(grid, id, -1)))}
-      />
-      <MenuItem
-        glyph={ICONS.arrowRightCentered}
-        label={S.appCenter.menu.moveBackward}
+        onClick={() => actions.arrange(stepItem(grid, id, -1))}
+      >
+        <ArrowLeftIcon className="rtl:rotate-180" />
+        {S.appCenter.menu.moveForward}
+      </ContextMenuItem>
+      <ContextMenuItem
         disabled={!canStep(grid, id, 1)}
-        onSelect={act(close, () => actions.arrange(stepItem(grid, id, 1)))}
-      />
+        onClick={() => actions.arrange(stepItem(grid, id, 1))}
+      >
+        <ArrowRightIcon className="rtl:rotate-180" />
+        {S.appCenter.menu.moveBackward}
+      </ContextMenuItem>
     </>
   );
 }
 
-function RestoreRow({ actions, close }: { actions: GridActions; close: () => void }) {
+function RestoreRow({ actions }: { actions: GridActions }) {
   return (
-    <MenuItem
-      glyph={ICONS.rotateCcw}
-      label={S.appCenter.menu.restoreDefault}
-      disabled={!actions.customized}
-      onSelect={act(close, actions.restoreDefault)}
-    />
+    <ContextMenuItem disabled={!actions.customized} onClick={actions.restoreDefault}>
+      <RotateCcwIcon />
+      {S.appCenter.menu.restoreDefault}
+    </ContextMenuItem>
   );
 }
 
-/** Moves focus to the first row of the page just shown (the row that switched it is gone). */
-function useFocusFirstRow(page: string) {
-  const box = useRef<HTMLDivElement>(null);
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    box.current?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR)?.focus();
-  }, [page]);
-  return box;
-}
-
-export function AppMenu({
-  app,
-  actions,
-  close,
-}: {
-  app: GridApp;
-  actions: GridActions;
-  close: () => void;
-}) {
-  const [page, setPage] = useState<"main" | "move">("main");
-  const box = useFocusFirstRow(page);
+export function AppMenu({ app, actions }: { app: GridApp; actions: GridActions }) {
   const { grid } = actions;
   const building = app.shortcut.build === "building";
   const holder = folderOf(grid, app.id);
   /** A system app is never removed and has no Agent: its menu only opens and arranges it. */
   const system = app.shortcut.system !== undefined;
-
-  if (page === "move") {
-    const folders = grid.filter(
-      (item): item is GridFolder => item.type === "folder" && item.id !== holder?.id,
-    );
-    return (
-      <div ref={box} className="contents">
-        <MenuItem
-          glyph={ICONS.arrowLeft}
-          label={S.appCenter.menu.back}
-          onSelect={() => setPage("main")}
-        />
-        <MenuSeparator />
-        <MenuItem
-          glyph={ICONS.folderPlus}
-          label={S.appCenter.menu.newFolder}
-          onSelect={act(close, () => actions.newFolder(app))}
-        />
-        {folders.length > 0 && <MenuLabel>{S.appCenter.menu.toFolders}</MenuLabel>}
-        {folders.map((folder) => (
-          <MenuItem
-            key={folder.id}
-            glyph={ICONS.folder}
-            label={folder.name}
-            onSelect={act(close, () => actions.arrange(moveIntoFolder(grid, app.id, folder.id)))}
-          />
-        ))}
-      </div>
-    );
-  }
-
+  const folders = grid.filter(
+    (item): item is GridFolder => item.type === "folder" && item.id !== holder?.id,
+  );
   return (
-    <div ref={box} className="contents">
-      <MenuItem
-        glyph={ICONS.appWindow}
-        label={S.appCenter.menu.open}
-        disabled={(building && !actions.isRunning(app)) || app.shortcut.unavailable}
-        onSelect={act(close, () => actions.open(app))}
-      />
-      {!system && (
-        <MenuItem
-          glyph={ICONS.cornersOut}
-          label={S.appCenter.menu.openFullScreen}
-          disabled={building || app.shortcut.unavailable}
-          onSelect={act(close, () => actions.openFullScreen(app))}
-        />
-      )}
-      <MenuSeparator />
-      <MenuItem
-        glyph={ICONS.folder}
-        label={S.appCenter.menu.moveTo}
-        trailing={<GlyphIcon d={ICONS.chevronRight} size={ICON_SIZE.chevronDense} />}
-        onSelect={() => setPage("move")}
-      />
-      <StepRows id={app.id} actions={actions} close={close} />
-      {holder !== null && (
-        <MenuItem
-          glyph={ICONS.boxArrowOut}
-          label={S.appCenter.menu.removeFromFolder}
-          onSelect={act(close, () => actions.arrange(takeOutOfFolder(grid, app.id)))}
-        />
-      )}
+    <>
+      <ContextMenuGroup>
+        <ContextMenuItem
+          disabled={(building && !actions.isRunning(app)) || app.shortcut.unavailable}
+          onClick={() => actions.open(app)}
+        >
+          <AppWindowIcon />
+          {S.appCenter.menu.open}
+        </ContextMenuItem>
+        {!system && (
+          <ContextMenuItem
+            disabled={building || app.shortcut.unavailable}
+            onClick={() => actions.openFullScreen(app)}
+          >
+            <Maximize2Icon />
+            {S.appCenter.menu.openFullScreen}
+          </ContextMenuItem>
+        )}
+      </ContextMenuGroup>
+      <ContextMenuSeparator />
+      <ContextMenuGroup>
+        <ContextMenuSub>
+          <ContextMenuSubTrigger>
+            <FolderInputIcon />
+            {S.appCenter.menu.moveTo}
+          </ContextMenuSubTrigger>
+          <ContextMenuSubContent className="w-56">
+            <ContextMenuItem onClick={() => actions.newFolder(app)}>
+              <FolderPlusIcon />
+              {S.appCenter.menu.newFolder}
+            </ContextMenuItem>
+            {folders.length > 0 && (
+              <ContextMenuGroup>
+                <ContextMenuLabel>{S.appCenter.menu.toFolders}</ContextMenuLabel>
+                {folders.map((folder) => (
+                  <ContextMenuItem
+                    key={folder.id}
+                    onClick={() => actions.arrange(moveIntoFolder(grid, app.id, folder.id))}
+                  >
+                    <FolderIcon />
+                    <span className="min-w-0 break-words">{folder.name}</span>
+                  </ContextMenuItem>
+                ))}
+              </ContextMenuGroup>
+            )}
+          </ContextMenuSubContent>
+        </ContextMenuSub>
+        <StepRows id={app.id} actions={actions} />
+        {holder !== null && (
+          <ContextMenuItem onClick={() => actions.arrange(takeOutOfFolder(grid, app.id))}>
+            <FolderOutputIcon />
+            {S.appCenter.menu.removeFromFolder}
+          </ContextMenuItem>
+        )}
+      </ContextMenuGroup>
       {!system && (
         <>
-          <MenuSeparator />
-          {app.shortcut.build === "failed" && (
-            <MenuItem
-              glyph={ICONS.alertCircle}
-              label={S.appCenter.menu.showError}
-              onSelect={act(close, () => actions.showError(app))}
-            />
-          )}
-          <MenuItem
-            glyph={ICONS.gear}
-            label={S.appCenter.menu.viewInSettings}
-            disabled={app.shortcut.unavailable}
-            onSelect={act(close, () => actions.viewInSettings(app))}
-          />
-          <MenuItem
-            glyph={ICONS.eyeOff}
-            label={S.appCenter.menu.removeFromAppCenter}
-            disabled={app.shortcut.unavailable}
-            onSelect={act(close, () => actions.removeFromAppCenter(app))}
-          />
+          <ContextMenuSeparator />
+          <ContextMenuGroup>
+            {app.shortcut.build === "failed" && (
+              <ContextMenuItem onClick={() => actions.showError(app)}>
+                <CircleAlertIcon />
+                {S.appCenter.menu.showError}
+              </ContextMenuItem>
+            )}
+            <ContextMenuItem
+              disabled={app.shortcut.unavailable}
+              onClick={() => actions.viewInSettings(app)}
+            >
+              <SettingsIcon />
+              {S.appCenter.menu.viewInSettings}
+            </ContextMenuItem>
+            <ContextMenuItem
+              disabled={app.shortcut.unavailable}
+              onClick={() => actions.removeFromAppCenter(app)}
+            >
+              <EyeOffIcon />
+              {S.appCenter.menu.removeFromAppCenter}
+            </ContextMenuItem>
+          </ContextMenuGroup>
         </>
       )}
       {actions.customized && (
         <>
-          <MenuSeparator />
-          <RestoreRow actions={actions} close={close} />
+          <ContextMenuSeparator />
+          <RestoreRow actions={actions} />
         </>
       )}
-    </div>
+    </>
   );
 }
 
-export function FolderMenu({
-  folder,
-  actions,
-  close,
-}: {
-  folder: GridFolder;
-  actions: GridActions;
-  close: () => void;
-}) {
+export function FolderMenu({ folder, actions }: { folder: GridFolder; actions: GridActions }) {
   return (
     <>
-      <MenuItem
-        glyph={ICONS.folderOpen}
-        label={S.appCenter.menu.open}
-        onSelect={act(close, () => actions.openFolder(folder))}
-      />
-      <MenuItem
-        glyph={ICONS.pencil}
-        label={S.appCenter.menu.rename}
-        onSelect={act(close, () => actions.renameFolder(folder))}
-      />
-      <MenuSeparator />
-      <StepRows id={folder.id} actions={actions} close={close} />
-      <MenuItem
-        glyph={ICONS.tiles}
-        label={S.appCenter.menu.dissolve}
-        onSelect={act(close, () => actions.dissolveFolder(folder))}
-      />
+      <ContextMenuGroup>
+        <ContextMenuItem onClick={() => actions.openFolder(folder)}>
+          <FolderOpenIcon />
+          {S.appCenter.menu.open}
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => actions.renameFolder(folder)}>
+          <PencilIcon />
+          {S.appCenter.menu.rename}
+        </ContextMenuItem>
+      </ContextMenuGroup>
+      <ContextMenuSeparator />
+      <ContextMenuGroup>
+        <StepRows id={folder.id} actions={actions} />
+        <ContextMenuItem onClick={() => actions.dissolveFolder(folder)}>
+          <LayoutGridIcon />
+          {S.appCenter.menu.dissolve}
+        </ContextMenuItem>
+      </ContextMenuGroup>
       {actions.customized && (
         <>
-          <MenuSeparator />
-          <RestoreRow actions={actions} close={close} />
+          <ContextMenuSeparator />
+          <RestoreRow actions={actions} />
         </>
       )}
     </>
@@ -258,15 +233,14 @@ export function FolderMenu({
 }
 
 /** The grid's empty space: a new folder, and restoring the default order. */
-export function GridMenu({ actions, close }: { actions: GridActions; close: () => void }) {
+export function GridMenu({ actions }: { actions: GridActions }) {
   return (
     <>
-      <MenuItem
-        glyph={ICONS.folderPlus}
-        label={S.appCenter.menu.newFolder}
-        onSelect={act(close, () => actions.newFolder(null))}
-      />
-      <RestoreRow actions={actions} close={close} />
+      <ContextMenuItem onClick={() => actions.newFolder(null)}>
+        <FolderPlusIcon />
+        {S.appCenter.menu.newFolder}
+      </ContextMenuItem>
+      <RestoreRow actions={actions} />
     </>
   );
 }

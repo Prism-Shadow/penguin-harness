@@ -16,6 +16,15 @@ import { useMemo } from "react";
 import { useNavigate, useParams } from "react-router";
 import type { PaletteAction } from "@prismshadow/penguin-ui";
 import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { AppWindowIcon } from "lucide-react";
+import {
   windowAddress,
   useFullPageFrameAddress,
   PageFrame,
@@ -65,7 +74,7 @@ export function SystemAppPage() {
   return (
     // A window of its own (`isolate`), as an Agent workbench's full page is; the theme's canvas
     // shows through a page that paints no background of its own.
-    <div className="relative isolate h-full w-full bg-canvas pt-[var(--window-band-height,0px)]">
+    <div className="relative isolate h-full w-full bg-background pt-(--window-band-height,0px)">
       {app?.frame !== undefined && title !== null ? (
         <PageFrame
           src={app.frame}
@@ -76,12 +85,19 @@ export function SystemAppPage() {
           onNavigate={onNavigate}
         />
       ) : (
-        <div className="flex h-full flex-col items-center justify-center gap-1 px-6 text-center text-sm text-fg-muted">
-          <span role="status">
-            {pending ? S.workbenches.loadingPage : S.workbenches.noSuchPage}
-          </span>
-          <span>{S.workbenches.exitHint(paletteShortcut)}</span>
-        </div>
+        <Empty className="h-full">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">{pending ? <Spinner /> : <AppWindowIcon />}</EmptyMedia>
+            <EmptyDescription role="status">
+              {pending ? S.workbenches.loadingPage : S.workbenches.noSuchPage}
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <p className="text-sm text-muted-foreground">
+              {S.workbenches.exitHint(paletteShortcut)}
+            </p>
+          </EmptyContent>
+        </Empty>
       )}
       <WorkbenchExitBall label={S.workbenches.exitFullPageButton} onExit={() => exit[0]!.run()} />
     </div>

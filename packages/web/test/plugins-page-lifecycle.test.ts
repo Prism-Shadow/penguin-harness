@@ -101,8 +101,6 @@ vi.mock("@prismshadow/penguin-library-plugin/web/plugin-card", () => ({
 }));
 vi.mock("@prismshadow/penguin-ui", async (original) => ({
   ...(await original<typeof import("@prismshadow/penguin-ui")>()),
-  ConfirmModal: (props: { onConfirm: () => void }) =>
-    h("button", { "data-confirm": true, onClick: props.onConfirm }, "confirm"),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
 }));
@@ -123,6 +121,10 @@ import {
   INDEX_RECHECK_MS,
   PluginsPage,
 } from "@prismshadow/penguin-library-plugin/web/plugins-page";
+
+/** The open confirmation's action: the page's confirms are the kit's AlertDialog. */
+const confirmAction = () =>
+  document.querySelector<HTMLElement>('[data-slot="alert-dialog-action"]')!;
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -176,7 +178,7 @@ describe("the Plugins page's response lifecycle", () => {
       vi.mocked(api.installPluginStream).mockReturnValueOnce(write.promise);
       const page = await mount(h(PluginsPage));
       await click(row("initial")!.querySelector("button")!);
-      await click(document.querySelector("[data-confirm]")!);
+      await click(confirmAction());
       expect(api.installPluginStream).toHaveBeenCalledWith(
         "A",
         "initial",
@@ -216,7 +218,7 @@ describe("the Plugins page's response lifecycle", () => {
     await mount(h(PluginsPage));
     await click(document.querySelector('[data-machine="Other00000000000"]')!);
     await click(row("plugin")!.querySelector("button")!);
-    await click(document.querySelector("[data-confirm]")!);
+    await click(confirmAction());
     expect(api.installPluginStream).toHaveBeenCalledWith(
       "A",
       "@acme/plugin",
@@ -225,7 +227,7 @@ describe("the Plugins page's response lifecycle", () => {
       expect.any(Function),
     );
     await click(row("plugin")!.querySelector("button")!);
-    await click(document.querySelector("[data-confirm]")!);
+    await click(confirmAction());
     expect(api.uninstallPlugin).toHaveBeenCalledWith("A", "@acme/plugin", "Other00000000000");
   });
 
@@ -304,7 +306,7 @@ describe("a server module installed for the machine in view", () => {
       expect(state.texts()).toEqual(["available"]);
 
       await click(row("plugin")!.querySelector("button")!);
-      await click(document.querySelector("[data-confirm]")!);
+      await click(confirmAction());
       expect(api.installPluginStream).toHaveBeenCalledWith(
         "A",
         "@acme/plugin",

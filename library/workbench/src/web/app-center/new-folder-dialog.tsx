@@ -13,18 +13,26 @@
  * The form is mounted only while the dialog is open, so it always starts afresh, with the app it
  * was opened for already picked when it came from a tile's menu.
  */
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
   Button,
   Checkbox,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
   FieldLegend,
-  ICON_SIZE,
+  FieldSet,
   Input,
-  Modal,
-  useFormDraft,
-  useGuardedClose,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
+import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 import { TileIcon } from "./app-tile";
 import type { GridApp, GridFolder, GridItem } from "./arrangement";
@@ -100,71 +108,86 @@ function NewFolderForm({
     onCreate(name, form.draft.apps);
     onClose();
   };
+  const id = useId();
   return (
-    <Modal
+    <Dialog
       open
-      title={S.appCenter.newFolderTitle}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose}>
-            {S.common.cancel}
-          </Button>
-          <Button size="sm" variant="primary" disabled={!valid} onClick={submit}>
-            {S.appCenter.newFolderCreate}
-          </Button>
-        </>
-      }
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
     >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <Input
-          size="sm"
-          label={S.appCenter.folderNameLabel}
-          hint={S.appCenter.folderNameHint}
-          value={form.draft.name}
-          maxLength={FOLDER_NAME_MAX * 2}
-          autoFocus
-          onFocus={(e) => {
-            if (!unselected.current) return;
-            unselected.current = false;
-            e.currentTarget.select();
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{S.appCenter.newFolderTitle}</DialogTitle>
+        </DialogHeader>
+        {/* One field: Enter creates, as Create does. */}
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
           }}
-          onChange={(e) => {
-            const value = e.target.value;
-            form.setDraft((draft) => ({ ...draft, name: value }));
-          }}
-        />
-        <fieldset className="mt-4 min-w-0">
-          <FieldLegend>{S.appCenter.newFolderApps}</FieldLegend>
-          <ul className="max-h-64 space-y-2 overflow-y-auto py-1">
-            {rows.map(({ app, folder }) => {
-              const title = titleOf(app.shortcut);
-              return (
-                <li key={app.id}>
-                  <Checkbox
-                    checked={form.draft.apps.includes(app.id)}
-                    onChange={(on) => toggle(app.id, on)}
-                    label={
-                      <span className="flex min-w-0 items-center gap-2">
-                        <TileIcon shortcut={app.shortcut} title={title} size={ICON_SIZE.navRow} />
-                        <span className="truncate">{title}</span>
-                      </span>
-                    }
-                    {...(folder !== null
-                      ? { hint: S.appCenter.newFolderInFolder(folder.name) }
-                      : {})}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </fieldset>
-      </form>
-    </Modal>
+          className="flex min-h-0 flex-col gap-6"
+        >
+          <Field>
+            <FieldLabel htmlFor={id}>{S.appCenter.folderNameLabel}</FieldLabel>
+            <Input
+              id={id}
+              value={form.draft.name}
+              maxLength={FOLDER_NAME_MAX * 2}
+              autoFocus
+              aria-describedby={`${id}-hint`}
+              onFocus={(e) => {
+                if (!unselected.current) return;
+                unselected.current = false;
+                e.currentTarget.select();
+              }}
+              onChange={(e) => {
+                const value = e.target.value;
+                form.setDraft((draft) => ({ ...draft, name: value }));
+              }}
+            />
+            <FieldDescription id={`${id}-hint`}>{S.appCenter.folderNameHint}</FieldDescription>
+          </Field>
+          <FieldSet className="min-w-0">
+            <FieldLegend variant="label">{S.appCenter.newFolderApps}</FieldLegend>
+            <FieldGroup className="max-h-64 gap-3 overflow-y-auto py-1">
+              {rows.map(({ app, folder }) => {
+                const title = titleOf(app.shortcut);
+                const box = `${id}-${app.id}`;
+                return (
+                  <Field key={app.id} orientation="horizontal">
+                    <Checkbox
+                      id={box}
+                      checked={form.draft.apps.includes(app.id)}
+                      onCheckedChange={(on) => toggle(app.id, on === true)}
+                    />
+                    <FieldContent className="min-w-0">
+                      <FieldLabel htmlFor={box} className="min-w-0 font-normal">
+                        <TileIcon shortcut={app.shortcut} title={title} size={20} />
+                        <span className="min-w-0 break-words">{title}</span>
+                      </FieldLabel>
+                      {folder !== null && (
+                        <FieldDescription>
+                          {S.appCenter.newFolderInFolder(folder.name)}
+                        </FieldDescription>
+                      )}
+                    </FieldContent>
+                  </Field>
+                );
+              })}
+            </FieldGroup>
+          </FieldSet>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={requestClose}>
+              {S.common.cancel}
+            </Button>
+            <Button type="submit" disabled={!valid}>
+              {S.appCenter.newFolderCreate}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

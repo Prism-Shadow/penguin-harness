@@ -1,80 +1,134 @@
 /**
- * A plugin's detail — every plugin's, opened from its card (the model library's card-detail
- * pattern): a product page in a large layer over the market, not a page of its own. One
- * scroller holds all of it, the close cross stays at the layer's top-right corner, and the
- * caller's secondary actions stay in a footer bar under the scroller.
+ * A plugin's detail, opened from its card: a sheet from the right edge (the whole screen on a
+ * phone) beside the market, so the list stays where it was.
  *
- * - **The hero** (the UI package's `ProductHero`): the cover at its full rendition (the
- *   curation's picture, else the generated one — plugin-cover.tsx), the icon tile, "Selected"
- *   over the name when the curation selects it, the name (the package's display name, else the
- *   plugin's name) with the package beneath a display name, the one line, the tags the card
- *   shows (category, "built in", where it runs, its hook points), the caller's main actions
- *   (`actions`) and a facts line: version, the caller's status mark, used by.
- * - **Screenshots**, when the curation has any: one row that scrolls sideways; a shot opens in
- *   the lightbox.
- * - Beside a column of the package's facts (version, category, author, licence, package name
- *   with a copy button, homepage and repository — only what the package carries), in order:
- *   **About** (the full description, then the package's README.md where it ships one, in the
- *   Markdown reader with its outline and find in the section's title row; read from the package
- *   on this server, never from npm, so a package this server does not have says so instead);
- *   whatever section the caller adds of its own (`afterAbout`: an Agent's settings say what of
- *   the plugin is on that Agent); **What it installs** (one row per Skill, hook point, MCP server
- *   and workbench — a workbench installed on an Agent of this server opens in the App Center);
- *   **Quick start** (the prompt in the UI language, the Skills it pre-selects, and its button);
- *   the **MCP servers** (plugin-mcp.tsx), for a plugin that carries any.
- * - **Files**, full width under the columns, for a plugin of Skills, hooks or workbenches: the
- *   shared read-only file browser over everything an install writes (GET
- *   /api/plugins/:plugin/files, one request), a preview beside the tree.
+ * - **Header**: the icon tile, "Selected" when the curation selects it, the name (the package's
+ *   display name, else the plugin's name) with the package beneath a display name, the one line,
+ *   the tags the card shows (category, "built in", where it runs, its hook points), the caller's
+ *   main actions (`actions`) and a facts line: version, the caller's status mark, used by.
+ * - **Overview** tab: the cover, the module note, **About** (the full description, then the
+ *   package's README.md where it ships one, with its outline and find in the section's title row;
+ *   read from the package on this server, never from npm, so a package this server does not have
+ *   says so instead), whatever the caller adds (`afterAbout`), the screenshots (each opens in the
+ *   lightbox), **What it installs**, **Quick start**, the **MCP servers** (plugin-mcp.tsx) and the
+ *   package's **Details** (version, compatibility, category, author, licence, package name with a
+ *   copy button, linked directory, homepage and repository — only what the package carries).
+ * - **Files** tab, for a plugin of Skills, hooks or workbenches: the kit's file browser over
+ *   everything an install writes (GET /api/plugins/:plugin/files, one request) — the tree beside a
+ *   preview, resizable on a wide screen, stacked on a phone.
+ * - **Footer**: the caller's secondary actions (export, delete).
  *
  * The README and the files are read from the server the caller names (`machineId`): an Agent on
  * a machine reads its plugin from that machine's library. The status mark is the caller's (the
  * Plugins page's status, or an Agent's own): the detail only places it.
  */
-import { Fragment, useEffect, useState, type ReactNode } from "react";
 import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import {
+  Alert,
+  AlertDescription,
   Badge,
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
   Button,
-  CloseButton,
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockLine,
   CopyButton,
-  FailureText,
-  FileBrowser,
-  GlyphAction,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Lightbox,
-  MarkdownReader,
+  DescriptionList,
+  DescriptionListDetails,
+  DescriptionListItem,
+  DescriptionListTerm,
+  Empty,
+  EmptyDescription,
+  FileIcon,
+  FindBar,
+  FindBarControls,
+  FindBarInput,
+  Image,
+  ImageLightbox,
+  ImageLightboxContent,
+  ImageLightboxTrigger,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemFooter,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+  Markdown,
   MetaLine,
-  Modal,
-  Notice,
-  ProductColumns,
-  ProductFacts,
-  ProductGallery,
-  ProductHero,
-  ProductParts,
-  ProductPrompt,
-  ProductSection,
-  ReaderFindBar,
-  ReaderTools,
+  MetaLineItem,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+  Section,
+  SectionAction,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
+  Sheet,
+  SheetContent,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
   Skeleton,
-  useMarkdownReader,
-  type Failure,
-  type FileBrowserPreview,
-  type FileTreeRow,
-  type MarkdownReaderState,
-  type ProductPart,
-  type ProductShot,
-  type TreeToggle,
-} from "@prismshadow/penguin-ui";
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  Tree,
+  TreeGroup,
+  TreeItem,
+  TreeItemLabel,
+  buttonVariants,
+  cn,
+  useFind,
+  useHighlightedCode,
+  useIsMobile,
+} from "@prismshadow/penguin-kit";
+import {
+  AnvilIcon,
+  AppWindowIcon,
+  BookOpenIcon,
+  FishingHookIcon,
+  GitBranchIcon,
+  GlobeIcon,
+  PlugIcon,
+  SearchIcon,
+  SendIcon,
+  TableOfContentsIcon,
+  TriangleAlertIcon,
+  type LucideIcon,
+} from "lucide-react";
+import { FailureText, type Failure } from "@prismshadow/penguin-ui";
 import type {
   PluginArt,
   PluginItem,
   QuickStartItem,
 } from "@prismshadow/penguin-library-plugin/types";
 import {
-  BOOK_ICON,
+  NAV_ICONS,
   S,
-  baseName,
   useReaderFind,
   localizedText,
   useLocale,
@@ -109,18 +163,6 @@ interface FileGroup {
   label: string;
   /** Paths (the response's keys), SKILL.md first, the rest in name order. */
   paths: string[];
-}
-
-/** The preview of one file, whose text the files response already carries. */
-function filePreview(path: string, text: string): FileBrowserPreview {
-  return {
-    path,
-    name: baseName(path),
-    // Everything a plugin ships is text here — the response is a path-to-content map — so the
-    // only question is whether it reads as a document or as source.
-    kind: path.endsWith(".md") ? "md" : "text",
-    content: text,
-  };
 }
 
 /**
@@ -177,8 +219,8 @@ export function groupPluginFiles(
   return groups;
 }
 
-/** A directory of the tree while it is being built: the files directly in it, and what nests under it. */
-interface TreeNode {
+/** A directory or file of the tree: what nests under a directory. */
+export interface TreeNode {
   path: string;
   name: string;
   kind: "dir" | "file";
@@ -186,16 +228,12 @@ interface TreeNode {
 }
 
 /**
- * The tree's rows for `groups`: each group is a directory row holding its own files, and a
- * file's remaining path segments nest under it — a skill's `reference/` is a directory of its
- * own rather than a slash inside a name. Order is the group's (SKILL.md leads, the rest by
- * path), with a directory appearing where its first file does. A collapsed directory
- * contributes its row and no children.
+ * The tree of `groups`: each group is a directory holding its own files, and a file's remaining
+ * path segments nest under it — a skill's `reference/` is a directory of its own rather than a
+ * slash inside a name. Order is the group's (SKILL.md leads, the rest by path), with a directory
+ * appearing where its first file does.
  */
-export function pluginTreeRows(
-  groups: readonly FileGroup[],
-  collapsed: ReadonlySet<string>,
-): FileTreeRow[] {
+export function pluginTree(groups: readonly FileGroup[]): TreeNode[] {
   const roots: TreeNode[] = [];
   for (const group of groups) {
     const root: TreeNode = { path: group.id, name: group.label, kind: "dir", children: [] };
@@ -215,7 +253,31 @@ export function pluginTreeRows(
       }
     }
   }
+  return roots;
+}
 
+/** One row of the tree as it reads top to bottom. */
+export interface FileTreeRow {
+  path: string;
+  name: string;
+  kind: "dir" | "file";
+  depth: number;
+  posInSet: number;
+  setSize: number;
+  expanded: boolean;
+  /** Nothing here is fetched per directory: the whole listing arrived in one response. */
+  loaded: boolean;
+  empty: boolean;
+}
+
+/**
+ * The tree's rows for `groups`, in reading order: a collapsed directory contributes its row and
+ * no children.
+ */
+export function pluginTreeRows(
+  groups: readonly FileGroup[],
+  collapsed: ReadonlySet<string>,
+): FileTreeRow[] {
   const rows: FileTreeRow[] = [];
   const walk = (nodes: readonly TreeNode[], depth: number): void => {
     for (const [index, node] of nodes.entries()) {
@@ -228,14 +290,13 @@ export function pluginTreeRows(
         posInSet: index + 1,
         setSize: nodes.length,
         expanded,
-        // Nothing here is fetched per directory: the whole listing arrived in one response.
         loaded: true,
         empty: node.kind === "dir" && node.children.length === 0,
       });
       if (expanded) walk(node.children, depth + 1);
     }
   };
-  walk(roots, 0);
+  walk(pluginTree(groups), 0);
   return rows;
 }
 
@@ -270,7 +331,7 @@ export function rowHasFiles(row: PluginRow): boolean {
   );
 }
 
-/** What the header says beside the icon, besides what the dialog's title already names. */
+/** What the header says beside the icon, besides what the sheet's title already names. */
 export interface PluginDetailHead {
   /** The status mark, drawn by the caller (PluginStatusMark on the market, the Agent's own on its settings page). */
   status: ReactNode;
@@ -301,10 +362,39 @@ export interface PluginDetailExtras {
   openWorkbench?: ReadonlyMap<string, () => void>;
 }
 
+/** A screenshot as the row draws it and the lightbox opens it. */
+interface Shot {
+  src: string;
+  thumb: string;
+  alt: string;
+  caption: string | undefined;
+}
+
+/** A section of the overview: its title row (with the section's own controls at its end), then its body. */
+function DetailSection({
+  title,
+  actions,
+  children,
+}: {
+  title: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <Section>
+      <SectionHeader>
+        <SectionTitle render={<h3 />}>{title}</SectionTitle>
+        {actions !== undefined && <SectionAction>{actions}</SectionAction>}
+      </SectionHeader>
+      <SectionContent>{children}</SectionContent>
+    </Section>
+  );
+}
+
 /**
- * The detail's content: the hero, the screenshots, the columns of sections beside the facts,
- * and Files — `files`, the browser — for a plugin that installs any. Rendered without the
- * Modal, so it reads the same wherever it is drawn.
+ * The detail's content: the header (its name drawn by `heading`, the sheet's title in the sheet)
+ * and the body — Overview, and Files (`files`, the browser) as a second tab for a plugin that
+ * installs any. Rendered without the sheet too, so it reads the same wherever it is drawn.
  */
 export function PluginDetailSections({
   row,
@@ -318,6 +408,7 @@ export function PluginDetailSections({
   actions,
   quickStart,
   openWorkbench,
+  heading = (title) => <h2 className="text-base font-semibold">{title}</h2>,
 }: {
   row: PluginRow;
   head: PluginDetailHead;
@@ -326,23 +417,13 @@ export function PluginDetailSections({
   locale: "zh" | "en";
   /** A section of the caller's own, between About and what the package ships. */
   afterAbout?: ReactNode;
+  /** Draws the name: the sheet passes its title, so the sheet is named after the plugin. */
+  heading?: (title: string) => ReactNode;
 } & PluginDetailExtras) {
   const version = rowVersion(row);
   const title = rowTitle(row, locale);
-  // The README's reader: its outline and find buttons sit in the section's title row.
-  const readmeReader = useMarkdownReader(useReaderFind());
-  const [shotOpen, setShotOpen] = useState<number | null>(null);
   const packageName = rowPackage(row);
-  const shots: ProductShot[] = (art?.screenshots ?? []).map((shot) => {
-    const caption = localizedText(locale, shot.caption ?? "", shot.captionZh);
-    return {
-      src: shot.url,
-      ...(shot.thumbUrl !== undefined ? { thumb: shot.thumbUrl } : {}),
-      alt: caption || title,
-      ...(caption !== "" ? { caption } : {}),
-    };
-  });
-  const open = shotOpen === null ? undefined : shots[shotOpen];
+  const tagline = rowShortDescription(row, locale);
   const tags = [
     ...pluginTags(row, { categoryTitle: head.categoryTitle }),
     // The hook points the package answers at: bare point names (`stop`, `user_prompt`) — identifiers, not copy.
@@ -352,126 +433,249 @@ export function PluginDetailSections({
       </Badge>
     )),
   ];
+  const overview = (
+    <PluginOverview
+      row={row}
+      head={head}
+      readme={readme}
+      locale={locale}
+      afterAbout={afterAbout}
+      art={art}
+      quickStart={quickStart}
+      openWorkbench={openWorkbench}
+    />
+  );
+  return (
+    <>
+      <header className="flex flex-col gap-3 border-b p-4 pe-12">
+        <div className="flex min-w-0 items-start gap-3">
+          <SkillTile
+            icon={marketIcon(row, art ?? null)}
+            name={row.name}
+            fallback={NAV_ICONS.plugins}
+            size={40}
+            glyph={22}
+          />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            {selected && (
+              <span className="text-xs text-muted-foreground">{S.plugins.selected}</span>
+            )}
+            {heading(title)}
+            {packageName !== undefined && title !== row.name && (
+              <span className="font-mono text-xs break-all text-muted-foreground">
+                {packageName}
+              </span>
+            )}
+          </div>
+        </div>
+        {tagline !== "" && <p className="text-sm">{tagline}</p>}
+        {tags.length > 0 && <div className="flex flex-wrap gap-1.5">{tags}</div>}
+        <MetaLine>
+          {version !== undefined && <MetaLineItem className="font-mono">v{version}</MetaLineItem>}
+          <MetaLineItem>{head.status}</MetaLineItem>
+          {head.usedBy !== null && (
+            <MetaLineItem>{S.plugins.usedByAgents(head.usedBy)}</MetaLineItem>
+          )}
+        </MetaLine>
+        {actions !== undefined && <div className="flex flex-wrap gap-2">{actions}</div>}
+      </header>
+      {files === null ? (
+        <div className="min-h-0 flex-1 overflow-y-auto p-4">{overview}</div>
+      ) : (
+        <Tabs defaultValue="overview" className="flex min-h-0 flex-1 flex-col gap-0">
+          <TabsList variant="line" className="w-full justify-start border-b px-4">
+            <TabsTrigger value="overview">{S.plugins.detailOverview}</TabsTrigger>
+            <TabsTrigger value="files">{S.plugins.detailFiles}</TabsTrigger>
+          </TabsList>
+          <TabsContent value="overview" className="min-h-0 overflow-y-auto p-4">
+            {overview}
+          </TabsContent>
+          {/* Mounted while hidden: the listing is one request, read once, and a file chosen
+              there is still open on coming back. */}
+          <TabsContent value="files" keepMounted className="min-h-0 data-hidden:hidden">
+            {files}
+          </TabsContent>
+        </Tabs>
+      )}
+    </>
+  );
+}
+
+/** The Overview tab: the cover, the note, About, the caller's own, the shots, the parts, the details. */
+function PluginOverview({
+  row,
+  head,
+  readme,
+  locale,
+  afterAbout,
+  art,
+  quickStart,
+  openWorkbench,
+}: {
+  row: PluginRow;
+  head: PluginDetailHead;
+  readme: ReadmeState;
+  locale: "zh" | "en";
+  afterAbout?: ReactNode;
+} & Pick<PluginDetailExtras, "art" | "quickStart" | "openWorkbench">) {
+  const title = rowTitle(row, locale);
+  // The README's reader: its outline and find buttons sit in About's title row.
+  const readmeReader = useReader(readme.kind === "text" ? readme.text : null);
+  const shots: Shot[] = (art?.screenshots ?? []).map((shot) => {
+    const caption = localizedText(locale, shot.caption ?? "", shot.captionZh);
+    return {
+      src: shot.url,
+      thumb: shot.thumbUrl ?? shot.url,
+      alt: caption || title,
+      caption: caption !== "" ? caption : undefined,
+    };
+  });
   const parts = includedParts(row, locale, openWorkbench);
   const demo = quickStart ?? null;
   const note = rowNote(row);
   return (
-    <>
-      <ProductHero
-        level={2}
-        cover={<PluginCover row={row} art={art ?? null} rendition="full" eager />}
-        lead={
-          <SkillTile
-            icon={marketIcon(row, art ?? null)}
-            name={row.name}
-            fallback={ICONS.puzzle}
-            size={44}
-            glyph={24}
-          />
-        }
-        {...(selected ? { eyebrow: S.plugins.selected } : {})}
-        title={title}
-        {...(packageName !== undefined && title !== row.name ? { subtitleCode: packageName } : {})}
-        tagline={rowShortDescription(row, locale)}
-        tags={tags}
-        {...(actions !== undefined ? { actions } : {})}
-        facts={
-          <MetaLine>
-            {version !== undefined && <span className="shrink-0 font-mono">v{version}</span>}
-            {head.status}
-            {head.usedBy !== null && (
-              <span className="min-w-0 truncate">{S.plugins.usedByAgents(head.usedBy)}</span>
-            )}
-          </MetaLine>
-        }
-      />
+    <div className="flex flex-col gap-6">
+      <div className="overflow-hidden rounded-xl border">
+        <PluginCover row={row} art={art ?? null} rendition="full" eager />
+      </div>
 
       {/* What this build cannot run of a server module: the row card's note, said once here. */}
       {note !== undefined && (
-        <Notice tone="attention" className="mt-6">
-          {note}
-        </Notice>
+        <Alert variant="warning">
+          <TriangleAlertIcon />
+          <AlertDescription>{note}</AlertDescription>
+        </Alert>
       )}
+
+      <DetailSection
+        title={S.plugins.detailDescription}
+        actions={readme.kind === "text" ? <ReaderControls reader={readmeReader} /> : undefined}
+      >
+        <p
+          className={cn(
+            "text-sm leading-relaxed",
+            !rowHasDescription(row, locale) && "text-muted-foreground",
+          )}
+        >
+          <LinkedText text={rowDescription(row, locale)} />
+        </p>
+        {readme.kind === "loading" && <Skeleton className="mt-4 h-24 w-full" />}
+        {readme.kind === "text" && (
+          <ReaderText
+            reader={readmeReader}
+            text={readme.text}
+            className="mt-4 rounded-lg border p-4"
+          />
+        )}
+        {readme.kind === "after-install" && (
+          <p className="mt-2 text-xs text-muted-foreground">{S.plugins.readmeAfterInstall}</p>
+        )}
+      </DetailSection>
+
+      {afterAbout}
 
       {shots.length > 0 && (
-        <ProductSection title={S.plugins.detailScreenshots}>
-          <ProductGallery
-            shots={shots}
-            label={S.plugins.detailScreenshots}
-            onOpen={(index) => setShotOpen(index)}
-          />
-        </ProductSection>
-      )}
-      {open !== undefined && (
-        <Lightbox open src={open.src} alt={open.alt} onClose={() => setShotOpen(null)} />
+        <DetailSection title={S.plugins.detailScreenshots}>
+          <Gallery shots={shots} label={S.plugins.detailScreenshots} />
+        </DetailSection>
       )}
 
-      <div className="mt-8">
-        <ProductColumns aside={<PackageFacts row={row} head={head} />}>
-          <ProductSection
-            title={S.plugins.detailDescription}
-            actions={
-              readme.kind === "text" ? (
-                <>
-                  <ReaderFindBar reader={readmeReader} className="w-56 max-w-[50vw]" />
-                  <ReaderTools reader={readmeReader} />
-                </>
-              ) : undefined
-            }
-          >
-            <p
-              className={`text-sm leading-relaxed ${rowHasDescription(row, locale) ? "" : "text-fg-muted"}`}
-            >
-              <LinkedText text={rowDescription(row, locale)} />
-            </p>
-            {readme.kind === "loading" && <Skeleton className="mt-4 h-24 w-full" />}
-            {readme.kind === "text" && <ReadmeReader text={readme.text} reader={readmeReader} />}
-            {readme.kind === "after-install" && (
-              <p className="mt-2 text-xs text-fg-muted">{S.plugins.readmeAfterInstall}</p>
-            )}
-          </ProductSection>
+      {parts.length > 0 && (
+        <DetailSection title={S.plugins.detailIncludes}>
+          <ItemGroup>
+            {parts.map((part) => (
+              <Item key={part.key} variant="outline" size="sm">
+                <ItemMedia variant="icon">
+                  <part.mark />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>
+                    {part.name}
+                    <Badge variant="secondary">{part.kind}</Badge>
+                  </ItemTitle>
+                  {part.description !== undefined && (
+                    <ItemDescription>{part.description}</ItemDescription>
+                  )}
+                </ItemContent>
+                {part.action !== undefined && <ItemActions>{part.action}</ItemActions>}
+              </Item>
+            ))}
+          </ItemGroup>
+        </DetailSection>
+      )}
 
-          {afterAbout}
+      {demo !== null && (
+        <DetailSection title={S.plugins.detailQuickStart}>
+          <Item variant="muted">
+            <ItemContent>
+              <ItemDescription className="line-clamp-none whitespace-pre-wrap text-foreground">
+                {localizedText(locale, demo.item.prompt, demo.item.promptZh)}
+              </ItemDescription>
+            </ItemContent>
+            <ItemFooter>
+              <span className="text-xs text-muted-foreground">
+                {demo.item.skills !== undefined && demo.item.skills.length > 0
+                  ? S.plugins.quickStartSkills(demo.item.skills.join(S.todo.listSeparator))
+                  : null}
+              </span>
+              <Button size="sm" variant="outline" disabled={demo.disabled} onClick={demo.onStart}>
+                <SendIcon data-icon="inline-start" />
+                {S.skills.quickInvoke}
+              </Button>
+            </ItemFooter>
+          </Item>
+        </DetailSection>
+      )}
 
-          {parts.length > 0 && (
-            <ProductSection title={S.plugins.detailIncludes}>
-              <ProductParts parts={parts} />
-            </ProductSection>
-          )}
+      {row.library !== undefined && row.library.mcpServers.length > 0 && (
+        <PluginMcpSection servers={row.library.mcpServers} />
+      )}
 
-          {demo !== null && (
-            <ProductSection title={S.plugins.detailQuickStart}>
-              <ProductPrompt
-                prompt={localizedText(locale, demo.item.prompt, demo.item.promptZh)}
-                {...(demo.item.skills !== undefined && demo.item.skills.length > 0
-                  ? {
-                      note: S.plugins.quickStartSkills(demo.item.skills.join(S.todo.listSeparator)),
-                    }
-                  : {})}
-                action={
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    disabled={demo.disabled}
-                    onClick={demo.onStart}
-                  >
-                    <GlyphIcon d={ICONS.paperPlane} />
-                    {S.skills.quickInvoke}
-                  </Button>
-                }
-              />
-            </ProductSection>
-          )}
-
-          {row.library !== undefined && row.library.mcpServers.length > 0 && (
-            <PluginMcpSection servers={row.library.mcpServers} />
-          )}
-        </ProductColumns>
-      </div>
-
-      {files !== null && <ProductSection title={S.plugins.detailFiles}>{files}</ProductSection>}
-    </>
+      <DetailSection title={S.plugins.detailDetails}>
+        <PackageFacts row={row} head={head} />
+      </DetailSection>
+    </div>
   );
+}
+
+/** The screenshots: a grid of thumbnails, each opening large in the lightbox. */
+function Gallery({ shots, label }: { shots: readonly Shot[]; label: string }) {
+  return (
+    <ul aria-label={label} className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+      {shots.map((shot) => (
+        <li key={shot.src} className="flex min-w-0 flex-col gap-1.5">
+          <ImageLightbox>
+            <ImageLightboxTrigger aria-label={shot.alt} className="rounded-lg">
+              <Image
+                src={shot.thumb}
+                alt={shot.alt}
+                loading="lazy"
+                className="aspect-video w-full"
+              />
+            </ImageLightboxTrigger>
+            <ImageLightboxContent src={shot.src} alt={shot.alt}>
+              {shot.caption}
+            </ImageLightboxContent>
+          </ImageLightbox>
+          {shot.caption !== undefined && (
+            <span className="text-xs text-muted-foreground">{shot.caption}</span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** One thing a plugin installs, as its row in What it installs. */
+interface Part {
+  key: string;
+  mark: LucideIcon;
+  name: string;
+  /** What kind of part it is, in a word ("Skill", "Workbench"). */
+  kind: string;
+  description?: string;
+  /** What the reader can do with it here (open a workbench). */
+  action?: ReactNode;
 }
 
 /**
@@ -483,11 +687,10 @@ function includedParts(
   row: PluginRow,
   locale: "zh" | "en",
   openWorkbench: ReadonlyMap<string, () => void> | undefined,
-): ProductPart[] {
+): Part[] {
   const plugin = row.library;
   if (plugin === undefined) return [];
-  const mark = (glyph: string) => <GlyphIcon d={glyph} size={ICON_SIZE.sectionMark} />;
-  const parts: ProductPart[] = [];
+  const parts: Part[] = [];
   for (const skill of plugin.skills) {
     const description =
       locale === "zh"
@@ -495,7 +698,7 @@ function includedParts(
         : skill.shortDescription || skill.description;
     parts.push({
       key: `skill:${skill.name}`,
-      mark: mark(BOOK_ICON),
+      mark: BookOpenIcon,
       name: skill.name,
       kind: S.plugins.partKind.skill,
       ...(description !== "" ? { description } : {}),
@@ -504,7 +707,7 @@ function includedParts(
   for (const event of plugin.hooks) {
     parts.push({
       key: `hook:${event}`,
-      mark: mark(ICONS.fishHook),
+      mark: FishingHookIcon,
       name: event,
       kind: S.plugins.partKind.hook,
     });
@@ -512,7 +715,7 @@ function includedParts(
   for (const server of plugin.mcpServers) {
     parts.push({
       key: `mcp:${server.name}`,
-      mark: mark(ICONS.plug),
+      mark: PlugIcon,
       name: server.name,
       kind: S.plugins.partKind.mcp,
       description: server.transport,
@@ -522,22 +725,19 @@ function includedParts(
     const openIt = openWorkbench?.get(workbench.name);
     parts.push({
       key: `workbench:${workbench.name}`,
-      mark: mark(ICONS.anvil),
+      mark: AnvilIcon,
       name: workbench.name,
       kind: S.plugins.partKind.workbench,
       ...(openIt !== undefined
         ? {
             action: (
-              <Button
-                size="sm"
-                variant="secondary"
-                title={S.plugins.openAppHint}
-                data-tooltip-extra
-                onClick={openIt}
-              >
-                <GlyphIcon d={ICONS.appWindow} />
-                {S.plugins.openApp}
-              </Button>
+              <Tooltip>
+                <TooltipTrigger render={<Button size="sm" variant="outline" onClick={openIt} />}>
+                  <AppWindowIcon data-icon="inline-start" />
+                  {S.plugins.openApp}
+                </TooltipTrigger>
+                <TooltipContent className="max-w-72">{S.plugins.openAppHint}</TooltipContent>
+              </Tooltip>
             ),
           }
         : {}),
@@ -546,10 +746,31 @@ function includedParts(
   return parts;
 }
 
+/** A link out of the app as an icon button: a new tab that keeps no handle on this one. */
+function FactLink({ href, label, icon: Icon }: { href: string; label: string; icon: LucideIcon }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={label}
+            className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
+          />
+        }
+      >
+        <Icon />
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 /**
- * The column of facts beside the sections: what the package says of itself — only what it
- * carries. The package name copies; the homepage and repository are flat glyph links opening
- * in a new tab that keeps no handle on this one.
+ * The package's details: what it says of itself — only what it carries. The package name copies;
+ * the homepage and repository are icon links opening in a new tab that keeps no handle on this one.
  */
 function PackageFacts({ row, head }: { row: PluginRow; head: PluginDetailHead }) {
   const version = rowVersion(row);
@@ -567,7 +788,7 @@ function PackageFacts({ row, head }: { row: PluginRow; head: PluginDetailHead })
   if (compatText !== null) {
     facts.push({
       label: S.plugins.fact.compatibility,
-      value: <span className="font-mono text-xs">{compatText}</span>,
+      value: <span className="font-mono">{compatText}</span>,
     });
   }
   facts.push({ label: S.plugins.fact.category, value: head.categoryTitle });
@@ -577,10 +798,10 @@ function PackageFacts({ row, head }: { row: PluginRow; head: PluginDetailHead })
     facts.push({
       label: S.plugins.fact.package,
       value: (
-        <span className="inline-flex min-w-0 items-center justify-end gap-1">
+        <span className="inline-flex min-w-0 items-center gap-1">
           {/* A long name breaks after its scope (a browser sees no break after a slash), and
               inside a word only when nothing else fits. */}
-          <span className="min-w-0 font-mono text-xs [overflow-wrap:anywhere]">
+          <span className="min-w-0 font-mono [overflow-wrap:anywhere]">
             {packageName.split("/").map((part, i) => (
               <Fragment key={i}>
                 {i > 0 && (
@@ -592,12 +813,18 @@ function PackageFacts({ row, head }: { row: PluginRow; head: PluginDetailHead })
               </Fragment>
             ))}
           </span>
-          <CopyButton
-            text={packageName}
-            label={S.pluginRegistry.copySpecifier}
-            size="sm"
-            className="shrink-0"
-          />
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <CopyButton
+                  value={packageName}
+                  aria-label={S.pluginRegistry.copySpecifier}
+                  size="icon-xs"
+                />
+              }
+            />
+            <TooltipContent>{S.pluginRegistry.copySpecifier}</TooltipContent>
+          </Tooltip>
         </span>
       ),
     });
@@ -605,7 +832,7 @@ function PackageFacts({ row, head }: { row: PluginRow; head: PluginDetailHead })
   if (linked !== null) {
     facts.push({
       label: S.plugins.linkedDirectory,
-      value: <span className="break-all font-mono text-xs">{linked.linkPath}</span>,
+      value: <span className="font-mono break-all">{linked.linkPath}</span>,
     });
   }
   if (homepage !== undefined || repository !== undefined) {
@@ -614,34 +841,179 @@ function PackageFacts({ row, head }: { row: PluginRow; head: PluginDetailHead })
       value: (
         <span className="inline-flex items-center gap-1">
           {homepage !== undefined && (
-            <GlyphAction href={homepage} glyph={ICONS.globe} label={S.plugins.detailHomepage} />
+            <FactLink href={homepage} label={S.plugins.detailHomepage} icon={GlobeIcon} />
           )}
           {repository !== undefined && (
-            <GlyphAction
-              href={repository}
-              glyph={ICONS.gitBranch}
-              label={S.plugins.detailRepository}
-            />
+            <FactLink href={repository} label={S.plugins.detailRepository} icon={GitBranchIcon} />
           )}
         </span>
       ),
     });
   }
-  return <ProductFacts facts={facts} />;
+  return (
+    <DescriptionList variant="outline">
+      {facts.map((fact) => (
+        <DescriptionListItem key={fact.label}>
+          <DescriptionListTerm>{fact.label}</DescriptionListTerm>
+          <DescriptionListDetails>{fact.value}</DescriptionListDetails>
+        </DescriptionListItem>
+      ))}
+    </DescriptionList>
+  );
+}
+
+/** A heading of the text on screen, for the outline. */
+interface Heading {
+  el: HTMLElement;
+  text: string;
+  depth: number;
+}
+
+/** The reader's state: its text, the find over it, and the outline of its headings. */
+interface Reader {
+  box: RefObject<HTMLDivElement | null>;
+  findOpen: boolean;
+  setFindOpen: (open: boolean) => void;
+  find: ReturnType<typeof useFind>;
+  headings: Heading[];
+  findShortcut: string | null;
+  isFindKey: (event: KeyboardEvent) => boolean;
 }
 
 /**
- * The README in the Markdown reader: its own scroll box, capped so the sections under it stay in
- * reach. Its outline and find (on the user's `find.open` binding) are drawn by the section's
- * title row from the same `reader`.
+ * A Markdown document to read, on the kit: an outline of its headings (h1–h4, read from the
+ * rendered text; none with fewer than two) and an in-page find over it. The find opens from its
+ * button and from the user's `find.open` binding while the focus is inside the text; Escape closes
+ * it and goes no further, so the first Escape closes the find and the second the sheet. A reader
+ * whose text changes (another file opened) closes its find. The host draws the controls
+ * (`ReaderControls`) in its own title row.
  */
-function ReadmeReader({ text, reader }: { text: string; reader: MarkdownReaderState }) {
+function useReader(text: string | null): Reader {
+  const box = useRef<HTMLDivElement>(null);
+  const [findOpen, setFindOpen] = useState(false);
+  const find = useFind(box, { open: findOpen });
+  const [headings, setHeadings] = useState<Heading[]>([]);
+  const { isFindKey, findShortcut } = useReaderFind();
+  useEffect(() => {
+    setFindOpen(false);
+    const el = box.current;
+    if (el === null || text === null) {
+      setHeadings([]);
+      return;
+    }
+    setHeadings(
+      [...el.querySelectorAll<HTMLElement>("h1, h2, h3, h4")].map((h) => ({
+        el: h,
+        text: h.textContent?.trim() ?? "",
+        depth: Number(h.tagName.slice(1)),
+      })),
+    );
+  }, [text]);
+  return { box, findOpen, setFindOpen, find, headings, findShortcut, isFindKey };
+}
+
+/**
+ * The reader's controls for the host's title row: the outline (a popover of the headings; a row
+ * brings its heading to the top) and the find — its button, or the open bar in its place.
+ */
+function ReaderControls({ reader }: { reader: Reader }) {
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const findName =
+    reader.findShortcut !== null
+      ? `${S.find.inDocument} (${reader.findShortcut})`
+      : S.find.inDocument;
   return (
-    <MarkdownReader
-      reader={reader}
-      text={text}
-      className="mt-4 max-h-[60vh] overflow-hidden rounded-md border border-line"
-    />
+    <div className="flex items-center gap-1">
+      {reader.headings.length >= 2 && (
+        <Popover open={outlineOpen} onOpenChange={setOutlineOpen}>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <PopoverTrigger
+                  render={<Button variant="ghost" size="icon-sm" aria-label={S.find.outline} />}
+                />
+              }
+            >
+              <TableOfContentsIcon />
+            </TooltipTrigger>
+            <TooltipContent>{S.find.outline}</TooltipContent>
+          </Tooltip>
+          <PopoverContent align="end" className="max-h-80 w-64 gap-0 overflow-y-auto p-1">
+            <nav aria-label={S.find.outline} className="flex flex-col">
+              {reader.headings.map((heading, i) => (
+                <Button
+                  key={i}
+                  variant="ghost"
+                  size="sm"
+                  className="h-auto justify-start py-1 text-start font-normal whitespace-normal"
+                  style={{ paddingInlineStart: `${0.5 + (heading.depth - 1) * 0.75}rem` }}
+                  onClick={() => {
+                    heading.el.scrollIntoView({ block: "start" });
+                    setOutlineOpen(false);
+                  }}
+                >
+                  {heading.text}
+                </Button>
+              ))}
+            </nav>
+          </PopoverContent>
+        </Popover>
+      )}
+      {reader.findOpen ? (
+        <FindBar
+          {...reader.find}
+          onClose={() => reader.setFindOpen(false)}
+          className="w-56 max-w-[50vw]"
+        >
+          <FindBarInput autoFocus placeholder={S.find.documentPlaceholder} />
+          <FindBarControls />
+        </FindBar>
+      ) : (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={findName}
+                onClick={() => reader.setFindOpen(true)}
+              />
+            }
+          >
+            <SearchIcon />
+          </TooltipTrigger>
+          <TooltipContent>{findName}</TooltipContent>
+        </Tooltip>
+      )}
+    </div>
+  );
+}
+
+/** The reader's text: Markdown that takes the find key while the focus is in it. */
+function ReaderText({
+  reader,
+  text,
+  className,
+}: {
+  reader: Reader;
+  text: string;
+  className?: string;
+}) {
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (reader.isFindKey(event.nativeEvent)) {
+      event.preventDefault();
+      reader.setFindOpen(true);
+    }
+  };
+  return (
+    <div
+      ref={reader.box}
+      tabIndex={0}
+      onKeyDown={onKeyDown}
+      className={cn("min-w-0 outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}
+    >
+      <Markdown size="sm">{text}</Markdown>
+    </div>
   );
 }
 
@@ -662,7 +1034,7 @@ function LinkedText({ text }: { text: string }) {
             href={segment.href}
             target="_blank"
             rel="noopener noreferrer"
-            className="break-all text-link underline-offset-2 transition-colors duration-150 hover:text-link-hover hover:underline"
+            className="break-all text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground"
           >
             {segment.href}
           </a>
@@ -686,8 +1058,8 @@ function usePluginReadme(row: PluginRow, machineId: string | null): ReadmeState 
   const specifier = part?.specifier;
   const name = row.library?.name;
   useEffect(() => {
-    // Installing or removing from the dialog's own footer moves the package on or off this
-    // server while the dialog is open.
+    // Installing or removing from the sheet's own footer moves the package on or off this
+    // server while the sheet is open.
     if (!here) {
       setState({ kind: "after-install" });
       return;
@@ -711,7 +1083,7 @@ function usePluginReadme(row: PluginRow, machineId: string | null): ReadmeState 
         if (!cancelled) setState(text === null ? { kind: "none" } : { kind: "text", text });
       },
       () => {
-        // A readme that cannot be read is not the dialog's failure: the description stands.
+        // A readme that cannot be read is not the sheet's failure: the description stands.
         if (!cancelled) setState({ kind: "none" });
       },
     );
@@ -733,7 +1105,7 @@ export function PluginDetailModal({
 }: {
   row: PluginRow;
   head: PluginDetailHead;
-  /** The secondary actions (export, delete), in the footer bar; null leaves the layer without one. */
+  /** The secondary actions (export, delete), in the footer; null leaves the sheet without one. */
   footer: ReactNode;
   onClose: () => void;
   /** The server whose library the README and the files are read from; null (default) for this server. */
@@ -744,46 +1116,95 @@ export function PluginDetailModal({
   const { locale } = useLocale();
   const readme = usePluginReadme(row, machineId);
   return (
-    <Modal
+    <Sheet
       open
-      title={rowTitle(row, locale)}
-      onClose={onClose}
-      bare
-      headerless
-      fullScreenOnPhone
-      widthClass="sm:max-w-5xl sm:h-[min(54rem,calc(100dvh-4rem))]"
-      {...(footer !== null ? { footer } : {})}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
     >
-      <div className="relative flex min-h-0 flex-1 flex-col">
-        {/* At the layer's corner, over the scroller, on its own fill so it reads over a cover;
-            first in the layer, so opening it hands focus here rather than to an action. */}
-        <CloseButton onClose={onClose} className="absolute right-2 top-2 z-raised bg-surface" />
-        {/* On a phone the cover leads, so the scroller starts below the cross. */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-10 pt-12 sm:px-8 sm:pt-8">
-          <PluginDetailSections
-            row={row}
-            head={head}
-            readme={readme}
-            files={
-              row.library !== undefined && rowHasFiles(row) ? (
-                <PluginFiles plugin={row.library} machineId={machineId} />
-              ) : null
-            }
-            locale={locale}
-            afterAbout={afterAbout}
-            {...extras}
-          />
-        </div>
-      </div>
-    </Modal>
+      <SheetContent
+        side="right"
+        aria-label={rowTitle(row, locale)}
+        className="w-full gap-0 overflow-hidden after:hidden sm:max-w-3xl"
+      >
+        <PluginDetailSections
+          row={row}
+          head={head}
+          readme={readme}
+          files={
+            row.library !== undefined && rowHasFiles(row) ? (
+              <PluginFiles plugin={row.library} machineId={machineId} />
+            ) : null
+          }
+          locale={locale}
+          afterAbout={afterAbout}
+          heading={(title) => <SheetTitle>{title}</SheetTitle>}
+          {...extras}
+        />
+        {footer !== null && (
+          <SheetFooter className="flex-row flex-wrap justify-end border-t">{footer}</SheetFooter>
+        )}
+      </SheetContent>
+    </Sheet>
   );
 }
 
+/** A file's highlighting language, from its name; one the highlighter does not know draws plain. */
+function languageOf(name: string): string {
+  const ext = /\.([^./]+)$/.exec(name)?.[1]?.toLowerCase() ?? "";
+  if (ext === "mjs" || ext === "cjs") return "javascript";
+  if (ext === "mts" || ext === "cts") return "typescript";
+  return ext;
+}
+
+/** A SKILL.md's body: the frontmatter the header already states, dropped. */
+function withoutFrontmatter(text: string): string {
+  return text.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, "");
+}
+
+/** Text that is not Markdown: the pane is its frame, the code fills it flat. */
+function SourcePreview({ name, text }: { name: string; text: string }) {
+  const lines = useHighlightedCode(text, languageOf(name));
+  return (
+    <CodeBlock className="min-h-full rounded-none border-0 bg-transparent">
+      <CodeBlockActions className="absolute end-2 top-2">
+        <CodeBlockCopyButton value={text} />
+      </CodeBlockActions>
+      <CodeBlockContent lineNumbers>
+        {lines.map((line, i) => (
+          <CodeBlockLine key={i}>{line}</CodeBlockLine>
+        ))}
+      </CodeBlockContent>
+    </CodeBlock>
+  );
+}
+
+/** Every directory under `nodes`. */
+function allDirs(nodes: readonly TreeNode[]): string[] {
+  return nodes.flatMap((n) => (n.kind === "dir" ? [n.path, ...allDirs(n.children)] : []));
+}
+
+/** The tree's items for `nodes`, each directory a branch. */
+function treeItems(nodes: readonly TreeNode[]): ReactNode {
+  return nodes.map((node) => (
+    <TreeItem key={node.path} value={node.path} branch={node.kind === "dir"}>
+      <TreeItemLabel title={node.path}>
+        <FileIcon name={node.name} type={node.kind === "dir" ? "folder" : "file"} />
+        <span className="truncate">{node.name}</span>
+      </TreeItemLabel>
+      {node.kind === "dir" && node.children.length > 0 && (
+        <TreeGroup>{treeItems(node.children)}</TreeGroup>
+      )}
+    </TreeItem>
+  ));
+}
+
 /**
- * The browser over what a library plugin installs, read from the library of the server
- * `machineId` names: tree left, preview right (stacked on narrow screens) — the same one a part's
- * files dialog draws. SKILL.md shows its body, with the frontmatter the header already states
- * dropped.
+ * The kit's file browser over what a library plugin installs, read from the library of the server
+ * `machineId` names: the tree beside a preview (resizable on a wide screen, stacked on a phone).
+ * The preview's bar names the file as a path; a Markdown file reads with its outline and find
+ * there, and SKILL.md shows its body without the frontmatter the header already states. Anything
+ * else is source, with a copy button.
  */
 function PluginFiles({ plugin, machineId }: { plugin: PluginItem; machineId: string | null }) {
   const [files, setFiles] = useState<Record<string, string> | null>(null);
@@ -791,8 +1212,7 @@ function PluginFiles({ plugin, machineId }: { plugin: PluginItem; machineId: str
   /** Collapsed directories: every one starts open, so the whole plugin is in view at once. */
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
-  /** The directory whose subtree the tree should animate — the one just clicked. */
-  const [toggled, setToggled] = useState<TreeToggle | null>(null);
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     let cancelled = false;
@@ -817,47 +1237,100 @@ function PluginFiles({ plugin, machineId }: { plugin: PluginItem; machineId: str
           plugin.skills.map((s) => s.name),
           S.plugins.detailHooks,
         );
-  const rows = pluginTreeRows(groups, collapsed);
+  const tree = pluginTree(groups);
+  const dirs = allDirs(tree);
   // The first file of the first group opens on arrival, so the pane is never empty while there
   // is something to read.
   const current = selected ?? groups[0]?.paths[0] ?? null;
   const text = current !== null && files !== null ? files[current] : undefined;
-  const preview = current !== null && text !== undefined ? filePreview(current, text) : null;
+  const isMarkdown = current?.endsWith(".md") ?? false;
+  const shown =
+    text === undefined ? null : current?.endsWith("SKILL.md") ? withoutFrontmatter(text) : text;
+  const reader = useReader(isMarkdown ? shown : null);
+  const name = current === null ? plugin.name : (current.split("/").at(-1) ?? current);
+  const segments = (current ?? plugin.name).split("/");
 
-  const readerFind = useReaderFind();
+  const treePane = (
+    <div className="h-full min-h-0 overflow-y-auto p-1">
+      {error !== null ? (
+        <Empty className="h-full">
+          <EmptyDescription>
+            <FailureText failure={error} />
+          </EmptyDescription>
+        </Empty>
+      ) : files === null ? (
+        <div className="flex flex-col gap-1.5 p-2" aria-busy>
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-5 w-full" />
+          ))}
+        </div>
+      ) : (
+        <Tree
+          aria-label={S.files.treeLabel}
+          value={current}
+          onValueChange={(value) => {
+            if (files[value] !== undefined) setSelected(value);
+          }}
+          expanded={dirs.filter((d) => !collapsed.has(d))}
+          onExpandedChange={(open) => setCollapsed(new Set(dirs.filter((d) => !open.includes(d))))}
+        >
+          {treeItems(tree)}
+        </Tree>
+      )}
+    </div>
+  );
 
-  const toggleDir = (dir: string): void => {
-    const open = collapsed.has(dir);
-    // The serial makes toggling the same directory again a new event for the tree to animate.
-    setToggled((last) => ({ dir, open, serial: (last?.serial ?? 0) + 1 }));
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (open) next.delete(dir);
-      else next.add(dir);
-      return next;
-    });
-  };
+  const previewPane = (
+    <div className="flex h-full min-w-0 flex-col">
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3">
+        <Breadcrumb className="min-w-0 flex-1">
+          <BreadcrumbList className="flex-nowrap">
+            {segments.map((segment, i) => (
+              <Fragment key={i}>
+                {i > 0 && <BreadcrumbSeparator />}
+                <BreadcrumbItem className="min-w-0">
+                  {i === segments.length - 1 ? (
+                    <BreadcrumbPage className="truncate">{segment}</BreadcrumbPage>
+                  ) : (
+                    <span className="truncate">{segment}</span>
+                  )}
+                </BreadcrumbItem>
+              </Fragment>
+            ))}
+          </BreadcrumbList>
+        </Breadcrumb>
+        {isMarkdown && shown !== null && <ReaderControls reader={reader} />}
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto">
+        {shown === null ? (
+          files === null && error === null ? (
+            <Skeleton className="m-4 h-24" />
+          ) : (
+            <Empty className="h-full">
+              <EmptyDescription>{error?.text ?? S.common.none}</EmptyDescription>
+            </Empty>
+          )
+        ) : isMarkdown ? (
+          <ReaderText reader={reader} text={shown} className="max-w-2xl p-4" />
+        ) : (
+          <SourcePreview name={name} text={shown} />
+        )}
+      </div>
+    </div>
+  );
 
-  return (
-    <FileBrowser
-      rows={rows}
-      treeLabel={S.files.treeLabel}
-      selectedPath={current}
-      toggled={toggled}
-      treeLoading={files === null}
-      treeError={error === null ? null : <FailureText failure={error} />}
-      headerFallback={plugin.name}
-      preview={preview}
-      emptyPreview={error?.text ?? S.common.none}
-      emptyDirLabel={S.files.empty}
-      truncatedLabel={S.files.previewTruncated}
-      unsupportedLabel={S.files.previewUnsupported}
-      downloadLabel={S.files.download}
-      stripFrontmatter
-      isFindKey={readerFind.isFindKey}
-      findShortcut={readerFind.findShortcut}
-      onToggleDir={toggleDir}
-      onOpenFile={setSelected}
-    />
+  return isMobile ? (
+    <div className="flex h-full flex-col">
+      <div className="h-56 shrink-0 border-b">{treePane}</div>
+      <div className="min-h-0 flex-1">{previewPane}</div>
+    </div>
+  ) : (
+    <ResizablePanelGroup orientation="horizontal" className="h-full">
+      <ResizablePanel defaultSize="32%" minSize="20%">
+        {treePane}
+      </ResizablePanel>
+      <ResizableHandle withHandle />
+      <ResizablePanel defaultSize="68%">{previewPane}</ResizablePanel>
+    </ResizablePanelGroup>
   );
 }

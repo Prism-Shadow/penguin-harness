@@ -2,7 +2,7 @@
  * One plugin's card — every plugin wears the same one, a library plugin of Skills and hooks and
  * a server module such as an Agent Sandbox backend alike, in one of two layouts:
  *
- * - `cover`, the market's grid (the UI package's `CoverCard`): the plugin's cover
+ * - `cover`, the market's grid (the kit's `EntityCard`, upright): the plugin's cover
  *   (plugin-cover.tsx: the curation's picture, else the generated one), its title (the
  *   package's display name, else the plugin's name) on one line, the one-line description on
  *   two (the "no description" placeholder, in the same muted ink, when the package carries
@@ -13,7 +13,7 @@
  *   using it, their words on hover and for assistive technology, since a card that narrow has
  *   no room for the sentence beside two controls. A server module's unmet requirement, which
  *   the row card writes on a line of its own, follows the status's hover sentence.
- * - `row` (the default), for a list with no room for covers: the UI package's `EntityCard`, a
+ * - `row` (the default), for a list with no room for covers: the kit's `EntityCard`, a
  *   rounded icon tile beside the same words, the facts in words —
  *   `v<npm version> · <status> · used by N agents`.
  *
@@ -54,11 +54,22 @@
  * the status and "used by" on the metadata line are fixed-width placeholders, so the first answer
  * replaces a bar rather than a word.
  *
- * The card, its buttons, its status mark and its facts line are the UI package's (`EntityCard` /
- * `CoverCard`, `EntityCardAction`, `StatusMark` through plugin-marks.tsx, `MetaLine`); this
- * module fills them for one plugin and owns its dialogs.
+ * The card and its facts line are the kit's (`EntityCard`, `MetaLine`); its buttons are
+ * {@link CardAction}, the status mark plugin-marks.tsx's; this module fills them for one plugin and
+ * owns its dialogs.
  */
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
+import {
+  AppWindowIcon,
+  DownloadIcon,
+  PenLineIcon,
+  RotateCwIcon,
+  SendIcon,
+  ServerIcon,
+  SparklesIcon,
+  SquareTerminalIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type {
@@ -67,22 +78,48 @@ import type {
   QuickStartItem,
 } from "@prismshadow/penguin-library-plugin/types";
 import {
-  AgentAvatar,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  Badge,
   Button,
-  ConfirmModal,
-  CoverCard,
   EntityCard,
-  EntityCardAction,
-  ICONS,
+  EntityCardActions,
+  EntityCardContent,
+  EntityCardDescription,
+  EntityCardFooter,
+  EntityCardMedia,
+  EntityCardTitle,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
   MetaLine,
+  MetaLineItem,
   Skeleton,
-} from "@prismshadow/penguin-ui";
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { avatarInitial } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import {
   useAgentAvatarSrc,
   S,
-  cardBodyClick,
   apiUrl,
   locatedAppKey,
   downloadArchive,
@@ -101,7 +138,7 @@ import {
   type InstallFailure,
   type ServerStep,
 } from "./plugin-install-flow";
-import { PluginCover } from "./plugin-cover";
+import { PluginCover, PluginTile } from "./plugin-cover";
 import { PluginDetailModal, moduleOnThisServer } from "./plugin-detail";
 import type { PluginRow } from "./plugin-groups";
 import { McpServerMarks, McpSetUpModal, StdioInstallBody } from "./plugin-mcp";
@@ -110,7 +147,6 @@ import {
   PluginTag,
   PluginUsedByMark,
   pluginTags,
-  rowIcon,
   rowNote,
   rowShortDescription,
   rowTitle,
@@ -137,7 +173,89 @@ function installTargetLabel(name: string, id: string | null, machine: string | n
 }
 
 /** The install control's icon: the arrow landing in its tray. */
-const INSTALL_ICON = ICONS.download;
+const INSTALL_ICON = DownloadIcon;
+
+type Glyph = ComponentType<ComponentProps<"svg">>;
+
+/**
+ * A button that may carry a sentence on hover: the kit's `Tooltip` around it, and the sentence
+ * as its accessible description too. A disabled one with a hint keeps the pointer, so the reason
+ * it is held still shows.
+ */
+function HintButton({
+  hint,
+  ...props
+}: ComponentProps<typeof Button> & { hint?: string | undefined }) {
+  if (hint === undefined) return <Button {...props} />;
+  const button = <Button {...props} focusableWhenDisabled aria-description={hint} />;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={button} />
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * One of a card's controls, or of its detail's hero and footer: a small button with a glyph and
+ * its word. On a card the word shows once the card is wide (`words="wide"`), the glyph alone
+ * before that, the word then its tooltip and in its accessible name; `words="always"` shows it at
+ * every width. A `hint` says what the word does not. `busy` swaps the glyph for the spinner and
+ * holds the button (`aria-busy`); `dot` hangs the update dot on its corner — the last stop on an
+ * update trail.
+ */
+function CardAction({
+  glyph: Icon,
+  label,
+  name,
+  hint,
+  words = "wide",
+  variant = "secondary",
+  busy = false,
+  dot = false,
+  disabled,
+  className,
+  ...rest
+}: Omit<ComponentProps<typeof Button>, "children" | "variant" | "title"> & {
+  glyph: Glyph;
+  /** The word: shown as `words` says, and the tooltip while it is not. */
+  label: string;
+  /** The accessible name when it says more than the word ("Install charts"). */
+  name?: string;
+  /** A hover sentence that says what the word does not. */
+  hint?: string;
+  words?: "wide" | "always";
+  variant?: "primary" | "secondary";
+  busy?: boolean;
+  dot?: boolean;
+}) {
+  return (
+    <HintButton
+      size="sm"
+      variant={variant === "primary" ? "default" : "outline"}
+      className={cn("shrink-0", dot && "relative", className)}
+      aria-label={name ?? label}
+      hint={hint ?? (words === "wide" ? label : undefined)}
+      {...(busy ? { "aria-busy": true } : {})}
+      disabled={disabled === true || busy}
+      {...rest}
+    >
+      {busy ? <Spinner /> : <Icon />}
+      {words === "wide" ? (
+        <span className="hidden @3xl/entity-card:inline">{label}</span>
+      ) : (
+        <span>{label}</span>
+      )}
+      {dot && (
+        <span
+          aria-hidden
+          data-update-dot
+          className="absolute end-0.5 top-0.5 size-2 translate-x-1/2 -translate-y-1/2 rounded-full bg-info"
+        />
+      )}
+    </HintButton>
+  );
+}
 /** The plugin's icon in the install flow's head, in px. */
 const FLOW_ICON_PX = 44;
 
@@ -316,14 +434,12 @@ export function PluginCard(props: PluginCardProps) {
   };
   // The install flow: the server first when the plugin is not there, then the Agents.
   const [installOpen, setInstallOpen] = useState(false);
-  const [selectedTargetKey, setSelectedTargetKey] = useState<string | null>(null);
   // The Create agent dialog over the flow's Agent list, opened by its first row.
   const [blankOpen, setBlankOpen] = useState(false);
   // The targets the plugin was added to since the flow opened: what its last step reports.
   const [addedKeys, setAddedKeys] = useState<readonly string[]>([]);
   const closeInstall = () => {
     setInstallOpen(false);
-    setSelectedTargetKey(null);
     setBlankOpen(false);
     setAddedKeys([]);
   };
@@ -374,10 +490,6 @@ export function PluginCard(props: PluginCardProps) {
   const title = rowTitle(row, locale);
   const behind = usage?.behind ?? [];
   const currentId = props.currentAgentId;
-  const selectedTarget =
-    targets.find((target) => target.key === selectedTargetKey) ??
-    targets.find((target) => target.key === currentId) ??
-    targets[0];
   const onAgent =
     currentId !== undefined &&
     plugin !== undefined &&
@@ -423,14 +535,13 @@ export function PluginCard(props: PluginCardProps) {
         serverStep === "enable" ||
         shippedHybrid),
   });
-  /** The same bar at the size of a card's one-line control, while the install runs. */
+  /** The same bar under the card's words, while the install runs. */
   const compactProgress = props.busy ? (
     <InstallProgress
       plan={plan}
       phase="running"
       stage={props.stage}
       progress={props.progress}
-      size="xs"
       label={S.plugins.installModel.progressLabel(title)}
     />
   ) : undefined;
@@ -515,9 +626,9 @@ export function PluginCard(props: PluginCardProps) {
       // What any member may take away — the package itself.
       if (archiveUrl !== null) {
         out.push(
-          <EntityCardAction
+          <CardAction
             key="export"
-            glyph={ICONS.download}
+            glyph={DownloadIcon}
             label={S.plugins.exportPlugin}
             name={`${S.plugins.exportPlugin} ${row.name}`}
             hint={S.plugins.exportPluginHint}
@@ -533,7 +644,7 @@ export function PluginCard(props: PluginCardProps) {
     const installWords = manageLabel();
     const held = !agentContent && serverStep === "held";
     const manage = (
-      <EntityCardAction
+      <CardAction
         key="manage"
         {...(where === "hero" && firstOpen === undefined ? { variant: "primary" as const } : {})}
         glyph={INSTALL_ICON}
@@ -550,10 +661,10 @@ export function PluginCard(props: PluginCardProps) {
     if (where === "hero") {
       if (firstOpen !== undefined && plugin !== undefined) {
         out.push(
-          <EntityCardAction
+          <CardAction
             key="open"
             variant="primary"
-            glyph={ICONS.appWindow}
+            glyph={AppWindowIcon}
             label={S.plugins.openApp}
             name={`${S.plugins.openApp} ${plugin.name}`}
             hint={S.plugins.openAppHint}
@@ -567,10 +678,10 @@ export function PluginCard(props: PluginCardProps) {
       // Light (secondary): an update nudge, not the card's primary action. The last stop on the
       // plugins trail, so on the card it carries the dot itself, straddling the button's corner.
       out.push(
-        <EntityCardAction
+        <CardAction
           key="update"
           variant="secondary"
-          glyph={ICONS.rotateCw}
+          glyph={RotateCwIcon}
           label={S.plugins.updateOutdated(behind.length)}
           name={`${S.plugins.updateOutdated(behind.length)} ${plugin.name}`}
           words={words}
@@ -581,9 +692,9 @@ export function PluginCard(props: PluginCardProps) {
     }
     if (plugin !== undefined && libraryQuickStart(plugin) !== null) {
       out.push(
-        <EntityCardAction
+        <CardAction
           key="quick"
-          glyph={ICONS.paperPlane}
+          glyph={SendIcon}
           label={S.skills.quickInvoke}
           name={`${S.skills.quickInvoke} ${plugin.name}`}
           hint={onAgent ? S.plugins.quickStartHint : S.plugins.quickStartAfterInstall}
@@ -604,10 +715,10 @@ export function PluginCard(props: PluginCardProps) {
       if (update !== null) {
         const label = S.plugins.updatePackageTo(update.to);
         out.push(
-          <EntityCardAction
+          <CardAction
             key="package-update"
             variant="secondary"
-            glyph={ICONS.rotateCw}
+            glyph={RotateCwIcon}
             label={label}
             name={`${label} ${row.name}`}
             words={words}
@@ -622,9 +733,9 @@ export function PluginCard(props: PluginCardProps) {
         const blockedWhy = mod.removeBlocked;
         const label = S.plugins.installModel.disableModule;
         out.push(
-          <EntityCardAction
+          <CardAction
             key="module-remove"
-            glyph={ICONS.server}
+            glyph={ServerIcon}
             label={label}
             name={`${label} ${row.name}`}
             {...(blockedWhy !== undefined ? { hint: blockedWhy } : {})}
@@ -639,9 +750,9 @@ export function PluginCard(props: PluginCardProps) {
     }
     if (props.onRepair != null && row.module?.unsatisfied !== undefined) {
       out.push(
-        <EntityCardAction
+        <CardAction
           key="repair"
-          glyph={ICONS.sparkles}
+          glyph={SparklesIcon}
           label={S.plugins.repair}
           name={`${S.plugins.repair} ${row.name}`}
           words={words}
@@ -671,12 +782,12 @@ export function PluginCard(props: PluginCardProps) {
   const note = rowNote(row);
   const meta = [
     version !== undefined && (
-      <span key="version" className="shrink-0 font-mono">
+      <span key="version" className="font-mono">
         v{version}
       </span>
     ),
     props.pending === true ? (
-      <Skeleton key="status" className={`h-3 shrink-0 ${cover ? "w-4" : "w-16"}`} />
+      <Skeleton key="status" className={`h-3 ${cover ? "w-4" : "w-16"}`} />
     ) : cover ? (
       // The cover card's facts share their line with its controls: the status is its glyph,
       // its word and sentence on hover and for assistive technology.
@@ -691,12 +802,12 @@ export function PluginCard(props: PluginCardProps) {
     ),
     usage !== null &&
       (props.pending === true ? (
-        <Skeleton key="used-by" className={`h-3 shrink-0 ${cover ? "w-8" : "w-24"}`} />
+        <Skeleton key="used-by" className={`h-3 ${cover ? "w-8" : "w-24"}`} />
       ) : cover ? (
         // Likewise the used-by count: the people glyph and the number, the sentence on hover.
         <PluginUsedByMark key="used-by" count={usage.usedBy.length} />
       ) : (
-        <span key="used-by" className="min-w-0 truncate" data-testid="plugin-used-by">
+        <span key="used-by" data-testid="plugin-used-by">
           {S.plugins.usedByAgents(usage.usedBy.length)}
         </span>
       )),
@@ -762,15 +873,7 @@ export function PluginCard(props: PluginCardProps) {
       {installOpen && (
         <InstallFlow
           title={title}
-          icon={
-            <SkillTile
-              icon={rowIcon(row)}
-              name={row.name}
-              fallback={ICONS.puzzle}
-              size={FLOW_ICON_PX}
-              glyph={24}
-            />
-          }
+          icon={<PluginTile row={row} size={FLOW_ICON_PX} glyph={24} />}
           iconSize={FLOW_ICON_PX}
           {...(description !== S.plugins.noDescription && description !== S.plugins.shippedNoEntry
             ? { description }
@@ -814,29 +917,32 @@ export function PluginCard(props: PluginCardProps) {
           agents={
             plugin === undefined ? null : (
               <>
-                {props.blankAgent != null && (
-                  <BlankAgentRow
-                    disabled={props.projectId === null}
-                    onOpen={() => setBlankOpen(true)}
-                  />
-                )}
-                <div
-                  role="radiogroup"
+                <ItemGroup
                   aria-label={S.plugins.installModel.chooseAgent}
-                  className="divide-y divide-line rounded-lg border border-line"
+                  className="rounded-lg border"
                 >
+                  {/* The list's first row: a new blank Agent, created with the plugin on it. */}
+                  {props.blankAgent != null && (
+                    <BlankAgentRow
+                      disabled={props.projectId === null}
+                      onOpen={() => setBlankOpen(true)}
+                    />
+                  )}
                   {targets.length === 0 && (
-                    <p className="py-1.5 text-xs text-gray-400">{S.common.loading}</p>
+                    <Item size="sm">
+                      <ItemContent>
+                        <ItemDescription className="flex items-center gap-2">
+                          <Spinner />
+                          {S.common.loading}
+                        </ItemDescription>
+                      </ItemContent>
+                    </Item>
                   )}
                   {targets.map((t) => (
                     <InstallRow
                       key={t.key}
                       agentId={t.agent.agentId}
-                      radioGroup={sharedId}
                       targetKey={t.key}
-                      selected={selectedTarget?.key === t.key}
-                      onSelect={() => setSelectedTargetKey(t.key)}
-                      onDone={closeInstall}
                       name={agentDisplayName(t.agent)}
                       showId={duplicateNames.has(agentDisplayName(t.agent))}
                       avatarSrc={avatarSrc(t.agent.agentId, t.machine?.machineId ?? null)}
@@ -859,7 +965,7 @@ export function PluginCard(props: PluginCardProps) {
                       onSetUp={() => setSetUpAgent(t.key)}
                     />
                   ))}
-                </div>
+                </ItemGroup>
               </>
             )
           }
@@ -878,83 +984,122 @@ export function PluginCard(props: PluginCardProps) {
         />
       )}
       {plugin !== undefined && pendingUpdate !== null && (
-        <ConfirmModal
+        <AlertDialog
           open
-          title={S.plugins.updateConfirmTitle(title)}
-          tone="primary"
-          // Wide enough for a Skill's name beside its `old → new` versions, read whole.
-          widthClass="sm:max-w-lg"
-          confirmLabel={S.skills.updateAction}
-          cancelLabel={S.common.cancel}
-          busy={updating}
-          onClose={() => setPendingUpdate(null)}
-          onConfirm={() => void confirmUpdate()}
+          onOpenChange={(open) => {
+            if (!open && !updating) setPendingUpdate(null);
+          }}
         >
-          <div className="space-y-3">
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              {S.plugins.updateConfirmWarning(title)}
-            </p>
-            {/* Per Agent, the parts the reinstall rewrites, old → new, so it is clear exactly what gets overwritten. */}
-            <PluginUpdateParts
-              plugin={plugin}
-              agents={pendingUpdate.map((key) => ({
-                key,
-                name: nameOf(key),
-                installs: installed.get(key),
-              }))}
-            />
-            {/* The reinstall writes the plugin's stdio servers again — perhaps one the Agent did
+          {/* Wide enough for a Skill's name beside its `old → new` versions, read whole. */}
+          <AlertDialogContent className="sm:max-w-lg">
+            <AlertDialogHeader>
+              <AlertDialogMedia>
+                <PenLineIcon />
+              </AlertDialogMedia>
+              <AlertDialogTitle>{S.plugins.updateConfirmTitle(title)}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {S.plugins.updateConfirmWarning(title)}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="min-w-0 space-y-3">
+              {/* Per Agent, the parts the reinstall rewrites, old → new, so it is clear exactly what gets overwritten. */}
+              <PluginUpdateParts
+                plugin={plugin}
+                agents={pendingUpdate.map((key) => ({
+                  key,
+                  name: nameOf(key),
+                  installs: installed.get(key),
+                }))}
+              />
+              {/* The reinstall writes the plugin's stdio servers again — perhaps one the Agent did
                 not carry, or a changed command: what each runs here is said before it does. */}
-            {stdioServers(plugin).length > 0 && (
-              <StdioInstallBody plugin={plugin} machine={machineOf(pendingUpdate)} />
-            )}
-          </div>
-        </ConfirmModal>
+              {stdioServers(plugin).length > 0 && (
+                <StdioInstallBody plugin={plugin} machine={machineOf(pendingUpdate)} />
+              )}
+            </div>
+            <AlertDialogFooter>
+              <AlertDialogCancel variant="outline" disabled={updating}>
+                {S.common.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction disabled={updating} onClick={() => void confirmUpdate()}>
+                {updating && <Spinner />}
+                {S.skills.updateAction}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
       {plugin !== undefined && pendingUninstall !== null && (
-        <ConfirmModal
+        <AlertDialog
           open
-          title={S.plugins.uninstallConfirmTitle(title)}
-          confirmLabel={S.skills.uninstall}
-          cancelLabel={S.common.cancel}
-          onClose={() => setPendingUninstall(null)}
-          onConfirm={() => {
-            const key = pendingUninstall;
-            setPendingUninstall(null);
-            void props.onToggleInstall(key, plugin, false);
+          onOpenChange={(open) => {
+            if (!open) setPendingUninstall(null);
           }}
         >
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            {S.plugins.uninstallConfirmBody(
-              title,
-              nameOf(pendingUninstall),
-              plugin.mcpServers.length > 0,
-            )}
-            {(plugin.workbenches?.length ?? 0) > 0 && ` ${S.plugins.uninstallWorkbenchRecords}`}
-          </p>
-        </ConfirmModal>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogMedia className="text-destructive">
+                <TriangleAlertIcon />
+              </AlertDialogMedia>
+              <AlertDialogTitle>{S.plugins.uninstallConfirmTitle(title)}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {S.plugins.uninstallConfirmBody(
+                  title,
+                  nameOf(pendingUninstall),
+                  plugin.mcpServers.length > 0,
+                )}
+                {(plugin.workbenches?.length ?? 0) > 0 && ` ${S.plugins.uninstallWorkbenchRecords}`}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel variant="outline">{S.common.cancel}</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                onClick={() => {
+                  const key = pendingUninstall;
+                  setPendingUninstall(null);
+                  void props.onToggleInstall(key, plugin, false);
+                }}
+              >
+                {S.skills.uninstall}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
       {plugin !== undefined && pendingStdio !== null && (
-        <ConfirmModal
+        <AlertDialog
           open
-          title={S.plugins.installStdioTitle(title, nameOf(pendingStdio))}
-          tone="primary"
-          glyph={ICONS.terminalPrompt}
-          confirmLabel={S.skills.install}
-          cancelLabel={S.common.cancel}
-          onClose={() => setPendingStdio(null)}
-          onConfirm={() => {
-            const key = pendingStdio;
-            setPendingStdio(null);
-            void addTo(key, plugin);
+          onOpenChange={(open) => {
+            if (!open) setPendingStdio(null);
           }}
         >
-          <StdioInstallBody
-            plugin={plugin}
-            lead={S.plugins.installStdioTitle(title, nameOf(pendingStdio))}
-            machine={machineOf([pendingStdio])}
-          />
-        </ConfirmModal>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogMedia>
+                <SquareTerminalIcon />
+              </AlertDialogMedia>
+              <AlertDialogTitle>
+                {S.plugins.installStdioTitle(title, nameOf(pendingStdio))}
+              </AlertDialogTitle>
+            </AlertDialogHeader>
+            <div className="min-w-0">
+              <StdioInstallBody plugin={plugin} machine={machineOf([pendingStdio])} />
+            </div>
+            <AlertDialogFooter>
+              <AlertDialogCancel variant="outline">{S.common.cancel}</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  const key = pendingStdio;
+                  setPendingStdio(null);
+                  void addTo(key, plugin);
+                }}
+              >
+                {S.skills.install}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
       {plugin !== undefined && setUpAgent !== null && props.projectId !== null && (
         <McpSetUpModal
@@ -1018,15 +1163,7 @@ export function PluginCard(props: PluginCardProps) {
           origin={row.origin?.label}
           detailsLabel={title}
           cover={<PluginCover row={row} art={props.art ?? null} />}
-          icon={
-            <SkillTile
-              icon={rowIcon(row)}
-              name={row.name}
-              fallback={ICONS.puzzle}
-              size={36}
-              glyph={20}
-            />
-          }
+          icon={<PluginTile row={row} />}
           onOpen={() => {
             if (props.batchMode && props.onToggleBatchSelect) props.onToggleBatchSelect();
             else setDetailOpen(true);
@@ -1075,65 +1212,60 @@ export function PluginCard(props: PluginCardProps) {
       </>
     );
   }
-  if (cover) {
-    return (
-      <CoverCard
-        // Its own container: the actions' words show only on a card wider than any grid gives
-        // one, so on the cover card they are glyphs, their words in the hint.
-        className="@container"
-        data-plugin={row.name}
-        cover={<PluginCover row={row} art={props.art ?? null} />}
-        title={title}
-        titleHint={row.module?.specifier ?? row.name}
-        description={description}
-        tags={tags}
-        meta={<MetaLine>{meta}</MetaLine>}
-        actions={cardActions}
-        onOpen={() => setDetailOpen(true)}
-      >
-        {dialogs}
-      </CoverCard>
-    );
-  }
+  const open = () => setDetailOpen(true);
+  const facts = (
+    <MetaLine className="text-xs text-muted-foreground">
+      {meta.filter(Boolean).map((item, i) => (
+        <MetaLineItem key={i}>{item}</MetaLineItem>
+      ))}
+    </MetaLine>
+  );
+  // The package's display name, else the plugin's name (its id); the id behind it on hover.
+  const opener = (
+    <EntityCardTitle
+      // kit-native: the card's opener, as the kit's EntityCard grid renders its title
+      render={<button type="button" onClick={open} />}
+      title={row.module?.specifier ?? row.name}
+    >
+      {title}
+    </EntityCardTitle>
+  );
+  const failureNote =
+    props.failure != null ? (
+      <InstallFailureNote
+        failure={props.failure.failure}
+        onOpenSources={props.onOpenSources}
+        onConfigureWithAi={props.onConfigureWithAi}
+        onImportFile={props.isAdmin ? props.onImportFile : undefined}
+        onDismiss={props.onDismissFailure}
+      />
+    ) : null;
   return (
     <EntityCard
-      {...(props.framed !== undefined ? { framed: props.framed } : {})}
+      orientation={cover ? "vertical" : "horizontal"}
       data-plugin={row.name}
-      lead={
-        <SkillTile
-          icon={rowIcon(row)}
-          name={row.name}
-          fallback={ICONS.puzzle}
-          size={36}
-          glyph={20}
-        />
-      }
-      // The package's display name, else the plugin's name (its id), set in the UI font as a
-      // title; monospace is kept for what is code — the specifier on hover, the version.
-      title={title}
-      titleHint={row.module?.specifier ?? row.name}
-      description={description}
-      {...(props.failure != null
-        ? {
-            note: (
-              <InstallFailureNote
-                failure={props.failure.failure}
-                onOpenSources={props.onOpenSources}
-                onConfigureWithAi={props.onConfigureWithAi}
-                onImportFile={props.isAdmin ? props.onImportFile : undefined}
-                onDismiss={props.onDismissFailure}
-              />
-            ),
-          }
-        : note !== undefined
-          ? { note }
-          : {})}
-      meta={meta}
-      tags={tags}
-      actions={cardActions}
-      onOpen={() => setDetailOpen(true)}
-      onBodyClick={cardBodyClick(() => setDetailOpen(true))}
+      className={cn(props.framed === false && "bg-transparent ring-0")}
     >
+      {cover ? (
+        <EntityCardMedia variant="image" className="aspect-video">
+          <PluginCover row={row} art={props.art ?? null} />
+        </EntityCardMedia>
+      ) : (
+        <PluginTile row={row} />
+      )}
+      <EntityCardContent>
+        {opener}
+        <EntityCardDescription>{description}</EntityCardDescription>
+        {/* What the build cannot run, or why the last install failed: the row's own line. */}
+        {!cover &&
+          (failureNote ??
+            (note !== undefined && <p className="text-xs text-muted-foreground">{note}</p>))}
+        <EntityCardFooter>
+          {facts}
+          {tags}
+        </EntityCardFooter>
+      </EntityCardContent>
+      {cardActions.length > 0 && <EntityCardActions>{cardActions}</EntityCardActions>}
       {dialogs}
     </EntityCard>
   );
@@ -1173,23 +1305,20 @@ export interface RowHold {
 }
 
 /**
- * One Agent row in the install flow's Agent step: an Agent without the plugin shows "Install";
- * an installed copy shows its status and a separate removal action for the Project owner; a copy the server lists as behind additionally shows "Update" (reinstall =
- * update). Install and uninstall go through the page's optimistic updates, rolling back on
- * failure. Where the Agent carries the plugin's MCP servers, marks beside its name say what
- * they wait for — vault values, a sign-in — and a Project owner gets Set up for the values. A
- * machine's Agent names its machine after its name, the way a machine's Workspace group does.
+ * One Agent row in the install flow's Agent step, an `Item`: the Agent's avatar, its name (its id
+ * under it when two share a name, its machine after it), "Added" once it carries the plugin, and
+ * at its end what can be done there — Add for an Agent without the plugin; Update while its copy
+ * is behind (reinstall = update); Uninstall for the Project owner; Set up where the plugin's MCP
+ * servers wait for vault values. Install and uninstall go through the page's optimistic updates,
+ * rolling back on failure. Marks beside the name say what the MCP servers wait for.
  *
- * A held row keeps its place and its last state, every button disabled with the reason as its
- * hint: a machine out of reach greys the row; an Agent whose installs are still unknown shows
- * Install, held, until they are answered — never "not installed" on the strength of no answer.
+ * A held row keeps its place and its last state, its buttons held with the reason under the name
+ * and as their hint: a machine out of reach dims the row; an Agent whose installs are still
+ * unknown shows Add, held and busy, until they are answered — never "not installed" on the
+ * strength of no answer.
  */
 export function InstallRow({
   targetKey,
-  radioGroup,
-  selected,
-  onSelect,
-  onDone,
   agentId,
   name,
   showId = false,
@@ -1205,10 +1334,6 @@ export function InstallRow({
   onSetUp,
 }: {
   targetKey: string;
-  radioGroup: string;
-  selected: boolean;
-  onSelect: () => void;
-  onDone: () => void;
   agentId: string;
   name: string;
   showId?: boolean;
@@ -1229,104 +1354,93 @@ export function InstallRow({
 }) {
   /** Who the row's buttons act on, for their names: two machines' Agents can share an id. */
   const who = machine === null ? agentId : `${agentId} ${S.chat.machineTag(machine)}`;
-  /** A held row's buttons: disabled, the reason as their hint. */
-  const hold =
-    held === null
-      ? {}
-      : { disabled: true, title: held.reason, "data-tooltip-extra": true as const };
+  /** A held row's buttons: held, the reason as their hint. */
+  const hold = held === null ? {} : { disabled: true, hint: held.reason };
   return (
-    <div className={held?.off ? "opacity-60" : undefined}>
-      <label className="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm text-fg hover:bg-surface-2">
-        <input
-          type="radio"
-          name={radioGroup}
-          value={targetKey}
-          checked={selected}
-          onChange={onSelect}
-          className="shrink-0 accent-current"
-        />
-        <AgentAvatar id={agentId} size={22} className="shrink-0 rounded" src={avatarSrc} />
-        <span className="min-w-0 flex-1 break-words">
+    <Item
+      size="sm"
+      data-target={targetKey}
+      data-installed={installed ? "" : undefined}
+      className={cn(held?.off && "opacity-60")}
+    >
+      <ItemMedia>
+        <Avatar size="sm">
+          {avatarSrc !== undefined && <AvatarImage src={avatarSrc} alt="" />}
+          <AvatarFallback>{avatarInitial(name, agentId)}</AvatarFallback>
+        </Avatar>
+      </ItemMedia>
+      <ItemContent>
+        <ItemTitle className="flex-wrap">
           {name}
-          {showId && <span className="block text-xs text-fg-muted">{agentId}</span>}
-        </span>
-        {machine !== null && (
-          <span className="max-w-[35%] break-words text-xs text-fg-muted">
-            {S.chat.machineTag(machine)}
-          </span>
+          {machine !== null && (
+            <span className="font-normal text-muted-foreground">{S.chat.machineTag(machine)}</span>
+          )}
+          {installed && <Badge variant="secondary">{S.plugins.installModel.addedToAgent}</Badge>}
+        </ItemTitle>
+        {(showId || held !== null) && (
+          <ItemDescription>
+            {showId && <span className="block">{agentId}</span>}
+            {held !== null && <span className="block">{held.reason}</span>}
+          </ItemDescription>
         )}
-        {installed && (
-          <span className="text-xs text-fg-muted">{S.plugins.installModel.addedToAgent}</span>
+        {mcp !== null && (
+          <McpServerMarks
+            keys={mcp.missingKeys}
+            where={isOwner ? S.plugins.mcpSetUpWhere : S.plugins.mcpSetUpByOwner}
+            signIn={mcp.signIn}
+          />
         )}
-      </label>
-      {selected && (
-        <div className="flex flex-wrap items-center justify-end gap-2 px-3 pb-2.5">
-          {held && <span className="mr-auto text-xs text-fg-muted">{held.reason}</span>}
-          {mcp !== null && (
-            <McpServerMarks
-              keys={mcp.missingKeys}
-              where={isOwner ? S.plugins.mcpSetUpWhere : S.plugins.mcpSetUpByOwner}
-              signIn={mcp.signIn}
-            />
-          )}
-          {mcp !== null && isOwner && mcp.missingKeys.length > 0 && (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="shrink-0"
-              aria-label={`${S.plugins.setUp} ${who}`}
-              onClick={onSetUp}
-              {...hold}
-            >
-              {S.plugins.setUp}
-            </Button>
-          )}
-          {installed && outdated && (
-            <Button
-              size="sm"
-              variant="secondary"
-              className="shrink-0"
-              aria-label={`${S.skills.updateAction} ${who}`}
-              onClick={onUpdate}
-              {...hold}
-            >
-              {S.skills.updateAction}
-            </Button>
-          )}
-          {installed && isOwner ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              className="shrink-0"
-              aria-label={`${S.skills.uninstall} ${who}`}
-              onClick={() => onToggle(false)}
-              {...hold}
-            >
-              {S.skills.uninstall}
-            </Button>
-          ) : !installed ? (
-            <Button
-              size="sm"
-              variant="primary"
-              className="shrink-0"
-              aria-label={S.plugins.installModel.addToAgent(
-                installTargetLabel(name, showId ? agentId : null, machine),
-              )}
-              onClick={() => onToggle(true)}
-              {...hold}
-              {...(held?.busy === true ? { "aria-busy": true } : {})}
-            >
-              {S.plugins.installModel.add}
-            </Button>
-          ) : null}
-          {installed && (
-            <Button variant="primary" size="sm" onClick={onDone}>
-              {S.plugins.installModel.finish}
-            </Button>
-          )}
-        </div>
-      )}
-    </div>
+      </ItemContent>
+      <ItemActions>
+        {mcp !== null && isOwner && mcp.missingKeys.length > 0 && (
+          <HintButton
+            size="sm"
+            variant="ghost"
+            aria-label={`${S.plugins.setUp} ${who}`}
+            onClick={onSetUp}
+            {...hold}
+          >
+            {S.plugins.setUp}
+          </HintButton>
+        )}
+        {installed && outdated && (
+          <HintButton
+            size="sm"
+            variant="outline"
+            aria-label={`${S.skills.updateAction} ${who}`}
+            onClick={onUpdate}
+            {...hold}
+          >
+            {S.skills.updateAction}
+          </HintButton>
+        )}
+        {installed && isOwner ? (
+          <HintButton
+            size="sm"
+            variant="ghost"
+            aria-label={`${S.skills.uninstall} ${who}`}
+            onClick={() => onToggle(false)}
+            {...hold}
+          >
+            {S.skills.uninstall}
+          </HintButton>
+        ) : !installed ? (
+          <HintButton
+            size="sm"
+            variant="outline"
+            aria-label={S.plugins.installModel.addToAgent(
+              installTargetLabel(name, showId ? agentId : null, machine),
+            )}
+            onClick={() => onToggle(true)}
+            {...hold}
+            {...(held?.busy === true ? { "aria-busy": true } : {})}
+          >
+            {held?.busy === true && <Spinner />}
+            {S.plugins.installModel.add}
+          </HintButton>
+        ) : null}
+      </ItemActions>
+    </Item>
   );
 }
 
@@ -1355,7 +1469,7 @@ export function ModuleApplyBody({
               ? words.enableBody(name)
               : words.disableBody(name)}
       </p>
-      <p className="text-xs text-fg-muted">
+      <p className="text-xs text-muted-foreground">
         {S.plugins.applyConfirmWarning(mode === "install" || mode === "enable")}
       </p>
     </div>

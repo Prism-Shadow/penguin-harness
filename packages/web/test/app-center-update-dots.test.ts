@@ -31,8 +31,9 @@ import { SidebarProvider } from "@prismshadow/penguin-kit";
 import { CollapsedRail } from "../src/web-app/sidebar/rail";
 import { Sidebar } from "../src/web-app/sidebar/sidebar";
 import { agentServer, mountAgentApp, whereIs } from "./helpers/agent-app";
-import { button, click, hasButton, pressEscape, unmountAll, waitFor } from "./helpers/dom";
+import { button, click, hasButton, run, unmountAll, waitFor } from "./helpers/dom";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
+import { hint } from "./helpers/kit-dom";
 
 const ERROR: UsageErrorItem = {
   ts: "2026-11-19T01:00:00.000Z",
@@ -149,21 +150,26 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   // Each tile its own trail; the folder the trails of the apps inside it.
   await waitFor(() => tile(USAGE) !== null && folder() !== null, 40);
   const costCenter = en.appCenter.systemTileName("Cost Center");
-  expect(tile(USAGE).dataset["tooltip"]).toBe(en.todo.joined([costCenter, error]));
+  expect(await hint(tile(USAGE))).toBe(en.todo.joined([costCenter, error]));
   expect(tile(USAGE).getAttribute("aria-label")).toBe(en.todo.joined([costCenter, error]));
   expect(dotted(tile(USAGE))).toBe(true);
-  expect(folder().dataset["tooltip"]).toBe(
+  expect(await hint(folder())).toBe(
     en.todo.joined([en.appCenter.folderTip("Tools", 2, 0), plugin]),
   );
   expect(dotted(folder())).toBe(true);
-  expect(tile(MODELS).dataset["tooltip"]).toBe(en.appCenter.systemTileName("Models"));
+  expect(await hint(tile(MODELS))).toBe(en.appCenter.systemTileName("Models"));
   expect(dotted(tile(MODELS))).toBe(false);
   await click(folder());
-  expect(tile(PLUGINS).dataset["tooltip"]).toBe(
+  expect(await hint(tile(PLUGINS))).toBe(
     en.todo.joined([en.appCenter.systemTileName("Plugins"), plugin]),
   );
   expect(dotted(tile(PLUGINS))).toBe(true);
-  await pressEscape();
+  // Esc where focus is closes the folder (the kit's layers hear it on the document).
+  await run(() =>
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    ),
+  );
 
   // The Cost Center's notice clears its trail: off the entry, and off its tile.
   await click(tile(USAGE));
@@ -176,7 +182,7 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   );
   await click(appCenterEntry("Sidebar"));
   await waitFor(() => tile(USAGE) !== null, 40);
-  expect(tile(USAGE).dataset["tooltip"]).toBe(costCenter);
+  expect(await hint(tile(USAGE))).toBe(costCenter);
   expect(dotted(tile(USAGE))).toBe(false);
   expect(dotted(folder())).toBe(true);
 });

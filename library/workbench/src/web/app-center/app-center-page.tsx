@@ -45,23 +45,51 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
 import {
-  AppIconShape,
-  AppWindow,
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
   Button,
-  ConfirmModal,
   ContextMenu,
-  Dropdown,
-  Menu,
-  MenuItem,
-  EmptyState,
-  GlyphIcon,
-  ICONS,
-  Notice,
-  NoticeStrip,
+  ContextMenuContent,
+  ContextMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
   PageHeader,
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderTitle,
   Skeleton,
-  WindowStack,
-} from "@prismshadow/penguin-ui";
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@prismshadow/penguin-kit";
+import {
+  CircleAlertIcon,
+  EllipsisIcon,
+  EyeOffIcon,
+  FolderPlusIcon,
+  LayoutGridIcon,
+  RotateCcwIcon,
+  SparklesIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import {
   api,
   agentSettingsPath,
@@ -86,10 +114,11 @@ import {
   useAgentAvatarSrc,
 } from "@prismshadow/penguin-web/internal";
 
-import { AiCreateButtons, AiCreateModal } from "@prismshadow/penguin-library-agent/web/ai-create";
+import { AiCreateModal } from "@prismshadow/penguin-library-agent/web/ai-create";
 import type { AiExample } from "@prismshadow/penguin-library-agent/web/ai-create";
 
-import { appTriggerId, AppTile, FolderTile, MENU_PX, type TileMark } from "./app-tile";
+import { appTriggerId, AppTile, FolderTile, type TileMark } from "./app-tile";
+import { AppWindow, WindowStack } from "../app-window";
 import {
   appKeyOf,
   arrange,
@@ -131,7 +160,7 @@ const APP_SKILLS = ["web-design", "penguin-plugin"];
 const FOLDER_PARAM = "folder";
 
 /** Three tiles a row on a phone, as a home screen has; as many as fit from `sm` up. */
-const GRID = "grid grid-cols-3 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(7rem,1fr))]";
+const GRID = "grid grid-cols-3 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))]";
 
 function aiExamples(): AiExample[] {
   return Object.entries(S.appCenter.aiCreateExamples).map(([key, ex]) => ({
@@ -167,9 +196,8 @@ export function AppCenterPage() {
   const workspace = usePageWorkspace();
   const docked = workspace != null && sessionAppPair(workspace.layout)?.app.kind === "catalog";
   const gridClass = docked
-    ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,6rem),1fr))] gap-2 @md/catalog:gap-4"
+    ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,5.5rem),1fr))] gap-1 @md/catalog:gap-2"
     : GRID;
-  const [actionsOpen, setActionsOpen] = useState(false);
   const [params, setParams] = useSearchParams();
   /** The Agent list as a value: a new array with the same Agents does not read again. */
   const agentIds = agents.map((agent) => agent.agentId).join("\n");
@@ -190,10 +218,6 @@ export function AppCenterPage() {
   // router update that React skips on the way (a Back pressed mid-transition) cannot leave a
   // second copy behind.
   const openFolderId = params.get(FOLDER_PARAM);
-  // The departing folder stays mounted until it has folded back into its icon, Back included.
-  const [displayedFolderId, setDisplayedFolderId] = useState(openFolderId);
-  if (openFolderId !== null && displayedFolderId !== openFolderId)
-    setDisplayedFolderId(openFolderId);
   /** Opening a folder from the grid adds an entry and another replaces it; closing leaves it. */
   const setOpenFolderId = (id: string | null) => {
     const next = new URLSearchParams(params);
@@ -439,31 +463,75 @@ export function AppCenterPage() {
       mark={markOf(drag.pending, app.id)}
       lifted={drag.dragged?.id === app.id}
       running={runningIds.has(app.id)}
-      menuItems={(close) => actions && <AppMenu app={app} actions={actions} close={close} />}
+      menuItems={actions && <AppMenu app={app} actions={actions} />}
       onOpen={() => launch(app)}
       note={noteOf(app)}
     />
   );
 
-  const displayedFolder =
-    displayedFolderId === null || grid === null
-      ? null
-      : (grid.find(
-          (item): item is GridFolder => item.type === "folder" && item.id === displayedFolderId,
-        ) ?? null);
-
-  const create = <AiCreateButtons size="sm" onAi={() => setAiOpen(true)} />;
+  const createWithAi = (
+    <Button onClick={() => setAiOpen(true)}>
+      <SparklesIcon />
+      {S.aiCreate.withAi}
+    </Button>
+  );
+  /** The header's actions: a new folder, a menu for the rarer ones, and the one primary action. */
   const headerActions = (
     <>
-      <Button size="sm" onClick={() => setNewFolderPicked([])}>
-        <GlyphIcon d={ICONS.folderPlus} />
+      <Button
+        variant="outline"
+        className={cn(docked && "hidden @lg/catalog:inline-flex")}
+        onClick={() => setNewFolderPicked([])}
+      >
+        <FolderPlusIcon />
         {S.appCenter.newFolderAction}
       </Button>
-      <Button size="sm" onClick={() => setShowHidden(true)}>
-        {S.appCenter.hiddenWorkbenches}
-      </Button>
-      {hasWorkbench && create}
+      <DropdownMenu>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <DropdownMenuTrigger
+                render={<Button variant="outline" size="icon" aria-label={S.chat.moreActions} />}
+              />
+            }
+          >
+            <EllipsisIcon />
+          </TooltipTrigger>
+          <TooltipContent>{S.chat.moreActions}</TooltipContent>
+        </Tooltip>
+        <DropdownMenuContent align="end" className="w-60">
+          {docked && (
+            <DropdownMenuItem className="@lg/catalog:hidden" onClick={() => setNewFolderPicked([])}>
+              <FolderPlusIcon />
+              {S.appCenter.newFolderAction}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onClick={() => setShowHidden(true)}>
+            <EyeOffIcon />
+            {S.appCenter.hiddenWorkbenches}
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={layout === null} onClick={() => setRestoring(true)}>
+            <RotateCcwIcon />
+            {S.appCenter.menu.restoreDefault}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {hasWorkbench && createWithAi}
     </>
+  );
+
+  /** Says what a workbench is and offers to have one built: no app yet, or no Agent's app yet. */
+  const emptyState = (title: string) => (
+    <Empty className="border">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <LayoutGridIcon />
+        </EmptyMedia>
+        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyDescription>{S.appCenter.empty}</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>{createWithAi}</EmptyContent>
+    </Empty>
   );
 
   return (
@@ -471,73 +539,27 @@ export function AppCenterPage() {
       <AppWindow shown={!windowShown}>
         <div data-app-center-scroll className="@container/catalog h-full overflow-y-auto">
           <div
-            className={`mx-auto flex min-h-full max-w-5xl flex-col ${docked ? "p-3 @md/catalog:p-6" : "p-4 md:p-6"}`}
+            className={cn(
+              "mx-auto flex min-h-full max-w-5xl flex-col gap-6",
+              docked ? "p-3 @md/catalog:p-6" : "p-4 md:p-6",
+            )}
           >
-            <PageHeader
-              title={S.appCenter.title}
-              {...(grid !== null
-                ? {
-                    actions: docked ? (
-                      <>
-                        <div className="hidden flex-wrap items-center justify-end gap-2 @lg/catalog:flex">
-                          {headerActions}
-                        </div>
-                        <div className="@lg/catalog:hidden">
-                          <Dropdown
-                            open={actionsOpen}
-                            setOpen={setActionsOpen}
-                            portal={{ direction: "down", align: "right" }}
-                            button={
-                              <Button
-                                size="sm"
-                                aria-label={S.chat.moreActions}
-                                onClick={() => setActionsOpen(!actionsOpen)}
-                              >
-                                <GlyphIcon d={ICONS.ellipsis} />
-                              </Button>
-                            }
-                          >
-                            <Menu>
-                              <MenuItem
-                                label={S.appCenter.newFolderAction}
-                                onSelect={() => {
-                                  setActionsOpen(false);
-                                  setNewFolderPicked([]);
-                                }}
-                              />
-                              <MenuItem
-                                label={S.appCenter.hiddenWorkbenches}
-                                onSelect={() => {
-                                  setActionsOpen(false);
-                                  setShowHidden(true);
-                                }}
-                              />
-                              {hasWorkbench && (
-                                <MenuItem
-                                  label={S.aiCreate.withAi}
-                                  onSelect={() => {
-                                    setActionsOpen(false);
-                                    setAiOpen(true);
-                                  }}
-                                />
-                              )}
-                            </Menu>
-                          </Dropdown>
-                        </div>
-                      </>
-                    ) : (
-                      headerActions
-                    ),
-                  }
-                : {})}
-            />
+            <PageHeader>
+              <PageHeaderContent>
+                <PageHeaderTitle>{S.appCenter.title}</PageHeaderTitle>
+              </PageHeaderContent>
+              {grid !== null && <PageHeaderActions>{headerActions}</PageHeaderActions>}
+            </PageHeader>
             {error !== null && (
-              <NoticeStrip tone="danger">
-                {error}
-                <Button variant="secondary" size="sm" onClick={reload}>
-                  {S.workbenches.retryHistory}
-                </Button>
-              </NoticeStrip>
+              <Alert variant="destructive">
+                <CircleAlertIcon />
+                <AlertDescription>{error}</AlertDescription>
+                <AlertAction>
+                  <Button variant="outline" size="sm" onClick={reload}>
+                    {S.workbenches.retryHistory}
+                  </Button>
+                </AlertAction>
+              </Alert>
             )}
             {projectId !== null && (
               <LegacyBenchmarkOffer projectId={projectId} onInstalled={reload} />
@@ -547,101 +569,81 @@ export function AppCenterPage() {
                 <ul className={gridClass} aria-busy aria-label={S.appCenter.loading}>
                   {[0, 1, 2, 3].map((i) => (
                     <li key={i} className="flex flex-col items-center gap-2 p-2">
-                      <AppIconShape>
-                        <Skeleton className="size-full" />
-                      </AppIconShape>
+                      <Skeleton className="size-12 rounded-xl" />
                       <Skeleton className="h-3 w-16" />
                     </li>
                   ))}
                 </ul>
               )
             ) : grid.length === 0 ? (
-              <EmptyState
-                title={S.appCenter.emptyTitle}
-                description={S.appCenter.empty}
-                action={create}
-              />
+              emptyState(S.appCenter.emptyTitle)
             ) : (
-              <ContextMenu
-                label={S.appCenter.title}
-                width={MENU_PX}
-                items={(close) => actions && <GridMenu actions={actions} close={close} />}
-              >
-                {(target) => (
-                  // The grid's empty space: its menu, and a drop there puts the item at the end.
-                  <div
-                    ref={target.ref}
-                    {...target.props}
-                    {...drag.areaProps({ kind: "end" }, () => true)}
-                    className="relative flex-1 pb-6"
-                  >
-                    <ul className={gridClass} aria-label={S.appCenter.title}>
-                      {grid.map((item) =>
-                        item.type === "app" ? (
-                          appTile(item, null)
-                        ) : (
-                          <FolderTile
-                            key={item.id}
-                            folder={item}
-                            expanded={openFolderId === item.id}
-                            titleOf={titleOf}
-                            ownerOf={ownerOf}
-                            drag={drag.tileProps({
-                              id: item.id,
-                              folder: true,
-                              from: null,
-                              canTakeInto: true,
-                            })}
-                            mark={markOf(drag.pending, item.id)}
-                            lifted={drag.dragged?.id === item.id}
-                            running={item.apps.filter((app) => runningIds.has(app.id)).length}
-                            menuItems={(close) =>
-                              actions && (
-                                <FolderMenu folder={item} actions={actions} close={close} />
-                              )
-                            }
-                            onOpen={() =>
-                              setOpenFolderId(openFolderId === item.id ? null : item.id)
-                            }
-                            notes={item.apps.flatMap((app) => noteOf(app) ?? [])}
-                          />
-                        ),
-                      )}
-                    </ul>
-                    {!hasWorkbench && error === null && (
-                      <EmptyState
-                        title={S.appCenter.workbenchesEmptyTitle}
-                        description={S.appCenter.empty}
-                        action={create}
-                      />
+              <ContextMenu>
+                {/* The grid's empty space: its menu, and a drop there puts the item at the end. */}
+                <ContextMenuTrigger
+                  render={<div {...drag.areaProps({ kind: "end" }, () => true)} />}
+                  className="relative flex flex-1 flex-col gap-6 pb-6"
+                >
+                  <ul className={gridClass} aria-label={S.appCenter.title}>
+                    {grid.map((item) =>
+                      item.type === "app" ? (
+                        appTile(item, null)
+                      ) : (
+                        <FolderTile
+                          key={item.id}
+                          folder={item}
+                          expanded={openFolderId === item.id}
+                          onExpandedChange={(open) => {
+                            if (open) setOpenFolderId(item.id);
+                            else if (openFolderId === item.id) setOpenFolderId(null);
+                          }}
+                          titleOf={titleOf}
+                          ownerOf={ownerOf}
+                          drag={drag.tileProps({
+                            id: item.id,
+                            folder: true,
+                            from: null,
+                            canTakeInto: true,
+                          })}
+                          mark={markOf(drag.pending, item.id)}
+                          lifted={drag.dragged?.id === item.id}
+                          running={item.apps.filter((app) => runningIds.has(app.id)).length}
+                          menuItems={actions && <FolderMenu folder={item} actions={actions} />}
+                          notes={item.apps.flatMap((app) => noteOf(app) ?? [])}
+                          panel={
+                            <FolderPanel
+                              folder={item}
+                              draggingOut={drag.dragged?.from === item.id}
+                              onTakeOut={() => drag.dropNow({ kind: "outOfFolder" })}
+                            >
+                              {item.apps.map((app) => appTile(app, item.id))}
+                            </FolderPanel>
+                          }
+                        />
+                      ),
                     )}
-                    {displayedFolder !== null && (
-                      <FolderPanel
-                        key={displayedFolder.id}
-                        folder={displayedFolder}
-                        open={openFolderId === displayedFolder.id}
-                        onClose={() => setOpenFolderId(null)}
-                        onExited={() => setDisplayedFolderId(null)}
-                        draggingOut={drag.dragged?.from === displayedFolder.id}
-                        onTakeOut={() => drag.dropNow({ kind: "outOfFolder" })}
-                      >
-                        {displayedFolder.apps.map((app) => appTile(app, displayedFolder.id))}
-                      </FolderPanel>
-                    )}
-                  </div>
-                )}
+                  </ul>
+                  {!hasWorkbench && error === null && emptyState(S.appCenter.workbenchesEmptyTitle)}
+                </ContextMenuTrigger>
+                <ContextMenuContent className="w-60">
+                  {actions && <GridMenu actions={actions} />}
+                </ContextMenuContent>
               </ContextMenu>
             )}
             {unavailableMachines.length > 0 && (
-              <Notice
-                tone="attention"
-                className="mt-6"
-                {...(retryFailures !== null
-                  ? { retry: { label: S.common.retry, onClick: retryFailures } }
-                  : {})}
-              >
-                {S.appCenter.machinesOffline(unavailableMachines.join(", "))}
-              </Notice>
+              <Alert variant="warning" className="mt-6">
+                <TriangleAlertIcon />
+                <AlertDescription>
+                  {S.appCenter.machinesOffline(unavailableMachines.join(", "))}
+                </AlertDescription>
+                {retryFailures !== null && (
+                  <AlertAction>
+                    <Button variant="outline" size="sm" onClick={retryFailures}>
+                      {S.common.retry}
+                    </Button>
+                  </AlertAction>
+                )}
+              </Alert>
             )}
           </div>
         </div>
@@ -686,20 +688,26 @@ export function AppCenterPage() {
         }
         onClose={() => setErrorOf(null)}
       />
-      <ConfirmModal
-        open={restoring}
-        title={S.appCenter.restoreTitle}
-        tone="danger"
-        confirmLabel={S.appCenter.restoreConfirm}
-        cancelLabel={S.common.cancel}
-        onClose={() => setRestoring(false)}
-        onConfirm={() => {
-          setRestoring(false);
-          saveLayout(null);
-        }}
-      >
-        {S.appCenter.restoreBody}
-      </ConfirmModal>
+      <AlertDialog open={restoring} onOpenChange={setRestoring}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{S.appCenter.restoreTitle}</AlertDialogTitle>
+            <AlertDialogDescription>{S.appCenter.restoreBody}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                setRestoring(false);
+                saveLayout(null);
+              }}
+            >
+              {S.appCenter.restoreConfirm}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AiCreateModal
         open={aiOpen}
         onClose={() => setAiOpen(false)}

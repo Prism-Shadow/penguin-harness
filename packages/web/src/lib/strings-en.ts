@@ -3377,6 +3377,8 @@ export const en: Strings = {
           ...failed.map((f) => `- ${f.specifier}: ${f.error}`),
         ].join("\n"),
       batch: {
+        /** The fold over what the download changes on the machine. */
+        impactTitle: "What this affects",
         headerReview: (count: number) => `Download ${count} ${count === 1 ? "plugin" : "plugins"}`,
         headerRunning: (current: number, total: number) =>
           `Downloading ${current}/${total} ${total === 1 ? "plugin" : "plugins"}…`,
@@ -3554,6 +3556,8 @@ export const en: Strings = {
     waitingFor: (machine: string) => `Waiting for ${machine} to answer`,
     /** The header button (admin only) that opens the Settings dialog on its Plugins page. */
     openSettings: "Settings",
+    /** The header's "⋯" menu: plugin settings and batch download. */
+    moreActions: "More",
     pageDesc:
       "Every plugin, by category. Plugins of skills and/or a hook package ship with this build and are installed on agents; server-module plugins, such as the Agent Sandbox backends, are installed on the whole server by an admin.",
     /** The grouping select: its accessible name, and its options, each a phrase that says what it does. */
@@ -3678,6 +3682,10 @@ export const en: Strings = {
     /** Sections of the plugin detail dialog: the description (and the package's README), then the files it installs. */
     detailDescription: "About",
     detailFiles: "Files",
+    /** The detail's first tab, beside Files. */
+    detailOverview: "Overview",
+    /** The detail's section of the package's own facts. */
+    detailDetails: "Details",
     detailSkills: "Skills",
     uninstallWorkbenchRecords: "Its workbenches and saved records will also be deleted.",
     detailHooks: "Hooks",
@@ -3753,6 +3761,10 @@ export const en: Strings = {
     importUploadDesc:
       "package.json at the zip root or in one top-level folder; exclude node_modules.",
     importUploadAction: "Choose a zip file",
+    /** A dropped file that is not a zip. */
+    importZipOnly: "Only a .zip file can be imported.",
+    /** The drop target's line under its action. */
+    importUploadDrop: "or drop it here",
     importExamples: [
       {
         key: "browser-automation",

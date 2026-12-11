@@ -15,11 +15,15 @@
  * - Given a selected plugin with install figures, opening the catalogue still goes straight to
  *   the results. Switching to rows keeps the current tab and details, and a revisit uses rows.
  * - Given live install figures, Popular is available as a sort. Sample figures are excluded.
+ * - Given an admin, the header's More menu opens the plugin settings and switches batch download.
  */
 import { createElement as h } from "react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
-import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
+import {
+  PluginsHeaderActions,
+  PluginsPage,
+} from "@prismshadow/penguin-library-plugin/web/plugins-page";
 import { setActiveStrings, en } from "@prismshadow/penguin-web/internal";
 import {
   agentServer,
@@ -31,6 +35,7 @@ import {
   click,
   dialogs,
   field,
+  mount,
   run,
   type,
   unmountAll,
@@ -84,14 +89,21 @@ const open = (at: string, market?: unknown) => {
 /** The plugins whose cards the grid shows, in order. */
 const cards = () =>
   [...document.querySelectorAll("[data-plugin]")]
-    .filter((el) => el.tagName === "ARTICLE")
+    .filter((el) => el.matches('[data-slot="entity-card"], [data-slot="item"]'))
     .map((el) => el.getAttribute("data-plugin"));
 const tab = (label: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="tab"]')].find(
     (el) => el.textContent === label,
   )!;
 /** The open detail layers, by the plugin each is named for. */
-const details = () => dialogs().map((d) => d.getAttribute("aria-label"));
+/** Each open dialog's name: its `aria-label`, else the text of what labels it. */
+const details = () =>
+  dialogs().map(
+    (d) =>
+      d.getAttribute("aria-label") ??
+      document.getElementById(d.getAttribute("aria-labelledby") ?? "")?.textContent ??
+      null,
+  );
 
 const sortOptions = async () => {
   await click(button(en.plugins.sortLabel));
@@ -179,5 +191,31 @@ describe("the market's tabs", () => {
     await click(button(en.plugins.showAllResults));
     expect(cards()).toEqual(["charts"]);
     expect(whereIs(router)).toBe("/plugins");
+  });
+});
+
+describe("the header's More menu", () => {
+  it("opens the plugin settings and switches batch download", async () => {
+    const onOpenSettings = vi.fn();
+    const onToggle = vi.fn();
+    await mount(
+      h(PluginsHeaderActions, {
+        isAdmin: true,
+        machinePicker: null,
+        batch: { on: false, onToggle },
+        onOpenSettings,
+        onImport: () => undefined,
+      }),
+    );
+    const item = (words: string) =>
+      [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find(
+        (row) => row.textContent?.trim() === words,
+      )!;
+    await click(button(en.plugins.moreActions));
+    await click(item(en.plugins.installModel.batch.selectMode));
+    expect(onToggle).toHaveBeenCalledOnce();
+    await click(button(en.plugins.moreActions));
+    await click(item(en.plugins.openSettings));
+    expect(onOpenSettings).toHaveBeenCalledOnce();
   });
 });

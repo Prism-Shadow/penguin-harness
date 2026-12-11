@@ -1,28 +1,61 @@
 /**
- * Minimalist, theme-adaptive bottom-right plugin download dock:
- * - Non-blocking (`aria-modal="false"`, no backdrop scrim) so the user keeps working undisturbed.
- * - Single flat `rounded-sm` surface with flush hairline dividers (no box-in-box nesting) and
- *   only one fold level (dock header ↔ 32px merged progress bar — no secondary folding so no
- *   package is ever hidden before consent).
- * - Structured `PluginInstallReason` union (`feature`, `requester`, `requiredBy`, `update`) with
- *   clickable plugin and reason links; deduplicates identical `(machineId, specifier)` entries by
- *   merging their reasons.
- * - Locks an immutable job snapshot once confirmed so parent prop updates never replace a running
- *   queue or misattribute completion; preserves distinct local `done`, `loading`, remote `queued`,
- *   and `failed` outcomes.
- * - Supports `inlinePortal` rendering inside modal focus scopes (e.g. Settings) with focus
- *   restoration on close, and shows source-config recovery only when a source/download failure
- *   occurred.
+ * The batch download as the kit's floating panel in the corner: the page stays usable under it
+ * (`aria-modal="false"`, no scrim), and Escape cancels before the download, folds the panel while
+ * it runs and closes it after.
+ *
+ * - The header says where the batch stands with the kit's status mark, and folds the panel to
+ *   itself and the bar; the body lists every package before consent, grouped by machine, each row
+ *   with its reasons and its own status.
+ * - Reasons are structured (`PluginInstallReason`: `feature`, `requester`, `requiredBy`,
+ *   `update`), their plugins and Agents links; identical `(machineId, specifier)` entries merge
+ *   their reasons.
+ * - Once confirmed, the job is locked: parent prop updates never replace a running queue or
+ *   misattribute completion; local `done`, `loading`, remote `queued` and `failed` stay distinct.
+ * - `inlinePortal` portals the panel inside the caller's own focus scope (e.g. Settings), takes the
+ *   focus on opening and gives it back on closing. Source recovery shows only when a source or a
+ *   download failed.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
-import { Button, Checkbox, GlyphIcon, ICON_SIZE, ICONS } from "@prismshadow/penguin-ui";
+import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  Badge,
+  Button,
+  Checkbox,
+  FloatingPanel,
+  FloatingPanelBody,
+  FloatingPanelContent,
+  FloatingPanelDescription,
+  FloatingPanelFooter,
+  FloatingPanelHeader,
+  FloatingPanelTitle,
+  Fold,
+  FoldContent,
+  FoldTrigger,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+  Label,
+  Link,
+  Progress,
+  Status,
+  StatusIcon,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+  type RunStatus,
+} from "@prismshadow/penguin-kit";
+import { ChevronDownIcon, ChevronUpIcon, DownloadIcon, TriangleAlertIcon } from "lucide-react";
 import {
   ApiError,
   apiErrorText,
   formatBytes,
   S,
-  toneInk,
   installStepWords,
   type InstallStage,
   type DownloadProgress,
@@ -267,6 +300,7 @@ function groupByMachine(items: readonly BatchPluginItem[], fallbackLabel: string
   return order.map((id) => groups.get(id)!);
 }
 
+/** A reason's plugin or Agent: a link where it opens something, else its name. */
 function ReasonLink({
   label,
   href,
@@ -278,29 +312,44 @@ function ReasonLink({
   onClick?: (() => void) | undefined;
   mono?: boolean | undefined;
 }) {
-  const cls = `${mono ? "font-mono " : ""}text-accent underline decoration-line underline-offset-2 hover:decoration-accent`;
   if (onClick !== undefined) {
     return (
-      <button
-        type="button"
+      <Button
+        variant="link"
+        size="xs"
+        className={cn("h-auto px-0 text-xs", mono && "font-mono")}
         onClick={(e) => {
           e.stopPropagation();
           onClick();
         }}
-        className={`inline cursor-pointer border-0 bg-transparent p-0 text-left ${cls}`}
       >
         {label}
-      </button>
+      </Button>
     );
   }
   if (href !== undefined) {
     return (
-      <a href={href} onClick={(e) => e.stopPropagation()} className={cls}>
+      <Link
+        href={href}
+        className={mono ? "font-mono" : undefined}
+        onClick={(e) => e.stopPropagation()}
+      >
         {label}
-      </a>
+      </Link>
     );
   }
-  return <span className={mono ? "font-mono text-fg-muted" : "text-fg-muted"}>{label}</span>;
+  return <span className={mono ? "font-mono" : undefined}>{label}</span>;
+}
+
+/** A package's specifier, with the plugin's name on hover and focus. */
+function SpecifierHint({ title, children }: { title: string | undefined; children: ReactNode }) {
+  if (!title) return <>{children}</>;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={children as ReactElement} />
+      <TooltipContent>{title}</TooltipContent>
+    </Tooltip>
+  );
 }
 
 function ItemReasonsLine({
@@ -314,7 +363,9 @@ function ItemReasonsLine({
   if (reasons === undefined || reasons.length === 0) {
     if (!fallbackReason) return null;
     return (
-      <div className="mt-0.5 truncate text-xs leading-snug text-fg-muted">{fallbackReason}</div>
+      <div className="mt-0.5 truncate text-xs leading-snug text-muted-foreground">
+        {fallbackReason}
+      </div>
     );
   }
 
@@ -373,7 +424,7 @@ function ItemReasonsLine({
   }
 
   return (
-    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-snug text-fg-muted">
+    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-snug text-muted-foreground">
       {segments.map((seg, idx) => (
         <span key={idx} className="truncate">
           {seg}
@@ -431,8 +482,8 @@ export function PluginBatchInstallModal({
   const [furthestPct, setFurthestPct] = useState(0);
   const runningRef = useRef(false);
   const mountedRef = useRef(true);
-  const dockRef = useRef<HTMLElement | null>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
+  /** With `inlinePortal`, the panel is portalled here: inside the caller's own focus scope. */
+  const hostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -440,24 +491,6 @@ export function PluginBatchInstallModal({
       mountedRef.current = false;
     };
   }, []);
-
-  // When rendered inside a modal focus trap (`inlinePortal`), move focus into the dock on open
-  // and restore focus to the triggering control on close so keyboard users can reach every action.
-  useEffect(() => {
-    if (!inlinePortal || !open) return;
-    previousFocusRef.current =
-      typeof document !== "undefined" && document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    dockRef.current?.focus();
-    return () => {
-      const prev = previousFocusRef.current;
-      previousFocusRef.current = null;
-      if (prev !== null && prev.isConnected) {
-        prev.focus();
-      }
-    };
-  }, [inlinePortal, open]);
 
   // Reset state whenever the dock opens with a new list of items — never while a job is running.
   const incomingKey = `${jobId ?? ""}:${incomingItems
@@ -690,17 +723,15 @@ export function PluginBatchInstallModal({
   if (!open || items.length === 0) return null;
 
   const allLocallyDone = phase === "done" && queuedCount === 0 && loadingCount === 0;
-  const statusIcon = allLocallyDone
-    ? ICONS.checkCircle
+  const headerStatus: RunStatus = allLocallyDone
+    ? "success"
     : phase === "failed"
-      ? ICONS.triangleAlert
-      : ICONS.download;
-  const statusInk = allLocallyDone
-    ? toneInk.success
-    : phase === "failed"
-      ? toneInk.attention
-      : "text-accent";
-  const fillBg = allLocallyDone ? "bg-success" : phase === "failed" ? "bg-attention" : "bg-accent";
+      ? "warning"
+      : phase === "running"
+        ? "running"
+        : phase === "done"
+          ? "pending"
+          : "idle";
 
   const statusHeadline =
     phase === "review"
@@ -733,129 +764,97 @@ export function PluginBatchInstallModal({
         .map((g) => g.machineLabel)
     : [];
 
-  const dock = (
-    <div className="pointer-events-none fixed inset-x-3 bottom-3 z-toast flex justify-end sm:inset-x-auto sm:right-4 sm:bottom-4">
-      <section
-        ref={dockRef}
-        tabIndex={inlinePortal ? -1 : undefined}
-        role="region"
+  /** Escape: before the download it cancels, while it runs it folds the panel, after it closes. */
+  const dismiss = () => {
+    if (phase === "review") onClose({ dontAskAgain: dontAsk });
+    else if (phase === "running") setExpanded(false);
+    else onClose({ dontAskAgain: false });
+  };
+
+  const panel = (
+    <FloatingPanel
+      open
+      onOpenChange={(next) => {
+        if (!next) dismiss();
+      }}
+    >
+      <FloatingPanelContent
+        {...(inlinePortal ? { container: hostRef } : {})}
+        showCloseButton={false}
+        resizable={expanded}
+        // The page stays the reader's: the panel takes the focus only inside a dialog's focus
+        // scope, where it would be out of reach otherwise, and gives it back on closing.
+        initialFocus={inlinePortal}
+        finalFocus={inlinePortal}
         aria-modal="false"
         aria-label={statusHeadline}
         data-testid="batch-plugin-install-modal"
         data-phase={phase}
         data-expanded={expanded ? "true" : "false"}
-        className={`pointer-events-auto overflow-hidden rounded-sm border border-line bg-overlay text-fg shadow-lg outline-none ${
-          expanded ? "w-full sm:w-[360px]" : "w-full sm:w-[272px]"
-        }`}
+        className={cn("h-auto", !expanded && "min-h-0 w-80")}
       >
-        {!expanded ? (
-          /* Folded: merged into ONE single 32px integrated progress bar (`rounded-sm`). */
-          <div
-            role={phase !== "review" ? "progressbar" : "status"}
-            aria-label={B.progressLabel(items.length)}
-            aria-valuemin={phase !== "review" ? 0 : undefined}
-            aria-valuemax={phase !== "review" ? 100 : undefined}
-            aria-valuenow={phase !== "review" ? displayPercent : undefined}
-            data-testid="batch-install-progress"
-            className="relative h-8 overflow-hidden"
-          >
-            {phase !== "review" && (
-              <>
-                <div
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute inset-y-0 left-0 opacity-15 ${fillBg}`}
-                  style={{ width: `${displayPercent}%` }}
-                />
-                <div
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute bottom-0 left-0 h-[2px] ${fillBg}`}
-                  style={{ width: `${displayPercent}%` }}
-                />
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => setExpanded(true)}
-              aria-expanded={false}
-              aria-label={B.expand}
-              data-testid="batch-install-toggle-fold"
-              className="relative flex h-full w-full cursor-pointer items-center gap-1.5 px-2.5 text-left hover:bg-surface-hover/40"
-            >
-              <span className={`flex shrink-0 items-center ${statusInk}`}>
-                <GlyphIcon d={statusIcon} size={ICON_SIZE.inlineGlyph} />
-              </span>
-              <span className="min-w-0 flex-1 truncate text-xs font-medium text-fg">
-                {foldedText}
-              </span>
-              {phase !== "review" && (
-                <span className="shrink-0 font-mono text-xs tabular-nums text-fg-muted">
-                  {displayPercent}%
-                </span>
+        <FloatingPanelHeader className="gap-2">
+          <div className="flex items-center gap-2">
+            <StatusIcon status={headerStatus} className="size-4" />
+            <div className="flex min-w-0 flex-1 flex-col">
+              <FloatingPanelTitle className="truncate text-sm">
+                {expanded ? statusHeadline : foldedText}
+              </FloatingPanelTitle>
+              {expanded && (
+                <FloatingPanelDescription className="truncate text-xs">
+                  {headerMeta}
+                </FloatingPanelDescription>
               )}
-              <span className="flex shrink-0 items-center text-fg-muted">
-                <GlyphIcon d={ICONS.chevronUp} size={ICON_SIZE.inlineGlyph} />
+            </div>
+            {!expanded && phase !== "review" && (
+              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                {displayPercent}%
               </span>
-            </button>
-          </div>
-        ) : (
-          /* Expanded: single flat surface, flush hairline dividers, zero nested boxes & zero secondary folding. */
-          <>
-            {/* Header (only fold toggle) */}
-            <button
-              type="button"
-              onClick={() => setExpanded(false)}
-              aria-expanded={true}
-              aria-label={B.fold}
-              data-testid="batch-install-toggle-fold"
-              className="flex w-full cursor-pointer items-center gap-1.5 px-2.5 py-2 text-left hover:bg-surface-hover/50"
-            >
-              <span className={`flex shrink-0 items-center ${statusInk}`}>
-                <GlyphIcon d={statusIcon} size={ICON_SIZE.inlineGlyph} />
-              </span>
-              <span className="min-w-0 flex-1 truncate text-xs font-semibold text-fg">
-                {statusHeadline}
-              </span>
-              <span className="shrink-0 font-mono text-xs tabular-nums text-fg-muted">
-                {headerMeta}
-              </span>
-              <span className="flex shrink-0 items-center text-fg-muted">
-                <GlyphIcon d={ICONS.chevronDown} size={ICON_SIZE.inlineGlyph} />
-              </span>
-            </button>
-
-            {/* Flush progress / divider hairline */}
-            {phase !== "review" ? (
-              <div
-                role="progressbar"
-                aria-label={B.progressLabel(items.length)}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={displayPercent}
-                data-testid="batch-install-progress"
-                className="h-[2px] w-full bg-line"
+            )}
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-expanded={expanded}
+                    aria-label={expanded ? B.fold : B.expand}
+                    data-testid="batch-install-toggle-fold"
+                    onClick={() => setExpanded(!expanded)}
+                  />
+                }
               >
-                <div className={`h-full ${fillBg}`} style={{ width: `${displayPercent}%` }} />
-              </div>
-            ) : (
-              <div className="h-px w-full bg-line" />
-            )}
+                {expanded ? <ChevronDownIcon /> : <ChevronUpIcon />}
+              </TooltipTrigger>
+              <TooltipContent>{expanded ? B.fold : B.expand}</TooltipContent>
+            </Tooltip>
+          </div>
+          {phase !== "review" ? (
+            <Progress
+              value={displayPercent}
+              aria-label={B.progressLabel(items.length)}
+              data-testid="batch-install-progress"
+            />
+          ) : (
+            !expanded && (
+              <span role="status" data-testid="batch-install-progress" className="sr-only">
+                {B.progressLabel(items.length)}
+              </span>
+            )
+          )}
+        </FloatingPanelHeader>
 
-            {/* Flush scrollable package list (every package directly visible, no secondary folding) */}
-            <div className="max-h-[220px] overflow-y-auto" data-testid="batch-install-body">
+        {expanded && (
+          <>
+            <FloatingPanelBody className="flex flex-col gap-3 p-3" data-testid="batch-install-body">
               {summaryReason && items.every((i) => !i.reasons?.length && !i.reason) && (
-                <div
-                  className="border-b border-line/60 px-2.5 py-1.5 text-xs text-fg-muted"
-                  data-testid="batch-install-reason"
-                >
+                <p className="text-xs text-muted-foreground" data-testid="batch-install-reason">
                   {summaryReason}
-                </div>
+                </p>
               )}
 
-              <div data-testid="batch-install-list">
-                {machineGroups.map((group, groupIdx) => {
-                  const groupDone = group.items.filter(
-                    (i) => states[batchItemKey(i)]?.status === "done",
-                  ).length;
+              <div className="flex flex-col gap-3" data-testid="batch-install-list">
+                {machineGroups.map((group) => {
                   const groupSettled = group.items.filter((i) => {
                     const st = states[batchItemKey(i)]?.status;
                     return st !== undefined && isSettledSuccess(st);
@@ -871,31 +870,21 @@ export function PluginBatchInstallModal({
                         : `${groupSettled}/${group.items.length}`;
 
                   return (
-                    <div key={group.machineId} data-testid={`batch-machine-${group.machineId}`}>
+                    <div
+                      key={group.machineId}
+                      className="flex flex-col gap-1.5"
+                      data-testid={`batch-machine-${group.machineId}`}
+                    >
                       {multiMachine && (
-                        <div
-                          className={`sticky top-0 flex items-center justify-between bg-surface-subtle/90 px-2.5 py-1 font-mono text-xs ${
-                            groupIdx > 0 ? "border-t border-line" : ""
-                          } border-b border-line/60`}
-                        >
-                          <span className="truncate font-semibold text-fg">
-                            {group.machineLabel}
-                          </span>
-                          <span
-                            className={`shrink-0 tabular-nums ${
-                              groupFailed > 0
-                                ? toneInk.attention
-                                : groupDone === group.items.length && phase !== "review"
-                                  ? toneInk.success
-                                  : "text-fg-muted"
-                            }`}
-                          >
+                        <div className="flex items-center justify-between gap-2 px-1 text-xs">
+                          <span className="truncate font-medium">{group.machineLabel}</span>
+                          <Badge variant={groupFailed > 0 ? "warning" : "secondary"}>
                             {groupBadge}
-                          </span>
+                          </Badge>
                         </div>
                       )}
 
-                      <ul className="divide-y divide-line/60">
+                      <ItemGroup className="gap-1.5">
                         {group.items.map((item) => {
                           const key = batchItemKey(item);
                           const st = states[key] ?? {
@@ -904,229 +893,166 @@ export function PluginBatchInstallModal({
                             progress: null,
                             error: null,
                           };
-                          const itemTransfer =
-                            st.status === "running" ? formatTransferAmount(st.progress) : null;
-
-                          const rightLabel =
-                            st.status === "pending"
-                              ? phase === "review"
-                                ? item.version !== undefined
-                                  ? `v${item.version}`
-                                  : ""
-                                : B.statusPending
-                              : st.status === "running"
-                                ? (itemTransfer ?? installStepWords(st.progress, st.stage, true))
-                                : st.status === "done"
-                                  ? null
-                                  : st.status === "queued"
-                                    ? B.statusQueued
-                                    : st.status === "loading"
-                                      ? B.statusLoading
-                                      : B.statusFailed;
-
-                          const rightTone =
-                            st.status === "done"
-                              ? toneInk.success
-                              : st.status === "failed"
-                                ? toneInk.attention
-                                : st.status === "running" ||
-                                    st.status === "queued" ||
-                                    st.status === "loading"
-                                  ? "text-fg"
-                                  : "text-fg-muted";
-
                           return (
-                            <li
+                            <Item
                               key={key}
-                              className="px-2.5 py-1.5"
+                              size="sm"
+                              variant="outline"
                               data-testid={`batch-item-${item.specifier}`}
                               data-machine-id={item.machineId ?? DEFAULT_MACHINE_ID}
                               data-status={st.status}
                             >
-                              <div className="flex items-baseline justify-between gap-2">
-                                {item.onOpenPlugin !== undefined ? (
-                                  <button
-                                    type="button"
-                                    onClick={item.onOpenPlugin}
-                                    data-tooltip={item.title}
-                                    className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-mono text-xs font-medium text-fg underline decoration-line underline-offset-2 hover:decoration-fg"
-                                  >
-                                    {item.specifier}
-                                  </button>
-                                ) : item.pluginHref !== undefined ? (
-                                  <a
-                                    href={item.pluginHref}
-                                    data-tooltip={item.title}
-                                    className="min-w-0 truncate font-mono text-xs font-medium text-fg underline decoration-line underline-offset-2 hover:decoration-fg"
-                                  >
-                                    {item.specifier}
-                                  </a>
-                                ) : (
-                                  <span
-                                    data-tooltip={item.title}
-                                    className="min-w-0 truncate font-mono text-xs font-medium text-fg"
-                                  >
-                                    {item.specifier}
-                                  </span>
+                              <ItemContent className="min-w-0">
+                                <ItemTitle className="w-full min-w-0">
+                                  <SpecifierHint title={item.title}>
+                                    {item.onOpenPlugin !== undefined ? (
+                                      <Button
+                                        variant="link"
+                                        size="xs"
+                                        className="h-auto min-w-0 truncate px-0 font-mono"
+                                        onClick={item.onOpenPlugin}
+                                      >
+                                        {item.specifier}
+                                      </Button>
+                                    ) : item.pluginHref !== undefined ? (
+                                      <Link
+                                        href={item.pluginHref}
+                                        className="min-w-0 truncate font-mono"
+                                      >
+                                        {item.specifier}
+                                      </Link>
+                                    ) : (
+                                      <span tabIndex={0} className="min-w-0 truncate font-mono">
+                                        {item.specifier}
+                                      </span>
+                                    )}
+                                  </SpecifierHint>
+                                </ItemTitle>
+                                <ItemReasonsLine
+                                  reasons={item.reasons}
+                                  fallbackReason={item.reason}
+                                />
+                                {st.status === "failed" && st.error && (
+                                  <ItemDescription className="line-clamp-none break-words text-warning">
+                                    {st.error}
+                                  </ItemDescription>
                                 )}
-                                {st.status === "done" ? (
-                                  <span
-                                    className={`flex shrink-0 items-center ${rightTone}`}
-                                    aria-label={B.statusDone}
-                                  >
-                                    <GlyphIcon d={ICONS.checkCircle} size={ICON_SIZE.inlineGlyph} />
-                                  </span>
-                                ) : rightLabel !== null && rightLabel !== "" ? (
-                                  <span
-                                    className={`shrink-0 font-mono text-xs tabular-nums ${rightTone}`}
-                                  >
-                                    {rightLabel}
-                                  </span>
-                                ) : null}
-                              </div>
-
-                              <ItemReasonsLine
-                                reasons={item.reasons}
-                                fallbackReason={item.reason}
-                              />
-
-                              {st.status === "failed" && st.error && (
-                                <p className={`mt-1 break-words text-xs ${toneInk.attention}`}>
-                                  {st.error}
-                                </p>
-                              )}
-                            </li>
+                              </ItemContent>
+                              <ItemActions>
+                                <RowStatus state={st} phase={phase} version={item.version} />
+                              </ItemActions>
+                            </Item>
                           );
                         })}
-                      </ul>
+                      </ItemGroup>
                     </div>
                   );
                 })}
               </div>
-            </div>
 
-            {/* Flush failure recovery strip — shown only for download/source failures, not pure load errors */}
-            {phase === "failed" &&
-              hasDownloadFailure &&
-              (onOpenSources || onConfigureWithAi || onImportFile) && (
-                <div
-                  className="border-t border-line bg-surface-subtle/40 px-2.5 py-2"
-                  data-testid="batch-install-failure-recovery"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-medium text-fg">{B.failedRecommendTitle}</span>
-                    {failedMachines.length > 0 && (
-                      <span className="truncate font-mono text-xs text-fg-muted">
-                        {failedMachines.join(", ")}
+              {/* What to try when a source or a download failed — not for a package that came
+                  down and would not load. */}
+              {phase === "failed" &&
+                hasDownloadFailure &&
+                (onOpenSources || onConfigureWithAi || onImportFile) && (
+                  <Alert variant="warning" data-testid="batch-install-failure-recovery">
+                    <TriangleAlertIcon />
+                    <AlertTitle>{B.failedRecommendTitle}</AlertTitle>
+                    <AlertDescription className="flex flex-col gap-2">
+                      {failedMachines.length > 0 && (
+                        <span className="font-mono text-xs">{failedMachines.join(", ")}</span>
+                      )}
+                      <span className="flex flex-wrap gap-1.5">
+                        {onConfigureWithAi && (
+                          <Button
+                            size="sm"
+                            data-testid="batch-failure-agent-config"
+                            onClick={() => onConfigureWithAi(failedItems)}
+                          >
+                            {words.configureWithAi}
+                          </Button>
+                        )}
+                        {onOpenSources && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            data-testid="batch-failure-manual-config"
+                            onClick={() => onOpenSources(failedItems)}
+                          >
+                            {words.sourcesSettings}
+                          </Button>
+                        )}
+                        {onImportFile && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            data-testid="batch-failure-import-file"
+                            onClick={onImportFile}
+                          >
+                            {words.importFromFile}
+                          </Button>
+                        )}
                       </span>
-                    )}
-                  </div>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {onOpenSources && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        className="rounded-xs"
-                        data-testid="batch-failure-manual-config"
-                        onClick={() => onOpenSources(failedItems)}
-                      >
-                        {words.sourcesSettings}
-                      </Button>
-                    )}
-                    {onConfigureWithAi && (
-                      <Button
-                        size="sm"
-                        variant="primary"
-                        className="rounded-xs"
-                        data-testid="batch-failure-agent-config"
-                        onClick={() => onConfigureWithAi(failedItems)}
-                      >
-                        {words.configureWithAi}
-                      </Button>
-                    )}
-                    {onImportFile && (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="rounded-xs"
-                        data-testid="batch-failure-import-file"
-                        onClick={onImportFile}
-                      >
-                        {words.importFromFile}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              )}
-
-            {/* Flush footer */}
-            {phase === "review" && (
-              <div className="border-t border-line">
-                {impactNote && dontAskLabel && (
-                  <p
-                    className="border-b border-line/60 px-2.5 py-1.5 text-xs text-fg-muted"
-                    data-testid="batch-install-impact-note"
-                  >
-                    {impactNote}
-                  </p>
+                    </AlertDescription>
+                  </Alert>
                 )}
-                <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
-                  <div className="min-w-0 flex-1">
-                    {dontAskLabel ? (
-                      <label className="flex cursor-pointer items-center gap-1.5 text-xs text-fg-muted select-none">
-                        <Checkbox checked={dontAsk} onChange={setDontAsk} />
-                        <span className="truncate">{dontAskLabel}</span>
-                      </label>
-                    ) : impactNote ? (
-                      <span
-                        className="block truncate text-xs text-fg-muted"
-                        data-tooltip={impactNote}
-                        data-testid="batch-install-impact-note"
-                      >
-                        {impactNote}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="rounded-xs"
-                      onClick={() => onClose({ dontAskAgain: dontAsk })}
+
+              {phase === "review" && impactNote && (
+                <Fold>
+                  <FoldTrigger size="xs" className="text-muted-foreground">
+                    {B.impactTitle}
+                  </FoldTrigger>
+                  <FoldContent keepMounted>
+                    <p
+                      className="pt-1 text-xs text-muted-foreground"
+                      data-testid="batch-install-impact-note"
                     >
-                      {S.common.cancel}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="primary"
-                      className="rounded-xs"
-                      data-testid="batch-install-confirm"
-                      onClick={() => {
-                        onConfirm?.({ dontAskAgain: dontAsk });
-                        void runQueue(incomingItems, false);
-                      }}
-                    >
-                      {B.startDownload(items.length)}
-                    </Button>
-                  </div>
+                      {impactNote}
+                    </p>
+                  </FoldContent>
+                </Fold>
+              )}
+            </FloatingPanelBody>
+
+            {phase === "review" && (
+              <FloatingPanelFooter className="px-3 py-2">
+                {dontAskLabel && (
+                  <Label className="me-auto text-xs font-normal text-muted-foreground">
+                    <Checkbox checked={dontAsk} onCheckedChange={setDontAsk} />
+                    {dontAskLabel}
+                  </Label>
+                )}
+                <div className="ms-auto flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => onClose({ dontAskAgain: dontAsk })}
+                  >
+                    {S.common.cancel}
+                  </Button>
+                  <Button
+                    size="sm"
+                    data-testid="batch-install-confirm"
+                    onClick={() => {
+                      onConfirm?.({ dontAskAgain: dontAsk });
+                      void runQueue(incomingItems, false);
+                    }}
+                  >
+                    <DownloadIcon data-icon="inline-start" />
+                    {B.startDownload(items.length)}
+                  </Button>
                 </div>
-              </div>
+              </FloatingPanelFooter>
             )}
 
             {phase === "failed" && (
-              <div className="flex items-center justify-end gap-1.5 border-t border-line px-2.5 py-1.5">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="rounded-xs"
-                  onClick={() => onClose({ dontAskAgain: false })}
-                >
+              <FloatingPanelFooter className="justify-end px-3 py-2">
+                <Button size="sm" variant="ghost" onClick={() => onClose({ dontAskAgain: false })}>
                   {S.common.close}
                 </Button>
                 <Button
                   size="sm"
-                  variant="secondary"
-                  className="rounded-xs"
+                  variant="outline"
                   data-testid="batch-install-retry"
                   onClick={() =>
                     void runQueue(
@@ -1137,28 +1063,71 @@ export function PluginBatchInstallModal({
                 >
                   {B.retryFailed(failedItems.length)}
                 </Button>
-              </div>
+              </FloatingPanelFooter>
             )}
 
             {phase === "done" && (
-              <div className="flex items-center justify-end border-t border-line px-2.5 py-1.5">
-                <Button
-                  size="sm"
-                  variant="primary"
-                  className="rounded-xs"
-                  onClick={() => onClose({ dontAskAgain: false })}
-                >
+              <FloatingPanelFooter className="justify-end px-3 py-2">
+                <Button size="sm" onClick={() => onClose({ dontAskAgain: false })}>
                   {words.finish}
                 </Button>
-              </div>
+              </FloatingPanelFooter>
             )}
           </>
         )}
-      </section>
-    </div>
+      </FloatingPanelContent>
+    </FloatingPanel>
   );
 
-  return !inlinePortal && typeof document !== "undefined"
-    ? createPortal(dock, document.body)
-    : dock;
+  return inlinePortal ? (
+    <>
+      <div ref={hostRef} />
+      {panel}
+    </>
+  ) : (
+    panel
+  );
+}
+
+/**
+ * One package's state at the end of its row: its version before the download, then the kit's
+ * status mark with its word — waiting, the transfer as it runs, done, queued on another machine,
+ * loading, failed.
+ */
+function RowStatus({
+  state,
+  phase,
+  version,
+}: {
+  state: BatchItemState;
+  phase: ModalPhase;
+  version: string | undefined;
+}) {
+  const B = S.plugins.installModel.batch;
+  if (state.status === "pending" && phase === "review") {
+    return version !== undefined ? (
+      <span className="font-mono text-xs text-muted-foreground">v{version}</span>
+    ) : null;
+  }
+  const [status, word]: [RunStatus, string] =
+    state.status === "pending"
+      ? ["pending", B.statusPending]
+      : state.status === "running"
+        ? [
+            "running",
+            formatTransferAmount(state.progress) ??
+              installStepWords(state.progress, state.stage, true),
+          ]
+        : state.status === "done"
+          ? ["success", B.statusDone]
+          : state.status === "queued"
+            ? ["pending", B.statusQueued]
+            : state.status === "loading"
+              ? ["running", B.statusLoading]
+              : ["warning", B.statusFailed];
+  return (
+    <Status status={status} className="text-xs tabular-nums">
+      {word}
+    </Status>
+  );
 }

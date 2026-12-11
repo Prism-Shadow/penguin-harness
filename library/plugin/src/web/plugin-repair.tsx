@@ -8,7 +8,19 @@
 import { useState, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { ConfirmModal, ICONS, toastError } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@prismshadow/penguin-kit";
+import { toastError } from "@prismshadow/penguin-ui";
+import { WandSparklesIcon } from "lucide-react";
 import { S, pickDefaultAgent } from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
 import type { AiChatRequest } from "@prismshadow/penguin-web/internal-hub";
@@ -60,18 +72,28 @@ export function usePluginRepair(agents: readonly AgentSummary[]): {
   };
   const modal =
     pending === null ? null : (
-      <ConfirmModal
+      <AlertDialog
         open
-        title={S.plugins.repairTitle(pending.specifier)}
-        tone="primary"
-        glyph={ICONS.wand}
-        confirmLabel={S.plugins.repairOpen}
-        cancelLabel={S.common.cancel}
-        onClose={() => setPending(null)}
-        onConfirm={confirm}
+        onOpenChange={(open) => {
+          if (!open) setPending(null);
+        }}
       >
-        <p>{S.plugins.repairBody(pending.specifier)}</p>
-      </ConfirmModal>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia>
+              <WandSparklesIcon />
+            </AlertDialogMedia>
+            <AlertDialogTitle>{S.plugins.repairTitle(pending.specifier)}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {S.plugins.repairBody(pending.specifier)}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel variant="outline">{S.common.cancel}</AlertDialogCancel>
+            <AlertDialogAction onClick={confirm}>{S.plugins.repairOpen}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     );
   return { repair: setPending, modal };
 }

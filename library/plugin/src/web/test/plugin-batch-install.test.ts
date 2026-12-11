@@ -211,9 +211,6 @@ describe("PluginBatchInstallModal", () => {
 
     const modal = document.body.querySelector('[data-testid="batch-plugin-install-modal"]')!;
     expect(modal).not.toBeNull();
-    // Outer radius uses rounded-sm (never rounded-lg).
-    expect(modal.className).toContain("rounded-sm");
-    expect(modal.className).not.toContain("rounded-lg");
     // Zero silent downloads before confirmation.
     expect(runInstall).not.toHaveBeenCalled();
 
@@ -293,7 +290,7 @@ describe("PluginBatchInstallModal", () => {
     await click(modal.querySelector('[data-testid="batch-install-confirm"]') as HTMLButtonElement);
     await settle();
 
-    // Fold during download: body collapses into a single 32px integrated progress bar.
+    // Fold during download: the panel keeps its header, the line of where it stands and the bar.
     await click(
       modal.querySelector('[data-testid="batch-install-toggle-fold"]') as HTMLButtonElement,
     );
@@ -302,7 +299,7 @@ describe("PluginBatchInstallModal", () => {
     expect(modal.querySelector('[data-testid="batch-install-body"]')).toBeNull();
     const progressEl = modal.querySelector('[role="progressbar"]');
     expect(progressEl).not.toBeNull();
-    expect(progressEl!.className).toContain("h-8");
+    expect(Number(progressEl!.getAttribute("aria-valuenow"))).toBeGreaterThanOrEqual(0);
     expect(modal.textContent).toContain("Downloading 1/2 plugins…");
 
     // Expand again: full body and plugin list return.

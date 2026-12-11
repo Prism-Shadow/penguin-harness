@@ -67,6 +67,8 @@ for (const shared of [true, false]) {
       (b) => b.getAttribute("aria-label") === `${en.plugins.installModel.disableModule} mixed`,
     );
     expect(removes.length).toBeGreaterThan(0);
-    expect(removes.every((b) => b.disabled === shared)).toBe(true);
+    // A held control keeps the pointer for its reason: `aria-disabled` rather than `disabled`.
+    const held = (b: HTMLButtonElement) => b.disabled || b.getAttribute("aria-disabled") === "true";
+    expect(removes.every((b) => held(b) === shared)).toBe(true);
   });
 }

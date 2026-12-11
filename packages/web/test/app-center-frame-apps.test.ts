@@ -36,6 +36,10 @@ import { ShellRoutes } from "../src/web-app/router";
 import { PROJECT_ID, agentServer, buttonIn, mountAgentApp, whereIs } from "./helpers/agent-app";
 import { button, click, menuItem, run, settle, unmountAll, waitFor } from "./helpers/dom";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
+import { hint, sizeFloatingBalls } from "./helpers/kit-dom";
+
+// The exit ball of a full-screen page is drawn only in an area with a size.
+sizeFloatingBalls();
 
 const KEY = "system_agent/reports";
 const SRC = "/api/reports-app/ui/index.html";
@@ -175,7 +179,7 @@ it("opens the app's window from its tile, and minimize keeps the same frame runn
   expect(tile()!.getAttribute("aria-label")).toBe(
     en.appCenter.systemTileName("Reports", en.appCenter.running),
   );
-  expect(tile()!.dataset["tooltip"]).toBe(en.appCenter.systemRunningTip("Reports"));
+  expect(await hint(tile()!)).toBe(en.appCenter.systemRunningTip("Reports"));
 
   await click(tile()!);
   expect(frame()).toBe(app);

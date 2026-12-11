@@ -181,7 +181,7 @@ it("says why a refused install failed and keeps the offer, whose cross then take
 
   // The notice's other button is its close cross, named in the interface's own words.
   const install = button(en.appCenter.legacyBenchmark.install);
-  const notice = install.closest(".ui-notice")!;
+  const notice = install.closest('[data-slot="alert"]')!;
   await click([...notice.querySelectorAll("button")].find((b) => b !== install)!);
   await waitFor(() => offer() === false);
   expect(whereIs(router)).toBe("/apps");

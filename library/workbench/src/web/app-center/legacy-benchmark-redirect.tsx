@@ -19,7 +19,17 @@
 import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import type { AppCenterShortcut } from "@prismshadow/penguin-library-workbench";
-import { Notice } from "@prismshadow/penguin-ui";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  Button,
+  Spinner,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon, XIcon } from "lucide-react";
 import {
   api,
   APP_CENTER_PATH,
@@ -148,23 +158,35 @@ export function LegacyBenchmarkOffer({
     void navigate(windowAddress(DEFAULT_APP, at), { replace: true });
   };
   return (
-    <Notice
-      tone="attention"
-      className="mb-4"
-      action={{
-        label: S.appCenter.legacyBenchmark.install,
-        onClick: () => void install(),
-        busy: installing,
-      }}
-      dismiss={{
-        onClick: () =>
-          void navigate(
-            { pathname: location.pathname, search: location.search },
-            { replace: true },
-          ),
-      }}
-    >
-      {S.appCenter.legacyBenchmark.notice}
-    </Notice>
+    <Alert variant="warning" className="mb-4">
+      <TriangleAlertIcon />
+      <AlertDescription>{S.appCenter.legacyBenchmark.notice}</AlertDescription>
+      <AlertAction>
+        <Button size="sm" disabled={installing} onClick={() => void install()}>
+          {installing && <Spinner />}
+          {S.appCenter.legacyBenchmark.install}
+        </Button>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={S.common.dismiss}
+                onClick={() =>
+                  void navigate(
+                    { pathname: location.pathname, search: location.search },
+                    { replace: true },
+                  )
+                }
+              />
+            }
+          >
+            <XIcon />
+          </TooltipTrigger>
+          <TooltipContent>{S.common.dismiss}</TooltipContent>
+        </Tooltip>
+      </AlertAction>
+    </Alert>
   );
 }
