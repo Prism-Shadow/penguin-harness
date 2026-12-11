@@ -21,7 +21,7 @@ import { adoptGroup } from "./foreign-groups.js";
 import { upgradeDispatch } from "./upgrade-endpoints.js";
 import type { WebSocketUpgrade } from "./upgrade-endpoints.js";
 import { attributedProjectId } from "@prismshadow/penguin-library-http/attribution";
-import { jsonCompression } from "@prismshadow/penguin-library-http/json-compression";
+import { compress } from "hono/compress";
 import { jsonValidators } from "@prismshadow/penguin-library-http/json-validators";
 import { bodyLimitBytes } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
@@ -209,7 +209,7 @@ export class HttpModule {
     // is compressed for a caller that asks (json-compression.ts). Inside the request line, so it
     // logs the 304; compression outside the validator, so it encodes what the validator kept.
     for (const scope of ["/api/*", "/server/*"]) {
-      app.use(scope, jsonCompression());
+      app.use(scope, compress({ contentTypeFilter: /^application\/json\b/i }));
       app.use(scope, jsonValidators());
     }
     // The same header the host layer puts ahead of its copies of these two checks (src/app.ts):

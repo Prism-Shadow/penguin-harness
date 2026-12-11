@@ -15,11 +15,18 @@ import type {
   WorkspaceSearchHit,
   WorkspaceSearchResponse,
   WorkspaceFileContent,
+  WorkspaceFileMeta,
   WorkspaceFileReadOptions,
   WorkspaceFileStat,
 } from "./types.js";
-export type { WorkspaceFileContent, WorkspaceFileReadOptions, WorkspaceFileStat };
+export type {
+  WorkspaceFileContent,
+  WorkspaceFileMeta,
+  WorkspaceFileReadOptions,
+  WorkspaceFileStat,
+};
 import { HttpError } from "@prismshadow/penguin-library-http";
+import { diskFileEtag, mimeTypeFor } from "@prismshadow/penguin-library-http/static-files";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
 import { Component } from "@prismshadow/penguin-core/kernel";
 import type { WorkspaceFiles } from "./contract.js";
@@ -38,45 +45,6 @@ export const SEARCH_MAX_HITS = 200;
 export const SEARCH_MAX_ENTRIES = 20000;
 /** Longest accepted query: past this it is not a name any entry could carry, so refuse rather than walk the Workspace for it. */
 export const SEARCH_MAX_QUERY_LEN = 100;
-
-const CONTENT_TYPES: Record<string, string> = {
-  ".html": "text/html; charset=utf-8",
-  ".htm": "text/html; charset=utf-8",
-  ".txt": "text/plain; charset=utf-8",
-  ".md": "text/markdown; charset=utf-8",
-  ".json": "application/json",
-  ".js": "text/javascript; charset=utf-8",
-  ".ts": "text/plain; charset=utf-8",
-  ".tsx": "text/plain; charset=utf-8",
-  ".py": "text/plain; charset=utf-8",
-  ".sh": "text/plain; charset=utf-8",
-  ".yaml": "text/plain; charset=utf-8",
-  ".yml": "text/plain; charset=utf-8",
-  ".toml": "text/plain; charset=utf-8",
-  ".css": "text/css; charset=utf-8",
-  ".csv": "text/plain; charset=utf-8",
-  ".log": "text/plain; charset=utf-8",
-  ".svg": "image/svg+xml",
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".pdf": "application/pdf",
-  ".mp3": "audio/mpeg",
-  ".wav": "audio/wav",
-  ".ogg": "audio/ogg",
-  ".m4a": "audio/mp4",
-};
-
-/**
- * A file's version marker: the weak size+mtime validator the static asset route already
- * mints (see app.ts) — the classic disk-file shape, and far cheaper than hashing every
- * read. Opaque to clients: they get it from a read and hand it straight back on a write.
- */
-function fileVersion(stat: { size: number; mtimeMs: number }): string {
-  return `W/"${stat.size}-${Math.round(stat.mtimeMs)}"`;
-}
 
 /**
  * A write precondition failed: the file is not the one the caller read. 409 rather than
@@ -325,7 +293,7 @@ export class WorkspaceFilesService implements WorkspaceFiles {
     try {
       const stat = await handle.stat();
       if (stat.isDirectory()) throw badRequest("path is a directory.");
-      if (ifVersion !== undefined && fileVersion(stat) !== ifVersion) throw fileChanged();
+      if (ifVersion !== undefined && diskFileEtag(stat) !== ifVersion) throw fileChanged();
     } finally {
       await handle.close();
     }
@@ -429,11 +397,11 @@ export class WorkspaceFilesService implements WorkspaceFiles {
    * Read-then-stat would fail the other way — old bytes carrying the new marker, which is
    * exactly the write the precondition exists to refuse.
    */
-  async read(
-    workspace: string,
-    rel: string,
-    options?: WorkspaceFileReadOptions,
-  ): Promise<WorkspaceFileContent> {
+  /**
+   * Resolves and stats a Workspace file for streaming HTTP delivery without buffering the file
+   * into memory or imposing the in-memory `MAX_READ_BYTES` cap.
+   */
+  async statRead(workspace: string, rel: string): Promise<WorkspaceFileMeta> {
     const file = await this.resolveRead(workspace, rel);
     let stat;
     try {
@@ -442,6 +410,35 @@ export class WorkspaceFilesService implements WorkspaceFiles {
       throw new HttpError(404, "path_not_found", "File does not exist.");
     }
     if (stat.isDirectory()) throw badRequest("path is a directory.");
+    if (!stat.isFile()) throw badRequest("path is not a regular file.");
+    const contentType = mimeTypeFor(file);
+    const essence = contentType.split(";", 1)[0]!.trim().toLowerCase();
+    const scriptable: "html" | "svg" | false =
+      essence === "image/svg+xml"
+        ? "svg"
+        : essence === "text/html" ||
+            essence === "application/xhtml+xml" ||
+            essence === "application/xml" ||
+            essence === "text/xml" ||
+            essence.endsWith("+xml")
+          ? "html"
+          : false;
+    return {
+      resolvedPath: file,
+      fileName: path.basename(file),
+      contentType,
+      scriptable,
+      version: diskFileEtag(stat),
+      size: stat.size,
+    };
+  }
+
+  async read(
+    workspace: string,
+    rel: string,
+    options?: WorkspaceFileReadOptions,
+  ): Promise<WorkspaceFileContent> {
+    const meta = await this.statRead(workspace, rel);
     const maxBytes = options?.maxBytes;
     if (
       maxBytes !== undefined &&
@@ -449,13 +446,13 @@ export class WorkspaceFilesService implements WorkspaceFiles {
     ) {
       throw badRequest("maxBytes must be a positive integer within the read limit.");
     }
-    if (maxBytes === undefined && stat.size > MAX_READ_BYTES) {
+    if (maxBytes === undefined && meta.size > MAX_READ_BYTES) {
       throw new HttpError(413, "file_too_large", "File exceeds the 50MB read limit.");
     }
     let data: Buffer;
     let truncated = false;
-    if (maxBytes !== undefined && stat.size > maxBytes) {
-      const handle = await fs.open(file, "r");
+    if (maxBytes !== undefined && meta.size > maxBytes) {
+      const handle = await fs.open(meta.resolvedPath, "r");
       try {
         const buffer = Buffer.alloc(maxBytes);
         const { bytesRead } = await handle.read(buffer, 0, maxBytes, 0);
@@ -465,16 +462,15 @@ export class WorkspaceFilesService implements WorkspaceFiles {
         await handle.close();
       }
     } else {
-      data = await fs.readFile(file);
+      data = await fs.readFile(meta.resolvedPath);
     }
-    const ext = path.extname(file).toLowerCase();
     return {
       data,
-      fileName: path.basename(file),
-      contentType: CONTENT_TYPES[ext] ?? "application/octet-stream",
-      scriptable: ext === ".html" || ext === ".htm" ? "html" : ext === ".svg" ? "svg" : false,
+      fileName: meta.fileName,
+      contentType: meta.contentType,
+      scriptable: meta.scriptable,
       ...(truncated ? { truncated: true } : {}),
-      version: fileVersion(stat),
+      version: meta.version,
     };
   }
 
@@ -529,7 +525,7 @@ export class WorkspaceFilesService implements WorkspaceFiles {
     let written: Stats;
     try {
       if (conditional) {
-        if (fileVersion(await handle.stat()) !== ifVersion) throw fileChanged();
+        if (diskFileEtag(await handle.stat()) !== ifVersion) throw fileChanged();
         // O_TRUNC was withheld above so the check could run first; do it now, on the same
         // handle, immediately before the bytes go down.
         await handle.truncate(0);
@@ -543,7 +539,7 @@ export class WorkspaceFilesService implements WorkspaceFiles {
     // the version is read back once the handle is closed — the one a later read reports. lstat:
     // the path is not followed anywhere. Elsewhere the open handle's own stat is exact, with no
     // room for another writer between the bytes and the read.
-    return fileVersion(process.platform === "win32" ? await fs.lstat(file) : written);
+    return diskFileEtag(process.platform === "win32" ? await fs.lstat(file) : written);
   }
 
   /**

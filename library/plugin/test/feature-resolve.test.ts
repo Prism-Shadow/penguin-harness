@@ -714,6 +714,41 @@ describe("vetPluginDirectory", () => {
     await fs.writeFile(path.join(nativeDir, "index.cjs"), "module.exports = { ok: true };\n");
     expect(vetPluginDirectory(nativeDir)).toEqual({ ok: true, library: false, modules: false });
 
+    // Portable archive check (independent of OS symlink permissions): uploaded plugin zip carrying
+    // a Unix symlink entry is refused before inflation.
+    const symlinkZip = zipSync({
+      "package.json": strToU8(JSON.stringify({ name: "@acme/sym", version: "1.0.0" })),
+      "ui/leak.txt": [strToU8("/etc/passwd"), { os: 3, attrs: 0o120777 << 16 }],
+    });
+    await expect(parsePluginArchive(symlinkZip)).rejects.toThrow(/special files.*ui\/leak\.txt/);
+
+    // Directory-level symlink checks: package root link and node_modules links are allowed, while
+    // any symlink inside the package tree itself is refused.
+    const dirLinkType = process.platform === "win32" ? "junction" : "dir";
+    await fs.mkdir(path.join(nativeDir, "node_modules"), { recursive: true });
+    await fs.symlink(nativeDir, path.join(nativeDir, "node_modules", "self-link"), dirLinkType);
+    const rootLink = path.join(await tempDir("penguin-vet-rootlink-"), "linked");
+    await fs.symlink(nativeDir, rootLink, dirLinkType);
+    expect(vetPluginDirectory(rootLink)).toEqual({ ok: true, library: false, modules: false });
+
+    const aliasPath = path.join(nativeDir, "alias.cjs");
+    let createdFileLink = false;
+    try {
+      await fs.symlink(path.join(nativeDir, "index.cjs"), aliasPath);
+      createdFileLink = true;
+    } catch (err) {
+      if (process.platform !== "win32" || (err as NodeJS.ErrnoException).code !== "EPERM") {
+        throw err;
+      }
+    }
+    if (createdFileLink) {
+      expect(vetPluginDirectory(nativeDir)).toMatchObject({
+        ok: false,
+        reason: expect.stringMatching(/symlink or special file.*alias\.cjs/),
+      });
+      await fs.unlink(aliasPath);
+    }
+
     const unbuiltDir = await tempDir("penguin-vet-unbuilt-");
     await fs.writeFile(
       path.join(unbuiltDir, "package.json"),

@@ -191,7 +191,12 @@ export class ChannelHub {
   get(key: string): Channel {
     let ch = this.channels.get(key);
     if (!ch) {
-      ch = new Channel();
+      // User broadcast topics (`user:*`) carry small control notifications (web_updated,
+      // machines_changed, workbench invalidations): keep a small replay ring (64 events / 64 KiB)
+      // instead of the 8 MiB session ring so brief reconnects replay without wasting memory.
+      ch = new Channel(
+        key.startsWith("user:") ? { maxBufferCount: 64, maxBufferBytes: 64 * 1024 } : {},
+      );
       this.channels.set(key, ch);
     }
     return ch;

@@ -107,6 +107,14 @@ export interface FilesStatResponse {
   existing: string[];
 }
 
+export interface WorkspaceFileMeta {
+  resolvedPath: string;
+  fileName: string;
+  contentType: string;
+  scriptable: "html" | "svg" | false;
+  version: string;
+  size: number;
+}
 export interface WorkspaceFileContent {
   data: Buffer;
   fileName: string;

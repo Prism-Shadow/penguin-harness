@@ -5,6 +5,7 @@
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type {
   WorkspaceFileContent,
+  WorkspaceFileMeta,
   WorkspaceFileReadOptions,
   WorkspaceFileStat,
   WorkspaceFilesResponse,
@@ -17,6 +18,7 @@ export abstract class WorkspaceFiles {
   abstract statExisting(workspace: string, rels: string[]): Promise<string[]>;
   abstract statExistingWithMtime(workspace: string, rels: string[]): Promise<WorkspaceFileStat[]>;
   abstract list(workspace: string, rel: string): Promise<WorkspaceFilesResponse>;
+  abstract statRead(workspace: string, rel: string): Promise<WorkspaceFileMeta>;
   abstract read(
     workspace: string,
     rel: string,

@@ -12,6 +12,7 @@
       "@prismshadow/penguin-library-http/skill-import-limits": [
         "../http/src/skill-import-limits.ts"
       ],
+      "@prismshadow/penguin-library-http/static-files": ["../http/src/static-files.ts"],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
       "@prismshadow/penguin-library-plugin/types": ["../plugin/src/types.ts"],
       "@prismshadow/penguin-library-setting/types": ["../setting/src/types.ts"],

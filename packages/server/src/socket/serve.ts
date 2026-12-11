@@ -28,7 +28,9 @@ import { API_SOCKET_PATH, sessionKindPath } from "../api/types.js";
 import { declined } from "../hmr/hono-seam.js";
 import {
   CALL_HEADERS,
+  CHUNK_FLOW,
   CREDIT_FLOW,
+  RESPONSE_CHUNK_CHARS,
   parseClientFrame,
 } from "@prismshadow/penguin-library-http/socket-frames";
 import type { CallFrame, ServerFrame } from "@prismshadow/penguin-library-http/socket-frames";
@@ -219,9 +221,10 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
       httpRequired(id);
       return;
     }
+    const wantChunk = call.headers?.["x-chunk"] === CHUNK_FLOW;
     const headers: Record<string, string> = {};
     for (const [k, v] of Object.entries(call.headers ?? {}))
-      if (CALL_HEADERS.has(k)) headers[k] = v;
+      if (k !== "x-chunk" && CALL_HEADERS.has(k)) headers[k] = v;
     let body: string | undefined;
     if ("body" in call) {
       body = JSON.stringify(call.body);
@@ -263,23 +266,105 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
       await res.body?.cancel().catch(() => undefined);
       return;
     }
-    await answerOnce(id, res, controller.signal);
+    await answerOnce(id, res, controller.signal, wantChunk);
   }
 
   /** Frames a Response a route answered without streaming, as any call's answer. */
-  async function answerOnce(id: number, res: Response, signal: AbortSignal): Promise<void> {
+  async function answerOnce(
+    id: number,
+    res: Response,
+    signal: AbortSignal,
+    chunked = false,
+  ): Promise<void> {
     if (isDeclined(res)) {
       // Not the platform's to answer: not this transport's to carry either.
       httpRequired(id);
       return;
     }
     // One-shot: JSON parsed, text as text, an empty body as null. A body of another kind
-    // (a download) does not ride this transport — the client falls back to HTTP on 415.
+    // (a download) does not ride this transport — check Content-Type BEFORE reading the body
+    // so a multi-GB streaming binary file is cancelled immediately rather than buffered in RAM.
+    const live = () => !signal.aborted && ws.readyState === ws.OPEN;
     const type = res.headers.get("content-type") ?? "";
-    const text = await res.text().catch(() => "");
-    // Released while the body was read (a cancel, the socket closing): the caller has given
-    // the call up, and an answer now would be a wrong one — a 200 with whatever was read.
-    if (signal.aborted) return;
+    const textLike = type.includes("json") || type.startsWith("text/");
+    if (res.status !== 204 && res.status !== 304 && type !== "" && !textLike) {
+      await res.body?.cancel().catch(() => undefined);
+      if (live()) {
+        reject(
+          id,
+          415,
+          "unsupported_transport",
+          "This response does not ride the socket; use HTTP.",
+        );
+      }
+      return;
+    }
+    let text = "";
+    if (chunked && textLike && res.body !== null) {
+      let sent = false;
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      const onAbort = () => void reader.cancel().catch(() => undefined);
+      signal.addEventListener("abort", onAbort, { once: true });
+      try {
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (!live()) return;
+          if (value !== undefined) text += value;
+          while (text.length > RESPONSE_CHUNK_CHARS) {
+            const stallDeadline = Date.now() + HEARTBEAT_MS;
+            while (live() && ws.bufferedAmount > 64 * 1024) {
+              if (Date.now() >= stallDeadline) {
+                reject(id, 504, "stream_stalled", "Socket send queue stalled.");
+                return;
+              }
+              await new Promise<void>((r) => setTimeout(r, 10));
+            }
+            if (!live()) return;
+            send({
+              id,
+              ...(!sent ? { status: res.status, headers: responseHeaders(res) } : {}),
+              chunk: text.slice(0, RESPONSE_CHUNK_CHARS),
+            });
+            sent = true;
+            text = text.slice(RESPONSE_CHUNK_CHARS);
+            await new Promise<void>((r) => setImmediate(r));
+            if (!live()) return;
+          }
+          if (done) break;
+        }
+      } catch {
+        // Send a terminal ResponseFrame error whether or not chunks were sent so the client
+        // resolves immediately instead of hanging until ANSWER_TIMEOUT_MS.
+        if (live()) reject(id, 502, "stream_failed", "Response stream failed.");
+        return;
+      } finally {
+        signal.removeEventListener("abort", onAbort);
+        reader.cancel().catch(() => undefined);
+        reader.releaseLock();
+      }
+      if (!live()) return;
+      if (sent) {
+        send({ id, chunk: text, done: true });
+        return;
+      }
+    } else {
+      try {
+        text = await res.text();
+      } catch {
+        if (live()) reject(id, 502, "stream_failed", "Response stream failed.");
+        return;
+      }
+      if (!live()) return;
+      if (text !== "" && !textLike) {
+        reject(
+          id,
+          415,
+          "unsupported_transport",
+          "This response does not ride the socket; use HTTP.",
+        );
+        return;
+      }
+    }
     let parsed: unknown = null;
     if (text !== "") {
       if (type.includes("json")) {
@@ -288,16 +373,8 @@ export function serveApiSocket(ws: WebSocket, deps: ApiSocketDeps): void {
         } catch {
           parsed = text;
         }
-      } else if (type.startsWith("text/")) {
-        parsed = text;
       } else {
-        reject(
-          id,
-          415,
-          "unsupported_transport",
-          "This response does not ride the socket; use HTTP.",
-        );
-        return;
+        parsed = text;
       }
     }
     send({ id, status: res.status, headers: responseHeaders(res), body: parsed });
