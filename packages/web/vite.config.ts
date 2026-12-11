@@ -175,6 +175,19 @@ const kitAliases = [
     find: /^kubai-icons-react\/line$/,
     replacement: path.join(packageDir("kubai-icons-react"), "dist/line/index.js"),
   },
+  // The kit's Chart is Recharts' own components plus the kit's parts, so a chart imports
+  // Recharts beside the kit: the kit's copy, so both see one chart context.
+  {
+    find: /^recharts$/,
+    replacement: path.join(
+      path.dirname(
+        createRequire(fileURLToPath(new URL("../kit/package.json", import.meta.url))).resolve(
+          "recharts/package.json",
+        ),
+      ),
+      "es6/index.js",
+    ),
+  },
 ];
 
 /** The alias table above, as vite's `resolve.alias` entries (shared with vitest.config.ts). */
