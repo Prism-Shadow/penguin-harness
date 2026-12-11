@@ -51,6 +51,10 @@ import {
 } from "@prismshadow/penguin-library-trace/web/traces/trace-file-view";
 
 import { TRACE_ROUNDS_PAGE } from "@prismshadow/penguin-library-trace/web/traces/trace-rounds";
+import {
+  roundFactsOf,
+  roundFactsText,
+} from "@prismshadow/penguin-library-trace/web/traces/round-facts";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** Events per synthetic round: a prompt, a request, thinking, a tool call and its output, a reply… */
@@ -173,7 +177,7 @@ function rowOf(html: string, k: number): string {
 /** A round's head: the row up to its body. */
 function headOf(html: string, k: number): string {
   const row = rowOf(html, k);
-  const body = row.indexOf('data-slot="body"');
+  const body = row.indexOf("data-round-body");
   return body < 0 ? row : row.slice(0, body);
 }
 /** The toolbar's markup: up to the first section under it. */
@@ -186,7 +190,10 @@ const names = (html: string): string[] =>
   [...html.matchAll(/aria-label="([^"]*)"/g)].map((m) => m[1]!);
 /** The ring button's accessible name in a piece of markup. */
 const ringName = (html: string): string | undefined =>
-  /data-slot="ring" aria-label="([^"]*)"/.exec(html)?.[1];
+  /<button(?=[^>]*data-slot="ring")[^>]*aria-label="([^"]*)"/.exec(html)?.[1];
+/** An open round's toggle: the kit's collapsible trigger, expanded. */
+const OPEN_TOGGLE = /<button(?=[^>]*data-round-toggle)(?=[^>]*aria-expanded="true")[^>]*>/;
+const OPEN_TOGGLES = new RegExp(OPEN_TOGGLE.source, "g");
 
 describe("a long Trace file", () => {
   const analysis = analysisOf(1200);
@@ -225,7 +232,7 @@ describe("a long Trace file", () => {
     const html = render({ analysis, expanded: [], rounds: [readRound(newest)] });
 
     expect(rows(html)).toBe(0);
-    expect(roundRows(html)).not.toMatch(/data-slot="toggle"[^>]*aria-expanded="true"/);
+    expect(roundRows(html)).not.toMatch(OPEN_TOGGLE);
   });
 
   it("an open round still being read draws a placeholder and no messages", () => {
@@ -272,8 +279,9 @@ describe("a round's readings", () => {
     expect(rowOf(html, 2)).not.toMatch(figures);
   });
 
-  it("a cut-off head names all four readings in its hint", () => {
-    const hint = /data-slot="facts" data-tooltip="([^"]*)"/.exec(headOf(html, 0))?.[1] ?? "";
+  it("the head's hint names all four readings in one sentence", () => {
+    // The line's tooltip opens on a pointer, so it is not in the static markup: its sentence is.
+    const hint = roundFactsText(roundFactsOf(analysis.tasks[0]!, 0), "USD");
     for (const label of [S.traces.toolCalls, S.traces.hitRate, S.common.cost, S.chat.statElapsed]) {
       expect(hint).toContain(label);
     }
@@ -315,7 +323,7 @@ describe("the rounds button", () => {
 
   it("lists nothing until it is opened, and no round head carries a way back to a navigator", () => {
     const html = render({ analysis: analysisOf(60), expanded: [59] });
-    expect(html).not.toContain("data-pick-row");
+    expect(html).not.toContain("data-round-item");
     // A head holds its toggle and its ring, and nothing else.
     for (let k = 10; k < 60; k++) expect(count(headOf(html, k), /<button/g)).toBe(2);
   });
@@ -329,7 +337,7 @@ describe("the rounds button", () => {
 describe("the top of the view", () => {
   it("is the global summary, the first section under the toolbar", () => {
     const html = render({ analysis: analysisOf(2) });
-    const titles = [...html.matchAll(/<h3[^>]*><span[^>]*>([^<]*)</g)].map((m) => m[1]);
+    const titles = [...html.matchAll(/<h3[^>]*>([^<]*)</g)].map((m) => m[1]);
     expect(titles).toEqual([S.traces.globalSummary, S.traces.tasksLabel]);
   });
 });
@@ -438,8 +446,8 @@ describe("opening a file", () => {
 
     const drawn = [...html.matchAll(/data-round="(\d+)"/g)].map((m) => Number(m[1]));
     expect(drawn.at(-1)).toBe(opened!.reveal);
-    expect(headOf(html, opened!.reveal!)).toMatch(/data-slot="toggle"[^>]*aria-expanded="true"/);
-    expect(count(roundRows(html), /data-slot="toggle"[^>]*aria-expanded="true"/g)).toBe(1);
+    expect(headOf(html, opened!.reveal!)).toMatch(OPEN_TOGGLE);
+    expect(count(roundRows(html), OPEN_TOGGLES)).toBe(1);
   });
 
   it("a file with no round yet scrolls nowhere until its first round appears", () => {

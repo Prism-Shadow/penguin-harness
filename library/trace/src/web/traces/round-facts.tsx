@@ -1,14 +1,11 @@
 /**
  * A round's four readings, always in this order: tool calls, cache hit rate, cost, duration.
- * They are all a round head shows, on one line that never wraps; the navigator's rows repeat them
- * bare.
- *
- * The head's line truncates as a whole: when the card is too narrow the last readings give way to
- * an ellipsis (the duration first — the order is kept, the tail yields), and a pointer on the line
- * shows the four as one sentence. The sentence is an unmarked hint, so it opens only while the
- * line is actually cut off.
+ * They are all a round's line shows, as the kit's stat chips (an icon and a value, named by its
+ * tooltip and for a screen reader); the navigator's rows repeat them bare, and name all four in
+ * one sentence.
  */
-import { StatChip } from "@prismshadow/penguin-ui";
+import { StatChip } from "@prismshadow/penguin-kit";
+import { CircleDollarSignIcon, ClockIcon, TargetIcon, WrenchIcon } from "lucide-react";
 import type { TraceTaskStats } from "@prismshadow/penguin-server/api";
 import {
   S,
@@ -16,7 +13,6 @@ import {
   formatMoney,
   formatPercent,
   humanizeDuration,
-  STAT_ICONS,
   type Currency,
 } from "@prismshadow/penguin-web/internal";
 /** The three Token buckets a round's figures are drawn from (token_usage.request, summed). */
@@ -84,45 +80,28 @@ export function roundFactsShort(f: RoundFactValues, currency: Currency): string 
 }
 
 /**
- * The head's line of readings. Inline chips, since an ellipsis cuts only inline content; spaced
- * by a margin, since a gap does not apply inside an inline run. Right-aligned while it fits.
- * No compact forms at phone width: a sub-cent cost's compact form is longer, not shorter, and the
- * line already gives way at its tail.
- * `data-tooltip-owned` keeps the head's toggle from offering the bare digits of this line as its
- * own cut-off text: the line's hint is the sentence.
+ * A round's line of readings: four stat chips, wrapping under the round's title where the panel
+ * is narrow rather than cutting the tail off.
  */
 export function RoundFacts({ facts, currency }: { facts: RoundFactValues; currency: Currency }) {
   return (
-    <span
-      data-slot="facts"
-      data-tooltip={roundFactsText(facts, currency)}
-      data-tooltip-owned
-      className="min-w-0 flex-1 truncate text-right font-mono text-xs whitespace-nowrap text-gray-500 [&>*+*]:ml-3 dark:text-gray-400"
-    >
-      <StatChip
-        inline
-        glyph={STAT_ICONS.toolCalls}
-        value={String(facts.toolCalls)}
-        label={S.traces.toolCalls}
-      />
-      <StatChip
-        inline
-        glyph={STAT_ICONS.cacheHit}
-        value={formatPercent(facts.hitRate)}
-        label={S.traces.hitRate}
-      />
-      <StatChip
-        inline
-        glyph={STAT_ICONS.cost}
-        value={formatMoney(facts.cost ?? null, currency)}
-        label={`${S.common.cost}（${currency}）`}
-      />
-      <StatChip
-        inline
-        glyph={STAT_ICONS.elapsed}
-        value={humanizeDuration(facts.durationMs)}
-        label={S.chat.statElapsed}
-      />
+    <span data-slot="facts" className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <StatChip label={S.traces.toolCalls}>
+        <WrenchIcon />
+        {facts.toolCalls}
+      </StatChip>
+      <StatChip label={S.traces.hitRate}>
+        <TargetIcon />
+        {formatPercent(facts.hitRate)}
+      </StatChip>
+      <StatChip label={`${S.common.cost}（${currency}）`}>
+        <CircleDollarSignIcon />
+        {formatMoney(facts.cost ?? null, currency)}
+      </StatChip>
+      <StatChip label={S.chat.statElapsed}>
+        <ClockIcon />
+        {humanizeDuration(facts.durationMs)}
+      </StatChip>
     </span>
   );
 }

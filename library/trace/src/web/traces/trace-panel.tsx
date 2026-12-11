@@ -1,9 +1,9 @@
 /**
  * Trace panel — the current conversation's Trace files as a dock tab, wrapping the shared
  * file view (performance timeline + event list) around one Session. The view's sticky toolbar
- * carries the panel's two controls: the file — a picker over the files, newest first, when the
- * Session has more than one (the toolbar's dropdown, the same one the round navigator is), else
- * the one file's label — and the export icon, which downloads the selected file raw. This is the
+ * carries the panel's two controls: the file — the kit's `Select` over the files, newest first,
+ * when the Session has more than one, else the one file's label — and the export icon, which
+ * downloads the selected file raw. This is the
  * ONLY way to read a Trace: the standalone cross-Session browsing page is gone, so a Trace is
  * read where it was produced, as the "what did this conversation do" view. Importing a Trace
  * from another install is the one thing that outlived the page — it moved to System settings,
@@ -18,18 +18,27 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 import {
-  DownloadIcon,
-  EmptyState,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  NoticeStrip,
+  Alert,
+  AlertDescription,
+  Button,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
-} from "@prismshadow/penguin-ui";
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import { CircleAlertIcon, DownloadIcon, FileTextIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, formatBytes, failureNode } from "@prismshadow/penguin-web/internal";
 import { TraceFileView } from "./trace-file-view";
-import { TracePicker } from "./trace-picker";
 import {
   activeTraceFile,
   advanceTraceRefresh,
@@ -37,6 +46,18 @@ import {
   sortTraceFiles,
 } from "./trace-refresh";
 import type { TraceHighlight } from "./timeline-chart";
+/** The panel's whole-body state: a title and the line under it. */
+function PanelEmpty({ title, description }: { title: string; description: ReactNode }) {
+  return (
+    <Empty className="h-full">
+      <EmptyHeader>
+        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyDescription>{description}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
 interface FileRef {
   index: number;
   date: string;
@@ -117,7 +138,7 @@ export function TracePanel({
   // (here), or a listing with no file in it (below). With a file on screen it is a strip
   // above it instead.
   if (files === null) {
-    if (error !== null) return <EmptyState title={S.tracePanel.loadFailed} description={error} />;
+    if (error !== null) return <PanelEmpty title={S.tracePanel.loadFailed} description={error} />;
     return (
       <div className="space-y-3 p-4">
         <Skeleton className="h-5 w-2/3" />
@@ -130,70 +151,96 @@ export function TracePanel({
   // selected file falls back to the newest one rather than emptying the panel.
   const activeFile = activeTraceFile(files, fileIndex);
   if (activeFile === null) {
-    if (error !== null) return <EmptyState title={S.tracePanel.loadFailed} description={error} />;
-    return <EmptyState title={S.tracePanel.empty} description={S.tracePanel.emptyHint} />;
+    if (error !== null) return <PanelEmpty title={S.tracePanel.loadFailed} description={error} />;
+    return <PanelEmpty title={S.tracePanel.empty} description={S.tracePanel.emptyHint} />;
   }
 
   /** A file as the picker names it: its number and its date (its size is the row's note). */
   const fileName = (f: FileRef): string => `#${String(f.index).padStart(3, "0")} · ${f.date}`;
   // One file has nothing to pick from: its label says which it is, with its size, in the
-  // picker's glyph and padding so the toolbar reads the same either way.
+  // picker's icon and padding so the toolbar reads the same either way.
   const fileControl =
     files.length > 1 ? (
-      <TracePicker
-        slot="file-button"
-        glyph={ICONS.file}
-        label={fileName(activeFile)}
-        title={S.traces.filesTitle}
-        count={S.traces.fileCount(files.length)}
-        align="left"
-        width="18rem"
-        rows={files.map((f) => ({
-          key: f.index,
-          label: fileName(f),
-          trailing: (
-            <span className="shrink-0 text-fg-muted tabular-nums">{formatBytes(f.sizeBytes)}</span>
-          ),
-        }))}
-        current={activeFile.index}
-        onPick={setFileIndex}
-      />
+      <Select
+        items={files.map((f) => ({ value: f.index, label: fileName(f) }))}
+        value={activeFile.index}
+        onValueChange={(v) => {
+          if (v !== null) setFileIndex(v);
+        }}
+      >
+        <SelectTrigger
+          size="sm"
+          data-slot="file-button"
+          aria-label={S.traces.filesTitle}
+          className="min-w-0 border-transparent shadow-none"
+        >
+          <FileTextIcon />
+          <SelectValue className="tabular-nums" />
+        </SelectTrigger>
+        <SelectContent>
+          {files.map((f) => (
+            <SelectItem key={f.index} value={f.index}>
+              <span className="tabular-nums">{fileName(f)}</span>
+              <span className="ms-auto text-muted-foreground tabular-nums">
+                {formatBytes(f.sizeBytes)}
+              </span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     ) : (
-      <span className="flex min-w-0 items-center gap-1 px-2.5 py-1 text-xs text-fg-muted">
-        <GlyphIcon d={ICONS.file} size={ICON_SIZE.rowLead} />
+      <span className="flex min-w-0 items-center gap-1.5 px-2 text-sm text-muted-foreground">
+        <FileTextIcon aria-hidden className="size-4 shrink-0" />
         <span className="min-w-0 truncate tabular-nums">
           {fileName(activeFile)} · {formatBytes(activeFile.sizeBytes)}
         </span>
       </span>
     );
-  // Raw-file download for the selected Trace file: a flat icon, named by its tooltip.
+  // Raw-file download for the selected Trace file: an icon button, named by its tooltip.
   const exportControl = (
-    <a
-      href={api.agentTraceDownloadUrl(
-        session.projectId,
-        session.agentId,
-        session.sessionId,
-        activeFile.index,
-      )}
-      download
-      aria-label={S.traces.exportFile}
-      data-tooltip={S.traces.exportFile}
-      className="flex shrink-0 items-center justify-center rounded-control p-1.5 text-fg-muted transition-colors duration-150 hover:bg-control-hover hover:text-fg"
-    >
-      <DownloadIcon size={ICON_SIZE.iconButton} />
-    </a>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            nativeButton={false}
+            aria-label={S.traces.exportFile}
+            render={
+              <a
+                href={api.agentTraceDownloadUrl(
+                  session.projectId,
+                  session.agentId,
+                  session.sessionId,
+                  activeFile.index,
+                )}
+                download
+              />
+            }
+          />
+        }
+      >
+        <DownloadIcon />
+      </TooltipTrigger>
+      <TooltipContent>{S.traces.exportFile}</TooltipContent>
+    </Tooltip>
   );
 
   // The scroll box is the toolbar's sticking container and the scroll the view's round-in-view
   // label follows (`data-scroll-box`). No top padding: the toolbar sits flush with the top edge.
+  // It paints the canvas itself, the surface the sticky toolbar and the timeline's sticky lane
+  // labels paint too, so neither shows as a patch on whatever the dock is drawn on.
   return (
-    <div data-scroll-box className="min-h-0 flex-1 overflow-y-auto px-3 pb-3">
+    <div data-scroll-box className="min-h-0 flex-1 overflow-y-auto bg-background px-3 pb-3">
       {/* A re-list that failed keeps everything below it and says so here; the listing on
           screen is the last one that arrived, so it may be a turn or two behind. */}
       {error !== null && (
-        <NoticeStrip tone="danger" as="p" className="mt-3 rounded-md border px-2.5 py-1.5 text-xs">
-          {S.tracePanel.loadFailed} · {error}
-        </NoticeStrip>
+        <Alert variant="destructive" className="mt-3">
+          <CircleAlertIcon />
+          <AlertDescription>
+            {S.tracePanel.loadFailed} · {error}
+          </AlertDescription>
+        </Alert>
       )}
       {/* The listing tick doubles as the view's re-read signal: every edge that re-lists
           (a re-show, a settled turn while showing) also re-reads the selected file, since
