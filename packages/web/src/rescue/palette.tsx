@@ -1,7 +1,7 @@
 /**
  * The app's command palette: which actions exist, the shortcut that opens it (the
  * `palette.toggle` command, ⌘⇧P / Ctrl+Shift+P by default), and its words. Mounted once in
- * App. The UI package's CommandPalette is the mechanism; this file is the registry: an
+ * App. The kit's CommandDialog is the mechanism; this file is the registry: an
  * action here, never a new global shortcut. An action opens an overlay over the current page
  * rather than navigating — closing it leaves the user exactly where they were.
  *
@@ -15,7 +15,15 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import type { HostCommand, HostCommandOffer } from "@prismshadow/penguin-server/api";
-import { CommandPalette, toastInfo, type PaletteAction } from "@prismshadow/penguin-ui";
+import {
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@prismshadow/penguin-kit";
+import { toastInfo, type PaletteAction } from "@prismshadow/penguin-ui";
 import * as api from "../api/endpoints";
 import { toastApiError } from "../lib/toast-api-error";
 import { setSafeMode, useSafeMode } from "./safe-mode";
@@ -103,6 +111,7 @@ export function AppPalette({ extra = NO_EXTRA }: { extra?: readonly PaletteActio
   const safe = useSafeMode();
   const [open, setOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [query, setQuery] = useState("");
 
   // The chord is the keymap's (lib/shortcuts): the window dispatcher matches it, calls this
   // handler and prevents the browser default once it is handled. A functional update reads
@@ -110,6 +119,8 @@ export function AppPalette({ extra = NO_EXTRA }: { extra?: readonly PaletteActio
   useEffect(
     () =>
       onCommand("palette.toggle", () => {
+        // Each opening starts over with an empty query; clearing it on a close is harmless.
+        setQuery("");
         setOpen((o) => !o);
       }),
     [],
@@ -207,18 +218,63 @@ export function AppPalette({ extra = NO_EXTRA }: { extra?: readonly PaletteActio
 
   return (
     <>
-      <CommandPalette
+      <CommandDialog
         open={open}
-        onClose={() => setOpen(false)}
-        actions={actions}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (next) setQuery("");
+        }}
         title={S.commandPalette.title}
-        placeholder={S.commandPalette.placeholder}
-        emptyText={S.commandPalette.noResults}
-        hint={S.commandPalette.hint(toggleShortcut)}
-      />
+        className="sm:max-w-md"
+      >
+        <Command shouldFilter={false} loop>
+          <CommandInput
+            value={query}
+            onValueChange={setQuery}
+            placeholder={S.commandPalette.placeholder}
+            aria-label={S.commandPalette.title}
+          />
+          <CommandList>
+            <CommandEmpty>{S.commandPalette.noResults}</CommandEmpty>
+            {filterPaletteActions(actions, query).map((action) => (
+              <CommandItem
+                key={action.id}
+                value={action.id}
+                onSelect={() => {
+                  // Close first: an action may open its own overlay and expects the palette gone.
+                  setOpen(false);
+                  action.run();
+                }}
+              >
+                {action.label}
+              </CommandItem>
+            ))}
+          </CommandList>
+          <div className="border-t border-border px-4 py-2 text-end text-xs text-muted-foreground">
+            {S.commandPalette.hint(toggleShortcut)}
+          </div>
+        </Command>
+      </CommandDialog>
       <HarnessHistoryOverlay open={historyOpen} onClose={() => setHistoryOpen(false)} />
     </>
   );
+}
+
+/**
+ * Palette filtering, predictable over fuzzy for a handful of actions: every whitespace-separated
+ * query token must appear (case-insensitive substring) in the label or a keyword, in any order.
+ * An empty query lists everything in registration order.
+ */
+function filterPaletteActions<A extends { label: string; keywords?: readonly string[] }>(
+  actions: readonly A[],
+  query: string,
+): A[] {
+  const tokens = query.toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return [...actions];
+  return actions.filter((a) => {
+    const hay = [a.label, ...(a.keywords ?? [])].join(" ").toLowerCase();
+    return tokens.every((t) => hay.includes(t));
+  });
 }
 
 /** Recovery mounts beside the module tree; reuse main's palette and history unchanged — the
