@@ -665,6 +665,7 @@ function TicketDialog({
                   <FieldGroup className="gap-4">
                     <TicketTextField
                       label={S.company.tickets.blockedReason}
+                      required
                       value={blockDraft.reason}
                       info={S.company.tickets.blockReasonHint}
                       autoFocus
@@ -689,6 +690,7 @@ function TicketDialog({
                     <div className="sm:col-span-2">
                       <TicketTextField
                         label={S.company.tickets.ticketTitle}
+                        required
                         value={summaryDraft.title}
                         onChange={(title) => setSummaryDraft({ ...summaryDraft, title })}
                       />
@@ -1090,6 +1092,7 @@ export function TicketTextField({
   value,
   onChange,
   info,
+  required = false,
   description,
   error,
   mono = false,
@@ -1100,6 +1103,8 @@ export function TicketTextField({
   value: string;
   onChange: (value: string) => void;
   info?: ReactNode;
+  /** Marks the field required: the native attribute for assistive tech, the "*" after the title. */
+  required?: boolean;
   description?: ReactNode;
   error?: string;
   mono?: boolean;
@@ -1113,6 +1118,7 @@ export function TicketTextField({
   const control = {
     id,
     value,
+    required,
     autoFocus,
     "aria-invalid": invalid || undefined,
     ...(invalid || description !== undefined ? { "aria-describedby": noteId } : {}),
@@ -1122,6 +1128,11 @@ export function TicketTextField({
     <Field data-invalid={invalid || undefined}>
       <FieldLabel htmlFor={id} {...(info !== undefined ? { info } : {})}>
         {label}
+        {required && (
+          <span aria-hidden className="text-destructive">
+            *
+          </span>
+        )}
       </FieldLabel>
       {rows !== undefined ? (
         <Textarea {...control} rows={rows} onChange={(e) => onChange(e.target.value)} />
@@ -1267,6 +1278,7 @@ export function MoveTicketConfirm({
         {needsReason && (
           <TicketTextField
             label={S.company.tickets.rejectReason}
+            required
             value={reason}
             info={S.company.tickets.rejectReasonHint}
             autoFocus

@@ -289,10 +289,13 @@ function UsageTable({ p }: { p: Record<string, unknown> }) {
 function Disclosure({
   icon: Icon,
   title,
+  description,
   children,
 }: {
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   title: ReactNode;
+  /** A line after the title, cut to the row's width. */
+  description?: string;
   children: ReactNode;
 }) {
   return (
@@ -303,6 +306,11 @@ function Disclosure({
             <Icon />
           </TraceIcon>
           <TraceTitle>{title}</TraceTitle>
+          {description !== undefined && (
+            <TraceDescription className="min-w-0 shrink truncate" title={description}>
+              {description}
+            </TraceDescription>
+          )}
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent className="space-y-2">{children}</TraceCollapsibleContent>
@@ -410,9 +418,9 @@ function ParamsTable({ schema }: { schema: Record<string, unknown> }) {
 }
 
 /**
- * tool_list_ready: the Session's resolved toolset as a structured list — name +
- * description per tool, with the parameter schema as a property table behind a per-tool
- * disclosure (raw JSON dumps read terribly for tool schemas of this size).
+ * tool_list_ready: the Session's resolved toolset as a structured list — name + the
+ * description's first line on each tool's row, the whole description and the parameter schema
+ * (as a property table) behind a per-tool disclosure (raw JSON dumps read terribly for tool schemas of this size).
  */
 function ToolListReadyBody({ p }: { p: Record<string, unknown> }) {
   const tools = Array.isArray(p.tools)
@@ -426,6 +434,9 @@ function ToolListReadyBody({ p }: { p: Record<string, unknown> }) {
           key={i}
           icon={WrenchIcon}
           title={<code className="font-mono">{t.name ?? "—"}</code>}
+          // What the tool does reads on its line, folded or not; the fold holds the whole
+          // description and the parameters.
+          {...(t.description ? { description: t.description } : {})}
         >
           {t.description && <p>{t.description}</p>}
           {t.parameters !== null && typeof t.parameters === "object" && (

@@ -53,7 +53,6 @@ import {
   PageHeader,
   PageHeaderActions,
   PageHeaderContent,
-  PageHeaderDescription,
   PageHeaderTitle,
   Progress,
   Section,
@@ -449,13 +448,13 @@ export function OverviewPage() {
             <InfoPopover subject={S.nav.org.overview}>{info}</InfoPopover>
             <OrgStatusPill org={detail} />
           </PageHeaderTitle>
-          <PageHeaderDescription>
-            <MetaLine>
-              <MetaLineItem>{S.company.overview.createdBy(detail.createdBy)}</MetaLineItem>
-              <MetaLineItem>{S.company.overview.employeesCount(counts.total)}</MetaLineItem>
-              <MetaLineItem>{S.company.overview.period(detail.spend.period)}</MetaLineItem>
-            </MetaLine>
-          </PageHeaderDescription>
+          {/* The MetaLine is a block of its own, so it sits under the title directly: inside
+              PageHeaderDescription (a <p>) it would be a <div> in a <p>. */}
+          <MetaLine className="mt-1">
+            <MetaLineItem>{S.company.overview.createdBy(detail.createdBy)}</MetaLineItem>
+            <MetaLineItem>{S.company.overview.employeesCount(counts.total)}</MetaLineItem>
+            <MetaLineItem>{S.company.overview.period(detail.spend.period)}</MetaLineItem>
+          </MetaLine>
         </PageHeaderContent>
         {/* While the first steps are on screen their step 1 IS this button. */}
         {!steps.fresh && <PageHeaderActions>{deskButton("outline")}</PageHeaderActions>}

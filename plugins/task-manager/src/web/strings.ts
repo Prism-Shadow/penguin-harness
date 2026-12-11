@@ -41,6 +41,9 @@ const zh = {
     colTokens: "Token",
     colCpu: "CPU",
     colMemory: "内存",
+    /** The phone-width sort control, standing in for the sortable column heads. */
+    sortBy: "排序方式",
+    sortDirection: (desc: boolean): string => (desc ? "从高到低，点按反转" : "从低到高，点按反转"),
     /** One user section and its app / direct-session groups. */
     userSessions: (n: number): string => `${n} 个会话`,
     appMeta: (project: string, agent: string): string => `${project} › ${agent}`,
@@ -130,6 +133,9 @@ const en: typeof zh = {
     colTokens: "Tokens",
     colCpu: "CPU",
     colMemory: "Memory",
+    sortBy: "Sort by",
+    sortDirection: (desc: boolean): string =>
+      desc ? "High to low, press to reverse" : "Low to high, press to reverse",
     userSessions: (n: number): string => `${n} ${n === 1 ? "session" : "sessions"}`,
     appMeta: (project: string, agent: string): string => `${project} › ${agent}`,
     directSessions: "Direct sessions",

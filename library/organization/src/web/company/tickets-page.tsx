@@ -659,6 +659,7 @@ function CreateTicketForm({
           <FieldGroup className="gap-4">
             <TicketTextField
               label={S.company.tickets.ticketTitle}
+              required
               value={title}
               autoFocus
               onChange={(v) => form.patch({ title: v })}

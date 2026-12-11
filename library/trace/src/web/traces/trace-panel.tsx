@@ -27,7 +27,9 @@ import {
   EmptyTitle,
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
   Skeleton,
@@ -178,14 +180,17 @@ export function TracePanel({
           <SelectValue className="tabular-nums" />
         </SelectTrigger>
         <SelectContent>
-          {files.map((f) => (
-            <SelectItem key={f.index} value={f.index}>
-              <span className="tabular-nums">{fileName(f)}</span>
-              <span className="ms-auto text-muted-foreground tabular-nums">
-                {formatBytes(f.sizeBytes)}
-              </span>
-            </SelectItem>
-          ))}
+          <SelectGroup>
+            <SelectLabel>{S.traces.fileCount(files.length)}</SelectLabel>
+            {files.map((f) => (
+              <SelectItem key={f.index} value={f.index}>
+                <span className="tabular-nums">{fileName(f)}</span>
+                <span className="ms-auto text-muted-foreground tabular-nums">
+                  {formatBytes(f.sizeBytes)}
+                </span>
+              </SelectItem>
+            ))}
+          </SelectGroup>
         </SelectContent>
       </Select>
     ) : (
