@@ -27,6 +27,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { hasEscLayers } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -358,6 +359,7 @@ export function PagedDialog<K extends string>({
   const activeItem = groups.flatMap((g) => g.items).find((item) => item.key === active);
   const activeLabel = activeItem?.label ?? title;
   const railRef = useRef<HTMLElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const [actionsRow, setActionsRow] = useState<HTMLElement | null>(null);
 
   // At phone width the rail is a strip: keep the active page's entry in view.
@@ -385,11 +387,25 @@ export function PagedDialog<K extends string>({
   return (
     <Dialog
       open={open}
-      onOpenChange={(next) => {
-        if (!next) onClose();
+      onOpenChange={(next, details) => {
+        if (next) return;
+        // An Escape pressed in a layer above this dialog (the leave prompt, drawn by the shared
+        // UI package outside this dialog) was that layer's to answer; it still bubbles to the
+        // document, where this dialog would read it as its own.
+        if (details.reason === "escape-key") {
+          const target = details.event.target;
+          const inside = target instanceof Node && contentRef.current?.contains(target) === true;
+          if (!inside && (hasEscLayers() || target !== document.body)) {
+            // Left for that layer: the dialog stays, and the key goes on to the window.
+            details.allowPropagation();
+            return;
+          }
+        }
+        onClose();
       }}
     >
       <DialogContent
+        ref={contentRef}
         data-slot="paged-dialog"
         className="flex h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 [--scroll-hint-gap:0px] [--scroll-hint-pad:0px] sm:h-[min(40rem,calc(100svh-2rem))] sm:max-w-4xl md:flex-row"
       >
@@ -402,7 +418,10 @@ export function PagedDialog<K extends string>({
           {groups.map((group) => (
             <div key={group.key} className="flex shrink-0 gap-1 md:flex-col md:gap-px">
               {showGroupHeadings && group.label !== undefined && (
-                <p className="px-2 pb-1 text-xs font-medium text-muted-foreground max-md:hidden">
+                <p
+                  data-slot="paged-dialog-group-label"
+                  className="px-2 pb-1 text-xs font-medium text-muted-foreground max-md:hidden"
+                >
                   {group.label}
                 </p>
               )}
