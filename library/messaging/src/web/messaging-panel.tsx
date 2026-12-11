@@ -23,7 +23,8 @@
  * conversation. Hiding the dock takes nothing away and asks nothing.
  */
 import { useEffect } from "react";
-import { Button, Skeleton, guardLeave, useUnsavedChanges } from "@prismshadow/penguin-ui";
+import { Button, Skeleton } from "@prismshadow/penguin-kit";
+import { guardLeave, useUnsavedChanges } from "@prismshadow/penguin-ui";
 import { S, setCloseGuard } from "@prismshadow/penguin-web/internal";
 import { tabKey } from "@prismshadow/penguin-web/internal-hub";
 import {
@@ -45,24 +46,24 @@ export function MessagingPanel({ sessionId, active }: { sessionId: string; activ
   }, [dirty, scope]);
 
   return (
-    <div className="h-full overflow-y-auto p-3">
+    <div className="h-full overflow-y-auto p-4">
       {b.form === null ? (
         b.access.reason !== null ? (
           <MessagingBindingBody b={b} />
         ) : (
-          <div className="space-y-2">
+          <div className="flex flex-col gap-3">
+            <Skeleton className="h-8 w-full" />
             <Skeleton className="h-5 w-40" />
             <Skeleton className="h-24 w-full" />
           </div>
         )
       ) : (
-        <div className="space-y-3">
+        <div className="flex flex-col gap-4">
           <MessagingBindingBody b={b} />
           {/* The dialog places Save in its footer; the panel keeps it under the form. */}
-          <div className="flex items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <Button
               id={b.saveButtonId}
-              variant="primary"
               size="sm"
               disabled={b.busy || !b.dirty || !b.valid || !b.access.live}
               onClick={() => void b.save()}
