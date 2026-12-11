@@ -1149,6 +1149,7 @@ export class Agent {
       // Where every input image lands, named by a path line (see SessionConfig.imagesDir).
       imagesDir: scratchpad,
       modelHasVision: context.modelEntry.vision !== false,
+      modelHasAudio: context.modelEntry.audio === true,
       modelSwitch: rt.modelSwitch,
       ...(context.maxTurns !== undefined ? { maxTurns: context.maxTurns } : {}),
       // Sandbox command policy, strict-tier like the rest of the context (though
@@ -1550,8 +1551,9 @@ export class Agent {
       return new GenerativeModel({
         modelId: entry.model_id,
         toolCallIds,
-        // Where the input images this Session recorded by reference are read back from.
+        // Where the input images and audio this Session recorded by reference are read back from.
         scratchpadDir: scratchpad,
+        audioInput: entry.audio === true,
         ...credentialsFor(entry),
         tools,
         systemPrompt: context.systemPrompt,
@@ -1613,6 +1615,7 @@ export class Agent {
       maxTurns: context.maxTurns ?? -1,
       compaction: context.compaction,
       modelHasVision: context.modelEntry.vision !== false,
+      modelHasAudio: context.modelEntry.audio === true,
       hooks: this.sessionHooks(subagentRunner, context.hookPackages, spec),
     });
     // A switch target's entry once the switch is under way (the opener, or the never-run

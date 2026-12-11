@@ -105,6 +105,8 @@ export function SessionComposer({
   const contextWindow = modelInfo?.contextWindow;
   // Assumed supported by default: only models explicitly marked vision=false show a blocking hint when adding images.
   const vision = modelInfo?.vision !== false;
+  // Off by default (PRFC-0041): only a model whose `audio` switch is on hears audio clips.
+  const audio = modelInfo?.audio === true;
   // A refusal hand-off raises the composer's notice; no failure dialog is mounted here, so it
   // shows the provider's words without 「[详情]」.
   const handoff = refusalHandoff(stream.model.items);
@@ -149,6 +151,7 @@ export function SessionComposer({
       contextStale={stream.model.stats.contextStale}
       sessionId={selected.sessionId}
       vision={vision}
+      audio={audio}
       approvalMode={selected.approvalMode}
       // An organization's Session is not offered always-ask: nobody is there to be asked.
       approvalModes={approvalModeChoices(selected.client, selected.approvalMode)}

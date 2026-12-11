@@ -2665,6 +2665,10 @@ export const en: Strings = {
     detectVisionOk: "This model accepts images; vision turned on",
     detectVisionNo: "This model does not accept images; vision left off",
     visionOffProxyHint: "Images are read via the vision proxy model",
+    audioInput: "Audio input",
+    audioInputHint:
+      "When on, WAV / MP3 audio attached or recorded in the chat input goes to this model",
+    audioOffHint: "Audio is attached as a file for the Agent",
     fastMode: "Fast mode",
     fastModeHint:
       "Faster output, billed at the provider's premium tier; the Cost center still counts it at the entry's standard prices",
@@ -2677,6 +2681,7 @@ export const en: Strings = {
       "Anthropic's fast mode is a limited research preview: until your organization is granted access, requests return a 429 rate-limit error.",
     fastModeBadge: "Fast",
     visionBadge: "Vision",
+    audioBadge: "Audio",
     freeBadge: "Free",
     /**
      * Rides the group's own collapse bar, which on this group carries five actions — the most
@@ -4799,6 +4804,15 @@ Example: Optimize the current app's interface so complete beginners with no tech
     toolImageAlt: "Image from tool output",
     imagesAsPathHint:
       "This model cannot view images directly: on send, images are saved to the session scratchpad and passed as file paths (viewed via read_file)",
+    audioAsFileHint:
+      "This model doesn't take audio input: audio is saved to the session scratchpad as a file for the Agent to open",
+    recordAudio: "Record audio",
+    recordAudioDesc: "Record a clip that goes to the model as audio",
+    recordAudioUnsupported: "This model doesn't take audio input, so recording is off",
+    cancelRecording: "Cancel recording",
+    recordDenied: "Allow microphone access in your browser or system settings to record.",
+    playAudio: "Play",
+    pauseAudio: "Pause",
     infoPanel: "Session info",
     sessionStats: "Stats",
     /** Info-dropdown Session id row: the id itself is a click-to-copy button. */

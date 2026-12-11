@@ -375,6 +375,7 @@ describe("rowToEntry (the persistence funnel)", () => {
     modelId: "my-model",
     original: null,
     vision: true,
+    audioInput: false,
     contextWindow: "",
     maxTokens: "",
     fastMode: false,
@@ -408,6 +409,11 @@ describe("rowToEntry (the persistence funnel)", () => {
     expect(entry).not.toHaveProperty("clientType");
     expect(entry).not.toHaveProperty("baseUrl");
     expect(entry).not.toHaveProperty("apiKey");
+  });
+
+  it("sends audio input only when it is switched on (absent = no audio, PRFC-0041)", () => {
+    expect(rowToEntry(row({ audioInput: true })).audio).toBe(true);
+    expect(rowToEntry(row({}))).not.toHaveProperty("audio");
   });
 
   it("leaves the stored promotion to the server: it is never sent", () => {

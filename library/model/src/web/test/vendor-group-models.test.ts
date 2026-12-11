@@ -32,6 +32,7 @@ const row = (patch: Partial<RowState>): RowState => ({
   modelId: "deepseek-v4-pro",
   original: null,
   vision: true,
+  audioInput: false,
   contextWindow: "128000",
   maxTokens: "",
   fastMode: false,

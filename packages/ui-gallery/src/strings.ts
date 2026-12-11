@@ -2539,6 +2539,8 @@ export const zh = {
       imageAlt: "用户上传的图片",
       removeImage: "移除图片",
       removeFile: "移除文件",
+      play: "播放",
+      pause: "暂停",
       unavailable: "图片无法加载",
       prompt: "这是昨天那次构建的截图和日志，帮我看看为什么失败了？",
       steerText: "顺便看看这两个",

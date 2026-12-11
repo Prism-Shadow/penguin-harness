@@ -98,6 +98,13 @@ export interface GenerativeModelConfig {
    * reference reads as gone.
    */
   scratchpadDir?: string;
+  /**
+   * Whether the model takes audio input (the row's `audio` switch). A user audio record kept by
+   * reference (PRFC-0041) is read from `scratchpadDir` when true, and sent as one line saying the
+   * model takes no audio when false — MMSP refuses audio on a model that does not hear it.
+   * Unset = true.
+   */
+  audioInput?: boolean;
 }
 
 export interface GenerativeModelParameters {

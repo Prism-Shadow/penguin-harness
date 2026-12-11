@@ -154,11 +154,14 @@ interface RunRequest {
 }
 type InputItem =
   | { type: "text"; text: string }
-  | { type: "image_url"; image_url: string }; // a data: URL, or an http(s) URL
+  | { type: "image_url"; image_url: string } // a data: URL, or an http(s) URL
+  | { type: "inline_data"; data: string; mime_type: "audio/wav" | "audio/mpeg" }; // base64 audio
 ```
 
-- `input` must carry a non-empty text or an image.
+- `input` must carry a non-empty text, an image or an audio clip.
 - An image is a `data:` URL of an image type, within the 20 MB per-image cap and the server's attachment total, or an `http(s)` URL, which goes to the model as it is. Files are not accepted.
+- An audio clip is WAV or MP3 in base64 (`audio/x-wav`, `audio/wave`, `audio/vnd.wave` and `audio/mp3` are accepted as aliases), within 20 MB and the same attachment total. It is saved to the conversation's scratchpad and named in the message text; a model whose audio input is off is still sent the input, with the clip as a file only. A `penguin-file:` value is refused with `400`.
+- The run's input is recorded as its texts, then its images, then its audio clips.
 - Without `session_id`, the run starts a new conversation, and its `session_meta`, the stream's first record, names it. With it, the run continues that conversation, which must be an API conversation of the same agent; any other id is `404` `session_not_found`.
 
 ### Run without holding the connection

@@ -284,7 +284,10 @@ export interface ImageUrlPayload {
 export interface InlineDataPayload {
   type: "inline_data";
   role: Role;
-  /** Base64-encoded bytes. */
+  /**
+   * Base64-encoded bytes — or, for a user audio clip core's Session has written to the
+   * scratchpad, a `penguin-file:<name>` reference to that file (audio-input.ts, PRFC-0041).
+   */
   data: string;
   mime_type: string;
   /** Provider-fidelity payload, kept as-is and restored verbatim. */

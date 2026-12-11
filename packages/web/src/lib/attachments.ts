@@ -122,6 +122,15 @@ export function splitAttachments(text: string): ParsedAttachments {
   return { text: kept.join("\n").replace(/\n+$/, ""), images, files };
 }
 
+/**
+ * Where an attached file's bytes are served (its Session's scratchpad endpoint, on the machine
+ * the Session lives on), or null for a path outside a Session scratchpad. The transcript's
+ * audio tiles play from it (PRFC-0041).
+ */
+export function attachmentFileUrl(filePath: string): string | null {
+  return SCRATCHPAD_PATH.test(filePath) ? resolveAttachment(filePath) : null;
+}
+
 /** Display name of an attached file: the last path segment (both separators, since the path comes from the server's filesystem). */
 export function attachmentFileName(filePath: string): string {
   const segments = filePath.split(/[/\\]/);

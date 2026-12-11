@@ -149,7 +149,14 @@ export function initialGroupId<T extends ModelCredentialRowLike>(
 export function pickerRowTags(
   m: Pick<
     ModelInfo,
-    "provider" | "modelId" | "vision" | "fastMode" | "pricing" | "discount" | "chatEligible"
+    | "provider"
+    | "modelId"
+    | "vision"
+    | "audio"
+    | "fastMode"
+    | "pricing"
+    | "discount"
+    | "chatEligible"
   >,
   defaultModel: ModelRefValue | null | undefined,
   now: Date = new Date(),
@@ -157,6 +164,7 @@ export function pickerRowTags(
   return modelTags({
     isDefault: sameModelRef(m, defaultModel),
     vision: m.vision !== false && m.chatEligible !== false,
+    audio: m.audio === true && m.chatEligible !== false,
     fastMode: m.fastMode === true,
     free: isFreeModel(m.pricing),
     discount: discountedPrice(

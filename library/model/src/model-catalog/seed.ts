@@ -156,6 +156,8 @@ function catalogModelEntry(
     // explicitly persist false (drives read_file's hand-off of images to the vision model and input
     // image hand-off, see project-config.ts).
     ...(m.supportsVision ? {} : { vision: false }),
+    // ModelEntry.audio defaults to unsupported: only models that hear audio persist true.
+    ...(m.supportsAudio ? { audio: true } : {}),
     ...(ownBaseUrl !== undefined ? { base_url: ownBaseUrl } : {}),
   };
 }

@@ -30,6 +30,7 @@ import type { ToneName } from "@prismshadow/penguin-ui";
 import ReactMarkdown from "react-markdown";
 import { S, formatTime, humanizeTokens, statusTone } from "@prismshadow/penguin-web/internal";
 import { updatedModel } from "@prismshadow/amsp";
+import { parseAudioFileReference } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp";
 /**
  * A record family's pill tone, so the two families read apart at a glance down a round's rows:
@@ -108,8 +109,13 @@ export function summarizeEvent(msg: AmspRecord): string {
       return String(p["thinking"] ?? "").slice(0, 120);
     case "image_url":
       return "[image]";
-    case "inline_data":
-      return `[image] ${String(p["mime_type"] ?? "")}`;
+    case "inline_data": {
+      const mime = String(p["mime_type"] ?? "");
+      if (!mime.startsWith("audio/")) return `[image] ${mime}`;
+      // A clip recorded by reference names its scratchpad file (PRFC-0041).
+      const name = parseAudioFileReference(String(p["data"] ?? ""));
+      return `[audio] ${mime}${name !== null ? ` ${name}` : ""}`;
+    }
     case "tool_call":
       return `${String(p["name"])} ${String(p["arguments"] ?? "").slice(0, 100)}`;
     case "tool_call_output": {
@@ -365,6 +371,26 @@ function ToolListReadyBody({ p }: { p: Record<string, unknown> }) {
   );
 }
 
+/**
+ * A user audio clip (PRFC-0041): inline bytes play here; a clip recorded by reference — or
+ * blanked on its way out (`data: ""`) — is a file in the Session scratchpad, named by the
+ * message text's `[attached file: …]` line, so only its type and name are shown.
+ */
+function AudioRecordBody({ p }: { p: Record<string, unknown> }) {
+  const mime = String(p.mime_type ?? "");
+  const data = String(p.data ?? "");
+  const name = parseAudioFileReference(data);
+  if (name === null && data !== "") {
+    return <audio controls preload="metadata" src={`data:${mime};base64,${data}`} />;
+  }
+  return (
+    <p className="font-mono text-xs text-gray-500 dark:text-gray-400">
+      {mime}
+      {name !== null ? ` · ${name}` : ""}
+    </p>
+  );
+}
+
 /** Expanded-area content: rendered per type (no raw JSON dump). */
 function EventBody({ msg }: { msg: AmspRecord }) {
   const p = msg.payload as Record<string, unknown> & { type?: string };
@@ -392,6 +418,7 @@ function EventBody({ msg }: { msg: AmspRecord }) {
         />
       );
     case "inline_data":
+      if (String(p.mime_type ?? "").startsWith("audio/")) return <AudioRecordBody p={p} />;
       // base64 bytes + mime → render directly as a data URL.
       return (
         <ZoomableImage

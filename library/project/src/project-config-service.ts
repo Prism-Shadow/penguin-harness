@@ -1737,6 +1737,8 @@ export class ProjectConfigService implements ProjectConfigStore {
         const maxTokens = optNum(m.max_tokens);
         // Fast mode: TOML annotation only (user-owned); only `true` is reported — absent = off.
         const fastMode = m.fast_mode === true ? true : undefined;
+        // Audio input: TOML annotation only; only `true` is reported — absent = not supported.
+        const audio = m.audio === true ? true : undefined;
         // Display name: the explicit TOML field (user-edited) takes priority, then the built-in
         // catalog's label (a name, never sent anywhere). An empty string is not the same as an
         // absent field — absent means "inherit whatever the catalog calls this model", empty
@@ -1789,6 +1791,7 @@ export class ProjectConfigService implements ProjectConfigStore {
             : {}),
           ...(clientType ? { clientType } : {}),
           ...(vision !== undefined ? { vision } : {}),
+          ...(audio !== undefined ? { audio } : {}),
           ...(maxTokens !== undefined ? { maxTokens } : {}),
           ...(fastMode !== undefined ? { fastMode } : {}),
           ...(envKey ? { envKey } : {}),
@@ -2033,6 +2036,7 @@ export class ProjectConfigService implements ProjectConfigStore {
       delete next.context_window;
       delete next.client_type;
       delete next.vision;
+      delete next.audio;
       delete next.max_tokens;
       delete next.fast_mode;
       delete next.pricing;
@@ -2065,6 +2069,8 @@ export class ProjectConfigService implements ProjectConfigStore {
       if (entry.clientType) next.client_type = canonicalClientType(entry.clientType);
       // Treated as supported by default: only written to disk when explicitly annotated (both true/false are kept; false drives a frontend blocking hint).
       if (entry.vision !== undefined) next.vision = entry.vision;
+      // Not supported by default: only `true` is written to disk (absent = no audio input).
+      if (entry.audio === true) next.audio = true;
       // Inherit-the-Agent-value by default: only written to disk when explicitly annotated (omitted on a full-table PUT = the annotation is cleared).
       if (entry.maxTokens !== undefined) next.max_tokens = entry.maxTokens;
       // Off by default: only `true` is written to disk (absent = off); omitted or false clears the annotation.

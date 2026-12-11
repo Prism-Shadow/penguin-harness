@@ -40,6 +40,7 @@ import type {
 import type { ModelRef } from "./state/project-config.js";
 import { sameModelRef } from "./state/project-config.js";
 import { imagesToScratchpadPaths } from "./internal/session-support.js";
+import { audioToScratchpadPaths } from "./internal/audio-input.js";
 import { runStopHooks } from "./hooks/stop-hook.js";
 import type { HookSubagentSpawner, SessionHooks, StopHook } from "./hooks/stop-hook.js";
 import { runPreToolUseHooks } from "./hooks/tool-hook.js";
@@ -92,6 +93,8 @@ export interface SessionOpenedContext extends OpenedContext {
   hooks?: SessionHooks;
   /** Whether the opened context's model accepts image input (see SessionConfig.modelHasVision). Absent = as before. */
   modelHasVision?: boolean;
+  /** Whether the opened context's model accepts audio input (see SessionConfig.modelHasAudio). Absent = as before. */
+  modelHasAudio?: boolean;
 }
 
 /**
@@ -174,6 +177,13 @@ export interface SessionConfig {
    * opens brings its own answer (SessionOpenedContext.modelHasVision).
    */
   modelHasVision: boolean;
+  /**
+   * Whether the first context's model accepts audio input (from ModelEntry.audio). Prompts and
+   * steering messages always fold their audio clips into the scratchpad; while the running
+   * context's model takes audio the audio records stay too, as references (PRFC-0041). Absent =
+   * no audio input.
+   */
+  modelHasAudio?: boolean;
   /**
    * The composition layer's half of an in-session model switch (see {@link Session.switchModel});
    * absent = the Session's model cannot be switched.
@@ -400,6 +410,8 @@ export class Session {
   private readonly imagesDir: string;
   /** Whether the running context's model views images itself (see SessionConfig.modelHasVision); follows each context `openNextContext` opens. */
   private modelHasVision: boolean;
+  /** Whether the running context's model hears audio itself (see SessionConfig.modelHasAudio); follows each context `openNextContext` opens. */
+  private modelHasAudio: boolean;
   private readonly modelSwitch: ModelSwitchSupport | undefined;
   /** The model a switch in flight opens the next context on: what the opener is told (see `switchModel`). */
   private switchTarget: ModelRef | undefined;
@@ -424,8 +436,12 @@ export class Session {
    * record too, as a `penguin-file:` reference rather than the bytes. The body reads its fields
    * at call time, so field ordering in the constructor doesn't matter.
    */
-  private readonly foldImages = (messages: AmspRecord[]): Promise<AmspRecord[]> =>
-    imagesToScratchpadPaths(messages, this.imagesDir, this.modelHasVision);
+  private readonly foldImages = async (messages: AmspRecord[]): Promise<AmspRecord[]> =>
+    audioToScratchpadPaths(
+      await imagesToScratchpadPaths(messages, this.imagesDir, this.modelHasVision),
+      this.imagesDir,
+      this.modelHasAudio,
+    );
   /** Title material (used by `generateTitle` as the default): the user input and model body text of the first Task that contains user text. */
   private titleUserText = "";
   private titleAssistantText = "";
@@ -459,6 +475,7 @@ export class Session {
 
     this.imagesDir = config.imagesDir;
     this.modelHasVision = config.modelHasVision;
+    this.modelHasAudio = config.modelHasAudio ?? false;
     this.modelSwitch = config.modelSwitch;
     if (config.hooks) this.adoptHooks(config.hooks);
     if (config.commandPolicy) this.commandPolicy = config.commandPolicy;
@@ -477,11 +494,12 @@ export class Session {
       ...(config.openNextContext
         ? {
             openNextContext: async (opts: OpenContextOptions): Promise<OpenedContext> => {
-              const { hooks, modelHasVision, ...opened } = await config.openNextContext!({
-                ...opts,
-                ...(this.switchTarget ? { modelRef: this.switchTarget } : {}),
-              });
-              this.adoptContext(opened.sessionMeta, modelHasVision, hooks);
+              const { hooks, modelHasVision, modelHasAudio, ...opened } =
+                await config.openNextContext!({
+                  ...opts,
+                  ...(this.switchTarget ? { modelRef: this.switchTarget } : {}),
+                });
+              this.adoptContext(opened.sessionMeta, { modelHasVision, modelHasAudio }, hooks);
               return opened;
             },
           }
@@ -1004,11 +1022,12 @@ export class Session {
    */
   private adoptContext(
     meta: AmspRecord | undefined,
-    modelHasVision: boolean | undefined,
+    inputs: { modelHasVision?: boolean | undefined; modelHasAudio?: boolean | undefined },
     hooks: SessionHooks | undefined,
   ): void {
     if (meta) this.meta = meta as SessionMetaMessage;
-    if (modelHasVision !== undefined) this.modelHasVision = modelHasVision;
+    if (inputs.modelHasVision !== undefined) this.modelHasVision = inputs.modelHasVision;
+    if (inputs.modelHasAudio !== undefined) this.modelHasAudio = inputs.modelHasAudio;
     if (hooks) this.adoptHooks(hooks);
   }
 
@@ -1072,9 +1091,9 @@ export class Session {
     if (!this.engine && !this.metaWritten) {
       // Never ran: no context to close and nothing recorded — the first context is simply
       // assembled again, on the target, and the first run writes that context's meta.
-      const { hooks, modelHasVision, ...first } =
+      const { hooks, modelHasVision, modelHasAudio, ...first } =
         await this.modelSwitch.reassembleInitialContext(target);
-      this.adoptContext(first.sessionMeta, modelHasVision, hooks);
+      this.adoptContext(first.sessionMeta, { modelHasVision, modelHasAudio }, hooks);
       if (first.compaction) this.engineDeps.compaction = first.compaction;
       if (first.maxTurns !== undefined) this.engineDeps.maxTurns = first.maxTurns;
       return "completed";

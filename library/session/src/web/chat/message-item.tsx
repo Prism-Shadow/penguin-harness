@@ -15,6 +15,7 @@ import { Link } from "react-router";
 import type { ReactNode } from "react";
 import {
   AssistantText,
+  AttachmentAudio,
   AttachmentFile,
   AttachmentImage,
   AttachmentList,
@@ -30,6 +31,7 @@ import {
 import {
   S,
   attachmentFileName,
+  attachmentFileUrl,
   formatMessageTime,
   parseSkillsMessage,
   routedUrl,
@@ -37,6 +39,7 @@ import {
   useLocale,
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem, ReconnectItem } from "@prismshadow/penguin-web/internal";
+import { isAudioFileName } from "./audio-clips";
 
 import { MessageFilesCard } from "./message-files-card";
 import { MemoryChangesCard } from "./memory-changes-card";
@@ -83,7 +86,8 @@ function SentMessageMeta({ atMs, copyText }: { atMs: number | undefined; copyTex
  * The images and files a message carried, as the composer showed them: the images as tiles in
  * one row, the files as tiles in the next. `size` is the images' — `md` above a prompt's text,
  * `sm` inside a steer's chip, where both share one row as they did in the composer. A sent file
- * is named by its scratchpad file name; its bytes stay there for the model to open by path.
+ * is named by its scratchpad file name; its bytes stay there for the model to open by path. An
+ * audio file plays from there (PRFC-0041), whether or not the model heard it.
  */
 function SentAttachments({
   images,
@@ -104,9 +108,21 @@ function SentAttachments({
       unavailableLabel={S.chat.imageUnavailable}
     />
   ));
-  const fileTiles = files.map((path, i) => (
-    <AttachmentFile key={`file-${i}`} name={attachmentFileName(path)} />
-  ));
+  const fileTiles = files.map((path, i) => {
+    const name = attachmentFileName(path);
+    const src = isAudioFileName(name) ? attachmentFileUrl(path) : null;
+    return src !== null ? (
+      <AttachmentAudio
+        key={`file-${i}`}
+        name={name}
+        src={src}
+        playLabel={S.chat.playAudio}
+        pauseLabel={S.chat.pauseAudio}
+      />
+    ) : (
+      <AttachmentFile key={`file-${i}`} name={name} />
+    );
+  });
   if (size === "sm") {
     return (
       <AttachmentList>
