@@ -293,8 +293,8 @@ export * from "./components/chat/channel-bubble/channel-bubble";
 
 // W7-A — files: the pointer-drag machine with the resize handle and the split pane built on it,
 // the file tree and its row logic, the read-only file browser, the Files panel's tree and preview
-// panes, the drop overlay, the file menu's rows, the in-place editor, the breadcrumbs and their
-// fit, and the frontmatter helper the Markdown readers share.
+// panes, the media player, the drop overlay, the file menu's rows, the in-place editor, the
+// breadcrumbs and their fit, and the frontmatter helper the Markdown readers share.
 export * from "./components/layout/resize-handle/use-pointer-drag";
 export * from "./components/layout/resize-handle/resize-handle";
 export * from "./components/layout/resize-handle/split-pane";
@@ -302,6 +302,7 @@ export * from "./components/files/file-tree/tree-rows";
 export * from "./components/files/file-tree/file-tree";
 export * from "./components/files/file-browser/file-browser";
 export * from "./components/files/tree-pane/tree-pane";
+export * from "./components/files/media-preview/media-preview";
 export * from "./components/files/preview-pane/preview-pane";
 export * from "./components/files/drop-overlay/drop-overlay";
 export * from "./components/files/workspace-file-menu/workspace-file-menu";

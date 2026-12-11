@@ -8,7 +8,8 @@
  * - The text kinds are read through the bounded text read (lib/text-preview.ts), HTML as its
  *   source — rendering it would take the Files panel's sandboxed frame. A name that says nothing
  *   about its kind (a script with no extension, a LICENSE) is read only when its first bytes look
- *   like text, and offered as a download otherwise. Images and PDFs load from their own URLs.
+ *   like text, and offered as a download otherwise. Images and PDFs load from their own URLs,
+ *   and video and audio stream from theirs into the browser's player.
  * - A relative link in a Markdown file opens its target in place and reveals its row.
  * - Entries the caller `skip`s are never listed; with `stripFrontmatter`, a Markdown preview reads
  *   the body under a leading frontmatter block.
@@ -150,7 +151,7 @@ function DirBrowserBody({
     [files],
   );
 
-  /** Opens a file in the preview pane: the text kinds are read, images and PDFs served by URL. */
+  /** Opens a file in the preview pane: the text kinds are read, images, PDFs and media served by URL. */
   const openFile = useCallback(
     async (path: string): Promise<void> => {
       const name = baseName(path);
@@ -158,7 +159,7 @@ function DirBrowserBody({
       const url = files.fileUrl(path);
       const base = { path, name, url, downloadUrl: files.fileUrl(path, true) };
       const request = ++previewRequest.current;
-      if (kind === "image" || kind === "pdf") {
+      if (kind === "image" || kind === "pdf" || kind === "video" || kind === "audio") {
         // Served from the machine by URL: out of reach, it waits rather than drawing broken.
         setPreview(
           reachRef.current.reading !== null ? { ...base, kind, loading: true } : { ...base, kind },
@@ -280,6 +281,7 @@ function DirBrowserBody({
         emptyDirLabel={S.files.empty}
         truncatedLabel={S.files.previewTruncated}
         unsupportedLabel={S.files.previewUnsupported}
+        unplayableLabel={S.files.previewUnplayable}
         downloadLabel={S.files.download}
         stripFrontmatter={stripFrontmatter}
         resolveRef={resolveRef}

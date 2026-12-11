@@ -297,7 +297,14 @@ const TEXT_EXTS = new Set([
   "gitignore",
   "env",
 ]);
-const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg"]);
+const IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico", "svg"]);
+/**
+ * Played in the browser's own player. Whether a given file plays is the browser's answer — an
+ * `.mov` holding a codec it cannot decode fails once loaded, and the player says so then — so
+ * this lists the containers worth trying, not a promise.
+ */
+const VIDEO_EXTS = new Set(["mp4", "m4v", "webm", "mov", "ogv"]);
+const AUDIO_EXTS = new Set(["mp3", "wav", "m4a", "aac", "ogg", "oga", "opus", "flac"]);
 const HTML_EXTS = new Set(["html", "htm"]);
 
 /**
@@ -305,7 +312,7 @@ const HTML_EXTS = new Set(["html", "htm"]);
  * browser reads such a file's first bytes and treats it as text when they look like text
  * (a Makefile, a LICENSE, a dotfile with no extension).
  */
-export type PreviewKind = "text" | "md" | "image" | "html" | "pdf" | "unknown";
+export type PreviewKind = "text" | "md" | "image" | "html" | "pdf" | "video" | "audio" | "unknown";
 
 /** The lowercased extension, or the whole lowercased name when it has none ("Makefile" → "makefile", ".env" → "env"). */
 export function extOf(name: string): string {
@@ -317,6 +324,8 @@ export function previewKindFor(name: string): PreviewKind {
   const ext = extOf(name);
   if (IMAGE_EXTS.has(ext)) return "image";
   if (ext === "pdf") return "pdf";
+  if (VIDEO_EXTS.has(ext)) return "video";
+  if (AUDIO_EXTS.has(ext)) return "audio";
   if (HTML_EXTS.has(ext)) return "html";
   if (ext === "md") return "md";
   if (TEXT_EXTS.has(ext)) return "text";

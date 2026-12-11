@@ -1,0 +1,124 @@
+// @vitest-environment jsdom
+/**
+ * Video and audio files in the Files panel (library/workspace/src/web/workspace-browser.tsx),
+ * against a Session's Workspace behind the package's fetch fake that lists a video, an audio file
+ * and a file of a type nothing can preview.
+ *
+ * - Given a video, when it is opened, it plays in the browser's player straight from the file's
+ *   content URL, and the panel reads nothing of it first.
+ * - Given an audio file, when it is opened, it plays in the audio player from its content URL.
+ * - Given a video the browser cannot decode, when the player fails, the preview says the browser
+ *   cannot play it and to download it instead — and Download is still in the path row.
+ * - Given a file of a type nothing previews, it still says the type is not supported.
+ */
+import { act, createElement as h } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { AuthProvider, S } from "@prismshadow/penguin-web/internal";
+import { WorkspaceBrowser } from "@prismshadow/penguin-library-workspace/web/workspace-browser";
+import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import type { FetchRequest } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
+
+const SESSION = "session-media";
+const FILES = ["teaser.mp4", "voice.flac", "archive.tar.gz"];
+
+function disk(): { contentReads: () => FetchRequest[] } {
+  const fetch = stubFetch(async ({ method, path, query }) => {
+    if (path === "/api/me") return json(ADMIN_ME);
+    if (path === "/api/me/prefs") return json({ prefs: {} });
+    const base = `/api/sessions/${SESSION}/files`;
+    if (path === base && method === "GET") {
+      return json({
+        path: query.get("path") ?? "",
+        entries: FILES.map((name) => ({
+          name,
+          kind: "file",
+          sizeBytes: 80 * 1024 * 1024,
+          mtime: "2026-12-11T00:00:00Z",
+        })),
+      });
+    }
+    if (path === `${base}/content` && method === "GET") {
+      return new Response(new Uint8Array([0, 1, 2, 3]), {
+        headers: { "content-type": "application/octet-stream", etag: 'W/"1"' },
+      });
+    }
+    return apiError(404, "not_found");
+  });
+  return {
+    contentReads: () =>
+      fetch.requests.filter((r) => r.method === "GET" && r.path.endsWith("/files/content")),
+  };
+}
+
+const panel = () =>
+  h(
+    AuthProvider,
+    null,
+    h(
+      SignedIn,
+      null,
+      h(WorkspaceBrowser, { scope: { kind: "session", sessionId: SESSION }, active: true }),
+    ),
+  );
+
+async function open(name: string): Promise<void> {
+  await mount(panel());
+  await waitFor(() => document.querySelector(`[data-tree-path="${name}"]`) !== null);
+  await click(document.querySelector(`[data-tree-path="${name}"]`)!);
+}
+
+const player = () => document.querySelector<HTMLMediaElement>("video, audio");
+const contentPath = (src: string | null) =>
+  src === null ? null : new URL(src, "http://localhost").searchParams.get("path");
+
+afterEach(async () => {
+  await unmountAll();
+  vi.unstubAllGlobals();
+});
+
+describe("a media file in the Files panel", () => {
+  it("plays a video straight from its content URL, read by nothing first", async () => {
+    const files = disk();
+    await open("teaser.mp4");
+    await waitFor(() => player() !== null);
+
+    const video = player()!;
+    expect(video.tagName).toBe("VIDEO");
+    expect(video.controls).toBe(true);
+    expect(contentPath(video.getAttribute("src"))).toBe("teaser.mp4");
+    expect(files.contentReads()).toEqual([]);
+  });
+
+  it("plays an audio file in the audio player", async () => {
+    disk();
+    await open("voice.flac");
+    await waitFor(() => player() !== null);
+
+    expect(player()!.tagName).toBe("AUDIO");
+    expect(contentPath(player()!.getAttribute("src"))).toBe("voice.flac");
+  });
+
+  it("says to download instead when the browser cannot play the video", async () => {
+    disk();
+    await open("teaser.mp4");
+    await waitFor(() => player() !== null);
+
+    await act(async () => {
+      player()!.dispatchEvent(new Event("error"));
+    });
+
+    expect(player()).toBeNull();
+    expect(document.body.textContent).toContain(S.files.previewUnplayable);
+    expect(document.querySelector(`a[aria-label="${S.files.download}"]`)).not.toBeNull();
+  });
+
+  it("still calls a type nothing previews unsupported", async () => {
+    disk();
+    await open("archive.tar.gz");
+    await waitFor(() => document.body.textContent?.includes(S.files.previewUnsupported) === true);
+    expect(player()).toBeNull();
+  });
+});
