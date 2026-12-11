@@ -275,7 +275,11 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
 
   it("keeps the machine picker in its place while the machine drops out of reach and comes back", async () => {
     const { server } = await serverWithCharts(false);
-    const picker = watchText(PICKER);
+    // The words the picker shows: its value, not the select's icon beside it.
+    const picker = watchText(
+      PICKER,
+      (node) => node.querySelector('[data-slot="select-value"]')?.textContent?.trim() ?? "",
+    );
     await openPage();
     await waitFor(() => hasButton(en.plugins.viewMachine) && textOf(COUNT) !== null, 40);
     const controls = headerControls();
