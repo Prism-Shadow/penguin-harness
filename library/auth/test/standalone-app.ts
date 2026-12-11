@@ -241,6 +241,7 @@ export async function createAuthTestApp(options: AuthTestAppOptions = {}): Promi
       fixedUploadLimits: {
         attachmentMaxCount: MAX_ATTACHMENT_COUNT,
         imageMaxMb: INLINE_IMAGE_MAX_MB,
+        imageMaxCount: 20,
         attachmentLimitMinMb: MIN_ATTACHMENT_MB,
         attachmentLimitMaxMb: MAX_ATTACHMENT_MB,
       },

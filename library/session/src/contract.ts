@@ -288,14 +288,15 @@ export interface SteerRequest {
    * instead, exactly as it would a Prompt's images. At least one of `text` / `images` /
    * `files` must be non-empty.
    */
-  images?: string[];
+  images?: (string | { uploadId: string })[];
   /**
    * File attachments riding the steering message — the same shape, caps and handling as a
    * task input's `{type:"file"}` parts: written into the Session scratchpad and delivered
    * as `[attached file: <path>]` lines on the `[user_steering]` text, so a file-only draft
    * steers exactly like an image-only one instead of falling back to the follow-up queue.
+   * An image or a file may name a staged upload (`{ uploadId }`), as a task input's part can.
    */
-  files?: { fileName: string; dataUrl: string }[];
+  files?: ({ fileName: string; dataUrl: string } | { fileName: string; uploadId: string })[];
 }
 
 /**

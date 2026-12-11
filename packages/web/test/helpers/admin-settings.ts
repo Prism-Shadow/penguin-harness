@@ -23,6 +23,7 @@ export const ADMIN_ME: MeResponse = {
     attachmentTotalMb: 120,
     attachmentMaxCount: 10,
     imageMaxMb: 5,
+    imageMaxCount: 20,
     attachmentLimitMinMb: 1,
     attachmentLimitMaxMb: 1024,
   },

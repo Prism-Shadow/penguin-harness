@@ -5333,6 +5333,23 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** A paste too long for the text box, attached as a text file instead. */
     longPasteAttached: (name: string): string =>
       `The pasted text was long, so it was attached as ${name}.`,
+    /** Toast: a picked batch went past the per-message image count; the rest were not added. */
+    tooManyImages: (max: number, dropped: number): string =>
+      `A message can carry at most ${max} images; ${dropped} more were not attached.`,
+    /** Toast: a picked batch went past the per-message file count; the rest were not added. */
+    tooManyFiles: (max: number, dropped: number): string =>
+      `A message can carry at most ${max} files; ${dropped} more were not attached.`,
+    /** Toast on send while an attachment is still being processed or uploaded. */
+    attachmentsPending: "Attachments are still processing or uploading; send once they finish.",
+    /** Toast on send while an attachment stopped on an error. */
+    attachmentsFailed: "Some attachments did not upload; retry or remove them before sending.",
+    /** A staged tile's state, for its hint and accessible name. */
+    attachmentProcessing: "Processing",
+    attachmentUploading: (percent: number): string => `Uploading ${percent}%`,
+    attachmentUnreadable: "This image can't be read",
+    attachmentUploadFailed: "Upload failed; click to retry",
+    attachmentRefused: (reason: string): string => `Upload refused: ${reason}`,
+    retryUpload: "Retry upload",
     goalMode: "Goal mode",
     goalModeDesc: "Loop until the goal completes",
     goalBudgetLabel: "Token budget",

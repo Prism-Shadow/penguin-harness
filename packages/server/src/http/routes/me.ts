@@ -18,6 +18,7 @@ import { Config, Desktop } from "../../hmr/capabilities.js";
 import {
   INLINE_IMAGE_MAX_MB,
   MAX_ATTACHMENT_COUNT,
+  MAX_IMAGE_COUNT,
   MAX_ATTACHMENT_MB,
   MIN_ATTACHMENT_MB,
 } from "@prismshadow/penguin-library-setting/attachment-limits";
@@ -107,6 +108,7 @@ export class MeRoutes {
       fixedUploadLimits: {
         attachmentMaxCount: MAX_ATTACHMENT_COUNT,
         imageMaxMb: INLINE_IMAGE_MAX_MB,
+        imageMaxCount: MAX_IMAGE_COUNT,
         attachmentLimitMinMb: MIN_ATTACHMENT_MB,
         attachmentLimitMaxMb: MAX_ATTACHMENT_MB,
       },

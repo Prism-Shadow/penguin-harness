@@ -2611,6 +2611,13 @@ export const en: GalleryStrings = {
       failed: "Failed to load",
       failedHint:
         "An image that cannot load keeps a square tile with the image glyph, and says why on hover.",
+      states: "Processing and uploading",
+      statesHint:
+        "A staged tile spins while it is processed, fills a ring as it uploads, and shows an alert mark when it fails, with the reason on hover; a retryable failure retries on click.",
+      processing: "Processing",
+      uploading: "Uploading 40%",
+      uploadFailed: "Upload failed; click to retry",
+      unreadable: "This image can't be read",
       reset: "Restore every attachment",
       imageAlt: "Image uploaded by user",
       removeImage: "Remove image",

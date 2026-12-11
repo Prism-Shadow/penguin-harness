@@ -771,13 +771,11 @@ export function DraftView({
       removeDraftSession(userId, projectId, draftId);
       return;
     }
-    if (uploads) {
-      uploads.images = [];
-      uploads.files = [];
-    }
+    // The server consumed what the message named on its machine; anything sent inline is dropped.
+    uploads?.tray.clear({ consumedOn: workspaceMachine });
     if (modelRef) saveDraft(draftKey(userId, projectId), { modelRef });
     else clearDraft(draftKey(userId, projectId));
-  }, [cancelPendingSave, userId, projectId, draftId, modelRef, uploads]);
+  }, [cancelPendingSave, userId, projectId, draftId, modelRef, uploads, workspaceMachine]);
 
   const selectAgent = (a: AgentSummary) => {
     setAgentId(a.agentId);

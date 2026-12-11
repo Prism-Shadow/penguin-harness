@@ -1,0 +1,488 @@
+/**
+ * The composer's attachments as a store: every image and file staged in one draft, each with its
+ * own state, from the moment it is picked to the moment the message that carries it is accepted.
+ *
+ * A picked image becomes a tile at once (`processing`), is decoded and normalized off the main
+ * thread (prepare-image.ts), then uploaded on its own (`uploading`, with progress) to the server
+ * the conversation runs on (stage-upload.ts), and is `ready` once the server holds it. A file
+ * skips the image step. Anything that fails stops at `error` with its reason; an upload that
+ * failed can be retried. A message names a ready item by its upload id; an item whose upload
+ * lives on another server than the message's target (a draft moved to another machine, a
+ * hand-off), or whose server has no staging at all, goes inline as a data URL instead.
+ *
+ * It is a plain object outside React, with a subscribe/snapshot pair for useSyncExternalStore,
+ * because its work outlives a render: a parked draft (draft-uploads.ts) keeps its tray, and an
+ * upload that finishes while the composer is unmounted lands in it all the same.
+ *
+ * The heavy edges — decoding and the network — are ports, so the tray's rules can be exercised
+ * with fakes: a picked batch is tiled before any image is touched, the per-message caps refuse
+ * the excess at intake, and a refused upload says why.
+ */
+import type { UploadLimits } from "@prismshadow/penguin-server/api";
+import { MB_BYTES } from "../upload-limits";
+import { IMAGE_SOURCE_MAX_MB } from "./image-plan";
+import { prepareImage, type PreparedImage } from "./prepare-image";
+import { StageError, stageUpload, unstage, type UploadKind } from "./stage-upload";
+
+export type TrayItemState = "processing" | "uploading" | "ready" | "error";
+
+/**
+ * Why an item stopped: `unreadable` (the browser could not decode the image — not retryable),
+ * `too_large` (over a per-file ceiling the server named), `refused` (another reason the server
+ * named, in `message`), `network` (no answer).
+ */
+export type TrayErrorReason = "unreadable" | "too_large" | "refused" | "network";
+
+interface TrayItemBase {
+  /** This tray's key for the item (stable across state changes). */
+  readonly id: string;
+  readonly name: string;
+  readonly state: TrayItemState;
+  /** Upload progress, 0..1, meaningful while `uploading`. */
+  readonly progress: number;
+  readonly error: { reason: TrayErrorReason; message?: string } | null;
+  /** The bytes to send (an image's normalized copy); null for content restored as a URL. */
+  readonly blob: Blob | null;
+  /** Content restored from a recalled message: a `data:` (or, for an image, http(s)) URL. */
+  readonly url: string | null;
+  /** Where the bytes are staged, once they are. */
+  readonly upload: { server: string | null; uploadId: string } | null;
+  /** The server the item was added for: where it uploads, and retries. */
+  readonly server: string | null;
+}
+
+export interface TrayImage extends TrayItemBase {
+  readonly kind: "image";
+  /** The tile's picture: a small thumbnail, or the restored URL; null until it is made. */
+  readonly thumbUrl: string | null;
+  /** The lightbox's picture. */
+  readonly fullUrl: string | null;
+}
+
+export interface TrayFile extends TrayItemBase {
+  readonly kind: "file";
+  /** Its size in bytes, for the tile. */
+  readonly size: number;
+  /** Its media type, for the upload and the inline fallback. */
+  readonly type: string;
+}
+
+export type TrayItem = TrayImage | TrayFile;
+
+export interface TraySnapshot {
+  readonly images: readonly TrayImage[];
+  readonly files: readonly TrayFile[];
+}
+
+/** What the tray needs from the conversation it was picked into. */
+export interface IntakeContext {
+  /** The server the conversation runs on (null: this one). */
+  server: string | null;
+  limits: UploadLimits;
+  /** Says why some of a batch was not taken; called once per kind of refusal. */
+  refuse: (refusal: IntakeRefusal) => void;
+}
+
+/** A batch the tray did not take all of, and why. */
+export type IntakeRefusal =
+  | { kind: "too_many_images"; max: number; dropped: number }
+  | { kind: "too_many_files"; max: number; dropped: number }
+  | { kind: "too_large"; name: string; limitMb: number };
+
+/** The parts of a message the tray contributes, in the shapes the task and steer routes take. */
+export type ImagePart = { uploadId: string } | { imageUrl: string };
+export type FilePart =
+  { fileName: string; uploadId: string } | { fileName: string; dataUrl: string };
+
+/** The tray's edges, swapped for fakes in tests. */
+export interface TrayPorts {
+  prepare(source: Blob): Promise<PreparedImage>;
+  stage(
+    blob: Blob,
+    meta: { kind: UploadKind; name: string; type: string },
+    server: string | null,
+    onProgress: (fraction: number) => void,
+    signal: AbortSignal,
+  ): Promise<{ uploadId: string }>;
+  unstage(uploadId: string, server: string | null): void;
+  /** Releases an object URL the tray made (a thumbnail, a lightbox picture). */
+  revoke(url: string): void;
+  readDataUrl(blob: Blob): Promise<string>;
+}
+
+function readDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("read"));
+    reader.onerror = () => reject(reader.error ?? new Error("read"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+const BROWSER_PORTS: TrayPorts = {
+  prepare: prepareImage,
+  stage: stageUpload,
+  unstage,
+  revoke: (url) => {
+    if (url.startsWith("blob:")) URL.revokeObjectURL(url);
+  },
+  readDataUrl,
+};
+
+/** Approximate decoded size of a base64 data URL (a restored file's tile; display only). */
+function dataUrlBytes(dataUrl: string): number {
+  const body = dataUrl.slice(dataUrl.indexOf(",") + 1).replace(/[=\s]+/g, "");
+  return Math.floor((body.length * 3) / 4);
+}
+
+/** A data URL's media type (`data:<type>;base64,…`). */
+function dataUrlType(dataUrl: string): string {
+  const m = /^data:([^;,]*)/.exec(dataUrl);
+  return m?.[1] ?? "";
+}
+
+let sequence = 0;
+const nextId = () => `att-${++sequence}`;
+
+/** Progress is drawn in whole steps: a repaint per percent of a fast upload is wasted work. */
+const PROGRESS_STEP = 0.05;
+
+export class AttachmentTray {
+  #images: TrayImage[] = [];
+  #files: TrayFile[] = [];
+  #snapshot: TraySnapshot = { images: [], files: [] };
+  readonly #listeners = new Set<() => void>();
+  readonly #aborts = new Map<string, AbortController>();
+
+  constructor(private readonly ports: TrayPorts = BROWSER_PORTS) {}
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+
+  getSnapshot = (): TraySnapshot => this.#snapshot;
+
+  /** Nothing staged at all. */
+  get isEmpty(): boolean {
+    return this.#images.length === 0 && this.#files.length === 0;
+  }
+
+  /** Items still being processed or uploaded: a message cannot carry them yet. */
+  get busy(): number {
+    return this.#all().filter((i) => i.state === "processing" || i.state === "uploading").length;
+  }
+
+  /** Items that stopped on an error: removed or retried before a send. */
+  get failed(): number {
+    return this.#all().filter((i) => i.state === "error").length;
+  }
+
+  #all(): TrayItem[] {
+    return [...this.#images, ...this.#files];
+  }
+
+  #emit(): void {
+    this.#snapshot = { images: this.#images, files: this.#files };
+    for (const listener of this.#listeners) listener();
+  }
+
+  #patch(id: string, patch: Partial<TrayImage> | Partial<TrayFile>): void {
+    const images = this.#images.map((i) => (i.id === id ? ({ ...i, ...patch } as TrayImage) : i));
+    const files = this.#files.map((f) => (f.id === id ? ({ ...f, ...patch } as TrayFile) : f));
+    this.#images = images;
+    this.#files = files;
+    this.#emit();
+  }
+
+  #find(id: string): TrayItem | undefined {
+    return this.#all().find((i) => i.id === id);
+  }
+
+  /**
+   * Takes picked images: each becomes a tile right away, before anything is decoded, and is then
+   * processed and uploaded in the background. Past the per-message count, the rest are refused
+   * (one refusal for the lot); an original past IMAGE_SOURCE_MAX_MB is refused by name.
+   */
+  addImages(files: readonly File[], ctx: IntakeContext): void {
+    const room = Math.max(0, ctx.limits.imageMaxCount - this.#images.length);
+    const sized: File[] = [];
+    for (const file of files) {
+      if (file.size > IMAGE_SOURCE_MAX_MB * MB_BYTES) {
+        ctx.refuse({ kind: "too_large", name: file.name, limitMb: IMAGE_SOURCE_MAX_MB });
+      } else sized.push(file);
+    }
+    const taken = sized.slice(0, room);
+    if (sized.length > taken.length) {
+      ctx.refuse({
+        kind: "too_many_images",
+        max: ctx.limits.imageMaxCount,
+        dropped: sized.length - taken.length,
+      });
+    }
+    if (taken.length === 0) return;
+    const added: TrayImage[] = taken.map((file) => ({
+      kind: "image",
+      id: nextId(),
+      name: file.name || "image",
+      state: "processing",
+      progress: 0,
+      error: null,
+      blob: null,
+      url: null,
+      upload: null,
+      server: ctx.server,
+      thumbUrl: null,
+      fullUrl: null,
+    }));
+    this.#images = [...this.#images, ...added];
+    this.#emit();
+    added.forEach((item, i) => void this.#prepareThenUpload(item.id, taken[i]!));
+  }
+
+  /**
+   * Takes picked files: past the per-file ceiling a file is refused by name, past the per-message
+   * count the rest are refused together; the others upload in the background.
+   */
+  addFiles(files: Iterable<File>, ctx: IntakeContext): void {
+    const room = Math.max(0, ctx.limits.attachmentMaxCount - this.#files.length);
+    const sized: File[] = [];
+    for (const file of files) {
+      if (file.size > ctx.limits.attachmentMaxMb * MB_BYTES) {
+        ctx.refuse({ kind: "too_large", name: file.name, limitMb: ctx.limits.attachmentMaxMb });
+      } else sized.push(file);
+    }
+    const taken = sized.slice(0, room);
+    if (sized.length > taken.length) {
+      ctx.refuse({
+        kind: "too_many_files",
+        max: ctx.limits.attachmentMaxCount,
+        dropped: sized.length - taken.length,
+      });
+    }
+    if (taken.length === 0) return;
+    const added: TrayFile[] = taken.map((file) => ({
+      kind: "file",
+      id: nextId(),
+      name: file.name,
+      size: file.size,
+      type: file.type,
+      state: "uploading",
+      progress: 0,
+      error: null,
+      blob: file,
+      url: null,
+      upload: null,
+      server: ctx.server,
+    }));
+    this.#files = [...this.#files, ...added];
+    this.#emit();
+    for (const item of added) void this.#upload(item.id);
+  }
+
+  /**
+   * Puts a recalled message's attachments back, in front of what is staged: they were composed
+   * first. They come back as URLs, already whole, so they are ready at once and go inline.
+   */
+  restore(recalled: {
+    images: readonly string[];
+    files: readonly { fileName: string; dataUrl: string }[];
+  }): void {
+    const images: TrayImage[] = recalled.images.map((url) => ({
+      kind: "image",
+      id: nextId(),
+      name: "image",
+      state: "ready",
+      progress: 1,
+      error: null,
+      blob: null,
+      url,
+      upload: null,
+      server: null,
+      thumbUrl: url,
+      fullUrl: url,
+    }));
+    const files: TrayFile[] = recalled.files.map((f) => ({
+      kind: "file",
+      id: nextId(),
+      name: f.fileName,
+      size: dataUrlBytes(f.dataUrl),
+      type: dataUrlType(f.dataUrl),
+      state: "ready",
+      progress: 1,
+      error: null,
+      blob: null,
+      url: f.dataUrl,
+      upload: null,
+      server: null,
+    }));
+    if (images.length === 0 && files.length === 0) return;
+    this.#images = [...images, ...this.#images];
+    this.#files = [...files, ...this.#files];
+    this.#emit();
+  }
+
+  /** Takes one item back: its work stops, its staged copy is dropped, its pictures released. */
+  remove(id: string): void {
+    const item = this.#find(id);
+    if (!item) return;
+    this.#release(item, true);
+    this.#images = this.#images.filter((i) => i.id !== id);
+    this.#files = this.#files.filter((f) => f.id !== id);
+    this.#emit();
+  }
+
+  /** Every file goes (goal mode takes images only); their staged copies are dropped. */
+  removeFiles(): void {
+    if (this.#files.length === 0) return;
+    for (const f of this.#files) this.#release(f, true);
+    this.#files = [];
+    this.#emit();
+  }
+
+  /**
+   * Empties the tray once a message carrying it was accepted. The server consumed the staged
+   * copies it named; any it did not (an item sent inline) is dropped here.
+   */
+  clear(sent: { consumedOn: string | null } | null = null): void {
+    for (const item of this.#all()) {
+      const consumed =
+        sent !== null && item.upload !== null && item.upload.server === sent.consumedOn;
+      this.#release(item, !consumed);
+    }
+    this.#images = [];
+    this.#files = [];
+    this.#emit();
+  }
+
+  /** Throws everything away, staged copies included (a discarded draft, an unmounted composer that owned its tray). */
+  dispose(): void {
+    this.clear(null);
+  }
+
+  /** Retries a failed upload (an image that could not be decoded has nothing to retry). */
+  retry(id: string): void {
+    const item = this.#find(id);
+    if (!item || item.state !== "error" || item.blob === null) return;
+    this.#patch(id, { state: "uploading", progress: 0, error: null });
+    void this.#upload(id);
+  }
+
+  #release(item: TrayItem, unstageIt: boolean): void {
+    this.#aborts.get(item.id)?.abort();
+    this.#aborts.delete(item.id);
+    if (unstageIt && item.upload) this.ports.unstage(item.upload.uploadId, item.upload.server);
+    if (item.kind === "image") {
+      for (const url of new Set([item.thumbUrl, item.fullUrl])) {
+        if (url && url !== item.url) this.ports.revoke(url);
+      }
+    }
+  }
+
+  async #prepareThenUpload(id: string, source: File): Promise<void> {
+    let prepared: PreparedImage;
+    try {
+      prepared = await this.ports.prepare(source);
+    } catch {
+      if (this.#find(id)) this.#patch(id, { state: "error", error: { reason: "unreadable" } });
+      return;
+    }
+    if (!this.#find(id)) {
+      // Removed while it was being prepared.
+      this.ports.revoke(prepared.thumbUrl);
+      this.ports.revoke(prepared.fullUrl);
+      return;
+    }
+    this.#patch(id, {
+      blob: prepared.blob,
+      thumbUrl: prepared.thumbUrl,
+      fullUrl: prepared.fullUrl,
+      state: "uploading",
+      progress: 0,
+    });
+    await this.#upload(id);
+  }
+
+  async #upload(id: string): Promise<void> {
+    const item = this.#find(id);
+    if (!item || item.blob === null) return;
+    const abort = new AbortController();
+    this.#aborts.set(id, abort);
+    let shown = 0;
+    try {
+      const { uploadId } = await this.ports.stage(
+        item.blob,
+        {
+          kind: item.kind,
+          name: item.name,
+          type: item.kind === "image" ? item.blob.type : item.type,
+        },
+        item.server,
+        (fraction) => {
+          if (fraction - shown >= PROGRESS_STEP && this.#find(id)) {
+            shown = fraction;
+            this.#patch(id, { progress: fraction });
+          }
+        },
+        abort.signal,
+      );
+      if (!this.#find(id)) {
+        // Removed while it uploaded: the server holds a copy nothing will name.
+        this.ports.unstage(uploadId, item.server);
+        return;
+      }
+      this.#patch(id, {
+        state: "ready",
+        progress: 1,
+        upload: { server: item.server, uploadId },
+      });
+    } catch (err) {
+      if (!this.#find(id) || abort.signal.aborted) return;
+      if (err instanceof StageError && err.kind === "unsupported") {
+        // A server without staging: the bytes go inline with the message, as they always did.
+        this.#patch(id, { state: "ready", progress: 1 });
+        return;
+      }
+      const error =
+        err instanceof StageError && err.kind === "refused"
+          ? err.code === "image_too_large" || err.code === "file_too_large"
+            ? { reason: "too_large" as const, message: err.message }
+            : { reason: "refused" as const, message: err.message }
+          : { reason: "network" as const };
+      this.#patch(id, { state: "error", error });
+    } finally {
+      if (this.#aborts.get(id) === abort) this.#aborts.delete(id);
+    }
+  }
+
+  /**
+   * The images as a message to `target` names them: by upload id where they are staged on that
+   * server, inline otherwise. Only ready items; call when `busy` and `failed` are both zero.
+   */
+  async imageParts(target: string | null): Promise<ImagePart[]> {
+    const parts: ImagePart[] = [];
+    for (const item of this.#images) {
+      if (item.state !== "ready") continue;
+      if (item.upload && item.upload.server === target)
+        parts.push({ uploadId: item.upload.uploadId });
+      else if (item.blob) parts.push({ imageUrl: await this.ports.readDataUrl(item.blob) });
+      else if (item.url) parts.push({ imageUrl: item.url });
+    }
+    return parts;
+  }
+
+  /** The files as a message to `target` names them (see imageParts). */
+  async fileParts(target: string | null): Promise<FilePart[]> {
+    const parts: FilePart[] = [];
+    for (const item of this.#files) {
+      if (item.state !== "ready") continue;
+      if (item.upload && item.upload.server === target) {
+        parts.push({ fileName: item.name, uploadId: item.upload.uploadId });
+      } else if (item.blob) {
+        parts.push({ fileName: item.name, dataUrl: await this.ports.readDataUrl(item.blob) });
+      } else if (item.url) parts.push({ fileName: item.name, dataUrl: item.url });
+    }
+    return parts;
+  }
+}

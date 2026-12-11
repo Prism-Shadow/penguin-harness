@@ -81,6 +81,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ChangeEvent,
   type ClipboardEvent,
   type KeyboardEvent,
@@ -98,6 +99,7 @@ import type {
   RecalledMessageResponse,
   SessionSandbox,
   SessionStatus,
+  SteerRequest,
 } from "@prismshadow/penguin-server/api";
 import type { SkillMetadataItem, TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import {
@@ -105,6 +107,7 @@ import {
   AttachmentFile,
   AttachmentImage,
   AttachmentList,
+  type AttachmentStatus,
   CheckIcon,
   ChevronDown,
   Chip,
@@ -130,6 +133,7 @@ import {
 } from "@prismshadow/penguin-ui";
 
 import {
+  AttachmentTray,
   BOOK_ICON,
   S,
   agentDisplayName,
@@ -141,7 +145,6 @@ import {
   localizedShortText,
   longPasteFileName,
   skillSlashItems,
-  splitBySize,
   splitDroppedFiles,
   useAgentAvatarSrc,
   useAuth,
@@ -164,7 +167,10 @@ import {
 import type {
   ComposerReference,
   DraftUploads,
+  IntakeRefusal,
   PermissionPick,
+  TrayFile,
+  TrayImage,
 } from "@prismshadow/penguin-web/internal";
 
 import { useDictation } from "./voice/dictation";
@@ -423,39 +429,62 @@ interface SlashCommand {
 }
 
 /**
- * One file attachment staged in the composer. `dataUrl` is the base64 `data:` URL sent as the
- * task input's `file` part; `name` / `size` only feed the chip (the server decides the name the
- * file actually gets on disk).
+ * The upload caps are not compiled in here: they are admin-settable and arrive on `/api/me` (see
+ * state/auth uploadLimits), so the tray's intake check and the server's cannot drift apart and the
+ * toast can name the number actually in force. The attachments themselves live in an
+ * AttachmentTray (lib/attachment-tray): each image is normalized off the main thread and every
+ * attachment uploads on its own before the message that names it.
  */
-interface Attachment {
-  name: string;
-  size: number;
-  dataUrl: string;
+
+/** The toast for a batch the tray did not take all of. */
+function refusalText(refusal: IntakeRefusal): string {
+  switch (refusal.kind) {
+    case "too_many_images":
+      return S.chat.tooManyImages(refusal.max, refusal.dropped);
+    case "too_many_files":
+      return S.chat.tooManyFiles(refusal.max, refusal.dropped);
+    case "too_large":
+      return S.chat.attachmentTooLarge(refusal.name, refusal.limitMb);
+  }
 }
 
 /**
- * The upload caps are no longer compiled in here: they are admin-settable and arrive on
- * `/api/me` (see state/auth uploadLimits), so this check and the server's cannot drift apart and
- * the toast can name the number actually in force. Enforcing it client-side at all is still
- * worth it — an oversize pick is refused before the file is read, instead of costing the user a
- * base64 encode, an upload 33% larger than the file, and a 413 to learn the same thing. The
- * partition itself lives in lib/upload-limits (splitBySize), shared with the image intake.
+ * A staged tile's status line, or undefined once it is ready. A refusal over a per-file ceiling
+ * is said with the number in force (the server's own sentence is English); any other refusal
+ * carries the server's words.
  */
-
-/** Reads one file as a base64 data URL; resolves to null on a read error rather than rejecting, so one unreadable file cannot drop the rest of the batch. */
-function readDataUrl(file: File): Promise<string | null> {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
-    reader.onerror = () => resolve(null);
-    reader.readAsDataURL(file);
-  });
-}
-
-/** Approximate decoded byte size of a base64 data URL (for the recalled attachment's chip; display only). */
-function dataUrlBytes(dataUrl: string): number {
-  const body = dataUrl.slice(dataUrl.indexOf(",") + 1).replace(/[=\s]+/g, "");
-  return Math.floor((body.length * 3) / 4);
+function trayStatus(
+  item: TrayImage | TrayFile,
+  limitMb: number,
+  retry: () => void,
+): AttachmentStatus | undefined {
+  switch (item.state) {
+    case "ready":
+      return undefined;
+    case "processing":
+      return { state: "processing", label: S.chat.attachmentProcessing };
+    case "uploading":
+      return {
+        state: "uploading",
+        progress: item.progress,
+        label: S.chat.attachmentUploading(Math.round(item.progress * 100)),
+      };
+    case "error": {
+      const reason = item.error?.reason;
+      if (reason === "unreadable") return { state: "error", label: S.chat.attachmentUnreadable };
+      if (reason === "too_large") {
+        return { state: "error", label: S.chat.attachmentTooLarge(item.name, limitMb) };
+      }
+      if (reason === "refused") {
+        return {
+          state: "error",
+          label: S.chat.attachmentRefused(item.error?.message ?? ""),
+          onRetry: retry,
+        };
+      }
+      return { state: "error", label: S.chat.attachmentUploadFailed, onRetry: retry };
+    }
+  }
 }
 
 /** One-line summary of a queued steering message: its text, then image/file counts for what the text cannot show. */
@@ -528,19 +557,18 @@ function QueuedMessageLine({
 }
 
 /**
- * Appends the draft's attachments to a task input — images first (in pick order), then files.
- * One place, because every send path submits the same draft: the normal send, the follow-up
- * queue, the @ handoff and the `/model` switch.
+ * Appends the draft's attachments to a task input — images first (in pick order), then files —
+ * as a message to `target` names them: by upload id where they are staged there, inline
+ * otherwise. One place, because every send path submits the same draft: the normal send, the
+ * follow-up queue, the @ handoff and the `/model` switch.
  */
-function appendAttachmentParts(
+async function appendAttachmentParts(
   input: TaskInputPart[],
-  images: string[],
-  attachments: Attachment[],
-): void {
-  for (const url of images) input.push({ type: "image_url", imageUrl: url });
-  for (const file of attachments) {
-    input.push({ type: "file", fileName: file.name, dataUrl: file.dataUrl });
-  }
+  tray: AttachmentTray,
+  target: string | null,
+): Promise<void> {
+  for (const part of await tray.imageParts(target)) input.push({ type: "image_url", ...part });
+  for (const part of await tray.fileParts(target)) input.push({ type: "file", ...part });
 }
 
 /**
@@ -679,8 +707,8 @@ export function ChatInput({
    */
   onSteer?: (
     text: string,
-    images: string[],
-    files: { fileName: string; dataUrl: string }[],
+    images: SteerRequest["images"],
+    files: SteerRequest["files"],
   ) => Promise<"queued" | "not_running" | "failed">;
   /**
    * Count of steering messages already visible in the message stream: the queued hint stays
@@ -958,17 +986,14 @@ export function ChatInput({
   /** Live text mirror for slash-command run() closures (the commands memo deliberately doesn't depend on text). */
   const textRef = useRef(text);
   textRef.current = text;
-  const [images, setImages] = useState<string[]>(() => draftUploads?.images ?? []);
-  // File attachments picked from the "+" menu (any type): held as base64 data URLs, exactly
-  // like images — a draft has no Session yet, so there is nothing to upload them to ahead of
-  // time; they travel with the task request and the server files them into the scratchpad.
-  const [attachments, setAttachments] = useState<Attachment[]>(() => draftUploads?.files ?? []);
-  useLayoutEffect(() => {
-    if (draftUploads) {
-      draftUploads.images = images;
-      draftUploads.files = attachments;
-    }
-  }, [images, attachments, draftUploads]);
+  // Staged images and files (the "+" menu, paste, drop): a draft keeps its tray while parked, so
+  // its uploads carry on; any other composer owns one for its life and drops it on unmount.
+  const [tray] = useState(() => draftUploads?.tray ?? new AttachmentTray());
+  useEffect(
+    () => (draftUploads?.tray === tray ? undefined : () => tray.dispose()),
+    [tray, draftUploads],
+  );
+  const { images, files: attachments } = useSyncExternalStore(tray.subscribe, tray.getSnapshot);
   /**
    * Quotations staged from the Files panel. Held here rather than in the draft cache, exactly
    * like attachments: what they quote is a file on disk that may have moved on by the time a
@@ -1151,10 +1176,10 @@ export function ChatInput({
         // Images ride a goal's round-1 message, file attachments do not — the server refuses
         // those, so clear them or canSend would stay silently false with the objective looking
         // ready.
-        setAttachments([]);
+        tray.removeFiles();
       }
     },
-    [onHandoffTargetChange, onPendingModelChange],
+    [onHandoffTargetChange, onPendingModelChange, tray],
   );
 
   // Mid-run steering: while running, Enter/send queues the text **and the attached images
@@ -1273,20 +1298,10 @@ export function ChatInput({
     setText(merged);
     onTextChange?.(merged);
     setCaret(merged.length);
-    if (r.images.length > 0) setImages((prev) => [...r.images, ...prev]);
-    if (r.files.length > 0) {
-      // A goal draft cannot carry the restored files — release the staged chip rather than
-      // strand them behind a dead Send (why: see mergeRecalledDraft).
-      if (dropGoal) toggleGoal(false);
-      setAttachments((prev) => [
-        ...r.files.map((f) => ({
-          name: f.fileName,
-          size: dataUrlBytes(f.dataUrl),
-          dataUrl: f.dataUrl,
-        })),
-        ...prev,
-      ]);
-    }
+    // A goal draft cannot carry the restored files — release the staged chip rather than
+    // strand them behind a dead Send (why: see mergeRecalledDraft).
+    if (r.files.length > 0 && dropGoal) toggleGoal(false);
+    tray.restore({ images: r.images, files: r.files });
     requestAnimationFrame(() => {
       const el = textareaRef.current;
       if (!el) return;
@@ -1781,11 +1796,13 @@ export function ChatInput({
         const goalInput: TaskInputPart[] = [
           { type: "text", text: buildSkillsMessage(selectedSkills, t) },
         ];
-        for (const url of images) goalInput.push({ type: "image_url", imageUrl: url });
+        for (const part of await tray.imageParts(machineId)) {
+          goalInput.push({ type: "image_url", ...part });
+        }
         const ok = await onSend(goalInput, { budget: goalBudget! });
         if (ok) {
           setText("");
-          setImages([]);
+          tray.clear({ consumedOn: machineId });
           setSelectedSkills([]);
           setSteeringSkills([]);
           toggleGoal(false);
@@ -1825,9 +1842,12 @@ export function ChatInput({
     const body = buildSkillsMessage(selectedSkills, bodyText);
     const input: TaskInputPart[] = [];
     if (body) input.push({ type: "text", text: body });
-    appendAttachmentParts(input, images, attachments);
+    // A hand-off goes to this server's Agents wherever this conversation runs; everything else
+    // goes where it runs.
+    const destination = target ? null : machineId;
     setBusy(true);
     try {
+      await appendAttachmentParts(input, tray, destination);
       const ok = target
         ? await onHandoff!(target, input)
         : switchModel
@@ -1839,8 +1859,7 @@ export function ChatInput({
       // Only clear the draft after a successful send: on failure (network / conflict / server error) keep the user's input and attachments.
       if (ok) {
         setText("");
-        setImages([]);
-        setAttachments([]);
+        tray.clear({ consumedOn: destination });
         setReferences([]);
         setTarget(null);
         setPendingModel(null);
@@ -1854,6 +1873,16 @@ export function ChatInput({
   };
 
   const send = async () => {
+    // A message names its attachments once they are uploaded: one still on its way, or one that
+    // failed, is said out loud rather than sent without.
+    if (tray.busy > 0) {
+      toastInfo(S.chat.attachmentsPending);
+      return;
+    }
+    if (tray.failed > 0) {
+      toastError(S.chat.attachmentsFailed);
+      return;
+    }
     if (running) {
       // Interrupt branch: the whole draft goes out through the normal composition path, posted
       // with `interrupt` — the server stops this run and sends it right after the turn it cut.
@@ -1881,11 +1910,13 @@ export function ChatInput({
         invoked,
         typed || (invoked.length ? S.chat.skillsAutoMessage(invoked) : ""),
       );
-      const steerImages = images;
-      const steerFiles = attachments.map((f) => ({ fileName: f.name, dataUrl: f.dataUrl }));
       setBusy(true);
       let res: "queued" | "not_running" | "failed" = "failed";
       try {
+        const steerImages = (await tray.imageParts(machineId)).map((p) =>
+          "uploadId" in p ? { uploadId: p.uploadId } : p.imageUrl,
+        );
+        const steerFiles = await tray.fileParts(machineId);
         res = await onSteer!(steerText, steerImages, steerFiles);
         if (res === "queued") {
           // Show the "queued" hint until the steering message shows up in the stream
@@ -1897,8 +1928,7 @@ export function ChatInput({
           setSteeringSkills([]);
           if (selectedSkills.length > 0) onSkillsChange?.(remaining, []);
           setText("");
-          setImages([]);
-          setAttachments([]);
+          tray.clear({ consumedOn: machineId });
           setReferences([]);
         }
       } finally {
@@ -2045,26 +2075,20 @@ export function ChatInput({
     }
   };
 
+  /** What the tray needs from this composer at intake: where it uploads, the limits, the toast. */
+  const intake = () => ({
+    server: machineId,
+    limits: uploadLimits,
+    refuse: (refusal: IntakeRefusal) => toastError(refusalText(refusal)),
+  });
+
   const addFiles = (files: Iterable<File>) => {
-    // Images had no size check at all: an oversize paste was read into a data URL, JSON'd and
-    // uploaded, freezing the tab on the way to a generic body-cap 413. They are capped well
-    // below file attachments on purpose — an inline image rides the conversation and the Trace,
-    // where its size is paid again on every history page and every resume.
+    // Every picked image becomes a tile at once; decoding, normalizing (long edge, bytes) and the
+    // upload happen off the main thread and one image at a time per slot, so a batch of photos
+    // never stalls typing (lib/attachment-tray).
     const imageFiles: File[] = [];
     for (const file of files) if (file.type.startsWith("image/")) imageFiles.push(file);
-    const { accepted, rejected } = splitBySize(imageFiles, uploadLimits.imageMaxMb);
-    for (const file of rejected) {
-      toastError(S.chat.attachmentTooLarge(file.name, uploadLimits.imageMaxMb));
-    }
-    for (const file of accepted) {
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (typeof reader.result === "string") {
-          setImages((prev) => [...prev, reader.result as string]);
-        }
-      };
-      reader.readAsDataURL(file);
-    }
+    if (imageFiles.length > 0) tray.addImages(imageFiles, intake());
   };
 
   const onPaste = (e: ClipboardEvent<HTMLTextAreaElement>) => {
@@ -2101,31 +2125,15 @@ export function ChatInput({
   };
 
   /**
-   * File attachments (any type, no `accept` filter): read as base64 data URLs, the same
-   * transport images use — a draft has no Session to upload to yet. The name and size come
-   * from the File itself and only feed the chip; the server decides the on-disk name.
-   *
-   * Oversize files are rejected from `File.size` before anything is read, the same way trace
-   * import does it (traces-page.tsx): base64-encoding a rejected file in the tab first would
-   * cost the user a freeze and a 33%-larger upload to earn the same 413.
-   *
-   * The whole batch is read before any of it is staged, so the chips — and therefore the
-   * `[attached file: …]` lines the message ends up with — follow the order the files were
-   * picked in, not the order the reads happened to finish in.
+   * File attachments (any type, no `accept` filter): each uploads on its own, as raw bytes, to
+   * the server this conversation runs on. The name and size come from the File itself and only
+   * feed the chip; the server decides the on-disk name. Oversize files are refused from
+   * `File.size` before anything is read; the chips — and the `[attached file: …]` lines the
+   * message ends up with — follow the order the files were picked in.
    */
   const addAttachments = (files: Iterable<File>) => {
     if (goalOn) return; // a goal takes no file attachments: the server refuses them
-    const { accepted: picked, rejected } = splitBySize(files, uploadLimits.attachmentMaxMb);
-    for (const file of rejected) {
-      toastError(S.chat.attachmentTooLarge(file.name, uploadLimits.attachmentMaxMb));
-    }
-    if (picked.length === 0) return;
-    void Promise.all(picked.map(readDataUrl)).then((urls) => {
-      const staged = picked.flatMap((file, i) =>
-        urls[i] ? [{ name: file.name, size: file.size, dataUrl: urls[i]! }] : [],
-      );
-      if (staged.length > 0) setAttachments((prev) => [...prev, ...staged]);
-    });
+    tray.addFiles(files, intake());
   };
 
   const onPickAttachments = (e: ChangeEvent<HTMLInputElement>) => {
@@ -2558,24 +2566,37 @@ export function ChatInput({
           // message then shows the on-disk name.
           images.length > 0 || attachments.length > 0 ? (
             <AttachmentList>
-              {images.map((url, i) => (
-                <AttachmentImage
-                  key={`image-${i}`}
-                  src={url}
-                  alt={S.chat.imageAlt}
-                  removeLabel={S.chat.removeImage}
-                  onRemove={() => setImages((prev) => prev.filter((_, j) => j !== i))}
-                />
-              ))}
-              {attachments.map((file, i) => (
-                <AttachmentFile
-                  key={`file-${i}`}
-                  name={file.name}
-                  size={formatBytes(file.size)}
-                  removeLabel={`${S.chat.removeFile} ${file.name}`}
-                  onRemove={() => setAttachments((prev) => prev.filter((_, j) => j !== i))}
-                />
-              ))}
+              {images.map((image) => {
+                const status = trayStatus(image, uploadLimits.imageMaxMb, () =>
+                  tray.retry(image.id),
+                );
+                return (
+                  <AttachmentImage
+                    key={image.id}
+                    src={image.thumbUrl}
+                    fullSrc={image.fullUrl}
+                    {...(status ? { status } : {})}
+                    alt={S.chat.imageAlt}
+                    removeLabel={S.chat.removeImage}
+                    onRemove={() => tray.remove(image.id)}
+                  />
+                );
+              })}
+              {attachments.map((file) => {
+                const status = trayStatus(file, uploadLimits.attachmentMaxMb, () =>
+                  tray.retry(file.id),
+                );
+                return (
+                  <AttachmentFile
+                    key={file.id}
+                    name={file.name}
+                    size={formatBytes(file.size)}
+                    {...(status ? { status } : {})}
+                    removeLabel={`${S.chat.removeFile} ${file.name}`}
+                    onRemove={() => tray.remove(file.id)}
+                  />
+                );
+              })}
             </AttachmentList>
           ) : undefined
         }

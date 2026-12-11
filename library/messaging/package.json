@@ -138,6 +138,10 @@
       "types": "./dist/task-attachments.d.ts",
       "import": "./dist/task-attachments.js"
     },
+    "./upload-staging": {
+      "types": "./dist/upload-staging.d.ts",
+      "import": "./dist/upload-staging.js"
+    },
     "./telegram-api": {
       "types": "./dist/telegram-api.d.ts",
       "import": "./dist/telegram-api.js"
