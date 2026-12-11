@@ -91,7 +91,14 @@ const tab = (label: string) =>
     (el) => el.textContent === label,
   )!;
 /** The open detail layers, by the plugin each is named for. */
-const details = () => dialogs().map((d) => d.getAttribute("aria-label"));
+/** Each open dialog's name: its `aria-label`, else the text of what labels it. */
+const details = () =>
+  dialogs().map(
+    (d) =>
+      d.getAttribute("aria-label") ??
+      document.getElementById(d.getAttribute("aria-labelledby") ?? "")?.textContent ??
+      null,
+  );
 
 const sortOptions = async () => {
   await click(button(en.plugins.sortLabel));

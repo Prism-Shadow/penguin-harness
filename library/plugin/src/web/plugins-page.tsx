@@ -61,6 +61,7 @@ import type {
 } from "@prismshadow/penguin-library-plugin/types";
 import {
   CircleHelpIcon,
+  CircleIcon,
   DownloadIcon,
   PenLineIcon,
   LayoutGridIcon,
@@ -73,7 +74,6 @@ import {
 import {
   Alert,
   AlertAction,
-  AlertDescription,
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -82,6 +82,7 @@ import {
   AlertDialogHeader,
   AlertDialogMedia,
   AlertDialogTitle,
+  AlertTitle,
   Spinner,
   Badge,
   Button,
@@ -2286,7 +2287,8 @@ function PageNotice({
   return (
     <Alert variant="warning" className="mt-4">
       <TriangleAlertIcon />
-      <AlertDescription>{children}</AlertDescription>
+      {/* The title's slot: a sentence on the glyph's row, beside the action when there is one. */}
+      <AlertTitle className="font-normal">{children}</AlertTitle>
       {action !== undefined && (
         <AlertAction>
           <Button size="sm" variant="outline" onClick={action.onClick}>
@@ -2317,8 +2319,9 @@ function TodoNotice({
 }) {
   return (
     <Alert className="mt-3">
-      <span aria-hidden data-update-dot className="mt-1.5 block size-2 rounded-full bg-info" />
-      <AlertDescription>{text}</AlertDescription>
+      {/* The update dot, as the Alert's glyph: the sidebar's dot this notice answers. */}
+      <CircleIcon data-update-dot className="mx-1 mt-1 size-2 fill-current text-info" />
+      <AlertTitle className="font-normal">{text}</AlertTitle>
       <AlertAction className="flex gap-2">
         <Button
           size="sm"

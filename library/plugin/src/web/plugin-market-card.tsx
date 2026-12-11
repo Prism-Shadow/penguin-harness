@@ -61,10 +61,12 @@ function BarAction({ action, title }: { action: MarketAction; title: string }) {
       aria-label={`${action.label} · ${title}`}
       onClick={action.onClick}
       className={cn(
-        "h-auto min-h-10 min-w-0 rounded-none px-1.5 py-2 text-[0.8125rem] font-medium",
-        "not-first:border-s not-first:border-border",
+        "h-auto min-h-10 min-w-0 rounded-none px-1.5 py-2 text-sm font-medium",
+        "border-0 not-first:border-s not-first:border-border",
         // The words alone are one line, cut with an ellipsis rather than wrapped.
-        action.progress != null ? "grid content-center justify-items-center gap-1" : "block truncate",
+        action.progress != null
+          ? "grid content-center justify-items-center gap-1"
+          : "block truncate",
       )}
     >
       {action.progress != null ? (
@@ -86,9 +88,6 @@ function BarAction({ action, title }: { action: MarketAction; title: string }) {
   );
 }
 
-/** The narrow grid's container query, and the list's row: the class sets each layout adds. */
-const NARROW = "@max-[29rem]/market:";
-
 export function MarketPluginCard({
   layout,
   title,
@@ -109,7 +108,8 @@ export function MarketPluginCard({
       data-slot="market-card-bar"
       className={cn(
         "relative z-10 grid auto-cols-[minmax(0,auto)] grid-flow-col",
-        row ? "shrink-0" : "mt-auto border-t border-border",
+        // In a row the bar takes what the words leave; wrapped under them, the whole width.
+        row ? "min-w-[12rem] grow auto-cols-fr" : "mt-auto border-t border-border",
       )}
     >
       <BarAction action={install} title={title} />
@@ -117,7 +117,9 @@ export function MarketPluginCard({
     </div>
   );
   const words = (
-    <EntityCardContent className={cn(row ? "gap-0.5" : `gap-1 px-4 pt-3.5 pb-4 ${NARROW}p-0`)}>
+    <EntityCardContent
+      className={cn(row ? "gap-1" : "gap-1 px-4 pt-3.5 pb-4 @max-[29rem]/market:p-0")}
+    >
       <EntityCardTitle
         render={<button type="button" onClick={onOpen} />}
         {...(detailsLabel !== title ? { title: detailsLabel } : {})}
@@ -129,7 +131,11 @@ export function MarketPluginCard({
         <span className="truncate text-xs text-muted-foreground">{origin}</span>
       )}
       <EntityCardDescription
-        className={cn(row ? "line-clamp-1" : `min-h-[2.9em] ${NARROW}min-h-0`)}
+        className={cn(
+          row
+            ? "line-clamp-1 leading-[1.45]"
+            : "min-h-[2.9em] leading-[1.45] @max-[29rem]/market:min-h-0",
+        )}
       >
         {description}
       </EntityCardDescription>
@@ -148,6 +154,12 @@ export function MarketPluginCard({
           {words}
         </div>
         {bar}
+        {/* A row has no room for the chip; it stays the card's own fact of which version it is. */}
+        {version ? (
+          <span data-slot="market-card-version" hidden>
+            {`v${version}`}
+          </span>
+        ) : null}
       </EntityCard>
     );
   }
@@ -159,16 +171,21 @@ export function MarketPluginCard({
       className="gap-0 overflow-hidden p-0 hover:ring-foreground/20"
     >
       <div
-        className={`flex flex-1 flex-col ${NARROW}flex-row ${NARROW}items-start ${NARROW}gap-3 ${NARROW}p-3 ${NARROW}pt-3 ${NARROW}pb-1 ${NARROW}[&>*:last-child]:pt-4`}
+        className={`flex flex-1 flex-col @max-[29rem]/market:flex-row @max-[29rem]/market:items-start @max-[29rem]/market:gap-3 @max-[29rem]/market:p-3 @max-[29rem]/market:pt-3 @max-[29rem]/market:pb-1 @max-[29rem]/market:[&>*:last-child]:pt-4`}
       >
-        <div className={`shrink-0 overflow-hidden ${NARROW}w-30 ${NARROW}rounded-lg`}>{cover}</div>
+        <div
+          className={`shrink-0 overflow-hidden @max-[29rem]/market:w-30 @max-[29rem]/market:rounded-lg`}
+        >
+          {cover}
+        </div>
         {words}
       </div>
       {bar}
       {version ? (
         <span
           data-slot="market-card-version"
-          className="pointer-events-none absolute end-2 top-1.5 z-10 max-w-[calc(100%-1rem)] truncate rounded-md border border-border bg-card px-1.5 py-px font-mono text-xs">
+          className="pointer-events-none absolute end-2 top-1.5 z-10 max-w-[calc(100%-1rem)] truncate rounded-md border border-border bg-card px-1.5 py-px font-mono text-xs"
+        >
           {`v${version}`}
         </span>
       ) : null}

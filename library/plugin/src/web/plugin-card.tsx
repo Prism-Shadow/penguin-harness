@@ -1293,7 +1293,7 @@ export function PluginCard(props: PluginCardProps) {
           <span className="flex shrink-0">
             <PluginTile row={row} />
           </span>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 flex-1 flex-col gap-1">
             {titleLine}
             <span className="truncate text-xs leading-5 text-muted-foreground">{description}</span>
           </span>
@@ -1427,7 +1427,7 @@ export function InstallRow({
         />
         <Avatar size="sm" className="size-[22px] shrink-0 rounded after:rounded">
           {avatarSrc !== undefined && <AvatarImage src={avatarSrc} alt="" className="rounded" />}
-          <AvatarFallback className="rounded text-[0.625rem]">
+          <AvatarFallback className="rounded text-xs">
             {avatarInitial(name, agentId)}
           </AvatarFallback>
         </Avatar>
