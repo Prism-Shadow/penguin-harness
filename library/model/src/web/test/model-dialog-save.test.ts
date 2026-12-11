@@ -80,7 +80,6 @@ import {
   field,
   hasButton,
   mount,
-  pressEscape,
   run,
   type,
   unmountAll,
@@ -290,6 +289,25 @@ const protocolMenu = () =>
     b.getAttribute("aria-label")?.startsWith(`${en.models.protocol}: `),
   )!;
 
+/** Whether a button is held: disabled, or (one that keeps its tooltip reachable) aria-disabled. */
+const held = (b: HTMLButtonElement) => b.disabled || b.getAttribute("aria-disabled") === "true";
+
+/** The add-group dialog's create / import choice named `name` (a kit Segmented item). */
+const segment = (name: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="radio"]')].find(
+    (r) => r.textContent?.trim() === name,
+  )!;
+
+/** Esc as a keyboard sends it: from the focused element, which is where the kit's dialogs hear it. */
+async function pressEscape() {
+  const focused = document.activeElement;
+  const top = dialogs().at(-1);
+  const target = focused !== null && top?.contains(focused) ? focused : (top ?? document.body);
+  await run(() =>
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+  );
+}
+
 /** Picks `protocol` from the base URL field's protocol menu. */
 async function pickProtocol(protocol: string) {
   await click(protocolMenu());
@@ -306,7 +324,7 @@ async function openImport(listing: Listing) {
   await type(searchBox(), "");
   await click(button(en.models.addGroup));
   await type(field(en.models.groupNameLabel), "acme");
-  await click(button(en.models.groupModeImport));
+  await click(segment(en.models.groupModeImport));
   await type(field(en.models.apiKey), "sk-acme");
   await type(field(en.models.baseUrl), "https://acme.example/v1");
   await pickProtocol("openai-chat");
@@ -315,13 +333,14 @@ async function openImport(listing: Listing) {
 
 /** The pick list's boxes on screen, each with the model id its row names. */
 const pickRows = () =>
-  [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input[type="checkbox"]')].map(
-    (box) => ({ box, id: box.closest("label")?.textContent ?? "" }),
-  );
+  [...document.querySelectorAll<HTMLElement>('[role="dialog"] [data-pick-row]')].map((row) => ({
+    box: row.querySelector<HTMLElement>('[role="checkbox"]')!,
+    id: row.getAttribute("data-pick-row") ?? "",
+  }));
 const pickBox = (id: string) => pickRows().find((row) => row.id === id)?.box;
 const tickedIds = () =>
   pickRows()
-    .filter((row) => row.box.checked)
+    .filter((row) => row.box.getAttribute("aria-checked") === "true")
     .map((row) => row.id);
 
 async function fetchList(firstId: string) {
@@ -478,7 +497,8 @@ describe("the model config dialog", () => {
       en.models.priceCacheWrite,
       en.models.priceOutput,
     ]) {
-      expect(field(label).getAttribute("placeholder")).toBe(en.models.priceBlankHint);
+      const rule = document.getElementById(field(label).getAttribute("aria-describedby") ?? "");
+      expect(rule?.textContent).toBe(en.models.priceBlankHint);
     }
   });
 
@@ -548,7 +568,9 @@ describe("the model config dialog", () => {
     expect(choiceButtons()).toEqual([en.models.useModel]);
     await click(button(en.models.useModel));
     await waitFor(() => dialogs().length === 2);
-    expect(dialogs()[1]!.getAttribute("aria-label")).toBe(en.models.useModel);
+    expect(dialogs()[1]!.querySelector('[data-slot="alert-dialog-title"]')?.textContent).toBe(
+      en.models.useModel,
+    );
     expect(dialogs()[1]!.textContent).toContain("Speech recognition");
     await click(button(en.common.confirm));
     await waitFor(() => dialogs().length === 0);
@@ -612,11 +634,11 @@ describe("the model config dialog", () => {
     await type(searchBox(), "");
     await click(button(en.models.addGroup));
     await type(field(en.models.groupNameLabel), "acme");
-    await click(button(en.models.groupModeImport));
+    await click(segment(en.models.groupModeImport));
     const url = field(en.models.baseUrl);
     expect(url.getAttribute("placeholder")).toBe(en.models.baseUrlEnterHint);
     expect(document.body.textContent).toContain(en.models.baseUrlRequired);
-    expect(button(en.models.detectProtocol).disabled).toBe(true);
+    expect(held(button(en.models.detectProtocol))).toBe(true);
 
     // A protocol picked by hand brings Fetch, which still waits for the base URL.
     await pickProtocol("openai-chat");
@@ -624,7 +646,7 @@ describe("the model config dialog", () => {
 
     await type(url, "https://acme.example/v1");
     expect(button(en.models.groupImportFetch).disabled).toBe(false);
-    expect(button(en.models.detectProtocol).disabled).toBe(false);
+    expect(held(button(en.models.detectProtocol))).toBe(false);
     expect(document.body.textContent).not.toContain(en.models.baseUrlRequired);
   });
 
@@ -635,7 +657,7 @@ describe("the model config dialog", () => {
     await type(searchBox(), "");
     await click(button(en.models.addGroup));
     await type(field(en.models.groupNameLabel), "acme");
-    await click(button(en.models.groupModeImport));
+    await click(segment(en.models.groupModeImport));
     await type(field(en.models.apiKey), "sk-acme");
     await type(field(en.models.baseUrl), `${baseUrl}/v1beta/models`);
     await click(button(en.models.detectProtocol));

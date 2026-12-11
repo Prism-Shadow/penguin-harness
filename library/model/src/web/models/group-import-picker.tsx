@@ -10,12 +10,20 @@
  * reading that matches what the user sees. Filtering never changes a tick: a row it hides keeps
  * its state, and the count and the Import button go on counting it.
  *
- * The rows scroll inside their own capped box, ruled above and below, so a listing of hundreds
- * keeps the fields above it and the dialog's footer where they are. A row is one line: an id
- * too long for it is cut, and shows whole on hover through the app's tooltip layer.
+ * The rows are kit `Field`s, each a `Checkbox` and its label, inside their own capped, bordered
+ * box that scrolls, so a listing of hundreds keeps the fields above it and the dialog's footer
+ * where they are. A row is one line: an id too long for it is cut, and shows whole on hover.
  */
 import { useId, useState } from "react";
-import { Button, Checkbox, FieldLabel, SearchInput } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Checkbox,
+  Field,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  SearchInput,
+} from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** From this many listed models on, a filter box stands above the rows. */
@@ -36,7 +44,7 @@ export function ImportPickList({
   /** While the import runs: nothing can be ticked or unticked. */
   disabled: boolean;
 }) {
-  const titleId = useId();
+  const rowId = useId();
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
   const shown = needle === "" ? ids : ids.filter((id) => id.toLowerCase().includes(needle));
@@ -57,26 +65,28 @@ export function ImportPickList({
   };
 
   return (
-    <div className="space-y-1.5">
+    <FieldSet className="gap-3">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <span id={titleId} className="flex min-w-0 items-baseline gap-2">
-          <FieldLabel block={false}>{S.models.groupImportPickTitle}</FieldLabel>
-          <span className="text-xs text-fg-muted">
+        <FieldLegend variant="label" className="mb-0 flex items-baseline gap-2">
+          {S.models.groupImportPickTitle}
+          <span className="font-normal text-muted-foreground tabular-nums">
             {S.models.groupImportPickCount(picked.size, ids.length)}
           </span>
-        </span>
-        <span className="flex shrink-0 items-center gap-3">
+        </FieldLegend>
+        <span className="flex shrink-0 items-center gap-1">
           <Button
-            variant="link"
-            size="sm"
+            type="button"
+            variant="ghost"
+            size="xs"
             disabled={disabled || shown.length === 0}
             onClick={() => setShown(true)}
           >
             {S.models.groupImportSelectAll}
           </Button>
           <Button
-            variant="link"
-            size="sm"
+            type="button"
+            variant="ghost"
+            size="xs"
             disabled={disabled || shown.length === 0}
             onClick={() => setShown(false)}
           >
@@ -86,35 +96,40 @@ export function ImportPickList({
       </div>
       {ids.length >= FILTER_FROM && (
         <SearchInput
-          size="sm"
-          icon
           value={query}
-          onChange={setQuery}
+          onValueChange={setQuery}
           placeholder={S.models.groupImportFilter}
           aria-label={S.models.groupImportFilter}
         />
       )}
       {shown.length === 0 ? (
-        <p className="py-1.5 text-xs text-fg-muted">{S.models.noSearchResults}</p>
+        <p className="text-muted-foreground">{S.models.noSearchResults}</p>
       ) : (
-        <ul
-          aria-labelledby={titleId}
-          className="max-h-64 divide-y divide-line-muted overflow-y-auto border-y border-line-muted"
-        >
-          {shown.map((id) => (
-            <li key={id} className="transition-colors hover:bg-surface-muted">
+        <div className="max-h-64 overflow-y-auto rounded-md border">
+          {shown.map((id, i) => (
+            <Field
+              key={id}
+              orientation="horizontal"
+              data-pick-row={id}
+              className="border-b px-3 py-2 last:border-b-0"
+            >
               <Checkbox
-                size="sm"
+                id={`${rowId}-${i}`}
                 checked={picked.has(id)}
                 disabled={disabled}
-                onChange={(on) => setOne(id, on)}
-                label={<span className="block truncate font-mono">{id}</span>}
-                className="w-full px-2 py-1.5"
+                onCheckedChange={(on) => setOne(id, on)}
               />
-            </li>
+              <FieldLabel
+                htmlFor={`${rowId}-${i}`}
+                title={id}
+                className="min-w-0 font-mono font-normal"
+              >
+                <span className="truncate">{id}</span>
+              </FieldLabel>
+            </Field>
           ))}
-        </ul>
+        </div>
       )}
-    </div>
+    </FieldSet>
   );
 }

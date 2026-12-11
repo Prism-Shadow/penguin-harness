@@ -2606,6 +2606,7 @@ export const zh = {
       "自建分组与 Custom 同语义。「导入模型」按端点检测或手选协议后获取其模型列表，只导入你勾选的模型，所填的 base URL、API key 与协议作为分组设置只写一次，导入的模型都跟随分组；「仅新增分组」建组后逐个添加。分组由模型条目承载，保存首个模型后即出现。",
     groupModeCreate: "仅新增分组",
     groupModeImport: "导入模型",
+    groupModeLabel: "添加方式",
     /** The import's first action: list the endpoint's models into the pick list. */
     groupImportFetch: "获取模型列表",
     /** The import's second action, once the list is on screen: import the ticked models. */
