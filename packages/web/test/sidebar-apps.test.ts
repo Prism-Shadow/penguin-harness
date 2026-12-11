@@ -23,6 +23,7 @@ import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
 import { ThemeProvider } from "../src/state/theme";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { sidebarDeps } from "../src/web-app/sidebar/deps";
+import { SidebarProvider } from "@prismshadow/penguin-kit";
 import { Sidebar } from "../src/web-app/sidebar/sidebar";
 import {
   AGENT_ID,
@@ -179,7 +180,11 @@ async function open(
           null,
           h(DropTarget),
           options.nav
-            ? h(CompanyProvider, null, h("aside", { "aria-label": "Nav" }, h(Column)))
+            ? h(
+                CompanyProvider,
+                null,
+                h(SidebarProvider, null, h("aside", { "aria-label": "Nav" }, h(Column))),
+              )
             : null,
         ),
       ),

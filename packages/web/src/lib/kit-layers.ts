@@ -11,6 +11,8 @@ const OPEN_KIT_LAYER = [
   '[data-slot][data-open][role="listbox"]',
 ].join(", ");
 
-export function kitLayerOpen(doc: Pick<Document, "querySelector"> | undefined = globalThis.document): boolean {
+export function kitLayerOpen(
+  doc: Pick<Document, "querySelector"> | undefined = globalThis.document,
+): boolean {
   return doc !== undefined && doc.querySelector(OPEN_KIT_LAYER) !== null;
 }

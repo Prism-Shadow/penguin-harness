@@ -28,10 +28,7 @@ function newest(dir) {
   let latest = 0;
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
-    latest = Math.max(
-      latest,
-      entry.isDirectory() ? newest(full) : fs.statSync(full).mtimeMs,
-    );
+    latest = Math.max(latest, entry.isDirectory() ? newest(full) : fs.statSync(full).mtimeMs);
   }
   return latest;
 }
@@ -39,7 +36,8 @@ function newest(dir) {
 const fresh =
   !process.argv.includes("--force") &&
   fs.existsSync(stamp) &&
-  fs.statSync(stamp).mtimeMs >= Math.max(newest(path.join(kit, "src")), fs.statSync(path.join(kit, "tsconfig.json")).mtimeMs);
+  fs.statSync(stamp).mtimeMs >=
+    Math.max(newest(path.join(kit, "src")), fs.statSync(path.join(kit, "tsconfig.json")).mtimeMs);
 
 if (!fresh) {
   const tsc = createRequire(path.join(kit, "package.json")).resolve("typescript/bin/tsc");

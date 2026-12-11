@@ -114,6 +114,8 @@ export const zh = {
     collapseSidebar: "收起侧栏",
     expandSidebar: "展开侧栏",
     /** The handle on the pinned sidebar's edge: its accessible name and tooltip. */
+    /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
+    mainNav: "主导航",
     resizeSidebar: "调整侧栏宽度",
     /** The desktop window's title band: back and forward through the pages visited. */
     back: "后退",

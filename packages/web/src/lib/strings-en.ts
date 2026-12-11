@@ -98,6 +98,8 @@ export const en: Strings = {
     userSettings: "User settings",
     collapseSidebar: "Collapse sidebar",
     expandSidebar: "Expand sidebar",
+    /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
+    mainNav: "Main navigation",
     resizeSidebar: "Resize sidebar",
     back: "Back",
     forward: "Forward",

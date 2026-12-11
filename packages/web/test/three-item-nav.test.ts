@@ -17,6 +17,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { ChatDrafts } from "@prismshadow/penguin-library-session/web/chat";
 import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import type { SidebarMode } from "../src/lib/sidebar-contributions";
+import { SidebarProvider } from "@prismshadow/penguin-kit";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";
@@ -85,8 +86,9 @@ async function open(modes: readonly ModeEntry[] = [], sections: readonly Section
       h(
         CompanyProvider,
         null,
-        h("aside", { "aria-label": "Sidebar" }, h(Column)),
-        h("aside", { "aria-label": "Rail" }, h(Rail)),
+        // The column and the rail are the kit Sidebar's contents: each reads its provider.
+        h(SidebarProvider, null, h("aside", { "aria-label": "Sidebar" }, h(Column))),
+        h(SidebarProvider, null, h("aside", { "aria-label": "Rail" }, h(Rail))),
       ),
     ),
     { route: "/home", at: "/home", pages: SYSTEM_APP_PAGES },

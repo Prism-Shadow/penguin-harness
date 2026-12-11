@@ -6,9 +6,10 @@
  * badge uses, so the badge leads to its own sentence; idle, and for an install that cannot
  * update itself, the row says nothing more. A session that can update nothing (see
  * updateModeFor) still gets the row: the version, the release notes and the licences are for
- * everyone. A Menu row, like the menu's other entries.
+ * everyone. A kit menu item, like the menu's other entries.
  */
-import { MenuItem, Spinner } from "@prismshadow/penguin-ui";
+import { DropdownMenuItem, DropdownMenuShortcut, Spinner } from "@prismshadow/penguin-kit";
+import { InfoIcon } from "lucide-react";
 import { S } from "../../lib/strings";
 import { updateRowModel, type UpdateFlow } from "../../lib/update-flow";
 
@@ -23,23 +24,31 @@ export function AppInfoRow({
   const { flow, currentVersion } = useUpdateFlow();
   const row = updateRowModel(flow);
   return (
-    <MenuItem
-      glyph={
-        row.busy ? (
-          // The status line already says what is running; hidden, the spinner stays out of the
-          // menu item's accessible name.
-          <span aria-hidden className="flex shrink-0">
-            <Spinner size="sm" label={S.common.loading} />
-          </span>
-        ) : row.dot ? (
-          <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-accent" />
-        ) : undefined
-      }
-      label={S.appInfo.menuEntry}
-      description={row.announces ? rowLabel(flow) : undefined}
-      trailing={currentVersion !== null ? `v${currentVersion}` : undefined}
-      onSelect={onOpen}
-    />
+    <DropdownMenuItem onClick={onOpen} className="items-start">
+      {row.busy ? (
+        // The status line already says what is running; hidden, the spinner stays out of the
+        // item's accessible name.
+        <Spinner aria-hidden className="mt-0.5" />
+      ) : row.dot ? (
+        <span className="relative mt-0.5 flex size-4 shrink-0 items-center justify-center">
+          <InfoIcon />
+          <span
+            aria-hidden
+            data-update-dot
+            className="absolute -end-0.5 -top-0.5 size-2 rounded-full bg-info"
+          />
+        </span>
+      ) : (
+        <InfoIcon className="mt-0.5" />
+      )}
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span>{S.appInfo.menuEntry}</span>
+        {row.announces && <span className="text-xs text-muted-foreground">{rowLabel(flow)}</span>}
+      </span>
+      {currentVersion !== null && (
+        <DropdownMenuShortcut className="mt-0.5">{`v${currentVersion}`}</DropdownMenuShortcut>
+      )}
+    </DropdownMenuItem>
   );
 }
 
