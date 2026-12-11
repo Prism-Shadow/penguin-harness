@@ -31,7 +31,7 @@
  * draws which group is plugin-config-groups.ts, so each group is drawn in exactly one place.
  */
 import { useEffect, useRef, useState } from "react";
-import type { PluginConfigEntry } from "@prismshadow/penguin-server/api";
+import type { PluginConfigEntry } from "@prismshadow/penguin-library-plugin/types";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,

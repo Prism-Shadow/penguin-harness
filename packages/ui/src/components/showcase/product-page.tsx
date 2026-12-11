@@ -3,7 +3,7 @@
  * detail in the Web App (a layer over the market) and its page on the public site.
  *
  * - `ProductHero`: the name, the one line, the tags, the actions and a line of facts beside the
- *   cover at its full rendition. On a narrow column the cover leads and the text follows.
+ *   cover. On a narrow column the cover leads and the text follows.
  * - `ProductGallery`: the screenshots, one row that scrolls sideways and snaps; each opens large
  *   (the host decides how: a lightbox in the app, the picture itself on the site).
  * - `ProductSection`: a titled, ruled section — what it does, what it installs, how to start,
@@ -21,7 +21,7 @@
 import type { HTMLAttributes, MouseEvent, ReactNode } from "react";
 
 export interface ProductHeroProps {
-  /** The cover at its full rendition (`Cover`). */
+  /** The cover (`Cover`). */
   cover: ReactNode;
   /** The thing's own mark beside its name (an icon tile). */
   lead?: ReactNode;

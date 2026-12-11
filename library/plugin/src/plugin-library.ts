@@ -31,16 +31,28 @@ import { iconRef } from "@prismshadow/penguin-library-http/icon-response";
 import type { PluginLibrary } from "./library-module.js";
 
 /**
- * Resolves library plugin names to their entries, in the order given. Throws 404
- * `unknown_plugin` on the first name the library does not carry — the caller is expected to
- * run this before it creates or writes anything.
+ * The library plugin `ref` names: by its plugin name (`notes`), or by the npm package name it was
+ * installed as (`@acme/notes`), which is what `penguin plugin list` and the Plugins page's package
+ * line show. Undefined when the library carries neither.
+ */
+export function findLibraryPlugin(
+  library: Pick<PluginLibrary, "get" | "list">,
+  ref: string,
+): LibraryPlugin | undefined {
+  return library.get(ref) ?? library.list().find((p) => p.packageName === ref);
+}
+
+/**
+ * Resolves library plugin names — or the npm package names they were installed as — to their
+ * entries, in the order given. Throws 404 `unknown_plugin` on the first that the library does not
+ * carry — the caller is expected to run this before it creates or writes anything.
  */
 export function resolveLibraryPlugins(
-  library: Pick<PluginLibrary, "get">,
+  library: Pick<PluginLibrary, "get" | "list">,
   names: readonly string[],
 ): LibraryPlugin[] {
   return names.map((name) => {
-    const plugin = library.get(name);
+    const plugin = findLibraryPlugin(library, name);
     if (!plugin) {
       throw new HttpError(404, "unknown_plugin", `Plugin is not in the library: ${name}`);
     }
@@ -95,6 +107,7 @@ export function toSkillItem(
       ? { icon: iconRef(iconRoute, skill.icon) }
       : {}),
     version: skill.version,
+    ...(skill.pluginVersion !== undefined ? { pluginVersion: skill.pluginVersion } : {}),
   };
 }
 
@@ -114,6 +127,7 @@ export function toHookItem(hook: HookManifest & { icon?: IconImage }, iconRoute:
     description: hook.description,
     ...(hook.description_zh !== undefined ? { descriptionZh: hook.description_zh } : {}),
     version: hook.version,
+    ...(hook.plugin_version !== undefined ? { pluginVersion: hook.plugin_version } : {}),
     events: hookEvents(hook),
     ...(hook.icon !== undefined ? { icon: iconRef(iconRoute, hook.icon) } : {}),
   };
@@ -161,6 +175,7 @@ export function toAgentMcpServerItem(server: InstalledMcpServer): AgentMcpServer
     transport: mcpTransport(entry.config),
     target: mcpTarget(entry.config),
     ...(entry.plugin !== undefined ? { plugin: entry.plugin } : {}),
+    ...(entry.pluginVersion !== undefined ? { pluginVersion: entry.pluginVersion } : {}),
     missingKeys: server.missingKeys,
     signIn: server.signIn,
   };
@@ -214,6 +229,7 @@ export function toPluginItem(plugin: LibraryPlugin): PluginItem {
     ...(plugin.license !== undefined ? { license: plugin.license } : {}),
     ...(plugin.homepage !== undefined ? { homepage: plugin.homepage } : {}),
     ...(plugin.repository !== undefined ? { repository: plugin.repository } : {}),
+    ...(plugin.compatible !== undefined ? { compatible: plugin.compatible } : {}),
     skills: plugin.skills.map((skill) => toSkillItem(skill)),
     ...(plugin.workbenches
       ? { workbenches: plugin.workbenches.map(({ name, version }) => ({ name, version })) }

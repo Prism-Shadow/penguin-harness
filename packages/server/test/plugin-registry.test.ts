@@ -69,8 +69,11 @@ import type { TestApp } from "./helpers.js";
 import { contentTable } from "./plugin-fixtures.js";
 
 /** A listing's rows as the index wrote them, but for the icon, which the listing names by URL. */
-const withoutIcons = <T extends { icon?: unknown }>(entries: readonly T[]): Omit<T, "icon">[] =>
-  entries.map(({ icon: _icon, ...row }) => row as Omit<T, "icon">);
+/** Rows without their icons, and without the source the listing says listed each (`listedBy`). */
+const withoutIcons = <T extends { icon?: unknown; listedBy?: unknown }>(
+  entries: readonly T[],
+): Omit<T, "icon" | "listedBy">[] =>
+  entries.map(({ icon: _icon, listedBy: _by, ...row }) => row as Omit<T, "icon" | "listedBy">);
 
 /** The first bytes of a PNG: as much of one as its format is told by. */
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
@@ -584,6 +587,9 @@ describe("the registry routes", () => {
     const res = await apiClient(t.app, admin.cookie).get("/api/plugins/registry");
     expect(res.status).toBe(200);
     const body = (await res.json()) as PluginIndexResponse;
+    // Each row says which source listed it — here the index this build embeds — so the install
+    // guide can say where a plugin comes from.
+    expect(body.plugins.map((e) => e.listedBy)).toEqual(body.plugins.map(() => "builtin"));
     expect(withoutIcons(body.plugins)).toEqual(withoutIcons(await builtinPluginRegistry().index()));
   });
 
@@ -1034,7 +1040,10 @@ describe("the route's own merge", () => {
       },
     });
     const body = (await (await routes.request("/")).json()) as PluginIndexResponse;
-    expect(body.plugins.find((entry) => entry.name === published.name)).toEqual(published);
+    expect(body.plugins.find((entry) => entry.name === published.name)).toEqual({
+      ...published,
+      listedBy: url,
+    });
   });
 
   it("a parked document without its URL seeds nothing", async () => {
@@ -1271,9 +1280,14 @@ describe("the route's own merge", () => {
             ),
             tint: false,
           },
+          listedBy: "published",
         },
-        { ...bare, localInstall: { version: "1.0.0", libraryOnly: false, updateAvailable: false } },
-        elsewhere,
+        {
+          ...bare,
+          localInstall: { version: "1.0.0", libraryOnly: false, updateAvailable: false },
+          listedBy: "published",
+        },
+        { ...elsewhere, listedBy: "published" },
       ]);
       const served = await routes.request(
         body.plugins[0]!.icon!.url.replace("/api/plugins/registry", ""),
@@ -1314,6 +1328,7 @@ describe("the route's own merge", () => {
           ...entry,
           shortDescription: "Risky.",
           localInstall: { version: "1.0.0", libraryOnly: false, updateAvailable: false },
+          listedBy: "published",
         },
       ]);
       const served = await routes.request(`/icon?name=${encodeURIComponent(entry.name)}`);

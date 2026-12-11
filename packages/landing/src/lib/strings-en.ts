@@ -14,8 +14,8 @@ export const en: Strings = {
     label: "Announcements",
     prev: "Previous announcement",
     next: "Next announcement",
-    release0221:
-      "PenguinHarness 0.2.21: your own browser on remote machines, the Self-Evolution Workbench as a plugin — see release notes",
+    release0222:
+      "PenguinHarness 0.2.22: plugins install in one run, full-colour app icons — see release notes",
     penguinGo: "Penguin Go official Token packs are live: 50% off every Gemini model",
   },
 
@@ -58,7 +58,7 @@ export const en: Strings = {
       reachLead: "to ",
       reach: "Vibe-Finetuning",
     },
-    subtitle: "Unified Self-Evolving Foundation for Millions of AI Apps.",
+    tagline: "The unified self-evolving foundation for agent apps, dozens of times cheaper.",
     downloadCta: "Download desktop",
     productHuntBadge: "PenguinHarness on Product Hunt",
     watcha: "Watcha",
@@ -197,9 +197,9 @@ export const en: Strings = {
       "An RSI toolkit changes your agent’s harness (its prompts and Skills) while the model stays fixed, and measures every change on a Benchmark.",
     evaluate: "Evaluate",
     optimize: "Optimize",
-    title: "Self-evolution for any agent",
+    title: "A built-in multi-agent self-evolution workbench",
     subtitle:
-      "One sentence starts the loop: a Teacher Agent automatically evaluates and tunes other agents' prompts and Skills.",
+      "An Optimizer dispatches parallel Evaluators to score every case, then rewrites the target agent's prompts and Skills, keeping only what scores higher.",
     nodeOptimizer: "Optimizer",
     nodeEvaluator: "Evaluator × N",
     nodeTarget: "Tested agent",
@@ -219,10 +219,22 @@ export const en: Strings = {
       "One round of self-evolution: the Optimizer runs agent-optimization and dispatches Evaluator subagents running agent-evaluation. They run the tested agent on each Benchmark case and score it. From the scores and Traces, the Optimizer edits version N into version N+1. Version N+1 is kept only if its score is higher. Version N is saved as a snapshot before it is edited.",
   },
 
+  rsi: {
+    eyebrow: "Agent not good enough yet?",
+    title: "Let your agents improve themselves",
+    subtitle: [
+      "Dozens of RSI algorithms come built in. Start one with a sentence, for under US$2.",
+      "In the spirit of LlamaFactory, every app plugs into one base and evolves with the rest.",
+    ],
+    iface: "One RSI interface",
+    pairs: "N apps × N algorithms",
+    toolkit: "RSI toolkit",
+  },
+
   quickstart: {
-    title: "Install PenguinHarness",
+    title: "Install the desktop app in one step",
     subtitle:
-      "The desktop app works as soon as it's installed; the command line gives the Web UI or terminal.",
+      "The desktop app ships its own local server and full interface, ready once installed. On a server, one command installs it for the Web UI or terminal.",
     stepOne: "Step one",
     chooseInstall: "Choose an installation method",
     stepTwo: "Step two",
@@ -276,9 +288,12 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   cases: {
-    os: "Build a self-evolving Harness OS",
-    subtitle:
-      "One sentence turns an idea into an app that keeps iterating, and can be shared through the app market.",
+    eyebrow: "Want an agent app of your own?",
+    os: "Describe an agent app in a sentence, with hot reload",
+    subtitle: [
+      "Say what you need and the app lands in your App Center. Ask for a change and it hot-reloads, no restart.",
+      "Share the ones you like on the app market.",
+    ],
     workspace: {
       title: "App Center",
       project: "Harness OS",
@@ -339,9 +354,40 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     },
   },
 
+  harnessOs: {
+    eyebrow: "Too many agent apps to keep track of?",
+    title: "One Harness OS. Shared tokens, shared memory.",
+    subtitle: [
+      "A classic OS schedules CPU and memory. A Harness OS schedules model tokens and Agent Memory.",
+      "Coding and operations agents run in one framework, sharing context and each other's experience.",
+    ],
+    before: "Loose Harnesses",
+    beforeNote: "Each on its own, fighting over compute and wasting tokens",
+    rateDetail: "Rate limit reached",
+    quota: "Token quota exhausted",
+    quotaDetail: "Model tokens left this month: 0",
+    env: "Environment conflict",
+    envDetail: "Port 3000 in use, dependency clash",
+    card: "Harness OS scheduler",
+    cardNote: "One schedule for model tokens and Agent Memory",
+    classic: "Classic OS schedules",
+    harness: "Harness OS schedules",
+    memory: "Memory",
+    tokens: "Model tokens",
+    queue: "Task queue by priority",
+    kinds: { coding: "Coding agent", operations: "Operations agent" },
+    queued: "Queued",
+    running: "Running",
+    done: "Done",
+    dailyCap: "Daily cap",
+    shared: "Every app shares context and reuses the others' experience",
+    noFights: "No resource fights",
+    withinBudget: "Within budget",
+  },
+
   pillars: {
-    title: "Lean agent architecture",
-    subtitle: "When an agent improves, its files change, not the model.",
+    title: "An extremely lightweight agent architecture",
+    subtitle: "An agent is a set of files. Self-evolution changes the files, never the model.",
     root: "PenguinHarness",
     diagramLabel:
       "PenguinHarness branches into AMSP, the Penguin SDK and Agent State, each leading to one card below",
@@ -368,8 +414,9 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   compare: {
-    title: "Every piece included",
-    subtitle: "An agent library runs only the loop that calls the model and its tools.",
+    title: "Every agent component, integrated",
+    subtitle:
+      "An agent library gives you only the loop that calls the model and its tools. PenguinHarness integrates the rest.",
     library: {
       name: "Agent library",
       mode: "You build each piece",
@@ -383,8 +430,8 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   scenarios: {
-    title: "Two agents in production",
-    subtitle: "Two companies had PenguinHarness build agents that now run in production.",
+    title: "Already in production at real companies",
+    subtitle: "Agents two companies built with PenguinHarness now run in production.",
     items: [
       {
         title: "Screening-report QC",
@@ -400,9 +447,9 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   benchmark: {
-    title: "Accuracy on par with Claude Code, OpenAI Codex, at a fraction of the cost",
+    title: "Dozens of times cheaper",
     subtitle:
-      "Each product runs on the model it is usually paired with; we compare accuracy, Tokens used and cost.",
+      "Accuracy on par with Claude Code and OpenAI Codex. Each product runs on the model it is usually paired with; we compare accuracy, Tokens used and cost.",
     higherBetter: "higher is better",
     lowerBetter: "lower is better",
     dimScore: "Accuracy",
@@ -431,7 +478,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
   },
 
   community: {
-    title: "Join the community",
+    title: "Join the community and explore the future of self-evolution",
     subtitle: "Ask a question, or open an Issue or a PR.",
     items: {
       discord: { name: "Discord", desc: "Talk with the team and other developers." },
@@ -503,9 +550,9 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         "The PenguinHarness plugin library: self-evolution toolkits, Skills, Hooks and workbenches.",
       directoryUnavailable: "The plugin directory could not be loaded.",
       retryDirectory: "Retry",
+      /** The directory's first category tab. */
+      allCategories: "All",
       facetCategory: "Category",
-      facetContents: "Contents",
-      facetAuthor: "Author",
       categories: {
         rsi: "Agent Self-Evolution",
         "office-productivity": "Office Productivity",
@@ -517,7 +564,6 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         sandbox: "Agent Sandbox",
         other: "Other",
       } as Record<string, string>,
-      contents: { skills: "Skills", hooks: "Hooks", workbenches: "Workbenches" },
       about: "About",
       quickStart: "Quick start",
       quickStartSkills: "Skills it selects",
@@ -532,9 +578,6 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       /** The selected carousel's accessible name. */
       selectedPlugins: "Selected plugins",
       viewDetails: "View details",
-      layoutLabel: "Plugin layout",
-      cardsLayout: "Card view",
-      listLayout: "List view",
       sortSelected: "Selected first",
       screenshots: "Screenshots",
       whatItInstalls: "What it installs",
@@ -748,6 +791,11 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     collapseAll: "Collapse all",
     expandNode: (name: string) => `Expand ${name}`,
     collapseNode: (name: string) => `Collapse ${name}`,
+    filterMerged: "Merged",
+    filterOpen: "Open & Draft",
+    filterAll: "All",
+    openRevisions: (count: number) => `${count} open ${count === 1 ? "PR" : "PRs"}`,
+    draftBadge: "Draft",
     /** An RFC page's computed header (RfcDocMeta). */
     metaVersion: "Current version",
     metaUpdated: "Updated",

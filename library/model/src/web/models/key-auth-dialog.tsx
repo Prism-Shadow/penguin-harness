@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { DefaultModelOffer } from "@prismshadow/penguin-server/api";
 import type {
-  DefaultModelOffer,
   PlatformAuthFlowErrorCode,
   PlatformAuthFlowStatusResponse,
   PlatformAuthStartResponse,
-} from "@prismshadow/penguin-server/api";
+} from "@prismshadow/penguin-library-model/platform-auth-flow";
 import {
   type KeyAuthEndpoints,
   ApiError,

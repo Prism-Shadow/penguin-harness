@@ -15,7 +15,7 @@ import { WebSocket } from "ws";
 import { apiClient, createTestApp, loginAdmin, loginUser, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
-import { apiSocketPath } from "../src/socket/ref.js";
+import { apiSocketPath } from "../src/api/types.js";
 import { HEARTBEAT_MS } from "../src/socket/serve.js";
 
 let t: TestApp;

@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/penguin-docs",
-  "version": "0.2.21",
+  "version": "0.2.22",
   "private": true,
   "type": "module",
   "description": "PenguinHarness documentation site (React + Vite + Tailwind CSS): bilingual zh/en Markdown pages with light/dark themes and per-page Copy Markdown, deployed to GitHub Pages under /docs/ next to the landing page.",
@@ -12,7 +12,8 @@
     "test": "vitest run --passWithNoTests",
     "references:verify-samples": "tsx references/src/doc-samples.ts",
     "references:build": "tsx references/src/build.ts",
-    "build:references": "pnpm run references:verify-samples && pnpm run references:build"
+    "build:references": "pnpm run references:verify-samples && pnpm run references:build",
+    "build:markdown": "tsx references/src/build-markdown.ts"
   },
   "dependencies": {
     "@prismshadow/penguin-ui": "workspace:*",
@@ -21,6 +22,7 @@
     "react-router": "^8.3.0"
   },
   "devDependencies": {
+    "@prismshadow/penguin-library-toolchain": "workspace:*",
     "@shikijs/transformers": "^3.4.0",
     "@shikijs/twoslash": "^3.4.0",
     "@tailwindcss/vite": "^4.1.0",

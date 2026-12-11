@@ -1760,6 +1760,9 @@ export function applyUserEvent(
   // company mode reads, so those surfaces re-read their snapshots and fall back to them — as
   // does every other handler that derived something from the events.
   if (ev.type === "resync_required") {
+    // A `machines_changed` may be among the events lost: the machines are read again too, or a
+    // machine's retry row keeps counting down to an attempt that ran long ago.
+    if (source === null) publishMachinesChanged();
     store.setState({ liveStatuses: new Map() });
     void store.getState().reload();
     for (const handler of handlers) handler.resync?.(source);

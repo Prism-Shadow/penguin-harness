@@ -9,13 +9,16 @@
  * per-name mark.
  *
  * `SkillIcon` is the bare mark (inline beside a name: the composer's chips and pick list);
- * `SkillTile` is the tinted square the rows and cards lead with. A DTO icon is an image the
+ * `SkillTile` is the tinted square the rows and cards lead with — except a plugin's (the kind the
+ * puzzle fallback names), which is an app's tile like the App Center's (`AppTileIcon`): our
+ * plugins wear their artwork from the UI package's registry (`pluginArtOf`), and any other
+ * plugin its own monochrome SVG in white on a saturated tile, else the default app icon. A DTO icon is an image the
  * server serves by URL, drawn by the UI package's `ImageIcon`: a monochrome SVG as a mask in the
  * text colour (so line icons follow the ink, as they always have), anything else as itself.
  * Nothing of the icon ever enters the page as markup.
  */
-import { GlyphIcon, ImageIcon, type CoverHue } from "@prismshadow/penguin-ui";
-import type { IconRef } from "@prismshadow/penguin-server/api";
+import { AppTileIcon, GlyphIcon, ICONS, ImageIcon, pluginArtOf } from "@prismshadow/penguin-ui";
+import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
 import { BOOK_ICON } from "@prismshadow/penguin-web/internal";
 
 /**
@@ -58,26 +61,6 @@ export function skillTileColor(name: string): string {
   return SKILL_TILE_COLORS[skillTileIndex(name)]!;
 }
 
-/**
- * The cover hue of each palette colour, in palette order: the nearest of the icon tints a
- * generated cover is drawn in, so a plugin's cover and its tile read as one colour.
- */
-const SKILL_TILE_HUES: readonly CoverHue[] = [
-  "blue",
-  "green",
-  "violet",
-  "amber",
-  "pink",
-  "teal",
-  "blue",
-  "teal",
-];
-
-/** A name's generated-cover hue: the hue of the tile colour {@link skillTileColor} gives it. */
-export function skillTileHue(name: string): CoverHue {
-  return SKILL_TILE_HUES[skillTileIndex(name)]!;
-}
-
 /** The bare mark, inline: the icon's image at `size`, else the kind's glyph (`fallback`; the book unless the subject is not a skill). */
 export function SkillIcon({
   icon,
@@ -104,6 +87,9 @@ export function SkillIcon({
 /**
  * The tinted square a row or card leads with: the icon at `glyph` px inside a `size` px box in
  * the name's palette color, or the kind's glyph (`fallback`) when there is none or it does not load.
+ * A plugin's (`fallback` the puzzle piece) is the app tile instead, `size` px: the plugin's
+ * artwork when we ship it, else its monochrome icon in white on a saturated tile, else the default app
+ * icon — so a plugin in the market and its app in the App Center read as one set.
  * Decorative — the name beside it is the carrier.
  */
 export function SkillTile({
@@ -123,6 +109,10 @@ export function SkillTile({
   /** Icon edge in px. */
   glyph?: number;
 }) {
+  if (fallback === ICONS.puzzle) {
+    const art = pluginArtOf(name);
+    return <AppTileIcon art={art} image={art === undefined ? icon : undefined} size={size} />;
+  }
   return (
     // ui-glass with the tile anatomy: a theme may frost the square in its own hue (the palette
     // colour's ink is the hue); without a recipe the tinted square stays as it is.

@@ -6,7 +6,10 @@
  * handed and reports each edit; the page owns the drafts, the errors and what a change sets in
  * motion.
  */
-import type { PluginConfigEntry, PluginConfigField } from "@prismshadow/penguin-server/api";
+import type {
+  PluginConfigEntry,
+  PluginConfigField,
+} from "@prismshadow/penguin-library-plugin/types";
 import { Checkbox, Input, PasswordInput, Select, ToggleRow } from "@prismshadow/penguin-ui";
 import { S, localizedText, type Locale } from "@prismshadow/penguin-web/internal";
 import { ConfigTable } from "./plugin-config-table";
