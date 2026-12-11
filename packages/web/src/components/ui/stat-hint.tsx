@@ -12,7 +12,8 @@
 import { Fragment, type ReactNode } from "react";
 
 import type { CostParts } from "@prismshadow/penguin-server/api";
-import { InfoPopover } from "@prismshadow/penguin-ui";
+import { Button, Popover, PopoverContent, PopoverTrigger } from "@prismshadow/penguin-kit";
+import { CircleHelpIcon } from "lucide-react";
 import { formatMoney, formatPercent, humanizeDuration, humanizeTokens } from "../../lib/format";
 import { S } from "../../lib/strings";
 import type { Currency } from "../../state/theme";
@@ -28,9 +29,25 @@ export function StatHint({
   children: ReactNode;
 }) {
   return (
-    <InfoPopover label={label} className={`shrink-0 ${className}`}>
-      {children}
-    </InfoPopover>
+    // The kit has no "?" popover of its own: a Popover whose trigger opens on hover and pins on
+    // a click, the way the UI package's InfoPopover did.
+    <Popover>
+      <PopoverTrigger
+        openOnHover
+        delay={150}
+        render={
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={label}
+            className={`size-4 shrink-0 rounded-full text-muted-foreground hover:text-foreground ${className}`}
+          />
+        }
+      >
+        <CircleHelpIcon className="size-3.5" />
+      </PopoverTrigger>
+      <PopoverContent className="w-auto max-w-80 text-xs">{children}</PopoverContent>
+    </Popover>
   );
 }
 
@@ -53,8 +70,8 @@ export function HintRows({
       {rows.map(([name, value, amount]) => (
         <Fragment key={name}>
           <dt>{name}</dt>
-          <dd className="text-right font-mono tabular-nums text-fg">{value}</dd>
-          <dd className="text-right font-mono tabular-nums">
+          <dd className="text-end font-mono tabular-nums text-foreground">{value}</dd>
+          <dd className="text-end font-mono tabular-nums text-muted-foreground">
             {total > 0 ? `(${formatPercent(amount / total)})` : ""}
           </dd>
         </Fragment>

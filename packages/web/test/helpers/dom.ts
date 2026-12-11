@@ -234,7 +234,8 @@ export function switchNamed(label: string): HTMLButtonElement {
 
 /** The open dialogs, topmost last. */
 export function dialogs(): HTMLElement[] {
-  return [...document.querySelectorAll<HTMLElement>('[role="dialog"]')];
+  // A confirmation drawn by the kit is an alert dialog.
+  return [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]')];
 }
 
 /**
