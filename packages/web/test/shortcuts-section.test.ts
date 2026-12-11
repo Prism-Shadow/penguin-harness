@@ -61,9 +61,11 @@ describe("ShortcutsSection", () => {
 
   it("draws the chord the platform writes", () => {
     const linux = render();
-    expect(linux).toContain("<kbd>Ctrl</kbd>");
-    expect(linux).toContain("<kbd>Alt</kbd>");
-    expect(linux).toContain("<kbd>P</kbd>");
+    // One kit Kbd per key (its own data-slot and classes on the tag).
+    const key = (name: string) => new RegExp(`<kbd[^>]*>${name}</kbd>`);
+    expect(linux).toMatch(key("Ctrl"));
+    expect(linux).toMatch(key("Alt"));
+    expect(linux).toMatch(key("P"));
     setPlatformForTests("mac");
     configureKeybindingsStoreForTests({});
     const mac = render();

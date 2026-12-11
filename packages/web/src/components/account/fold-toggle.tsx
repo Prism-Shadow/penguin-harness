@@ -32,10 +32,7 @@ export function FoldToggle({
       onClick={onToggle}
       className={`-ms-2 text-muted-foreground hover:text-foreground ${className ?? ""}`}
     >
-      <ChevronRightIcon
-        aria-hidden
-        className={`transition-transform duration-150 ${expanded ? "rotate-90" : ""}`}
-      />
+      <ChevronRightIcon aria-hidden className={expanded ? "rotate-90" : undefined} />
       {children}
     </Button>
   );

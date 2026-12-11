@@ -1572,7 +1572,8 @@ export const whereIs = (router: { state: { location: { pathname: string; search:
 
 /** The topmost open dialog. */
 export function topDialog(): HTMLElement {
-  const all = document.querySelectorAll<HTMLElement>('[role="dialog"]');
+  // A confirmation drawn by the kit is an alert dialog.
+  const all = document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"]');
   const top = all[all.length - 1];
   if (top === undefined) throw new Error("no dialog on screen");
   return top;

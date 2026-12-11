@@ -14,6 +14,7 @@ import { Fragment, type ReactNode } from "react";
 import type { CostParts } from "@prismshadow/penguin-server/api";
 import { Button, Popover, PopoverContent, PopoverTrigger } from "@prismshadow/penguin-kit";
 import { CircleHelpIcon } from "lucide-react";
+import { useUiStrings } from "@prismshadow/penguin-ui";
 import { formatMoney, formatPercent, humanizeDuration, humanizeTokens } from "../../lib/format";
 import { S } from "../../lib/strings";
 import type { Currency } from "../../state/theme";
@@ -28,6 +29,8 @@ export function StatHint({
   className?: string;
   children: ReactNode;
 }) {
+  // Named as the UI package's "?" was: "More info: <the total's name>".
+  const strings = useUiStrings();
   return (
     // The kit has no "?" popover of its own: a Popover whose trigger opens on hover and pins on
     // a click, the way the UI package's InfoPopover did.
@@ -39,7 +42,7 @@ export function StatHint({
           <Button
             variant="ghost"
             size="icon-xs"
-            aria-label={label}
+            aria-label={strings.moreInfoAbout(label)}
             className={`size-4 shrink-0 rounded-full text-muted-foreground hover:text-foreground ${className}`}
           />
         }
