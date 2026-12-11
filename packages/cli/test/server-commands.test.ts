@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   abortEvent,
   assistantText,
+  buildModelSwitchMessage,
   compactionBegin,
   compactionEnd,
   hookEvent,
@@ -253,11 +254,84 @@ describe("penguin session ls", () => {
     expect(out()).toContain(`${"x".repeat(39)}  `);
   });
 
+  it("lines up the column after a title with an emoji, whatever the emoji is made of", async () => {
+    // Each emoji takes two terminal columns, but 2 (🚀), 3 (🛠️ with U+FE0F) or 5 (👨‍💻, a ZWJ
+    // sequence) UTF-16 units, so STATE starts that many units minus two to the right.
+    const titles = {
+      e3010005: "\u{1F680} ship",
+      e3010006: "\u{1F6E0}\uFE0F fix",
+      e3010007: "\u{1F468}\u200D\u{1F4BB} code",
+    };
+    for (const [id, title] of Object.entries(titles)) {
+      server.addSession({ sessionId: `session-2026-08-25-10-00-00-${id}`, title });
+    }
+    expect(await cli(["session", "ls"])).toBe(0);
+    const lines = out().split("\n");
+    const state = lines[0]!.indexOf("STATE");
+    const at = (id: string) => lines.find((l) => l.startsWith(id))!.indexOf("idle");
+    expect(at("e3010005")).toBe(state);
+    expect(at("e3010006")).toBe(state + 1);
+    expect(at("e3010007")).toBe(state + 3);
+  });
+
+  it("keeps or drops an emoji sequence at the 40th column whole", async () => {
+    // `🛠️` (2 columns) ends exactly at column 40 and stays with its U+FE0F; `👨‍💻` would end at 41
+    // and goes as a whole, leaving no half of the ZWJ sequence behind.
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-e3010008",
+      title: `${"x".repeat(38)}\u{1F6E0}\u{FE0F} tail`,
+    });
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-e3010009",
+      title: `${"z".repeat(39)}\u{1F468}\u{200D}\u{1F4BB} tail`,
+    });
+    expect(await cli(["session", "ls"])).toBe(0);
+    const text = out();
+    expect(text).toContain(`${"x".repeat(38)}\u{1F6E0}\u{FE0F}  `);
+    expect(text).toContain(`${"z".repeat(39)}   `);
+    expect(text).not.toContain("\u{1F468}");
+  });
+
+  it("cuts a zh title to the 40 columns an English one gets", async () => {
+    // A CJK character takes two terminal columns: 20 of them fill the title column.
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-e3010002",
+      title: "发布".repeat(15),
+    });
+    server.addSession({ sessionId: "session-2026-08-25-10-00-00-e3010003", title: "y".repeat(45) });
+    expect(await cli(["session", "ls"])).toBe(0);
+    expect(out()).toContain(`${"发布".repeat(10)}  `);
+    expect(out()).not.toContain(`${"发布".repeat(10)}发`);
+    expect(out()).toContain(`${"y".repeat(40)}  `);
+    expect(out()).not.toContain("y".repeat(41));
+  });
+
+  it("cuts a title before a CJK character that would end past the 40th column", async () => {
+    server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-e3010004",
+      title: `${"x".repeat(39)}中文标题`,
+    });
+    expect(await cli(["session", "ls"])).toBe(0);
+    expect(out()).toContain(`${"x".repeat(39)}  `);
+    expect(out()).not.toContain("中");
+  });
+
   it("--json prints the raw rows", async () => {
     server.addSession({});
     await cli(["session", "ls", "--json"]);
     const rows = JSON.parse(out()) as Array<{ sessionId: string }>;
     expect(rows).toHaveLength(1);
+  });
+
+  it("prints the local date instead of 'now' when lastActiveAt is ahead of the clock", async () => {
+    server.addSession({
+      sessionId: "session-2099-06-15-12-00-00-f0000001",
+      title: "ClockSkew",
+      lastActiveAt: "2099-06-15T12:00:00.000Z",
+    });
+    expect(await cli(["session", "ls"])).toBe(0);
+    expect(out()).toContain("2099-06-15");
+    expect(out()).not.toMatch(/\bnow\b/);
   });
 
   it("lists the most recently active Session first, across agents, the higher id first on a tie", async () => {
@@ -616,6 +690,32 @@ describe("penguin session log", () => {
     await cli([...args, "--json"]);
     expect(JSON.parse(out())).toEqual(server.history.slice(-3));
   });
+
+  it("renders in-place model switch handoffs in history without leading session_meta and while following live", async () => {
+    const sid = "session-2026-08-25-10-00-00-10990002";
+    const historyTrace = "/traces/10990002_001.jsonl";
+    const liveTrace = "/traces/10990002_002.jsonl";
+    server.addSession({ sessionId: sid });
+    server.history = [
+      userText("earlier prompt"),
+      userText(buildModelSwitchMessage({ sessionId: sid, tracePath: historyTrace })),
+    ];
+
+    expect(await cli(["session", "log", "10990002", "--tail", "1"])).toBe(0);
+    expect(out()).toContain(t.switchModelHandedOver(historyTrace));
+    expect(out()).not.toContain("> [model_switch_from]");
+
+    stdout.length = 0;
+    server.history = [];
+    const running = cli(["session", "log", "10990002", "-f", "--timeout", "1s"]);
+    await vi.waitFor(() => {
+      expect(server.requests.some((r) => r.path.endsWith(`/${sid}/stream`))).toBe(true);
+    });
+    server.emit(sid, userText(buildModelSwitchMessage({ sessionId: sid, tracePath: liveTrace })));
+    expect(await running).toBe(0);
+    expect(out()).toContain(t.switchModelHandedOver(liveTrace));
+    expect(out()).not.toContain("> [model_switch_from]");
+  });
 });
 
 describe("penguin agent / project", () => {
@@ -644,6 +744,18 @@ describe("penguin agent / project", () => {
     expect(out()).toContain(t.agent.created("helper", "default_project"));
     // Outside a session the CLI names no author: the server records the person.
     expect(create?.body?.author).toBeUndefined();
+  });
+
+  it("agent ls cuts a zh description to the 60 columns an English one gets", async () => {
+    server.agents[0]!.description = "负责整理".repeat(10);
+    server.agents.push({
+      ...server.agents[0]!,
+      agentId: "english_agent",
+      description: "z".repeat(70),
+    });
+    expect(await cli(["agent", "ls"])).toBe(0);
+    expect(out()).toContain(`${"负责整理".repeat(7)}负责\n`);
+    expect(out()).toContain(`${"z".repeat(60)}\n`);
   });
 
   it("agent create inside a session names the agent as the author, unless --author says otherwise", async () => {

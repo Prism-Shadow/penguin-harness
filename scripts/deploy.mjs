@@ -63,6 +63,7 @@ import { buildBuiltinPlugins } from "./build-plugins.mjs";
 import { shippedCliPackages } from "./gen-cli-modules.mjs";
 import { archiveName, packArchive, prefixPackages } from "./asset-archives.mjs";
 import { nodeTypesPayload, typescriptPayload } from "./typescript-payload.mjs";
+import { deployRipgrepArchiveEntries } from "./ripgrep-payload.mjs";
 import { libraryPayload } from "./library-payload.mjs";
 import { createHash } from "node:crypto";
 import { buildPointers, committedBuildMatches } from "./deploy-same-build.mjs";
@@ -393,6 +394,14 @@ async function readNativeAssets() {
   // small files is hundreds of blobs, probes and transfers, and stalls. The platform unpacks
   // `archives/*.tgz` before resolving anything from its assets (hmr/asset-archives.ts).
   files[`archives/${archiveName("", "node-pty")}`] = await packArchive(pty);
+  // Bundled ripgrep (`rg`), packed as one archive under `node_modules/@vscode/…` so a hot push
+  // to a pre-feature install or a remote machine install image resolves `rg` on the receiving OS.
+  const rgStage = await deployRipgrepArchiveEntries({ root: ROOT });
+  try {
+    files[`archives/${archiveName("", "ripgrep")}`] = await packArchive(rgStage.entries);
+  } finally {
+    await rgStage.cleanup();
+  }
   // The compiler plugin interfaces and workflows are checked with: the target's program may
   // predate it being a dependency (or be a desktop bundle with no node_modules), and a
   // platform that cannot find it compares no plugin interface and loads no workflow.
