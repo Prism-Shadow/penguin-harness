@@ -4,14 +4,9 @@ import {
   DEFAULT_TERMINAL_LIMIT,
 } from "@prismshadow/penguin-library-setting/resource-limits";
 import type { ServerSettings } from "@prismshadow/penguin-server/api";
-import {
-  Button,
-  Input,
-  SettingsSection,
-  useFormDraft,
-  useSaving,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+import { Button, Field, FieldError, FieldLabel, Input } from "@prismshadow/penguin-kit";
+// The app's toasts still render through the UI package's toaster (p4.md).
+import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import {
   S,
   SETTINGS_SCOPE,
@@ -94,54 +89,65 @@ export function ResourceLimitsSection() {
   }
   const words = S.settings.resourceLimits;
   return (
-    <SettingsSection
-      actions={
-        <>
-          {failed && (
-            <Button size="sm" onClick={() => setRetry((attempt) => attempt + 1)}>
-              {S.common.retry}
-            </Button>
-          )}
-          <Button
-            size="sm"
-            disabled={
-              !stored ||
-              busy ||
-              fields.every((field) => positiveInteger(form.draft[field]) === defaults[field])
-            }
-            onClick={() => form.patch(asText(defaults))}
-          >
-            {words.restore}
+    <section className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4">
+        {fields.map((field) => {
+          const id = `resource-limit-${field}`;
+          const invalid = stored !== null && positiveInteger(form.draft[field]) === null;
+          return (
+            <Field key={field} data-invalid={invalid || undefined} className="gap-1.5">
+              <FieldLabel htmlFor={id}>
+                <span>
+                  {words[field]}
+                  {/* p4: RequiredMark */}
+                  <span aria-hidden className="ms-0.5 text-destructive">
+                    *
+                  </span>
+                </span>
+              </FieldLabel>
+              <Input
+                id={id}
+                type="number"
+                inputMode="numeric"
+                required
+                min={1}
+                step={1}
+                disabled={!stored || busy}
+                aria-invalid={invalid || undefined}
+                value={form.draft[field]}
+                onChange={(event) => form.patch({ [field]: event.target.value })}
+              />
+              {invalid && <FieldError>{words.invalid}</FieldError>}
+            </Field>
+          );
+        })}
+      </div>
+      <div className="flex flex-wrap justify-end gap-2 border-t pt-4">
+        {failed && (
+          <Button variant="outline" size="sm" onClick={() => setRetry((attempt) => attempt + 1)}>
+            {S.common.retry}
           </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={!stored || !valid || !form.dirty || busy}
-            onClick={() => void save()}
-          >
-            {S.common.save}
-          </Button>
-        </>
-      }
-    >
-      {fields.map((field) => (
-        <Input
-          key={field}
-          label={words[field]}
+        )}
+        <Button
+          variant="outline"
           size="sm"
-          type="number"
-          inputMode="numeric"
-          required
-          min={1}
-          step={1}
-          disabled={!stored || busy}
-          value={form.draft[field]}
-          {...(stored && positiveInteger(form.draft[field]) === null
-            ? { error: words.invalid }
-            : {})}
-          onChange={(event) => form.patch({ [field]: event.target.value })}
-        />
-      ))}
-    </SettingsSection>
+          disabled={
+            !stored ||
+            busy ||
+            fields.every((field) => positiveInteger(form.draft[field]) === defaults[field])
+          }
+          onClick={() => form.patch(asText(defaults))}
+        >
+          {words.restore}
+        </Button>
+        <Button
+          size="sm"
+          disabled={!stored || !valid || !form.dirty || busy}
+          onClick={() => void save()}
+        >
+          {S.common.save}
+        </Button>
+      </div>
+    </section>
   );
 }
