@@ -89,7 +89,8 @@ export function RoundNavButton({
         <ComboboxInput
           showTrigger={false}
           aria-label={S.traces.jumpToRound}
-          placeholder={S.traces.jumpToRoundPlaceholder}
+          // The count the list used to head: how many rounds there are to jump between.
+          placeholder={`${S.traces.jumpToRoundPlaceholder} · ${S.traces.roundCount(tasks.length)}`}
         />
         <ComboboxEmpty>{S.traces.noRoundMatch}</ComboboxEmpty>
         <ComboboxList>
