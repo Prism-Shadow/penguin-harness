@@ -18,6 +18,8 @@ import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { OrgService } from "@prismshadow/penguin-library-organization/runtime/service";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace/trace";
 import { organizationRoutes } from "@prismshadow/penguin-library-organization/routes";
+import { fileContentResponse } from "@prismshadow/penguin-library-workspace/workspace-files-routes";
+import type { WorkspaceFiles } from "../../mechanisms/workspace.js";
 export type { OrgRouteDeps } from "@prismshadow/penguin-library-organization/routes";
 import { refuseUndeletable, removeAgents } from "@prismshadow/penguin-library-agent/agent-deletion";
 import type { AgentDeletionDeps } from "@prismshadow/penguin-library-agent/agent-deletion";
@@ -38,6 +40,8 @@ export class OrgRoutes {
   @Use() private readonly orgService!: OrgService;
   @Use() private readonly projectService!: ProjectLifecycle;
   @Use() private readonly settings!: Settings;
+  // Serves a cited file with the Files panel's hardening, once the organization has located it.
+  @Use() private readonly workspaceFiles!: WorkspaceFiles;
   // What deleting an employee's Agent with its organization reaches.
   @Use() private readonly agentConfig!: AgentConfig;
   @Use() private readonly agents!: AgentLifecycle;
@@ -70,6 +74,7 @@ export class OrgRoutes {
       orgService: this.orgService,
       projectService: this.projectService,
       serverSettingsRepo: this.settings,
+      serveFile: (c, workspace, rel) => fileContentResponse(c, this.workspaceFiles, workspace, rel),
       agentDeletion: {
         agentConfigService: {
           exists: (projectId, agentId) => this.agentConfig.exists(projectId, agentId),
