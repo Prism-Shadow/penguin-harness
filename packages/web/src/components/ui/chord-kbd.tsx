@@ -8,7 +8,8 @@ import { Kbd, KbdGroup } from "@prismshadow/penguin-kit";
 import { formatChord } from "../../lib/shortcuts/format";
 import { currentPlatform } from "../../lib/shortcuts/platform";
 import { keyboardLayout } from "../../lib/shortcuts/store";
-import type { Chord } from "../../lib/shortcuts/types";
+import type { Chord, CommandId } from "../../lib/shortcuts/types";
+import { useDisplayedBinding } from "../../lib/shortcuts/use-keymap";
 
 /** The chord's keys as `Kbd` takes them: one glyph run on macOS, one key per `+` token elsewhere. */
 export function chordKeys(chord: Chord): string[] {
@@ -29,4 +30,13 @@ export function ChordKbd({ chord, className = "" }: { chord: Chord; className?: 
       ))}
     </KbdGroup>
   );
+}
+
+/**
+ * The chord bound to a command, as keycaps, for a control's tooltip beside its name (the kit's
+ * keyboard-shortcuts pattern: the shortcut shows beside its action); nothing while it is unbound.
+ */
+export function CommandKbd({ id, className = "" }: { id: CommandId; className?: string }) {
+  const chord = useDisplayedBinding(id);
+  return chord === null ? null : <ChordKbd chord={chord} className={className} />;
 }

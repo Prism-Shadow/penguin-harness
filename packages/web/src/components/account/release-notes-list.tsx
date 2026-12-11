@@ -1,10 +1,10 @@
 /**
  * The App info dialog's release notes: every released version's lines, newest first, with only
  * the newest shown — the dialog is opened to see what this release brought, and the rest of the
- * history is one click away. The earlier versions sit behind a fold: the WAI-ARIA disclosure, a
- * real button with `aria-expanded` and `aria-controls`. Its panel stays mounted (and `hidden`)
- * while folded, so `aria-controls` always resolves, and its notes render only while it is open,
- * because the dialog's focus trap counts every focusable element in the panel, hidden or not. A
+ * history is one click away. The earlier versions sit behind the kit's `Fold` (`aria-expanded`,
+ * `aria-controls`). Its panel stays mounted (`keepMounted`, hidden) while folded, so
+ * `aria-controls` always resolves, and its notes render only while it is open, because a focus
+ * trap may count every focusable element in the panel, hidden or not. A
  * running version older than the newest note (a dev build) is folded with the rest, still
  * carrying the current-version pill. The section's count is every version's.
  *
@@ -13,12 +13,14 @@
  */
 import {
   Badge,
+  Fold,
+  FoldContent,
+  FoldTrigger,
   Section,
   SectionContent,
   SectionHeader,
   SectionTitle,
 } from "@prismshadow/penguin-kit";
-import { FoldToggle } from "./fold-toggle";
 import { formatYearMonthDay } from "../../lib/format";
 import { noteLines, releaseNotesNewestFirst, type ReleaseNote } from "../../lib/release-notes";
 
@@ -66,14 +68,12 @@ export function ReleaseNotesList({
       <SectionContent>
         {newest !== undefined && <ol>{item(newest)}</ol>}
         {earlier.length > 0 && (
-          <>
-            <FoldToggle expanded={expanded} onToggle={onToggle} panelId={panelId} className="mt-3">
-              {S.appInfo.earlierVersions(earlier.length)}
-            </FoldToggle>
-            <ol id={panelId} hidden={!expanded} className="mt-3 divide-y">
+          <Fold open={expanded} onOpenChange={() => onToggle()} className="mt-3">
+            <FoldTrigger>{S.appInfo.earlierVersions(earlier.length)}</FoldTrigger>
+            <FoldContent keepMounted id={panelId} render={<ol />} className="mt-3 divide-y">
               {expanded && earlier.map(item)}
-            </ol>
-          </>
+            </FoldContent>
+          </Fold>
         )}
       </SectionContent>
     </Section>

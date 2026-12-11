@@ -83,6 +83,8 @@ export const en: Strings = {
   },
 
   nav: {
+    /** What stands in place of a route that crashed outside its page's own boundary. */
+    routeCrashed: "This page could not be shown",
     chat: "Chat",
     newChat: "New chat",
     agents: "Agents",

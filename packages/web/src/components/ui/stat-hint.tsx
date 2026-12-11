@@ -12,45 +12,28 @@
 import { Fragment, type ReactNode } from "react";
 
 import type { CostParts } from "@prismshadow/penguin-server/api";
-import { Button, Popover, PopoverContent, PopoverTrigger } from "@prismshadow/penguin-kit";
-import { CircleHelpIcon } from "lucide-react";
-import { useUiStrings } from "@prismshadow/penguin-ui";
+import { InfoPopover } from "@prismshadow/penguin-kit";
 import { formatMoney, formatPercent, humanizeDuration, humanizeTokens } from "../../lib/format";
 import { S } from "../../lib/strings";
 import type { Currency } from "../../state/theme";
 
-/** The "?" right of a total that `label` names: hovering opens the breakdown, a click pins it. */
+/**
+ * The kit's `InfoPopover` right of a total that `label` names ("More info: <label>"): resting on
+ * it opens the breakdown, a click pins it.
+ */
 export function StatHint({
   label,
-  className = "",
+  className,
   children,
 }: {
   label: string;
   className?: string;
   children: ReactNode;
 }) {
-  // Named as the UI package's "?" was: "More info: <the total's name>".
-  const strings = useUiStrings();
   return (
-    // The kit has no "?" popover of its own: a Popover whose trigger opens on hover and pins on
-    // a click, the way the UI package's InfoPopover did.
-    <Popover>
-      <PopoverTrigger
-        openOnHover
-        delay={150}
-        render={
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={strings.moreInfoAbout(label)}
-            className={`size-4 shrink-0 rounded-full text-muted-foreground hover:text-foreground ${className}`}
-          />
-        }
-      >
-        <CircleHelpIcon className="size-3.5" />
-      </PopoverTrigger>
-      <PopoverContent className="w-auto max-w-80 text-xs">{children}</PopoverContent>
-    </Popover>
+    <InfoPopover subject={label} className={className} contentClassName="w-auto max-w-80 text-xs">
+      {children}
+    </InfoPopover>
   );
 }
 

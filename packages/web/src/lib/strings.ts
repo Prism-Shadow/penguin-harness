@@ -98,6 +98,8 @@ export const zh = {
   },
 
   nav: {
+    /** What stands in place of a route that crashed outside its page's own boundary. */
+    routeCrashed: "这个页面没能显示",
     chat: "对话",
     newChat: "新建对话",
     agents: "Agent",
