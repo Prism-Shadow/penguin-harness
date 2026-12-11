@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** feat
 - **Scope:** `web`
+- **PR:** [#2171](https://github.com/Prism-Shadow/penguin-harness/pull/2171)
 
 [English](2026-12-11-cost-center-tool-requests.md)
 
