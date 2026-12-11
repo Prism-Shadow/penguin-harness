@@ -1,6 +1,6 @@
 /**
  * Top-right dock switcher of the chat toolbar (Codex-style): exactly two icon toggles — pull
- * open the bottom dock, pull open the right dock — drawn by the UI package's `PanelsToolbar`
+ * open the bottom dock, pull open the right dock — drawn as kit `Toggle`s
  * and bound here to the dock store. Opening a dock that has no tabs yet lands on its start page
  * (what can open there); everything element-specific — the tab strips, each dock's "+" menu, the
  * start pages — lives on the dock surfaces themselves (features/dock).
@@ -13,8 +13,9 @@
  * picked there: `FilesPanelToggle` is the same toggle, for that one panel, beside the draft's
  * Workspace pill.
  */
-import { useSyncExternalStore } from "react";
-import { ICONS, PanelsToolbar, type PanelsToolbarToggle } from "@prismshadow/penguin-ui";
+import { useSyncExternalStore, type ComponentType, type SVGProps } from "react";
+import { FolderOpenIcon, PanelBottomIcon, PanelRightIcon } from "lucide-react";
+import { Toggle, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 
 import { S, useShortcutTitle } from "@prismshadow/penguin-web/internal";
 
@@ -30,6 +31,61 @@ import {
   panelLabel,
 } from "../dock";
 
+/**
+ * One panel toggle: an icon-only kit Toggle, pressed while its panel is on screen, named by its
+ * label and hinted by its tooltip (the label with its shortcut, or why it cannot open). An
+ * unavailable one stays focusable and hoverable, so the reason can be read, and does nothing.
+ * The pending dot is the warning tone, with the same words for screen readers.
+ */
+function PanelToggle({
+  testId,
+  label,
+  tooltip,
+  icon: Icon,
+  active,
+  pending = false,
+  unavailable = false,
+  onToggle,
+}: {
+  testId: string;
+  label: string;
+  tooltip: string;
+  icon: ComponentType<SVGProps<SVGSVGElement>>;
+  active: boolean;
+  pending?: boolean;
+  unavailable?: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Toggle
+            size="sm"
+            aria-label={label}
+            data-testid={testId}
+            pressed={active}
+            aria-disabled={unavailable || undefined}
+            onPressedChange={() => {
+              if (!unavailable) onToggle();
+            }}
+            className={`relative shrink-0 ${unavailable ? "opacity-50" : ""}`}
+          />
+        }
+      >
+        <Icon aria-hidden />
+        {pending && (
+          <>
+            <span aria-hidden className="absolute top-1 right-1 size-1.5 rounded-full bg-warning" />
+            <span className="sr-only">{S.dock.launcherPending}</span>
+          </>
+        )}
+      </TooltipTrigger>
+      <TooltipContent>{tooltip}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 export interface DockTogglesProps {
   /** A pending approval inside a subagent: amber dot beside the agents tab's dock toggle. */
   agentsPending: boolean;
@@ -44,30 +100,29 @@ export function DockToggles({ agentsPending }: DockTogglesProps) {
   const bottomTitle = useShortcutTitle(S.dock.bottomDock, "dock.toggleBottom");
   const rightTitle = useShortcutTitle(S.dock.rightDock, "dock.toggleRight");
 
-  const toggle = (
-    position: DockPosition,
-    label: string,
-    tooltip: string,
-    glyph: string,
-  ): PanelsToolbarToggle => ({
-    key: position,
-    label,
-    tooltip,
-    glyph,
-    active: isDockVisible(position),
-    badge: agentsPending && pendingDock === position,
-    // Hiding a dock keeps every body mounted (dock-panel.tsx renders it at zero size), so a
-    // tab holding unsaved work has nothing to lose and nothing to ask.
-    onToggle: () => toggleDock(position),
-  });
-
+  // Hiding a dock keeps every body mounted (dock-panel.tsx renders it at zero size), so a tab
+  // holding unsaved work has nothing to lose and nothing to ask.
   return (
-    <PanelsToolbar
-      toggles={[
-        toggle("bottom", S.dock.bottomDock, bottomTitle, ICONS.panelBottom),
-        toggle("right", S.dock.rightDock, rightTitle, ICONS.panelRight),
-      ]}
-    />
+    <div data-testid="panels-toolbar" className="flex shrink-0 items-center gap-1">
+      <PanelToggle
+        testId="dock-toggle-bottom"
+        label={S.dock.bottomDock}
+        tooltip={bottomTitle}
+        icon={PanelBottomIcon}
+        active={isDockVisible("bottom")}
+        pending={agentsPending && pendingDock === "bottom"}
+        onToggle={() => toggleDock("bottom")}
+      />
+      <PanelToggle
+        testId="dock-toggle-right"
+        label={S.dock.rightDock}
+        tooltip={rightTitle}
+        icon={PanelRightIcon}
+        active={isDockVisible("right")}
+        pending={agentsPending && pendingDock === "right"}
+        onToggle={() => toggleDock("right")}
+      />
+    </div>
   );
 }
 
@@ -82,22 +137,18 @@ export function FilesPanelToggle({ available }: { available: boolean }) {
   const label = panelLabel("workspace");
   const shown = available && isTabShown("workspace");
   return (
-    <PanelsToolbar
-      toggles={[
-        {
-          key: "files",
-          label,
-          tooltip: available ? label : S.files.draftTemporary,
-          glyph: ICONS.folderOpen,
-          active: shown,
-          unavailable: !available,
-          onToggle: () => {
-            const home = panelDock("workspace");
-            if (shown && home !== null) toggleDock(home);
-            else openPanel("workspace");
-          },
-        },
-      ]}
+    <PanelToggle
+      testId="dock-toggle-files"
+      label={label}
+      tooltip={available ? label : S.files.draftTemporary}
+      icon={FolderOpenIcon}
+      active={shown}
+      unavailable={!available}
+      onToggle={() => {
+        const home = panelDock("workspace");
+        if (shown && home !== null) toggleDock(home);
+        else openPanel("workspace");
+      }}
     />
   );
 }
