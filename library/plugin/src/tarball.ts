@@ -417,6 +417,8 @@ export async function extractTarballToDirectory(
         ws.on("finish", () => {
           openStreams.delete(ws);
           pendingWrites -= 1;
+          // A stream ended while backpressured never emits "drain", so resume the source here too.
+          if (!settled) fileStream.resume();
           maybeFinish();
         });
 
