@@ -157,7 +157,7 @@ describe("record dialogs", () => {
       await mount(
         withPrompt(h(AddMachineDialog, { projectId: "p1", state, onClose, onAdded: () => {} })),
       );
-      const box = document.querySelector<HTMLElement>('[role="checkbox"][aria-label="gpu-1"]')!;
+      const box = document.querySelector<HTMLElement>('[data-host="gpu-1"] [role="checkbox"]')!;
       await click(box);
       expect(button(a.submit).disabled).toBe(false);
       await escapeFromFocus();

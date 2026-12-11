@@ -356,7 +356,7 @@ export function MachineCard({
       <ItemMedia variant="icon">
         <ServerIcon />
       </ItemMedia>
-      <ItemContent>
+      <ItemContent className="min-w-48">
         <ItemTitle className="flex-wrap">
           <span className="break-all">{machine.alias}</span>
           {machine.local && <Badge variant="outline">{S.machines.localTitle}</Badge>}
@@ -368,7 +368,7 @@ export function MachineCard({
           ))}
         </MetaLine>
       </ItemContent>
-      <ItemActions className="flex-wrap">
+      <ItemActions className="flex-wrap max-sm:w-full max-sm:pl-6">
         <Button
           variant="outline"
           size="sm"
@@ -431,7 +431,7 @@ export function MachineCard({
         )}
       </ItemActions>
       {footer !== null && (
-        <ItemFooter className="flex-col items-stretch pl-12">
+        <ItemFooter className="flex-col items-stretch pl-6">
           {footer === "progress" && job !== null ? (
             <JobBar job={job} className="max-w-md" />
           ) : footer === "retry" && retry !== null ? (
