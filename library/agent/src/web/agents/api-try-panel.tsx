@@ -1,53 +1,61 @@
 /**
- * The API tab's Try it section, for the Project owner: one framed block holding the question and
- * Run, and under them the output. Run sends one real API run through the try route — the owner's
- * sign-in in place of a key, the runs route's handler behind it — and the output shows its stream
- * as a program would receive it.
+ * The API tab's Try it card, for the Project owner: a prompt box whose Run turns into Stop, and
+ * under it the output a program would receive. Run sends one real API run through the try route
+ * — the owner's sign-in in place of a key, the runs route's handler behind it.
  *
- * The output is one box in two views, switched in its header beside the Session the run named:
- * Rendered, one numbered row per message or record, labelled by its `payload.type` — a message's
- * `partial_*` fragments merged into the content they add up to, the answer included — and Raw,
- * one numbered line per `data:` payload as received, scrolling sideways rather than wrapping. Both views share the box's height and
- * scroll inside it. The strip under them names the run's outcome: the status, the Request count,
- * the output and total tokens, the cache-read and cache-write tokens when there are any, and the
- * elapsed time; or, in the danger tone, why there is none: a refusal, a stream that ended before
- * `[DONE]`, or a run that did not reach its end (its last `task_begin` never closed).
+ * The output is one log box in two views, switched in its header beside the Session the run
+ * named: Rendered, one numbered row per message or record, labelled by its `payload.type` — a
+ * message's `partial_*` fragments merged into the content they add up to, the answer included —
+ * and Raw, the kit's log view with one numbered line per `data:` payload as received. Both follow
+ * the end while the reader is there and hold still once they scroll up. Under the box, one line
+ * names the run's outcome: the status, the Request count, the output and total tokens, the
+ * cache-read and cache-write tokens when there are any, and the elapsed time; or an alert says why
+ * there is none: a refusal, a stream that ended before `[DONE]`, or a run that did not reach its
+ * end (its last `task_begin` never closed).
  *
  * Running again continues the same Session, as a program does with `session_id`; New
  * conversation starts over. Stop asks the Session's abort route, so the stream still ends with
  * `[DONE]`; an approval the Agent's API approval mode asks for — found by the SDK's approval loop
- * — is answered on its `tool_call` row, and the SDK posts the answer.
+ * — is answered on its `tool_call` row (the kit's Confirmation), and the SDK posts the answer.
  * Leaving the tab mid-run closes the connection, which aborts the run on the server.
  *
- * `ApiTryView` is the section for one state, with no state of its own; the reducer and the
- * driver behind `ApiTryPanel` live in api-try-log.ts.
+ * `ApiTryView` is the card for one state, with no state of its own; the reducer and the driver
+ * behind `ApiTryPanel` live in api-try-log.ts.
  */
-import {
-  useEffect,
-  useLayoutEffect,
-  useReducer,
-  useRef,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useLayoutEffect, useReducer, useRef, type ReactNode } from "react";
 
 import {
-  ApprovalButtons,
+  Alert,
+  AlertDescription,
+  Badge,
   Button,
   Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
   CopyButton,
-  Input,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  LogView,
+  LogViewActions,
+  LogViewContent,
+  LogViewHeader,
+  LogViewTitle,
+  PromptInput,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+  PromptInputTools,
   Segmented,
-  StreamingCaret,
-  Text,
-} from "@prismshadow/penguin-ui";
-import {
-  formatBytes,
-  S,
-  toneInk,
-  useAgentLocation,
-  toastApiError,
-} from "@prismshadow/penguin-web/internal";
+  SegmentedItem,
+} from "@prismshadow/penguin-kit";
+import { CircleAlertIcon, PlayIcon } from "lucide-react";
+import { formatBytes, S, useAgentLocation, toastApiError } from "@prismshadow/penguin-web/internal";
+import { Tip } from "./kit-parts";
+import { TryApproval, TryCaret } from "./api-try-parts";
 import {
   approvalDesk,
   initialTryState,
@@ -93,45 +101,33 @@ export interface ApiTryViewProps {
   onApprove: (toolCallId: string, decision: "allow" | "deny") => Promise<void>;
 }
 
-/** One labelled value of the outcome strip: the label muted, the value bold. */
-function Stat({
-  label,
-  children,
-  mono = false,
-}: {
-  label: string;
-  children: string;
-  mono?: boolean;
-}) {
+/** One fact of the outcome line: the label muted, the value in the body ink. */
+function Stat({ label, children, mono = false }: { label: string; children: string; mono?: boolean }) {
   return (
-    <span>
-      <span className="text-fg-muted">{label}</span>{" "}
-      <span className={`font-semibold tabular-nums ${mono ? "font-mono" : ""}`}>{children}</span>
+    <span className="whitespace-nowrap">
+      <span className="text-muted-foreground">{label}</span>{" "}
+      <span className={`font-medium text-foreground tabular-nums ${mono ? "font-mono" : ""}`}>
+        {children}
+      </span>
     </span>
   );
 }
 
 /**
- * The output's scroll box, one for both views, so switching keeps the box where it is; each view
- * opens at its top. While the reader is at the end it stays there as the content grows — rows
- * arriving, a row filling in, text re-wrapping once a font lands — and a reader who scrolled up
- * to read is left where they are.
+ * The rendered view's scroller. While the reader is at the end it stays there as the content
+ * grows — rows arriving, a row filling in, text re-wrapping once a font lands — and a reader who
+ * scrolled up to read is left where they are. Each switch to this view opens at its top.
  */
-function OutputBody({ view, children }: { view: TryView; children: ReactNode }) {
+function RenderedBody({ children }: { children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const atEnd = useRef(true);
   /** Where the box last scrolled itself: only a reader going above it leaves the end. */
   const placed = useRef(0);
-  const shownView = useRef(view);
   useLayoutEffect(() => {
     const el = box.current;
-    if (shownView.current === view || el === null) return;
-    shownView.current = view;
-    el.scrollTop = 0;
-    placed.current = 0;
-    atEnd.current = el.scrollHeight <= el.clientHeight;
-  }, [view]);
+    if (el !== null) atEnd.current = el.scrollHeight <= el.clientHeight;
+  }, []);
   useEffect(() => {
     const el = box.current;
     const inner = content.current;
@@ -155,19 +151,12 @@ function OutputBody({ view, children }: { view: TryView; children: ReactNode }) 
         if (el.scrollHeight - el.scrollTop - el.clientHeight < 16) atEnd.current = true;
         else if (el.scrollTop < placed.current - 1) atEnd.current = false;
       }}
-      className="max-h-[32rem] overflow-auto border-t border-[color:inherit] bg-canvas"
+      className="max-h-128 min-h-0 overflow-auto"
     >
       <div ref={content}>{children}</div>
     </div>
   );
 }
-
-/**
- * The line number in front of a row or a raw line, in the code gutter's ink. It stays put while
- * a raw line scrolls sideways, and a selection never picks it up.
- */
-const GUTTER =
-  "sticky left-0 min-w-[3ch] select-none bg-canvas pl-3 pr-3 text-right font-mono text-xs leading-5 tabular-nums text-[var(--ui-code-gutter)]";
 
 /** A tool call's arguments, indented when they parse; as received while they do not yet. */
 function prettyArguments(text: string): string {
@@ -180,16 +169,16 @@ function prettyArguments(text: string): string {
 }
 
 /**
- * Name/value pairs as one run of text: the names muted, the values bold. Inline, so a long value
- * (a list of tool names, an error message) carries on after the short ones and wraps as prose.
+ * Name/value pairs as one run of text: the names muted, the values in the body ink. Inline, so a
+ * long value (a list of tool names, an error message) carries on after the short ones and wraps.
  */
 function fieldLine(fields: readonly TryField[], after?: ReactNode) {
   return (
-    <p className="break-words font-mono text-xs leading-5">
+    <p className="font-mono text-xs leading-5 break-words">
       {fields.map((field, i) => (
-        <span key={i} className="mr-3">
-          {field.name !== undefined && <span className="text-fg-muted">{field.name} </span>}
-          <span className={field.quiet === true ? "text-fg-muted" : "font-semibold text-fg"}>
+        <span key={i} className="me-3">
+          {field.name !== undefined && <span className="text-muted-foreground">{field.name} </span>}
+          <span className={field.quiet === true ? "text-muted-foreground" : "text-foreground"}>
             {field.value}
           </span>
         </span>
@@ -201,18 +190,18 @@ function fieldLine(fields: readonly TryField[], after?: ReactNode) {
 
 /** A merged message's content: prose in the text face, arguments and output in mono. */
 function itemContent(row: TryItemRow, live: boolean, onApprove: ApiTryViewProps["onApprove"]) {
-  const caret = live && row.open ? <StreamingCaret /> : null;
+  const caret = live && row.open ? <TryCaret /> : null;
   const tags =
     row.tags.length > 0 ? (
-      <span className="mr-2 font-mono text-xs text-fg-muted">{row.tags.join(" ")}</span>
+      <span className="me-2 font-mono text-xs text-muted-foreground">{row.tags.join(" ")}</span>
     ) : null;
   switch (row.label) {
     case "text":
     case "thinking":
       return (
         <p
-          className={`whitespace-pre-wrap break-words text-sm leading-relaxed ${
-            row.label === "text" ? "text-fg" : "text-fg-muted"
+          className={`text-sm leading-relaxed break-words whitespace-pre-wrap ${
+            row.label === "text" ? "text-foreground" : "text-muted-foreground"
           }`}
         >
           {tags}
@@ -224,25 +213,23 @@ function itemContent(row: TryItemRow, live: boolean, onApprove: ApiTryViewProps[
       const args = prettyArguments(row.text);
       const approval = row.approval;
       return (
-        <div className="font-mono text-xs leading-5">
+        <div className="flex min-w-0 flex-col gap-2 font-mono text-xs leading-5">
           <p className="break-words">
             {tags}
-            <span className="font-semibold text-fg">{row.name}</span>
+            <span className="font-medium text-foreground">{row.name}</span>
             {args === "" && caret}
           </p>
           {args !== "" && (
-            <pre className="whitespace-pre-wrap break-words text-fg-muted">
+            <pre className="break-words whitespace-pre-wrap text-muted-foreground">
               {args}
               {caret}
             </pre>
           )}
           {approval?.pending === true && (
-            <div className="mt-2">
-              <ApprovalButtons
-                labels={{ allow: S.chat.approve, deny: S.chat.deny }}
-                onDecide={(decision) => onApprove(approval.toolCallId, decision)}
-              />
-            </div>
+            <TryApproval
+              labels={{ title: S.agent.apiTryApproval, allow: S.chat.approve, deny: S.chat.deny }}
+              onDecide={(decision) => onApprove(approval.toolCallId, decision)}
+            />
           )}
         </div>
       );
@@ -254,14 +241,14 @@ function itemContent(row: TryItemRow, live: boolean, onApprove: ApiTryViewProps[
             <p>
               {tags}
               {row.images !== undefined && (
-                <span className="text-fg-muted">
-                  images <span className="font-semibold text-fg">{row.images}</span>
+                <span className="text-muted-foreground">
+                  images <span className="text-foreground">{row.images}</span>
                 </span>
               )}
             </p>
           )}
           {/* The output's closing newline would read as an empty line. */}
-          <pre className="whitespace-pre-wrap break-words">
+          <pre className="break-words whitespace-pre-wrap">
             {row.text.replace(/\n+$/, "")}
             {caret}
           </pre>
@@ -286,27 +273,31 @@ function eventContent(row: TryEventRow) {
   return fieldLine(row.fields);
 }
 
-/** The rendered view: one numbered row per message or record, the label before the content. */
+/**
+ * The rendered view: one numbered row per message or record, its type as a mono badge before the
+ * content (a child Session's rows marked ↳, the Session named on hover).
+ */
 function renderedRows(p: ApiTryViewProps) {
   return (
-    <ol className="grid grid-cols-[auto_minmax(0,1fr)] gap-y-2 py-3 pr-3 sm:grid-cols-[auto_auto_minmax(0,1fr)]">
+    <ol className="flex flex-col gap-2 p-3">
       {p.rows.map((row, i) => (
         <li
           key={row.id}
           data-testid="api-try-row"
-          className="col-span-2 grid grid-cols-subgrid items-baseline sm:col-span-3"
+          className="grid grid-cols-[3ch_minmax(0,1fr)] items-baseline gap-x-3 gap-y-1 sm:grid-cols-[3ch_auto_minmax(0,1fr)]"
         >
-          <span aria-hidden className={GUTTER}>
+          <span
+            aria-hidden
+            className="text-end font-mono text-xs leading-5 text-muted-foreground tabular-nums select-none"
+          >
             {i + 1}
           </span>
-          <span
-            className="font-mono text-xs leading-5 text-fg-muted sm:pr-4"
-            data-tooltip={row.origin}
-            data-tooltip-extra
-          >
-            {row.origin !== undefined && "↳ "}
-            {rowLabel(row)}
-          </span>
+          <Tip label={row.origin}>
+            <Badge variant="outline" className="justify-self-start font-mono">
+              {row.origin !== undefined && "↳ "}
+              {rowLabel(row)}
+            </Badge>
+          </Tip>
           <div className="col-start-2 min-w-0 sm:col-start-auto">
             {row.kind === "item" ? itemContent(row, p.running, p.onApprove) : eventContent(row)}
           </div>
@@ -316,33 +307,14 @@ function renderedRows(p: ApiTryViewProps) {
   );
 }
 
-/** The raw view: one numbered line per payload as received, scrolling sideways, never wrapping. */
-function rawRows(lines: readonly string[]) {
-  return (
-    <ol className="grid w-max min-w-full grid-cols-[auto_1fr] py-3 pr-3">
-      {lines.map((line, i) => (
-        <li key={i} data-testid="api-try-raw-line" className="col-span-2 grid grid-cols-subgrid">
-          <span aria-hidden className={GUTTER}>
-            {i + 1}
-          </span>
-          <span className="whitespace-pre font-mono text-xs leading-5">{line}</span>
-        </li>
-      ))}
-    </ol>
-  );
-}
+/** Where Run's disabled reason is said to a screen reader. One Try it is on a page at a time. */
+const TRY_REASON_ID = "api-try-run-reason";
 
-/** The section as it reads for one state of a run: no state of its own. */
+/** The card as it reads for one state of a run: no state of its own. */
 export function ApiTryView(p: ApiTryViewProps) {
   const canRun = !p.disabled && !p.running && p.input.trim() !== "";
-  const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    // An IME's Enter commits its composition; it does not run.
-    if (e.key === "Enter" && !e.nativeEvent.isComposing && canRun) p.onRun();
-  };
   const run = p.result?.run;
   const shown = p.view === "rendered" ? p.rows.length : p.lines.length;
-  // Nothing has run yet, or the last run was stopped before it said anything.
-  const idle = !p.running && p.rows.length === 0 && p.error === null && !p.broken;
   const notice =
     p.error !== null
       ? `${p.error.status} ${p.error.code} — ${p.error.message}`
@@ -351,154 +323,151 @@ export function ApiTryView(p: ApiTryViewProps) {
         : run !== undefined && unfinished(run)
           ? S.agent.apiTryUnfinished
           : null;
+  const reason = p.disabled ? p.disabledReason : undefined;
 
   return (
-    // A flush card, the page's box whose bands run edge to edge: the theme draws its frame as it
-    // draws the examples' code blocks above.
-    <Card as="section" padding="none">
-      {/* The question: what a run does, the input and Run. */}
-      <div className="space-y-3 bg-canvas p-4">
-        <h2>
-          <Text variant="eyebrow" as="span">
-            {S.agent.apiTry}
-          </Text>
-        </h2>
-        <p className="text-xs text-fg-muted">{S.agent.apiTryHint}</p>
-        <div className="flex items-start gap-2">
-          <div className="min-w-0 flex-1">
-            <Input
-              size="sm"
-              aria-label={S.agent.apiTry}
-              value={p.input}
-              placeholder={p.sessionId !== null ? S.agent.apiTryFollowUp : S.agent.apiTryExample}
-              disabled={p.disabled || p.running}
-              onChange={(e) => p.onInput(e.target.value)}
-              onKeyDown={onKey}
-            />
-          </div>
-          {p.running ? (
-            <Button size="sm" variant="ghost" className="shrink-0" onClick={p.onStop}>
-              {S.agent.apiTryStop}
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              variant="primary"
-              className="shrink-0"
-              disabled={!canRun}
-              data-tooltip={p.disabledReason}
-              data-tooltip-extra
-              onClick={p.onRun}
-            >
-              {S.agent.apiTryRun}
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* The output's header: the Session on the left, the views on the right. One line from sm
-          up, so neither a view switch nor a long id pushes the switch down — a narrow box cuts the
-          id short, which is whole in its copy button and in the raw view's hello; below sm the
-          Session and the switch take a line each. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-[color:inherit] bg-[var(--ui-code-bg)] px-3 py-1.5 sm:flex-nowrap">
+    <Card>
+      <CardHeader>
+        <CardTitle>{S.agent.apiTry}</CardTitle>
+        <CardDescription>{S.agent.apiTryHint}</CardDescription>
         {p.sessionId !== null && (
-          <div className="flex min-w-0 items-center gap-x-2">
-            <span className="shrink-0 font-mono text-xs text-fg-muted">session_id</span>
-            <span className="min-w-0 truncate font-mono text-xs font-semibold">{p.sessionId}</span>
-            <CopyButton
-              text={p.sessionId}
-              label={S.agent.apiCopy("session_id")}
-              size="sm"
-              className="shrink-0"
-            />
-            <Button
-              size="xs"
-              variant="ghost"
-              className="shrink-0"
-              disabled={p.running}
-              onClick={p.onNewSession}
-            >
+          <CardAction>
+            <Button size="sm" variant="outline" disabled={p.running} onClick={p.onNewSession}>
               {S.agent.apiTryNewSession}
             </Button>
-          </div>
+          </CardAction>
         )}
-        <div className="ml-auto flex shrink-0 items-center gap-2">
-          {/* In both views, so switching never moves the switch. */}
-          {p.lines.length > 0 && (
-            <CopyButton
-              text={p.lines.join("\n")}
-              label={S.agent.apiTryCopyRaw}
-              size="sm"
-              className="shrink-0"
-            />
-          )}
-          <div className="w-32">
-            <Segmented
-              cols={2}
-              options={[
-                { value: "rendered", label: S.agent.apiTryRendered },
-                { value: "raw", label: S.agent.apiTryRaw },
-              ]}
-              value={p.view}
-              onChange={p.onView}
-            />
-          </div>
-        </div>
-      </div>
+      </CardHeader>
+      <CardContent className="flex flex-col gap-3">
+        <PromptInput
+          onSubmit={() => {
+            if (canRun) p.onRun();
+          }}
+        >
+          <PromptInputTextarea
+            aria-label={S.agent.apiTry}
+            value={p.input}
+            placeholder={p.sessionId !== null ? S.agent.apiTryFollowUp : S.agent.apiTryExample}
+            disabled={p.disabled || p.running}
+            onChange={(e) => p.onInput(e.target.value)}
+          />
+          <PromptInputFooter>
+            <PromptInputTools />
+            <Tip label={p.running ? S.agent.apiTryStop : (reason ?? S.agent.apiTryRun)} wrap={!canRun && !p.running}>
+              <PromptInputSubmit
+                status={p.running ? "streaming" : "ready"}
+                onStop={p.onStop}
+                disabled={!canRun}
+                aria-label={p.running ? S.agent.apiTryStop : S.agent.apiTryRun}
+                {...(reason !== undefined ? { "aria-describedby": TRY_REASON_ID } : {})}
+              >
+                {p.running ? undefined : <PlayIcon aria-hidden />}
+              </PromptInputSubmit>
+            </Tip>
+            {reason !== undefined && (
+              // The tooltip says it on hover; this says it to a screen reader.
+              <span id={TRY_REASON_ID} className="sr-only">
+                {reason}
+              </span>
+            )}
+          </PromptInputFooter>
+        </PromptInput>
 
-      {(shown > 0 || p.running || idle) && (
-        <OutputBody view={p.view}>
+        <LogView className="rounded-lg border">
+          {/* The Session on the left, the views on the right. A narrow box cuts the id short;
+              it is whole in its copy button and in the raw view's hello. */}
+          <LogViewHeader className="gap-2">
+            {p.sessionId !== null ? (
+              <LogViewTitle className="font-mono" title={p.sessionId}>
+                <span className="text-muted-foreground">session_id </span>
+                {p.sessionId}
+              </LogViewTitle>
+            ) : (
+              <LogViewTitle>{S.agent.apiTryOutput}</LogViewTitle>
+            )}
+            <LogViewActions className="gap-1">
+              {p.sessionId !== null && (
+                <Tip label={S.agent.apiCopy("session_id")}>
+                  <CopyButton
+                    value={p.sessionId}
+                    size="icon-xs"
+                    aria-label={S.agent.apiCopy("session_id")}
+                  />
+                </Tip>
+              )}
+              {p.lines.length > 0 && (
+                <Tip label={S.agent.apiTryCopyRaw}>
+                  <CopyButton
+                    value={p.lines.join("\n")}
+                    size="icon-xs"
+                    aria-label={S.agent.apiTryCopyRaw}
+                  />
+                </Tip>
+              )}
+              <Segmented
+                size="sm"
+                aria-label={S.agent.apiTryOutput}
+                value={p.view}
+                onValueChange={(value) => p.onView(value === "raw" ? "raw" : "rendered")}
+              >
+                <SegmentedItem value="rendered">{S.agent.apiTryRendered}</SegmentedItem>
+                <SegmentedItem value="raw">{S.agent.apiTryRaw}</SegmentedItem>
+              </Segmented>
+            </LogViewActions>
+          </LogViewHeader>
           {shown > 0 ? (
             p.view === "rendered" ? (
-              renderedRows(p)
+              <RenderedBody>{renderedRows(p)}</RenderedBody>
             ) : (
-              rawRows(p.lines)
+              <LogViewContent
+                lines={p.lines}
+                lineNumbers
+                className="max-h-128"
+                aria-label={S.agent.apiTryRaw}
+              />
             )
           ) : p.running ? (
             // The request is out; nothing has come back yet.
             <p className="px-4 py-3 text-sm">
-              <StreamingCaret />
+              <TryCaret />
             </p>
           ) : (
-            <p className="px-4 py-6 text-center text-xs text-fg-muted">{S.agent.apiTryEmpty}</p>
+            <Empty className="py-8">
+              <EmptyHeader>
+                <EmptyDescription>{S.agent.apiTryEmpty}</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           )}
-        </OutputBody>
-      )}
+        </LogView>
 
-      {/* The outcome: what the run's records come to, or why the stream gave none. */}
-      {(run !== undefined || notice !== null) && (
-        <div
-          data-slot="foot"
-          className="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-t border-[color:inherit] bg-[var(--ui-code-bg)] px-3 py-1.5 text-xs"
-        >
-          {notice !== null ? (
-            <p className={toneInk.danger}>{notice}</p>
-          ) : (
-            run !== undefined && (
-              <>
-                <Stat label={S.agent.apiTryStatus} mono>
-                  {run.status}
-                </Stat>
-                <Stat label={S.agent.apiTryRequests}>{String(run.requests)}</Stat>
-                <Stat
-                  label={S.agent.apiTryTokens}
-                >{`${run.usage.output} / ${run.usage.total}`}</Stat>
-                {run.usage.cache_read > 0 && (
-                  <Stat label={S.agent.apiTryCacheRead}>{String(run.usage.cache_read)}</Stat>
-                )}
-                {run.usage.cache_write > 0 && (
-                  <Stat label={S.agent.apiTryCacheWrite}>{String(run.usage.cache_write)}</Stat>
-                )}
-                {p.result !== null && p.result.elapsedMs !== null && (
-                  <Stat
-                    label={S.agent.apiTryElapsed}
-                  >{`${(p.result.elapsedMs / 1000).toFixed(1)} s`}</Stat>
-                )}
-              </>
-            )
-          )}
-        </div>
-      )}
+        {/* The outcome: what the run's records come to, or why the stream gave none. */}
+        {notice !== null ? (
+          <Alert variant="destructive">
+            <CircleAlertIcon aria-hidden />
+            <AlertDescription className="font-mono">{notice}</AlertDescription>
+          </Alert>
+        ) : (
+          run !== undefined && (
+            // One line that wraps on a narrow card rather than cutting a figure short.
+            <p data-testid="api-try-outcome" className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              <Stat label={S.agent.apiTryStatus} mono>
+                {run.status}
+              </Stat>
+              <Stat label={S.agent.apiTryRequests}>{String(run.requests)}</Stat>
+              <Stat label={S.agent.apiTryTokens}>{`${run.usage.output} / ${run.usage.total}`}</Stat>
+              {run.usage.cache_read > 0 && (
+                <Stat label={S.agent.apiTryCacheRead}>{String(run.usage.cache_read)}</Stat>
+              )}
+              {run.usage.cache_write > 0 && (
+                <Stat label={S.agent.apiTryCacheWrite}>{String(run.usage.cache_write)}</Stat>
+              )}
+              {p.result !== null && p.result.elapsedMs !== null && (
+                <Stat label={S.agent.apiTryElapsed}>{`${(p.result.elapsedMs / 1000).toFixed(1)} s`}</Stat>
+              )}
+            </p>
+          )
+        )}
+      </CardContent>
     </Card>
   );
 }

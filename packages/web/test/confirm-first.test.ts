@@ -62,8 +62,27 @@ async function apiTab(): Promise<Writes> {
   await mountAgentApp(h(ApiTab, { projectId: PROJECT_ID, agentId: AGENT_ID, isOwner: true }), {
     at: `/agents/${AGENT_ID}?tab=api`,
   });
-  await waitFor(() => document.querySelector('button[role="switch"]') !== null);
+  await waitFor(() => document.querySelector('[role="switch"]') !== null);
   return () => server.writes();
+}
+
+/** The API tab's switch in the row its label names (the kit's switch is labelled by the row). */
+function rowSwitch(label: string): HTMLElement {
+  const title = [...document.querySelectorAll("label")].find((l) =>
+    l.textContent?.startsWith(label),
+  );
+  const found = title?.closest('[data-slot="field"]')?.querySelector<HTMLElement>('[role="switch"]');
+  if (found == null) throw new Error(`no switch in the row ${JSON.stringify(label)}`);
+  return found;
+}
+
+/** The row of the open menu whose text is `label`. */
+function menuRow(label: string): HTMLElement {
+  const found = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+    (row) => row.textContent?.trim() === label,
+  );
+  if (found === undefined) throw new Error(`no menu row ${JSON.stringify(label)}`);
+  return found;
 }
 
 /** A section of the server's Settings, its switch on, against the server-global settings. */
@@ -86,21 +105,25 @@ const ACTIONS: Action[] = [
   {
     name: "turning an Agent's API off",
     open: apiTab,
-    press: () => click(switchNamed(en.agent.apiEnable)),
+    press: () => click(rowSwitch(en.agent.apiEnable)),
     confirm: en.agent.apiOff,
     write: { method: "PUT", path: `${AGENT_PATH}/api`, body: { enabled: false } },
   },
   {
     name: "opening an Agent's API to keyless callers",
     open: apiTab,
-    press: () => click(switchNamed(en.agent.apiOpen)),
+    press: () => click(rowSwitch(en.agent.apiOpen)),
     confirm: en.agent.apiOpenConfirm,
     write: { method: "PUT", path: `${AGENT_PATH}/api`, body: { open: true } },
   },
   {
     name: "deleting one of an Agent's API keys",
     open: apiTab,
-    press: () => click(button(`${en.agent.apiDeleteKey} ${KEY.name}`)),
+    press: async () => {
+      // Delete is in the key's row menu.
+      await click(button(en.agent.actionsFor(KEY.name)));
+      await click(menuRow(en.agent.apiDeleteKey));
+    },
     confirm: en.common.delete,
     write: { method: "DELETE", path: `${AGENT_PATH}/api/keys/${KEY.keyId}` },
   },
@@ -140,7 +163,7 @@ describe("a consequential action asks first", () => {
     const writes = await action.open();
     const before = writes().length;
     await action.press();
-    await waitFor(() => document.querySelector('[role="dialog"]') !== null);
+    await waitFor(() => document.querySelector('[role="dialog"], [role="alertdialog"]') !== null);
     expect(writes()).toHaveLength(before);
 
     await click(buttonIn(topDialog(), action.confirm));
