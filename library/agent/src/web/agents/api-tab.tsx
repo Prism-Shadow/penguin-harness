@@ -364,7 +364,7 @@ export function OneTimeKey({ secret, onDone }: { secret: string; onDone: () => v
 }
 
 /**
- * One key: its name, and on one line the prefix it is told apart by, when it was made and when
+ * One key: its name, and under it the prefix it is told apart by, when it was made and when
  * it was last used. The owner's row ends in its menu, which holds Delete.
  */
 function KeyRow({
@@ -383,19 +383,27 @@ function KeyRow({
       </ItemMedia>
       <ItemContent className="min-w-0">
         <ItemTitle>{record.name}</ItemTitle>
-        <MetaLine>
+        {/* A MetaLine never wraps: each fact is its own line, side by side when there is room
+            and stacked on a phone, so Created and Last used are never cut. */}
+        <div className="flex min-w-0 flex-wrap gap-x-3 gap-y-0.5">
+          <MetaLine>
             <MetaLineItem className="font-mono">{record.prefix}…</MetaLineItem>
+          </MetaLine>
+          <MetaLine>
             <MetaLineItem>
               {S.agent.apiKeyCreated}&nbsp;
               <span className="tabular-nums">{formatDateTime(record.createdAt)}</span>
             </MetaLineItem>
+          </MetaLine>
+          <MetaLine>
             <MetaLineItem>
               {S.agent.apiKeyLastUsed}&nbsp;
               <span className="tabular-nums">
                 {record.lastUsedAt === null ? S.agent.apiKeyNever : formatDateTime(record.lastUsedAt)}
               </span>
             </MetaLineItem>
-        </MetaLine>
+          </MetaLine>
+        </div>
       </ItemContent>
       {canDelete && (
         <ItemActions>
