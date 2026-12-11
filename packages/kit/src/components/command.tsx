@@ -138,8 +138,13 @@ function CommandInput({
 function CommandList({
   className,
   ref,
+  label,
+  "aria-label": ariaLabel,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.List>) {
+  // cmdk names the listbox from `label` (default "Suggestions") and writes it after the props, so
+  // a plain `aria-label` would be overwritten. Either prop names the list.
+  const listLabel = label ?? ariaLabel
   // A listbox must own at least one option. When nothing matches, cmdk still renders
   // role="listbox" (after the props, so it cannot be overridden), leaving an empty, invalid
   // listbox. While empty, the role is taken off the element, so the list is a plain container and
@@ -163,6 +168,7 @@ function CommandList({
   return (
     <CommandPrimitive.List
       ref={setRef}
+      label={listLabel}
       data-slot="command-list"
       data-empty={empty || undefined}
       className={cn(
