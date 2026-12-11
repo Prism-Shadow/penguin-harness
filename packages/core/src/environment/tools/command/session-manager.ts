@@ -290,7 +290,12 @@ export class CommandSessionManager {
   }
 
   /** Starts a command, returning an **unregistered** session (no process_id yet). */
-  spawn(opts: { cmd: string; cwd: string }): ManagedSession {
+  spawn(opts: {
+    cmd: string;
+    cwd: string;
+    codemodeLease?: string;
+    codemodeDataRoot?: string;
+  }): ManagedSession {
     if (this.registry.isDisposed) {
       throw new Error("command session manager disposed");
     }
@@ -336,7 +341,20 @@ export class CommandSessionManager {
       // inheritance, while the control variables the host does sanction arrive as injected
       // values rather than as surviving copies. Pinned by the "an explicit injection
       // layered after the strip wins" test.
-      env: mergeEnvLayers([hostEnv, this.vault, this.controlEnv?.() ?? {}, HARDENED_ENV]),
+      env: mergeEnvLayers([
+        hostEnv,
+        this.vault,
+        this.controlEnv?.() ?? {},
+        {
+          ...(opts.codemodeLease !== undefined
+            ? { PENGUIN_CODEMODE_LEASE: opts.codemodeLease }
+            : {}),
+          ...(opts.codemodeDataRoot !== undefined
+            ? { PENGUIN_CODEMODE_DATA_ROOT: opts.codemodeDataRoot }
+            : {}),
+        },
+        HARDENED_ENV,
+      ]),
     });
   }
 

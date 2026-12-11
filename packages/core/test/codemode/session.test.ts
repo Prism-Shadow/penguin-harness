@@ -8,6 +8,8 @@
  * - Turning CodeMode off while a file plan is waiting discards the batch even if it is approved.
  * - A diff exposes edits past the direct tool's display limit and preserves line-ending changes.
  * - A script failure after staging leaves the filesystem untouched and asks for no review.
+ * - An approved foreground command runs the manifest script in its own Session through a one-use lease.
+ * - In one Session, the built-in tool and the CLI agree on successful and denied reads.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -19,6 +21,7 @@ import { parse, stringify } from "yaml";
 import { createAgent } from "../../src/agent.js";
 import { CodemodeWorkerPool } from "../../src/codemode/pool.js";
 import { MAX_INPUT_BYTES } from "../../src/codemode/protocol.js";
+import { resolveShell } from "../../src/environment/tools/command/shell.js";
 import type { MCPServerConfig } from "../../src/interfaces/environment.js";
 import type { ApproveFn } from "../../src/interfaces/shared.js";
 import {
@@ -213,6 +216,133 @@ async function runBatch(
     trace,
   };
 }
+
+it("binds a foreground submission to the original Session and rejects reuse", async () => {
+  const commandScript = path.join(root, "codemode-client.cjs");
+  await fs.writeFile(
+    commandScript,
+    `
+const [port, token] = process.env.PENGUIN_CODEMODE_LEASE.split(":");
+const invoke = async () => (await fetch("http://127.0.0.1:" + port + "/codemode", {
+  method: "POST",
+  headers: { authorization: "Bearer " + token },
+  body: JSON.stringify({ code: ${JSON.stringify(code)} }),
+})).json();
+(async () => {
+  const result = await invoke();
+  console.log(JSON.stringify({ result, replay: (await invoke()).error.code }));
+})().catch(err => { console.error(err); process.exitCode = 1; });
+`,
+  );
+  const isPowerShell = ["powershell", "pwsh"].includes(resolveShell().name);
+  const prefix = isPowerShell ? "& " : "";
+  const command = `${prefix}"${process.execPath.replaceAll("\\", "/")}" "${commandScript.replaceAll("\\", "/")}"`;
+  const batch = await runBatch({ command });
+  const expected = await readExpected(packages);
+  expect(batch.result).toMatchObject({
+    result: { status: "completed", output: expected.map(({ pkg, node }) => ({ pkg, node })) },
+    replay: "codemode_lease_invalid",
+  });
+  expect(batch.payloads.find(({ type }) => type === "codemode_begin")).toMatchObject({
+    entrypoint: "cli",
+    parent_tool_call_id: "cm-fixture",
+  });
+  expect(batch.fetchModel).toHaveBeenCalledTimes(2);
+});
+
+const packagedCli = process.env.PENGUIN_TEST_CODEMODE_CLI;
+it.runIf(packagedCli !== undefined)(
+  "preserves partial results and exit codes across the built-in and CLI entries in one Session",
+  async () => {
+    const script = path.join(root, "requirements.js");
+    const input = path.join(root, "packages.json");
+    const runner = path.join(root, "invoke.cjs");
+    await fs.writeFile(script, code);
+    await fs.writeFile(input, JSON.stringify({ packages }));
+    await fs.writeFile(
+      runner,
+      `
+const { spawnSync } = require("node:child_process");
+const args = {
+  file: ["--file", ${JSON.stringify(script)}, "--input-file", ${JSON.stringify(input)}],
+  stdin: ["-", "--input-json", ${JSON.stringify(JSON.stringify({ packages }))}],
+  invalid: ["-", "--input-json", "[]"],
+};
+const result = spawnSync(process.execPath, [${JSON.stringify(packagedCli)}, "codemode", ...args[process.argv[2]], "--json"], {
+  input: ${JSON.stringify(code)},
+  encoding: "utf8",
+});
+console.log(JSON.stringify({ status: result.status, stdout: result.stdout, stderr: result.stderr }));
+`,
+    );
+    const isPowerShell = ["powershell", "pwsh"].includes(resolveShell().name);
+    const quote = (file: string) => `"${file.replaceAll("\\", "/")}"`;
+    const launch = `${isPowerShell ? "& " : ""}${quote(process.execPath)} ${quote(runner)}`;
+    const batch = await runBatch({
+      followupCommands: ["file", "stdin", "invalid"].map((entry) => `${launch} ${entry}`),
+      approve: async (call) =>
+        call.payload.name === "read_file" &&
+        JSON.parse(call.payload.arguments).file_path === "packages/desktop/package.json"
+          ? "deny"
+          : "allow",
+    });
+    expect(batch.result).toMatchObject({ status: "completed", output_truncated: false });
+    expect(batch.result.output).toHaveLength(3);
+    expect(batch.result.output[2]).toEqual({ pkg: "desktop", issue: "approval_denied" });
+    for (const [index, turn] of batch.followups.entries()) {
+      const payloads = turn.flatMap(({ payload }) => ("type" in payload ? [payload] : []));
+      const output = payloads.find((payload) => payload.type === "tool_call_output");
+      if (output?.type !== "tool_call_output") throw new Error("Expected a CLI result");
+      const processResult = JSON.parse(output.output.split("\n")[0]!);
+      if (index === 2) {
+        expect(processResult).toMatchObject({ status: 2, stdout: "" });
+        expect(payloads.some(({ type }) => type === "codemode_begin")).toBe(false);
+      } else {
+        expect(processResult.status).toBe(0);
+        expect(JSON.parse(processResult.stdout)).toMatchObject({
+          status: batch.result.status,
+          output: batch.result.output,
+          output_truncated: batch.result.output_truncated,
+        });
+        expect(payloads.find(({ type }) => type === "codemode_begin")).toMatchObject({
+          entrypoint: "cli",
+          parent_tool_call_id: `cm-followup-${index + 1}`,
+        });
+      }
+    }
+    expect(batch.fetchModel).toHaveBeenCalledTimes(8);
+  },
+);
+it.runIf(packagedCli !== undefined).each(["file", "stdin"] as const)(
+  "uses the built CLI to run the manifest script from %s in the originating Session",
+  async (source) => {
+    const script = path.join(root, "requirements.js");
+    const input = path.join(root, "packages.json");
+    await fs.writeFile(script, code);
+    await fs.writeFile(input, JSON.stringify({ packages }));
+    const isPowerShell = ["powershell", "pwsh"].includes(resolveShell().name);
+    const quote = (file: string) => `"${file.replaceAll("\\", "/")}"`;
+    const launch = `${isPowerShell ? "& " : ""}${quote(process.execPath)} ${quote(packagedCli!)} codemode`;
+    const command =
+      source === "file"
+        ? `${launch} --file ${quote(script)} --input-file ${quote(input)} --json`
+        : isPowerShell
+          ? `Get-Content -Raw -Encoding utf8 -LiteralPath ${quote(script)} | ${launch} - --json`
+          : `${launch} - --json < ${quote(script)}`;
+    const batch = await runBatch({ command });
+    const expected = await readExpected(packages);
+    expect(batch.result).toMatchObject({
+      status: "completed",
+      output: expected.map(({ pkg, node }) => ({ pkg, node })),
+      output_truncated: false,
+    });
+    expect(batch.payloads.find(({ type }) => type === "codemode_begin")).toMatchObject({
+      entrypoint: "cli",
+      parent_tool_call_id: "cm-fixture",
+    });
+    expect(batch.fetchModel).toHaveBeenCalledTimes(2);
+  },
+);
 
 const filePlanScript = `
 const existing = await tools.read_file({file_path: "existing.txt"});

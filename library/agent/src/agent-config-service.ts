@@ -44,6 +44,7 @@ import {
   loadAgentVault,
   resetSystemConfigToDefaults,
   resolveCodemodeMode,
+  ensureCodemodeSkillInstalled,
   resolveMCPServer,
   saveAgentVault,
   systemConfigPath,
@@ -433,6 +434,9 @@ export class AgentConfigService implements AgentConfig {
     const doc = parseDocument(await fs.readFile(yamlPath, "utf8"));
     AgentConfigService.applyConfigFields(doc, config);
     await atomicWriteFile(yamlPath, doc.toString(), { followSymlinks: true });
+    if (config.codemode?.mode === "on" && !(await this.isSystemAgent(projectId, agentId))) {
+      await ensureCodemodeSkillInstalled(this.root, projectId, agentId);
+    }
   }
 
   /** A config write's checks and edits on `doc`: each provided key is checked (400) and set. */

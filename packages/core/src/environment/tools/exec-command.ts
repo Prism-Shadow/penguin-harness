@@ -29,6 +29,8 @@ import type { ManagedSession } from "./command/index.js";
 import { clampYield, collectUntil, reportLabel, tailForReport } from "./background/index.js";
 import { describeArgumentError, stringArgument } from "./tool-arguments.js";
 import { withBuiltinCodemodeMetadata } from "../../codemode/catalog.js";
+import { openCodemodeCliLease } from "../../codemode/cli-lease.js";
+import { pumpOpener } from "../../internal/merge-queue.js";
 
 /** Tool name constant (used only inside this tool module, not exposed to Environment). */
 export const EXEC_COMMAND_NAME = "exec_command";
@@ -122,10 +124,54 @@ export function createExecCommandTool(
       // Caller already aborted: finish immediately with aborted.
       if (signal?.aborted) return { status: "aborted" };
 
+      const executor = services?.codemodeExecutor;
+      let forward = (_record: AmspRecord): void => {};
+      const codemodeMode =
+        !background && executor && ctx.approveCodemodeTool && !ctx.codemodeContext
+          ? await executor.readMode().catch(() => undefined)
+          : undefined;
+      const lease =
+        codemodeMode === "on" && executor
+          ? await openCodemodeCliLease(async (request, requestSignal) => {
+              const reqSignal = AbortSignal.any(
+                [requestSignal, ctx.signal, ctx.detachSignal].filter(
+                  (value): value is AbortSignal => value !== undefined,
+                ),
+              );
+              const script = executor.execute(request, {
+                ...ctx,
+                signal: reqSignal,
+                codemodeEntrypoint: "cli",
+              });
+              for (;;) {
+                const next = await script.next();
+                if (next.done) return next.value;
+                forward(next.value);
+              }
+            }).catch(() => undefined)
+          : undefined;
       let session;
       try {
-        session = manager.spawn({ cmd, cwd: workdir });
+        if (signal?.aborted) {
+          await lease?.close();
+          return { status: "aborted" };
+        }
+        session = manager.spawn({
+          cmd,
+          cwd: workdir,
+          ...(codemodeMode === "off"
+            ? { codemodeLease: "off" }
+            : lease
+              ? {
+                  codemodeLease: lease.value,
+                  ...(executor?.dataRoot !== undefined
+                    ? { codemodeDataRoot: executor.dataRoot }
+                    : {}),
+                }
+              : {}),
+        });
       } catch (err) {
+        await lease?.close();
         const message = err instanceof Error ? err.message : String(err);
         yield delta(`[spawn error: ${message}]`);
         return { status: "fatal", error: { code: "spawn_error", message } };
@@ -165,13 +211,33 @@ export function createExecCommandTool(
       signal?.addEventListener("abort", onAbort, { once: true });
       try {
         // Either an interruption or a detach ends collection; which one fired is read below.
-        for await (const chunk of session.collect(yieldMs, collectUntil(signal, detachSignal))) {
+        const collectionSignal = collectUntil(signal, detachSignal);
+        const chunkRecord = (chunk: string) => {
           if (!outputTruncated) {
             const remaining = outputCap - collectedOutput.length;
             collectedOutput += chunk.slice(0, remaining);
             outputTruncated = chunk.length > remaining;
           }
-          yield delta(chunk);
+          return delta(chunk);
+        };
+        if (lease) {
+          const { queue, result } = pumpOpener(async (emit) => {
+            forward = emit;
+            do {
+              for await (const chunk of session.collect(yieldMs, collectionSignal))
+                emit(chunkRecord(chunk));
+            } while (session.running && lease.busy && !collectionSignal?.aborted);
+            await lease.close();
+          });
+          for (;;) {
+            const record = await queue.next();
+            if (!record) break;
+            yield record;
+          }
+          await result;
+        } else {
+          for await (const chunk of session.collect(yieldMs, collectionSignal))
+            yield chunkRecord(chunk);
         }
 
         if (signal?.aborted) return { status: "aborted" };
@@ -234,6 +300,7 @@ export function createExecCommandTool(
           },
         };
       } finally {
+        await lease?.close();
         signal?.removeEventListener("abort", onAbort);
         if (!registered) session.kill();
       }
