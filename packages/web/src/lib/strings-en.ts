@@ -4503,7 +4503,8 @@ Example: Build a PenguinHarness support app, similar to a ticket system, that an
         label: "Optimize App",
         desc: "Pick an existing workbench app to improve its design, usability or features",
         promptFor: (appTitle: string, agentId: string, workbenchId: string): string =>
-          `Optimize <enter your requirements> of the current app "${appTitle}" (workbench \`${workbenchId}\` on Agent \`${agentId}\`). If there is no benchmark, read the existing workbench code and start the optimization directly, then reload and verify the result.
+          `Optimize the current app "${appTitle}" (workbench \`${workbenchId}\` on Agent \`${agentId}\`). If there is no benchmark, read the existing workbench code and start the optimization directly, then reload and verify the result. What to optimize:
+<Enter your requirements>
 
 Example: Optimize the current app's interface so complete beginners with no technical background can learn to use it right away, adding a tutorial when helpful.`,
       },
