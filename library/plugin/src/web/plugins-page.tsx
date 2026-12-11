@@ -127,6 +127,9 @@ import {
   ToggleGroup,
   ToggleGroupItem,
   cn,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -1455,7 +1458,7 @@ export function PluginsPage() {
   // would otherwise take the scrollbar with it and shift everything sideways as it is typed.
   return (
     <div className="h-full overflow-y-auto [scrollbar-gutter:stable]">
-      <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-8">
+      <main className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
         {/* The options loaded plugins declare live on the Settings dialog's Plugins page, an
           admin's page; the header's Settings button opens the dialog there rather than sending
           anyone through the user menu to find it. */}
@@ -2455,9 +2458,14 @@ function ImpactList({
           <ItemContent className="min-w-0 flex-row items-baseline gap-2">
             <ItemTitle>{item.name}</ItemTitle>
             {item.where !== undefined && (
-              <span className="truncate text-sm text-muted-foreground" title={item.where}>
-                {item.where}
-              </span>
+              <Tooltip>
+                <TooltipTrigger
+                  render={<span className="truncate text-sm text-muted-foreground" tabIndex={0} />}
+                >
+                  {item.where}
+                </TooltipTrigger>
+                <TooltipContent>{item.where}</TooltipContent>
+              </Tooltip>
             )}
           </ItemContent>
         </Item>
