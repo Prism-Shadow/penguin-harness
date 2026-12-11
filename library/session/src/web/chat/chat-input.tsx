@@ -2990,7 +2990,8 @@ export function ChatInput({
             <PromptInputFooter>
               {/* While a dictation runs, its strip (cancel, time, level) stands in for the tools
                   and the hint; the right group keeps every control, so Send stays where it was. */}
-              <PromptInputTools>
+              {/* The tools keep room for "+" and the permission button; the rest of them scroll. */}
+              <PromptInputTools className="min-w-18">
                 {dictation.strip ?? (
                   <>
                     {/* "+" extension menu, leading the row: input add-ons (image upload, file
@@ -3098,7 +3099,10 @@ export function ChatInput({
                   </>
                 )}
               </PromptInputTools>
-              <div className="flex shrink-0 items-center gap-1.5">
+              {/* Never wider than the row: on a narrow composer the kit shows the selects and the
+                  gauge as icons, and the model pill truncates before the tools are crushed, so
+                  Send/Stop always stays on screen. */}
+              <div className="flex min-w-0 items-center gap-1.5">
                 {/* Draft state (model still changeable = no session created yet) has no context
                     usage to speak of: the ring shows once the session exists. */}
                 {!onChangeModel && (
