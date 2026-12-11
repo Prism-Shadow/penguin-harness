@@ -17,7 +17,15 @@ import type {
   PluginConfigTableColumn,
   PluginConfigTableRow,
 } from "@prismshadow/penguin-library-plugin/types";
-import { InfoPopover, Switch } from "@prismshadow/penguin-ui";
+import {
+  InfoPopover,
+  Switch,
+  TableCell,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import { EnumCell } from "./plugin-config-enum-cell";
 import { PinToggle, WrappingNameBox } from "./plugin-config-table-cells";
@@ -116,14 +124,20 @@ export function Cell({
     // The value alone: no control to suggest it could change. "Locked" is in the tooltip and,
     // for a screen reader, in visually hidden text after the value — an aria-label on a span
     // without a role is not announced.
-    <span
-      data-tooltip={S.settings.pluginCellLocked}
-      data-tooltip-extra
-      className="block px-1.5 text-xs break-words text-fg-muted"
-    >
-      {shown}
-      <span className="sr-only"> ({S.settings.pluginCellLocked})</span>
-    </span>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            data-locked-cell=""
+            className="block px-1.5 text-xs break-words text-muted-foreground"
+          />
+        }
+      >
+        {shown}
+        <span className="sr-only"> ({S.settings.pluginCellLocked})</span>
+      </TooltipTrigger>
+      <TooltipContent>{S.settings.pluginCellLocked}</TooltipContent>
+    </Tooltip>
   ) : c.type === "boolean" ? (
     pinned !== undefined ? (
       <PinToggle
@@ -140,7 +154,7 @@ export function Cell({
         aria-label={cellLabel}
         checked={cell === true}
         disabled={disabled}
-        onChange={onCell}
+        onCheckedChange={(on) => onCell(on)}
       />
     )
   ) : c.type === "enum" ? (
@@ -171,7 +185,12 @@ export function Cell({
     />
   );
   return (
-    <td className={`px-1 py-1.5 align-middle ${c.type === "boolean" ? "text-center" : ""}`}>
+    <TableCell
+      className={cn(
+        "px-1 py-1.5 align-middle whitespace-normal",
+        c.type === "boolean" && "text-center",
+      )}
+    >
       {marks === undefined ? (
         body
       ) : (
@@ -179,11 +198,11 @@ export function Cell({
         <div className="flex flex-wrap items-center gap-x-1">
           {body}
           {marks.marker !== undefined && (
-            <span className="text-xs whitespace-nowrap text-fg-muted">{marks.marker}</span>
+            <span className="text-xs whitespace-nowrap text-muted-foreground">{marks.marker}</span>
           )}
-          {marks.help !== undefined && <InfoPopover label={rowName}>{marks.help}</InfoPopover>}
+          {marks.help !== undefined && <InfoPopover subject={rowName}>{marks.help}</InfoPopover>}
         </div>
       )}
-    </td>
+    </TableCell>
   );
 }

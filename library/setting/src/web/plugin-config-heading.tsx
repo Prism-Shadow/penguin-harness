@@ -8,8 +8,20 @@
  * drafted), only the title is drawn: the actions and notices concern the group in use.
  */
 import type { PluginConfigEntry } from "@prismshadow/penguin-library-plugin/types";
-import { Button, HelpFold, InfoPopover, NoticeStrip, Spinner } from "@prismshadow/penguin-ui";
-import { S, toneInk, localizedText, type Locale } from "@prismshadow/penguin-web/internal";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Fold,
+  FoldContent,
+  FoldTrigger,
+  InfoPopover,
+  Status,
+  StatusIcon,
+  useKitStrings,
+} from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
+import { localizedText, type Locale } from "@prismshadow/penguin-web/internal";
 import { switchedOff } from "./plugin-config-draft";
 
 export function ConfigHeading({
@@ -36,32 +48,32 @@ export function ConfigHeading({
   const description = localized(entry.configuration.description, entry.configuration.descriptionZh);
   const live = !switchedOff(entry, draft);
   return (
-    <div className="space-y-1.5">
+    <div className="flex flex-col gap-1.5">
       <div>
         <p
-          className={`inline-flex items-center gap-1 ${nested ? "text-xs font-semibold" : "text-sm font-semibold"}`}
+          className={`inline-flex items-center gap-1 font-medium ${nested ? "text-xs" : "text-sm"}`}
         >
           {title}
-          {description !== undefined && <InfoPopover label={title}>{description}</InfoPopover>}
+          {description !== undefined && <InfoPopover subject={title}>{description}</InfoPopover>}
         </p>
-        <p className="font-mono text-xs text-fg-muted">{entry.name}</p>
+        <p className="font-mono text-xs text-muted-foreground">{entry.name}</p>
       </div>
       {live && (entry.actions ?? []).length > 0 && (
-        <div className="space-y-2">
+        <div className="flex flex-col gap-2">
           {(entry.actions ?? []).map((action) => {
             const description = localized(action.description, action.descriptionZh);
             return (
               <div key={action.id} className="flex items-start gap-3">
                 <Button
                   size="sm"
-                  variant="secondary"
+                  variant="outline"
                   disabled={disabled}
                   onClick={() => onAction(action.id)}
                 >
                   {localized(action.title, action.titleZh) ?? action.title}
                 </Button>
                 {description !== undefined && (
-                  <p className="text-xs text-fg-muted">{description}</p>
+                  <p className="pt-1 text-xs text-muted-foreground">{description}</p>
                 )}
               </div>
             );
@@ -90,33 +102,44 @@ export function ConfigNotices({
 }) {
   const localized = (en: string | undefined, zh: string | undefined) =>
     en === undefined ? undefined : localizedText(locale, en, zh);
+  const kit = useKitStrings();
   return (
     <>
       {(entry.notices ?? []).map((notice, i) => {
         const details = localized(notice.details, notice.detailsZh);
         const line =
           notice.tone === "progress" ? (
-            <p key={i} className={`flex items-center gap-2 text-xs ${toneInk.busy}`}>
-              <Spinner size="sm" label={S.common.loading} />
-              <span className="min-w-0 break-words">{localized(notice.text, notice.textZh)}</span>
-            </p>
+            <Status key={i} status="running" className="items-start gap-2 text-xs">
+              <StatusIcon className="mt-px" />
+              <span className="min-w-0 break-words text-muted-foreground">
+                {localized(notice.text, notice.textZh)}
+              </span>
+            </Status>
           ) : notice.tone === "attention" ? (
-            <NoticeStrip tone="attention" as="p" key={i} className="rounded-md px-3 py-2 text-xs">
-              {localized(notice.text, notice.textZh)}
-            </NoticeStrip>
+            <Alert key={i} variant="warning">
+              <TriangleAlertIcon />
+              <AlertDescription>{localized(notice.text, notice.textZh)}</AlertDescription>
+            </Alert>
           ) : (
-            <p key={i} className="text-xs text-fg-muted">
+            <p key={i} className="text-xs text-muted-foreground">
               {localized(notice.text, notice.textZh)}
             </p>
           );
         if (details === undefined) return line;
         // No title of its own to anchor a "?" to: the fold names itself.
         return (
-          <div key={i} className="space-y-1">
+          <div key={i} className="flex flex-col gap-1">
             {line}
-            <HelpFold label={title}>
-              <p className="whitespace-pre-line break-words">{details}</p>
-            </HelpFold>
+            <Fold>
+              <FoldTrigger size="xs" aria-label={kit.moreInfoAbout.replace("{subject}", title)}>
+                {kit.moreInfo}
+              </FoldTrigger>
+              <FoldContent keepMounted>
+                <p className="ps-5 text-xs break-words whitespace-pre-line text-muted-foreground">
+                  {details}
+                </p>
+              </FoldContent>
+            </Fold>
           </div>
         );
       })}

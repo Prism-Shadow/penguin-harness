@@ -73,10 +73,11 @@ describe("the settings card", () => {
         locale,
       );
     const html = withDetails("en");
-    // A collapsed button controlling the hidden panel that holds the details.
-    const control = /aria-expanded="false" aria-controls="([^"]+)"/.exec(html)?.[1];
-    expect(html.slice(html.indexOf(`id="${control}"`))).toMatch(
-      /^id="[^"]+" hidden=""[^]*bwrap refused/,
+    // A collapsed fold whose hidden panel holds the details (the kit's Fold names the panel in
+    // aria-controls once it opens).
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*data-slot="fold-trigger"/);
+    expect(html.slice(html.indexOf('data-slot="fold-content"') - 200)).toMatch(
+      /hidden=""[^>]*data-slot="fold-content"[^]*bwrap refused/,
     );
     expect(withDetails("zh")).toContain("bwrap 已拒绝");
     expect(heading({ enabled: true }, { ...ENTRY, notices: [notice] })).not.toContain(
@@ -144,7 +145,8 @@ describe("the settings card", () => {
     const button = /<button[^>]*aria-label="More actions: Read Only"[^>]*>/.exec(html)?.[0];
     expect(button).toContain('aria-haspopup="menu"');
     expect(button).toContain('type="button"');
-    expect(button).not.toContain("tabindex");
+    // A real button in the tab order: never taken out of it.
+    expect(button).not.toContain('tabindex="-1"');
   });
 
   it("offers Set as default on every row and Delete on an added row, both run", () => {
@@ -193,7 +195,7 @@ describe("the settings card", () => {
 
   it("draws a locked cell as its value alone, with no control and no mark", () => {
     const html = renderTable(PRESETS);
-    const at = html.indexOf(`data-tooltip="${en.settings.pluginCellLocked}"`);
+    const at = html.indexOf("data-locked-cell");
     const cell = html.slice(at, html.indexOf("</td>", at));
     // Announced as it reads, "locked" in visually hidden text after it.
     expect(cell).toContain(`>Off<span class="sr-only"> (${en.settings.pluginCellLocked})</span>`);
