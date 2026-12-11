@@ -379,7 +379,7 @@ The pickers offer `low` and above. Many models cannot turn thinking off, but a s
 
 - `max` is the deepest tier. Each client maps it to the deepest effort its vendor accepts and falls back silently where there is no such tier, so picking it never fails. On Gemini and MiniMax M3 it lands on the same effort as `xhigh`.
 - For MiniMax M3, `none` maps directly to `reasoning.effort = "none"`.
-- GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Astra and GPT-6.2 Sol reject the `none` effort: `none` maps to `low`, and `low` through `max` keep their values.
+- GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Astra, GPT-6.2 Sol and GPT-6.3 Astra reject the `none` effort: `none` maps to `low`, and `low` through `max` keep their values.
 - MiniMax M3.1 Flash and M4 always reason: `none` maps to `low`, and `low` through `max` keep their values.
 - GLM-5.3 and GLM-5.4 always reason and accept only `low`, `high` and `max`: `none` maps to `low`, `medium` to `high` and `xhigh` to `max`.
 - For Gemini 4 Argon on Google's official client, `none` maps to `low`, and `xhigh` and `max` map to `high`. `low`, `medium` and `high` keep their values; omitting the level preserves Google's default `medium`.
@@ -576,7 +576,7 @@ The preset catalog includes, among others:
 - `gemini-nano-banana-2.1` (Google, Penguin Go) / `google/gemini-nano-banana-2.1` (OpenRouter)
 - `claude-opus-5-5` / `claude-sonnet-5-5` / `claude-haiku-5-5` / `claude-fable-5-1`
 - `claude-opus-5` / `claude-opus-4-8` / `claude-sonnet-5`
-- `gpt-6.2-astra` / `gpt-6.2-sol` / `gpt-6.1-sol` / `gpt-6-astra` / `gpt-6-luna` / `gpt-5.6` / `gpt-5.5`
+- `gpt-6.3-astra` / `gpt-6.2-astra` / `gpt-6.2-sol` / `gpt-6.1-sol` / `gpt-6-astra` / `gpt-6-luna` / `gpt-5.6` / `gpt-5.5`
 - `glm-5.4` / `glm-5.3` / `glm-5.3-flash`
 - `kimi-k3.1-pro` / `kimi-k3.1-pro-highspeed` / `kimi-k3` (the high-speed variant on Moonshot only)
 - `qwen4-max` / `qwen3.8-max` / `qwen3.8-flash`, and `qwen/qwen4-35b-a3b` on OpenRouter
@@ -591,6 +591,8 @@ The list is not exhaustive.
 Gemini 4 Argon is preset in Google, Penguin Go and OpenRouter, with a shared input/output context window of 1,048,576 tokens and image input. Google and Penguin Go use `gemini-4-argon`; OpenRouter uses `google/gemini-4-argon`. MMSP's synchronous stream supports up to 65,536 output tokens, including thinking; Google's longer background generation is outside this interface.
 
 Gemini 4 Neon is preset in Google as `gemini-4-neon` and in OpenRouter as `google/gemini-4-neon`, with a 1,048,576-token context window and image input. Both record list prices of $3 input, $15 output and $0.15 cached input per million tokens, with no promotion.
+
+GPT-6.3 Astra is preset in OpenAI as `gpt-6.3-astra` and in OpenRouter as `openai/gpt-6.3-astra`, with a 1,050,000-token context window and image input. Both groups record OpenAI's list prices, the same as GPT-6.2 Astra's: $8 input, $40 output, $0.40 cached input and $10 cache write per million tokens. Both rows also price audio input at $8, and $0.40 cached. The chat input does not send audio to a model yet: an attached audio file is saved as a file, like any other attachment, for the Agent to open with its tools.
 
 GPT-6.2 Astra and GPT-6.2 Sol are preset in OpenAI as `gpt-6.2-astra` and `gpt-6.2-sol`, and in OpenRouter as `openai/gpt-6.2-astra` and `openai/gpt-6.2-sol`, with a 1,050,000-token context window and image input. Both groups record OpenAI's list prices: Astra $8 input, $40 output, $0.40 cached input and $10 cache write per million tokens; Sol $2, $10, $0.10 and $2.50. Above 272K input tokens OpenAI bills a higher tier, which the catalog does not record.
 
