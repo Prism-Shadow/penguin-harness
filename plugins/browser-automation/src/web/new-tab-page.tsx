@@ -35,15 +35,18 @@ export function NewTabPage({ onOpen }: { onOpen: (url: string) => void }) {
                   onClick={() => onOpen(site.url)}
                   className="flex w-24 flex-col items-center gap-2 rounded-lg px-1.5 py-3 transition-colors duration-150 hover:bg-surface-muted"
                 >
-                  <span aria-hidden className="block h-11 w-11 shrink-0">
+                  <span
+                    aria-hidden
+                    className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white ring-1 ring-line-muted"
+                  >
                     <ImageIcon
                       icon={{ url: siteIconUrl(site.id), tint: false }}
-                      size="fill"
-                      className="rounded-lg bg-white p-2.5 ring-1 ring-line-muted"
+                      size={ICON_SIZE.siteTile}
                       fallback={
+                        // Covers the white plate: the glyph stands on the theme's own surface.
                         <span
                           data-site-glyph=""
-                          className="flex h-full w-full items-center justify-center rounded-lg bg-canvas text-fg-muted ring-1 ring-line-muted"
+                          className="absolute inset-0 flex items-center justify-center rounded-lg bg-canvas text-fg-muted ring-1 ring-line-muted"
                         >
                           <GlyphIcon d={site.glyph} size={ICON_SIZE.sectionMark} />
                         </span>
