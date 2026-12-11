@@ -2144,6 +2144,7 @@ export const en: Strings = {
     maxTurns: "Maximum turns per task",
     maxTurnsHint: "-1 means unlimited",
     maxTokens: "Maximum output tokens",
+    maxTokensHint: "-1 means no cap; lowered to fit the model",
     timeoutMs: "Model response timeout (ms)",
     timeoutMsHint: "Idle budget between upstream events, ms — not a cap on the whole request",
     compaction: "Context compaction",
@@ -2625,7 +2626,7 @@ export const en: Strings = {
     maxTokens: "Max output tokens",
     maxTokensHint: "Empty = inherit agent setting",
     maxTokensTitle:
-      "Caps output tokens per request; leave empty to inherit the agent setting — lower it for small-context models",
+      "Caps output tokens per request; leave empty to inherit the agent setting. Requests never exceed the model's own output limit or what its context window has left",
     maxTokensInvalid: "Must be a positive integer",
     clientTypeLocked: (t: string): string => `Protocol: ${t} (kept as configured; not editable)`,
     protocol: "Protocol",

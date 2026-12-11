@@ -98,6 +98,10 @@
       "types": "./dist/project-config-migrations.d.ts",
       "import": "./dist/project-config-migrations.js"
     },
+    "./max-output-tokens-migration": {
+      "types": "./dist/max-output-tokens-migration.d.ts",
+      "import": "./dist/max-output-tokens-migration.js"
+    },
     "./project-config-seed": {
       "types": "./dist/project-config-seed.d.ts",
       "import": "./dist/project-config-seed.js"

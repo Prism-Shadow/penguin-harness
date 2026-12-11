@@ -46,6 +46,8 @@ export interface PlatformCatalogModel {
   modelId: string;
   displayName: string;
   contextWindow: number;
+  /** The model's own output-token limit when the platform reports one; stored on the row as `max_output_tokens`. */
+  maxOutputTokens?: number;
   supportsVision: boolean;
   /**
    * List price, which is what a Project stores: the platform's `listPricing` when it runs a
@@ -107,8 +109,8 @@ export interface ModelInfo {
   /**
    * Per-model max output tokens (TOML `max_tokens` annotation; user-only, never preset by the
    * built-in catalog): when set it wins over the Agent's `system_config.model.max_tokens`;
-   * unset = inherit the Agent value. Lets a small-context model cap its output below the
-   * seeded per-Agent default (32000), which cannot fit into e.g. a 32k context window.
+   * unset = inherit the Agent value. Either way each request is still clamped to the row's
+   * `max_output_tokens` and to what its context window has left.
    */
   maxTokens?: number;
   /**

@@ -2263,6 +2263,7 @@ export const zh = {
     maxTurns: "单次任务最大轮数",
     maxTurnsHint: "-1 表示不限制",
     maxTokens: "最大输出 Token 数",
+    maxTokensHint: "-1 表示不设上限；超出模型上限时自动收紧",
     timeoutMs: "模型响应超时（毫秒）",
     timeoutMsHint: "等待上游下一个事件的空闲上限，毫秒；不是整次请求的总时长上限",
     compaction: "上下文压缩",
@@ -2780,7 +2781,7 @@ export const zh = {
     /** Placeholders cannot scroll, so this must fit the half-width box; the full guidance is the input's title tooltip (the owner prefers no visible hint line — saves vertical space). */
     maxTokensHint: "留空沿用 Agent 设置",
     maxTokensTitle:
-      "按模型限制单次请求的最大输出 Token 数；留空沿用 Agent 设置，小上下文模型建议调低",
+      "按模型限制单次请求的最大输出 Token 数；留空沿用 Agent 设置。实际请求不会超过模型自身的输出上限与上下文窗口的剩余空间",
     maxTokensInvalid: "必须为正整数",
     clientTypeLocked: (t: string): string => `协议：${t}（沿用原配置，不可修改）`,
     /** Protocol selector (custom / user-defined groups): MMSP's generic protocol clients. Protocol names are proper nouns, identical in both locales. */

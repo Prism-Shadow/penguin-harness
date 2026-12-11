@@ -424,6 +424,13 @@ describe("Penguin Go key authorization routes", () => {
     const added = await sync();
     expect(added).toMatchObject({ added: 1, updated: 0 });
     const future = added.models.find((model) => model.modelId === "gemini-future");
+    // The output limit the platform reports lands on the row, where every request reads it.
+    const futureRow = (
+      (await t.deps.projectConfigService.readRaw(projectId)).models as Array<
+        Record<string, unknown>
+      >
+    ).find((m) => m.provider === "penguin-go" && m.model_id === "gemini-future");
+    expect(futureRow?.max_output_tokens).toBe(65_536);
     // The file takes the platform's LIST price, and the promotion is stored beside it.
     expect(future).toMatchObject({
       displayName: "Gemini Future",
