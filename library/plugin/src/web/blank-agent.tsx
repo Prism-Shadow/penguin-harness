@@ -14,7 +14,9 @@
  */
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type { PluginItem } from "@prismshadow/penguin-library-plugin/types";
-import { Button, GlyphIcon, ICONS, ICON_SIZE, toastSuccess } from "@prismshadow/penguin-ui";
+import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
+import { toastSuccess } from "@prismshadow/penguin-ui";
+import { BotIcon } from "lucide-react";
 import { S, agentDisplayName } from "@prismshadow/penguin-web/internal";
 import { CreateAgentDialog, defaultPicks } from "@prismshadow/penguin-web/internal-hub";
 import type { CreateAgentDraft, PluginPickItem } from "@prismshadow/penguin-web/internal-hub";
@@ -44,25 +46,31 @@ export function blankAgentDraft(
 /** The first row of the install flow's Agent list, laid out as the Agent rows under it are. */
 export function BlankAgentRow({ disabled, onOpen }: { disabled: boolean; onOpen: () => void }) {
   return (
-    <div className="border-b border-line pb-1">
-      <div className="flex items-center gap-2 rounded-md px-1.5 py-1.5 transition-colors duration-150 hover:bg-gray-50 dark:hover:bg-gray-800/60">
+    <div className="border-b border-border pb-1">
+      <div className="flex items-center gap-2 rounded-md px-1.5 py-1.5 transition-colors duration-150 hover:bg-muted">
         <span
           aria-hidden
-          className="flex size-[22px] shrink-0 items-center justify-center text-fg-muted"
+          className="flex size-[22px] shrink-0 items-center justify-center text-muted-foreground [&_svg]:size-4"
         >
-          <GlyphIcon d={ICONS.robotPlus} size={ICON_SIZE.navRow} />
+          <BotIcon />
         </span>
-        <span className="min-w-0 flex-1 truncate text-sm">{S.plugins.blankAgent}</span>
-        <Button
-          size="sm"
-          className="shrink-0"
-          title={S.plugins.blankAgentHint}
-          data-tooltip-extra
-          disabled={disabled}
-          onClick={onOpen}
-        >
-          {S.plugins.blankAgentCreate}
-        </Button>
+        <span className="min-w-0 flex-1 break-words text-sm">{S.plugins.blankAgent}</span>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                size="sm"
+                variant="outline"
+                className="shrink-0"
+                disabled={disabled}
+                onClick={onOpen}
+              />
+            }
+          >
+            {S.plugins.blankAgentCreate}
+          </TooltipTrigger>
+          <TooltipContent>{S.plugins.blankAgentHint}</TooltipContent>
+        </Tooltip>
       </div>
     </div>
   );

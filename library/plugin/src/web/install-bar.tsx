@@ -6,8 +6,7 @@
  */
 import { useRef } from "react";
 
-import { StagedProgress } from "@prismshadow/penguin-ui";
-import type { ProgressBarSize } from "@prismshadow/penguin-ui";
+import { StagedProgress, StagedProgressStage } from "@prismshadow/penguin-kit";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
 import {
   furthest,
@@ -35,7 +34,8 @@ export function InstallProgress({
   /** The server's last report: the running install's, or the one a failed install stopped at. */
   stage: InstallStage | null | undefined;
   progress: DownloadProgress | null | undefined;
-  size?: ProgressBarSize;
+  /** `xs` is the card's hairline under its action's words; `sm` the kit's bar. */
+  size?: "xs" | "sm";
   label: string;
   valueText?: string | undefined;
 }) {
@@ -48,13 +48,19 @@ export function InstallProgress({
   const bar = installBar(plan, phase, phase === "running" || phase === "failed" ? place : null);
   return (
     <StagedProgress
-      stages={planStages(plan)}
-      current={bar.current}
-      {...(bar.value !== undefined ? { value: bar.value } : {})}
+      value={bar.current}
+      {...(bar.value !== undefined ? { stageValue: bar.value } : {})}
       status={bar.status}
-      size={size}
-      label={label}
-      {...(valueText !== undefined ? { valueText } : {})}
-    />
+      aria-label={label}
+      {...(valueText !== undefined ? { "aria-valuetext": valueText } : {})}
+    >
+      {planStages(plan).map((stage) => (
+        <StagedProgressStage
+          key={stage.key}
+          weight={stage.weight ?? 1}
+          className={size === "xs" ? "h-0.5" : undefined}
+        />
+      ))}
+    </StagedProgress>
   );
 }
