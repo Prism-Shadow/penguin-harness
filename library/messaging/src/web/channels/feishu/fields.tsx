@@ -1,8 +1,8 @@
 /** Feishu's credential section: App ID (console link at its corner), App Secret, API domain. */
-import { Input, PasswordInput } from "@prismshadow/penguin-ui";
+import { Input, PasswordInput } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { ChannelFieldsProps } from "../channel-form";
-import { CornerLinkedField, ExternalLink, StoredSecretRow, errorText } from "../fields-kit";
+import { CredentialField, ExternalLink, StoredSecretRow, errorText } from "../fields-kit";
 import type { FeishuFormFields } from "./form";
 
 /** Where the credential is issued: the developer console's app list. */
@@ -16,41 +16,50 @@ export function FeishuFields({
   readOnly,
   fieldId,
 }: ChannelFieldsProps<FeishuFormFields>) {
+  const appIdError = errorText(errors.appId);
+  const secretError = errorText(errors.appSecret);
+  const domainError = errorText(errors.baseDomain);
   return (
     <>
-      <CornerLinkedField
+      <CredentialField
         label={S.feishu.appId}
+        htmlFor={fieldId("app-id")}
         required
+        error={appIdError}
         link={<ExternalLink href={CREDENTIAL_SOURCE} label={S.messaging.console} />}
       >
         <Input
-          size="sm"
           id={fieldId("app-id")}
           disabled={readOnly}
-          aria-label={S.feishu.appId}
-          error={errorText(errors.appId)}
+          required
+          aria-invalid={appIdError !== undefined || undefined}
           value={fields.appId}
           onChange={(e) => patch({ appId: e.target.value })}
           className="font-mono"
           placeholder="cli_xxxxxxxxxxxxxxxx"
           autoComplete="off"
         />
-      </CornerLinkedField>
-      <PasswordInput
-        size="sm"
-        id={fieldId("app-secret")}
-        disabled={readOnly}
+      </CredentialField>
+      <CredentialField
         label={S.feishu.appSecret}
-        {...(facts.secretConfigured
-          ? { placeholder: S.feishu.appSecretKeepHint }
-          : { required: true })}
-        error={errorText(errors.appSecret)}
-        value={fields.appSecret}
-        onChange={(e) => patch({ appSecret: e.target.value, clearSecret: false })}
-        autoComplete="off"
-      />
+        htmlFor={fieldId("app-secret")}
+        required={!facts.secretConfigured}
+        error={secretError}
+      >
+        <PasswordInput
+          id={fieldId("app-secret")}
+          disabled={readOnly}
+          required={!facts.secretConfigured}
+          aria-invalid={secretError !== undefined || undefined}
+          {...(facts.secretConfigured ? { placeholder: S.feishu.appSecretKeepHint } : {})}
+          value={fields.appSecret}
+          onChange={(e) => patch({ appSecret: e.target.value, clearSecret: false })}
+          autoComplete="off"
+        />
+      </CredentialField>
       {facts.secretMasked !== null && fields.appSecret === "" && (
         <StoredSecretRow
+          id={fieldId("clear-secret")}
           masked={facts.secretMasked}
           clearLabel={S.feishu.clearSecret}
           checked={fields.clearSecret}
@@ -59,18 +68,23 @@ export function FeishuFields({
           onChange={(checked) => patch({ clearSecret: checked })}
         />
       )}
-      <Input
-        size="sm"
-        disabled={readOnly}
+      <CredentialField
         label={S.feishu.baseDomain}
+        htmlFor={fieldId("base-domain")}
         hint={S.feishu.baseDomainHint}
-        error={errorText(errors.baseDomain)}
-        value={fields.baseDomain}
-        onChange={(e) => patch({ baseDomain: e.target.value })}
-        className="font-mono"
-        placeholder="https://open.feishu.cn"
-        autoComplete="off"
-      />
+        error={domainError}
+      >
+        <Input
+          id={fieldId("base-domain")}
+          disabled={readOnly}
+          aria-invalid={domainError !== undefined || undefined}
+          value={fields.baseDomain}
+          onChange={(e) => patch({ baseDomain: e.target.value })}
+          className="font-mono"
+          placeholder="https://open.feishu.cn"
+          autoComplete="off"
+        />
+      </CredentialField>
     </>
   );
 }

@@ -127,8 +127,10 @@ describe("MessagingBindingBody", () => {
       // Label and target in ONE assertion: pinned apart, they pass just as happily with the
       // right href on the wrong anchor.
       const telegram = render(stateOf("telegram"));
-      const corner = /<a href="https:\/\/t\.me\/BotFather"[^>]*>([^<]*)<\/a>/.exec(telegram);
-      expect(corner?.[1]).toBe(`${dict.telegram.openBotFather} ↗`);
+      // The kit's external link: a new tab, its arrow drawn after the words.
+      const corner = /<a[^>]*href="https:\/\/t\.me\/BotFather"[^>]*>([^<]*)</.exec(telegram);
+      expect(corner?.[1]).toBe(dict.telegram.openBotFather);
+      expect(corner?.[0]).toContain('target="_blank"');
       expect(telegram).not.toContain(dict.messaging.console);
       // ...and the channels that do have a console keep it.
       expect(render(stateOf("feishu"))).toContain(dict.messaging.console);
@@ -157,17 +159,27 @@ describe("MessagingBindingBody", () => {
     const live = render(
       stateOf("feishu", { feishu: { ...saved, enabled: true, status: { state: "connected" } } }),
     );
-    expect(live).toContain('type="checkbox" disabled=""');
+    expect(live).toMatch(/role="checkbox"[^>]*aria-disabled="true"/);
+    expect(live).toMatch(/<input disabled=""[^>]*type="checkbox"/);
     expect(live).toContain(S.messaging.disableBeforeClearHint);
   });
 
   it("carries the bind/unbind sentence on the switch itself, as a tooltip rather than a line", () => {
     // Enabling the connection is what binds the bot to this conversation, which a label
     // reading "enable connection" does not say. It is semantics, so it is disclosed: on the
-    // control, where nothing below has to move to make room for it.
+    // control, where nothing below has to move to make room for it. The switch is the
+    // tooltip's trigger, and screen readers hear the sentence as its description.
     const html = render(stateOf("feishu"));
-    expect(html).toContain(`data-tooltip="${S.messaging.bindByEnableHint}"`);
-    expect(html).not.toContain(`>${S.messaging.bindByEnableHint}<`);
+    const toggle = /<[a-z]+[^>]*role="switch"[^>]*>/.exec(html)?.[0] ?? "";
+    expect(toggle).toContain('data-slot="tooltip-trigger"');
+    const described = /aria-describedby="([^"]+)"/.exec(toggle)?.[1] ?? "";
+    expect(html).toContain(`id="${described}" class="sr-only">${S.messaging.bindByEnableHint}<`);
+    // ...and nowhere as a line on screen.
+    const all = elementsOf(readMarkup(html));
+    const lines = all.filter(
+      (el) => seenText(el) === S.messaging.bindByEnableHint && el.attrs.class !== "sr-only",
+    );
+    expect(lines).toHaveLength(0);
   });
 
   it("gives a connection error its own line, whole, instead of a share of the status row", () => {
@@ -197,8 +209,9 @@ describe("MessagingBindingBody", () => {
     let inRow = false;
     for (let at = error!.parent; at !== null; at = at.parent) if (at === row) inRow = true;
     expect(inRow).toBe(false);
-    // The whole text is on hover too, however the line is bounded.
-    expect(html).toContain(`data-tooltip="${lastError}"`);
+    // The whole text is on hover too, however the line is bounded: the line is its tooltip's
+    // trigger.
+    expect(error!.attrs["data-slot"]).toBe("tooltip-trigger");
   });
 
   it('closes the form with the delivery options, each explanation behind its label\'s "?"', () => {
@@ -334,7 +347,13 @@ describe("MessagingBindingBody", () => {
     // record on a later success, so a rights problem fixed three days ago would otherwise
     // read as live — and a hover-only title is unreachable on a touch screen.
     expect(failed).toContain(`>${S.messaging.deliveryFailedSend(formatDateTime(at), detail)}</p>`);
-    expect(failed).toContain(`data-tooltip="${detail}"`);
+    // The detail alone is the hover text of that (clamped) line.
+    const sendLine = elementsOf(readMarkup(failed)).find(
+      (el) =>
+        el.tag === "p" &&
+        seenText(el) === S.messaging.deliveryFailedSend(formatDateTime(at), detail),
+    );
+    expect(sendLine?.attrs["data-slot"]).toBe("tooltip-trigger");
     // Arrival is still reported: a send failure is not a delivery failure.
     expect(failed).toContain(S.messaging.inboundLastAt(formatDateTime("2026-08-26T09:30:00.000Z")));
   });
@@ -479,7 +498,7 @@ describe("MessagingBindingBody", () => {
     expect(html).toContain(hint);
     // Dimmed and announced as unavailable, but not natively disabled: a click has to reach
     // the handler that explains what to do first.
-    const toggle = /<button[^>]*role="switch"[^>]*>/.exec(html)?.[0] ?? "";
+    const toggle = /<[a-z]+[^>]*role="switch"[^>]*>/.exec(html)?.[0] ?? "";
     expect(toggle).toContain('aria-disabled="true"');
     expect(toggle).not.toContain('disabled=""');
   });
@@ -543,7 +562,9 @@ describe("MessagingBindingHelp", () => {
       expect(html).toContain(title);
     }
     expect(html.match(/aria-expanded="false"/g)).toHaveLength(3);
-    expect(html.match(/<div id="[^"]+" hidden/g)).toHaveLength(3);
+    const panels = html.match(/<div[^>]*\shidden=""[^>]*>/g) ?? [];
+    expect(panels, html).toHaveLength(3);
+    for (const panel of panels) expect(panel).toMatch(/\sid="[^"]+"/);
     // The panels stay in the DOM while folded (aria-controls has to resolve), so the text is
     // present — hidden, not absent.
     expect(html).toContain(S.feishu.intro);

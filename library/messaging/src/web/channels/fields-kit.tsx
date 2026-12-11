@@ -1,10 +1,10 @@
 /**
  * The pieces the channels' credential sections are built from, and the editor's shell borrows
- * the link of: the corner-linked field, the external link, the stored-secret row, and the
- * text for a field's validation code.
+ * the link of: the labelled credential field, the external link, the stored-secret row, the
+ * required mark, and the text for a field's validation code.
  */
 import type { ReactNode } from "react";
-import { Checkbox, FieldLabel } from "@prismshadow/penguin-ui";
+import { Checkbox, Field, FieldError, FieldLabel, Label, Link } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { MessagingFormErrors } from "./channel-form";
 
@@ -17,46 +17,67 @@ export function errorText(
   return S.feishu.invalidDomain;
 }
 
-/** External link styled like the models dialog's "get API key" corner action. */
+/** A link that leaves the app: a new tab, with the kit's arrow after its words. */
 export function ExternalLink({ href, label }: { href: string; label: string }) {
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noreferrer noopener"
-      className="shrink-0 text-xs text-brand-600 underline-offset-2 hover:underline dark:text-brand-300"
-    >
-      {label} ↗
-    </a>
+    <Link variant="standalone" external href={href} className="shrink-0 text-xs">
+      {label}
+    </Link>
   );
 }
 
 /**
- * A field with an action link at the label's top-right corner — the models dialog's
- * "get API key" idiom. The control inside carries `aria-label` itself: this wrapper's
- * label row is layout, not a <label> element.
+ * The required mark after a label. The kit's FieldLabel has none yet, so it is composed here,
+ * once for the whole form; screen readers read the control's own `required` instead.
  */
-export function CornerLinkedField({
+// p4: RequiredMark
+function RequiredMark() {
+  return (
+    <span aria-hidden className="ms-0.5 text-destructive">
+      *
+    </span>
+  );
+}
+
+/**
+ * One credential field: its label (with the required mark while the value is required), an
+ * optional action link at the label's top-right corner (the models dialog's "get API key"
+ * idiom), the control, an optional hint and the error under it.
+ */
+export function CredentialField({
   label,
+  htmlFor,
   required,
   link,
+  hint,
+  error,
   children,
 }: {
   label: string;
+  /** The control's id, which the label clicks through to. */
+  htmlFor: string;
   required?: boolean;
-  link: ReactNode;
+  link?: ReactNode;
+  hint?: string;
+  error?: string | undefined;
   children: ReactNode;
 }) {
   return (
-    <div className="block">
-      <span className="mb-1 flex items-baseline justify-between gap-2">
-        <FieldLabel block={false} {...(required ? { required: true } : {})}>
-          {label}
+    <Field data-invalid={error !== undefined || undefined} className="gap-1.5">
+      <span className="flex items-baseline justify-between gap-2">
+        <FieldLabel htmlFor={htmlFor}>
+          {/* One run, so the label's gap does not part the mark from the words. */}
+          <span>
+            {label}
+            {required && <RequiredMark />}
+          </span>
         </FieldLabel>
         {link}
       </span>
       {children}
-    </div>
+      {hint !== undefined && <p className="text-xs text-muted-foreground">{hint}</p>}
+      {error !== undefined && <FieldError>{error}</FieldError>}
+    </Field>
   );
 }
 
@@ -67,6 +88,7 @@ export function CornerLinkedField({
  * disabled first, so the checkbox is gated with that hint while enabled.
  */
 export function StoredSecretRow({
+  id,
   masked,
   clearLabel,
   checked,
@@ -74,6 +96,8 @@ export function StoredSecretRow({
   readOnly,
   onChange,
 }: {
+  /** The checkbox's id, which its label clicks through to. */
+  id: string;
   masked: string;
   clearLabel: string;
   /** The clear checkbox's state (lives in the form, applied on Save). */
@@ -85,21 +109,22 @@ export function StoredSecretRow({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       <span className="font-mono">{masked}</span>
-      <Checkbox
-        checked={checked}
-        disabled={enabled || readOnly}
-        onChange={onChange}
-        label={clearLabel}
-      />
+      <span className="flex items-center gap-2">
+        <Checkbox
+          id={id}
+          checked={checked}
+          disabled={enabled || readOnly}
+          onCheckedChange={(next) => onChange(next)}
+        />
+        <Label htmlFor={id} className="text-xs font-normal text-foreground">
+          {clearLabel}
+        </Label>
+      </span>
       {/* A disabled checkbox does not reliably fire hover, so the reason is on screen rather
-          than in a title: a gated control that never says why is the bug this avoids. */}
-      {enabled && (
-        <span className="text-gray-400 dark:text-gray-500">
-          {S.messaging.disableBeforeClearHint}
-        </span>
-      )}
+          than in a tooltip: a gated control that never says why is the bug this avoids. */}
+      {enabled && <span className="break-keep">{S.messaging.disableBeforeClearHint}</span>}
     </div>
   );
 }

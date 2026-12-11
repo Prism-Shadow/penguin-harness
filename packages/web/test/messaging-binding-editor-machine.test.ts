@@ -98,20 +98,23 @@ const holderChecks = (server: AgentServer) =>
 const switches = (server: AgentServer) =>
   server.fetch.requests.filter((r) => r.path.endsWith("/state") && r.method === "POST");
 
-/** The connection switch: the one inside the "Enable connection" label. */
-function connectionSwitch(): HTMLButtonElement {
+/** The connection switch: the one the "Enable connection" label names, beside it. */
+function connectionSwitch(): HTMLElement {
   const label = [...document.querySelectorAll("label")].find((l) =>
     l.textContent?.includes(en.messaging.enabled),
   );
-  const control = label?.querySelector<HTMLButtonElement>('button[role="switch"]');
+  const control = label?.parentElement?.querySelector<HTMLElement>('[role="switch"]');
   if (control == null) throw new Error("no connection switch on screen");
   return control;
 }
 
+/** Natively off (a request in flight, or nothing can be asked): the kit marks it `data-disabled`. */
+const switchDisabled = () => connectionSwitch().hasAttribute("data-disabled");
+
 const screenText = () => document.body.textContent ?? "";
 
 /** The row the connection switch sits on: the switch, then the connection state's label and word. */
-const statusRow = () => connectionSwitch().closest("label")?.parentElement?.textContent ?? "";
+const statusRow = () => connectionSwitch().parentElement?.parentElement?.textContent ?? "";
 
 /** The notice over the editor, read as a status by assistive technology. */
 const noticeText = () => document.querySelector('[role="status"]')?.textContent ?? "";
@@ -185,7 +188,7 @@ describe("the messaging editor of a conversation on a machine", () => {
     // "Connected" as the machine last said it, never as a live state.
     expect(statusRow()).toContain(en.messaging.statusLastKnown);
     expect(statusRow()).not.toContain(en.messaging.statusLabel);
-    expect(connectionSwitch().disabled).toBe(true);
+    expect(switchDisabled()).toBe(true);
     expect(button(en.common.save).disabled).toBe(true);
     expect(button(en.messaging.test).disabled).toBe(true);
     expect(messagingCalls(server)).toEqual([]);
@@ -194,8 +197,8 @@ describe("the messaging editor of a conversation on a machine", () => {
   it("stands the notice alone when nothing was ever read from the machine here", async () => {
     const server = await openPanel(SESSION, { reconnecting: true });
     await waitFor(() => noticeText().includes(ALIAS));
-    expect(document.querySelector('button[role="switch"]')).toBeNull();
-    expect(document.querySelector("[data-skeleton]")).toBeNull();
+    expect(document.querySelector('[role="switch"]')).toBeNull();
+    expect(document.querySelector('[data-slot="skeleton"]')).toBeNull();
     expect(messagingCalls(server)).toEqual([]);
   });
 
@@ -230,12 +233,12 @@ describe("the messaging editor of a conversation on a machine", () => {
   it("keeps what was read when the machine drops mid-view, read-only, naming its state", async () => {
     const server = await openPanel(SESSION);
     await waitFor(() => screenText().includes(en.messaging.runsOn(ALIAS)), 40);
-    expect(connectionSwitch().disabled).toBe(false);
+    expect(switchDisabled()).toBe(false);
     expect(statusRow()).toContain(en.messaging.statusLabel);
 
     server.setReconnecting(MACHINE, true);
     await run(() => publishMachinesChanged());
-    await waitFor(() => connectionSwitch().disabled, 40);
+    await waitFor(() => switchDisabled(), 40);
     expect(screenText()).not.toContain(en.messaging.runsOn(ALIAS));
     expect(noticeText()).toContain(ALIAS);
     expect(screenText()).toContain("1234…FAKE");

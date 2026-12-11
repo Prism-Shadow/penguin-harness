@@ -2,11 +2,11 @@
  * QQ's credential section: the scan block first, the typed App ID and App Secret below it as
  * the fallback for a bot the scan cannot reach, and the replies-only rule under them.
  */
-import { Input, PasswordInput } from "@prismshadow/penguin-ui";
+import { Input, PasswordInput } from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import { QQScanConnect } from "../../qq-scan-connect";
 import type { ChannelFieldsProps } from "../channel-form";
-import { CornerLinkedField, ExternalLink, StoredSecretRow, errorText } from "../fields-kit";
+import { CredentialField, ExternalLink, StoredSecretRow, errorText } from "../fields-kit";
 import type { QQFormFields } from "./form";
 
 /**
@@ -23,9 +23,12 @@ export function QQFields({
   facts,
   errors,
   readOnly,
+  fieldId,
   scanId,
   onBound,
 }: ChannelFieldsProps<QQFormFields>) {
+  const appIdError = errorText(errors.appId);
+  const secretError = errorText(errors.appSecret);
   return (
     <>
       {/* The easy path leads: scanning is what most people will do, and the fields below
@@ -42,36 +45,46 @@ export function QQFields({
           />
         </fieldset>
       </div>
-      <p className="text-xs text-gray-400 dark:text-gray-500">{S.qq.scanOrManual}</p>
-      <CornerLinkedField
+      <p className="text-xs text-muted-foreground">{S.qq.scanOrManual}</p>
+      <CredentialField
         label={S.qq.appId}
+        htmlFor={fieldId("app-id")}
         required
+        error={appIdError}
         link={<ExternalLink href={CREDENTIAL_SOURCE} label={S.messaging.console} />}
       >
         <Input
-          size="sm"
+          id={fieldId("app-id")}
           disabled={readOnly}
-          aria-label={S.qq.appId}
-          error={errorText(errors.appId)}
+          required
+          aria-invalid={appIdError !== undefined || undefined}
           value={fields.appId}
           onChange={(e) => patch({ appId: e.target.value })}
           className="font-mono"
           placeholder="102000000"
           autoComplete="off"
         />
-      </CornerLinkedField>
-      <PasswordInput
-        size="sm"
-        disabled={readOnly}
+      </CredentialField>
+      <CredentialField
         label={S.qq.appSecret}
-        {...(facts.secretConfigured ? { placeholder: S.qq.appSecretKeepHint } : { required: true })}
-        error={errorText(errors.appSecret)}
-        value={fields.appSecret}
-        onChange={(e) => patch({ appSecret: e.target.value, clearSecret: false })}
-        autoComplete="off"
-      />
+        htmlFor={fieldId("app-secret")}
+        required={!facts.secretConfigured}
+        error={secretError}
+      >
+        <PasswordInput
+          id={fieldId("app-secret")}
+          disabled={readOnly}
+          required={!facts.secretConfigured}
+          aria-invalid={secretError !== undefined || undefined}
+          {...(facts.secretConfigured ? { placeholder: S.qq.appSecretKeepHint } : {})}
+          value={fields.appSecret}
+          onChange={(e) => patch({ appSecret: e.target.value, clearSecret: false })}
+          autoComplete="off"
+        />
+      </CredentialField>
       {facts.secretMasked !== null && fields.appSecret === "" && (
         <StoredSecretRow
+          id={fieldId("clear-secret")}
           masked={facts.secretMasked}
           clearLabel={S.qq.clearSecret}
           checked={fields.clearSecret}
@@ -85,7 +98,7 @@ export function QQFields({
           web app sees nothing arrive and concludes the binding is broken. It sits under
           this channel's fields rather than above them, which keeps the controls at the
           same height across channels. */}
-      <p className="text-xs text-gray-500 dark:text-gray-400">{S.qq.repliesOnly}</p>
+      <p className="text-xs text-muted-foreground">{S.qq.repliesOnly}</p>
     </>
   );
 }

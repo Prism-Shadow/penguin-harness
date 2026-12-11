@@ -14,6 +14,7 @@ export function WeChatFields({
   patch,
   facts,
   readOnly,
+  fieldId,
   scanId,
   onBound,
 }: ChannelFieldsProps<WeChatFormFields>) {
@@ -31,6 +32,7 @@ export function WeChatFields({
       </div>
       {facts.secretMasked !== null && (
         <StoredSecretRow
+          id={fieldId("clear-token")}
           masked={facts.secretMasked}
           clearLabel={S.wechat.clearToken}
           checked={fields.clearToken}
@@ -42,7 +44,7 @@ export function WeChatFields({
       {/* This channel's rule that cannot wait for a collapsed fold: it carries direct chats
           only, so a user who binds it and then writes in a group sees nothing arrive and
           concludes the binding is broken. */}
-      <p className="text-xs text-gray-500 dark:text-gray-400">{S.wechat.directOnly}</p>
+      <p className="text-xs text-muted-foreground">{S.wechat.directOnly}</p>
     </>
   );
 }

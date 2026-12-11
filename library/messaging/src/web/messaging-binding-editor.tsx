@@ -68,25 +68,34 @@ import type {
   MessagingUnreachableMachine,
 } from "@prismshadow/penguin-library-messaging/vocabulary";
 import {
+  Alert,
+  AlertDescription,
   Button,
-  FieldLabel,
-  HelpFold,
-  InfoPopover,
-  Notice,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  Label,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   Segmented,
+  SegmentedItem,
+  Status,
   Switch,
-  toastError,
-  toastInfo,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  type RunStatus,
+} from "@prismshadow/penguin-kit";
+import { ChevronDownIcon, CircleHelpIcon, TriangleAlertIcon } from "lucide-react";
+// The app's toasts still render through the UI package's toaster (p4.md).
+import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
   apiErrorText,
   formatDateTime,
   machineLink,
-  toneInk,
-  type Tone,
   useMachines,
   useProject,
   toastApiError,
@@ -128,11 +137,12 @@ const HINT_EMPHASIS_MS = 1500;
 const FOCUSABLE =
   "button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])";
 
-const STATUS_TONE: Record<MessagingRuntimeStatus["state"], Tone> = {
-  disconnected: "muted",
-  connecting: "busy",
+/** The kit's status for each connection state: its icon carries the state with the word. */
+const STATUS_OF: Record<MessagingRuntimeStatus["state"], RunStatus> = {
+  disconnected: "idle",
+  connecting: "running",
   connected: "success",
-  error: "danger",
+  error: "error",
 };
 
 const EMPTY_FACTS: MessagingChannelFacts = {
@@ -638,13 +648,37 @@ function DeliveryOptionRow({
   disabled: boolean;
   onChange: (checked: boolean) => void;
 }) {
+  const id = useId();
   return (
     <div className="flex items-center justify-between gap-3">
-      <span className="flex items-center gap-1.5">
-        <FieldLabel block={false}>{label}</FieldLabel>
-        <InfoPopover label={label}>{help}</InfoPopover>
+      <span className="flex min-w-0 items-center gap-1">
+        <Label htmlFor={id}>{label}</Label>
+        {/* p4: InfoPopover */}
+        <Popover>
+          <PopoverTrigger
+            openOnHover
+            delay={150}
+            render={
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={S.common.moreInfoAbout(label)}
+                className="size-5 shrink-0 rounded-full text-muted-foreground hover:text-foreground"
+              />
+            }
+          >
+            <CircleHelpIcon className="size-3.5" />
+          </PopoverTrigger>
+          <PopoverContent className="w-auto max-w-80 text-xs">{help}</PopoverContent>
+        </Popover>
       </span>
-      <Switch aria-label={label} checked={checked} disabled={disabled} onChange={onChange} />
+      <Switch
+        id={id}
+        aria-label={label}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(next) => onChange(next)}
+      />
     </div>
   );
 }
@@ -658,16 +692,30 @@ function DeliveryOptionRow({
 function BindingWhere({ b }: { b: MessagingBindingEditorState }) {
   if (b.access.reason !== null) {
     return (
-      <Notice tone="attention" role="status">
-        {b.access.reason}
-      </Notice>
+      <Alert variant="warning" role="status">
+        <TriangleAlertIcon />
+        <AlertDescription>{b.access.reason}</AlertDescription>
+      </Alert>
     );
   }
   if (b.location === null || !b.access.live) return null;
+  return <p className="text-xs text-muted-foreground">{S.messaging.runsOn(b.location.alias)}</p>;
+}
+
+/**
+ * A status line that may run long (a platform's error), clamped to two lines so it cannot push
+ * the probes far; the whole of it is on hover.
+ */
+function ClampedLine({ full, children }: { full: string; children: ReactNode }) {
   return (
-    <p className="text-xs text-gray-500 dark:text-gray-400">
-      {S.messaging.runsOn(b.location.alias)}
-    </p>
+    <Tooltip>
+      <TooltipTrigger
+        render={<p className="line-clamp-2 text-xs wrap-break-word text-muted-foreground" />}
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent className="max-w-sm wrap-break-word">{full}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -702,17 +750,20 @@ export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) 
   /** The binding's machine is out of reach: every control shows what was saved and takes nothing. */
   const readOnly = !b.access.live;
   const note = b.holdersNote?.channel === channel ? b.holdersNote.text : null;
-  const hintInk = hintEmphasized ? toneInk.attention : "text-gray-400 dark:text-gray-500";
+  // Lit for a moment after a click on the gated switch: the line steps from muted to ink.
+  const hintInk = hintEmphasized ? "text-foreground" : "text-muted-foreground";
   const spec = channelForm(channel);
   /** The id a channel's field carries, by the name its form gives it (`app-id`, `bot-token`…). */
   const fieldId = (name: string) => `${idBase}-${name}`;
   const ids = {
     hint: `${idBase}-enable-hint`,
+    bind: `${idBase}-bind-hint`,
+    toggle: `${idBase}-enabled`,
     scan: `${idBase}-scan`,
   };
   /**
    * A click on the switch while a prerequisite is unmet sends nothing. It repeats the hint as
-   * a toast, turns the hint line to the attention colour for a moment, and moves focus to
+   * a toast, lifts the hint line to ink for a moment, and moves focus to
    * where the missing step is done. A click while the line is still lit skips the toast, so a
    * few quick presses do not stack copies of one sentence.
    */
@@ -746,83 +797,107 @@ export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) 
   const patchFields = (patch: Partial<MessagingDeliveryFields>) =>
     b.patchForm({ [channel]: { ...fields, ...patch } } as Partial<MessagingFormState>);
   const finalReplyOnlyNote = spec.finalReplyOnlyNote?.();
+  const noChatReason = !facts.lastChatKnown ? spec.copy().testMessageNoChat : null;
+  const sendDisabled =
+    b.sendingTest ||
+    b.busy ||
+    facts.status.state !== "connected" ||
+    !facts.lastChatKnown ||
+    readOnly;
+  const sendTest = (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={sendDisabled}
+      // Kept focusable while it says why it is off: a disabled button fires no hover.
+      {...(noChatReason !== null ? { focusableWhenDisabled: true } : {})}
+      onClick={() => void b.sendTestMessage()}
+    >
+      {b.sendingTest ? S.messaging.sendingTestMessage : S.messaging.sendTestMessage}
+    </Button>
+  );
   return (
-    <div className="space-y-3">
+    <div className="flex flex-col gap-4">
       <BindingWhere b={b} />
       {/* Channel first — each channel's config is saved independently, so the selector
           switches forms rather than locking (the mcp transport idiom). It stays live while the
           rest is read-only: what each channel was last saved as is worth reading. */}
-      <div role="group" aria-label={S.messaging.channelLabel}>
-        <Segmented
-          cols={MESSAGING_CHANNELS.length}
-          options={MESSAGING_CHANNELS.map((value) => ({
-            value,
-            label: S.messaging.channelName[value],
-          }))}
-          value={channel}
-          onChange={(v) => b.selectChannel(v)}
-        />
-      </div>
+      <Segmented
+        aria-label={S.messaging.channelLabel}
+        value={channel}
+        onValueChange={(v) => b.selectChannel(v as MessagingChannel)}
+        className="w-full"
+      >
+        {MESSAGING_CHANNELS.map((value) => (
+          <SegmentedItem key={value} value={value}>
+            {S.messaging.channelName[value]}
+          </SegmentedItem>
+        ))}
+      </Segmented>
       {/* The connection toggle + live status on one line: the Switch is the intent, the
-          tone-colored text is what the connection actually is right now. The switch's
-          title says the thing its label cannot — flipping it on is the bind, flipping it
-          off the unbind — as a tooltip rather than a line, because a permanent sentence
-          here would push everything below it down for a fact read once. At most one
-          channel is enabled per Session, and at most one conversation may hold a given
-          bot; the hint under the probes names what gates the switch, and only the
-          per-Session rule is knowable client-side — the cross-conversation one arrives as
-          the server's 409. The error state's `lastError` gets its own line below rather than a track
-          on this one: the connection failures worth reporting name what to do about them
-          ("another program is already polling this bot …"), and a share of a row that
-          already carries a switch, a label and a status word truncates that to a couple of
-          words. Clamped to two lines so an error still cannot push the probes far, with
-          the whole message on hover. */}
-      <div className="space-y-1">
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <label
-            className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300"
-            data-tooltip={S.messaging.bindByEnableHint}
-            data-tooltip-extra
-          >
+          status is what the connection actually is right now. The switch's tooltip says the
+          thing its label cannot — flipping it on is the bind, flipping it off the unbind — as
+          a tooltip rather than a line, because a permanent sentence here would push
+          everything below it down for a fact read once (screen readers hear it as the
+          switch's description). At most one channel is enabled per Session, and at most one
+          conversation may hold a given bot; the hint under the probes names what gates the
+          switch, and only the per-Session rule is knowable client-side — the
+          cross-conversation one arrives as the server's 409. The error state's `lastError`
+          gets its own line below rather than a track on this one: the connection failures
+          worth reporting name what to do about them ("another program is already polling
+          this bot …"), and a share of a row that already carries a switch, a label and a
+          status word truncates that to a couple of words. Clamped to two lines so an error
+          still cannot push the probes far, with the whole message on hover. */}
+      <div className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <span className="flex items-center gap-2">
             {/* Natively disabled only while a request is in flight. A missing prerequisite
                 dims it the same way but leaves it clickable (aria-disabled), because a
                 control that ignores a click never says what it is waiting for. */}
-            <Switch
-              checked={facts.enabled}
-              disabled={b.toggleBusy || readOnly}
-              {...(gate !== null
-                ? {
-                    "aria-disabled": true,
-                    "aria-describedby": ids.hint,
-                    className: "cursor-not-allowed opacity-60",
-                  }
-                : {})}
-              onChange={(v) => {
-                if (gate !== null) explainGate(gate);
-                else void b.toggleEnabled(v);
-              }}
-            />
-            {S.messaging.enabled}
-          </label>
-          {/* Read-only, the state is the machine's last answer, not a live one: it says so,
-              and takes the muted ink, so a cached "connected" never reads in the live green. */}
-          <span className="ml-2 text-gray-500 dark:text-gray-400">
-            {readOnly ? S.messaging.statusLastKnown : S.messaging.statusLabel}
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Switch
+                    id={ids.toggle}
+                    checked={facts.enabled}
+                    disabled={b.toggleBusy || readOnly}
+                    aria-describedby={gate !== null ? `${ids.bind} ${ids.hint}` : ids.bind}
+                    {...(gate !== null
+                      ? { "aria-disabled": true, className: "opacity-50" }
+                      : {})}
+                    onCheckedChange={(v) => {
+                      if (gate !== null) explainGate(gate);
+                      else void b.toggleEnabled(v);
+                    }}
+                  />
+                }
+              />
+              <TooltipContent className="max-w-xs">{S.messaging.bindByEnableHint}</TooltipContent>
+            </Tooltip>
+            <span id={ids.bind} className="sr-only">
+              {S.messaging.bindByEnableHint}
+            </span>
+            <Label htmlFor={ids.toggle}>{S.messaging.enabled}</Label>
           </span>
-          <span
-            className={`font-medium ${toneInk[readOnly ? "muted" : STATUS_TONE[facts.status.state]]}`}
-          >
-            {S.messaging.status[facts.status.state]}
+          {/* Read-only, the state is the machine's last answer, not a live one: it says so,
+              and drops the status icon, so a cached "connected" never reads as live. */}
+          <span className="flex items-center gap-1.5 text-sm">
+            <span className="text-muted-foreground">
+              {readOnly ? S.messaging.statusLastKnown : S.messaging.statusLabel}
+            </span>
+            {readOnly ? (
+              <span className="font-medium text-muted-foreground">
+                {S.messaging.status[facts.status.state]}
+              </span>
+            ) : (
+              <Status status={STATUS_OF[facts.status.state]} className="font-medium">
+                {S.messaging.status[facts.status.state]}
+              </Status>
+            )}
           </span>
         </div>
         {facts.status.state === "error" && facts.status.lastError !== undefined && (
-          <p
-            data-tooltip={facts.status.lastError}
-            data-tooltip-content="text"
-            className="line-clamp-2 text-xs break-words text-gray-500 dark:text-gray-400"
-          >
-            {facts.status.lastError}
-          </p>
+          <ClampedLine full={facts.status.lastError}>{facts.status.lastError}</ClampedLine>
         )}
         {/* A failure the connection has already recovered from. `lastError` belongs to the
             error state and is wiped the moment the state leaves it, so a connector that flaps
@@ -830,16 +905,12 @@ export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) 
             clean `connected` in every snapshot taken between its failures, and the reader is
             left with the symptom and no trace of the cause. */}
         {facts.status.state !== "error" && facts.status.lastConnectionError !== undefined && (
-          <p
-            data-tooltip={facts.status.lastConnectionError.detail}
-            data-tooltip-content="text"
-            className="line-clamp-2 text-xs break-words text-gray-500 dark:text-gray-400"
-          >
+          <ClampedLine full={facts.status.lastConnectionError.detail}>
             {S.messaging.lastConnectionError(
               formatDateTime(facts.status.lastConnectionError.at),
               facts.status.lastConnectionError.detail,
             )}
-          </p>
+          </ClampedLine>
         )}
         {/* What this connection has actually seen. "Connected" answers whether the socket is
             up, and nothing else on this panel could tell a user whether the platform is
@@ -853,36 +924,31 @@ export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) 
             it is a fact about traffic rather than about the socket, and `connecting` (a
             Telegram bot is mid-handshake and backlog drain) and `error` (a flapping token) are
             exactly where a reader needs to know whether this bot has been receiving at all. */}
-        {facts.status.state !== "disconnected" &&
-          (facts.status.lastInboundAt !== undefined ? (
-            <p className="text-xs text-gray-500 dark:text-gray-400">
-              {S.messaging.inboundLastAt(formatDateTime(facts.status.lastInboundAt))}
-            </p>
-          ) : (
-            <p className="text-xs text-gray-500 dark:text-gray-400">{S.messaging.inboundNone}</p>
-          ))}
+        {facts.status.state !== "disconnected" && (
+          <p className="text-xs text-muted-foreground">
+            {facts.status.lastInboundAt !== undefined
+              ? S.messaging.inboundLastAt(formatDateTime(facts.status.lastInboundAt))
+              : S.messaging.inboundNone}
+          </p>
+        )}
         {/* A failure AFTER a message arrived. Both stages reach the chat as silence, so the
             line has to say which one it was: "it never started" sends the user to the Session,
             "the reply never went out" sends them to the bot's permissions in the chat. Nothing
             clears it on a later success, so the time goes in the sentence like the connection
             error's: a revoked send right restored a minute later otherwise reads for days as a
-            live fault, and a title= is hover-only and unreachable on touch.
+            live fault, and a hover-only hint is unreachable on touch.
 
             WeChat replies the platform would not take yet are held for the user's next WeChat
             message rather than failed, and while any are held this line says so instead: an
             older failure beside it would read as the reason for the silence, when the remedy
             is the held line's (message the bot), not the failure's. */}
         {facts.status.heldReplySince !== undefined ? (
-          <p className="text-xs text-gray-500 dark:text-gray-400">
+          <p className="text-xs text-muted-foreground">
             {S.messaging.repliesHeld(formatDateTime(facts.status.heldReplySince))}
           </p>
         ) : (
           facts.status.lastDeliveryError !== undefined && (
-            <p
-              data-tooltip={facts.status.lastDeliveryError.detail}
-              data-tooltip-content="text"
-              className="line-clamp-2 text-xs break-words text-gray-500 dark:text-gray-400"
-            >
+            <ClampedLine full={facts.status.lastDeliveryError.detail}>
               {facts.status.lastDeliveryError.stage === "inbound"
                 ? S.messaging.deliveryFailedInbound(
                     formatDateTime(facts.status.lastDeliveryError.at),
@@ -892,46 +958,41 @@ export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) 
                     formatDateTime(facts.status.lastDeliveryError.at),
                     facts.status.lastDeliveryError.detail,
                   )}
-            </p>
+            </ClampedLine>
           )
         )}
       </div>
       {/* Entry-level probes — the MCP dialog idiom: standalone buttons, results as toasts. */}
       <div className="flex flex-wrap items-center gap-2">
         <Button
+          variant="outline"
           size="sm"
           disabled={b.testing || b.busy || !b.testable || readOnly}
           onClick={() => void b.testConnection()}
         >
           {b.testing ? S.messaging.testing : S.messaging.test}
         </Button>
-        <Button
-          size="sm"
-          disabled={
-            b.sendingTest ||
-            b.busy ||
-            facts.status.state !== "connected" ||
-            !facts.lastChatKnown ||
-            readOnly
-          }
-          {...(!facts.lastChatKnown ? { title: spec.copy().testMessageNoChat } : {})}
-          onClick={() => void b.sendTestMessage()}
-        >
-          {b.sendingTest ? S.messaging.sendingTestMessage : S.messaging.sendTestMessage}
-        </Button>
+        {noChatReason !== null ? (
+          <Tooltip>
+            <TooltipTrigger render={sendTest} />
+            <TooltipContent className="max-w-xs">{noChatReason}</TooltipContent>
+          </Tooltip>
+        ) : (
+          sendTest
+        )}
       </div>
       {/* The gating reason closes the control block rather than sitting under the switch:
           it comes and goes with the switch's own state, so anything below it shifts by a
           line — trailing the probes leaves both of them at a fixed offset. */}
       {gate !== null && (
-        <p id={ids.hint} className={`text-xs transition-colors ${hintInk}`}>
+        <p id={ids.hint} className={`-mt-2 text-xs transition-colors ${hintInk}`}>
           {gate.hint}
         </p>
       )}
       {/* The enable went through without some machine being asked whether it holds this bot:
           named here until the next toggle, since a bot running in two places shows up only as
           a flapping status much later. */}
-      {note !== null && <p className="text-xs text-gray-500 dark:text-gray-400">{note}</p>}
+      {note !== null && <p className="-mt-2 text-xs text-muted-foreground">{note}</p>}
       {/* The credential fields trail the controls above; explanations live in the FAQ folds
           below the save area. */}
       <spec.Fields
@@ -960,42 +1021,73 @@ export function MessagingBindingBody({ b }: { b: MessagingBindingEditorState }) 
           belongs on screen is the switch, and what belongs behind the "?" is why you might not
           want it. `linePerMessage` needs nothing similar: QQ clamps the split to its own budget
           and the reply still arrives. */}
-      <DeliveryOptionRow
-        label={S.messaging.finalReplyOnly}
-        help={
-          finalReplyOnlyNote !== undefined ? (
-            <>
-              <p>{S.messaging.finalReplyOnlyHelp}</p>
-              <p className="mt-2">{finalReplyOnlyNote}</p>
-            </>
-          ) : (
-            S.messaging.finalReplyOnlyHelp
-          )
-        }
-        checked={fields.finalReplyOnly}
-        disabled={readOnly}
-        onChange={(v) => patchFields({ finalReplyOnly: v })}
-      />
-      <DeliveryOptionRow
-        label={S.messaging.linePerMessage}
-        help={S.messaging.linePerMessageHelp}
-        checked={fields.linePerMessage}
-        disabled={readOnly}
-        onChange={(v) => patchFields({ linePerMessage: v })}
-      />
-      <DeliveryOptionRow
-        label={S.messaging.renderMarkdown}
-        help={spec.renderMarkdownHelp()}
-        checked={fields.renderMarkdown}
-        disabled={readOnly}
-        onChange={(v) => patchFields({ renderMarkdown: v })}
-      />
+      <div className="flex flex-col gap-3">
+        <DeliveryOptionRow
+          label={S.messaging.finalReplyOnly}
+          help={
+            finalReplyOnlyNote !== undefined ? (
+              <>
+                <p>{S.messaging.finalReplyOnlyHelp}</p>
+                <p className="mt-2">{finalReplyOnlyNote}</p>
+              </>
+            ) : (
+              S.messaging.finalReplyOnlyHelp
+            )
+          }
+          checked={fields.finalReplyOnly}
+          disabled={readOnly}
+          onChange={(v) => patchFields({ finalReplyOnly: v })}
+        />
+        <DeliveryOptionRow
+          label={S.messaging.linePerMessage}
+          help={S.messaging.linePerMessageHelp}
+          checked={fields.linePerMessage}
+          disabled={readOnly}
+          onChange={(v) => patchFields({ linePerMessage: v })}
+        />
+        <DeliveryOptionRow
+          label={S.messaging.renderMarkdown}
+          help={spec.renderMarkdownHelp()}
+          checked={fields.renderMarkdown}
+          disabled={readOnly}
+          onChange={(v) => patchFields({ renderMarkdown: v })}
+        />
+      </div>
     </div>
   );
 }
 
 /**
- * The collapsed-by-default FAQ under the save area — three titled `HelpFold`s: the
+ * One self-titled fold of the help: a disclosure whose panel stays mounted (and `hidden`) while
+ * folded, so its `aria-controls` always resolves.
+ */
+function HelpFold({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <Collapsible>
+      <CollapsibleTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="sm"
+            className="group/fold -ms-2 text-muted-foreground hover:text-foreground"
+          />
+        }
+      >
+        <ChevronDownIcon
+          aria-hidden
+          className="motion-chevron -rotate-90 group-aria-expanded/fold:rotate-0"
+        />
+        {title}
+      </CollapsibleTrigger>
+      <CollapsibleContent keepMounted className="ps-6 pb-1 text-xs text-muted-foreground">
+        {children}
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+/**
+ * The collapsed-by-default FAQ under the save area — three titled folds: the
  * selected channel's setup steps (ending in its tutorial link), what binding does, and
  * troubleshooting. Hosts place it below their Save controls, which is what keeps the
  * form itself opening on the channel selector and the connection controls.
@@ -1013,9 +1105,9 @@ export function MessagingBindingHelp({
   const setupNote = spec.setupNote?.();
   const whatNote = spec.whatNote?.();
   return (
-    <div className="space-y-2 border-t border-gray-200 pt-3 dark:border-gray-800">
+    <div className="flex flex-col gap-1 border-t pt-3">
       <HelpFold title={S.messaging.faqSetupTitle}>
-        <ol className="list-decimal space-y-1 pl-4">
+        <ol className="list-decimal space-y-1 ps-4">
           {per.setupSteps.map((step) => (
             <li key={step}>{step}</li>
           ))}
@@ -1044,7 +1136,7 @@ export function MessagingBindingHelp({
         {machineAlias !== null && <p className="mt-1.5">{S.messaging.machineHelp(machineAlias)}</p>}
       </HelpFold>
       <HelpFold title={S.messaging.faqTroubleTitle}>
-        <ul className="list-disc space-y-1 pl-4">
+        <ul className="list-disc space-y-1 ps-4">
           <li>{S.messaging.troubleNoChat}</li>
           <li>{S.messaging.troubleConnError}</li>
           {spec.troubles().map((entry) => (
