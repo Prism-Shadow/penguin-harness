@@ -211,9 +211,6 @@ describe("PluginBatchInstallModal", () => {
 
     const modal = document.body.querySelector('[data-testid="batch-plugin-install-modal"]')!;
     expect(modal).not.toBeNull();
-    // Outer radius uses rounded-sm (never rounded-lg).
-    expect(modal.className).toContain("rounded-sm");
-    expect(modal.className).not.toContain("rounded-lg");
     // Zero silent downloads before confirmation.
     expect(runInstall).not.toHaveBeenCalled();
 

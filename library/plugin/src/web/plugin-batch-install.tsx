@@ -1,7 +1,7 @@
 /**
  * Minimalist, theme-adaptive bottom-right plugin download dock:
  * - Non-blocking (`aria-modal="false"`, no backdrop scrim) so the user keeps working undisturbed.
- * - Single flat `rounded-sm` surface with flush hairline dividers (no box-in-box nesting) and
+ * - Single flat popover surface with flush hairline dividers (no box-in-box nesting) and
  *   only one fold level (dock header ↔ 32px merged progress bar — no secondary folding so no
  *   package is ever hidden before consent).
  * - Structured `PluginInstallReason` union (`feature`, `requester`, `requiredBy`, `update`) with
@@ -14,15 +14,28 @@
  *   restoration on close, and shows source-config recovery only when a source/download failure
  *   occurred.
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Button, Checkbox, GlyphIcon, ICON_SIZE, ICONS } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Checkbox,
+  Label,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+  CircleCheckIcon,
+  DownloadIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
 import {
   ApiError,
   apiErrorText,
   formatBytes,
   S,
-  toneInk,
   installStepWords,
   type InstallStage,
   type DownloadProgress,
@@ -278,7 +291,7 @@ function ReasonLink({
   onClick?: (() => void) | undefined;
   mono?: boolean | undefined;
 }) {
-  const cls = `${mono ? "font-mono " : ""}text-accent underline decoration-line underline-offset-2 hover:decoration-accent`;
+  const cls = `${mono ? "font-mono " : ""}rounded-sm text-foreground underline decoration-muted-foreground/50 underline-offset-2 outline-none hover:decoration-foreground focus-visible:ring-2 focus-visible:ring-ring`;
   if (onClick !== undefined) {
     return (
       <button
@@ -287,7 +300,7 @@ function ReasonLink({
           e.stopPropagation();
           onClick();
         }}
-        className={`inline cursor-pointer border-0 bg-transparent p-0 text-left ${cls}`}
+        className={`inline cursor-pointer border-0 bg-transparent p-0 text-start ${cls}`}
       >
         {label}
       </button>
@@ -300,7 +313,22 @@ function ReasonLink({
       </a>
     );
   }
-  return <span className={mono ? "font-mono text-fg-muted" : "text-fg-muted"}>{label}</span>;
+  return (
+    <span className={mono ? "font-mono text-muted-foreground" : "text-muted-foreground"}>
+      {label}
+    </span>
+  );
+}
+
+/** A package's specifier, with the plugin's name on hover and focus. */
+function SpecifierHint({ title, children }: { title: string | undefined; children: ReactNode }) {
+  if (!title) return <>{children}</>;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={children as ReactElement} />
+      <TooltipContent>{title}</TooltipContent>
+    </Tooltip>
+  );
 }
 
 function ItemReasonsLine({
@@ -314,7 +342,9 @@ function ItemReasonsLine({
   if (reasons === undefined || reasons.length === 0) {
     if (!fallbackReason) return null;
     return (
-      <div className="mt-0.5 truncate text-xs leading-snug text-fg-muted">{fallbackReason}</div>
+      <div className="mt-0.5 truncate text-xs leading-snug text-muted-foreground">
+        {fallbackReason}
+      </div>
     );
   }
 
@@ -373,7 +403,7 @@ function ItemReasonsLine({
   }
 
   return (
-    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-snug text-fg-muted">
+    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-snug text-muted-foreground">
       {segments.map((seg, idx) => (
         <span key={idx} className="truncate">
           {seg}
@@ -690,17 +720,18 @@ export function PluginBatchInstallModal({
   if (!open || items.length === 0) return null;
 
   const allLocallyDone = phase === "done" && queuedCount === 0 && loadingCount === 0;
-  const statusIcon = allLocallyDone
-    ? ICONS.checkCircle
+  const StatusIcon = allLocallyDone
+    ? CircleCheckIcon
     : phase === "failed"
-      ? ICONS.triangleAlert
-      : ICONS.download;
+      ? TriangleAlertIcon
+      : DownloadIcon;
+  // Running is quiet: the ink of the page; colour marks what finished or failed.
   const statusInk = allLocallyDone
-    ? toneInk.success
+    ? "text-success"
     : phase === "failed"
-      ? toneInk.attention
-      : "text-accent";
-  const fillBg = allLocallyDone ? "bg-success" : phase === "failed" ? "bg-attention" : "bg-accent";
+      ? "text-warning"
+      : "text-foreground";
+  const fillBg = allLocallyDone ? "bg-success" : phase === "failed" ? "bg-warning" : "bg-primary";
 
   const statusHeadline =
     phase === "review"
@@ -744,7 +775,7 @@ export function PluginBatchInstallModal({
         data-testid="batch-plugin-install-modal"
         data-phase={phase}
         data-expanded={expanded ? "true" : "false"}
-        className={`pointer-events-auto overflow-hidden rounded-sm border border-line bg-overlay text-fg shadow-lg outline-none ${
+        className={`pointer-events-auto overflow-hidden rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none ${
           expanded ? "w-full sm:w-[360px]" : "w-full sm:w-[272px]"
         }`}
       >
@@ -779,21 +810,21 @@ export function PluginBatchInstallModal({
               aria-expanded={false}
               aria-label={B.expand}
               data-testid="batch-install-toggle-fold"
-              className="relative flex h-full w-full cursor-pointer items-center gap-1.5 px-2.5 text-left hover:bg-surface-hover/40"
+              className="relative flex h-full w-full cursor-pointer items-center gap-1.5 px-2.5 text-start hover:bg-muted/60"
             >
               <span className={`flex shrink-0 items-center ${statusInk}`}>
-                <GlyphIcon d={statusIcon} size={ICON_SIZE.inlineGlyph} />
+                <StatusIcon aria-hidden className="size-3.5" />
               </span>
-              <span className="min-w-0 flex-1 truncate text-xs font-medium text-fg">
+              <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
                 {foldedText}
               </span>
               {phase !== "review" && (
-                <span className="shrink-0 font-mono text-xs tabular-nums text-fg-muted">
+                <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
                   {displayPercent}%
                 </span>
               )}
-              <span className="flex shrink-0 items-center text-fg-muted">
-                <GlyphIcon d={ICONS.chevronUp} size={ICON_SIZE.inlineGlyph} />
+              <span className="flex shrink-0 items-center text-muted-foreground">
+                <ChevronUpIcon aria-hidden className="size-3.5" />
               </span>
             </button>
           </div>
@@ -807,19 +838,19 @@ export function PluginBatchInstallModal({
               aria-expanded={true}
               aria-label={B.fold}
               data-testid="batch-install-toggle-fold"
-              className="flex w-full cursor-pointer items-center gap-1.5 px-2.5 py-2 text-left hover:bg-surface-hover/50"
+              className="flex w-full cursor-pointer items-center gap-1.5 px-2.5 py-2 text-start hover:bg-muted/60"
             >
               <span className={`flex shrink-0 items-center ${statusInk}`}>
-                <GlyphIcon d={statusIcon} size={ICON_SIZE.inlineGlyph} />
+                <StatusIcon aria-hidden className="size-3.5" />
               </span>
-              <span className="min-w-0 flex-1 truncate text-xs font-semibold text-fg">
+              <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground">
                 {statusHeadline}
               </span>
-              <span className="shrink-0 font-mono text-xs tabular-nums text-fg-muted">
+              <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
                 {headerMeta}
               </span>
-              <span className="flex shrink-0 items-center text-fg-muted">
-                <GlyphIcon d={ICONS.chevronDown} size={ICON_SIZE.inlineGlyph} />
+              <span className="flex shrink-0 items-center text-muted-foreground">
+                <ChevronDownIcon aria-hidden className="size-3.5" />
               </span>
             </button>
 
@@ -832,19 +863,19 @@ export function PluginBatchInstallModal({
                 aria-valuemax={100}
                 aria-valuenow={displayPercent}
                 data-testid="batch-install-progress"
-                className="h-[2px] w-full bg-line"
+                className="h-[2px] w-full bg-border"
               >
                 <div className={`h-full ${fillBg}`} style={{ width: `${displayPercent}%` }} />
               </div>
             ) : (
-              <div className="h-px w-full bg-line" />
+              <div className="h-px w-full bg-border" />
             )}
 
             {/* Flush scrollable package list (every package directly visible, no secondary folding) */}
             <div className="max-h-[220px] overflow-y-auto" data-testid="batch-install-body">
               {summaryReason && items.every((i) => !i.reasons?.length && !i.reason) && (
                 <div
-                  className="border-b border-line/60 px-2.5 py-1.5 text-xs text-fg-muted"
+                  className="border-b border-border/60 px-2.5 py-1.5 text-xs text-muted-foreground"
                   data-testid="batch-install-reason"
                 >
                   {summaryReason}
@@ -874,20 +905,20 @@ export function PluginBatchInstallModal({
                     <div key={group.machineId} data-testid={`batch-machine-${group.machineId}`}>
                       {multiMachine && (
                         <div
-                          className={`sticky top-0 flex items-center justify-between bg-surface-subtle/90 px-2.5 py-1 font-mono text-xs ${
-                            groupIdx > 0 ? "border-t border-line" : ""
-                          } border-b border-line/60`}
+                          className={`sticky top-0 flex items-center justify-between bg-muted/90 px-2.5 py-1 font-mono text-xs ${
+                            groupIdx > 0 ? "border-t border-border" : ""
+                          } border-b border-border/60`}
                         >
-                          <span className="truncate font-semibold text-fg">
+                          <span className="truncate font-semibold text-foreground">
                             {group.machineLabel}
                           </span>
                           <span
                             className={`shrink-0 tabular-nums ${
                               groupFailed > 0
-                                ? toneInk.attention
+                                ? "text-warning"
                                 : groupDone === group.items.length && phase !== "review"
-                                  ? toneInk.success
-                                  : "text-fg-muted"
+                                  ? "text-success"
+                                  : "text-muted-foreground"
                             }`}
                           >
                             {groupBadge}
@@ -895,7 +926,7 @@ export function PluginBatchInstallModal({
                         </div>
                       )}
 
-                      <ul className="divide-y divide-line/60">
+                      <ul className="divide-y divide-border/60">
                         {group.items.map((item) => {
                           const key = batchItemKey(item);
                           const st = states[key] ?? {
@@ -926,14 +957,14 @@ export function PluginBatchInstallModal({
 
                           const rightTone =
                             st.status === "done"
-                              ? toneInk.success
+                              ? "text-success"
                               : st.status === "failed"
-                                ? toneInk.attention
+                                ? "text-warning"
                                 : st.status === "running" ||
                                     st.status === "queued" ||
                                     st.status === "loading"
-                                  ? "text-fg"
-                                  : "text-fg-muted";
+                                  ? "text-foreground"
+                                  : "text-muted-foreground";
 
                           return (
                             <li
@@ -944,37 +975,37 @@ export function PluginBatchInstallModal({
                               data-status={st.status}
                             >
                               <div className="flex items-baseline justify-between gap-2">
-                                {item.onOpenPlugin !== undefined ? (
-                                  <button
-                                    type="button"
-                                    onClick={item.onOpenPlugin}
-                                    data-tooltip={item.title}
-                                    className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-left font-mono text-xs font-medium text-fg underline decoration-line underline-offset-2 hover:decoration-fg"
-                                  >
-                                    {item.specifier}
-                                  </button>
-                                ) : item.pluginHref !== undefined ? (
-                                  <a
-                                    href={item.pluginHref}
-                                    data-tooltip={item.title}
-                                    className="min-w-0 truncate font-mono text-xs font-medium text-fg underline decoration-line underline-offset-2 hover:decoration-fg"
-                                  >
-                                    {item.specifier}
-                                  </a>
-                                ) : (
-                                  <span
-                                    data-tooltip={item.title}
-                                    className="min-w-0 truncate font-mono text-xs font-medium text-fg"
-                                  >
-                                    {item.specifier}
-                                  </span>
-                                )}
+                                <SpecifierHint title={item.title}>
+                                  {item.onOpenPlugin !== undefined ? (
+                                    <button
+                                      type="button"
+                                      onClick={item.onOpenPlugin}
+                                      className="min-w-0 cursor-pointer truncate border-0 bg-transparent p-0 text-start font-mono text-xs font-medium text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground"
+                                    >
+                                      {item.specifier}
+                                    </button>
+                                  ) : item.pluginHref !== undefined ? (
+                                    <a
+                                      href={item.pluginHref}
+                                      className="min-w-0 truncate font-mono text-xs font-medium text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground"
+                                    >
+                                      {item.specifier}
+                                    </a>
+                                  ) : (
+                                    <span
+                                      tabIndex={0}
+                                      className="min-w-0 truncate font-mono text-xs font-medium text-foreground"
+                                    >
+                                      {item.specifier}
+                                    </span>
+                                  )}
+                                </SpecifierHint>
                                 {st.status === "done" ? (
                                   <span
                                     className={`flex shrink-0 items-center ${rightTone}`}
                                     aria-label={B.statusDone}
                                   >
-                                    <GlyphIcon d={ICONS.checkCircle} size={ICON_SIZE.inlineGlyph} />
+                                    <CircleCheckIcon aria-hidden className="size-3.5" />
                                   </span>
                                 ) : rightLabel !== null && rightLabel !== "" ? (
                                   <span
@@ -991,9 +1022,7 @@ export function PluginBatchInstallModal({
                               />
 
                               {st.status === "failed" && st.error && (
-                                <p className={`mt-1 break-words text-xs ${toneInk.attention}`}>
-                                  {st.error}
-                                </p>
+                                <p className="mt-1 break-words text-xs text-warning">{st.error}</p>
                               )}
                             </li>
                           );
@@ -1010,13 +1039,13 @@ export function PluginBatchInstallModal({
               hasDownloadFailure &&
               (onOpenSources || onConfigureWithAi || onImportFile) && (
                 <div
-                  className="border-t border-line bg-surface-subtle/40 px-2.5 py-2"
+                  className="border-t border-border bg-muted/40 px-2.5 py-2"
                   data-testid="batch-install-failure-recovery"
                 >
                   <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-medium text-fg">{B.failedRecommendTitle}</span>
+                    <span className="font-medium text-foreground">{B.failedRecommendTitle}</span>
                     {failedMachines.length > 0 && (
-                      <span className="truncate font-mono text-xs text-fg-muted">
+                      <span className="truncate font-mono text-xs text-muted-foreground">
                         {failedMachines.join(", ")}
                       </span>
                     )}
@@ -1025,8 +1054,7 @@ export function PluginBatchInstallModal({
                     {onOpenSources && (
                       <Button
                         size="sm"
-                        variant="secondary"
-                        className="rounded-xs"
+                        variant="outline"
                         data-testid="batch-failure-manual-config"
                         onClick={() => onOpenSources(failedItems)}
                       >
@@ -1036,8 +1064,7 @@ export function PluginBatchInstallModal({
                     {onConfigureWithAi && (
                       <Button
                         size="sm"
-                        variant="primary"
-                        className="rounded-xs"
+                        variant="default"
                         data-testid="batch-failure-agent-config"
                         onClick={() => onConfigureWithAi(failedItems)}
                       >
@@ -1048,7 +1075,6 @@ export function PluginBatchInstallModal({
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="rounded-xs"
                         data-testid="batch-failure-import-file"
                         onClick={onImportFile}
                       >
@@ -1061,10 +1087,10 @@ export function PluginBatchInstallModal({
 
             {/* Flush footer */}
             {phase === "review" && (
-              <div className="border-t border-line">
+              <div className="border-t border-border">
                 {impactNote && dontAskLabel && (
                   <p
-                    className="border-b border-line/60 px-2.5 py-1.5 text-xs text-fg-muted"
+                    className="border-b border-border/60 px-2.5 py-1.5 text-xs text-muted-foreground"
                     data-testid="batch-install-impact-note"
                   >
                     {impactNote}
@@ -1073,33 +1099,38 @@ export function PluginBatchInstallModal({
                 <div className="flex items-center justify-between gap-2 px-2.5 py-1.5">
                   <div className="min-w-0 flex-1">
                     {dontAskLabel ? (
-                      <label className="flex cursor-pointer items-center gap-1.5 text-xs text-fg-muted select-none">
-                        <Checkbox checked={dontAsk} onChange={setDontAsk} />
-                        <span className="truncate">{dontAskLabel}</span>
-                      </label>
+                      <Label className="flex cursor-pointer items-center gap-1.5 text-xs font-normal text-muted-foreground select-none">
+                        <Checkbox checked={dontAsk} onCheckedChange={setDontAsk} />
+                        <span className="min-w-0 break-words">{dontAskLabel}</span>
+                      </Label>
                     ) : impactNote ? (
-                      <span
-                        className="block truncate text-xs text-fg-muted"
-                        data-tooltip={impactNote}
-                        data-testid="batch-install-impact-note"
-                      >
-                        {impactNote}
-                      </span>
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={
+                            <span
+                              tabIndex={0}
+                              className="block truncate rounded-sm text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              data-testid="batch-install-impact-note"
+                            />
+                          }
+                        >
+                          {impactNote}
+                        </TooltipTrigger>
+                        <TooltipContent className="max-w-72">{impactNote}</TooltipContent>
+                      </Tooltip>
                     ) : null}
                   </div>
                   <div className="flex shrink-0 items-center gap-1.5">
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="rounded-xs"
                       onClick={() => onClose({ dontAskAgain: dontAsk })}
                     >
                       {S.common.cancel}
                     </Button>
                     <Button
                       size="sm"
-                      variant="primary"
-                      className="rounded-xs"
+                      variant="default"
                       data-testid="batch-install-confirm"
                       onClick={() => {
                         onConfirm?.({ dontAskAgain: dontAsk });
@@ -1114,19 +1145,13 @@ export function PluginBatchInstallModal({
             )}
 
             {phase === "failed" && (
-              <div className="flex items-center justify-end gap-1.5 border-t border-line px-2.5 py-1.5">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="rounded-xs"
-                  onClick={() => onClose({ dontAskAgain: false })}
-                >
+              <div className="flex items-center justify-end gap-1.5 border-t border-border px-2.5 py-1.5">
+                <Button size="sm" variant="ghost" onClick={() => onClose({ dontAskAgain: false })}>
                   {S.common.close}
                 </Button>
                 <Button
                   size="sm"
-                  variant="secondary"
-                  className="rounded-xs"
+                  variant="outline"
                   data-testid="batch-install-retry"
                   onClick={() =>
                     void runQueue(
@@ -1141,11 +1166,10 @@ export function PluginBatchInstallModal({
             )}
 
             {phase === "done" && (
-              <div className="flex items-center justify-end border-t border-line px-2.5 py-1.5">
+              <div className="flex items-center justify-end border-t border-border px-2.5 py-1.5">
                 <Button
                   size="sm"
-                  variant="primary"
-                  className="rounded-xs"
+                  variant="default"
                   onClick={() => onClose({ dontAskAgain: false })}
                 >
                   {words.finish}
