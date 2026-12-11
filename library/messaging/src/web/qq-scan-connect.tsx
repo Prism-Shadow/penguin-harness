@@ -26,11 +26,16 @@ import type {
 } from "@prismshadow/penguin-library-messaging/vocabulary";
 import {
   Button,
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  FieldDescription,
   QRCode,
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
 } from "@prismshadow/penguin-kit";
+import { QrCodeIcon } from "lucide-react";
 // The app's toasts still render through the UI package's toaster (p4.md).
 import { toastError, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
@@ -265,27 +270,68 @@ export function QQScanConnect({
   }
 
   return (
-    <div className="flex flex-wrap items-start gap-4 rounded-xl border p-4">
-      <QrCode value={phase.qrUrl} label={S.qq.scanQrLabel} />
-      <div className="flex min-w-48 flex-1 flex-col gap-1.5 text-xs text-muted-foreground">
-        <p className="text-sm font-medium text-foreground">{S.qq.scanWaiting}</p>
-        <p>{S.qq.scanSteps}</p>
-        {/* Only shown once a code has actually lapsed: a standing note that codes expire is
-            noise until one does. */}
-        {phase.refreshed && <p>{S.qq.scanRefreshed}</p>}
-        <p>{S.qq.scanPrivacy}</p>
-        <Button size="sm" variant="ghost" className="-ms-2.5 self-start" onClick={stop}>
-          {S.common.cancel}
-        </Button>
-      </div>
-    </div>
+    <ScanCard
+      qrUrl={phase.qrUrl}
+      qrLabel={S.qq.scanQrLabel}
+      title={S.qq.scanWaiting}
+      description={S.qq.scanSteps}
+      refreshed={phase.refreshed ? S.qq.scanRefreshed : null}
+      privacy={S.qq.scanPrivacy}
+      onCancel={stop}
+    />
   );
 }
 
 /**
- * The scan's start button. While the connection is enabled it is off and says why on hover and
- * focus (kept focusable, since a disabled button fires no hover), and screen readers hear the
- * reason as its description. Shared with the WeChat panel.
+ * A scan in progress, as a Card: what to do (title and steps), Cancel at its action, the code,
+ * and what to know about it. Shared with the WeChat panel, which puts its verification step in
+ * `children`.
+ */
+export function ScanCard({
+  qrUrl,
+  qrLabel,
+  title,
+  description,
+  refreshed,
+  privacy,
+  onCancel,
+  children,
+}: {
+  qrUrl: string;
+  qrLabel: string;
+  title: string;
+  description?: string | undefined;
+  /** Said only once a code has actually lapsed: a standing note that codes expire is noise. */
+  refreshed: string | null;
+  privacy: string;
+  onCancel: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <Card size="sm">
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        {description !== undefined && <CardDescription>{description}</CardDescription>}
+        <CardAction>
+          <Button size="sm" variant="ghost" onClick={onCancel}>
+            {S.common.cancel}
+          </Button>
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-col items-start gap-3">
+        <QrCode value={qrUrl} label={qrLabel} />
+        {children}
+        {refreshed !== null && <p className="text-sm text-muted-foreground">{refreshed}</p>}
+        <p className="text-xs text-muted-foreground">{privacy}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * The scan's start button. While the connection is enabled it is off, and the line under it
+ * says what makes it available (the disabled-and-read-only pattern), as its description too.
+ * Shared with the WeChat panel.
  */
 export function ScanStartButton({
   disabled,
@@ -300,27 +346,18 @@ export function ScanStartButton({
   children: ReactNode;
 }) {
   const reasonId = useId();
-  const button = (
-    <Button
-      variant="outline"
-      size="sm"
-      disabled={disabled}
-      {...(reason !== null ? { focusableWhenDisabled: true, "aria-describedby": reasonId } : {})}
-      onClick={onClick}
-    >
-      {children}
-    </Button>
-  );
-  if (reason === null) return <div>{button}</div>;
   return (
-    <div>
-      <Tooltip>
-        <TooltipTrigger render={button} />
-        <TooltipContent className="max-w-xs">{reason}</TooltipContent>
-      </Tooltip>
-      <span id={reasonId} className="sr-only">
-        {reason}
-      </span>
+    <div className="flex flex-col items-start gap-2">
+      <Button
+        variant="outline"
+        disabled={disabled}
+        {...(reason !== null ? { "aria-describedby": reasonId } : {})}
+        onClick={onClick}
+      >
+        <QrCodeIcon />
+        {children}
+      </Button>
+      {reason !== null && <FieldDescription id={reasonId}>{reason}</FieldDescription>}
     </div>
   );
 }

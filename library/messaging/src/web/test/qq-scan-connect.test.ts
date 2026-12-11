@@ -77,12 +77,10 @@ describe("QQScanConnect", () => {
     expect(html).toContain("disabled=");
     // A rebind would swap the credentials under a live connector, so it is refused with a
     // reason rather than silently doing it.
-    // The reason is the button's tooltip and, for screen readers, its description; the button
-    // stays focusable so the tooltip can open (a disabled button fires no hover).
-    expect(html).toContain('aria-disabled="true"');
+    // The line under it says what makes it available, and is the button's description.
     const described = /aria-describedby="([^"]+)"/.exec(html)?.[1];
     expect(described).toBeDefined();
-    expect(html).toContain(`id="${described}" class="sr-only">${S.qq.scanDisableFirst}<`);
+    expect(html).toMatch(new RegExp(`id="${described}"[^>]*>${S.qq.scanDisableFirst}<`));
     expect(render(false)).not.toContain(S.qq.scanDisableFirst);
   });
 });

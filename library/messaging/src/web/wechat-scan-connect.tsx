@@ -23,18 +23,18 @@
  * user. A wrong number is not reported as a failure either: the platform simply asks again,
  * which reaches here as the same status a second time.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type {
   MessagingBindingInfo,
   WeChatBindingInfo,
   WeChatScanPollResponse,
 } from "@prismshadow/penguin-library-messaging/vocabulary";
-import { Button, Input } from "@prismshadow/penguin-kit";
+import { Button, Field, FieldLabel, Input } from "@prismshadow/penguin-kit";
 // The app's toasts still render through the UI package's toaster (p4.md).
 import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { apiErrorText, S, toastApiError } from "@prismshadow/penguin-web/internal";
-import { QrCode, ScanStartButton } from "./qq-scan-connect";
+import { ScanCard, ScanStartButton } from "./qq-scan-connect";
 
 /**
  * Consecutive poll failures ridden out before the code comes down. The interval fires
@@ -160,6 +160,7 @@ export function WeChatScanConnect({
 }) {
   const [phase, setPhase] = useState<ScanPhase>({ kind: "idle" });
   const [verifyCode, setVerifyCode] = useState("");
+  const verifyId = useId();
   const [verifying, setVerifying] = useState(false);
   /** The task the effects act on, read by the unmount cleanup without re-running it. */
   const taskRef = useRef<string | null>(null);
@@ -315,48 +316,46 @@ export function WeChatScanConnect({
 
   const needsCode = phase.progress === "need_verify_code";
   return (
-    <div className="flex flex-wrap items-start gap-4 rounded-xl border p-4">
-      <QrCode value={phase.qrUrl} label={S.wechat.scanQrLabel} />
-      <div className="flex min-w-48 flex-1 flex-col gap-1.5 text-xs text-muted-foreground">
-        <p className="text-sm font-medium text-foreground">
-          {needsCode
-            ? S.wechat.verifyPrompt
-            : phase.progress === "scanned"
-              ? S.wechat.scanScanned
-              : S.wechat.scanWaiting}
-        </p>
-        {needsCode ? (
-          <form
-            className="flex items-center gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submitVerifyCode(phase.taskId);
-            }}
-          >
+    <ScanCard
+      qrUrl={phase.qrUrl}
+      qrLabel={S.wechat.scanQrLabel}
+      title={
+        needsCode
+          ? S.wechat.verifyPrompt
+          : phase.progress === "scanned"
+            ? S.wechat.scanScanned
+            : S.wechat.scanWaiting
+      }
+      description={needsCode ? undefined : S.wechat.scanSteps}
+      refreshed={phase.refreshed ? S.wechat.scanRefreshed : null}
+      privacy={S.wechat.scanPrivacy}
+      onCancel={stop}
+    >
+      {needsCode && (
+        <form
+          className="flex items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submitVerifyCode(phase.taskId);
+          }}
+        >
+          <Field className="w-32">
+            <FieldLabel htmlFor={verifyId}>{S.wechat.verifyLabel}</FieldLabel>
             <Input
-              aria-label={S.wechat.verifyLabel}
+              id={verifyId}
               value={verifyCode}
               onChange={(e) => setVerifyCode(e.target.value)}
-              className="w-28 font-mono"
+              className="font-mono"
               inputMode="numeric"
-              autoComplete="off"
+              autoComplete="one-time-code"
               autoFocus
             />
-            <Button variant="outline" type="submit" disabled={verifying || verifyCode.trim() === ""}>
-              {verifying ? S.wechat.verifySubmitting : S.wechat.verifySubmit}
-            </Button>
-          </form>
-        ) : (
-          <p>{S.wechat.scanSteps}</p>
-        )}
-        {/* Only shown once a code has actually lapsed: a standing note that codes expire is
-            noise until one does. */}
-        {phase.refreshed && <p>{S.wechat.scanRefreshed}</p>}
-        <p>{S.wechat.scanPrivacy}</p>
-        <Button size="sm" variant="ghost" className="-ms-2.5 self-start" onClick={stop}>
-          {S.common.cancel}
-        </Button>
-      </div>
-    </div>
+          </Field>
+          <Button type="submit" disabled={verifying || verifyCode.trim() === ""}>
+            {verifying ? S.wechat.verifySubmitting : S.wechat.verifySubmit}
+          </Button>
+        </form>
+      )}
+    </ScanCard>
   );
 }

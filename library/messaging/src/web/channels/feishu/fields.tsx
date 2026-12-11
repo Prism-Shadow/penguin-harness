@@ -24,7 +24,6 @@ export function FeishuFields({
       <CredentialField
         label={S.feishu.appId}
         htmlFor={fieldId("app-id")}
-        required
         error={appIdError}
         link={<ExternalLink href={CREDENTIAL_SOURCE} label={S.messaging.console} />}
       >
@@ -42,8 +41,8 @@ export function FeishuFields({
       </CredentialField>
       <CredentialField
         label={S.feishu.appSecret}
+        hint={facts.secretConfigured ? S.feishu.appSecretKeepHint : undefined}
         htmlFor={fieldId("app-secret")}
-        required={!facts.secretConfigured}
         error={secretError}
       >
         <PasswordInput
@@ -51,7 +50,6 @@ export function FeishuFields({
           disabled={readOnly}
           required={!facts.secretConfigured}
           aria-invalid={secretError !== undefined || undefined}
-          {...(facts.secretConfigured ? { placeholder: S.feishu.appSecretKeepHint } : {})}
           value={fields.appSecret}
           onChange={(e) => patch({ appSecret: e.target.value, clearSecret: false })}
           autoComplete="off"

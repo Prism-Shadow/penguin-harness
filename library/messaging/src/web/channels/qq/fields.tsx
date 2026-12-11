@@ -2,7 +2,15 @@
  * QQ's credential section: the scan block first, the typed App ID and App Secret below it as
  * the fallback for a bot the scan cannot reach, and the replies-only rule under them.
  */
-import { Input, PasswordInput } from "@prismshadow/penguin-kit";
+import {
+  Alert,
+  AlertDescription,
+  FieldSeparator,
+  FieldSet,
+  Input,
+  PasswordInput,
+} from "@prismshadow/penguin-kit";
+import { InfoIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import { QQScanConnect } from "../../qq-scan-connect";
 import type { ChannelFieldsProps } from "../channel-form";
@@ -34,22 +42,19 @@ export function QQFields({
       {/* The easy path leads: scanning is what most people will do, and the fields below
           are the fallback for a bot the scan cannot reach. Both are inside this channel's
           section, so nothing above the fields moves when the QR opens. */}
-      <div id={scanId}>
-        {/* A disabled fieldset takes every control of the scan with it: a scan starts a
-            login on the machine, which cannot be asked. */}
-        <fieldset disabled={readOnly} className="min-w-0">
-          <QQScanConnect
-            sessionId={sessionId}
-            enabled={facts.enabled}
-            onBound={(binding) => onBound(binding)}
-          />
-        </fieldset>
-      </div>
-      <p className="text-xs text-muted-foreground">{S.qq.scanOrManual}</p>
+      {/* A disabled fieldset takes every control of the scan with it: a scan starts a login
+          on the machine, which cannot be asked. */}
+      <FieldSet id={scanId} disabled={readOnly}>
+        <QQScanConnect
+          sessionId={sessionId}
+          enabled={facts.enabled}
+          onBound={(binding) => onBound(binding)}
+        />
+      </FieldSet>
+      <FieldSeparator>{S.qq.scanOrManual}</FieldSeparator>
       <CredentialField
         label={S.qq.appId}
         htmlFor={fieldId("app-id")}
-        required
         error={appIdError}
         link={<ExternalLink href={CREDENTIAL_SOURCE} label={S.messaging.console} />}
       >
@@ -67,8 +72,8 @@ export function QQFields({
       </CredentialField>
       <CredentialField
         label={S.qq.appSecret}
+        hint={facts.secretConfigured ? S.qq.appSecretKeepHint : undefined}
         htmlFor={fieldId("app-secret")}
-        required={!facts.secretConfigured}
         error={secretError}
       >
         <PasswordInput
@@ -76,7 +81,6 @@ export function QQFields({
           disabled={readOnly}
           required={!facts.secretConfigured}
           aria-invalid={secretError !== undefined || undefined}
-          {...(facts.secretConfigured ? { placeholder: S.qq.appSecretKeepHint } : {})}
           value={fields.appSecret}
           onChange={(e) => patch({ appSecret: e.target.value, clearSecret: false })}
           autoComplete="off"
@@ -98,7 +102,10 @@ export function QQFields({
           web app sees nothing arrive and concludes the binding is broken. It sits under
           this channel's fields rather than above them, which keeps the controls at the
           same height across channels. */}
-      <p className="text-xs text-muted-foreground">{S.qq.repliesOnly}</p>
+      <Alert variant="info">
+        <InfoIcon />
+        <AlertDescription>{S.qq.repliesOnly}</AlertDescription>
+      </Alert>
     </>
   );
 }

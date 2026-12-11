@@ -1,10 +1,24 @@
 /**
- * The pieces the channels' credential sections are built from, and the editor's shell borrows
- * the link of: the labelled credential field, the external link, the stored-secret row, the
- * required mark, and the text for a field's validation code.
+ * The pieces the channels' credential sections are built from, in the kit's form parts: the
+ * credential field (Field, FieldLabel, the control, FieldDescription, FieldError), the external
+ * link, the stored-secret row (a horizontal Field with a Checkbox), and the text for a field's
+ * validation code.
+ *
+ * The forms pattern: a field's rule is a description the reader sees before typing, never a
+ * placeholder that goes at the first key; an error says what to type instead. Required fields
+ * carry no mark — every credential here is needed, and the gate line over the form names the
+ * ones still missing — and the control's own `required` tells assistive technology.
  */
 import type { ReactNode } from "react";
-import { Checkbox, Field, FieldError, FieldLabel, Label, Link } from "@prismshadow/penguin-kit";
+import {
+  Checkbox,
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+  Link,
+} from "@prismshadow/penguin-kit";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { MessagingFormErrors } from "./channel-form";
 
@@ -20,34 +34,19 @@ export function errorText(
 /** A link that leaves the app: a new tab, with the kit's arrow after its words. */
 export function ExternalLink({ href, label }: { href: string; label: string }) {
   return (
-    <Link variant="standalone" external href={href} className="shrink-0 text-xs">
+    <Link external href={href}>
       {label}
     </Link>
   );
 }
 
 /**
- * The required mark after a label. The kit's FieldLabel has none yet, so it is composed here,
- * once for the whole form; screen readers read the control's own `required` instead.
- */
-// p4: RequiredMark
-function RequiredMark() {
-  return (
-    <span aria-hidden className="ms-0.5 text-destructive">
-      *
-    </span>
-  );
-}
-
-/**
- * One credential field: its label (with the required mark while the value is required), an
- * optional action link at the label's top-right corner (the models dialog's "get API key"
- * idiom), the control, an optional hint and the error under it.
+ * One credential field: its label, the control, what to know before typing (the rule, or that a
+ * blank keeps the stored value), where the credential is issued, and the error under it all.
  */
 export function CredentialField({
   label,
   htmlFor,
-  required,
   link,
   hint,
   error,
@@ -56,36 +55,27 @@ export function CredentialField({
   label: string;
   /** The control's id, which the label clicks through to. */
   htmlFor: string;
-  required?: boolean;
+  /** Where the credential is issued, as an ExternalLink. */
   link?: ReactNode;
-  hint?: string;
+  hint?: string | undefined;
   error?: string | undefined;
   children: ReactNode;
 }) {
   return (
-    <Field data-invalid={error !== undefined || undefined} className="gap-1.5">
-      <span className="flex items-baseline justify-between gap-2">
-        <FieldLabel htmlFor={htmlFor}>
-          {/* One run, so the label's gap does not part the mark from the words. */}
-          <span>
-            {label}
-            {required && <RequiredMark />}
-          </span>
-        </FieldLabel>
-        {link}
-      </span>
+    <Field data-invalid={error !== undefined || undefined}>
+      <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
       {children}
-      {hint !== undefined && <p className="text-xs text-muted-foreground">{hint}</p>}
+      {hint !== undefined && <FieldDescription>{hint}</FieldDescription>}
+      {link !== undefined && <FieldDescription>{link}</FieldDescription>}
       {error !== undefined && <FieldError>{error}</FieldError>}
     </Field>
   );
 }
 
 /**
- * The stored secret's status row, under the secret field — the models-page configured-key
- * idiom: the site-wide mask in mono, and a "clear stored …" checkbox applied on Save
- * (typing into the field unchecks it). Clearing requires the channel's connection to be
- * disabled first, so the checkbox is gated with that hint while enabled.
+ * The stored secret, shown as text (its site-wide mask), and the checkbox that clears it on
+ * Save (typing a new value unchecks it). Clearing needs the connection off first, so while it is
+ * on the checkbox is disabled and the line under it says what makes it available.
  */
 export function StoredSecretRow({
   id,
@@ -108,23 +98,22 @@ export function StoredSecretRow({
   readOnly: boolean;
   onChange: (checked: boolean) => void;
 }) {
+  const disabled = enabled || readOnly;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-      <span className="font-mono">{masked}</span>
-      <span className="flex items-center gap-2">
-        <Checkbox
-          id={id}
-          checked={checked}
-          disabled={enabled || readOnly}
-          onCheckedChange={(next) => onChange(next)}
-        />
-        <Label htmlFor={id} className="text-xs font-normal text-foreground">
+    <Field orientation="horizontal" data-disabled={disabled || undefined}>
+      <Checkbox
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={(next) => onChange(next)}
+      />
+      <FieldContent>
+        <FieldLabel htmlFor={id} className="font-normal">
           {clearLabel}
-        </Label>
-      </span>
-      {/* A disabled checkbox does not reliably fire hover, so the reason is on screen rather
-          than in a tooltip: a gated control that never says why is the bug this avoids. */}
-      {enabled && <span className="break-keep">{S.messaging.disableBeforeClearHint}</span>}
-    </div>
+        </FieldLabel>
+        <FieldDescription className="font-mono">{masked}</FieldDescription>
+        {enabled && <FieldDescription>{S.messaging.disableBeforeClearHint}</FieldDescription>}
+      </FieldContent>
+    </Field>
   );
 }
