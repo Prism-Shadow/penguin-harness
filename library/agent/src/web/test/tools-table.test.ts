@@ -76,7 +76,10 @@ describe("the built-in tools table", () => {
   it("presents semantic permissions and saves their wire values with the table", async () => {
     const { server } = await openTools();
     await click(button(`exec_command ${en.agent.toolPermission}`));
-    const pick = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((el) =>
+    // A kit Select opened over a chosen value ignores the press that opened it for a moment;
+    // a person's next press comes later than that.
+    await new Promise((resolve) => setTimeout(resolve, 450));
+    const pick = [...document.querySelectorAll<HTMLElement>('[role="option"]')].findLast((el) =>
       el.textContent?.includes(en.agent.permissionReadLabel),
     )!;
     await click(pick);
