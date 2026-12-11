@@ -55,8 +55,12 @@ export abstract class HarnessHistoryRuntime {
 export abstract class HarnessHistoryBuilds {
   /** The runtime's current commit (harness.json), or null on a packaged boot. */
   abstract info(root: string): Promise<HarnessInfo | null>;
-  /** The pushed upgrade body — bundles, web archive, assets, provenance — or null when nothing was pushed here. */
-  abstract pushedBuild(root: string): Buffer | null;
+  /**
+   * Writes the pushed upgrade body — bundles, web archive, assets, provenance — gzipped to
+   * `file`, streamed rather than built in memory; false, with nothing written, when nothing was
+   * pushed here.
+   */
+  abstract writePushedBuild(root: string, file: string): Promise<boolean>;
 }
 
 /** An interface table as this platform was built from it: a hash plus its members, carried as written. */
