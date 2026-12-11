@@ -182,19 +182,20 @@ export function WorkspaceSelect({
   return (
     <>
       {withPath(
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="xs"
           disabled={disabled}
           aria-label={fieldName}
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className={pillClass}
+          className="max-w-64 min-w-0 font-normal"
         >
-          <FolderIcon />
+          <FolderIcon className="text-muted-foreground" />
           <span className={cn("min-w-0 truncate", trimmed && "font-mono")}>{label}</span>
-          <ChevronDownIcon aria-hidden />
-        </button>,
+          <ChevronDownIcon className="text-muted-foreground" />
+        </Button>,
       )}
       {finder}
     </>

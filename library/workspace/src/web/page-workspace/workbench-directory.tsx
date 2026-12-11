@@ -92,17 +92,18 @@ export function WorkbenchDirectory({ path }: { path: string }) {
             <Spinner />
           </div>
         ) : (
-          <ItemGroup className="gap-1">
+          <ItemGroup>
             {rows.map((shortcut) => {
               const key = locatedAppKey(shortcut.agentId, shortcut.workbenchId, shortcut.machineId);
               const title = localizedText(locale, shortcut.title, shortcut.titleZh);
               return (
+                // A link row, as the kit's linked Item: the app's window is where it goes.
                 <Item
                   key={key}
-                  size="xs"
-                  render={<button type="button" />}
-                  className="w-full text-start hover:bg-accent"
-                  onClick={() => {
+                  size="sm"
+                  render={<a href={appWindowPath(key)} />}
+                  onClick={(event) => {
+                    event.preventDefault();
                     const pair = workspace && sessionAppPair(workspace.layout);
                     if (!workspace || !pair || !projectId) {
                       restore(key, shortcut);
@@ -118,7 +119,7 @@ export function WorkbenchDirectory({ path }: { path: string }) {
                   }}
                 >
                   <ItemMedia>
-                    <TileIcon shortcut={shortcut} title={title} size={20} />
+                    <TileIcon shortcut={shortcut} title={title} size={24} />
                   </ItemMedia>
                   <ItemContent>
                     <ItemTitle>{title}</ItemTitle>
