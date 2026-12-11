@@ -1,38 +1,51 @@
 /**
- * Small pieces every organization page shares: the organization's status pill and dot, the
- * budget bar and ring, the budget field and the two marks a budget box wears (its unit, and
- * what a converted amount will be stored as), a field title with its "?" for a control that
- * has no info slot of its own, the ticket status and priority pills, the blocked badge, the
+ * Small pieces every organization page shares, on the kit: the organization's status badge and
+ * dot, the budget bar and ring, the budget field and the two marks a budget box wears (its unit,
+ * and what a converted amount will be stored as), a field title with its "?" for a control that
+ * has no info slot of its own, the ticket status and priority badges, the blocked badge, the
  * failed-refresh line, the two ways out of a summary — the title that opens what it names, and
- * the corner button a titleless card or row uses instead — and principal naming. The bordered
- * KPI tile is the shared UI package's `StatTile`. Every status colour here is a tone from
- * lib/tone.ts, picked by meaning.
+ * the corner button a titleless card or row uses instead — and principal naming.
+ *
+ * Status colour follows the design language: running is quiet, colour marks what waits
+ * (paused, review, blocked), fails (invalid, rejected, over budget) or finishes (done); a word
+ * always rides with it.
  */
 import { useId, type ReactNode } from "react";
+import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+  Badge,
+  Button,
+  Field,
+  FieldError,
+  FieldLabel,
+  Input,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Progress,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@prismshadow/penguin-kit";
+import {
+  ArrowUpRightIcon,
+  CircleAlertIcon,
+  CircleHelpIcon,
+  HashIcon,
+  UsersIcon,
+  type LucideIcon,
+} from "lucide-react";
 
 import type {
   OrgStatus,
   OrgTicketPriority,
   OrgTicketStatus,
 } from "@prismshadow/penguin-library-organization/types";
-import {
-  Badge,
-  FieldError,
-  FieldLabel,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  InfoPopover,
-  Input,
-  Notice,
-  Pill,
-  ProgressBar,
-  Ring,
-  type BadgeStyle,
-  type ToneName,
-} from "@prismshadow/penguin-ui";
-
-import { S, formatMoney, formatPercent, toneDot, toneInk } from "@prismshadow/penguin-web/internal";
+import { S, formatMoney, formatPercent } from "@prismshadow/penguin-web/internal";
 import type { Currency } from "@prismshadow/penguin-web/internal";
 
 import { EmployeeAvatar } from "./employee-avatar";
@@ -40,27 +53,113 @@ import { toStoredUsd, unitLabel } from "./budget-input";
 import { budgetTone, type BudgetTone } from "./finance-tree";
 
 import { parsePrincipal } from "./principals";
-import { ORG_STATUS_TONE, orgStatusKind, type OrgStatusKind } from "./shell-org-status";
+import { orgStatusKind, type OrgStatusKind } from "./shell-org-status";
+import { isAllHands } from "./channel-list";
 
 /** Circled exclamation: the mark of an invalid chart entry or ticket file, and of the finance page's alert count. */
-export const INVALID_ICON = ICONS.alertCircle;
+export const InvalidIcon = CircleAlertIcon;
 
 /**
- * The way out of a card or a row that has no title to click: a flat glyph button that opens the
- * page, the session or the ticket the thing beside it stands for, named for its destination
- * ("Open the org chart", 「查看工单」). It sits in a KPI card's corner and at the end of a
- * titleless row.
- *
- * Neither the card nor the row is itself the link. A whole-area click swallows the controls
- * living inside it and leaves a reader guessing where the click would land, so the surface stays
- * inert and the navigation is this button — always drawn, never revealed on hover, since a
- * control that appears only under a pointer cannot be reached by touch at all. Where the thing
- * does have a title, TitleButton carries the jump instead and this button is not drawn at all.
+ * A channel's mark on a page (Lucide; the sidebar draws the same marks in Kubai): the hash every
+ * channel wears, two people for the all-hands channel everyone is in.
+ */
+export const channelIcon = (channelId: string): LucideIcon =>
+  isAllHands(channelId) ? UsersIcon : HashIcon;
+
+/** A badge's look, by what the state means (the kit's Badge variants). */
+export type BadgeVariant = "secondary" | "outline" | "success" | "warning" | "destructive" | "info";
+
+/** A budget tone as text ink and as a fill. */
+export const BUDGET_INK: Record<BudgetTone, string> = {
+  muted: "text-muted-foreground",
+  success: "text-foreground",
+  attention: "text-warning",
+  danger: "text-destructive",
+};
+export const BUDGET_FILL: Record<BudgetTone, string> = {
+  muted: "bg-muted-foreground/40",
+  success: "bg-primary",
+  attention: "bg-warning",
+  danger: "bg-destructive",
+};
+/** The same fills on a kit Progress's indicator (literal classes, so Tailwind sees them). */
+const BUDGET_PROGRESS: Record<BudgetTone, string> = {
+  muted: "[&_[data-slot=progress-indicator]]:bg-muted-foreground/40",
+  success: "[&_[data-slot=progress-indicator]]:bg-primary",
+  attention: "[&_[data-slot=progress-indicator]]:bg-warning",
+  danger: "[&_[data-slot=progress-indicator]]:bg-destructive",
+};
+
+/**
+ * A hint on a control whose words are not on screen (an icon-only button, a mark, a cut line):
+ * the kit's Tooltip around the element given as `render`.
+ */
+export function Hint({
+  label,
+  side,
+  children,
+}: {
+  label: ReactNode;
+  side?: "top" | "right" | "bottom" | "left";
+  /** The element the hint is about; rendered as the trigger. */
+  children: React.ReactElement;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={children} />
+      <TooltipContent {...(side !== undefined ? { side } : {})}>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * The circled "?" beside a title or a total: hovering opens what it discloses, a click pins it.
+ * `label` names what it is about ("More info: <label>").
+ */
+export function InfoHint({
+  label,
+  children,
+  className,
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    // p4: InfoPopover
+    <Popover>
+      <PopoverTrigger
+        openOnHover
+        delay={150}
+        render={
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={S.common.moreInfoAbout(label)}
+            className={cn(
+              "size-4 shrink-0 rounded-full text-muted-foreground hover:text-foreground",
+              className,
+            )}
+          />
+        }
+      >
+        <CircleHelpIcon className="size-3.5" />
+      </PopoverTrigger>
+      <PopoverContent className="w-auto max-w-80 text-xs leading-relaxed">{children}</PopoverContent>
+    </Popover>
+  );
+}
+
+/**
+ * The way out of a card or a row that has no title to click: a ghost icon button that opens the
+ * page, the session or the ticket the thing beside it stands for, named for its destination.
+ * Always drawn (a control that appears only under a pointer cannot be reached by touch). Where
+ * the thing has a title, TitleButton carries the jump instead.
  */
 export function JumpButton({
   label,
   onClick,
-  className = "",
+  className,
 }: {
   /** Where it goes, as the tooltip and the accessible name both read it. */
   label: string;
@@ -68,54 +167,49 @@ export function JumpButton({
   className?: string;
 }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      data-tooltip={label}
-      aria-label={label}
-      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-gray-400 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-500 dark:hover:bg-gray-800 dark:hover:text-gray-200 ${className}`}
-    >
-      <GlyphIcon d={ICONS.arrowUpRight} size={ICON_SIZE.inlineGlyph} />
-    </button>
+    <Hint label={label}>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-label={label}
+        onClick={onClick}
+        className={cn("text-muted-foreground", className)}
+      >
+        <ArrowUpRightIcon />
+      </Button>
+    </Hint>
   );
 }
 
 /**
- * A title that opens what it names: the click target of a card or a row that has one. The
- * title is the one part of a surface that already says where a click would land, so it is the
- * link — a real button, focusable and underlined on hover — while the rest of the surface stays
- * inert. Where a row has no natural title, JumpButton is the way out instead. (The ticket
- * board's card is the one surface that is a button whole: see tickets-page.tsx.)
- *
- * The visible text is the accessible name. Its tooltip opens only when a row cuts that text off,
- * so `hint` is the text whole, never the verb of the click.
+ * A title that opens what it names: the click target of a card or a row that has one — a real
+ * button, underlined on hover, while the rest of the surface stays inert. The visible text is
+ * the accessible name; `hint` is the whole text for when the row cuts it.
  */
 export function TitleButton({
   onClick,
   hint,
-  className = "",
+  className,
   children,
 }: {
   onClick: () => void;
-  /**
-   * The whole of what the button shows, for when the row cuts it (a long ticket title), with
-   * the id when the reader may need it ("<title> · <id>"). Shown as text, so it wraps at words.
-   * The click needs no hint: the underline on hover already says the title opens something.
-   */
   hint?: string;
   className?: string;
   children: ReactNode;
 }) {
-  return (
+  const button = (
     <button
       type="button"
       onClick={onClick}
-      {...(hint !== undefined ? { "data-tooltip": hint, "data-tooltip-content": "text" } : {})}
-      className={`min-w-0 text-left hover:underline focus-visible:underline ${className}`}
+      className={cn(
+        "min-w-0 rounded-sm text-start underline-offset-4 outline-none hover:underline focus-visible:underline focus-visible:ring-2 focus-visible:ring-ring",
+        className,
+      )}
     >
       {children}
     </button>
   );
+  return hint !== undefined ? <Hint label={hint}>{button}</Hint> : button;
 }
 
 /**
@@ -137,47 +231,49 @@ export function orgStatusText(org: { status: OrgStatus; invalid?: string }): str
   return orgStatusLabel(orgStatusKind(org));
 }
 
-const ORG_STATUS_BADGE: Record<OrgStatusKind, ToneName> = {
-  invalid: "danger",
-  paused: "attention",
-  active: "success",
+/** Running is quiet; a pause waits on a person; an invalid configuration fails. */
+const ORG_STATUS_BADGE: Record<OrgStatusKind, BadgeVariant> = {
+  invalid: "destructive",
+  paused: "warning",
+  active: "secondary",
+};
+const ORG_STATUS_DOT: Record<OrgStatusKind, string> = {
+  invalid: "bg-destructive",
+  paused: "bg-warning",
+  active: "bg-muted-foreground/50",
 };
 
-/** An organization's headline state as a pill: invalid configuration outranks paused, paused outranks active. The reason rides in the tooltip when the configuration is invalid. */
+/** An organization's headline state as a badge: invalid outranks paused, paused outranks active. The reason rides in the tooltip when the configuration is invalid. */
 export function OrgStatusPill({ org }: { org: { status: OrgStatus; invalid?: string } }) {
   const kind = orgStatusKind(org);
-  return (
-    <Pill
-      tone={ORG_STATUS_BADGE[kind]}
-      {...(org.invalid !== undefined ? { tooltip: org.invalid } : {})}
-    >
-      {orgStatusLabel(kind)}
-    </Pill>
-  );
+  const badge = <Badge variant={ORG_STATUS_BADGE[kind]}>{orgStatusLabel(kind)}</Badge>;
+  return org.invalid !== undefined ? <Hint label={org.invalid}>{badge}</Hint> : badge;
 }
 
-/** The same state as a 6px dot (the switcher's rows), its name in the tooltip and sr text. */
+/** The same state as a small dot (the switcher's rows), its name in the tooltip and sr text. */
 export function OrgStatusDot({ org }: { org: { status: OrgStatus; invalid?: string } }) {
   const kind = orgStatusKind(org);
   const label = orgStatusLabel(kind);
   return (
-    <span data-tooltip={label} className="inline-flex shrink-0 items-center">
-      <span className={`block h-1.5 w-1.5 rounded-full ${toneDot[ORG_STATUS_TONE[kind]]}`} />
-      <span className="sr-only">{label}</span>
-    </span>
+    <Hint label={label}>
+      <span className="inline-flex shrink-0 items-center">
+        <span className={cn("block size-1.5 rounded-full", ORG_STATUS_DOT[kind])} />
+        <span className="sr-only">{label}</span>
+      </span>
+    </Hint>
   );
 }
 
 /**
- * A refresh that failed while the page still holds what it last read: one danger strip
+ * A refresh that failed while the page still holds what it last read: one destructive alert
  * naming the failure, the server's reason beside it, and the retry — never a skeleton over
- * data that is already on screen. A failure's words carry 「[报告问题]」 after them (failureNode).
+ * data that is already on screen.
  */
 export function ErrorLine({
   message,
   detail,
   onRetry,
-  className = "",
+  className,
 }: {
   message: ReactNode;
   /** The server's own wording (failureNode), shown after the message. */
@@ -186,25 +282,94 @@ export function ErrorLine({
   className?: string;
 }) {
   return (
-    <Notice
-      tone="danger"
-      role="alert"
-      className={className}
-      retry={{ label: S.common.retry, onClick: onRetry }}
-    >
-      <span className="font-medium">{message}</span>
-      {detail !== undefined && detail !== message && (
-        <span className="ml-2 opacity-80">{detail}</span>
-      )}
-    </Notice>
+    <Alert variant="destructive" role="alert" className={className}>
+      <CircleAlertIcon />
+      <AlertTitle>{message}</AlertTitle>
+      {detail !== undefined && detail !== message && <AlertDescription>{detail}</AlertDescription>}
+      <AlertAction>
+        <Button size="sm" variant="outline" onClick={onRetry}>
+          {S.common.retry}
+        </Button>
+      </AlertAction>
+    </Alert>
+  );
+}
+
+/** "$1.20 / $10 · 12%", or "$1.20 · No budget": the full statement of spend against a budget. */
+export function spendLabel(cost: number, currency: Currency, budget?: number, ratio?: number) {
+  return budget === undefined
+    ? `${formatMoney(cost, currency)} · ${S.company.noBudget}`
+    : `${S.company.spendOfBudget(formatMoney(cost, currency), formatMoney(budget, currency))} · ${formatPercent(ratio)}`;
+}
+
+/**
+ * A ring of `ratio` (0–1, capped) drawn clockwise from 12 o'clock over a track, in a fill
+ * class's colour. The kit has no ring of its own (kit gap: a radial Progress).
+ */
+export function RingMeter({
+  ratio,
+  label,
+  size = 64,
+  tone,
+  children,
+}: {
+  ratio: number | undefined;
+  label: string;
+  size?: number;
+  tone: BudgetTone;
+  children?: ReactNode;
+}) {
+  const share = ratio === undefined ? 0 : Math.min(1, Math.max(0, ratio));
+  const stroke = Math.max(3, Math.round(size * 0.1));
+  const r = (size - stroke) / 2;
+  const c = 2 * Math.PI * r;
+  return (
+    <Hint label={label}>
+      <span
+        role="img"
+        aria-label={label}
+        className="relative inline-flex shrink-0"
+        style={{ width: size, height: size }}
+      >
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden className="-rotate-90">
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-muted" />
+          {share > 0 && (
+            <circle
+              cx={size / 2}
+              cy={size / 2}
+              r={r}
+              fill="none"
+              strokeWidth={stroke}
+              strokeLinecap="round"
+              strokeDasharray={`${c * share} ${c}`}
+              className={cn(
+                tone === "danger"
+                  ? "stroke-destructive"
+                  : tone === "attention"
+                    ? "stroke-warning"
+                    : "stroke-primary",
+              )}
+            />
+          )}
+        </svg>
+        {children !== undefined && (
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-0 flex items-center justify-center leading-none font-semibold tabular-nums"
+            style={{ fontSize: Math.round(size * 0.22) }}
+          >
+            {children}
+          </span>
+        )}
+      </span>
+    </Hint>
   );
 }
 
 /**
- * Spend against a budget as a ring (the package's `Ring`): the used share drawn clockwise from
- * the top in the budget's tone (attention from 80%, danger from 100%, the ring full when over)
- * over a track of that tone faded, the percent inside; a muted, empty ring with a dash when there
- * is no budget. The exact amounts ride in the accessible name and tooltip.
+ * Spend against a budget as a ring: the used share in the budget's tone (warning from 80%,
+ * destructive from 100%, full when over), the percent inside; an empty ring with a dash when
+ * there is no budget. The exact amounts ride in the accessible name and tooltip.
  */
 export function SpendRing({
   cost,
@@ -219,47 +384,19 @@ export function SpendRing({
   currency: Currency;
   size?: number;
 }) {
-  const tone = budgetTone(ratio);
-  const share = ratio === undefined ? 0 : Math.min(1, Math.max(0, ratio));
-  const label =
-    budget === undefined
-      ? `${formatMoney(cost, currency)} · ${S.company.noBudget}`
-      : `${S.company.spendOfBudget(formatMoney(cost, currency), formatMoney(budget, currency))} · ${formatPercent(ratio)}`;
   return (
-    // Without a budget the ring has no tone and takes this span's line ink, track only.
-    <span className={`relative block shrink-0 ${tone === "muted" ? "text-line-emphasis" : ""}`}>
-      <Ring
-        segments={share > 0 ? [{ value: share }] : []}
-        max={1}
-        size={size}
-        width={Math.max(3, Math.round(size * 0.1))}
-        {...(tone !== "muted" ? { tone } : {})}
-        trackOpacity={0.25}
-        label={label}
-      />
-      {/* Sized to the ring rather than to a text rung: at the overview's 40px it must fit
-          "100%" inside the stroke. The ring carries the name, so the figure is hidden from
-          assistive technology and lets the pointer through to the ring's tooltip. */}
-      <span
-        aria-hidden
-        className="pointer-events-none absolute inset-0 flex items-center justify-center leading-none font-semibold text-gray-700 dark:text-gray-200"
-        style={{ fontSize: Math.round(size * 0.22) }}
-      >
-        {budget === undefined ? "—" : formatPercent(ratio)}
-      </span>
-    </span>
+    <RingMeter
+      ratio={ratio}
+      tone={budgetTone(ratio)}
+      size={size}
+      label={spendLabel(cost, currency, budget, ratio)}
+    >
+      {budget === undefined ? "—" : formatPercent(ratio)}
+    </RingMeter>
   );
 }
 
-/** A budget reading as the progress bar's fill; no budget draws an empty neutral bar. */
-const BUDGET_FILL: Record<BudgetTone, ToneName> = {
-  muted: "neutral",
-  success: "success",
-  attention: "attention",
-  danger: "danger",
-};
-
-/** Spend against a budget as a bar: attention from 80%, danger from 100%; an empty bar when there is no budget. */
+/** Spend against a budget as a bar: warning from 80%, destructive from 100%; an empty bar when there is no budget. */
 export function BudgetBar({
   cost,
   budget,
@@ -275,65 +412,44 @@ export function BudgetBar({
 }) {
   const tone = budgetTone(ratio);
   const width = ratio === undefined ? 0 : Math.min(100, Math.max(0, ratio * 100));
-  const label =
-    budget === undefined
-      ? `${formatMoney(cost, currency)} · ${S.company.noBudget}`
-      : `${S.company.spendOfBudget(formatMoney(cost, currency), formatMoney(budget, currency))} · ${formatPercent(ratio)}`;
+  const label = spendLabel(cost, currency, budget, ratio);
   return (
     <div className={compact ? "min-w-24" : ""}>
-      {!compact && (
-        <p
-          className={`mb-1 text-xs font-medium ${tone === "muted" ? "text-gray-500 dark:text-gray-400" : toneInk[tone]}`}
-        >
-          {label}
-        </p>
-      )}
-      <ProgressBar
-        value={Math.round(width)}
-        tone={BUDGET_FILL[tone]}
-        label={label}
-        data-tooltip={label}
-      />
+      {!compact && <p className={cn("mb-1 text-xs font-medium", BUDGET_INK[tone])}>{label}</p>}
+      <Hint label={label}>
+        <Progress
+          value={Math.round(width)}
+          aria-label={label}
+          className={cn("w-full gap-0", BUDGET_PROGRESS[tone])}
+        />
+      </Hint>
     </div>
   );
 }
 
-/**
- * The unit that follows a budget box: the currency the reader picked, and the period the cap
- * covers ("$ / month"). It sits after the box rather than inside the label, so one mark
- * serves both a form field and the finance table's in-place editor.
- */
+/** The unit that follows a budget box: the currency the reader picked, and the period ("$ / month"). */
 export function MoneyPerMonthUnit({ currency }: { currency: Currency }) {
   return (
-    <span className="shrink-0 whitespace-nowrap text-xs text-gray-500 dark:text-gray-400">
+    <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">
       {unitLabel(currency, S)}
     </span>
   );
 }
 
-/**
- * What a budget typed in another currency will actually be stored as. Budgets live in USD in
- * the organization's chart file and this App converts at one fixed rate, so a reader working
- * in CNY is told the amount the file is about to hold. Nothing to say to a reader already
- * working in USD, or while the box is empty.
- */
+/** What a budget typed in another currency will actually be stored as (budgets live in USD). */
 export function StoredUsdNote({ usd, currency }: { usd: number | null; currency: Currency }) {
   if (currency === "USD" || usd === null) return null;
   return (
-    <span className="mt-1 block text-xs text-gray-400 dark:text-gray-500">
+    <span className="mt-1 block text-xs text-muted-foreground">
       {S.company.budgetStoredAs(formatMoney(usd, "USD"))}
     </span>
   );
 }
 
 /**
- * A field's title with its "?" beside it, for a control that has no `info` slot of its own: a
- * `Select`, a picker, the budget box. The "?" is a `<button>`, so it cannot sit inside a
- * wrapping `<label>` (it would take the title's name, the trap the UI package's field.tsx
- * documents); this row stands above the control instead. Pass `htmlFor` when the control has
- * an id, otherwise the control names itself with `aria-label`. `required` draws the mark here
- * only: the control's own `required` is what sets `aria-required`, and the caller keeps the two
- * in step.
+ * A field's title with its "?" beside it, for a control that has no info slot of its own (a
+ * Select, a picker, the budget box). The "?" is a button, so it sits beside the label rather
+ * than inside it. Pass `htmlFor` when the control has an id. `required` draws the mark only.
  */
 export function InfoFieldLabel({
   label,
@@ -342,17 +458,21 @@ export function InfoFieldLabel({
   htmlFor,
 }: {
   label: string;
-  /** What the field means, disclosed by the "?". */
   info: ReactNode;
   required?: boolean;
   htmlFor?: string;
 }) {
   return (
-    <span className="mb-1 flex items-center gap-1">
-      <FieldLabel block={false} required={required} htmlFor={htmlFor}>
+    <span className="flex items-center gap-1">
+      <FieldLabel {...(htmlFor !== undefined ? { htmlFor } : {})}>
         {label}
+        {required && (
+          <span aria-hidden className="text-destructive">
+            *
+          </span>
+        )}
       </FieldLabel>
-      <InfoPopover label={label}>{info}</InfoPopover>
+      <InfoHint label={label}>{info}</InfoHint>
     </span>
   );
 }
@@ -360,12 +480,7 @@ export function InfoFieldLabel({
 /**
  * A budget field: a number box in the reader's currency with the unit after it, what the cap
  * means behind the title's "?", the error beneath, and the stored amount under that while the
- * two currencies differ. The three dialogs that set a budget share it; the finance table edits
- * inside a cell and wears the two marks above on their own.
- *
- * The box is bare — an `Input` with no title of its own — and the title is associated by
- * `htmlFor`, because a wrapping `<label>` names its first labelable descendant and this
- * field's row holds more than the box.
+ * two currencies differ.
  */
 export function MoneyPerMonthInput({
   label,
@@ -380,7 +495,6 @@ export function MoneyPerMonthInput({
 }: {
   label: string;
   currency: Currency;
-  /** The typed text, in the reader's currency; budget-input.ts converts it to what is stored. */
   value: string;
   info?: ReactNode;
   error?: string;
@@ -392,7 +506,7 @@ export function MoneyPerMonthInput({
   const controlId = useId();
   const errorId = `${controlId}-error`;
   return (
-    <div>
+    <Field data-invalid={error !== undefined || undefined}>
       {info !== undefined ? (
         <InfoFieldLabel label={label} info={info} htmlFor={controlId} />
       ) : (
@@ -401,7 +515,6 @@ export function MoneyPerMonthInput({
       <div className="flex items-center gap-2">
         <Input
           id={controlId}
-          size="sm"
           type="number"
           inputMode="decimal"
           min={0}
@@ -410,7 +523,7 @@ export function MoneyPerMonthInput({
           value={value}
           disabled={disabled}
           autoFocus={autoFocus}
-          invalid={error !== undefined}
+          aria-invalid={error !== undefined || undefined}
           {...(placeholder !== undefined ? { placeholder } : {})}
           {...(error !== undefined ? { "aria-describedby": errorId } : {})}
           onChange={(e) => onChange(e.target.value)}
@@ -419,43 +532,41 @@ export function MoneyPerMonthInput({
       </div>
       {error !== undefined && <FieldError id={errorId}>{error}</FieldError>}
       <StoredUsdNote usd={toStoredUsd(value, currency)} currency={currency} />
-    </div>
+    </Field>
   );
 }
 
-/** A finished ticket is settled, neither good nor bad news: a neutral tag, solid so it reads. */
-const STATUS_BADGE: Record<OrgTicketStatus, BadgeStyle> = {
-  proposed: { tone: "neutral" },
-  in_progress: { tone: "success" },
-  review: { tone: "attention" },
-  done: { tone: "neutral", variant: "solid" },
-  rejected: { tone: "danger" },
+/** Proposed and in progress are quiet; review waits on a person; done finishes; rejected fails. */
+const STATUS_BADGE: Record<OrgTicketStatus, BadgeVariant> = {
+  proposed: "outline",
+  in_progress: "secondary",
+  review: "warning",
+  done: "success",
+  rejected: "destructive",
 };
 
 export function TicketStatusBadge({ status }: { status: OrgTicketStatus }) {
-  return <Badge {...STATUS_BADGE[status]}>{S.company.tickets.columns[status] ?? status}</Badge>;
+  return (
+    <Badge variant={STATUS_BADGE[status]}>{S.company.tickets.columns[status] ?? status}</Badge>
+  );
 }
 
-const PRIORITY_TONE: Record<OrgTicketPriority, ToneName> = {
-  P0: "danger",
-  P1: "attention",
-  P2: "neutral",
+const PRIORITY_BADGE: Record<OrgTicketPriority, BadgeVariant> = {
+  P0: "destructive",
+  P1: "warning",
+  P2: "outline",
 };
 
 export function PriorityBadge({ priority }: { priority: OrgTicketPriority }) {
-  return <Badge tone={PRIORITY_TONE[priority]}>{priority}</Badge>;
+  return <Badge variant={PRIORITY_BADGE[priority]}>{priority}</Badge>;
 }
 
-/** The blocked mark: an attention pill whose tooltip carries the reason and who it waits on. */
+/** The blocked mark: a warning badge whose tooltip carries the reason and who it waits on. */
 export function BlockedBadge({ reason, by }: { reason: string; by?: string }) {
   return (
-    <span
-      data-tooltip={S.company.tickets.blockedTooltip(reason, by ?? "—")}
-      data-tooltip-extra
-      className="inline-flex"
-    >
-      <Badge tone="attention">{S.company.tickets.blocked}</Badge>
-    </span>
+    <Hint label={S.company.tickets.blockedTooltip(reason, by ?? "—")}>
+      <Badge variant="warning">{S.company.tickets.blocked}</Badge>
+    </Hint>
   );
 }
 
@@ -476,6 +587,30 @@ export function principalLabel(principal: string, names: ReadonlyMap<string, str
   }
 }
 
+/** A person's initial disc, the size of an employee's tile beside it. */
+export function PersonInitial({
+  name,
+  size = 14,
+  className,
+}: {
+  name: string;
+  size?: number;
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden
+      style={{ width: size, height: size, fontSize: Math.round(size * 0.6) }}
+      className={cn(
+        "flex shrink-0 items-center justify-center rounded-full bg-primary font-semibold text-primary-foreground",
+        className,
+      )}
+    >
+      {name.slice(0, 1).toUpperCase()}
+    </span>
+  );
+}
+
 /** A principal as an avatar plus its name (agents get their tile; people a plain initial disc). */
 export function PrincipalChip({
   principal,
@@ -493,15 +628,14 @@ export function PrincipalChip({
       {p.kind === "agent" ? (
         <EmployeeAvatar id={p.id} size={size} className="shrink-0 rounded" />
       ) : (
-        <span
-          aria-hidden
-          style={{ width: size, height: size, fontSize: Math.round(size * 0.6) }}
-          className="flex shrink-0 items-center justify-center rounded-full bg-gray-900 font-bold text-white dark:bg-gray-200 dark:text-gray-900"
-        >
-          {label.slice(0, 1).toUpperCase()}
-        </span>
+        <PersonInitial name={label} size={size} />
       )}
       <span className="truncate">{label}</span>
     </span>
   );
+}
+
+/** A section with a quiet one-line empty message. */
+export function QuietLine({ children, className }: { children: ReactNode; className?: string }) {
+  return <p className={cn("py-1 text-xs text-muted-foreground", className)}>{children}</p>;
 }
