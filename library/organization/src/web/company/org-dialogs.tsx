@@ -162,14 +162,16 @@ const DEFAULT_CEO_BUDGET_USD = 100;
 /** The error codes that are about the id the user typed; every other failure is the form's. */
 const ID_ERROR_CODES = new Set(["org_exists", "invalid_org_id"]);
 
-/** A field's title, with its "?" when there is more to say. */
+/** A field's title, with its "?" when there is more to say and the required mark after the text. */
 function LabelOf({
   label,
   info,
+  required = false,
   htmlFor,
 }: {
   label: string;
   info?: ReactNode;
+  required?: boolean;
   htmlFor?: string;
 }) {
   return (
@@ -178,6 +180,11 @@ function LabelOf({
       {...(info !== undefined ? { info, infoSubject: label } : {})}
     >
       {label}
+      {required && (
+        <span aria-hidden className="text-destructive">
+          *
+        </span>
+      )}
     </FieldLabel>
   );
 }
@@ -188,6 +195,7 @@ function TextField({
   value,
   onChange,
   info,
+  required = false,
   description,
   error,
   placeholder,
@@ -200,6 +208,7 @@ function TextField({
   value: string;
   onChange: (value: string) => void;
   info?: ReactNode;
+  required?: boolean;
   description?: ReactNode;
   error?: string | undefined;
   placeholder?: string;
@@ -215,6 +224,7 @@ function TextField({
   const common = {
     id,
     value,
+    required,
     disabled,
     autoFocus,
     autoComplete: "off",
@@ -228,6 +238,7 @@ function TextField({
       <LabelOf
         label={label}
         htmlFor={id}
+        required={required}
         {...(info !== undefined ? { info } : {})}
       />
       {rows !== undefined ? (
@@ -248,6 +259,7 @@ function TextField({
 function SelectField<T extends string>({
   label,
   info,
+  required = false,
   value,
   items,
   onChange,
@@ -255,6 +267,7 @@ function SelectField<T extends string>({
 }: {
   label: string;
   info?: ReactNode;
+  required?: boolean;
   value: T;
   items: readonly { value: T; label: string }[];
   onChange: (value: T) => void;
@@ -266,17 +279,19 @@ function SelectField<T extends string>({
       <LabelOf
         label={label}
         htmlFor={id}
+        required={required}
         {...(info !== undefined ? { info } : {})}
       />
       <Select
         items={items}
         value={value}
+        required={required}
         disabled={disabled}
         onValueChange={(next) => {
           if (next !== null) onChange(next as T);
         }}
       >
-        <SelectTrigger id={id} className="w-full">
+        <SelectTrigger id={id} aria-required={required || undefined} className="w-full">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -688,6 +703,7 @@ export function CreateOrganizationDialog({
           {projects.length > 1 && (
             <SelectField
               label={S.project.switcher}
+              required
               value={projectId}
               disabled={busy}
               items={projects.map((p) => ({ value: p.projectId, label: projectDisplayName(p) }))}
@@ -721,6 +737,7 @@ export function CreateOrganizationDialog({
           />
           <TextField
             label={S.company.mission}
+            required
             rows={3}
             value={mission}
             error={missionError}
@@ -1142,12 +1159,14 @@ function OrganizationSettingsForm({
             <FieldGroup>
               <TextField
                 label={S.company.displayName}
+                required
                 value={name}
                 disabled={!hydrated || busy}
                 onChange={(text) => form.patch({ name: text })}
               />
               <TextField
                 label={S.company.mission}
+                required
                 rows={3}
                 value={mission}
                 disabled={!hydrated || busy}
@@ -1186,6 +1205,7 @@ function OrganizationSettingsForm({
               <div className="grid gap-4 sm:grid-cols-2">
                 <TextField
                   label={S.company.timezone}
+                  required
                   mono
                   value={timezone}
                   disabled={!hydrated || busy}
