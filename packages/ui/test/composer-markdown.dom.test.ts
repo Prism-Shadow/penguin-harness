@@ -8,6 +8,12 @@
  *   character: no Markdown is parsed and written back.
  * - Given Markdown in the draft, the highlight repeats the text exactly, marks headings, strong
  *   text and code, and leaves code, paths, sums and tildes plain (no strikethrough).
+ * - Given bold written the Chinese way, with no space around it, it is still marked; given a `*`
+ *   inside a code span or a URL, it never pairs with one outside.
+ * - Given a bare URL or a link, the URL is marked without the sentence's trailing punctuation,
+ *   and a `)` the URL opened stays in it.
+ * - Given a fenced code block, its lines are code to the closing fence, and nothing in them is
+ *   marked as emphasis.
  * - Given an IME composition, the highlight stands aside until it ends.
  */
 import { act, createElement, useState } from "react";
@@ -88,15 +94,66 @@ describe("the composer's text body", () => {
 
 describe("the composer's Markdown highlight", () => {
   it("repeats the draft exactly, marking headings, strong text, code and their markers", async () => {
-    const draft = "# Release notes\n- **bold** item and `code`\n> a quote";
+    const draft = "# Release notes\n- **bold** item and `code`\n> a quote\n---";
     await mount(harness(draft).element);
     expect(layer()?.hidden).toBe(false);
     expect(layer()?.getAttribute("aria-hidden")).toBe("true");
     expect(layer()?.textContent).toBe(draft);
     expect(marked("heading")).toEqual([" Release notes"]);
     expect(marked("strong")).toEqual(["bold"]);
-    expect(marked("code")).toEqual(["code"]);
-    expect(marked("marker")).toEqual(["#", "-", "**", "**", "`", "`", "> "]);
+    // A code span's backticks are drawn with it, under one fill.
+    expect(marked("code")).toEqual(["`", "code", "`"]);
+    expect(marked("marker")).toEqual(["#", "-", "**", "**", "`", "`", "> ", "---"]);
+  });
+
+  it("repeats blank lines and a trailing line break exactly", async () => {
+    const draft = "first\n\n\n  indented\t tab\nlast\n";
+    await mount(harness(draft).element);
+    expect(layer()?.textContent).toBe(draft);
+  });
+
+  it("marks bold written beside Chinese text, which puts no space around it", async () => {
+    const draft = "这是**粗体**文字，**端口：**7364，价格*2*3 不是强调";
+    await mount(harness(draft).element);
+    expect(layer()?.textContent).toBe(draft);
+    expect(marked("strong")).toEqual(["粗体", "端口："]);
+    expect(marked("emphasis")).toEqual([]);
+  });
+
+  it("never pairs a `*` inside a code span or a URL with one outside it", async () => {
+    const draft = "*keep `a*` whole* and *see https://example.test/a*b now*";
+    await mount(harness(draft).element);
+    expect(layer()?.textContent).toBe(draft);
+    expect(marked("emphasis").join("")).toBe("keep `a*` whole" + "see https://example.test/a*b now");
+    expect(marked("code")).toEqual(["`", "a*", "`"]);
+    expect(marked("link")).toEqual(["https://example.test/a*b"]);
+  });
+
+  it("marks URLs without a sentence's trailing punctuation, keeping the parentheses they open", async () => {
+    const draft =
+      "see https://example.test/x_(y). and **https://example.test/z**，or [docs](https://example.test/a_(b)) or <https://example.test/c>";
+    await mount(harness(draft).element);
+    expect(layer()?.textContent).toBe(draft);
+    expect(marked("link")).toEqual([
+      "https://example.test/x_(y)",
+      "https://example.test/z",
+      "docs",
+      "https://example.test/c",
+    ]);
+    expect(marked("strong")).toEqual(["https://example.test/z"]);
+  });
+
+  it("draws a fenced block as code to its closing fence, with nothing in it emphasised", async () => {
+    const draft = "```py\nprint('*a*', **k)\n```\nafter **the** fence\n~~~\nstill *code*";
+    await mount(harness(draft).element);
+    expect(layer()?.textContent).toBe(draft);
+    const kinds = [...(layer()?.querySelectorAll<HTMLElement>("[data-line]") ?? [])].map(
+      (line) => line.dataset.line,
+    );
+    // The tilde fence is never closed, so it runs to the end of the draft, as CommonMark has it.
+    expect(kinds).toEqual(["code", "code", "code", "text", "code", "code"]);
+    expect(marked("strong")).toEqual(["the"]);
+    expect(marked("emphasis")).toEqual([]);
   });
 
   it("leaves code, paths and sums plain", async () => {

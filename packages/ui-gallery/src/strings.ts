@@ -1633,6 +1633,23 @@ export const zh = {
       patch: "读取补丁",
       diffLabel: "src/config.ts 的改动",
       patchLabel: "src/limits.ts 的改动",
+      composer: "输入框的 Markdown",
+      composerHint:
+        "高亮只是显示：标记符保留可见，任何样式都不改变字宽；发送、草稿与回填都是键入的原文。草稿可以直接编辑。",
+      composerDraft: [
+        "# 发布说明",
+        "这是**粗体**、*强调*、***粗斜体***和`行内代码`，还有[链接](https://example.test/docs)。",
+        "> 引用里的**粗体**",
+        "- [ ] 待办事项",
+        "- [x] 已完成，见 https://example.test/a_(b)。",
+        "1. 第一",
+        "---",
+        "```ts",
+        "const x = 2 * 3; // *不是*强调",
+        "```",
+        "原样：C:\\temp\\*.txt、2*3*4、snake_case、约 ~5 分钟",
+      ].join("\n"),
+      composerSent: "发送后的气泡：原文照录",
       a2ui: "A2UI 组件",
       a2uiHint:
         "模型写进回复的组件：天气、时钟、倒计时、指标和系统资源小组件，从数据画出的统计图，以及选择、表单、步骤、提示框和 Mermaid 图。小组件是模型给出的快照，只有时钟和倒计时会走动；在这里点选或提交，要填入输入框的文字会以提示消息显示。",

@@ -84,6 +84,120 @@ test("a paste inserts only the pasted text and is sent as it stands", async ({ p
   await sendAndCheck(page, field, "keep *this* as typed: x \\* y\n3. foo\n5. bar");
 });
 
+/**
+ * Where the character at `offset` stands, read off the highlight's copy of the text: the text
+ * body's own glyphs are transparent, and its text is the draft character for character.
+ */
+async function charBox(page, offset) {
+  return page.evaluate((offset) => {
+    const layer = document.querySelector('[data-slot="composer-highlight"]');
+    const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+    let left = offset;
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      if (left < node.length) {
+        const range = document.createRange();
+        range.setStart(node, left);
+        range.setEnd(node, left + 1);
+        const { left: x, top, bottom } = range.getBoundingClientRect();
+        return { x, top, bottom };
+      }
+      left -= node.length;
+    }
+    return null;
+  }, offset);
+}
+
+/**
+ * Whether the caret is drawn at `box`, between blank characters, so nothing else there has ink:
+ * a strip a few pixels either side of it, shot over more than one blink period, shows a stroke
+ * in at least one shot.
+ */
+async function caretShowsAt(page, box) {
+  const clip = { x: box.x - 3, y: box.top + 2, width: 6, height: box.bottom - box.top - 4 };
+  for (let shot = 0; shot < 8; shot++) {
+    const png = await page.screenshot({ clip, caret: "initial" });
+    const contrast = await page.evaluate(async (src) => {
+      const image = new Image();
+      image.src = src;
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const context = canvas.getContext("2d");
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, image.width, image.height);
+      let low = 255;
+      let high = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        const luma = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        low = Math.min(low, luma);
+        high = Math.max(high, luma);
+      }
+      return high - low;
+    }, `data:image/png;base64,${png.toString("base64")}`);
+    if (contrast > 60) return true;
+    await page.waitForTimeout(150);
+  }
+  return false;
+}
+
+test("the caret stays visible inside inline code and a code block", async ({ page }) => {
+  const field = await openSession(page, "composercaret");
+  const draft = "run `npm      test` now\n```\nab      cd\n```";
+  await field.fill(draft);
+  for (const offset of [draft.indexOf("npm") + 6, draft.indexOf("ab") + 5]) {
+    await field.evaluate((el, at) => {
+      el.focus();
+      el.setSelectionRange(at, at);
+    }, offset);
+    const box = await charBox(page, offset);
+    expect(await caretShowsAt(page, box)).toBe(true);
+  }
+});
+
+test("the highlight wraps and scrolls exactly as the text body does", async ({ page }) => {
+  const field = await openSession(page, "composeralign");
+  const lines = [];
+  for (let i = 0; i < 24; i++) {
+    lines.push(
+      i % 2 === 0
+        ? `第 ${i} 行：把 **Markdown** 高亮层与输入框逐字对齐，混排 \`code\` 与中文标点，再长一点让它折行。`
+        : `Line ${i}: a long English sentence with *emphasis*, https://example.test/path_(x) and more words to wrap.`,
+    );
+    // Blank lines and a fenced block, whose lines the layer draws as blocks of their own.
+    if (i % 6 === 5) lines.push("", "```", `  const wrapped = "${"a long string ".repeat(6)}";`, "```", "");
+  }
+  // A draft ending in a line break opens one more line in the text body.
+  const draft = `${lines.join("\n")}\n`;
+  await field.fill(draft);
+  const body = field.locator("..");
+  for (const width of [480, 480.3, 480.5, 480.7, 517.25, 517.75]) {
+    await body.evaluate((el, w) => {
+      el.style.width = `${w}px`;
+    }, width);
+    await field.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    // The scroll event reaches the page in the next frame.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done())));
+    const geometry = await field.evaluate((el) => {
+      const page = el.parentElement.querySelector('[data-slot="composer-highlight"] > div');
+      const box = el.getBoundingClientRect();
+      const lastLine = page.lastElementChild.getBoundingClientRect();
+      return {
+        textHeight: el.scrollHeight,
+        layerHeight: page.offsetHeight,
+        boxBottom: box.bottom - parseFloat(getComputedStyle(el).paddingBottom),
+        layerBottom: lastLine.bottom,
+      };
+    });
+    // Every line breaks where the text body breaks it, so the two are the same height…
+    expect(geometry.layerHeight, `at ${width}px`).toBe(geometry.textHeight);
+    // …and, scrolled to the end, the layer's last line sits where the text body's does.
+    expect(Math.abs(geometry.layerBottom - geometry.boxBottom), `at ${width}px`).toBeLessThan(1);
+  }
+});
+
 test("an IME composition commits into the draft without sending it", async ({
   page,
   browserName,
