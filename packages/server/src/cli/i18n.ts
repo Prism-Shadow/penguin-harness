@@ -215,7 +215,7 @@ const en: Messages = {
     root: "Data root directory (overrides PENGUIN_HOME and ~/.penguin/data)",
     workspace: "Workspace directory; must already exist (defaults to the current directory)",
     approve:
-      "Approval mode: allow-all (auto-approve, default), deny-all (auto-reject), read-only (auto-approve read-only tools, prompt for the rest), always-ask (prompt per tool)",
+      "Approval mode: allow-all (auto-approve, default), deny-all (auto-reject), read-only (auto-approve read-only tools; exec_command still requires approval), always-ask (prompt per tool)",
     thinking: `Thinking level for this session: ${EN_LEVELS} (defaults to the Agent's configured level)`,
     json: "Print raw JSON instead of the rendered output",
     server:
@@ -245,6 +245,7 @@ const en: Messages = {
     autoStartFailed: (logPath) =>
       `The auto-started server did not come up. Its output is in ${logPath}.`,
     autoStarted: (url, logPath) => `Started a local server at ${url} (log: ${logPath}).`,
+    serverStarting: (url) => `Waiting for the server at ${url} to finish starting…`,
     noToken: (url, tokenPath) =>
       `${url} rejected the request (401) and no API token is available: set PENGUIN_API_TOKEN, or make sure the server's token file is readable at ${tokenPath}.`,
     authFailed: (url) =>
@@ -313,7 +314,7 @@ const zh: Messages = {
     root: "数据根目录（优先于 PENGUIN_HOME 与 ~/.penguin/data）",
     workspace: "Workspace 目录，须为已存在目录（默认当前目录）",
     approve:
-      "审批模式：allow-all（全部放行，缺省）、deny-all（全部拒绝）、read-only（自动放行只读工具，其余仍逐个询问）、always-ask（逐个询问）",
+      "审批模式：allow-all（全部放行，缺省）、deny-all（全部拒绝）、read-only（自动放行只读工具；exec_command 仍需批准）、always-ask（逐个询问）",
     thinking: `本会话的思考等级：${ZH_LEVELS}（缺省用 Agent 配置的等级）`,
     json: "输出原始 JSON，不做渲染",
     server: "要连接的服务器地址（缺省依次取 PENGUIN_API_URL、本机运行中的服务器、自动拉起）",
@@ -341,6 +342,7 @@ const zh: Messages = {
       "没有正在运行的服务器，且当前 CLI 入口无法自动拉起（开发态运行）。请自行执行 `penguin server`。",
     autoStartFailed: (logPath) => `自动启动的服务器未能就绪，输出见 ${logPath}。`,
     autoStarted: (url, logPath) => `已在本机启动服务器 ${url}（日志：${logPath}）。`,
+    serverStarting: (url) => `正在等待 ${url} 的服务器完成启动……`,
     noToken: (url, tokenPath) =>
       `${url} 拒绝了请求（401），且没有可用的 API token：请设置 PENGUIN_API_TOKEN，或确认服务器的 token 文件可读（${tokenPath}）。`,
     authFailed: (url) =>

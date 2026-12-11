@@ -56,6 +56,15 @@ export abstract class HarnessHistoryIface {
 /** How many versions' artifacts the platform keeps for rollback (the runtime's store keeps one). */
 export const KEEP_VERSIONS = 5;
 
+/**
+ * How long after its boot the platform waits before keeping its own version's artifacts. The
+ * copy reads and gzips the whole build — a few hundred megabytes of a packaged release — and a
+ * fresh install's first boot is exactly when the person is waiting for the server to answer:
+ * on a one-core machine the copy would compete with that start for the only core. The line is
+ * recorded at once; only the copy waits.
+ */
+export const BOOT_KEEP_DELAY_MS = 60_000;
+
 /** A version's id: its content-addressed bundles, or its table for a packaged boot. */
 export function versionId(bundles: HarnessInfo["bundles"], tableHash: string | null): string {
   const sha = (p: string | null) =>
@@ -136,25 +145,37 @@ export class HarnessHistoryStore implements HarnessHistoryIface {
   private disposed = false;
   /** The last push back the runtime refused, kept in memory: a refused push leaves this platform running. */
   private lastRollback: RollbackFailure | null = null;
+  /** BOOT_KEEP_DELAY_MS; a test sets its own. */
+  bootKeepDelayMs = BOOT_KEEP_DELAY_MS;
 
   private get dir(): string {
     return path.join(this.paths.root, "harness-history");
   }
 
   setup({ effect }: ClassCtx): void {
+    let keepTimer: ReturnType<typeof setTimeout> | undefined;
     effect(() => {
       this.disposed = true;
+      clearTimeout(keepTimer);
     });
-    // Not awaited: current() waits out the swap that is booting this very platform.
+    // Not awaited: current() waits out the swap that is booting this very platform. The line
+    // is written then; the version's artifacts are kept BOOT_KEEP_DELAY_MS later, by the same
+    // record (which rewrites nothing when the line is unchanged).
     this.booted = this.hmrControl.current().then(
-      () => this.recordQuietly(),
+      async () => {
+        await this.recordQuietly(false);
+        if (this.disposed) return;
+        keepTimer = setTimeout(() => void this.recordQuietly(true), this.bootKeepDelayMs);
+        // A pending copy never holds the process open: the next boot keeps it instead.
+        keepTimer.unref?.();
+      },
       () => undefined, // no generation could boot: nothing to record
     );
   }
 
-  private async recordQuietly(): Promise<void> {
+  private async recordQuietly(keep: boolean): Promise<void> {
     try {
-      await this.record();
+      await this.record({ keep });
     } catch {
       // A history that cannot be written is not a reason not to boot or to answer.
     }
@@ -164,15 +185,17 @@ export class HarnessHistoryStore implements HarnessHistoryIface {
    * Upserts the line for the runtime's current commit. A line already there for the same
    * bundles is refreshed only when it carries THIS platform's table; one carrying another
    * table belongs to the platform that recorded it and is left alone. Nothing is written
-   * when the line is already what it would be.
+   * when the line is already what it would be. With `keep` (the default), the committed
+   * version's artifacts are kept too.
    */
-  record(): Promise<void> {
-    const run = this.chain.then(() => (this.disposed ? undefined : this.recordNow()));
+  record(opts: { keep?: boolean } = {}): Promise<void> {
+    const keep = opts.keep ?? true;
+    const run = this.chain.then(() => (this.disposed ? undefined : this.recordNow(keep)));
     this.chain = run.catch(() => undefined);
     return run;
   }
 
-  private async recordNow(): Promise<void> {
+  private async recordNow(keep: boolean): Promise<void> {
     const current = await this.builds.info(this.paths.root);
     const { table: own, summary } = this.ownTable.own();
     await fsp.mkdir(path.join(this.dir, "ifaces"), { recursive: true });
@@ -202,7 +225,7 @@ export class HarnessHistoryStore implements HarnessHistoryIface {
     }
     // The runtime's store keeps one rollback copy of each artifact; the platform keeps a
     // few whole versions of its own, so the history can push one back.
-    if (current !== null) await this.keepArtifacts(entry.id);
+    if (keep && current !== null) await this.keepArtifacts(entry.id);
   }
 
   private versionsDir(): string {
@@ -216,15 +239,17 @@ export class HarnessHistoryStore implements HarnessHistoryIface {
    */
   private async keepArtifacts(id: string): Promise<void> {
     if (await this.kept(id)) return;
-    const body = this.builds.pushedBuild(this.paths.root);
-    // No store, a partial record, or a file the runtime already pruned: this version is not
-    // kept, and the history line stands without it.
-    if (body === null) return;
     const dir = path.join(this.versionsDir(), id);
     const tmp = `${dir}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
     try {
       await fsp.mkdir(tmp, { recursive: true });
-      await fsp.writeFile(path.join(tmp, BUILD_FILE), body);
+      // Streamed to the file, never held whole in memory. False: no store, a partial record,
+      // or a file the runtime already pruned — this version is not kept, and the history line
+      // stands without it.
+      if (!(await this.builds.writePushedBuild(this.paths.root, path.join(tmp, BUILD_FILE)))) {
+        await fsp.rm(tmp, { recursive: true, force: true });
+        return;
+      }
       await fsp.writeFile(path.join(tmp, "version.json"), JSON.stringify({ id }));
       await fsp.rename(tmp, dir);
     } catch {

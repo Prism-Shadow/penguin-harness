@@ -43,6 +43,26 @@ import { TaskManagerModule } from "./server/module.js";
     "PluginLibraryModule.skills": [
       { id: "task-manager.skill.task-manager", name: "task-manager", path: "skills/task-manager" },
     ],
+    // The id is the group's name (TASK_MANAGER_SETTINGS_GROUP); manifest data must be literal.
+    "PluginConfigProvider.groups": [
+      {
+        id: "task-manager",
+        title: "Task Manager",
+        titleZh: "任务管理器",
+        properties: {
+          collectSystemUsage: {
+            type: "boolean",
+            title: "Collect CPU and memory",
+            titleZh: "采集 CPU 与内存",
+            description:
+              "Samples the CPU and memory of the processes Sessions start, each time someone opens the Task Manager: /proc on Linux, ps on macOS, PowerShell on Windows. None of it needs elevated permissions. Off: nothing is sampled, and the Task Manager lists the processes without figures.",
+            descriptionZh:
+              "每次有人打开任务管理器时，采样会话启动的进程的 CPU 与内存：Linux 读 /proc，macOS 运行 ps，Windows 运行 PowerShell，都不需要更高权限。关闭：不采样任何数据，任务管理器只列出进程、不显示数字。",
+            default: false,
+          },
+        },
+      },
+    ],
   },
 })
 export class TaskManagerPlugin {}

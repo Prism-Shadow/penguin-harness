@@ -12,6 +12,8 @@
  *   body and tells live clients to reload; a refused push is reported on the next read.
  * - Given a boot whose commit has not landed, nothing is recorded until it has, and a
  *   generation put back never records.
+ * - Given a boot, its line is recorded at once and its artifacts only after the boot delay,
+ *   and a platform disposed before then keeps none.
  * - Given concurrent records, one line is written; an unchanged line is not rewritten.
  * - Given more versions than kept, the newest KEEP_VERSIONS keep their artifacts and the newest
  *   HISTORY_KEEP keep their lines; a corrupt file degrades to what still parses.
@@ -25,7 +27,7 @@ import path from "node:path";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import table from "../src/ifaces.json" with { type: "json" };
 import { readHarnessInfo } from "../src/hmr/manifest.js";
-import { readPushedBuild } from "../src/hmr/pushed-build.js";
+import { writePushedBuildFile } from "../src/hmr/pushed-build.js";
 import {
   HarnessHistoryStore,
   HISTORY_KEEP,
@@ -102,7 +104,7 @@ const storeAt = (root: string) =>
     channels: { broadcast: (...args: unknown[]) => broadcasts.push(args) },
     builds: {
       info: (r: string) => readHarnessInfo(r),
-      pushedBuild: (r: string) => readPushedBuild(r),
+      writePushedBuild: (r: string, f: string) => writePushedBuildFile(r, f),
     },
     ownTable: {
       own: () => ({
@@ -113,8 +115,9 @@ const storeAt = (root: string) =>
   });
 
 /** Boots the store the way the platform does: setup() defers the record to the commit. */
-function bootedAt(root: string) {
+function bootedAt(root: string, keepDelayMs?: number) {
   const store = storeAt(root);
+  if (keepDelayMs !== undefined) store.bootKeepDelayMs = keepDelayMs;
   const disposers: Array<() => void> = [];
   store.setup({ effect: (fn: () => void) => disposers.push(fn) } as never);
   return { store, dispose: () => disposers.forEach((fn) => fn()) };
@@ -295,6 +298,41 @@ describe("harness history store", () => {
       expect(await store.entries()).toHaveLength(1);
     } finally {
       landed = async () => {};
+    }
+  });
+
+  it("records a boot's line at once and keeps its artifacts only after the boot delay", async () => {
+    const root = await tempRoot();
+    await commit(root, 1);
+    const versions = path.join(root, "harness-history", "versions");
+    const exists = (p: string) =>
+      fs.access(p).then(
+        () => true,
+        () => false,
+      );
+
+    // Disposed before the delay is up (the platform was swapped out): nothing is kept.
+    const early = bootedAt(root, 50);
+    expect((await early.store.list()).entries.map((e) => [e.id, e.rollbackable])).toEqual([
+      ["p1-c1-w1", false],
+    ]);
+    early.dispose();
+    await new Promise((r) => setTimeout(r, 120));
+    expect(await exists(versions)).toBe(false);
+
+    // Left running, the same record keeps the version once the delay is up.
+    const { store, dispose } = bootedAt(root, 300);
+    try {
+      await store.list();
+      expect(await exists(path.join(versions, "p1-c1-w1"))).toBe(false);
+      for (let i = 0; i < 250 && !(await exists(path.join(versions, "p1-c1-w1"))); i++) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      expect((await store.list()).entries.map((e) => [e.id, e.rollbackable])).toEqual([
+        ["p1-c1-w1", true],
+      ]);
+    } finally {
+      dispose();
     }
   });
 

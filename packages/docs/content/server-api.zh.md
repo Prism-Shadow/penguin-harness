@@ -774,13 +774,14 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 | --- | --- | --- |
 | GET / POST | `/` | 列出组织 / 创建组织 |
 | GET / PATCH / DELETE | `/:orgId` | 组织概览 / 修改组织设置 / 删除组织（仅所有者） |
-| GET | `/:orgId/chart` | 员工树，含每名员工的实时状态、工位和本期花费 |
+| GET | `/:orgId/chart` | 员工树，含每名员工的实时状态、工位和本期花费，以及组织的预算预警与暂停比例 |
 | POST | `/:orgId/employees` | 招聘员工：已有 Agent 或新建 Agent |
 | PATCH / DELETE | `/:orgId/employees/:agentId` | 修改员工 / 将员工移出组织 |
 | GET / POST | `/:orgId/employees/:agentId/desk` | 工位会话（缺失时自动打开）/ 续期后的工位会话 |
 | GET / PUT | `/:orgId/handbook` | 手册索引（`handbook/README.md`） |
 | GET | `/:orgId/handbook/files` | 知识库文件，索引排在最前 |
 | GET / PUT / DELETE | `/:orgId/handbook/files/<path>` | 按相对路径访问单个文档；索引不可删除 |
+| GET | `/:orgId/file?path=<引用的路径>` | 组织消息里引用的文件，只读：须在手册、公共工作区或某位员工的工作区内，Project 配置和 Agent vault 一律拒绝 |
 | GET / POST | `/:orgId/calendar` | 全体员工的事件和运行状态 / 创建事件 |
 | GET / PUT / DELETE | `/:orgId/calendar/:agentId/:name` | 单个事件 |
 | GET / POST | `/:orgId/tickets` | 按列组织的看板，附无法解析的文件 / 创建工单 |
@@ -797,7 +798,7 @@ Benchmark 接口属于[自进化工作台](/self-evolution-workbench)，由它�
 | DELETE | `/:orgId/channels/:channelId/members/:principal` | 移除成员 |
 | GET / POST | `/:orgId/channels/:channelId/messages` | 一天的消息，附调用者的未读数和提及数 / 发送消息 |
 | POST | `/:orgId/channels/:channelId/read` | `{upTo}`：调用者在此频道的已读游标 |
-| GET | `/:orgId/finance` | 每名员工的花费（自身及沿汇报线累计）和每个工单的花费（沿 `Parent` 逐级汇总）、每日趋势和告警；`?period=yyyy-mm` |
+| GET | `/:orgId/finance` | 每名员工的花费（自身及沿汇报线累计）和每个工单的花费（沿 `Parent` 逐级汇总）、每日趋势、告警，以及组织的预算预警与暂停比例；`?period=yyyy-mm` |
 | GET | `/:orgId/sessions` | 组织的工位会话，以及按工单分组的工单会话。工位会话启用了消息绑定时，这一行也带上它的 `messagingChannel`，与会话自己的行一致 |
 
 ### 调用者身份

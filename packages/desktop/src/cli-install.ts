@@ -4,11 +4,17 @@
  *
  * It installs itself, at every launch, without asking — the CLI is part of what the app
  * is, and an update that left a stale command behind would point an old client at a new
- * server. Per platform (deb is absent on purpose: its postinst ships /usr/bin/penguin, see
- * build/linux/after-install.tpl):
- * - macOS: symlink /usr/local/bin/penguin → <app>/bin/penguin. The unprivileged write is
- *   tried first and an administrator prompt appears only where it actually fails, which on
- *   a Mac without Homebrew is where /usr/local/bin has to be created.
+ * server — and never asks for elevation while doing so: a first launch must not open with a
+ * password prompt nobody asked for. Per platform (deb is absent on purpose: its postinst
+ * ships /usr/bin/penguin, see build/linux/after-install.tpl):
+ * - macOS: symlink /usr/local/bin/penguin → <app>/bin/penguin. The launch tries the
+ *   unprivileged write only. Where it fails — on a Mac without Homebrew /usr/local/bin has to
+ *   be created, which needs root — the outcome is recorded as `needs-permission`, and the
+ *   page shows a dismissible banner offering the install (the host-command offer's `notice`,
+ *   see {@link cliCommandNotice}). The administrator prompt appears only when the person
+ *   asks: the application menu item, or the same host command from the page. A user-writable
+ *   directory was considered instead and rejected: macOS's default PATH holds none, and
+ *   putting ~/.local/bin on it means editing the user's shell startup files, per shell.
  * - Windows: append <app>\bin to the user PATH (HKCU\Environment) via reg.exe, idempotently
  *   and append-only; new terminals pick it up. No elevation is involved.
  * - Linux AppImage: write an executable ~/.local/bin/penguin wrapper that runs the AppImage
@@ -40,14 +46,15 @@ import {
   mergeWindowsUserPath,
 } from "./launcher.js";
 import type { CliInstallKind } from "./launcher.js";
+import type { HostCommandNotice } from "@prismshadow/penguin-library-setting/types";
+import { attemptDarwinLink } from "./cli-darwin.js";
 import {
-  isVolatileAppLocation,
+  cliCommandNoticeFor,
   readCliCommandState,
-  syncSymlink,
   syncWrapper,
   writeCliCommandState,
 } from "./cli-link.js";
-import type { CliCommandState, SyncResult } from "./cli-link.js";
+import type { CliAttempt as Attempt, SyncResult } from "./cli-link.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -72,54 +79,20 @@ export function currentCliInstallKind(): CliInstallKind | null {
   });
 }
 
-interface Attempt {
-  ok: boolean;
-  result: NonNullable<CliCommandState["lastResult"]>;
-  detail: string;
-  /** The user dismissed the administrator prompt: stop attempting automatically. */
-  declined?: boolean;
-}
-
-/** macOS: /usr/local/bin/penguin symlink, escalating via osascript only on EACCES/EPERM. */
-async function attemptDarwin(force: boolean): Promise<Attempt> {
-  const appPath = app.getAppPath();
-  if (isVolatileAppLocation(appPath, process.platform)) {
-    return {
-      ok: false,
-      result: "deferred",
-      detail: `The app is running from ${appPath}, which will not stay there. Move PenguinHarness to your Applications folder and open it from there; the command installs itself on that launch.`,
-    };
-  }
-  const desired = path.join(binDir(), "penguin");
-  const link = path.join(MAC_LINK_DIR, "penguin");
-  try {
-    const synced = syncSymlink(link, desired, force);
-    if (synced.action === "current") return { ok: true, result: "current", detail: synced.detail };
-    if (synced.action === "skipped") return { ok: false, result: "foreign", detail: synced.detail };
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code !== "EACCES" && code !== "EPERM") {
-      return { ok: false, result: "failed", detail: String(err) };
-    }
-    // Privileged retry — the common path on a Mac without Homebrew, where /usr/local/bin
-    // does not exist and creating it needs root. The command's quoting is the generator's
-    // job (launcher.ts): the bundle path comes off disk and may hold an apostrophe.
-    try {
+/**
+ * macOS: /usr/local/bin/penguin symlink (cli-darwin.ts). The osascript retry runs only when
+ * `elevate` is set — the person asked for the install.
+ */
+async function attemptDarwin(force: boolean, elevate: boolean): Promise<Attempt> {
+  return await attemptDarwinLink({
+    appPath: app.getAppPath(),
+    link: path.join(MAC_LINK_DIR, "penguin"),
+    force,
+    elevate,
+    escalate: async (desired, link) => {
       await execFileAsync("osascript", ["-e", adminSymlinkAppleScript(desired, link)]);
-    } catch (escalated) {
-      return {
-        ok: false,
-        result: "failed",
-        declined: true,
-        detail: `Administrator authorization was cancelled or failed, so ${link} was not created. Use "Install 'penguin' Command…" in the application menu to try again.\n${String(escalated)}`,
-      };
-    }
-  }
-  return {
-    ok: true,
-    result: "installed",
-    detail: `${link} now points at the app's bundled CLI. Run 'penguin' from any terminal.`,
-  };
+    },
+  });
 }
 
 /** Windows: idempotent, append-only HKCU\Environment PATH entry via reg.exe. */
@@ -200,10 +173,10 @@ function attemptAppImage(force: boolean): Attempt {
   };
 }
 
-async function attempt(kind: CliInstallKind, force: boolean): Promise<Attempt> {
+async function attempt(kind: CliInstallKind, force: boolean, elevate: boolean): Promise<Attempt> {
   switch (kind) {
     case "darwin":
-      return await attemptDarwin(force);
+      return await attemptDarwin(force, elevate);
     case "windows":
       return await attemptWindows();
     case "appimage":
@@ -211,7 +184,23 @@ async function attempt(kind: CliInstallKind, force: boolean): Promise<Attempt> {
   }
 }
 
-/** The record every attempt leaves; `declined` is the only field that changes later behaviour. */
+/** Who hears that an attempt was recorded: the shell re-announces its offers (main.ts). */
+const recordedListeners = new Set<() => void>();
+
+/**
+ * Calls `cb` after every recorded attempt, automatic or asked for. The offer of the install
+ * banner follows the record ({@link cliCommandNotice}), so whoever announces the host's
+ * commands to the page announces them again. Returns the unsubscribe.
+ */
+export function onCliCommandRecorded(cb: () => void): () => void {
+  recordedListeners.add(cb);
+  return () => recordedListeners.delete(cb);
+}
+
+/**
+ * The record every attempt leaves. `declined` is the field that changes later behaviour; a
+ * `needs-permission` result is what offers the install banner.
+ */
 function record(outcome: Attempt): void {
   writeCliCommandState(app.getPath("userData"), {
     version: 1,
@@ -220,6 +209,23 @@ function record(outcome: Attempt): void {
     detail: outcome.detail,
     at: new Date().toISOString(),
   });
+  for (const cb of recordedListeners) {
+    try {
+      cb();
+    } catch (err) {
+      log(`a listener failed: ${String(err)}`);
+    }
+  }
+}
+
+/**
+ * The words of the banner the page shows while the command waits for the person's
+ * permission, or null when there is nothing to offer. Read off the record, so it holds
+ * across launches until the install happens or the person declines the prompt.
+ */
+export function cliCommandNotice(): HostCommandNotice | null {
+  if (currentCliInstallKind() === null) return null;
+  return cliCommandNoticeFor(readCliCommandState(app.getPath("userData")));
 }
 
 /**
@@ -234,12 +240,14 @@ export async function ensureCliCommand(): Promise<void> {
     // A dismissed administrator prompt is a decision and is respected; nothing else here
     // is. In particular the pre-0.2.7 `cli-install-offered` marker is not read at all —
     // it was written before its dialog was answered, so it records the question, not a
-    // decline (writeCliCommandState removes it).
+    // decline (writeCliCommandState removes it). A decline recorded before launches stopped
+    // prompting keeps the meaning it had: the automatic attempt stays off.
     if (readCliCommandState(app.getPath("userData")).decision === "declined") {
       log("skipped: the administrator prompt was declined; use the application menu to retry");
       return;
     }
-    const outcome = await attempt(kind, false);
+    // Never elevated here: a launch that needs root records needs-permission instead.
+    const outcome = await attempt(kind, false, false);
     record(outcome);
     log(`${outcome.result}: ${outcome.detail.split("\n")[0]}`);
   } catch (err) {
@@ -261,9 +269,10 @@ function showResult(win: BrowserWindow | null, ok: boolean, detail: string): voi
 }
 
 /**
- * The menu item. Same install, but it reports every outcome and it is the one place a
- * `penguin` this app did not write can be replaced — with the user looking at what is
- * about to be overwritten. Invoking it also clears a previously declined prompt.
+ * The menu item (and the same host command from the page). Same install, but it reports
+ * every outcome, it is the one place the administrator prompt may appear, and it is the one
+ * place a `penguin` this app did not write can be replaced — with the user looking at what
+ * is about to be overwritten. Invoking it also clears a previously declined prompt.
  */
 export async function installCliCommand(win: BrowserWindow | null): Promise<void> {
   const kind = currentCliInstallKind();
@@ -271,7 +280,7 @@ export async function installCliCommand(win: BrowserWindow | null): Promise<void
     showResult(win, false, "This build has no bundled CLI to install (development run).");
     return;
   }
-  let outcome = await attempt(kind, false);
+  let outcome = await attempt(kind, false, true);
   if (outcome.result === "foreign") {
     const opts = {
       type: "warning" as const,
@@ -290,7 +299,7 @@ export async function installCliCommand(win: BrowserWindow | null): Promise<void
       showResult(win, false, `Left the existing command untouched.\n${outcome.detail}`);
       return;
     }
-    outcome = await attempt(kind, true);
+    outcome = await attempt(kind, true, true);
   }
   record(outcome);
   showResult(win, outcome.ok, outcome.detail);

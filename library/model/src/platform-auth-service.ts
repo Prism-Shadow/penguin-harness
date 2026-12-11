@@ -215,6 +215,7 @@ function platformCatalog(value: unknown, requireEnvelope: boolean): PlatformMode
       modelId,
       displayName,
       contextWindow: Number(contextWindow),
+      ...(maxOutputTokens !== undefined ? { maxOutputTokens: Number(maxOutputTokens) } : {}),
       supportsVision: model.supportsVision,
       // A Project stores the list price; the promotion travels apart, as the fraction.
       pricing: promotion?.listPricing ?? billed,

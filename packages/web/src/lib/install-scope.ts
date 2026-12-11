@@ -531,6 +531,12 @@ export const KEY_RULES: readonly KeyRule[] = [
   },
   {
     kind: "exact",
+    key: "penguin.hostNoticeDismissed",
+    scope: "browser",
+    why: "The desktop shell's notices closed in this browser, keyed by host command and the notice's words; they describe the machine, not a data root, and a wipe is not a request to show them again.",
+  },
+  {
+    kind: "exact",
     key: "penguin.lastOrgKey",
     scope: "install",
     why: "The organization last opened in company mode, as <projectId>/<orgId> of this root.",

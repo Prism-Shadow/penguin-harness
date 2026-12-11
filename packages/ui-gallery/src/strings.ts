@@ -2506,7 +2506,7 @@ export const zh = {
       openDetails: "详情",
       reportTitle: "请求失败详情",
       reportLead:
-        "这类失败多数来自模型服务或网络。如果你认为问题出在 PenguinHarness，欢迎到 GitHub 提交 issue，帮助改进这个开源项目。",
+        "这类失败多数来自模型服务或网络。如果问题出在 PenguinHarness，请到 GitHub 提交 issue。",
       reportCheck: "报告已去掉密钥一类的内容，发送前仍请检查有没有不想公开的信息。",
       reportLabel: "失败报告",
       copy: "复制",

@@ -285,6 +285,8 @@ describe("which picture an Agent is drawn with", () => {
   const CHART: OrgChartResponse = {
     ceoAgentId: "writer",
     employees: [employee("writer", "e1"), employee("reviewer"), employee("editor")],
+    budgetWarnRatio: 0.8,
+    budgetPauseRatio: 1,
   };
   const ORG = { projectId: "p1", orgId: "acme" } as OrganizationSummary;
   /** The open organization, as the company store hands it to its surfaces. */
