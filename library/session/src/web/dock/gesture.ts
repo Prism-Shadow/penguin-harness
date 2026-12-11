@@ -1,11 +1,10 @@
 /**
- * The dock's gesture and motion helpers: the pointer-drag state machine its header move, tab
- * drag and launcher drag share, the spring driver the launcher's ball rides on, the rubber band
- * it pulls against, the reduced-motion reading, and the scroll rule that folds the launcher's
- * fan. None of them draws anything. They lived in the UI package; the kit has no counterpart yet
- * (a P4 kit gap), so the dock keeps its own copy until one lands there.
+ * The dock's gesture helpers: the pointer-drag state machine its header move and tab drag share,
+ * and the rubber band the launcher's stored drag math pulls against. Neither draws anything.
+ * They lived in the UI package; the kit has no counterpart yet (a P4 kit gap), so the dock keeps
+ * its own copy until one lands there.
  */
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 
 // ------------------------------------------------------------------------------ pointer drag
@@ -129,158 +128,7 @@ export function usePointerDrag<T>(options: PointerDragOptions<T>): {
   );
 }
 
-// ---------------------------------------------------------------------------------- springs
-
-export interface SpringConfig {
-  /** Damping ratio: 1 = critically damped, no overshoot; <1 allows overshoot. */
-  damping: number;
-  /** Response time (seconds): how quickly it approaches the target. */
-  response: number;
-}
-
-/** Programmatic movement: critically damped, no overshoot. */
-export const SPRING_DEFAULT: SpringConfig = { damping: 1, response: 0.35 };
-/** A gesture release: with momentum, a slight bounce. */
-export const SPRING_MOMENTUM: SpringConfig = { damping: 0.8, response: 0.3 };
-
-/** One frame of semi-implicit Euler, in ≤8ms substeps, the frame clamped to 64ms. */
-function stepSpring(
-  value: number,
-  velocity: number,
-  target: number,
-  config: SpringConfig,
-  dtMs: number,
-): [number, number] {
-  const omega = (2 * Math.PI) / config.response;
-  const stiffness = omega * omega;
-  const dampingCoeff = 2 * config.damping * omega;
-  let x = value;
-  let v = velocity;
-  let remaining = Math.min(dtMs, 64);
-  while (remaining > 0) {
-    const dt = Math.min(remaining, 8) / 1000;
-    const accel = -stiffness * (x - target) - dampingCoeff * v;
-    v += accel * dt;
-    x += v * dt;
-    remaining -= 8;
-  }
-  return [x, v];
-}
-
-function isSettled(value: number, velocity: number, target: number): boolean {
-  return Math.abs(value - target) < 0.5 && Math.abs(velocity) < 5;
-}
-
-export interface SpringDriver {
-  /** Current rendered value (interrupt/takeover continues from here). */
-  readonly value: number;
-  animateTo(target: number, config: SpringConfig): void;
-  /** Gesture takeover: stops at the current value and returns [value, velocity]. */
-  stop(): [number, number];
-  /** Sets the value directly (drag tracking), cancelling any animation. */
-  set(value: number): void;
-  dispose(): void;
-}
-
-/** An rAF spring a gesture can interrupt at any frame and take over from where it is. */
-export function createSpringDriver(
-  initial: number,
-  onFrame: (value: number) => void,
-): SpringDriver {
-  let value = initial;
-  let velocity = 0;
-  let target = initial;
-  let config = SPRING_DEFAULT;
-  let raf = 0;
-  let lastT = 0;
-
-  const cancel = () => {
-    if (raf) cancelAnimationFrame(raf);
-    raf = 0;
-    lastT = 0;
-  };
-
-  const tick = (t: number) => {
-    const dt = lastT ? t - lastT : 16;
-    lastT = t;
-    [value, velocity] = stepSpring(value, velocity, target, config, dt);
-    if (isSettled(value, velocity, target)) {
-      value = target;
-      velocity = 0;
-      raf = 0;
-      lastT = 0;
-      onFrame(value);
-      return;
-    }
-    onFrame(value);
-    raf = requestAnimationFrame(tick);
-  };
-
-  return {
-    get value() {
-      return value;
-    },
-    animateTo(nextTarget, nextConfig) {
-      target = nextTarget;
-      config = nextConfig;
-      if (isSettled(value, velocity, target)) {
-        value = target;
-        velocity = 0;
-        onFrame(value);
-        return;
-      }
-      if (!raf) raf = requestAnimationFrame(tick);
-    },
-    stop() {
-      cancel();
-      return [value, velocity];
-    },
-    set(next) {
-      cancel();
-      value = next;
-      velocity = 0;
-      onFrame(value);
-    },
-    dispose: cancel,
-  };
-}
-
 /** iOS's rubber band: past a bound, `overshoot` px of pull moves the thing this far. */
 export function rubberband(overshoot: number, dimension: number, constant = 0.55): number {
   return (overshoot * dimension * constant) / (dimension + constant * Math.abs(overshoot));
-}
-
-// ------------------------------------------------------------------------- reduced motion
-
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
-
-function subscribeReducedMotion(onChange: () => void): () => void {
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return () => {};
-  const query = window.matchMedia(REDUCED_MOTION);
-  query.addEventListener?.("change", onChange);
-  return () => query.removeEventListener?.("change", onChange);
-}
-
-function readReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia(REDUCED_MOTION).matches
-  );
-}
-
-/** Whether the reader asked their system to reduce motion, as live state. */
-export function usePrefersReducedMotion(): boolean {
-  return useSyncExternalStore(subscribeReducedMotion, readReducedMotion, () => false);
-}
-
-// --------------------------------------------------------------------------------- scrolling
-
-/**
- * Whether a scroll on `target` can have moved `owner` (it scrolled an ancestor of it, or the
- * document): a panel hung off `owner` then folds rather than float away from it.
- */
-export function scrollMovesAnchor(target: Node | null, owner: Node | null): boolean {
-  if (owner === null || target === null) return true;
-  return typeof target.contains === "function" ? target.contains(owner) : true;
 }
