@@ -3345,6 +3345,8 @@ export const en: Strings = {
           ...failed.map((f) => `- ${f.specifier}: ${f.error}`),
         ].join("\n"),
       batch: {
+        /** The fold over what the download changes on the machine. */
+        impactTitle: "What this affects",
         headerReview: (count: number) => `Download ${count} ${count === 1 ? "plugin" : "plugins"}`,
         headerRunning: (current: number, total: number) =>
           `Downloading ${current}/${total} ${total === 1 ? "plugin" : "plugins"}…`,

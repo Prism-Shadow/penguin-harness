@@ -3552,6 +3552,8 @@ export const zh = {
           ...failed.map((f) => `- ${f.specifier}: ${f.error}`),
         ].join("\n"),
       batch: {
+        /** The fold over what the download changes on the machine. */
+        impactTitle: "会有什么影响",
         headerReview: (count: number) => `下载 ${count} 个插件`,
         headerRunning: (current: number, total: number) => `正在下载 ${current}/${total} 个插件…`,
         headerDone: (done: number, total: number) => `已安装 ${done}/${total} 个插件`,
