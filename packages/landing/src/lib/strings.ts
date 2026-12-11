@@ -130,22 +130,6 @@ export const zh = {
     altOss: "改用 OSS 镜像下载",
     checksums: "校验和（SHA256SUMS.desktop）",
     allReleases: "打开 GitHub 发布页",
-    /**
-     * First-launch FAQ. The macOS builds are Developer ID signed and notarized and the
-     * Windows installers are Authenticode signed, so those two platforms have nothing to
-     * unblock; the Linux AppImage's execute bit is the one item left, pre-expanded for a
-     * Linux visitor.
-     */
-    faq: {
-      title: "首次启动常见问题",
-      intro:
-        "macOS 安装包已由 Developer ID 签名并公证，Windows 安装程序已 Authenticode 签名，两个平台首次启动都无需额外放行；只有 Linux 是例外。",
-      linux: {
-        question: "Linux 双击 AppImage 没有反应？",
-        answer:
-          "浏览器下载的 AppImage 默认没有执行权限，赋权一次后即可正常启动（deb 包经包管理器安装，无此问题）：",
-      },
-    },
     cliHint: "只需要命令行或浏览器里的 Web 界面？",
     cliHintLink: "参见快速开始",
   },
