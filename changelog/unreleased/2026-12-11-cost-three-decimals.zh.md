@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `web`, `cli`
+- **PR:** [#2170](https://github.com/Prism-Shadow/penguin-harness/pull/2170)
 
 [English](2026-12-11-cost-three-decimals.md)
 
