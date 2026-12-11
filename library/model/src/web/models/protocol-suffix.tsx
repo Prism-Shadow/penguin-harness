@@ -1,41 +1,33 @@
 /**
- * The protocol control that lives INSIDE the right edge of the config dialog's base URL
- * field — it is the grey protocol-path suffix that field always had, promoted from a
- * passive label into the protocol picker itself.
+ * The protocol control at the end of a base URL field: the grey protocol path that field always
+ * showed, as the protocol picker itself.
  *
- * The suffix already displayed the very thing this control selects: the path the MMSP
- * client appends to the base URL (`/responses` / `/v1/messages` / `/chat/completions` /
- * `/v1beta/models` / `/stream`), which is one-to-one with the protocol clients it offers. So
- * protocol selection reuses that component rather than occupying a form row of their own: the
- * trigger keeps showing the live path, and clicking it opens a menu of the protocols
- * (PROTOCOL_CLIENT_TYPES; name as the row title, the appended path as its description) — the
- * manual override.
+ * The path is the one the MMSP client appends to the base URL (`/responses` / `/v1/messages` /
+ * `/chat/completions` / `/v1beta/models` / `/stream`), one to one with the protocols it offers.
+ * So the trigger keeps showing the live path, and pressing it opens a kit `DropdownMenu` of the
+ * protocols (PROTOCOL_CLIENT_TYPES), each a radio row with its name over the path it appends:
+ * the manual override.
  *
- * Selection only. The detect ACTION lives at the base URL field's top-right, next to its
- * label (per maintainer: same placement idiom as the API key field's "get API key" link),
- * because detection is gated on the API key and a disabled menu row cannot carry that
- * reason where the user is looking. This menu still *reflects* a run in progress — the
- * trigger spins, and an inconclusive run tints it amber — since the value being determined
- * is the one it displays.
+ * Selection only. The Detect action sits beside the field's label, where the reason it cannot
+ * run yet can be said; this menu reflects a run in progress (the chevron turns into a spinner)
+ * and one that found nothing (the trigger turns to the warning ink), since the value being
+ * determined is the one it shows. The words for either outcome go in a toast.
  *
- * Built on the shared Dropdown primitive in portal mode, which is what makes this safe
- * inside a Modal at phone widths: the panel is mounted on document.body at fixed viewport
- * coordinates (no ancestor overflow can clip it), clamped to stay on-screen, flipped up
- * when there is no room below, capped to the room it does have, and wired into the shared
- * Escape-layer stack plus arrow-key navigation.
- *
- * State is rendered without ever changing the trigger's width, so the in-field padding the
- * base URL input reserves for it never has to move: "detecting" swaps the chevron for a
- * spinner of the same box, and the warning state (nothing matched / detection failed) is
- * colour-only. The message itself goes in the base URL field's own text slot below — see
- * the call site — so no extra row appears in the happy path.
+ * It is drawn as an `InputGroupButton`, so it goes inside an `InputGroupAddon` at the field's
+ * end; the menu is the kit's, portalled, so a dialog at phone width never clips it.
  */
-import { useState } from "react";
-import { ChevronDown, Dropdown, Menu, MenuRadioItem, Spinner } from "@prismshadow/penguin-ui";
-// This menu is an OptionMenu by hand (its trigger lives inside the base URL field, which
-// OptionMenu cannot do), so it takes its rows from the Menu family rather than re-spelling
-// them — a change to the family reaches it.
-import { S, toneInk } from "@prismshadow/penguin-web/internal";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+  InputGroupButton,
+  Spinner,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { ChevronDownIcon } from "lucide-react";
+import { S } from "@prismshadow/penguin-web/internal";
 import { protocolPathForModel } from "./protocol-path";
 import { PROTOCOL_CLIENT_TYPES, type ProtocolClientType } from "./protocol-types";
 
@@ -44,7 +36,7 @@ function isPickerProtocol(value: string): value is ProtocolClientType {
   return (PROTOCOL_CLIENT_TYPES as readonly string[]).includes(value);
 }
 
-/** Whether the last detection run left something to warn about (drives the amber trigger). */
+/** Whether the last detection run left something to warn about (drives the warning ink). */
 export type ProtocolDetectTone = "ok" | "warn" | null;
 
 /**
@@ -58,6 +50,9 @@ export interface ProtocolFollowOption {
   description?: string;
   onPick: () => void;
 }
+
+/** The radio value of the follow row: no protocol id can take this form. */
+const FOLLOW = "\u0000follow";
 
 export function ProtocolSuffixMenu({
   value,
@@ -81,16 +76,15 @@ export function ProtocolSuffixMenu({
   value: ProtocolClientType | string | null;
   /** Trigger text: the live protocol path, or the "pick one" placeholder while unset. */
   path: string;
-  /** A detection run is in flight (started from the field's top-right button). */
+  /** A detection run is in flight (started from the field's Detect). */
   detecting: boolean;
-  /** `warn` paints the trigger amber (nothing matched / detection failed); the wording lives below the field. */
+  /** `warn` turns the trigger to the warning ink (nothing matched / detection failed). */
   tone: ProtocolDetectTone;
   follow?: ProtocolFollowOption | undefined;
   /** Closed to picks: a request that speaks the current protocol is running (the add-group import's fetch or save). */
   disabled?: boolean;
   onPick: (clientType: ProtocolClientType) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const stored = value !== null && !isPickerProtocol(value) ? value : null;
   // Unset reads as "not selected" everywhere it is announced, not as a default — unless there
   // is something to follow, which is then what null chose.
@@ -98,78 +92,80 @@ export function ProtocolSuffixMenu({
     value === null
       ? (follow?.label ?? S.models.protocolUnset)
       : (S.models.protocolNames[value] ?? value);
+  // With nothing chosen and nothing to follow, no row is checked.
+  const checked = value === null ? (follow !== undefined ? FOLLOW : "") : value;
+
+  const pick = (next: string) => {
+    if (next === FOLLOW) follow?.onPick();
+    else if (isPickerProtocol(next)) onPick(next);
+    // The stored row is what is already set: picking it changes nothing.
+  };
+
   return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      className="flex"
-      // Right-aligned under the field's right edge, where the trigger sits; Dropdown still
-      // clamps the panel into the viewport, so a phone-width dialog keeps every row on screen.
-      menuClass="w-72 max-w-[calc(100vw-2rem)] origin-top-right"
-      portal={{ direction: "down", align: "right" }}
-      button={
-        <button
-          type="button"
-          aria-haspopup="menu"
-          aria-expanded={open}
-          aria-label={`${S.models.protocol}: ${name}`}
-          data-tooltip={S.models.protocolTriggerTitle(name)}
-          data-tooltip-extra
-          disabled={disabled}
-          onClick={() => setOpen((v) => !v)}
-          className={
-            "flex items-center gap-1 rounded px-1 py-0.5 font-mono text-xs transition-colors duration-150 " +
-            "disabled:pointer-events-none disabled:opacity-60 " +
-            "hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-gray-400/30 dark:hover:bg-gray-800 " +
-            (tone === "warn"
-              ? `${toneInk.attention} hover:text-amber-700 dark:hover:text-amber-300`
-              : "text-gray-400 hover:text-gray-700 dark:hover:text-gray-200")
-          }
-        >
-          <span className="truncate">{path}</span>
-          {/* Same 10px box as the chevron it replaces: switching to the busy state must not
-              resize the trigger, or the input's reserved padding would jump mid-detection. */}
-          {detecting ? <Spinner size="xs" label={S.models.detecting} /> : <ChevronDown size={10} />}
-        </button>
-      }
-    >
-      <Menu density="sm">
-        {follow !== undefined && (
-          <MenuRadioItem
-            checked={value === null}
-            onSelect={() => {
-              setOpen(false);
-              follow.onPick();
-            }}
-            label={follow.label}
-            description={follow.description}
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        disabled={disabled}
+        render={
+          <InputGroupButton
+            aria-label={`${S.models.protocol}: ${name}`}
+            className={cn("font-mono", tone === "warn" ? "text-warning" : "text-muted-foreground")}
           />
+        }
+      >
+        <span className="truncate">{path}</span>
+        {detecting ? <Spinner aria-label={S.models.detecting} /> : <ChevronDownIcon />}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-72">
+        <DropdownMenuRadioGroup value={checked} onValueChange={(next) => pick(String(next))}>
+          {follow !== undefined && (
+            <ProtocolRow value={FOLLOW} label={follow.label} description={follow.description} />
+          )}
+          {stored !== null && (
+            <ProtocolRow
+              value={stored}
+              label={S.models.protocolNames[stored] ?? stored}
+              path={protocolPathForModel("custom", stored)}
+            />
+          )}
+          {PROTOCOL_CLIENT_TYPES.map((t) => (
+            <ProtocolRow
+              key={t}
+              value={t}
+              label={S.models.protocolNames[t] ?? t}
+              // The path this protocol appends: the string the trigger shows, so the menu
+              // explains what the end of the field means.
+              path={protocolPathForModel("custom", t)}
+            />
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** One row of the menu: the protocol's name over the path it appends, or a plain description. */
+function ProtocolRow({
+  value,
+  label,
+  path,
+  description,
+}: {
+  value: string;
+  label: string;
+  path?: string;
+  description?: string | undefined;
+}) {
+  const second = path ?? description;
+  return (
+    <DropdownMenuRadioItem value={value} closeOnClick className="items-start">
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span>{label}</span>
+        {second !== undefined && (
+          <span className={cn("text-xs text-muted-foreground", path !== undefined && "font-mono")}>
+            {second}
+          </span>
         )}
-        {stored !== null && (
-          <MenuRadioItem
-            checked
-            onSelect={() => setOpen(false)}
-            label={S.models.protocolNames[stored] ?? stored}
-            description={
-              <span className="font-mono">{protocolPathForModel("custom", stored)}</span>
-            }
-          />
-        )}
-        {PROTOCOL_CLIENT_TYPES.map((t) => (
-          <MenuRadioItem
-            key={t}
-            checked={t === value}
-            onSelect={() => {
-              setOpen(false);
-              onPick(t);
-            }}
-            label={S.models.protocolNames[t] ?? t}
-            // The path this protocol appends: the same string the trigger shows, so the menu
-            // explains what the suffix in the field means.
-            description={<span className="font-mono">{protocolPathForModel("custom", t)}</span>}
-          />
-        ))}
-      </Menu>
-    </Dropdown>
+      </span>
+    </DropdownMenuRadioItem>
   );
 }

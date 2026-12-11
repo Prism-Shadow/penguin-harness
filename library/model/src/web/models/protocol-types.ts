@@ -73,18 +73,6 @@ export function protocolSelectorValue(clientType: string): ProtocolClientType | 
   return Object.hasOwn(PROTOCOL_ALIASES, t) ? PROTOCOL_ALIASES[t]! : "openai-chat";
 }
 
-/**
- * Monospace display width in `ch` units, counting wide (CJK) glyphs as two. The base URL
- * input reserves right padding for whatever the suffix renders; `.length` is exact for the
- * ASCII protocol paths but halves the reservation for a localized placeholder, which would
- * let the typed URL slide under it.
- */
-export function displayWidthCh(text: string): number {
-  let width = 0;
-  for (const ch of text) width += ch.codePointAt(0)! > 0x2e7f ? 2 : 1;
-  return width;
-}
-
 /** A base URL detection can probe: absolute http(s) (mirrors the server-side check; anything else 400s). */
 export function detectableBaseUrl(baseUrl: string): boolean {
   try {

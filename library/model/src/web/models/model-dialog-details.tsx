@@ -13,9 +13,16 @@
  * disabled while a field is wrong, so a wrong field inside the closed fold opens it: Save is never
  * held back by an error the reader cannot see.
  */
-import { useId, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import { Chevron, ICON_GAP, ICON_SIZE } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  FieldGroup,
+} from "@prismshadow/penguin-kit";
+import { ChevronRightIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** A block of a model dialog below its identity fields. */
@@ -94,9 +101,10 @@ export function foldedErrors(
 }
 
 /**
- * The fold itself: a ruled row naming itself, with the app's one collapse chevron, over a panel
- * that stays in the DOM and is `hidden` while closed (the WAI-ARIA disclosure pattern, so its
- * `aria-controls` always resolves). Inline flow — no portal. The open state is the dialog's.
+ * The fold itself: a kit `Collapsible` whose trigger is a quiet ghost button with a turning
+ * chevron, over a panel that stays in the DOM and is `hidden` while closed (`keepMounted`), so
+ * the fields inside keep their state and the trigger's `aria-controls` always resolves. The open
+ * state is the dialog's.
  */
 export function DetailsFold({
   open,
@@ -107,22 +115,18 @@ export function DetailsFold({
   onToggle: () => void;
   children: ReactNode;
 }) {
-  const panelId = useId();
   return (
-    <div className="border-t border-gray-200 pt-2 dark:border-gray-800">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={panelId}
-        onClick={onToggle}
-        className={`flex items-center ${ICON_GAP.tight} rounded-sm text-xs font-semibold text-gray-600 transition-colors duration-150 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100`}
+    // p4: Fold
+    <Collapsible open={open} onOpenChange={onToggle} className="flex flex-col gap-4">
+      <CollapsibleTrigger
+        render={<Button type="button" variant="ghost" size="sm" className="-ml-2 self-start" />}
       >
-        <Chevron open={open} size={ICON_SIZE.chevronDense} />
+        <ChevronRightIcon className="motion-chevron group-data-panel-open/button:rotate-90" />
         {S.models.details}
-      </button>
-      <div id={panelId} hidden={!open} className="space-y-3 pt-3">
-        {children}
-      </div>
-    </div>
+      </CollapsibleTrigger>
+      <CollapsibleContent keepMounted>
+        <FieldGroup>{children}</FieldGroup>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
