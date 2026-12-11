@@ -211,12 +211,6 @@ function world(): World {
 async function openFinder(opts: { machineId?: string | null; workspace?: string } = {}) {
   const onChoose = vi.fn();
   vi.stubGlobal("EventSource", SilentEventSource);
-  // jsdom has no `matchMedia`; the kit asks it whether the window is a phone's.
-  vi.stubGlobal("matchMedia", () => ({
-    matches: false,
-    addEventListener() {},
-    removeEventListener() {},
-  }));
   await mount(
     h(
       AuthProvider,

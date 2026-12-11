@@ -133,7 +133,6 @@ import {
   TooltipTrigger,
   cn,
   toast,
-  useIsMobile,
 } from "@prismshadow/penguin-kit";
 import {
   api,
@@ -251,6 +250,9 @@ function isMacPlatform(): boolean {
 }
 
 /** A touch screen has no double-click to open with, so a tap opens a folder there. */
+/** The finder's context-menu areas: the places column, the same places in the phone's sheet, the list. */
+type MenuArea = "places" | "sheet" | "list";
+
 /** A folder's row in the list, by its path. */
 function rowOf(list: HTMLElement | null, path: string): HTMLElement | null {
   return list?.querySelector<HTMLElement>(`[data-finder-path="${CSS.escape(path)}"]`) ?? null;
@@ -345,7 +347,6 @@ export function WorkspaceFinder({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   /** Bumped to undo a selection the command made on its own (see the list's `value`). */
   const [commandResync, setCommandResync] = useState(0);
-  const isMobile = useIsMobile();
   const typed = useRef({ text: "", at: 0 });
   /** Bumped by every Quick access edit, so the stored edits are read again. */
   const [quickAccessVersion, setQuickAccessVersion] = useState(0);
@@ -356,7 +357,7 @@ export function WorkspaceFinder({
    */
   const [menuTarget, setMenuTarget] = useState<FinderMenuTarget | null>(null);
   /** Which area's menu is up: each area is its own menu, so only one of them may show it. */
-  const [menuArea, setMenuArea] = useState<"places" | "list" | null>(null);
+  const [menuArea, setMenuArea] = useState<MenuArea | null>(null);
   /** The place row a menu opened on: Escape hands focus back to its button. */
   const menuPlace = useRef<HTMLElement | null>(null);
   /**
@@ -1761,14 +1762,14 @@ export function WorkspaceFinder({
     });
 
   /** A context-menu area: the places column, or the list. One target, one open menu. */
-  const contextArea = (area: "places" | "list", children: ReactNode, className?: string) => (
+  const contextArea = (area: MenuArea, children: ReactNode, className?: string) => (
     <ContextMenu
       open={menuArea === area}
       onOpenChange={(next) => {
         setMenuArea((cur) => (next ? area : cur === area ? null : cur));
         // A place's menu hands focus back to that place; the list's, to the filter.
         if (!next) {
-          const at = area === "places" ? menuPlace.current?.querySelector("button") : null;
+          const at = area !== "list" ? menuPlace.current?.querySelector("button") : null;
           (at ?? filterRef.current)?.focus({ preventScroll: true });
         }
       }}
@@ -1913,25 +1914,24 @@ export function WorkspaceFinder({
         <div onKeyDown={onKeyDown} className="flex min-h-0 flex-1 flex-col">
           {toolbar}
           <div className="flex min-h-0 flex-1">
-            {!isMobile &&
-              contextArea(
-                "places",
-                <nav aria-label={title} className="h-full overflow-y-auto p-2">
-                  {places}
-                </nav>,
-                "w-56 shrink-0 border-e bg-sidebar",
-              )}
+            {contextArea(
+              "places",
+              <nav aria-label={title} className="h-full overflow-y-auto p-2">
+                {places}
+              </nav>,
+              "w-56 shrink-0 border-e bg-sidebar max-md:hidden",
+            )}
             {listPane}
           </div>
         </div>
         {/* On a phone the places are a sheet from the start edge, opened from the toolbar. */}
-        <Sheet open={isMobile && sidebarOpen} onOpenChange={setSidebarOpen}>
+        <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
           <SheetContent side="left" className="w-72 p-0">
             <SheetHeader>
               <SheetTitle>{f.sidebar}</SheetTitle>
             </SheetHeader>
             {contextArea(
-              "places",
+              "sheet",
               <nav aria-label={title} className="p-2">
                 {places}
               </nav>,
