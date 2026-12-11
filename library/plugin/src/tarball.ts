@@ -305,12 +305,38 @@ export async function extractTarballToDirectory(
     };
     const fileStream = tracked(createReadStream(filePath));
 
+    // Backpressure has one owner, the feed loop at the bottom: it hands the parser one chunk of
+    // the archive at a time and, before the next, waits until the parser and every file being
+    // written have room again. A write stream that fills up on its file's last chunk is ended at
+    // once and never emits 'drain' (Node emits it only while a stream is not ending), so its
+    // 'finish' or 'close' gives the room back too; waiting on that 'drain' alone left the archive
+    // unread with nothing pending, and a CLI process exited 0 with the install never sent.
+    const fullStreams = new Set<WriteStream>();
+    let parserFull = false;
+    let wake: (() => void) | null = null;
+    const nudge = () => {
+      const waiting = wake;
+      wake = null;
+      waiting?.();
+    };
+    const room = async () => {
+      while (!settled && (parserFull || fullStreams.size > 0)) {
+        await new Promise<void>((done) => {
+          wake = done;
+        });
+      }
+    };
+    const roomFor = (ws: WriteStream) => {
+      if (fullStreams.delete(ws)) nudge();
+    };
+
     const fail = (err: TarballError) => {
       if (settled) return;
       settled = true;
       fileStream.destroy();
       for (const ws of openStreams) ws.destroy();
       openStreams.clear();
+      nudge();
       afterClose(() => reject(err));
     };
 
@@ -414,9 +440,8 @@ export async function extractTarballToDirectory(
         openStreams.add(ws);
         pendingWrites += 1;
 
-        ws.on("drain", () => {
-          if (!settled) fileStream.resume();
-        });
+        ws.on("drain", () => roomFor(ws));
+        ws.on("close", () => roomFor(ws));
         ws.on("error", (err) => {
           openStreams.delete(ws);
           const mapped = mapTarError(err, gzipped);
@@ -425,6 +450,7 @@ export async function extractTarballToDirectory(
         });
         ws.on("finish", () => {
           openStreams.delete(ws);
+          roomFor(ws);
           pendingWrites -= 1;
           maybeFinish();
         });
@@ -441,9 +467,7 @@ export async function extractTarballToDirectory(
           if (isManifest && manifestChunks !== null) {
             manifestChunks.push(Buffer.from(chunk));
           }
-          if (!ws.write(chunk)) {
-            fileStream.pause();
-          }
+          if (!ws.write(chunk)) fullStreams.add(ws);
         });
         entry.on("end", () => {
           if (!settled) ws.end();
@@ -452,16 +476,30 @@ export async function extractTarballToDirectory(
     });
 
     parser.on("error", (err: unknown) => fail(mapTarError(err, gzipped)));
+    parser.on("drain", () => {
+      parserFull = false;
+      nudge();
+    });
     parser.on("end", () => {
       parserEnded = true;
       maybeFinish();
     });
-    fileStream.on("error", (err: unknown) => {
+
+    const feed = async () => {
+      for await (const chunk of fileStream) {
+        if (settled) return;
+        parserFull = !parser.write(chunk as Buffer);
+        await room();
+      }
+      if (!settled) parser.end();
+    };
+    feed().catch((err: unknown) => {
+      // A refusal destroyed the file stream mid-read; that refusal is the answer.
+      if (settled) return;
       const mapped = mapTarError(err, gzipped);
       parser.abort(mapped);
       fail(mapped);
     });
-    fileStream.pipe(parser as unknown as NodeJS.WritableStream);
   });
 }
 
