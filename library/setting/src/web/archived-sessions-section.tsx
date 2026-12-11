@@ -20,27 +20,46 @@
  *   machine that could not be read is named in one muted line above the list.
  * - Every delete asks first, with the count — the only red on the page; unarchive does not ask.
  *
- * The page's state and every request live in archived-sessions-state.ts; this renders it.
+ * The page's state and every request live in archived-sessions-state.ts; this renders it, on the
+ * kit's parts.
  */
 import { useEffect, useState } from "react";
 import type { ArchivedSessionGroup, SessionInfo } from "@prismshadow/penguin-server/api";
 import {
-  Pill,
+  Alert,
+  AlertDescription,
+  Badge,
   Button,
   Checkbox,
-  ConfirmModal,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  MoreRow,
-  Pager,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPageField,
+  PaginationPrevious,
   SearchInput,
-  Select,
-  SettingsEmpty,
+  Skeleton,
   Spinner,
-  FailureText,
-  Waiting,
-} from "@prismshadow/penguin-ui";
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  Truncate,
+} from "@prismshadow/penguin-kit";
+import { ArchiveIcon, FolderIcon, Trash2Icon } from "lucide-react";
+// The failure's words with its report action after them: the renderer `failureNode` uses, for a
+// failure the store already holds as a `Failure` rather than as the error it came from.
+import { FailureText } from "@prismshadow/penguin-ui";
 import { useStore } from "zustand/react";
 import {
   formatDateTime,
@@ -51,7 +70,6 @@ import {
   S,
   projectDisplayName,
   useProject,
-  Truncated,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { pageCountOf } from "./archived-sessions-paging";
@@ -69,12 +87,16 @@ import {
   type ArchiveTarget,
   type GroupRows,
 } from "./archived-sessions-state";
+import { ChoiceSelect, ConfirmDialog } from "./settings-kit";
 
 /** How long typing in the search box rests before the page reads again. */
 const SEARCH_DEBOUNCE_MS = 250;
 
 /** The source filter's choices, in the order the menu lists them. */
 const SOURCES = ["user", "api", "schedule", "cli", "workbench"] as const;
+type Source = (typeof SOURCES)[number];
+/** A picker's "no filter" choice: not a source, and not a Project id (those never hold "*"). */
+const ALL = "*";
 
 /** A delete waiting for its confirm: what it removes, and how many. */
 interface PendingDelete {
@@ -82,6 +104,17 @@ interface PendingDelete {
   count: number;
   /** One conversation's title, when the delete names one row: the confirm then reads like the chat's own. */
   title?: string;
+}
+
+/** Rows standing in for a list on its way: the rows' own height, so nothing moves when they land. */
+function WaitingRows({ rows }: { rows: number }) {
+  return (
+    <div aria-busy className="flex flex-col gap-1">
+      {Array.from({ length: Math.max(rows, 1) }, (_, i) => (
+        <Skeleton key={i} className="h-12 w-full" />
+      ))}
+    </div>
+  );
 }
 
 export function ArchivedSessionsSection() {
@@ -143,56 +176,48 @@ export function ArchivedSessionsSection() {
     // The page fills the dialog's pane and scrolls its list itself, below the controls; the
     // list's 4px inset keeps the focus rings of its edge controls inside the box that clips it.
     <section className="flex h-full min-h-0 flex-col gap-4">
-      <div className="shrink-0 space-y-3">
+      <div className="flex shrink-0 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <SearchInput
-            size="sm"
-            icon
             value={q}
-            onChange={setQ}
+            onValueChange={setQ}
             placeholder={S.archivedSessions.search}
             aria-label={S.archivedSessions.search}
             autoFocus={autoFocus}
-            className="min-w-0 basis-full sm:flex-1 sm:basis-auto"
+            className="h-8 min-w-0 basis-full sm:flex-1 sm:basis-auto"
           />
-          <Select
-            size="sm"
+          {/* ALL stands for "every source" / "every Project" inside the pickers; the filters hold null. */}
+          <ChoiceSelect<typeof ALL | Source>
             aria-label={S.archivedSessions.sourceFilter}
-            value={source ?? ""}
-            onChange={(e) =>
-              setSource(e.target.value === "" ? null : (e.target.value as (typeof SOURCES)[number]))
-            }
-            className="min-w-0 flex-1 sm:w-36 sm:flex-none"
-          >
-            <option value="">{S.archivedSessions.allSources}</option>
-            {SOURCES.map((s) => (
-              <option key={s} value={s}>
-                {S.chat.sessionSource[s]}
-              </option>
-            ))}
-          </Select>
-          <Select
-            size="sm"
+            value={source ?? ALL}
+            options={[
+              { value: ALL, label: S.archivedSessions.allSources },
+              ...SOURCES.map((s) => ({ value: s, label: S.chat.sessionSource[s] })),
+            ]}
+            onChange={(next) => setSource(next === ALL ? null : next)}
+            className="flex-1 sm:w-36 sm:flex-none"
+          />
+          <ChoiceSelect
             aria-label={S.archivedSessions.projectFilter}
-            value={projectId ?? ""}
-            onChange={(e) => setProjectId(e.target.value === "" ? null : e.target.value)}
-            className="min-w-0 flex-1 sm:w-44 sm:flex-none"
-          >
-            <option value="">{S.archivedSessions.allProjects}</option>
-            {projects.map((p) => (
-              <option key={p.projectId} value={p.projectId}>
-                {projectDisplayName(p)}
-              </option>
-            ))}
-          </Select>
+            value={projectId ?? ALL}
+            options={[
+              { value: ALL, label: S.archivedSessions.allProjects },
+              ...projects.map((p) => ({ value: p.projectId, label: projectDisplayName(p) })),
+            ]}
+            onChange={(next) => setProjectId(next === ALL ? null : next)}
+            className="flex-1 sm:w-44 sm:flex-none"
+          />
         </div>
 
         {choosing && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-y border-line-muted py-2">
-            <span className="text-sm font-medium">{S.archivedSessions.selected(chosen)}</span>
-            <div className="flex items-center gap-2">
+          <Item variant="muted" size="sm" className="flex-wrap">
+            <ItemContent>
+              <ItemTitle>{S.archivedSessions.selected(chosen)}</ItemTitle>
+            </ItemContent>
+            <ItemActions className="flex-wrap">
               <Button
                 size="sm"
+                variant="outline"
                 disabled={state.busy}
                 onClick={() => void store.getState().unarchive({ kind: "selection" })}
               >
@@ -200,46 +225,53 @@ export function ArchivedSessionsSection() {
               </Button>
               <Button
                 size="sm"
+                variant="outline"
                 disabled={state.busy}
                 onClick={() => askDelete({ kind: "selection" })}
               >
                 {S.common.delete}
               </Button>
-            </div>
-            <button
-              type="button"
-              onClick={() => store.getState().clearSelection()}
-              className="text-xs text-fg-muted transition-colors duration-150 hover:text-fg"
-            >
-              {S.archivedSessions.clearSelection}
-            </button>
-          </div>
+              <Button size="sm" variant="ghost" onClick={() => store.getState().clearSelection()}>
+                {S.archivedSessions.clearSelection}
+              </Button>
+            </ItemActions>
+          </Item>
         )}
 
         {state.unreachable.length > 0 && (
-          <p className="text-xs text-fg-muted">
-            {S.archivedSessions.unreachable(state.unreachable)}
-          </p>
+          <Alert variant="warning">
+            <AlertDescription>{S.archivedSessions.unreachable(state.unreachable)}</AlertDescription>
+          </Alert>
         )}
       </div>
 
       <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
         {state.groups === null ? (
-          <Waiting rows={4} />
+          <WaitingRows rows={4} />
         ) : state.groups.length === 0 ? (
-          <SettingsEmpty>
-            {state.error !== null ? (
-              <FailureText
-                failure={{ ...state.error, text: S.archivedSessions.loadFailed(state.error.text) }}
-              />
-            ) : filtered ? (
-              S.archivedSessions.noMatches
-            ) : (
-              S.archivedSessions.empty
-            )}
-          </SettingsEmpty>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <ArchiveIcon />
+              </EmptyMedia>
+              <EmptyDescription>
+                {state.error !== null ? (
+                  <FailureText
+                    failure={{
+                      ...state.error,
+                      text: S.archivedSessions.loadFailed(state.error.text),
+                    }}
+                  />
+                ) : filtered ? (
+                  S.archivedSessions.noMatches
+                ) : (
+                  S.archivedSessions.empty
+                )}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
-          <div className="space-y-6">
+          <div className="flex flex-col gap-6">
             {groups.map((group) => (
               <ArchiveGroup
                 key={groupKey(group)}
@@ -257,17 +289,20 @@ export function ArchivedSessionsSection() {
               />
             ))}
             {hiddenGroups > 0 && (
-              <MoreRow
-                label={S.archivedSessions.moreGroups(hiddenGroups)}
-                ariaLabel={S.archivedSessions.moreGroups(hiddenGroups)}
+              <Button
+                size="sm"
+                variant="ghost"
+                className="self-center text-muted-foreground"
                 onClick={() => void store.getState().showMoreGroups()}
-              />
+              >
+                {S.archivedSessions.moreGroups(hiddenGroups)}
+              </Button>
             )}
           </div>
         )}
       </div>
 
-      <ConfirmModal
+      <ConfirmDialog
         open={pendingDelete !== null}
         title={
           pendingDelete?.title !== undefined
@@ -280,14 +315,12 @@ export function ArchivedSessionsSection() {
         onClose={() => (state.busy ? undefined : setPendingDelete(null))}
         onConfirm={deletePending}
       >
-        <p className="text-sm text-fg-muted">
-          {pendingDelete === null
-            ? ""
-            : pendingDelete.title !== undefined
-              ? S.chat.deleteSessionConfirm(pendingDelete.title)
-              : S.archivedSessions.deleteConfirm(pendingDelete.count)}
-        </p>
-      </ConfirmModal>
+        {pendingDelete === null
+          ? ""
+          : pendingDelete.title !== undefined
+            ? S.chat.deleteSessionConfirm(pendingDelete.title)
+            : S.archivedSessions.deleteConfirm(pendingDelete.count)}
+      </ConfirmDialog>
     </section>
   );
 }
@@ -333,50 +366,50 @@ function ArchiveGroup({
   });
   const page = rows?.page ?? 0;
   const pageCount = pageCountOf(group.count, page);
+  const turning = rows?.turning === true;
+  const heading = (
+    <h3 className="min-w-0 flex-1 truncate text-sm font-medium">
+      {group.projectName}
+      <span className="px-1.5 text-muted-foreground">›</span>
+      {workspace}
+      {machine !== null && (
+        <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+          {S.chat.machineTag(machine)}
+        </span>
+      )}
+    </h3>
+  );
   return (
     <section>
       <div className="flex items-center gap-2 pb-1.5">
-        <GlyphIcon
-          d={ICONS.folder}
-          size={ICON_SIZE.groupHeaderGlyph}
-          className="shrink-0 text-fg-subtle"
-        />
-        <h3
-          className="min-w-0 flex-1 truncate text-sm font-medium"
+        <FolderIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+        {temp ? (
+          heading
+        ) : (
           // The heading names the directory by its basename; the path behind it is nowhere else
           // on this page — and a path means a directory only on the machine it is on.
-          {...(temp
-            ? {}
-            : {
-                "data-tooltip": nameOnMachine(group.workspace, machine),
-                "data-tooltip-extra": true,
-              })}
-        >
-          {group.projectName}
-          <span className="px-1.5 text-fg-subtle">›</span>
-          {workspace}
-          {machine !== null && (
-            <span className="ml-1.5 text-xs font-normal text-fg-subtle">
-              {S.chat.machineTag(machine)}
-            </span>
-          )}
-        </h3>
-        <span className="shrink-0 text-xs text-fg-muted">
+          <Tooltip>
+            <TooltipTrigger render={heading} />
+            <TooltipContent>{nameOnMachine(group.workspace, machine)}</TooltipContent>
+          </Tooltip>
+        )}
+        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
           {S.archivedSessions.count(group.count)}
         </span>
-        <button
-          type="button"
+        <Button
+          size="xs"
+          variant="ghost"
+          className="shrink-0 text-muted-foreground"
           disabled={busy}
           onClick={onToggleAll}
-          className="shrink-0 text-xs text-fg-muted transition-colors duration-150 hover:text-fg disabled:opacity-60"
         >
           {allChosen ? S.archivedSessions.deselectAll : S.archivedSessions.selectAll}
-        </button>
+        </Button>
       </div>
       {rows === undefined || (rows.loading && shown.length === 0) ? (
-        <Waiting rows={Math.min(group.count, 3)} />
+        <WaitingRows rows={Math.min(group.count, 3)} />
       ) : (
-        <ul className="divide-y divide-line-muted border-t border-line-muted">
+        <ItemGroup>
           {shown.map((s) => (
             <ArchiveRow
               key={s.sessionId}
@@ -391,16 +424,45 @@ function ArchiveGroup({
               }
             />
           ))}
-        </ul>
+        </ItemGroup>
       )}
       {pageCount > 1 && (
-        <Pager
-          page={page}
-          pageCount={pageCount}
-          onChange={onPage}
-          disabled={rows?.turning === true}
-          className="mt-1"
-        />
+        // Steps and position only: a group's pages are turned one at a time, and both steps wait
+        // while the next page loads.
+        <Pagination className="mt-1">
+          <PaginationContent>
+            <PaginationItem>
+              <PaginationPrevious
+                text=""
+                size="icon-sm"
+                aria-label={S.common.previousPage}
+                // kit-native: the kit's compact pager (pagination-compact) turns pages held in state with a button step
+                render={<button type="button" />}
+                disabled={turning || page <= 0}
+                onClick={() => onPage(page - 1)}
+              />
+            </PaginationItem>
+            <PaginationItem>
+              <PaginationPageField
+                page={page + 1}
+                pageCount={pageCount}
+                disabled={turning}
+                onPageChange={(typed) => onPage(typed - 1)}
+              />
+            </PaginationItem>
+            <PaginationItem>
+              <PaginationNext
+                text=""
+                size="icon-sm"
+                aria-label={S.common.nextPage}
+                // kit-native: the kit's compact pager (pagination-compact) turns pages held in state with a button step
+                render={<button type="button" />}
+                disabled={turning || page >= pageCount - 1}
+                onClick={() => onPage(page + 1)}
+              />
+            </PaginationItem>
+          </PaginationContent>
+        </Pagination>
       )}
     </section>
   );
@@ -412,7 +474,7 @@ function ArchiveGroup({
  * keep its row's box painted beside the hovered row's after nothing is chosen any more.
  */
 const BOX_AT_REST =
-  "opacity-0 transition-opacity duration-150 group-hover:opacity-100 has-[:focus-visible]:opacity-100 [@media(hover:none)]:opacity-100";
+  "opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100";
 
 /** A row: the box, the title and the time with its marks, then delete and Unarchive. */
 function ArchiveRow({
@@ -436,38 +498,55 @@ function ArchiveRow({
   // Every row names where it came from: a program's source, or a person's conversation.
   const source = programSource(s) ?? "user";
   return (
-    <li className="group flex items-center gap-3 py-2.5">
-      <Checkbox
-        checked={selected}
-        onChange={onToggle}
-        aria-label={S.archivedSessions.select(title)}
-        className={selected || choosing ? "" : BOX_AT_REST}
-      />
-      <div className="min-w-0 flex-1">
-        <div className="flex min-w-0 items-center gap-1.5 text-sm">
-          <Truncated text={title} className="min-w-0" />
-          <Pill tone="neutral">{S.chat.sessionSource[source]}</Pill>
+    <Item size="sm" className="group">
+      <ItemMedia>
+        <Checkbox
+          checked={selected}
+          onCheckedChange={onToggle}
+          aria-label={S.archivedSessions.select(title)}
+          className={selected || choosing ? "" : BOX_AT_REST}
+        />
+      </ItemMedia>
+      <ItemContent className="min-w-0">
+        <ItemTitle className="w-full min-w-0">
+          <Truncate className="min-w-0">{title}</Truncate>
+          <Badge variant="secondary">{S.chat.sessionSource[source]}</Badge>
           {(s.status === "running" || s.status === "compacting") && (
-            <span className="shrink-0" data-tooltip={S.archivedSessions.running}>
-              <Spinner size="sm" tone="success" label={S.archivedSessions.running} />
-            </span>
+            <Tooltip>
+              <TooltipTrigger render={<span className="inline-flex shrink-0" />}>
+                <Spinner
+                  aria-label={S.archivedSessions.running}
+                  className="size-3.5 text-success"
+                />
+              </TooltipTrigger>
+              <TooltipContent>{S.archivedSessions.running}</TooltipContent>
+            </Tooltip>
           )}
-        </div>
-        <p className="mt-0.5 text-xs text-fg-muted">{formatDateTime(s.lastActiveAt)}</p>
-      </div>
-      <button
-        type="button"
-        data-tooltip={S.common.delete}
-        aria-label={`${S.common.delete} · ${title}`}
-        disabled={busy}
-        onClick={onDelete}
-        className="flex h-7 w-7 shrink-0 items-center justify-center text-fg-subtle transition-colors duration-150 hover:text-fg disabled:opacity-60"
-      >
-        <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
-      </button>
-      <Button size="sm" disabled={busy} onClick={onUnarchive} className="shrink-0">
-        {S.chat.unarchiveSession}
-      </Button>
-    </li>
+        </ItemTitle>
+        <ItemDescription>{formatDateTime(s.lastActiveAt)}</ItemDescription>
+      </ItemContent>
+      <ItemActions>
+        {/* Named with the row's title; the tooltip says the verb alone, which is what the icon is. */}
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={`${S.common.delete} · ${title}`}
+                disabled={busy}
+                onClick={onDelete}
+              />
+            }
+          >
+            <Trash2Icon />
+          </TooltipTrigger>
+          <TooltipContent>{S.common.delete}</TooltipContent>
+        </Tooltip>
+        <Button size="sm" variant="outline" disabled={busy} onClick={onUnarchive}>
+          {S.chat.unarchiveSession}
+        </Button>
+      </ItemActions>
+    </Item>
   );
 }
