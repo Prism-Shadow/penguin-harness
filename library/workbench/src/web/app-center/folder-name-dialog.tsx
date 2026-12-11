@@ -4,7 +4,20 @@
  * asks before it is thrown away. The form is mounted only while the dialog is open, so it always
  * starts from the folder's current name.
  */
-import { Button, Input, Modal, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
+import { useId } from "react";
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldLabel,
+  Input,
+} from "@prismshadow/penguin-kit";
+import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** The layout's bound on a folder name, in characters (code points). */
@@ -41,38 +54,49 @@ function FolderNameForm({
     onSave(next);
     onClose();
   };
+  const id = useId();
   return (
-    <Modal
+    <Dialog
       open
-      title={S.appCenter.renameTitle}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose}>
-            {S.common.cancel}
-          </Button>
-          <Button size="sm" variant="primary" disabled={!form.dirty || !valid} onClick={submit}>
-            {S.common.save}
-          </Button>
-        </>
-      }
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
     >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit();
-        }}
-      >
-        <Input
-          size="sm"
-          label={S.appCenter.folderNameLabel}
-          hint={S.appCenter.folderNameHint}
-          value={form.draft}
-          maxLength={FOLDER_NAME_MAX * 2}
-          autoFocus
-          onChange={(e) => form.setDraft(e.target.value)}
-        />
-      </form>
-    </Modal>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{S.appCenter.renameTitle}</DialogTitle>
+        </DialogHeader>
+        {/* One field: Enter saves, as Save does. */}
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            submit();
+          }}
+          className="flex flex-col gap-4"
+        >
+          <Field>
+            <FieldLabel htmlFor={id}>{S.appCenter.folderNameLabel}</FieldLabel>
+            <Input
+              id={id}
+              value={form.draft}
+              maxLength={FOLDER_NAME_MAX * 2}
+              autoFocus
+              aria-describedby={`${id}-hint`}
+              onChange={(e) => form.setDraft(e.target.value)}
+            />
+            <FieldDescription id={`${id}-hint`}>{S.appCenter.folderNameHint}</FieldDescription>
+          </Field>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={requestClose}>
+              {S.common.cancel}
+            </Button>
+            <Button type="submit" disabled={!form.dirty || !valid}>
+              {S.common.save}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

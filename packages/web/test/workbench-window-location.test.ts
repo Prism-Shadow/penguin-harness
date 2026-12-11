@@ -37,6 +37,10 @@ import {
 } from "./helpers/agent-app";
 import { button, click, run, settle, unmountAll, waitFor } from "./helpers/dom";
 import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
+import { sizeFloatingBalls } from "./helpers/kit-dom";
+
+// The exit ball of a full-screen page is drawn only in an area with a size.
+sizeFloatingBalls();
 
 const ORIGIN = "http://localhost:3000";
 const UI_REV = "0123456789ab";

@@ -58,7 +58,8 @@ import {
   topDialog,
   whereIs,
 } from "./helpers/agent-app";
-import { button, click, pressEscape, run, settle, type, unmountAll } from "./helpers/dom";
+import { button, click, run, settle, type, unmountAll } from "./helpers/dom";
+import { hint } from "./helpers/kit-dom";
 
 const workbench = (id: string, over: Partial<WorkbenchInfo> = {}): WorkbenchInfo => ({
   id,
@@ -194,7 +195,9 @@ const menuItem = (label: string) => {
   return found;
 };
 
+/** A right-click, which focuses the button it lands on first, as a browser's press does. */
 async function rightClick(target: Element, x = 40, y = 60): Promise<boolean> {
+  (target.closest("button") as HTMLElement | null)?.focus();
   const event = new MouseEvent("contextmenu", {
     bubbles: true,
     cancelable: true,
@@ -215,6 +218,21 @@ async function press(target: HTMLElement, init: KeyboardEventInit): Promise<void
     target.dispatchEvent(
       new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }),
     );
+  });
+  await settle();
+}
+
+/** A press: focus on the button, then its click, as a browser's pointer gives them. */
+async function pressOn(target: HTMLElement): Promise<void> {
+  target.focus();
+  await click(target);
+}
+
+/** Esc where focus is, as a reader presses it: the kit's layers hear it on the document. */
+async function pressEscape(): Promise<void> {
+  const target = (document.activeElement as HTMLElement | null) ?? document.body;
+  await act(async () => {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
   });
   await settle();
 }
@@ -244,14 +262,14 @@ async function drag(from: Element, to: HTMLElement, x: number): Promise<void> {
 
 /** The new-folder dialog's checkbox for the app titled `title`. */
 const appBox = (title: string) =>
-  [...topDialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find((box) =>
-    spoken(box.closest("label")!).startsWith(title),
+  [...topDialog().querySelectorAll<HTMLElement>('[role="checkbox"]')].find((box) =>
+    spoken(box.closest('[data-slot="field"]')!).startsWith(title),
   )!;
 /** The titles of the apps checked in the new-folder dialog, in its order. */
 const checkedApps = () =>
-  [...topDialog().querySelectorAll<HTMLInputElement>('input[type="checkbox"]')]
-    .filter((box) => box.checked)
-    .map((box) => spoken(box.closest("label")!.querySelector(".truncate")!));
+  [...topDialog().querySelectorAll<HTMLElement>('[role="checkbox"]')]
+    .filter((box) => box.getAttribute("aria-checked") === "true")
+    .map((box) => spoken(box.closest('[data-slot="field"]')!.querySelector("label .break-words")!));
 
 /** Drags an app of the open folder out onto the home grid. */
 async function dragOut(id: string): Promise<void> {
@@ -289,9 +307,7 @@ it("shows each tile as its icon and name, in the server's order, with the Agent 
   expect(order()).toEqual([key("board"), key("notes")]);
   // The ids are the address, never the text; the Agent is not written on the tile.
   expect(spoken(tileButton(key("board")))).toBe("Board");
-  expect(tileButton(key("board")).getAttribute("data-tooltip")).toBe(
-    en.appCenter.tileTip("Board", "Helper"),
-  );
+  expect(await hint(tileButton(key("board")))).toBe(en.appCenter.tileTip("Board", "Helper"));
 });
 
 it("opens an app windowed over the grid, and its close returns to the grid", async () => {
@@ -321,9 +337,7 @@ it("minimizes an app to its tile, still running, and its tile brings back the sa
   expect(frame.isConnected).toBe(true);
   expect(reachable(frame)).toBe(false);
   expect(tileNamed("board")).toBe(en.appCenter.tileName("Board", "Helper", en.appCenter.running));
-  expect(tileButton(key("board")).getAttribute("data-tooltip")).toBe(
-    en.appCenter.runningTip("Board", "Helper"),
-  );
+  expect(await hint(tileButton(key("board")))).toBe(en.appCenter.runningTip("Board", "Helper"));
   expect(tileNamed("notes")).toBe(en.appCenter.tileName("Notes", "Helper", null));
 
   await click(tileButton(key("board")));
@@ -467,8 +481,8 @@ it("does not open a building app, and turns it live when the server says it load
   await click(tileButton(key("board")));
   expect(whereIs(router)).toBe("/apps");
   await rightClick(tileButton(key("board")));
-  expect(menuItem(en.appCenter.menu.open).disabled).toBe(true);
-  expect(menuItem(en.appCenter.menu.openFullScreen).disabled).toBe(true);
+  expect(menuItem(en.appCenter.menu.open).getAttribute("aria-disabled")).toBe("true");
+  expect(menuItem(en.appCenter.menu.openFullScreen).getAttribute("aria-disabled")).toBe("true");
   await pressEscape();
 
   server.setBuilding("board", false);
@@ -574,13 +588,14 @@ it("makes a folder by dropping a tile onto another, then renames and ungroups it
   expect(order()).toEqual([key("board"), key("todo"), key("notes")]);
 });
 
-it("makes a folder from the keyboard with Move to…, and opens it as a panel over the grid", async () => {
+it("makes a folder from the keyboard with Move to…, and opens it in a popover by its tile", async () => {
   await open([workbench("board"), workbench("notes")]);
   await press(tileButton(key("notes")), { key: "F10", shiftKey: true });
   await click(menuItem(en.appCenter.menu.moveTo));
-  // Move to lists folder actions. The full app picker lives in the creation dialog.
-  expect(spoken(document.activeElement!)).toBe(en.appCenter.menu.back);
-  expect(menu()?.textContent).not.toContain("Board");
+  // Move to is a submenu of folder actions, entered at its first row. The full app picker lives
+  // in the creation dialog.
+  expect(spoken(document.activeElement!)).toBe(en.appCenter.menu.newFolder);
+  expect(document.activeElement?.closest('[role="menu"]')?.textContent).not.toContain("Board");
   await click(menuItem(en.appCenter.menu.newFolder));
   await click(appBox("Board"));
   await click(buttonIn(topDialog(), en.appCenter.newFolderCreate));
@@ -590,8 +605,9 @@ it("makes a folder from the keyboard with Move to…, and opens it as a panel ov
   const trigger = folderButton(en.appCenter.newFolder);
   const panel = document.getElementById(trigger.getAttribute("aria-controls")!)!;
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
-  expect(panel.parentElement).toBe(grid()!.parentElement);
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  // Not a modal: the grid beside it stays reachable.
+  expect(panel.getAttribute("aria-modal")).not.toBe("true");
+  expect(reachable(grid()!)).toBe(true);
   expect(document.getElementById(panel.getAttribute("aria-labelledby")!)?.textContent).toBe(
     en.appCenter.newFolder,
   );
@@ -612,7 +628,7 @@ it("returns a windowed app to its folder and closes the folder back to its trigg
     },
   });
   const trigger = folderButton("Study");
-  await click(trigger);
+  await pressOn(trigger);
   await click(tileButton(key("notes")));
   await pageAction("Notes", en.appCenter.windowClose);
   expect(whereIs(router)).toBe("/apps?folder=study");
@@ -621,6 +637,11 @@ it("returns a windowed app to its folder and closes the folder back to its trigg
   await rightClick(tileButton(key("notes")));
   await pressEscape();
   expect(menu()).toBeNull();
+  expect(trigger.getAttribute("aria-expanded")).toBe("true");
+  // Focus back on the tile shows its hint; the first Esc closes that, the next the folder.
+  expect(document.querySelector('[data-slot="tooltip-content"]')).not.toBeNull();
+  await pressEscape();
+  expect(document.querySelector('[data-slot="tooltip-content"]')).toBeNull();
   expect(trigger.getAttribute("aria-expanded")).toBe("true");
   await pressEscape();
   expect(whereIs(router)).toBe("/apps");
@@ -638,13 +659,18 @@ it("opens a second folder directly and leaves focus in the newly opened group", 
       ],
     },
   });
-  await click(folderButton("Work"));
-  await click(folderButton("Study"));
+  await pressOn(folderButton("Work"));
+  await pressOn(folderButton("Study"));
   expect(folderButton("Work").getAttribute("aria-expanded")).toBe("false");
   const second = folderButton("Study");
   expect(second.getAttribute("aria-expanded")).toBe("true");
-  expect(document.activeElement?.id).toBe(second.getAttribute("aria-controls"));
+  expect(
+    document.getElementById(second.getAttribute("aria-controls")!)?.contains(document.activeElement),
+  ).toBe(true);
+  // The focused tile's hint closes first, then the folder, handing focus to its tile.
   await pressEscape();
+  await pressEscape();
+  expect(second.getAttribute("aria-expanded")).toBe("false");
   expect(document.activeElement).toBe(second);
 });
 
@@ -683,7 +709,7 @@ it("opens New folder… from a tile's Move to… with one app checked and requir
   await click(menuItem(en.appCenter.menu.newFolder));
   expect(checkedApps()).toEqual(["Notes"]);
   // An app in a folder says which; picking it takes it out of there.
-  expect(appBox("Todo").closest("label")?.textContent).toContain(
+  expect(appBox("Todo").closest('[data-slot="field"]')?.textContent).toContain(
     en.appCenter.newFolderInFolder("Work"),
   );
   expect(buttonIn(topDialog(), en.appCenter.newFolderCreate).disabled).toBe(true);

@@ -57,6 +57,7 @@ export * from "./lib/model-group-order";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
+export { DestinationIcon } from "./web-app/sidebar/nav-icon";
 export * from "./lib/plugin-modules";
 export * from "./lib/project-change-events";
 export * from "./lib/project-scope";

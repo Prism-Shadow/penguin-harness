@@ -6,7 +6,7 @@
  */
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { AppWindow } from "@prismshadow/penguin-ui";
+import { AppWindow } from "../app-window";
 import {
   APP_CENTER_PATH,
   leaveWindow,

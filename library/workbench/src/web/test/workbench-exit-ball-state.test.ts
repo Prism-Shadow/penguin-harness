@@ -11,7 +11,6 @@
  *   reading gives the corner and writing breaks nothing.
  */
 import { describe, expect, it, vi } from "vitest";
-import { floatingBallRest, FLOATING_BALL_METRICS } from "@prismshadow/penguin-ui";
 import {
   EXIT_BALL_KEY,
   readExitBall,
@@ -19,16 +18,10 @@ import {
 } from "@prismshadow/penguin-library-workbench/web/workbenches/exit-ball-state";
 import { blockedStorage, memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
-const PAGE = { width: 1280, height: 720 };
-
 describe("the exit ball's remembered placement", () => {
   it("rests in the bottom-right corner on a first visit", () => {
-    const placement = readExitBall(memoryStorage());
-    expect(placement.tucked).toBe(false);
-    const { size, inset } = FLOATING_BALL_METRICS;
-    const rest = floatingBallRest(placement, PAGE);
-    expect(rest.left + size).toBe(PAGE.width - inset);
-    expect(rest.top + size).toBe(PAGE.height - inset);
+    // The right edge at the bottom of its range: the kit FloatingBall's { side: "right", y: 1 }.
+    expect(readExitBall(memoryStorage())).toEqual({ side: "right", ratio: 1, tucked: false });
   });
 
   it("reads back the edge, the height and the tucked state the reader chose", () => {
@@ -41,6 +34,7 @@ describe("the exit ball's remembered placement", () => {
 
   it.each([
     ["not JSON", "{side:left"],
+    ["an array", "[]"],
     ["an unknown side", JSON.stringify({ side: "top", ratio: 0.5, tucked: false })],
     ["a ratio that is not a number", JSON.stringify({ side: "left", ratio: "0.5" })],
     ["a ratio that is not finite", '{"side":"left","ratio":1e999}'],

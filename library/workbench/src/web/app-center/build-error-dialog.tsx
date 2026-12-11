@@ -8,12 +8,22 @@
 import { useMemo } from "react";
 import {
   Button,
-  GlyphIcon,
-  ICONS,
-  Modal,
-  ReportIssueAction,
-  toldReport,
-} from "@prismshadow/penguin-ui";
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockTitle,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@prismshadow/penguin-kit";
+import { ReportIssueAction, toldReport } from "@prismshadow/penguin-ui";
+import { SparklesIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import { useWorkbenchRepair } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { workbenchLoadFailure } from "../workbenches";
@@ -51,17 +61,43 @@ export function BuildErrorDialog({
   );
   return (
     <>
-      <Modal
+      <Dialog
         open={error !== null}
-        title={error === null ? "" : S.appCenter.errorTitle(error.title)}
-        onClose={onClose}
-        widthClass="sm:max-w-xl"
-        footer={
-          <>
+        onOpenChange={(open) => {
+          if (!open) onClose();
+        }}
+      >
+        <DialogContent className="sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>{error === null ? "" : S.appCenter.errorTitle(error.title)}</DialogTitle>
+            {message === undefined && (
+              <DialogDescription>{S.appCenter.errorUnknown}</DialogDescription>
+            )}
+          </DialogHeader>
+          {message !== undefined && (
+            <>
+              <CodeBlock>
+                <CodeBlockHeader>
+                  <CodeBlockTitle>{error?.title}</CodeBlockTitle>
+                  <CodeBlockActions>
+                    <CodeBlockCopyButton value={message} />
+                  </CodeBlockActions>
+                </CodeBlockHeader>
+                <CodeBlockContent className="max-h-[50vh] whitespace-pre-wrap break-words">
+                  {message}
+                </CodeBlockContent>
+              </CodeBlock>
+              {report !== null && (
+                <p className="text-sm">
+                  <ReportIssueAction report={report} />
+                </p>
+              )}
+            </>
+          )}
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" />}>{S.common.close}</DialogClose>
             {error !== null && message !== undefined && (
               <Button
-                size="sm"
-                variant="secondary"
                 onClick={() => {
                   repair({
                     workbenchId: error.workbenchId,
@@ -73,31 +109,13 @@ export function BuildErrorDialog({
                   onClose();
                 }}
               >
-                <GlyphIcon d={ICONS.sparkles} />
+                <SparklesIcon />
                 {S.plugins.repair}
               </Button>
             )}
-            <Button size="sm" onClick={onClose}>
-              {S.common.close}
-            </Button>
-          </>
-        }
-      >
-        {message === undefined ? (
-          <p className="text-sm text-fg-muted">{S.appCenter.errorUnknown}</p>
-        ) : (
-          <>
-            <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-fg">
-              {message}
-            </pre>
-            {report !== null && (
-              <p className="mt-2 text-sm">
-                <ReportIssueAction report={report} />
-              </p>
-            )}
-          </>
-        )}
-      </Modal>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {modal}
     </>
   );

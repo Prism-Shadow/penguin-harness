@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { useNavigate } from "react-router";
-import { useWindowShown } from "@prismshadow/penguin-ui";
+import { useWindowShown } from "../app-window";
 import type { ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
 import {
   api,
