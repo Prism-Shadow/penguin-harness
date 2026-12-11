@@ -294,6 +294,8 @@ export interface DockFrameProps {
   /** The shown tab (the kit `Dock`'s tabs value); null while the dock has no tabs. */
   value: string | null;
   onValueChange: (value: string) => void;
+  /** The kit's `DockClose` (and anything else that closes the kit's dock): hide this surface. */
+  onHide: () => void;
   /** The header (`DockHeader`, with the tab list and the actions). */
   header: ReactNode;
   /** The shown tab's body (`DockContent`s), or the start page while the dock has no tabs. */
@@ -320,6 +322,7 @@ export function DockFrame({
   animate,
   value,
   onValueChange,
+  onHide,
   header,
   children,
   handle,
@@ -349,8 +352,9 @@ export function DockFrame({
   );
   const lifted = phase !== "docked";
 
-  // Lifted: a fixed box at the rect the phase machine gives it, over the page's layers but under
-  // its menus, moved along the kit's spatial spring while it enters or exits. In the flow:
+  // Lifted: a fixed box at the rect the phase machine gives it (it paints over the page that comes
+  // before it, and the kit's popups still open over it), moved along the kit's spatial spring
+  // while it enters or exits. In the flow:
   // the box the header and body lay out in.
   const boxStyle: CSSProperties | undefined =
     lifted && box !== null
@@ -359,9 +363,6 @@ export function DockFrame({
           left: box.left,
           width: box.width,
           height: box.height,
-          // Over the page and the launcher, under the kit's popups (z-50): the add menu and the
-          // tooltips of a lifted dock open over it.
-          zIndex: 40,
         }
       : undefined;
 
@@ -375,6 +376,9 @@ export function DockFrame({
       ref={setRoot}
       side={position}
       open={open}
+      onOpenChange={(next) => {
+        if (!next) onHide();
+      }}
       value={value}
       onValueChange={(next) => {
         if (typeof next === "string") onValueChange(next);

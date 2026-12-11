@@ -1,22 +1,15 @@
 /**
  * The dock's start page: the body of an open dock with no tabs, which a dock shows when it is
- * pulled open empty and when its last tab closes. A home screen of what the dock can open, one
- * launch tile per choice in the caller's order (the "+" menu's), centred in the dock and scrolled
- * when the dock is too short. The right dock and full screen stack each icon over its name; the
- * bottom band sets them side by side in rows, which keep its few lines of height for the choices.
+ * pulled open empty and when its last tab closes. It is the kit's "Start page of an empty Dock"
+ * block: one launch tile per choice in the caller's order (the "+" menu's), a tall dock stacking
+ * each icon over its name and the bottom band setting them side by side in rows. Each tile is the
+ * kit's ghost `Button`, its icon on a card-coloured square.
  *
- * Every tile is the choice's "+" row icon on the neutral tile: the start page is the dock's own
- * chrome, drawn in one ink, while the App Center keeps each app's own art. The arrow keys, Home
- * and End walk the tiles as they are laid out. `reveal` fades the page in when it is swapped into
- * a dock already on screen (its last tab just closed).
+ * The arrow keys, Home and End walk the tiles as they are laid out. `reveal` fades the page in
+ * when it is swapped into a dock already on screen (its last tab just closed).
  */
-import type {
-  CSSProperties,
-  KeyboardEvent as ReactKeyboardEvent,
-  ReactNode,
-  Ref,
-} from "react";
-import { Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
+import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, Ref } from "react";
+import { Button, Tooltip, TooltipContent, TooltipTrigger, cn } from "@prismshadow/penguin-kit";
 
 export interface DockStartChoice {
   key: string;
@@ -26,22 +19,6 @@ export interface DockStartChoice {
   hint?: string;
   onLaunch: () => void;
 }
-
-/**
- * Columns for `count` tiles at most `most` wide, evened out so the last row is as full as it can
- * be: seven tiles at most five a row lay out four and three, not five and two.
- */
-function evenColumns(count: number, most: number): number {
-  if (count <= 0) return 1;
-  return Math.ceil(count / Math.ceil(count / most));
-}
-
-/** The most columns per width tier (the dock's narrow, medium and wide container). */
-const TIERS = { tile: [3, 4, 5], row: [2, 3, 4] } as const;
-const COLUMNS = {
-  tile: "justify-center gap-x-1 gap-y-3 grid-cols-[repeat(var(--start-cols-0),minmax(0,7rem))] @md/start:grid-cols-[repeat(var(--start-cols-1),minmax(0,7rem))] @2xl/start:grid-cols-[repeat(var(--start-cols-2),minmax(0,7rem))]",
-  row: "justify-center gap-x-3 gap-y-1 grid-cols-[repeat(var(--start-cols-0),minmax(0,13rem))] @xl/start:grid-cols-[repeat(var(--start-cols-1),minmax(0,13rem))] @3xl/start:grid-cols-[repeat(var(--start-cols-2),minmax(0,13rem))]",
-};
 
 /** The tile the focus moves to from `from` on `key`, reading the tiles' laid-out places. */
 function nextTile(tiles: HTMLElement[], from: number, key: string): number | null {
@@ -92,75 +69,68 @@ export function DockStartPage({
     event.preventDefault();
     tiles[to]?.focus();
   };
-  const layout = horizontal ? "row" : "tile";
-  const columns = Object.fromEntries(
-    TIERS[layout].map((most, tier) => [`--start-cols-${tier}`, evenColumns(choices.length, most)]),
-  ) as CSSProperties;
   return (
     <div ref={ref} data-testid="dock-picker" className="flex min-h-0 flex-1 overflow-y-auto">
-      <div
+      <ul
+        aria-label={label}
+        onKeyDown={onKeyDown}
         className={cn(
-          "@container/start m-auto w-full",
-          horizontal ? "px-4 py-4" : "px-3 py-6",
+          "m-auto grid w-full gap-1",
+          horizontal
+            ? "grid-cols-2 p-3 sm:grid-cols-3"
+            : "max-w-80 grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] px-3 py-6",
           reveal && "motion-safe:animate-in motion-safe:fade-in-0",
         )}
       >
-        <ul
-          aria-label={label}
-          onKeyDown={onKeyDown}
-          style={columns}
-          className={cn("grid", COLUMNS[layout])}
-        >
-          {choices.map((choice) => {
-            const tile = (
-              <button
-                type="button"
-                data-launch-key={choice.key}
-                data-testid={`dock-pick-${choice.key}`}
-                onClick={choice.onLaunch}
+        {choices.map((choice) => {
+          const tile = (
+            <Button
+              variant="ghost"
+              data-launch-key={choice.key}
+              data-testid={`dock-pick-${choice.key}`}
+              onClick={choice.onLaunch}
+              className={cn(
+                "h-auto w-full font-normal whitespace-normal",
+                horizontal
+                  ? "justify-start gap-3 px-2 py-1.5 text-start"
+                  : "flex-col gap-2 px-1 py-2 text-center",
+              )}
+            >
+              <span
+                aria-hidden
                 className={cn(
-                  "flex w-full rounded-lg outline-none transition-colors select-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring",
-                  horizontal
-                    ? "items-center gap-2 px-2 py-1 text-start"
-                    : "flex-col items-center gap-2 px-1 py-2 text-center",
+                  "flex shrink-0 items-center justify-center border bg-card text-foreground",
+                  horizontal ? "size-8 rounded-lg [&_svg]:size-4" : "size-11 rounded-xl [&_svg]:size-5",
                 )}
               >
-                <span
-                  aria-hidden
-                  className={cn(
-                    "flex shrink-0 items-center justify-center rounded-lg bg-muted text-foreground",
-                    horizontal ? "size-7 [&_svg]:size-4" : "size-14 rounded-xl [&_svg]:size-7",
-                  )}
-                >
-                  {choice.icon}
-                </span>
-                <span
-                  className={cn(
-                    "text-sm text-foreground",
-                    horizontal
-                      ? "min-w-0 flex-1 truncate"
-                      : "line-clamp-2 w-full leading-snug break-words",
-                  )}
-                >
-                  {choice.name}
-                </span>
-              </button>
-            );
-            return (
-              <li key={choice.key} className="flex min-w-0">
-                {choice.hint !== undefined ? (
-                  <Tooltip>
-                    <TooltipTrigger render={tile} />
-                    <TooltipContent>{choice.hint}</TooltipContent>
-                  </Tooltip>
-                ) : (
-                  tile
+                {choice.icon}
+              </span>
+              <span
+                className={cn(
+                  "text-sm",
+                  horizontal
+                    ? "min-w-0 flex-1 truncate"
+                    : "line-clamp-2 w-full leading-snug wrap-break-word",
                 )}
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+              >
+                {choice.name}
+              </span>
+            </Button>
+          );
+          return (
+            <li key={choice.key} className="min-w-0">
+              {choice.hint !== undefined ? (
+                <Tooltip>
+                  <TooltipTrigger render={tile} />
+                  <TooltipContent>{choice.hint}</TooltipContent>
+                </Tooltip>
+              ) : (
+                tile
+              )}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

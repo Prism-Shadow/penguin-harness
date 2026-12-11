@@ -1,9 +1,11 @@
 import { useContext, useSyncExternalStore, type ReactNode } from "react";
 import { EyeIcon, EyeOffIcon, LayoutGridIcon } from "lucide-react";
 import { toastInfo } from "@prismshadow/penguin-ui";
+import { DropdownMenuShortcut } from "@prismshadow/penguin-kit";
 import {
   ChatSessionContext,
   GlyphPath,
+  useShortcutLabel,
   PageIdentity,
   S,
   machineForSession,
@@ -93,4 +95,10 @@ export function useSessionShortcuts(
     },
   });
   return entries;
+}
+
+/** A menu row's shortcut: the keys bound to its command, as the platform writes them. */
+export function ShortcutKeys({ id }: { id: CommandId }) {
+  const keys = useShortcutLabel(id);
+  return keys === null ? null : <DropdownMenuShortcut>{keys}</DropdownMenuShortcut>;
 }

@@ -52,10 +52,10 @@ import {
   PanelBottomIcon,
   PanelRightIcon,
   PlusIcon,
-  XIcon,
 } from "lucide-react";
 import {
   DockActions,
+  DockClose,
   DockContent,
   DockHeader,
   DockResizeHandle,
@@ -68,6 +68,9 @@ import {
   Empty,
   EmptyHeader,
   EmptyTitle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   cn,
 } from "@prismshadow/penguin-kit";
 // The report kit's boundary (docs/ui-rewrite/p4.md: failures and reports stay until they move).
@@ -135,7 +138,7 @@ import {
   type DockTab,
   type DockView,
 } from "./dock-state";
-import { useSessionShortcuts, type SessionShortcut } from "./session-shortcuts";
+import { ShortcutKeys, useSessionShortcuts, type SessionShortcut } from "./session-shortcuts";
 import {
   dockWidthFor,
   maxWidthFor,
@@ -502,6 +505,7 @@ export function DockPanel({
           >
             {entry.icon}
             {entry.label}
+            {entry.shortcut !== undefined && <ShortcutKeys id={entry.shortcut} />}
           </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
@@ -709,6 +713,7 @@ export function DockPanel({
       contentSize={settledSize}
       animate={!resizing && !snap}
       value={tabs.length > 0 ? activeKey : null}
+      onHide={hide}
       onValueChange={(key) => {
         if (key !== activeKey) selectTab(key);
       }}
@@ -722,6 +727,11 @@ export function DockPanel({
           {...headerDragProps}
           className={cn(!merged && !fullscreen && "cursor-grab active:cursor-grabbing")}
         >
+          {tabs.length === 0 && (
+            <span className="min-w-0 flex-1 truncate px-1.5 text-xs font-medium text-muted-foreground">
+              {S.dock.startPage}
+            </span>
+          )}
           {strip}
           <DockActions>
             {addMenu}
@@ -743,19 +753,26 @@ export function DockPanel({
                 label={fullscreen ? S.dock.exitFullscreen : S.dock.fullscreen}
                 size={headerButtonSize}
                 data-testid="dock-fullscreen"
+                aria-pressed={fullscreen}
                 onClick={toggleFullscreen}
               >
                 {fullscreen ? <Minimize2Icon /> : <Maximize2Icon />}
               </ListIconButton>
             )}
-            <ListIconButton
-              label={S.dock.hideDock}
-              size={headerButtonSize}
-              data-testid="dock-close"
-              onClick={hide}
-            >
-              <XIcon />
-            </ListIconButton>
+            {/* Hides the surface (the kit's DockClose, through the frame's onHide): every body
+                stays mounted at zero size. */}
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <DockClose
+                    size={headerButtonSize}
+                    aria-label={S.dock.hideDock}
+                    data-testid="dock-close"
+                  />
+                }
+              />
+              <TooltipContent>{S.dock.hideDock}</TooltipContent>
+            </Tooltip>
           </DockActions>
         </DockHeader>
       }
