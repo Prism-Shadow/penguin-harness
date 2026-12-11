@@ -342,3 +342,8 @@ Logged by the fixer of `.review/v3/r2/patterns-design` (screenshots in `.review/
 - **Tool Action hides "Running" below `sm`** (`max-sm:sr-only`), so at 390 the row reads `pnpm e2e 4m 12s` with no verb. Intended to save room; a status icon in its place would keep the meaning.
 - **Outside this slice, found by the site-wide sweep for V3R8-cc-001:** code-block-languages' notes.txt line doesn't wrap at 1440 (last word cut), item-icon ellipsizes `git push origin fix/session-…` at 390 in en, and item-avatar's stack shows one avatar at 390 under "3 teammates not invited".
 - **V3R9-b-006, the Permission Rule Remove toast shows the pattern in the sans face.** Toast titles are plain strings by the kit's API; a code-face pattern needs a node title, which the kit's toast doesn't take yet.
+
+## P4 parity c (waiting)
+
+- **p4-parity-c-006, the Traces timeline has no range slider.** Zoom is the 1.5× button group, and you pan by scrolling, Shift+wheel or the arrow keys. To reach one exact window you now zoom several times and then scroll. The reviewer accepted this simplification. Bringing range zoom back means drag-to-select on the axis lane (zoom plus scroll from one gesture), which is new interaction work for the chart, not a contained fix.
+- **p4-parity-c-009, hovering a /usage legend item or bar no longer fades the other series.** No figure is lost: the tooltip and arrow-key inspection still give every value. The kit's `ChartLegendContent` does not pass the Legend's hover or focus handlers to its items, so a highlight needs a kit change (an active key on the legend items) before the usage charts can dim the other Bars and Lines.
