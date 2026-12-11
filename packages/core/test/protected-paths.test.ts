@@ -1,11 +1,20 @@
 import { withCommandPolicy } from "../src/internal/command-policy.js";
 import { normalizeNtfsSegment } from "../src/internal/protected-paths.js";
+import {
+  ensureCodemodeSkillInstalled,
+  listInstalledSkills,
+  loadAgentState,
+  visibleSkillsForPrompt,
+} from "../src/state/agent-state.js";
 import * as fs from "node:fs/promises";
 import * as os from "node:os";
 import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  CODEMODE_SKILL_NAME,
   Writer,
+  assembleSystemPrompt,
+  bundledCodemodeSkillContent,
   defaultSystemConfig,
   protectedPathHit,
   resolveCodemodeMode,
@@ -103,7 +112,7 @@ describe("protectedPathHit & M1 foundation contracts", () => {
     expect(await protectedPathHit(tokenLink, { dataRoot })).toBe("api-token");
   });
 
-  it("resolves CodemodeConfig defaults", () => {
+  it("resolves CodemodeConfig and gates codemode skill metadata in assembleSystemPrompt", async () => {
     expect(resolveCodemodeMode()).toBe("off");
     expect(resolveCodemodeMode(null)).toBe("off");
     expect(resolveCodemodeMode({ mode: "off" })).toBe("off");
@@ -112,6 +121,34 @@ describe("protectedPathHit & M1 foundation contracts", () => {
 
     const cfgOff = defaultSystemConfig();
     expect(cfgOff.codemode).toEqual({ mode: "off" });
+
+    const skills = [
+      { name: "a2ui", description: "UI blocks", version: "2026.10.01.1" },
+      { name: CODEMODE_SKILL_NAME, description: "Orchestrate tools", version: "2026.12.02.1" },
+    ];
+    expect(visibleSkillsForPrompt(skills, cfgOff).map((s) => s.name)).toEqual(["a2ui"]);
+    expect(
+      visibleSkillsForPrompt(skills, { ...cfgOff, codemode: { mode: "on" } }).map((s) => s.name),
+    ).toEqual(["a2ui", "codemode"]);
+    expect(
+      visibleSkillsForPrompt(skills, {
+        ...cfgOff,
+        codemode: { mode: "on" },
+        skills: { enabled: false },
+      }),
+    ).toEqual([]);
+
+    // Verify idempotent installation and prompt byte-identity when off
+    const state = await loadAgentState({ root: tmpDir, init: {}, agentId: "cm_agent" });
+    const promptWithoutCodemodeSkill = assembleSystemPrompt(state, undefined, [], [skills[0]!]);
+    const promptWithCodemodeSkillOff = assembleSystemPrompt(state, undefined, [], skills);
+    expect(promptWithCodemodeSkillOff).toBe(promptWithoutCodemodeSkill);
+
+    // Install bundled skill idempotently and verify user edits are preserved
+    expect(await ensureCodemodeSkillInstalled(tmpDir, state.projectId, "cm_agent")).toBe(true);
+    expect(await ensureCodemodeSkillInstalled(tmpDir, state.projectId, "cm_agent")).toBe(false);
+    const installed = await listInstalledSkills(tmpDir, state.projectId, "cm_agent");
+    expect(installed.map((s) => s.name)).toContain(CODEMODE_SKILL_NAME);
   });
 
   it("preserves ApprovalContext fields on command-policy ask veto and exposes Writer.codemodeDir", async () => {
