@@ -24,16 +24,17 @@
  * which reaches here as the same status a second time.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { encode } from "uqr";
 import type {
   MessagingBindingInfo,
   WeChatBindingInfo,
   WeChatScanPollResponse,
 } from "@prismshadow/penguin-library-messaging/vocabulary";
-import { Button, Input, toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
+import { Button, Input } from "@prismshadow/penguin-kit";
+// The app's toasts still render through the UI package's toaster (p4.md).
+import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { apiErrorText, S, toastApiError } from "@prismshadow/penguin-web/internal";
-import { QrCode } from "./qq-scan-connect";
+import { QrCode, ScanStartButton } from "./qq-scan-connect";
 
 /**
  * Consecutive poll failures ridden out before the code comes down. The interval fires
@@ -298,29 +299,26 @@ export function WeChatScanConnect({
 
   if (phase.kind !== "waiting") {
     return (
-      <div>
-        <Button
-          size="sm"
-          disabled={phase.kind === "starting" || enabled}
-          {...(enabled ? { title: S.wechat.scanDisableFirst, "data-tooltip-extra": true } : {})}
-          onClick={() => void start(false)}
-        >
-          {phase.kind === "starting"
-            ? S.wechat.scanStarting
-            : bound
-              ? S.wechat.scanRescan
-              : S.wechat.scanStart}
-        </Button>
-      </div>
+      <ScanStartButton
+        disabled={phase.kind === "starting" || enabled}
+        reason={enabled ? S.wechat.scanDisableFirst : null}
+        onClick={() => void start(false)}
+      >
+        {phase.kind === "starting"
+          ? S.wechat.scanStarting
+          : bound
+            ? S.wechat.scanRescan
+            : S.wechat.scanStart}
+      </ScanStartButton>
     );
   }
 
   const needsCode = phase.progress === "need_verify_code";
   return (
-    <div className="flex flex-wrap items-start gap-3 rounded-md border border-gray-200 p-3 dark:border-gray-800">
+    <div className="flex flex-wrap items-start gap-4 rounded-xl border p-4">
       <QrCode value={phase.qrUrl} label={S.wechat.scanQrLabel} />
-      <div className="min-w-0 flex-1 space-y-1.5 text-xs text-gray-500 dark:text-gray-400">
-        <p className="text-sm text-gray-700 dark:text-gray-300">
+      <div className="flex min-w-48 flex-1 flex-col gap-1.5 text-xs text-muted-foreground">
+        <p className="text-sm font-medium text-foreground">
           {needsCode
             ? S.wechat.verifyPrompt
             : phase.progress === "scanned"
@@ -336,7 +334,6 @@ export function WeChatScanConnect({
             }}
           >
             <Input
-              size="sm"
               aria-label={S.wechat.verifyLabel}
               value={verifyCode}
               onChange={(e) => setVerifyCode(e.target.value)}
@@ -345,7 +342,7 @@ export function WeChatScanConnect({
               autoComplete="off"
               autoFocus
             />
-            <Button size="sm" type="submit" disabled={verifying || verifyCode.trim() === ""}>
+            <Button variant="outline" type="submit" disabled={verifying || verifyCode.trim() === ""}>
               {verifying ? S.wechat.verifySubmitting : S.wechat.verifySubmit}
             </Button>
           </form>
@@ -354,11 +351,9 @@ export function WeChatScanConnect({
         )}
         {/* Only shown once a code has actually lapsed: a standing note that codes expire is
             noise until one does. */}
-        {phase.refreshed && (
-          <p className="text-gray-400 dark:text-gray-500">{S.wechat.scanRefreshed}</p>
-        )}
-        <p className="text-gray-400 dark:text-gray-500">{S.wechat.scanPrivacy}</p>
-        <Button size="sm" variant="ghost" onClick={stop}>
+        {phase.refreshed && <p>{S.wechat.scanRefreshed}</p>}
+        <p>{S.wechat.scanPrivacy}</p>
+        <Button size="sm" variant="ghost" className="-ms-2.5 self-start" onClick={stop}>
           {S.common.cancel}
         </Button>
       </div>
