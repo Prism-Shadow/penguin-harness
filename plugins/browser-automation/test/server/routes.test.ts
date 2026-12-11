@@ -12,6 +12,8 @@
  * module.test.ts covers the same routes assembled in the real platform tree.
  */
 import fs from "node:fs/promises";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
@@ -34,6 +36,7 @@ import { builtinBrowserRoutes } from "../../src/server/routes.js";
 import { BuiltinBrowser, MAX_TABS, browserUrl, homepageUrl } from "../../src/server/service.js";
 import type { Importer } from "../../src/server/service.js";
 import { FakeShell, evaluated, expressionOf, tab } from "./fake-shell.js";
+import type { StartPageSite } from "../../src/start-sites.js";
 import type { CdpHandler } from "./fake-shell.js";
 
 const FAST = {
@@ -84,6 +87,8 @@ function mount(
     log?: (line: string) => void;
     /** This server runs as another one's machine (PENGUIN_MACHINE=1). */
     machine?: boolean;
+    /** The start page's sites, for its icons. */
+    startSites?: StartPageSite[];
   } = {},
 ): Harness {
   const shell = opts.shell === undefined ? new FakeShell() : opts.shell;
@@ -110,6 +115,7 @@ function mount(
     ...(opts.importer ? { importer: opts.importer } : {}),
     ...(opts.now ? { now: opts.now } : {}),
     ...(opts.machine ? { machine: true } : {}),
+    ...(opts.startSites ? { startSites: opts.startSites } : {}),
   });
   browsers.push(browser);
   const app = new Hono<AppEnv>();
@@ -1597,5 +1603,66 @@ describe("a Session on a machine", () => {
   it("is still for admins only", async () => {
     const h = mount({ shell: null, machine: true, admin: false });
     expect((await h.call("GET", "/status")).status).toBe(403);
+  });
+});
+
+describe("a start page site's icon", () => {
+  const PNG = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    Buffer.from("site"),
+  ]);
+  let server: http.Server | null = null;
+  afterEach(async () => {
+    await new Promise((resolve) => (server ? server.close(resolve) : resolve(undefined)));
+    server = null;
+  });
+
+  /** A start page site on loopback, giving `favicon` (or nothing) as its /favicon.ico. */
+  async function startSite(favicon: Buffer | null): Promise<StartPageSite> {
+    server = http.createServer((req, res) => {
+      if (req.url === "/favicon.ico" && favicon !== null) {
+        res.writeHead(200, { "content-type": "image/png" }).end(favicon);
+      } else if (req.url === "/") {
+        res.writeHead(200, { "content-type": "text/html" }).end("<!doctype html><title>s</title>");
+      } else {
+        res.writeHead(404).end();
+      }
+    });
+    await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
+    return { id: "fixture", url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/` };
+  }
+
+  it("answers the image itself, kept by the page a day and never run as a page", async () => {
+    const h = mount({ shell: null, startSites: [await startSite(PNG)] });
+    const res = await h.call("GET", "/site-icons/fixture");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("image/png");
+    expect(res.headers.get("cache-control")).toBe("private, max-age=86400");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("content-security-policy")).toContain("sandbox");
+    expect(Buffer.from(await res.arrayBuffer())).toEqual(PNG);
+  });
+
+  it("answers 404 no_icon when the site gives no icon", async () => {
+    const h = mount({ shell: null, startSites: [await startSite(null)] });
+    const res = await h.call("GET", "/site-icons/fixture");
+    expect(res.status).toBe(404);
+    expect((await errorOf(res)).error.code).toBe("no_icon");
+  });
+
+  it("asks no site that is not on the start page", async () => {
+    const site = await startSite(PNG);
+    let asked = 0;
+    server!.on("request", () => (asked += 1));
+    const h = mount({ shell: null, startSites: [site] });
+    const res = await h.call("GET", "/site-icons/elsewhere");
+    expect(res.status).toBe(404);
+    expect((await errorOf(res)).error.code).toBe("not_found");
+    expect(asked).toBe(0);
+  });
+
+  it("is for admins only", async () => {
+    const h = mount({ shell: null, admin: false, startSites: [await startSite(PNG)] });
+    expect((await h.call("GET", "/site-icons/fixture")).status).toBe(403);
   });
 });

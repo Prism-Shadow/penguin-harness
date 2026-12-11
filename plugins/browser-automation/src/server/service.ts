@@ -70,6 +70,10 @@ import type { CookieReadResult } from "./import/index.js";
 import { skippedCount } from "./import/skips.js";
 import { BrowserUnavailableError } from "./link.js";
 import { SettingsStore, settingsFile } from "./settings.js";
+import { SiteIconStore, siteIconDir } from "./site-icons.js";
+import type { SiteIcon, SiteIconStoreOptions } from "./site-icons.js";
+import { START_PAGE_SITE_URLS } from "../start-sites.js";
+import type { StartPageSite } from "../start-sites.js";
 import { ShellLink } from "./shell-link.js";
 import type { BrowserShellPort } from "./shell-link.js";
 import { TabRegistry } from "./tabs.js";
@@ -225,11 +229,17 @@ export interface BuiltinBrowserDeps {
   machine?: boolean;
   /** The hub link's timing (tests). */
   hubLinkTiming?: Partial<ExtensionLinkTiming>;
+  /** The start page's sites, whose icons `siteIcon` answers (tests); START_PAGE_SITE_URLS by default. */
+  startSites?: readonly StartPageSite[];
+  /** How the site icon store asks sites (tests). */
+  siteIconOptions?: Pick<SiteIconStoreOptions, "fetch" | "requestTimeoutMs">;
 }
 
 export class BuiltinBrowser {
   readonly history: HistoryStore;
   readonly settings: SettingsStore;
+  /** The start page's site icons, kept under the data root. */
+  readonly siteIcons: SiteIconStore;
   /** The chrome backend: every user's extension; null on a server that offers none. */
   readonly extensions: ExtensionHub | null;
   /** The built-in browser; null when this server is not the desktop shell's child. */
@@ -257,6 +267,11 @@ export class BuiltinBrowser {
     this.noTabs = new TabRegistry(now);
     this.history = new HistoryStore(historyFile(deps.root), { now, log: deps.log });
     this.settings = new SettingsStore(settingsFile(deps.root), deps.log);
+    this.siteIcons = new SiteIconStore(siteIconDir(deps.root), {
+      now,
+      log: deps.log,
+      ...deps.siteIconOptions,
+    });
     const shared = {
       log: deps.log,
       homepage: async () => (await this.settings.read()).homepage,
@@ -827,6 +842,18 @@ export class BuiltinBrowser {
   clearHistory(actor: Actor): void {
     this.builtinOnly(actor, "The browsing history");
     this.history.clear();
+  }
+
+  /**
+   * GET /site-icons/:site: the start page site's own icon, or null when none can be had. Only the
+   * start page's sites: any other id is 404, so nothing but those sites is ever asked.
+   */
+  async siteIcon(siteId: string): Promise<SiteIcon | null> {
+    const site = (this.deps.startSites ?? START_PAGE_SITE_URLS).find((s) => s.id === siteId);
+    if (site === undefined) {
+      throw new HttpError(404, "not_found", `${JSON.stringify(siteId)} is not a start page site.`);
+    }
+    return this.siteIcons.icon(site.url);
   }
 
   /** POST /clear-data: the browser's cookies, cache or site storage. */

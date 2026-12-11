@@ -40,6 +40,12 @@ export const ICON_SIZE = {
   /** A mark that anchors a whole block rather than a line: the mobile top bar, a confirm dialog's tinted disc. */
   sectionMark: 18,
   /**
+   * A site's own icon (its favicon) on a start page tile. One rung above `sectionMark`, the glyph
+   * that stands in for it when the site gives none: a picture fills its box where a line glyph
+   * only draws inside it.
+   */
+  siteTile: 24,
+  /**
    * The floating launcher's ball face: a control that floats over the conversation on its own,
    * with nothing beside it to size against, so it sits above every in-flow rung. Its entries
    * take the rung below.
