@@ -23,7 +23,6 @@ import {
   FieldLabel,
   Input,
   InfoPopover,
-  Progress,
   StatusDot,
   Tooltip,
   TooltipContent,
@@ -48,7 +47,6 @@ import type { Currency } from "@prismshadow/penguin-web/internal";
 
 import { EmployeeAvatar } from "./employee-avatar";
 import { toStoredUsd, unitLabel } from "./budget-input";
-import { budgetTone, type BudgetTone } from "./finance-tree";
 
 import { parsePrincipal } from "./principals";
 import { orgStatusKind, type OrgStatusKind } from "./shell-org-status";
@@ -66,27 +64,6 @@ export const channelIcon = (channelId: string): LucideIcon =>
 
 /** A badge's look, by what the state means (the kit's Badge variants). */
 export type BadgeVariant = "secondary" | "outline" | "success" | "warning" | "destructive" | "info";
-
-/** A budget tone as text ink and as a fill. */
-export const BUDGET_INK: Record<BudgetTone, string> = {
-  muted: "text-muted-foreground",
-  success: "text-foreground",
-  attention: "text-warning",
-  danger: "text-destructive",
-};
-export const BUDGET_FILL: Record<BudgetTone, string> = {
-  muted: "bg-muted-foreground/40",
-  success: "bg-primary",
-  attention: "bg-warning",
-  danger: "bg-destructive",
-};
-/** The same fills on a kit Progress's indicator (literal classes, so Tailwind sees them). */
-const BUDGET_PROGRESS: Record<BudgetTone, string> = {
-  muted: "[&_[data-slot=progress-indicator]]:bg-muted-foreground/40",
-  success: "[&_[data-slot=progress-indicator]]:bg-primary",
-  attention: "[&_[data-slot=progress-indicator]]:bg-warning",
-  danger: "[&_[data-slot=progress-indicator]]:bg-destructive",
-};
 
 /**
  * A hint on a control whose words are not on screen (an icon-only button, a mark, a cut line):
@@ -277,131 +254,6 @@ export function spendLabel(cost: number, currency: Currency, budget?: number, ra
   return budget === undefined
     ? `${formatMoney(cost, currency)} · ${S.company.noBudget}`
     : `${S.company.spendOfBudget(formatMoney(cost, currency), formatMoney(budget, currency))} · ${formatPercent(ratio)}`;
-}
-
-/**
- * A ring of `ratio` (0–1, capped) drawn clockwise from 12 o'clock over a track, in a fill
- * class's colour. The kit has no ring of its own (kit gap: a radial Progress).
- */
-export function RingMeter({
-  ratio,
-  label,
-  size = 64,
-  tone,
-  children,
-}: {
-  ratio: number | undefined;
-  label: string;
-  size?: number;
-  tone: BudgetTone;
-  children?: ReactNode;
-}) {
-  const share = ratio === undefined ? 0 : Math.min(1, Math.max(0, ratio));
-  const stroke = Math.max(3, Math.round(size * 0.1));
-  const r = (size - stroke) / 2;
-  const c = 2 * Math.PI * r;
-  return (
-    <Hint label={label}>
-      <span
-        role="img"
-        aria-label={label}
-        className="relative inline-flex shrink-0"
-        style={{ width: size, height: size }}
-      >
-        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden className="-rotate-90">
-          <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-muted" />
-          {share > 0 && (
-            <circle
-              cx={size / 2}
-              cy={size / 2}
-              r={r}
-              fill="none"
-              strokeWidth={stroke}
-              strokeLinecap="round"
-              strokeDasharray={`${c * share} ${c}`}
-              className={cn(
-                tone === "danger"
-                  ? "stroke-destructive"
-                  : tone === "attention"
-                    ? "stroke-warning"
-                    : "stroke-primary",
-              )}
-            />
-          )}
-        </svg>
-        {children !== undefined && (
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-0 flex items-center justify-center leading-none font-semibold tabular-nums"
-            style={{ fontSize: Math.round(size * 0.22) }}
-          >
-            {children}
-          </span>
-        )}
-      </span>
-    </Hint>
-  );
-}
-
-/**
- * Spend against a budget as a ring: the used share in the budget's tone (warning from 80%,
- * destructive from 100%, full when over), the percent inside; an empty ring with a dash when
- * there is no budget. The exact amounts ride in the accessible name and tooltip.
- */
-export function SpendRing({
-  cost,
-  budget,
-  ratio,
-  currency,
-  size = 64,
-}: {
-  cost: number;
-  budget?: number;
-  ratio?: number;
-  currency: Currency;
-  size?: number;
-}) {
-  return (
-    <RingMeter
-      ratio={ratio}
-      tone={budgetTone(ratio)}
-      size={size}
-      label={spendLabel(cost, currency, budget, ratio)}
-    >
-      {budget === undefined ? "—" : formatPercent(ratio)}
-    </RingMeter>
-  );
-}
-
-/** Spend against a budget as a bar: warning from 80%, destructive from 100%; an empty bar when there is no budget. */
-export function BudgetBar({
-  cost,
-  budget,
-  ratio,
-  currency,
-  compact = false,
-}: {
-  cost: number;
-  budget?: number;
-  ratio?: number;
-  currency: Currency;
-  compact?: boolean;
-}) {
-  const tone = budgetTone(ratio);
-  const width = ratio === undefined ? 0 : Math.min(100, Math.max(0, ratio * 100));
-  const label = spendLabel(cost, currency, budget, ratio);
-  return (
-    <div className={compact ? "min-w-24" : ""}>
-      {!compact && <p className={cn("mb-1 text-xs font-medium", BUDGET_INK[tone])}>{label}</p>}
-      <Hint label={label}>
-        <Progress
-          value={Math.round(width)}
-          aria-label={label}
-          className={cn("w-full gap-0", BUDGET_PROGRESS[tone])}
-        />
-      </Hint>
-    </div>
-  );
 }
 
 /** The unit that follows a budget box: the currency the reader picked, and the period ("$ / month"). */
