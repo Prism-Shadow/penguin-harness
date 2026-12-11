@@ -1,0 +1,153 @@
+---
+title: Dropdown Menu
+description: A list of actions or options that opens from a button.
+descriptionZh: "从按钮打开的一组操作或选项。"
+featured: true
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/menu
+  api: https://base-ui.com/react/components/menu#api-reference
+---
+
+<ComponentPreview
+  name="dropdown-menu-demo"
+  description="A dropdown menu with icons, shortcuts and sub menu items."
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { Button } from "@prismshadow/penguin-kit"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<DropdownMenu>
+  <DropdownMenuTrigger render={<Button variant="outline" />}>
+    Session actions
+  </DropdownMenuTrigger>
+  <DropdownMenuContent>
+    <DropdownMenuGroup>
+      <DropdownMenuLabel>Session</DropdownMenuLabel>
+      <DropdownMenuItem>Rename</DropdownMenuItem>
+      <DropdownMenuItem>Branch</DropdownMenuItem>
+    </DropdownMenuGroup>
+    <DropdownMenuSeparator />
+    <DropdownMenuGroup>
+      <DropdownMenuItem>Pin</DropdownMenuItem>
+      <DropdownMenuItem>Archive</DropdownMenuItem>
+    </DropdownMenuGroup>
+  </DropdownMenuContent>
+</DropdownMenu>
+```
+
+## Handling Selection
+
+Items take `onClick`. They also take `onSelect`, as in Radix. Call `event.preventDefault()` in it to keep the menu open.
+
+## Composition
+
+Use the following composition to build a `DropdownMenu`:
+
+```text
+DropdownMenu
+├── DropdownMenuTrigger
+└── DropdownMenuContent
+    ├── DropdownMenuGroup
+    │   ├── DropdownMenuLabel
+    │   ├── DropdownMenuItem
+    │   └── DropdownMenuItem
+    ├── DropdownMenuSeparator
+    ├── DropdownMenuGroup
+    │   ├── DropdownMenuLabel
+    │   ├── DropdownMenuCheckboxItem
+    │   └── DropdownMenuCheckboxItem
+    ├── DropdownMenuSeparator
+    ├── DropdownMenuGroup
+    │   ├── DropdownMenuLabel
+    │   └── DropdownMenuRadioGroup
+    │       ├── DropdownMenuRadioItem
+    │       └── DropdownMenuRadioItem
+    └── DropdownMenuSub
+        ├── DropdownMenuSubTrigger
+        └── DropdownMenuSubContent
+            └── DropdownMenuGroup
+                ├── DropdownMenuLabel
+                ├── DropdownMenuItem
+                └── DropdownMenuItem
+```
+
+## Basic
+
+<ComponentPreview name="dropdown-menu-basic" />
+
+## Submenu
+
+Use `DropdownMenuSub` to nest secondary actions.
+
+<ComponentPreview name="dropdown-menu-submenu" />
+
+## Shortcuts
+
+Add `DropdownMenuShortcut` to show keyboard hints.
+
+<ComponentPreview name="dropdown-menu-shortcuts" />
+
+## Icons
+
+<ComponentPreview name="dropdown-menu-icons" />
+
+## Checkboxes
+
+Use `DropdownMenuCheckboxItem` for toggles.
+
+<ComponentPreview name="dropdown-menu-checkboxes" />
+
+## Checkboxes Icons
+
+Add icons to checkbox items.
+
+<ComponentPreview name="dropdown-menu-checkboxes-icons" />
+
+## Radio Group
+
+Use `DropdownMenuRadioGroup` for exclusive choices.
+
+<ComponentPreview name="dropdown-menu-radio-group" />
+
+## Radio Icons
+
+Show radio options with icons.
+
+<ComponentPreview name="dropdown-menu-radio-icons" />
+
+## Destructive
+
+Use `variant="destructive"` for irreversible actions.
+
+<ComponentPreview name="dropdown-menu-destructive" />
+
+## Avatar
+
+<ComponentPreview name="dropdown-menu-avatar" />
+
+## Complex
+
+<ComponentPreview name="dropdown-menu-complex" />
+
+## API Reference
+
+See the [Base UI documentation](https://base-ui.com/react/components/menu) for the full API reference.

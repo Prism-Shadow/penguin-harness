@@ -1,0 +1,58 @@
+import { PolarAngleAxis, PolarGrid, Radar, RadarChart } from "recharts"
+
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@prismshadow/penguin-kit"
+
+export const title = "Radar Chart - Multiple"
+export const description = "Two series on one radar"
+
+const chartData = [
+  { month: "January", sessions: 186, approvals: 80 },
+  { month: "February", sessions: 305, approvals: 200 },
+  { month: "March", sessions: 237, approvals: 120 },
+  { month: "April", sessions: 73, approvals: 190 },
+  { month: "May", sessions: 209, approvals: 130 },
+  { month: "June", sessions: 214, approvals: 140 },
+]
+
+const chartConfig = {
+  sessions: {
+    label: "Sessions",
+    color: "var(--chart-1)",
+  },
+  approvals: {
+    label: "Approvals",
+    color: "var(--chart-2)",
+  },
+} satisfies ChartConfig
+
+export default function ChartRadarMultiple() {
+  return (
+    <Card>
+      <CardHeader className="items-center pb-4 text-center">
+        <CardTitle>Sessions and approvals</CardTitle>
+        <CardDescription>Per month, last 6 months</CardDescription>
+      </CardHeader>
+      <CardContent className="pb-0">
+        <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-[250px]">
+          <RadarChart data={chartData}>
+            <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
+            <PolarAngleAxis dataKey="month" tickFormatter={(value) => value.slice(0, 3)} />
+            <PolarGrid />
+            <Radar isAnimationActive={false} dataKey="sessions" fill="var(--color-sessions)" fillOpacity={0.6} />
+            <Radar isAnimationActive={false} dataKey="approvals" fill="var(--color-approvals)" />
+          </RadarChart>
+        </ChartContainer>
+      </CardContent>
+    </Card>
+  )
+}

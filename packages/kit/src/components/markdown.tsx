@@ -1,0 +1,597 @@
+"use client"
+
+import * as React from "react"
+import ReactMarkdown, { type Components, type ExtraProps, type Options } from "react-markdown"
+import remarkGfm from "remark-gfm"
+import remarkMath from "remark-math"
+import { cjkFriendlyExtension } from "micromark-extension-cjk-friendly"
+import { type VariantProps } from "class-variance-authority"
+import { useHighlightedCode } from "../hooks/use-highlighted-code"
+import { cn } from "../lib/utils"
+
+import {
+  Citation,
+  CitationContent,
+  CitationDescription,
+  CitationSource,
+  CitationTitle,
+  CitationTrigger,
+} from "./citation"
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "./code-block"
+import { useKitStrings } from "./kit-provider"
+import { MathFormula } from "./math-formula"
+import { Mermaid } from "./mermaid"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "./table"
+import { Typography, typographyVariants } from "./typography"
+
+type PluginList = NonNullable<Options["remarkPlugins"]>
+type RehypePluginList = NonNullable<Options["rehypePlugins"]>
+
+/** What to show after a paragraph or list item, given the hrefs of the links in it; null for nothing. */
+type MarkdownBlockTrailer = (hrefs: string[]) => React.ReactNode
+
+interface MarkdownOptions {
+  /** Element overrides, merged over the kit's (`pre`, `code`, `a`, `table`…). Keep the object stable. */
+  components?: Components
+  /** Remark plugins added after the kit's (GFM, CJK-friendly emphasis, `$$` math). */
+  remarkPlugins?: PluginList
+  /** Rehype plugins. */
+  rehypePlugins?: RehypePluginList
+  /** Sources the text cites: `[1]` and the footnote `[^1]` become a Citation for `citations[0]`. */
+  citations?: CitationItem[]
+  /**
+   * Something to show directly below a paragraph or list item, chosen from the links inside it
+   * (a file preview under the paragraph that links the file). Asked only once the block has settled.
+   */
+  blockTrailer?: MarkdownBlockTrailer
+}
+
+const MarkdownOptionsContext = React.createContext<MarkdownOptions>({})
+
+/** Hands Markdown options to every `Markdown` below it, for Markdown drawn deep inside other parts. */
+function MarkdownProvider({ children, ...options }: MarkdownOptions & { children?: React.ReactNode }) {
+  const parent = React.useContext(MarkdownOptionsContext)
+  const { components, remarkPlugins, rehypePlugins, citations, blockTrailer } = options
+  const value = React.useMemo(
+    () => ({
+      ...parent,
+      ...(components && { components: { ...parent.components, ...components } }),
+      ...(remarkPlugins && { remarkPlugins: [...(parent.remarkPlugins ?? []), ...remarkPlugins] }),
+      ...(rehypePlugins && { rehypePlugins: [...(parent.rehypePlugins ?? []), ...rehypePlugins] }),
+      ...(citations && { citations }),
+      ...(blockTrailer && { blockTrailer }),
+    }),
+    [parent, components, remarkPlugins, rehypePlugins, citations, blockTrailer]
+  )
+  return <MarkdownOptionsContext.Provider value={value}>{children}</MarkdownOptionsContext.Provider>
+}
+
+/** remark plugin: emphasis that closes next to CJK punctuation (`**粗体（注）**后面`). */
+function remarkCjkFriendly(this: unknown) {
+  const data = (this as { data(): { micromarkExtensions?: unknown[] } }).data()
+  ;(data.micromarkExtensions ??= []).push(cjkFriendlyExtension())
+}
+
+interface MdNode {
+  type: string
+  value?: string
+  children?: MdNode[]
+  data?: { hName?: string; hProperties?: Record<string, unknown> }
+}
+
+/** remark plugin: `[1]` in running text becomes a citation marker (a `sup` the `sup` adapter reads). */
+function remarkCitationMarkers() {
+  const walk = (node: MdNode) => {
+    if (!node.children) return
+    if (node.type === "link" || node.type === "linkReference" || node.type === "inlineCode" || node.type === "code") return
+    const out: MdNode[] = []
+    for (const child of node.children) {
+      if (child.type !== "text" || !child.value || !/\[\d{1,3}\]/.test(child.value)) {
+        walk(child)
+        out.push(child)
+        continue
+      }
+      const parts = child.value.split(/(\[\d{1,3}\])/)
+      for (const part of parts) {
+        const match = /^\[(\d{1,3})\]$/.exec(part)
+        if (match) {
+          out.push({
+            type: "citationMarker",
+            data: { hName: "sup", hProperties: { "data-citation": match[1] } },
+            children: [{ type: "text", value: match[1] }],
+          })
+        } else if (part) {
+          out.push({ type: "text", value: part })
+        }
+      }
+    }
+    node.children = out
+  }
+  return (tree: MdNode) => walk(tree)
+}
+
+interface HastNode {
+  type: string
+  tagName?: string
+  value?: string
+  properties?: Record<string, unknown>
+  children?: HastNode[]
+}
+
+/**
+ * rehype plugin: a code chip and the punctuation around it travel together (one nowrap run), so a
+ * line never opens with `。` or `.` left behind by the chip, nor ends on a `（` or `(` before it.
+ */
+function rehypePunctAfterCode() {
+  const OPEN = /[（「『“‘(\[]$/
+  const CLOSE = /^[。，；：！？、」』）”’.,;:!?)\]]/
+  const isPair = (n?: HastNode) =>
+    n?.type === "element" &&
+    n.tagName === "span" &&
+    (n.properties?.className as string[] | undefined)?.includes("pk-markdown-code-punct")
+  const walk = (node: HastNode) => {
+    if (!node.children || node.tagName === "pre") return
+    const out: HastNode[] = []
+    for (const child of node.children) {
+      const prev = out[out.length - 1]
+      if (child.type === "element" && child.tagName === "code" && prev?.type === "text" && OPEN.test(prev.value ?? "")) {
+        // An opening mark stays with the chip after it, so a line never ends on 「（」.
+        const v = prev.value!
+        out.pop()
+        if (v.length > 1) out.push({ type: "text", value: v.slice(0, -1) })
+        out.push({
+          type: "element",
+          tagName: "span",
+          properties: { className: ["pk-markdown-code-punct"] },
+          children: [{ type: "text", value: v.slice(-1) }, child],
+        })
+      } else if (
+        child.type === "text" &&
+        CLOSE.test(child.value ?? "") &&
+        ((prev?.type === "element" && prev.tagName === "code") || (isPair(prev) && prev!.children!.at(-1)?.tagName === "code"))
+      ) {
+        // A closing mark stays with the chip before it, so a line never opens with 「。」.
+        if (isPair(prev)) prev!.children!.push({ type: "text", value: child.value![0] })
+        else {
+          out.pop()
+          out.push({
+            type: "element",
+            tagName: "span",
+            properties: { className: ["pk-markdown-code-punct"] },
+            children: [prev!, { type: "text", value: child.value![0] }],
+          })
+        }
+        if (child.value!.length > 1) out.push({ type: "text", value: child.value!.slice(1) })
+      } else {
+        walk(child)
+        out.push(child)
+      }
+    }
+    node.children = out
+  }
+  return (tree: HastNode) => walk(tree)
+}
+
+const BASE_REHYPE_PLUGINS: RehypePluginList = [rehypePunctAfterCode]
+
+const BASE_REMARK_PLUGINS: PluginList = [
+  remarkGfm,
+  remarkCjkFriendly,
+  // `$$…$$` only: a lone `$` is a price far more often than math.
+  [remarkMath, { singleDollarTextMath: false }],
+]
+
+interface BlockState {
+  /** This block is the end of a message that is still arriving. */
+  streaming: boolean
+  citations?: CitationItem[]
+  blockTrailer?: MarkdownBlockTrailer
+}
+
+const BlockContext = React.createContext<BlockState>({ streaming: false })
+
+/** The plain text of a react-markdown child list. */
+function textOf(children: unknown): string {
+  if (typeof children === "string") return children
+  if (typeof children === "number") return String(children)
+  if (Array.isArray(children)) return children.map(textOf).join("")
+  if (React.isValidElement(children)) return textOf((children.props as { children?: unknown }).children)
+  return ""
+}
+
+function MarkdownCode({
+  code,
+  language,
+  complete,
+}: {
+  code: string
+  language: string
+  complete: boolean
+}) {
+  const lines = useHighlightedCode(code, language)
+  return (
+    <CodeBlock data-language={language || undefined}>
+      <CodeBlockHeader>
+        <CodeBlockTitle>{language || "text"}</CodeBlockTitle>
+        <CodeBlockActions>
+          {/* Copying half a block is never what the reader wants. */}
+          <CodeBlockCopyButton value={code} disabled={!complete} />
+        </CodeBlockActions>
+      </CodeBlockHeader>
+      <CodeBlockContent>
+        {lines.map((line, index) => (
+          <CodeBlockLine key={index}>{line}</CodeBlockLine>
+        ))}
+      </CodeBlockContent>
+    </CodeBlock>
+  )
+}
+
+/** Fenced code: a CodeBlock, a Mermaid diagram, or a display formula. */
+function MarkdownPre({ children }: React.ComponentProps<"pre"> & ExtraProps) {
+  const { streaming } = React.useContext(BlockContext)
+  if (!React.isValidElement(children)) return <pre>{children}</pre>
+  const props = children.props as { className?: string; children?: unknown }
+  const language = /language-([\w+#.-]+)/.exec(props.className ?? "")?.[1] ?? ""
+  const code = textOf(props.children).replace(/\n$/, "")
+  if (language === "math") {
+    return streaming ? (
+      <MarkdownCode code={code} language="" complete={false} />
+    ) : (
+      <MathFormula variant="block">{code}</MathFormula>
+    )
+  }
+  // A diagram is drawn once its block has settled; while it streams, its source shows.
+  if (language === "mermaid" && !streaming) return <Mermaid>{code}</Mermaid>
+  return <MarkdownCode code={code} language={language} complete={!streaming} />
+}
+
+function MarkdownInlineCode({ className, children, node: _node, ...props }: React.ComponentProps<"code"> & ExtraProps) {
+  if (className?.includes("math-inline")) return <MathFormula>{textOf(children)}</MathFormula>
+  return (
+    <code className={className} {...props}>
+      {children}
+    </code>
+  )
+}
+
+function MarkdownLink({ node: _node, href, children, ...props }: React.ComponentProps<"a"> & ExtraProps) {
+  // A link to another site opens in a new tab, with no handle back to this one.
+  const external = !!href && /^https?:\/\//i.test(href)
+  return (
+    <a href={href} target={external ? "_blank" : undefined} rel={external ? "noreferrer" : undefined} {...props}>
+      {children}
+    </a>
+  )
+}
+
+/** A source an answer cites. Markdown takes a list of these as `citations`. */
+interface CitationItem {
+  url: string
+  title?: string
+  /** An excerpt from the source, one or two lines. */
+  summary?: string
+}
+
+function MarkdownCitation({ index, item }: { index: string; item: CitationItem }) {
+  return (
+    <Citation index={Number(index)} href={item.url}>
+      <CitationTrigger />
+      <CitationContent>
+        <CitationSource />
+        {item.title && <CitationTitle>{item.title}</CitationTitle>}
+        {item.summary && <CitationDescription>{item.summary}</CitationDescription>}
+      </CitationContent>
+    </Citation>
+  )
+}
+
+/** `[1]` markers and GFM footnote references (`[^1]`) that have a citation. */
+function MarkdownSup({ node: _node, children, ...props }: React.ComponentProps<"sup"> & ExtraProps) {
+  const { citations } = React.useContext(BlockContext)
+  const marker = (props as Record<string, unknown>)["data-citation"] as string | undefined
+  let index = marker
+  if (index === undefined && React.isValidElement(children)) {
+    const link = children.props as Record<string, unknown>
+    if ("data-footnote-ref" in link) index = textOf(link.children)
+  }
+  const item = index ? citations?.[Number(index) - 1] : undefined
+  if (index && item) return <MarkdownCitation index={index} item={item} />
+  if (marker) return <>[{marker}]</>
+  return <sup {...props}>{children}</sup>
+}
+
+/** The hast shape walked for a block trailer. */
+interface HastNode {
+  type: string
+  tagName?: string
+  properties?: Record<string, unknown>
+  children?: HastNode[]
+}
+
+/** The hrefs of the links in a block, skipping inner blocks (a list item's own paragraphs and lists). */
+function blockLinks(node: HastNode | undefined, skipInner: boolean) {
+  const out: string[] = []
+  const walk = (n: HastNode) => {
+    for (const child of n.children ?? []) {
+      if (child.type !== "element") continue
+      if (skipInner && ["p", "ul", "ol"].includes(child.tagName ?? "")) continue
+      const href = child.tagName === "a" ? child.properties?.href : undefined
+      if (typeof href === "string" && href !== "" && !("dataFootnoteRef" in (child.properties ?? {}))) out.push(href)
+      walk(child)
+    }
+  }
+  if (node) walk(node)
+  return out
+}
+
+function useTrailer(node: unknown, skipInner: boolean) {
+  const { streaming, blockTrailer } = React.useContext(BlockContext)
+  if (!blockTrailer || streaming) return null
+  const hrefs = blockLinks(node as HastNode | undefined, skipInner)
+  return hrefs.length ? blockTrailer(hrefs) : null
+}
+
+function MarkdownParagraph({ node, ...props }: React.ComponentProps<"p"> & ExtraProps) {
+  const after = useTrailer(node, false)
+  return (
+    <>
+      <p {...props} />
+      {after}
+    </>
+  )
+}
+
+function MarkdownListItem({ node, children, ...props }: React.ComponentProps<"li"> & ExtraProps) {
+  const after = useTrailer(node, true)
+  return (
+    <li {...props}>
+      {children}
+      {after}
+    </li>
+  )
+}
+
+/**
+ * A GFM task's checkbox. A disabled box with no label reads as "checkbox, checked, dimmed", so the
+ * box is hidden from screen readers and the item starts with its state in words ("Done:").
+ */
+function MarkdownInput({ node: _node, type, checked, ...props }: React.ComponentProps<"input"> & ExtraProps) {
+  const t = useKitStrings()
+  if (type !== "checkbox") return <input type={type} checked={checked} {...props} />
+  return (
+    <>
+      <input type="checkbox" checked={checked} aria-hidden tabIndex={-1} {...props} />
+      <span className="sr-only">{checked ? t.taskDone : t.taskToDo}</span>
+    </>
+  )
+}
+
+const KIT_COMPONENTS: Components = {
+  pre: MarkdownPre,
+  code: MarkdownInlineCode,
+  a: MarkdownLink,
+  sup: MarkdownSup,
+  p: MarkdownParagraph,
+  li: MarkdownListItem,
+  input: MarkdownInput,
+  img: ({ node: _node, alt, ...props }) => <img alt={alt ?? ""} loading="lazy" {...props} />,
+  table: ({ node: _node, ...props }) => <Table {...props} />,
+  thead: ({ node: _node, ...props }) => <TableHeader {...props} />,
+  tbody: ({ node: _node, ...props }) => <TableBody {...props} />,
+  tr: ({ node: _node, ...props }) => <TableRow {...props} />,
+  th: ({ node: _node, style, ...props }) => (
+    <TableHead style={style} className="pk-markdown-table-head" {...props} />
+  ),
+  td: ({ node: _node, style, ...props }) => (
+    <TableCell style={style} className="pk-markdown-table-cell" {...props} />
+  ),
+}
+
+/**
+ * A top-level split of the source into blocks: paragraphs, lists, fences, tables. A message that
+ * streams re-renders only its last block, so a long reply costs the same per delta as a short one.
+ * Fences and `$$` blocks are never split; a blank line followed by an indented line or the next item
+ * of a list stays in the same block. A document with reference definitions (`[id]: url`, `[^1]: …`)
+ * is one block, since a reference can point anywhere in it.
+ */
+function splitBlocks(source: string): string[] {
+  if (/^ {0,3}\[[^\]]+\]:/m.test(source)) return [source]
+  const lines = source.split("\n")
+  const blocks: string[] = []
+  let current: string[] = []
+  let fence: string | null = null
+  let math = false
+  const listItem = /^ {0,3}([-*+]|\d{1,9}[.)])\s/
+  const flush = () => {
+    const text = current.join("\n").replace(/\n+$/, "")
+    if (text.trim() !== "") blocks.push(text)
+    current = []
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!
+    if (fence !== null) {
+      current.push(line)
+      if (line.trimStart().startsWith(fence) && line.trim().replace(/[`~]/g, "") === "") fence = null
+      continue
+    }
+    if (math) {
+      current.push(line)
+      if (line.trim() === "$$") math = false
+      continue
+    }
+    const open = /^ {0,3}(`{3,}|~{3,})/.exec(line)
+    if (open) {
+      fence = open[1]!
+      current.push(line)
+      continue
+    }
+    if (line.trim() === "$$") {
+      math = true
+      current.push(line)
+      continue
+    }
+    if (line.trim() === "") {
+      // Look past the blank lines: a continuation keeps the block together.
+      let next = i + 1
+      while (next < lines.length && lines[next]!.trim() === "") next++
+      const following = lines[next]
+      const inList = current.length > 0 && listItem.test(current[0]!)
+      if (following !== undefined && (/^\s{2,}\S/.test(following) || (inList && listItem.test(following)))) {
+        current.push(line)
+        continue
+      }
+      flush()
+      continue
+    }
+    current.push(line)
+  }
+  flush()
+  return blocks
+}
+
+/**
+ * Closes what a half-arrived block leaves open, so it does not flash raw syntax: an unclosed `**`
+ * or `` ` `` is closed, and a link whose URL is still arriving shows its text alone.
+ */
+function repairTail(block: string) {
+  if (/^ {0,3}(`{3,}|~{3,})/m.test(block)) {
+    const fences = block.match(/^ {0,3}(`{3,}|~{3,})/gm) ?? []
+    if (fences.length % 2 === 1) return block
+  }
+  let text = block.replace(/\[([^\]\n]*)\]\([^)\s]*$/, "$1")
+  const inline = text.replace(/`[^`\n]*`/g, "")
+  if ((inline.match(/`/g) ?? []).length % 2 === 1) text += "`"
+  if ((inline.match(/\*\*/g) ?? []).length % 2 === 1) text += "**"
+  return text
+}
+
+const MarkdownBlock = React.memo(function MarkdownBlock({
+  source,
+  streaming,
+  components,
+  remarkPlugins,
+  rehypePlugins,
+  citations,
+  blockTrailer,
+}: {
+  source: string
+  streaming: boolean
+  components: Components
+  remarkPlugins: PluginList
+  rehypePlugins?: RehypePluginList
+  citations?: CitationItem[]
+  blockTrailer?: MarkdownBlockTrailer
+}) {
+  const state = React.useMemo(
+    () => ({ streaming, citations, blockTrailer }),
+    [streaming, citations, blockTrailer]
+  )
+  return (
+    <BlockContext.Provider value={state}>
+      <ReactMarkdown
+        remarkPlugins={remarkPlugins}
+        rehypePlugins={rehypePlugins}
+        components={components}
+      >
+        {source}
+      </ReactMarkdown>
+    </BlockContext.Provider>
+  )
+})
+
+/**
+ * Markdown rendered in the kit's reading box (Typography): GFM tables, task lists, footnotes and
+ * strikethrough, CJK-friendly emphasis, fenced code in a highlighted CodeBlock, `mermaid` fences as
+ * diagrams, `$$` math through KaTeX and `[1]` markers as citations. KaTeX, Mermaid and each
+ * highlighting grammar load the first time they are needed.
+ *
+ * It is safe to stream: pass the text so far with `streaming`, and only the last block re-renders.
+ * Raw HTML in the source is shown as text, never parsed.
+ */
+function Markdown({
+  className,
+  size = "default",
+  children,
+  streaming = false,
+  components,
+  remarkPlugins,
+  rehypePlugins,
+  citations,
+  blockTrailer,
+  ...props
+}: Omit<React.ComponentProps<typeof Typography>, "children"> &
+  VariantProps<typeof typographyVariants> &
+  MarkdownOptions & {
+    /** The Markdown source. */
+    children?: string | null
+    /** The text is still arriving: the last block is repaired as it grows, and drawn as code until it settles. */
+    streaming?: boolean
+  }) {
+  const inherited = React.useContext(MarkdownOptionsContext)
+  const userComponents = components ?? inherited.components
+  const merged = React.useMemo(
+    () =>
+      inherited.components && components
+        ? { ...KIT_COMPONENTS, ...inherited.components, ...components }
+        : userComponents
+          ? { ...KIT_COMPONENTS, ...userComponents }
+          : KIT_COMPONENTS,
+    [inherited.components, components, userComponents]
+  )
+  const cited = citations ?? inherited.citations
+  const remark = React.useMemo(
+    () => [
+      ...BASE_REMARK_PLUGINS,
+      ...(cited?.length ? [remarkCitationMarkers] : []),
+      ...(inherited.remarkPlugins ?? []),
+      ...(remarkPlugins ?? []),
+    ],
+    [cited?.length, inherited.remarkPlugins, remarkPlugins]
+  )
+  const rehype = React.useMemo(
+    () =>
+      inherited.rehypePlugins || rehypePlugins
+        ? [...BASE_REHYPE_PLUGINS, ...(inherited.rehypePlugins ?? []), ...(rehypePlugins ?? [])]
+        : BASE_REHYPE_PLUGINS,
+    [inherited.rehypePlugins, rehypePlugins]
+  )
+  const source = children ?? ""
+  const blocks = React.useMemo(() => splitBlocks(source), [source])
+
+  return (
+    <Typography
+      data-slot="markdown"
+      data-streaming={streaming || undefined}
+      size={size}
+      className={cn("pk-markdown", className)}
+      {...props}
+    >
+      {blocks.map((block, index) => {
+        const tail = streaming && index === blocks.length - 1
+        return (
+          <MarkdownBlock
+            key={index}
+            source={tail ? repairTail(block) : block}
+            streaming={tail}
+            components={merged}
+            remarkPlugins={remark}
+            rehypePlugins={rehype}
+            citations={cited}
+            blockTrailer={blockTrailer ?? inherited.blockTrailer}
+          />
+        )
+      })}
+    </Typography>
+  )
+}
+
+export { Markdown, MarkdownProvider, type CitationItem, type MarkdownBlockTrailer, type MarkdownOptions }

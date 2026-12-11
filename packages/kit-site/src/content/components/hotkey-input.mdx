@@ -1,0 +1,46 @@
+---
+title: Hotkey Input
+description: Records a keyboard shortcut and shows it as keycaps.
+descriptionZh: "录制键盘快捷键并以键帽形式显示。"
+base: base
+component: true
+---
+
+<ComponentPreview name="hotkey-input-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { HotkeyInput } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<HotkeyInput defaultValue="mod+k" onValueChange={(hotkey) => console.log(hotkey)} />
+```
+
+Focus the box and press the keys; `Backspace` or `Delete` clears it, `Escape` stops recording, and `Tab` moves on. The value is a string such as `"mod+shift+k"`, where `mod` is ⌘ on a Mac and Ctrl elsewhere. A shortcut needs a modifier unless it is a function key.
+
+To show a saved shortcut in a menu or tooltip, use `formatHotkey(value)`.
+
+## Conflicts
+
+The input doesn't know your other shortcuts. Check the value yourself and show a conflict with `aria-invalid` and a `FieldError`.
+
+<ComponentPreview name="hotkey-input-conflict" />
+
+## API Reference
+
+### HotkeyInput
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `string` | - | The shortcut, controlled. `""` for none. Letters are stored by key position, so Option+K is `alt+k`. |
+| `defaultValue` | `string` | `""` | The shortcut, uncontrolled. |
+| `onValueChange` | `(value: string) => void` | - | Called when a shortcut is recorded or cleared. |
+| `placeholder` | `string` | "Record a shortcut" | Shown while empty. |
+| `disabled` | `boolean` | `false` | |
+| `id`, `aria-*` | | | Passed to the box. |

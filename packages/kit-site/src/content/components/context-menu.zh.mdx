@@ -1,0 +1,148 @@
+---
+title: Context Menu
+description: The actions for what's under the pointer, opened with a right-click or a long press.
+descriptionZh: "指针下对象的操作，右键或长按打开。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/context-menu
+  api: https://base-ui.com/react/components/context-menu#api-reference
+---
+
+{/* en: sha256:d8d5fa3c0c3e */}
+
+<ComponentPreview
+  name="context-menu-demo"
+  description="带子菜单的右键菜单。"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<ContextMenu>
+  <ContextMenuTrigger>Right click here</ContextMenuTrigger>
+  <ContextMenuContent>
+    <ContextMenuItem>Rename</ContextMenuItem>
+    <ContextMenuItem>Pin</ContextMenuItem>
+    <ContextMenuItem>Copy link</ContextMenuItem>
+    <ContextMenuItem>Archive</ContextMenuItem>
+  </ContextMenuContent>
+</ContextMenu>
+```
+
+## 处理选择 \{#handling-selection\}
+
+菜单项接受 `onClick`，也和 Radix 一样接受 `onSelect`。在 `onSelect` 里调用 `event.preventDefault()` 可以让菜单保持打开。
+
+## 组合 \{#composition\}
+
+按下面的结构组合出 `ContextMenu`：
+
+```text
+ContextMenu
+├── ContextMenuTrigger
+└── ContextMenuContent
+    ├── ContextMenuGroup
+    │   ├── ContextMenuLabel
+    │   ├── ContextMenuItem
+    │   └── ContextMenuItem
+    ├── ContextMenuSeparator
+    ├── ContextMenuGroup
+    │   ├── ContextMenuLabel
+    │   ├── ContextMenuCheckboxItem
+    │   └── ContextMenuCheckboxItem
+    ├── ContextMenuSeparator
+    ├── ContextMenuGroup
+    │   ├── ContextMenuLabel
+    │   └── ContextMenuRadioGroup
+    │       ├── ContextMenuRadioItem
+    │       └── ContextMenuRadioItem
+    └── ContextMenuSub
+        ├── ContextMenuSubTrigger
+        └── ContextMenuSubContent
+            └── ContextMenuGroup
+                ├── ContextMenuItem
+                └── ContextMenuItem
+```
+
+## 基础 \{#basic\}
+
+<ComponentPreview name="context-menu-basic" />
+
+## 子菜单 \{#submenu\}
+
+用 `ContextMenuSub` 嵌套次级操作。
+
+<ComponentPreview name="context-menu-submenu" />
+
+## 快捷键 \{#shortcuts\}
+
+加上 `ContextMenuShortcut` 显示快捷键。
+
+<ComponentPreview name="context-menu-shortcuts" />
+
+## 分组 \{#groups\}
+
+把相关的操作归为一组，用分隔线隔开。
+
+<ComponentPreview name="context-menu-groups" />
+
+## 图标 \{#icons\}
+
+<ComponentPreview name="context-menu-icons" />
+
+## 复选框 \{#checkboxes\}
+
+开关项用 `ContextMenuCheckboxItem`。
+
+<ComponentPreview name="context-menu-checkboxes" />
+
+## 单选 \{#radio\}
+
+互斥的选项用 `ContextMenuRadioItem`。
+
+<ComponentPreview name="context-menu-radio" />
+
+## 危险操作 \{#destructive\}
+
+会删除东西或无法撤销的菜单项，设 `variant="destructive"`，让人在点击前就看出风险。
+
+<ComponentPreview name="context-menu-destructive" />
+
+## 方位 \{#sides\}
+
+菜单在指针处打开。给 `ContextMenuContent` 设 `side`，可以让它开在该点的上方、下方或左右两侧，比如避开工具栏。
+
+<ComponentPreview name="context-menu-sides" />
+
+## 键盘 \{#keyboard\}
+
+Shift+F10 或 Menu 键会在聚焦的元素处打开菜单。如果触发区域里没有能获得焦点的元素，就给它加上 `tabIndex={0}`：
+
+```tsx showLineNumbers
+<ContextMenu>
+  <ContextMenuTrigger tabIndex={0}>Right click here, or focus and press Shift+F10</ContextMenuTrigger>
+  <ContextMenuContent>
+    <ContextMenuItem>Profile</ContextMenuItem>
+  </ContextMenuContent>
+</ContextMenu>
+```
+
+很多人从来不会发现右键菜单，所以每个操作也要在别处提供，比如「更多」菜单。
+
+## API 参考 \{#api-reference\}
+
+详见 [Base UI](https://base-ui.com/react/components/context-menu#api-reference) 文档。

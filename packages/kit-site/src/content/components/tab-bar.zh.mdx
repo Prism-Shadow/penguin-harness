@@ -1,0 +1,65 @@
+---
+title: Tab Bar
+description: "The phone's bottom tab bar: three to five destinations, each an icon over a short label."
+descriptionZh: "手机底部的标签栏，放三到五个入口，每个入口是图标加一个短标签。"
+base: base
+component: true
+---
+
+{/* en: sha256:ef0a050cdf37 */}
+
+
+<ComponentPreview name="tab-bar-demo" />
+
+在手机上，[Sidebar](/docs/components/sidebar) 变成侧边面板，标签栏让主要页面一点即达。把它放在全高列的底部；它会避开主屏幕指示条。在更宽的屏幕上用 `className="md:hidden"` 隐藏它。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { TabBar, TabBarItem } from "@prismshadow/penguin-kit"
+import { BotIcon, MessageSquareIcon } from "lucide-react"
+```
+
+```tsx showLineNumbers
+<TabBar aria-label="App" className="md:hidden">
+  <TabBarItem render={<a href="/sessions" />} isActive>
+    <MessageSquareIcon />
+    <span>Sessions</span>
+  </TabBarItem>
+  <TabBarItem render={<a href="/agents" />}>
+    <BotIcon />
+    <span>Agents</span>
+  </TabBarItem>
+</TabBar>
+```
+
+## 组合 \{#composition\}
+
+```text
+TabBar
+└── TabBarItem
+    ├── icon
+    ├── label (span)
+    └── Badge
+```
+
+## API 参考 \{#api-reference\}
+
+### TabBar
+
+一个 `nav`：给它加 `aria-label`。
+
+### TabBarItem
+
+| 属性       | 类型                 | 默认值      |
+| ---------- | -------------------- | ------------ |
+| `isActive` | `boolean`            | `false`      |
+| `render`   | `React.ReactElement` | `<button />` |
+
+默认是按钮；要做成链接，传 `render={<a href="…" />}` 或路由库的 `Link`。`isActive` 会设置 `aria-current="page"`。
+
+放在里面的 [Badge](/docs/components/badge) 位于图标的角上。标签只用一个简短的词。

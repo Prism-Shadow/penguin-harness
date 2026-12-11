@@ -1,0 +1,77 @@
+{
+  "name": "@prismshadow/penguin-kit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "PenguinHarness component kit: Base UI components with a shadcn/ui-compatible API and the PenguinHarness design language.",
+  "license": "Apache-2.0",
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles.css": {
+      "style": "./src/styles/index.css",
+      "default": "./src/styles/index.css"
+    },
+    "./fonts.css": {
+      "style": "./src/styles/fonts.css",
+      "default": "./src/styles/fonts.css"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests && node scripts/gen-index.mjs --check && node scripts/gen-motion-tokens.mjs --check && node scripts/check-motion-literals.mjs",
+    "gen:index": "node scripts/gen-index.mjs",
+    "check:index": "node scripts/gen-index.mjs --check",
+    "gen:motion": "node scripts/gen-motion-tokens.mjs",
+    "check:motion": "node scripts/gen-motion-tokens.mjs --check && node scripts/check-motion-literals.mjs"
+  },
+  "peerDependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.6.0",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.2",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@shadcn/react": "^0.3.1",
+    "@tanstack/react-virtual": "^3.14.32",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
+    "date-fns": "^4.1.0",
+    "embla-carousel-react": "8.5.2",
+    "frimousse": "^0.4.0",
+    "input-otp": "^1.4.2",
+    "katex": "^0.16.47",
+    "lucide-react": "^1.0.0",
+    "mermaid": "^11.17.2",
+    "micromark-extension-cjk-friendly": "^2.0.2",
+    "motion": "15.0.2",
+    "react-day-picker": "^9.7.0",
+    "react-markdown": "^10.1.0",
+    "react-resizable-panels": "^4.0.0",
+    "recharts": "3.8.0",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
+    "shiki": "^4.3.1",
+    "tailwind-merge": "^3.0.0",
+    "tw-animate-css": "^1.3.0",
+    "uqr": "^0.1.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "jsdom": "^30.1.2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.6.0",
+    "vitest": "^4.1.12"
+  }
+}

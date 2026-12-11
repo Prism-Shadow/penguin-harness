@@ -1,0 +1,59 @@
+---
+title: Floating Ball
+description: A round button over the page that users drag to either side or tuck into the edge.
+descriptionZh: "悬浮在页面上的圆形按钮，用户可拖到任一侧或收进边缘。"
+base: base
+component: true
+---
+
+{/* en: sha256:c8c1b07cbd36 */}
+
+<ComponentPreview name="floating-ball-demo" />
+
+用于常驻页面上方的快捷入口，比如向 Agent 提问。拖动悬浮球，松手后它会吸附到较近的一侧。把它拖到边缘或按它的 ×，就会收成一个把手；点把手再把它拿回来。
+
+`FloatingBall` 铺满最近的定位祖先元素，点击会穿透到页面。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { FloatingBall, FloatingBallTrigger } from "@prismshadow/penguin-kit"
+import { SparklesIcon } from "lucide-react"
+```
+
+```tsx showLineNumbers
+<div className="relative h-svh">
+  <FloatingBall>
+    <FloatingBallTrigger aria-label="Ask the agent">
+      <SparklesIcon />
+    </FloatingBallTrigger>
+  </FloatingBall>
+</div>
+```
+
+## 结构 \{#composition\}
+
+```text
+FloatingBall
+└── FloatingBallTrigger
+```
+
+## API 参考 \{#api-reference\}
+
+### FloatingBall
+
+| 属性 | 类型 | 默认值 |
+| --------------- | ------------------------------------ | ----------------------------------------- |
+| `value`         | `FloatingBallValue`                  | -                                         |
+| `defaultValue`  | `FloatingBallValue`                  | `{ side: "right", y: 0.75, tucked: false }` |
+| `onValueChange` | `(value: FloatingBallValue) => void` | -                                         |
+
+`FloatingBallValue` 是 `{ side: "left" | "right"; y: number; tucked: boolean }`，`y` 从 0（顶部）到 1（底部）。保存 `onValueChange` 给出的值，悬浮球就会留在用户放下的位置。
+
+### FloatingBallTrigger
+
+悬浮球本身，是一个按钮。给它一个图标和 `aria-label`；拖动不会触发 `onClick`。用键盘收起或恢复时，焦点会移到把手或悬浮球上。

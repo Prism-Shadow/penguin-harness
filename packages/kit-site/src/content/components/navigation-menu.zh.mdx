@@ -1,0 +1,95 @@
+---
+title: Navigation Menu
+description: Top-level links that open panels of destinations, for an app or site header.
+descriptionZh: "页头的顶层链接，展开后列出各个去处。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/navigation-menu
+  api: https://base-ui.com/react/components/navigation-menu#api-reference
+---
+
+{/* en: sha256:89557cd42098 */}
+
+<ComponentPreview
+  name="navigation-menu-demo"
+  previewClassName="h-96"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  NavigationMenu,
+  NavigationMenuContent,
+  NavigationMenuItem,
+  NavigationMenuLink,
+  NavigationMenuList,
+  NavigationMenuTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<NavigationMenu>
+  <NavigationMenuList>
+    <NavigationMenuItem>
+      <NavigationMenuTrigger>Machines</NavigationMenuTrigger>
+      <NavigationMenuContent>
+        <NavigationMenuLink href="#machines/this-mac">This Mac</NavigationMenuLink>
+      </NavigationMenuContent>
+    </NavigationMenuItem>
+  </NavigationMenuList>
+</NavigationMenu>
+```
+
+## 结构 \{#composition\}
+
+按以下结构搭建 `NavigationMenu`：
+
+```text
+NavigationMenu
+├── NavigationMenuList
+│   ├── NavigationMenuItem
+│   │   ├── NavigationMenuTrigger
+│   │   └── NavigationMenuContent
+│   │       ├── NavigationMenuLink
+│   │       └── NavigationMenuLink
+│   └── NavigationMenuItem
+│       └── NavigationMenuLink
+└── NavigationMenuIndicator
+```
+
+## 链接组件 \{#link-component\}
+
+用 `render` 属性组合路由链接，比如 React Router 或 Next.js 的 `Link`。
+
+```tsx showLineNumbers
+import { Link } from "react-router"
+
+import {
+  NavigationMenuItem,
+  NavigationMenuLink,
+  navigationMenuTriggerStyle,
+} from "@prismshadow/penguin-kit"
+
+export function NavigationMenuDemo() {
+  return (
+    <NavigationMenuItem>
+      <NavigationMenuLink
+        render={<Link to="/docs" />}
+        className={navigationMenuTriggerStyle()}
+      >
+        Documentation
+      </NavigationMenuLink>
+    </NavigationMenuItem>
+  )
+}
+```
+
+## API 参考 \{#api-reference\}
+
+更多信息见 [Base UI Navigation Menu](https://base-ui.com/react/components/navigation-menu#api-reference) 文档。

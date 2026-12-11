@@ -1,0 +1,93 @@
+---
+title: Tree
+description: A hierarchy people expand and walk with the keyboard, such as a file tree.
+descriptionZh: "可展开、可用键盘遍历的层级结构，例如文件树。"
+base: base
+component: true
+---
+
+{/* en: sha256:f3fff1507c76 */}
+
+
+<ComponentPreview name="tree-demo" />
+
+整棵树只占一个 Tab 停留点。方向键在树中移动、展开或收起分支；输入名称的开头会跳到对应的项。Enter、空格键或点击会选中一项，并展开或收起分支。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Tree, TreeGroup, TreeItem, TreeItemLabel } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Tree aria-label="Files" defaultExpanded={["test"]}>
+  <TreeItem value="test">
+    <TreeItemLabel>test</TreeItemLabel>
+    <TreeGroup>
+      <TreeItem value="test/field.test.tsx">
+        <TreeItemLabel>field.test.tsx</TreeItemLabel>
+      </TreeItem>
+    </TreeGroup>
+  </TreeItem>
+</Tree>
+```
+
+用 `aria-label` 给树命名。
+
+## 组合 \{#composition\}
+
+```text
+Tree
+└── TreeItem
+    ├── TreeItemLabel
+    └── TreeGroup
+        └── TreeItem
+```
+
+`TreeItemLabel` 是你看到并点击的那一行。带 `TreeGroup` 的项就是分支。
+
+## 文件树 \{#file-tree\}
+
+用你自己的数据搭建，每行放一个 [File Icon](/docs/components/file-icon)。`value` 是选中的路径；`expanded` 存放展开的文件夹。
+
+<ComponentPreview name="tree-file-tree" />
+
+## 加载子项 \{#loading-children\}
+
+打开时才加载内容的文件夹，传 `branch`，并在 `onExpandedChange` 里获取子项。
+
+<ComponentPreview name="tree-lazy" />
+
+## API 参考 \{#api-reference\}
+
+### Tree
+
+| 属性               | 类型                           | 默认值 | 说明                                    |
+| ------------------ | ------------------------------ | ------- | ---------------------------------------------- |
+| `value`            | `string \| null`               | -       | 选中的项。与 `onValueChange` 一起传入。 |
+| `defaultValue`     | `string \| null`               | `null`  | 初始选中的项。                    |
+| `onValueChange`    | `(value: string) => void`      | -       | 选中某项时调用。               |
+| `expanded`         | `string[]`                     | -       | 展开的分支。与 `onExpandedChange` 一起传入。 |
+| `defaultExpanded`  | `string[]`                     | `[]`    | 初始展开的分支。                    |
+| `onExpandedChange` | `(expanded: string[]) => void` | -       | 分支展开或收起时调用。          |
+| `aria-label`       | `string`                       | -       | 树的无障碍名称。                    |
+
+### TreeItem
+
+| 属性       | 类型      | 默认值 | 说明                                                     |
+| ---------- | --------- | ------- | --------------------------------------------------------------- |
+| `value`    | `string`  | -       | 在 `value` 和 `expanded` 中标识这一项。                  |
+| `branch`   | `boolean` | -       | 在 `TreeGroup` 出现之前就把这一项标为分支，用于稍后加载的子项。 |
+| `disabled` | `boolean` | `false` | 这一项可以聚焦，但不能选中或展开。             |
+
+### TreeItemLabel
+
+行本身。接受 `<div>` 的 props；在 `onClick` 里调用 `event.preventDefault()` 可以阻止选中。
+
+### TreeGroup
+
+分支的子项。接受 `<ul>` 的 props。

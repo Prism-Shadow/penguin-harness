@@ -1,0 +1,125 @@
+---
+title: Toast
+description: A short message about something that just happened, which goes away on its own.
+descriptionZh: "告知刚发生的事的简短消息，会自行消失。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/toast
+  api: https://base-ui.com/react/components/toast#api-reference
+---
+
+<ComponentPreview name="toast-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+Mount one `<Toaster />` near the root, inside `KitProvider` so its strings follow the app's language:
+
+```tsx title="app.tsx"
+import { KitProvider, Toaster } from "@prismshadow/penguin-kit"
+
+export function App({ children }: { children: React.ReactNode }) {
+  return (
+    <KitProvider locale="en">
+      {children}
+      <Toaster />
+    </KitProvider>
+  )
+}
+```
+
+Then call `toast` from anywhere:
+
+```tsx
+import { toast } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+toast.add({
+  title: "Session finished",
+  description: "Draft release notes for 0.3",
+})
+```
+
+## Types
+
+Set `type` to show a status icon: `success`, `info`, `warning`, `error` or `loading`.
+
+<ComponentPreview name="toast-types" />
+
+## Action
+
+Pass button props with `actionProps` to render an action. It sits at the end of the title's line, and moves under the text only on a phone-width toast.
+
+```tsx
+const id = toast.add({
+  title: "Archived “Audit theme-pack importer”",
+  actionProps: {
+    children: "Undo",
+    onClick() {
+      toast.close(id)
+    },
+  },
+})
+```
+
+## Long Text
+
+**This differs from shadcn/ui.** A title stops at 3 lines and a description at 4. Keep toast text short and put long detail behind an action, such as "Details" opening a dialog.
+
+<ComponentPreview name="toast-details" />
+
+Pass `finalFocus` to `DialogContent` with a ref to the button that raised the toast. Without it, closing the dialog sends focus to the top of the page, because the toast is gone.
+
+## Promise
+
+Use `toast.promise` to move one toast through loading, success and error. A string is the toast's title, as in Sonner.
+
+<ComponentPreview name="toast-promise" />
+
+## Progress
+
+`toast.progress(title, { progress, description })` shows a bar for long work, such as an upload, and stays until you end it. `progress` runs from 0 to 100; leave it out or pass `null` for a spinner. Keep the title fixed and put changing figures in the description: screen readers announce the title.
+
+Call it again with the returned `id` to update it. End it with `toast.success(title, { id })` or `toast.error(title, { id })`.
+
+<ComponentPreview name="toast-progress" />
+
+## Toaster
+
+`<Toaster />` takes `limit`, `timeout` in ms (Sonner's `duration` also works), `closeButton` (default `true`) and `position`: `top-left`, `top-center`, `top-right`, `bottom-left`, `bottom-center` or `bottom-right` (the default).
+
+```tsx
+<Toaster position="top-center" closeButton={false} />
+```
+
+## Sonner-style Calls
+
+`toast` also takes Sonner's calls: `toast("…", { description, duration, action })`, `toast.success` and the other types, `toast.message`, `toast.dismiss(id?)` and `toast.custom((id) => <… />)`.
+
+These Sonner options fail at type-check:
+
+| Sonner | Instead |
+|---|---|
+| per-toast `icon` | `type`, or `toast.custom` |
+| `onDismiss`, `onAutoClose` | `onClose` |
+| `cancel` | None: a toast has one action. |
+| per-toast `closeButton`, `position` | Set them once on `<Toaster />`. |
+| `important` | `priority: "high"` |
+| `<Toaster richColors />` | None: only the icon takes status color. |
+| `<Toaster theme>` | Not needed: toasts follow the `.dark` class. |
+| `<Toaster visibleToasts>` | `limit` |
+| `<Toaster expand>`, `toastOptions` | `toast.custom` |
+| `<Toaster offset>` | None: the stack sits 1rem from the screen edge. |
+
+<ComponentPreview name="toast-sonner" />
+
+A rejected promise with no `error` shows "Something went wrong".
+
+## API Reference
+
+See the [Base UI Toast](https://base-ui.com/react/components/toast) documentation.

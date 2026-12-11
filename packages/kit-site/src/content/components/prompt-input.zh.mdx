@@ -1,0 +1,208 @@
+---
+title: Prompt Input
+description: A message field with attachments and a toolbar, whose send button turns into stop.
+descriptionZh: "给 Agent 发消息的输入框，带附件和工具栏；生成时发送按钮变为停止按钮。"
+base: base
+component: true
+---
+
+{/* en: sha256:a5ec3b9fdc1c */}
+
+<ComponentPreview
+  name="prompt-input-demo"
+  previewClassName="h-auto"
+/>
+
+`PromptInput` 是基于 [Input Group](/docs/components/input-group) 的表单。它负责附件（来自文件对话框、粘贴或拖放）和发送。模型、上下文和对话状态留在你的应用里。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  PromptInput,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+  PromptInputTools,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<PromptInput onSubmit={({ text, files }) => console.log(text, files)}>
+  <PromptInputTextarea placeholder="Ask the agent to change your code…" />
+  <PromptInputFooter>
+    <PromptInputTools />
+    <PromptInputSubmit status="streaming" onStop={() => console.log("stop")} />
+  </PromptInputFooter>
+</PromptInput>
+```
+
+`onSubmit` 收到 `{ text, files }`。它返回或其 promise resolve 后，文字和附件会被清空。如果你用 `value` 控制文字，需要自己清空。
+
+## 组合 \{#composition\}
+
+```text
+PromptInput
+├── PromptInputHeader
+│   └── PromptInputAttachments
+│       └── PromptInputAttachment
+├── PromptInputBody
+│   └── PromptInputTextarea
+└── PromptInputFooter
+    ├── PromptInputTools
+    │   ├── PromptInputButton
+    │   ├── PromptInputActionMenu
+    │   │   ├── PromptInputActionMenuTrigger
+    │   │   └── PromptInputActionMenuContent
+    │   │       ├── PromptInputActionAddAttachments
+    │   │       └── PromptInputActionMenuItem
+    │   ├── PromptInputSelect
+    │   │   ├── PromptInputSelectTrigger
+    │   │   │   └── PromptInputSelectValue
+    │   │   └── PromptInputSelectContent
+    │   │       └── PromptInputSelectItem
+    │   ├── PromptInputMicrophoneMeter
+    │   └── ModelSelector
+    ├── Context
+    ├── PromptInputSpeechButton
+    └── PromptInputSubmit
+```
+
+## 从 AI SDK Elements 迁移 \{#coming-from-ai-sdk-elements\}
+
+各部件沿用 AI SDK Elements 的名字和 props。不同之处：
+
+- `PromptInputSpeechButton` 只显示听写的 `status`。录音和转写由你的应用完成。
+- 没有 `PromptInputProvider`，也没有标签页、悬停卡片或命令部件：请用 [Tabs](/docs/components/tabs)、[Hover Card](/docs/components/hover-card) 和 [Command](/docs/components/command)。
+
+## 示例 \{#examples\}
+
+### 附件 \{#attachments\}
+
+把 `PromptInputAttachments` 放进 `PromptInputHeader`。`accept` 和 `maxFiles` 过滤文件，被拒的文件交给 `onFilesRejected`。
+
+<ComponentPreview
+  name="prompt-input-attachments"
+  previewClassName="h-auto"
+/>
+
+要自己绘制文件，传一个函数：`<PromptInputAttachments>{(file) => …}</PromptInputAttachments>`。`usePromptInput()` 为你自己的部件提供文件列表、`addFiles`、`removeFile` 和 `openFileDialog`。
+
+### 状态 \{#status\}
+
+把 AI SDK `useChat` 的 `status` 传给 `PromptInputSubmit`。在 `submitted` 或 `streaming` 时，如果传了 `onStop`，它会变成停止按钮。
+
+<ComponentPreview
+  name="prompt-input-status"
+  previewClassName="h-auto"
+/>
+
+### 选择器 \{#select\}
+
+`PromptInputSelect` 是工具栏用的 [Select](/docs/components/select)，比如用来选 Agent 的模式。这个演示还设置了 `globalDrop`，拖到页面任意位置的文件都会作为附件。
+
+<ComponentPreview
+  name="prompt-input-select"
+  previewClassName="h-auto"
+/>
+
+### 听写 \{#dictation\}
+
+`PromptInputSpeechButton` 在 `idle` 时显示麦克风，`recording` 时显示对勾（按下结束），`waiting` 等待麦克风或转写结果时显示加载图标。录音时，用 `PromptInputMicrophoneMeter` 代替工具按钮。
+
+<ComponentPreview
+  name="prompt-input-dictation"
+  previewClassName="h-auto"
+/>
+
+### 用 Input Group 搭建 \{#built-from-input-group\}
+
+一个用 [Input Group](/docs/components/input-group)、[Attachment](/docs/components/attachment) 和 [Dropdown Menu](/docs/components/dropdown-menu) 写成的输入框。上面的部件给不了你要的布局时，从这里开始。
+
+<ComponentPreview
+  name="prompt-input-input-group"
+  previewClassName="h-auto"
+/>
+
+## 键盘 \{#keyboard\}
+
+| 按键 | 操作 |
+| --- | --- |
+| `Enter` | 发送；提交按钮禁用或是停止按钮时除外。 |
+| `Shift+Enter` | 换行。 |
+| 输入法组字时的 `Enter` | 确认组字，不会发送。 |
+
+## API 参考 \{#api-reference\}
+
+### PromptInput
+
+表单本身。接受 `<form>` 的所有 prop，`onSubmit` 除外：它改为接收消息。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `onSubmit` | `(message: { text: string; files: File[] }, event) => void \| Promise<void>` | - | 按 Enter 或提交按钮时调用。没有文字也没有文件时不调用。 |
+| `accept` | `string` | - | 文件对话框、粘贴和拖放接受的文件类型，同 `<input accept>`。 |
+| `multiple` | `boolean` | `true` | 能否暂存多个文件。 |
+| `maxFiles` | `number` | - | 最多能暂存的文件数。 |
+| `defaultFiles` | `File[]` | - | 输入框挂载时已暂存的文件。 |
+| `onFilesRejected` | `(files: File[]) => void` | - | 提供了但没有暂存的文件。 |
+| `globalDrop` | `boolean` | `false` | 接受拖到页面任意位置的文件。 |
+
+### PromptInputTextarea
+
+一个名为 `message` 的 `InputGroupTextarea`。它最多长到约六行，之后滚动。无障碍名称是「消息」；传 `aria-label` 可以修改。
+
+### PromptInputBody
+
+文字主体的包裹层，沿用自 AI SDK Elements。它不加任何边框。
+
+### PromptInputSubmit
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `status` | `"ready" \| "submitted" \| "streaming" \| "error"` | `"ready"` | 对话的状态。 |
+| `onStop` | `() => void` | - | `status` 为 `submitted` 或 `streaming` 时，按钮改为停止而不是发送。 |
+| `variant` / `size` | Button variant / InputGroupButton size | `"default"` / `"icon-sm"` | 带文字的按钮用 `size="sm"`。 |
+
+### PromptInputButton
+
+一个 `variant="ghost"` 的 `InputGroupButton`。只有一个图标子元素时尺寸是 `icon-sm`，否则是 `sm`。
+
+### PromptInputSpeechButton
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `status` | `"idle" \| "recording" \| "waiting"` | `"idle"` | 听写进行到哪一步。只有 `idle` 时可以 `disabled`。 |
+| `variant` / `size` | Button 的 variant / InputGroupButton 的 size | `"ghost"`（录音时为 `"secondary"`）/ `"icon-sm"` | 你传入的 `variant` 在录音时也会使用。 |
+
+### PromptInputSelect, PromptInputSelectTrigger, PromptInputSelectContent, PromptInputSelectItem, PromptInputSelectValue
+
+[Select](/docs/components/select) 的各部件，触发器较小，与工具栏一致。
+
+### PromptInputMicrophoneMeter
+
+开启「减少动态效果」时，它用「有声音」或「安静」代替音量条。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `levels` | `number[]` | - | 最近的输入音量，0–100，每个值一根条。 |
+| `seconds` | `number` | - | 已录时长，显示在音量条前面。 |
+| `available` | `boolean` | `true` | 读不到音量时设为 `false`：这时显示「录音中」。 |
+
+### PromptInputAttachments
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `children` | `(file: PromptInputFile) => ReactNode` | - | 渲染单个文件。默认是 `PromptInputAttachment`。 |
+
+### PromptInputHeader, PromptInputFooter
+
+分别对齐到 `block-start` 和 `block-end` 的 `InputGroupAddon`。
+
+### PromptInputActionMenu, PromptInputActionMenuTrigger, PromptInputActionMenuContent, PromptInputActionMenuItem
+
+工具栏上的 [Dropdown Menu](/docs/components/dropdown-menu)，由加号按钮打开。`PromptInputActionAddAttachments` 是打开文件对话框的菜单项。

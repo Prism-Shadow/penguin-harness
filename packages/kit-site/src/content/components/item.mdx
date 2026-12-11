@@ -1,0 +1,256 @@
+---
+title: Item
+description: A row with media, a title, a description and actions.
+descriptionZh: "由图标、标题、描述和操作组成的一行。"
+base: base
+component: true
+---
+
+<ComponentPreview name="item-demo" />
+
+Use `Item` for rows with no form control; for a checkbox or input, use [`Field`](/docs/components/field). Group items into a list with `ItemGroup`.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { BadgeCheckIcon } from "lucide-react"
+
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+  Button,
+  ItemFooter,
+  ItemGroup,
+  ItemHeader,
+  ItemSeparator,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Item>
+  <ItemMedia variant="icon">
+    <BadgeCheckIcon />
+  </ItemMedia>
+  <ItemContent>
+    <ItemTitle>Title</ItemTitle>
+    <ItemDescription>Description</ItemDescription>
+  </ItemContent>
+  <ItemActions>
+    <Button>Action</Button>
+  </ItemActions>
+</Item>
+```
+
+## Composition
+
+Use the following composition to build an `Item`:
+
+```text
+ItemGroup
+└── Item
+    ├── ItemHeader
+    ├── ItemMedia
+    ├── ItemContent
+    │   ├── ItemTitle
+    │   └── ItemDescription
+    ├── ItemActions
+    └── ItemFooter
+```
+
+## Variant
+
+Use the `variant` prop to change the visual style of the item.
+
+<ComponentPreview
+  name="item-variant"
+  previewClassName="h-96"
+/>
+
+## Size
+
+Use the `size` prop to change the size of the item. Available sizes are `default`, `sm`, and `xs`.
+
+<ComponentPreview
+  name="item-size"
+  previewClassName="h-96"
+/>
+
+## Icon
+
+Use `ItemMedia` with `variant="icon"` to display an icon.
+
+<ComponentPreview name="item-icon" />
+
+## Avatar
+
+Put an `Avatar` in `ItemMedia` to display an avatar.
+
+<ComponentPreview name="item-avatar" />
+
+## Image
+
+Use `ItemMedia` with `variant="image"` to display an image.
+
+<ComponentPreview name="item-image" />
+
+## Group
+
+Use `ItemGroup` to group related items together.
+
+<ComponentPreview
+  name="item-group"
+  previewClassName="h-96"
+/>
+
+## Header
+
+Use `ItemHeader` to add a header above the item content.
+
+<ComponentPreview
+  name="item-header"
+  previewClassName="h-96"
+/>
+
+## Link
+
+Use the `render` prop to render the item as a link. The hover and focus states will be applied to the anchor element.
+
+<ComponentPreview name="item-link" />
+
+```tsx showLineNumbers
+<Item render={<a href="/dashboard" />}>
+  <ItemMedia variant="icon">
+    <HomeIcon />
+  </ItemMedia>
+  <ItemContent>
+    <ItemTitle>Dashboard</ItemTitle>
+    <ItemDescription>Sessions, spend and machines.</ItemDescription>
+  </ItemContent>
+</Item>
+```
+
+## Dropdown
+
+<ComponentPreview name="item-dropdown" />
+
+## API Reference
+
+### Item
+
+The main component for displaying content with media, title, description, and actions.
+
+| Prop      | Type                                | Default     |
+| --------- | ----------------------------------- | ----------- |
+| `variant` | `"default" \| "outline" \| "muted"` | `"default"` |
+| `size`    | `"default" \| "sm" \| "xs"`         | `"default"` |
+| `render`  | `React.ReactElement`                |             |
+
+### ItemGroup
+
+A container that groups related items together with consistent styling.
+
+```tsx
+<ItemGroup>
+  <Item />
+  <Item />
+</ItemGroup>
+```
+
+### ItemSeparator
+
+A separator between items in a group.
+
+```tsx
+<ItemGroup>
+  <Item />
+  <ItemSeparator />
+  <Item />
+</ItemGroup>
+```
+
+### ItemMedia
+
+Use `ItemMedia` to display media content such as icons, images, or avatars.
+
+| Prop      | Type                             | Default     |
+| --------- | -------------------------------- | ----------- |
+| `variant` | `"default" \| "icon" \| "image"` | `"default"` |
+
+```tsx
+<ItemMedia variant="icon">
+  <BadgeCheckIcon />
+</ItemMedia>
+```
+
+```tsx
+<ItemMedia variant="image">
+  <img src="..." alt="..." />
+</ItemMedia>
+```
+
+### ItemContent
+
+Wraps the title and description of the item.
+
+```tsx
+<ItemContent>
+  <ItemTitle>Title</ItemTitle>
+  <ItemDescription>Description</ItemDescription>
+</ItemContent>
+```
+
+### ItemTitle
+
+Displays the title of the item.
+
+```tsx
+<ItemTitle>Item Title</ItemTitle>
+```
+
+### ItemDescription
+
+Displays the description of the item.
+
+```tsx
+<ItemDescription>Item description</ItemDescription>
+```
+
+### ItemActions
+
+Container for action buttons or other interactive elements.
+
+```tsx
+<ItemActions>
+  <Button>Action</Button>
+</ItemActions>
+```
+
+### ItemHeader
+
+Displays a header above the item content.
+
+```tsx
+<Item>
+  <ItemHeader>Header</ItemHeader>
+  <ItemContent>...</ItemContent>
+</Item>
+```
+
+### ItemFooter
+
+Displays a footer below the item content.
+
+```tsx
+<Item>
+  <ItemContent>...</ItemContent>
+  <ItemFooter>Footer</ItemFooter>
+</Item>
+```

@@ -1,0 +1,258 @@
+---
+title: Item
+description: A row with media, a title, a description and actions.
+descriptionZh: "由图标、标题、描述和操作组成的一行。"
+base: base
+component: true
+---
+
+{/* en: sha256:04ea8c2571d7 */}
+
+<ComponentPreview name="item-demo" />
+
+行里没有表单控件时用 `Item`；有复选框或输入框时用 [`Field`](/docs/components/field)。用 `ItemGroup` 把多个 `Item` 组成列表。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { BadgeCheckIcon } from "lucide-react"
+
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemMedia,
+  ItemTitle,
+  Button,
+  ItemFooter,
+  ItemGroup,
+  ItemHeader,
+  ItemSeparator,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Item>
+  <ItemMedia variant="icon">
+    <BadgeCheckIcon />
+  </ItemMedia>
+  <ItemContent>
+    <ItemTitle>Title</ItemTitle>
+    <ItemDescription>Description</ItemDescription>
+  </ItemContent>
+  <ItemActions>
+    <Button>Action</Button>
+  </ItemActions>
+</Item>
+```
+
+## 结构 \{#composition\}
+
+按以下结构搭建 `Item`：
+
+```text
+ItemGroup
+└── Item
+    ├── ItemHeader
+    ├── ItemMedia
+    ├── ItemContent
+    │   ├── ItemTitle
+    │   └── ItemDescription
+    ├── ItemActions
+    └── ItemFooter
+```
+
+## 变体 \{#variant\}
+
+用 `variant` 属性改变条目的外观。
+
+<ComponentPreview
+  name="item-variant"
+  previewClassName="h-96"
+/>
+
+## 尺寸 \{#size\}
+
+用 `size` 属性改变条目的尺寸，可选 `default`、`sm` 和 `xs`。
+
+<ComponentPreview
+  name="item-size"
+  previewClassName="h-96"
+/>
+
+## 图标 \{#icon\}
+
+用 `ItemMedia` 配合 `variant="icon"` 显示图标。
+
+<ComponentPreview name="item-icon" />
+
+## 头像 \{#avatar\}
+
+在 `ItemMedia` 里放 `Avatar` 显示头像。
+
+<ComponentPreview name="item-avatar" />
+
+## 图片 \{#image\}
+
+用 `ItemMedia` 配合 `variant="image"` 显示图片。
+
+<ComponentPreview name="item-image" />
+
+## 分组 \{#group\}
+
+用 `ItemGroup` 把相关条目归为一组。
+
+<ComponentPreview
+  name="item-group"
+  previewClassName="h-96"
+/>
+
+## 头部 \{#header\}
+
+用 `ItemHeader` 在条目内容上方加一个头部。
+
+<ComponentPreview
+  name="item-header"
+  previewClassName="h-96"
+/>
+
+## 链接 \{#link\}
+
+用 `render` 属性把条目渲染成链接，悬停和焦点状态会作用在链接元素上。
+
+<ComponentPreview name="item-link" />
+
+```tsx showLineNumbers
+<Item render={<a href="/dashboard" />}>
+  <ItemMedia variant="icon">
+    <HomeIcon />
+  </ItemMedia>
+  <ItemContent>
+    <ItemTitle>Dashboard</ItemTitle>
+    <ItemDescription>Sessions, spend and machines.</ItemDescription>
+  </ItemContent>
+</Item>
+```
+
+## 下拉菜单 \{#dropdown\}
+
+<ComponentPreview name="item-dropdown" />
+
+## API 参考 \{#api-reference\}
+
+### Item
+
+主组件，显示带媒体、标题、描述和操作的内容。
+
+| 属性 | 类型 | 默认值 |
+| --------- | ----------------------------------- | ----------- |
+| `variant` | `"default" \| "outline" \| "muted"` | `"default"` |
+| `size`    | `"default" \| "sm" \| "xs"`         | `"default"` |
+| `render`  | `React.ReactElement`                |             |
+
+### ItemGroup
+
+把相关条目归为一组、样式一致的容器。
+
+```tsx
+<ItemGroup>
+  <Item />
+  <Item />
+</ItemGroup>
+```
+
+### ItemSeparator
+
+组内条目之间的分隔线。
+
+```tsx
+<ItemGroup>
+  <Item />
+  <ItemSeparator />
+  <Item />
+</ItemGroup>
+```
+
+### ItemMedia
+
+用 `ItemMedia` 显示媒体内容，比如图标、图片或头像。
+
+| 属性 | 类型 | 默认值 |
+| --------- | -------------------------------- | ----------- |
+| `variant` | `"default" \| "icon" \| "image"` | `"default"` |
+
+```tsx
+<ItemMedia variant="icon">
+  <BadgeCheckIcon />
+</ItemMedia>
+```
+
+```tsx
+<ItemMedia variant="image">
+  <img src="..." alt="..." />
+</ItemMedia>
+```
+
+### ItemContent
+
+包住条目的标题和描述。
+
+```tsx
+<ItemContent>
+  <ItemTitle>Title</ItemTitle>
+  <ItemDescription>Description</ItemDescription>
+</ItemContent>
+```
+
+### ItemTitle
+
+显示条目的标题。
+
+```tsx
+<ItemTitle>Item Title</ItemTitle>
+```
+
+### ItemDescription
+
+显示条目的描述。
+
+```tsx
+<ItemDescription>Item description</ItemDescription>
+```
+
+### ItemActions
+
+放操作按钮或其他交互元素的容器。
+
+```tsx
+<ItemActions>
+  <Button>Action</Button>
+</ItemActions>
+```
+
+### ItemHeader
+
+在条目内容上方显示头部。
+
+```tsx
+<Item>
+  <ItemHeader>Header</ItemHeader>
+  <ItemContent>...</ItemContent>
+</Item>
+```
+
+### ItemFooter
+
+在条目内容下方显示底部。
+
+```tsx
+<Item>
+  <ItemContent>...</ItemContent>
+  <ItemFooter>Footer</ItemFooter>
+</Item>
+```

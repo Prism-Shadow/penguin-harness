@@ -1,0 +1,125 @@
+---
+title: Command
+description: A searchable list of actions, opened from the keyboard.
+descriptionZh: "可搜索的操作列表，用键盘打开。"
+base: base
+component: true
+links:
+  doc: https://github.com/dip/cmdk
+---
+
+<ComponentPreview
+  name="command-demo"
+  align="start"
+  previewClassName="h-[24.5rem]"
+/>
+
+## About
+
+The `<Command />` component uses the [`cmdk`](https://github.com/dip/cmdk) component by [Dip](https://www.dip.org/).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+  CommandShortcut,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Command className="max-w-sm rounded-lg border">
+  <CommandInput placeholder="Type a command or search…" />
+  <CommandList>
+    <CommandEmpty>No results found.</CommandEmpty>
+    <CommandGroup heading="Suggestions">
+      <CommandItem>New session</CommandItem>
+      <CommandItem>Switch model</CommandItem>
+      <CommandItem>Review approvals</CommandItem>
+    </CommandGroup>
+    <CommandSeparator />
+    <CommandGroup heading="Settings">
+      <CommandItem>Machines</CommandItem>
+      <CommandItem>Usage and budget</CommandItem>
+      <CommandItem>Settings</CommandItem>
+    </CommandGroup>
+  </CommandList>
+</Command>
+```
+
+## Dialog
+
+Put `CommandInput` and `CommandList` straight inside `CommandDialog`. To pass `Command` props such as `filter` or `loop`, wrap the input and list in your own `<Command>`.
+
+```tsx showLineNumbers
+export function CommandMenu() {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <CommandDialog open={open} onOpenChange={setOpen}>
+      <CommandInput placeholder="Type a command or search…" />
+      <CommandList>
+        <CommandEmpty>No results found.</CommandEmpty>
+        <CommandGroup heading="Suggestions">
+          <CommandItem onSelect={() => setOpen(false)}>New session</CommandItem>
+        </CommandGroup>
+      </CommandList>
+    </CommandDialog>
+  )
+}
+```
+
+<ComponentPreview name="command-dialog" />
+
+## Composition
+
+Use the following composition to build a `Command`:
+
+```text
+Command
+├── CommandInput
+└── CommandList
+    ├── CommandEmpty
+    ├── CommandGroup
+    │   ├── CommandItem
+    │   └── CommandItem
+    ├── CommandSeparator
+    └── CommandGroup
+        ├── CommandItem
+        └── CommandItem
+```
+
+## Basic
+
+<ComponentPreview name="command-basic" />
+
+## Shortcuts
+
+<ComponentPreview name="command-shortcuts" />
+
+## Groups
+
+Put a `heading` on each `CommandGroup` and a `CommandSeparator` between groups.
+
+<ComponentPreview name="command-groups" />
+
+## Scrollable
+
+Cap the list's height with a class on `CommandList`; it scrolls past that.
+
+<ComponentPreview name="command-scrollable" />
+
+## API Reference
+
+See the [cmdk](https://github.com/dip/cmdk) documentation for more information.

@@ -1,0 +1,60 @@
+---
+title: "Verification"
+titleZh: "验证"
+description: "Let the person trust the work only as far as it was checked."
+descriptionZh: "让用户对结果的信任，只到实际查过的程度。"
+covers: "Verified, assumed, skipped"
+coversZh: "已验证、假设、已跳过"
+group: agent
+order: 15
+---
+
+{/* en: sha256:4aa490b70ec1 */}
+
+<Hero name="verification" />
+
+<Anatomy>
+
+1. 已验证
+2. 假设
+3. 已跳过
+4. 下一步
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 写明每项通过的检查：命令和结果。
+- 假设就写成假设，并说明依据。
+- 说明跳过了什么、为什么跳过，而不是不提。
+- 把跳过的检查作为下一步提供给用户。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="verify-evidence">
+
+用户看得到哪些检查通过了。
+
+</Do>
+<Dont art="verify-claim">
+
+说「验证过」，却没说怎么验证的。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [Trace](/docs/components/trace)
+- [工具调用 Tool](/docs/components/tool)
+- [引用](/patterns/citations)
+- [工具结果](/patterns/tool-results)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-verification" label="已验证、假设、已跳过的总结" />

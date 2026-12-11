@@ -1,0 +1,24 @@
+---
+title: 介绍
+description: 适用于 React 19 和 Tailwind CSS v4，尚未发布到 npm。
+---
+
+{/* en: sha256:952f8379f4c2 */}
+
+Penguin Kit 是构建 PenguinHarness 所用的组件库。它沿用 shadcn/ui 的 API、基于 Base UI，编程 Agent 第一次就能写对。
+
+## 为什么沿用 shadcn/ui 的 API \{#why-the-shadcn-ui-api\}
+
+在所有 React 组件 API 里，编程 Agent 见得最多的是 shadcn/ui。这里每个组件都沿用它的名称、部件和属性，Agent 凭直觉写出的代码就能通过类型检查。shadcn/ui 没有的组件，也按同一套约定设计。
+
+## 为什么基于 Base UI \{#why-base-ui\}
+
+焦点管理、键盘导航、定位和关闭行为都来自 [Base UI](https://base-ui.com)。组件库只负责结构和样式，不自己实现交互逻辑。
+
+## 结构与样式分离 \{#structure-and-style-are-separate\}
+
+每个组件的 TSX 只负责结构，外加一个供样式表选中的 `pk-*` 类名；外观写在组件库的样式表里，只在 `style-penguin` 类名下生效。换一份样式表，连形状和密度都能变，不只是颜色。
+
+## 致谢 \{#credits\}
+
+组件源码、样式表和示例最初移植自 [shadcn/ui](https://ui.shadcn.com)（MIT 许可）。本站为 Agent 准备的文档参考了 [LobeHub UI](https://ui.lobehub.com) 的做法。

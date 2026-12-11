@@ -1,0 +1,71 @@
+---
+title: Chat Header
+description: "The bar above a conversation: its title on one side, its actions on the other."
+descriptionZh: "对话上方的栏：一侧是标题，另一侧是操作。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="chat-header-demo"
+  previewClassName="h-auto"
+/>
+
+Put a back button or an avatar first if you need one. A long title truncates so the actions stay on screen; hover the title to see all of it.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  ChatHeader,
+  ChatHeaderActions,
+  ChatHeaderContent,
+  ChatHeaderDescription,
+  ChatHeaderTitle,
+  Button,
+} from "@prismshadow/penguin-kit"
+import { EllipsisIcon } from "lucide-react"
+```
+
+```tsx showLineNumbers
+<ChatHeader>
+  <ChatHeaderContent>
+    <ChatHeaderTitle>Fix flaky e2e in session list</ChatHeaderTitle>
+    <ChatHeaderDescription>Claude Sonnet 5.5</ChatHeaderDescription>
+  </ChatHeaderContent>
+  <ChatHeaderActions>
+    <Button variant="ghost" size="icon-sm" aria-label="More">
+      <EllipsisIcon />
+    </Button>
+  </ChatHeaderActions>
+</ChatHeader>
+```
+
+## Composition
+
+```text
+ChatHeader
+├── (Button, Avatar)
+├── ChatHeaderContent
+│   ├── ChatHeaderTitle
+│   └── ChatHeaderDescription
+└── ChatHeaderActions
+```
+
+## API Reference
+
+### ChatHeader
+
+A `header` with a border below. Add `sticky top-0 z-10` to keep it in view.
+
+### ChatHeaderTitle
+
+An `h2` on one line.
+
+### ChatHeaderContent, ChatHeaderDescription, ChatHeaderActions
+
+`ChatHeaderContent` stacks the title and description. `ChatHeaderDescription` is the line under the title. `ChatHeaderActions` holds the buttons at the end.

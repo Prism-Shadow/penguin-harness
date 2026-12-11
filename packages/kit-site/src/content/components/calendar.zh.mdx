@@ -1,0 +1,230 @@
+---
+title: Calendar
+description: Picks a date or a range from a month grid.
+descriptionZh: "在月历上选一个日期或一段日期。"
+base: base
+component: true
+links:
+  doc: https://react-day-picker.js.org
+---
+
+{/* en: sha256:8a8c0df8a1d9 */}
+
+<ComponentPreview
+  name="calendar-demo"
+  previewClassName="h-96"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+要从 `react-day-picker/locale` 导入语言包，或从 `react-day-picker/persian` 导入波斯历，你的应用也要加上 `react-day-picker`。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Calendar } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+export function CalendarDemo() {
+  const [date, setDate] = React.useState<Date | undefined>(new Date())
+
+  return (
+    <Calendar
+      mode="single"
+      selected={date}
+      onSelect={setDate}
+      className="rounded-lg border"
+    />
+  )
+}
+```
+
+详见 [React DayPicker](https://react-day-picker.js.org) 文档。
+
+## 简介 \{#about\}
+
+`Calendar` 组件基于 [React DayPicker](https://react-day-picker.js.org) 构建。
+
+## 日期选择器 \{#date-picker\}
+
+要在输入框里选日期，用基于 `<Calendar>` 的 [Date Picker](/docs/components/date-picker)。
+
+## 波斯历 / 回历 / 贾拉里历 \{#persian-hijri-jalali-calendar\}
+
+要用太阳回历（贾拉里历），用 `react-day-picker/persian` 的 `getDateLib` 生成一个 `dateLib`，和 `locale`、`numerals`、`dir="rtl"` 一起传入。
+
+```tsx
+import { faIR, getDateLib } from "react-day-picker/persian"
+
+import { Calendar } from "@prismshadow/penguin-kit"
+
+const jalali = getDateLib({ locale: faIR, numerals: "arabext" })
+
+export function JalaliCalendar() {
+  return (
+    <Calendar
+      mode="single"
+      dateLib={jalali}
+      locale={faIR}
+      dir="rtl"
+      numerals="arabext"
+    />
+  )
+}
+```
+
+<ComponentPreview
+  name="calendar-hijri"
+  title="波斯历 / 回历 / 贾拉里历"
+  description="波斯历日历。"
+  previewClassName="h-[400px]"
+/>
+
+## 选中日期（带时区） \{#selected-date-with-timezone\}
+
+Calendar 组件接受 `timeZone` 属性，确保按用户的本地时区显示和选择日期。
+
+```tsx showLineNumbers
+export function CalendarWithTimezone() {
+  const [date, setDate] = React.useState<Date | undefined>(undefined)
+  const [timeZone, setTimeZone] = React.useState<string | undefined>(undefined)
+
+  React.useEffect(() => {
+    setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone)
+  }, [])
+
+  return (
+    <Calendar
+      mode="single"
+      selected={date}
+      onSelect={setDate}
+      timeZone={timeZone}
+    />
+  )
+}
+```
+
+**注意**：如果选中的日期有偏差（比如选了 20 号，高亮的却是 19 号），检查 `timeZone` 属性是否设为用户的本地时区。
+
+**为什么在客户端检测**：时区在 `useEffect` 里用 `Intl.DateTimeFormat().resolvedOptions().timeZone` 检测，以兼容服务端渲染。在渲染时检测时区会导致水合不匹配，因为服务端和客户端可能在不同的时区。
+
+## 基础 \{#basic\}
+
+基础的 Calendar。这里用 `className="rounded-lg border"` 设置了样式。
+
+<ComponentPreview
+  name="calendar-basic"
+  previewClassName="h-96"
+/>
+
+## 范围选择 \{#range-calendar\}
+
+设 `mode="range"`，可以选开始和结束日期。
+
+<ComponentPreview
+  name="calendar-range"
+  previewClassName="h-[36rem] md:h-96"
+/>
+
+## 年月选择 \{#month-and-year-selector\}
+
+用 `captionLayout="dropdown"` 显示年份和月份的下拉菜单。
+
+<ComponentPreview
+  name="calendar-caption"
+  previewClassName="h-96"
+/>
+
+## 预设 \{#presets\}
+
+<ComponentPreview
+  name="calendar-presets"
+  previewClassName="h-[650px]"
+/>
+
+## 日期和时间选择 \{#date-and-time-picker\}
+
+<ComponentPreview
+  name="calendar-time"
+  previewClassName="h-[600px]"
+/>
+
+## 已预订的日期 \{#booked-dates\}
+
+<ComponentPreview
+  name="calendar-booked-dates"
+  previewClassName="h-96"
+/>
+
+## 自定义单元格尺寸 \{#custom-cell-size\}
+
+<ComponentPreview
+  name="calendar-custom-days"
+  title="自定义单元格尺寸"
+  description="单元格尺寸可自定义、随屏幕响应的日历。"
+  className="**:[.preview]:h-[560px]"
+/>
+
+可以用 CSS 变量 `--cell-size` 自定义日历单元格的尺寸。也可以按断点设不同的值，让它随屏幕响应：
+
+```tsx showLineNumbers fragment
+<Calendar
+  mode="single"
+  selected={date}
+  onSelect={setDate}
+  className="rounded-lg border [--cell-size:--spacing(11)] md:[--cell-size:--spacing(12)]"
+/>
+```
+
+或者用固定值：
+
+```tsx showLineNumbers fragment
+<Calendar
+  mode="single"
+  selected={date}
+  onSelect={setDate}
+  className="rounded-lg border [--cell-size:2.75rem] md:[--cell-size:3rem]"
+/>
+```
+
+## 周数 \{#week-numbers\}
+
+用 `showWeekNumber` 显示周数。
+
+<ComponentPreview
+  name="calendar-week-numbers"
+  previewClassName="h-96"
+/>
+
+## 语言 \{#language\}
+
+`Calendar` 跟随 `KitProvider` 的语言区域：在 `<KitProvider locale="zh">` 下，月份、星期的名称和读屏标签都是中文。传入 `locale` 可以覆盖它。
+
+```tsx showLineNumbers
+import { Calendar, KitProvider } from "@prismshadow/penguin-kit"
+
+export function ZhCalendar() {
+  return (
+    <KitProvider locale="zh">
+      <Calendar mode="single" />
+    </KitProvider>
+  )
+}
+```
+
+自定义的日期按钮如果在数字旁多显示了内容（比如上面示例里每天下方的费用），日期的名称里也要读出它。`calendarDayLabel(locale, date, modifiers, detail)` 给出 `Calendar` 在各语言下使用的名称，并把 `detail` 放在日期之后：
+
+```tsx showLineNumbers fragment
+<Calendar
+  labels={{
+    labelDayButton: (date, modifiers) => calendarDayLabel(locale, date, modifiers, cost(date)),
+  }}
+/>
+```
+
+## API 参考 \{#api-reference\}
+
+`Calendar` 组件的更多信息见 [React DayPicker](https://react-day-picker.js.org) 文档。

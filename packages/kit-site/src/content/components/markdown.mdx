@@ -1,0 +1,133 @@
+---
+title: Markdown
+description: Renders Markdown with code, diagrams, math and citations, while it streams.
+descriptionZh: "渲染 Markdown，支持代码、图表、公式和引用，可边流式输出边渲染。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="markdown-demo"
+  previewClassName="h-auto"
+/>
+
+Use it for a model's reply, a README or a document. Text is set in [Typography](/docs/components/typography) and code in a [Code Block](/docs/components/code-block).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { Markdown } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers fragment
+<Markdown>{reply.text}</Markdown>
+```
+
+Raw HTML in the source shows as text, so a reply can't inject markup. Links to other sites open in a new tab. Bold and italic work next to Chinese punctuation, as in `**粗体（注）**后面`.
+
+## Examples
+
+### Streaming
+
+Pass the text so far with `streaming`. An unclosed `**` or `` ` `` doesn't show as raw syntax, and diagrams and math wait until their block is complete. Set `streaming` to `false` when the reply ends, or its last block never settles: its code can't be copied and its diagram or math isn't drawn.
+
+<ComponentPreview
+  name="markdown-streaming"
+  previewClassName="h-auto"
+/>
+
+### Size
+
+Use `size="sm"` (14px) in a chat message. The default (15px) is for documents.
+
+<ComponentPreview
+  name="markdown-size"
+  previewClassName="h-auto"
+/>
+
+### Math
+
+`$$…$$` is math. A single `$` stays text, because it is usually a price. To allow `$…$`, pass `remark-math` with `singleDollarTextMath` in `remarkPlugins`.
+
+<ComponentPreview
+  name="markdown-math"
+  previewClassName="h-auto"
+/>
+
+### Diagrams
+
+A `mermaid` code fence renders as a [Mermaid](/docs/components/mermaid) diagram.
+
+<ComponentPreview
+  name="markdown-mermaid"
+  previewClassName="h-auto"
+/>
+
+### Citations
+
+Pass the sources as `citations`. `[1]` or `[^1]` in the text becomes a [Citation](/docs/components/citation) for the first source.
+
+<ComponentPreview
+  name="markdown-citations"
+  previewClassName="h-auto"
+/>
+
+### Components
+
+Use `components` to replace the element for any tag, such as a link that opens a file in your viewer. Define the object outside the component or memoize it; a new object on every render remounts the content.
+
+<ComponentPreview
+  name="markdown-components"
+  previewClassName="h-auto"
+/>
+
+### Block Trailer
+
+`blockTrailer` gets the links in each paragraph or list item and returns what to show below it, such as a card for a linked file.
+
+<ComponentPreview
+  name="markdown-block-trailer"
+  previewClassName="h-auto"
+/>
+
+### Provider
+
+`MarkdownProvider` passes the same options to every `Markdown` inside it, such as each message in a transcript.
+
+```tsx showLineNumbers fragment
+<MarkdownProvider components={components} blockTrailer={trailer}>
+  <Transcript />
+</MarkdownProvider>
+```
+
+## Accessibility
+
+- Screen readers read formulas as MathML.
+- A citation opens its card on keyboard focus as well as on hover.
+- A wide table scrolls sideways and can be focused to scroll with the keyboard.
+
+## API Reference
+
+### Markdown
+
+Accepts the props of [Typography](/docs/components/typography). Built on [react-markdown](https://github.com/remarkjs/react-markdown), so `components` and the plugin props take its types.
+
+| Prop            | Type                                         | Default     | Description                                                                          |
+| --------------- | -------------------------------------------- | ----------- | ------------------------------------------------------------------------------------ |
+| `children`      | `string`                                     | -           | The Markdown source.                                                                 |
+| `streaming`     | `boolean`                                    | `false`     | The text is still arriving. Hides unfinished syntax and holds diagrams and math.     |
+| `size`          | `"default" \| "sm"`                          | `"default"` | 15px, or 14px for a chat message.                                                    |
+| `components`    | `Components`                                 | -           | Element overrides by tag. Keep the object stable.                                    |
+| `remarkPlugins` | `PluggableList`                              | -           | Remark plugins, added after the kit's.                                               |
+| `rehypePlugins` | `PluggableList`                              | -           | Rehype plugins.                                                                      |
+| `citations`     | `{ url: string; title?: string; summary?: string }[]` | -  | The sources `[1]`, `[2]`… refer to.                                                  |
+| `blockTrailer`  | `(hrefs: string[]) => React.ReactNode`       | -           | Content below a paragraph or list item, from its links.                              |
+| `className`     | `string`                                     | -           | Additional classes.                                                                  |
+
+### MarkdownProvider
+
+Takes `components`, `remarkPlugins`, `rehypePlugins`, `citations` and `blockTrailer`. A `Markdown` inside adds its own on top.

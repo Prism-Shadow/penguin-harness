@@ -1,0 +1,84 @@
+---
+title: File Upload
+description: Picks files by browsing or by dropping them, with checks on type, size and count.
+descriptionZh: "通过浏览或拖放选取文件，并检查类型、大小和数量。"
+base: base
+component: true
+---
+
+{/* en: sha256:8b61da64ea4b */}
+
+<ComponentPreview name="file-upload-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { FileUpload, FileUploadDropzone } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<FileUpload multiple accept="image/*,.pdf" maxSize={10 * 1024 * 1024} onValueChange={(files) => console.log(files)}>
+  <FileUploadDropzone />
+</FileUpload>
+```
+
+通过 `accept`、`maxSize` 和 `maxFiles` 检查的文件成为值。被拒的文件连同原因交给 `onFileReject`，可用来显示 Toast 或 `FieldError`。不设 `multiple` 时，新文件会替换旧文件。
+
+`FileUpload` 只负责选文件，上传由你来做。用 [Attachment](/docs/components/attachment) 展示文件。在 `FileUpload` 内部，`useFileUpload()` 返回文件列表以及 `open()`、`remove(file)` 和 `clear()`。
+
+## 结构 \{#composition\}
+
+```text
+FileUpload
+├── FileUploadDropzone
+├── FileUploadTrigger
+└── FileUploadOverlay
+```
+
+## 触发按钮 \{#trigger\}
+
+<ComponentPreview name="file-upload-trigger" />
+
+## 覆盖层 \{#overlay\}
+
+要让整个区域（比如对话栏）都能接收拖放，用 `FileUpload` 包住它，再加上 `FileUploadOverlay`，文件拖到上方时就会显示。`veil` 盖住整个区域；`frame` 只描出边框，内容仍然可见。屏幕阅读器看不到覆盖层，所以区域里要保留一个上传按钮。
+
+<ComponentPreview name="file-upload-overlay" />
+
+## API 参考 \{#api-reference\}
+
+### FileUpload
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value`, `defaultValue` | `File[]` | `[]` | 已接受的文件。 |
+| `onValueChange` | `(files: File[]) => void` | - | 以已接受的文件调用。 |
+| `onFileReject` | `(file, reason) => void` | - | 每个被拒的文件调用一次；`reason` 为 `"type"`、`"size"` 或 `"count"`。 |
+| `accept` | `string` | - | MIME 类型、`type/*` 和扩展名。 |
+| `multiple` | `boolean` | `false` | 允许多个文件。 |
+| `maxSize` | `number` | - | 单位为字节。 |
+| `maxFiles` | `number` | - | 配合 `multiple` 的文件数上限。多出的文件以 `"count"` 拒绝。 |
+| `disabled` | `boolean` | `false` | 忽略点击和拖放。 |
+| `name` | `string` | - | 表单提交时输入框的 name。 |
+
+### FileUploadDropzone
+
+点击、按 `Enter` 或 `Space` 会打开文件浏览器。没有子元素时，显示图标、「把文件拖到这里」和「或点击选择文件」。
+
+### FileUploadTrigger
+
+打开文件浏览器。传入 `render={<Button />}` 使用组件库的按钮。
+
+### FileUploadOverlay
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `variant` | `"veil" \| "frame"` | `"veil"` | |
+| `title` | `ReactNode` | 「把文件拖到这里」 | 拖放后会发生什么。 |
+| `description` | `ReactNode` | - | 接受哪些文件。仅用于 `veil`。 |
+| `icon` | `ReactNode` | `<UploadIcon />` | |
+| `open` | `boolean` | - | 不论是否在拖动，都显示或隐藏它。 |

@@ -1,0 +1,477 @@
+"use client"
+
+import * as React from "react"
+import { CircleCheckIcon, CircleSlashIcon, ShieldAlertIcon } from "lucide-react"
+import { fill } from "../lib/duration"
+import { useComposedRefs } from "../lib/text"
+import { cn } from "../lib/utils"
+
+import { Button } from "./button"
+import { Kbd } from "./kbd"
+import { useKitStrings } from "./kit-provider"
+import { RadioGroup, RadioGroupItem } from "./radio-group"
+import type { ToolState } from "./tool"
+
+/** The AI SDK's approval record on a tool part. */
+type ConfirmationApproval = {
+  id?: string
+  /** Set once the person decided. */
+  approved?: boolean
+  reason?: string
+}
+
+type ConfirmationContextValue = {
+  state: ToolState
+  approval: ConfirmationApproval
+  busy: boolean
+  run: (action: () => unknown) => void
+  titleId: string
+}
+
+const ConfirmationContext = React.createContext<ConfirmationContextValue | null>(null)
+
+function useConfirmation() {
+  const context = React.useContext(ConfirmationContext)
+  if (!context) throw new Error("Confirmation parts must be used within a Confirmation.")
+  return context
+}
+
+/**
+ * A tool call waiting on a person: what it will do, and the buttons that decide it. It stays on
+ * screen whatever the tool line's open state, so nobody has to expand anything to find what they
+ * are approving. Renders nothing while the call's input is still arriving.
+ */
+function Confirmation({
+  state = "approval-requested",
+  approval = {},
+  className,
+  ref,
+  onFocusCapture,
+  onBlurCapture,
+  onKeyDown,
+  ...props
+}: React.ComponentProps<"div"> & { state?: ToolState; approval?: ConfirmationApproval }) {
+  const [busy, setBusy] = React.useState(false)
+  const run = React.useCallback((action: () => unknown) => {
+    const result = action()
+    if (result && typeof (result as Promise<unknown>).then === "function") {
+      setBusy(true)
+      void (result as Promise<unknown>).finally(() => setBusy(false))
+    }
+  }, [])
+  const titleId = React.useId()
+  const context = React.useMemo(
+    () => ({ state, approval, busy, run, titleId }),
+    [state, approval, busy, run, titleId]
+  )
+  const requested = state === "approval-requested"
+  const rootRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(ref, rootRef)
+  // A decision made from the keyboard replaces the buttons with the outcome. Focus would fall to
+  // <body> with the button; it goes to the outcome instead (or the block, when no outcome part is
+  // rendered), so the next Tab carries on from here and the outcome is read out.
+  const decidedFromHere = React.useRef(false)
+  const wasRequested = React.useRef(requested)
+  React.useLayoutEffect(() => {
+    if (wasRequested.current && !requested && decidedFromHere.current) {
+      const root = rootRef.current
+      const outcome = root?.querySelector<HTMLElement>(
+        '[data-slot="confirmation-accepted"], [data-slot="confirmation-rejected"]'
+      )
+      const active = root?.ownerDocument.activeElement
+      if (root && (!active || active === root.ownerDocument.body || root.contains(active))) {
+        ;(outcome ?? root).focus({ preventScroll: true })
+      }
+    }
+    if (!requested) decidedFromHere.current = false
+    wasRequested.current = requested
+  }, [requested])
+  if (state === "input-streaming" || state === "input-available") return null
+  return (
+    <ConfirmationContext.Provider value={context}>
+      <div
+        ref={composedRef}
+        data-slot="confirmation"
+        // Focusable from script while it waits too, so a ConfirmationQueue can move between them.
+        tabIndex={-1}
+        aria-labelledby={requested ? titleId : undefined}
+        onKeyDown={(event) => {
+          onKeyDown?.(event)
+          if (event.defaultPrevented || !requested) return
+          const key = shortcutKey(event)
+          if (!key) return
+          const root = event.currentTarget
+          let target: HTMLElement | null | undefined
+          if (key === "y" || key === "n") {
+            target = root.querySelector<HTMLElement>(
+              `[data-slot="confirmation-action"][data-decision="${key === "y" ? "allow" : "deny"}"]`
+            )
+          } else if (/^[1-9]$/.test(key)) {
+            target = root.querySelectorAll<HTMLElement>('[data-slot="confirmation-scope-item"] [role="radio"]')[
+              Number(key) - 1
+            ]
+          }
+          if (!target) return
+          event.preventDefault()
+          if (target.getAttribute("aria-disabled") === "true") return
+          target.focus()
+          target.click()
+        }}
+        onFocusCapture={(event) => {
+          onFocusCapture?.(event)
+          if ((event.target as HTMLElement).closest('[data-slot="confirmation-actions"]')) {
+            decidedFromHere.current = true
+          }
+        }}
+        onBlurCapture={(event) => {
+          onBlurCapture?.(event)
+          const next = event.relatedTarget as Node | null
+          if (next && !event.currentTarget.contains(next)) decidedFromHere.current = false
+        }}
+        data-state={state}
+        data-requested={requested || undefined}
+        role={requested ? "group" : undefined}
+        className={cn("pk-confirmation flex min-w-0 flex-col", className)}
+        {...props}
+      />
+    </ConfirmationContext.Provider>
+  )
+}
+
+/** The question, with a shield mark while it waits. */
+function ConfirmationTitle({ className, children, ...props }: React.ComponentProps<"div">) {
+  const { state, titleId } = useConfirmation()
+  return (
+    <div
+      id={titleId}
+      data-slot="confirmation-title"
+      className={cn("pk-confirmation-title flex min-w-0 items-start", className)}
+      {...props}
+    >
+      {state === "approval-requested" && <ShieldAlertIcon aria-hidden="true" className="pk-confirmation-icon" />}
+      <span className="min-w-0 wrap-break-word">{children}</span>
+    </div>
+  )
+}
+
+/**
+ * Why the call asks when the person's approval mode would not have (a project rule), or any
+ * other line of context. Muted, under the title.
+ */
+function ConfirmationDescription({ className, ...props }: React.ComponentProps<"p">) {
+  return (
+    <p
+      data-slot="confirmation-description"
+      className={cn("pk-confirmation-description wrap-break-word", className)}
+      {...props}
+    />
+  )
+}
+
+/** Shown only while the call waits: the command or the payload to read before deciding. */
+function ConfirmationRequest({ className, ...props }: React.ComponentProps<"div">) {
+  const { state } = useConfirmation()
+  if (state !== "approval-requested") return null
+  return (
+    <div
+      data-slot="confirmation-request"
+      className={cn("pk-confirmation-request min-w-0", className)}
+      {...props}
+    />
+  )
+}
+
+function Outcome({
+  show,
+  icon,
+  slot,
+  className,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & { show: boolean; icon: React.ReactNode; slot: string }) {
+  if (!show) return null
+  return (
+    <div
+      data-slot={slot}
+      role="status"
+      tabIndex={-1}
+      className={cn("pk-confirmation-outcome flex min-w-0 items-center", className)}
+      {...props}
+    >
+      {icon}
+      <span className="min-w-0 wrap-break-word">{children}</span>
+    </div>
+  )
+}
+
+/** Shown once the person allowed the call. */
+function ConfirmationAccepted(props: React.ComponentProps<"div">) {
+  const { state, approval } = useConfirmation()
+  return (
+    <Outcome
+      slot="confirmation-accepted"
+      show={state !== "approval-requested" && state !== "output-denied" && approval.approved !== false}
+      icon={<CircleCheckIcon aria-hidden="true" />}
+      {...props}
+    />
+  )
+}
+
+/** Shown once the person denied the call. */
+function ConfirmationRejected(props: React.ComponentProps<"div">) {
+  const { state, approval } = useConfirmation()
+  return (
+    <Outcome
+      slot="confirmation-rejected"
+      show={state === "output-denied" || (state !== "approval-requested" && approval.approved === false)}
+      icon={<CircleSlashIcon aria-hidden="true" />}
+      {...props}
+    />
+  )
+}
+
+/** The buttons, shown only while the call waits. */
+function ConfirmationActions({ className, ...props }: React.ComponentProps<"div">) {
+  const { state } = useConfirmation()
+  if (state !== "approval-requested") return null
+  return (
+    <div
+      data-slot="confirmation-actions"
+      className={cn("pk-confirmation-actions flex flex-wrap items-center", className)}
+      {...props}
+    />
+  )
+}
+
+/**
+ * One decision. If `onClick` returns a promise, every action in the confirmation stays disabled
+ * until it settles, so a decision is never sent twice. While it waits the buttons stay focusable
+ * (`aria-disabled`), so the focus does not drop to the page.
+ */
+function ConfirmationAction({
+  size = "sm",
+  variant,
+  decision,
+  onClick,
+  disabled,
+  focusableWhenDisabled = true,
+  children,
+  ...props
+}: Omit<React.ComponentProps<typeof Button>, "onClick"> & {
+  onClick?: (event: React.MouseEvent<HTMLButtonElement>) => unknown
+  /**
+   * What the button decides. `"allow"` answers to Y and `"deny"` to N while the focus is in the
+   * confirmation, shows the key, and sets the look (primary for allow, outline for deny) unless
+   * `variant` is given.
+   */
+  decision?: "allow" | "deny"
+}) {
+  const { busy, run } = useConfirmation()
+  const key = decision === "allow" ? "Y" : decision === "deny" ? "N" : undefined
+  return (
+    <Button
+      data-slot="confirmation-action"
+      data-decision={decision}
+      aria-keyshortcuts={key}
+      size={size}
+      variant={variant ?? (decision === "deny" ? "outline" : undefined)}
+      disabled={disabled || busy}
+      focusableWhenDisabled={focusableWhenDisabled}
+      onClick={(event) => run(() => onClick?.(event))}
+      {...props}
+    >
+      {children}
+      {key && (
+        <Kbd aria-hidden="true" data-slot="confirmation-action-key" className="pk-confirmation-action-key">
+          {key}
+        </Kbd>
+      )}
+    </Button>
+  )
+}
+
+/** The key a shortcut reads from: a plain letter or digit, not typed into a field. */
+function shortcutKey(event: React.KeyboardEvent): string | undefined {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return undefined
+  const target = event.target as HTMLElement
+  if (target.closest("input, textarea, select, [contenteditable=''], [contenteditable='true']")) return undefined
+  return event.key.length === 1 ? event.key.toLowerCase() : undefined
+}
+
+/**
+ * How far an approval reaches: this call only, the session, the project, always. A radio group,
+ * shown only while the call waits. Keys 1 to 9 pick an item while the focus is in the
+ * confirmation. Pass the chosen value along with the decision.
+ */
+function ConfirmationScope({
+  className,
+  "aria-label": ariaLabel,
+  ...props
+}: React.ComponentProps<typeof RadioGroup>) {
+  const { state } = useConfirmation()
+  const t = useKitStrings()
+  if (state !== "approval-requested") return null
+  return (
+    <RadioGroup
+      data-slot="confirmation-scope"
+      aria-label={ariaLabel ?? t.approvalScope}
+      className={cn("pk-confirmation-scope flex flex-col", className)}
+      {...props}
+    />
+  )
+}
+
+/** One scope: its label, and an optional line under it (what an "always" rule would match). */
+function ConfirmationScopeItem({
+  value,
+  disabled,
+  description,
+  className,
+  children,
+  ...props
+}: Omit<React.ComponentProps<"label">, "children"> & {
+  value: string
+  disabled?: boolean
+  description?: React.ReactNode
+  children: React.ReactNode
+}) {
+  const descriptionId = React.useId()
+  return (
+    <label
+      data-slot="confirmation-scope-item"
+      className={cn("pk-confirmation-scope-item flex min-w-0 items-start", className)}
+      {...props}
+    >
+      <RadioGroupItem
+        value={value}
+        disabled={disabled}
+        aria-describedby={description ? descriptionId : undefined}
+        className="mt-0.5"
+      />
+      <span className="flex min-w-0 flex-col">
+        <span className="wrap-break-word">{children}</span>
+        {description && (
+          <span id={descriptionId} className="pk-confirmation-scope-description wrap-break-word">
+            {description}
+          </span>
+        )}
+      </span>
+    </label>
+  )
+}
+
+type QueueContextValue = { count: number; next: () => void }
+const QueueContext = React.createContext<QueueContextValue | null>(null)
+
+function pending(root: HTMLElement) {
+  return Array.from(root.querySelectorAll<HTMLElement>('[data-slot="confirmation"][data-requested]'))
+}
+
+/**
+ * Wraps a run of messages that may hold several confirmations. J moves the focus to the next one
+ * still waiting and K to the previous, from anywhere inside; ConfirmationQueueNext does the same
+ * from a button and says how many wait.
+ */
+function ConfirmationQueue({ className, ref, onKeyDown, ...props }: React.ComponentProps<"div">) {
+  const rootRef = React.useRef<HTMLDivElement>(null)
+  const composedRef = useComposedRefs(ref, rootRef)
+  const [count, setCount] = React.useState(0)
+  React.useLayoutEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    const update = () => setCount(pending(root).length)
+    update()
+    const observer = new MutationObserver(update)
+    observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-requested"] })
+    return () => observer.disconnect()
+  }, [])
+  const move = React.useCallback((step: 1 | -1) => {
+    const root = rootRef.current
+    if (!root) return false
+    const list = pending(root)
+    if (!list.length) return false
+    const active = root.ownerDocument.activeElement
+    const current = list.findIndex((el) => el.contains(active))
+    let index: number
+    if (current >= 0) index = (current + step + list.length) % list.length
+    else {
+      // Not in one: the first one after the focus going down, the last one before it going up.
+      const after = list.findIndex(
+        (el) => !!active && !!(active.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)
+      )
+      index = step === 1 ? (after < 0 ? 0 : after) : (after <= 0 ? list.length : after) - 1
+    }
+    const target = list[index]
+    target.focus({ preventScroll: true })
+    target.scrollIntoView({ block: "nearest" })
+    return true
+  }, [])
+  const context = React.useMemo(() => ({ count, next: () => void move(1) }), [count, move])
+  return (
+    <QueueContext.Provider value={context}>
+      <div
+        ref={composedRef}
+        data-slot="confirmation-queue"
+        className={className}
+        onKeyDown={(event) => {
+          onKeyDown?.(event)
+          if (event.defaultPrevented || event.shiftKey) return
+          const key = shortcutKey(event)
+          if ((key === "j" || key === "k") && move(key === "j" ? 1 : -1)) event.preventDefault()
+        }}
+        {...props}
+      />
+    </QueueContext.Provider>
+  )
+}
+
+/**
+ * Jumps to the next confirmation still waiting, and says how many wait. Renders nothing when none
+ * does. Place it inside the ConfirmationQueue, where the person will see it (above the composer).
+ */
+function ConfirmationQueueNext({
+  size = "sm",
+  variant = "secondary",
+  children,
+  onClick,
+  ...props
+}: React.ComponentProps<typeof Button>) {
+  const queue = React.useContext(QueueContext)
+  const t = useKitStrings()
+  if (!queue) throw new Error("ConfirmationQueueNext must be used within a ConfirmationQueue.")
+  if (queue.count === 0) return null
+  return (
+    <Button
+      data-slot="confirmation-queue-next"
+      size={size}
+      variant={variant}
+      aria-keyshortcuts="J"
+      onClick={(event) => {
+        onClick?.(event)
+        if (!event.defaultPrevented) queue.next()
+      }}
+      {...props}
+    >
+      {children ?? fill(t.approvalsWaiting, { count: queue.count })}
+      <Kbd aria-hidden="true" className="pk-confirmation-action-key">
+        J
+      </Kbd>
+    </Button>
+  )
+}
+
+export {
+  Confirmation,
+  ConfirmationTitle,
+  ConfirmationDescription,
+  ConfirmationRequest,
+  ConfirmationAccepted,
+  ConfirmationRejected,
+  ConfirmationActions,
+  ConfirmationAction,
+  ConfirmationScope,
+  ConfirmationScopeItem,
+  ConfirmationQueue,
+  ConfirmationQueueNext,
+  type ConfirmationApproval,
+}

@@ -1,0 +1,151 @@
+---
+title: Dock
+description: A panel at the bottom or end of the page, with closable tabs and a size people drag.
+descriptionZh: "停靠在页面底部或末端的面板，标签页可关闭，尺寸可拖动。"
+base: base
+component: true
+---
+
+<ComponentPreview name="dock-demo" />
+
+A dock holds a terminal, a file or a browser page beside your content.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Dock,
+  DockActions,
+  DockClose,
+  DockContent,
+  DockHeader,
+  DockResizeHandle,
+  DockTab,
+  DockTabList,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Dock side="bottom" defaultValue="terminal">
+  <DockResizeHandle />
+  <DockHeader>
+    <DockTabList>
+      <DockTab value="terminal">Terminal</DockTab>
+    </DockTabList>
+    <DockActions>
+      <DockClose />
+    </DockActions>
+  </DockHeader>
+  <DockContent value="terminal">…</DockContent>
+</Dock>
+```
+
+## Composition
+
+```text
+Dock
+├── DockResizeHandle
+├── DockHeader
+│   ├── DockTabList
+│   │   └── DockTab
+│   └── DockActions
+│       └── DockClose
+└── DockContent
+```
+
+## Examples
+
+### Right, in the app shell
+
+`side="right"` docks it as a column at the end of an [AppShell](/docs/components/app-shell). In a window narrower than 38rem it lies over the main column instead, so the conversation keeps its width.
+
+<ComponentPreview name="app-shell-dock" type="block" />
+
+### Show and Hide
+
+Control `open` with a [Toggle](/docs/components/toggle) to show and hide the dock. Closing the last tab doesn't hide the dock; set `open` to `false` in that tab's `onClose`.
+
+```tsx showLineNumbers fragment
+export function Workbench() {
+  const [open, setOpen] = React.useState(true)
+  return (
+    <>
+      <Toggle pressed={open} onPressedChange={setOpen} aria-label="Terminal">
+        <TerminalIcon />
+      </Toggle>
+      <Dock open={open} onOpenChange={setOpen} defaultValue="terminal">
+        …
+      </Dock>
+    </>
+  )
+}
+```
+
+## API Reference
+
+### Dock
+
+| Prop            | Type                      | Default    |
+| --------------- | ------------------------- | ---------- |
+| `side`          | `"bottom" \| "right"`    | `"bottom"` |
+| `open`          | `boolean`                 | -          |
+| `defaultOpen`   | `boolean`                 | `true`     |
+| `onOpenChange`  | `(open: boolean) => void` | -          |
+| `value`         | `string`                  | -          |
+| `defaultValue`  | `string`                  | -          |
+| `onValueChange` | `(value: string) => void` | -          |
+
+`value`, `defaultValue` and `onValueChange` pick the shown tab. It takes the props of Base UI's [`Tabs.Root`](https://base-ui.com/react/components/tabs).
+
+Set its size with `style={{ "--dock-size": "320px" }}`. It defaults to 16rem at the bottom and 22rem on the right.
+
+### DockHeader
+
+The top row: the tabs, then the actions.
+
+### DockTabList
+
+The tabs. Scrolls sideways when they don't fit.
+
+### DockTab
+
+| Prop         | Type         | Default                    |
+| ------------ | ------------ | -------------------------- |
+| `value`      | `string`     | -                          |
+| `onClose`    | `() => void` | -                          |
+| `closeLabel` | `string`     | `"Close <tab text>"` |
+
+Pass an icon and a name as children. Long names are truncated. With `onClose`, the tab gets a close button; pressing Delete on the focused tab, or middle-clicking it, also closes it.
+
+### DockActions
+
+Icon buttons at the end of the header, such as add and hide.
+
+### DockClose
+
+A [Button](/docs/components/button) that hides the dock.
+
+### DockContent
+
+| Prop          | Type      | Default |
+| ------------- | --------- | ------- |
+| `value`       | `string`  | -       |
+| `keepMounted` | `boolean` | `true`  |
+
+One tab's content. Scrolls on its own. It stays mounted while hidden, so a terminal's scrollback or an unsaved draft survives.
+
+### DockResizeHandle
+
+| Prop               | Type                     | Default |
+| ------------------ | ------------------------ | ------- |
+| `min`              | `number`                 | `120`   |
+| `max`              | `number`                 | `720`   |
+| `step`             | `number`                 | `16`    |
+| `onValueChange`    | `(size: number) => void` | -       |
+| `onValueCommitted` | `(size: number) => void` | -       |
+
+Drag it, or focus it and use the arrow keys, to resize the dock. `onValueCommitted` reports the size in px when a drag ends or a key resizes it. Save it and pass it back as `--dock-size`.

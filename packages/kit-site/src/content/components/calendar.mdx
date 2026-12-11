@@ -1,0 +1,228 @@
+---
+title: Calendar
+description: Picks a date or a range from a month grid.
+descriptionZh: "在月历上选一个日期或一段日期。"
+base: base
+component: true
+links:
+  doc: https://react-day-picker.js.org
+---
+
+<ComponentPreview
+  name="calendar-demo"
+  previewClassName="h-96"
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+To import a locale from `react-day-picker/locale` or the Persian calendar from `react-day-picker/persian`, add `react-day-picker` to your app too.
+
+## Usage
+
+```tsx showLineNumbers
+import { Calendar } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+export function CalendarDemo() {
+  const [date, setDate] = React.useState<Date | undefined>(new Date())
+
+  return (
+    <Calendar
+      mode="single"
+      selected={date}
+      onSelect={setDate}
+      className="rounded-lg border"
+    />
+  )
+}
+```
+
+See the [React DayPicker](https://react-day-picker.js.org) documentation for more information.
+
+## About
+
+The `Calendar` component is built on top of [React DayPicker](https://react-day-picker.js.org).
+
+## Date Picker
+
+To pick a date from a field, use the [Date Picker](/docs/components/date-picker), which builds on `<Calendar>`.
+
+## Persian / Hijri / Jalali Calendar
+
+For a Solar Hijri (Jalali) calendar, build a `dateLib` with `getDateLib` from `react-day-picker/persian`, and pass it with `locale`, `numerals` and `dir="rtl"`.
+
+```tsx
+import { faIR, getDateLib } from "react-day-picker/persian"
+
+import { Calendar } from "@prismshadow/penguin-kit"
+
+const jalali = getDateLib({ locale: faIR, numerals: "arabext" })
+
+export function JalaliCalendar() {
+  return (
+    <Calendar
+      mode="single"
+      dateLib={jalali}
+      locale={faIR}
+      dir="rtl"
+      numerals="arabext"
+    />
+  )
+}
+```
+
+<ComponentPreview
+  name="calendar-hijri"
+  title="Persian / Hijri / Jalali Calendar"
+  description="A Persian calendar."
+  previewClassName="h-[400px]"
+/>
+
+## Selected Date (With TimeZone)
+
+The Calendar component accepts a `timeZone` prop to ensure dates are displayed and selected in the user's local timezone.
+
+```tsx showLineNumbers
+export function CalendarWithTimezone() {
+  const [date, setDate] = React.useState<Date | undefined>(undefined)
+  const [timeZone, setTimeZone] = React.useState<string | undefined>(undefined)
+
+  React.useEffect(() => {
+    setTimeZone(Intl.DateTimeFormat().resolvedOptions().timeZone)
+  }, [])
+
+  return (
+    <Calendar
+      mode="single"
+      selected={date}
+      onSelect={setDate}
+      timeZone={timeZone}
+    />
+  )
+}
+```
+
+**Note:** If you notice a selected date offset (for example, selecting the 20th highlights the 19th), make sure the `timeZone` prop is set to the user's local timezone.
+
+**Why client-side?** The timezone is detected using `Intl.DateTimeFormat().resolvedOptions().timeZone` inside a `useEffect` to ensure compatibility with server-side rendering. Detecting the timezone during render would cause hydration mismatches, as the server and client may be in different timezones.
+
+## Basic
+
+A basic calendar component. We used `className="rounded-lg border"` to style the calendar.
+
+<ComponentPreview
+  name="calendar-basic"
+  previewClassName="h-96"
+/>
+
+## Range Calendar
+
+Set `mode="range"` to pick a start and an end date.
+
+<ComponentPreview
+  name="calendar-range"
+  previewClassName="h-[36rem] md:h-96"
+/>
+
+## Month and Year Selector
+
+Use `captionLayout="dropdown"` to show month and year dropdowns.
+
+<ComponentPreview
+  name="calendar-caption"
+  previewClassName="h-96"
+/>
+
+## Presets
+
+<ComponentPreview
+  name="calendar-presets"
+  previewClassName="h-[650px]"
+/>
+
+## Date and Time Picker
+
+<ComponentPreview
+  name="calendar-time"
+  previewClassName="h-[600px]"
+/>
+
+## Booked dates
+
+<ComponentPreview
+  name="calendar-booked-dates"
+  previewClassName="h-96"
+/>
+
+## Custom Cell Size
+
+<ComponentPreview
+  name="calendar-custom-days"
+  title="Custom Cell Size"
+  description="A calendar with custom cell size that's responsive."
+  className="**:[.preview]:h-[560px]"
+/>
+
+You can customize the size of calendar cells using the `--cell-size` CSS variable. You can also make it responsive by using breakpoint-specific values:
+
+```tsx showLineNumbers fragment
+<Calendar
+  mode="single"
+  selected={date}
+  onSelect={setDate}
+  className="rounded-lg border [--cell-size:--spacing(11)] md:[--cell-size:--spacing(12)]"
+/>
+```
+
+Or use fixed values:
+
+```tsx showLineNumbers fragment
+<Calendar
+  mode="single"
+  selected={date}
+  onSelect={setDate}
+  className="rounded-lg border [--cell-size:2.75rem] md:[--cell-size:3rem]"
+/>
+```
+
+## Week Numbers
+
+Use `showWeekNumber` to show week numbers.
+
+<ComponentPreview
+  name="calendar-week-numbers"
+  previewClassName="h-96"
+/>
+
+## Language
+
+`Calendar` follows the `KitProvider` locale: under `<KitProvider locale="zh">` its month and weekday names and its screen reader labels are in Chinese. Pass `locale` to override it.
+
+```tsx showLineNumbers
+import { Calendar, KitProvider } from "@prismshadow/penguin-kit"
+
+export function ZhCalendar() {
+  return (
+    <KitProvider locale="zh">
+      <Calendar mode="single" />
+    </KitProvider>
+  )
+}
+```
+
+A custom day button that shows more than the number, such as the cost under each day in the demo above, should say it in the day's name too. `calendarDayLabel(locale, date, modifiers, detail)` gives the name `Calendar` uses in each language, with your detail after the date:
+
+```tsx showLineNumbers fragment
+<Calendar
+  labels={{
+    labelDayButton: (date, modifiers) => calendarDayLabel(locale, date, modifiers, cost(date)),
+  }}
+/>
+```
+
+## API Reference
+
+See the [React DayPicker](https://react-day-picker.js.org) documentation for more information on the `Calendar` component.

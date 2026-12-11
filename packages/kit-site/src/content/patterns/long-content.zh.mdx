@@ -1,0 +1,82 @@
+---
+title: Long content
+titleZh: 长内容
+description: Cut text where it says the least, and keep the whole of it one step away.
+descriptionZh: 在信息最少的地方截断，全文随时可看。
+covers: Paths, names, prose, logs
+coversZh: 路径、名称、长段落、日志
+group: general
+order: 13
+---
+
+{/* en: sha256:c36457f99ceb */}
+
+<Hero name="long-content" />
+
+<Anatomy>
+
+1. 名称，末尾截断，悬停或聚焦时看全文
+2. 长段落，限制行数并可展开
+3. 路径，从中间截断
+4. 日志，在自己的框里滚动
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 路径和 ID 从中间截断，保留结尾。
+- 名称从末尾截断，悬停或聚焦时显示全文。
+- 长段落限制在几行内，并提供「展开」。
+- 日志和宽表格在自己的框里滚动，不撑宽页面。
+- 错误和按钮文字不截断，让它换行。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="long-middle">
+
+文件名保留下来，几行一眼就能分开。
+
+</Do>
+<Dont art="long-end">
+
+每一行都从末尾截断，正好截掉了文件名。
+
+</Dont>
+<Do art="long-error-wraps">
+
+完整的错误和改法都能读到。
+
+</Do>
+<Dont art="long-error-cut">
+
+改法被截掉了。
+
+</Dont>
+<Do art="long-log-frame">
+
+长行在日志框里滚动。
+
+</Do>
+<Dont art="long-log-widens">
+
+长行冲出了日志框，一直伸到页面外。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [截断 Truncate](/docs/components/truncate)
+- [折叠文本 Clamped text](/docs/components/clamped-text)
+- [日志 Log view](/docs/components/log-view)
+- [工具提示 Tooltip](/docs/components/tooltip)
+- [表格 Table](/docs/components/table)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-long-paths" label="文件列表的示例" />

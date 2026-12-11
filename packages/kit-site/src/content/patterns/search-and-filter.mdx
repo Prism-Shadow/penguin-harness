@@ -1,0 +1,80 @@
+---
+title: Search and filter
+titleZh: 搜索与筛选
+description: Filter in place as the person types, and show every filter that applies.
+descriptionZh: 输入时就地筛选，并列出每个生效的条件。
+covers: Search, filter chips, counts, no results
+coversZh: 搜索、筛选条件、计数、无结果
+group: general
+order: 10
+---
+
+<Hero name="search-and-filter" />
+
+<Anatomy>
+
+1. Search, filtering as you type
+2. Applied filters, each removable
+3. How many match
+4. The match, highlighted
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Filter the list in place as the person types.
+- Show every applied filter as a chip with its own remove button.
+- Show how many results match, out of how many.
+- Highlight the matched text in each result.
+- With no results, name what was searched and offer to clear the filters.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="search-chips">
+
+Each filter shows, and each comes off on its own.
+
+</Do>
+<Dont art="search-hidden-filters">
+
+A dot on Filter is all that says two filters apply.
+
+</Dont>
+<Do art="search-no-results-named">
+
+It names the query and clears the filters in one press.
+
+</Do>
+<Dont art="search-no-results-bare">
+
+“No results” leaves the person to guess why.
+
+</Dont>
+<Do art="search-highlight">
+
+The highlight shows why each row matched, even on a field the list hides.
+
+</Do>
+<Dont art="search-no-highlight">
+
+Nothing shows why “Bump Vite and fix the build” matched “flaky”.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Search input](/docs/components/search-input)
+- [Command](/docs/components/command)
+- [Badge](/docs/components/badge)
+- [Empty states](/patterns/empty-states)
+- [Keyboard shortcuts](/patterns/keyboard-shortcuts)
+
+## Code
+
+<PatternCode example="pattern-search-filter" label="The search and filter example" />

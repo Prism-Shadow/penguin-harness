@@ -1,0 +1,51 @@
+---
+title: Editable Text
+description: Text that turns into a text box in place when pressed.
+descriptionZh: "按下后原地变成输入框的文本。"
+base: base
+component: true
+---
+
+<ComponentPreview name="editable-text-demo" />
+
+Use it for a name that is mostly read and sometimes renamed, such as a session title. Put it inside the heading or row it belongs to; it takes that font.
+
+Click it or press Enter to edit. Enter or clicking away saves, and Escape cancels. Empty text isn't saved unless you set `allowEmpty`.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { EditableText } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<EditableText
+  defaultValue="Migrate settings forms to Field"
+  onValueChange={(title) => console.log(title)}
+  aria-label="Session title"
+/>
+```
+
+## Placeholder and disabled
+
+<ComponentPreview name="editable-text-placeholder" />
+
+## API Reference
+
+### EditableText
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value`, `defaultValue` | `string` | - | The text. |
+| `onValueChange` | `(value: string) => void` | - | Called on save, when the text changed. |
+| `editing`, `defaultEditing` | `boolean` | `false` | Whether the text box is shown. |
+| `onEditingChange` | `(editing: boolean) => void` | - | Called when editing starts or ends. |
+| `placeholder` | `string` | - | Shown while the text is empty. |
+| `allowEmpty` | `boolean` | `false` | Allows saving empty text. |
+| `maxLength` | `number` | - | The most characters allowed. |
+| `aria-label` | `string` | the placeholder | Names the text box. |
+| `disabled` | `boolean` | `false` | Prevents editing. |

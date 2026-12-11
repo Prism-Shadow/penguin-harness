@@ -1,0 +1,39 @@
+"use client"
+
+import { Button, Card, CardDescription, CardHeader, CardTitle, Item, ItemActions, ItemContent, ItemDescription, ItemTitle, toast } from "@prismshadow/penguin-kit"
+
+export function DesignWritingUseful() {
+  return (
+    <div className="flex w-full max-w-md flex-col gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle>Machines</CardTitle>
+            <CardDescription>1 offline</CardDescription>
+          </CardHeader>
+        </Card>
+        <Card size="sm">
+          <CardHeader>
+            <CardTitle>Models</CardTitle>
+            <CardDescription>3 available</CardDescription>
+          </CardHeader>
+        </Card>
+      </div>
+      <Item variant="outline" size="sm" className="flex-col items-start sm:flex-row sm:items-center">
+        <ItemContent>
+          <ItemTitle>Nightly dependency audit</ItemTitle>
+          <ItemDescription>Done · 02:00</ItemDescription>
+        </ItemContent>
+        <ItemActions>
+          <Button variant="outline" size="sm" onClick={() => toast("Archived “Nightly dependency audit”")}>
+            Archive
+          </Button>
+        </ItemActions>
+      </Item>
+      {/* The toast the button raises, drawn in place so the pair reads without a click. */}
+      <div className="bg-popover w-fit self-end rounded-2xl px-4 py-3 text-sm font-medium shadow-lg ring-1 ring-foreground/10">
+        Archived “Nightly dependency audit”
+      </div>
+    </div>
+  )
+}

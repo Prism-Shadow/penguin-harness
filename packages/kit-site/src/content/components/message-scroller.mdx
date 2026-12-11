@@ -1,0 +1,422 @@
+---
+title: Message Scroller
+description: A chat scroll container that keeps the reader's place while replies stream.
+descriptionZh: "在回复流式输出时保持阅读位置的对话滚动容器。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="message-scroller-demo"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+/>
+
+`MessageScroller` handles a chat's scrolling:
+
+- It follows a streaming reply while the reader is at the bottom, and stops when they scroll away.
+- A new turn starts near the top, with part of the previous turn still in view.
+- A saved conversation reopens at the last turn, not the very bottom.
+- Loading history, images or code blocks doesn't move what the reader sees.
+- Any message can be reached by id, from search, a link or an outline.
+
+Messages, AI state and persistence stay in your code.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import {
+  Message,
+  Marker,
+  MarkerContent,
+  MessageContent,
+} from "@prismshadow/penguin-kit"
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+type ChatMessage = { id: string; role: "user" | "assistant"; text: string }
+
+export function Transcript({ messages }: { messages: ChatMessage[] }) {
+  return (
+    <MessageScrollerProvider>
+      <MessageScroller>
+        <MessageScrollerViewport>
+          <MessageScrollerContent>
+            {messages.map((message) => (
+              <MessageScrollerItem
+                key={message.id}
+                messageId={message.id}
+                scrollAnchor={message.role === "user"}
+              >
+                <Message>
+                  <MessageContent>{message.text}</MessageContent>
+                </Message>
+              </MessageScrollerItem>
+            ))}
+          </MessageScrollerContent>
+        </MessageScrollerViewport>
+        <MessageScrollerButton />
+      </MessageScroller>
+    </MessageScrollerProvider>
+  )
+}
+```
+
+`MessageScroller` fills its parent, so give the parent a height.
+
+```tsx
+<div className="flex h-screen flex-col">
+  <MessageScrollerProvider>
+    <MessageScroller className="flex-1">{/* transcript */}</MessageScroller>
+  </MessageScrollerProvider>
+</div>
+```
+
+## Composition
+
+```tsx
+<MessageScrollerProvider>
+  <MessageScroller>
+    <MessageScrollerViewport>
+      <MessageScrollerContent>
+        <MessageScrollerItem>
+          {/* a message, marker, or row */}
+        </MessageScrollerItem>
+        <MessageScrollerItem />
+        <MessageScrollerItem />
+      </MessageScrollerContent>
+    </MessageScrollerViewport>
+    <MessageScrollerButton />
+  </MessageScroller>
+</MessageScrollerProvider>
+```
+
+| Part | Role |
+| --- | --- |
+| `MessageScrollerProvider` | Holds the scroll state and the behavior props. |
+| `MessageScroller` | The styled frame. |
+| `MessageScrollerViewport` | The scrolling element. |
+| `MessageScrollerContent` | Holds the rows. |
+| `MessageScrollerItem` | One row: a message, a marker, a typing indicator or a "load earlier" row. Wrap every child of the content in one. |
+| `MessageScrollerButton` | Scrolls to the start or end. Inactive when there is nothing to scroll to. |
+
+## Core Concepts
+
+### Anchoring Turns
+
+Mark the row that starts a turn, usually the user's message, with `scrollAnchor`. When a new anchor is added, it moves near the top of the viewport, with the end of the previous row still visible above it.
+
+```tsx fragment
+// This tells the scroller to anchor the user's message for the next turn.
+<MessageScrollerItem
+  messageId={message.id}
+  scrollAnchor={message.role === "user"}
+/>
+```
+
+Any row can be an anchor, such as a marker or a handoff event. In this example the user's message is anchored. Switch the anchor to the agent's message to see the difference.
+
+<ComponentPreview
+  name="message-scroller-anchoring"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+/>
+
+### Group Chat
+
+In a group chat, anchor the message that asks the model to respond, or a marker such as "Leo Park joined the chat". Don't anchor typing indicators or history controls.
+
+```tsx
+<MessageScrollerItem messageId="leo-joined" scrollAnchor>
+  <Marker variant="separator">
+    <MarkerContent>Leo Park joined the chat</MarkerContent>
+  </Marker>
+</MessageScrollerItem>
+```
+
+<ComponentPreview
+  name="message-scroller-group-chat"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+/>
+
+### Keeping Context Visible
+
+`scrollPreviousItemPeek` sets how much of the previous row stays visible above a new anchor.
+
+```tsx
+// Keep 64px of the previous turn visible above the newly anchored row.
+<MessageScrollerProvider scrollPreviousItemPeek={64}>
+  <MessageScroller>{/* anchored turns */}</MessageScroller>
+</MessageScrollerProvider>
+```
+
+Adjust the amount in the example below.
+
+<ComponentPreview
+  name="message-scroller-previous-context"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+/>
+
+### Following the Live Edge
+
+With `autoScroll`, a streaming reply stays in view while the reader is at the bottom. Scrolling away, or jumping to a message, stops it.
+
+With turn anchoring, the view holds still while the reply fills the space below the anchor, then follows.
+
+```tsx
+<MessageScrollerProvider autoScroll>
+  <MessageScroller>{/* streamed turns */}</MessageScroller>
+</MessageScrollerProvider>
+```
+
+<ComponentPreview
+  name="message-scroller-streaming"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+/>
+
+`scrollToEnd` and `MessageScrollerButton` return to the bottom, and with `autoScroll` they resume following. While that scroll runs, the root and viewport have `data-autoscrolling`.
+
+### Opening Saved Threads
+
+Use `"last-anchor"` to reopen a saved conversation at the last turn, such as the user's latest message with the reply below it. The very bottom often lands the reader mid-reply without context.
+
+```tsx
+<MessageScrollerProvider defaultScrollPosition="last-anchor">
+  <MessageScroller>{/* transcript */}</MessageScroller>
+</MessageScrollerProvider>
+```
+
+<ComponentPreview
+  name="message-scroller-opening-position"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  hideCode
+/>
+
+`defaultScrollPosition` also takes `"start"` and `"end"`. With no anchor, or when the last turn fits on screen, `"last-anchor"` opens at `"end"`.
+
+### Avoiding a Flash on Reload
+
+A server-rendered transcript opens at the top until JavaScript scrolls it. With `"end"` or `"last-anchor"`, the viewport stays hidden while it has `data-pending-scroll`, so there is no jump.
+
+To show `"end"` on first paint, add this script right after the viewport. It scrolls to the bottom and removes `data-pending-scroll`.
+
+```tsx
+const scrollToEndScript = `(function () {
+  var viewport = document.getElementById("messages")
+  if (!viewport) {
+    return
+  }
+  viewport.scrollTop = viewport.scrollHeight
+  viewport.removeAttribute("data-pending-scroll")
+})()`
+
+<MessageScroller>
+  <MessageScrollerViewport id="messages" suppressHydrationWarning>
+    <MessageScrollerContent>{/* transcript */}</MessageScrollerContent>
+  </MessageScrollerViewport>
+  <script dangerouslySetInnerHTML={{ __html: scrollToEndScript }} />
+  <MessageScrollerButton />
+</MessageScroller>
+```
+
+It works only with `"end"` and only when the messages are in the server HTML, not loaded on the client. With a Content Security Policy, pass a `nonce`.
+
+### Loading Earlier Messages
+
+When older messages load above, the reader stays where they are. This is on by default (`preserveScrollOnPrepend`).
+
+<ComponentPreview
+  name="message-scroller-load-history"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+/>
+
+Give rows a stable `messageId` so the scroller knows which row to keep in place.
+
+### Animating New Messages
+
+New rows rise and fade in once (see [Motion](/design/motion#streaming)). Rows present on load and older messages don't animate, and nothing moves with reduced motion.
+
+For your own entrance, pass `enter={false}` and animate a motion version of `MessageScrollerItem`, keeping `messageId` and `scrollAnchor` on it. The example animates the user's message as it is sent.
+
+```tsx fragment
+const MotionMessageScrollerItem = motion.create(MessageScrollerItem)
+```
+
+<ComponentPreview
+  name="message-scroller-animation"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+/>
+
+Animate only transform and opacity; height, margin or padding fight the scroller. Skip the entrance under reduced motion.
+
+### Jumping to Messages
+
+Use `useMessageScroller` for search results, permalinks or an outline. It works in any component inside `MessageScrollerProvider`, even outside the frame.
+
+```tsx
+import { useMessageScroller } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+const { scrollToMessage, scrollToEnd, scrollToStart } = useMessageScroller()
+```
+
+<ComponentPreview
+  name="message-scroller-commands"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  hideCode
+/>
+
+`scrollToMessage` takes a row's `messageId`. Called before the rows mount, as for a permalink, it waits for them. It returns `false` when the row doesn't exist; `true` means the scroll started or is queued, not that the row is in view.
+
+### Tracking the Reader's Position
+
+Use `useMessageScrollerVisibility` to highlight the current turn in an outline or a jump menu.
+
+```tsx
+import { useMessageScrollerVisibility } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+const { currentAnchorId, visibleMessageIds } = useMessageScrollerVisibility()
+```
+
+<ComponentPreview
+  name="message-scroller-visibility"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  hideCode
+/>
+
+`currentAnchorId` is the current turn, even after its anchor scrolls out of view. `visibleMessageIds` lists the rows on screen, in order. Only rows with a `messageId` are tracked.
+
+### Reading Scroll State
+
+`useMessageScrollerScrollable` tells you whether the viewport can still scroll toward the start or the end, for a custom "jump to latest" control. To style the scroller, use the `data-scrollable` attribute instead.
+
+```tsx
+import { useMessageScrollerScrollable } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+const { start, end } = useMessageScrollerScrollable()
+```
+
+<ComponentPreview
+  name="message-scroller-scrollable"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+/>
+
+`!end` means the reader is at the bottom, and `!start` means they are at the top. Any component inside `MessageScrollerProvider` can read it.
+
+<ComponentPreview
+  name="message-scroller-state"
+  previewClassName="h-auto"
+/>
+
+## Performance
+
+Scrolling and streaming don't rerender the rows, and the browser skips rendering rows far off screen. Rows stay in the DOM, so selection, copy and find-in-page work. It stays fast up to a few thousand turns with Markdown.
+
+## Virtualization
+
+Most transcripts don't need it. For one that does, use `MessageScrollerViewport` as the virtualizer's scroll element.
+
+```tsx showLineNumbers fragment
+import * as React from "react"
+import { useVirtualizer } from "@tanstack/react-virtual"
+
+function VirtualizedTranscript({
+  messages,
+}: {
+  messages: Array<{ id: string; content: React.ReactNode }>
+}) {
+  const viewportRef = React.useRef<HTMLDivElement>(null)
+
+  const virtualizer = useVirtualizer({
+    count: messages.length,
+    getScrollElement: () => viewportRef.current,
+    estimateSize: () => 86,
+    getItemKey: (index) => messages[index]?.id ?? index,
+    overscan: 8,
+  })
+
+  return (
+    <MessageScrollerProvider>
+      <MessageScroller>
+        <MessageScrollerViewport ref={viewportRef}>
+          <MessageScrollerContent className="block min-h-full">
+            <div
+              className="relative w-full"
+              style={{ height: virtualizer.getTotalSize() }}
+            >
+              {virtualizer.getVirtualItems().map((virtualItem) => {
+                const message = messages[virtualItem.index]
+
+                if (!message) {
+                  return null
+                }
+
+                return (
+                  <div
+                    key={virtualItem.key}
+                    ref={virtualizer.measureElement}
+                    data-index={virtualItem.index}
+                    className="absolute start-0 top-0 w-full"
+                    style={{
+                      transform: `translateY(${virtualItem.start}px)`,
+                    }}
+                  >
+                    <Message>{message.content}</Message>
+                  </div>
+                )
+              })}
+            </div>
+          </MessageScrollerContent>
+        </MessageScrollerViewport>
+        <MessageScrollerButton />
+      </MessageScroller>
+    </MessageScrollerProvider>
+  )
+}
+```
+
+## Accessibility
+
+The viewport is a region named "Messages", in the [`KitProvider`](/docs/i18n) language, that keyboard users can focus and scroll. Screen readers announce new rows, not each streamed token.
+
+```tsx
+<MessageScrollerContent aria-busy={status === "streaming"}>
+  {/* messages */}
+</MessageScrollerContent>
+```
+
+Pass `aria-busy` while a turn streams to announce it only once complete. The scroll button leaves the tab order when there is nothing to scroll to.
+
+## Unstyled
+
+The behavior comes from `@shadcn/react`. To use it with your own markup, see its [Message Scroller](https://ui.shadcn.com/docs/react/message-scroller).
+
+## API Reference
+
+See the [@shadcn/react Message Scroller](https://ui.shadcn.com/docs/react/message-scroller#api-reference) API reference. The styled parts take the same props, and `MessageScrollerItem` also takes `enter` (default `true`) to turn off its entrance.

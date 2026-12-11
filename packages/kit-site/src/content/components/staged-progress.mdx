@@ -1,0 +1,55 @@
+---
+title: Staged Progress
+description: One progress bar for a job that runs in a few stages.
+descriptionZh: "用一条进度条显示分阶段运行的任务。"
+base: base
+component: true
+---
+
+<ComponentPreview name="staged-progress-demo" />
+
+Use it for a job that moves through its stages on its own, such as an install. For steps the person moves through, use [Stepper](/docs/components/stepper). Always pass `aria-label`, and give the current stage in words with `aria-valuetext`.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { StagedProgress, StagedProgressStage } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<StagedProgress value={1} stageValue={0.64} aria-label="Install" aria-valuetext="Downloading">
+  <StagedProgressStage />
+  <StagedProgressStage weight={3} />
+  <StagedProgressStage />
+</StagedProgress>
+```
+
+`weight` sets a stage's share of the bar, so a long download can take most of it.
+
+## Status
+
+Without a `stageValue`, the current stage pulses. `status="waiting"` holds it empty while the job waits for the user, such as to choose a model. `status="stopped"` marks where it failed, in the warning color.
+
+<ComponentPreview name="staged-progress-status" />
+
+## API Reference
+
+### StagedProgress
+
+| Prop             | Type                                  | Default     | Description                                               |
+| ---------------- | ------------------------------------- | ----------- | --------------------------------------------------------- |
+| `value`          | `number`                              | -           | The index of the stage under way; the number of stages when done. |
+| `stageValue`     | `number`                              | -           | How far the current stage is, from 0 to 1.                |
+| `status`         | `"running" \| "waiting" \| "stopped"` | `"running"` | What the current stage is doing.                          |
+| `aria-label`     | `string`                              | -           | The bar's name.                                           |
+| `aria-valuetext` | `string`                              | -           | The stage in words.                                       |
+
+### StagedProgressStage
+
+| Prop     | Type     | Default | Description                              |
+| -------- | -------- | ------- | ---------------------------------------- |
+| `weight` | `number` | `1`     | The stage's share of the bar.            |

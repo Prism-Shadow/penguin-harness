@@ -1,0 +1,172 @@
+---
+title: Date Picker
+description: Picks a date, a range or a time in a field that opens a calendar.
+descriptionZh: "在点开日历的字段里选日期、日期范围或时间。"
+base: base
+component: true
+---
+
+{/* en: sha256:7267bba915d4 */}
+
+<ComponentPreview name="date-picker-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+示例用 `toLocaleDateString` 格式化日期，语言取自 `useKitLocale()`。范围选择的示例还用了 `date-fns` 的 `addDays`，复制它时记得安装。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers title="components/example-date-picker.tsx"
+"use client"
+
+import * as React from "react"
+import { CalendarIcon } from "lucide-react"
+
+import { cn } from "@prismshadow/penguin-kit"
+import { Button } from "@prismshadow/penguin-kit"
+import { Calendar } from "@prismshadow/penguin-kit"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@prismshadow/penguin-kit"
+
+export function DatePickerDemo() {
+  const [date, setDate] = React.useState<Date>()
+
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <Button
+            variant="outline"
+            data-empty={!date}
+            className="justify-start text-left font-normal data-[empty=true]:text-muted-foreground"
+          />
+        }
+      >
+        <CalendarIcon />
+        {date ? date.toLocaleDateString(undefined, { dateStyle: "medium" }) : <span>Pick a date</span>}
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-0">
+        <Calendar mode="single" selected={date} onSelect={setDate} />
+      </PopoverContent>
+    </Popover>
+  )
+}
+```
+
+详见 [React DayPicker](https://react-day-picker.js.org) 文档。
+
+## 组合 \{#composition\}
+
+用 `Popover` 和 `Calendar` 搭一个日期选择器，或者直接用现成的 [`DatePicker`](/docs/components/date-picker#datepicker-field) 字段。
+
+```text
+Popover
+├── PopoverTrigger
+└── PopoverContent
+    └── Calendar
+```
+
+弹出层打开时，焦点落在已选的日期上，没有则落在今天。给 `PopoverContent` 传入 `initialFocus={false}` 可以让焦点留在触发按钮上。`PopoverContent` 没有可见的标题，所以给它一个 `aria-label`，比如「选择日期」。
+
+## 基础 \{#basic\}
+
+<ComponentPreview name="date-picker-basic" />
+
+## 范围选择 \{#range-picker\}
+
+<ComponentPreview name="date-picker-range" />
+
+## 年月下拉菜单 \{#month-and-year-dropdowns\}
+
+在 `Calendar` 上设 `captionLayout="dropdown"`，就能跳到离今天很远的年份或月份。
+
+<ComponentPreview name="date-picker-dob" />
+
+## 输入框 \{#input\}
+
+输入日期，或在日历里选择。按下方向键打开日历。
+
+<ComponentPreview name="date-picker-input" />
+
+## 时间选择 \{#time-picker\}
+
+日期配一个时间输入框，表示一天中的某个时刻。
+
+<ComponentPreview name="date-picker-time" />
+
+## 自然语言输入 \{#natural-language-picker\}
+
+输入「tomorrow」或「next friday」这样的短语，输入框会显示它对应的日期。示例自己解析几种短语；需要更多时，用 `chrono-node` 这样的库。
+
+<ComponentPreview name="date-picker-natural-language" />
+
+## DatePicker 字段 \{#datepicker-field\}
+
+`DatePicker` 是 shadcn/ui 没有的现成字段，用于选择日期、日期范围、时间，或日期加时间。它的值是不带时区的本地字符串，格式见下表。为空时是 `""`（范围为 `{ from: "", to: "" }`）。
+
+| `mode` | 值 | 选择方式 |
+| --- | --- | --- |
+| `"single"`（默认） | `YYYY-MM-DD` | 按下某天即选中并关闭。 |
+| `"range"` | `{ from, to }`，均为 `YYYY-MM-DD` | 按下「确定」之前不会改变。 |
+| `"time"` | `HH:mm` | 滚动滚轮，或输入 `1430` 表示 14:30。 |
+| `"datetime"` | `YYYY-MM-DDTHH:mm` | 一个日历，下方是时间。 |
+
+```tsx
+import { DatePicker } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<DatePicker defaultValue="2026-07-03" onValueChange={(date) => console.log(date)} min="2026-06-30" />
+```
+
+<ComponentPreview name="date-picker-field" />
+
+## 模式 \{#modes\}
+
+<ComponentPreview name="date-picker-modes" />
+
+时间按语言显示为 2:30 PM 或 14:30；用 `hourCycle` 指定。`minuteStep` 设置可选分钟之间的间隔。`min` 和 `max` 使用当前模式的格式，且包含边界值；范围外的日期会被禁用。
+
+## 时间滚轮 \{#time-wheels\}
+
+单独使用 `TimeWheels`，就能在页面内显示时间选择器。用方向键或输入数字设置每个滚轮。
+
+<ComponentPreview name="time-wheels-demo" />
+
+<ComponentPreview name="time-wheels-12h" />
+
+## API 参考 \{#api-reference\}
+
+### DatePicker \{#datepicker\}
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `mode` | `"single" \| "range" \| "time" \| "datetime"` | `"single"` | 选择什么，同时决定值的格式。 |
+| `value` | `string`（`range` 时为 `DatePickerRange`） | - | 受控的值。 |
+| `defaultValue` | `string`（`range` 时为 `DatePickerRange`） | 空 | 非受控时的初始值。 |
+| `onValueChange` | `(value) => void` | - | 以新值调用。 |
+| `min`、`max` | `string` | - | 可选的第一个和最后一个值，使用当前模式的格式。 |
+| `minuteStep` | `number` | `1` | 可选分钟之间的间隔，用于 `time` 和 `datetime`。 |
+| `hourCycle` | `"h12" \| "h23"` | 跟随语言 | 12 小时制或 24 小时制，用于 `time` 和 `datetime`。 |
+| `placeholder` | `string` | 「选择日期」等 | 为空时显示。 |
+| `clearable` | `boolean` | `true`，`required` 时除外 | 有值时显示清除按钮。 |
+| `name` | `string` | - | 在表单中提交这个值（范围提交为 `from..to`）。 |
+| `open`、`defaultOpen`、`onOpenChange` | - | - | 弹出层的状态，与 `Popover` 上的相同。 |
+| `align` | `"start" \| "center" \| "end"` | `"start"` | 弹出层相对触发按钮的打开位置。 |
+| `id`、`disabled`、`required`、`aria-*` | - | - | 传给触发按钮，所以 `FieldLabel htmlFor` 可以生效。 |
+
+### TimeWheels \{#timewheels\}
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value`、`defaultValue` | `string`（`HH:mm`） | `"00:00"` | 时间。 |
+| `onValueChange` | `(value: string) => void` | - | 滚轮每转动一格都会调用。 |
+| `hourCycle` | `"h12" \| "h23"` | 跟随语言 | 时制。 |
+| `minuteStep` | `number` | `1` | 可选分钟之间的间隔。 |
+| `autoFocus` | `boolean` | `false` | 挂载时聚焦小时滚轮。 |
+| `onEnter` | `() => void` | - | 在滚轮上按 Enter 时调用。 |

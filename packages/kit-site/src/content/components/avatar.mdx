@@ -1,0 +1,180 @@
+---
+title: Avatar
+description: A person’s or an agent’s picture, with their initials until it loads.
+descriptionZh: "人或 Agent 的头像，图片加载出来之前显示姓名缩写。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/avatar
+  api: https://base-ui.com/react/components/avatar#api-reference
+---
+
+<ComponentPreview
+  name="avatar-demo"
+  previewClassName="h-72"
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  AvatarBadge,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Avatar>
+  <AvatarImage src="/avatars/02.png" />
+  <AvatarFallback>ML</AvatarFallback>
+</Avatar>
+```
+
+## Composition
+
+Use the following composition to build an `Avatar`:
+
+```text
+Avatar
+├── AvatarImage
+├── AvatarFallback
+└── AvatarBadge
+```
+
+Use the following composition to build an `AvatarGroup`:
+
+```text
+AvatarGroup
+├── Avatar
+│   ├── AvatarImage
+│   ├── AvatarFallback
+│   └── AvatarBadge
+├── Avatar
+│   ├── AvatarImage
+│   ├── AvatarFallback
+│   └── AvatarBadge
+└── AvatarGroupCount
+```
+
+## Basic
+
+<ComponentPreview name="avatar-basic" />
+
+## Badge
+
+Add an `AvatarBadge` to show a status. It sits at the bottom right.
+
+<ComponentPreview name="avatar-badge" />
+
+Use `className` to recolor the badge, such as `bg-success` for online.
+
+```tsx showLineNumbers
+<Avatar>
+  <AvatarImage src="/avatars/02.png" alt="Mia Lin" />
+  <AvatarFallback>ML</AvatarFallback>
+  <AvatarBadge className="bg-success" />
+</Avatar>
+```
+
+## Badge with Icon
+
+You can also use an icon inside `<AvatarBadge>`.
+
+<ComponentPreview name="avatar-badge-icon" />
+
+## Avatar Group
+
+`AvatarGroup` overlaps avatars to show several people in little space.
+
+<ComponentPreview name="avatar-group" />
+
+## Avatar Group Count
+
+Use `<AvatarGroupCount>` to add a count to the group.
+
+<ComponentPreview name="avatar-group-count" />
+
+## Avatar Group with Icon
+
+You can also use an icon inside `<AvatarGroupCount>`.
+
+<ComponentPreview name="avatar-group-count-icon" />
+
+## Sizes
+
+`size` takes `sm`, `default` or `lg`.
+
+<ComponentPreview name="avatar-size" />
+
+## Dropdown
+
+An `Avatar` can open a dropdown menu, such as an account menu.
+
+<ComponentPreview name="avatar-dropdown" />
+
+## Agent Avatar
+
+Give an agent a square avatar so it stands apart from people: add `rounded-md after:rounded-md` to the avatar and `rounded-md` to its image and fallback. Without a picture, show the agent's emoji on a color picked from its id, so the color survives a rename. An `AvatarBadge` with `bg-success` marks a running agent.
+
+<ComponentPreview name="avatar-agent" />
+
+## API Reference
+
+### Avatar
+
+Wraps the image and its fallback.
+
+| Prop        | Type                        | Default     |
+| ----------- | --------------------------- | ----------- |
+| `size`      | `"default" \| "sm" \| "lg"` | `"default"` |
+| `className` | `string`                    | -           |
+
+### AvatarImage
+
+Takes every Base UI Avatar Image prop.
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `src`       | `string` | -       |
+| `alt`       | `string` | -       |
+| `className` | `string` | -       |
+
+### AvatarFallback
+
+Shows when the image fails to load. Takes every Base UI Avatar Fallback prop.
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+### AvatarBadge
+
+Sits at the bottom right.
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+### AvatarGroup
+
+Overlaps its avatars.
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+### AvatarGroupCount
+
+The avatars not shown, such as +3.
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+For more information about Base UI Avatar props, see the [Base UI documentation](https://base-ui.com/react/components/avatar#api-reference).

@@ -1,0 +1,80 @@
+---
+title: Who did what
+titleZh: 谁做了什么
+description: Mark everything the agent wrote, so nobody takes it for the person’s own work.
+descriptionZh: 标出 Agent 写的每一处，免得被当成用户自己的成果。
+covers: Replies, live activity, changed files, commits
+coversZh: 回复、当前动作、改动的文件、提交
+group: agent
+order: 1
+---
+
+{/* en: sha256:c78545b846ed */}
+
+<Hero name="agent-provenance" />
+
+<Anatomy>
+
+1. Agent 的名字和模型
+2. 它此刻在做什么
+3. 每个文件是谁改的
+4. 提交署上 Agent 的名字
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- Agent 写的每条回复，都带上它的名字和模型。
+- Agent 工作时，用一行字说明它此刻在做什么。
+- 每个改动的文件，标出是谁改的：Agent、用户，或两者。
+- Agent 替用户提交代码或发布内容时，署上 Agent 的名字。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="provenance-reply-named">
+
+回复写明了是哪个 Agent、哪个模型写的。
+
+</Do>
+<Dont art="provenance-reply-anonymous">
+
+Agent 的回复看起来像用户自己发的消息。
+
+</Dont>
+<Do art="provenance-files-marked">
+
+用户看得出哪些文件是自己改的，哪些是 Agent 改的，哪些两者都改过。
+
+</Do>
+<Dont art="provenance-files-unmarked">
+
+看不出哪处改动是谁的，撤销 Agent 时把用户自己对 `client.ts` 的改动也撤了。
+
+</Dont>
+<Do art="provenance-commit-trailer">
+
+提交记录里，Agent 和提交的人并列署名。
+
+</Do>
+<Dont art="provenance-commit-bare">
+
+提交看起来是用户自己写的，评审的疑问也都问到用户头上。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [消息 Message](/docs/components/message)
+- [改动 Changes](/docs/components/changes)
+- [状态 Status](/docs/components/status)
+- [审阅与撤销](/patterns/review-and-undo)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-provenance-reply" label="带署名的回复和它改的文件" />

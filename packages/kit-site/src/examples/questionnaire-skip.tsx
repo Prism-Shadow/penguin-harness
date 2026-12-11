@@ -1,0 +1,107 @@
+"use client"
+
+import * as React from "react"
+import { toast } from "@prismshadow/penguin-kit"
+
+import {
+  Questionnaire,
+  QuestionnaireActions,
+  QuestionnaireChoice,
+  QuestionnaireChoices,
+  QuestionnaireDescription,
+  QuestionnaireError,
+  QuestionnaireInput,
+  QuestionnaireItem,
+  QuestionnaireNext,
+  QuestionnairePrevious,
+  QuestionnaireProgress,
+  QuestionnaireSkip,
+  QuestionnaireSubmit,
+  QuestionnaireTitle,
+} from "@prismshadow/penguin-kit"
+
+const items = [
+  { name: "task", required: true },
+  { name: "constraints" },
+  { name: "review", required: true },
+] as const
+
+export function QuestionnaireSkipExample() {
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    // new FormData(event.currentTarget) holds the answers, keyed by item name.
+
+    toast("Agent brief submitted")
+  }
+
+  return (
+    <Questionnaire
+      className="mx-auto max-w-md"
+      defaultItem="constraints"
+      items={items}
+      onSubmit={handleSubmit}
+    >
+      <QuestionnaireProgress />
+
+      <QuestionnaireItem name="task" required>
+        <QuestionnaireTitle>What kind of change is this?</QuestionnaireTitle>
+        <QuestionnaireChoices>
+          <QuestionnaireChoice value="feature">New feature</QuestionnaireChoice>
+          <QuestionnaireChoice value="fix">Bug fix</QuestionnaireChoice>
+          <QuestionnaireChoice value="refactor">Refactor</QuestionnaireChoice>
+        </QuestionnaireChoices>
+        <QuestionnaireError />
+      </QuestionnaireItem>
+
+      <QuestionnaireItem name="constraints">
+        <QuestionnaireTitle>
+          Are there any implementation constraints?
+        </QuestionnaireTitle>
+        <QuestionnaireDescription>
+          Skip it if there are none.
+        </QuestionnaireDescription>
+        <QuestionnaireChoices>
+          <QuestionnaireChoice value="no-dependencies">
+            Do not add dependencies
+          </QuestionnaireChoice>
+          <QuestionnaireChoice value="no-lockfile">
+            Do not change the lockfile
+          </QuestionnaireChoice>
+          <QuestionnaireChoice value="preserve-api">
+            Preserve the public API
+          </QuestionnaireChoice>
+          <QuestionnaireInput
+            aria-label="Another implementation constraint"
+            placeholder="Describe another constraint…"
+          />
+        </QuestionnaireChoices>
+      </QuestionnaireItem>
+
+      <QuestionnaireItem name="review" required>
+        <QuestionnaireTitle>
+          How should the work be reviewed?
+        </QuestionnaireTitle>
+        <QuestionnaireChoices>
+          <QuestionnaireChoice value="tests">
+            Run the test suite
+          </QuestionnaireChoice>
+          <QuestionnaireChoice value="diff">
+            Review the final diff
+          </QuestionnaireChoice>
+          <QuestionnaireChoice value="both">
+            Tests and diff review
+          </QuestionnaireChoice>
+        </QuestionnaireChoices>
+        <QuestionnaireError />
+      </QuestionnaireItem>
+
+      <QuestionnaireActions>
+        <QuestionnairePrevious />
+        <QuestionnaireSkip />
+        <QuestionnaireNext />
+        <QuestionnaireSubmit>Submit brief</QuestionnaireSubmit>
+      </QuestionnaireActions>
+    </Questionnaire>
+  )
+}

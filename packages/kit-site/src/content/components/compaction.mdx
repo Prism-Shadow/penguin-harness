@@ -1,0 +1,95 @@
+---
+title: Compaction
+description: The line a compaction leaves in the conversation; it opens to what was kept and dropped.
+descriptionZh: "上下文压缩在对话里留下的一行，展开可见保留了什么、丢弃了什么。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="compaction-demo"
+  previewClassName="h-auto"
+/>
+
+After a compaction the agent no longer sees what was dropped. See [Context window](/patterns/context-window) for when to warn and what to pin.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Compaction,
+  CompactionContent,
+  CompactionGroup,
+  CompactionItem,
+  CompactionTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Compaction before={182_400} after={23_900}>
+  <CompactionTrigger />
+  <CompactionContent>
+    <CompactionGroup kind="dropped">
+      <CompactionItem value={96_000}>pnpm test output</CompactionItem>
+    </CompactionGroup>
+  </CompactionContent>
+</Compaction>
+```
+
+## Composition
+
+```text
+Compaction
+├── CompactionTrigger
+└── CompactionContent
+    └── CompactionGroup
+        └── CompactionItem
+```
+
+## Examples
+
+### States
+
+While it runs the line shimmers and has no figures. A failed compaction says so; the context is unchanged.
+
+<ComponentPreview
+  name="compaction-states"
+  previewClassName="h-auto"
+/>
+
+## API Reference
+
+### Compaction
+
+A [Trace](/docs/components/trace) collapsible, closed by default.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `status` | `"running" \| "done" \| "error"` | `"done"` | Sets the line’s words and `data-status`. |
+| `before` | `number` | - | Tokens in the context before the compaction. |
+| `after` | `number` | - | Tokens after it. The figures show once both are set and it is done. |
+
+### CompactionGroup
+
+A `section` named by its heading.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `kind` | `"pinned" \| "kept" \| "summarized" \| "dropped"` | - | Gives the heading, in the `KitProvider` locale. |
+| `title` | `ReactNode` | - | Replaces the heading. |
+
+### CompactionItem
+
+An `li`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `number` | - | The part’s size in tokens, shown at the end. |
+
+### CompactionTrigger, CompactionContent
+
+`CompactionTrigger` is the line; children replace its words. `CompactionContent` holds the groups, in the order pinned, kept, summarized, dropped.

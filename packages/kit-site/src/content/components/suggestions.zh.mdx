@@ -1,0 +1,69 @@
+---
+title: Suggestions
+description: A row of prompts the person can send with one press.
+descriptionZh: "一排提示词，按一下即可发送。"
+base: base
+component: true
+---
+
+{/* en: sha256:29d5f61726f9 */}
+
+
+<ComponentPreview
+  name="suggestions-demo"
+  previewClassName="h-auto"
+/>
+
+用于空对话里的开场建议，或回复下方的追问建议。放不下时这一行可以横向滚动，也能用键盘滚动。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Suggestion, Suggestions } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Suggestions>
+  <Suggestion suggestion="Fix the flaky upload test" onClick={(text) => console.log(text)} />
+  <Suggestion suggestion="Bump Vite and fix the build" onClick={(text) => console.log(text)} />
+</Suggestions>
+```
+
+## 示例 \{#examples\}
+
+### 换行的追问建议 \{#follow-ups-that-wrap\}
+
+加 `flex-wrap`，让较短的列表换行而不是滚动。在回复下方用 `variant="ghost"`。
+
+<ComponentPreview
+  name="suggestions-wrap"
+  previewClassName="h-auto"
+/>
+
+### 配合 Prompt Input \{#with-a-prompt-input\}
+
+把这一行放在输入框上方。
+
+<ComponentPreview
+  name="suggestion-demo"
+  previewClassName="h-auto"
+/>
+
+## API 参考 \{#api-reference\}
+
+### Suggestions
+
+可以横向滚动的一行。移除的建议会淡出，其余的随之靠拢；给每个 `Suggestion` 一个稳定的 `key`。
+
+### Suggestion
+
+一个 `Button`，默认 `variant="outline"`、`size="sm"`。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `suggestion` | `string` | - | 要发送的文字。不传 children 时也作为标签。 |
+| `onClick` | `(suggestion: string, event) => void` | - | 以建议的文字调用。 |

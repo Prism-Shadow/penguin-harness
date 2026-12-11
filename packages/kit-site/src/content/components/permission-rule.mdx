@@ -1,0 +1,103 @@
+---
+title: Permission Rule
+description: One saved rule that allows, asks for or denies a tool.
+descriptionZh: "一条允许、询问或拒绝某个工具的已保存规则。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="permission-rule-demo"
+  previewClassName="h-auto"
+/>
+
+Show saved rules in a list so people can review and remove what they allowed with "always".
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Button,
+  PermissionRule,
+  PermissionRuleActions,
+  PermissionRuleEffect,
+  PermissionRuleList,
+  PermissionRuleMeta,
+  PermissionRulePattern,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<PermissionRuleList>
+  <PermissionRule effect="allow">
+    <PermissionRuleEffect />
+    <PermissionRulePattern>Bash(pnpm test *)</PermissionRulePattern>
+    <PermissionRuleMeta>Project · added today</PermissionRuleMeta>
+    <PermissionRuleActions>
+      <Button variant="ghost" size="sm">Remove</Button>
+    </PermissionRuleActions>
+  </PermissionRule>
+</PermissionRuleList>
+```
+
+## Composition
+
+```text
+PermissionRuleList
+└── PermissionRule
+    ├── PermissionRuleEffect
+    ├── PermissionRulePattern
+    ├── PermissionRuleMeta
+    ├── PermissionRuleExamples
+    │   └── PermissionRuleExample
+    └── PermissionRuleActions
+```
+
+## Examples
+
+### What a Rule Matches
+
+`PermissionRuleExamples` lists sample commands the rule would and wouldn't match. Show it in a [Confirmation](/docs/components/confirmation#scope) before someone saves an "always" rule. Include near misses, such as a compound command.
+
+<ComponentPreview
+  name="permission-rule-examples"
+  previewClassName="h-auto"
+/>
+
+## Matching
+
+The kit doesn't match patterns. Your runtime decides what matches, and you pass `matched` to each example. Screen readers announce each result, such as “Matches: `pnpm test -- src/auth`”.
+
+## API Reference
+
+### PermissionRule
+
+An `li`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `effect` | `"allow" \| "ask" \| "deny"` | `"allow"` | What a match does. Sets `data-effect` for styling. |
+
+### PermissionRuleEffect
+
+A [Badge](/docs/components/badge) with an icon and a word for the effect, in the `KitProvider` locale. Children replace the word.
+
+### PermissionRuleExample
+
+An `li`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `matched` | `boolean` | `false` | Whether the rule matches this command. |
+
+### PermissionRuleList, PermissionRuleExamples
+
+`ul` elements.
+
+### PermissionRulePattern, PermissionRuleMeta, PermissionRuleActions
+
+`PermissionRulePattern` shows the pattern as written, in monospace. `PermissionRuleMeta` is a muted line, such as where the rule came from. `PermissionRuleActions` holds the buttons at the end of the row.

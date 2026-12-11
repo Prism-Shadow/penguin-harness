@@ -1,0 +1,167 @@
+---
+title: Model Selector
+description: A trigger showing the chosen model and a searchable list of models grouped by provider.
+descriptionZh: "显示所选模型的触发器，以及按 Provider 分组、可搜索的模型列表。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="model-selector-demo"
+  previewClassName="h-auto"
+/>
+
+Use the default ghost trigger in a [Prompt Input](/docs/components/prompt-input) and `variant="outline"` in a form. The parts match AI Elements, but the list is a [Command](/docs/components/command) in a [Popover](/docs/components/popover) instead of a dialog, so the conversation stays in view.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  ModelSelector,
+  ModelSelectorContent,
+  ModelSelectorEmpty,
+  ModelSelectorGroup,
+  ModelSelectorInput,
+  ModelSelectorItem,
+  ModelSelectorList,
+  ModelSelectorLogo,
+  ModelSelectorName,
+  ModelSelectorTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<ModelSelector defaultValue="claude-opus-5-5">
+  <ModelSelectorTrigger>
+    <ModelSelectorLogo provider="Anthropic" />
+    <ModelSelectorName>Claude Opus 5.5</ModelSelectorName>
+  </ModelSelectorTrigger>
+  <ModelSelectorContent>
+    <ModelSelectorInput />
+    <ModelSelectorList>
+      <ModelSelectorEmpty />
+      <ModelSelectorGroup heading="Anthropic">
+        <ModelSelectorItem value="claude-opus-5-5">
+          <ModelSelectorLogo provider="Anthropic" />
+          <ModelSelectorName>Claude Opus 5.5</ModelSelectorName>
+        </ModelSelectorItem>
+      </ModelSelectorGroup>
+    </ModelSelectorList>
+  </ModelSelectorContent>
+</ModelSelector>
+```
+
+## Composition
+
+```text
+ModelSelector
+├── ModelSelectorTrigger
+│   ├── ModelSelectorLogo
+│   └── ModelSelectorName
+└── ModelSelectorContent (or ModelSelectorDialog, with no trigger)
+    ├── ModelSelectorInput
+    └── ModelSelectorList
+        ├── ModelSelectorEmpty
+        ├── ModelSelectorGroup
+        │   └── ModelSelectorItem
+        │       ├── ModelSelectorLogo
+        │       ├── ModelSelectorName
+        │       └── ModelSelectorShortcut
+        └── ModelSelectorSeparator
+```
+
+## Examples
+
+### Dialog
+
+To open the picker from a shortcut or a menu, use `ModelSelectorDialog` with `open` and `onOpenChange`. It takes the same children.
+
+<ComponentPreview
+  name="model-selector-dialog"
+  previewClassName="h-auto"
+/>
+
+### In a Prompt Input
+
+See the [Prompt Input](/docs/components/prompt-input) demo. The list opens upward by default, so it doesn't cover the last message.
+
+### Built from Dropdown Menu
+
+For a few models and no search, use a [Dropdown Menu](/docs/components/dropdown-menu) with radio items.
+
+<ComponentPreview
+  name="model-selector-dropdown-menu"
+  previewClassName="h-auto"
+/>
+
+## Logos
+
+The kit ships no brand logos. Pass one as `src` or as children of `ModelSelectorLogo`; without one it shows the provider's initial. For a model from several providers, use `ModelSelectorLogoGroup`.
+
+## Accessibility
+
+Screen readers announce the trigger as "Claude Opus 5.5, model". Don't replace it with an `aria-label` such as "Model: Claude Opus 5.5": voice control users say the name they see.
+
+## API Reference
+
+### ModelSelector
+
+A [Popover](/docs/components/popover) root that holds the value.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `string` | - | The chosen model, controlled. |
+| `defaultValue` | `string` | - | The chosen model, uncontrolled. |
+| `onValueChange` | `(value: string) => void` | - | Called when a model is chosen. Closes the list. |
+| `open` / `defaultOpen` / `onOpenChange` | `boolean` / `boolean` / `(open: boolean) => void` | - | The list's open state. |
+
+### ModelSelectorTrigger
+
+A `PopoverTrigger` rendered as a `Button`, with a caret.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `variant` | Button variant | `"ghost"` | `"outline"` for a form field. |
+| `size` | Button size | `"sm"` | |
+
+### ModelSelectorContent
+
+A `PopoverContent` holding a `Command`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `side` | `"top" \| "bottom" \| …` | `"top"` | Where the list opens. |
+| `align` | `"start" \| "center" \| "end"` | `"start"` | |
+| `title` | `string` | `"Choose a model"` | The popup's accessible name. |
+| `commandProps` | `ComponentProps<typeof Command>` | - | Passed to the `Command` root (`filter`, `loop`). |
+
+### ModelSelectorDialog
+
+A `CommandDialog` that holds the value, used instead of `ModelSelector`. It takes `value`, `defaultValue`, `onValueChange`, `open`, `defaultOpen`, `onOpenChange` and `title`.
+
+### ModelSelectorItem
+
+A `CommandItem`. `value` is required and is passed to `onValueChange`. Add `keywords` to match more than the visible text.
+
+### ModelSelectorLogo
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `provider` | `string` | - | The provider's name. Its initial is the fallback. |
+| `src` | `string` | - | An image URL for the logo. |
+
+### ModelSelectorLogoGroup
+
+A row of `ModelSelectorLogo`s that overlap.
+
+### ModelSelectorName
+
+The model's name on one line, with the full name on hover when cut.
+
+### ModelSelectorInput, ModelSelectorList, ModelSelectorEmpty, ModelSelectorGroup, ModelSelectorSeparator, ModelSelectorShortcut
+
+`CommandInput`, `CommandList`, `CommandEmpty`, `CommandGroup`, `CommandSeparator` and `CommandShortcut`. The placeholder defaults to "Search models" and the empty text to "No models found", in the `KitProvider` locale.

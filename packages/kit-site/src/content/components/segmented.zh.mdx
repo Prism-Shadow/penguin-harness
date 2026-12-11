@@ -1,0 +1,71 @@
+---
+title: Segmented
+description: A 2- to 5-way choice drawn as one control, with the chosen option raised.
+descriptionZh: "在一个控件里做二到五选一，选中项凸起显示。"
+base: base
+component: true
+---
+
+{/* en: sha256:b53f4860751f */}
+
+<ComponentPreview name="segmented-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { Segmented, SegmentedItem } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Segmented defaultValue="system" aria-label="Theme">
+  <SegmentedItem value="light">Light</SegmentedItem>
+  <SegmentedItem value="dark">Dark</SegmentedItem>
+  <SegmentedItem value="system">System</SegmentedItem>
+</Segmented>
+```
+
+用于选了立即生效的简短选项，比如主题或时间范围。切换内容面板用 [Tabs](/docs/components/tabs)；超过五个选项用 [Select](/docs/components/select)；可以全部关闭的一组按钮用 [Toggle Group](/docs/components/toggle-group)。
+
+它是一个单选组：只占一个 Tab 停留点，用方向键切换选项。用 `aria-label` 给它命名。
+
+## 图标 \{#icons\}
+
+<ComponentPreview name="segmented-icons" />
+
+只有图标的选项需要 `aria-label`。
+
+## 尺寸 \{#sizes\}
+
+<ComponentPreview name="segmented-sizes" />
+
+## 撑满宽度与禁用 \{#full-width-and-disabled\}
+
+加 `className="w-full"` 撑满整行。行很窄时，标签会换行而不是溢出。在 `SegmentedItem` 上设置 `disabled` 可以关闭单个选项。
+
+<ComponentPreview name="segmented-full-width" />
+
+## API 参考 \{#api-reference\}
+
+### Segmented
+
+接受 Base UI `RadioGroup` 的 props。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `string` | - | 选中的选项，受控。 |
+| `defaultValue` | `string` | - | 选中的选项，非受控。 |
+| `onValueChange` | `(value: string) => void` | - | 选中另一个选项时调用。 |
+| `size` | `"sm" \| "default" \| "lg"` | `"default"` | 高 28、32 或 36px。 |
+
+### SegmentedItem
+
+接受 Base UI `Radio.Root` 的 props。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `string` | - | 选项的值。 |
+| `disabled` | `boolean` | `false` | 关闭这个选项。 |

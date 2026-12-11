@@ -1,0 +1,544 @@
+---
+title: Chart
+description: Charts built on Recharts, styled by the kit.
+descriptionZh: "基于 Recharts、由组件库统一样式的图表。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="chart-demo"
+  className="[&_.preview]:h-auto [&_.preview]:p-0 [&_.preview]:lg:min-h-[404px] [&_.preview>div]:w-full [&_.preview>div]:border-none [&_.preview>div]:shadow-none"
+  hideCode
+/>
+
+The kit adds a container, a tooltip and a legend to [Recharts](https://recharts.org/) v3.
+
+## Component
+
+You build a chart from Recharts' own components and add the kit's parts, such as `ChartTooltip`, only where you need them.
+
+```tsx showLineNumbers /ChartContainer/ /ChartTooltipContent/
+import { Bar, BarChart } from "recharts"
+
+import {
+  type ChartConfig,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from "@prismshadow/penguin-kit"
+
+const data = [
+  { month: "January", value: 186 },
+  { month: "February", value: 305 },
+]
+
+const config = {
+  value: { label: "Sessions", color: "var(--chart-1)" },
+} satisfies ChartConfig
+
+export function MyChart() {
+  return (
+    <ChartContainer config={config}>
+      <BarChart data={data}>
+        <Bar isAnimationActive={false} dataKey="value" />
+        <ChartTooltip content={<ChartTooltipContent />} />
+      </BarChart>
+    </ChartContainer>
+  )
+}
+```
+
+The kit doesn't wrap Recharts, so the Recharts docs apply as they are.
+
+Pass `isAnimationActive={false}` to every series, as the examples here do, so charts don't animate in when the page loads. To animate data updates on one series, leave animation on for it and set `animationDuration={200}` and `animationEasing="ease-out"`; it will also animate in on load.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+Add Recharts at the kit's version, so your charts and the kit's tooltip and legend share one copy:
+
+```bash
+pnpm add recharts@3.8.0
+```
+
+## Your First Chart
+
+Build a bar chart, then add a grid, an axis, a tooltip and a legend.
+
+<Steps>
+
+<Step>Start by defining your data</Step>
+
+Sessions per month, from the desktop app and from the web.
+
+<Callout className="mt-4">
+
+**Note:** Your data can be in any shape. You are not limited to the shape of the data below. Use the `dataKey` prop to map your data to the chart.
+
+</Callout>
+
+```tsx title="components/example-chart.tsx" showLineNumbers
+const chartData = [
+  { month: "January", desktop: 186, web: 80 },
+  { month: "February", desktop: 305, web: 200 },
+  { month: "March", desktop: 237, web: 120 },
+  { month: "April", desktop: 73, web: 190 },
+  { month: "May", desktop: 209, web: 130 },
+  { month: "June", desktop: 214, web: 140 },
+]
+```
+
+<Step>Define your chart config</Step>
+
+The config holds what people read and see: each series' label, icon and color token.
+
+```tsx title="components/example-chart.tsx" showLineNumbers
+import { type ChartConfig } from "@prismshadow/penguin-kit"
+
+const chartConfig = {
+  desktop: {
+    label: "Desktop",
+    color: "var(--chart-1)",
+  },
+  web: {
+    label: "Web",
+    color: "var(--chart-2)",
+  },
+} satisfies ChartConfig
+```
+
+<Step>Build your chart</Step>
+
+<Callout className="mt-4">
+
+**Important:** Remember to set a `min-h-[VALUE]` on the `ChartContainer` component. This is required for the chart to be responsive.
+
+</Callout>
+
+<ComponentPreview
+  name="chart-example"
+  previewClassName="h-80"
+/>
+
+</Steps>
+
+### Add a Grid
+
+<Steps className="mb-0 pt-2">
+
+<Step>Import the `CartesianGrid` component.</Step>
+
+```tsx /CartesianGrid/ fragment
+import { Bar, BarChart, CartesianGrid } from "recharts"
+```
+
+<Step>Add the `CartesianGrid` component to your chart.</Step>
+
+```tsx showLineNumbers {3} fragment
+<ChartContainer config={chartConfig} className="min-h-[200px] w-full">
+  <BarChart accessibilityLayer data={chartData}>
+    <CartesianGrid vertical={false} />
+    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
+  </BarChart>
+</ChartContainer>
+```
+
+<ComponentPreview
+  name="chart-example-grid"
+  previewClassName="h-80"
+/>
+
+</Steps>
+
+### Add an Axis
+
+<Steps className="mb-0 pt-2">
+
+<Step>Import the `XAxis` component.</Step>
+
+```tsx /XAxis/ fragment
+import { Bar, BarChart, CartesianGrid, XAxis } from "recharts"
+```
+
+<Step>Add the `XAxis` component to your chart.</Step>
+
+```tsx showLineNumbers {4-10} fragment
+<ChartContainer config={chartConfig} className="h-[200px] w-full">
+  <BarChart accessibilityLayer data={chartData}>
+    <CartesianGrid vertical={false} />
+    <XAxis
+      dataKey="month"
+      tickLine={false}
+      tickMargin={10}
+      axisLine={false}
+      tickFormatter={(value) => value.slice(0, 3)}
+    />
+    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
+  </BarChart>
+</ChartContainer>
+```
+
+<ComponentPreview
+  name="chart-example-axis"
+  previewClassName="h-80"
+/>
+
+</Steps>
+
+### Add Tooltip
+
+So far we've only used Recharts components, styled by `ChartContainer`.
+
+To add a tooltip, use the kit's `ChartTooltip` and `ChartTooltipContent`.
+
+<Steps className="mb-0 pt-2">
+
+<Step>Import the `ChartTooltip` and `ChartTooltipContent` components.</Step>
+
+```tsx
+import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
+```
+
+<Step>Add the components to your chart.</Step>
+
+```tsx showLineNumbers {11} fragment
+<ChartContainer config={chartConfig} className="h-[200px] w-full">
+  <BarChart accessibilityLayer data={chartData}>
+    <CartesianGrid vertical={false} />
+    <XAxis
+      dataKey="month"
+      tickLine={false}
+      tickMargin={10}
+      axisLine={false}
+      tickFormatter={(value) => value.slice(0, 3)}
+    />
+    <ChartTooltip content={<ChartTooltipContent />} />
+    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
+  </BarChart>
+</ChartContainer>
+```
+
+<ComponentPreview
+  name="chart-example-tooltip"
+  previewClassName="h-80"
+/>
+
+</Steps>
+
+### Add Legend
+
+Do the same for the legend with `ChartLegend` and `ChartLegendContent`.
+
+<Steps className="mb-0 pt-2">
+
+<Step>Import the `ChartLegend` and `ChartLegendContent` components.</Step>
+
+```tsx
+import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
+```
+
+<Step>Add the components to your chart.</Step>
+
+```tsx showLineNumbers {12} fragment
+<ChartContainer config={chartConfig} className="h-[200px] w-full">
+  <BarChart accessibilityLayer data={chartData}>
+    <CartesianGrid vertical={false} />
+    <XAxis
+      dataKey="month"
+      tickLine={false}
+      tickMargin={10}
+      axisLine={false}
+      tickFormatter={(value) => value.slice(0, 3)}
+    />
+    <ChartTooltip content={<ChartTooltipContent />} />
+    <ChartLegend content={<ChartLegendContent />} />
+    <Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" radius={4} />
+    <Bar isAnimationActive={false} dataKey="web" fill="var(--color-web)" radius={4} />
+  </BarChart>
+</ChartContainer>
+```
+
+<ComponentPreview
+  name="chart-example-legend"
+  previewClassName="h-80"
+/>
+
+</Steps>
+
+Next:
+
+- [Theming](/docs/components/chart#theming)
+- [Tooltip](/docs/components/chart#tooltip)
+- [Legend](/docs/components/chart#legend)
+
+## Chart Config
+
+The config holds each series' label, icon and color, apart from the data, so several charts can share one config.
+
+```tsx showLineNumbers /ChartConfig/
+import { MonitorIcon } from "lucide-react"
+
+import { type ChartConfig } from "@prismshadow/penguin-kit"
+
+const chartConfig = {
+  desktop: {
+    label: "Desktop",
+    icon: MonitorIcon,
+    color: "var(--chart-1)",
+  },
+  web: {
+    label: "Web",
+    color: "var(--chart-2)",
+  },
+} satisfies ChartConfig
+```
+
+A series can take a `theme` object with `light` and `dark` colors in place of `color`. The chart tokens already change with the mode, so a series on the ramp doesn't need one.
+
+## Theming
+
+Series take the kit's chart tokens, `--chart-1` to `--chart-5`: one blue ramp that alternates strong and pale steps, so neighbouring series stay apart. Dark mode swaps the steps for you. Use them in order, starting at `--chart-1`.
+
+### CSS Variables
+
+<Steps className="mb-0 pt-2">
+
+<Step>The kit defines the tokens</Step>
+
+You don't add these; they come with the kit's styles. Override them only for a theme of your own.
+
+```css title="@prismshadow/penguin-kit/styles.css" showLineNumbers
+:root {
+  --chart-1: oklch(0.55 0.15 248);
+  --chart-2: oklch(0.8 0.08 248);
+  --chart-3: oklch(0.68 0.12 248);
+  --chart-4: oklch(0.45 0.12 248);
+  --chart-5: oklch(0.9 0.04 248);
+}
+
+.dark {
+  --chart-1: oklch(0.75 0.12 248);
+  --chart-2: oklch(0.5 0.13 248);
+  --chart-3: oklch(0.62 0.14 248);
+  --chart-4: oklch(0.86 0.07 248);
+  --chart-5: oklch(0.4 0.1 248);
+}
+```
+
+<Step>Add the token to your `chartConfig`</Step>
+
+```tsx title="components/example-chart.tsx" showLineNumbers
+const chartConfig = {
+  desktop: {
+    label: "Desktop",
+    color: "var(--chart-1)",
+  },
+  web: {
+    label: "Web",
+    color: "var(--chart-2)",
+  },
+} satisfies ChartConfig
+```
+
+</Steps>
+
+### Five or more series
+
+Give each series the next token. A chart that must tell five or more series apart by hue passes its own colors; any CSS color works in `color`.
+
+```tsx title="components/example-chart.tsx" showLineNumbers
+const chartConfig = {
+  build: { label: "Build", color: "var(--chart-1)" },
+  test: { label: "Test", color: "var(--chart-2)" },
+  review: { label: "Review", color: "var(--chart-3)" },
+  deploy: { label: "Deploy", color: "var(--chart-4)" },
+  docs: { label: "Docs", color: "var(--chart-5)" },
+} satisfies ChartConfig
+```
+
+### Using Colors
+
+To use the theme colors in your chart, reference the colors using the format `var(--color-KEY)`.
+
+#### Components
+
+```tsx fragment
+<Bar isAnimationActive={false} dataKey="desktop" fill="var(--color-desktop)" />
+```
+
+#### Chart Data
+
+```tsx title="components/example-chart.tsx" showLineNumbers
+const chartData = [
+  { machine: "laptop", sessions: 275, fill: "var(--color-laptop)" },
+  { machine: "build", sessions: 200, fill: "var(--color-build)" },
+]
+```
+
+#### Tailwind
+
+```tsx title="components/example-chart.tsx" fragment
+<LabelList className="fill-(--color-desktop)" />
+```
+
+## Tooltip
+
+A chart tooltip contains a label, name, indicator and value.
+
+<ComponentPreview name="chart-tooltip" hideCode />
+
+Hide parts with `hideLabel` and `hideIndicator`; set the indicator’s style with `indicator`.
+
+Use `labelKey` and `nameKey` to use a custom key for the tooltip label and name.
+
+Chart comes with the `<ChartTooltip>` and `<ChartTooltipContent>` components. You can use these two components to add custom tooltips to your chart.
+
+```tsx title="components/example-chart.tsx"
+import { ChartTooltip, ChartTooltipContent } from "@prismshadow/penguin-kit"
+```
+
+```tsx title="components/example-chart.tsx" fragment
+<ChartTooltip content={<ChartTooltipContent />} />
+```
+
+### Props
+
+| Prop            | Type                     | Description                                  |
+| :-------------- | :----------------------- | :------------------------------------------- |
+| `labelKey`      | string                   | The config or data key to use for the label. |
+| `nameKey`       | string                   | The config or data key to use for the name.  |
+| `indicator`     | `dot` `line` or `dashed` | The indicator style for the tooltip.         |
+| `hideLabel`     | boolean                  | Whether to hide the label.                   |
+| `hideIndicator` | boolean                  | Whether to hide the indicator.               |
+
+### Colors
+
+Colors are automatically referenced from the chart config.
+
+### Custom
+
+To use a custom key for tooltip label and names, use the `labelKey` and `nameKey` props.
+
+```tsx showLineNumbers /machine/
+const chartData = [
+  { machine: "laptop", sessions: 187, fill: "var(--color-laptop)" },
+  { machine: "build", sessions: 200, fill: "var(--color-build)" },
+]
+
+const chartConfig = {
+  sessions: {
+    label: "Sessions",
+  },
+  laptop: {
+    label: "This Mac",
+    color: "var(--chart-1)",
+  },
+  build: {
+    label: "build-box-02",
+    color: "var(--chart-2)",
+  },
+} satisfies ChartConfig
+```
+
+```tsx title="components/example-chart.tsx" fragment
+<ChartTooltip
+  content={<ChartTooltipContent labelKey="sessions" nameKey="machine" />}
+/>
+```
+
+This will use `Sessions` for label and `This Mac` and `build-box-02` for the tooltip names.
+
+## Legend
+
+Add a legend with `<ChartLegend>` and `<ChartLegendContent>`.
+
+```tsx title="components/example-chart.tsx"
+import { ChartLegend, ChartLegendContent } from "@prismshadow/penguin-kit"
+```
+
+```tsx title="components/example-chart.tsx" fragment
+<ChartLegend content={<ChartLegendContent />} />
+```
+
+### Colors
+
+Colors are automatically referenced from the chart config.
+
+### Custom
+
+To use a custom key for legend names, use the `nameKey` prop.
+
+```tsx showLineNumbers /machine/
+const chartData = [
+  { machine: "laptop", sessions: 187, fill: "var(--color-laptop)" },
+  { machine: "build", sessions: 200, fill: "var(--color-build)" },
+]
+
+const chartConfig = {
+  laptop: {
+    label: "This Mac",
+    color: "var(--chart-1)",
+  },
+  build: {
+    label: "build-box-02",
+    color: "var(--chart-2)",
+  },
+} satisfies ChartConfig
+```
+
+```tsx title="components/example-chart.tsx" fragment
+<ChartLegend content={<ChartLegendContent nameKey="machine" />} />
+```
+
+This will use `This Mac` and `build-box-02` for the legend names.
+
+## Sparklines
+
+A [sparkline](/charts/sparkline) is a small `LineChart` or `AreaChart` beside a number, with no axes, grid or tooltip. Give the `ChartContainer` `aspect-auto`, a fixed height and `aria-hidden`. Set the hidden `YAxis` domain to `["dataMin", "dataMax"]` to fit the line to its range, or `[0, "dataMax"]` to start a count at zero.
+
+```tsx fragment
+<ChartContainer config={chartConfig} className="aspect-auto h-10 w-28" aria-hidden>
+  <LineChart data={data} margin={{ top: 4, right: 4, bottom: 4, left: 4 }}>
+    <YAxis hide domain={["dataMin", "dataMax"]} />
+    <Line isAnimationActive={false} dataKey="value" type="monotone" stroke="var(--color-value)" strokeWidth={1.5} dot={false} />
+  </LineChart>
+</ChartContainer>
+```
+
+## Scatter
+
+Use a `ScatterChart` with two `type="number"` axes and one `Scatter` per series. See [the scatter recipes](/charts/scatter).
+
+```tsx fragment
+<ScatterChart accessibilityLayer>
+  <CartesianGrid />
+  <XAxis type="number" dataKey="prompt" name="Prompt" unit="k" />
+  <YAxis type="number" dataKey="latency" name="Seconds" unit="s" />
+  <ChartTooltip content={<ChartTooltipContent hideLabel />} />
+  <Scatter isAnimationActive={false} name="fast" data={fast} fill="var(--color-fast)" />
+</ScatterChart>
+```
+
+## Accessibility
+
+Turn on `accessibilityLayer` so keyboard and screen reader users can reach the data.
+
+This prop adds keyboard access and screen reader support to your charts.
+
+```tsx title="components/example-chart.tsx" fragment
+<LineChart accessibilityLayer />
+```
+
+## Coming from Recharts v2
+
+Chart code written for Recharts v2 (older shadcn/ui charts) needs these changes:
+
+- Use `var(--chart-1)` instead of `hsl(var(--chart-1))` when you reference chart tokens from your CSS variables.
+- Use `ChartTooltip.defaultIndex` for initial tooltip state only. Keep persistent active shapes in your own chart state.
+- Remove `layout` from `<Bar>` when the parent `<BarChart>` already defines it.
+- Keep a height, `min-h-*`, or `aspect-*` on `ChartContainer` so `ResponsiveContainer` can measure on first render.

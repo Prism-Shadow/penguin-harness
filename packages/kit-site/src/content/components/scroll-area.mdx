@@ -1,0 +1,97 @@
+---
+title: Scroll Area
+description: A scrolling region with a thin scrollbar that looks the same in every browser.
+descriptionZh: "滚动区域，滚动条细，在各浏览器里样式一致。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/scroll-area
+  api: https://base-ui.com/react/components/scroll-area#api-reference
+---
+
+<ComponentPreview
+  name="scroll-area-demo"
+  previewClassName="h-96"
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { ScrollArea, ScrollBar } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<ScrollArea className="h-[200px] w-[350px] rounded-md border p-4">
+  Your scrollable content here.
+</ScrollArea>
+```
+
+## Composition
+
+Use the following composition to build a `ScrollArea`:
+
+```text
+ScrollArea
+└── ScrollBar
+```
+
+## Horizontal
+
+For content wider than the area, add a `ScrollBar` with `orientation="horizontal"`.
+
+<ComponentPreview name="scroll-area-horizontal-demo" />
+
+## Scroll Fade
+
+Add `scroll-fade` to fade only the edges the content can still scroll toward.
+
+Put it on the element that scrolls. On a `ScrollArea`, that is the viewport: add `*:data-[slot=scroll-area-viewport]:scroll-fade` to the `ScrollArea`.
+
+In a menu, dialog or sheet, use `scroll-hint-b` instead. It shades the bottom edge while there is more below, and doesn't clip the shadow or the open animation the way `scroll-fade` does.
+
+<ComponentPreview name="scroll-area-fade" />
+
+On a plain scroller:
+
+<ComponentPreview name="scroll-fade-demo" />
+
+| Utility | Fades |
+| --- | --- |
+| `scroll-fade` | top and bottom |
+| `scroll-fade-y` | top and bottom, when the block also scrolls sideways |
+| `scroll-fade-x` | the start and end edges |
+| `scroll-fade-t`, `scroll-fade-b` | one edge only |
+| `scroll-fade-s`, `scroll-fade-e` | the start or end edge (follows text direction) |
+| `scroll-fade-l`, `scroll-fade-r` | the left or right edge |
+| `scroll-fade-<n>` | the fade's depth, on the spacing scale (`scroll-fade-t-<n>` for one edge) |
+| `scroll-fade-none` | no fade, for example at a breakpoint |
+
+### One Edge
+
+<ComponentPreview name="scroll-fade-edge" />
+
+### Sideways
+
+<ComponentPreview name="scroll-fade-horizontal" />
+
+### Depth
+
+<ComponentPreview name="scroll-fade-size" />
+
+### Content That Fits
+
+Nothing to scroll, nothing to fade.
+
+<ComponentPreview name="scroll-fade-overflow" />
+
+### Off
+
+<ComponentPreview name="scroll-fade-none" />
+
+## API Reference
+
+See the [Base UI Scroll Area](https://base-ui.com/react/components/scroll-area#api-reference) documentation.

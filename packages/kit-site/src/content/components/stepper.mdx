@@ -1,0 +1,90 @@
+---
+title: Stepper
+description: The steps of a process and where it stands.
+descriptionZh: "一个流程的各个步骤，以及当前进行到哪一步。"
+base: base
+component: true
+---
+
+<ComponentPreview name="stepper-demo" />
+
+A stepper shows progress and is not a control. To let people go back to a step, render its title as a button or a link. For a job that moves through its stages on its own, such as an install, use [Staged Progress](/docs/components/staged-progress).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Stepper,
+  StepperContent,
+  StepperIndicator,
+  StepperItem,
+  StepperTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Stepper value={1}>
+  <StepperItem>
+    <StepperIndicator />
+    <StepperContent>
+      <StepperTitle>Enter the address</StepperTitle>
+    </StepperContent>
+  </StepperItem>
+  <StepperItem>
+    <StepperIndicator />
+    <StepperContent>
+      <StepperTitle>Choose a name</StepperTitle>
+    </StepperContent>
+  </StepperItem>
+</Stepper>
+```
+
+## Composition
+
+```text
+Stepper
+└── StepperItem
+    ├── StepperIndicator
+    └── StepperContent
+        ├── StepperTitle
+        └── StepperDescription
+```
+
+## Vertical
+
+Use `orientation="vertical"` for steps with descriptions, and on phones: a narrow horizontal stepper shows only the current step's title.
+
+<ComponentPreview name="stepper-vertical" />
+
+## Failed Step
+
+Pass `status="error"` to the step that failed. Say what happened and what to do in its description.
+
+<ComponentPreview name="stepper-error" />
+
+## API Reference
+
+### Stepper
+
+| Prop          | Type                         | Default        | Description                                                          |
+| ------------- | ---------------------------- | -------------- | -------------------------------------------------------------------- |
+| `value`       | `number`                     | `0`            | The index of the current step; the number of steps when all are done. |
+| `orientation` | `"horizontal" \| "vertical"` | `"horizontal"` | Steps in a row or a column.                                          |
+
+### StepperItem
+
+| Prop     | Type                                                | Default         | Description                                       |
+| -------- | --------------------------------------------------- | --------------- | ------------------------------------------------- |
+| `status` | `"complete" \| "current" \| "upcoming" \| "error"`  | from `value`    | Overrides the status, such as `"error"`.          |
+
+### StepperIndicator
+
+The step's number, a check once complete, a cross when it failed. Children replace the mark.
+
+### StepperContent, StepperTitle, StepperDescription
+
+Each accepts the props of a `<div>`.

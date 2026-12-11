@@ -1,0 +1,89 @@
+---
+title: Kbd
+description: "A key or shortcut, drawn as a keycap."
+descriptionZh: "画成键帽的按键或快捷键。"
+base: base
+component: true
+---
+
+{/* en: sha256:86eebae86b16 */}
+
+<ComponentPreview name="kbd-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { Kbd, KbdGroup } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Kbd>Ctrl</Kbd>
+```
+
+## 结构 \{#composition\}
+
+按以下结构搭建 `Kbd` 和 `KbdGroup`：
+
+```text
+Kbd
+KbdGroup
+├── Kbd
+└── Kbd
+```
+
+## 分组 \{#group\}
+
+用 `KbdGroup` 把几个按键组合在一起。
+
+<ComponentPreview name="kbd-group" />
+
+## 按钮 Button \{#button\}
+
+在 `Button` 里放 `Kbd`，在按钮上显示按键。
+
+<ComponentPreview name="kbd-button" />
+
+## 工具提示 \{#tooltip\}
+
+在 `Tooltip` 里放 `Kbd`，显示带按键的工具提示。
+
+<ComponentPreview name="kbd-tooltip" />
+
+## 输入组 Input Group \{#input-group\}
+
+在 `InputGroupAddon` 里放 `Kbd`，在输入组里显示按键。
+
+<ComponentPreview name="kbd-input-group" />
+
+## API 参考 \{#api-reference\}
+
+### Kbd
+
+用 `Kbd` 显示一个按键。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+```tsx
+<Kbd>Ctrl</Kbd>
+```
+
+### KbdGroup
+
+用 `KbdGroup` 把多个 `Kbd` 组合在一起。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+```tsx
+<KbdGroup>
+  <Kbd>Ctrl</Kbd>
+  <Kbd>B</Kbd>
+</KbdGroup>
+```

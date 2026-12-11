@@ -1,0 +1,147 @@
+---
+title: Card
+description: "Groups one subject: a header, content and actions."
+descriptionZh: "把同一件事的标题、内容和操作放在一起。"
+base: base
+component: true
+---
+
+{/* en: sha256:b9503aecb312 */}
+
+<ComponentPreview
+  name="card-demo"
+  previewClassName="h-[30rem]"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Card>
+  <CardHeader>
+    <CardTitle>Card Title</CardTitle>
+    <CardDescription>Card Description</CardDescription>
+    <CardAction>Card Action</CardAction>
+  </CardHeader>
+  <CardContent>
+    <p>Card Content</p>
+  </CardContent>
+  <CardFooter>
+    <p>Card Footer</p>
+  </CardFooter>
+</Card>
+```
+
+## 组合 \{#composition\}
+
+按下面的结构组合出 `Card`：
+
+```text
+Card
+├── CardHeader
+│   ├── CardTitle
+│   ├── CardDescription
+│   └── CardAction
+├── CardContent
+└── CardFooter
+```
+
+## 尺寸 \{#size\}
+
+`size="sm"` 间距更小，适合密集的列表和侧边栏。
+
+<ComponentPreview
+  name="card-small"
+  previewClassName="h-96"
+/>
+
+## 间距 \{#spacing\}
+
+除了 `size` 属性，还可以用 CSS 变量 `--card-spacing` 控制各部分之间的间距和卡片内各部分的内边距。
+
+<ComponentPreview
+  name="card-spacing"
+  previewClassName="h-[34rem]"
+/>
+
+用 `-mx-(--card-spacing)` 负外边距让内容贴到卡片两边，同时和卡片内边距保持对齐。贴边的内容下面是底部栏时，在 `CardContent` 上用 `-mb-(--card-spacing)` 去掉两部分之间的间距。
+
+<ComponentPreview
+  name="card-edge-to-edge"
+  previewClassName="h-[24rem]"
+/>
+
+## 图片 \{#image\}
+
+在卡片头部之前加一张图片，就是带图片的卡片。
+
+<ComponentPreview
+  name="card-image"
+  previewClassName="h-[32rem]"
+/>
+
+## API 参考 \{#api-reference\}
+
+### Card \{#card\}
+
+| 属性 | 类型 | 默认值 |
+| ----------- | ------------------- | ----------- |
+| `size` | `"default" \| "sm"` | `"default"` |
+| `className` | `string` | - |
+
+### CardHeader \{#cardheader\}
+
+放标题、描述和可选的 `CardAction`。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### CardTitle \{#cardtitle\}
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### CardDescription \{#carddescription\}
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### CardAction \{#cardaction\}
+
+把按钮或徽标放在页头末端。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### CardContent \{#cardcontent\}
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |
+
+### CardFooter \{#cardfooter\}
+
+放不下的按钮会换到第二行。加 `flex-nowrap` 可以让它们留在一行。
+
+| 属性 | 类型 | 默认值 |
+| ----------- | -------- | ------- |
+| `className` | `string` | - |

@@ -1,0 +1,107 @@
+---
+title: Page Header
+description: A page's title, description and actions.
+descriptionZh: "页面的标题、说明和操作。"
+base: base
+component: true
+---
+
+{/* en: sha256:073abe261bd6 */}
+
+<ComponentPreview name="page-header-demo" />
+
+标题渲染为页面的 `h1`。窄屏上，操作会换行到标题下方。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Button,
+  PageHeader,
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderDescription,
+  PageHeaderTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<PageHeader>
+  <PageHeaderContent>
+    <PageHeaderTitle>Agents</PageHeaderTitle>
+    <PageHeaderDescription>3 agents</PageHeaderDescription>
+  </PageHeaderContent>
+  <PageHeaderActions>
+    <Button>New agent</Button>
+  </PageHeaderActions>
+</PageHeader>
+```
+
+## 结构 \{#composition\}
+
+```text
+PageHeader
+├── PageHeaderMedia
+├── PageHeaderContent
+│   ├── PageHeaderTitle
+│   └── PageHeaderDescription
+└── PageHeaderActions
+```
+
+## 示例 \{#examples\}
+
+### 实体 \{#entity\}
+
+介绍单个事物（比如一个 Agent 或插件）的页面，把它的图标放在 `PageHeaderMedia` 里，版本号这类信息放在标题里。
+
+<ComponentPreview name="page-header-entity" />
+
+### 返回链接与标签页 \{#back-link-and-tabs\}
+
+返回链接放在头部上方，`variant="line"` 的 [Tabs](/docs/components/tabs) 放在头部下方。
+
+<ComponentPreview name="page-header-back" />
+
+### 小尺寸 \{#small\}
+
+在对话框、卡片或面板里用 `size="sm"`，并给标题加上 `render={<h2 />}`。
+
+<ComponentPreview name="page-header-size" />
+
+## API 参考 \{#api-reference\}
+
+### PageHeader
+
+| 属性 | 类型 | 默认值 |
+| ------ | --------------------- | ----------- |
+| `size` | `"default" \| "sm"` | `"default"` |
+
+接受 `header` 的属性。
+
+### PageHeaderMedia
+
+页面所讲事物的 [Avatar](/docs/components/avatar)、标志或图标。
+
+### PageHeaderContent
+
+容纳标题和描述。它至少保留 15rem；空间不够时，操作会换行到它下方。
+
+### PageHeaderTitle
+
+| 属性 | 类型 | 默认值 |
+| -------- | -------------------- | ------- |
+| `render` | `React.ReactElement` | `<h1 />` |
+
+徽标、版本号或帮助[弹出层 Popover](/docs/components/popover) 的触发按钮放在它里面、文字之后。
+
+### PageHeaderDescription
+
+标题下方的一行，比如状态或 id。
+
+### PageHeaderActions
+
+页面的控件。

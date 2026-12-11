@@ -1,0 +1,97 @@
+---
+title: Code Editor
+description: A CodeMirror 6 field for editing code, loaded on first use.
+descriptionZh: "基于 CodeMirror 6 的代码输入框，首次使用时才加载。"
+base: base
+component: true
+---
+
+{/* en: sha256:eb4fb3ee76e6 */}
+
+<ComponentPreview
+  name="code-editor-demo"
+  previewClassName="h-auto"
+/>
+
+`CodeEditor` 是编辑代码的字段，比如配置文件或提示词。它和 [Code Block](/docs/components/code-block) 用同样的颜色；只读的代码用 Code Block。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { CodeEditor } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers fragment
+const [value, setValue] = React.useState(source)
+
+<CodeEditor value={value} onValueChange={setValue} language="ts" aria-label="penguin.config.ts" />
+```
+
+给它一个高度，比如 `h-72`，内容在里面滚动。
+
+从外部替换 `value` 时，光标和滚动位置保持不变。
+
+## 示例 \{#examples\}
+
+### 保存 \{#save\}
+
+编辑器有焦点时，按 ⌘S 或 Ctrl+S 会调用 `onSave`，而不是浏览器的「存储页面」。自己保存已存的文本并与当前内容比较，以决定是否显示「保存」和「还原」。
+
+<ComponentPreview
+  name="code-editor-save"
+  previewClassName="h-auto"
+/>
+
+### 自动换行和占位文字 \{#wrap-and-placeholder\}
+
+长行（例如 YAML 值或很长的命令）可以开启 `wrap` 自动换行；编辑器为空时显示 `placeholder`。普通文字请用 [Textarea](/docs/components/textarea)。
+
+<ComponentPreview
+  name="code-editor-wrap"
+  previewClassName="h-auto"
+/>
+
+### 只读 \{#read-only\}
+
+`readOnly` 允许选择和复制，但不能编辑。
+
+<ComponentPreview
+  name="code-editor-read-only"
+  previewClassName="h-auto"
+/>
+
+## 键盘 \{#keyboard\}
+
+| 按键 | 操作 |
+| --------------------------- | ------------------------------------------------ |
+| `Tab`、`Shift+Tab` | 增加缩进、减少缩进 |
+| `Escape`，然后 `Tab` | 离开编辑器 |
+| `⌘Z`、`⌘⇧Z`（其他系统用 `Ctrl`） | 撤销、重做 |
+| `⌘S` / `Ctrl+S` | `onSave` |
+
+## 无障碍 \{#accessibility\}
+
+- 把 `aria-label` 设为文件名。默认是「代码编辑器」。
+
+## API 参考 \{#api-reference\}
+
+### CodeEditor \{#codeeditor\}
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --------------- | ------------------------- | ------- | -------------------------------------------------------------- |
+| `value` | `string` | - | 文本，受控。 |
+| `defaultValue` | `string` | `""` | 初始文本，非受控。 |
+| `onValueChange` | `(value: string) => void` | - | 每次编辑时调用。 |
+| `onSave` | `(value: string) => void` | - | 按 ⌘S / Ctrl+S 时调用。 |
+| `language` | `string` | - | [Code Block 支持的语言](/docs/components/code-block#languages)之一。不设时为纯文本。 |
+| `lineNumbers` | `boolean` | `true` | 显示行号栏。 |
+| `wrap` | `boolean` | `false` | 长行自动换行。 |
+| `readOnly` | `boolean` | `false` | 允许选择，但不能编辑。 |
+| `placeholder` | `string` | - | 编辑器为空时显示。 |
+| `autoFocus` | `boolean` | `false` | 加载后让编辑器获得焦点。 |
+| `aria-label` | `string` | 「代码编辑器」（跟随 KitProvider 的语言） | 可编辑区域的名称。 |
+| `className` | `string` | - | 加到外框上的类名，比如高度。 |

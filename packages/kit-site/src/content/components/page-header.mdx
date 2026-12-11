@@ -1,0 +1,105 @@
+---
+title: Page Header
+description: A page's title, description and actions.
+descriptionZh: "页面的标题、说明和操作。"
+base: base
+component: true
+---
+
+<ComponentPreview name="page-header-demo" />
+
+The title renders the page's `h1`. On a narrow screen the actions wrap under the title.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Button,
+  PageHeader,
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderDescription,
+  PageHeaderTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<PageHeader>
+  <PageHeaderContent>
+    <PageHeaderTitle>Agents</PageHeaderTitle>
+    <PageHeaderDescription>3 agents</PageHeaderDescription>
+  </PageHeaderContent>
+  <PageHeaderActions>
+    <Button>New agent</Button>
+  </PageHeaderActions>
+</PageHeader>
+```
+
+## Composition
+
+```text
+PageHeader
+├── PageHeaderMedia
+├── PageHeaderContent
+│   ├── PageHeaderTitle
+│   └── PageHeaderDescription
+└── PageHeaderActions
+```
+
+## Examples
+
+### Entity
+
+For a page about one thing, such as an agent or a plugin, put its icon in `PageHeaderMedia` and facts such as a version in the title.
+
+<ComponentPreview name="page-header-entity" />
+
+### Back Link and Tabs
+
+Put the back link above the header and [Tabs](/docs/components/tabs) with `variant="line"` below it.
+
+<ComponentPreview name="page-header-back" />
+
+### Small
+
+Use `size="sm"` in a dialog, a card or a panel, with `render={<h2 />}` on the title.
+
+<ComponentPreview name="page-header-size" />
+
+## API Reference
+
+### PageHeader
+
+| Prop   | Type                  | Default     |
+| ------ | --------------------- | ----------- |
+| `size` | `"default" \| "sm"` | `"default"` |
+
+Takes the props of a `header`.
+
+### PageHeaderMedia
+
+An [Avatar](/docs/components/avatar), a logo or an icon for the thing the page is about.
+
+### PageHeaderContent
+
+Holds the title and the description. It keeps at least 15rem; below that, the actions wrap under it.
+
+### PageHeaderTitle
+
+| Prop     | Type                 | Default |
+| -------- | -------------------- | ------- |
+| `render` | `React.ReactElement` | `<h1 />` |
+
+Put badges, a version or a help [Popover](/docs/components/popover) trigger inside it, after the text.
+
+### PageHeaderDescription
+
+One line under the title, such as a status or an id.
+
+### PageHeaderActions
+
+The page's controls.

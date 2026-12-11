@@ -1,0 +1,91 @@
+---
+title: Collapsible
+description: Shows and hides one panel under its trigger.
+descriptionZh: "在触发器下方展开或收起一块内容。"
+base: base
+component: true
+featured: true
+links:
+  doc: https://base-ui.com/react/components/collapsible
+  api: https://base-ui.com/react/components/collapsible#api-reference
+---
+
+<ComponentPreview name="collapsible-demo" align="start" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Collapsible>
+  <CollapsibleTrigger>Session details</CollapsibleTrigger>
+  <CollapsibleContent>
+    Ran on build-box-02 with Claude Opus 5.5. Cost $3.71.
+  </CollapsibleContent>
+</Collapsible>
+```
+
+## Composition
+
+Use the following composition to build a `Collapsible`:
+
+```text
+Collapsible
+├── CollapsibleTrigger
+└── CollapsibleContent
+```
+
+## Controlled State
+
+Pass `open` and `onOpenChange` when something else, such as a shortcut or saved state, opens or closes it.
+
+```tsx showLineNumbers
+import * as React from "react"
+
+export function Example() {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger>Toggle</CollapsibleTrigger>
+      <CollapsibleContent>Content</CollapsibleContent>
+    </Collapsible>
+  )
+}
+```
+
+## Basic
+
+<ComponentPreview
+  name="collapsible-basic"
+  align="start"
+/>
+
+## Settings Panel
+
+Use a trigger button to reveal additional settings.
+
+<ComponentPreview name="collapsible-settings" />
+
+## File Tree
+
+Use nested collapsibles to build a file tree.
+
+<ComponentPreview
+  name="collapsible-file-tree"
+  previewClassName="h-[36rem]"
+/>
+
+## API Reference
+
+See the [Base UI](https://base-ui.com/react/components/collapsible#api-reference) documentation for more information.

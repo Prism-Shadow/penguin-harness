@@ -1,0 +1,108 @@
+"use client"
+
+import * as React from "react"
+import { toast } from "@prismshadow/penguin-kit"
+
+import { Button } from "@prismshadow/penguin-kit"
+import {
+  Questionnaire,
+  QuestionnaireActions,
+  QuestionnaireChoice,
+  QuestionnaireChoices,
+  QuestionnaireDescription,
+  QuestionnaireError,
+  QuestionnaireInput,
+  QuestionnaireItem,
+  QuestionnaireNext,
+  QuestionnairePrevious,
+  QuestionnaireProgress,
+  QuestionnaireSubmit,
+  QuestionnaireTitle,
+} from "@prismshadow/penguin-kit"
+
+const items = [
+  { name: "change", required: true },
+  { name: "verification", required: true },
+  { name: "notes" },
+] as const
+
+export function QuestionnaireResume() {
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    // new FormData(event.currentTarget) holds the answers, keyed by item name.
+
+    toast("Draft updated")
+  }
+
+  return (
+    <Questionnaire
+      className="mx-auto max-w-md"
+      defaultItem="verification"
+      items={items}
+      onReset={() => toast("Saved answers restored")}
+      onSubmit={handleSubmit}
+    >
+      <QuestionnaireProgress />
+
+      <QuestionnaireItem name="change" required>
+        <QuestionnaireTitle>What kind of migration is this?</QuestionnaireTitle>
+        <QuestionnaireDescription>
+          This answer was saved during the previous session.
+        </QuestionnaireDescription>
+        <QuestionnaireChoices>
+          <QuestionnaireChoice value="incremental" defaultChecked>
+            Incremental migration
+          </QuestionnaireChoice>
+          <QuestionnaireChoice value="cutover">
+            Single cutover
+          </QuestionnaireChoice>
+        </QuestionnaireChoices>
+        <QuestionnaireError />
+      </QuestionnaireItem>
+
+      <QuestionnaireItem name="verification" multiple required>
+        <QuestionnaireTitle>
+          How should the migration be verified?
+        </QuestionnaireTitle>
+        <QuestionnaireDescription>
+          These checks were selected during the previous session.
+        </QuestionnaireDescription>
+        <QuestionnaireChoices>
+          <QuestionnaireChoice value="tests" defaultChecked>
+            Run migration tests
+          </QuestionnaireChoice>
+          <QuestionnaireChoice value="typecheck" defaultChecked>
+            Run the typecheck
+          </QuestionnaireChoice>
+          <QuestionnaireChoice value="manual">
+            Perform a manual smoke test
+          </QuestionnaireChoice>
+        </QuestionnaireChoices>
+        <QuestionnaireError />
+      </QuestionnaireItem>
+
+      <QuestionnaireItem name="notes">
+        <QuestionnaireTitle>
+          Anything else the agent should remember?
+        </QuestionnaireTitle>
+        <QuestionnaireDescription>
+          This note was saved with the draft.
+        </QuestionnaireDescription>
+        <QuestionnaireInput
+          aria-label="Saved migration note"
+          defaultValue="Keep the existing public API stable."
+        />
+      </QuestionnaireItem>
+
+      <QuestionnaireActions>
+        <Button type="reset" variant="outline">
+          Reset changes
+        </Button>
+        <QuestionnairePrevious />
+        <QuestionnaireNext />
+        <QuestionnaireSubmit>Update draft</QuestionnaireSubmit>
+      </QuestionnaireActions>
+    </Questionnaire>
+  )
+}

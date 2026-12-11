@@ -1,0 +1,48 @@
+---
+title: Rating
+description: A row of stars for a score, five by default.
+descriptionZh: "一排星星，用来打分，默认五颗。"
+base: base
+component: true
+---
+
+<ComponentPreview name="rating-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { Rating } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Rating defaultValue={4} aria-label="Rate this answer" />
+```
+
+The arrow keys change the score and hovering previews it. Screen readers announce each star as "3 of 5". The value is `0` until a score is picked.
+
+## Sizes and Icon
+
+<ComponentPreview name="rating-sizes" />
+
+## Read Only
+
+<ComponentPreview name="rating-read-only" />
+
+## API Reference
+
+### Rating
+
+Accepts the props of Base UI's `RadioGroup`.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value`, `defaultValue` | `number` | `0` | The score. |
+| `onValueChange` | `(value: number) => void` | - | |
+| `max` | `number` | `5` | How many stars. |
+| `size` | `"sm" \| "default" \| "lg"` | `"default"` | 16, 20 or 24px stars. |
+| `icon` | `ReactElement` | `<StarIcon />` | Another glyph, filled when on. |
+| `readOnly`, `disabled` | `boolean` | `false` | |

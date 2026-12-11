@@ -1,0 +1,258 @@
+---
+title: Bubble
+description: One message in a conversation, aligned to the side of who sent it.
+descriptionZh: "对话里的一条消息，靠向发送者那一侧。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="bubble-demo"
+  previewClassName="h-auto"
+/>
+
+Use `Bubble` for chat text, short structured output, quoted replies, suggestions and reactions.
+
+In a chat, wrap it in [`Message`](/docs/components/message), which holds the avatar, name, time and actions.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Bubble,
+  BubbleContent,
+  BubbleReactions,
+  Button,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Bubble>
+  <BubbleContent>
+    I checked the registry output and removed the stale route.
+  </BubbleContent>
+  <BubbleReactions>
+    <span>👍</span>
+  </BubbleReactions>
+</Bubble>
+```
+
+## Composition
+
+Use the following composition to build a bubble:
+
+```text
+Bubble
+├── BubbleContent
+└── BubbleReactions
+```
+
+Use `BubbleGroup` to group consecutive bubbles from the same sender:
+
+```text
+BubbleGroup
+├── Bubble
+│   └── BubbleContent
+└── Bubble
+    └── BubbleContent
+```
+
+## Variants
+
+Pick how loud each message reads: a strong bubble for the person’s own messages, `muted` or `ghost` for the Agent’s replies, `destructive` for an error.
+
+<ComponentPreview
+  name="bubble-variants"
+  previewClassName="h-auto"
+/>
+
+| Variant       | Description                                            |
+| ------------- | ------------------------------------------------------ |
+| `default`     | A strong primary bubble, usually for the current user. |
+| `secondary`   | One step stronger than `muted`.                        |
+| `muted`       | The quietest fill, for the other side of a conversation. |
+| `tinted`      | A fill tinted from `primary`; grey in the neutral theme. |
+| `outline`     | A bordered bubble for secondary or rich content.       |
+| `ghost`       | Unframed content for assistant text or rich content.   |
+| `destructive` | Red text in a hairline frame, for an error or a failed action. |
+
+A bubble is as wide as its content, up to 80% of the container. A `ghost` bubble can span the full width.
+
+## Alignment
+
+Use `align` on `Bubble` to align the bubble to the start or end of the conversation.
+
+<ComponentPreview
+  name="bubble-alignment"
+  previewClassName="h-auto"
+/>
+
+| align   | Description                                        |
+| ------- | -------------------------------------------------- |
+| `start` | Align the bubble to the start of the conversation. |
+| `end`   | Align the bubble to the end of the conversation.   |
+
+**Note:** In a chat, set `role` on [`Message`](/docs/components/message) instead. It aligns the bubble for you.
+
+## Bubble Group
+
+Use `BubbleGroup` to group consecutive bubbles from the same sender. Set `align` on each `Bubble`, not on the group.
+
+```text
+BubbleGroup
+├── Bubble
+│   └── BubbleContent
+└── Bubble
+    └── BubbleContent
+```
+
+<ComponentPreview
+  name="bubble-group-demo"
+  previewClassName="h-auto"
+/>
+
+## Links and Buttons
+
+To make a bubble a link or button, pass the element to `render` on `BubbleContent`.
+
+<ComponentPreview
+  name="bubble-link-button"
+  previewClassName="h-auto"
+/>
+
+```tsx showLineNumbers
+import { Bubble, BubbleContent } from "@prismshadow/penguin-kit"
+
+export function BubbleLinkDemo() {
+  return (
+    <Bubble variant="muted">
+      <BubbleContent render={<button />}>Run the tests</BubbleContent>
+    </Bubble>
+  )
+}
+```
+
+## Reactions
+
+Use `BubbleReactions` for reactions or quick actions. Position the row with `side` and `align`. Reactions overlap the bubble's edge, so leave extra space between rows.
+
+<ComponentPreview
+  name="bubble-reactions"
+  previewClassName="h-auto"
+/>
+
+## Show More / Collapsible
+
+Wrap long content in a [`Collapsible`](/docs/components/collapsible) to add a Show more / Show less toggle.
+
+<ComponentPreview
+  name="bubble-collapsible"
+  previewClassName="h-auto"
+/>
+
+## Tooltip
+
+Wrap a bubble in a [`Tooltip`](/docs/components/tooltip) to reveal metadata on hover, such as when a message was read.
+
+<ComponentPreview
+  name="bubble-tooltip"
+  previewClassName="h-auto"
+/>
+
+## Popover
+
+Pair a bubble with a [`Popover`](/docs/components/popover) to surface more information on demand, such as the full error message for a failed action.
+
+<ComponentPreview
+  name="bubble-popover"
+  previewClassName="h-auto"
+/>
+
+## Accessibility
+
+`Bubble` is only the visual surface. Put the conversation's roles and labels on the container around it.
+
+### Labeling Reactions
+
+A screen reader reads each emoji on its own and `+8` as "plus eight". Give the row `role="img"` and an `aria-label` that describes it, so it is read once.
+
+```tsx showLineNumbers
+<BubbleReactions role="img" aria-label="Reactions: thumbs up, fire, and 8 more">
+  <span>👍</span>
+  <span>🔥</span>
+  <span>+8</span>
+</BubbleReactions>
+```
+
+When reactions are interactive, render buttons instead and give icon-only buttons an `aria-label`.
+
+```tsx showLineNumbers
+<BubbleReactions>
+  <Button aria-label="Thumbs up" variant="secondary" size="icon-xs">
+    <ThumbsUpIcon />
+  </Button>
+</BubbleReactions>
+```
+
+### Interactive Bubbles
+
+Render a clickable bubble as a `<button>` or `<a>` with the `render` prop. It gets a focus ring, and its text names it, so it needs no `aria-label`.
+
+```tsx showLineNumbers
+export function SuggestedReply({ onReply }: { onReply: () => void }) {
+  return (
+    <Bubble variant="muted" align="end">
+      <BubbleContent render={<button type="button" onClick={onReply} />}>
+        Show the diff
+      </BubbleContent>
+    </Bubble>
+  )
+}
+```
+
+### Meaning Beyond Color
+
+Don't rely on a bubble's color alone. For a `destructive` bubble, say what went wrong in the text.
+
+## API Reference
+
+### Bubble
+
+The root bubble wrapper.
+
+| Prop        | Type                                                                                       | Default     | Description                                      |
+| ----------- | ------------------------------------------------------------------------------------------ | ----------- | ------------------------------------------------ |
+| `variant`   | `"default" \| "secondary" \| "muted" \| "tinted" \| "outline" \| "ghost" \| "destructive"` | `"default"` | The bubble visual treatment.                     |
+| `align`     | `"start" \| "end"`                                                                         | `"start"`   | The inline alignment of the bubble.              |
+| `className` | `string`                                                                                   | -           | Additional classes to apply to the root element. |
+
+### BubbleContent
+
+The bubble content wrapper.
+
+| Prop        | Type                       | Default | Description                                               |
+| ----------- | -------------------------- | ------- | --------------------------------------------------------- |
+| `render`    | `ReactElement \| function` | -       | Render the content as a different element such as a link. |
+| `className` | `string`                   | -       | Additional classes to apply to the content element.       |
+
+### BubbleReactions
+
+Displays overlapped reactions for a bubble.
+
+| Prop        | Type                | Default    | Description                                      |
+| ----------- | ------------------- | ---------- | ------------------------------------------------ |
+| `side`      | `"top" \| "bottom"` | `"bottom"` | The side of the bubble to anchor the reactions.  |
+| `align`     | `"start" \| "end"`  | `"end"`    | The inline alignment of the reactions.           |
+| `className` | `string`            | -          | Additional classes to apply to the reaction row. |
+
+### BubbleGroup
+
+Groups consecutive bubbles from the same sender.
+
+| Prop        | Type     | Default | Description                                    |
+| ----------- | -------- | ------- | ---------------------------------------------- |
+| `className` | `string` | -       | Additional classes to apply to the group root. |

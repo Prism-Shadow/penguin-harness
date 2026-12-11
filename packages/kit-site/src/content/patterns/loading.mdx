@@ -1,0 +1,71 @@
+---
+title: Loading
+titleZh: 加载
+description: Show nothing for a short wait, and more the longer it runs.
+descriptionZh: 等待很短就什么都不显示，越久显示得越多。
+covers: Skeleton, spinner, progress, background
+coversZh: 骨架屏、Spinner、进度条、后台运行
+group: general
+order: 5
+---
+
+<Hero name="loading" />
+
+## Guidelines
+
+<Guidelines>
+
+- Show nothing for a wait under 1 second.
+- Draw a skeleton in the shape of what is coming, and put a spinner in the control for an action.
+- Past 3 seconds, show progress and say what is happening.
+- Past 10 seconds, let the person leave, and tell them when it is done.
+- Keep the space the content will take, so nothing jumps when it arrives.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="loading-skeleton">
+
+The rows’ shape is there before the rows.
+
+</Do>
+<Dont art="loading-page-spinner">
+
+A spinner hides the shape, and the page jumps when rows arrive.
+
+</Dont>
+<Do art="loading-button">
+
+The spinner sits in the button; the rest stays usable.
+
+</Do>
+<Dont art="loading-blocking">
+
+An overlay blocks the whole form for one save.
+
+</Dont>
+<Do art="loading-progress">
+
+It says what is done and what is left.
+
+</Do>
+<Dont art="loading-please-wait">
+
+“Please wait” says neither how far along it is nor how long is left.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Skeleton](/docs/components/skeleton)
+- [Spinner](/docs/components/spinner)
+- [Progress](/docs/components/progress)
+- [Staged progress](/docs/components/staged-progress)
+- [Degraded service](/patterns/degraded-service)
+
+## Code
+
+<PatternCode example="pattern-loading-delay" label="The delayed skeleton example" />

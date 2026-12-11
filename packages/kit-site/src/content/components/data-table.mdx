@@ -1,0 +1,801 @@
+---
+title: Data Table
+description: Sortable, filterable tables built with TanStack Table.
+descriptionZh: "基于 TanStack Table、可排序可筛选的表格。"
+base: base
+component: true
+links:
+  doc: https://tanstack.com/table/latest/docs/overview
+---
+
+<ComponentPreview
+  name="data-table-demo"
+  align="start"
+  previewClassName="items-start h-auto px-4 md:px-8"
+/>
+
+## Introduction
+
+Every data table is different: its own columns, sorting, filtering and data source. One component can't cover them all without losing the flexibility of a [headless](https://tanstack.com/table/latest/docs/overview#what-is-headless-ui) library.
+
+So the kit has no data-table component. This guide builds one from the `Table` parts and [TanStack Table](https://tanstack.com/table), which you install yourself. The preview uses plain React state so it runs without TanStack Table.
+
+## Installation
+
+The `Table` parts come with `@prismshadow/penguin-kit` (see [Installation](/docs/installation)).
+
+Add `@tanstack/react-table` as well:
+
+```bash
+pnpm add @tanstack/react-table
+```
+
+## Prerequisites
+
+The table shows sessions. The data looks like this:
+
+```tsx showLineNumbers
+type Session = {
+  id: string
+  cost: number
+  status: "running" | "waiting" | "done" | "failed"
+  title: string
+}
+
+export const sessions: Session[] = [
+  {
+    id: "ses_7q4n2",
+    cost: 3.71,
+    status: "running",
+    title: "Migrate settings forms to Field",
+  },
+  {
+    id: "ses_3m9x7",
+    cost: 0.71,
+    status: "waiting",
+    title: "Fix flaky e2e in session list",
+  },
+  // ...
+]
+```
+
+## Project Structure
+
+Start by creating the following file structure:
+
+```txt
+app
+└── sessions
+    ├── columns.tsx
+    ├── data-table-features.ts
+    ├── data-table.tsx
+    └── page.tsx
+```
+
+The example is a Next.js page, but the same code works in any React framework.
+
+- `columns.tsx` (client component) will contain our column definitions.
+- `data-table-features.ts` will contain the shared `features` object that tells TanStack Table which behavior to enable.
+- `data-table.tsx` (client component) will contain our `<DataTable />` component.
+- `page.tsx` (server component) fetches the data and renders the table.
+
+## Set up Table Features
+
+TanStack Table v9 includes only the features you list with `tableFeatures()`. Register the filter and sort functions your columns use under `filterFns` and `sortFns`: here `includesString` for the title filter, and `text` and `alphanumeric` for sorting.
+
+```tsx showLineNumbers title="app/sessions/data-table-features.ts" fragment
+import {
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  createFilteredRowModel,
+  createPaginatedRowModel,
+  createSortedRowModel,
+  filterFn_includesString,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  sortFn_alphanumeric,
+  sortFn_text,
+  tableFeatures,
+} from "@tanstack/react-table"
+
+// New in v9: declare the features this table uses — anything you don't
+// register is tree-shaken out of the bundle.
+export const features = tableFeatures({
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  filteredRowModel: createFilteredRowModel(),
+  paginatedRowModel: createPaginatedRowModel(),
+  sortedRowModel: createSortedRowModel(),
+  filterFns: { includesString: filterFn_includesString },
+  sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text },
+})
+
+// Pass this as the first generic argument to `ColumnDef`, `Column`, `Table`,
+// and `Row` so each type knows which feature APIs are available.
+export type DataTableFeatures = typeof features
+```
+
+<Callout className="mt-4">
+
+**Note:** The core row model is always included, so you never register it yourself. Row models for optional features are created with `create*RowModel()` and registered on the features object — there are no more `get*RowModel` table options.
+
+</Callout>
+
+## Basic Table
+
+<Steps className="mb-0 pt-2">
+
+### Column Definitions
+
+Define the columns.
+
+```tsx showLineNumbers title="app/sessions/columns.tsx" {3,5,16-17,19-29} fragment
+"use client"
+
+import { createColumnHelper } from "@tanstack/react-table"
+
+import { type DataTableFeatures } from "./data-table-features"
+
+// This type is used to define the shape of our data.
+// You can use a Zod schema here if you want.
+export type Session = {
+  id: string
+  cost: number
+  status: "running" | "waiting" | "done" | "failed"
+  title: string
+}
+
+// Use `accessor` for data columns and `display` for columns without one.
+const columnHelper = createColumnHelper<DataTableFeatures, Session>()
+
+export const columns = columnHelper.columns([
+  columnHelper.accessor("status", {
+    header: "Status",
+  }),
+  columnHelper.accessor("title", {
+    header: "Title",
+  }),
+  columnHelper.accessor("cost", {
+    header: "Cost",
+  }),
+])
+```
+
+<Callout className="mt-4">
+
+**Note:** Columns are where you define the core of what your table
+will look like. They define the data that will be displayed, how it will be
+formatted, sorted and filtered.
+
+</Callout>
+
+### `<DataTable />` component
+
+Create a `<DataTable />` component that renders the table.
+
+```tsx showLineNumbers title="app/sessions/data-table.tsx" fragment
+"use client"
+
+import { useTable, type ColumnDef, type RowData } from "@tanstack/react-table"
+
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@prismshadow/penguin-kit"
+
+import { features, type DataTableFeatures } from "./data-table-features"
+
+interface DataTableProps<TData extends RowData> {
+  columns: ColumnDef<DataTableFeatures, TData>[]
+  data: TData[]
+}
+
+export function DataTable<TData extends RowData>({
+  columns,
+  data,
+}: DataTableProps<TData>) {
+  const table = useTable({
+    features,
+    data,
+    columns,
+  })
+
+  return (
+    <div className="overflow-hidden rounded-md border">
+      <Table>
+        <TableHeader>
+          {table.getHeaderGroups().map((headerGroup) => (
+            <TableRow key={headerGroup.id}>
+              {headerGroup.headers.map((header) => {
+                return (
+                  <TableHead key={header.id}>
+                    {header.isPlaceholder ? null : (
+                      <table.FlexRender header={header} />
+                    )}
+                  </TableHead>
+                )
+              })}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {table.getRowModel().rows?.length ? (
+            table.getRowModel().rows.map((row) => (
+              <TableRow
+                key={row.id}
+                data-state={row.getIsSelected() && "selected"}
+              >
+                {row.getVisibleCells().map((cell) => (
+                  <TableCell key={cell.id}>
+                    <table.FlexRender cell={cell} />
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))
+          ) : (
+            <TableRow>
+              <TableCell colSpan={columns.length} className="h-24 text-center">
+                No results.
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}
+```
+
+<Callout>
+
+**Tip**: If you find yourself using `<DataTable />` in multiple places, this is the component you could make reusable by extracting it to a file of your own, such as `components/data-table.tsx`.
+
+`<DataTable columns={columns} data={data} />`
+
+</Callout>
+
+<Callout className="mt-4">
+
+**Note:** This guide renders with `<table.FlexRender />`, which needs no import. The v8 `flexRender()` helper still works.
+
+</Callout>
+
+### Render the table
+
+Render the table in the page.
+
+```tsx showLineNumbers title="app/sessions/page.tsx" {22} fragment
+import { columns, Session } from "./columns"
+import { DataTable } from "./data-table"
+
+async function getData(): Promise<Session[]> {
+  // Fetch data from your API here.
+  return [
+    {
+      id: "ses_7q4n2",
+      cost: 3.71,
+      status: "running",
+      title: "Migrate settings forms to Field",
+    },
+    // ...
+  ]
+}
+
+export default async function DemoPage() {
+  const data = await getData()
+
+  return (
+    <div className="container mx-auto py-10">
+      <DataTable columns={columns} data={data} />
+    </div>
+  )
+}
+```
+
+</Steps>
+
+## Cell Formatting
+
+Format the cost as dollars and right-align it.
+
+<Steps className="mb-0 pt-2">
+
+### Update columns definition
+
+Update the `header` and `cell` definitions for cost as follows:
+
+```tsx showLineNumbers title="app/sessions/columns.tsx" {3-13} fragment
+export const columns = columnHelper.columns([
+  columnHelper.accessor("cost", {
+    header: () => <div className="text-right">Cost</div>,
+    cell: ({ row }) => {
+      const cost = parseFloat(row.getValue("cost"))
+      const formatted = new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+      }).format(cost)
+
+      return <div className="text-right font-medium">{formatted}</div>
+    },
+  }),
+])
+```
+
+Format other cells and headers the same way.
+
+</Steps>
+
+## Row Actions
+
+Add a row menu with `<DropdownMenu />`.
+
+<Steps className="mb-0 pt-2">
+
+### Update columns definition
+
+Update the column definitions to add a new `actions` column. The `actions` cell returns a `<DropdownMenu />` component.
+
+```tsx showLineNumbers title="app/sessions/columns.tsx" {4,6-14,18-45} fragment
+"use client"
+
+import { createColumnHelper } from "@tanstack/react-table"
+import { MoreHorizontalIcon } from "lucide-react"
+
+import { Button } from "@prismshadow/penguin-kit"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@prismshadow/penguin-kit"
+
+export const columns = columnHelper.columns([
+  // ...
+  columnHelper.display({
+    id: "actions",
+    cell: ({ row }) => {
+      const session = row.original
+
+      return (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<Button variant="ghost" className="h-8 w-8 p-0" />}
+          >
+            <span className="sr-only">Open menu</span>
+            <MoreHorizontalIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel>Actions</DropdownMenuLabel>
+            <DropdownMenuItem
+              onClick={() => navigator.clipboard.writeText(session.id)}
+            >
+              Copy session ID
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem>Open session</DropdownMenuItem>
+            <DropdownMenuItem>View cost details</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )
+    },
+  }),
+  // ...
+])
+```
+
+In the `cell` function, `row.original` is the row’s data, such as the `id` to send in a DELETE request.
+
+</Steps>
+
+## Pagination
+
+<Steps className="mb-0 pt-2">
+
+### Pagination is already enabled
+
+The features object already includes pagination, so rows come in pages of 10. See the [pagination docs](https://tanstack.com/table/latest/docs/framework/react/guide/pagination) to change the page size or paginate on the server.
+
+### Add pagination controls
+
+Add pagination controls with `<Button />` and the `table.previousPage()` and `table.nextPage()` methods.
+
+```tsx showLineNumbers title="app/sessions/data-table.tsx" {1,20-37} fragment
+import { Button } from "@prismshadow/penguin-kit"
+
+export function DataTable<TData extends RowData>({
+  columns,
+  data,
+}: DataTableProps<TData>) {
+  const table = useTable({
+    features,
+    data,
+    columns,
+  })
+
+  return (
+    <div>
+      <div className="overflow-hidden rounded-md border">
+        <Table>
+          { // .... }
+        </Table>
+      </div>
+      <div className="flex items-center justify-end space-x-2 py-4">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => table.previousPage()}
+          disabled={!table.getCanPreviousPage()}
+        >
+          Previous
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => table.nextPage()}
+          disabled={!table.getCanNextPage()}
+        >
+          Next
+        </Button>
+      </div>
+    </div>
+  )
+}
+```
+
+</Steps>
+
+## Sorting
+
+The `rowSortingFeature` and sorted row model are already registered in the features object, so all that's left is wiring up the sorting state.
+
+<Steps className="mb-0 pt-2">
+
+### Update `<DataTable>`
+
+```tsx showLineNumbers title="app/sessions/data-table.tsx" {3,8,15,21-24} fragment
+"use client"
+
+import * as React from "react"
+import {
+  useTable,
+  type ColumnDef,
+  type RowData,
+  type SortingState,
+} from "@tanstack/react-table"
+
+export function DataTable<TData extends RowData>({
+  columns,
+  data,
+}: DataTableProps<TData>) {
+  const [sorting, setSorting] = React.useState<SortingState>([])
+
+  const table = useTable({
+    features,
+    data,
+    columns,
+    onSortingChange: setSorting,
+    state: {
+      sorting,
+    },
+  })
+
+  return (
+    <div>
+      <div className="overflow-hidden rounded-md border">
+        <Table>{ ... }</Table>
+      </div>
+    </div>
+  )
+}
+```
+
+### Make header cell sortable
+
+Add sorting controls to the `title` header cell.
+
+```tsx showLineNumbers title="app/sessions/columns.tsx" {4,8-18} fragment
+"use client"
+
+import { createColumnHelper } from "@tanstack/react-table"
+import { ArrowUpDownIcon } from "lucide-react"
+
+export const columns = columnHelper.columns([
+  columnHelper.accessor("title", {
+    header: ({ column }) => {
+      return (
+        <Button
+          variant="ghost"
+          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+        >
+          Title
+          <ArrowUpDownIcon />
+        </Button>
+      )
+    },
+  }),
+])
+```
+
+This will automatically sort the table (asc and desc) when the user toggles on the header cell.
+
+</Steps>
+
+## Filtering
+
+Add a search box that filters sessions by title.
+
+The `columnFilteringFeature` and filtered row model are already part of the features object, so we only need to wire up the filter state and render an input.
+
+<Steps className="mb-0 pt-2">
+
+### Update `<DataTable>`
+
+```tsx showLineNumbers title="app/sessions/data-table.tsx" {7,13,20-22,29,32,38-46} fragment
+"use client"
+
+import * as React from "react"
+import {
+  useTable,
+  type ColumnDef,
+  type ColumnFiltersState,
+  type RowData,
+  type SortingState,
+} from "@tanstack/react-table"
+
+import { Button } from "@prismshadow/penguin-kit"
+import { Input } from "@prismshadow/penguin-kit"
+
+export function DataTable<TData extends RowData>({
+  columns,
+  data,
+}: DataTableProps<TData>) {
+  const [sorting, setSorting] = React.useState<SortingState>([])
+  const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
+    []
+  )
+
+  const table = useTable({
+    features,
+    data,
+    columns,
+    onSortingChange: setSorting,
+    onColumnFiltersChange: setColumnFilters,
+    state: {
+      sorting,
+      columnFilters,
+    },
+  })
+
+  return (
+    <div>
+      <div className="flex items-center py-4">
+        <Input
+          placeholder="Filter titles…"
+          value={(table.getColumn("title")?.getFilterValue() as string) ?? ""}
+          onChange={(event) =>
+            table.getColumn("title")?.setFilterValue(event.target.value)
+          }
+          className="max-w-sm"
+        />
+      </div>
+      <div className="overflow-hidden rounded-md border">
+        <Table>{ ... }</Table>
+      </div>
+    </div>
+  )
+}
+```
+
+Filtering is now enabled for the `title` column. You can add filters to other columns as well. See the [filtering docs](https://tanstack.com/table/latest/docs/framework/react/guide/column-filtering) for more information on customizing filters.
+
+</Steps>
+
+## Visibility
+
+Use TanStack Table's visibility API to let people hide columns.
+
+<Steps className="mb-0 pt-2">
+
+### Update `<DataTable>`
+
+```tsx showLineNumbers title="app/sessions/data-table.tsx" {8,14-19,29-30,38,42,57-84} fragment
+"use client"
+
+import * as React from "react"
+import {
+  useTable,
+  type ColumnDef,
+  type ColumnFiltersState,
+  type ColumnVisibilityState,
+  type RowData,
+  type SortingState,
+} from "@tanstack/react-table"
+
+import { Button } from "@prismshadow/penguin-kit"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@prismshadow/penguin-kit"
+
+export function DataTable<TData extends RowData>({
+  columns,
+  data,
+}: DataTableProps<TData>) {
+  const [sorting, setSorting] = React.useState<SortingState>([])
+  const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
+    []
+  )
+  const [columnVisibility, setColumnVisibility] =
+    React.useState<ColumnVisibilityState>({})
+
+  const table = useTable({
+    features,
+    data,
+    columns,
+    onSortingChange: setSorting,
+    onColumnFiltersChange: setColumnFilters,
+    onColumnVisibilityChange: setColumnVisibility,
+    state: {
+      sorting,
+      columnFilters,
+      columnVisibility,
+    },
+  })
+
+  return (
+    <div>
+      <div className="flex items-center py-4">
+        <Input
+          placeholder="Filter titles…"
+          value={table.getColumn("title")?.getFilterValue() as string}
+          onChange={(event) =>
+            table.getColumn("title")?.setFilterValue(event.target.value)
+          }
+          className="max-w-sm"
+        />
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="outline" className="ml-auto" />}>
+            Columns
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {table
+              .getAllColumns()
+              .filter(
+                (column) => column.getCanHide()
+              )
+              .map((column) => {
+                return (
+                  <DropdownMenuCheckboxItem
+                    key={column.id}
+                    className="capitalize"
+                    checked={column.getIsVisible()}
+                    onCheckedChange={(value) =>
+                      column.toggleVisibility(!!value)
+                    }
+                  >
+                    {column.id}
+                  </DropdownMenuCheckboxItem>
+                )
+              })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <div className="overflow-hidden rounded-md border">
+        <Table>{ ... }</Table>
+      </div>
+    </div>
+  )
+}
+```
+
+This adds a dropdown menu that you can use to toggle column visibility.
+
+</Steps>
+
+## Row Selection
+
+<Steps className="mb-0 pt-2">
+
+### Update column definitions
+
+```tsx showLineNumbers title="app/sessions/columns.tsx" {6,9-30} fragment
+"use client"
+
+import { createColumnHelper } from "@tanstack/react-table"
+
+import { Badge } from "@prismshadow/penguin-kit"
+import { Checkbox } from "@prismshadow/penguin-kit"
+
+export const columns = columnHelper.columns([
+  columnHelper.display({
+    id: "select",
+    header: ({ table }) => (
+      <Checkbox
+        checked={table.getIsAllPageRowsSelected()}
+        indeterminate={
+          table.getIsSomePageRowsSelected() && !table.getIsAllPageRowsSelected()
+        }
+        onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+        aria-label="Select all"
+      />
+    ),
+    cell: ({ row }) => (
+      <Checkbox
+        checked={row.getIsSelected()}
+        onCheckedChange={(value) => row.toggleSelected(!!value)}
+        aria-label="Select row"
+      />
+    ),
+    enableSorting: false,
+    enableHiding: false,
+  }),
+])
+```
+
+### Update `<DataTable>`
+
+```tsx showLineNumbers title="app/sessions/data-table.tsx" {11,20,25} fragment
+export function DataTable<TData extends RowData>({
+  columns,
+  data,
+}: DataTableProps<TData>) {
+  const [sorting, setSorting] = React.useState<SortingState>([])
+  const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
+    []
+  )
+  const [columnVisibility, setColumnVisibility] =
+    React.useState<ColumnVisibilityState>({})
+  const [rowSelection, setRowSelection] = React.useState({})
+
+  const table = useTable({
+    features,
+    data,
+    columns,
+    onSortingChange: setSorting,
+    onColumnFiltersChange: setColumnFilters,
+    onColumnVisibilityChange: setColumnVisibility,
+    onRowSelectionChange: setRowSelection,
+    state: {
+      sorting,
+      columnFilters,
+      columnVisibility,
+      rowSelection,
+    },
+  })
+
+  return (
+    <div>
+      <div className="overflow-hidden rounded-md border">
+        <Table />
+      </div>
+    </div>
+  )
+}
+```
+
+This adds a checkbox to each row and a checkbox in the header to select all rows.
+
+### Show selected rows
+
+Count the selected rows with `table.getFilteredSelectedRowModel()`.
+
+```tsx fragment
+<div className="flex-1 text-sm text-muted-foreground">
+  {table.getFilteredSelectedRowModel().rows.length} of{" "}
+  {table.getFilteredRowModel().rows.length} row(s) selected.
+</div>
+```
+
+</Steps>

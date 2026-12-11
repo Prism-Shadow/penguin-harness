@@ -1,0 +1,541 @@
+/*
+ * PenguinHarness design tokens (see packages/kit/DESIGN.md: "shadcn/ui craft, our brand").
+ *
+ * Neutrals are shadcn/ui's neutral scale at chroma 0: a white canvas in light, 0.145 / 0.205 /
+ * 0.269 in dark. The brand color (emperor gold) belongs to the logo and, at most, one primary
+ * call to action per view; it is never a rule, stripe, marker or outline. Primary is flat ink.
+ *
+ * Names follow shadcn/ui exactly, so every shadcn-trained agent reaches for the right one.
+ * Extensions are added after them: brand, status colors, control-edge and code.
+ */
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Radius and elevation are emitted on :root whether or not a utility uses them (`static`), so
+ * hand-written CSS and inline styles can read var(--radius-lg) or var(--shadow-md); Tailwind
+ * otherwise drops theme variables that no class references. `inline` keeps the utilities
+ * reading --radius where they are used. The radius scale is shadcn/ui's (with --radius 0.625rem:
+ * sm 6, md 8, lg 10, xl 14, 2xl 18, 4xl 26); the shadows are Tailwind's defaults, untinted, in
+ * both modes. Floating surfaces add a 1px foreground/10 ring of their own (DESIGN.md §Elevation).
+ */
+@theme inline static {
+  --radius-xs: calc(var(--radius) * 0.4);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  --shadow-2xs: 0 1px rgb(0 0 0 / 0.05);
+  --shadow-xs: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --shadow-sm: 0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1);
+  --shadow-md: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  --shadow-lg: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+  --shadow-xl: 0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1);
+}
+
+@theme inline {
+  --font-sans: var(--font-sans);
+  --font-heading: var(--font-heading);
+  --font-mono: var(--font-mono);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-highlight: var(--highlight);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-input-fill: var(--input-fill);
+  --color-control-edge: var(--control-edge);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-surface: var(--surface);
+  --color-surface-foreground: var(--surface-foreground);
+  --color-code: var(--code);
+  --color-code-foreground: var(--code-foreground);
+  --color-code-highlight: var(--code-highlight);
+  --color-code-number: var(--code-number);
+  --color-selection: var(--selection);
+  --color-selection-foreground: var(--selection-foreground);
+  --color-overlay: var(--overlay);
+
+  /* Extensions */
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-ink: var(--brand-ink);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  /* A bare `transition-*` utility runs on --ease-out, so state changes share one curve. */
+  --default-transition-timing-function: var(--ease-out);
+  --default-transition-duration: var(--duration-state);
+}
+
+/*
+ * Motion (DESIGN.md §Motion). What answers a tap runs on one curve, --ease-out, in four durations:
+ *   state  150ms  hover, checked, selected, colour and ring changes
+ *   press  100ms  the 0.98 press scale of a pointer press
+ *   enter  200ms  a panel opening on its measured height; an element entering once by keyframe
+ *   exit   150ms  the same leaving: dismissing is a system response, so it is quicker
+ * What travels a distance, and every overlay, runs on a spring (the generated block below, and
+ * the motion-* overlay utilities after it). A drawer dismissed by a swipe leaves on its own curve,
+ * and the two loops have a fixed time each.
+ */
+:root {
+  --duration-state: 150ms;
+  --duration-press: 100ms;
+  --duration-enter: 200ms;
+  --duration-exit: 150ms;
+  /* A drawer dismissed by a swipe leaves on the iOS sheet curve (Vaul's), which starts at speed so
+     the drawer carries on at the finger's pace, scaled by the swipe's strength. */
+  --duration-drawer-exit: 250ms;
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  /* The two loops: the OTP caret's blink and one cycle of the loading dots. */
+  --duration-caret-blink: 1s;
+  --duration-loading-dots: 1.2s;
+}
+
+/* motion:springs:begin (generated by scripts/gen-motion-tokens.mjs; do not edit) */
+:root {
+  /* spatial fast: stiffness 1400, damping ratio 0.9; settles in 223ms, overshoots 0.1% */
+  --ease-spring-spatial-fast: linear(0, 0.001 0.4%, 0.006 1.3%, 0.011 1.8%, 0.022 2.7%, 0.047 4%, 0.067 4.9%, 0.089 5.8%, 0.126 7.2%, 0.181 9%, 0.399 15.7%, 0.495 18.8%, 0.547 20.6%, 0.595 22.4%, 0.639 24.2%, 0.67 25.6%, 0.7 26.9%, 0.736 28.7%, 0.76 30%, 0.791 31.8%, 0.818 33.6%, 0.842 35.4%, 0.864 37.2%, 0.883 39%, 0.904 41.3%, 0.922 43.5%, 0.937 45.7%, 0.949 48%, 0.96 50.2%, 0.97 52.9%, 0.978 55.6%, 0.985 58.7%, 0.995 65.5%, 1 73.5%, 1.001 85.7%, 1);
+  --duration-spring-spatial-fast: 223ms;
+  /* spatial default: stiffness 700, damping ratio 0.9; settles in 315ms, overshoots 0.1% */
+  --ease-spring-spatial-default: linear(0, 0.001 0.6%, 0.005 1.3%, 0.012 1.9%, 0.025 2.9%, 0.036 3.5%, 0.055 4.4%, 0.094 6%, 0.13 7.3%, 0.178 8.9%, 0.394 15.6%, 0.491 18.7%, 0.546 20.6%, 0.588 22.2%, 0.628 23.8%, 0.666 25.4%, 0.7 27%, 0.732 28.6%, 0.762 30.2%, 0.793 32.1%, 0.817 33.7%, 0.843 35.6%, 0.862 37.1%, 0.883 39%, 0.901 41%, 0.919 43.2%, 0.934 45.4%, 0.949 47.9%, 0.961 50.5%, 0.97 53%, 0.979 55.9%, 0.986 59%, 0.995 65.7%, 1 73.7%, 1.001 86%, 1);
+  --duration-spring-spatial-default: 315ms;
+  /* spatial slow: stiffness 300, damping ratio 0.9; settles in 483ms, overshoots 0.1% */
+  --ease-spring-spatial-slow: linear(0, 0.001 0.6%, 0.005 1.2%, 0.011 1.9%, 0.022 2.7%, 0.033 3.3%, 0.049 4.1%, 0.068 5%, 0.088 5.8%, 0.129 7.2%, 0.179 8.9%, 0.394 15.5%, 0.446 17.2%, 0.496 18.8%, 0.544 20.5%, 0.589 22.2%, 0.63 23.8%, 0.669 25.5%, 0.705 27.1%, 0.738 28.8%, 0.768 30.4%, 0.796 32.1%, 0.821 33.7%, 0.846 35.6%, 0.865 37.3%, 0.885 39.1%, 0.904 41.2%, 0.922 43.5%, 0.938 45.8%, 0.95 48%, 0.962 50.5%, 0.971 53.2%, 0.986 59%, 0.995 65.4%, 1 73.5%, 1.001 85.7%, 1);
+  --duration-spring-spatial-slow: 483ms;
+  /* effects fast: stiffness 3800, damping ratio 1; settles in 153ms */
+  --ease-spring-effects-fast: linear(0, 0.002 0.7%, 0.007 1.3%, 0.016 2%, 0.027 2.6%, 0.055 3.9%, 0.089 5.2%, 0.129 6.5%, 0.171 7.8%, 0.351 13.1%, 0.416 15%, 0.458 16.3%, 0.516 18.3%, 0.553 19.6%, 0.588 20.9%, 0.636 22.9%, 0.666 24.2%, 0.707 26.1%, 0.731 27.5%, 0.765 29.4%, 0.795 31.4%, 0.822 33.3%, 0.845 35.3%, 0.866 37.3%, 0.884 39.2%, 0.904 41.8%, 0.917 43.8%, 0.932 46.4%, 0.945 49%, 0.955 51.6%, 0.965 54.9%, 0.973 58.2%, 0.984 64.7%, 0.992 73.2%, 0.996 83%, 1);
+  --duration-spring-effects-fast: 153ms;
+  /* effects default: stiffness 1600, damping ratio 1; settles in 232ms */
+  --ease-spring-effects-default: linear(0, 0.003 0.9%, 0.007 1.3%, 0.018 2.2%, 0.042 3.4%, 0.062 4.3%, 0.085 5.2%, 0.123 6.5%, 0.164 7.8%, 0.367 13.8%, 0.463 16.8%, 0.514 18.5%, 0.562 20.3%, 0.595 21.6%, 0.636 23.3%, 0.674 25%, 0.709 26.7%, 0.741 28.4%, 0.769 30.2%, 0.795 31.9%, 0.818 33.6%, 0.839 35.3%, 0.862 37.5%, 0.882 39.7%, 0.899 41.8%, 0.917 44.4%, 0.931 47%, 0.944 49.6%, 0.955 52.6%, 0.972 58.6%, 0.984 65.5%, 0.991 73.7%, 0.996 83.2%, 1);
+  --duration-spring-effects-default: 232ms;
+  /* effects slow: stiffness 800, damping ratio 1; settles in 328ms */
+  --ease-spring-effects-slow: linear(0, 0.002 0.6%, 0.006 1.2%, 0.013 1.8%, 0.022 2.4%, 0.047 3.7%, 0.085 5.2%, 0.121 6.4%, 0.159 7.6%, 0.364 13.7%, 0.414 15.2%, 0.461 16.8%, 0.515 18.6%, 0.557 20.1%, 0.597 21.6%, 0.641 23.5%, 0.674 25%, 0.711 26.8%, 0.739 28.4%, 0.769 30.2%, 0.797 32%, 0.821 33.8%, 0.843 35.7%, 0.862 37.5%, 0.882 39.6%, 0.901 42.1%, 0.917 44.5%, 0.931 47%, 0.944 49.7%, 0.955 52.4%, 0.972 58.5%, 0.984 65.5%, 0.992 73.8%, 0.996 83.2%, 1);
+  --duration-spring-effects-slow: 328ms;
+  /* expressive fast: stiffness 800, damping ratio 0.6; settles in 375ms, overshoots 9.4% */
+  --ease-spring-expressive-fast: linear(0, 0.002 0.5%, 0.006 1.1%, 0.014 1.6%, 0.03 2.4%, 0.043 2.9%, 0.067 3.7%, 0.095 4.5%, 0.127 5.3%, 0.186 6.7%, 0.25 8%, 0.318 9.3%, 0.528 13.3%, 0.596 14.7%, 0.647 15.7%, 0.708 17.1%, 0.754 18.1%, 0.808 19.5%, 0.847 20.5%, 0.891 21.9%, 0.924 22.9%, 0.952 24%, 0.984 25.3%, 1.006 26.4%, 1.03 27.7%, 1.049 29.1%, 1.065 30.4%, 1.078 32%, 1.089 33.9%, 1.094 35.7%, 1.094 37.9%, 1.09 40%, 1.081 42.7%, 1.035 52.3%, 1.018 56.5%, 1.006 60.5%, 0.997 64.8%, 0.992 69.6%, 0.991 74.9%, 1);
+  --duration-spring-expressive-fast: 375ms;
+  /* expressive default: stiffness 380, damping ratio 0.8; settles in 435ms, overshoots 1.5% */
+  --ease-spring-expressive-default: linear(0, 0.002 0.7%, 0.007 1.4%, 0.014 2.1%, 0.024 2.8%, 0.037 3.4%, 0.057 4.4%, 0.098 6%, 0.147 7.6%, 0.2 9.2%, 0.429 15.6%, 0.484 17.2%, 0.537 18.9%, 0.587 20.5%, 0.635 22.1%, 0.679 23.7%, 0.714 25.1%, 0.747 26.4%, 0.782 28%, 0.814 29.7%, 0.843 31.3%, 0.869 32.9%, 0.891 34.5%, 0.912 36.1%, 0.932 37.9%, 0.949 39.8%, 0.963 41.6%, 0.976 43.7%, 0.987 45.7%, 0.996 47.8%, 1.003 50.1%, 1.012 55.2%, 1.015 59.5%, 1.015 64.8%, 1.005 84.6%, 1);
+  --duration-spring-expressive-default: 435ms;
+  /* expressive slow: stiffness 200, damping ratio 0.8; settles in 600ms, overshoots 1.5% */
+  --ease-spring-expressive-slow: linear(0, 0.002 0.7%, 0.006 1.3%, 0.013 2%, 0.026 2.8%, 0.038 3.5%, 0.056 4.3%, 0.076 5.2%, 0.099 6%, 0.144 7.5%, 0.199 9.2%, 0.43 15.7%, 0.487 17.3%, 0.537 18.8%, 0.589 20.5%, 0.633 22%, 0.679 23.7%, 0.717 25.2%, 0.752 26.7%, 0.785 28.2%, 0.815 29.7%, 0.844 31.3%, 0.871 33%, 0.894 34.7%, 0.915 36.3%, 0.933 38%, 0.949 39.8%, 0.964 41.7%, 0.977 43.7%, 0.987 45.7%, 0.996 47.8%, 1.003 50.2%, 1.012 55.2%, 1.015 59.5%, 1.015 64.7%, 1.005 84.5%, 1);
+  --duration-spring-expressive-slow: 600ms;
+}
+/* motion:springs:end */
+
+/*
+ * Keyframe timing on the tap curve for tw-animate's enter/exit keyframes and Tailwind's
+ * `transition-<props>` utilities, which both read --tw-duration and --tw-ease: the exit is quicker
+ * than the enter. The kit's overlays no longer use it (they take the motion-* utilities below);
+ * it stays for an element that enters once with a keyframe. It sets no transition-duration of its
+ * own, which would make the initial `transition-property: all` animate every property.
+ */
+@utility motion-overlay {
+  --tw-duration: var(--duration-enter);
+  --tw-ease: var(--ease-out);
+  &:is([data-closed], [data-ending-style], [data-exiting]) {
+    --tw-duration: var(--duration-exit);
+  }
+}
+
+/*
+ * motion:overlays:begin
+ * How overlays enter and leave (DESIGN.md §Motion, "Overlays"). Each is a CSS transition between
+ * the popup's resting style and its starting/ending style (Base UI's data-starting-style and
+ * data-ending-style, React Aria's data-entering and data-exiting), never a keyframe: a transition
+ * reverses from where it is when the person closes mid-open or reopens mid-close, and it starts
+ * after the frame that mounts the popup, so a slow mount does not eat the first half of the
+ * entrance. Spatial properties (scale, translate) run on a spatial spring, opacity on an effects
+ * spring; the exit takes the fast spring of each, so leaving is quicker than arriving. Base UI's
+ * data-instant (a menu opened from the keyboard, closed with Escape, or switched to from a
+ * neighbour in a menubar; a tooltip whose neighbour was already open) skips the transition.
+ * Under reduced motion nothing scales or slides: the overlay only fades, on effects.fast.
+ */
+
+/* Anchored popups: popover, menus and submenus, select and combobox lists, hover card, tooltip.
+   They grow from the trigger (--transform-origin, set by Base UI's positioner). */
+@utility motion-popup {
+  transform-origin: var(--transform-origin, center);
+  transition-property: opacity, scale;
+  transition-duration: var(--duration-spring-effects-fast), var(--duration-spring-spatial-fast);
+  transition-timing-function: var(--ease-spring-effects-fast), var(--ease-spring-spatial-fast);
+  &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
+    opacity: 0;
+    scale: var(--motion-from-scale, 0.96);
+  }
+  &:is([data-ending-style], [data-exiting]) {
+    transition-duration: var(--duration-spring-effects-fast);
+    transition-timing-function: var(--ease-spring-effects-fast);
+  }
+  &[data-instant] {
+    transition-property: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    --motion-from-scale: 1;
+    transition-property: opacity !important;
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
+    &[data-instant] {
+      transition-property: none !important;
+    }
+  }
+}
+
+/* Centred modals: dialog, alert dialog, the lightbox. A larger surface, so the default springs in. */
+@utility motion-modal {
+  transition-property: opacity, scale;
+  transition-duration: var(--duration-spring-effects-default), var(--duration-spring-spatial-default);
+  transition-timing-function: var(--ease-spring-effects-default), var(--ease-spring-spatial-default);
+  &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
+    opacity: 0;
+    scale: var(--motion-from-scale, 0.96);
+  }
+  &:is([data-ending-style], [data-exiting]) {
+    transition-duration: var(--duration-spring-effects-fast), var(--duration-spring-spatial-fast);
+    transition-timing-function: var(--ease-spring-effects-fast), var(--ease-spring-spatial-fast);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    --motion-from-scale: 1;
+    transition-property: opacity !important;
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
+  }
+}
+
+/* The scrim behind a modal, sheet or drawer: opacity only. */
+@utility motion-scrim {
+  transition-property: opacity;
+  transition-duration: var(--duration-spring-effects-default);
+  transition-timing-function: var(--ease-spring-effects-default);
+  &:is([data-starting-style], [data-ending-style], [data-entering], [data-exiting]) {
+    opacity: 0;
+  }
+  &:is([data-ending-style], [data-exiting]) {
+    transition-duration: var(--duration-spring-effects-fast);
+    transition-timing-function: var(--ease-spring-effects-fast);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
+  }
+}
+
+/* A sheet slides its whole width (or height) in from the edge it is attached to: an opaque surface
+   travelling, not fading, so the page never shows through it on the way. The component sets
+   --motion-sheet-from per side. */
+@utility motion-sheet {
+  transition-property: translate;
+  transition-duration: var(--duration-spring-spatial-default);
+  transition-timing-function: var(--ease-spring-spatial-default);
+  &:is([data-starting-style], [data-ending-style]) {
+    translate: var(--motion-sheet-from);
+  }
+  &[data-ending-style] {
+    transition-duration: var(--duration-spring-spatial-fast);
+    transition-timing-function: var(--ease-spring-spatial-fast);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition-property: opacity !important;
+    transition-duration: var(--duration-spring-effects-fast) !important;
+    transition-timing-function: var(--ease-spring-effects-fast) !important;
+    &:is([data-starting-style], [data-ending-style]) {
+      translate: none;
+      opacity: 0;
+    }
+  }
+}
+/* motion:overlays:end */
+
+/*
+ * CJK punctuation. Geist has its own glyphs for the ellipsis, the em dash and the curly quotes, so
+ * in Chinese "……" would be drawn as six small Latin dots on the baseline and "——" as a short
+ * Latin dash. In Chinese text these code points come from the platform CJK face instead: this
+ * alias holds only them (unicode-range) and leads the font stack under :lang(zh). English text
+ * keeps Geist's glyphs. The CJK ranges (U+3000-303F, U+FF00-FFEF) are listed so the alias is used
+ * for them too, though Geist has none of them anyway.
+ */
+@font-face {
+  font-family: "PK CJK Punctuation";
+  font-weight: 100 500;
+  src: local("PingFangSC-Regular"), local("PingFang SC Regular"), local("HarmonyOS Sans SC"),
+    local("MiSans Regular"), local("Microsoft YaHei UI"), local("MicrosoftYaHeiUI"),
+    local("Noto Sans CJK SC"), local("NotoSansCJKsc-Regular"), local("Source Han Sans SC");
+  unicode-range: U+2014, U+2018-201D, U+2026, U+3000-303F, U+FF00-FFEF;
+}
+@font-face {
+  font-family: "PK CJK Punctuation";
+  font-weight: 600 900;
+  src: local("PingFangSC-Semibold"), local("PingFang SC Semibold"), local("HarmonyOS Sans SC Bold"),
+    local("MiSans Semibold"), local("Microsoft YaHei UI Bold"), local("MicrosoftYaHeiUI-Bold"),
+    local("Noto Sans CJK SC Bold"), local("NotoSansCJKsc-Bold"), local("Source Han Sans SC Bold");
+  unicode-range: U+2014, U+2018-201D, U+2026, U+3000-303F, U+FF00-FFEF;
+}
+
+:root:lang(zh) {
+  /* Built on --font-sans-latin, so an app that sets its own Latin face there gets it in Chinese
+     pages too (see DESIGN.md, Typography). */
+  --font-sans: "PK CJK Punctuation", var(--font-sans-latin);
+  /* Chinese is never squeezed by tracking (DESIGN.md, Principles): the tracking utilities that
+     tighten Latin headings set no letter-spacing in Chinese text. */
+  --tracking-tighter: 0em;
+  --tracking-tight: 0em;
+}
+
+/* An element marked lang="en" inside a Chinese page inherits the computed CJK-led stack above, so
+   its em dashes and curly quotes would draw as full-width CJK glyphs. English parts take the Latin
+   stack back. In the base layer, not unlayered: an unlayered rule beats every layered one whatever
+   its specificity, so a font-mono on the same element (a code block's file name) would lose to it. */
+@layer base {
+  :where(:root:lang(zh) [lang]:lang(en)) {
+    font-family: var(--font-sans-latin);
+    --tracking-tighter: -0.05em;
+    --tracking-tight: -0.025em;
+  }
+}
+
+:root {
+  --font-sans-latin: "Geist Variable", "Geist", ui-sans-serif, system-ui, -apple-system,
+    "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei UI", "Noto Sans SC",
+    "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+  --font-sans: var(--font-sans-latin);
+  --font-heading: var(--font-sans);
+  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo,
+    Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
+
+  --radius: 0.625rem;
+
+  /* Neutrals, light: shadcn/ui's neutral scale (chroma 0) on a white canvas. */
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  /* Flat ink: no inner highlight, no shadow (style-penguin.css). */
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  /* shadcn's 0.556 is 4.34:1 on its own muted fill; 0.54 keeps secondary text above 4.5:1 on
+     muted, accent, the sidebar and a checked choice card's primary/5 fill (4.56:1), and 5.06:1
+     on white. */
+  --muted-foreground: oklch(0.54 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  /* The highlighted row of a menu, select, combobox or command list is the accent fill, as in
+     shadcn/ui. Kept as an alias so existing bg-highlight classes still resolve. */
+  --highlight: var(--accent);
+  --destructive: oklch(0.53 0.205 25);
+  --destructive-foreground: oklch(0.985 0.005 25);
+  /* The hairline. A field's edge is the same hairline, with no shadow: focus (the ring) and
+     invalid (destructive) carry the contrast (DESIGN.md §Color). */
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  /* Fills derived from the field edge: a disabled field (/50), a dark field well (/30), a track. */
+  --input-fill: var(--input);
+  /* The unchecked edge of a checkbox, a radio and a switch, and the slider thumb's edge: the
+     lightest alpha that keeps 3:1 against white, the card and muted (WCAG 1.4.11; light 3.14/3.14/
+     3.10, dark at /0.35 3.14/3.23/3.14), since nothing else identifies those controls. */
+  --control-edge: oklch(0 0 0 / 0.43);
+  --ring: oklch(0.6 0.14 248);
+
+  /* The brand: the logo, and at most one primary call to action per view (DESIGN.md §Principles). */
+  --brand: oklch(0.815 0.155 82);
+  --brand-foreground: oklch(0.205 0 0);
+  --brand-ink: oklch(0.56 0.12 70);
+
+  --success: oklch(0.52 0.12 162);
+  --success-foreground: oklch(0.985 0.005 162);
+  --warning: oklch(0.66 0.16 52);
+  --warning-foreground: oklch(0.2 0.03 52);
+  --info: oklch(0.53 0.14 248);
+  --info-foreground: oklch(0.985 0.005 248);
+
+  /* Series colours: one cool ramp on the glacier hue (248, the focus ring's), as ui.shadcn.com
+     draws its charts in one blue. Neighbouring series alternate strong and pale (chart-1 vs
+     chart-2: ΔL 0.25, 2.6:1), so two stacked areas never blur into one; chart-1 is the strong
+     step, 4.8:1 on white, so a single series is readable as a line. A chart that has to tell
+     five series apart by hue passes its own colours in its ChartConfig. */
+  --chart-1: oklch(0.55 0.15 248);
+  --chart-2: oklch(0.8 0.08 248);
+  --chart-3: oklch(0.68 0.12 248);
+  --chart-4: oklch(0.45 0.12 248);
+  --chart-5: oklch(0.9 0.04 248);
+
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+
+  --surface: oklch(0.975 0 0);
+  --surface-foreground: var(--foreground);
+  --code: var(--surface);
+  --code-foreground: var(--foreground);
+  --code-highlight: oklch(0.94 0 0);
+  --code-number: var(--muted-foreground);
+  /* Syntax colours (lib/highlighter.tsx): keywords are ink at 600, strings glacier, tags a cool
+     teal, constants violet, comments muted. No red outside a diff's deleted lines. Each is at
+     least 4.5:1 on --code and on --code-highlight. */
+  --code-keyword: var(--foreground);
+  --code-string: oklch(0.5 0.14 248);
+  --code-comment: var(--muted-foreground);
+  --code-tag: oklch(0.5 0.085 200);
+  --code-constant: oklch(0.5 0.15 292);
+  --code-inserted: oklch(0.49 0.11 162);
+  --code-deleted: var(--destructive);
+  --code-warning: oklch(0.52 0.12 60);
+  --selection: oklch(0.86 0.06 248);
+  --selection-foreground: var(--foreground);
+  /* Scrim behind modal surfaces: black at 10% with a light backdrop blur (shadcn's dialog). */
+  --overlay: oklch(0 0 0 / 0.1);
+
+  /* The scroll hint's edge shadow (base.css, scroll-hint-b). */
+  --shadow-soft: oklch(0 0 0 / 0.08);
+}
+
+.dark {
+  /* Neutrals, dark: shadcn/ui's neutral scale. */
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --popover: oklch(0.205 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --highlight: var(--accent);
+  --destructive: oklch(0.72 0.185 25);
+  --destructive-foreground: oklch(0.18 0.03 25);
+  --border: oklch(1 0 0 / 0.1);
+  --input: oklch(1 0 0 / 0.15);
+  --input-fill: var(--input);
+  --control-edge: oklch(1 0 0 / 0.35);
+  --ring: oklch(0.7 0.13 248);
+
+  --brand: oklch(0.83 0.15 84);
+  --brand-foreground: oklch(0.205 0 0);
+  --brand-ink: oklch(0.83 0.15 84);
+
+  --success: oklch(0.72 0.13 162);
+  --success-foreground: oklch(0.18 0.03 162);
+  --warning: oklch(0.76 0.15 58);
+  --warning-foreground: oklch(0.2 0.03 58);
+  --info: oklch(0.72 0.12 248);
+  --info-foreground: oklch(0.18 0.03 248);
+
+  /* Dark: the same ramp, the strong step lifted (8.9:1 on the canvas), the pale step deepened. */
+  --chart-1: oklch(0.75 0.12 248);
+  --chart-2: oklch(0.5 0.13 248);
+  --chart-3: oklch(0.62 0.14 248);
+  --chart-4: oklch(0.86 0.07 248);
+  --chart-5: oklch(0.4 0.1 248);
+
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+
+  --surface: oklch(0.205 0 0);
+  --code-highlight: oklch(0.269 0 0);
+  --code-number: var(--muted-foreground);
+  --code-keyword: var(--foreground);
+  --code-string: var(--info);
+  --code-comment: var(--muted-foreground);
+  --code-tag: oklch(0.78 0.085 195);
+  --code-constant: oklch(0.77 0.11 292);
+  --code-inserted: var(--success);
+  --code-deleted: var(--destructive);
+  --code-warning: var(--warning);
+  --selection: oklch(0.42 0.09 248);
+  --overlay: oklch(0 0 0 / 0.1);
+
+  --shadow-soft: oklch(0 0 0 / 0.45);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-autospace: normal;
+    text-spacing-trim: trim-start;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+  ::selection {
+    @apply bg-selection text-selection-foreground;
+  }
+  /* Reduced motion: every animation and transition jumps to its end state, once. A looping
+     animation compressed to 0.01ms would repaint at a random phase every frame (a jittering
+     spinner, a flickering skeleton), so loops run a single iteration and stop. A spinner is
+     the one loop that carries meaning ("still working"), so it swaps rotation for a slow
+     opacity breath, which signals activity without movement. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+    .animate-spin,
+    [data-slot="spinner"],
+    [data-slot="loading-dots"] {
+      animation: pk-reduced-breathe 2s ease-in-out infinite !important;
+    }
+  }
+}
+
+@keyframes pk-reduced-breathe {
+  50% {
+    opacity: 0.4;
+  }
+}

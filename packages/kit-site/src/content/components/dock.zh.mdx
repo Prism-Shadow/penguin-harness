@@ -1,0 +1,153 @@
+---
+title: Dock
+description: A panel at the bottom or end of the page, with closable tabs and a size people drag.
+descriptionZh: "停靠在页面底部或末端的面板，标签页可关闭，尺寸可拖动。"
+base: base
+component: true
+---
+
+{/* en: sha256:ad3d24498554 */}
+
+<ComponentPreview name="dock-demo" />
+
+Dock 在内容旁边放终端、文件或浏览器页面。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Dock,
+  DockActions,
+  DockClose,
+  DockContent,
+  DockHeader,
+  DockResizeHandle,
+  DockTab,
+  DockTabList,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Dock side="bottom" defaultValue="terminal">
+  <DockResizeHandle />
+  <DockHeader>
+    <DockTabList>
+      <DockTab value="terminal">Terminal</DockTab>
+    </DockTabList>
+    <DockActions>
+      <DockClose />
+    </DockActions>
+  </DockHeader>
+  <DockContent value="terminal">…</DockContent>
+</Dock>
+```
+
+## 组合 \{#composition\}
+
+```text
+Dock
+├── DockResizeHandle
+├── DockHeader
+│   ├── DockTabList
+│   │   └── DockTab
+│   └── DockActions
+│       └── DockClose
+└── DockContent
+```
+
+## 示例 \{#examples\}
+
+### 在 AppShell 右侧 \{#right-in-the-app-shell\}
+
+`side="right"` 让它作为一栏停靠在 [AppShell](/docs/components/app-shell) 的末端。窗口窄于 38rem 时，它改为盖在主栏上，对话不会被挤窄。
+
+<ComponentPreview name="app-shell-dock" type="block" />
+
+### 显示和隐藏 \{#show-and-hide\}
+
+用 [Toggle](/docs/components/toggle) 控制 `open`，显示或隐藏 Dock。关闭最后一个标签页不会隐藏 Dock；在那个标签页的 `onClose` 里把 `open` 设为 `false`。
+
+```tsx showLineNumbers fragment
+export function Workbench() {
+  const [open, setOpen] = React.useState(true)
+  return (
+    <>
+      <Toggle pressed={open} onPressedChange={setOpen} aria-label="Terminal">
+        <TerminalIcon />
+      </Toggle>
+      <Dock open={open} onOpenChange={setOpen} defaultValue="terminal">
+        …
+      </Dock>
+    </>
+  )
+}
+```
+
+## API 参考 \{#api-reference\}
+
+### Dock \{#dock\}
+
+| 属性 | 类型 | 默认值 |
+| --------------- | ------------------------- | ---------- |
+| `side` | `"bottom" \| "right"` | `"bottom"` |
+| `open` | `boolean` | - |
+| `defaultOpen` | `boolean` | `true` |
+| `onOpenChange` | `(open: boolean) => void` | - |
+| `value` | `string` | - |
+| `defaultValue` | `string` | - |
+| `onValueChange` | `(value: string) => void` | - |
+
+`value`、`defaultValue` 和 `onValueChange` 决定显示哪个标签页。它接受 Base UI [`Tabs.Root`](https://base-ui.com/react/components/tabs) 的属性。
+
+用 `style={{ "--dock-size": "320px" }}` 设置它的尺寸。默认在底部时为 16rem，在右侧时为 22rem。
+
+### DockHeader \{#dockheader\}
+
+顶部一行：先是标签页，再是操作按钮。
+
+### DockTabList \{#docktablist\}
+
+标签页列表。放不下时可以横向滚动。
+
+### DockTab \{#docktab\}
+
+| 属性 | 类型 | 默认值 |
+| ------------ | ------------ | -------------------------- |
+| `value` | `string` | - |
+| `onClose` | `() => void` | - |
+| `closeLabel` | `string` | 「关闭」加标签页文字（跟随 KitProvider 的语言） |
+
+传入图标和名称作为 children。过长的名称会被截断。设置 `onClose` 后，标签页会带一个关闭按钮；在聚焦的标签页上按 Delete，或用鼠标中键点击，也会关闭它。
+
+### DockActions \{#dockactions\}
+
+头部末端的图标按钮，比如新增和隐藏。
+
+### DockClose \{#dockclose\}
+
+一个隐藏 Dock 的 [Button](/docs/components/button)。
+
+### DockContent \{#dockcontent\}
+
+| 属性 | 类型 | 默认值 |
+| ------------- | --------- | ------- |
+| `value` | `string` | - |
+| `keepMounted` | `boolean` | `true` |
+
+一个标签页的内容，自己滚动。隐藏时仍保持挂载，所以终端的滚动记录和未保存的草稿不会丢失。
+
+### DockResizeHandle \{#dockresizehandle\}
+
+| 属性 | 类型 | 默认值 |
+| ------------------ | ------------------------ | ------- |
+| `min` | `number` | `120` |
+| `max` | `number` | `720` |
+| `step` | `number` | `16` |
+| `onValueChange` | `(size: number) => void` | - |
+| `onValueCommitted` | `(size: number) => void` | - |
+
+拖动它，或聚焦后用方向键，调整 Dock 的尺寸。拖动结束或用按键调整后，`onValueCommitted` 会报告以 px 为单位的尺寸。保存下来，再作为 `--dock-size` 传回。

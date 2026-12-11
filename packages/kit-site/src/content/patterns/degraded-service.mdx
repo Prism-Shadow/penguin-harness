@@ -1,0 +1,70 @@
+---
+title: Degraded service
+titleZh: 服务降级
+description: Keep what still works usable, and mark only the part that failed.
+descriptionZh: 其余部分照常可用，只标出出错的部分。
+covers: Offline, provider down, partial failure
+coversZh: 离线、Provider 无响应、部分失败
+group: general
+order: 6
+---
+
+<Hero name="degraded-service" />
+
+## Guidelines
+
+<Guidelines>
+
+- Keep the parts that still work on screen and usable.
+- Put a banner over the area a lasting outage affects, and name the cause.
+- Mark a part that failed to load in its own place, with Retry.
+- Keep what the person typed, and send it when service is back.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="degraded-partial">
+
+One machine failed; the other two still show.
+
+</Do>
+<Dont art="degraded-whole-page">
+
+One failed part takes the whole page down.
+
+</Dont>
+<Do art="degraded-queued">
+
+Once back online, the queued message goes on its own.
+
+</Do>
+<Dont art="degraded-lost">
+
+The message failed, and nothing will send it again.
+
+</Dont>
+<Do art="degraded-cause">
+
+The banner names the provider and what stopped.
+
+</Do>
+<Dont art="degraded-vague">
+
+“Network error” doesn’t say why two sessions paused.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Alert](/docs/components/alert)
+- [Toast](/docs/components/toast)
+- [Status](/docs/components/status)
+- [Notifications](/patterns/notification-hierarchy)
+- [Loading](/patterns/loading)
+
+## Code
+
+<PatternCode example="pattern-degraded-retry" label="The retry-in-place example" />

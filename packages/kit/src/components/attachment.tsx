@@ -1,0 +1,232 @@
+import * as React from "react"
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useRender } from "@base-ui/react/use-render"
+import { cva, type VariantProps } from "class-variance-authority"
+import { useScrollFocusable } from "../lib/scroll"
+import { useComposedRefs, useOverflowTitle } from "../lib/text"
+import { MotionChildren } from "../lib/motion-children"
+import { cn } from "../lib/utils"
+
+import { Button } from "./button"
+
+const attachmentVariants = cva(
+  "pk-attachment group/attachment relative flex max-w-full min-w-0 shrink-0 flex-wrap border bg-card text-card-foreground transition-colors has-[>a,>button]:hover:bg-muted/50 data-[state=idle]:border-dashed",
+  {
+    variants: {
+      size: {
+        default: "pk-attachment-size-default",
+        sm: "pk-attachment-size-sm",
+        xs: "pk-attachment-size-xs",
+      },
+      orientation: {
+        horizontal: "pk-attachment-orientation-horizontal items-center",
+        vertical: "pk-attachment-orientation-vertical flex-col",
+      },
+    },
+  }
+)
+
+function Attachment({
+  className,
+  state = "done",
+  size = "default",
+  orientation = "horizontal",
+  ...props
+}: React.ComponentProps<"div"> &
+  VariantProps<typeof attachmentVariants> & {
+    state?: "idle" | "uploading" | "processing" | "error" | "done"
+  }) {
+  return (
+    <div
+      data-slot="attachment"
+      data-state={state}
+      data-size={size}
+      data-orientation={orientation}
+      className={cn(attachmentVariants({ size, orientation }), className)}
+      {...props}
+    />
+  )
+}
+
+const attachmentMediaVariants = cva(
+  "pk-attachment-media relative flex aspect-square shrink-0 items-center justify-center overflow-hidden group-data-[state=error]/attachment:bg-destructive/10 group-data-[state=error]/attachment:text-destructive [&_svg]:pointer-events-none",
+  {
+    variants: {
+      variant: {
+        icon: "pk-attachment-media-variant-icon",
+        image:
+          "pk-attachment-media-variant-image *:[img]:aspect-square *:[img]:w-full *:[img]:object-cover",
+      },
+    },
+    defaultVariants: {
+      variant: "icon",
+    },
+  }
+)
+
+function AttachmentMedia({
+  className,
+  variant = "icon",
+  ...props
+}: React.ComponentProps<"div"> & VariantProps<typeof attachmentMediaVariants>) {
+  return (
+    <div
+      data-slot="attachment-media"
+      data-variant={variant}
+      className={cn(attachmentMediaVariants({ variant }), className)}
+      {...props}
+    />
+  )
+}
+
+function AttachmentContent({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="attachment-content"
+      className={cn(
+        "pk-attachment-content max-w-full min-w-0 flex-1",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+function AttachmentTitle({
+  className,
+  ref,
+  ...props
+}: React.ComponentProps<"span">) {
+  const titleRef = useOverflowTitle<HTMLSpanElement>({ title: props.title })
+  const composedRef = useComposedRefs(titleRef, ref)
+  return (
+    <span
+      ref={composedRef}
+      data-slot="attachment-title"
+      className={cn(
+        "pk-attachment-title block max-w-full min-w-0 truncate group-data-[state=processing]/attachment:shimmer group-data-[state=uploading]/attachment:shimmer",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+function AttachmentDescription({
+  className,
+  ref,
+  ...props
+}: React.ComponentProps<"span">) {
+  const titleRef = useOverflowTitle<HTMLSpanElement>({ title: props.title })
+  const composedRef = useComposedRefs(titleRef, ref)
+  return (
+    <span
+      ref={composedRef}
+      data-slot="attachment-description"
+      className={cn(
+        "pk-attachment-description block min-w-0 truncate text-muted-foreground group-data-[state=error]/attachment:text-destructive",
+        "max-w-full",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+function AttachmentActions({
+  className,
+  ...props
+}: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="attachment-actions"
+      className={cn(
+        "pk-attachment-actions flex shrink-0 items-center",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+function AttachmentAction({
+  className,
+  variant,
+  size = "icon-xs",
+  ...props
+}: React.ComponentProps<typeof Button>) {
+  return (
+    <Button
+      data-slot="attachment-action"
+      variant={variant ?? "ghost"}
+      size={size}
+      className={cn("pk-attachment-action", className)}
+      {...props}
+    />
+  )
+}
+
+function AttachmentTrigger({
+  className,
+  render,
+  type,
+  ...props
+}: useRender.ComponentProps<"button">) {
+  return useRender({
+    defaultTagName: "button",
+    props: mergeProps<"button">(
+      {
+        type: render ? type : (type ?? "button"),
+        className: cn(
+          "pk-attachment-trigger absolute inset-0 z-10 outline-none",
+          className
+        ),
+      },
+      props
+    ),
+    render,
+    state: {
+      slot: "attachment-trigger",
+    },
+  })
+}
+
+/**
+ * A row of attachments that scrolls sideways. An attachment removed from it fades out while the
+ * others close the gap, and one added fades in (DESIGN.md §Motion): give each a stable `key`.
+ */
+function AttachmentGroup({ className, ref, children, ...props }: React.ComponentProps<"div">) {
+  // A row that scrolls sideways is a tab stop while it overflows.
+  const scrollRef = useScrollFocusable<HTMLDivElement>(props.tabIndex)
+  const composedRef = useComposedRefs(scrollRef, ref)
+  return (
+    <div
+      ref={composedRef}
+      data-slot="attachment-group"
+      className={cn(
+        "pk-attachment-group relative flex min-w-0 rounded-md outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-ring scroll-fade-x snap-x snap-mandatory scrollbar-none overflow-x-auto overscroll-x-contain *:data-[slot=attachment]:flex-none *:data-[slot=attachment]:snap-start",
+        className
+      )}
+      {...props}
+    >
+      <MotionChildren itemClassName="flex-none snap-start">{children}</MotionChildren>
+    </div>
+  )
+}
+
+export {
+  Attachment,
+  AttachmentGroup,
+  AttachmentMedia,
+  AttachmentContent,
+  AttachmentTitle,
+  AttachmentDescription,
+  AttachmentActions,
+  AttachmentAction,
+  AttachmentTrigger,
+  attachmentVariants,
+  attachmentMediaVariants,
+}

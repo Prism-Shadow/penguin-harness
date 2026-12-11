@@ -1,0 +1,66 @@
+---
+title: Textarea
+description: Multi-line text input, such as a prompt or a commit message.
+descriptionZh: "多行文本输入，例如提示词或提交信息。"
+base: base
+component: true
+---
+
+{/* en: sha256:d7c2f66d056f */}
+
+
+<ComponentPreview
+  name="textarea-demo"
+  previewClassName="*:max-w-xs"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { Textarea } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Textarea />
+```
+
+## 字段 \{#field\}
+
+用 `Field` 和 `FieldLabel` 给多行输入框加标签；需要提示时再加 `FieldDescription`。
+
+<ComponentPreview
+  name="textarea-field"
+  previewClassName="*:max-w-xs"
+/>
+
+## 禁用 \{#disabled\}
+
+用 `disabled` prop 禁用多行输入框。要给禁用状态设置样式，给 `Field` 组件加 `data-disabled` 属性。
+
+<ComponentPreview
+  name="textarea-disabled"
+  previewClassName="*:max-w-xs"
+/>
+
+## 无效 \{#invalid\}
+
+用 `aria-invalid` prop 把多行输入框标为无效。要给无效状态设置样式，给 `Field` 组件加 `data-invalid` 属性。
+
+<ComponentPreview
+  name="textarea-invalid"
+  previewClassName="*:max-w-xs"
+/>
+
+## 按钮 \{#button\}
+
+配合 `Button`，做一个带提交按钮的多行输入框。
+
+<ComponentPreview
+  name="textarea-button"
+  previewClassName="*:max-w-xs"
+/>
+

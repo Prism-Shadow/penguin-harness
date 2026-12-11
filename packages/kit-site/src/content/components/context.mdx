@@ -1,0 +1,131 @@
+---
+title: Context
+description: How full the model's context window is, as a small ring that opens a breakdown.
+descriptionZh: "模型上下文窗口的占用情况：一个小圆环，点开可查看明细。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="context-demo"
+  previewClassName="h-auto"
+/>
+
+Hover or press the ring for a breakdown. It turns orange past 80% and red past 95%.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Context,
+  ContextContent,
+  ContextContentBody,
+  ContextContentHeader,
+  ContextInputUsage,
+  ContextOutputUsage,
+  ContextTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Context usedTokens={84_300} maxTokens={200_000} usage={{ inputTokens: 61_200, outputTokens: 14_900 }}>
+  <ContextTrigger />
+  <ContextContent>
+    <ContextContentHeader />
+    <ContextContentBody>
+      <ContextInputUsage />
+      <ContextOutputUsage />
+    </ContextContentBody>
+  </ContextContent>
+</Context>
+```
+
+## Composition
+
+```text
+Context
+├── ContextTrigger
+│   └── ContextRing
+└── ContextContent
+    ├── ContextContentHeader
+    ├── ContextContentBody
+    │   ├── ContextInputUsage (and Output, Reasoning, Cache)
+    │   └── ContextItem
+    └── ContextContentFooter
+```
+
+## Not Measured
+
+Pass `usedTokens={undefined}` when nothing has been measured yet, such as after a compaction. The percentage reads "–".
+
+## Examples
+
+### Levels
+
+<ComponentPreview
+  name="context-levels"
+  previewClassName="h-auto"
+/>
+
+### Built from Hover Card
+
+To match the AI Elements look, build it from a [Hover Card](/docs/components/hover-card) and a [Progress](/docs/components/progress) bar.
+
+<ComponentPreview
+  name="context-hover-card"
+  previewClassName="h-auto"
+/>
+
+## Accessibility
+
+Screen readers read the trigger as "Context 42% used, 84.3K of 200K tokens". Token counts follow the `KitProvider` locale.
+
+## API Reference
+
+### Context
+
+A [Popover](/docs/components/popover) root.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `usedTokens` | `number \| undefined` | - | Tokens used; `undefined` when not measured. |
+| `maxTokens` | `number` | - | The context window. |
+| `usage` | `{ inputTokens?, outputTokens?, reasoningTokens?, cachedInputTokens? }` | - | The AI SDK's `LanguageModelUsage`, read by the usage rows. |
+| `modelId` | `string` | - | Accepted for AI SDK Elements, and ignored. |
+
+### ContextTrigger
+
+A `PopoverTrigger` that opens on hover too. Its children replace the percentage after the ring.
+
+### ContextRing
+
+The ring alone, such as for a session row. `contextTone(ratio)` returns its tone (`default`, `warning` or `destructive`), and `CONTEXT_WARNING` and `CONTEXT_DANGER` hold the 0.8 and 0.95 thresholds.
+
+### ContextContentHeader
+
+The percentage used, the token counts and a bar. Children replace them.
+
+### ContextInputUsage, ContextOutputUsage, ContextReasoningUsage, ContextCacheUsage
+
+One row each for `usage.inputTokens`, `outputTokens`, `reasoningTokens` and `cachedInputTokens`. A row with no tokens is hidden. Children replace the row.
+
+### ContextItem
+
+A breakdown row of your own, such as messages or tool results.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `number` | - | The tokens on this line, shown compact. |
+| `children` | `ReactNode` | - | What the line is. |
+
+### ContextContent, ContextContentBody, ContextContentFooter
+
+The popup and its two sections.
+
+## Coming from AI SDK Elements
+
+The props match, so `usage={message.metadata?.usage}` works as is. It shows no cost and ignores `modelId`. Put a cost in `ContextContentFooter`.

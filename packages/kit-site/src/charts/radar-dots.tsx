@@ -1,0 +1,58 @@
+import { PolarAngleAxis, PolarGrid, Radar, RadarChart } from "recharts"
+
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@prismshadow/penguin-kit"
+
+export const title = "Radar Chart - Dots"
+export const description = "A radar chart with a dot per point"
+
+const chartData = [
+  { month: "January", sessions: 186 },
+  { month: "February", sessions: 305 },
+  { month: "March", sessions: 237 },
+  { month: "April", sessions: 73 },
+  { month: "May", sessions: 209 },
+  { month: "June", sessions: 214 },
+]
+
+const chartConfig = {
+  sessions: {
+    label: "Sessions",
+    color: "var(--chart-1)",
+  },
+} satisfies ChartConfig
+
+export default function ChartRadarDots() {
+  return (
+    <Card>
+      <CardHeader className="items-center pb-4 text-center">
+        <CardTitle>Sessions per month</CardTitle>
+        <CardDescription>Last 6 months</CardDescription>
+      </CardHeader>
+      <CardContent className="pb-0">
+        <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-[250px]">
+          <RadarChart data={chartData}>
+            <ChartTooltip cursor={false} content={<ChartTooltipContent />} />
+            <PolarAngleAxis dataKey="month" tickFormatter={(value) => value.slice(0, 3)} />
+            <PolarGrid />
+            <Radar isAnimationActive={false}
+              dataKey="sessions"
+              fill="var(--color-sessions)"
+              fillOpacity={0.6}
+              dot={{ r: 4, fillOpacity: 1 }}
+            />
+          </RadarChart>
+        </ChartContainer>
+      </CardContent>
+    </Card>
+  )
+}

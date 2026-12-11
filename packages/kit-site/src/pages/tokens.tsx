@@ -1,0 +1,134 @@
+import { Link } from "react-router"
+import { CopyButton } from "@prismshadow/penguin-kit"
+
+import { FullRules } from "../site/full-rules"
+import { usePrefs } from "../site/prefs"
+
+type L = { en: string; zh: string }
+
+/** The roles of the Typography page's specimen, each with the classes that set it and the same product copy. */
+const TYPE: { cls: string; label: L; sample: L }[] = [
+  { cls: "text-4xl font-semibold tracking-tight", label: { en: "Display", zh: "展示标题" }, sample: { en: "Agents at work", zh: "Agent 正在工作" } },
+  { cls: "text-2xl font-semibold tracking-tight", label: { en: "Title", zh: "页面标题" }, sample: { en: "Sessions", zh: "会话" } },
+  { cls: "text-base font-medium", label: { en: "Card heading", zh: "卡片标题" }, sample: { en: "Approval needed", zh: "需要审批" } },
+  { cls: "text-[15px] leading-relaxed", label: { en: "Body", zh: "正文" }, sample: { en: "The agent wants to run the migration.", zh: "Agent 想运行这次迁移。" } },
+  { cls: "text-sm", label: { en: "UI", zh: "界面文字" }, sample: { en: "Allow once", zh: "仅本次允许" } },
+  { cls: "text-[13px]", label: { en: "Dense UI", zh: "紧凑界面" }, sample: { en: "Nightly dependency audit", zh: "每晚依赖审计" } },
+  { cls: "text-xs text-muted-foreground", label: { en: "Caption", zh: "说明文字" }, sample: { en: "Updated 2 min ago", zh: "2 分钟前更新" } },
+  { cls: "font-mono text-[13px]", label: { en: "Code", zh: "代码" }, sample: { en: "pnpm test --filter kit", zh: "pnpm test --filter kit" } },
+]
+
+/** Radius grows with depth (DESIGN.md §Shape). No shadow here: controls and code cast none. */
+const RADII: { token: string; px: string; use: L }[] = [
+  { token: "rounded-sm", px: "6px", use: { en: "Kbd, inline code", zh: "按键、行内代码" } },
+  { token: "rounded-md", px: "8px", use: { en: "Small controls, menu items", zh: "小号控件、菜单项" } },
+  { token: "rounded-lg", px: "10px", use: { en: "Controls, popovers", zh: "控件、弹出层" } },
+  { token: "rounded-xl", px: "14px", use: { en: "Cards, dialogs", zh: "卡片、对话框" } },
+  { token: "rounded-2xl", px: "18px", use: { en: "Toasts, code blocks", zh: "Toast、代码块" } },
+  { token: "rounded-full", px: "", use: { en: "Badges, conversation chips", zh: "徽标、对话中的胶囊按钮" } },
+]
+
+/** The tabs pill and switch thumb, then floating surfaces, cast a shadow (DESIGN.md §Elevation). */
+const SHADOWS: { token: string; ring?: boolean; use: L }[] = [
+  { token: "shadow-sm", use: { en: "Active tab, switch thumb", zh: "当前标签页、开关滑块" } },
+  { token: "shadow-md", ring: true, use: { en: "Popovers and menus, with the ring", zh: "弹出层和菜单，加外环" } },
+  { token: "shadow-lg", use: { en: "Sheets, drawers, toasts", zh: "侧边面板、抽屉、Toast" } },
+]
+
+const ringShadow = "0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent)"
+
+function Copy({ value, zh }: { value: string; zh: boolean }) {
+  return <CopyButton value={value} aria-label={zh ? `复制 ${value}` : `Copy ${value}`} className="shrink-0" />
+}
+
+export function TokensPage() {
+  const { lang } = usePrefs()
+  const zh = lang === "zh"
+  return (
+    // A page of the Design section (src/pages/design-page.tsx gives it its title and actions).
+    <div data-page="tokens">
+      <p className="max-w-2xl text-[15px] text-pretty">
+        {zh ? "颜色 Token 见" : "Color tokens are in "}
+        <Link to="/design/color#palette" className="text-foreground font-medium underline underline-offset-4">
+          {zh ? "颜色页的色板" : "the Color palette"}
+        </Link>
+        {zh ? "。" : "."}
+      </p>
+
+      <section className="mt-10">
+        <h2 className="font-heading text-lg font-semibold">{zh ? "字体层级" : "Type scale"}</h2>
+        <p className="mt-1 mb-4 max-w-2xl text-[15px] text-pretty">
+          {zh ? "英文用 Geist，代码用 Geist Mono，中文用系统字体。" : "Geist for text, Geist Mono for code, the system face for Chinese."}
+        </p>
+        <div className="divide-y rounded-xl border">
+          {TYPE.map((t) => (
+            <div key={t.cls} className="flex items-center gap-4 px-4 py-3">
+              <div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-start sm:gap-6">
+                <span className="flex w-56 shrink-0 flex-col text-xs">
+                  <span className="text-muted-foreground">{t.label[lang]}</span>
+                  <code className="font-mono wrap-anywhere">{t.cls}</code>
+                </span>
+                <span lang={zh ? "zh-CN" : "en"} className={`${t.cls} min-w-0 text-balance`}>
+                  {t.sample[lang]}
+                </span>
+              </div>
+              <Copy value={t.cls} zh={zh} />
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="mt-12">
+        <h2 className="font-heading text-lg font-semibold">{zh ? "圆角" : "Radius"}</h2>
+        <p className="mt-1 mb-4 max-w-2xl text-[15px] text-pretty">
+          {zh ? "表面越深，圆角越大，见" : "Radius grows with depth: see "}
+          <Link to="/design/shape" className="text-foreground font-medium underline underline-offset-4">
+            {zh ? "形状与层级" : "Shape and elevation"}
+          </Link>
+          {zh ? "。" : "."}
+        </p>
+        <div className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 lg:grid-cols-6">
+          {RADII.map((r) => (
+            <div key={r.token} className="flex flex-col gap-2">
+              <div className={`bg-muted h-16 border ${r.token}`} />
+              <span className="flex items-center justify-between gap-1">
+                <code className="font-mono text-[11px]">
+                  {r.token} <span className="text-muted-foreground">{r.px}</span>
+                </code>
+                <Copy value={r.token} zh={zh} />
+              </span>
+              <span className="text-muted-foreground text-xs break-keep">{r.use[lang]}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section className="mt-12">
+        <h2 className="font-heading text-lg font-semibold">{zh ? "阴影" : "Shadow"}</h2>
+        <p className="mt-1 mb-4 max-w-2xl text-[15px] text-pretty">
+          {zh ? "标签页、滑块和浮起的表面有阴影；按钮、输入框和代码块没有。" : "Tabs, thumbs and floating surfaces cast a shadow; buttons, fields and code blocks don’t."}
+        </p>
+        <div className="bg-muted grid grid-cols-1 gap-6 rounded-xl p-5 sm:grid-cols-3">
+          {SHADOWS.map((s) => (
+            <div key={s.token} className="flex flex-col gap-2">
+              <div
+                className="bg-popover h-20 rounded-xl"
+                style={{ boxShadow: [s.ring ? ringShadow : "", `var(--${s.token})`].filter(Boolean).join(", ") }}
+              />
+              <span className="flex items-center justify-between gap-1">
+                <code className="font-mono text-[11px]">
+                  {s.token}
+                  {s.ring ? ", ring" : ""}
+                </code>
+                <Copy value={s.ring ? `${s.token} ring-1 ring-foreground/10` : s.token} zh={zh} />
+              </span>
+              <span className="text-muted-foreground text-xs break-keep">{s.use[lang]}</span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <FullRules />
+    </div>
+  )
+}

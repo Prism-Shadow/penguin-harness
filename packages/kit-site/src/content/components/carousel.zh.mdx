@@ -1,0 +1,265 @@
+---
+title: Carousel
+description: Slides that scroll sideways, one or a few at a time, by swipe or buttons.
+descriptionZh: "横向滚动的一组幻灯片，可滑动或用按钮翻页，一次一张或几张。"
+base: base
+component: true
+links:
+  doc: https://www.embla-carousel.com/get-started/react
+  api: https://www.embla-carousel.com/api
+---
+
+{/* en: sha256:77eff4a9d6b2 */}
+
+<ComponentPreview
+  name="carousel-demo"
+  previewClassName="h-80 sm:h-[32rem]"
+/>
+
+## 简介 \{#about\}
+
+Carousel 组件基于 [Embla Carousel](https://www.embla-carousel.com/) 库构建。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+`embla-carousel-autoplay` 这样的轮播插件是独立的包，需要你自己添加。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Carousel,
+  CarouselContent,
+  CarouselItem,
+  CarouselNext,
+  CarouselPrevious,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Carousel aria-label="Product photos">
+  <CarouselContent>
+    <CarouselItem>...</CarouselItem>
+    <CarouselItem>...</CarouselItem>
+    <CarouselItem>...</CarouselItem>
+  </CarouselContent>
+  <CarouselPrevious />
+  <CarouselNext />
+</Carousel>
+```
+
+给每个轮播加一个 `aria-label`，说明它展示的内容。除非给 `CarouselItem` 传入 `aria-label`，否则每张幻灯片会被播报为「1 of 5」这样的格式。
+
+## 组合 \{#composition\}
+
+按下面的结构组合出 `Carousel`：
+
+```text
+Carousel
+├── CarouselContent
+│   ├── CarouselItem
+│   └── CarouselItem
+├── CarouselPrevious
+└── CarouselNext
+```
+
+## 尺寸 \{#sizes\}
+
+在 `<CarouselItem />` 上用 `basis` 工具类设置每一项的尺寸。
+
+<ComponentPreview name="carousel-size" />
+
+```tsx showLineNumbers {4-6}
+// 33% of the carousel width.
+<Carousel>
+  <CarouselContent>
+    <CarouselItem className="basis-1/3">...</CarouselItem>
+    <CarouselItem className="basis-1/3">...</CarouselItem>
+    <CarouselItem className="basis-1/3">...</CarouselItem>
+  </CarouselContent>
+</Carousel>
+```
+
+```tsx showLineNumbers {4-6}
+// 50% on small screens and 33% on larger screens.
+<Carousel>
+  <CarouselContent>
+    <CarouselItem className="md:basis-1/2 lg:basis-1/3">...</CarouselItem>
+    <CarouselItem className="md:basis-1/2 lg:basis-1/3">...</CarouselItem>
+    <CarouselItem className="md:basis-1/2 lg:basis-1/3">...</CarouselItem>
+  </CarouselContent>
+</Carousel>
+```
+
+## 间距 \{#spacing\}
+
+项与项之间的间距，在 `<CarouselItem />` 上用 `pl-[VALUE]` 工具类，并在 `<CarouselContent />` 上用负值 `-ml-[VALUE]`。
+
+<ComponentPreview name="carousel-spacing" />
+
+```tsx showLineNumbers /-ml-4/ /pl-4/
+<Carousel>
+  <CarouselContent className="-ml-4">
+    <CarouselItem className="pl-4">...</CarouselItem>
+    <CarouselItem className="pl-4">...</CarouselItem>
+    <CarouselItem className="pl-4">...</CarouselItem>
+  </CarouselContent>
+</Carousel>
+```
+
+```tsx showLineNumbers /-ml-2/ /pl-2/ /md:-ml-4/ /md:pl-4/
+<Carousel>
+  <CarouselContent className="-ml-2 md:-ml-4">
+    <CarouselItem className="pl-2 md:pl-4">...</CarouselItem>
+    <CarouselItem className="pl-2 md:pl-4">...</CarouselItem>
+    <CarouselItem className="pl-2 md:pl-4">...</CarouselItem>
+  </CarouselContent>
+</Carousel>
+```
+
+## 方向 \{#orientation\}
+
+`orientation` 可选 `horizontal`（默认）或 `vertical`。
+
+<ComponentPreview
+  name="carousel-orientation"
+  previewClassName="h-[32rem]"
+/>
+
+```tsx showLineNumbers /vertical | horizontal/
+<Carousel orientation="vertical">
+  <CarouselContent>
+    <CarouselItem>...</CarouselItem>
+    <CarouselItem>...</CarouselItem>
+    <CarouselItem>...</CarouselItem>
+  </CarouselContent>
+</Carousel>
+```
+
+## 选项 \{#options\}
+
+把 `align`、`loop` 等 [Embla Carousel 选项](https://www.embla-carousel.com/api/options/)传给 `opts`。
+
+```tsx showLineNumbers {2-5}
+<Carousel
+  opts={{
+    align: "start",
+    loop: true,
+  }}
+>
+  <CarouselContent>
+    <CarouselItem>...</CarouselItem>
+    <CarouselItem>...</CarouselItem>
+    <CarouselItem>...</CarouselItem>
+  </CarouselContent>
+</Carousel>
+```
+
+## API \{#api\}
+
+用一个 state 和 `setApi` 属性拿到轮播 API 的实例。
+
+<ComponentPreview
+  name="carousel-api"
+  previewClassName="sm:h-[32rem]"
+/>
+
+```tsx showLineNumbers {1,4,22}
+import { type CarouselApi } from "@prismshadow/penguin-kit"
+
+export function Example() {
+  const [api, setApi] = React.useState<CarouselApi>()
+  const [current, setCurrent] = React.useState(0)
+  const [count, setCount] = React.useState(0)
+
+  React.useEffect(() => {
+    if (!api) {
+      return
+    }
+
+    setCount(api.scrollSnapList().length)
+    setCurrent(api.selectedScrollSnap() + 1)
+
+    api.on("select", () => {
+      setCurrent(api.selectedScrollSnap() + 1)
+    })
+  }, [api])
+
+  return (
+    <Carousel setApi={setApi}>
+      <CarouselContent>
+        <CarouselItem>...</CarouselItem>
+        <CarouselItem>...</CarouselItem>
+        <CarouselItem>...</CarouselItem>
+      </CarouselContent>
+    </Carousel>
+  )
+}
+```
+
+## 事件 \{#events\}
+
+要在切换时做出响应，在 `setApi` 拿到的 API 实例上监听事件。
+
+```tsx showLineNumbers {1,4-14,16}
+import { type CarouselApi } from "@prismshadow/penguin-kit"
+
+export function Example() {
+  const [api, setApi] = React.useState<CarouselApi>()
+
+  React.useEffect(() => {
+    if (!api) {
+      return
+    }
+
+    api.on("select", () => {
+      // Do something on select.
+    })
+  }, [api])
+
+  return (
+    <Carousel setApi={setApi}>
+      <CarouselContent>
+        <CarouselItem>...</CarouselItem>
+        <CarouselItem>...</CarouselItem>
+        <CarouselItem>...</CarouselItem>
+      </CarouselContent>
+    </Carousel>
+  )
+}
+```
+
+事件的用法详见 [Embla Carousel 文档](https://www.embla-carousel.com/api/events/)。
+
+## 插件 \{#plugins\}
+
+把 Embla 插件（比如自动播放）传给 `plugins`。
+
+```tsx showLineNumbers {1,6-10} fragment
+import Autoplay from "embla-carousel-autoplay"
+
+export function Example() {
+  return (
+    <Carousel
+      plugins={[
+        Autoplay({
+          delay: 2000,
+        }),
+      ]}
+    >
+      // ...
+    </Carousel>
+  )
+}
+```
+
+<ComponentPreview
+  name="carousel-plugin"
+  previewClassName="sm:h-[32rem]"
+/>
+
+## API 参考 \{#api-reference\}
+
+属性和插件详见 [Embla Carousel 文档](https://www.embla-carousel.com/api/)。

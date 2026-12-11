@@ -1,0 +1,301 @@
+---
+title: Questionnaire
+description: Questions the agent asks one at a time, with the answers sent back as one reply.
+descriptionZh: "Agent 逐题提问，答完后作为一条回复发回。"
+base: base
+component: true
+---
+
+{/* en: sha256:8cb40c4f1736 */}
+
+<ComponentPreview
+  align="end"
+  name="questionnaire-demo"
+  previewClassName="min-h-[560px] p-4 sm:p-8"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import {
+  Questionnaire,
+  QuestionnaireActions,
+  QuestionnaireChoice,
+  QuestionnaireChoiceDescription,
+  QuestionnaireChoices,
+  QuestionnaireDescription,
+  QuestionnaireError,
+  QuestionnaireInput,
+  QuestionnaireItem,
+  QuestionnaireNext,
+  QuestionnairePrevious,
+  QuestionnaireProgress,
+  QuestionnaireSkip,
+  QuestionnaireSubmit,
+  QuestionnaireTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+const items = [
+  {
+    name: "direction",
+    required: true,
+    prompt: "What should we prototype next?",
+    description: "Choose a direction or write your own.",
+    choices: [
+      {
+        value: "delegation",
+        label: "Delegation",
+        description: "Show how work moves to a specialist.",
+      },
+      {
+        value: "questions",
+        label: "Question prompts",
+        description: "Show choices while the interface waits.",
+      },
+      { value: "both", label: "Both together" },
+    ],
+    input: { label: "Another answer", placeholder: "Type another answer…" },
+  },
+  {
+    name: "detail",
+    required: false,
+    prompt: "How much detail should it include?",
+    description: "Skip this if you are not sure yet.",
+    choices: [
+      { value: "focused", label: "Focused" },
+      { value: "complete", label: "Complete flow" },
+    ],
+  },
+] as const
+```
+
+问题集合只定义一次：传给 `Questionnaire`，让进度、操作和快捷键在服务端渲染；再把它映射成各个部件。
+
+```tsx fragment
+<Questionnaire items={items} onSubmit={handleSubmit}>
+  <QuestionnaireProgress />
+  {items.map((question) => (
+    <QuestionnaireItem
+      key={question.name}
+      name={question.name}
+      required={question.required}
+    >
+      <QuestionnaireTitle>{question.prompt}</QuestionnaireTitle>
+      <QuestionnaireDescription>
+        {question.description}
+      </QuestionnaireDescription>
+      <QuestionnaireChoices>
+        {question.choices.map((choice) => (
+          <QuestionnaireChoice key={choice.value} value={choice.value}>
+            <span className="font-medium">{choice.label}</span>
+            {"description" in choice ? (
+              <QuestionnaireChoiceDescription>
+                {choice.description}
+              </QuestionnaireChoiceDescription>
+            ) : null}
+          </QuestionnaireChoice>
+        ))}
+        {"input" in question ? (
+          <QuestionnaireInput
+            aria-label={question.input.label}
+            placeholder={question.input.placeholder}
+          />
+        ) : null}
+      </QuestionnaireChoices>
+      <QuestionnaireError />
+    </QuestionnaireItem>
+  ))}
+  <QuestionnaireActions>
+    <QuestionnairePrevious />
+    <QuestionnaireSkip />
+    <QuestionnaireNext />
+    <QuestionnaireSubmit />
+  </QuestionnaireActions>
+</Questionnaire>
+```
+
+```tsx
+function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  event.preventDefault()
+  const answers = new FormData(event.currentTarget)
+  // answers.get("direction"), answers.getAll(...) for multiple items.
+}
+```
+
+## 组合 \{#composition\}
+
+```text
+Questionnaire
+├── QuestionnaireProgress
+├── QuestionnaireItem
+│   ├── QuestionnaireTitle
+│   ├── QuestionnaireDescription
+│   ├── QuestionnaireChoices
+│   │   ├── QuestionnaireChoice
+│   │   │   └── QuestionnaireChoiceDescription
+│   │   └── QuestionnaireInput
+│   └── QuestionnaireError
+└── QuestionnaireActions
+    ├── QuestionnairePrevious
+    ├── QuestionnaireSkip
+    ├── QuestionnaireNext
+    └── QuestionnaireSubmit
+```
+
+Questionnaire 负责在问题间切换、校验答案和显示进度。关闭、保存和发送答案留给你的应用。
+
+## 服务端渲染 \{#server-rendering\}
+
+传入 `items`，当前问题、进度、操作和答案快捷键就能在服务端渲染。完整行为见 [headless Questionnaire](https://ui.shadcn.com/docs/react/questionnaire)。
+
+## 多选 \{#multiple-selection\}
+
+问题可以选多个固定答案时，用 `multiple`。
+
+<ComponentPreview
+  align="end"
+  name="questionnaire-multiple"
+  previewClassName="min-h-[420px] p-4 sm:p-8"
+/>
+
+## 自由填写 \{#freeform-answer\}
+
+允许用户给出其他答案时，把 `QuestionnaireInput` 和固定选项组合使用。
+
+<ComponentPreview
+  align="end"
+  name="questionnaire-freeform"
+  previewClassName="min-h-[420px] p-4 sm:p-8"
+/>
+
+## 显式跳过 \{#explicit-skip\}
+
+对可以不答的问题，加上 `QuestionnaireSkip`。
+
+<ComponentPreview
+  align="end"
+  name="questionnaire-skip"
+  previewClassName="min-h-[520px] p-4 sm:p-8"
+/>
+
+## 快捷键 \{#shortcuts\}
+
+用 `shortcuts` 给每个答案分配一个字母键或数字键。
+
+<ComponentPreview
+  align="end"
+  name="questionnaire-shortcuts"
+  previewClassName="min-h-[480px] p-4 sm:p-8"
+/>
+
+## 自定义校验 \{#custom-validation\}
+
+把受控导航和 Zod 等外部 schema 结合起来，回到不合格的问题并显示错误。
+
+<ComponentPreview
+  align="end"
+  name="questionnaire-validation"
+  previewClassName="min-h-[520px] p-4 sm:p-8"
+/>
+
+## 受控 \{#controlled\}
+
+由宿主状态控制当前问题，例如回到没通过校验的问题。
+
+<ComponentPreview
+  align="end"
+  name="questionnaire-controlled"
+  previewClassName="min-h-[520px] p-4 sm:p-8"
+/>
+
+## 恢复 \{#resume\}
+
+恢复保存的当前问题和默认答案，再把改动重置回保存时的状态。
+
+<ComponentPreview
+  align="end"
+  name="questionnaire-resume"
+  previewClassName="min-h-[520px] p-4 sm:p-8"
+/>
+
+## 条件问题 \{#conditional-items\}
+
+禁用与用户之前的回答不相关的问题。
+
+<ComponentPreview
+  align="end"
+  name="questionnaire-conditional"
+  previewClassName="min-h-[520px] p-4 sm:p-8"
+/>
+
+## 导航状态 \{#navigation-state\}
+
+读取每道题的状态，在有答案之前让「下一题」保持禁用。
+
+<ComponentPreview
+  align="end"
+  name="questionnaire-navigation-state"
+  previewClassName="min-h-[480px] p-4 sm:p-8"
+/>
+
+## 自定义进度 \{#custom-progress\}
+
+用 Progress 的 render state 搭建自定义进度指示器。
+
+<ComponentPreview
+  align="end"
+  name="questionnaire-progress"
+  previewClassName="min-h-[520px] p-4 sm:p-8"
+/>
+
+## 动画 \{#animated-items\}
+
+给当前问题加动画，进度和导航保持不动。
+
+<ComponentPreview
+  align="end"
+  name="questionnaire-animated"
+  previewClassName="min-h-[520px] p-4 sm:p-8"
+/>
+
+## 卡片 \{#card\}
+
+把标题和描述渲染进 Card 的插槽；它们仍是 fieldset 的 legend 和描述。
+
+<ComponentPreview
+  align="end"
+  name="questionnaire-card"
+  previewClassName="min-h-[560px] p-4 sm:p-8"
+/>
+
+## 对话框 \{#dialog\}
+
+把 Questionnaire 放进 Dialog。关闭由对话框负责。
+
+<ComponentPreview
+  name="questionnaire-dialog"
+  previewClassName="min-h-[320px] p-4 sm:p-8"
+/>
+
+## 无障碍 \{#accessibility\}
+
+`QuestionnaireItem` 渲染为 `fieldset`，`QuestionnaireTitle` 渲染为它的 `legend`。
+
+- 按「下一题」后，焦点移到新问题；出错时移到第一个答案。
+- 给 `QuestionnaireInput` 一个可见标签或 `aria-label`；占位文字不能代替标签。
+
+键盘行为见 [Questionnaire 无障碍指南](https://ui.shadcn.com/docs/react/questionnaire#accessibility)。
+
+## 无样式版本 \{#unstyled\}
+
+`Questionnaire` 的行为来自 `@shadcn/react` 包。要配合自己的结构和样式直接使用它，见 @shadcn/react 下的 [Questionnaire](https://ui.shadcn.com/docs/react/questionnaire)。
+
+## API 参考 \{#api-reference\}
+
+各部件的 props、data 属性和 render state 见 [@shadcn/react Questionnaire](https://ui.shadcn.com/docs/react/questionnaire#api-reference) 页面。带样式的组件继承对应无样式部件的 props。导航组件还接受 Button 的 `size` 和 `variant` props；`QuestionnaireActions` 是只在带样式版本中提供的布局辅助组件。

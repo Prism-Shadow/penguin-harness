@@ -1,0 +1,58 @@
+---
+title: Staged Progress
+description: One progress bar for a job that runs in a few stages.
+descriptionZh: "用一条进度条显示分阶段运行的任务。"
+base: base
+component: true
+---
+
+{/* en: sha256:eeeb239c6ceb */}
+
+
+<ComponentPreview name="staged-progress-demo" />
+
+用于自动走完各个阶段的任务，比如安装。需要人一步步操作的流程，用 [Stepper](/docs/components/stepper)。始终传入 `aria-label`，并用 `aria-valuetext` 以文字说明当前阶段。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { StagedProgress, StagedProgressStage } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<StagedProgress value={1} stageValue={0.64} aria-label="Install" aria-valuetext="Downloading">
+  <StagedProgressStage />
+  <StagedProgressStage weight={3} />
+  <StagedProgressStage />
+</StagedProgress>
+```
+
+`weight` 设置一个阶段在进度条中的占比，耗时长的下载可以占大部分。
+
+## 状态 \{#status\}
+
+没有 `stageValue` 时，当前阶段会闪动。任务在等用户（比如选择模型）时，`status="waiting"` 让当前阶段保持为空。`status="stopped"` 用警告色标出出错的位置。
+
+<ComponentPreview name="staged-progress-status" />
+
+## API 参考 \{#api-reference\}
+
+### StagedProgress
+
+| 属性             | 类型                                  | 默认值     | 说明                                               |
+| ---------------- | ------------------------------------- | ----------- | --------------------------------------------------------- |
+| `value`          | `number`                              | -           | 进行中阶段的索引；完成后为阶段总数。 |
+| `stageValue`     | `number`                              | -           | 当前阶段的进度，从 0 到 1。                |
+| `status`         | `"running" \| "waiting" \| "stopped"` | `"running"` | 当前阶段的状态。                          |
+| `aria-label`     | `string`                              | -           | 进度条的名称。                                           |
+| `aria-valuetext` | `string`                              | -           | 用文字说明的阶段。                                       |
+
+### StagedProgressStage
+
+| 属性     | 类型     | 默认值 | 说明                              |
+| -------- | -------- | ------- | ---------------------------------------- |
+| `weight` | `number` | `1`     | 阶段在进度条中的占比。            |

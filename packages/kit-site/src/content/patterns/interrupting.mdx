@@ -1,0 +1,71 @@
+---
+title: Interrupt and retry
+titleZh: 中断与重试
+description: Give each way of stepping in its own control, and say what was kept.
+descriptionZh: 每种介入方式各有各的控件，并说明保留了什么。
+covers: Stop, steer, cancel a call, reconnect, retry
+coversZh: 停止、引导、取消调用、重新连接、重试
+group: agent
+order: 8
+---
+
+<Hero name="interrupting" />
+
+## Guidelines
+
+<Guidelines>
+
+- Esc stops the run, and the line it leaves says what was kept.
+- A message sent mid-run waits for the next step; show it as queued until then.
+- Let the person cancel one slow call without stopping the run.
+- After a reconnect, mark what ran while the person was away, and never run it again.
+- Retry from the step that failed, with everything before it kept.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="interrupt-stop-said">
+
+The person sees the edit stayed, and the run picks up after it.
+
+</Do>
+<Dont art="interrupt-stop-bare">
+
+Nothing said the edit stayed, so the person asked for it again and it was made twice.
+
+</Dont>
+<Do art="interrupt-steer-queued">
+
+The message is marked as waiting for the step to end.
+
+</Do>
+<Dont art="interrupt-steer-sent">
+
+The message looks delivered while the agent works on without it.
+
+</Dont>
+<Do art="interrupt-cancel-call">
+
+One slow call can be cancelled and the run goes on.
+
+</Do>
+<Dont art="interrupt-cancel-none">
+
+To end one call, the person has to stop the whole run.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Tool calls](/patterns/tool-calls)
+- [Review and undo](/patterns/review-and-undo)
+- [Notifications](/patterns/notification-hierarchy)
+- [Prompt Input](/docs/components/prompt-input)
+- [Tool](/docs/components/tool)
+
+## Code
+
+<PatternCode example="pattern-interrupt-stop" label="Stop and continue" />

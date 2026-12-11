@@ -1,0 +1,126 @@
+---
+title: Typography
+description: Styles for headings, body text, lists, quotes, tables and code.
+descriptionZh: "标题、正文、列表、引用、表格和代码的排版样式。"
+base: base
+component: true
+---
+
+Copy the classes below onto your own elements. For HTML you don't write by hand, such as rendered Markdown, wrap it in [`Typography`](#components).
+
+<ComponentPreview
+  name="typography-demo"
+  className="[&_.preview]:h-auto!"
+  hideCode
+/>
+
+## h1
+
+<ComponentPreview name="typography-h1" />
+
+## h2
+
+<ComponentPreview name="typography-h2" />
+
+## h3
+
+<ComponentPreview name="typography-h3" />
+
+## h4
+
+<ComponentPreview name="typography-h4" />
+
+## p
+
+<ComponentPreview name="typography-p" />
+
+## blockquote
+
+Italic in English; Chinese stays upright, since it has no italic.
+
+<ComponentPreview name="typography-blockquote" />
+
+## table
+
+<ComponentPreview name="typography-table" />
+
+## list
+
+<ComponentPreview name="typography-list" />
+
+## Inline Code
+
+<ComponentPreview name="typography-inline-code" />
+
+## Lead
+
+<ComponentPreview name="typography-lead" />
+
+## Large
+
+<ComponentPreview name="typography-large" />
+
+## Small
+
+<ComponentPreview name="typography-small" />
+
+## Muted
+
+<ComponentPreview name="typography-muted" />
+
+## Long Text
+
+To cut a long paragraph after a few lines, with "Show more", use [Clamped Text](/docs/components/clamped-text).
+
+## Components
+
+```tsx showLineNumbers
+import {
+  Heading,
+  InlineCode,
+  Text,
+  Typography,
+} from "@prismshadow/penguin-kit"
+```
+
+### Typography
+
+`Typography` applies the styles on this page to the plain HTML inside it. A class on a child still wins, and kit components keep their own look. [Markdown](/docs/components/markdown) renders into it.
+
+<ComponentPreview name="typography-prose" previewClassName="h-auto" />
+
+Use `size="sm"` for a chat message.
+
+### Heading and Text
+
+`Heading` renders an `h1` to `h6`. `Text` renders a `p`; its `variant` is `default`, `lead`, `large`, `small`, `muted` or `caption`. Both take `render` to use another element; a heading keeps its level for screen readers.
+
+<ComponentPreview name="typography-heading-text" previewClassName="h-auto" />
+
+## API Reference
+
+### Typography
+
+| Prop        | Type                | Default     | Description                                          |
+| ----------- | ------------------- | ----------- | ---------------------------------------------------- |
+| `size`      | `"default" \| "sm"` | `"default"` | 15px reading text, or 14px for a chat message.       |
+| `render`    | `React.ReactElement` | -          | The element to render, such as `<article />`.        |
+| `className` | `string`            | -           | Additional classes to apply to the box.              |
+
+### Heading
+
+| Prop     | Type                          | Default | Description                                  |
+| -------- | ----------------------------- | ------- | -------------------------------------------- |
+| `level`  | `1 \| 2 \| 3 \| 4 \| 5 \| 6` | `2`     | The size, and the `h<level>` element.        |
+| `render` | `React.ReactElement`          | -       | Another element with the same look.          |
+
+### Text
+
+| Prop      | Type                                                                  | Default     | Description                     |
+| --------- | --------------------------------------------------------------------- | ----------- | ------------------------------- |
+| `variant` | `"default" \| "lead" \| "large" \| "small" \| "muted" \| "caption"` | `"default"` | The text role.                  |
+| `render`  | `React.ReactElement`                                                  | -           | Another element, such as `<span />`. |
+
+### InlineCode
+
+A `code` element. It accepts the props of `code`.

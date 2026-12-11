@@ -1,0 +1,122 @@
+---
+title: Stat
+description: One reading, such as a count, a spend or a duration, with its label and a line of detail.
+descriptionZh: "一个读数，例如数量、花费或时长，带标签和一行说明。"
+base: base
+component: true
+---
+
+<ComponentPreview name="stat-demo" />
+
+A stat is not a control. To link to more detail, put a link or a button in `StatAction` or the description.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Stat,
+  StatAction,
+  StatDescription,
+  StatLabel,
+  StatUnit,
+  StatValue,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Stat>
+  <StatLabel>Spend</StatLabel>
+  <StatValue>
+    $30.62<StatUnit>of $50</StatUnit>
+  </StatValue>
+  <StatDescription>Last 7 days</StatDescription>
+</Stat>
+```
+
+## Composition
+
+```text
+StatGroup
+└── Stat
+    ├── StatLabel
+    ├── StatValue
+    │   └── StatUnit
+    ├── StatAction
+    └── StatDescription
+```
+
+`StatGroup` fits as many columns as it can, each at least 12rem wide. Set `--stat-min` to change the width.
+
+## Outline and Action
+
+`variant="outline"` puts the stat in its own tile. `StatAction` puts a trend badge or a link at its top-right. In a trend badge, color only the icon.
+
+<ComponentPreview name="stat-action" />
+
+## Plain
+
+Without a variant, a stat has no box. Use it for a row of readings inside a card or a header.
+
+<ComponentPreview name="stat-plain" />
+
+## Status Color
+
+To mark a value as good or bad, such as failed runs, add a status color class to `StatValue`, like `text-destructive`. Say it in the description too; color alone is not enough.
+
+<ComponentPreview name="stat-card" />
+
+## Stat Chip
+
+`StatChip` is an icon and a value, for a row of small readings such as a reply's tokens, speed and cost. Its `label` is the tooltip and the accessible name.
+
+<ComponentPreview name="stat-chip" />
+
+## Animated Values
+
+To count up to a new value, put an [Animated Number](/docs/components/animated-number) in `StatValue`.
+
+## API Reference
+
+### Stat
+
+| Prop        | Type                     | Default     | Description                                  |
+| ----------- | ------------------------ | ----------- | -------------------------------------------- |
+| `variant`   | `"default" \| "outline"` | `"default"` | `outline` sets the stat in its own tile.     |
+| `className` | `string`                 | -           | Additional classes to apply to the stat.     |
+
+### StatGroup
+
+| Prop        | Type     | Default | Description                               |
+| ----------- | -------- | ------- | ----------------------------------------- |
+| `className` | `string` | -       | Additional classes to apply to the group. |
+
+### StatLabel
+
+What the reading is, with an optional icon. Long text truncates and shows in full in a tooltip.
+
+### StatValue
+
+The value. In a narrow stat it shrinks instead of wrapping, and a `StatUnit` moves to the next line.
+
+### StatUnit
+
+A unit or a suffix after the number, smaller and muted.
+
+### StatAction
+
+A badge or a button at the top-right of the stat.
+
+### StatDescription
+
+One muted line under the value.
+
+### StatChip
+
+| Prop        | Type     | Default | Description                                               |
+| ----------- | -------- | ------- | --------------------------------------------------------- |
+| `label`     | `string` | -       | What the reading is: the tooltip and the accessible name. |
+| `className` | `string` | -       | Additional classes to apply to the chip.                  |

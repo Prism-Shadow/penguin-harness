@@ -1,0 +1,170 @@
+---
+title: Date Picker
+description: Picks a date, a range or a time in a field that opens a calendar.
+descriptionZh: "在点开日历的字段里选日期、日期范围或时间。"
+base: base
+component: true
+---
+
+<ComponentPreview name="date-picker-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+The examples format dates with `toLocaleDateString`, in the language `useKitLocale()` returns. The range example also takes `addDays` from `date-fns`: install it if you copy that one.
+
+## Usage
+
+```tsx showLineNumbers title="components/example-date-picker.tsx"
+"use client"
+
+import * as React from "react"
+import { CalendarIcon } from "lucide-react"
+
+import { cn } from "@prismshadow/penguin-kit"
+import { Button } from "@prismshadow/penguin-kit"
+import { Calendar } from "@prismshadow/penguin-kit"
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@prismshadow/penguin-kit"
+
+export function DatePickerDemo() {
+  const [date, setDate] = React.useState<Date>()
+
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={
+          <Button
+            variant="outline"
+            data-empty={!date}
+            className="justify-start text-left font-normal data-[empty=true]:text-muted-foreground"
+          />
+        }
+      >
+        <CalendarIcon />
+        {date ? date.toLocaleDateString(undefined, { dateStyle: "medium" }) : <span>Pick a date</span>}
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-0">
+        <Calendar mode="single" selected={date} onSelect={setDate} />
+      </PopoverContent>
+    </Popover>
+  )
+}
+```
+
+See the [React DayPicker](https://react-day-picker.js.org) documentation for more information.
+
+## Composition
+
+Build a date picker from `Popover` and `Calendar`, or use the ready-made [`DatePicker`](#datepicker-field) field.
+
+```text
+Popover
+├── PopoverTrigger
+└── PopoverContent
+    └── Calendar
+```
+
+When the popover opens, focus goes to the selected day, or today. Pass `initialFocus={false}` to `PopoverContent` to leave it on the trigger. Give `PopoverContent` an `aria-label` such as "Choose a date", since it has no visible title.
+
+## Basic
+
+<ComponentPreview name="date-picker-basic" />
+
+## Range Picker
+
+<ComponentPreview name="date-picker-range" />
+
+## Month and Year Dropdowns
+
+Set `captionLayout="dropdown"` on `Calendar` to jump to a month or year far from today.
+
+<ComponentPreview name="date-picker-dob" />
+
+## Input
+
+Type a date, or pick it from the calendar. Press the Down arrow to open the calendar.
+
+<ComponentPreview name="date-picker-input" />
+
+## Time Picker
+
+Pair the date with a time input for a moment in a day.
+
+<ComponentPreview name="date-picker-time" />
+
+## Natural Language Picker
+
+Type a phrase such as “tomorrow” or “next friday” and the field shows the date it means. The example reads a few phrases itself; use a library such as `chrono-node` for more.
+
+<ComponentPreview name="date-picker-natural-language" />
+
+## DatePicker field
+
+`DatePicker`, not in shadcn/ui, is a ready-made field for a date, a range, a time, or a date and time. Its value is a local string with no time zone, in the format the table shows. It is `""` when empty (`{ from: "", to: "" }` for a range).
+
+| `mode` | Value | Picking |
+| --- | --- | --- |
+| `"single"` (default) | `YYYY-MM-DD` | Pressing a day picks it and closes. |
+| `"range"` | `{ from, to }`, both `YYYY-MM-DD` | Nothing changes until Apply. |
+| `"time"` | `HH:mm` | Scroll the wheels, or type `1430` for 14:30. |
+| `"datetime"` | `YYYY-MM-DDTHH:mm` | A calendar, with the time below it. |
+
+```tsx
+import { DatePicker } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<DatePicker defaultValue="2026-07-03" onValueChange={(date) => console.log(date)} min="2026-06-30" />
+```
+
+<ComponentPreview name="date-picker-field" />
+
+## Modes
+
+<ComponentPreview name="date-picker-modes" />
+
+Times show as 2:30 PM or 14:30 depending on the language; set `hourCycle` to choose. `minuteStep` sets the minutes between choices. `min` and `max` use the mode's format and are inclusive; days outside them are disabled.
+
+## Time wheels
+
+Use `TimeWheels` on its own to show a time picker inline. Use the arrow keys, or type digits, to set each wheel.
+
+<ComponentPreview name="time-wheels-demo" />
+
+<ComponentPreview name="time-wheels-12h" />
+
+## API Reference
+
+### DatePicker
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `mode` | `"single" \| "range" \| "time" \| "datetime"` | `"single"` | What is picked; sets the value's format. |
+| `value` | `string` (`DatePickerRange` for `range`) | - | The controlled value. |
+| `defaultValue` | `string` (`DatePickerRange` for `range`) | empty | The initial value when uncontrolled. |
+| `onValueChange` | `(value) => void` | - | Called with the new value. |
+| `min`, `max` | `string` | - | The first and last values that may be picked, in the mode's format. |
+| `minuteStep` | `number` | `1` | Minutes between choices, for `time` and `datetime`. |
+| `hourCycle` | `"h12" \| "h23"` | the language's | 12- or 24-hour time, for `time` and `datetime`. |
+| `placeholder` | `string` | "Pick a date", … | Shown while empty. |
+| `clearable` | `boolean` | `true` unless `required` | Shows the clear button while there is a value. |
+| `name` | `string` | - | Posts the value in a form (a range as `from..to`). |
+| `open`, `defaultOpen`, `onOpenChange` | - | - | The popover's state, as on `Popover`. |
+| `align` | `"start" \| "center" \| "end"` | `"start"` | Where the popover opens against the trigger. |
+| `id`, `disabled`, `required`, `aria-*` | - | - | Passed to the trigger, so `FieldLabel htmlFor` works. |
+
+### TimeWheels
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value`, `defaultValue` | `string` (`HH:mm`) | `"00:00"` | The time. |
+| `onValueChange` | `(value: string) => void` | - | Called on every turn of a wheel. |
+| `hourCycle` | `"h12" \| "h23"` | the language's | The clock face. |
+| `minuteStep` | `number` | `1` | Minutes between choices. |
+| `autoFocus` | `boolean` | `false` | Focuses the hour wheel on mount. |
+| `onEnter` | `() => void` | - | Called when Enter is pressed on a wheel. |

@@ -1,0 +1,96 @@
+---
+title: Status
+description: A state as an icon and a word, a dot, or an icon alone.
+descriptionZh: "用图标加文字、圆点或单独图标表示的状态。"
+base: base
+component: true
+---
+
+{/* en: sha256:db59e9b98397 */}
+
+
+<ComponentPreview name="status-demo" />
+
+只有标记带颜色，文字保持弱化。每种状态的形状也不同，没有颜色也能分辨。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Status } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Status status="error">Failed to start</Status>
+```
+
+不传 children 时，它以应用的语言显示该状态的默认文字，比如「失败」。修改这些文字见[多语言](/docs/i18n)。
+
+## 组合 \{#composition\}
+
+```text
+Status
+├── StatusIcon | StatusDot
+└── StatusLabel
+```
+
+要自己排列标记和文字，就传入各个部件。它们从外层的 `Status` 取得状态。
+
+<ComponentPreview name="status-compose" />
+
+## 圆点 \{#dot\}
+
+需要更低调的标记时（比如机器列表），用 `variant="dot"`。运行中的圆点会闪动。单独使用时，`StatusDot` 可以标记未读：用 `text-foreground` 涂成墨色，因为未读不是一种状态；旁边没有文字说明含义时，给它加 `aria-label`。
+
+<ComponentPreview name="status-dot" />
+
+## 图标配文字 \{#icon-beside-a-label\}
+
+旁边的文字已经说明状态时，`StatusIcon` 不加 `aria-label`，屏幕阅读器会跳过它。
+
+<ComponentPreview name="status-icon" />
+
+## 单独的图标 \{#icon-alone\}
+
+旁边没有文字的图标需要 `aria-label`，以及内容相同的工具提示。
+
+<ComponentPreview name="status-alone" />
+
+## API 参考 \{#api-reference\}
+
+`RunStatus` 的取值是 `"running" | "pending" | "success" | "warning" | "error" | "stopped" | "idle"`。
+
+### Status
+
+| 属性        | 类型                | 默认值  | 说明                                                   |
+| ----------- | ------------------- | -------- | ------------------------------------------------------------- |
+| `status`    | `RunStatus`         | `"idle"` | 要显示的状态。                                            |
+| `variant`   | `"icon" \| "dot"`   | `"icon"` | 没有元素子节点时渲染的标记。          |
+| `children`  | `ReactNode`         | -        | 字符串替换文字；元素替换标记和文字。   |
+| `className` | `string`            | -        | 加在状态上的额外 class。                    |
+
+### StatusIcon
+
+| 属性         | 类型        | 默认值 | 说明                                                         |
+| ------------ | ----------- | ------- | ------------------------------------------------------------------- |
+| `status`     | `RunStatus` | -       | 状态。默认取外层 `Status` 的状态，没有则为 `"idle"`。   |
+| `aria-label` | `string`    | -       | 图标的名称。不传时，辅助技术会忽略这个图标。  |
+| `className`  | `string`    | -       | 加在图标上的额外 class。                            |
+
+### StatusDot
+
+| 属性         | 类型        | 默认值 | 说明                                                         |
+| ------------ | ----------- | ------- | ------------------------------------------------------------------- |
+| `status`     | `RunStatus` | -       | 状态。默认取外层 `Status` 的状态，没有则为 `"idle"`。   |
+| `aria-label` | `string`    | -       | 圆点的名称。不传时，辅助技术会忽略这个圆点。    |
+| `className`  | `string`    | -       | 加在圆点上的额外 class。                             |
+
+### StatusLabel
+
+| 属性        | 类型        | 默认值 | 说明                                         |
+| ----------- | ----------- | ------- | --------------------------------------------------- |
+| `children`  | `ReactNode` | -       | 文字。默认是组件库为该状态提供的文字。 |
+| `className` | `string`    | -       | 加在标签上的额外 class。           |

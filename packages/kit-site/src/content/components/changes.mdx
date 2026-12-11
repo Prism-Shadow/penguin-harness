@@ -1,0 +1,100 @@
+---
+title: Changes
+description: The card that lists the files a task touched, with what changed in each.
+descriptionZh: "列出一次任务改动过的文件及每个文件改了什么的卡片。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="changes-demo"
+  previewClassName="h-auto"
+/>
+
+Show `Changes` at the end of a task. If a row opens the file, end it with a `ChangesItemHint` such as "Preview", not a chevron.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Changes,
+  ChangesHeader,
+  ChangesItem,
+  ChangesItemIcon,
+  ChangesList,
+  ChangesPath,
+  ChangesStat,
+  ChangesTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Changes>
+  <ChangesHeader>
+    <FileDiffIcon />
+    <ChangesTitle>3 files changed</ChangesTitle>
+  </ChangesHeader>
+  <ChangesList foldAt={3}>
+    <ChangesItem>
+      <ChangesItemIcon>
+        <FilePenIcon />
+      </ChangesItemIcon>
+      <ChangesPath path="app/api/chat/route.ts" />
+      <ChangesStat additions={24} deletions={6} />
+    </ChangesItem>
+  </ChangesList>
+</Changes>
+```
+
+## Composition
+
+```text
+Changes
+├── ChangesHeader
+│   ├── ChangesTitle
+│   └── ChangesAction
+└── ChangesList
+    └── ChangesItem
+        ├── ChangesItemIcon
+        ├── ChangesPath
+        ├── ChangesStat
+        └── ChangesItemHint
+```
+
+## Long paths
+
+A long path, like the second one above, is shortened from the directory first, so the file name stays visible. Hover to see the full path.
+
+## API Reference
+
+### ChangesList
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `foldAt` | `number` | - | Rows shown before the rest fold behind a "Show N more" row. |
+| `defaultOpen` | `boolean` | `false` | Start unfolded. |
+
+### ChangesItem
+
+A row. Pass `render={<button />}` or `render={<a href="…" />}` when it opens the file.
+
+### ChangesPath
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `path` | `string` | - | The file's path. |
+
+### ChangesStat
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `additions` | `number` | `0` | Lines added. Hidden at zero. |
+| `deletions` | `number` | `0` | Lines removed. Hidden at zero. |
+
+### ChangesHeader, ChangesTitle, ChangesAction, ChangesItemIcon, ChangesItemHint
+
+`ChangesAction` holds one button at the end of the header. With a mouse, `ChangesItemHint` shows only on hover or focus. On touch screens it always shows.

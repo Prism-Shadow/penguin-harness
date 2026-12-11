@@ -1,0 +1,80 @@
+---
+title: Plan preview
+titleZh: 计划预览
+description: Show the plan before the agent acts, and let the person change it before saying yes.
+descriptionZh: Agent 动手前先给出计划，用户可以先改再批准。
+covers: Steps and files, approval, revisions, progress
+coversZh: 步骤和文件、批准、修改、进度
+group: agent
+order: 6
+---
+
+{/* en: sha256:08b1b4f4aaf9 */}
+
+<Hero name="plan-preview" />
+
+<Anatomy title="待批准">
+
+1. 步骤
+2. 将改动的文件
+3. 批准之前什么都不改
+4. 编辑、继续规划，或批准并选好接下来怎么运行
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 改动任何文件之前，先列出步骤和它们会改的文件。
+- 批准之前，用户可以直接改计划，或附上意见退回。
+- 每个批准按钮都写明 Agent 接下来怎么运行：编辑前是否还要询问。
+- Agent 修改计划后，标出改了哪些步骤。
+- 运行时，在计划自己的步骤上逐项打勾。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="plan-approve-named">
+
+用户批准时就选好了 Agent 接下来怎么运行。
+
+</Do>
+<Dont art="plan-approve-plain">
+
+「确定」没说编辑前还问不问。
+
+</Dont>
+<Do art="plan-revised-marked">
+
+用户只需要读改过的地方。
+
+</Do>
+<Dont art="plan-revised-unmarked">
+
+没标出改了什么，用户又提了一遍第 2 步已经做到的事。
+
+</Dont>
+<Do art="plan-running-steps">
+
+用户看得到 Agent 正在第几步。
+
+</Do>
+<Dont art="plan-running-spinner">
+
+一开始运行，批准过的计划就不见了。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [计划 Plan](/docs/components/plan)
+- [权限模式](/patterns/permission-modes)
+- [审阅与撤销](/patterns/review-and-undo)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-plan-preview" label="等待批准的计划" />

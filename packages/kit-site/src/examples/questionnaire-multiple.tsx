@@ -1,0 +1,76 @@
+"use client"
+
+import * as React from "react"
+import { toast } from "@prismshadow/penguin-kit"
+
+import {
+  Questionnaire,
+  QuestionnaireActions,
+  QuestionnaireChoice,
+  QuestionnaireChoices,
+  QuestionnaireDescription,
+  QuestionnaireError,
+  QuestionnaireItem,
+  QuestionnaireSubmit,
+  QuestionnaireTitle,
+} from "@prismshadow/penguin-kit"
+
+const items = [
+  {
+    choices: [
+      { value: "source" },
+      { value: "tests" },
+      { value: "docs" },
+      { value: "history" },
+    ],
+    name: "context",
+    required: true,
+  },
+] as const
+
+export function QuestionnaireMultiple() {
+  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    // new FormData(event.currentTarget) holds the answers, keyed by item name.
+
+    toast("Context selected")
+  }
+
+  return (
+    <Questionnaire
+      className="mx-auto max-w-md"
+      items={items}
+      shortcuts="letters"
+      onSubmit={handleSubmit}
+    >
+      <QuestionnaireItem name="context" multiple required>
+        <QuestionnaireTitle>
+          What context should the agent inspect?
+        </QuestionnaireTitle>
+        <QuestionnaireDescription>
+          Pick as many as apply.
+        </QuestionnaireDescription>
+        <QuestionnaireChoices>
+          <QuestionnaireChoice value="source">
+            Relevant source files
+          </QuestionnaireChoice>
+          <QuestionnaireChoice value="tests">
+            Existing tests
+          </QuestionnaireChoice>
+          <QuestionnaireChoice value="docs">
+            Architecture documentation
+          </QuestionnaireChoice>
+          <QuestionnaireChoice value="history">
+            Recent commit history
+          </QuestionnaireChoice>
+        </QuestionnaireChoices>
+        <QuestionnaireError />
+      </QuestionnaireItem>
+
+      <QuestionnaireActions>
+        <QuestionnaireSubmit>Share context</QuestionnaireSubmit>
+      </QuestionnaireActions>
+    </Questionnaire>
+  )
+}

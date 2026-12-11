@@ -1,0 +1,88 @@
+---
+title: Radio Group
+description: Pick exactly one of a few options that should all stay in view.
+descriptionZh: "从几个都要一直可见的选项里选一个。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/radio-group
+  api: https://base-ui.com/react/components/radio-group#api-reference
+---
+
+{/* en: sha256:d5c5d88ed836 */}
+
+<ComponentPreview name="radio-group-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { Label } from "@prismshadow/penguin-kit"
+import { RadioGroup, RadioGroupItem } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<RadioGroup defaultValue="default">
+  <div className="flex items-center gap-3">
+    <RadioGroupItem value="default" id="density-default" />
+    <Label htmlFor="density-default">Default</Label>
+  </div>
+  <div className="flex items-center gap-3">
+    <RadioGroupItem value="compact" id="density-compact" />
+    <Label htmlFor="density-compact">Compact</Label>
+  </div>
+</RadioGroup>
+```
+
+## 组合 \{#composition\}
+
+用下面的结构搭建 `RadioGroup`：
+
+```text
+RadioGroup
+├── RadioGroupItem
+└── RadioGroupItem
+```
+
+## 描述 \{#description\}
+
+用 `Field` 组件给单选项加上描述。
+
+<ComponentPreview name="radio-group-description" />
+
+## 选项卡片 \{#choice-card\}
+
+用 `FieldLabel` 包住整个 `Field`，做成可点击的卡片式选项。
+
+<ComponentPreview name="radio-group-choice-card" />
+
+### 带图片 \{#with-a-picture\}
+
+选主题、布局或图表样式时，在标题上方放一张图。标题已经说明了选项时，给图片加 `aria-hidden`，并把整组排成网格。
+
+<ComponentPreview name="radio-group-image" />
+
+## 字段组 \{#fieldset\}
+
+用 `FieldSet` 和 `FieldLegend` 给一组单选项加一个统一的标签。
+
+<ComponentPreview name="radio-group-fieldset" />
+
+## 禁用 \{#disabled\}
+
+在 `RadioGroupItem` 上设置 `disabled` 可排除单个选项，在 `RadioGroup` 上设置则锁定全部选项。
+
+<ComponentPreview name="radio-group-disabled" />
+
+## 无效 \{#invalid\}
+
+在 `RadioGroupItem` 上用 `aria-invalid`、在 `Field` 上用 `data-invalid` 显示校验错误。
+
+<ComponentPreview name="radio-group-invalid" />
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Radio Group](https://base-ui.com/react/components/radio-group#api-reference) 文档。

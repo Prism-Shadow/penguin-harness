@@ -1,0 +1,97 @@
+---
+title: App Shell
+description: The window layout for a desktop app.
+descriptionZh: "桌面应用的窗口布局。"
+base: base
+component: true
+---
+
+<ComponentPreview name="app-shell-demo" type="block" />
+
+`AppShell` lays out a desktop app window around a [Sidebar](/docs/components/sidebar). It adds an optional [TitleBar](/docs/components/title-bar), a main column that scrolls on its own, and room for a [Dock](/docs/components/dock).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  AppShell,
+  AppShellBody,
+  AppShellHeader,
+  Sidebar,
+  SidebarContent,
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+  TitleBar,
+  TitleBarTitle,
+} from "@prismshadow/penguin-kit"
+
+export function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <SidebarProvider>
+      <AppShell>
+        <TitleBar platform="mac">
+          <SidebarTrigger />
+          <TitleBarTitle>PenguinHarness</TitleBarTitle>
+        </TitleBar>
+        <AppShellBody>
+          <Sidebar collapsible="icon">
+            <SidebarContent />
+          </Sidebar>
+          <SidebarInset>
+            <AppShellHeader>Sessions</AppShellHeader>
+            {children}
+          </SidebarInset>
+        </AppShellBody>
+      </AppShell>
+    </SidebarProvider>
+  )
+}
+```
+
+## Composition
+
+`SidebarProvider` goes outside the shell, so a `SidebarTrigger` on the title bar reaches the sidebar.
+
+```text
+SidebarProvider
+└── AppShell
+    ├── TitleBar
+    └── AppShellBody
+        ├── Sidebar
+        │   └── SidebarResizeHandle
+        ├── SidebarInset
+        │   ├── AppShellHeader
+        │   └── page
+        └── Dock
+```
+
+## Examples
+
+### Resizable Sidebar
+
+Add a [SidebarResizeHandle](/docs/components/sidebar#sidebarresizehandle) inside `Sidebar` to let people resize it. In a window narrower than 768px, as in the demo at the top, the sidebar opens as a sheet from the trigger in `AppShellHeader`.
+
+### Dock
+
+Put a [Dock](/docs/components/dock) last in `AppShellBody` to add a column beside the main one. In a window narrower than 38rem it lies over the main column instead.
+
+<ComponentPreview name="app-shell-dock" type="block" />
+
+## API Reference
+
+### AppShell
+
+The window, as tall as the viewport. It never scrolls. Takes the props of a `div`.
+
+### AppShellBody
+
+The row of columns under the title bar. Takes the props of a `div`.
+
+### AppShellHeader
+
+A sticky bar at the top of the main column for a `SidebarTrigger`, a [Breadcrumb](/docs/components/breadcrumb) and the page's tools. Add `md:hidden` to show it on phones only. Takes the props of a `header`.

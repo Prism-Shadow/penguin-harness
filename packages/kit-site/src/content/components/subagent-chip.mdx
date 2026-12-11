@@ -1,0 +1,96 @@
+---
+title: Subagent Chip
+description: The row a spawned subagent leaves in its parent's conversation, with its status.
+descriptionZh: "子 Agent 在父对话里的一行，显示它的运行状态。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="subagent-chip-demo"
+  previewClassName="h-auto"
+/>
+
+Pressing the chip opens the subagent's own conversation. The short tag tells two runs of the same agent apart.
+
+Set `status="waiting"` while an approval waits anywhere under the subagent. The chip shows an hourglass and “Waiting”.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  SubagentChip,
+  SubagentChipAvatar,
+  SubagentChipName,
+  SubagentChipTag,
+} from "@prismshadow/penguin-kit"
+import { SearchIcon } from "lucide-react"
+```
+
+```tsx showLineNumbers
+<SubagentChip status="running" onClick={() => console.log("open")}>
+  <SubagentChipAvatar>
+    <SearchIcon />
+  </SubagentChipAvatar>
+  <SubagentChipName>Reviewer</SubagentChipName>
+  <SubagentChipTag>e04b</SubagentChipTag>
+</SubagentChip>
+```
+
+## Composition
+
+```text
+SubagentChip
+├── SubagentChipAvatar
+├── SubagentChipName
+├── SubagentChipTag
+└── SubagentChipDescription
+```
+
+## Examples
+
+### Built From Trace
+
+To show the subagent's steps inline instead, use a [Trace](/docs/components/trace) line that expands to them.
+
+<ComponentPreview
+  name="subagent-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="subagent-running"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="subagent-details"
+  previewClassName="h-auto"
+/>
+
+## API Reference
+
+### SubagentChip
+
+A `button` by default; `render={<a href="…" />}` for a link.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `status` | `"running" \| "waiting" \| "done" \| "error"` | `"done"` | The subagent's status. |
+| `render` | `ReactElement \| function` | - | Render as a different element. |
+
+### SubagentChipAvatar
+
+An [Avatar](/docs/components/avatar), an emoji or an icon.
+
+### SubagentChipName, SubagentChipDescription
+
+The agent's name, and what it is doing now. One line each; long text truncates. In a chip narrower than 22rem, as on a phone, the description moves to its own line under the name.
+
+### SubagentChipTag
+
+A short id in monospace.

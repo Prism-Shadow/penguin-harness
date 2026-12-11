@@ -1,0 +1,383 @@
+/**
+ * The kit site: a Vite SPA. Component pages are MDX ported from ui.shadcn.com
+ * (scripts/port-docs.mjs); demos are TSX under src/examples. Port 7390 is fixed and strict
+ * because the screenshot script (scripts/shots.mjs) and review findings name it.
+ */
+import mdx from "@mdx-js/rollup";
+import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import remarkFrontmatter from "remark-frontmatter";
+import remarkGfm from "remark-gfm";
+import remarkMdxFrontmatter from "remark-mdx-frontmatter";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { createServer, defineConfig, type Connect, type Plugin, type ViteDevServer } from "vite";
+
+import { agentFiles } from "./scripts/lib/agent-docs.mjs";
+import { hasCjk, smartQuotes, smartQuotesFrontmatter } from "./scripts/lib/smart-quotes.mjs";
+import { translateSource } from "./scripts/lib/demo-i18n.mjs";
+
+import { createSlugger } from "./src/site/slug";
+
+type HastNode = { type: string; tagName?: string; value?: string; properties?: Record<string, unknown>; children?: HastNode[] };
+const textOf = (n: HastNode): string => (n.type === "text" ? (n.value ?? "") : (n.children ?? []).map(textOf).join(""));
+
+/** The last text node under a node, where a trailing `{#id}` would be. */
+const lastText = (n: HastNode): HastNode | undefined => {
+  if (n.type === "text") return n;
+  for (const c of [...(n.children ?? [])].reverse()) {
+    const t = lastText(c);
+    if (t) return t;
+  }
+  return undefined;
+};
+
+/**
+ * Gives every h2 and h3 of an MDX page a unique id from its full text, inline code included. A
+ * heading that ends in `\{#id\}` (escaped braces, since MDX reads `{` as code) takes that id
+ * instead: the Chinese pages use it to keep the English anchors, so a link's #hash works in both
+ * languages.
+ */
+function rehypeHeadingIds() {
+  return (tree: HastNode) => {
+    const slug = createSlugger();
+    const walk = (n: HastNode) => {
+      if (n.type === "element" && (n.tagName === "h2" || n.tagName === "h3")) {
+        const t = lastText(n);
+        const m = t?.value?.match(/\s*\{#([a-z0-9-]+)\}\s*$/);
+        if (t && m) t.value = t.value!.slice(0, m.index);
+        n.properties = { ...n.properties, id: n.properties?.id ?? m?.[1] ?? slug(textOf(n)) };
+      }
+      n.children?.forEach(walk);
+    };
+    walk(tree);
+  };
+}
+
+/**
+ * Keeps a quoted label (「归档」) on one line: a line break inside the corner brackets splits the
+ * name the reader is looking for. Code is left alone.
+ */
+function rehypeKeepQuotes() {
+  return (tree: HastNode) => {
+    const walk = (n: HastNode) => {
+      if (n.type === "element" && (n.tagName === "code" || n.tagName === "pre")) return;
+      if (!n.children) return;
+      n.children = n.children.flatMap((c): HastNode[] => {
+        if (c.type !== "text" || !c.value?.includes("「")) {
+          walk(c);
+          return [c];
+        }
+        // Only a short label (16 characters at most) is kept whole; a quoted sentence wraps like prose.
+        return c.value
+          .split(/(「[^」\n]{1,16}」)/)
+          .filter(Boolean)
+          .map((part) =>
+            /^「[^」\n]{1,16}」$/.test(part)
+              ? { type: "element", tagName: "span", properties: { className: ["whitespace-nowrap"] }, children: [{ type: "text", value: part }] }
+              : { type: "text", value: part }
+          );
+      });
+    };
+    walk(tree);
+  };
+}
+
+/**
+ * Full-width punctuation right after an inline code chip (`--ease-out`。) would sit a chip's padding
+ * plus the glyph's side bearing away from it, a visible gap in Chinese text. The punctuation goes
+ * in a span that app.css pulls back against the chip.
+ */
+function rehypePunctAfterCode() {
+  // The chip and the punctuation around it travel together (one nowrap run), so a line never opens
+  // with 「。」 or ends on an opening 「（」 whose chip went to the next line.
+  const OPEN = /[（「『“(\[]$/;
+  const CLOSE = /^[。，；：！？、」』）)\].,;:!?]/;
+  const FULL = /[（「『“。，；：！？、」』）]/;
+  const mark = (ch: string, side: "before" | "after"): HastNode => ({
+    type: "element",
+    tagName: "span",
+    properties: side === "after" && FULL.test(ch) ? { className: ["kit-punct-after-code"] } : {},
+    children: [{ type: "text", value: ch }],
+  });
+  const isPair = (n?: HastNode) => n?.type === "element" && n.tagName === "span" && (n.properties?.className as string[] | undefined)?.includes("kit-code-punct");
+  return (tree: HastNode) => {
+    const walk = (n: HastNode) => {
+      if (!n.children || n.tagName === "pre") return;
+      const out: HastNode[] = [];
+      for (const c of n.children) {
+        const last = out[out.length - 1];
+        if (c.type === "element" && c.tagName === "code" && last?.type === "text" && OPEN.test(last.value ?? "")) {
+          const v = last.value!;
+          out.pop();
+          if (v.length > 1) out.push({ type: "text", value: v.slice(0, -1) });
+          out.push({ type: "element", tagName: "span", properties: { className: ["kit-code-punct"] }, children: [mark(v.slice(-1), "before"), c] });
+        } else if (c.type === "text" && CLOSE.test(c.value ?? "") && ((last?.type === "element" && last.tagName === "code") || (isPair(last) && last!.children!.at(-1)?.tagName === "code"))) {
+          const pair = isPair(last) ? last! : { type: "element", tagName: "span", properties: { className: ["kit-code-punct"] }, children: [out.pop()!] } as HastNode;
+          if (!isPair(last)) out.push(pair);
+          pair.children!.push(mark(c.value![0], "after"));
+          if (c.value!.length > 1) out.push({ type: "text", value: c.value!.slice(1) });
+        } else {
+          walk(c);
+          out.push(c);
+        }
+      }
+      n.children = out;
+    };
+    walk(tree);
+  };
+}
+
+const isZhPage = (file: { path?: string }) => /\.zh\.mdx$/.test(file.path ?? "");
+
+/**
+ * A Chinese paragraph never ends on one character (「提/供。」): its last two Han characters and the
+ * punctuation after them become one nowrap run (`.kit-zh-tail`). text-wrap: pretty does this for
+ * plain text, but Chromium gives up on a paragraph with a code chip in it (an inline-block), and the
+ * docs' paragraphs are full of them. zh pages only; code and fences are left alone.
+ */
+function rehypeZhTail() {
+  const TAIL = /\p{Script=Han}{2}[。，；：！？、」』）》”]*$/u;
+  return (tree: HastNode, file: { path?: string }) => {
+    if (!isZhPage(file)) return;
+    // The last text node of a block, outside code: where its last line ends.
+    const lastText = (n: HastNode): { parent: HastNode; index: number } | null => {
+      const kids = n.children ?? [];
+      for (let i = kids.length - 1; i >= 0; i--) {
+        const c = kids[i];
+        if (c.type === "text") {
+          if (!(c.value ?? "").trim()) continue;
+          return { parent: n, index: i };
+        }
+        if (c.type === "element" && !SKIP.has(c.tagName ?? "")) return lastText(c);
+        return null;
+      }
+      return null;
+    };
+    const walk = (n: HastNode) => {
+      if (n.type === "element" && PROSE.has(n.tagName ?? "") && !/^h\d$/.test(n.tagName ?? "")) {
+        const hit = lastText(n);
+        const node = hit && hit.parent.children![hit.index];
+        const m = node && (node.value ?? "").trimEnd().match(TAIL);
+        if (hit && node && m && m.index! > 0) {
+          const value = (node.value ?? "").trimEnd();
+          hit.parent.children!.splice(
+            hit.index,
+            1,
+            { type: "text", value: value.slice(0, m.index) },
+            { type: "element", tagName: "span", properties: { className: ["kit-zh-tail"] }, children: [{ type: "text", value: m[0] }] }
+          );
+        }
+      }
+      for (const c of n.children ?? []) walk(c);
+    };
+    walk(tree);
+  };
+}
+
+/** The front matter's English title and description take typographic quotes too (smart-quotes.mjs). */
+function remarkSmartQuotesFrontmatter() {
+  return (tree: { children: { type: string; value?: string }[] }, file: { path?: string }) => {
+    if (isZhPage(file)) return;
+    for (const n of tree.children) if (n.type === "yaml" && n.value) n.value = smartQuotesFrontmatter(n.value);
+  };
+}
+
+// Inline-level elements: a quote at the start of one continues the text before it. Any other element
+// starts a new run, so its first quote opens.
+const INLINE = new Set(["a", "em", "strong", "span", "del", "sup", "sub", "abbr", "mdxJsxTextElement"]);
+const SKIP = new Set(["code", "pre", "kbd", "samp", "script", "style"]);
+/** A node's text outside code: Chinese in a code span (`**粗体**`) does not make the sentence Chinese. */
+const proseOf = (n: HastNode): string =>
+  n.type === "text" ? (n.value ?? "") : SKIP.has(n.tagName ?? "") ? "" : (n.children ?? []).map(proseOf).join("");
+const PROSE = new Set(["p", "li", "h1", "h2", "h3", "h4", "h5", "h6", "td", "th", "dt", "dd", "figcaption"]);
+
+/**
+ * English prose takes typographic quotes and the ellipsis character: “Close”, kit’s, Loading…
+ * (DESIGN.md §Voice). Text nodes only, so code spans and fences, JSX attributes and expressions keep
+ * their straight marks; a zh page, and any text with Chinese in it, is left as written.
+ */
+function rehypeSmartQuotes() {
+  return (tree: HastNode, file: { path?: string }) => {
+    if (isZhPage(file)) return;
+    let last = "";
+    const walk = (n: HastNode) => {
+      if (n.type === "text") {
+        n.value = smartQuotes(n.value ?? "", last);
+        last = (n.value ?? "").slice(-1) || last;
+        return;
+      }
+      const name = n.tagName ?? (n as { name?: string }).name ?? "";
+      if (SKIP.has(name)) {
+        last = textOf(n).slice(-1) || last;
+        return;
+      }
+      if (n.type !== "element" && n.type !== "root" && !n.type.startsWith("mdxJsx")) return;
+      if (!INLINE.has(name) && n.type !== "mdxJsxTextElement") last = "";
+      // A paragraph, list item, heading or cell with Chinese in it is Chinese prose, whatever its quotes.
+      if (PROSE.has(name) && hasCjk(proseOf(n))) return;
+      n.children?.forEach(walk);
+    };
+    walk(tree);
+  };
+}
+
+/** Keeps a code fence's `title="…"` (```json title="package.json") as data-title on its <pre>. */
+function rehypeFenceTitle() {
+  return (tree: HastNode) => {
+    const walk = (n: HastNode) => {
+      if (n.type === "element" && n.tagName === "pre") {
+        const code = n.children?.find((c) => c.type === "element" && c.tagName === "code") as (HastNode & { data?: { meta?: string } }) | undefined;
+        const title = code?.data?.meta?.match(/title="([^"]*)"/)?.[1];
+        if (title) n.properties = { ...n.properties, dataTitle: title };
+        // ```css nonumbers: a short snippet whose lines need the gutter's width.
+        if (/(^|\s)nonumbers(\s|$)/.test(code?.data?.meta ?? "")) n.properties = { ...n.properties, dataNumbers: "off" };
+      }
+      n.children?.forEach(walk);
+    };
+    walk(tree);
+  };
+}
+
+/**
+ * The machine-readable docs (scripts/lib/agent-docs.mjs): /llms.txt, /llms-full.txt, a `.md` variant
+ * of every docs page, the kit skill at /skills.md (its folder at /skills/), and a 404 for any other
+ * .md / .txt path. The dev server builds a file when it is asked
+ * for, so an MDX edit shows at once; the build emits them all next to index.html. SITE_URL makes
+ * their links absolute (an agent that fetched llms.txt from elsewhere can follow them).
+ */
+function agentDocs(): Plugin {
+  const origin = (process.env.SITE_URL ?? "").replace(/\/$/, "") + (process.env.BASE_PATH ?? "/").replace(/\/$/, "");
+  const types: Record<string, string> = { md: "text/markdown; charset=utf-8", txt: "text/plain; charset=utf-8" };
+  let publicDir = "";
+  let outDir = "";
+  /**
+   * Serves the agent files, and answers 404 for any other `.md` / `.txt` path that is not a file:
+   * without this the SPA fallback answers 200 with index.html, and an agent following a wrong link
+   * reads HTML as if it were the Markdown it asked for.
+   */
+  const serve =
+    (base: string, live: boolean): Connect.NextHandleFunction =>
+    async (req, res, next) => {
+      const url = decodeURIComponent((req.url ?? "").split("?")[0]).replace(base, "/");
+      if (!/\.(md|txt)$/.test(url)) return next();
+      // A module import of a Markdown file (DESIGN.md?raw, for the Design pages' "Copy for agents").
+      if (/^\/@(fs|id)\//.test(url) || /[?&](raw|import)\b/.test(req.url ?? "")) return next();
+      if (live) {
+        const body = (await agentFiles({ origin })).get(url.slice(1));
+        if (body !== undefined) {
+          res.setHeader("Content-Type", types[url.split(".").pop()!]);
+          res.end(body);
+          return;
+        }
+      }
+      const dirs = live ? [publicDir] : [outDir];
+      if (dirs.some((d) => d && fs.existsSync(path.join(d, url)))) return next();
+      res.statusCode = 404;
+      res.setHeader("Content-Type", "text/plain; charset=utf-8");
+      res.end(`Not found: ${url}\n`);
+    };
+  return {
+    name: "kit-agent-docs",
+    configResolved(config) {
+      publicDir = config.publicDir;
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    configureServer(server) {
+      server.middlewares.use(serve(server.config.base, true));
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(serve(server.config.base, false));
+    },
+    async generateBundle() {
+      for (const [fileName, source] of await agentFiles({ origin })) this.emitFile({ type: "asset", fileName, source });
+    },
+  };
+}
+
+/**
+ * `examples/<name>.tsx?zh` (and `charts/<name>.tsx?zh`) is the demo with its copy in Chinese, from examples/zh.json (see
+ * scripts/lib/demo-i18n.mjs). The English file stays the source shown under View Code.
+ */
+function demoLocale(): Plugin {
+  const dict = fileURLToPath(new URL("./src/examples/zh.json", import.meta.url));
+  return {
+    name: "kit-demo-locale",
+    enforce: "pre",
+    transform(code, id) {
+      const [file, query] = id.split("?");
+      const chart = file.includes("/src/charts/");
+      if (query !== "zh" || !(chart || file.includes("/src/examples/")) || !file.endsWith(".tsx")) return null;
+      this.addWatchFile(dict);
+      const map = JSON.parse(fs.readFileSync(dict, "utf8")) as Record<string, string>;
+      // Charts keep their English `title`/`description` exports (the /charts.md index) and format dates in Chinese.
+      const opts = chart || path.basename(file) === "chart-demo.tsx" ? { skipExports: chart, dateLocale: "zh-CN" } : {};
+      return { code: translateSource(code, map, path.basename(file), opts), map: null };
+    },
+    handleHotUpdate({ file, server }) {
+      if (file !== dict) return;
+      for (const m of server.moduleGraph.idToModuleMap.values()) if (m.id?.endsWith(".tsx?zh")) server.moduleGraph.invalidateModule(m);
+      server.ws.send({ type: "full-reload" });
+      return [];
+    },
+  };
+}
+
+/**
+ * The Gallery's framed app in dev: the gallery's own document (packages/ui-gallery/app.html, the
+ * real Web App against the in-browser demo API) served at `<base>app/` by a second Vite server in
+ * middleware mode, built from the same config as the production copy (scripts/build-app.mjs).
+ * It starts on the first request, so the docs alone start as fast as before; it has no HMR (a
+ * change shows on reload). `<base>app/?…` is the document, as in the build, where it is index.html.
+ */
+function galleryApp(): Plugin {
+  const configFile = fileURLToPath(new URL("../ui-gallery/vite.app.config.ts", import.meta.url));
+  let app: Promise<ViteDevServer> | undefined;
+  return {
+    name: "kit-gallery-app",
+    apply: "serve",
+    configureServer(server) {
+      const prefix = `${server.config.base}app/`;
+      server.middlewares.use((req, res, next) => {
+        if (!req.url?.startsWith(prefix)) return next();
+        app ??= createServer({
+          configFile,
+          base: prefix,
+          appType: "mpa",
+          logLevel: "warn",
+          server: { middlewareMode: true, hmr: false },
+        });
+        const [pathname, query] = req.url.split("?");
+        if (pathname === prefix) req.url = `${prefix}app.html${query ? `?${query}` : ""}`;
+        app.then((dev) => dev.middlewares(req, res, next), next);
+      });
+      server.httpServer?.on("close", () => void app?.then((dev) => dev.close()));
+    },
+  };
+}
+
+export default defineConfig({
+  base: process.env.BASE_PATH ?? "/",
+  plugins: [
+    {
+      enforce: "pre",
+      ...mdx({
+        // Only .mdx is a page: a .md file (DESIGN.md?raw) is imported as text.
+        include: /\.mdx$/,
+        remarkPlugins: [remarkGfm, remarkFrontmatter, remarkSmartQuotesFrontmatter, [remarkMdxFrontmatter, { name: "frontmatter" }]],
+        // Smart quotes after the heading ids, so an anchor (#the-kit-s-own-strings) does not move.
+        rehypePlugins: [rehypeHeadingIds, rehypeFenceTitle, rehypeKeepQuotes, rehypePunctAfterCode, rehypeSmartQuotes, rehypeZhTail],
+        providerImportSource: undefined,
+      }),
+    },
+    demoLocale(),
+    react({ include: /\.(mdx|tsx?)$/ }),
+    tailwindcss(),
+    agentDocs(),
+    galleryApp(),
+  ],
+  server: { port: 7390, strictPort: true },
+  preview: { port: 7391, strictPort: true },
+});

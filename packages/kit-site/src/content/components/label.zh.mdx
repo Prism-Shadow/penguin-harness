@@ -1,0 +1,48 @@
+---
+title: Label
+description: "A control’s name, which clicks through to the control."
+descriptionZh: "控件的名称，点它即可聚焦控件。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/label
+  api: https://base-ui.com/react/components/label#api-reference
+---
+
+{/* en: sha256:6f9a4fbe9989 */}
+
+<ComponentPreview name="label-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { Label, Field, FieldLabel, Input } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Label htmlFor="email">Your email address</Label>
+```
+
+## 在 Field 中使用 Label \{#label-in-field\}
+
+表单字段请用 [Field](/docs/components/field)，它自带 `FieldLabel`、`FieldDescription` 和 `FieldError`。
+
+```tsx
+<Field>
+  <FieldLabel htmlFor="email">Your email address</FieldLabel>
+  <Input id="email" />
+</Field>
+```
+
+<ComponentPreview
+  name="field-demo"
+  previewClassName="h-[680px]"
+/>
+
+## API 参考 \{#api-reference\}
+
+更多信息见 [Base UI Label](https://base-ui.com/react/components/label#api-reference) 文档。

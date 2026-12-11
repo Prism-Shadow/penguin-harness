@@ -1,0 +1,156 @@
+---
+title: Plan
+description: The agent's plan, as a line with its progress that expands to its steps.
+descriptionZh: "Agent 的计划：一行显示进度，展开后列出各个步骤。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="plan-demo"
+  previewClassName="h-auto"
+/>
+
+Use it for the steps the agent means to take, as they get done. `Plan` is a [Trace](/docs/components/trace) line that starts open.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Plan,
+  PlanContent,
+  PlanHeader,
+  PlanProgress,
+  PlanStep,
+  PlanSteps,
+  PlanStepTitle,
+  PlanTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Plan>
+  <PlanHeader>
+    <PlanTitle>Plan: migrate settings forms to Field</PlanTitle>
+    <PlanProgress done={3} total={4} />
+  </PlanHeader>
+  <PlanContent>
+    <PlanSteps>
+      <PlanStep status="done">
+        <PlanStepTitle>Move settings/page.tsx to Field</PlanStepTitle>
+      </PlanStep>
+      <PlanStep status="running">
+        <PlanStepTitle>Run pnpm test</PlanStepTitle>
+      </PlanStep>
+    </PlanSteps>
+  </PlanContent>
+</Plan>
+```
+
+## Composition
+
+```text
+Plan
+├── PlanHeader
+│   ├── PlanTitle
+│   ├── PlanProgress (or PlanDescription)
+│   └── PlanAction
+├── PlanContent
+│   ├── PlanDescription
+│   └── PlanSteps
+│       └── PlanStep
+│           └── PlanStepTitle
+└── PlanFooter
+```
+
+## Coming From AI SDK Elements
+
+Code written for AI SDK Elements works as is: every part keeps its name and props. Two behave differently:
+
+- The whole `PlanHeader` opens and closes the plan, so `PlanTrigger` inside it draws no chevron button of its own.
+- `PlanAction` is drawn after the line, not inside it. Put it directly in `PlanHeader`.
+
+## Examples
+
+### Actions and Footer
+
+`PlanAction` puts buttons beside the line. `PlanFooter` is a row under the plan that stays visible when the plan is closed.
+
+<ComponentPreview
+  name="plan-actions"
+  previewClassName="h-auto"
+/>
+
+### Streaming
+
+Set `isStreaming` while the plan is still being written.
+
+<ComponentPreview
+  name="plan-streaming"
+  previewClassName="h-auto"
+/>
+
+### Built From Trace
+
+Plans written with [Trace](/docs/components/trace) parts. The second puts the plan’s intent in a `TraceDescription` above the steps.
+
+<ComponentPreview
+  name="plan-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="plan-description"
+  previewClassName="h-auto"
+/>
+
+## API Reference
+
+### Plan
+
+A `TraceCollapsible` that starts open.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `isStreaming` | `boolean` | `false` | The plan is still being written. |
+
+### PlanProgress
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `done` | `number` | - | Steps done. |
+| `total` | `number` | - | All steps. |
+
+Shows "2 of 5 done" unless you pass children.
+
+### PlanStep
+
+A `TraceLine` in a list.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `status` | `"pending" \| "running" \| "done" \| "error"` | `"pending"` | The step's status. |
+
+### PlanHeader
+
+The line that opens and closes the plan. `className` goes on the row that also holds `PlanAction`.
+
+### PlanAction, PlanFooter
+
+A row of controls after the line, and a row under the plan.
+
+### PlanTrigger
+
+Use it on its own as a shorter `PlanHeader`. Inside `PlanHeader` it only renders its children.
+
+### PlanDescription
+
+In `PlanHeader`, a short fact after the title, such as "2 of 4 done". In `PlanContent`, a paragraph above the steps.
+
+### PlanTitle, PlanContent, PlanSteps, PlanStepTitle
+
+The title, the body, the list of steps and a step's title. `PlanSteps` animates steps as they are added, removed or reordered; give each `PlanStep` a stable `key`.

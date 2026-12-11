@@ -1,0 +1,39 @@
+import { ArrowUpRightIcon, FolderIcon } from "lucide-react"
+
+import { Button } from "@prismshadow/penguin-kit"
+import {
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@prismshadow/penguin-kit"
+
+export function EmptyInCard() {
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <FolderIcon />
+        </EmptyMedia>
+        <EmptyTitle>No projects yet</EmptyTitle>
+      </EmptyHeader>
+      <EmptyContent>
+        <div className="flex gap-2">
+          <Button render={<a href="#" />} nativeButton={false}>
+            Create project
+          </Button>
+          <Button variant="outline">Import project</Button>
+        </div>
+        <Button
+          variant="link"
+          render={<a href="#" />}
+          className="text-muted-foreground"
+          nativeButton={false}
+        >
+          Learn more <ArrowUpRightIcon />
+        </Button>
+      </EmptyContent>
+    </Empty>
+  )
+}

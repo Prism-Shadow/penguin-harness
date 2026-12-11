@@ -1,0 +1,97 @@
+---
+title: Entity Card
+description: A card for one plugin, model or agent in a grid.
+descriptionZh: "网格中的一张卡片，代表一个插件、模型或 Agent。"
+base: base
+component: true
+---
+
+<ComponentPreview name="entity-card-demo" />
+
+Render the title as a link or a button and the whole card becomes clickable. Buttons in `EntityCardActions` still work on their own. Don't wrap the card in a button: screen readers lose the controls inside.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Button,
+  EntityCard,
+  EntityCardActions,
+  EntityCardContent,
+  EntityCardDescription,
+  EntityCardMedia,
+  EntityCardTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<EntityCard>
+  <EntityCardMedia>
+    <PuzzleIcon />
+  </EntityCardMedia>
+  <EntityCardContent>
+    <EntityCardTitle render={<a href="/plugins/charts" />}>Charts</EntityCardTitle>
+    <EntityCardDescription>Draws charts from data in the conversation.</EntityCardDescription>
+  </EntityCardContent>
+  <EntityCardActions>
+    <Button variant="outline" size="sm">
+      Configure
+    </Button>
+  </EntityCardActions>
+</EntityCard>
+```
+
+## Composition
+
+```text
+EntityCard
+├── EntityCardMedia
+├── EntityCardContent
+│   ├── EntityCardTitle
+│   ├── EntityCardDescription
+│   └── EntityCardFooter
+└── EntityCardActions
+```
+
+The title is cut at one line and the description at two; hover shows the full text. Put a [Meta Line](/docs/components/meta-line) or [Badges](/docs/components/badge) in `EntityCardFooter`.
+
+## Grid
+
+Lay cards out with a CSS grid. Render the title as a `button` when it opens a dialog.
+
+<ComponentPreview name="entity-card-grid" />
+
+## Vertical
+
+Use `orientation="vertical"` with `EntityCardMedia variant="image"` for a card led by a picture.
+
+<ComponentPreview name="entity-card-vertical" />
+
+## API Reference
+
+### EntityCard
+
+| Prop          | Type                         | Default        | Description                                  |
+| ------------- | ---------------------------- | -------------- | -------------------------------------------- |
+| `orientation` | `"horizontal" \| "vertical"` | `"horizontal"` | Media beside the content, or above it.       |
+| `className`   | `string`                     | -              | Additional classes to apply to the card.     |
+
+### EntityCardMedia
+
+| Prop      | Type                  | Default  | Description                                           |
+| --------- | --------------------- | -------- | ----------------------------------------------------- |
+| `variant` | `"icon" \| "image"`   | `"icon"` | An icon tile, or a picture (full width when vertical). |
+
+### EntityCardTitle
+
+| Prop     | Type                 | Default | Description                                                     |
+| -------- | -------------------- | ------- | --------------------------------------------------------------- |
+| `render` | `React.ReactElement` | -       | A link or a button. Makes the whole card clickable.             |
+
+### EntityCardContent, EntityCardDescription, EntityCardFooter, EntityCardActions
+
+Each accepts the props of its element.

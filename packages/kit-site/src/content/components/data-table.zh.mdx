@@ -1,0 +1,801 @@
+---
+title: Data Table
+description: Sortable, filterable tables built with TanStack Table.
+descriptionZh: "基于 TanStack Table、可排序可筛选的表格。"
+base: base
+component: true
+links:
+  doc: https://tanstack.com/table/latest/docs/overview
+---
+
+{/* en: sha256:ec4db62c8dfe */}
+
+<ComponentPreview
+  name="data-table-demo"
+  align="start"
+  previewClassName="items-start h-auto px-4 md:px-8"
+/>
+
+## 简介 \{#introduction\}
+
+每个数据表格都不一样：列、排序、筛选和数据来源各不相同。一个组件很难全部覆盖，又不丢掉 [headless](https://tanstack.com/table/latest/docs/overview#what-is-headless-ui) 库的灵活性。
+
+所以组件库没有数据表格组件。本指南用 `Table` 的各个部件和 [TanStack Table](https://tanstack.com/table) 搭建一个，TanStack Table 需要你自己安装。预览用的是普通的 React state，不装 TanStack Table 也能运行。
+
+## 安装 \{#installation\}
+
+`Table` 的各个部件随 `@prismshadow/penguin-kit` 提供（见[安装](/docs/installation)）。
+
+再添加 `@tanstack/react-table`：
+
+```bash
+pnpm add @tanstack/react-table
+```
+
+## 准备 \{#prerequisites\}
+
+表格显示会话，数据如下：
+
+```tsx showLineNumbers
+type Session = {
+  id: string
+  cost: number
+  status: "running" | "waiting" | "done" | "failed"
+  title: string
+}
+
+export const sessions: Session[] = [
+  {
+    id: "ses_7q4n2",
+    cost: 3.71,
+    status: "running",
+    title: "Migrate settings forms to Field",
+  },
+  {
+    id: "ses_3m9x7",
+    cost: 0.71,
+    status: "waiting",
+    title: "Fix flaky e2e in session list",
+  },
+  // ...
+]
+```
+
+## 项目结构 \{#project-structure\}
+
+先建好下面的文件结构：
+
+```txt
+app
+└── sessions
+    ├── columns.tsx
+    ├── data-table-features.ts
+    ├── data-table.tsx
+    └── page.tsx
+```
+
+示例是一个 Next.js 页面，但同样的代码在任何 React 框架里都能用。
+
+- `columns.tsx`（客户端组件）放列定义。
+- `data-table-features.ts` 放共用的 `features` 对象，告诉 TanStack Table 开启哪些功能。
+- `data-table.tsx`（客户端组件）放 `<DataTable />` 组件。
+- `page.tsx`（服务端组件）负责获取数据并渲染表格。
+
+## 设置表格功能 \{#set-up-table-features\}
+
+TanStack Table v9 只包含你用 `tableFeatures()` 列出的功能。把列用到的筛选和排序函数注册在 `filterFns` 和 `sortFns` 下：这里标题筛选用 `includesString`，排序用 `text` 和 `alphanumeric`。
+
+```tsx showLineNumbers title="app/sessions/data-table-features.ts" fragment
+import {
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  createFilteredRowModel,
+  createPaginatedRowModel,
+  createSortedRowModel,
+  filterFn_includesString,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  sortFn_alphanumeric,
+  sortFn_text,
+  tableFeatures,
+} from "@tanstack/react-table"
+
+// New in v9: declare the features this table uses — anything you don't
+// register is tree-shaken out of the bundle.
+export const features = tableFeatures({
+  columnFilteringFeature,
+  columnVisibilityFeature,
+  rowPaginationFeature,
+  rowSelectionFeature,
+  rowSortingFeature,
+  filteredRowModel: createFilteredRowModel(),
+  paginatedRowModel: createPaginatedRowModel(),
+  sortedRowModel: createSortedRowModel(),
+  filterFns: { includesString: filterFn_includesString },
+  sortFns: { alphanumeric: sortFn_alphanumeric, text: sortFn_text },
+})
+
+// Pass this as the first generic argument to `ColumnDef`, `Column`, `Table`,
+// and `Row` so each type knows which feature APIs are available.
+export type DataTableFeatures = typeof features
+```
+
+<Callout className="mt-4">
+
+**注意**：核心行模型总是包含在内，不需要自己注册。可选功能的行模型用 `create*RowModel()` 创建，并注册在 features 对象上；表格选项里不再有 `get*RowModel`。
+
+</Callout>
+
+## 基础表格 \{#basic-table\}
+
+<Steps className="mb-0 pt-2">
+
+### 列定义 \{#column-definitions\}
+
+定义列。
+
+```tsx showLineNumbers title="app/sessions/columns.tsx" {3,5,16-17,19-29} fragment
+"use client"
+
+import { createColumnHelper } from "@tanstack/react-table"
+
+import { type DataTableFeatures } from "./data-table-features"
+
+// This type is used to define the shape of our data.
+// You can use a Zod schema here if you want.
+export type Session = {
+  id: string
+  cost: number
+  status: "running" | "waiting" | "done" | "failed"
+  title: string
+}
+
+// Use `accessor` for data columns and `display` for columns without one.
+const columnHelper = createColumnHelper<DataTableFeatures, Session>()
+
+export const columns = columnHelper.columns([
+  columnHelper.accessor("status", {
+    header: "Status",
+  }),
+  columnHelper.accessor("title", {
+    header: "Title",
+  }),
+  columnHelper.accessor("cost", {
+    header: "Cost",
+  }),
+])
+```
+
+<Callout className="mt-4">
+
+**注意**：列决定了表格的核心样子：显示哪些数据，以及如何格式化、排序和筛选。
+
+</Callout>
+
+### `<DataTable />` 组件 \{#datatable-component\}
+
+创建一个渲染表格的 `<DataTable />` 组件。
+
+```tsx showLineNumbers title="app/sessions/data-table.tsx" fragment
+"use client"
+
+import { useTable, type ColumnDef, type RowData } from "@tanstack/react-table"
+
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@prismshadow/penguin-kit"
+
+import { features, type DataTableFeatures } from "./data-table-features"
+
+interface DataTableProps<TData extends RowData> {
+  columns: ColumnDef<DataTableFeatures, TData>[]
+  data: TData[]
+}
+
+export function DataTable<TData extends RowData>({
+  columns,
+  data,
+}: DataTableProps<TData>) {
+  const table = useTable({
+    features,
+    data,
+    columns,
+  })
+
+  return (
+    <div className="overflow-hidden rounded-md border">
+      <Table>
+        <TableHeader>
+          {table.getHeaderGroups().map((headerGroup) => (
+            <TableRow key={headerGroup.id}>
+              {headerGroup.headers.map((header) => {
+                return (
+                  <TableHead key={header.id}>
+                    {header.isPlaceholder ? null : (
+                      <table.FlexRender header={header} />
+                    )}
+                  </TableHead>
+                )
+              })}
+            </TableRow>
+          ))}
+        </TableHeader>
+        <TableBody>
+          {table.getRowModel().rows?.length ? (
+            table.getRowModel().rows.map((row) => (
+              <TableRow
+                key={row.id}
+                data-state={row.getIsSelected() && "selected"}
+              >
+                {row.getVisibleCells().map((cell) => (
+                  <TableCell key={cell.id}>
+                    <table.FlexRender cell={cell} />
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))
+          ) : (
+            <TableRow>
+              <TableCell colSpan={columns.length} className="h-24 text-center">
+                No results.
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}
+```
+
+<Callout>
+
+**提示**：如果你在多处用到 `<DataTable />`，可以把它提取到自己的文件里复用，比如 `components/data-table.tsx`。
+
+`<DataTable columns={columns} data={data} />`
+
+</Callout>
+
+<Callout className="mt-4">
+
+**注意**：本指南用 `<table.FlexRender />` 渲染，它不需要导入。v8 的 `flexRender()` 辅助函数仍然可用。
+
+</Callout>
+
+### 渲染表格 \{#render-the-table\}
+
+在页面里渲染表格。
+
+```tsx showLineNumbers title="app/sessions/page.tsx" {22} fragment
+import { columns, Session } from "./columns"
+import { DataTable } from "./data-table"
+
+async function getData(): Promise<Session[]> {
+  // Fetch data from your API here.
+  return [
+    {
+      id: "ses_7q4n2",
+      cost: 3.71,
+      status: "running",
+      title: "Migrate settings forms to Field",
+    },
+    // ...
+  ]
+}
+
+export default async function DemoPage() {
+  const data = await getData()
+
+  return (
+    <div className="container mx-auto py-10">
+      <DataTable columns={columns} data={data} />
+    </div>
+  )
+}
+```
+
+</Steps>
+
+## 单元格格式 \{#cell-formatting\}
+
+把费用单元格格式化为美元，并让它右对齐。
+
+<Steps className="mb-0 pt-2">
+
+### 更新列定义 \{#update-columns-definition\}
+
+像下面这样更新费用的 `header` 和 `cell` 定义：
+
+```tsx showLineNumbers title="app/sessions/columns.tsx" {3-13} fragment
+export const columns = columnHelper.columns([
+  columnHelper.accessor("cost", {
+    header: () => <div className="text-right">Cost</div>,
+    cell: ({ row }) => {
+      const cost = parseFloat(row.getValue("cost"))
+      const formatted = new Intl.NumberFormat("en-US", {
+        style: "currency",
+        currency: "USD",
+      }).format(cost)
+
+      return <div className="text-right font-medium">{formatted}</div>
+    },
+  }),
+])
+```
+
+其他单元格和表头也按同样的方法格式化。
+
+</Steps>
+
+## 行操作 \{#row-actions\}
+
+用 `<DropdownMenu />` 加一个行菜单。
+
+<Steps className="mb-0 pt-2">
+
+### 更新列定义 \{#update-columns-definition-1\}
+
+更新列定义，加一个新的 `actions` 列。`actions` 单元格返回一个 `<DropdownMenu />` 组件。
+
+```tsx showLineNumbers title="app/sessions/columns.tsx" {4,6-14,18-45} fragment
+"use client"
+
+import { createColumnHelper } from "@tanstack/react-table"
+import { MoreHorizontalIcon } from "lucide-react"
+
+import { Button } from "@prismshadow/penguin-kit"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@prismshadow/penguin-kit"
+
+export const columns = columnHelper.columns([
+  // ...
+  columnHelper.display({
+    id: "actions",
+    cell: ({ row }) => {
+      const session = row.original
+
+      return (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={<Button variant="ghost" className="h-8 w-8 p-0" />}
+          >
+            <span className="sr-only">Open menu</span>
+            <MoreHorizontalIcon />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel>Actions</DropdownMenuLabel>
+            <DropdownMenuItem
+              onClick={() => navigator.clipboard.writeText(session.id)}
+            >
+              Copy session ID
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem>Open session</DropdownMenuItem>
+            <DropdownMenuItem>View cost details</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )
+    },
+  }),
+  // ...
+])
+```
+
+`cell` 函数里的 `row.original` 是这一行的数据，比如要放进 DELETE 请求的 `id`。
+
+</Steps>
+
+## 分页 \{#pagination\}
+
+<Steps className="mb-0 pt-2">
+
+### 分页已经开启 \{#pagination-is-already-enabled\}
+
+features 对象已经包含分页，所以每页 10 行。要改每页行数或在服务端分页，见[分页文档](https://tanstack.com/table/latest/docs/framework/react/guide/pagination)。
+
+### 添加分页控件 \{#add-pagination-controls\}
+
+用 `<Button />` 和 `table.previousPage()`、`table.nextPage()` 方法加上分页控件。
+
+```tsx showLineNumbers title="app/sessions/data-table.tsx" {1,20-37} fragment
+import { Button } from "@prismshadow/penguin-kit"
+
+export function DataTable<TData extends RowData>({
+  columns,
+  data,
+}: DataTableProps<TData>) {
+  const table = useTable({
+    features,
+    data,
+    columns,
+  })
+
+  return (
+    <div>
+      <div className="overflow-hidden rounded-md border">
+        <Table>
+          { // .... }
+        </Table>
+      </div>
+      <div className="flex items-center justify-end space-x-2 py-4">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => table.previousPage()}
+          disabled={!table.getCanPreviousPage()}
+        >
+          Previous
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => table.nextPage()}
+          disabled={!table.getCanNextPage()}
+        >
+          Next
+        </Button>
+      </div>
+    </div>
+  )
+}
+```
+
+</Steps>
+
+## 排序 \{#sorting\}
+
+features 对象里已经注册了 `rowSortingFeature` 和排序后的行模型，只需要接上排序状态。
+
+<Steps className="mb-0 pt-2">
+
+### 更新 `<DataTable>` \{#update-datatable\}
+
+```tsx showLineNumbers title="app/sessions/data-table.tsx" {3,8,15,21-24} fragment
+"use client"
+
+import * as React from "react"
+import {
+  useTable,
+  type ColumnDef,
+  type RowData,
+  type SortingState,
+} from "@tanstack/react-table"
+
+export function DataTable<TData extends RowData>({
+  columns,
+  data,
+}: DataTableProps<TData>) {
+  const [sorting, setSorting] = React.useState<SortingState>([])
+
+  const table = useTable({
+    features,
+    data,
+    columns,
+    onSortingChange: setSorting,
+    state: {
+      sorting,
+    },
+  })
+
+  return (
+    <div>
+      <div className="overflow-hidden rounded-md border">
+        <Table>{ ... }</Table>
+      </div>
+    </div>
+  )
+}
+```
+
+### 让表头单元格可排序 \{#make-header-cell-sortable\}
+
+给 `title` 表头单元格加上排序控件。
+
+```tsx showLineNumbers title="app/sessions/columns.tsx" {4,8-18} fragment
+"use client"
+
+import { createColumnHelper } from "@tanstack/react-table"
+import { ArrowUpDownIcon } from "lucide-react"
+
+export const columns = columnHelper.columns([
+  columnHelper.accessor("title", {
+    header: ({ column }) => {
+      return (
+        <Button
+          variant="ghost"
+          onClick={() => column.toggleSorting(column.getIsSorted() === "asc")}
+        >
+          Title
+          <ArrowUpDownIcon />
+        </Button>
+      )
+    },
+  }),
+])
+```
+
+用户点击表头单元格时，表格会自动按升序或降序排序。
+
+</Steps>
+
+## 筛选 \{#filtering\}
+
+加一个搜索框，按标题筛选会话。
+
+features 对象里已经有 `columnFilteringFeature` 和筛选后的行模型，只需要接上筛选状态并渲染一个输入框。
+
+<Steps className="mb-0 pt-2">
+
+### 更新 `<DataTable>` \{#update-datatable-1\}
+
+```tsx showLineNumbers title="app/sessions/data-table.tsx" {7,13,20-22,29,32,38-46} fragment
+"use client"
+
+import * as React from "react"
+import {
+  useTable,
+  type ColumnDef,
+  type ColumnFiltersState,
+  type RowData,
+  type SortingState,
+} from "@tanstack/react-table"
+
+import { Button } from "@prismshadow/penguin-kit"
+import { Input } from "@prismshadow/penguin-kit"
+
+export function DataTable<TData extends RowData>({
+  columns,
+  data,
+}: DataTableProps<TData>) {
+  const [sorting, setSorting] = React.useState<SortingState>([])
+  const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
+    []
+  )
+
+  const table = useTable({
+    features,
+    data,
+    columns,
+    onSortingChange: setSorting,
+    onColumnFiltersChange: setColumnFilters,
+    state: {
+      sorting,
+      columnFilters,
+    },
+  })
+
+  return (
+    <div>
+      <div className="flex items-center py-4">
+        <Input
+          placeholder="Filter titles…"
+          value={(table.getColumn("title")?.getFilterValue() as string) ?? ""}
+          onChange={(event) =>
+            table.getColumn("title")?.setFilterValue(event.target.value)
+          }
+          className="max-w-sm"
+        />
+      </div>
+      <div className="overflow-hidden rounded-md border">
+        <Table>{ ... }</Table>
+      </div>
+    </div>
+  )
+}
+```
+
+现在 `title` 列可以筛选了，其他列也可以加筛选。定制筛选详见[筛选文档](https://tanstack.com/table/latest/docs/framework/react/guide/column-filtering)。
+
+</Steps>
+
+## 列显示 \{#visibility\}
+
+用 TanStack Table 的 visibility API 让用户隐藏列。
+
+<Steps className="mb-0 pt-2">
+
+### 更新 `<DataTable>` \{#update-datatable-2\}
+
+```tsx showLineNumbers title="app/sessions/data-table.tsx" {8,14-19,29-30,38,42,57-84} fragment
+"use client"
+
+import * as React from "react"
+import {
+  useTable,
+  type ColumnDef,
+  type ColumnFiltersState,
+  type ColumnVisibilityState,
+  type RowData,
+  type SortingState,
+} from "@tanstack/react-table"
+
+import { Button } from "@prismshadow/penguin-kit"
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@prismshadow/penguin-kit"
+
+export function DataTable<TData extends RowData>({
+  columns,
+  data,
+}: DataTableProps<TData>) {
+  const [sorting, setSorting] = React.useState<SortingState>([])
+  const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
+    []
+  )
+  const [columnVisibility, setColumnVisibility] =
+    React.useState<ColumnVisibilityState>({})
+
+  const table = useTable({
+    features,
+    data,
+    columns,
+    onSortingChange: setSorting,
+    onColumnFiltersChange: setColumnFilters,
+    onColumnVisibilityChange: setColumnVisibility,
+    state: {
+      sorting,
+      columnFilters,
+      columnVisibility,
+    },
+  })
+
+  return (
+    <div>
+      <div className="flex items-center py-4">
+        <Input
+          placeholder="Filter titles…"
+          value={table.getColumn("title")?.getFilterValue() as string}
+          onChange={(event) =>
+            table.getColumn("title")?.setFilterValue(event.target.value)
+          }
+          className="max-w-sm"
+        />
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<Button variant="outline" className="ml-auto" />}>
+            Columns
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {table
+              .getAllColumns()
+              .filter(
+                (column) => column.getCanHide()
+              )
+              .map((column) => {
+                return (
+                  <DropdownMenuCheckboxItem
+                    key={column.id}
+                    className="capitalize"
+                    checked={column.getIsVisible()}
+                    onCheckedChange={(value) =>
+                      column.toggleVisibility(!!value)
+                    }
+                  >
+                    {column.id}
+                  </DropdownMenuCheckboxItem>
+                )
+              })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      <div className="overflow-hidden rounded-md border">
+        <Table>{ ... }</Table>
+      </div>
+    </div>
+  )
+}
+```
+
+这样就加上了一个下拉菜单，用来切换列的显示。
+
+</Steps>
+
+## 行选择 \{#row-selection\}
+
+<Steps className="mb-0 pt-2">
+
+### 更新列定义 \{#update-column-definitions\}
+
+```tsx showLineNumbers title="app/sessions/columns.tsx" {6,9-30} fragment
+"use client"
+
+import { createColumnHelper } from "@tanstack/react-table"
+
+import { Badge } from "@prismshadow/penguin-kit"
+import { Checkbox } from "@prismshadow/penguin-kit"
+
+export const columns = columnHelper.columns([
+  columnHelper.display({
+    id: "select",
+    header: ({ table }) => (
+      <Checkbox
+        checked={table.getIsAllPageRowsSelected()}
+        indeterminate={
+          table.getIsSomePageRowsSelected() && !table.getIsAllPageRowsSelected()
+        }
+        onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+        aria-label="Select all"
+      />
+    ),
+    cell: ({ row }) => (
+      <Checkbox
+        checked={row.getIsSelected()}
+        onCheckedChange={(value) => row.toggleSelected(!!value)}
+        aria-label="Select row"
+      />
+    ),
+    enableSorting: false,
+    enableHiding: false,
+  }),
+])
+```
+
+### 更新 `<DataTable>` \{#update-datatable-3\}
+
+```tsx showLineNumbers title="app/sessions/data-table.tsx" {11,20,25} fragment
+export function DataTable<TData extends RowData>({
+  columns,
+  data,
+}: DataTableProps<TData>) {
+  const [sorting, setSorting] = React.useState<SortingState>([])
+  const [columnFilters, setColumnFilters] = React.useState<ColumnFiltersState>(
+    []
+  )
+  const [columnVisibility, setColumnVisibility] =
+    React.useState<ColumnVisibilityState>({})
+  const [rowSelection, setRowSelection] = React.useState({})
+
+  const table = useTable({
+    features,
+    data,
+    columns,
+    onSortingChange: setSorting,
+    onColumnFiltersChange: setColumnFilters,
+    onColumnVisibilityChange: setColumnVisibility,
+    onRowSelectionChange: setRowSelection,
+    state: {
+      sorting,
+      columnFilters,
+      columnVisibility,
+      rowSelection,
+    },
+  })
+
+  return (
+    <div>
+      <div className="overflow-hidden rounded-md border">
+        <Table />
+      </div>
+    </div>
+  )
+}
+```
+
+这样每行都有一个复选框，表头还有一个全选复选框。
+
+### 显示已选行数 \{#show-selected-rows\}
+
+用 `table.getFilteredSelectedRowModel()` 统计已选的行数。
+
+```tsx fragment
+<div className="flex-1 text-sm text-muted-foreground">
+  {table.getFilteredSelectedRowModel().rows.length} of{" "}
+  {table.getFilteredRowModel().rows.length} row(s) selected.
+</div>
+```
+
+</Steps>

@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeAll, describe, expect, it } from "vitest"
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "../src/components/command"
+
+// R5-api-001: CommandEmpty's children used to be copied, as React nodes, into the root's sr-only
+// status region. A button in the empty state ("Create …") then existed twice: a second, invisible
+// tab stop with the same id. The region must hold the empty state's text only.
+
+declare global {
+  // eslint-disable-next-line no-var
+  var IS_REACT_ACT_ENVIRONMENT: boolean
+}
+
+let root: Root | null = null
+let host: HTMLDivElement | null = null
+
+beforeAll(() => {
+  globalThis.IS_REACT_ACT_ENVIRONMENT = true
+  Element.prototype.scrollIntoView ??= () => {}
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  } as unknown as typeof ResizeObserver
+})
+
+afterEach(() => {
+  act(() => root?.unmount())
+  host?.remove()
+  root = null
+  host = null
+})
+
+function render(node: React.ReactNode) {
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+  act(() => root!.render(node))
+  return host
+}
+
+function status(el: HTMLElement) {
+  return el.querySelector<HTMLElement>('[data-slot="command-status"]')!
+}
+
+describe("CommandEmpty", () => {
+  it("announces its text, not a copy of its nodes", () => {
+    const el = render(
+      <Command>
+        <CommandInput placeholder="Search" />
+        <CommandList>
+          <CommandEmpty>
+            No results. <button id="create-btn">Create</button>
+          </CommandEmpty>
+        </CommandList>
+      </Command>
+    )
+    expect(el.querySelectorAll("#create-btn")).toHaveLength(1)
+    expect(status(el).querySelector("button, a, input, [tabindex]")).toBeNull()
+    expect(status(el).childElementCount).toBe(0)
+    expect(status(el).textContent).toBe("No results. Create")
+  })
+
+  it("clears the region while items match and fills it when none do", () => {
+    const el = render(
+      <Command>
+        <CommandInput placeholder="Search" />
+        <CommandList>
+          <CommandEmpty>No results found.</CommandEmpty>
+          <CommandItem>Calendar</CommandItem>
+        </CommandList>
+      </Command>
+    )
+    expect(status(el).textContent).toBe("")
+    const input = el.querySelector("input")!
+    act(() => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!
+      set.call(input, "zzz")
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    expect(el.querySelector('[data-slot="command-empty"]')).not.toBeNull()
+    expect(status(el).textContent).toBe("No results found.")
+  })
+})
+
+// V3R1-ca: cmdk scrolls the first item into view when it selects it on mount. With
+// `block: "nearest"` that scrolled the page down to any command menu below the fold.
+describe("Command scrolling", () => {
+  it("does not scroll on mount, and scrolls once focus is inside", () => {
+    const calls: Element[] = []
+    const original = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element) {
+      calls.push(this)
+    }
+    try {
+      render(
+        <Command>
+          <CommandInput />
+          <CommandList>
+            <CommandItem>First</CommandItem>
+            <CommandItem>Second</CommandItem>
+          </CommandList>
+        </Command>
+      )
+      act(() => {})
+      expect(calls).toEqual([])
+      const input = host!.querySelector("input")!
+      act(() => input.focus())
+      act(() => {
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
+      })
+      expect(calls.length).toBeGreaterThan(0)
+    } finally {
+      Element.prototype.scrollIntoView = original
+    }
+  })
+})

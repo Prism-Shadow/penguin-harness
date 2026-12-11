@@ -1,0 +1,59 @@
+---
+title: Tag Input
+description: A text box that turns what is typed into removable tags.
+descriptionZh: "把输入内容变成可移除标签的文本框。"
+base: base
+component: true
+---
+
+<ComponentPreview name="tag-input-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { TagInput } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<TagInput defaultValue={["kit", "web"]} placeholder="Add a label…" />
+```
+
+Enter, a comma or Tab adds what is typed as a tag; in an empty box Tab moves focus as usual, and Backspace removes the last tag. A pasted list splits on commas and new lines. A duplicate, or a tag that `validate` refuses, stays in the box to be fixed.
+
+`id`, `aria-*`, `placeholder` and `name` go to the text box, so `FieldLabel htmlFor` works; with `name`, each tag is sent as its own form value. To pick from a known list, use a [multiple Combobox](/docs/components/combobox).
+
+## Validation and Limit
+
+<ComponentPreview name="tag-input-validation" />
+
+## Tags on Their Own
+
+Use `TagInputItem` alone for a row of removable values, such as the agents a message is handed to. A long label truncates and shows in full on hover.
+
+<ComponentPreview name="tag-input-items" />
+
+## API Reference
+
+### TagInput
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `string[]` | - | The tags, controlled. |
+| `defaultValue` | `string[]` | `[]` | The tags, uncontrolled. |
+| `onValueChange` | `(value: string[]) => void` | - | Called when a tag is added or removed. |
+| `validate` | `(tag: string, tags: string[]) => boolean` | - | Return `false` to refuse a tag. |
+| `max` | `number` | - | The most tags; once full the box takes no more text. |
+| `disabled` | `boolean` | `false` | |
+| `className` | `string` | - | Classes for the box. |
+
+### TagInputItem
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `onRemove` | `() => void` | - | Shows the remove button. |
+| `removeLabel` | `string` | "Remove &lt;label&gt;" | The remove button's name. |
+| `disabled` | `boolean` | `false` | |

@@ -1,0 +1,58 @@
+---
+title: Switch
+description: Turns a setting on or off, and the change takes effect at once.
+descriptionZh: "开启或关闭一项设置，改动立即生效。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/switch
+  api: https://base-ui.com/react/components/switch#api-reference
+---
+
+<ComponentPreview name="switch-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { Switch } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Switch />
+```
+
+## Description
+
+<ComponentPreview name="switch-description" />
+
+## Choice Card
+
+Wrap the whole `Field` in `FieldLabel` to make the card clickable.
+
+<ComponentPreview name="switch-choice-card" />
+
+## Disabled
+
+Add the `disabled` prop to the `Switch` component to disable the switch. Add the `data-disabled` prop to the `Field` component for styling.
+
+<ComponentPreview name="switch-disabled" />
+
+## Invalid
+
+Add the `aria-invalid` prop to the `Switch` component to indicate an invalid state. Add the `data-invalid` prop to the `Field` component for styling.
+
+<ComponentPreview name="switch-invalid" />
+
+## Size
+
+Use the `size` prop to change the size of the switch.
+
+<ComponentPreview name="switch-sizes" />
+
+## API Reference
+
+See the [Base UI Switch](https://base-ui.com/react/components/switch#api-reference) documentation.

@@ -1,0 +1,127 @@
+---
+title: Command
+description: A searchable list of actions, opened from the keyboard.
+descriptionZh: "可搜索的操作列表，用键盘打开。"
+base: base
+component: true
+links:
+  doc: https://github.com/dip/cmdk
+---
+
+{/* en: sha256:83200781ea71 */}
+
+<ComponentPreview
+  name="command-demo"
+  align="start"
+  previewClassName="h-[24.5rem]"
+/>
+
+## 简介 \{#about\}
+
+`<Command />` 组件使用了 [Dip](https://www.dip.org/) 的 [`cmdk`](https://github.com/dip/cmdk) 组件。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandSeparator,
+  CommandShortcut,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Command className="max-w-sm rounded-lg border">
+  <CommandInput placeholder="Type a command or search…" />
+  <CommandList>
+    <CommandEmpty>No results found.</CommandEmpty>
+    <CommandGroup heading="Suggestions">
+      <CommandItem>New session</CommandItem>
+      <CommandItem>Switch model</CommandItem>
+      <CommandItem>Review approvals</CommandItem>
+    </CommandGroup>
+    <CommandSeparator />
+    <CommandGroup heading="Settings">
+      <CommandItem>Machines</CommandItem>
+      <CommandItem>Usage and budget</CommandItem>
+      <CommandItem>Settings</CommandItem>
+    </CommandGroup>
+  </CommandList>
+</Command>
+```
+
+## 对话框 \{#dialog\}
+
+把 `CommandInput` 和 `CommandList` 直接放进 `CommandDialog`。要传入 `filter`、`loop` 等 `Command` 属性，就用你自己的 `<Command>` 包住输入框和列表。
+
+```tsx showLineNumbers
+export function CommandMenu() {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <CommandDialog open={open} onOpenChange={setOpen}>
+      <CommandInput placeholder="Type a command or search…" />
+      <CommandList>
+        <CommandEmpty>No results found.</CommandEmpty>
+        <CommandGroup heading="Suggestions">
+          <CommandItem onSelect={() => setOpen(false)}>New session</CommandItem>
+        </CommandGroup>
+      </CommandList>
+    </CommandDialog>
+  )
+}
+```
+
+<ComponentPreview name="command-dialog" />
+
+## 组合 \{#composition\}
+
+按下面的结构组合出 `Command`：
+
+```text
+Command
+├── CommandInput
+└── CommandList
+    ├── CommandEmpty
+    ├── CommandGroup
+    │   ├── CommandItem
+    │   └── CommandItem
+    ├── CommandSeparator
+    └── CommandGroup
+        ├── CommandItem
+        └── CommandItem
+```
+
+## 基础 \{#basic\}
+
+<ComponentPreview name="command-basic" />
+
+## 快捷键 \{#shortcuts\}
+
+<ComponentPreview name="command-shortcuts" />
+
+## 分组 \{#groups\}
+
+给每个 `CommandGroup` 设一个 `heading`，组与组之间放 `CommandSeparator`。
+
+<ComponentPreview name="command-groups" />
+
+## 可滚动 \{#scrollable\}
+
+在 `CommandList` 上用类名限制列表高度，超出部分会滚动。
+
+<ComponentPreview name="command-scrollable" />
+
+## API 参考 \{#api-reference\}
+
+详见 [cmdk](https://github.com/dip/cmdk) 文档。

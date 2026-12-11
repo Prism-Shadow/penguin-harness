@@ -1,0 +1,54 @@
+---
+title: Direction
+description: Sets left-to-right or right-to-left for the kit’s components in a subtree.
+descriptionZh: "为一棵子树里的组件设置从左到右或从右到左的方向。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/utils/direction-provider
+  api: https://base-ui.com/react/utils/direction-provider#api-reference
+---
+
+{/* en: sha256:c0de2aa59e7f */}
+
+<ComponentPreview
+  name="card-rtl"
+  direction="rtl"
+  previewClassName="h-auto"
+  hideCode
+/>
+
+阿拉伯语、希伯来语和波斯语用 `rtl`。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { DirectionProvider } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<html dir="rtl">
+  <body>
+    <DirectionProvider direction="rtl">
+      {/* Your app content */}
+    </DirectionProvider>
+  </body>
+</html>
+```
+
+## useDirection \{#usedirection\}
+
+自己计算布局的组件，比如从起始边滑入的抽屉，可以用 `useDirection()` 读到 `"ltr"` 或 `"rtl"`。
+
+```tsx showLineNumbers
+import { useDirection } from "@prismshadow/penguin-kit"
+
+function MyComponent() {
+  const direction = useDirection()
+  return <div>Current direction: {direction}</div>
+}
+```

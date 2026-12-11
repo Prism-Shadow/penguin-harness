@@ -1,0 +1,115 @@
+import {
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+  FieldSeparator,
+  Input,
+  useKitLocale,
+} from "@prismshadow/penguin-kit"
+
+import type { BlockMeta } from "../site/blocks"
+import { brandMark } from "../site/brand-mark"
+
+export const meta: BlockMeta = {
+  description: {
+    en: "Sign-in page",
+    zh: "登录页",
+  },
+  category: "auth",
+  featured: true,
+  height: 680,
+  replaces: "LobeHub dashboard: AuthLayout, AuthTools",
+}
+
+const copy = {
+  en: {
+    title: "Sign in",
+    email: "Email",
+    password: "Password",
+    forgot: "Forgot your password?",
+    signIn: "Sign in",
+    or: "Or continue with",
+    github: "Continue with GitHub",
+    noAccount: "No account yet?",
+    create: "Sign up",
+    terms: "By signing in you agree to the Terms of Service and the Privacy Policy.",
+  },
+  zh: {
+    title: "登录",
+    email: "邮箱",
+    password: "密码",
+    forgot: "忘记密码？",
+    signIn: "登录",
+    or: "或使用以下方式",
+    github: "使用 GitHub 继续",
+    noAccount: "还没有账号？",
+    create: "注册",
+    terms: "登录即表示你同意服务条款和隐私政策。",
+  },
+}
+
+
+export default function LoginBlock() {
+  const t = copy[useKitLocale() === "zh" ? "zh" : "en"]
+  return (
+    <main className="bg-muted flex min-h-svh flex-col items-center justify-center gap-6 p-6 md:p-10">
+      <div className="flex w-full max-w-sm flex-col gap-6">
+        <a href="#" lang="en" className="flex items-center gap-2 self-center font-medium">
+          <img src="/penguin-logo.svg" alt="" className="size-6 rounded-md" />
+          PenguinHarness
+        </a>
+        {/* login-03 spaces its one card at 24px, a step above the kit card default. */}
+        <Card className="[--card-spacing:--spacing(6)]">
+          <CardHeader className="text-center">
+            <CardTitle className="text-xl font-semibold">
+              <h1>{t.title}</h1>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={(e) => e.preventDefault()}>
+              <FieldGroup>
+                <Field>
+                  <Button variant="outline" type="button">
+                    {brandMark("GitHub")}
+                    {t.github}
+                  </Button>
+                </Field>
+                <FieldSeparator className="*:data-[slot=field-separator-content]:bg-card">{t.or}</FieldSeparator>
+                <Field>
+                  <FieldLabel htmlFor="login-email">{t.email}</FieldLabel>
+                  <Input id="login-email" type="email" placeholder="you@example.com" required />
+                </Field>
+                <Field>
+                  <div className="flex items-center">
+                    <FieldLabel htmlFor="login-password">{t.password}</FieldLabel>
+                    <a href="#" className="ms-auto text-sm underline-offset-4 hover:underline">
+                      {t.forgot}
+                    </a>
+                  </div>
+                  <Input id="login-password" type="password" required />
+                </Field>
+                <Field>
+                  <Button type="submit">{t.signIn}</Button>
+                  <FieldDescription className="text-center">
+                    {t.noAccount}{" "}
+                    <a href="#" className="underline underline-offset-4">
+                      {t.create}
+                    </a>
+                  </FieldDescription>
+                </Field>
+              </FieldGroup>
+            </form>
+          </CardContent>
+        </Card>
+        <FieldDescription className="px-6 text-center">{t.terms}</FieldDescription>
+      </div>
+    </main>
+  )
+}

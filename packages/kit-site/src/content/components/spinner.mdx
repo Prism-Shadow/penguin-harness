@@ -1,0 +1,88 @@
+---
+title: Spinner
+description: Shows that something is loading, inline or in a button.
+descriptionZh: "表示正在加载，可放在行内或按钮里。"
+base: base
+component: true
+---
+
+<ComponentPreview name="spinner-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { Spinner } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Spinner />
+```
+
+## Customization
+
+`Spinner` has no icon prop. For another icon, write your own with `role="status"` and an `aria-label`:
+
+<ComponentPreview name="spinner-custom" />
+
+```tsx showLineNumbers title="components/loader-spinner.tsx"
+import { LoaderIcon } from "lucide-react"
+
+import { cn } from "@prismshadow/penguin-kit"
+
+export function LoaderSpinner({ className, ...props }: React.ComponentProps<"svg">) {
+  return (
+    <LoaderIcon
+      role="status"
+      aria-label="Loading"
+      className={cn("size-4 animate-spin", className)}
+      {...props}
+    />
+  )
+}
+```
+
+## Size
+
+Use the `size-*` utility class to change the size of the spinner.
+
+<ComponentPreview name="spinner-size" />
+
+## Button
+
+Add a spinner to a button to indicate a loading state. Place the `<Spinner />` before the label with `data-icon="inline-start"` for a start position, or after the label with `data-icon="inline-end"` for an end position.
+
+<ComponentPreview name="spinner-button" />
+
+## Badge
+
+Inside a badge, the spinner shrinks to the badge's icon size; mark its side with `data-icon` as in a button.
+
+<ComponentPreview name="spinner-badge" />
+
+## Input Group
+
+<ComponentPreview name="spinner-input-group" />
+
+## Empty
+
+<ComponentPreview name="spinner-empty" />
+
+## Loading Dots
+
+Use `LoadingDots` in a chat reply before its first words arrive, or as a quiet loading state beside text. Like `Spinner`, it is announced as "Loading": pass `aria-label` to say what is loading, or `aria-hidden` when the text beside it says so. Size it with a `text-*` class.
+
+<ComponentPreview name="spinner-dots" />
+
+## API Reference
+
+### Spinner
+
+Accepts the props of an `<svg>`. Named "Loading" unless you pass `aria-label`.
+
+### LoadingDots
+
+Accepts the props of a `<span>`. Named "Loading" unless you pass `aria-label`.

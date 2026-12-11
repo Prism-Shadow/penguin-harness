@@ -1,0 +1,133 @@
+---
+title: Context
+description: How full the model's context window is, as a small ring that opens a breakdown.
+descriptionZh: "模型上下文窗口的占用情况：一个小圆环，点开可查看明细。"
+base: base
+component: true
+---
+
+{/* en: sha256:dc4797f5262c */}
+
+<ComponentPreview
+  name="context-demo"
+  previewClassName="h-auto"
+/>
+
+悬停或按下圆环可查看明细。超过 80% 变橙色，超过 95% 变红色。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Context,
+  ContextContent,
+  ContextContentBody,
+  ContextContentHeader,
+  ContextInputUsage,
+  ContextOutputUsage,
+  ContextTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Context usedTokens={84_300} maxTokens={200_000} usage={{ inputTokens: 61_200, outputTokens: 14_900 }}>
+  <ContextTrigger />
+  <ContextContent>
+    <ContextContentHeader />
+    <ContextContentBody>
+      <ContextInputUsage />
+      <ContextOutputUsage />
+    </ContextContentBody>
+  </ContextContent>
+</Context>
+```
+
+## 组合 \{#composition\}
+
+```text
+Context
+├── ContextTrigger
+│   └── ContextRing
+└── ContextContent
+    ├── ContextContentHeader
+    ├── ContextContentBody
+    │   ├── ContextInputUsage (and Output, Reasoning, Cache)
+    │   └── ContextItem
+    └── ContextContentFooter
+```
+
+## 尚未测量 \{#not-measured\}
+
+还没有任何测量时（比如刚压缩完），传入 `usedTokens={undefined}`。百分比显示为「–」。
+
+## 示例 \{#examples\}
+
+### 等级 \{#levels\}
+
+<ComponentPreview
+  name="context-levels"
+  previewClassName="h-auto"
+/>
+
+### 用 Hover Card 搭建 \{#built-from-hover-card\}
+
+要和 AI Elements 的外观一致，就用 [Hover Card](/docs/components/hover-card) 和 [Progress](/docs/components/progress) 进度条搭建。
+
+<ComponentPreview
+  name="context-hover-card"
+  previewClassName="h-auto"
+/>
+
+## 无障碍 \{#accessibility\}
+
+读屏软件把触发按钮读作「上下文已用 42%，84.3K / 200K Token」。Token 数的格式跟随 `KitProvider` 的语言区域。
+
+## API 参考 \{#api-reference\}
+
+### Context \{#context\}
+
+一个 [Popover](/docs/components/popover) 根组件。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `usedTokens` | `number \| undefined` | - | 已用的 Token 数；尚未测量时为 `undefined`。 |
+| `maxTokens` | `number` | - | 上下文窗口大小。 |
+| `usage` | `{ inputTokens?, outputTokens?, reasoningTokens?, cachedInputTokens? }` | - | AI SDK 的 `LanguageModelUsage`，用量各行会读取它。 |
+| `modelId` | `string` | - | 为兼容 AI SDK Elements 而接受，但会被忽略。 |
+
+### ContextTrigger \{#contexttrigger\}
+
+一个悬停时也会打开的 `PopoverTrigger`。它的 children 会替换圆环后的百分比。
+
+### ContextRing \{#contextring\}
+
+单独的圆环，比如用在会话列表的一行里。`contextTone(ratio)` 返回它的色调（`default`、`warning` 或 `destructive`），`CONTEXT_WARNING` 和 `CONTEXT_DANGER` 存放 0.8 和 0.95 两个阈值。
+
+### ContextContentHeader \{#contextcontentheader\}
+
+已用百分比、Token 数和一条进度条。children 会替换它们。
+
+### ContextInputUsage、ContextOutputUsage、ContextReasoningUsage、ContextCacheUsage \{#contextinputusage-contextoutputusage-contextreasoningusage-contextcacheusage\}
+
+分别对应 `usage.inputTokens`、`outputTokens`、`reasoningTokens` 和 `cachedInputTokens` 的一行。没有 Token 的行会隐藏。children 会替换这一行。
+
+### ContextItem \{#contextitem\}
+
+自己添加的明细行，比如消息或工具结果。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `number` | - | 这一行的 Token 数，以紧凑格式显示。 |
+| `children` | `ReactNode` | - | 这一行是什么。 |
+
+### ContextContent、ContextContentBody、ContextContentFooter \{#contextcontent-contextcontentbody-contextcontentfooter\}
+
+弹出层及其两个部分。
+
+## 从 AI SDK Elements 迁移 \{#coming-from-ai-sdk-elements\}
+
+属性是一致的，所以 `usage={message.metadata?.usage}` 可以直接使用。它不显示费用，并忽略 `modelId`。费用放在 `ContextContentFooter` 里。

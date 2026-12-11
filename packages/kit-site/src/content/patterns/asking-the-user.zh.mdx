@@ -1,0 +1,71 @@
+---
+title: "Asking the user"
+titleZh: "向用户提问"
+description: "A question should cost the person one click, not a paragraph."
+descriptionZh: "回答一个问题，只该让用户点一下，而不是写一段话。"
+covers: "Clarifying questions, choices, skip"
+coversZh: "澄清问题、选项、跳过"
+group: agent
+order: 16
+---
+
+{/* en: sha256:63a4e8a60bc3 */}
+
+<Hero name="asking-the-user" />
+
+<Anatomy>
+
+1. 卡住的原因
+2. 选项
+3. 其他答案
+4. 跳过
+
+</Anatomy>
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 只在没有答案就无法继续时才提问。
+- 在问题下用一行说明为什么卡住了。
+- 把可能的答案做成选项，最可能的放在最前，并留出写其他答案的地方。
+- 写明用户跳过时 Agent 会怎么做。
+- 在对话里提问，不要弹出对话框挡住对话。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="ask-choices">
+
+点一下就答完，Agent 接着做。
+
+</Do>
+<Dont art="ask-open">
+
+用户得从头写出答案。
+
+</Dont>
+<Do art="ask-inline">
+
+用户可以先往上翻看再回答。
+
+</Do>
+<Dont art="ask-dialog">
+
+对话框打开时，用户没法往上翻看对话。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [问卷 Questionnaire](/docs/components/questionnaire)
+- [建议 Suggestions](/docs/components/suggestions)
+- [工具审批](/patterns/tool-approval)
+- [承载界面](/patterns/choosing-a-surface)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-asking" label="带选项的问题" />

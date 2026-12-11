@@ -1,0 +1,99 @@
+---
+title: Scroll Area
+description: A scrolling region with a thin scrollbar that looks the same in every browser.
+descriptionZh: "滚动区域，滚动条细，在各浏览器里样式一致。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/scroll-area
+  api: https://base-ui.com/react/components/scroll-area#api-reference
+---
+
+{/* en: sha256:05878eeea3c7 */}
+
+<ComponentPreview
+  name="scroll-area-demo"
+  previewClassName="h-96"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import { ScrollArea, ScrollBar } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<ScrollArea className="h-[200px] w-[350px] rounded-md border p-4">
+  Your scrollable content here.
+</ScrollArea>
+```
+
+## 组合 \{#composition\}
+
+用下面的结构搭建 `ScrollArea`：
+
+```text
+ScrollArea
+└── ScrollBar
+```
+
+## 横向滚动 \{#horizontal\}
+
+内容比区域宽时，加一个 `orientation="horizontal"` 的 `ScrollBar`。
+
+<ComponentPreview name="scroll-area-horizontal-demo" />
+
+## 滚动渐隐 \{#scroll-fade\}
+
+加上 `scroll-fade`，只在内容还能继续滚动的边缘渐隐。
+
+把它加在真正滚动的元素上。对 `ScrollArea` 来说，那是视口：在 `ScrollArea` 上加 `*:data-[slot=scroll-area-viewport]:scroll-fade`。
+
+在菜单、对话框或侧边面板里，改用 `scroll-hint-b`。下方还有内容时，它给底边加阴影，而且不会像 `scroll-fade` 那样裁掉阴影或打开动画。
+
+<ComponentPreview name="scroll-area-fade" />
+
+用在普通滚动容器上：
+
+<ComponentPreview name="scroll-fade-demo" />
+
+| 工具类 | 渐隐的边缘 |
+| --- | --- |
+| `scroll-fade` | 上边和下边 |
+| `scroll-fade-y` | 上边和下边，用于同时横向滚动的块 |
+| `scroll-fade-x` | 起始边和结束边 |
+| `scroll-fade-t`, `scroll-fade-b` | 只渐隐一边 |
+| `scroll-fade-s`, `scroll-fade-e` | 起始边或结束边（跟随文字方向） |
+| `scroll-fade-l`, `scroll-fade-r` | 左边或右边 |
+| `scroll-fade-<n>` | 渐隐的深度，取间距刻度（单边用 `scroll-fade-t-<n>`） |
+| `scroll-fade-none` | 不渐隐，例如在某个断点下 |
+
+### 单边 \{#one-edge\}
+
+<ComponentPreview name="scroll-fade-edge" />
+
+### 横向 \{#sideways\}
+
+<ComponentPreview name="scroll-fade-horizontal" />
+
+### 深度 \{#depth\}
+
+<ComponentPreview name="scroll-fade-size" />
+
+### 内容放得下时 \{#content-that-fits\}
+
+没有可滚动的内容，就不渐隐。
+
+<ComponentPreview name="scroll-fade-overflow" />
+
+### 关闭 \{#off\}
+
+<ComponentPreview name="scroll-fade-none" />
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Scroll Area](https://base-ui.com/react/components/scroll-area#api-reference) 文档。

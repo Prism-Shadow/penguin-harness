@@ -1,0 +1,57 @@
+---
+title: Floating Ball
+description: A round button over the page that users drag to either side or tuck into the edge.
+descriptionZh: "悬浮在页面上的圆形按钮，用户可拖到任一侧或收进边缘。"
+base: base
+component: true
+---
+
+<ComponentPreview name="floating-ball-demo" />
+
+Use it for a shortcut that stays over the page, such as asking the agent. Drag the ball and it snaps to the nearer side. Drop it on an edge, or press its ×, to tuck it into a handle; the handle brings it back.
+
+`FloatingBall` fills its nearest positioned ancestor and lets clicks through to the page.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { FloatingBall, FloatingBallTrigger } from "@prismshadow/penguin-kit"
+import { SparklesIcon } from "lucide-react"
+```
+
+```tsx showLineNumbers
+<div className="relative h-svh">
+  <FloatingBall>
+    <FloatingBallTrigger aria-label="Ask the agent">
+      <SparklesIcon />
+    </FloatingBallTrigger>
+  </FloatingBall>
+</div>
+```
+
+## Composition
+
+```text
+FloatingBall
+└── FloatingBallTrigger
+```
+
+## API Reference
+
+### FloatingBall
+
+| Prop            | Type                                 | Default                                   |
+| --------------- | ------------------------------------ | ----------------------------------------- |
+| `value`         | `FloatingBallValue`                  | -                                         |
+| `defaultValue`  | `FloatingBallValue`                  | `{ side: "right", y: 0.75, tucked: false }` |
+| `onValueChange` | `(value: FloatingBallValue) => void` | -                                         |
+
+`FloatingBallValue` is `{ side: "left" | "right"; y: number; tucked: boolean }`, with `y` from 0 (top) to 1 (bottom). Save the value from `onValueChange` to keep the ball where the user left it.
+
+### FloatingBallTrigger
+
+The ball, a button. Give it one icon and an `aria-label`; a drag doesn't call `onClick`. Tucking or restoring it from the keyboard moves focus to the handle or the ball.

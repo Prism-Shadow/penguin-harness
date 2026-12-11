@@ -1,0 +1,61 @@
+import { Bar, BarChart, CartesianGrid, LabelList, XAxis } from "recharts"
+
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@prismshadow/penguin-kit"
+
+export const title = "Bar Chart - Label"
+export const description = "A bar chart with value labels"
+
+const chartData = [
+  { month: "January", sessions: 186 },
+  { month: "February", sessions: 305 },
+  { month: "March", sessions: 237 },
+  { month: "April", sessions: 73 },
+  { month: "May", sessions: 209 },
+  { month: "June", sessions: 214 },
+]
+
+const chartConfig = {
+  sessions: {
+    label: "Sessions",
+    color: "var(--chart-1)",
+  },
+} satisfies ChartConfig
+
+export default function ChartBarLabel() {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Sessions per month</CardTitle>
+        <CardDescription>Last 6 months</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ChartContainer config={chartConfig}>
+          <BarChart accessibilityLayer data={chartData} margin={{ top: 20 }}>
+            <CartesianGrid vertical={false} />
+            <XAxis
+              dataKey="month"
+              tickLine={false}
+              axisLine={false}
+              tickMargin={8}
+              tickFormatter={(value) => value.slice(0, 3)}
+            />
+            <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
+            <Bar isAnimationActive={false} dataKey="sessions" fill="var(--color-sessions)" radius={6}>
+              <LabelList position="top" offset={12} className="fill-foreground" fontSize={12} />
+            </Bar>
+          </BarChart>
+        </ChartContainer>
+      </CardContent>
+    </Card>
+  )
+}

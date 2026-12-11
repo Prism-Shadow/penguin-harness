@@ -1,0 +1,56 @@
+---
+title: Clamped Text
+description: Long text cut after a few lines, with Show more to read the rest.
+descriptionZh: "长文本截断为几行，点「展开」阅读全文。"
+base: base
+component: true
+---
+
+<ComponentPreview name="clamped-text-demo" />
+
+"Show more" appears only when the text is longer than `lines` at the current width. For a single line, use `truncate` with a `title` instead.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { ClampedText, ClampedTextContent, ClampedTextTrigger } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<ClampedText lines={3}>
+  <ClampedTextContent render={<p />}>
+    This agent reviews pull requests in the repositories you choose, runs the tests the change
+    touches, and leaves comments where it finds a bug.
+  </ClampedTextContent>
+  <ClampedTextTrigger />
+</ClampedText>
+```
+
+## Short Text and One Line
+
+Short text gets no toggle. With `lines={1}`, a long line still gets one.
+
+<ComponentPreview name="clamped-text-short" />
+
+## API Reference
+
+### ClampedText
+
+| Prop               | Type                          | Default | Description                         |
+| ------------------ | ----------------------------- | ------- | ----------------------------------- |
+| `lines`            | `number`                      | `3`     | How many lines show while closed.   |
+| `open`             | `boolean`                     | -       | Whether the whole text shows.       |
+| `defaultOpen`      | `boolean`                     | `false` | The starting state, uncontrolled.   |
+| `onOpenChange`     | `(open: boolean) => void`     | -       | Called when the toggle is pressed.  |
+
+### ClampedTextContent
+
+The text, a `<div>`. Render it as another element with `render`, such as `render={<p />}`.
+
+### ClampedTextTrigger
+
+The toggle button. Without children it reads "Show more" and "Show less".

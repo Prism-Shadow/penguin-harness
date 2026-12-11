@@ -1,0 +1,65 @@
+import { Area, AreaChart, CartesianGrid, XAxis } from "recharts"
+
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@prismshadow/penguin-kit"
+
+export const title = "Area Chart - Linear"
+export const description = "An area chart with straight segments"
+
+const chartData = [
+  { month: "January", sessions: 186 },
+  { month: "February", sessions: 305 },
+  { month: "March", sessions: 237 },
+  { month: "April", sessions: 73 },
+  { month: "May", sessions: 209 },
+  { month: "June", sessions: 214 },
+]
+
+const chartConfig = {
+  sessions: {
+    label: "Sessions",
+    color: "var(--chart-1)",
+  },
+} satisfies ChartConfig
+
+export default function ChartAreaLinear() {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Sessions per month</CardTitle>
+        <CardDescription>Last 6 months</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ChartContainer config={chartConfig}>
+          <AreaChart accessibilityLayer data={chartData} margin={{ left: 12, right: 12 }}>
+            <CartesianGrid vertical={false} />
+            <XAxis
+              dataKey="month"
+              tickLine={false}
+              axisLine={false}
+              tickMargin={8}
+              tickFormatter={(value) => value.slice(0, 3)}
+            />
+            <ChartTooltip cursor={false} content={<ChartTooltipContent indicator="line" />} />
+            <Area isAnimationActive={false}
+              dataKey="sessions"
+              type="linear"
+              fill="var(--color-sessions)"
+              fillOpacity={0.25}
+              stroke="var(--color-sessions)"
+            />
+          </AreaChart>
+        </ChartContainer>
+      </CardContent>
+    </Card>
+  )
+}

@@ -1,0 +1,116 @@
+---
+title: Dialog
+description: A window over the page for one short task. The page behind waits until it closes.
+descriptionZh: "覆盖在页面上、用于一项简短任务的窗口。关闭前，后面的页面无法操作。"
+featured: true
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/dialog
+  api: https://base-ui.com/react/components/dialog#api-reference
+---
+
+<ComponentPreview
+  name="dialog-demo"
+  description="A dialog for editing profile details."
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Dialog>
+  <DialogTrigger>Rename</DialogTrigger>
+  <DialogContent>
+    <DialogHeader>
+      <DialogTitle>Rename session</DialogTitle>
+      <DialogDescription>
+        The new name shows in the sidebar and in shared links.
+      </DialogDescription>
+    </DialogHeader>
+  </DialogContent>
+</Dialog>
+```
+
+## Composition
+
+Use the following composition to build a `Dialog`:
+
+```text
+Dialog
+├── DialogTrigger
+└── DialogContent
+    ├── DialogHeader
+    │   ├── DialogTitle
+    │   └── DialogDescription
+    └── DialogFooter
+```
+
+`DialogContent` is a flex column, not a grid as in shadcn/ui. To lay children out in a grid, wrap them in a `div` with the grid classes.
+
+## Initial Focus
+
+When the dialog opens, focus goes to the first control outside the footer, or to a close button, so pressing Enter right away doesn't confirm. With neither, focus goes to the dialog itself. Pass a ref to `initialFocus` to focus something else, or `false` to leave focus on the trigger.
+
+```tsx
+import * as React from "react"
+
+import { Dialog, DialogContent, DialogTrigger, Input } from "@prismshadow/penguin-kit"
+
+export function Rename() {
+  const nameRef = React.useRef<HTMLInputElement>(null)
+  return (
+    <Dialog>
+      <DialogTrigger>Rename</DialogTrigger>
+      <DialogContent initialFocus={nameRef}>
+        <Input aria-label="Folder" defaultValue="Projects" />
+        <Input ref={nameRef} aria-label="Name" />
+      </DialogContent>
+    </Dialog>
+  )
+}
+```
+
+## Custom Close Button
+
+Replace the default close control with your own button.
+
+<ComponentPreview name="dialog-close-button" />
+
+## No Close Button
+
+Use `showCloseButton={false}` to hide the close button.
+
+<ComponentPreview name="dialog-no-close-button" />
+
+## Sticky Footer
+
+Keep actions visible while the content scrolls. Give the scrolling body `tabIndex={0}`, `role="region"` and an `aria-label` so keyboard users can scroll it.
+
+On wider screens, footer buttons that don't fit wrap onto a second line. Add `sm:flex-nowrap` to `DialogFooter` to keep them on one line.
+
+<ComponentPreview name="dialog-sticky-footer" />
+
+## Scrollable Content
+
+Long content can scroll while the header stays in view.
+
+<ComponentPreview name="dialog-scrollable-content" />
+
+## API Reference
+
+See the [Base UI](https://base-ui.com/react/components/dialog#api-reference) documentation for more information.

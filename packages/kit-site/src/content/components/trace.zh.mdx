@@ -1,0 +1,486 @@
+---
+title: Trace
+description: The building block for reasoning, tool calls, sources and more.
+descriptionZh: "用于推理、工具调用、来源等的基础构件。"
+base: base
+component: true
+---
+
+{/* en: sha256:1ca3299a4028 */}
+
+
+<ComponentPreview
+  name="trace-demo"
+  previewClassName="h-auto"
+/>
+
+`Trace` 是由若干行组成的列表。每行有图标、标题，以及可选的描述和状态。一行可以展开显示更多细节、链接到某个页面，或打开对话框或侧边面板。
+
+每一行的形态都相同，所以用 `Trace` 搭建的思考过程、工具调用、来源和计划，外观和行为都一致。
+
+Agent 执行的步骤用 `Trace`，比如调用工具、运行子 Agent 或编辑文件。Agent 的回复用 [Message](/docs/components/message)，轮次之间的备注和分隔用 [Marker](/docs/components/marker)。
+
+## 基于 Trace 构建 \{#built-with-trace\}
+
+[Plan](/docs/components/plan)、[Reasoning](/docs/components/reasoning)、[Tool](/docs/components/tool) 和 [Subagent Chip](/docs/components/subagent-chip) 都由 `Trace` 的部件搭建，下面的各个模式也是。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+单个步骤用一个 `TraceLine`：
+
+```tsx showLineNumbers
+import {
+  Trace,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+  Dialog,
+  DialogContent,
+  DialogTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Trace>
+  <TraceLine>
+    <TraceIcon>
+      <SearchIcon />
+    </TraceIcon>
+    <TraceTitle>Searched for minimumReleaseAge</TraceTitle>
+  </TraceLine>
+</Trace>
+```
+
+用 `TraceCollapsible` 包住这一行，展开时显示更多细节：
+
+```tsx showLineNumbers
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Trace>
+  <TraceCollapsible>
+    <TraceCollapsibleTrigger>
+      <TraceLine>
+        <TraceIcon>
+          <TerminalIcon />
+        </TraceIcon>
+        <TraceTitle>Ran node --version</TraceTitle>
+      </TraceLine>
+    </TraceCollapsibleTrigger>
+    <TraceCollapsibleContent>v24.18.0</TraceCollapsibleContent>
+  </TraceCollapsible>
+</Trace>
+```
+
+## 组合 \{#composition\}
+
+用下面的结构搭建一条 Trace 行：
+
+```text
+Trace
+└── TraceLine
+    ├── TraceIcon
+    ├── TraceTitle
+    ├── TraceDescription
+    └── TraceIcon
+```
+
+可折叠行的结构：
+
+```text
+Trace
+└── TraceCollapsible
+    ├── TraceCollapsibleTrigger
+    │   └── TraceLine
+    └── TraceCollapsibleContent
+```
+
+`TraceLine` 始终是这一行本身。要让一行能做点什么，就用对应组件的触发器包住它。
+
+## 特性 \{#features\}
+
+- 根据 Agent 回复中的各个消息片段，为思考过程、工具调用、来源、计划和任务各渲染一行
+- 行可以展开、链接出去，或打开对话框、侧边面板、抽屉或弹出层
+- `running`、`error` 和 `pending` 状态，运行中带闪烁效果
+- 行可以嵌套：摘要展开为步骤，步骤展开为输出
+- 键盘和屏幕阅读器支持来自包住每一行的触发器
+
+## Trace 行 \{#trace-line\}
+
+没有细节要展示的步骤，单独用一个 `TraceLine`。它读起来就是普通文字。
+
+<ComponentPreview
+  name="trace-static"
+  previewClassName="h-auto"
+/>
+
+## 状态 \{#status\}
+
+步骤正在运行、已失败或尚未开始时，在 `TraceLine` 上设置 `status`。
+
+<ComponentPreview
+  name="trace-status"
+  previewClassName="h-auto"
+/>
+
+| 状态      | 用于                                                                       |
+| ----------- | ----------------------------------------------------------------------------- |
+| 无        | 已完成的工作：「运行了 pnpm install」。                                        |
+| `"error"`   | 失败的工作。在标题里写明：「未能运行 pnpm lint」。             |
+| `"running"` | 进行中的工作。标题用进行时：「正在运行 pnpm build」。 |
+| `"pending"` | 尚未开始的工作，比如计划中的一步：「运行 pnpm test」。              |
+
+## 描述 \{#description\}
+
+diff 统计、耗时或数量等次要文字，放在 `TraceTitle` 后面的 `TraceDescription` 里。它不会截断。
+
+<ComponentPreview
+  name="trace-description"
+  previewClassName="h-auto"
+/>
+
+## 折叠面板 \{#collapsible\}
+
+把 `TraceLine` 放进 `TraceCollapsibleTrigger`，细节放进 `TraceCollapsibleContent`。
+
+<ComponentPreview
+  name="trace-collapsible"
+  previewClassName="h-auto"
+/>
+
+## 展开状态 \{#open-state\}
+
+行默认是收起的。在 `TraceCollapsible` 上用 `defaultOpen` 让它默认展开，或用 `open` 配合 `onOpenChange` 控制它。
+
+<ComponentPreview
+  name="trace-open"
+  previewClassName="h-auto"
+/>
+
+要在流式输出时展开这一行，同时以读者的点击为准，传入 `open ?? running`。
+
+```tsx showLineNumbers
+export function StreamingStep({ running, text }: { running: boolean; text: string }) {
+  const [open, setOpen] = React.useState<boolean>()
+
+  return (
+    <TraceCollapsible open={open ?? running} onOpenChange={setOpen}>
+      <TraceCollapsibleTrigger>
+        <TraceLine status={running ? "running" : undefined}>
+          <TraceTitle>Reading the logs</TraceTitle>
+        </TraceLine>
+      </TraceCollapsibleTrigger>
+      <TraceCollapsibleContent>{text}</TraceCollapsibleContent>
+    </TraceCollapsible>
+  )
+}
+```
+
+## 链接 \{#link\}
+
+用链接包住 `TraceLine`。在新标签页打开时，用右上箭头图标，并加上仅屏幕阅读器可见的文字「（在新标签页中打开）」。
+
+<ComponentPreview
+  name="trace-link"
+  previewClassName="h-auto"
+/>
+
+```tsx showLineNumbers
+<a href="https://base-ui.com/react/components/field" target="_blank" rel="noreferrer">
+  <TraceLine>
+    <TraceTitle>
+      Field | base-ui.com
+      <span className="sr-only"> (opens in a new tab)</span>
+    </TraceTitle>
+    <TraceIcon>
+      <ArrowUpRightIcon />
+    </TraceIcon>
+  </TraceLine>
+</a>
+```
+
+## 对话框 \{#dialog\}
+
+用对话框的触发器包住 `TraceLine`。打开状态、Esc 和焦点归还都由对话框负责。
+
+<ComponentPreview
+  name="trace-dialog"
+  previewClassName="h-auto"
+/>
+
+```tsx showLineNumbers
+<Dialog>
+  <DialogTrigger>
+    <TraceLine>
+      <TraceTitle>Searched the web for prompt caching</TraceTitle>
+      <TraceIcon>
+        <ChevronRightIcon />
+      </TraceIcon>
+    </TraceLine>
+  </DialogTrigger>
+  <DialogContent>…</DialogContent>
+</Dialog>
+```
+
+## 侧边面板 \{#sheet\}
+
+结构和对话框相同。Drawer 和 Popover 也是一样。
+
+<ComponentPreview
+  name="trace-sheet"
+  previewClassName="h-auto"
+/>
+
+## 分组 \{#group\}
+
+相邻的行放进一个 `Trace`。它也会给包住 `TraceLine` 的触发器或链接设置样式。
+
+<ComponentPreview
+  name="trace-group"
+  previewClassName="h-auto"
+/>
+
+## 来源 \{#sources\}
+
+一个可折叠的行，细节是由链接行组成的 `Trace`。
+
+<ComponentPreview
+  name="trace-sources"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="sources-basic"
+  previewClassName="h-auto"
+/>
+
+## 思维链 \{#chain-of-thought\}
+
+思维链是一个内含若干步骤行的可折叠行。父行的状态和标题由子行决定。
+
+<ComponentPreview
+  name="trace-steps"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="chain-of-thought-basic"
+  previewClassName="h-auto"
+/>
+
+## 提交 \{#commit\}
+
+一次提交是一个可折叠的行，每个改动的文件占一行。在标题里写明改动（新增、编辑或删除），行数写在描述里。每个文件在[侧边面板](/docs/components/trace#sheet)中打开它的 diff。
+
+<ComponentPreview
+  name="trace-commit"
+  previewClassName="h-auto"
+/>
+
+## 完整一轮 \{#whole-turn\}
+
+三层：这一轮、摘要和各行。步骤之间的文字位于两个 `Trace` 列表之间。
+
+<ComponentPreview
+  name="trace-turn"
+  previewClassName="h-auto"
+/>
+
+## 思考过程 \{#reasoning\}
+
+渲染 Agent 回复中的思考片段（reasoning part）。第一段文字到达之前，这一行是一个 `TraceLine`。见[展开状态](/docs/components/trace#open-state)。
+
+<ComponentPreview
+  name="trace-thinking"
+  previewClassName="h-auto"
+/>
+
+## 工具 \{#tool\}
+
+把 Agent 回复中的每次工具调用渲染为一行。各个状态见 [Tool](/docs/components/tool)。
+
+<ComponentPreview
+  name="trace-tool-calls"
+  previewClassName="h-auto"
+/>
+
+## 活动分组 \{#activity-group\}
+
+把回复中两段内容之间的步骤收进一行。运行时，这一行显示当前步骤；完成后，说明做了什么、用了多久。这些步骤是 [Reasoning](/docs/components/reasoning) 和 [Tool](/docs/components/tool) 行。
+
+<ComponentPreview
+  name="trace-activity-group"
+  previewClassName="h-auto"
+/>
+
+## 更多模式 \{#more-patterns\}
+
+AI Elements 中的模式，每个都由 `Trace` 的部件搭建。
+
+### 行内引用 \{#inline-citation\}
+
+在回复正文中引用的来源。
+
+<ComponentPreview
+  name="inline-citation-demo"
+  previewClassName="h-auto"
+/>
+
+### 任务 \{#task\}
+
+Agent 正在执行的步骤，随执行实时显示。
+
+<ComponentPreview
+  name="task-basic"
+  previewClassName="h-auto"
+/>
+
+### 队列 \{#queue\}
+
+Agent 的待办列表，分为未完成和已完成两部分。
+
+<ComponentPreview
+  name="queue-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="queue-descriptions"
+  previewClassName="h-auto"
+/>
+
+### 终端 \{#terminal\}
+
+Agent 运行的命令，以及流式输出的结果。
+
+<ComponentPreview
+  name="terminal-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="terminal-error"
+  previewClassName="h-auto"
+/>
+
+### 测试结果 \{#test-results\}
+
+一次测试运行，包括测试套件和失败项。
+
+<ComponentPreview
+  name="test-results-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="test-results-suites"
+  previewClassName="h-auto"
+/>
+
+### 堆栈跟踪 \{#stack-trace\}
+
+一次失败的调用及其堆栈帧。
+
+<ComponentPreview
+  name="stack-trace-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="stack-trace-frames"
+  previewClassName="h-auto"
+/>
+
+## 无障碍 \{#accessibility\}
+
+`Trace` 自身不添加任何 role。单独的 `TraceLine` 就是普通文字；被 `TraceCollapsibleTrigger`、链接或对话框触发器包住后，它采用那个元素的键盘和焦点行为。
+
+- `TraceIcon` 对辅助技术隐藏，所以 `TraceTitle` 要写成说明发生了什么的句子：写「编辑了 trace.tsx」，而不是「trace.tsx」。
+- 状态也要写进标题：先是「正在运行 pnpm build」，然后是「未能运行 pnpm build」。开启「减少动态效果」时，闪烁会停止。
+- 链接在新标签页打开时，在标题里加上仅屏幕阅读器可见的文字「（在新标签页中打开）」（`sr-only`）。
+- 在 [Message Scroller](/docs/components/message-scroller) 里，每一行在添加时播报一次。
+- `TraceCollapsibleContent` 会把文字弱化。里面带弱化背景的块要加 `text-foreground`；`CodeBlock` 自己会设置。
+
+## API 参考 \{#api-reference\}
+
+### Trace
+
+由行组成的列表。它也会给包住 `TraceLine` 的触发器或链接设置样式。
+
+| 属性        | 类型     | 默认值 | 说明                              |
+| ----------- | -------- | ------- | ---------------------------------------- |
+| `className` | `string` | -       | 加在列表上的额外 class。 |
+
+### TraceLine
+
+一行：一个图标和一个标题。它是 span，所以既不是按钮，也不是 Tab 停留点。要让它能做点什么，用触发器或链接包住它。
+
+| 属性        | 类型                                | 默认值 | 说明                              |
+| ----------- | ----------------------------------- | ------- | ---------------------------------------- |
+| `status`    | `"running" \| "error" \| "pending"` | -       | 这一行所报告工作的状态。  |
+| `className` | `string`                            | -       | 加在这一行上的额外 class。 |
+
+### TraceIcon
+
+装饰性的图标位，对辅助技术隐藏。放在标题前表示动作；放在标题后则是指示器。
+
+| 属性        | 类型     | 默认值 | 说明                                   |
+| ----------- | -------- | ------- | --------------------------------------------- |
+| `className` | `string` | -       | 加在图标位上的额外 class。 |
+
+### TraceTitle
+
+一行一句话。过长时截断；这一行运行中时会闪烁。
+
+| 属性        | 类型     | 默认值 | 说明                               |
+| ----------- | -------- | ------- | ----------------------------------------- |
+| `className` | `string` | -       | 加在标题上的额外 class。 |
+
+### TraceDescription
+
+标题后的次要文字，比如数量或耗时。它不会截断。
+
+| 属性        | 类型     | 默认值 | 说明                                     |
+| ----------- | -------- | ------- | ----------------------------------------------- |
+| `className` | `string` | -       | 加在描述上的额外 class。 |
+
+### TraceCollapsible
+
+可以展开的一行。接受 [`Collapsible`](/docs/components/collapsible) 的 props。
+
+| 属性           | 类型                      | 默认值 | 说明                                             |
+| -------------- | ------------------------- | ------- | ------------------------------------------------------- |
+| `open`         | `boolean`                 | -       | 受控的展开状态。与 `onOpenChange` 一起传入。 |
+| `defaultOpen`  | `boolean`                 | `false` | 这一行是否默认展开。                            |
+| `onOpenChange` | `(open: boolean) => void` | -       | 展开状态变化时调用。                     |
+| `className`    | `string`                  | -       | 加在这一行上的额外 class。                 |
+
+### TraceCollapsibleTrigger
+
+展开和收起这一行的按钮。在里面放一个 `TraceLine`。它会在这一行后面加一个箭头。
+
+| 属性        | 类型     | 默认值 | 说明                                 |
+| ----------- | -------- | ------- | ------------------------------------------- |
+| `className` | `string` | -       | 加在触发器上的额外 class。 |
+
+### TraceCollapsibleContent
+
+可展开行的细节内容。
+
+| 属性          | 类型      | 默认值 | 说明                                                                 |
+| ------------- | --------- | ------- | --------------------------------------------------------------------------- |
+| `keepMounted` | `boolean` | `false` | 收起时仍保持细节挂载，让嵌套的行保留展开状态。 |
+| `className`   | `string`  | -       | 加在内容上的额外 class。                                 |

@@ -1,0 +1,133 @@
+---
+title: Alert Dialog
+description: Asks before an action that can’t be undone, and waits for an answer.
+descriptionZh: "在无法撤销的操作之前先问一句，等对方回答。"
+featured: true
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/alert-dialog
+  api: https://base-ui.com/react/components/alert-dialog#api-reference
+---
+
+<ComponentPreview
+  name="alert-dialog-demo"
+  previewClassName="h-56"
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+  Button,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<AlertDialog>
+  <AlertDialogTrigger render={<Button variant="outline" />}>
+    Delete session
+  </AlertDialogTrigger>
+  <AlertDialogContent>
+    <AlertDialogHeader>
+      <AlertDialogTitle>Delete this session?</AlertDialogTitle>
+      <AlertDialogDescription>
+        Its messages and files are removed. This can't be undone.
+      </AlertDialogDescription>
+    </AlertDialogHeader>
+    <AlertDialogFooter>
+      <AlertDialogCancel>Cancel</AlertDialogCancel>
+      <AlertDialogAction variant="destructive">Delete session</AlertDialogAction>
+    </AlertDialogFooter>
+  </AlertDialogContent>
+</AlertDialog>
+```
+
+## Composition
+
+Use the following composition to build an `AlertDialog`:
+
+```text
+AlertDialog
+├── AlertDialogTrigger
+└── AlertDialogContent
+    ├── AlertDialogHeader
+    │   ├── AlertDialogMedia
+    │   ├── AlertDialogTitle
+    │   └── AlertDialogDescription
+    └── AlertDialogFooter
+        ├── AlertDialogCancel
+        └── AlertDialogAction
+```
+
+`AlertDialogContent` is a flex column, not a grid as in shadcn/ui. To lay children out in a grid, wrap them in a `div` with the grid classes.
+
+On wider screens, footer buttons that don't fit wrap onto a second line. Add `sm:flex-nowrap` to `AlertDialogFooter` to keep them on one line.
+
+## Basic
+
+<ComponentPreview
+  name="alert-dialog-basic"
+  previewClassName="h-56"
+/>
+
+## Small
+
+Use `size="sm"` when the question and both answers are short.
+
+<ComponentPreview
+  name="alert-dialog-small"
+  previewClassName="h-56"
+/>
+
+## Media
+
+Put an icon or image in the header with `AlertDialogMedia`.
+
+<ComponentPreview
+  name="alert-dialog-media"
+  previewClassName="h-56"
+/>
+
+## Small with Media
+
+`size="sm"` and `AlertDialogMedia` work together.
+
+<ComponentPreview
+  name="alert-dialog-small-media"
+  previewClassName="h-56"
+/>
+
+## Destructive
+
+Use `variant="destructive"` on `AlertDialogAction` for an action that deletes something or can't be undone.
+
+<ComponentPreview
+  name="alert-dialog-destructive"
+  previewClassName="h-56"
+/>
+
+## API Reference
+
+### size
+
+Set `size` on `AlertDialogContent`:
+
+| Prop   | Type                | Default     |
+| ------ | ------------------- | ----------- |
+| `size` | `"default" \| "sm"` | `"default"` |
+
+For more information about the other components and their props, see the [Base UI documentation](https://base-ui.com/react/components/alert-dialog#api-reference).

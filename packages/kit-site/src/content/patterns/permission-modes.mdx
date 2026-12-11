@@ -1,0 +1,60 @@
+---
+title: Permission modes
+titleZh: 权限模式
+description: Let the person choose how much the agent does without asking, and keep it in sight.
+descriptionZh: 让用户决定 Agent 不问就能做多少，并让这个选择一直看得见。
+covers: Modes, auto-review, checking its decisions
+coversZh: 模式、自动审查、检查它的决定
+group: agent
+order: 5
+---
+
+<Hero name="permission-modes" />
+
+## Guidelines
+
+<Guidelines>
+
+- Show the mode beside the composer at all times, and change it there.
+- Give each mode one line that says what it still asks about.
+- Mark every call auto-review let through or blocked, and say why it blocked.
+- When auto-review blocks a call, offer to allow that one call, never a wider mode.
+- Keep auto-review’s decisions in a list the person can check later.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do art="modes-visible">
+
+The person sees “Allow all” is still on before they send.
+
+</Do>
+<Dont art="modes-hidden">
+
+Nothing shows the mode, so `rm -rf` ran without asking.
+
+</Dont>
+<Do art="modes-block-once">
+
+One blocked call can be allowed once.
+
+</Do>
+<Dont art="modes-block-escalate">
+
+One click turned every check off, and the upload ran.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Tool approval](/patterns/tool-approval)
+- [Plan preview](/patterns/plan-preview)
+- [Prompt Input](/docs/components/prompt-input)
+- [Permission Rule](/docs/components/permission-rule)
+
+## Code
+
+<PatternCode example="pattern-permission-modes" label="The mode menu in the composer" />

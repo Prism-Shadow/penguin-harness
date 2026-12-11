@@ -1,0 +1,169 @@
+---
+title: Model Selector
+description: A trigger showing the chosen model and a searchable list of models grouped by provider.
+descriptionZh: "显示所选模型的触发器，以及按 Provider 分组、可搜索的模型列表。"
+base: base
+component: true
+---
+
+{/* en: sha256:0edd8cc71506 */}
+
+<ComponentPreview
+  name="model-selector-demo"
+  previewClassName="h-auto"
+/>
+
+在 [Prompt Input](/docs/components/prompt-input) 里用默认的 `variant="ghost"` 触发按钮，在表单里用 `variant="outline"`。各部件与 AI Elements 对应，但列表是放在[弹出层 Popover](/docs/components/popover) 里的 [Command](/docs/components/command)，而不是对话框，所以对话始终可见。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  ModelSelector,
+  ModelSelectorContent,
+  ModelSelectorEmpty,
+  ModelSelectorGroup,
+  ModelSelectorInput,
+  ModelSelectorItem,
+  ModelSelectorList,
+  ModelSelectorLogo,
+  ModelSelectorName,
+  ModelSelectorTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<ModelSelector defaultValue="claude-opus-5-5">
+  <ModelSelectorTrigger>
+    <ModelSelectorLogo provider="Anthropic" />
+    <ModelSelectorName>Claude Opus 5.5</ModelSelectorName>
+  </ModelSelectorTrigger>
+  <ModelSelectorContent>
+    <ModelSelectorInput />
+    <ModelSelectorList>
+      <ModelSelectorEmpty />
+      <ModelSelectorGroup heading="Anthropic">
+        <ModelSelectorItem value="claude-opus-5-5">
+          <ModelSelectorLogo provider="Anthropic" />
+          <ModelSelectorName>Claude Opus 5.5</ModelSelectorName>
+        </ModelSelectorItem>
+      </ModelSelectorGroup>
+    </ModelSelectorList>
+  </ModelSelectorContent>
+</ModelSelector>
+```
+
+## 结构 \{#composition\}
+
+```text
+ModelSelector
+├── ModelSelectorTrigger
+│   ├── ModelSelectorLogo
+│   └── ModelSelectorName
+└── ModelSelectorContent (or ModelSelectorDialog, with no trigger)
+    ├── ModelSelectorInput
+    └── ModelSelectorList
+        ├── ModelSelectorEmpty
+        ├── ModelSelectorGroup
+        │   └── ModelSelectorItem
+        │       ├── ModelSelectorLogo
+        │       ├── ModelSelectorName
+        │       └── ModelSelectorShortcut
+        └── ModelSelectorSeparator
+```
+
+## 示例 \{#examples\}
+
+### 对话框 \{#dialog\}
+
+要从快捷键或菜单打开选择器，用 `ModelSelectorDialog` 配合 `open` 和 `onOpenChange`。它接受相同的子元素。
+
+<ComponentPreview
+  name="model-selector-dialog"
+  previewClassName="h-auto"
+/>
+
+### 在 Prompt Input 中 \{#in-a-prompt-input\}
+
+见 [Prompt Input](/docs/components/prompt-input) 的演示。列表默认向上展开，不会挡住最后一条消息。
+
+### 用 Dropdown Menu 搭建 \{#built-from-dropdown-menu\}
+
+模型不多、不需要搜索时，用带单选项的[下拉菜单 Dropdown Menu](/docs/components/dropdown-menu)。
+
+<ComponentPreview
+  name="model-selector-dropdown-menu"
+  previewClassName="h-auto"
+/>
+
+## 标志 \{#logos\}
+
+组件库不自带品牌标志。用 `src` 或 `ModelSelectorLogo` 的子元素传入；没有时显示 Provider 名称的首字母。由多个 Provider 提供的模型，用 `ModelSelectorLogoGroup`。
+
+## 无障碍 \{#accessibility\}
+
+屏幕阅读器把触发按钮播报为「Claude Opus 5.5，模型」。不要用「模型：Claude Opus 5.5」这样的 `aria-label` 替换它：语音控制用户会说出他们看到的名称。
+
+## API 参考 \{#api-reference\}
+
+### ModelSelector
+
+保存选中值的[弹出层 Popover](/docs/components/popover) 根组件。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `string` | - | 选中的模型（受控）。 |
+| `defaultValue` | `string` | - | 选中的模型（非受控）。 |
+| `onValueChange` | `(value: string) => void` | - | 选中模型时调用，并关闭列表。 |
+| `open` / `defaultOpen` / `onOpenChange` | `boolean` / `boolean` / `(open: boolean) => void` | - | 列表的打开状态。 |
+
+### ModelSelectorTrigger
+
+渲染成 `Button` 的 `PopoverTrigger`，带一个下拉箭头。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `variant` | Button 的变体 | `"ghost"` | 表单字段里用 `"outline"`。 |
+| `size` | Button 的尺寸 | `"sm"` | |
+
+### ModelSelectorContent
+
+装着 `Command` 的 `PopoverContent`。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `side` | `"top" \| "bottom" \| …` | `"top"` | 列表展开的方向。 |
+| `align` | `"start" \| "center" \| "end"` | `"start"` | |
+| `title` | `string` | `"Choose a model"` | 弹出内容的可访问名称。 |
+| `commandProps` | `ComponentProps<typeof Command>` | - | 传给 `Command` 根组件（`filter`、`loop`）。 |
+
+### ModelSelectorDialog
+
+保存选中值的 `CommandDialog`，用来代替 `ModelSelector`。接受 `value`、`defaultValue`、`onValueChange`、`open`、`defaultOpen`、`onOpenChange` 和 `title`。
+
+### ModelSelectorItem
+
+即 `CommandItem`。`value` 必填，会传给 `onValueChange`。加上 `keywords` 可匹配可见文字以外的内容。
+
+### ModelSelectorLogo
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `provider` | `string` | - | Provider 的名称，其首字母用作兜底显示。 |
+| `src` | `string` | - | 标志的图片 URL。 |
+
+### ModelSelectorLogoGroup
+
+一排互相重叠的 `ModelSelectorLogo`。
+
+### ModelSelectorName
+
+单行显示的模型名称，被截断时悬停可看全名。
+
+### ModelSelectorInput, ModelSelectorList, ModelSelectorEmpty, ModelSelectorGroup, ModelSelectorSeparator, ModelSelectorShortcut
+
+即 `CommandInput`、`CommandList`、`CommandEmpty`、`CommandGroup`、`CommandSeparator` 和 `CommandShortcut`。占位文字默认为「搜索模型」，空状态文字默认为「没有找到模型」，语言跟随 `KitProvider`。

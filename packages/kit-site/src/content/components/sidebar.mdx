@@ -1,0 +1,552 @@
+---
+title: Sidebar
+description: The app's side navigation, which collapses to icons or slides off-canvas.
+descriptionZh: "应用的侧边导航，可收起为图标或滑出屏幕。"
+base: base
+component: true
+---
+
+import { ExternalLinkIcon } from "lucide-react"
+
+<ComponentPreview
+  name="sidebar-demo"
+  type="block"
+  className="w-full"
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers title="app/layout.tsx" fragment
+import { SidebarProvider, SidebarTrigger } from "@prismshadow/penguin-kit"
+import { AppSidebar } from "@/components/app-sidebar"
+
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <SidebarProvider>
+      <AppSidebar />
+      <main>
+        <SidebarTrigger />
+        {children}
+      </main>
+    </SidebarProvider>
+  )
+}
+```
+
+```tsx showLineNumbers title="components/app-sidebar.tsx"
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarHeader,
+} from "@prismshadow/penguin-kit"
+
+export function AppSidebar() {
+  return (
+    <Sidebar>
+      <SidebarHeader />
+      <SidebarContent>
+        <SidebarGroup />
+        <SidebarGroup />
+      </SidebarContent>
+      <SidebarFooter />
+    </Sidebar>
+  )
+}
+```
+
+## Composition
+
+The parts nest like this:
+
+```text
+SidebarProvider
+├── Sidebar
+│   ├── SidebarHeader
+│   ├── SidebarContent
+│   │   ├── SidebarGroup
+│   │   │   ├── SidebarGroupLabel
+│   │   │   ├── SidebarGroupAction
+│   │   │   ├── SidebarGroupContent
+│   │   │   └── SidebarMenu
+│   │   │       ├── SidebarMenuItem
+│   │   │       │   ├── SidebarMenuButton
+│   │   │       │   ├── SidebarMenuAction
+│   │   │       │   └── SidebarMenuBadge
+│   │   │       └── SidebarMenuItem
+│   │   │           ├── SidebarMenuButton
+│   │   │           └── SidebarMenuSub
+│   │   │               ├── SidebarMenuSubItem
+│   │   │               └── SidebarMenuSubItem
+│   │   └── SidebarGroup
+│   │       └── SidebarMenu
+│   │           ├── SidebarMenuItem
+│   │           └── SidebarMenuItem
+│   ├── SidebarFooter
+│   └── SidebarRail
+├── SidebarInset
+└── SidebarTrigger
+```
+
+The examples below import these parts:
+
+```tsx
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  SidebarGroupAction,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuAction,
+  SidebarMenuBadge,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuSkeleton,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
+  SidebarRail,
+} from "@prismshadow/penguin-kit"
+```
+
+## Structure
+
+| Part | Use |
+| --- | --- |
+| **SidebarProvider** | Handles collapsible state and provides sidebar context to child components. |
+| **Sidebar** | The main collapsible sidebar panel. |
+| **SidebarHeader** | Sticky at the top; use for branding, titles, or project switchers. |
+| **SidebarFooter** | Sticky at the bottom; use for user menus, settings, or actions. |
+| **SidebarContent** | Scrollable region between the header and footer. |
+| **SidebarGroup** | Groups related navigation with optional label, action, and content areas. |
+| **SidebarMenu** / **SidebarMenuItem** | Menu structure for links, badges, actions, and nested submenus. |
+| **SidebarRail** | A thin strip on the sidebar's edge that toggles it. To resize, use `SidebarResizeHandle`. |
+| **SidebarInset** | Wraps main content when using the `inset` variant. |
+| **SidebarTrigger** | Control that toggles the sidebar open or collapsed. |
+
+<ComponentPreview name="anatomy-sidebar" hideCode />
+
+## SidebarProvider
+
+Holds the open state. Wrap the app in it.
+
+### Props
+
+| Prop           | Type                      | Description                                  |
+| -------------- | ------------------------- | -------------------------------------------- |
+| `defaultOpen`  | `boolean`                 | Default open state of the sidebar.           |
+| `open`         | `boolean`                 | Open state of the sidebar (controlled).      |
+| `onOpenChange` | `(open: boolean) => void` | Sets open state of the sidebar (controlled). |
+| `keyboardShortcut` | `string \| false` | Key that toggles the sidebar with `Cmd` or `Ctrl`. Defaults to `"b"`; `false` turns it off. |
+
+### Width
+
+The sidebar is `16rem` wide, `3rem` when it collapses to icons, and `18rem` as a sheet on mobile. Set the `--sidebar-width`, `--sidebar-width-icon` and `--sidebar-width-mobile` CSS variables through the `style` prop of `SidebarProvider` to change them:
+
+```tsx showLineNumbers
+<SidebarProvider
+  style={
+    {
+      "--sidebar-width": "20rem",
+      "--sidebar-width-icon": "3.5rem",
+      "--sidebar-width-mobile": "20rem",
+    } as React.CSSProperties
+  }
+>
+  <Sidebar />
+</SidebarProvider>
+```
+
+`--sidebar-width-mobile` also works on `:root`; the other two only work through the provider's `style`.
+
+### Keyboard Shortcut
+
+`Cmd+B` (`Ctrl+B` on Windows and Linux) toggles the sidebar. Change the key if it clashes, for example when `Cmd+B` means bold in your editor:
+
+```tsx showLineNumbers
+<SidebarProvider keyboardShortcut="j">
+  <Sidebar />
+</SidebarProvider>
+```
+
+## Sidebar
+
+The panel itself: which side it sits on, how it looks and how it collapses.
+
+### Props
+
+| Property      | Type                              | Description                       |
+| ------------- | --------------------------------- | --------------------------------- |
+| `side`        | `left` or `right`                 | The side of the sidebar.          |
+| `variant`     | `sidebar`, `floating`, or `inset` | The variant of the sidebar.       |
+| `collapsible` | `offcanvas`, `icon`, or `none`    | Collapsible state of the sidebar. |
+
+| Value       | Description                                                  |
+| ----------- | ------------------------------------------------------------ |
+| `offcanvas` | A collapsible sidebar that slides in from the left or right. |
+| `icon`      | A sidebar that collapses to icons.                           |
+| `none`      | A non-collapsible sidebar.                                   |
+
+<Callout>
+  **Note:** If you use the `inset` variant, remember to wrap your main content
+  in a `SidebarInset` component.
+</Callout>
+
+```tsx showLineNumbers
+export function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <SidebarProvider>
+      <Sidebar variant="inset" />
+      <SidebarInset>{children}</SidebarInset>
+    </SidebarProvider>
+  )
+}
+```
+
+`SidebarInset` renders a `<main>`. When your layout already has one, render it as a `div` instead so the page keeps a single main landmark:
+
+```tsx showLineNumbers
+<SidebarInset render={<div />}>
+  <SidebarTrigger />
+</SidebarInset>
+```
+
+## useSidebar
+
+Reads and sets the sidebar state.
+
+```tsx showLineNumbers
+import { useSidebar } from "@prismshadow/penguin-kit"
+
+export function AppSidebar() {
+  const {
+    state,
+    open,
+    setOpen,
+    openMobile,
+    setOpenMobile,
+    isMobile,
+    toggleSidebar,
+  } = useSidebar()
+}
+```
+
+| Property        | Type                      | Description                                   |
+| --------------- | ------------------------- | --------------------------------------------- |
+| `state`         | `expanded` or `collapsed` | The current state of the sidebar.             |
+| `open`          | `boolean`                 | Whether the sidebar is open.                  |
+| `setOpen`       | `(open: boolean) => void` | Sets the open state of the sidebar.           |
+| `openMobile`    | `boolean`                 | Whether the sidebar is open on mobile.        |
+| `setOpenMobile` | `(open: boolean) => void` | Sets the open state of the sidebar on mobile. |
+| `isMobile`      | `boolean`                 | Whether the sidebar is on mobile.             |
+| `toggleSidebar` | `() => void`              | Toggles the sidebar. Desktop and mobile.      |
+
+## SidebarHeader
+
+Sticks to the top of the sidebar. Put the project switcher or the app's name here.
+
+```tsx showLineNumbers title="components/app-sidebar.tsx"
+<Sidebar>
+  <SidebarHeader>
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<SidebarMenuButton />}>
+            penguin-harness
+            <ChevronDownIcon className="ml-auto" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem>
+              <span>theme-pack</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  </SidebarHeader>
+</Sidebar>
+```
+
+## SidebarFooter
+
+Sticks to the bottom of the sidebar. Put the account menu here.
+
+```tsx showLineNumbers
+<Sidebar>
+  <SidebarFooter>
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton>
+          <User2Icon /> Mia Lin
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  </SidebarFooter>
+</Sidebar>
+```
+
+## SidebarContent
+
+Scrolls between the header and footer; holds the groups.
+
+```tsx showLineNumbers
+<Sidebar>
+  <SidebarContent>
+    <SidebarGroup />
+    <SidebarGroup />
+  </SidebarContent>
+</Sidebar>
+```
+
+## SidebarGroup
+
+A section of the sidebar: a `SidebarGroupLabel`, a `SidebarGroupContent` and an optional `SidebarGroupAction`.
+
+```tsx showLineNumbers
+<SidebarGroup>
+  <SidebarGroupLabel>Application</SidebarGroupLabel>
+  <SidebarGroupAction>
+    <PlusIcon /> <span className="sr-only">Add project</span>
+  </SidebarGroupAction>
+  <SidebarGroupContent></SidebarGroupContent>
+</SidebarGroup>
+```
+
+To make a `SidebarGroup` collapsible, wrap it in a `Collapsible`.
+
+```tsx showLineNumbers
+<Collapsible defaultOpen className="group/collapsible">
+  <SidebarGroup>
+    <SidebarGroupLabel render={<CollapsibleTrigger />}>
+      Help
+      <ChevronDownIcon className="ml-auto motion-chevron group-data-open/collapsible:rotate-180" />
+    </SidebarGroupLabel>
+    <CollapsibleContent>
+      <SidebarGroupContent />
+    </CollapsibleContent>
+  </SidebarGroup>
+</Collapsible>
+```
+
+## SidebarMenu
+
+The list of items inside a group.
+
+<ComponentPreview name="anatomy-sidebar-menu" hideCode />
+
+```tsx showLineNumbers fragment
+<SidebarMenu>
+  {projects.map((project) => (
+    <SidebarMenuItem key={project.name}>
+      <SidebarMenuButton render={<a href={project.url} />}>
+        <project.icon />
+        <span>{project.name}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  ))}
+</SidebarMenu>
+```
+
+## SidebarMenuButton
+
+The clickable row of a menu item. It renders a button; pass a `Link` or an `a` through `render` to navigate, and set `isActive` on the current page's item.
+
+```tsx showLineNumbers
+<SidebarMenuButton render={<a href="#" />} isActive>
+  <HomeIcon />
+  <span>Home</span>
+</SidebarMenuButton>
+```
+
+## SidebarMenuAction
+
+A second button at the end of a menu item.
+
+```tsx showLineNumbers
+<SidebarMenuItem>
+  <SidebarMenuButton render={<a href="#" />}>
+    <HomeIcon />
+    <span>Home</span>
+  </SidebarMenuButton>
+  <SidebarMenuAction>
+    <PlusIcon /> <span className="sr-only">Add project</span>
+  </SidebarMenuAction>
+</SidebarMenuItem>
+```
+
+## SidebarMenuSub
+
+A nested list under a menu item.
+
+```tsx showLineNumbers
+<SidebarMenuItem>
+  <SidebarMenuButton />
+  <SidebarMenuSub>
+    <SidebarMenuSubItem>
+      <SidebarMenuSubButton />
+    </SidebarMenuSubItem>
+  </SidebarMenuSub>
+</SidebarMenuItem>
+```
+
+## SidebarMenuBadge
+
+A count at the end of a menu item.
+
+```tsx showLineNumbers
+<SidebarMenuItem>
+  <SidebarMenuButton />
+  <SidebarMenuBadge>24</SidebarMenuBadge>
+</SidebarMenuItem>
+```
+
+## SidebarMenuSkeleton
+
+A placeholder row while the menu loads.
+
+```tsx showLineNumbers
+<SidebarMenu>
+  {Array.from({ length: 5 }).map((_, index) => (
+    <SidebarMenuItem key={index}>
+      <SidebarMenuSkeleton />
+    </SidebarMenuItem>
+  ))}
+</SidebarMenu>
+```
+
+## SidebarTrigger
+
+A button that toggles the sidebar. For your own button, call `toggleSidebar` from `useSidebar`:
+
+```tsx showLineNumbers
+import { useSidebar } from "@prismshadow/penguin-kit"
+
+export function CustomTrigger() {
+  const { toggleSidebar } = useSidebar()
+
+  return <button onClick={toggleSidebar}>Toggle Sidebar</button>
+}
+```
+
+## SidebarRail
+
+A thin edge strip that toggles the sidebar.
+
+```tsx showLineNumbers
+<Sidebar>
+  <SidebarHeader />
+  <SidebarContent>
+    <SidebarGroup />
+  </SidebarContent>
+  <SidebarFooter />
+  <SidebarRail />
+</Sidebar>
+```
+
+## SidebarResizeHandle
+
+`SidebarResizeHandle` lets people resize the open sidebar by dragging its edge. Use it instead of `SidebarRail`. With focus, the arrow keys move the edge, Home and End jump to `min` and `max`, and a double click returns it to its width when the page loaded.
+
+`onValueCommitted` reports the new width in px after each drag, key press or double click. Store it and pass it back through the provider's `style`. The handle hides while the sidebar is collapsed, and on phones.
+
+<ComponentPreview name="sidebar-resize-handle" type="block" />
+
+```tsx showLineNumbers
+import * as React from "react"
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarInset,
+  SidebarProvider,
+  SidebarResizeHandle,
+} from "@prismshadow/penguin-kit"
+
+export function Layout({ children }: { children: React.ReactNode }) {
+  const [width, setWidth] = React.useState(256)
+  return (
+    <SidebarProvider style={{ "--sidebar-width": `${width}px` } as React.CSSProperties}>
+      <Sidebar>
+        <SidebarContent />
+        <SidebarResizeHandle min={200} max={420} onValueCommitted={setWidth} />
+      </Sidebar>
+      <SidebarInset>{children}</SidebarInset>
+    </SidebarProvider>
+  )
+}
+```
+
+| Prop               | Type                      | Default |
+| ------------------ | ------------------------- | ------- |
+| `min`              | `number`                  | `200`   |
+| `max`              | `number`                  | `480`   |
+| `step`             | `number`                  | `16`    |
+| `onValueChange`    | `(width: number) => void` |         |
+| `onValueCommitted` | `(width: number) => void` |         |
+
+## Controlled Sidebar
+
+Pass `open` and `onOpenChange` to keep the state yourself, for example to remember it between visits.
+
+```tsx showLineNumbers
+export function AppSidebar() {
+  const [open, setOpen] = React.useState(false)
+
+  return (
+    <SidebarProvider open={open} onOpenChange={setOpen}>
+      <Sidebar />
+    </SidebarProvider>
+  )
+}
+```
+
+## Theming
+
+The sidebar reads these variables, and all but `--sidebar` default to a base token. Override one to change the sidebar alone.
+
+```css
+:root {
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+.dark {
+  --sidebar: oklch(0.205 0 0);
+}
+```
+
+## Styling
+
+Style by state with these selectors. The first hides a group when the sidebar collapses to icons; the second keeps a menu action visible on the active item.
+
+```tsx
+<Sidebar collapsible="icon">
+  <SidebarContent>
+    <SidebarGroup className="group-data-[collapsible=icon]:hidden" />
+  </SidebarContent>
+</Sidebar>
+```
+
+```tsx
+<SidebarMenuItem>
+  <SidebarMenuButton />
+  <SidebarMenuAction className="peer-data-[active=true]/menu-button:opacity-100" />
+</SidebarMenuItem>
+```

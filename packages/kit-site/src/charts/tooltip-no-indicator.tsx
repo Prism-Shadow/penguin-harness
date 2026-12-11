@@ -1,0 +1,63 @@
+import { Bar, BarChart, XAxis } from "recharts"
+
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@prismshadow/penguin-kit"
+
+export const title = "Tooltip - No Indicator"
+export const description = "A tooltip without an indicator"
+
+const chartData = [
+  { date: "2026-07-15", running: 450, waiting: 300 },
+  { date: "2026-07-16", running: 380, waiting: 420 },
+  { date: "2026-07-17", running: 520, waiting: 120 },
+  { date: "2026-07-18", running: 140, waiting: 550 },
+  { date: "2026-07-19", running: 600, waiting: 350 },
+  { date: "2026-07-20", running: 480, waiting: 400 },
+]
+
+const chartConfig = {
+  running: {
+    label: "Running",
+    color: "var(--chart-1)",
+  },
+  waiting: {
+    label: "Waiting",
+    color: "var(--chart-2)",
+  },
+} satisfies ChartConfig
+
+export default function ChartTooltipNoIndicator() {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Running and waiting sessions</CardTitle>
+        <CardDescription>Per day</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <ChartContainer config={chartConfig}>
+          <BarChart accessibilityLayer data={chartData}>
+            <XAxis
+              dataKey="date"
+              tickLine={false}
+              tickMargin={10}
+              axisLine={false}
+              tickFormatter={(value) => new Date(value).toLocaleDateString("en-US", { weekday: "short" })}
+            />
+            <Bar isAnimationActive={false} dataKey="running" stackId="a" fill="var(--color-running)" radius={[0, 0, 4, 4]} />
+            <Bar isAnimationActive={false} dataKey="waiting" stackId="a" fill="var(--color-waiting)" radius={[4, 4, 0, 0]} />
+            <ChartTooltip content={<ChartTooltipContent hideIndicator />} cursor={false} defaultIndex={1} />
+          </BarChart>
+        </ChartContainer>
+      </CardContent>
+    </Card>
+  )
+}

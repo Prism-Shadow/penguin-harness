@@ -1,0 +1,144 @@
+---
+title: Input
+description: "A one-line text box."
+descriptionZh: "单行文本框。"
+base: base
+component: true
+---
+
+{/* en: sha256:106e1644c745 */}
+
+<ComponentPreview
+  name="input-demo"
+  previewClassName="*:max-w-xs"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { Input } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Input />
+```
+
+## 基础 \{#basic\}
+
+<ComponentPreview
+  name="input-basic"
+  previewClassName="*:max-w-xs"
+/>
+
+## 字段 Field \{#field\}
+
+用 `Field`、`FieldLabel` 和 `FieldDescription` 做出带标签和描述的输入框。
+
+<ComponentPreview
+  name="input-field"
+  previewClassName="*:max-w-xs"
+/>
+
+## 字段组 \{#field-group\}
+
+用 `FieldGroup` 显示多个 `Field`，搭建表单。
+
+<ComponentPreview
+  name="input-fieldgroup"
+  previewClassName="*:max-w-xs"
+/>
+
+## 禁用 \{#disabled\}
+
+用 `disabled` 属性禁用输入框。要给禁用状态加样式，在 `Field` 上加 `data-disabled` 属性。
+
+<ComponentPreview
+  name="input-disabled"
+  previewClassName="*:max-w-xs"
+/>
+
+## 无效 \{#invalid\}
+
+用 `aria-invalid` 属性把输入框标为无效。要给无效状态加样式，在 `Field` 上加 `data-invalid` 属性。
+
+<ComponentPreview
+  name="input-invalid"
+  previewClassName="*:max-w-xs"
+/>
+
+## 文件 \{#file\}
+
+用 `type="file"` 属性做出文件输入框。
+
+<ComponentPreview
+  name="input-file"
+  previewClassName="*:max-w-xs"
+/>
+
+## 行内 \{#inline\}
+
+用 `Field` 配合 `orientation="horizontal"` 做出行内输入框。再配上 `Button`，就是带按钮的搜索框。
+
+<ComponentPreview
+  name="input-inline"
+  previewClassName="*:max-w-xs"
+/>
+
+## 网格 \{#grid\}
+
+用网格布局把多个输入框并排摆放。
+
+<ComponentPreview
+  name="input-grid"
+  previewClassName="p-6"
+/>
+
+## 必填 \{#required\}
+
+用 `required` 属性标明必填的输入框。
+
+<ComponentPreview
+  name="input-required"
+  previewClassName="*:max-w-xs"
+/>
+
+## 徽章 Badge \{#badge\}
+
+在标签里放 `Badge`，突出推荐填写的字段。
+
+<ComponentPreview
+  name="input-badge"
+  previewClassName="*:max-w-xs"
+/>
+
+## 输入组 Input Group \{#input-group\}
+
+要在输入框里加图标、文字或按钮，用 `InputGroup`。更多示例见 [Input Group](/docs/components/input-group)。
+
+<ComponentPreview
+  name="input-input-group"
+  previewClassName="*:max-w-xs"
+/>
+
+## 按钮组 Button Group \{#button-group\}
+
+要给输入框加按钮，用 `ButtonGroup`。更多示例见 [Button Group](/docs/components/button-group)。
+
+<ComponentPreview
+  name="input-button-group"
+  previewClassName="*:max-w-xs"
+/>
+
+## 表单 \{#form\}
+
+把输入框和选择框放进一张表单，操作按钮放在末尾。
+
+<ComponentPreview
+  name="input-form"
+  previewClassName="h-[32rem]"
+/>
+

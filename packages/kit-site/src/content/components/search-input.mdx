@@ -1,0 +1,46 @@
+---
+title: Search Input
+description: A search box with a clear button that empties on Escape.
+descriptionZh: "带清除按钮、按 Esc 清空的搜索框。"
+base: base
+component: true
+---
+
+<ComponentPreview name="search-input-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { SearchInput } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<SearchInput placeholder="Search sessions…" onValueChange={(query) => console.log(query)} />
+```
+
+Use it to filter what is already on screen. It has no visible label. Screen readers call it "Search" unless you pass an `aria-label`.
+
+With text in the box, Escape only clears it; the dialog or popover around it stays open until the next press. Its `ref` points at the `<input>`.
+
+For other addons, such as a result count, build your own search box from an [`InputGroup`](/docs/components/input-group).
+
+## Disabled
+
+<ComponentPreview name="search-input-disabled" />
+
+## API Reference
+
+### SearchInput
+
+Accepts the props of an `<input>` (other than `type`); they reach the input.
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `value` | `string` | - | The text, controlled. |
+| `defaultValue` | `string` | `""` | The text, uncontrolled. |
+| `onValueChange` | `(value: string) => void` | - | Called on every change, and with `""` on clear. |
+| `onClear` | `() => void` | - | Called when the clear button or Escape empties the box. |

@@ -1,0 +1,43 @@
+---
+title: Agent 技能
+description: 装一次，Agent 就不再照 shadcn/ui 猜写法。
+---
+
+{/* en: sha256:4234ddba809c */}
+
+组件库自带一个 [Agent Skill](https://docs.claude.com/en/docs/agents-and-tools/agent-skills)，放在 `packages/kit/skills/penguin-kit`，本站也提供 [skills.md](/skills.md)。
+
+装好之后，可以直接对 Agent 说：
+
+- 「用 @prismshadow/penguin-kit 做一个设置页。」
+- 「把这个 shadcn/ui 对话框改成 Penguin Kit 的写法。」
+- 「加一个列出会话的侧边栏。」
+
+## 安装 \{#install-it\}
+
+在 PenguinHarness 仓库里无需任何操作。在别的项目里，从 PenguinHarness 仓库把整个目录复制到 Agent 的 Skill 目录：
+
+```bash
+cp -R packages/kit/skills/penguin-kit ~/.claude/skills/
+```
+
+也可以让 Agent 直接从本站读取：
+
+```text
+先读 {{origin}}/skills.md，再用 @prismshadow/penguin-kit 搭设置页。只用其中写明的组件、属性和导入。
+```
+
+## Skill 里有什么 \{#what-the-skill-holds\}
+
+- **接入与 API**：样式表、各个 Provider，以及 Base UI 版 shadcn/ui 组件的写法（用 `render` 代替 `asChild`）。
+- **与 shadcn/ui 不同的默认行为**，每条都附上恢复 shadcn 行为的属性。
+- **设计规则**：Agent 最容易违反的几条，以及常见错误和正确写法。
+- **全部组件**：导出、用法和组合方式，每组一个参考文件。
+
+## 如何保持准确 \{#how-it-stays-correct\}
+
+Skill 由本站文档生成。Skill 与文档不一致，或其中任一代码块通不过类型检查，构建都会失败。只有约定、规则和常见错误是手写的。
+
+## 为什么没有 components.json \{#why-there-is-no-componentsjson\}
+
+Agent 一看到 `components.json` 就会执行 `npx shadcn add`，结果把 shadcn/ui 的 Radix 组件装到了组件库旁边。组件库是一个包，没有源码需要复制。Agent 应该读 [llms.txt](/docs/llms-txt) 和 Skill 里的组件目录。

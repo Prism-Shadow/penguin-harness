@@ -1,0 +1,209 @@
+---
+title: Empty
+description: "What a list or panel shows when there’s nothing in it yet."
+descriptionZh: "列表或面板里还没有内容时显示的界面。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="empty-demo"
+  previewClassName="h-96 p-0"
+/>
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx
+import { FolderIcon } from "lucide-react"
+
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  Button,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Empty>
+  <EmptyHeader>
+    <EmptyMedia variant="icon">
+      <FolderIcon />
+    </EmptyMedia>
+    <EmptyTitle>No projects yet</EmptyTitle>
+    <EmptyDescription>Create one to start working with agents.</EmptyDescription>
+  </EmptyHeader>
+  <EmptyContent>
+    <Button>Create project</Button>
+  </EmptyContent>
+</Empty>
+```
+
+## Composition
+
+Use the following composition to build an `Empty` state:
+
+```text
+Empty
+├── EmptyHeader
+│   ├── EmptyMedia
+│   ├── EmptyTitle
+│   └── EmptyDescription
+└── EmptyContent
+```
+
+## Outline
+
+Use the `border` utility class to create an outline empty state.
+
+<ComponentPreview
+  name="empty-outline"
+  previewClassName="h-96 p-6 md:p-10"
+/>
+
+## Background
+
+Use a `bg-*` utility, such as `bg-muted/30`, to set the empty state on a background.
+
+<ComponentPreview
+  name="empty-background"
+  previewClassName="h-96 p-0"
+/>
+
+## Avatar
+
+Use the `EmptyMedia` component to display an avatar in the empty state.
+
+<ComponentPreview
+  name="empty-avatar"
+  previewClassName="h-96 p-0"
+/>
+
+## Avatar Group
+
+Use the `EmptyMedia` component to display an avatar group in the empty state.
+
+<ComponentPreview
+  name="empty-avatar-group"
+  previewClassName="h-96 p-0"
+/>
+
+## Input Group
+
+You can add an `InputGroup` component to the `EmptyContent` component.
+
+<ComponentPreview
+  name="empty-input-group"
+  previewClassName="h-96 p-0"
+/>
+
+## Load Failed
+
+Show a load failure in place of the content, with a way to retry. Color the icon, not the text. Add `role="alert"` so screen readers announce it.
+
+<ComponentPreview name="empty-error" />
+
+## API Reference
+
+### Empty
+
+The main component of the empty state. Wraps the `EmptyHeader` and `EmptyContent` components.
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+```tsx
+<Empty>
+  <EmptyHeader />
+  <EmptyContent />
+</Empty>
+```
+
+### EmptyHeader
+
+The `EmptyHeader` component wraps the empty media, title, and description.
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+```tsx
+<EmptyHeader>
+  <EmptyMedia />
+  <EmptyTitle />
+  <EmptyDescription />
+</EmptyHeader>
+```
+
+### EmptyMedia
+
+Use the `EmptyMedia` component to display the media of the empty state such as an icon or an image. You can also use it to display other components such as an avatar.
+
+| Prop        | Type                  | Default   |
+| ----------- | --------------------- | --------- |
+| `variant`   | `"default" \| "icon"` | `default` |
+| `className` | `string`              | -         |
+
+```tsx
+<EmptyMedia variant="icon">
+  <FolderIcon />
+</EmptyMedia>
+```
+
+```tsx
+<EmptyMedia>
+  <Avatar>
+    <AvatarImage src="..." />
+    <AvatarFallback>CN</AvatarFallback>
+  </Avatar>
+</EmptyMedia>
+```
+
+### EmptyTitle
+
+Use the `EmptyTitle` component to display the title of the empty state.
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+```tsx
+<EmptyTitle>No sessions yet</EmptyTitle>
+```
+
+### EmptyDescription
+
+Use the `EmptyDescription` component to display the description of the empty state.
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+```tsx
+<EmptyDescription>No approvals waiting.</EmptyDescription>
+```
+
+### EmptyContent
+
+Use the `EmptyContent` component to display the content of the empty state such as a button, input or a link.
+
+| Prop        | Type     | Default |
+| ----------- | -------- | ------- |
+| `className` | `string` | -       |
+
+```tsx
+<EmptyContent>
+  <Button>Create project</Button>
+</EmptyContent>
+```

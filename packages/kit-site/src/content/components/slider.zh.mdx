@@ -1,0 +1,66 @@
+---
+title: Slider
+description: Set a number in a range by dragging, such as volume or temperature.
+descriptionZh: "拖动来设定范围内的数值，例如音量或温度。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/slider
+  api: https://base-ui.com/react/components/slider#api-reference
+---
+
+{/* en: sha256:45e7c98dd240 */}
+
+
+<ComponentPreview name="slider-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { Slider } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Slider defaultValue={[33]} max={100} step={1} />
+```
+
+## 范围 \{#range\}
+
+传入含两个值的数组，得到范围滑块。
+
+<ComponentPreview name="slider-range" />
+
+## 多个滑块 \{#multiple-thumbs\}
+
+传入含多个值的数组，得到多个滑块。
+
+<ComponentPreview name="slider-multiple" />
+
+## 垂直 \{#vertical\}
+
+用 `orientation="vertical"` 得到垂直滑块。
+
+<ComponentPreview name="slider-vertical" />
+
+## 受控 \{#controlled\}
+
+<ComponentPreview name="slider-controlled" />
+
+## 禁用 \{#disabled\}
+
+用 `disabled` prop 禁用滑块。
+
+<ComponentPreview name="slider-disabled" />
+
+## 无障碍名称 \{#accessible-names\}
+
+用 `aria-label` 给滑块命名。有两个滑块且 `aria-label="Price"` 时，它们读作「Price (1/2)」和「Price (2/2)」；传 `getAriaLabel` 可以自己给每个滑块命名。要换一种方式朗读数值，传 `getAriaValueText`，比如进度条读作「0:42 / 3:10」。
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Slider](https://base-ui.com/react/components/slider#api-reference) 文档。
+

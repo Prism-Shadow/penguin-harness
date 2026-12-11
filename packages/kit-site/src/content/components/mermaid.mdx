@@ -1,0 +1,70 @@
+---
+title: Mermaid
+description: Draws a Mermaid diagram from its source, in the kit's colors.
+descriptionZh: "根据源码绘制 Mermaid 图，使用组件库的配色。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="mermaid-demo"
+  previewClassName="h-auto"
+/>
+
+Diagrams follow the theme and light or dark mode. [Mermaid](https://mermaid.js.org) loads only when a page shows a diagram. [Markdown](/docs/components/markdown) uses it for `mermaid` code fences.
+
+Every Mermaid diagram type works. A diagram wider than its container scrolls sideways.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { Mermaid } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Mermaid>{"flowchart LR\n  A --> B"}</Mermaid>
+```
+
+A diagram from a model can't run scripts or add links; `click` directives are ignored.
+
+## Examples
+
+### Sequence
+
+<ComponentPreview
+  name="mermaid-sequence"
+  previewClassName="h-auto"
+/>
+
+### State
+
+<ComponentPreview
+  name="mermaid-states"
+  previewClassName="h-auto"
+/>
+
+### Invalid Source
+
+Source that Mermaid can't draw shows with the error, so the author can fix it.
+
+<ComponentPreview
+  name="mermaid-invalid"
+  previewClassName="h-auto"
+/>
+
+## Accessibility
+
+- Screen readers announce the diagram as an image named "Diagram". Pass `aria-label` to name the figure for what it shows; the image inside keeps the name "Diagram".
+
+## API Reference
+
+### Mermaid
+
+| Prop        | Type     | Default | Description                                   |
+| ----------- | -------- | ------- | --------------------------------------------- |
+| `children`  | `string` | -       | The diagram's source.                         |
+| `className` | `string` | -       | Additional classes.                           |

@@ -1,0 +1,53 @@
+---
+title: Editable Text
+description: Text that turns into a text box in place when pressed.
+descriptionZh: "按下后原地变成输入框的文本。"
+base: base
+component: true
+---
+
+{/* en: sha256:edce76ec5e7c */}
+
+<ComponentPreview name="editable-text-demo" />
+
+用于平时只读、偶尔改名的名称，比如会话标题。把它放进所属的标题或行里，它会沿用那里的字体。
+
+点击它或按 Enter 开始编辑。按 Enter 或点击别处保存，按 Escape 取消。文本为空时不保存，除非设置了 `allowEmpty`。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import { EditableText } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<EditableText
+  defaultValue="Migrate settings forms to Field"
+  onValueChange={(title) => console.log(title)}
+  aria-label="Session title"
+/>
+```
+
+## 占位文字与禁用 \{#placeholder-and-disabled\}
+
+<ComponentPreview name="editable-text-placeholder" />
+
+## API 参考 \{#api-reference\}
+
+### EditableText
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value`, `defaultValue` | `string` | - | 文本内容。 |
+| `onValueChange` | `(value: string) => void` | - | 保存且文本有变化时调用。 |
+| `editing`, `defaultEditing` | `boolean` | `false` | 是否显示输入框。 |
+| `onEditingChange` | `(editing: boolean) => void` | - | 开始或结束编辑时调用。 |
+| `placeholder` | `string` | - | 文本为空时显示。 |
+| `allowEmpty` | `boolean` | `false` | 允许保存空文本。 |
+| `maxLength` | `number` | - | 最多允许的字符数。 |
+| `aria-label` | `string` | 占位文字 | 输入框的可访问名称。 |
+| `disabled` | `boolean` | `false` | 禁止编辑。 |

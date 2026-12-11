@@ -1,0 +1,90 @@
+---
+title: Tree
+description: A hierarchy people expand and walk with the keyboard, such as a file tree.
+descriptionZh: "可展开、可用键盘遍历的层级结构，例如文件树。"
+base: base
+component: true
+---
+
+<ComponentPreview name="tree-demo" />
+
+The tree is one tab stop. The arrow keys move through it and open or close branches, and typing the start of a name moves to that item. Enter, Space or a click selects an item and opens or closes a branch.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { Tree, TreeGroup, TreeItem, TreeItemLabel } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Tree aria-label="Files" defaultExpanded={["test"]}>
+  <TreeItem value="test">
+    <TreeItemLabel>test</TreeItemLabel>
+    <TreeGroup>
+      <TreeItem value="test/field.test.tsx">
+        <TreeItemLabel>field.test.tsx</TreeItemLabel>
+      </TreeItem>
+    </TreeGroup>
+  </TreeItem>
+</Tree>
+```
+
+Name the tree with `aria-label`.
+
+## Composition
+
+```text
+Tree
+└── TreeItem
+    ├── TreeItemLabel
+    └── TreeGroup
+        └── TreeItem
+```
+
+`TreeItemLabel` is the row you see and click. An item with a `TreeGroup` is a branch.
+
+## File Tree
+
+Build it from your own data, with a [File Icon](/docs/components/file-icon) in each row. `value` is the selected path; `expanded` holds the open folders.
+
+<ComponentPreview name="tree-file-tree" />
+
+## Loading Children
+
+For a folder that loads its contents when opened, pass `branch` and fetch the children in `onExpandedChange`.
+
+<ComponentPreview name="tree-lazy" />
+
+## API Reference
+
+### Tree
+
+| Prop               | Type                           | Default | Description                                    |
+| ------------------ | ------------------------------ | ------- | ---------------------------------------------- |
+| `value`            | `string \| null`               | -       | The selected item. Pass it with `onValueChange`. |
+| `defaultValue`     | `string \| null`               | `null`  | The item selected at first.                    |
+| `onValueChange`    | `(value: string) => void`      | -       | Called when an item is selected.               |
+| `expanded`         | `string[]`                     | -       | The open branches. Pass it with `onExpandedChange`. |
+| `defaultExpanded`  | `string[]`                     | `[]`    | The branches open at first.                    |
+| `onExpandedChange` | `(expanded: string[]) => void` | -       | Called when a branch opens or closes.          |
+| `aria-label`       | `string`                       | -       | The tree's accessible name.                    |
+
+### TreeItem
+
+| Prop       | Type      | Default | Description                                                     |
+| ---------- | --------- | ------- | --------------------------------------------------------------- |
+| `value`    | `string`  | -       | Identifies the item in `value` and `expanded`.                  |
+| `branch`   | `boolean` | -       | Marks the item as a branch before its `TreeGroup` exists, for children that load later. |
+| `disabled` | `boolean` | `false` | The item can be focused but not selected or opened.             |
+
+### TreeItemLabel
+
+The row. Accepts the props of a `<div>`; call `event.preventDefault()` in `onClick` to stop it selecting.
+
+### TreeGroup
+
+A branch's children. It accepts the props of a `<ul>`.

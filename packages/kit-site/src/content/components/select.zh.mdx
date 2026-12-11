@@ -1,0 +1,118 @@
+---
+title: Select
+description: Pick one value from a list behind a button, when there are too many to show.
+descriptionZh: "从按钮展开的列表里选一个值，适合选项多到放不下的时候。"
+base: base
+component: true
+featured: true
+links:
+  doc: https://base-ui.com/react/components/select
+  api: https://base-ui.com/react/components/select#api-reference
+---
+
+{/* en: sha256:8c3a07a7f07f */}
+
+<ComponentPreview name="select-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Field,
+  FieldLabel,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+const items = [
+  { label: "This Mac", value: "local" },
+  { label: "build-box-02", value: "build-box-02" },
+  { label: "gpu-runner", value: "gpu-runner" },
+]
+
+<Select items={items}>
+  <SelectTrigger className="w-[180px]">
+    <SelectValue placeholder="Choose a machine" />
+  </SelectTrigger>
+  <SelectContent>
+    <SelectGroup>
+      {items.map((item) => (
+        <SelectItem key={item.value} value={item.value}>
+          {item.label}
+        </SelectItem>
+      ))}
+    </SelectGroup>
+  </SelectContent>
+</Select>
+```
+
+## 组合 \{#composition\}
+
+用下面的结构搭建 `Select`：
+
+```text
+Select
+├── SelectTrigger
+│   └── SelectValue
+└── SelectContent
+    ├── SelectGroup
+    │   ├── SelectLabel
+    │   ├── SelectItem
+    │   └── SelectItem
+    ├── SelectSeparator
+    └── SelectGroup
+        ├── SelectLabel
+        ├── SelectItem
+        └── SelectItem
+```
+
+## 选中项与触发器对齐 \{#align-item-with-trigger\}
+
+在 `SelectContent` 上用 `alignItemWithTrigger` 控制选中项是否与触发器对齐。为 `true`（默认）时，弹出层的位置让选中项正好盖在触发器上。为 `false` 时，弹出层对齐触发器的边缘。
+
+<ComponentPreview name="select-align-item" />
+
+## 分组 \{#groups\}
+
+用 `SelectGroup`、`SelectLabel` 和 `SelectSeparator` 组织选项。
+
+<ComponentPreview name="select-groups" />
+
+## 可滚动 \{#scrollable\}
+
+选项超过十来个时列表会滚动，边缘有箭头。
+
+<ComponentPreview name="select-scrollable" />
+
+## 禁用 \{#disabled\}
+
+<ComponentPreview name="select-disabled" />
+
+## 无效 \{#invalid\}
+
+给 `Field` 组件加 `data-invalid` 属性，给 `SelectTrigger` 组件加 `aria-invalid` 属性，显示错误状态。
+
+```tsx showLineNumbers /data-invalid/ /aria-invalid/
+<Field data-invalid>
+  <FieldLabel>Machine</FieldLabel>
+  <SelectTrigger aria-invalid>
+    <SelectValue />
+  </SelectTrigger>
+</Field>
+```
+
+<ComponentPreview name="select-invalid" />
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Select](https://base-ui.com/react/components/select#api-reference) 文档。

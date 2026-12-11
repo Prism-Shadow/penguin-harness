@@ -1,0 +1,187 @@
+---
+title: Tool
+description: One tool call the agent makes, with its input, output, errors and approval.
+descriptionZh: "Agent 的一次工具调用，含输入、输出、错误和审批。"
+base: base
+component: true
+---
+
+{/* en: sha256:3ee16e49e91c */}
+
+
+<ComponentPreview
+  name="tool-demo"
+  previewClassName="h-auto"
+/>
+
+`Tool` 是一条 [Trace](/docs/components/trace) 行，展开后显示一次调用的输入和结果。把 `state` 设为 AI SDK 的工具状态；图标会显示它，屏幕阅读器会播报它。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Tool,
+  ToolContent,
+  ToolDescription,
+  ToolHeader,
+  ToolInput,
+  ToolOutput,
+  ToolTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Tool state="output-available">
+  <ToolHeader>
+    <ToolTitle>Ran git status --short</ToolTitle>
+    <ToolDescription>0.4s</ToolDescription>
+  </ToolHeader>
+  <ToolContent>
+    <ToolInput input={{ command: "git status --short" }} />
+    <ToolOutput output=" M packages/web/src/settings/page.tsx" />
+  </ToolContent>
+</Tool>
+```
+
+## 组合 \{#composition\}
+
+```text
+Tool
+├── ToolHeader
+│   ├── ToolStatusIcon（自动渲染）
+│   ├── ToolTitle
+│   ├── ToolDescription
+│   └── ToolAction
+└── ToolContent
+    ├── ToolInput
+    └── ToolOutput
+```
+
+## 示例 \{#examples\}
+
+### 来自 AI SDK 的消息片段 \{#from-ai-sdk-parts\}
+
+`ToolHeader` 接受 AI SDK Elements 的 props，所以可以直接传入消息里的工具片段（part）。没有 `title` 时，由 `type` 给调用命名：`tool-web_search` 显示为「web_search」。
+
+<ComponentPreview
+  name="tool-ai-sdk"
+  previewClassName="h-auto"
+/>
+
+```tsx showLineNumbers
+import {
+  Tool,
+  ToolContent,
+  ToolHeader,
+  ToolInput,
+  ToolOutput,
+  type ToolState,
+  type ToolType,
+} from "@prismshadow/penguin-kit"
+
+// A tool part of an AI SDK message (`ToolUIPart`), narrowed to what the parts read.
+type ToolPart = {
+  type: ToolType
+  toolCallId: string
+  state: ToolState
+  input?: unknown
+  output?: unknown
+  errorText?: string
+}
+
+export function ToolPartView({ part }: { part: ToolPart }) {
+  return (
+    <Tool>
+      <ToolHeader type={part.type} state={part.state} />
+      <ToolContent>
+        <ToolInput input={part.input} />
+        <ToolOutput output={part.output} errorText={part.errorText} />
+      </ToolContent>
+    </Tool>
+  )
+}
+```
+
+### 审批 \{#approval\}
+
+处于 `approval-requested` 的调用在等人处理。在它下方、`ToolContent` 之外放一个 [Confirmation](/docs/components/confirmation)，这样收起这一行时也能看到。给 `useChat` 传 `sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithApprovalResponses`，所有审批都有答复后对话会继续。
+
+<ComponentPreview
+  name="tool-approval"
+  previewClassName="h-auto"
+/>
+
+### 操作 \{#actions\}
+
+在 `ToolHeader` 里放一个 `ToolAction`，在这一行旁边加控件，比如给很慢的调用加「取消」。它位于这一行的按钮之外。被取消的调用状态为 `output-cancelled`；运行会跳过它继续。
+
+<ComponentPreview
+  name="tool-action"
+  previewClassName="h-auto"
+/>
+
+### 用 Trace 搭建 \{#built-from-trace\}
+
+同一个调用，用 [Trace](/docs/components/trace) 和 [Code Block](/docs/components/code-block) 写成。
+
+<ComponentPreview
+  name="tool-basic"
+  previewClassName="h-auto"
+/>
+
+<ComponentPreview
+  name="tool-states"
+  previewClassName="h-auto"
+/>
+
+## API 参考 \{#api-reference\}
+
+### Tool
+
+一个 `TraceCollapsible`。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `state` | `"input-streaming" \| "input-available" \| "approval-requested" \| "approval-responded" \| "output-available" \| "output-error" \| "output-denied" \| "output-cancelled"` | `"output-available"` | 调用进行到哪一步。优先于 `ToolHeader` 的 `state`。 |
+
+### ToolHeader
+
+以 `ToolStatusIcon` 开头的那一行。调用进行中时标题会闪烁。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `type` | `` `tool-${string}` \| "dynamic-tool" `` | - | AI SDK 消息片段的类型；没有 `title` 也没有 children 时，`tool-web_search` 显示为「web_search」。 |
+| `toolName` | `string` | - | `dynamic-tool` 显示的名称。 |
+| `title` | `ReactNode` | - | 标题，代替由 `type` 得出的标题。children 会同时替换两者。 |
+| `state` | 工具状态 | - | `Tool` 没有设置状态时，调用的状态。 |
+
+### ToolAction
+
+这一行后面的 `div`，位于按钮之外，最多占半行。在里面放「取消」或「重试」。
+
+### ToolTitle, ToolDescription
+
+即 `TraceTitle` 和 `TraceDescription`。
+
+### ToolInput
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `input` | `unknown` | - | 参数，以 JSON 显示（React 元素原样显示）。children 会替换代码块。 |
+
+### ToolOutput
+
+没有 `output`、`errorText` 或 children 时不渲染任何内容。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `output` | `unknown` | - | 结果：React 元素原样显示，字符串作为文字，其他以 JSON 显示。用 children 可以按你的方式渲染。 |
+| `errorText` | `string` | - | 错误信息，显示在危险样式的代码块里。 |
+
+### ToolStatusIcon
+
+状态图标及其屏幕阅读器标签，用于你自己写的页头。`useToolState()` 返回当前状态。

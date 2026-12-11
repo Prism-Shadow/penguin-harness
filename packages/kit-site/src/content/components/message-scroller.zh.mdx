@@ -1,0 +1,424 @@
+---
+title: Message Scroller
+description: A chat scroll container that keeps the reader's place while replies stream.
+descriptionZh: "在回复流式输出时保持阅读位置的对话滚动容器。"
+base: base
+component: true
+---
+
+{/* en: sha256:e262501ee22a */}
+
+<ComponentPreview
+  name="message-scroller-demo"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+/>
+
+`MessageScroller` 负责对话的滚动：
+
+- 读者停在底部时跟随流式回复，读者滚走后停止跟随。
+- 新一轮从靠近顶部的位置开始，上一轮的一部分仍在视野里。
+- 保存的对话重新打开时停在最后一轮，而不是最底部。
+- 加载历史、图片或代码块不会挪动读者正在看的内容。
+- 任何消息都能按 id 定位，来自搜索、链接或大纲都行。
+
+消息、AI 状态和持久化仍由你的代码负责。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import {
+  Message,
+  Marker,
+  MarkerContent,
+  MessageContent,
+} from "@prismshadow/penguin-kit"
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+type ChatMessage = { id: string; role: "user" | "assistant"; text: string }
+
+export function Transcript({ messages }: { messages: ChatMessage[] }) {
+  return (
+    <MessageScrollerProvider>
+      <MessageScroller>
+        <MessageScrollerViewport>
+          <MessageScrollerContent>
+            {messages.map((message) => (
+              <MessageScrollerItem
+                key={message.id}
+                messageId={message.id}
+                scrollAnchor={message.role === "user"}
+              >
+                <Message>
+                  <MessageContent>{message.text}</MessageContent>
+                </Message>
+              </MessageScrollerItem>
+            ))}
+          </MessageScrollerContent>
+        </MessageScrollerViewport>
+        <MessageScrollerButton />
+      </MessageScroller>
+    </MessageScrollerProvider>
+  )
+}
+```
+
+`MessageScroller` 会铺满父元素，所以要给父元素设定高度。
+
+```tsx
+<div className="flex h-screen flex-col">
+  <MessageScrollerProvider>
+    <MessageScroller className="flex-1">{/* transcript */}</MessageScroller>
+  </MessageScrollerProvider>
+</div>
+```
+
+## 结构 \{#composition\}
+
+```tsx
+<MessageScrollerProvider>
+  <MessageScroller>
+    <MessageScrollerViewport>
+      <MessageScrollerContent>
+        <MessageScrollerItem>
+          {/* a message, marker, or row */}
+        </MessageScrollerItem>
+        <MessageScrollerItem />
+        <MessageScrollerItem />
+      </MessageScrollerContent>
+    </MessageScrollerViewport>
+    <MessageScrollerButton />
+  </MessageScroller>
+</MessageScrollerProvider>
+```
+
+| 部件 | 作用 |
+| --- | --- |
+| `MessageScrollerProvider` | 保存滚动状态和行为相关属性。 |
+| `MessageScroller` | 带样式的外框。 |
+| `MessageScrollerViewport` | 滚动的元素。 |
+| `MessageScrollerContent` | 容纳各行。 |
+| `MessageScrollerItem` | 一行：一条消息、一个标记、一个输入中提示，或一行「加载更早的消息」。内容里的每个子元素都要用它包住。 |
+| `MessageScrollerButton` | 滚动到开头或末尾。无处可滚时不可用。 |
+
+## 核心概念 \{#core-concepts\}
+
+### 锚定每一轮 \{#anchoring-turns\}
+
+用 `scrollAnchor` 标记开始一轮的那一行，通常是用户的消息。加入新锚点时，它会移到视口顶部附近，上方仍能看到上一行的结尾。
+
+```tsx fragment
+// This tells the scroller to anchor the user's message for the next turn.
+<MessageScrollerItem
+  messageId={message.id}
+  scrollAnchor={message.role === "user"}
+/>
+```
+
+任何一行都可以做锚点，比如一个标记或一次交接事件。这个示例锚定的是用户的消息。把锚点切换到 Agent 的消息，看看有什么不同。
+
+<ComponentPreview
+  name="message-scroller-anchoring"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+/>
+
+### 群聊 \{#group-chat\}
+
+在群聊中，锚定请模型回复的那条消息，或「Leo Park 加入了对话」这样的标记。不要锚定输入中提示或历史记录控件。
+
+```tsx
+<MessageScrollerItem messageId="leo-joined" scrollAnchor>
+  <Marker variant="separator">
+    <MarkerContent>Leo Park joined the chat</MarkerContent>
+  </Marker>
+</MessageScrollerItem>
+```
+
+<ComponentPreview
+  name="message-scroller-group-chat"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+/>
+
+### 保留上文 \{#keeping-context-visible\}
+
+`scrollPreviousItemPeek` 设置新锚点上方保留多少上一行的内容。
+
+```tsx
+// Keep 64px of the previous turn visible above the newly anchored row.
+<MessageScrollerProvider scrollPreviousItemPeek={64}>
+  <MessageScroller>{/* anchored turns */}</MessageScroller>
+</MessageScrollerProvider>
+```
+
+在下面的示例中调整这个值。
+
+<ComponentPreview
+  name="message-scroller-previous-context"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+/>
+
+### 跟随最新内容 \{#following-the-live-edge\}
+
+开启 `autoScroll` 后，读者停在底部时，流式回复始终在视野内。滚走或跳到某条消息会停止跟随。
+
+使用轮次锚定时，回复填满锚点下方的空间前视图保持不动，之后才开始跟随。
+
+```tsx
+<MessageScrollerProvider autoScroll>
+  <MessageScroller>{/* streamed turns */}</MessageScroller>
+</MessageScrollerProvider>
+```
+
+<ComponentPreview
+  name="message-scroller-streaming"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+/>
+
+`scrollToEnd` 和 `MessageScrollerButton` 会回到底部；开启 `autoScroll` 时还会恢复跟随。滚动进行期间，根元素和视口带有 `data-autoscrolling`。
+
+### 打开保存的对话 \{#opening-saved-threads\}
+
+用 `"last-anchor"` 让保存的对话在最后一轮打开，比如用户最新的消息及其下方的回复。直接停在最底部，读者常常落在回复中间，看不到上下文。
+
+```tsx
+<MessageScrollerProvider defaultScrollPosition="last-anchor">
+  <MessageScroller>{/* transcript */}</MessageScroller>
+</MessageScrollerProvider>
+```
+
+<ComponentPreview
+  name="message-scroller-opening-position"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  hideCode
+/>
+
+`defaultScrollPosition` 也接受 `"start"` 和 `"end"`。没有锚点，或最后一轮能在一屏内放下时，`"last-anchor"` 会在 `"end"` 打开。
+
+### 避免重新加载时闪动 \{#avoiding-a-flash-on-reload\}
+
+服务端渲染的对话记录在 JavaScript 滚动它之前停在顶部。使用 `"end"` 或 `"last-anchor"` 时，视口带有 `data-pending-scroll` 期间保持隐藏，所以不会跳动。
+
+要在首次绘制时就显示 `"end"`，在视口后面紧接着加上这段脚本。它会滚到底部并移除 `data-pending-scroll`。
+
+```tsx
+const scrollToEndScript = `(function () {
+  var viewport = document.getElementById("messages")
+  if (!viewport) {
+    return
+  }
+  viewport.scrollTop = viewport.scrollHeight
+  viewport.removeAttribute("data-pending-scroll")
+})()`
+
+<MessageScroller>
+  <MessageScrollerViewport id="messages" suppressHydrationWarning>
+    <MessageScrollerContent>{/* transcript */}</MessageScrollerContent>
+  </MessageScrollerViewport>
+  <script dangerouslySetInnerHTML={{ __html: scrollToEndScript }} />
+  <MessageScrollerButton />
+</MessageScroller>
+```
+
+它只对 `"end"` 有效，且消息必须在服务端 HTML 里，不能是客户端加载的。使用内容安全策略（CSP）时，传入 `nonce`。
+
+### 加载更早的消息 \{#loading-earlier-messages\}
+
+更早的消息在上方加载时，读者的位置保持不变。这是默认行为（`preserveScrollOnPrepend`）。
+
+<ComponentPreview
+  name="message-scroller-load-history"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+/>
+
+给每行一个稳定的 `messageId`，滚动器才知道要固定哪一行。
+
+### 新消息动画 \{#animating-new-messages\}
+
+新行会上移并淡入一次（见[动效](/design/motion#streaming)）。加载时已有的行和更早的消息没有动画；开启「减少动态效果」时一切都不动。
+
+要自定义入场效果，传入 `enter={false}`，并给 `MessageScrollerItem` 的 motion 版本加动画，上面保留 `messageId` 和 `scrollAnchor`。示例在用户的消息发出时加了动画。
+
+```tsx fragment
+const MotionMessageScrollerItem = motion.create(MessageScrollerItem)
+```
+
+<ComponentPreview
+  name="message-scroller-animation"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+/>
+
+只给 transform 和 opacity 加动画；height、margin 或 padding 会和滚动器冲突。开启「减少动态效果」时跳过入场动画。
+
+### 跳到消息 \{#jumping-to-messages\}
+
+搜索结果、永久链接或大纲用 `useMessageScroller`。它在 `MessageScrollerProvider` 内的任何组件里都能用，即使在外框之外。
+
+```tsx
+import { useMessageScroller } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+const { scrollToMessage, scrollToEnd, scrollToStart } = useMessageScroller()
+```
+
+<ComponentPreview
+  name="message-scroller-commands"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  hideCode
+/>
+
+`scrollToMessage` 接受一行的 `messageId`。在各行挂载前调用（比如打开永久链接时）会等待它们挂载。该行不存在时返回 `false`；返回 `true` 表示滚动已开始或已排队，不代表该行已在视野中。
+
+### 跟踪阅读位置 \{#tracking-the-reader-s-position\}
+
+用 `useMessageScrollerVisibility` 在大纲或跳转菜单中高亮当前这一轮。
+
+```tsx
+import { useMessageScrollerVisibility } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+const { currentAnchorId, visibleMessageIds } = useMessageScrollerVisibility()
+```
+
+<ComponentPreview
+  name="message-scroller-visibility"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+  hideCode
+/>
+
+`currentAnchorId` 是当前这一轮，即使它的锚点已滚出视野。`visibleMessageIds` 按顺序列出屏幕上的行。只跟踪带 `messageId` 的行。
+
+### 读取滚动状态 \{#reading-scroll-state\}
+
+`useMessageScrollerScrollable` 告诉你视口是否还能向开头或末尾滚动，可用于自定义「跳到最新」控件。要给滚动器加样式，请改用 `data-scrollable` 属性。
+
+```tsx
+import { useMessageScrollerScrollable } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+const { start, end } = useMessageScrollerScrollable()
+```
+
+<ComponentPreview
+  name="message-scroller-scrollable"
+  className="rounded-[34px] sm:rounded-4xl"
+  previewClassName="h-auto p-4 min-[480px]:p-8 min-[560px]:p-10 sm:px-10 sm:py-16"
+/>
+
+`!end` 表示读者在底部，`!start` 表示在顶部。`MessageScrollerProvider` 内的任何组件都能读取它。
+
+<ComponentPreview
+  name="message-scroller-state"
+  previewClassName="h-auto"
+/>
+
+## 性能 \{#performance\}
+
+滚动和流式输出不会让各行重新渲染，浏览器也会跳过远在屏幕外的行。各行都留在 DOM 中，所以选择、复制和页内查找都能用。即使有几千轮带 Markdown 的对话，它依然流畅。
+
+## 虚拟化 \{#virtualization\}
+
+大多数对话记录用不到。确实需要时，把 `MessageScrollerViewport` 作为虚拟化库的滚动元素。
+
+```tsx showLineNumbers fragment
+import * as React from "react"
+import { useVirtualizer } from "@tanstack/react-virtual"
+
+function VirtualizedTranscript({
+  messages,
+}: {
+  messages: Array<{ id: string; content: React.ReactNode }>
+}) {
+  const viewportRef = React.useRef<HTMLDivElement>(null)
+
+  const virtualizer = useVirtualizer({
+    count: messages.length,
+    getScrollElement: () => viewportRef.current,
+    estimateSize: () => 86,
+    getItemKey: (index) => messages[index]?.id ?? index,
+    overscan: 8,
+  })
+
+  return (
+    <MessageScrollerProvider>
+      <MessageScroller>
+        <MessageScrollerViewport ref={viewportRef}>
+          <MessageScrollerContent className="block min-h-full">
+            <div
+              className="relative w-full"
+              style={{ height: virtualizer.getTotalSize() }}
+            >
+              {virtualizer.getVirtualItems().map((virtualItem) => {
+                const message = messages[virtualItem.index]
+
+                if (!message) {
+                  return null
+                }
+
+                return (
+                  <div
+                    key={virtualItem.key}
+                    ref={virtualizer.measureElement}
+                    data-index={virtualItem.index}
+                    className="absolute start-0 top-0 w-full"
+                    style={{
+                      transform: `translateY(${virtualItem.start}px)`,
+                    }}
+                  >
+                    <Message>{message.content}</Message>
+                  </div>
+                )
+              })}
+            </div>
+          </MessageScrollerContent>
+        </MessageScrollerViewport>
+        <MessageScrollerButton />
+      </MessageScroller>
+    </MessageScrollerProvider>
+  )
+}
+```
+
+## 无障碍 \{#accessibility\}
+
+视口是一个名为「消息」的区域（随 [`KitProvider`](/docs/i18n) 的语言而定），键盘用户可以聚焦并滚动它。屏幕阅读器播报新行，而不是每个流式到达的 Token。
+
+```tsx
+<MessageScrollerContent aria-busy={status === "streaming"}>
+  {/* messages */}
+</MessageScrollerContent>
+```
+
+一轮内容流式输出期间传入 `aria-busy`，等完整后才播报。无处可滚时，滚动按钮会退出 Tab 顺序。
+
+## 无样式版本 \{#unstyled\}
+
+滚动行为来自 `@shadcn/react`。要配合你自己的标记使用，见它的 [Message Scroller](https://ui.shadcn.com/docs/react/message-scroller)。
+
+## API 参考 \{#api-reference\}
+
+见 [@shadcn/react Message Scroller](https://ui.shadcn.com/docs/react/message-scroller#api-reference) 的 API 参考。带样式的部件接受相同的属性；`MessageScrollerItem` 另外接受 `enter`（默认 `true`），用来关闭入场动画。

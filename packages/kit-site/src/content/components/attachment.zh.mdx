@@ -1,0 +1,254 @@
+---
+title: Attachment
+description: A file on a message, during upload and after, with its preview, size and actions.
+descriptionZh: "附在消息里的文件，上传中和上传后都用它展示，带预览、大小和操作。"
+base: base
+component: true
+---
+
+{/* en: sha256:37d2cbe63d29 */}
+
+<ComponentPreview
+  name="attachment-demo"
+  previewClassName="h-auto"
+/>
+
+用在对话输入框、消息列表和上传列表里的文件和图片上。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx
+import {
+  Attachment,
+  AttachmentAction,
+  AttachmentActions,
+  AttachmentContent,
+  AttachmentDescription,
+  AttachmentMedia,
+  AttachmentTitle,
+  AttachmentTrigger,
+  Dialog,
+  DialogContent,
+  DialogTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx
+<Attachment>
+  <AttachmentMedia>
+    <FileCodeIcon />
+  </AttachmentMedia>
+  <AttachmentContent>
+    <AttachmentTitle>upload.spec.ts</AttachmentTitle>
+    <AttachmentDescription>TypeScript · 2 KB</AttachmentDescription>
+  </AttachmentContent>
+  <AttachmentActions>
+    <AttachmentAction aria-label="Remove upload.spec.ts">
+      <XIcon />
+    </AttachmentAction>
+  </AttachmentActions>
+</Attachment>
+```
+
+## 组合 \{#composition\}
+
+按下面的结构组合出一个附件：
+
+```text
+Attachment
+├── AttachmentMedia
+├── AttachmentContent
+│   ├── AttachmentTitle
+│   └── AttachmentDescription
+├── AttachmentActions
+│   └── AttachmentAction
+└── AttachmentTrigger
+```
+
+用 `AttachmentGroup` 把多个附件排成可滚动的一行：
+
+```text
+AttachmentGroup
+├── Attachment
+└── Attachment
+```
+
+## 图片 \{#image\}
+
+在 `AttachmentMedia` 上设 `variant="image"`，并在里面渲染一个 `<img>`。用 `orientation="vertical"` 把媒体放到内容上方。
+
+<ComponentPreview
+  name="attachment-image"
+  previewClassName="h-auto"
+/>
+
+## 状态 \{#states\}
+
+用 `state` 反映上传进度。`uploading` 和 `processing` 时标题显示微光效果，`error` 时换成危险样式。
+
+<ComponentPreview
+  name="attachment-states"
+  previewClassName="h-auto"
+/>
+
+## 尺寸 \{#sizes\}
+
+用 `size` 在 `default`、`sm` 和 `xs` 之间切换。
+
+<ComponentPreview
+  name="attachment-sizes"
+  previewClassName="h-auto"
+/>
+
+## 分组 \{#group\}
+
+把附件放进 `AttachmentGroup`，就会排成一行可横向滚动、带吸附的列表，边缘渐隐。给每个附件一个稳定的 `key`，增删时才有动画。
+
+<ComponentPreview
+  name="attachment-group"
+  previewClassName="h-auto"
+/>
+
+## 触发区域 \{#trigger\}
+
+加一个 `AttachmentTrigger`，整张卡片就能打开链接或对话框。它铺在操作按钮下面，所以操作按钮仍可点击。
+
+<ComponentPreview
+  name="attachment-trigger"
+  previewClassName="h-auto"
+/>
+
+```tsx showLineNumbers
+<Dialog>
+  <Attachment>
+    {/* media, content, actions */}
+    <DialogTrigger
+      render={<AttachmentTrigger aria-label="Preview upload-failure.png" />}
+    />
+  </Attachment>
+  <DialogContent>{/* ... */}</DialogContent>
+</Dialog>
+```
+
+## 无障碍 \{#accessibility\}
+
+`AttachmentAction` 渲染一个 `Button`，`AttachmentTrigger` 渲染一个真正的 `<button>`（或通过 `render` 渲染你的元素）。
+
+### 给纯图标操作加标签 \{#label-icon-only-actions\}
+
+`AttachmentAction` 通常只有图标，所以给每个操作一个 `aria-label`，说明操作和对象。
+
+```tsx showLineNumbers
+<AttachmentAction aria-label="Remove upload.spec.ts">
+  <XIcon />
+</AttachmentAction>
+```
+
+### 给触发区域加标签 \{#label-the-trigger\}
+
+`AttachmentTrigger` 盖住整张卡片，本身没有文字，所以给它一个 `aria-label`，说明点击后会做什么。
+
+```tsx showLineNumbers
+<AttachmentTrigger
+  render={
+    <a
+      href="/files/upload-failure.png"
+      target="_blank"
+      rel="noreferrer"
+      aria-label="Open upload-failure.png"
+    />
+  }
+/>
+```
+
+### 键盘滚动 \{#keyboard-scrolling\}
+
+`AttachmentGroup` 横向滚动。附件带触发区域或操作按钮时，键盘用户按 Tab 就能到达屏幕外的附件。对于只用来展示的一行附件，给分组加上 `tabIndex={0}`、`role="group"` 和 `aria-label`，让分组本身可以聚焦和滚动。
+
+### 不只靠颜色表达含义 \{#meaning-beyond-color\}
+
+`error` 状态使用危险色。把失败原因写在 `AttachmentDescription` 里，状态就不只靠颜色传达。
+
+## API 参考 \{#api-reference\}
+
+### Attachment \{#attachment\}
+
+附件的根容器。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ------------- | ------------------------------------------------------------ | -------------- | ------------------------------------------------- |
+| `state` | `"idle" \| "uploading" \| "processing" \| "error" \| "done"` | `"done"` | 上传状态，决定样式和微光效果。 |
+| `size` | `"default" \| "sm" \| "xs"` | `"default"` | 附件尺寸。 |
+| `orientation` | `"horizontal" \| "vertical"` | `"horizontal"` | 媒体放在内容旁边还是上方。 |
+| `className` | `string` | - | 加到根元素上的额外类名。 |
+
+### AttachmentMedia \{#attachmentmedia\}
+
+放图标或图片预览的媒体区。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | ------------------- | -------- | ---------------------------------------------- |
+| `variant` | `"icon" \| "image"` | `"icon"` | 媒体区放图标还是 `<img>`。 |
+| `className` | `string` | - | 加到媒体区上的额外类名。 |
+
+### AttachmentContent \{#attachmentcontent\}
+
+包住标题和描述。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------- | ------- | ------------------------------------------------ |
+| `className` | `string` | - | 加到内容区上的额外类名。 |
+
+### AttachmentTitle \{#attachmenttitle\}
+
+附件名称。附件处于 `uploading` 或 `processing` 时显示微光效果。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------- | ------- | ----------------------------------------- |
+| `className` | `string` | - | 加到标题上的额外类名。 |
+
+### AttachmentDescription \{#attachmentdescription\}
+
+次要信息，比如文件类型、大小或上传状态。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------- | ------- | ----------------------------------------------- |
+| `className` | `string` | - | 加到描述上的额外类名。 |
+
+### AttachmentActions \{#attachmentactions\}
+
+放一个或多个操作的容器，靠附件末端对齐。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------- | ------- | ------------------------------------------- |
+| `className` | `string` | - | 加到操作区上的额外类名。 |
+
+### AttachmentAction \{#attachmentaction\}
+
+一个操作按钮。渲染一个 [`Button`](/docs/components/button)，接受它的全部属性。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ---------- | ------------------------------------- | ----------- | ---------------------------------------- |
+| `size` | `Button["size"]` | `"icon-xs"` | 按钮尺寸。 |
+| `...props` | `React.ComponentProps<typeof Button>` | - | 传给底层 `Button` 的属性。 |
+
+### AttachmentTrigger \{#attachmenttrigger\}
+
+覆盖整张卡片、用来打开附件的一层。默认渲染一个 `<button>`。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ---------- | -------------------------------- | ------- | ---------------------------------------------- |
+| `render` | `ReactElement \| function` | - | 渲染成别的元素，比如链接。 |
+| `...props` | `React.ComponentProps<"button">` | - | 传给触发元素的属性。 |
+
+### AttachmentGroup \{#attachmentgroup\}
+
+把附件排成一行可横向滚动、带吸附的列表，并为增删加上动画。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------- | ------- | ----------------------------------------- |
+| `className` | `string` | - | 加到分组上的额外类名。 |

@@ -1,0 +1,98 @@
+---
+title: Title Bar
+description: A desktop window's own title bar, which drags the window and holds the app's controls.
+descriptionZh: "桌面窗口自绘的标题栏，可拖动窗口，并承载应用的控件。"
+base: base
+component: true
+---
+
+{/* en: sha256:0dcbf61751b6 */}
+
+
+<ComponentPreview name="title-bar-demo" />
+
+桌面应用自己绘制标题栏时使用，比如隐藏了标题栏或无边框的 Electron 应用。把它放在 [AppShell](/docs/components/app-shell) 的最前面。
+
+- 拖动标题栏可以移动窗口。按钮、链接、输入框以及标了 `data-no-drag` 的元素仍然可以点击。
+- `platform` 为系统自带的控件留出位置：macOS 上的红绿灯按钮，以及 Windows 和 Linux 上由 Window Controls Overlay 绘制的标题栏按钮。
+- 在无边框窗口里，`TitleBarControls` 绘制最小化、最大化和关闭按钮。对话框打开时它们仍然可用。
+- 它的高度是 `--title-bar-height`：等于 Window Controls Overlay 的高度，没有时为 2.5rem。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  TitleBar,
+  TitleBarControl,
+  TitleBarControls,
+  TitleBarTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+// Your desktop shell's bridge (Electron preload); the kit only draws the buttons.
+declare const desktop: { minimize(): void; toggleMaximize(): void; close(): void }
+
+export function WindowTitleBar() {
+  return (
+    <TitleBar platform="windows">
+      <TitleBarTitle>PenguinHarness</TitleBarTitle>
+      <TitleBarControls>
+        <TitleBarControl action="minimize" onClick={() => desktop.minimize()} />
+        <TitleBarControl action="maximize" onClick={() => desktop.toggleMaximize()} />
+        <TitleBarControl action="close" onClick={() => desktop.close()} />
+      </TitleBarControls>
+    </TitleBar>
+  )
+}
+```
+
+## 组合 \{#composition\}
+
+```text
+TitleBar
+├── Button (sidebar toggle, back, forward)
+├── TitleBarTitle
+└── TitleBarControls
+    ├── TitleBarControl action="minimize"
+    ├── TitleBarControl action="maximize" | "restore"
+    └── TitleBarControl action="close"
+```
+
+## 示例 \{#examples\}
+
+### 平台 \{#platforms\}
+
+Windows 上是占满高度的标题栏按钮，Linux 上是 GNOME 的圆形按钮。
+
+<ComponentPreview name="title-bar-platforms" />
+
+## API 参考 \{#api-reference\}
+
+### TitleBar
+
+| 属性       | 类型                             | 默认值 |
+| ---------- | -------------------------------- | ------- |
+| `platform` | `"mac" \| "windows" \| "linux"` |         |
+
+在浏览器里不要传 `platform`，这时标题栏不留空位。接受 `div` 的 props。
+
+### TitleBarTitle
+
+窗口或页面的名称。过长时截断。
+
+### TitleBarControls
+
+标题栏末尾的窗口控件，样式跟随 `TitleBar` 的 `platform`（没有时按 Windows）。
+
+### TitleBarControl
+
+| 属性     | 类型                                                | 默认值 |
+| -------- | --------------------------------------------------- | ------- |
+| `action` | `"minimize" \| "maximize" \| "restore" \| "close"` |         |
+
+`action` 决定图标和无障碍名称，比如「关闭窗口」。窗口最大化时，显示 `restore` 而不是 `maximize`。接受 `button` 的 props。

@@ -1,0 +1,87 @@
+---
+title: Hover Card
+description: Preview what a link points to when the pointer rests on it.
+descriptionZh: "指针停在链接上时，预览它指向的内容。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/hover-card
+  api: https://base-ui.com/react/components/hover-card#api-reference
+---
+
+{/* en: sha256:b60d97fbda9c */}
+
+<ComponentPreview
+  name="hover-card-demo"
+  previewClassName="h-80"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<HoverCard>
+  <HoverCardTrigger>@penguin-kit</HoverCardTrigger>
+  <HoverCardContent>
+    The component library behind PenguinHarness.
+  </HoverCardContent>
+</HoverCard>
+```
+
+## 结构 \{#composition\}
+
+按以下结构搭建 `HoverCard`：
+
+```text
+HoverCard
+├── HoverCardTrigger
+└── HoverCardContent
+```
+
+## 触发延迟 \{#trigger-delays\}
+
+在触发元素上用 `delay` 和 `closeDelay` 控制卡片何时打开、何时关闭。
+
+```tsx showLineNumbers
+<HoverCard>
+  <HoverCardTrigger delay={100} closeDelay={200}>
+    Hover
+  </HoverCardTrigger>
+  <HoverCardContent>Content</HoverCardContent>
+</HoverCard>
+```
+
+## 定位 \{#positioning\}
+
+用 `HoverCardContent` 的 `side` 和 `align` 属性控制位置。
+
+```tsx showLineNumbers
+<HoverCard>
+  <HoverCardTrigger>Hover</HoverCardTrigger>
+  <HoverCardContent side="top" align="start">
+    Content
+  </HoverCardContent>
+</HoverCard>
+```
+
+## 方向 \{#sides\}
+
+<ComponentPreview
+  name="hover-card-sides"
+  previewClassName="h-[22rem]"
+/>
+
+## API 参考 \{#api-reference\}
+
+更多信息见 [Base UI](https://base-ui.com/react/components/hover-card#api-reference) 文档。

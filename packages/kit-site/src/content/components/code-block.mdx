@@ -1,0 +1,471 @@
+---
+title: Code Block
+description: Code, terminal output or a diff, with an optional header, line numbers and copy button.
+descriptionZh: "代码、终端输出或差异，可选标题栏、行号和复制按钮。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="code-block-demo"
+  previewClassName="h-auto"
+/>
+
+Syntax highlighting is optional: add it with [`useHighlightedCode`](#syntax-highlighting).
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  CodeBlock,
+  CodeBlockActions,
+  CodeBlockContent,
+  CodeBlockCopyButton,
+  CodeBlockFooter,
+  CodeBlockHeader,
+  CodeBlockLine,
+  CodeBlockTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+export function TerminalOutput({ output }: { output: string }) {
+  return (
+    <CodeBlock>
+      <CodeBlockHeader>
+        <CodeBlockTitle>Terminal</CodeBlockTitle>
+        <CodeBlockActions>
+          <CodeBlockCopyButton value={output} />
+        </CodeBlockActions>
+      </CodeBlockHeader>
+      <CodeBlockContent>{output}</CodeBlockContent>
+    </CodeBlock>
+  )
+}
+```
+
+## Composition
+
+```text
+CodeBlock
+├── CodeBlockHeader
+│   ├── CodeBlockTitle
+│   └── CodeBlockActions
+│       └── CodeBlockCopyButton
+├── CodeBlockActions (floating, when there is no header)
+├── CodeBlockContent
+│   └── CodeBlockLine
+└── CodeBlockFooter
+```
+
+`CodeBlockContent` takes a string or a list of `CodeBlockLine`. Use lines when you need line variants or highlighted tokens.
+
+## Basic
+
+Pass a string to `CodeBlockContent`.
+
+<ComponentPreview
+  name="code-block-basic"
+  previewClassName="h-auto"
+/>
+
+## Header
+
+`CodeBlockHeader` holds a `CodeBlockTitle` and `CodeBlockActions`. `CodeBlockCopyButton` copies its `value`.
+
+<ComponentPreview
+  name="code-block-header"
+  previewClassName="h-auto"
+/>
+
+To link the title to a file, wrap `CodeBlockTitle` in an anchor.
+
+```tsx showLineNumbers
+<CodeBlockHeader>
+  <a href="/files/route.ts">
+    <CodeBlockTitle>app/api/chat/route.ts</CodeBlockTitle>
+  </a>
+</CodeBlockHeader>
+```
+
+## Actions
+
+`CodeBlockActions` holds any number of buttons. For a wrap toggle, keep the state yourself and pass it to `wrap`.
+
+<ComponentPreview
+  name="code-block-actions"
+  previewClassName="h-auto"
+/>
+
+```tsx showLineNumbers fragment
+const [wrap, setWrap] = React.useState(false)
+
+<CodeBlockActions>
+  <Button
+    variant="ghost"
+    size="icon-xs"
+    aria-label="Wrap lines"
+    aria-pressed={wrap}
+    onClick={() => setWrap(!wrap)}
+  >
+    <WrapTextIcon />
+  </Button>
+  <CodeBlockCopyButton value={output} />
+</CodeBlockActions>
+<CodeBlockContent wrap={wrap}>{output}</CodeBlockContent>
+```
+
+## Floating Actions
+
+Without a header, put `CodeBlockActions` directly inside `CodeBlock`. The actions show on hover or focus, and always on touch screens.
+
+<ComponentPreview
+  name="code-block-floating-actions"
+  previewClassName="h-auto"
+/>
+
+## Line Numbers
+
+Add `lineNumbers` to `CodeBlockContent`. The numbers aren't copied with the code.
+
+<ComponentPreview
+  name="code-block-line-numbers"
+  previewClassName="h-auto"
+/>
+
+## Start Line
+
+Set `startLine` for a snippet from the middle of a file.
+
+<ComponentPreview
+  name="code-block-start-line"
+  previewClassName="h-auto"
+/>
+
+## Wrap
+
+Long lines scroll by default. Add `wrap` for tool output and error messages. To let the reader toggle it, see [Actions](#actions).
+
+<ComponentPreview
+  name="code-block-wrap"
+  previewClassName="h-auto"
+/>
+
+## Highlighted Lines
+
+Render each line as a `CodeBlockLine` and set `variant="highlighted"` on the lines to call out.
+
+<ComponentPreview
+  name="code-block-highlighted-lines"
+  previewClassName="h-auto"
+/>
+
+## Diff
+
+Set `variant="added"` or `variant="removed"` on a `CodeBlockLine`. Each one adds a `+` or `−` marker, which isn't copied with the code. For a whole file or a patch, use [Diff](/docs/components/diff).
+
+<ComponentPreview
+  name="code-block-diff"
+  previewClassName="h-auto"
+/>
+
+## Long Code
+
+Cap the height with a `max-h-*` class on `CodeBlockContent`; the content scrolls inside the block. A block that wraps fades its top and bottom edges as it scrolls; add `scroll-fade-y` to one that doesn't. To let the reader see more, put a Show more button in `CodeBlockFooter` and raise the cap when it is open, rather than removing it, so a long file never takes over the page.
+
+<ComponentPreview
+  name="code-block-show-more-scroll"
+  previewClassName="h-auto"
+/>
+
+```tsx showLineNumbers fragment
+const [expanded, setExpanded] = React.useState(false)
+const id = React.useId()
+
+<CodeBlockContent
+  id={id}
+  className={expanded ? "max-h-96 scroll-fade-y" : "max-h-64 scroll-fade-y overflow-y-hidden"}
+>
+  {code}
+</CodeBlockContent>
+<CodeBlockFooter className="justify-center">
+  <Button
+    variant="ghost"
+    size="xs"
+    aria-expanded={expanded}
+    aria-controls={id}
+    onClick={() => setExpanded(!expanded)}
+  >
+    {expanded ? "Show less" : "Show more"}
+  </Button>
+</CodeBlockFooter>
+```
+
+## Size
+
+Use `size="sm"` for tool and [Trace](/docs/components/code-block#in-a-conversation) output.
+
+<ComponentPreview
+  name="code-block-size"
+  previewClassName="h-auto"
+/>
+
+## Destructive
+
+Use `variant="destructive"` for errors and failed output.
+
+<ComponentPreview
+  name="code-block-destructive"
+  previewClassName="h-auto"
+/>
+
+## Tabs
+
+Show several files with [Tabs](/docs/components/tabs), one `CodeBlock` in each `TabsContent`.
+
+<ComponentPreview
+  name="code-block-tabs"
+  previewClassName="h-auto"
+/>
+
+## In a Conversation
+
+A `CodeBlock` keeps its own styles between the paragraphs of a [Message](/docs/components/message) and inside prose.
+
+<ComponentPreview
+  name="code-block-chat"
+  previewClassName="h-auto"
+/>
+
+In a [Trace](/docs/components/trace), put a `CodeBlock` with `size="sm"` in `TraceCollapsibleContent`, and add `wrap` and `max-h-64` to `CodeBlockContent` so long output wraps and scrolls.
+
+<ComponentPreview
+  name="code-block-trace"
+  previewClassName="h-auto"
+/>
+
+## Syntax Highlighting
+
+`useHighlightedCode` highlights with [Shiki](https://shiki.style) and returns one React node per line for `CodeBlockLine`.
+
+<ComponentPreview
+  name="code-block-highlighting"
+  previewClassName="h-auto"
+/>
+
+```tsx showLineNumbers fragment
+const lines = useHighlightedCode(code, "json")
+
+<CodeBlock>
+  <CodeBlockContent>
+    {lines.map((line, index) => (
+      <CodeBlockLine key={index}>{line}</CodeBlockLine>
+    ))}
+  </CodeBlockContent>
+</CodeBlock>
+```
+
+### Languages
+
+Each language loads the first time it is used. A language not in the list below renders as plain text.
+
+<ComponentPreview
+  name="code-block-languages"
+  previewClassName="h-auto"
+/>
+
+The list: `bash`, `css`, `diff`, `html`, `javascript`, `json`, `jsx`, `markdown`, `python`, `sql`, `tsx`, `typescript` and `yaml`, plus aliases such as `ts` and `sh`.
+
+### Terminal Output
+
+Pass `"ansi"` as the language to show terminal colors. Without it, escape codes show as text.
+
+<ComponentPreview
+  name="code-block-ansi"
+  previewClassName="h-auto"
+/>
+
+Colors don't carry over from one line to the next.
+
+### Theming
+
+Code colors are CSS variables. They follow light and dark mode and your theme:
+
+| Token | Colors |
+| --- | --- |
+| `--code` | The block's surface |
+| `--code-foreground` | Plain text |
+| `--code-highlight` | A highlighted line |
+| `--code-number` | Line numbers |
+| `--code-keyword` | Keywords |
+| `--code-string` | Strings |
+| `--code-comment` | Comments |
+| `--code-tag` | Tags and types |
+| `--code-constant` | Constants and numbers |
+| `--code-inserted` | A diff's inserted lines |
+| `--code-deleted` | A diff's deleted lines |
+| `--code-warning` | Warnings |
+
+Set them on any parent to recolor code. To highlight with your own Shiki instance, pass it `penguinCodeTheme`. Install the same `shiki` version the kit uses, as [Installation](/docs/installation#packages-you-import-yourself) describes.
+
+```ts fragment
+import { createHighlighter } from "shiki"
+import { penguinCodeTheme } from "@prismshadow/penguin-kit"
+
+export async function toHtml(source: string) {
+  const highlighter = await createHighlighter({ themes: [penguinCodeTheme], langs: ["ts"] })
+  return highlighter.codeToHtml(source, { lang: "ts", theme: "penguin" })
+}
+```
+
+See [Design tokens](/design/tokens) for their values in light and dark.
+
+### Server Rendering
+
+Use the async `highlightCode` in a Server Component to keep Shiki out of the client bundle. It returns `null` for a language not in the list.
+
+```tsx showLineNumbers
+import { highlightCode } from "@prismshadow/penguin-kit"
+
+export async function ServerCode({ code }: { code: string }) {
+  const lines = (await highlightCode(code, "tsx")) ?? code.split("\n")
+
+  return (
+    <CodeBlock>
+      <CodeBlockContent lineNumbers>
+        {lines.map((line, index) => (
+          <CodeBlockLine key={index}>{line}</CodeBlockLine>
+        ))}
+      </CodeBlockContent>
+    </CodeBlock>
+  )
+}
+```
+
+### Streaming
+
+While code streams in, the hook highlights only the new lines.
+
+<ComponentPreview
+  name="code-block-streaming"
+  previewClassName="h-auto"
+/>
+
+### Markdown
+
+Render each fenced block of a streamed message as a `CodeBlock`. Any Markdown renderer that lets you swap in your own code component works.
+
+<ComponentPreview
+  name="code-block-markdown"
+  previewClassName="h-auto"
+/>
+
+Disable the copy button until the closing fence arrives:
+
+```tsx showLineNumbers fragment
+// `parts` is the message split on fence lines, so odd parts are code.
+// The last fence is incomplete while nothing follows it.
+const complete = index < parts.length - 1
+
+<CodeBlockCopyButton value={code} disabled={!complete} />
+```
+
+## Accessibility
+
+- Keyboard users can focus `CodeBlockContent` to scroll it. Pass `tabIndex={-1}` to remove the tab stop.
+- Code always reads left to right, even on an RTL page.
+- Screen readers hear "Copied" after a copy.
+- Give a wrap toggle `aria-pressed`.
+- Give a Show More button `aria-expanded` and `aria-controls` pointing at `CodeBlockContent`.
+
+## API Reference
+
+### CodeBlock
+
+The surface that holds the header, the content and the footer.
+
+| Prop        | Type                         | Default     | Description                                                     |
+| ----------- | ---------------------------- | ----------- | --------------------------------------------------------------- |
+| `variant`   | `"default" \| "destructive"` | `"default"` | The tone of the block.                                          |
+| `size`      | `"default" \| "sm"`          | `"default"` | `"sm"` has tighter padding and `text-xs` code, for tool output. |
+| `className` | `string`                     | -           | Additional classes to apply to the block.                       |
+
+### CodeBlockHeader
+
+A row above the content for a title and actions.
+
+| Prop        | Type     | Default | Description                                |
+| ----------- | -------- | ------- | ------------------------------------------ |
+| `className` | `string` | -       | Additional classes to apply to the header. |
+
+### CodeBlockTitle
+
+A filename or a label, with an optional icon. It truncates.
+
+| Prop        | Type     | Default | Description                               |
+| ----------- | -------- | ------- | ----------------------------------------- |
+| `className` | `string` | -       | Additional classes to apply to the title. |
+
+### CodeBlockActions
+
+Holds buttons at the end of the header. As a direct child of `CodeBlock`, it floats.
+
+| Prop        | Type     | Default | Description                                 |
+| ----------- | -------- | ------- | ------------------------------------------- |
+| `className` | `string` | -       | Additional classes to apply to the actions. |
+
+### CodeBlockCopyButton
+
+A ghost icon button that copies `value` to the clipboard. It accepts the props of [`Button`](/docs/components/button).
+
+| Prop        | Type     | Default | Description                                |
+| ----------- | -------- | ------- | ------------------------------------------ |
+| `value`     | `string` | -       | Required. The text to copy.                |
+| `className` | `string` | -       | Additional classes to apply to the button. |
+
+### CodeBlockContent
+
+The `pre` that scrolls or wraps.
+
+| Prop          | Type              | Default | Description                                                     |
+| ------------- | ----------------- | ------- | --------------------------------------------------------------- |
+| `children`    | `React.ReactNode` | -       | A string, or a list of `CodeBlockLine`.                         |
+| `wrap`        | `boolean`         | `false` | Wrap long lines instead of scrolling.                           |
+| `lineNumbers` | `boolean`         | `false` | Number each line. A string child is split into lines.           |
+| `startLine`   | `number`          | `1`     | The number of the first line, when `lineNumbers` is set.        |
+| `tabIndex`    | `number`          | `0`     | Makes the content focusable so it can be scrolled by keyboard.  |
+| `className`   | `string`          | -       | Additional classes to apply to the content, such as `max-h-72`. |
+
+### CodeBlockLine
+
+One line of code.
+
+| Prop        | Type                                                 | Default     | Description                              |
+| ----------- | ---------------------------------------------------- | ----------- | ---------------------------------------- |
+| `variant`   | `"default" \| "added" \| "removed" \| "highlighted"` | `"default"` | The state of the line.                   |
+| `className` | `string`                                             | -           | Additional classes to apply to the line. |
+
+### CodeBlockFooter
+
+A row below the content, such as for a Show More button.
+
+| Prop        | Type     | Default | Description                                |
+| ----------- | -------- | ------- | ------------------------------------------ |
+| `className` | `string` | -       | Additional classes to apply to the footer. |
+
+### useHighlightedCode
+
+```tsx fragment
+const lines = useHighlightedCode(code, language)
+```
+
+Returns one React node per line, as plain text until highlighting finishes.
+
+| Argument   | Type     | Description                                                  |
+| ---------- | -------- | ------------------------------------------------------------ |
+| `code`     | `string` | The code to highlight. A trailing newline is ignored.        |
+| `language` | `string` | A language or alias from [Languages](#languages), or `"ansi"`. |

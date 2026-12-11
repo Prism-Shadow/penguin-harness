@@ -1,0 +1,95 @@
+---
+title: Code Editor
+description: A CodeMirror 6 field for editing code, loaded on first use.
+descriptionZh: "基于 CodeMirror 6 的代码输入框，首次使用时才加载。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="code-editor-demo"
+  previewClassName="h-auto"
+/>
+
+`CodeEditor` is a field for code, such as a config file or a prompt. It uses the same colors as [Code Block](/docs/components/code-block), which is the one to use for code that is only read.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { CodeEditor } from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers fragment
+const [value, setValue] = React.useState(source)
+
+<CodeEditor value={value} onValueChange={setValue} language="ts" aria-label="penguin.config.ts" />
+```
+
+Give it a height, such as `h-72`. It scrolls inside.
+
+When you replace `value` from outside, the cursor and scroll position stay where they were.
+
+## Examples
+
+### Save
+
+`onSave` runs on ⌘S or Ctrl+S while the editor has focus, instead of the browser's Save Page. Keep the saved text yourself and compare it to show Save and Revert.
+
+<ComponentPreview
+  name="code-editor-save"
+  previewClassName="h-auto"
+/>
+
+### Wrap and Placeholder
+
+Turn on `wrap` for long lines, such as a YAML value or a long command; `placeholder` shows while the editor is empty. For prose, use [Textarea](/docs/components/textarea).
+
+<ComponentPreview
+  name="code-editor-wrap"
+  previewClassName="h-auto"
+/>
+
+### Read Only
+
+`readOnly` allows selecting and copying but not editing.
+
+<ComponentPreview
+  name="code-editor-read-only"
+  previewClassName="h-auto"
+/>
+
+## Keyboard
+
+| Key                         | Action                                           |
+| --------------------------- | ------------------------------------------------ |
+| `Tab`, `Shift+Tab`          | Indent, outdent                                  |
+| `Escape`, then `Tab`        | Leave the editor      |
+| `⌘Z`, `⌘⇧Z` (`Ctrl` elsewhere) | Undo, redo                                    |
+| `⌘S` / `Ctrl+S`             | `onSave`                                         |
+
+## Accessibility
+
+- Set `aria-label` to the file name. It defaults to "Code editor".
+
+## API Reference
+
+### CodeEditor
+
+| Prop            | Type                      | Default | Description                                                    |
+| --------------- | ------------------------- | ------- | -------------------------------------------------------------- |
+| `value`         | `string`                  | -       | The text, controlled.                                          |
+| `defaultValue`  | `string`                  | `""`    | The initial text, uncontrolled.                                |
+| `onValueChange` | `(value: string) => void` | -       | Called on every edit.                                          |
+| `onSave`        | `(value: string) => void` | -       | Called on ⌘S / Ctrl+S.                                         |
+| `language`      | `string`                  | -       | A language from [Code Block's list](/docs/components/code-block#languages). Plain text without one. |
+| `lineNumbers`   | `boolean`                 | `true`  | Show the line-number gutter.                                   |
+| `wrap`          | `boolean`                 | `false` | Soft-wrap long lines.                                          |
+| `readOnly`      | `boolean`                 | `false` | Allow selection but no edits.                                  |
+| `placeholder`   | `string`                  | -       | Shown while the editor is empty.                               |
+| `autoFocus`     | `boolean`                 | `false` | Focus the editor once it loads.                                |
+| `aria-label`    | `string`                  | `"Code editor"` | The editable area's name.                              |
+| `className`     | `string`                  | -       | Classes for the frame, such as a height.                       |

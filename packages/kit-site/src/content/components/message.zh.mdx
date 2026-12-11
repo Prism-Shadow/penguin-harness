@@ -1,0 +1,231 @@
+---
+title: Message
+description: "Lays out one turn of a chat: the avatar, the side and the sender’s name around a Bubble."
+descriptionZh: "排好对话中的一条消息：气泡周围的头像、左右位置和发送者名称。"
+base: base
+component: true
+---
+
+{/* en: sha256:a0e9fda3269a */}
+
+<ComponentPreview
+  name="message-demo"
+  previewClassName="h-auto"
+/>
+
+`Message` 负责整行的布局，即头像、对齐、头部和底部。可见的消息主体用 [`Bubble`](/docs/components/bubble) 在其中渲染。包住整段对话的滚动容器用 [`MessageScroller`](/docs/components/message-scroller)。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。组件库的配置见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Avatar,
+  AvatarFallback,
+  AvatarImage,
+  Bubble,
+  BubbleContent,
+  Button,
+  Marker,
+  MarkerContent,
+  MarkerIcon,
+  Message,
+  MessageAvatar,
+  MessageContent,
+  MessageFooter,
+  Spinner,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Message>
+  <MessageAvatar>
+    <Avatar>
+      <AvatarFallback>A</AvatarFallback>
+    </Avatar>
+  </MessageAvatar>
+  <MessageContent>
+    <Bubble>
+      <BubbleContent>Tests pass. The deploy is waiting for your approval.</BubbleContent>
+    </Bubble>
+  </MessageContent>
+</Message>
+```
+
+## 结构 \{#composition\}
+
+按以下结构搭建一条消息：
+
+```text
+Message
+├── MessageAvatar
+└── MessageContent
+    ├── MessageHeader
+    ├── Bubble
+    └── MessageFooter
+```
+
+用 `MessageGroup` 把同一发送者的连续消息叠在一起：
+
+```text
+MessageGroup
+├── Message
+└── Message
+```
+
+## 特性 \{#features\}
+
+- 通过 `align` 属性让发送方和接收方的行靠开头或末尾对齐
+- 头像位置贴住消息底部，并避开底部区域
+- 头部和底部位置，用于发送者名称、状态和消息操作
+- 底部跟随消息所在的一侧；在 `align="end"` 的行里操作也保持对齐
+- 分组容器，用于叠放同一发送者的连续消息
+
+## 头像 \{#avatar\}
+
+用 `MessageAvatar` 在消息旁渲染头像。在消息上设置 `align="end"`，头像会对齐到消息末尾。
+
+<ComponentPreview
+  name="message-avatar"
+  previewClassName="h-auto"
+/>
+
+| align | 说明 |
+| ------- | --------------------------------------------------- |
+| `start` | 消息靠对话开头一侧对齐。 |
+| `end`   | 消息靠对话末尾一侧对齐。 |
+
+## 分组 \{#group\}
+
+用 `MessageGroup` 叠放同一发送者的连续消息。在前面几条消息上渲染空的 `MessageAvatar`，让它们与最后一条的头像对齐。
+
+<ComponentPreview
+  name="message-group"
+  previewClassName="h-auto"
+/>
+
+## 头部与底部 \{#header-and-footer\}
+
+发送者名称放在 `MessageHeader`，送达或已读状态这类元信息放在 `MessageFooter`。
+
+<ComponentPreview
+  name="message-header-footer"
+  previewClassName="h-auto"
+/>
+
+## 操作 \{#actions\}
+
+针对整条消息的操作放在 `MessageFooter`，比如复制、重试或反馈按钮。
+
+<ComponentPreview
+  name="message-actions"
+  previewClassName="h-auto"
+/>
+
+## 附件 \{#attachment\}
+
+<ComponentPreview
+  name="message-attachment"
+  previewClassName="h-auto"
+/>
+
+## 编辑 \{#editing\}
+
+要让用户编辑已发送的消息，把气泡换成 [Textarea](/docs/components/textarea)。按 `Escape` 取消。
+
+<ComponentPreview
+  name="message-editable"
+  previewClassName="h-auto"
+/>
+
+长消息在[对话框 Dialog](/docs/components/dialog) 里编辑。
+
+<ComponentPreview
+  name="message-edit-dialog"
+  previewClassName="h-auto"
+/>
+
+## 无障碍 \{#accessibility\}
+
+`Message` 只是负责呈现的布局容器，无障碍取决于你放进去的内容。
+
+### 给纯图标操作加标签 \{#label-icon-only-actions\}
+
+`MessageFooter` 里的操作按钮通常只有图标，所以每个都要加 `aria-label`。
+
+```tsx showLineNumbers
+<MessageFooter>
+  <Button variant="ghost" size="icon" aria-label="Copy">
+    <CopyIcon />
+  </Button>
+</MessageFooter>
+```
+
+### 状态更新 \{#status-updates\}
+
+进行中的消息用带 `role="status"` 的 [`Marker`](/docs/components/marker)，让辅助技术在更新出现时播报。
+
+```tsx showLineNumbers
+<Message>
+  <Marker role="status">
+    <MarkerIcon>
+      <Spinner />
+    </MarkerIcon>
+    <MarkerContent>Checking the logs…</MarkerContent>
+  </Marker>
+</Message>
+```
+
+## API 参考 \{#api-reference\}
+
+### Message
+
+消息行的容器。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | ------------------ | --------- | ------------------------------------------------- |
+| `align`     | `"start" \| "end"` | `"start"` | 消息在对话中的对齐方式。 |
+| `className` | `string`           | -         | 附加到行上的类名。 |
+
+### MessageGroup
+
+把同一发送者的连续消息归为一组。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------- | ------- | ---------------------------------------------- |
+| `className` | `string` | -       | 附加到分组根元素上的类名。 |
+
+### MessageAvatar
+
+头像位置，与消息底部对齐。消息带 `MessageFooter` 时，头像会上移，与消息主体而不是底部对齐。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------- | ------- | ----------------------------------------------- |
+| `className` | `string` | -       | 附加到头像位置上的类名。 |
+
+### MessageContent
+
+包住头部、消息主体和底部。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------- | ------- | ------------------------------------------------ |
+| `className` | `string` | -       | 附加到内容位置上的类名。 |
+
+### MessageHeader
+
+在消息上方显示内容，比如发送者名称。无论 `align` 如何，始终靠开头对齐。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------- | ------- | ------------------------------------------ |
+| `className` | `string` | -       | 附加到头部上的类名。 |
+
+### MessageFooter
+
+在消息下方显示内容，比如状态或操作。与消息所在的一侧对齐。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| ----------- | -------- | ------- | ------------------------------------------ |
+| `className` | `string` | -       | 附加到底部上的类名。 |

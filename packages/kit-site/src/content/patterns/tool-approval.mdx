@@ -1,0 +1,79 @@
+---
+title: Tool approval
+titleZh: 工具审批
+description: Allow what this one command needs, and nothing more.
+descriptionZh: 只允许这条命令需要的范围。
+covers: Command, scope, saved rules
+coversZh: 命令、范围、已保存的规则
+group: agent
+order: 4
+---
+
+<Hero name="tool-approval" />
+
+<Anatomy title="Waiting">
+
+1. Command
+2. Scope
+3. The rule it saves
+4. Shortcuts: Y allows, N denies
+5. Queue: J opens the next request
+
+</Anatomy>
+
+## Guidelines
+
+<Guidelines>
+
+- Show the command the agent will run, never its summary of it.
+- Start at the narrowest scope and let the person widen it.
+- When a scope saves a rule, show what the rule matches.
+- When a deny rule matches, block the call without asking and name the rule.
+
+</Guidelines>
+
+## Do and don’t \{#do-and-dont\}
+
+<DoDont>
+<Do example="pattern-approval-exact">
+
+The person sees `rm -rf` before saying yes.
+
+</Do>
+<Dont example="pattern-approval-summary">
+
+The person approves a sentence, not the command.
+
+</Dont>
+<Do example="pattern-approval-rule-preview">
+
+The person sees `git push` isn’t covered.
+
+</Do>
+<Dont example="pattern-approval-blanket">
+
+“Always allow git” also allows `git push`.
+
+</Dont>
+<Do example="pattern-approval-deny-rule">
+
+The person is never asked to override their own rule.
+
+</Do>
+<Dont example="pattern-approval-prompt-despite-deny">
+
+One click would undo the person’s own deny rule.
+
+</Dont>
+</DoDont>
+
+## Related
+
+- [Confirmation](/docs/components/confirmation)
+- [Permission rule](/docs/components/permission-rule)
+- [Tool](/docs/components/tool)
+- [Notifications](/patterns/notification-hierarchy)
+
+## Code
+
+<PatternCode example="pattern-approval-flow" label="The full flow" />

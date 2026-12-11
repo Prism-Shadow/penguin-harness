@@ -1,0 +1,110 @@
+---
+title: Accordion
+description: Headings that each open a section below them, for FAQs and settings that most people skip.
+descriptionZh: "一组标题，点开一个就展开它下面的内容，适合常见问题和多数人不看的设置。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/accordion
+  api: https://base-ui.com/react/components/accordion#api-reference
+---
+
+{/* en: sha256:72703b4415cf */}
+
+<ComponentPreview
+  name="accordion-demo"
+  align="start"
+  previewClassName="*:data-[slot=accordion]:max-w-sm h-[300px]"
+/>
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Accordion defaultValue={["item-1"]}>
+  <AccordionItem value="item-1">
+    <AccordionTrigger>What counts toward the budget?</AccordionTrigger>
+    <AccordionContent>
+      Input and output tokens on every model, at each model’s own price.
+    </AccordionContent>
+  </AccordionItem>
+</Accordion>
+```
+
+## 组合 \{#composition\}
+
+按下面的结构组合出 `Accordion`：
+
+```text
+Accordion
+├── AccordionItem
+│   ├── AccordionTrigger
+│   └── AccordionContent
+└── AccordionItem
+    ├── AccordionTrigger
+    └── AccordionContent
+```
+
+## 基础 \{#basic\}
+
+<ComponentPreview
+  name="accordion-basic"
+  align="start"
+  previewClassName="*:data-[slot=accordion]:max-w-sm h-[300px]"
+/>
+
+## 多项展开 \{#multiple\}
+
+读者要对照几项时设 `multiple`；不设时，展开一项会收起其他项。
+
+<ComponentPreview
+  name="accordion-multiple"
+  align="start"
+  previewClassName="*:data-[slot=accordion]:max-w-sm h-[450px]"
+/>
+
+## 禁用 \{#disabled\}
+
+在 `AccordionItem` 上设 `disabled`，这一项打不开，其他项照常。
+
+<ComponentPreview
+  name="accordion-disabled"
+  align="start"
+  previewClassName="*:data-[slot=accordion]:max-w-sm h-[300px]"
+/>
+
+## 边框 \{#borders\}
+
+给 `Accordion` 加 `border`，给 `AccordionItem` 加 `border-b last:border-b-0`，各项之间就有了边框。
+
+<ComponentPreview
+  name="accordion-borders"
+  align="start"
+  previewClassName="*:data-[slot=accordion]:max-w-sm h-[300px]"
+/>
+
+## 卡片 \{#card\}
+
+把 `Accordion` 放进 `Card` 组件。
+
+<ComponentPreview
+  name="accordion-card"
+  align="start"
+  previewClassName="*:data-[slot=accordion]:max-w-sm h-[435px]"
+/>
+
+## API 参考 \{#api-reference\}
+
+详见 [Base UI](https://base-ui.com/react/components/accordion#api-reference) 文档。

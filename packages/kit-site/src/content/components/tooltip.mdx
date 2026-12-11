@@ -1,0 +1,86 @@
+---
+title: Tooltip
+description: A short label for a control, shown on hover or keyboard focus.
+descriptionZh: "控件的简短说明，悬停或键盘聚焦时显示。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/tooltip
+  api: https://base-ui.com/react/components/tooltip#api-reference
+---
+
+<ComponentPreview name="tooltip-demo" />
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import { CopyIcon } from "lucide-react"
+
+import {
+  Button,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Tooltip>
+  <TooltipTrigger
+    render={<Button variant="outline" size="icon" aria-label="Copy session link" />}
+  >
+    <CopyIcon />
+  </TooltipTrigger>
+  <TooltipContent>Copy session link</TooltipContent>
+</Tooltip>
+```
+
+## Composition
+
+Use the following composition to build a `Tooltip`:
+
+```text
+Tooltip
+├── TooltipTrigger
+└── TooltipContent
+```
+
+## Provider
+
+`TooltipProvider` shares the delay: once one tooltip is open, the next opens at once. Mount it once at the root, as [Installation](/docs/installation#wrap-the-app) shows.
+
+**The default delay differs from shadcn/ui.** Tooltips wait 500 ms instead of 0, so they don't flash as the pointer crosses the page. Pass `delay` to change it:
+
+```tsx
+import * as React from "react"
+
+import { TooltipProvider } from "@prismshadow/penguin-kit"
+
+export function Providers({ children }: { children: React.ReactNode }) {
+  return <TooltipProvider delay={0}>{children}</TooltipProvider>
+}
+```
+
+## Side
+
+Use the `side` prop to change the position of the tooltip.
+
+<ComponentPreview name="tooltip-sides" />
+
+## With Keyboard Shortcut
+
+<ComponentPreview name="tooltip-keyboard" />
+
+## Disabled Button
+
+Show a tooltip on a disabled button by wrapping it with a span.
+
+<ComponentPreview name="tooltip-disabled" />
+
+## API Reference
+
+See the [Base UI Tooltip](https://base-ui.com/react/components/tooltip#api-reference) documentation.

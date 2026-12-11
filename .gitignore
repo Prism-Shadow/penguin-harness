@@ -74,3 +74,4 @@ plugins/*/workbenches/*/ui/desk-kit.css
 
 # plugin test instance data (penguin-testing-electron)
 .data/
+.review/

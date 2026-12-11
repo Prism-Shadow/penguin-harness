@@ -1,0 +1,142 @@
+---
+title: 安装
+description: "在使用 Tailwind CSS v4 的 React 应用中接入组件库。"
+---
+
+{/* en: sha256:9ace38d8deec */}
+
+组件库以包的形式直接导入，不需要运行 CLI。环境要求：React 19、Tailwind CSS v4，以及能编译 `node_modules` 里 TypeScript 的打包工具（Vite 开箱即用）。
+
+<Callout title="尚未发布到 npm">
+
+目前执行 `pnpm add @prismshadow/penguin-kit` 会返回 404，请先从 PenguinHarness 仓库安装。
+
+</Callout>
+
+<Steps>
+
+### 安装包 \{#install-the-package\}
+
+在仓库内，把它加为 workspace 依赖，再运行 `pnpm install`：
+
+```json title="package.json"
+{
+  "dependencies": {
+    "@prismshadow/penguin-kit": "workspace:*",
+    "lucide-react": "^1.0.0"
+  }
+}
+```
+
+在仓库外，用 `file:` 依赖指向本地仓库里的 `packages/kit`：
+
+```bash
+pnpm add @prismshadow/penguin-kit@file:../penguin-harness/packages/kit lucide-react
+```
+
+<Callout title="pnpm 会请你批准组件库">
+
+pnpm 会把 `@prismshadow/penguin-kit` 列为待批准的包，因为它自带一个 [Agent Skill](/docs/skills)。不批准也不影响组件安装；批准后 Skill 也会装上。
+
+</Callout>
+
+```bash
+pnpm approve @prismshadow/penguin-kit
+```
+
+### 需要自己安装的包 \{#packages-you-import-yourself\}
+
+你的代码只能导入自己 `package.json` 里列出的包。下面这些包，如果代码里直接导入，就按组件库用的版本加上：
+
+| 包 | 版本 | 用途 |
+| --- | --- | --- |
+| `lucide-react` | `^1.0.0` | 图标，必装 |
+| `recharts` | `3.8.0` | `Bar`、`XAxis` 等[图表](/docs/components/chart)部件 |
+| `react-day-picker` | `^9.7.0` | 日历语言包和波斯历 |
+| `date-fns` | `^4.1.0` | 日期格式化，见 [Date Picker](/docs/components/date-picker) |
+| `input-otp` | `^1.4.2` | `REGEXP_ONLY_DIGITS` 等匹配规则（[Input OTP](/docs/components/input-otp)） |
+| `shiki` | `^4.3.1` | 配合 `penguinCodeTheme` 自建高亮器（[Code Block](/docs/components/code-block#theming)） |
+
+`embla-carousel-autoplay`（[Carousel](/docs/components/carousel)）和 `@tanstack/react-table`（[Data Table](/docs/components/data-table)）不是组件库的依赖，用到时自己装。
+
+### 导入样式表 \{#import-the-style-sheet\}
+
+在 CSS 入口里导入，位置放在 Tailwind **之后**。`fonts.css` 可选，用来加载 Geist 和 Geist Mono；中文使用系统字体。
+
+```css title="src/app.css"
+@import "tailwindcss";
+@import "@prismshadow/penguin-kit/styles.css";
+@import "@prismshadow/penguin-kit/fonts.css";
+```
+
+换西文字体时，在导入之后设置 `--font-sans-latin`（不是 `--font-sans`），中英文页面都会生效。代码字体用 `--font-mono` 设置。
+
+```css title="src/app.css"
+:root {
+  --font-sans-latin: "Inter Variable", ui-sans-serif, system-ui, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+}
+```
+
+### 在祖先元素上加 `style-penguin` \{#put-style-penguin-on-an-ancestor\}
+
+把 `style-penguin` 类名加在 `<body>` 或组件的任一祖先元素上。漏了它，组件会全部失去样式，而且没有任何报错。
+
+```html title="index.html"
+<body class="style-penguin">
+  <div id="root"></div>
+</body>
+```
+
+深色模式由 `<html>` 上的 `dark` 类名控制，和 shadcn/ui 一样。
+
+### 包裹应用 \{#wrap-the-app\}
+
+在根组件挂载一次：
+
+- `KitProvider` 决定组件库内置文案（如「关闭」）的语言，默认英文。见[多语言](/docs/i18n)。
+- `TooltipProvider` 让所有工具提示共用一个延迟：一个工具提示打开后，再移到别的控件上会立即弹出。
+- `<Toaster />` 显示 `toast()` 发出的通知，要放在 `KitProvider` 里面，否则它的内置文字仍是英文。
+
+```tsx title="src/main.tsx" fragment
+import * as React from "react"
+import { createRoot } from "react-dom/client"
+
+import { KitProvider, Toaster, TooltipProvider } from "@prismshadow/penguin-kit"
+
+import "./app.css"
+
+function App() {
+  return <main>{/* your routes */}</main>
+}
+
+createRoot(document.getElementById("root")!).render(
+  <React.StrictMode>
+    <KitProvider locale="zh">
+      <TooltipProvider>
+        <App />
+      </TooltipProvider>
+      <Toaster />
+    </KitProvider>
+  </React.StrictMode>
+)
+```
+
+</Steps>
+
+## 使用组件 \{#use-a-component\}
+
+```tsx
+import { PlusIcon } from "lucide-react"
+
+import { Button } from "@prismshadow/penguin-kit"
+
+export function NewSession() {
+  return (
+    <Button>
+      <PlusIcon /> 新建会话
+    </Button>
+  )
+}
+```
+
+图标直接用 `lucide-react` 组件作为 children 传入，尺寸由组件库统一处理。从基于 Radix 的 shadcn/ui 迁移代码，请看[从 Radix 迁移](/docs/coming-from-radix)。

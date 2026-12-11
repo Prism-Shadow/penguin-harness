@@ -1,0 +1,138 @@
+---
+title: Diff
+description: Two versions of a file, or a patch, with changed lines and words marked.
+descriptionZh: "文件的两个版本或一个补丁，标出改动的行和词。"
+base: base
+component: true
+---
+
+<ComponentPreview
+  name="diff-demo"
+  previewClassName="h-auto"
+/>
+
+Use it for a whole file or a patch. To mark a few lines in a snippet, use [Code Block](/docs/components/code-block#diff)'s added and removed lines.
+
+## Installation
+
+`@prismshadow/penguin-kit` includes it. See [Installation](/docs/installation) to set up the kit.
+
+## Usage
+
+```tsx showLineNumbers
+import {
+  Diff,
+  DiffActions,
+  DiffContent,
+  DiffHeader,
+  DiffStat,
+  DiffTitle,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers fragment
+<Diff before={oldText} after={newText} language="ts">
+  <DiffHeader>
+    <DiffTitle>packages/kit/src/components/sidebar.tsx</DiffTitle>
+    <DiffStat />
+  </DiffHeader>
+  <DiffContent />
+</Diff>
+```
+
+## Composition
+
+```text
+Diff
+├── DiffHeader
+│   ├── DiffTitle
+│   ├── DiffStat
+│   └── DiffActions
+└── DiffContent
+```
+
+## Examples
+
+### Split
+
+`view="split"` shows the old file on the left and the new one on the right.
+
+<ComponentPreview
+  name="diff-split"
+  previewClassName="h-auto"
+/>
+
+### Patch
+
+Pass `patch` instead of `before` and `after` to show a unified diff.
+
+<ComponentPreview
+  name="diff-patch"
+  previewClassName="h-auto"
+/>
+
+### Wrap
+
+Add `wrap` to `DiffContent` to wrap long lines instead of scrolling sideways.
+
+<ComponentPreview
+  name="diff-wrap"
+  previewClassName="h-auto"
+/>
+
+### Stat
+
+Inside `Diff`, `DiffStat` counts the lines for you. Elsewhere, such as in a list of files, pass `added` and `removed`.
+
+<ComponentPreview
+  name="diff-stat"
+  previewClassName="h-auto"
+/>
+
+## Accessibility
+
+- Every changed line has a `+` or `−` sign, not only a color.
+- `DiffContent` can be scrolled by keyboard.
+- `DiffStat` is read as "3 added, 2 removed".
+
+## API Reference
+
+### Diff
+
+The root.
+
+| Prop       | Type     | Default | Description                                                         |
+| ---------- | -------- | ------- | ------------------------------------------------------------------- |
+| `before`   | `string` | -       | The old text.                                                       |
+| `after`    | `string` | -       | The new text.                                                       |
+| `patch`    | `string` | -       | A unified patch, shown as given, instead of `before` and `after`.   |
+| `language` | `string` | -       | A language from [Code Block's list](/docs/components/code-block#languages). Plain text without one. |
+| `context`  | `number` | `3`     | Unchanged lines kept around each change.                            |
+
+Past 1,000 changed lines, everything between the first and last change shows as removed, then added.
+
+### DiffHeader
+
+A row above the lines for the title, the stat and actions.
+
+### DiffTitle
+
+The file path or a label. Long text is truncated.
+
+### DiffActions
+
+Holds buttons at the end of the header.
+
+### DiffStat
+
+| Prop      | Type     | Default | Description                                         |
+| --------- | -------- | ------- | --------------------------------------------------- |
+| `added`   | `number` | -       | Lines added. Inside `Diff`, counted from the diff.  |
+| `removed` | `number` | -       | Lines removed. Inside `Diff`, counted from the diff. |
+
+### DiffContent
+
+| Prop   | Type                     | Default     | Description                                                   |
+| ------ | ------------------------ | ----------- | ------------------------------------------------------------- |
+| `view` | `"unified" \| "split"`   | `"unified"` | One column, or old and new side by side.                      |
+| `wrap` | `boolean`                | `false`     | Wrap long lines. The split view always wraps.                 |

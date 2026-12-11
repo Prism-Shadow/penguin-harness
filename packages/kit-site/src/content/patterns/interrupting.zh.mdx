@@ -1,0 +1,73 @@
+---
+title: Interrupt and retry
+titleZh: 中断与重试
+description: Give each way of stepping in its own control, and say what was kept.
+descriptionZh: 每种介入方式各有各的控件，并说明保留了什么。
+covers: Stop, steer, cancel a call, reconnect, retry
+coversZh: 停止、引导、取消调用、重新连接、重试
+group: agent
+order: 8
+---
+
+{/* en: sha256:aca33dae9bb0 */}
+
+<Hero name="interrupting" />
+
+## 要点 \{#guidelines\}
+
+<Guidelines>
+
+- 按 Esc 停止运行，留下的那一行要说明保留了什么。
+- 运行中发的消息等到下一步才交给 Agent，在那之前显示为排队中。
+- 一次调用太慢时，用户可以只取消它，运行继续。
+- 重新连接后，标出用户离开期间运行过的内容，而且不再运行一遍。
+- 从失败的那一步重试，之前做完的都保留。
+
+</Guidelines>
+
+## 推荐与避免 \{#do-and-dont\}
+
+<DoDont>
+<Do art="interrupt-stop-said">
+
+用户看得到编辑已保留，运行从它之后接着做。
+
+</Do>
+<Dont art="interrupt-stop-bare">
+
+没说编辑已保留，用户又要了一次，同一处改了两遍。
+
+</Dont>
+<Do art="interrupt-steer-queued">
+
+消息标明了要等这一步结束。
+
+</Do>
+<Dont art="interrupt-steer-sent">
+
+消息看起来已经送达，Agent 却没理会，继续工作。
+
+</Dont>
+<Do art="interrupt-cancel-call">
+
+可以只取消一次很慢的调用，运行继续。
+
+</Do>
+<Dont art="interrupt-cancel-none">
+
+想结束一次调用，用户只能停掉整次运行。
+
+</Dont>
+</DoDont>
+
+## 相关 \{#related\}
+
+- [工具调用](/patterns/tool-calls)
+- [审阅与撤销](/patterns/review-and-undo)
+- [通知](/patterns/notification-hierarchy)
+- [输入框 Prompt Input](/docs/components/prompt-input)
+- [工具 Tool](/docs/components/tool)
+
+## 代码 \{#code\}
+
+<PatternCode example="pattern-interrupt-stop" label="停止与继续" />

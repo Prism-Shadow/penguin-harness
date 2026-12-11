@@ -1,0 +1,170 @@
+---
+title: Confirmation
+description: Asks a person to allow or deny a tool call.
+descriptionZh: "请人允许或拒绝一次工具调用。"
+base: base
+component: true
+---
+
+{/* en: sha256:dbe7d8b97f68 */}
+
+<ComponentPreview
+  name="confirmation-demo"
+  previewClassName="h-auto"
+/>
+
+做出决定后，`Confirmation` 收成一行，说明决定了什么。它接受和 [Tool](/docs/components/tool) 相同的 `state`，以及 AI SDK 的 `approval` 记录。调用的输入还在传入时，它不渲染任何内容。
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含该组件。接入组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+```tsx showLineNumbers
+import {
+  Confirmation,
+  ConfirmationAccepted,
+  ConfirmationAction,
+  ConfirmationActions,
+  ConfirmationRejected,
+  ConfirmationRequest,
+  ConfirmationScope,
+  ConfirmationScopeItem,
+  ConfirmationTitle,
+  CodeBlock,
+  CodeBlockContent,
+} from "@prismshadow/penguin-kit"
+```
+
+```tsx showLineNumbers
+<Confirmation state="approval-requested">
+  <ConfirmationTitle>Allow the agent to run this command?</ConfirmationTitle>
+  <ConfirmationRequest>
+    <CodeBlock size="sm">
+      <CodeBlockContent wrap>git push origin fix/session-list</CodeBlockContent>
+    </CodeBlock>
+  </ConfirmationRequest>
+  <ConfirmationAccepted>You allowed this command</ConfirmationAccepted>
+  <ConfirmationRejected>You denied this command</ConfirmationRejected>
+  <ConfirmationScope defaultValue="once">
+    <ConfirmationScopeItem value="once">Only this time</ConfirmationScopeItem>
+    <ConfirmationScopeItem value="session">For this session</ConfirmationScopeItem>
+  </ConfirmationScope>
+  <ConfirmationActions>
+    <ConfirmationAction decision="deny" onClick={() => console.log("deny")}>
+      Deny
+    </ConfirmationAction>
+    <ConfirmationAction decision="allow" onClick={() => console.log("allow")}>
+      Allow
+    </ConfirmationAction>
+  </ConfirmationActions>
+</Confirmation>
+```
+
+## 组合 \{#composition\}
+
+```text
+Confirmation
+├── ConfirmationTitle
+├── ConfirmationDescription
+├── ConfirmationRequest
+├── ConfirmationScope
+│   └── ConfirmationScopeItem
+├── ConfirmationAccepted
+├── ConfirmationRejected
+└── ConfirmationActions
+    └── ConfirmationAction
+
+ConfirmationQueue
+├── Confirmation (any number, anywhere inside)
+└── ConfirmationQueueNext
+```
+
+## 示例 \{#examples\}
+
+### 结果 \{#outcomes\}
+
+调用被允许后显示 `ConfirmationAccepted`，被拒绝后显示 `ConfirmationRejected`（`approval.approved` 为 `false`，或 `state` 为 `"output-denied"`）。
+
+<ComponentPreview
+  name="confirmation-outcomes"
+  previewClassName="h-auto"
+/>
+
+### 范围 \{#scope\}
+
+`ConfirmationScope` 让用户选择只允许这一次、在本会话内允许，还是在整个 Project 内允许。给范围最大的选项一个 `description`，写明它会保存的规则，并在结果里复述所选的范围。数字键选择范围，再按 Y 或 N 做决定。
+
+<ComponentPreview
+  name="confirmation-scope"
+  previewClassName="h-auto"
+/>
+
+要显示这条规则会匹配哪些命令，就在 `ConfirmationRequest` 里放一个 [Permission Rule](/docs/components/permission-rule)。
+
+### 队列 \{#queue\}
+
+Agent 连续请求多次时，用 `ConfirmationQueue` 包住这些确认。按 J 和 K 在仍在等待的确认之间移动，按 Y 或 N 做决定。`ConfirmationQueueNext` 是一个跳到下一条的按钮。
+
+<ComponentPreview
+  name="confirmation-queue"
+  previewClassName="h-auto"
+/>
+
+### 配合工具调用 \{#with-a-tool-call\}
+
+把确认放在工具调用下方、它的折叠部分之外。见 [Tool](/docs/components/tool#approval)。
+
+## 行为 \{#behavior\}
+
+- 按钮标签用文字，比如「仅本次允许」和「拒绝」。「拒绝」放在前面，「允许」放在最后。
+- 在操作按钮上设置 `decision` 后，焦点在确认内（文本框除外）时，按 Y 允许，按 N 拒绝。
+- 如果 `onClick` 返回 promise，在它完成之前，操作按钮保持禁用但仍可聚焦，决定不会被发送两次。传入 `focusableWhenDisabled={false}` 则是普通的 `disabled`。
+- 做出决定后，焦点移到结果上，读屏软件会播报它。
+- 用 `ConfirmationDescription` 写一行说明这次调用为什么要询问，比如某条 Project 规则。
+
+## API 参考 \{#api-reference\}
+
+### Confirmation \{#confirmation\}
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `state` | 工具状态 | `"approval-requested"` | 工具调用的状态。 |
+| `approval` | `{ id?: string; approved?: boolean; reason?: string }` | `{}` | AI SDK 的审批记录。 |
+
+### ConfirmationRequest、ConfirmationActions \{#confirmationrequest-confirmationactions\}
+
+只在 `state` 为 `approval-requested` 时显示。
+
+### ConfirmationAction \{#confirmationaction\}
+
+一个 `size="sm"` 的 `Button`。它的 `onClick` 可以返回 promise。
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `decision` | `"allow" \| "deny"` | | 绑定 Y（允许）或 N（拒绝），并在按钮上显示按键。拒绝按钮默认为 `variant="outline"`。 |
+
+### ConfirmationScope \{#confirmationscope\}
+
+一个 [Radio Group](/docs/components/radio-group)（`value`、`defaultValue`、`onValueChange`），只在 `state` 为 `approval-requested` 时显示。
+
+### ConfirmationScopeItem \{#confirmationscopeitem\}
+
+| 属性 | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `value` | `string` | - | 范围。 |
+| `description` | `ReactNode` | - | 标签下方的一行，比如「始终」范围会保存的规则。 |
+| `disabled` | `boolean` | `false` | 不允许选择这个范围。 |
+
+### ConfirmationQueue \{#confirmationqueue\}
+
+一个 `div`。按 J 和 K 在其中仍在等待的确认之间移动。
+
+### ConfirmationQueueNext \{#confirmationqueuenext\}
+
+一个 `Button`，聚焦下一条仍在等待的确认，并显示还有多少条在等待。没有等待的确认时不渲染。
+
+### ConfirmationTitle、ConfirmationDescription、ConfirmationAccepted、ConfirmationRejected \{#confirmationtitle-confirmationdescription-confirmationaccepted-confirmationrejected\}
+
+文字部分。调用等待时，标题显示一个盾牌图标。

@@ -1,0 +1,128 @@
+---
+title: Toast
+description: A short message about something that just happened, which goes away on its own.
+descriptionZh: "告知刚发生的事的简短消息，会自行消失。"
+base: base
+component: true
+links:
+  doc: https://base-ui.com/react/components/toast
+  api: https://base-ui.com/react/components/toast#api-reference
+---
+
+{/* en: sha256:4db497f83efc */}
+
+
+<ComponentPreview name="toast-demo" />
+
+## 安装 \{#installation\}
+
+`@prismshadow/penguin-kit` 已包含它。安装组件库见[安装](/docs/installation)。
+
+## 用法 \{#usage\}
+
+在靠近根部的地方挂载一个 `<Toaster />`，放在 `KitProvider` 里面，让它的文字跟随应用的语言：
+
+```tsx title="app.tsx"
+import { KitProvider, Toaster } from "@prismshadow/penguin-kit"
+
+export function App({ children }: { children: React.ReactNode }) {
+  return (
+    <KitProvider locale="en">
+      {children}
+      <Toaster />
+    </KitProvider>
+  )
+}
+```
+
+然后在任何地方调用 `toast`：
+
+```tsx
+import { toast } from "@prismshadow/penguin-kit"
+```
+
+```tsx
+toast.add({
+  title: "Session finished",
+  description: "Draft release notes for 0.3",
+})
+```
+
+## 类型 \{#types\}
+
+设置 `type` 显示状态图标：`success`、`info`、`warning`、`error` 或 `loading`。
+
+<ComponentPreview name="toast-types" />
+
+## 操作 \{#action\}
+
+用 `actionProps` 传入按钮 props，渲染一个操作按钮。它位于标题那一行的末尾，只有在手机宽度的 Toast 上才移到文字下方。
+
+```tsx
+const id = toast.add({
+  title: "Archived “Audit theme-pack importer”",
+  actionProps: {
+    children: "Undo",
+    onClick() {
+      toast.close(id)
+    },
+  },
+})
+```
+
+## 长文字 \{#long-text\}
+
+**这里与 shadcn/ui 不同**：标题最多 3 行，描述最多 4 行。Toast 的文字要短，较长的细节放到操作后面，比如用「详情」打开一个对话框。
+
+<ComponentPreview name="toast-details" />
+
+给 `DialogContent` 传 `finalFocus`，指向触发 Toast 的那个按钮的 ref。不传的话，关闭对话框后焦点会回到页面顶部，因为 Toast 已经消失了。
+
+## 跟随 Promise \{#promise\}
+
+用 `toast.promise` 让同一个 Toast 依次显示加载、成功和失败。传入的字符串就是 Toast 的标题，与 Sonner 一致。
+
+<ComponentPreview name="toast-promise" />
+
+## 进度 \{#progress\}
+
+`toast.progress(title, { progress, description })` 为上传等耗时操作显示进度条，直到你结束它才消失。`progress` 从 0 到 100；不传或传 `null` 时显示加载图标。标题保持不变，变化的数字放在描述里：屏幕阅读器会播报标题。
+
+用返回的 `id` 再次调用即可更新。用 `toast.success(title, { id })` 或 `toast.error(title, { id })` 结束它。
+
+<ComponentPreview name="toast-progress" />
+
+## Toaster
+
+`<Toaster />` 接受 `limit`、以毫秒为单位的 `timeout`（Sonner 的 `duration` 也可以）、`closeButton`（默认 `true`）和 `position`：`top-left`、`top-center`、`top-right`、`bottom-left`、`bottom-center` 或 `bottom-right`（默认）。
+
+```tsx
+<Toaster position="top-center" closeButton={false} />
+```
+
+## Sonner 风格的调用 \{#sonner-style-calls\}
+
+`toast` 也支持 Sonner 的调用方式：`toast("…", { description, duration, action })`、`toast.success` 等各个类型、`toast.message`、`toast.dismiss(id?)` 和 `toast.custom((id) => <… />)`。
+
+下面这些 Sonner 选项无法通过类型检查：
+
+| Sonner | 替代做法 |
+|---|---|
+| 单个 Toast 的 `icon` | `type`，或 `toast.custom` |
+| `onDismiss`, `onAutoClose` | `onClose` |
+| `cancel` | 无：一个 Toast 只有一个操作。 |
+| 单个 Toast 的 `closeButton`、`position` | 在 `<Toaster />` 上统一设置。 |
+| `important` | `priority: "high"` |
+| `<Toaster richColors />` | 无：只有图标带状态色。 |
+| `<Toaster theme>` | 不需要：Toast 跟随 `.dark` class。 |
+| `<Toaster visibleToasts>` | `limit` |
+| `<Toaster expand>`, `toastOptions` | `toast.custom` |
+| `<Toaster offset>` | 无：Toast 堆叠在距屏幕边缘 1rem 处。 |
+
+<ComponentPreview name="toast-sonner" />
+
+Promise 被拒绝且没有传 `error` 时，显示「出错了」。
+
+## API 参考 \{#api-reference\}
+
+见 [Base UI Toast](https://base-ui.com/react/components/toast) 文档。
