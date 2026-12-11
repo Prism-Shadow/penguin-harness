@@ -3091,11 +3091,6 @@ export function ChatInput({
                       disabled={running || compacting || busy}
                       direction={direction}
                     />
-                    {/* How to reach the slash commands: only once the composer is wide enough;
-                        on a phone the tools scroll instead. */}
-                    <Truncate className="mr-2 ml-1 hidden min-w-0 text-xs text-muted-foreground @3xl:block">
-                      {S.chat.slashHint}
-                    </Truncate>
                   </>
                 )}
               </PromptInputTools>
