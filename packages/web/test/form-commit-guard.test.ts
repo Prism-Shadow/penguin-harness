@@ -48,6 +48,11 @@ const appKey = (file: SourceFile) => appKeyOf(file.id);
 /** [module, component, why its dialog closes without the guard]. */
 const EXCUSED_DIALOGS: ReadonlyArray<readonly [string, string, string]> = [
   [
+    "library/organization/src/web/company/employee-dialogs.tsx",
+    "FormDialog",
+    "the shared frame of the hire and edit dialogs: it closes through its onRequestClose prop, and every caller passes its useGuardedClose",
+  ],
+  [
     "library/auth/src/web/admin-users-page.tsx",
     "DeleteUserDialog",
     "a two-step confirmation with nothing typed",
