@@ -77,6 +77,12 @@ Kept on purpose (argued on #1245): the shadcn/ui API, chat and app parts in the 
 
 Plan, slices and rules: [p4.md](p4.md).
 
+- Foundation and kit gaps landed (InfoPopover, Fold, TitleBar controls, SidebarResizeHandle reset); `check-kit-native.mjs` is the mechanical gate for "native, not fitted".
+- Every slice is merged into `ui-rewrite`: shell (app-shell, sidebar-07, login blocks), composer, transcript, sessions and dock, company mode, Agents, models and machines, plugins and App Center, settings and projects, workspace/terminal/Traces/usage/Task Manager/messaging/sandbox. 306 kit files, 0 gate problems; web typecheck clean; web suite 5250 passed.
+- The Gallery (`/gallery`) compares every surface with the original: "after" stills from the integrated app, "before" from `b4fde291a` (company surfaces from the baseline plus the demo organization).
+- Parity pass done: 28 lost capabilities found (1 P0: phone composer could not send or stop), all fixed or logged to [polish.md](polish.md).
+- Review loop: round 1 running (visual and content, accessibility, edge cases, motion and API).
+
 ## P5 CI on the fork — started
 
 - `.github/workflows/kit-site-preview.yml`: every push to `ui-rewrite` builds the docs site, deploys it to Cloudflare Pages (https://penguin-kit.kfcv50.today) and refreshes one preview comment on the draft PR Prism-Shadow/penguin-harness#2088.
