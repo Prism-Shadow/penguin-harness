@@ -149,7 +149,15 @@ async function openDeleteConfirmation(server: ReturnType<typeof agentServer>) {
 }
 
 const checkbox = () => topDialog().querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-const confirmButton = () => buttonIn(topDialog(), en.common.delete);
+const confirmButton = () => buttonIn(topDialog(), en.company.deleteOrg);
+
+/** The confirmation's rows for the Agents it reaches, as "<name>: <what happens>". */
+function impactRows(): string[] {
+  return [...topDialog().querySelectorAll<HTMLElement>("[data-impact]")].map((row) => {
+    const name = row.querySelector('[data-slot="item-title"]')?.textContent ?? "";
+    return `${name}: ${(row.textContent ?? "").slice(name.length).trim()}`;
+  });
+}
 
 async function typeOrgId() {
   await type(fieldIn(topDialog(), en.company.deleteOrgTypeId("acme")), "acme");
@@ -200,13 +208,12 @@ describe("deleting an organization beside the Agents page", () => {
 
     expect(reads).toBeGreaterThan(0);
     expect(checkbox().checked).toBe(true);
-    const text = topDialog().textContent ?? "";
-    expect(text).toContain(en.company.deleteOrgWillDelete("acme_ceo, acme_dev"));
-    expect(text).toContain(
-      en.company.deleteOrgWillKeep(
-        `${en.company.deleteOrgKeptElsewhere("shared_writer", "North")}, ${en.company.deleteOrgKeptBuiltin("default_agent")}`,
-      ),
-    );
+    expect(impactRows()).toEqual([
+      `acme_ceo: ${en.company.deleteOrgGone}`,
+      `acme_dev: ${en.company.deleteOrgGone}`,
+      `shared_writer: ${en.company.deleteOrgKeptReason.elsewhere("North")}`,
+      `default_agent: ${en.company.deleteOrgKeptReason.builtin}`,
+    ]);
   });
 
   it("holds the delete until the Agent list has arrived, then turns the box on", async () => {
@@ -278,7 +285,7 @@ describe("deleting an organization beside the Agents page", () => {
 
     const text = topDialog().textContent ?? "";
     expect(text).toContain(en.company.deleteOrgChartUnreadable("North"));
-    expect(text).not.toContain(en.company.deleteOrgWillDelete("acme_ceo, acme_dev"));
+    expect(impactRows().filter((row) => row.endsWith(en.company.deleteOrgGone))).toEqual([]);
     await confirmDelete();
 
     await waitFor(() => orgDeletes(server).length === 1);

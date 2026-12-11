@@ -1,31 +1,23 @@
 /**
- * Finance: budgets and spend for one period, as a grid of kit Cards. The top row reads
- * the period — the KPI panel, four kit Stat tiles two by two (the total against the CEO's budget with
- * the ring riding in it, the ratio in its threshold tone, the head count and the alert count),
- * beside the trend chart the daily costs draw. The middle row says where the spend sat, in two
- * tables that stand side by side on a wide screen and stack on a narrow one, each cut to the
- * columns a reader needs at a glance with the rest in the hint on the row's name: the spend tree walks
- * the reporting line in three columns — who they are, how they stand, and cumulative against
- * budget as one meter carrying its own percent with the amounts after it and the budget edited
- * in place (typed in the reader's currency, written to the employee in USD) — and the ticket
- * ledger rolls costs up along parent tickets, opening on its roots alone with each parent's
- * children behind a chevron that says how many it hides, and every title a text button that
- * opens the ticket's detail dialog over this page (the rest of the row reads; nothing here
- * carries the reader to another page). The period's warnings and
- * pauses close the page full width, listed by state with how a pause is lifted. `?period=yyyy-mm`
- * switches between this period and the previous one.
+ * Finance: budgets and spend for one period, laid out as the kit's dashboard block. The page
+ * header carries the period switch (this period or the previous one, `?period=yyyy-mm`). Under
+ * it a row of kit Stats: the period's spend against the CEO's budget, drawn as a Progress with
+ * the percent beside it, the head count, and the alerts. The trend chart follows in its own Card,
+ * then two Cards with kit Tables — spend by employee along the reporting line (cumulative spend
+ * against budget as a Progress per row, the budget edited in place in an InputGroup, typed in
+ * the reader's currency and written to the employee in USD) and spend by ticket, rolled up along
+ * parent tickets and opening on the roots alone, each title opening the ticket's dialog over
+ * this page. The period's warnings and pauses close the page as an ItemGroup per state.
  *
- * Every panel here is a card and not a ruled section: the KPI tiles are bordered, and a rule
- * standing among them reads as a different kind of thing rather than as the same thing without
- * a border.
+ * Colour follows the Cost and usage pattern: the bars stay quiet, and a budget near or over its
+ * limit is marked by a warning or error status beside the amount, not by a coloured bar.
  *
- * Loading discipline: the skeleton stands only until the first response; a failed first
- * fetch is an error with a retry; a failed refetch keeps the last good data on screen and
- * says so in a strip above it. Two joins decorate the rows and are fetched best effort, so
- * neither can hold the page: the employees' live states come from the org chart, the ticket
- * owners from the board.
+ * Loading discipline: the skeleton stands only until the first response; a failed first fetch
+ * is an error with a retry; a failed refetch keeps the last good data on screen and says so in
+ * a strip above it. Two joins decorate the rows and are fetched best effort, so neither can hold
+ * the page: the employees' live states come from the org chart, the ticket owners from the board.
  */
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useSearchParams } from "react-router";
 import type {
@@ -37,14 +29,28 @@ import {
   Badge,
   Button,
   Card,
+  CardAction,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
   Empty,
   EmptyContent,
   EmptyHeader,
   EmptyTitle,
-  Input,
+  InfoPopover,
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+  InputGroupText,
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+  Progress,
   Segmented,
   SegmentedItem,
   Stat,
@@ -52,24 +58,18 @@ import {
   StatDescription,
   StatLabel,
   StatValue,
+  Status,
+  StatusIcon,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-  cn,
   toast,
+  type RunStatus,
 } from "@prismshadow/penguin-kit";
-import {
-  CheckIcon,
-  ChevronRightIcon,
-  CircleDollarSignIcon,
-  NetworkIcon,
-  PencilIcon,
-  PercentIcon,
-  XIcon,
-} from "lucide-react";
+import { CheckIcon, ChevronRightIcon, PencilIcon, XIcon } from "lucide-react";
 import { guardLeave, useUnsavedChanges } from "@prismshadow/penguin-ui";
 import {
   api,
@@ -92,21 +92,8 @@ import { useCompany } from "./company-state";
 import { EmployeeAvatar } from "./employee-avatar";
 
 import { OrgPage, OrgPageSkeleton, useOrg } from "./org-layout";
-import {
-  BUDGET_INK,
-  ErrorLine,
-  Hint,
-  InfoHint,
-  InvalidIcon,
-  MoneyPerMonthUnit,
-  PrincipalChip,
-  StoredUsdNote,
-  TicketStatusBadge,
-  TitleButton,
-  principalLabel,
-} from "./shared";
-import { fromStoredUsd, isBudgetText, toStoredUsd } from "./budget-input";
-import { FinanceGauge, SpendMeter } from "./finance-gauge";
+import { ErrorLine, Hint, StoredUsdNote, TicketStatusBadge, TitleButton, principalLabel } from "./shared";
+import { fromStoredUsd, isBudgetText, toStoredUsd, unitLabel } from "./budget-input";
 import {
   budgetTone,
   dailyBreaks,
@@ -120,59 +107,25 @@ import {
   ticketRowTooltip,
   ticketTreeRows,
   visibleLedgerRows,
+  type BudgetTone,
   type SpendStateKey,
 } from "./finance-tree";
 
-import { agentPrincipal } from "./principals";
-
-/** The tree's indentation step per reporting depth, and the elbow that joins a child to the row above. */
-const INDENT_PX = 20;
+/** The tree's indentation step per reporting depth. */
+const INDENT_PX = 16;
 
 /**
- * The ledger's fold toggle, and the box a childless row leaves in its place so every title in
- * the column starts on the same x whether or not its row can open.
+ * A state's mark, in the kit's run states: a running employee is quiet (running), one at its
+ * desk idle, a warning waits on a person, a pause has failed the run.
  */
-const FOLD_BOX = "size-5 shrink-0";
-
-function TreeElbow() {
-  return (
-    <span
-      aria-hidden
-      className="mt-0.5 h-2.5 w-2.5 shrink-0 self-start rounded-bl-sm border-b border-l border-border"
-    />
-  );
-}
-
-/**
- * A state's ink and dot. Running is quiet (the muted ink); colour marks what waits (a warning),
- * fails (a pause) or finishes.
- */
-const TONE_INK: Record<Tone, string> = {
-  busy: "text-muted-foreground",
-  muted: "text-muted-foreground",
-  link: "text-info",
-  success: "text-success",
-  attention: "text-warning",
-  danger: "text-destructive",
+const TONE_STATUS: Record<Tone, RunStatus> = {
+  busy: "running",
+  muted: "idle",
+  link: "pending",
+  success: "idle",
+  attention: "warning",
+  danger: "error",
 };
-const TONE_DOT: Record<Tone, string> = {
-  busy: "bg-muted-foreground",
-  muted: "bg-muted-foreground/50",
-  link: "bg-info",
-  success: "bg-success",
-  attention: "bg-warning",
-  danger: "bg-destructive",
-};
-
-/** A tone dot with its meaning beside it: the marks in the spend tree's state column. */
-function StateMark({ tone, children }: { tone: Tone; children: string }) {
-  return (
-    <span className={cn("inline-flex shrink-0 items-center gap-1 text-xs", TONE_INK[tone])}>
-      <span className={cn("block size-1.5 rounded-full", TONE_DOT[tone])} />
-      {children}
-    </span>
-  );
-}
 
 /** What a state mark says: an employee's live state, or what its budget has done to it. */
 function stateMarkLabel(key: SpendStateKey): string {
@@ -182,29 +135,51 @@ function stateMarkLabel(key: SpendStateKey): string {
 }
 
 /**
- * One panel of the finance page: a kit Card with its title inside it and the "?" beside that
- * title — the shape the KPI tiles share. The period switch is the page's, not a panel's, so a
- * card carries no controls of its own. The title sits under the page's own, so it is an h2.
+ * Spend against a budget, the Cost and usage pattern's way: a quiet Progress, and from 80% a
+ * warning (from 100% an error) beside the amount. Nothing is drawn as a percent without a
+ * budget. `label` is the full statement, the bar's accessible name and its hint.
  */
+function SpendBar({ ratio, label }: { ratio?: number; label: string }) {
+  const value = ratio === undefined ? 0 : Math.min(100, Math.max(0, ratio * 100));
+  return (
+    <Hint label={label}>
+      <Progress value={Math.round(value)} aria-label={label} className="w-full min-w-16" />
+    </Hint>
+  );
+}
+
+/** The mark beside an amount near or over its budget; nothing below 80%. */
+function BudgetMark({ tone }: { tone: BudgetTone }) {
+  if (tone === "attention") {
+    return <StatusIcon status="warning" aria-label={S.company.finance.warned} className="size-3.5" />;
+  }
+  if (tone === "danger") {
+    return <StatusIcon status="error" aria-label={S.company.finance.paused} className="size-3.5" />;
+  }
+  return null;
+}
+
+/** A dashboard panel: a kit Card titled as an h2, with its "?" as the card's action. */
 function FinanceCard({
   title,
   info,
   children,
-  className = "",
+  className,
 }: {
   title: string;
   info?: string;
   children: ReactNode;
   className?: string;
 }) {
-  const titleId = useId();
   return (
-    <Card size="sm" role="region" aria-labelledby={titleId} className={cn("min-w-0", className)}>
+    <Card className={className}>
       <CardHeader>
-        <CardTitle id={titleId} role="heading" aria-level={2} className="flex items-center gap-1.5">
-          {title}
-          {info !== undefined && <InfoHint label={title}>{info}</InfoHint>}
-        </CardTitle>
+        <CardTitle role="heading" aria-level={2}>{title}</CardTitle>
+        {info !== undefined && (
+          <CardAction>
+            <InfoPopover subject={title}>{info}</InfoPopover>
+          </CardAction>
+        )}
       </CardHeader>
       <CardContent>{children}</CardContent>
     </Card>
@@ -215,13 +190,13 @@ function FinanceCard({
 const BUDGET_EDIT_SCOPE = "finance-budget";
 
 /**
- * The budget cell while it is being typed: a number box in the reader's own currency with the
- * unit after it (empty = unbounded, said beneath it while typing), save and cancel. Enter and
- * the check save, Escape and the cross cancel; focus leaving the box writes nothing. While the
- * box holds a value other than the stored one it counts as unsaved, so leaving the page (or
- * opening another row's editor) asks first. What goes out is USD, which is what the chart file
- * holds, and a box in another currency says so under itself. Exported for
- * test/budget-editor.test.ts, which renders it on its own.
+ * The budget cell while it is being typed: an InputGroup in the reader's own currency, the unit
+ * and the save and cancel buttons inside it, and under it what empty means. Enter and the check
+ * save, Escape and the cross cancel; focus leaving the box writes nothing. While the box holds a
+ * value other than the stored one it counts as unsaved, so leaving the page (or opening another
+ * row's editor) asks first. What goes out is USD, which is what the chart file holds, and a box
+ * in another currency says so under itself. Exported for test/budget-editor.test.ts, which
+ * renders it on its own.
  */
 export function BudgetEditor({
   initial,
@@ -254,9 +229,9 @@ export function BudgetEditor({
     onSave(toStoredUsd(text, currency));
   };
   return (
-    <span className="inline-flex flex-col items-end gap-1">
-      <span className="inline-flex items-center gap-1">
-        <Input
+    <div className="flex flex-col items-end gap-1">
+      <InputGroup className="w-56">
+        <InputGroupInput
           autoFocus
           type="number"
           inputMode="decimal"
@@ -269,72 +244,94 @@ export function BudgetEditor({
           autoComplete="off"
           data-1p-ignore
           data-lpignore="true"
+          className="text-end tabular-nums"
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
               e.preventDefault();
               commit();
             } else if (e.key === "Escape") {
-              // The box's own Escape: it cancels the edit and goes no further (no dialog or
-              // page shortcut behind it hears it).
+              // The box's own Escape: it cancels the edit and goes no further.
               e.preventDefault();
               e.stopPropagation();
               onCancel();
             }
           }}
-          className="h-7 w-24 text-right text-xs tabular-nums"
         />
-        <MoneyPerMonthUnit currency={currency} />
-        <Hint label={S.company.finance.saveBudget}>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={S.company.finance.saveBudget}
-            disabled={busy}
-            onClick={commit}
-            className="text-muted-foreground"
-          >
-            <CheckIcon />
-          </Button>
-        </Hint>
-        <Hint label={S.company.finance.cancelEdit}>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={S.company.finance.cancelEdit}
-            onClick={onCancel}
-            className="text-muted-foreground"
-          >
-            <XIcon />
-          </Button>
-        </Hint>
-      </span>
-      <span className="text-xs text-muted-foreground">{S.company.finance.budgetEmptyHint}</span>
+        <InputGroupAddon align="inline-end">
+          <InputGroupText>{unitLabel(currency, S)}</InputGroupText>
+          <Hint label={S.company.finance.saveBudget}>
+            <InputGroupButton
+              size="icon-xs"
+              aria-label={S.company.finance.saveBudget}
+              disabled={busy}
+              onClick={commit}
+            >
+              <CheckIcon />
+            </InputGroupButton>
+          </Hint>
+          <Hint label={S.company.finance.cancelEdit}>
+            <InputGroupButton
+              size="icon-xs"
+              aria-label={S.company.finance.cancelEdit}
+              onClick={onCancel}
+            >
+              <XIcon />
+            </InputGroupButton>
+          </Hint>
+        </InputGroupAddon>
+      </InputGroup>
+      <p className="text-xs text-muted-foreground">{S.company.finance.budgetEmptyHint}</p>
       <StoredUsdNote usd={toStoredUsd(text, currency)} currency={currency} />
-    </span>
+    </div>
   );
 }
 
-/** One alert line: the employee, and when it crossed the threshold. */
-function AlertRow({
-  alert,
-  tone,
+/** One state's alerts, as the status-page block lists incidents: a status heading, then the employees. */
+function AlertGroup({
+  title,
+  status,
+  alerts,
   names,
 }: {
-  alert: OrgBudgetAlert;
-  tone: Tone;
+  title: string;
+  status: RunStatus;
+  alerts: readonly OrgBudgetAlert[];
   names: ReadonlyMap<string, string>;
 }) {
-  const at = tone === "danger" ? alert.pausedAt : alert.warnedAt;
-  const when = at === undefined ? "" : formatDateTime(at);
+  if (alerts.length === 0) return null;
   return (
-    <li className="flex flex-wrap items-center gap-2 py-1.5 text-xs">
-      <span className={cn("block size-1.5 shrink-0 rounded-full", TONE_DOT[tone])} />
-      <PrincipalChip principal={agentPrincipal(alert.agentId)} names={names} />
-      <span className="text-muted-foreground">
-        {tone === "danger" ? S.company.finance.pausedAt(when) : S.company.finance.warnedAt(when)}
-      </span>
-    </li>
+    <section className="flex min-w-0 flex-col gap-2">
+      <h3 className="flex items-center gap-2 text-sm font-medium">
+        <Status status={status} variant="dot">
+          {title}
+        </Status>
+        <Badge variant="secondary" className="tabular-nums">
+          {alerts.length}
+        </Badge>
+      </h3>
+      <ItemGroup>
+        {alerts.map((a) => {
+          const at = status === "error" ? a.pausedAt : a.warnedAt;
+          const when = at === undefined ? "" : formatDateTime(at);
+          return (
+            <Item key={`${a.agentId}/${a.period}`} size="sm" className="px-0">
+              <ItemMedia>
+                <EmployeeAvatar id={a.agentId} size={24} className="rounded-md" />
+              </ItemMedia>
+              <ItemContent>
+                <ItemTitle>{names.get(a.agentId) ?? a.agentId}</ItemTitle>
+                <ItemDescription>
+                  {status === "error"
+                    ? S.company.finance.pausedAt(when)
+                    : S.company.finance.warnedAt(when)}
+                </ItemDescription>
+              </ItemContent>
+            </Item>
+          );
+        })}
+      </ItemGroup>
+    </section>
   );
 }
 
@@ -431,26 +428,24 @@ export function FinancePage() {
     }
   };
 
-  // On a phone the switch takes a full-width row of its own under the title, and each option
-  // shows its month alone: "Previous period 2026-09" beside its twin does not fit there at a
-  // large text size. The full wording stays each option's accessible name.
   const periodSwitch =
     previous !== null ? (
       <Segmented
+        size="sm"
         aria-label={S.nav.org.finance}
         value={target === previous ? previous : currentPeriod}
         onValueChange={setPeriod}
-        className="w-full sm:w-auto"
       >
         {[
           { value: previous, label: `${S.company.finance.prevPeriod} ${previous}` },
           { value: currentPeriod, label: `${S.company.finance.thisPeriod} ${currentPeriod}` },
         ].map((option) => (
+          // On a phone the option shows its month alone; the full wording stays its name.
           <SegmentedItem key={option.value} value={option.value} aria-label={option.label}>
             <span aria-hidden className="sm:hidden">
               {option.value}
             </span>
-            <span aria-hidden className="hidden sm:inline">
+            <span aria-hidden className="max-sm:hidden">
               {option.label}
             </span>
           </SegmentedItem>
@@ -481,16 +476,15 @@ export function FinancePage() {
 
   const kpis = financeKpis(data);
   const ratioTone = budgetTone(kpis.ratio);
-  /** Spend against a budget as one sentence — what the ring and every meter carry as their name. */
+  /** Spend against a budget as one sentence — what every bar carries as its name. */
   const spendLabel = (
     cost: number,
     budget: number | undefined,
     ratio: number | undefined,
   ): string =>
     budget === undefined
-      ? `${formatMoney(cost, currency)} · ${S.company.noBudget}`
-      : `${S.company.spendOfBudget(formatMoney(cost, currency), formatMoney(budget, currency))} · ${formatPercent(ratio)}`;
-  const gaugeLabel = spendLabel(kpis.total, kpis.budget, kpis.ratio);
+      ? `${formatMoney(cost, currency)}, ${S.company.noBudget}`
+      : `${S.company.spendOfBudget(formatMoney(cost, currency), formatMoney(budget, currency))}, ${formatPercent(ratio)}`;
   const rows = spendTreeRows(data.employees);
   const ticketRows = visibleLedgerRows(ticketTreeRows(data.tickets), expandedTickets);
   const toggleTicket = (ticketId: string) =>
@@ -504,6 +498,8 @@ export function FinancePage() {
   // A period switch keeps the last data on screen, dimmed, until the new one lands.
   const stale = target !== "" && data.period !== target;
   const openTicket = (ticketId: string) => company.openTicket(projectId, orgId, ticketId);
+  const alertsStatus: RunStatus | null =
+    kpis.paused > 0 ? "error" : kpis.warned > 0 ? "warning" : null;
 
   return (
     <OrgPage title={S.nav.org.finance} info={S.company.finance.info} actions={periodSwitch}>
@@ -515,78 +511,79 @@ export function FinancePage() {
           className="mb-4"
         />
       )}
-      <div className={stale ? "opacity-60 transition-opacity" : "transition-opacity"}>
-        {/* Top row: what the period cost against the budget, beside how it accumulated. */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {/* The KPI panel: four bordered tiles two by two, the ring riding in the first. */}
-          <div className="min-w-0">
-            <div className="grid grid-cols-2 gap-3">
-              <Stat variant="outline" className="p-4">
-                <StatLabel>
-                  <CircleDollarSignIcon className="size-3.5" />
-                  {S.company.finance.kpiTotal}
-                </StatLabel>
-                {/* Small: the tile is a quarter of the KPI panel, and the ring is the picture
-                    of a number that is already spelled out beside it. */}
-                <StatAction>
-                  <FinanceGauge ratio={kpis.ratio} label={gaugeLabel} size={40} />
-                </StatAction>
-                <StatValue className="tabular-nums">{formatMoney(kpis.total, currency)}</StatValue>
-                <StatDescription>
-                  {`${S.company.finance.orgBudget}: ${
-                    kpis.budget === undefined
-                      ? S.company.noBudget
-                      : formatMoney(kpis.budget, currency)
-                  }`}
-                </StatDescription>
-              </Stat>
-              <Stat variant="outline" className="p-4">
-                <StatLabel>
-                  <PercentIcon className="size-3.5" />
-                  {S.company.finance.ratio}
-                </StatLabel>
-                <StatValue className={cn("tabular-nums", ratioTone === "muted" ? "" : BUDGET_INK[ratioTone])}>
-                  {formatPercent(kpis.ratio)}
-                </StatValue>
-                <StatDescription>{S.company.finance.thresholds}</StatDescription>
-              </Stat>
-              <Stat variant="outline" className="p-4">
-                <StatLabel>
-                  <NetworkIcon className="size-3.5" />
-                  {S.company.finance.kpiEmployees}
-                </StatLabel>
-                <StatValue className="tabular-nums">{kpis.employees}</StatValue>
-                <StatDescription>{S.company.finance.budgetsSet(kpis.budgeted)}</StatDescription>
-              </Stat>
-              <Stat variant="outline" className="p-4">
-                <StatLabel>
-                  <InvalidIcon className="size-3.5" />
-                  {S.company.finance.kpiAlerts}
-                </StatLabel>
-                <StatValue
-                  className={cn(
-                    "tabular-nums",
-                    kpis.paused > 0 ? "text-destructive" : kpis.warned > 0 ? "text-warning" : "",
-                  )}
+      <div
+        aria-busy={stale || undefined}
+        className={`@container/main flex flex-col gap-4 transition-opacity md:gap-6 ${stale ? "opacity-60" : ""}`}
+      >
+        <div className="grid grid-cols-1 gap-4 @xl/main:grid-cols-3">
+          <Stat variant="outline">
+            <StatLabel>{S.company.finance.kpiTotal}</StatLabel>
+            <StatValue className="tabular-nums">{formatMoney(kpis.total, currency)}</StatValue>
+            {kpis.budget !== undefined && (
+              <StatAction>
+                <Badge
+                  variant={
+                    ratioTone === "danger"
+                      ? "destructive"
+                      : ratioTone === "attention"
+                        ? "warning"
+                        : "outline"
+                  }
+                  className="tabular-nums"
                 >
-                  {data.alerts.length}
-                </StatValue>
-                <StatDescription>
-                  {S.company.finance.alertsSummary(kpis.warned, kpis.paused)}
-                </StatDescription>
-              </Stat>
-            </div>
-            {data.unpriced && (
-              <p className="mt-3 text-xs text-muted-foreground">
-                {S.company.finance.unpriced}
-              </p>
+                  {formatPercent(kpis.ratio)}
+                </Badge>
+              </StatAction>
             )}
-          </div>
-          <FinanceCard title={S.company.finance.trend} info={S.company.finance.trendInfo}>
+            <StatDescription className="flex flex-col gap-2">
+              {kpis.budget !== undefined && (
+                <SpendBar
+                  label={spendLabel(kpis.total, kpis.budget, kpis.ratio)}
+                  {...(kpis.ratio !== undefined ? { ratio: kpis.ratio } : {})}
+                />
+              )}
+              <span>
+                {`${S.company.finance.orgBudget}: ${
+                  kpis.budget === undefined
+                    ? S.company.noBudget
+                    : formatMoney(kpis.budget, currency)
+                }`}
+              </span>
+              <span>{S.company.finance.thresholds}</span>
+            </StatDescription>
+          </Stat>
+          <Stat variant="outline">
+            <StatLabel>{S.company.finance.kpiEmployees}</StatLabel>
+            <StatValue className="tabular-nums">{kpis.employees}</StatValue>
+            <StatDescription>{S.company.finance.budgetsSet(kpis.budgeted)}</StatDescription>
+          </Stat>
+          <Stat variant="outline">
+            <StatLabel>{S.company.finance.kpiAlerts}</StatLabel>
+            <StatValue className="tabular-nums">{data.alerts.length}</StatValue>
+            {alertsStatus !== null && (
+              <StatAction>
+                <StatusIcon status={alertsStatus} />
+              </StatAction>
+            )}
+            <StatDescription>
+              {S.company.finance.alertsSummary(kpis.warned, kpis.paused)}
+            </StatDescription>
+          </Stat>
+        </div>
+        {data.unpriced && (
+          <p className="text-xs text-muted-foreground">{S.company.finance.unpriced}</p>
+        )}
+
+        <Card>
+          <CardHeader>
+            <CardTitle role="heading" aria-level={2}>{S.company.finance.trend}</CardTitle>
+            <CardAction>
+              <InfoPopover subject={S.company.finance.trend}>{S.company.finance.trendInfo}</InfoPopover>
+            </CardAction>
+          </CardHeader>
+          <CardContent>
             {series.length === 0 ? (
-              <p className="py-2 text-xs text-muted-foreground">
-                {S.company.finance.trendEmpty}
-              </p>
+              <CardDescription>{S.company.finance.trendEmpty}</CardDescription>
             ) : (
               <TrendChart
                 label={S.company.finance.trend}
@@ -596,36 +593,36 @@ export function FinancePage() {
                 breaks={dailyBreaks(data.daily)}
               />
             )}
-          </FinanceCard>
-        </div>
+          </CardContent>
+        </Card>
 
-        {/* Middle row: where the spend sat — by employee, and by ticket; each table scrolls in its own half. */}
-        {/* The two tables sit side by side only from 1536px: a three-column spend tree with its
-            meter needs about 560px, and half of a laptop's content column is less than that —
-            below the threshold they stack rather than scroll sideways. */}
-        <div className="mt-4 grid grid-cols-1 gap-4 2xl:grid-cols-2">
+        {/* Side by side only on a wide main column: the spend table with its bars needs about
+            560px, and below that the two stack rather than scroll sideways. */}
+        <div className="grid grid-cols-1 gap-4 md:gap-6 @6xl/main:grid-cols-2">
           <FinanceCard title={S.company.finance.spendTree} info={S.company.finance.spendTreeInfo}>
-            <Table className="min-w-[20rem] text-sm">
+            <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead>{S.company.overview.employees}</TableHead>
                   <TableHead>{S.company.status}</TableHead>
-                  <TableHead className="text-right">
+                  <TableHead>
                     <span className="inline-flex items-center gap-1">
                       {S.company.finance.cumulativeBudget}
-                      <InfoHint label={S.company.finance.cumulativeBudget}>
+                      <InfoPopover subject={S.company.finance.cumulativeBudget}>
                         {S.company.finance.cumulativeInfo}
-                      </InfoHint>
+                      </InfoPopover>
                     </span>
                   </TableHead>
+                  <TableHead className="text-end">{S.company.finance.budget}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {rows.map(({ employee, depth }) => {
                   const editing = editingId === employee.agentId;
                   const marks = spendStateMarks(employee, states.get(employee.agentId));
+                  const tone = budgetTone(employee.ratio);
                   // Own spend and the budget's full statement ride in the name's hint: columns
-                  // the table cannot afford beside the meter.
+                  // the table cannot afford beside the bar.
                   const rowHint = spendRowTooltip(
                     employee,
                     {
@@ -638,40 +635,57 @@ export function FinancePage() {
                   );
                   return (
                     <TableRow key={employee.agentId}>
-                      <TableCell style={{ paddingLeft: 8 + depth * INDENT_PX }}>
-                        <Hint label={rowHint}>
-                          <span className="flex min-w-0 items-center gap-2">
-                            {depth > 0 && <TreeElbow />}
-                            <EmployeeAvatar
-                              id={employee.agentId}
-                              size={20}
-                              className="shrink-0 rounded"
-                            />
-                            <span className="truncate font-medium">{employee.name}</span>
-                            {employee.reportsTo === null &&
-                              employee.title.trim().toLowerCase() !== "ceo" && (
-                                <Badge variant="secondary">{S.company.ceo}</Badge>
-                              )}
-                            <span className="truncate text-muted-foreground">{employee.title}</span>
-                          </span>
-                        </Hint>
+                      <TableCell>
+                        <div
+                          className="flex min-w-0 items-center gap-2"
+                          style={{ paddingInlineStart: depth * INDENT_PX }}
+                        >
+                          <EmployeeAvatar
+                            id={employee.agentId}
+                            size={24}
+                            className="shrink-0 rounded-md"
+                          />
+                          <Hint label={rowHint}>
+                            <div className="flex min-w-0 flex-col">
+                              <span className="flex min-w-0 items-center gap-1.5 font-medium">
+                                <span className="truncate">{employee.name}</span>
+                                {employee.reportsTo === null &&
+                                  employee.title.trim().toLowerCase() !== "ceo" && (
+                                    <Badge variant="secondary">{S.company.ceo}</Badge>
+                                  )}
+                              </span>
+                              <span className="truncate text-xs text-muted-foreground">
+                                {employee.title}
+                              </span>
+                            </div>
+                          </Hint>
+                        </div>
                       </TableCell>
                       {/* How the employee stands: what it is doing right now, and what its
-                            budget has done to it. Empty while the chart join is in flight and
-                            nothing has crossed a threshold — an empty cell says exactly that. */}
-                      <TableCell className="whitespace-nowrap">
-                        <span className="flex flex-wrap items-center gap-2">
+                          budget has done to it. Empty while the chart join is in flight and
+                          nothing has crossed a threshold. */}
+                      <TableCell>
+                        <div className="flex flex-col gap-1">
                           {marks.map((mark) => (
-                            <StateMark key={mark.key} tone={mark.tone}>
+                            <Status key={mark.key} status={TONE_STATUS[mark.tone]} variant="dot">
                               {stateMarkLabel(mark.key)}
-                            </StateMark>
+                            </Status>
                           ))}
-                        </span>
+                        </div>
                       </TableCell>
-                      {/* The meter carries the percent, the amounts follow it, and the budget
-                            half of them is the button that edits it — so the pencil still sits
-                            on the number it changes. */}
-                      <TableCell className="whitespace-nowrap text-right tabular-nums">
+                      <TableCell>
+                        <div className="flex min-w-40 items-center gap-2">
+                          <SpendBar
+                            label={spendLabel(employee.cumulative, employee.budget, employee.ratio)}
+                            {...(employee.ratio !== undefined ? { ratio: employee.ratio } : {})}
+                          />
+                          <span className="shrink-0 font-medium tabular-nums">
+                            {formatMoney(employee.cumulative, currency)}
+                          </span>
+                          <BudgetMark tone={tone} />
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-end">
                         {editing ? (
                           <BudgetEditor
                             initial={employee.budget}
@@ -682,53 +696,31 @@ export function FinancePage() {
                             onCancel={() => setEditingId(null)}
                           />
                         ) : (
-                          <span className="flex items-center gap-2">
-                            {/* Fixed width, first in the cell: every meter then starts at the
-                                  same x and the column reads as one chart. */}
-                            <span className="w-20 shrink-0">
-                              <SpendMeter
-                                label={spendLabel(
-                                  employee.cumulative,
-                                  employee.budget,
-                                  employee.ratio,
-                                )}
-                                {...(employee.ratio !== undefined ? { ratio: employee.ratio } : {})}
-                              />
-                            </span>
-                            <span className="flex flex-1 items-center justify-end">
-                              <span className="font-semibold">
-                                {formatMoney(employee.cumulative, currency)}
+                          <Hint label={S.company.finance.editBudget}>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              aria-label={S.company.finance.editBudgetOf(employee.name)}
+                              onClick={() =>
+                                void guardLeave(
+                                  () => setEditingId(employee.agentId),
+                                  BUDGET_EDIT_SCOPE,
+                                )
+                              }
+                              className="tabular-nums"
+                            >
+                              <span
+                                className={
+                                  employee.budget === undefined ? "text-muted-foreground" : ""
+                                }
+                              >
+                                {employee.budget === undefined
+                                  ? S.company.noBudget
+                                  : formatMoney(employee.budget, currency)}
                               </span>
-                              <span aria-hidden className="px-1 text-muted-foreground">
-                                /
-                              </span>
-                              <Hint label={S.company.finance.editBudget}>
-                                <Button
-                                  variant="ghost"
-                                  size="xs"
-                                  aria-label={S.company.finance.editBudgetOf(employee.name)}
-                                  onClick={() =>
-                                    void guardLeave(
-                                      () => setEditingId(employee.agentId),
-                                      BUDGET_EDIT_SCOPE,
-                                    )
-                                  }
-                                  className="group/edit h-6 gap-1 px-1 font-normal tabular-nums"
-                                >
-                                  <span
-                                    className={
-                                      employee.budget === undefined ? "text-muted-foreground" : ""
-                                    }
-                                  >
-                                    {employee.budget === undefined
-                                      ? S.company.noBudget
-                                      : formatMoney(employee.budget, currency)}
-                                  </span>
-                                  <PencilIcon className="size-3 text-muted-foreground/60 group-hover/edit:text-foreground" />
-                                </Button>
-                              </Hint>
-                            </span>
-                          </span>
+                              <PencilIcon className="text-muted-foreground" />
+                            </Button>
+                          </Hint>
                         )}
                       </TableCell>
                     </TableRow>
@@ -740,21 +732,19 @@ export function FinancePage() {
 
           <FinanceCard title={S.company.finance.ticketsTable} info={S.company.finance.ticketsInfo}>
             {ticketRows.length === 0 ? (
-              <p className="py-2 text-xs text-muted-foreground">
-                {S.company.finance.ticketsEmpty}
-              </p>
+              <CardDescription>{S.company.finance.ticketsEmpty}</CardDescription>
             ) : (
-              <Table className="min-w-[17rem] text-sm">
+              <Table>
                 <TableHeader>
                   <TableRow>
                     <TableHead>{S.nav.org.tickets}</TableHead>
                     <TableHead>{S.company.status}</TableHead>
-                    <TableHead className="text-right">
+                    <TableHead className="text-end">
                       <span className="inline-flex items-center gap-1">
                         {S.company.finance.rolledUp}
-                        <InfoHint label={S.company.finance.rolledUp}>
+                        <InfoPopover subject={S.company.finance.rolledUp}>
                           {S.company.finance.rolledUpInfo}
-                        </InfoHint>
+                        </InfoPopover>
                       </span>
                     </TableHead>
                   </TableRow>
@@ -764,7 +754,7 @@ export function FinancePage() {
                     const owner = owners.get(ticket.ticketId);
                     const open = expandedTickets.has(ticket.ticketId);
                     // The id, the owner and the ticket's own cost ride in the title's hint:
-                    // three columns the table cannot afford beside the spend tree.
+                    // three columns the table cannot afford beside the spend table.
                     const rowHint = ticketRowTooltip(
                       ticket,
                       owner === undefined ? undefined : principalLabel(owner, names),
@@ -778,9 +768,11 @@ export function FinancePage() {
                     );
                     return (
                       <TableRow key={ticket.ticketId}>
-                        <TableCell style={{ paddingLeft: 8 + depth * INDENT_PX }}>
-                          <span className="flex min-w-0 items-center gap-2">
-                            {depth > 0 && <TreeElbow />}
+                        <TableCell>
+                          <div
+                            className="flex min-w-0 items-center gap-1"
+                            style={{ paddingInlineStart: depth * INDENT_PX }}
+                          >
                             {children > 0 ? (
                               <Button
                                 variant="ghost"
@@ -792,14 +784,12 @@ export function FinancePage() {
                                     : S.company.finance.expandChildren
                                 }: ${ticket.title}`}
                                 onClick={() => toggleTicket(ticket.ticketId)}
-                                className={cn(FOLD_BOX, "text-muted-foreground")}
+                                className="text-muted-foreground"
                               >
-                                <ChevronRightIcon
-                                  className={cn("size-3.5", open ? "rotate-90" : "")}
-                                />
+                                <ChevronRightIcon className={open ? "rotate-90" : ""} />
                               </Button>
                             ) : (
-                              <span aria-hidden className={FOLD_BOX} />
+                              <span aria-hidden className="size-6 shrink-0" />
                             )}
                             {/* The title is the link; the rest of the row reads. */}
                             <TitleButton
@@ -814,12 +804,12 @@ export function FinancePage() {
                                 {S.company.finance.childCount(children)}
                               </span>
                             )}
-                          </span>
+                          </div>
                         </TableCell>
-                        <TableCell className="whitespace-nowrap">
+                        <TableCell>
                           <TicketStatusBadge status={ticket.status} />
                         </TableCell>
-                        <TableCell className="whitespace-nowrap text-right font-semibold tabular-nums">
+                        <TableCell className="text-end font-medium tabular-nums">
                           {formatMoney(ticket.rolledUp, currency)}
                         </TableCell>
                       </TableRow>
@@ -831,64 +821,28 @@ export function FinancePage() {
           </FinanceCard>
         </div>
 
-        <FinanceCard
-          title={S.company.finance.alerts}
-          info={S.company.finance.alertsInfo}
-          className="mt-4"
-        >
+        <FinanceCard title={S.company.finance.alerts} info={S.company.finance.alertsInfo}>
           {data.alerts.length === 0 ? (
-            <p className="py-2 text-xs text-muted-foreground">
-              {S.company.finance.alertsEmpty}
-            </p>
+            <CardDescription>{S.company.finance.alertsEmpty}</CardDescription>
           ) : (
-            <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+            <div className="grid gap-6 sm:grid-cols-2">
               <AlertGroup
                 title={S.company.finance.pausedGroup}
-                tone="danger"
+                status="error"
                 alerts={alerts.paused}
                 names={names}
               />
               <AlertGroup
                 title={S.company.finance.warnedGroup}
-                tone="attention"
+                status="warning"
                 alerts={alerts.warned}
                 names={names}
               />
             </div>
           )}
-          <p className="mt-3 text-xs text-muted-foreground">
-            {S.company.finance.alertsHint}
-          </p>
+          <p className="mt-4 text-xs text-muted-foreground">{S.company.finance.alertsHint}</p>
         </FinanceCard>
       </div>
     </OrgPage>
-  );
-}
-
-/** One state's alerts: a small title with the count, then the rows; nothing when the group is empty. */
-function AlertGroup({
-  title,
-  tone,
-  alerts,
-  names,
-}: {
-  title: string;
-  tone: Tone;
-  alerts: readonly OrgBudgetAlert[];
-  names: ReadonlyMap<string, string>;
-}) {
-  if (alerts.length === 0) return null;
-  return (
-    <div>
-      <p className={cn("flex items-center gap-1.5 text-xs font-medium", TONE_INK[tone])}>
-        {title}
-        <span className="tabular-nums text-muted-foreground">{alerts.length}</span>
-      </p>
-      <ul className="mt-1 divide-y divide-border">
-        {alerts.map((a) => (
-          <AlertRow key={`${a.agentId}/${a.period}`} alert={a} tone={tone} names={names} />
-        ))}
-      </ul>
-    </div>
   );
 }

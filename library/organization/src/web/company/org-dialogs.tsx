@@ -41,7 +41,7 @@
  * dialog does once it succeeds — adopt the organization as the shell's current one, then open
  * where the creation leads.
  */
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import type { AgentsResponse, ModelRefDto, ModelsResponse } from "@prismshadow/penguin-server/api";
 import type {
@@ -56,7 +56,9 @@ import {
   Alert,
   AlertDescription,
   AlertDialog,
+  AlertDialogAction,
   AlertDialogCancel,
+  AlertDialogDescription,
   AlertDialogContent,
   AlertDialogFooter,
   AlertDialogHeader,
@@ -74,18 +76,26 @@ import {
   FieldError,
   FieldGroup,
   FieldLabel,
+  FieldLegend,
+  FieldSeparator,
+  FieldSet,
+  FieldTitle,
   Input,
+  Item,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Separator,
   Spinner,
   Textarea,
   toast,
 } from "@prismshadow/penguin-kit";
-import { InfoIcon } from "lucide-react";
+import { BotIcon, InfoIcon, Trash2Icon, TriangleAlertIcon } from "lucide-react";
 import { useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import {
   api,
@@ -115,7 +125,7 @@ import { SemanticIdField } from "@prismshadow/penguin-web/features/semantic-id";
 
 import { useCompany } from "./company-state";
 
-import { ErrorLine, InfoFieldLabel, InfoHint, MoneyPerMonthInput, OrgStatusPill } from "./shared";
+import { ErrorLine, InfoFieldLabel, MoneyPerMonthInput, OrgStatusPill } from "./shared";
 
 import { fromStoredUsd, isBudgetText, toStoredUsd } from "./budget-input";
 
@@ -152,36 +162,26 @@ const DEFAULT_CEO_BUDGET_USD = 100;
 /** The error codes that are about the id the user typed; every other failure is the form's. */
 const ID_ERROR_CODES = new Set(["org_exists", "invalid_org_id"]);
 
-/** A field's title: with its "?" when there is more to say, and the required mark. */
-function FieldTitle({
+/** A field's title: with its "?" when there is more to say, and "(optional)" when it may stay empty. */
+function LabelOf({
   label,
   info,
-  required = false,
+  optional = false,
   htmlFor,
 }: {
   label: string;
   info?: ReactNode;
-  required?: boolean;
+  /** May be left empty: the Forms pattern marks these, and nothing as required. */
+  optional?: boolean;
   htmlFor?: string;
 }) {
-  if (info !== undefined) {
-    return (
-      <InfoFieldLabel
-        label={label}
-        info={info}
-        required={required}
-        {...(htmlFor !== undefined ? { htmlFor } : {})}
-      />
-    );
-  }
   return (
-    <FieldLabel {...(htmlFor !== undefined ? { htmlFor } : {})}>
+    <FieldLabel
+      {...(htmlFor !== undefined ? { htmlFor } : {})}
+      {...(info !== undefined ? { info, infoSubject: label } : {})}
+    >
       {label}
-      {required && (
-        <span aria-hidden className="text-destructive">
-          *
-        </span>
-      )}
+      {optional && <span className="font-normal text-muted-foreground">{S.company.optional}</span>}
     </FieldLabel>
   );
 }
@@ -195,7 +195,7 @@ function TextField({
   description,
   error,
   placeholder,
-  required = false,
+  optional = false,
   disabled = false,
   autoFocus = false,
   mono = false,
@@ -208,7 +208,7 @@ function TextField({
   description?: ReactNode;
   error?: string | undefined;
   placeholder?: string;
-  required?: boolean;
+  optional?: boolean;
   disabled?: boolean;
   autoFocus?: boolean;
   mono?: boolean;
@@ -221,7 +221,6 @@ function TextField({
   const common = {
     id,
     value,
-    required,
     disabled,
     autoFocus,
     autoComplete: "off",
@@ -232,9 +231,9 @@ function TextField({
   };
   return (
     <Field data-invalid={invalid || undefined}>
-      <FieldTitle
+      <LabelOf
         label={label}
-        required={required}
+        optional={optional}
         htmlFor={id}
         {...(info !== undefined ? { info } : {})}
       />
@@ -256,7 +255,7 @@ function TextField({
 function SelectField<T extends string>({
   label,
   info,
-  required = false,
+  optional = false,
   value,
   items,
   onChange,
@@ -264,7 +263,7 @@ function SelectField<T extends string>({
 }: {
   label: string;
   info?: ReactNode;
-  required?: boolean;
+  optional?: boolean;
   value: T;
   items: readonly { value: T; label: string }[];
   onChange: (value: T) => void;
@@ -273,9 +272,9 @@ function SelectField<T extends string>({
   const id = useId();
   return (
     <Field>
-      <FieldTitle
+      <LabelOf
         label={label}
-        required={required}
+        optional={optional}
         htmlFor={id}
         {...(info !== undefined ? { info } : {})}
       />
@@ -300,6 +299,14 @@ function SelectField<T extends string>({
       </Select>
     </Field>
   );
+}
+
+/** An alert dialog's verdict: the kit's AlertDialogAction, run by `onConfirm`. */
+function ConfirmAction({
+  onConfirm,
+  ...props
+}: Omit<ComponentProps<typeof AlertDialogAction>, "onClick"> & { onConfirm: () => void }) {
+  return <AlertDialogAction {...props} onClick={onConfirm} />;
 }
 
 /**
@@ -338,18 +345,18 @@ function ConfirmDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{children}</AlertDialogDescription>
         </AlertDialogHeader>
-        <div className="min-w-0 text-sm">{children}</div>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
-          <Button
+          <ConfirmAction
             variant={destructive ? "destructive" : "default"}
             disabled={busy || confirmDisabled}
-            onClick={onConfirm}
+            onConfirm={onConfirm}
           >
             {busy && <Spinner />}
             {confirmLabel}
-          </Button>
+          </ConfirmAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
@@ -691,7 +698,6 @@ export function CreateOrganizationDialog({
           {projects.length > 1 && (
             <SelectField
               label={S.project.switcher}
-              required
               value={projectId}
               disabled={busy}
               items={projects.map((p) => ({ value: p.projectId, label: projectDisplayName(p) }))}
@@ -703,7 +709,8 @@ export function CreateOrganizationDialog({
           <TextField
             label={S.company.displayName}
             value={name}
-            info={S.company.displayNameHint}
+            optional
+            description={S.company.displayNameHint}
             autoFocus
             disabled={busy}
             onChange={setName}
@@ -725,7 +732,6 @@ export function CreateOrganizationDialog({
           />
           <TextField
             label={S.company.mission}
-            required
             rows={3}
             value={mission}
             error={missionError}
@@ -791,7 +797,7 @@ export function CreateOrganizationDialog({
             dropDraft();
           }}
         >
-          <p className="text-muted-foreground">{S.company.clearDraftConfirm}</p>
+          {S.company.clearDraftConfirm}
         </ConfirmDialog>
       </DialogContent>
     </Dialog>
@@ -845,33 +851,49 @@ const normalizedOrgDraft = (d: OrgSettingsDraft) => ({
 });
 
 /**
- * What the delete takes along, under its checkbox: the Agents deleted for good and the ones
- * kept with the reason, one line each (a long line truncates and shows whole on hover).
+ * What the delete reaches, as the delete-impact block lists it: one row per Agent, those that go
+ * for good first, then the ones kept with the reason. A long list scrolls inside the dialog.
  */
-function DeletePlanLines({ plan }: { plan: OrgDeletePlan }) {
-  const separator = S.todo.listSeparator;
-  const deleted = plan.toDelete.map(agentDisplayName).join(separator);
-  const kept = plan.kept
-    .map(({ agent, reason }) =>
-      reason.kind === "builtin"
-        ? S.company.deleteOrgKeptBuiltin(agentDisplayName(agent))
-        : reason.kind === "employment_unknown"
-          ? S.company.deleteOrgKeptUnknown(agentDisplayName(agent))
-          : S.company.deleteOrgKeptElsewhere(
-              agentDisplayName(agent),
-              reason.orgNames.join(separator),
-            ),
-    )
-    .join(separator);
+function DeleteImpact({ plan }: { plan: OrgDeletePlan }) {
+  if (plan.toDelete.length === 0 && plan.kept.length === 0) return null;
   return (
-    <>
-      {plan.toDelete.length > 0 && (
-        <span className="block truncate">{S.company.deleteOrgWillDelete(deleted)}</span>
-      )}
-      {plan.kept.length > 0 && (
-        <span className="block truncate">{S.company.deleteOrgWillKeep(kept)}</span>
-      )}
-    </>
+    <ItemGroup
+      aria-label={S.company.deleteOrgImpact}
+      className="max-h-48 overflow-y-auto rounded-lg border bg-muted/50 p-1"
+    >
+      {plan.toDelete.map((agent) => (
+        <Item key={agent.agentId} size="xs" className="px-2" data-impact="deleted">
+          <ItemMedia variant="icon">
+            <Trash2Icon />
+          </ItemMedia>
+          <ItemContent className="min-w-0 flex-row items-baseline gap-2">
+            <ItemTitle>{agentDisplayName(agent)}</ItemTitle>
+            <span className="truncate text-sm text-muted-foreground">
+              {S.company.deleteOrgGone}
+            </span>
+          </ItemContent>
+        </Item>
+      ))}
+      {plan.kept.map(({ agent, reason }) => (
+        <Item key={agent.agentId} size="xs" className="px-2" data-impact="kept">
+          <ItemMedia variant="icon">
+            <BotIcon />
+          </ItemMedia>
+          <ItemContent className="min-w-0 flex-row items-baseline gap-2">
+            <ItemTitle>{agentDisplayName(agent)}</ItemTitle>
+            <span className="truncate text-sm text-muted-foreground">
+              {reason.kind === "builtin"
+                ? S.company.deleteOrgKeptReason.builtin
+                : reason.kind === "employment_unknown"
+                  ? S.company.deleteOrgKeptReason.unknown
+                  : S.company.deleteOrgKeptReason.elsewhere(
+                      reason.orgNames.join(S.todo.listSeparator),
+                    )}
+            </span>
+          </ItemContent>
+        </Item>
+      ))}
+    </ItemGroup>
   );
 }
 
@@ -1108,6 +1130,9 @@ function OrganizationSettingsForm({
   const hydrated = settings !== null;
   const paused = settings?.status === "paused";
   const typeIdHint = S.company.deleteOrgTypeId(orgId);
+  const typeIdField = `${orgId}-delete-type-id`;
+  const agentsBox = `${orgId}-delete-agents`;
+  const sections = S.company.settingsSections;
   return (
     <Dialog
       open
@@ -1115,107 +1140,118 @@ function OrganizationSettingsForm({
         if (!next) requestClose();
       }}
     >
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{S.company.settingsTitle}</DialogTitle>
         </DialogHeader>
-        <FieldGroup className="gap-4">
-          {loadError !== null && (
-            <ErrorLine message={S.company.settingsLoadFailed} detail={loadError} onRetry={load} />
-          )}
-          {/* Status row: the pause / resume is immediate (its own PATCH), not part of Save —
-                stopping an organization is a decision, not a draft. */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="flex items-center gap-1 text-sm font-medium">
-              {S.company.status}
-              <InfoHint label={S.company.status}>{S.company.pauseInfo}</InfoHint>
-            </span>
-            <span className="flex items-center gap-2">
-              {settings !== null && <OrgStatusPill org={settings} />}
-              <Button
-                variant="outline"
-                size="sm"
+        {loadError !== null && (
+          <ErrorLine message={S.company.settingsLoadFailed} detail={loadError} onRetry={load} />
+        )}
+        <FieldGroup>
+          <FieldSet>
+            <FieldLegend>{sections.profile}</FieldLegend>
+            <FieldGroup>
+              <TextField
+                label={S.company.displayName}
+                value={name}
                 disabled={!hydrated || busy}
-                onClick={() => void patch({ status: paused ? "active" : "paused" })}
-              >
-                {paused ? S.company.resume : S.company.pause}
-              </Button>
-            </span>
-          </div>
-          <TextField
-            label={S.company.displayName}
-            required
-            value={name}
-            disabled={!hydrated || busy}
-            onChange={(text) => form.patch({ name: text })}
-          />
-          <TextField
-            label={S.company.mission}
-            rows={3}
-            required
-            value={mission}
-            disabled={!hydrated || busy}
-            info={S.company.missionHint}
-            onChange={(text) => form.patch({ mission: text })}
-          />
-          <ModelField
-            models={models}
-            loadError={modelsError}
-            value={modelRef}
-            onChange={(next) => form.patch({ modelRef: next })}
-            disabled={!hydrated || busy}
-          />
-          <WorkspaceField
-            projectId={projectId}
-            value={workspace}
-            onChange={(next) => form.patch({ workspace: next })}
-          />
-          <TextField
-            label={S.company.timezone}
-            required
-            mono
-            value={timezone}
-            disabled={!hydrated || busy}
-            description={S.company.timezoneHint}
-            info={S.company.timezoneInfo}
-            onChange={(text) => form.patch({ timezone: text })}
-          />
-          <SelectField
-            label={S.company.language}
-            info={S.company.languageInfo}
-            value={language}
-            disabled={!hydrated || busy}
-            items={ORG_LANGUAGES.map((l) => ({ value: l, label: S.company.languages[l] }))}
-            onChange={(next) => form.patch({ language: next })}
-          />
-          <SelectField
-            label={S.company.approvalMode}
-            info={S.company.approvalModeInfo}
-            value={approvalMode}
-            disabled={!hydrated || busy}
-            items={APPROVAL_MODES.map((m) => ({
-              value: m,
-              label: S.company.approvalModes[m] ?? m,
-            }))}
-            onChange={(next) => form.patch({ approvalMode: next })}
-          />
-          <Separator />
-          {/* Deleting is its own decision, below everything Save writes: immediate, confirmed by
-                typing the id, and refused by the server for anyone but the Project's owner. */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="flex min-w-0 items-center gap-1 text-sm font-medium">
-              {S.company.deleteOrg}
-              <InfoHint label={S.company.deleteOrg}>{S.company.deleteOrgDesc}</InfoHint>
-            </span>
-            <Button
-              size="sm"
-              variant="destructive"
-              disabled={!hydrated || busy}
-              onClick={openDeleteConfirm}
-            >
-              {S.common.delete}
-            </Button>
-          </div>
+                onChange={(text) => form.patch({ name: text })}
+              />
+              <TextField
+                label={S.company.mission}
+                rows={3}
+                value={mission}
+                disabled={!hydrated || busy}
+                description={S.company.missionHint}
+                onChange={(text) => form.patch({ mission: text })}
+              />
+            </FieldGroup>
+          </FieldSet>
+          <FieldSeparator />
+          <FieldSet>
+            <FieldLegend>{sections.runs}</FieldLegend>
+            <FieldGroup>
+              <ModelField
+                models={models}
+                loadError={modelsError}
+                value={modelRef}
+                onChange={(next) => form.patch({ modelRef: next })}
+                disabled={!hydrated || busy}
+              />
+              <WorkspaceField
+                projectId={projectId}
+                value={workspace}
+                onChange={(next) => form.patch({ workspace: next })}
+              />
+              <SelectField
+                label={S.company.approvalMode}
+                info={S.company.approvalModeInfo}
+                value={approvalMode}
+                disabled={!hydrated || busy}
+                items={APPROVAL_MODES.map((m) => ({
+                  value: m,
+                  label: S.company.approvalModes[m] ?? m,
+                }))}
+                onChange={(next) => form.patch({ approvalMode: next })}
+              />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextField
+                  label={S.company.timezone}
+                  mono
+                  value={timezone}
+                  disabled={!hydrated || busy}
+                  description={S.company.timezoneHint}
+                  info={S.company.timezoneInfo}
+                  onChange={(text) => form.patch({ timezone: text })}
+                />
+                <SelectField
+                  label={S.company.language}
+                  info={S.company.languageInfo}
+                  value={language}
+                  disabled={!hydrated || busy}
+                  items={ORG_LANGUAGES.map((l) => ({ value: l, label: S.company.languages[l] }))}
+                  onChange={(next) => form.patch({ language: next })}
+                />
+              </div>
+            </FieldGroup>
+          </FieldSet>
+          <FieldSeparator />
+          {/* Pausing and deleting are decisions, not drafts: each acts at once (deleting after
+              its confirmation), apart from everything Save writes. */}
+          <FieldSet>
+            <FieldLegend>{sections.lifecycle}</FieldLegend>
+            <FieldGroup>
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldTitle className="flex flex-wrap items-center gap-2">
+                    {S.company.status}
+                    {settings !== null && <OrgStatusPill org={settings} />}
+                  </FieldTitle>
+                  <FieldDescription>{S.company.pauseInfo}</FieldDescription>
+                </FieldContent>
+                <Button
+                  variant="outline"
+                  disabled={!hydrated || busy}
+                  onClick={() => void patch({ status: paused ? "active" : "paused" })}
+                >
+                  {paused ? S.company.resume : S.company.pause}
+                </Button>
+              </Field>
+              <Field orientation="horizontal">
+                <FieldContent>
+                  <FieldTitle>{S.company.deleteOrg}</FieldTitle>
+                  <FieldDescription>{S.company.deleteOrgDesc}</FieldDescription>
+                </FieldContent>
+                <Button
+                  variant="destructive"
+                  disabled={!hydrated || busy}
+                  onClick={openDeleteConfirm}
+                >
+                  {S.common.delete}
+                </Button>
+              </Field>
+            </FieldGroup>
+          </FieldSet>
         </FieldGroup>
         <DialogFooter>
           <Button variant="outline" onClick={requestClose} disabled={busy}>
@@ -1225,72 +1261,89 @@ function OrganizationSettingsForm({
             {S.common.save}
           </Button>
         </DialogFooter>
-        <ConfirmDialog
+        {/* The delete-impact block: what goes, what stays, and the id typed to mean it. */}
+        <AlertDialog
           open={confirmDelete}
-          title={S.company.deleteOrg}
-          busy={busy}
-          destructive
-          // Nothing is armed until the Agents it names have arrived; after a failed read the box
-          // is off, and the organization alone can go.
-          confirmDisabled={
-            typedId.trim() !== orgId || (deleteList === null && deleteListFailure === null)
-          }
-          confirmLabel={S.common.delete}
-          // The delete is permanent for the Agents: once it runs, it is seen through.
-          onClose={() => setConfirmDelete(false)}
-          onConfirm={() => void doDelete()}
+          onOpenChange={(next) => {
+            // The delete is permanent for the Agents: once it runs, it is seen through.
+            if (!next && !busy) setConfirmDelete(false);
+          }}
         >
-          <FieldGroup className="gap-3">
-            <p className="text-muted-foreground">{S.company.deleteOrgConfirm}</p>
-            <Field orientation="horizontal" data-disabled={busy || deletePlan === null || undefined}>
-              <Checkbox
-                id={`${orgId}-delete-agents`}
-                checked={agentsGo}
-                disabled={busy || deletePlan === null}
-                onCheckedChange={(checked) => setDeleteAgents(checked)}
-              />
-              <FieldContent className="min-w-0">
-                <FieldLabel htmlFor={`${orgId}-delete-agents`} className="font-normal">
+          <AlertDialogContent className="sm:max-w-lg">
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {S.company.deleteOrgTitle(settings?.name ?? orgId)}
+              </AlertDialogTitle>
+              <AlertDialogDescription>{S.company.deleteOrgConfirm}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <FieldGroup className="gap-4">
+              <Field orientation="horizontal" data-disabled={busy || deletePlan === null || undefined}>
+                <Checkbox
+                  id={agentsBox}
+                  checked={agentsGo}
+                  disabled={busy || deletePlan === null}
+                  onCheckedChange={(checked) => setDeleteAgents(checked)}
+                />
+                <FieldLabel htmlFor={agentsBox} className="font-normal">
                   {S.company.deleteOrgAgents(
                     deletePlan === null ? null : deletePlan.toDelete.length,
                   )}
                 </FieldLabel>
-                {agentsGo && (
-                  <FieldDescription className="min-w-0 text-xs">
-                    <DeletePlanLines plan={deletePlan} />
-                  </FieldDescription>
-                )}
-              </FieldContent>
-            </Field>
-            {agentsGo && deletePlan !== null && deletePlan.unreadable.length > 0 && (
-              <p className="text-xs text-warning">
-                {S.company.deleteOrgChartUnreadable(
-                  deletePlan.unreadable.map((c) => c.orgName).join(S.todo.listSeparator),
-                )}
-              </p>
-            )}
-            {deleteListFailure !== null ? (
-              <ErrorLine message={deleteListFailure} onRetry={readDeleteList} />
-            ) : (
-              deletePlan === null && (
-                <p className="text-xs text-muted-foreground">{S.common.loading}</p>
-              )
-            )}
-            <Field>
-              <Input
-                className="font-mono"
-                aria-label={typeIdHint}
-                aria-describedby={`${orgId}-delete-type-id`}
-                placeholder={orgId}
-                value={typedId}
-                disabled={busy}
-                autoComplete="off"
-                onChange={(e) => setTypedId(e.target.value)}
-              />
-              <FieldDescription id={`${orgId}-delete-type-id`}>{typeIdHint}</FieldDescription>
-            </Field>
-          </FieldGroup>
-        </ConfirmDialog>
+              </Field>
+              {agentsGo && deletePlan !== null && <DeleteImpact plan={deletePlan} />}
+              {agentsGo && deletePlan !== null && deletePlan.unreadable.length > 0 && (
+                <Alert>
+                  <TriangleAlertIcon />
+                  <AlertDescription>
+                    {S.company.deleteOrgChartUnreadable(
+                      deletePlan.unreadable.map((c) => c.orgName).join(S.todo.listSeparator),
+                    )}
+                  </AlertDescription>
+                </Alert>
+              )}
+              {deleteListFailure !== null ? (
+                <ErrorLine message={deleteListFailure} onRetry={readDeleteList} />
+              ) : (
+                deletePlan === null && (
+                  <p className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Spinner />
+                    {S.common.loading}
+                  </p>
+                )
+              )}
+              <Field>
+                <FieldLabel htmlFor={typeIdField}>{typeIdHint}</FieldLabel>
+                <Input
+                  id={typeIdField}
+                  autoFocus
+                  className="font-mono"
+                  placeholder={orgId}
+                  value={typedId}
+                  disabled={busy}
+                  autoComplete="off"
+                  onChange={(e) => setTypedId(e.target.value)}
+                />
+              </Field>
+            </FieldGroup>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+              <ConfirmAction
+                variant="destructive"
+                // Nothing is armed until the Agents it names have arrived; after a failed read
+                // the box is off, and the organization alone can go.
+                disabled={
+                  busy ||
+                  typedId.trim() !== orgId ||
+                  (deleteList === null && deleteListFailure === null)
+                }
+                onConfirm={() => void doDelete()}
+              >
+                {busy && <Spinner />}
+                {S.company.deleteOrg}
+              </ConfirmAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </DialogContent>
     </Dialog>
   );

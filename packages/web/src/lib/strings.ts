@@ -6250,6 +6250,20 @@ export const zh = {
     /** The delete's answer was lost, but the organization is gone: it was deleted. */
     deletedAnswerLost: (orgId: string) => `组织 ${orgId} 已删除，但没有收到应答；列表已重新读取`,
     deleteOrgTypeId: (orgId: string) => `输入 ${orgId} 以确认`,
+    deleteOrgTitle: (name: string) => `删除「${name}」？`,
+    deleteOrgImpact: "这次删除波及的 Agent",
+    deleteOrgGone: "永久删除",
+    deleteOrgKeptReason: {
+      builtin: "保留：内置",
+      elsewhere: (orgNames: string) => `保留：另受雇于 ${orgNames}`,
+      unknown: "保留：无法确认任职",
+    },
+    settingsSections: {
+      profile: "组织",
+      runs: "运行方式",
+      lifecycle: "暂停或删除",
+    },
+    optional: "（可选）",
     deleted: (orgId: string) => `组织 ${orgId} 已删除`,
     deletedWithAgents: (orgId: string, count: number) =>
       `组织 ${orgId} 已删除，连同 ${count} 个 Agent`,
