@@ -10,6 +10,7 @@ import {
   TerminalPage,
   TerminalDockRuntime,
 } from "@prismshadow/penguin-library-terminal/web";
+import { citedFilePanelDefinition as mainCitedFile } from "@prismshadow/penguin-library-organization/web/company/cited-file-dock";
 import {
   dockPanelDefinition,
   type DockPanelDefinition,
@@ -45,9 +46,10 @@ const mainTerminal = new TerminalModule().panel.mainDefinitions[0]!;
  *   system apps' trails ride on the App Center's) and the balance on the account, and no retired
  *   proposals badge; the session list receives the messaging binding, the scheduled mark and
  *   the dock's "Browse files".
- * - The dock receives the eight panels in their menu order — agents and memory from chat, the
- *   files from workspace, the trace, messaging, schedules, the built-in browser and the terminal from
- *   theirs — with the names the dictionary held and a glyph in the icon registry, which the dock
+ * - The dock receives the nine panels in their menu order — agents and memory from chat, the
+ *   files from workspace, the cited-file preview from company, the trace, messaging, schedules,
+ *   the built-in browser and the terminal from theirs — with the names the dictionary held and a
+ *   glyph in the icon registry, which the dock
  *   module registers in its panel registry at boot.
  */
 import {
@@ -389,7 +391,7 @@ describe("the booted sidebar slots", () => {
 });
 
 describe("the booted dock slot", () => {
-  it("registers the eight main panel definitions from their owners without a retired ports panel", () => {
+  it("registers the nine main panel definitions from their owners without a retired ports panel", () => {
     // The browser's is a plugin's, registered while its server module runs.
     setRunningServerModules(["BuiltinBrowserModule"]);
     const definitions = dockPanels
@@ -401,6 +403,7 @@ describe("the booted dock slot", () => {
       mainAgents,
       mainTerminal,
       mainWorkspace,
+      mainCitedFile,
       mainMemory,
       mainTrace,
       mainMessaging,
@@ -412,6 +415,7 @@ describe("the booted dock slot", () => {
       "agents",
       "terminal",
       "workspace",
+      "cited-file",
       "memory",
       "trace",
       "messaging",
@@ -428,6 +432,7 @@ describe("the booted dock slot", () => {
       agents: "ChatModule",
       memory: "ChatModule",
       workspace: "WorkspaceModule",
+      "cited-file": "CompanyModule",
       trace: "TracesWebModule",
       messaging: "MessagingModule",
       schedules: "SchedulesModule",

@@ -774,13 +774,14 @@ All paths below are under `/api/projects/:projectId/organizations`. While the se
 | --- | --- | --- |
 | GET / POST | `/` | Lists organizations / creates one |
 | GET / PATCH / DELETE | `/:orgId` | The organization's overview / changes its settings / deletes it (owner only) |
-| GET | `/:orgId/chart` | The employee tree, with each employee's live state, desk and spend for the period |
+| GET | `/:orgId/chart` | The employee tree, with each employee's live state, desk and spend for the period, and the organization's budget warning and pause ratios |
 | POST | `/:orgId/employees` | Hires an employee: an existing agent or a new one |
 | PATCH / DELETE | `/:orgId/employees/:agentId` | Changes an employee / removes the employee from the organization |
 | GET / POST | `/:orgId/employees/:agentId/desk` | The desk session, opened when missing / a renewed desk session |
 | GET / PUT | `/:orgId/handbook` | The handbook index (`handbook/README.md`) |
 | GET | `/:orgId/handbook/files` | The knowledge-base files, the index first |
 | GET / PUT / DELETE | `/:orgId/handbook/files/<path>` | One document by relative path; the index cannot be deleted |
+| GET | `/:orgId/file?path=<cited path>` | A file cited in the organization's messages, read-only: under the handbook, the shared workspace or an employee's workspace, never a Project config or an Agent vault |
 | GET / POST | `/:orgId/calendar` | Every employee's events with their run state / creates an event |
 | GET / PUT / DELETE | `/:orgId/calendar/:agentId/:name` | One event |
 | GET / POST | `/:orgId/tickets` | The board by column, plus files that could not be parsed / creates a ticket |
@@ -797,7 +798,7 @@ All paths below are under `/api/projects/:projectId/organizations`. While the se
 | DELETE | `/:orgId/channels/:channelId/members/:principal` | Removes a member |
 | GET / POST | `/:orgId/channels/:channelId/messages` | A day's messages with the caller's unread and mention counts / sends a message |
 | POST | `/:orgId/channels/:channelId/read` | `{upTo}`: the caller's read cursor in this channel |
-| GET | `/:orgId/finance` | Spend per employee (own and cumulative along the reporting line) and per ticket (rolled up along `Parent`), the daily trend and alerts; `?period=yyyy-mm` |
+| GET | `/:orgId/finance` | Spend per employee (own and cumulative along the reporting line) and per ticket (rolled up along `Parent`), the daily trend, alerts and the organization's budget warning and pause ratios; `?period=yyyy-mm` |
 | GET | `/:orgId/sessions` | The organization's desk sessions, and its ticket sessions grouped by ticket. A desk whose Session has an enabled messaging binding carries its `messagingChannel`, as the Session's own row does |
 
 ### Caller identity

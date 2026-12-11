@@ -183,8 +183,43 @@ const SLOW_UPLINK_BYTES_PER_SECOND = 32 * 1024;
  * wire (4/3), which is how the session carries stdin (transport/ssh-session.ts).
  */
 export function transferTimeoutMs(payload: Buffer): number {
-  const seconds = (payload.byteLength * 4) / 3 / SLOW_UPLINK_BYTES_PER_SECOND;
-  return Math.max(10 * 60_000, Math.ceil(seconds * 1000));
+  return Math.max(10 * 60_000, transferBudgetMs(payload.byteLength));
+}
+
+/** How long `bytes` take to cross the session over a slow uplink, base64 on the wire (4/3). */
+export function transferBudgetMs(bytes: number): number {
+  return Math.ceil(((bytes * 4) / 3 / SLOW_UPLINK_BYTES_PER_SECOND) * 1000);
+}
+
+/**
+ * How many bytes the hmr state an install replicates (packHmrState) holds before compression:
+ * the files its harness.json references, which bounds what crosses the link from above. Zero
+ * when there is no state to read — nothing pushed, or a manifest the pack would refuse anyway.
+ * Read off the event loop: a store can be thousands of files.
+ */
+export async function hmrStateBytes(hmrDir: string): Promise<number> {
+  let referenced: { entries: string[]; assetsDir?: string } | null;
+  try {
+    const harnessText = await fs.promises.readFile(path.join(hmrDir, "harness.json"), "utf8");
+    referenced = referencedStoreEntries(hmrDir, harnessText);
+  } catch {
+    return 0;
+  }
+  if (referenced === null) return 0;
+  const skipped = referenced.assetsDir === undefined ? null : `${referenced.assetsDir}/.unpacked`;
+  const sizeOf = async (rel: string): Promise<number> => {
+    if (rel === skipped || rel.endsWith(".tmp")) return 0;
+    const stat = await fs.promises.lstat(path.join(hmrDir, rel)).catch(() => null);
+    if (stat === null) return 0;
+    if (!stat.isDirectory()) return stat.isFile() ? stat.size : 0;
+    const names = await fs.promises.readdir(path.join(hmrDir, rel));
+    let total = 0;
+    for (const name of names) total += await sizeOf(`${rel}/${name}`);
+    return total;
+  };
+  let total = 0;
+  for (const entry of referenced.entries) total += await sizeOf(entry);
+  return total;
 }
 
 /**
