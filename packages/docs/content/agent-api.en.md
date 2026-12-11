@@ -135,7 +135,7 @@ All paths are relative to the Base URL. A path under it that matches no route is
 | GET | `/sessions/:sessionId` | `{session: {id, agent, status, provider, model_id, created_at, last_active_at}}`, `status` being `idle`, `running` or `compacting` |
 | GET | `/sessions/:sessionId/stream` | The conversation's records as they are written, across runs; see [The Session stream](/amsp#the-session-stream) |
 | GET | `/sessions/:sessionId/messages` | The history, whole or a window of Tasks; see [History](/amsp#history) |
-| GET | `/sessions/:sessionId/trace-image` | An image a history page references |
+| GET | `/sessions/:sessionId/trace-image` | An image a history read or a stream frame references |
 | GET | `/sessions/:sessionId/approvals` | `{approvals: [{tool_call, origin?}]}`, the calls waiting for an answer; `?wait=<1–60>` holds the answer until one waits. See [Approvals](/amsp#approvals) |
 | POST | `/sessions/:sessionId/tasks` | `{input}` → `202` `{session_id}`: a run that does not hold the connection |
 | POST | `/sessions/:sessionId/abort` | `202` when a run was interrupted, `204` when none was running |

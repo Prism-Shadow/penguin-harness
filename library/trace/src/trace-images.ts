@@ -15,6 +15,11 @@
  * `image_url`, with `i` the tool output's `images[k]`. A Trace record never changes, so the
  * route answers it as immutable.
  *
+ * A user image recorded by reference has a second form, by its scratchpad file name:
+ * `…/trace-image?name=<file name>` ({@link scratchpadImageUrl}). It needs no Trace position, so
+ * it is what the Agent API hands out where a record has none to offer — its full history read,
+ * and its stream frames ({@link withScratchpadImageUrls}); the Trace keeps the reference.
+ *
  * Only raster types a browser renders inertly are referenced (the scratchpad route's
  * allowlist): the route serves bytes on the app's own origin, and an `image/svg+xml` or
  * `text/html` data URL served there would be a document, not a picture. Any other data URL
@@ -55,6 +60,38 @@ export function traceImageUrl(
 ): string {
   const query = `file=${at.fileIndex}&ordinal=${at.ordinal}${slot !== undefined ? `&i=${slot}` : ""}`;
   return `${base}/${encodeURIComponent(sessionId)}/trace-image?${query}`;
+}
+
+/** The route URL of a user image the Session recorded by reference, named by its scratchpad file. */
+export function scratchpadImageUrl(
+  sessionId: string,
+  name: string,
+  base: string = SESSION_ROUTES_BASE,
+): string {
+  return `${base}/${encodeURIComponent(sessionId)}/trace-image?name=${encodeURIComponent(name)}`;
+}
+
+/**
+ * A record as the Agent API hands it out: a main-Session user image recorded by reference
+ * (`penguin-file:<name>`) carries the URL that serves it, {@link scratchpadImageUrl}, instead —
+ * an API client has no scratchpad to resolve the reference against. A child Session's record
+ * (one with an `origin`) keeps its reference: its file is in that Session's scratchpad, behind
+ * routes the parent's caller does not hold. The input is never mutated.
+ */
+export function withScratchpadImageUrls<M extends AmspRecord>(
+  sessionId: string,
+  record: M,
+  base: string = SESSION_ROUTES_BASE,
+): M {
+  if (record.type !== "model_msg" || (record.origin?.length ?? 0) > 0) return record;
+  const payload = record.payload as ImageUrlPayload;
+  if (payload.type !== "image_url" || typeof payload.image_url !== "string") return record;
+  const name = parseImageFileReference(payload.image_url);
+  if (name === null) return record;
+  return {
+    ...record,
+    payload: { ...payload, image_url: scratchpadImageUrl(sessionId, name, base) },
+  };
 }
 
 /**

@@ -16,6 +16,8 @@
  *   that Session's own scratchpad; the full read keeps the references as recorded.
  * - A reference that resolves outside the Session's scratchpad (a symlink out, a relative
  *   path), a file that is gone, and bytes that are no raster image answer 404 — never bytes.
+ * - The same image is served by its file name (`?name=`, the Agent API's form where a record has
+ *   no position), revalidated rather than immutable, under the same refusals.
  */
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -273,5 +275,26 @@ describe("images recorded by scratchpad reference", () => {
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
       "trace_image_not_found",
     );
+  });
+
+  it("the route serves it by file name too, under the same refusals", async () => {
+    const image = await get(`/api/sessions/${SID}/trace-image?name=upload-0000aaaa.png`);
+    expect(image.status).toBe(200);
+    expect(image.headers.get("content-type")).toBe("image/png");
+    expect(image.headers.get("cache-control")).toBe("private, no-cache");
+    expect(Buffer.from(await image.arrayBuffer()).equals(PNG)).toBe(true);
+    for (const name of [
+      "upload-0000bbbb.png",
+      "upload-0000cccc.png",
+      "upload-0000dddd.png",
+      "../outside.png",
+    ]) {
+      const res = await get(`/api/sessions/${SID}/trace-image?name=${encodeURIComponent(name)}`);
+      expect(res.status).toBe(404);
+    }
+    const both = await get(
+      `/api/sessions/${SID}/trace-image?name=upload-0000aaaa.png&file=1&ordinal=2`,
+    );
+    expect(both.status).toBe(400);
   });
 });

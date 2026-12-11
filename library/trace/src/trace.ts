@@ -1051,6 +1051,13 @@ export abstract class Traces {
     ordinal: number,
     slot: number | undefined,
   ): Promise<{ mime: string; bytes: Buffer }>;
+  /** A user image the Session recorded by reference, by its scratchpad file name (`trace-image?name=`). */
+  abstract readScratchpadImage(
+    projectId: string,
+    agentId: string,
+    sessionId: string,
+    name: string,
+  ): Promise<{ mime: string; bytes: Buffer }>;
   abstract analyze(
     projectId: string,
     agentId: string,

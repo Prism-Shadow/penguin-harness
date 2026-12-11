@@ -14,7 +14,8 @@
 
 读取方：
 
-- `GET …/sessions/:id/trace-image` 从该 Session 的 scratchpad 读取被引用的图片，仅当文件确在该目录内（不允许路径穿越，不允许经软链接越出）且字节为 PNG、JPEG、GIF 或 WebP 时应答，否则返回 404 `trace_image_not_found`。分窗历史页像对内联图片一样引用这些记录；全量读取与实时流原样携带引用。AMSP 的 `SessionReader` 与 Web App 的流模型把字节、引用与路由地址视为同一张图片。
+- `GET …/sessions/:id/trace-image` 从该 Session 的 scratchpad 读取被引用的图片，仅当文件确在该目录内（不允许路径穿越，不允许经软链接越出）且字节为 PNG、JPEG、GIF 或 WebP 时应答，否则返回 404 `trace_image_not_found`。分窗历史页像对内联图片一样引用这些记录；Web App 自己的全量读取原样携带引用。
+- `penguin-file:` 引用不会离开 Agent API：其全量历史读取、`live` 以及流上的每一帧（run 流、Session 流，以及 cookie 入口的 `GET /api/sessions/:id/amsp`）都改为携带所在入口前缀下的 `…/sessions/:id/trace-image?name=<文件名>`。路由的这一新形式按文件名返回图片，校验规则不变。AMSP 的 `SessionReader` 与 Web App 的流模型把字节、引用与路由地址视为同一张图片。
 - 对话页按路径行画出图片，即使图片记录随后跟着，也只画一次。Trace 面板从 Session 的 scratchpad 加载被引用的图片。
 - 机器上的会话：中心服务端的 Trace 副本只有引用，被引用的图片转发到该机器读取。
 - CLI 以路径行显示这类图片，与附件文件的显示方式一致；`[image]` 只用于没有路径行注明的图片，例如旧 Trace 中的图片。

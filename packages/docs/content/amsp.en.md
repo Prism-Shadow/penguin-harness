@@ -170,6 +170,7 @@ interface MessagesResponse {
 ```
 
 - `page` comes with a windowed read, whose images are served by reference: a PNG, JPEG, GIF or WebP `data:` URL in a main-Session record is replaced with that door's `…/sessions/:sessionId/trace-image?file=&ordinal=[&i=]`, which answers the image.
+- A user image the Session saved to its scratchpad is recorded as `penguin-file:<name>`, which a client cannot resolve. No answer or frame of the API carries that form: a full read, `live` and every stream frame give the door's `…/sessions/:sessionId/trace-image?name=<name>` in its place, and a windowed read gives the positional URL above. Either URL answers the image; treat both as an opaque address. The `name` form is answered with `Cache-Control: private, no-cache`.
 - `live` comes while the Session runs, except on a `before` page. `cursor` is the stream's last id when the history was read, and `fragments` holds each open streamed message so far as one `partial_*` `start` carrying all that has streamed. Drop the held `partial_*` records at or before the cursor (same epoch), deliver `fragments` in their place, then the rest. The cursor never drops a complete record: deduplicate those against the history. When the cursor's epoch differs from the stream's, skip `live` and let the start-over after `resync_required` cover it.
 
 ## Approvals

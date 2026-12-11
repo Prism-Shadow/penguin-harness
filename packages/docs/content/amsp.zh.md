@@ -170,6 +170,7 @@ interface MessagesResponse {
 ```
 
 - 分窗读取带 `page`，其中的图片按引用下发：主 Session 记录里 PNG、JPEG、GIF 或 WebP 的 `data:` URL 会被替换为所在入口的 `…/sessions/:sessionId/trace-image?file=&ordinal=[&i=]`，由它返回图片。
+- Session 存入其 scratchpad 的用户图片记为 `penguin-file:<文件名>`，客户端无法解析这种形式，API 的任何应答与帧都不会携带它：全量读取、`live` 以及流上的每一帧都以所在入口的 `…/sessions/:sessionId/trace-image?name=<文件名>` 代替，分窗读取则给出上面的按位置地址。两种地址都返回该图片，请把它们当作不透明地址使用。`name` 形式的应答带 `Cache-Control: private, no-cache`。
 - Session 运行期间带 `live`，`before` 页除外。`cursor` 是读取历史时流的最后一个 id，`fragments` 把每条仍在流式产出的消息表示为一条 `partial_*` `start`，携带到此为止流出的全部内容。丢弃暂存的、id 不晚于 cursor（同一 epoch）的 `partial_*` 记录，以 `fragments` 代替，再交付其余记录。cursor 从不丢弃完整记录，完整记录与历史去重即可。cursor 的 epoch 与流不同时，跳过 `live`，交给 `resync_required` 之后的从头开始处理。
 
 ## 审批
