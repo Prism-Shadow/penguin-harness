@@ -2649,6 +2649,10 @@ export const zh = {
     presetsNone: "没有新的预置模型",
     /** The header action that resets the model configuration to a new Project's, keeping only API keys, behind a danger confirmation. */
     restoreDefaults: "恢复默认",
+    /** The page header's overflow menu, which holds Restore defaults. */
+    moreActions: "更多操作",
+    /** Empties the search box from the no-results state. */
+    clearSearch: "清除搜索",
     restoreDefaultsTitle: "恢复默认模型设置",
     /** The confirmation's body: what is kept, what is reset and deleted, and that it is final. */
     restoreDefaultsBody:

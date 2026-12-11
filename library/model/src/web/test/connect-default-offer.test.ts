@@ -190,13 +190,13 @@ async function openModelsPage(start: ModelRefDto | undefined, offers = (_p: stri
 
 /** The card whose name reads `name`, or undefined when the list shows none. */
 const card = (name: string) =>
-  [...document.querySelectorAll<HTMLElement>("button span.font-medium")]
-    .find((s) => s.textContent === name)
-    ?.closest("button") ?? undefined;
+  [...document.querySelectorAll<HTMLButtonElement>("[data-model] button")].find(
+    (b) => b.textContent === name,
+  );
 /** The names of the cards marked as the default. */
 const defaults = () =>
   ["DeepSeek Flash", "DeepSeek V4.1 Flash", "Go Flash"].filter((name) =>
-    card(name)?.textContent?.includes(en.models.default),
+    card(name)?.closest("[data-model]")?.textContent?.includes(en.models.default),
   );
 /** The question asked when DeepSeek's default meets TokenDance's offer. */
 const SWITCH_QUESTION = () =>
