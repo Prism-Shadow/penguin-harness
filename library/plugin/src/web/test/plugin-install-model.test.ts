@@ -377,7 +377,8 @@ describe("a shipped module another Project shares", () => {
     await show(props({ row: shared, status: "installed", layout: "row", marketCard: false }));
     await click(document.querySelector<HTMLElement>("[data-plugin] button")!);
     const disable = buttonNamed(`${words.disableModule} sandbox-bwrap`)!;
-    expect(disable.disabled).toBe(true);
+    // Held with a reason, it keeps the pointer for it: `aria-disabled` rather than `disabled`.
+    expect(disable.getAttribute("aria-disabled")).toBe("true");
     const ids = disable.getAttribute("aria-describedby")!.split(" ");
     expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual([
       en.plugins.sharedTag,
