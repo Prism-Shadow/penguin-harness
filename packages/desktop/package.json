@@ -11,10 +11,10 @@
     "test": "vitest run --passWithNoTests",
     "start": "node scripts/preflight.mjs && electron .",
     "image": "node ../../scripts/deploy.mjs --out dist/install-image.gz --skip-web-build",
-    "pack": "node scripts/preflight.mjs && pnpm run image && electron-builder",
-    "pack:linux": "node scripts/preflight.mjs && pnpm run image && electron-builder --linux",
-    "pack:mac": "node scripts/preflight.mjs && pnpm run image && electron-builder --mac",
-    "pack:win": "node scripts/preflight.mjs && pnpm run image && electron-builder --win"
+    "pack": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules && node scripts/preflight.mjs --desktop-pack && pnpm run image && electron-builder",
+    "pack:linux": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules --platform linux && node scripts/preflight.mjs --targets linux-x64 && pnpm run image && electron-builder --linux",
+    "pack:mac": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules --platform mac && node scripts/preflight.mjs --targets darwin-arm64,darwin-x64 && pnpm run image && electron-builder --mac",
+    "pack:win": "node ../../scripts/ripgrep-payload.mjs --stage-desktop-pack dist/node_modules --platform win && node scripts/preflight.mjs --targets win32-x64 && pnpm run image && electron-builder --win"
   },
   "dependencies": {
     "@penguinharness/agent-company": "workspace:*",
@@ -32,7 +32,8 @@
     "@penguinharness/storage": "workspace:*",
     "@penguinharness/task-manager": "workspace:*",
     "@penguinharness/trace-lookup": "workspace:*",
-    "@penguinharness/use-bento-slides": "workspace:*"
+    "@penguinharness/use-bento-slides": "workspace:*",
+    "@penguinharness/use-keenable": "workspace:*"
   },
   "devDependencies": {
     "@penguinharness/a2ui": "https://github.com/Prism-Shadow/penguin-harness-apps/releases/download/v2026.11.25/a2ui-0.2.19.tgz",

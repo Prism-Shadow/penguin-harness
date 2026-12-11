@@ -37,7 +37,7 @@ A few writes take a person's sign-in instead, such as those that change an agent
 
 ## penguin run
 
-Creates a Session on the server (or reuses one), sends one message, streams and renders the Task until it ends, prints the stats line and exits. The exit code is 0 when the Task completes and 1 when it is aborted. A goal run exits 0 only when the goal outcome is `complete`.
+Creates a Session on the server (or reuses one), sends one message, streams and renders the Task until it ends, prints the stats line and exits. The exit code is 0 when the Task completes and 1 when it is aborted or fails: a request that fails for good (a `fatal` one, or one whose retries ran out) or a failed compaction ends a Task without completing it. A goal run exits 0 only when the goal outcome is `complete`.
 
 ```bash
 penguin run -m <message> [options]
@@ -58,7 +58,7 @@ penguin run -m <message> [options]
 | `--background` | POSTs the Task and exits immediately, printing the session id (`{"sessionId"}` under `--json`). The Task keeps running on the server; follow it with `penguin session log -f`. | — |
 | `--timeout <duration>` | Soft-yield wait budget; see [Global conventions](#global-conventions). Cannot be combined with `--background`. | Wait indefinitely |
 | `--goal [budget]` | Goal mode: the message is the objective, and the server loops until the goal reaches a terminal state. The optional value is a token budget, such as `500k`. | — |
-| `--json` | Prints a final `{sessionId, status, text}` object instead of the rendered stream. `text` joins the main Session's assistant text messages. | — |
+| `--json` | Prints a final `{sessionId, status, text}` object instead of the rendered stream. `status` is `completed`, `aborted` or `failed`; a failed Task adds `error: {code, message}` from the record that ended it. `text` joins the main Session's assistant text messages, a compaction's summary excluded. | — |
 | `--server <url>` | Target server; see [Server connection](#server-connection). | — |
 
 Every Session `run` creates is a CLI Session (`source: "cli"`), which is archived by rule: the Web App lists it under [Settings › Archived chats](/settings#archived-chats) rather than among the agent's conversations, and unarchiving it there keeps it in the sidebar. `penguin session ls` likewise shows it only with `-a` until it is unarchived. `penguin chat` creates ordinary conversations. The `--source benchmark` that older evaluation skills pass is accepted and ignored, with a note.
@@ -205,13 +205,13 @@ penguin session input [session_id] [options]
 | `--agent-id <id>` | The agent whose most recent Session an omitted session id means. | `PENGUIN_AGENT_ID`, else `default_agent` |
 | `--json` / `--server <url>` | See [Global conventions](#global-conventions) and the JSON shapes below. | — |
 
-With `-m`, a running Session receives the text as steering, delivered between turns, and an idle Session starts a new Task. By default the command waits and renders until the turn completes.
+With `-m`, the message goes in one request whatever the Session is doing: an idle Session starts a new Task, a running one receives the text as steering, delivered between turns, and one that is compacting or between runs queues it behind the run under way. By default the command waits and renders until the turn completes; for a queued message that is the run it starts, and Ctrl+C while it is still queued withdraws it instead of stopping the run ahead. A message withdrawn from the queue, by Ctrl+C or from another client, reports `aborted`. A turn that is aborted or fails exits 1.
 
-Without `-m`, the command is a poll that mirrors `input_subagent`'s empty-prompt semantics. It prints the Session's most recent complete assistant text, an idempotent snapshot of the last answer taken from the end of the history. Thinking and tool output are skipped, and nothing is queued or steered. If the Session is running, the command first waits silently, up to `--timeout` when given (`--timeout 0` takes the snapshot immediately). If the Session is still running at expiry, the command prints the latest text with the still-running note and exits 0.
+Without `-m`, the command is a poll that mirrors `input_subagent`'s empty-prompt semantics. It prints the Session's most recent complete assistant text, an idempotent snapshot of the last answer taken from the end of the history. Thinking, tool output and compaction summaries are skipped, and nothing is queued or steered. If the Session is running, the command first waits silently, up to `--timeout` when given (`--timeout 0` takes the snapshot immediately). If the Session is still running at expiry, the command prints the latest text with the still-running note and exits 0.
 
 Under `--json`:
 
-- With `-m`, the command prints `{sessionId, status, text}`, where `status` is `completed`, `aborted` or `running`. The `--timeout 0` shape has no `text`.
+- With `-m`, the command prints `{sessionId, status, text}`, where `status` is `completed`, `aborted`, `failed` or `running`; `failed` adds `error: {code, message}`, as on `run`. The `--timeout 0` shape has no `text`.
 - The poll form prints `{sessionId, status, text}`, where `status` is `idle` or `running`, and `text` is `""` when there is no reply yet.
 
 ```bash

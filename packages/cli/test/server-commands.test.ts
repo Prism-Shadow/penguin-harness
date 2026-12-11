@@ -15,11 +15,16 @@
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  abortEvent,
   assistantText,
   compactionBegin,
   compactionEnd,
   hookEvent,
   partialText,
+  requestBegin,
+  requestEnd,
+  taskBegin,
+  taskEnd,
   userText,
   type AmspRecord,
 } from "@prismshadow/penguin-core";
@@ -342,13 +347,206 @@ describe("penguin session input", () => {
     expect(JSON.parse(out())).toEqual({ sessionId: idle.sessionId, status: "running" });
   });
 
-  it("default waits and renders the turn; steer on an idle session falls back to a task", async () => {
+  it("default waits and renders the turn; an idle session gets a new task", async () => {
     server.onTask = () => streamedText("turn output");
     const idle = server.addSession({ sessionId: "session-2026-08-25-10-00-00-abcd0003" });
     const code = await cli(["session", "input", "abcd0003", "-m", "hello"]);
     expect(code).toBe(0);
     expect(idle.tasks).toHaveLength(1);
     expect(out()).toContain("turn output");
+  });
+});
+
+describe("penguin session input on a busy Session", () => {
+  const summarize = { mode: "summarize", reason: "manual" } as const;
+  /** The run ahead: a compaction whose summary text must not read as the message's reply. */
+  const compaction = [
+    compactionBegin({ ...summarize, context: 1000, turns: 1 }),
+    assistantText("the compaction's summary"),
+    compactionEnd({ ...summarize, status: "completed" }),
+  ];
+
+  it("sends one task request asking to steer if busy, never a separate /steer", async () => {
+    server.onTask = () => streamedText("done");
+    const idle = server.addSession({ sessionId: "session-2026-08-25-10-00-00-a70a0001" });
+
+    expect(await cli(["session", "input", "a70a0001", "-m", "go", "--json"])).toBe(0);
+
+    expect(server.requests.some((r) => r.path.endsWith("/steer"))).toBe(false);
+    expect(idle.tasks[0]).toMatchObject({ steerIfBusy: true });
+  });
+
+  it("queued behind a compaction, waits for the run the message starts and reports its reply", async () => {
+    server.onTask = () => [taskBegin(), ...streamedText("the reply"), taskEnd()];
+    const s = server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-a70a0002",
+      status: "compacting",
+    });
+
+    const command = cli(["session", "input", "a70a0002", "-m", "next step", "--json"]);
+    await vi.waitFor(() => expect(s.followUps).toHaveLength(1));
+    server.finishRun(s.sessionId, compaction);
+
+    expect(await command).toBe(0);
+    expect(JSON.parse(out())).toEqual({
+      sessionId: s.sessionId,
+      status: "completed",
+      text: "the reply",
+    });
+    expect(s.tasks.map((b) => (b.input as Array<{ text: string }>)[0]!.text)).toEqual([
+      "next step",
+    ]);
+  });
+
+  it("Ctrl-C while the message is still queued withdraws it and leaves the run ahead alone", async () => {
+    const s = server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-a70a0003",
+      status: "compacting",
+    });
+    const before = new Set(process.listeners("SIGINT"));
+
+    const command = cli(["session", "input", "a70a0003", "-m", "never mind", "--json"]);
+    await vi.waitFor(() => expect(s.followUps).toHaveLength(1));
+    const onSigint = process.listeners("SIGINT").find((l) => !before.has(l))!;
+    // The queued line has to reach the command before it knows which follow-up is its.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    onSigint("SIGINT");
+
+    expect(await command).toBe(1);
+    expect(s.followUps).toHaveLength(0);
+    expect(s.aborts).toBe(0);
+    expect(server.requests.some((r) => r.method === "DELETE")).toBe(true);
+    expect(JSON.parse(out())).toEqual({ sessionId: s.sessionId, status: "aborted", text: "" });
+  });
+
+  it("a message withdrawn elsewhere while queued ends the wait as aborted, not as the run ahead", async () => {
+    const s = server.addSession({
+      sessionId: "session-2026-08-25-10-00-00-a70a0004",
+      status: "compacting",
+    });
+
+    const command = cli(["session", "input", "a70a0004", "-m", "scrap this", "--json"]);
+    await vi.waitFor(() => expect(s.followUps).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Another client withdraws it: the queue empties while the compaction goes on.
+    s.followUps.length = 0;
+    server.emitServerEvent(s.sessionId, { type: "task_state", state: "compacting" });
+
+    expect(await command).toBe(1);
+    expect(s.aborts).toBe(0);
+    expect(JSON.parse(out())).toEqual({ sessionId: s.sessionId, status: "aborted", text: "" });
+  });
+});
+
+describe("a watched run that ends in failure", () => {
+  const summarize = { mode: "summarize", reason: "context" } as const;
+
+  it("a fatal request fails the run: --json reports failed with its error, exit 1", async () => {
+    server.onTask = () => [
+      taskBegin(),
+      requestBegin(),
+      requestEnd("fatal", { errorCode: "auth", errorMessage: "401 bad key" }),
+      taskEnd(),
+    ];
+
+    expect(await cli(["run", "-m", "hello", "--json"])).toBe(1);
+
+    expect(JSON.parse(out())).toMatchObject({
+      status: "failed",
+      text: "",
+      error: { code: "auth", message: "401 bad key" },
+    });
+  });
+
+  it("a request whose retries ran out fails the run; one that plans a retry and then completes does not", async () => {
+    server.onTask = () => [
+      taskBegin(),
+      requestBegin(),
+      requestEnd("retryable", { errorCode: "network", errorMessage: "502", retryInMs: 1000 }),
+      requestBegin(),
+      requestEnd("retryable", { errorCode: "network", errorMessage: "502 again" }),
+      taskEnd(),
+    ];
+    expect(await cli(["run", "-m", "hello", "--json"])).toBe(1);
+    expect(JSON.parse(out())).toMatchObject({
+      status: "failed",
+      error: { code: "network", message: "502 again" },
+    });
+
+    stdout.length = 0;
+    server.onTask = () => [
+      taskBegin(),
+      requestBegin(),
+      requestEnd("retryable", { errorCode: "network", errorMessage: "502", retryInMs: 1000 }),
+      requestBegin(),
+      assistantText("made it"),
+      requestEnd("completed"),
+      taskEnd(),
+    ];
+    expect(await cli(["run", "-m", "hello", "--json"])).toBe(0);
+    expect(JSON.parse(out())).toEqual(expect.objectContaining({ status: "completed" }));
+  });
+
+  it("a summary request that fails inside a compaction that still completes is not the run's failure, nor its text the reply", async () => {
+    server.onTask = () => [
+      taskBegin(),
+      requestBegin(),
+      assistantText("the answer"),
+      requestEnd("completed"),
+      compactionBegin({ ...summarize, context: 9000, turns: 3 }),
+      requestBegin(),
+      assistantText("a half-written summary"),
+      requestEnd("fatal", { errorCode: "network", errorMessage: "dropped" }),
+      compactionEnd({ ...summarize, status: "completed", handoff: { text: "see the Trace" } }),
+      taskEnd(),
+    ];
+
+    expect(await cli(["run", "-m", "hello", "--json"])).toBe(0);
+
+    expect(JSON.parse(out())).toMatchObject({ status: "completed", text: "the answer" });
+  });
+
+  it("a failed compaction fails the run", async () => {
+    server.onTask = () => [
+      taskBegin(),
+      compactionBegin({ ...summarize, context: 9000, turns: 3 }),
+      compactionEnd({ ...summarize, status: "fatal", errorMessage: "no context could open" }),
+      taskEnd(),
+    ];
+
+    expect(await cli(["run", "-m", "hello", "--json"])).toBe(1);
+
+    expect(JSON.parse(out())).toMatchObject({
+      status: "failed",
+      error: { code: "compaction_failed", message: "no context could open" },
+    });
+  });
+
+  it("an interrupted run is aborted, not failed", async () => {
+    server.onTask = () => [taskBegin(), requestBegin(), abortEvent("user_abort"), taskEnd()];
+
+    expect(await cli(["run", "-m", "hello", "--json"])).toBe(1);
+
+    const parsed = JSON.parse(out()) as { status: string; error?: unknown };
+    expect(parsed.status).toBe("aborted");
+    expect(parsed.error).toBeUndefined();
+  });
+
+  it("session input -m reports a failed turn the same way", async () => {
+    server.onTask = () => [
+      taskBegin(),
+      requestBegin(),
+      requestEnd("fatal", { errorCode: "denied", errorMessage: "403 no access" }),
+      taskEnd(),
+    ];
+    server.addSession({ sessionId: "session-2026-08-25-10-00-00-fa110001" });
+
+    expect(await cli(["session", "input", "fa110001", "-m", "hello", "--json"])).toBe(1);
+
+    expect(JSON.parse(out())).toMatchObject({
+      status: "failed",
+      error: { code: "denied", message: "403 no access" },
+    });
   });
 });
 
@@ -728,6 +926,23 @@ describe("penguin session input (bare poll form)", () => {
     expect(out().trim()).toBe("final answer");
     expect(s.tasks).toHaveLength(0); // nothing queued
     expect(s.steers).toHaveLength(0); // nothing steered
+  });
+
+  it("skips a compaction's summary, finished or still being written", async () => {
+    const summarize = { mode: "summarize", reason: "context" } as const;
+    server.history = [
+      assistantText("the real answer"),
+      compactionBegin({ ...summarize, context: 9000, turns: 3 }),
+      assistantText("the summary"),
+      compactionEnd({ ...summarize, status: "completed" }),
+      compactionBegin({ ...summarize, context: 9000, turns: 4 }),
+      assistantText("a summary still being written"),
+    ];
+    server.addSession({ sessionId: "session-2026-08-25-10-00-00-b0110009" });
+
+    expect(await cli(["session", "input", "b0110009"])).toBe(0);
+
+    expect(out().trim()).toBe("the real answer");
   });
 
   it("running + --timeout: waits out the window, then prints the latest text plus the still-running note", async () => {
