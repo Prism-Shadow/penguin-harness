@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The Cost Center's rate lines on a live page (features/usage/usage-charts.tsx, rate-line.tsx).
- * jsdom lays nothing out, so the suite gives every element the width a card would have; the
- * charts draw only once they have measured it.
+ * The Cost Center's rate lines on a live page (usage/usage-charts.tsx, chart-parts.tsx), drawn by
+ * Recharts. jsdom lays nothing out, so the suite gives every element the size a card would have,
+ * and a text label the size of a short word; the charts draw only once they have measured it.
  *
  * - Given a success rate measured in one bucket only, the chart draws a point, and it reads
  *   against the right-hand axis at its value: 0%, 50% and 100%.
@@ -24,25 +24,42 @@ import {
 import { S } from "@prismshadow/penguin-web/internal";
 import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
-const CARD_WIDTH = 480;
+const CARD = { width: 480, height: 240 };
+const LABEL = { width: 24, height: 12 };
+const LEGEND = { width: 480, height: 20 };
 
 beforeEach(() => {
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({
-    x: 0,
-    y: 0,
-    left: 0,
-    top: 0,
-    right: CARD_WIDTH,
-    bottom: 240,
-    width: CARD_WIDTH,
-    height: 240,
-    toJSON: () => ({}),
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    // Recharts measures a tick label in a span and the legend under the plot; everything else
+    // is the card.
+    const { width, height } =
+      this.tagName === "SPAN"
+        ? LABEL
+        : this.closest(".recharts-legend-wrapper") !== null
+          ? LEGEND
+          : CARD;
+    return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: height, width, height } as DOMRect;
   });
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private readonly done: ResizeObserverCallback) {}
+      observe(target: Element) {
+        this.done(
+          [{ target, contentRect: CARD } as unknown as ResizeObserverEntry],
+          this as unknown as ResizeObserver,
+        );
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
 });
 
 afterEach(async () => {
   await unmountAll();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 function point(i: number, over: Partial<UsageSeriesPoint> = {}): UsageSeriesPoint {
@@ -77,15 +94,19 @@ async function requests(completed: number[], denominator: number[], breaks: numb
   return container;
 }
 
+/** A lone rate draws as its dot; a run of rates as a stroke. */
 const marks = (root: Element, part: "point" | "series") =>
-  [...root.querySelectorAll(`[data-part="${part}"]`)] as SVGElement[];
+  [
+    ...root.querySelectorAll(part === "point" ? ".usage-rate-point" : ".usage-rate-run"),
+  ] as SVGElement[];
 
-const centreY = (el: Element) =>
-  Number(el.getAttribute("y")) + Number(el.getAttribute("height")) / 2;
+/** Where the chart's one rate dot sits: Recharts draws a line's dots in a layer of their own. */
+const dotY = (root: Element) =>
+  Number(root.querySelector(".recharts-line-dot")!.getAttribute("cy"));
 
 /** The right-hand axis tick whose label sits closest to `y`. */
 function nearestRightTick(root: Element, y: number): string | undefined {
-  const ticks = [...root.querySelectorAll('[data-part="axis"]')].filter((t) =>
+  const ticks = [...root.querySelectorAll(".recharts-cartesian-axis-tick-value")].filter((t) =>
     t.textContent?.endsWith("%"),
   );
   return ticks
@@ -100,10 +121,9 @@ describe("the success-rate lines", () => {
     [2, "100%"],
   ])("draws %i successes out of two in a lone bucket as a point at %s", async (ok, tick) => {
     const chart = await requests([ok], [2]);
-    const [lone, ...more] = marks(chart, "point");
-    expect(more).toHaveLength(0);
+    expect(marks(chart, "point")).toHaveLength(1);
     expect(marks(chart, "series")).toHaveLength(0);
-    expect(nearestRightTick(chart, centreY(lone!))).toBe(tick);
+    expect(nearestRightTick(chart, dotY(chart))).toBe(tick);
   });
 
   it("joins only neighbouring rates, leaving idle buckets and skipped intervals open", async () => {
@@ -115,7 +135,7 @@ describe("the success-rate lines", () => {
 
   it("draws no line for an entity whose every request was aborted", async () => {
     const chart = await requests([0, 0], [0, 0]);
-    expect(chart.querySelector('[data-part="bar"]')).not.toBeNull();
+    expect(chart.querySelector(".recharts-bar-rectangle")).not.toBeNull();
     expect(marks(chart, "point")).toHaveLength(0);
     expect(marks(chart, "series")).toHaveLength(0);
   });
@@ -146,17 +166,20 @@ describe("the cache hit-rate curve", () => {
   it("opens a bucket's bubble from the keyboard, with a dash where there is no hit rate", async () => {
     const chart = await tokens();
     const svg = chart.querySelector("svg")!;
+
     const press = (key: string) =>
       run(() => svg.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })));
-    const bubble = () => chart.querySelector('[role="tooltip"]');
+    // The kit's tooltip content inside Recharts' tooltip box: empty while the bubble is shut.
+    const bubble = () => chart.querySelector(".recharts-tooltip-wrapper")?.textContent ?? "";
 
+    // Focus opens the first bucket; the arrows walk from there.
+    await run(() => svg.focus());
     await press("ArrowRight");
     await press("ArrowRight");
-    await press("ArrowRight");
-    expect(bubble()?.textContent).toContain(series[2]!.bucket);
-    expect(bubble()?.textContent).toContain(`${S.usage.legendHitRate}—`);
+    expect(bubble()).toContain(series[2]!.bucket);
+    expect(bubble()).toContain(`${S.usage.legendHitRate}—`);
 
     await press("Escape");
-    expect(bubble()).toBeNull();
+    expect(bubble()).toBe("");
   });
 });

@@ -30,7 +30,7 @@
  * of them is what keeps an entity's history from sliding onto the wrong
  * intervals. Each chart marks the skipped intervals on its own axis.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import type {
   ModelRefDto,
@@ -39,16 +39,40 @@ import type {
   UsageToolRow,
 } from "@prismshadow/penguin-server/api";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  AlertTitle,
+  Button,
   Card,
+  CardContent,
+  CardDescription,
   CardHeader,
-  DateRangeField,
-  PageFrame,
+  CardTitle,
+  DatePicker,
   PageHeader,
+  PageHeaderContent,
+  PageHeaderTitle,
   Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
-  TodoNotice,
-  Waiting,
-} from "@prismshadow/penguin-ui";
+  Stat,
+  StatDescription,
+  StatLabel,
+  StatUnit,
+  StatValue,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Truncate,
+} from "@prismshadow/penguin-kit";
+import { CircleAlertIcon } from "lucide-react";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useUpdateBadges,
@@ -80,47 +104,17 @@ import {
   providerInfo,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { TrendChart } from "./trend-chart";
-import { RequestsChart, TokenBarChart, TokenLegend, type TokenLegendKey } from "./usage-charts";
+import { RequestsChart, TokenBarChart } from "./usage-charts";
 import { ErrorsPanel } from "./errors-panel";
 
-/** A summary card's stat row: name on the left, value on the right — each item on its own row, so a narrow card no longer crams them into one wrapping line. */
-function SummaryRow({
-  label,
-  value,
-  muted,
-  sup,
-}: {
-  label: string;
-  value: string;
-  muted?: boolean;
-  /** Show a superscript marker (the cost row's "includes unpriced records" asterisk sits next to the **name**, not stuck after the number). */
-  sup?: boolean;
-}) {
-  const tone = muted ? "text-gray-500 dark:text-gray-400" : "text-gray-900 dark:text-gray-100";
-  return (
-    <div data-slot="row" className="flex items-baseline justify-between gap-2">
-      <span data-slot="label" className="shrink-0 text-xs text-gray-500 dark:text-gray-400">
-        {label}
-        {sup && <sup className="ml-px">*</sup>}
-      </span>
-      <span
-        data-slot="figure"
-        className={`min-w-0 truncate font-mono text-sm font-semibold tabular-nums ${tone}`}
-      >
-        {value}
-      </span>
-    </div>
-  );
-}
-
 /**
- * Usage summary card: a title + Token / request count / cost each on their own row. It carries
- * the `ui-ledger` hook, its rows the `row` slot, each a `label` beside its `figure`, so a theme
- * may set the three cards apart as a ledger of their own. `showTools` adds the row of tool
- * requests (their count and cost, both already inside Requests and Cost); the page passes the
- * same answer to all three cards so their rows stay level.
+ * One period's reading (today / the last 7 days / all time) as a kit Stat: its cost, then its
+ * Tokens and requests on the line under it. `showTools` adds the tool requests (their count and
+ * cost, both already inside the request count and the cost); the page passes the same answer to
+ * all three so their lines stay level. The unpriced-records asterisk follows the cost, and the
+ * note at the foot of the page explains it.
  */
-function SummaryCard({
+function SummaryStat({
   title,
   bucket,
   currency,
@@ -132,30 +126,28 @@ function SummaryCard({
   showTools: boolean;
 }) {
   return (
-    <Card className="ui-ledger">
-      <CardHeader title={title} />
-      <div className="space-y-1">
-        <SummaryRow label={S.usage.tokens} value={humanizeTokens(bucket.total)} />
-        <SummaryRow label={S.usage.requests} value={String(bucket.requests)} muted />
+    <Stat variant="outline">
+      <StatLabel>{title}</StatLabel>
+      <StatValue className="tabular-nums">
+        {formatMoney(bucket.cost, currency)}
+        {bucket.hasUncosted && <StatUnit>*</StatUnit>}
+      </StatValue>
+      <StatDescription className="flex flex-col gap-1 tabular-nums">
+        <span>
+          {S.usage.tokens} {humanizeTokens(bucket.total)}
+        </span>
+        <span>
+          {S.usage.requests} {bucket.requests}
+        </span>
         {showTools && (
-          <SummaryRow
-            label={S.usage.toolRequestsIncluded}
-            // No tool request costs nothing; the dash is for tool requests that ran unpriced.
-            value={`${bucket.toolRequests} · ${formatMoney(
-              bucket.toolRequests === 0 ? 0 : bucket.toolCost,
-              currency,
-            )}`}
-            muted
-          />
+          <span>
+            {/* No tool request costs nothing; the dash is for tool requests that ran unpriced. */}
+            {S.usage.toolRequestsIncluded} {bucket.toolRequests} (
+            {formatMoney(bucket.toolRequests === 0 ? 0 : bucket.toolCost, currency)})
+          </span>
         )}
-        {/* The unpriced-records asterisk sits on the word "cost" (superscript), keeping the number clean and readable; see the footer for the explanation */}
-        <SummaryRow
-          label={S.common.cost}
-          value={formatMoney(bucket.cost, currency)}
-          sup={bucket.hasUncosted}
-        />
-      </div>
-    </Card>
+      </StatDescription>
+    </Stat>
   );
 }
 
@@ -174,57 +166,59 @@ function toolPurposeLabel(purpose: string): { operation: string; source: string 
 function ToolRequestsList({ tools, currency }: { tools: UsageToolRow[]; currency: "USD" | "CNY" }) {
   return (
     // Fixed layout: the two figures keep their width and the purpose takes the rest of the row.
-    <table className="w-full table-fixed text-sm">
-      <colgroup>
-        <col />
-        <col className="w-28" />
-        <col className="w-32" />
-      </colgroup>
-      <thead>
-        <tr className="text-left text-xs text-gray-500 dark:text-gray-400">
-          <th className="pb-1 font-normal">{S.usage.toolColumn}</th>
-          <th className="pb-1 text-right font-normal">{S.usage.requests}</th>
-          <th className="pb-1 text-right font-normal">{S.common.cost}</th>
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
+    <Table className="table-fixed">
+      <TableHeader>
+        <TableRow>
+          <TableHead>{S.usage.toolColumn}</TableHead>
+          <TableHead className="w-20 text-end sm:w-28">{S.usage.requests}</TableHead>
+          <TableHead className="w-24 text-end sm:w-32">{S.common.cost}</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {tools.map((t) => {
           const { operation, source } = toolPurposeLabel(t.purpose);
           return (
-            <tr key={t.purpose} data-tooltip={t.purpose}>
-              <td className="truncate py-1.5 pr-3">
-                <span className="text-gray-900 dark:text-gray-100">{operation}</span>
-                {source && (
-                  <span className="ml-2 text-xs text-gray-500 dark:text-gray-400">{source}</span>
-                )}
-              </td>
-              <td className="py-1.5 text-right font-mono tabular-nums">{t.requests}</td>
-              <td className="py-1.5 text-right font-mono tabular-nums">
+            <TableRow key={t.purpose}>
+              <TableCell>
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <Truncate className="max-w-full min-w-0 shrink-0 text-foreground">
+                    {operation}
+                  </Truncate>
+                  {source && (
+                    <span className="min-w-0 truncate text-xs text-muted-foreground">{source}</span>
+                  )}
+                </span>
+              </TableCell>
+              <TableCell className="text-end tabular-nums">{t.requests}</TableCell>
+              <TableCell className="text-end tabular-nums">
                 {formatMoney(t.cost, currency)}
                 {t.hasUncosted && <sup className="ml-px">*</sup>}
-              </td>
-            </tr>
+              </TableCell>
+            </TableRow>
           );
         })}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   );
 }
 
-/** Chart card container: title + content (bounded height, avoiding stretching the whole page and triggering extra scroll). */
+/** A chart in its card: the title, a line on what its axes read, and the chart. */
 function ChartCard({
   title,
-  extra,
+  description,
   children,
 }: {
   title: string;
-  extra?: React.ReactNode;
-  children: React.ReactNode;
+  description?: string;
+  children: ReactNode;
 }) {
   return (
-    <Card>
-      <CardHeader title={title} actions={extra} />
-      {children}
+    <Card className="min-w-0">
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+        {description !== undefined && <CardDescription>{description}</CardDescription>}
+      </CardHeader>
+      <CardContent className="min-w-0">{children}</CardContent>
     </Card>
   );
 }
@@ -253,6 +247,8 @@ function linkedAgentFilter(
 
 export function UsagePage() {
   useDocumentTitle(S.usage.title);
+  const rangeNameId = useId();
+  const rangeFieldId = useId();
   const { currency } = useTheme();
   const { currentProject } = useProject();
   /** The Cost Center trail's raised badge, or undefined — the errors panel's notice clears it. */
@@ -315,9 +311,6 @@ export function UsagePage() {
    */
   const [loaded, setLoaded] = useState<LoadedRange>(() => ({ preset, from, to }));
   const [error, setError] = useState<ReactNode>(null);
-  // The legend / control state that lives in the card headers (ChartCard's
-  // extra) while the marks live inside the cards, lifted to this level.
-  const [tokenBucket, setTokenBucket] = useState<TokenLegendKey | null>(null);
 
   /** Dashboard reads so far: only the newest one's answer is applied. */
   const asked = useRef(0);
@@ -433,127 +426,180 @@ export function UsagePage() {
     label: modelLabel(s),
     ...compactCounts(s, plotted.kept),
   }));
-  return (
-    <PageFrame contentClassName="space-y-4">
-      {/* The filters are the header's actions: they carry no external title (the explanation is
-          written into the "all …" option), so they sit centred on the title row. */}
-      <PageHeader
-        title={S.usage.title}
-        actions={
-          <>
-            <div className="w-32">
-              <Select
-                size="sm"
-                value={agentFilter}
-                onChange={(e) => setAgentFilter(e.target.value)}
-              >
-                <option value="">{S.usage.filterAllAgents}</option>
-                {/* The deep-linked agent must still show as the selected option even if it has no usage records yet (not in agentIds) */}
-                {agentFilter && !(data?.agentIds ?? []).includes(agentFilter) && (
-                  <option value={agentFilter}>{agentFilter}</option>
-                )}
-                {(data?.agentIds ?? []).map((a) => (
-                  <option key={a} value={a}>
-                    {a}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <div className="w-32">
-              <Select
-                size="sm"
-                value={modelFilterIndex}
-                onChange={(e) => {
-                  const i = e.target.value;
-                  setModelFilter(i === "" ? null : (modelOptions[Number(i)] ?? null));
-                }}
-              >
-                <option value="">{S.usage.filterAllModels}</option>
-                {modelOptions.map((m, i) => (
-                  <option key={`${m.provider}:${m.modelId}`} value={String(i)}>
-                    {modelLabel(m)}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            {/* Date range: the trailing windows, the calendar presets, and "custom", which reveals
-                the range field */}
-            <div className="w-28">
-              <Select
-                size="sm"
-                value={preset}
-                aria-label={S.usage.rangeLabel}
-                onChange={(e) => {
-                  const next = e.target.value as RangePreset;
-                  if (next === "7d" || next === "30d" || next === "90d") {
-                    const r = presetRange(next, new Date());
-                    applyRange(next, r.from, r.to);
-                  } else {
-                    // Trailing windows compute their bounds at load time; custom keeps the dates already picked.
-                    applyRange(next, from, to);
-                  }
-                }}
-              >
-                <option value="1h">{S.usage.rangeHour}</option>
-                <option value="1d">{S.usage.rangeDay}</option>
-                <option value="7d">{S.usage.range7d}</option>
-                <option value="30d">{S.usage.range30d}</option>
-                <option value="90d">{S.usage.range90d}</option>
-                <option value="custom">{S.usage.rangeCustom}</option>
-              </Select>
-            </div>
-            {preset === "custom" && (
-              /* The custom range's two dates, shown only while the range is the custom one: a
-                 preset names its own span in the Select, so it has nothing to pick here. As wide
-                 as its two full dates in the theme's face, which differs from theme to theme,
-                 and narrower only when the row has no room. */
-              <div className="max-w-full">
-                <DateRangeField
-                  size="sm"
-                  aria-label={S.usage.rangeDates}
-                  required
-                  from={from}
-                  to={to}
-                  max={isoDate(new Date())}
-                  onChange={(range) => applyRange("custom", range.from, range.to)}
-                />
-              </div>
-            )}
-          </>
-        }
-      />
+  const rangeItems: { value: RangePreset; label: string }[] = [
+    { value: "1h", label: S.usage.rangeHour },
+    { value: "1d", label: S.usage.rangeDay },
+    { value: "7d", label: S.usage.range7d },
+    { value: "30d", label: S.usage.range30d },
+    { value: "90d", label: S.usage.range90d },
+    { value: "custom", label: S.usage.rangeCustom },
+  ];
+  const agentIds = data?.agentIds ?? [];
+  const agentItems = [
+    { value: "", label: S.usage.filterAllAgents },
+    // The deep-linked agent must still show as the selected option even if it has no usage records yet (not in agentIds)
+    ...(agentFilter && !agentIds.includes(agentFilter)
+      ? [{ value: agentFilter, label: agentFilter }]
+      : []),
+    ...agentIds.map((a) => ({ value: a, label: a })),
+  ];
+  const modelItems = [
+    { value: "", label: S.usage.filterAllModels },
+    ...modelOptions.map((m, i) => ({ value: String(i), label: modelLabel(m) })),
+  ];
 
-      {/* Last stop on the Cost Center trail, in the one shape all four dismissible trails
-          use: directly under the title, not down against the errors table. It counts the
-          probe's own trailing window (use-project-todos.ts), which is not the filters above
-          it, so it states what the badge is about rather than what any one panel is showing.
-          "Read", not "done" — nothing is being updated here, the user has simply looked, and
-          this is the one of the four that offers no bulk action: a past error cannot be
-          updated, so the block renders the dismiss control alone. */}
+  const rangeSelect = (
+    <Select
+      items={rangeItems}
+      value={preset}
+      onValueChange={(v) => {
+        const next = (v ?? "7d") as RangePreset;
+        if (next === "7d" || next === "30d" || next === "90d") {
+          const r = presetRange(next, new Date());
+          applyRange(next, r.from, r.to);
+        } else {
+          // Trailing windows compute their bounds at load time; custom keeps the dates picked.
+          applyRange(next, from, to);
+        }
+      }}
+    >
+      <SelectTrigger size="sm" className="w-36 max-sm:flex-1" aria-label={S.usage.rangeLabel}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {rangeItems.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+
+  return (
+    // The dashboard block's frame: the page scrolls (its rows keep their height), and they
+    // answer the width they are given.
+    <div className="@container/main flex h-full flex-col gap-4 overflow-y-auto p-4 *:shrink-0 md:gap-6 lg:p-6">
+      <PageHeader>
+        <PageHeaderContent>
+          <PageHeaderTitle>{S.usage.title}</PageHeaderTitle>
+        </PageHeaderContent>
+      </PageHeader>
+
+      {/* The toolbar: the range (and, for a custom one, its two dates), then the two filters.
+          The filters carry no outside label: the "all …" item names what each one picks. */}
+      <div className="flex flex-wrap items-center gap-2">
+        {rangeSelect}
+        {preset === "custom" && (
+          /* Named "Range dates" and then the span it shows: an aria-label would put the name
+             in place of the dates, so the field is labelled by the word and by itself. */
+          <>
+            <span id={rangeNameId} hidden>
+              {S.usage.rangeDates}
+            </span>
+            <DatePicker
+              mode="range"
+              id={rangeFieldId}
+              aria-labelledby={`${rangeNameId} ${rangeFieldId}`}
+              required
+              className="w-auto max-w-full"
+              value={{ from, to }}
+              max={isoDate(new Date())}
+              onValueChange={(range) => applyRange("custom", range.from, range.to)}
+            />
+          </>
+        )}
+        <Select
+          items={agentItems}
+          value={agentFilter}
+          onValueChange={(v) => setAgentFilter(v ?? "")}
+        >
+          <SelectTrigger
+            size="sm"
+            className="w-40 max-sm:flex-1"
+            aria-label={S.usage.filterAllAgents}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {agentItems.map((item) => (
+              <SelectItem key={item.value || "all"} value={item.value}>
+                {item.value ? <span className="font-mono">{item.label}</span> : item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select
+          items={modelItems}
+          value={modelFilterIndex}
+          onValueChange={(i) => setModelFilter(!i ? null : (modelOptions[Number(i)] ?? null))}
+        >
+          <SelectTrigger
+            size="sm"
+            className="w-44 max-sm:flex-1"
+            aria-label={S.usage.filterAllModels}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {modelItems.map((item) => (
+              <SelectItem key={item.value || "all"} value={item.value}>
+                {item.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* Last stop on the Cost Center trail, in the shape all four dismissible trails use:
+          under the title. It counts the probe's own trailing window (use-project-todos.ts), not
+          the filters above, so it says what the badge is about. "Read", not "done": a past
+          error cannot be updated, so the notice offers the dismissal alone. */}
       {todo && (
-        <TodoNotice
-          text={S.todo.unexpectedErrors(todo.count)}
-          dismissLabel={S.todo.markRead}
-          onDismiss={() => dismissTodo(projectId, "errors", todo.signature)}
-        />
+        <Alert>
+          <CircleAlertIcon />
+          <AlertTitle>{S.todo.unexpectedErrors(todo.count)}</AlertTitle>
+          <AlertAction>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => dismissTodo(projectId, "errors", todo.signature)}
+            >
+              {S.todo.markRead}
+            </Button>
+          </AlertAction>
+        </Alert>
       )}
 
-      {/* Summary cards (today / last 7 days / cumulative) */}
+      {error && (
+        <Alert variant="destructive">
+          <CircleAlertIcon />
+          <AlertTitle>{S.usage.title}</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+          <AlertAction>
+            <Button variant="outline" size="sm" onClick={() => void load()}>
+              {S.common.retry}
+            </Button>
+          </AlertAction>
+        </Alert>
+      )}
+
+      {/* The three periods: today, the last 7 days, all time. */}
       {data ? (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <SummaryCard
+        <div className="grid grid-cols-1 gap-4 @xl/main:grid-cols-3">
+          <SummaryStat
             title={S.usage.today}
             bucket={data.summary.today}
             currency={currency}
             showTools={showTools}
           />
-          <SummaryCard
+          <SummaryStat
             title={S.usage.last7d}
             bucket={data.summary.last7d}
             currency={currency}
             showTools={showTools}
           />
-          <SummaryCard
+          <SummaryStat
             title={S.usage.total}
             bucket={data.summary.total}
             currency={currency}
@@ -561,28 +607,28 @@ export function UsagePage() {
           />
         </div>
       ) : (
-        <Waiting className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Skeleton className="h-24" />
-          <Skeleton className="h-24" />
-          <Skeleton className="h-24" />
-        </Waiting>
+        <div aria-busy className="grid grid-cols-1 gap-4 @xl/main:grid-cols-3">
+          <Skeleton className="h-28" />
+          <Skeleton className="h-28" />
+          <Skeleton className="h-28" />
+        </div>
       )}
 
-      {/* Time-series charts, all over the shared range + precision: requests +
-          success rate by Agent and by Model on the first row, Token buckets +
-          cache hit rate and cost on the second. Charts always fit their card — nothing scrolls. */}
+      {/* Time-series charts over the shared range and precision: requests and success rate by
+          Agent and by model, then Tokens with the cache hit rate, and cost. */}
       {data ? (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-          <ChartCard title={S.usage.chartRequestsByAgent}>
+        <div className="grid grid-cols-1 gap-4 @4xl/main:grid-cols-2">
+          <ChartCard title={S.usage.chartRequestsByAgent} description={S.usage.legendRequestCount}>
             <RequestsChart
               label={S.usage.chartRequestsByAgent}
               series={plotted.points}
               entities={agentEntities}
               granularity={data.granularity}
               breaks={plotted.breaks}
+              mono
             />
           </ChartCard>
-          <ChartCard title={S.usage.chartRequestsByModel}>
+          <ChartCard title={S.usage.chartRequestsByModel} description={S.usage.legendRequestCount}>
             <RequestsChart
               label={S.usage.chartRequestsByModel}
               series={plotted.points}
@@ -591,16 +637,11 @@ export function UsagePage() {
               breaks={plotted.breaks}
             />
           </ChartCard>
-          {/* The Token legend lives in its card header while its marks live inside the card, so that state is lifted to this level */}
-          <ChartCard
-            title={S.usage.chartTokenTrend}
-            extra={<TokenLegend active={tokenBucket} onHover={setTokenBucket} />}
-          >
+          <ChartCard title={S.usage.chartTokenTrend}>
             <TokenBarChart
               label={S.usage.chartTokenTrend}
               series={plotted.points}
               granularity={data.granularity}
-              legend={tokenBucket}
               breaks={plotted.breaks}
             />
           </ChartCard>
@@ -615,39 +656,38 @@ export function UsagePage() {
           </ChartCard>
         </div>
       ) : (
-        <Waiting>
-          <Skeleton className="h-64" />
-        </Waiting>
+        <Skeleton aria-busy className="h-72" />
       )}
 
-      {/* Tool requests over the selected range, by what they were for (only while there are any) */}
+      {/* Tool requests over the range, by what they were for (only while there are any). */}
       {data && data.tools.length > 0 && (
-        <ChartCard title={S.usage.toolRequests}>
-          <ToolRequestsList tools={data.tools} currency={currency} />
-        </ChartCard>
+        <Card>
+          <CardHeader>
+            <CardTitle>{S.usage.toolRequests}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ToolRequestsList tools={data.tools} currency={currency} />
+          </CardContent>
+        </Card>
       )}
 
-      {/* Errors (a single full-width panel: stats + a recent-errors table) */}
       {data && (
-        <ChartCard title={S.usage.errors}>
-          <ErrorsPanel
-            errors={data.errors}
-            projectId={projectId}
-            filters={errorFilters}
-            preset={loaded.preset === "custom" ? undefined : loaded.preset}
-            // Clearing the log is a Project-level management operation, gated on the owner
-            // by the route; a member reads the panel without the action.
-            canClear={currentProject?.role === "owner"}
-            // Reload both the table and its notice after clearing the log.
-            onCleared={() => {
-              void load();
-            }}
-          />
-        </ChartCard>
+        <ErrorsPanel
+          errors={data.errors}
+          projectId={projectId}
+          filters={errorFilters}
+          preset={loaded.preset === "custom" ? undefined : loaded.preset}
+          // Clearing the log is a Project-level management operation, gated on the owner by
+          // the route; a member reads the panel without the action.
+          canClear={currentProject?.role === "owner"}
+          // Reload both the table and its notice after clearing the log.
+          onCleared={() => {
+            void load();
+          }}
+        />
       )}
 
-      {hasUncostedRows && <p className="text-xs text-gray-400">{S.usage.uncostedNote}</p>}
-      {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
-    </PageFrame>
+      {hasUncostedRows && <p className="text-sm text-muted-foreground">{S.usage.uncostedNote}</p>}
+    </div>
   );
 }

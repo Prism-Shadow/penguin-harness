@@ -20,6 +20,9 @@ const zh = {
     emptyHint: "开一个会话（应用的或对话的都行），它就会出现在这里。",
     retry: "重试",
     /** View switcher in the page header. */
+    /** The view switcher's name, and the "?" beside the title. */
+    viewLabel: "视图",
+    moreInfo: "关于任务管理器",
     viewFlat: "平铺",
     viewTree: "树形",
     /** The single-line machine summary strip at the top of the page. */
@@ -108,6 +111,9 @@ const en: typeof zh = {
     empty: "No sessions right now.",
     emptyHint: "Start a session — an app's or a chat's — and it appears here.",
     retry: "Retry",
+    /** The view switcher's name, and the "?" beside the title. */
+    viewLabel: "View",
+    moreInfo: "About Task Manager",
     viewFlat: "Flat",
     viewTree: "Tree",
     machine: "Machine",
