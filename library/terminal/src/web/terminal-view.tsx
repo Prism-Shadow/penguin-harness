@@ -96,10 +96,10 @@ export type TerminalStatus = "connecting" | "ready" | "reconnecting" | "exited" 
 /**
  * The screen's own palette, one per appearance. Two things matter here.
  *
- * The surface colours are the app's, not a terminal's: `#121212`/`#ffffff` are Primer's canvas
- * (`themes/github/tokens.css` in @prismshadow/penguin-ui) and the inks are its ink, and the selection
- * matches its `::selection`. A panel docked inside the app that brought its
- * own charcoal along read as a foreign window sitting on top of it.
+ * The surface colours are the app's, not a terminal's: `#0a0a0a`/`#ffffff` are the kit's
+ * canvas (`--background` in packages/kit/src/styles/tokens.css, oklch 0.145 and 1) and the inks
+ * are its `--foreground`. A panel docked inside the app that brought its own charcoal along read
+ * as a foreign window sitting on top of it.
  *
  * The sixteen ANSI slots are NOT the app's palette and must not be: programs pick them by
  * meaning ("red = error"), so they have to stay recognisable, and legible against the
@@ -108,10 +108,10 @@ export type TerminalStatus = "connecting" | "ready" | "reconnecting" | "exited" 
  * VGA-bright and unreadable on white.
  */
 const DARK_THEME = {
-  background: "#121212",
-  foreground: "#f5f5f5",
-  cursor: "#f5f5f5",
-  cursorAccent: "#121212",
+  background: "#0a0a0a",
+  foreground: "#fafafa",
+  cursor: "#fafafa",
+  cursorAccent: "#0a0a0a",
   selectionBackground: "rgba(255, 255, 255, 0.18)",
   black: "#000000",
   red: "#cd3131",
@@ -133,8 +133,8 @@ const DARK_THEME = {
 
 const LIGHT_THEME = {
   background: "#ffffff",
-  foreground: "#111827",
-  cursor: "#111827",
+  foreground: "#0a0a0a",
+  cursor: "#0a0a0a",
   cursorAccent: "#ffffff",
   selectionBackground: "rgba(0, 0, 0, 0.12)",
   black: "#000000",

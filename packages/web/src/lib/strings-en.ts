@@ -510,6 +510,8 @@ export const en: Strings = {
     title: "Terminal",
     /** Starts another shell: the terminal panel's "+" and the standalone /terminal page's button. */
     newShell: "New terminal",
+    /** The terminal panel with no shell open yet, above its New terminal button. */
+    noShells: "No terminal open yet",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "Terminal",
     /** The terminal panel's strip of shells, for assistive technology. */
@@ -4214,6 +4216,7 @@ export const en: Strings = {
       filter: "Filter",
       showSidebar: "Show sidebar",
       hideSidebar: "Hide sidebar",
+      sidebar: "Sidebar",
       quickAccess: "Quick access",
       thisPc: "This PC",
       locations: "Locations",
@@ -5677,6 +5680,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     previewTruncated: "File too large; preview truncated, download for the full file",
     htmlRendered: "Preview",
     htmlSource: "Source",
+    /** The rendered / source switch's accessible name. */
+    viewLabel: "View as",
     backToList: "Back to list",
     /** The tree pane: its accessible name and the toolbar toggle's two states. */
     treeLabel: "File tree",
@@ -5854,11 +5859,11 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** Spoken by an open round's placeholder while its messages are being read. */
     roundLoading: "Reading this turn's messages",
     zoom: "Zoom",
-    zoomReset: "Double-click to reset zoom",
+    zoomReset: "Fit the whole turn",
     zoomOut: "Zoom out",
     zoomIn: "Zoom in",
     linkHint:
-      "Hover a timeline segment or event row to cross-highlight, click a segment to jump to its message; legend highlights its kind; drag the bar below to pan/zoom",
+      "Hover a timeline segment or event row to cross-highlight, click a segment to jump to its message; the legend highlights its kind. Zoom with the buttons under it, and scroll sideways to pan.",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace files",
     fileCount: (n: number) => (n === 1 ? "1 file" : `${n} files`),
@@ -5879,7 +5884,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
     roundCount: (n: number) => (n === 1 ? "1 turn" : `${n} turns`),
     /** The navigator's number box: its accessible name and its placeholder. */
     jumpToRound: "Jump to turn",
-    jumpToRoundPlaceholder: "Turn",
+    jumpToRoundPlaceholder: "Turn number or prompt",
+    /** The navigator's list when nothing answers its field. */
+    noRoundMatch: "No turn matches",
     /** The panel a round's ring opens, and the name of the button standing in for a ring on a round with no context snapshot. */
     roundReadings: "Turn readings",
   },

@@ -5,13 +5,23 @@ import {
 } from "@prismshadow/penguin-library-setting/resource-limits";
 import type { ServerSettings } from "@prismshadow/penguin-server/api";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
   Button,
-  Input,
-  SettingsSection,
-  useFormDraft,
-  useSaving,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  NumberInput,
+  NumberInputDecrement,
+  NumberInputGroup,
+  NumberInputIncrement,
+  NumberInputInput,
+} from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
+// The app's toasts still render through the UI package's toaster (p4.md).
+import { toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
 import {
   S,
   SETTINGS_SCOPE,
@@ -32,6 +42,13 @@ function asText(settings: Limits | null) {
     terminalMaxOpen: settings ? String(settings.terminalMaxOpen) : "",
     browserMaxOpen: settings ? String(settings.browserMaxOpen) : "",
   };
+}
+
+/** The box's number for a draft: null while empty or not a number at all. */
+function draftNumber(value: string): number | null {
+  if (value.trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 }
 
 function positiveInteger(value: string) {
@@ -93,55 +110,64 @@ export function ResourceLimitsSection() {
     }
   }
   const words = S.settings.resourceLimits;
+  // A settings form: a FieldGroup of number fields, then the section's actions. A failed read
+  // is an Alert with its retry, not a stray button among the actions.
   return (
-    <SettingsSection
-      actions={
-        <>
-          {failed && (
-            <Button size="sm" onClick={() => setRetry((attempt) => attempt + 1)}>
+    <div className="flex flex-col gap-6">
+      {failed && (
+        <Alert variant="destructive">
+          <TriangleAlertIcon />
+          <AlertDescription>{S.common.unknownError}</AlertDescription>
+          <AlertAction>
+            <Button variant="outline" size="sm" onClick={() => setRetry((attempt) => attempt + 1)}>
               {S.common.retry}
             </Button>
-          )}
-          <Button
-            size="sm"
-            disabled={
-              !stored ||
-              busy ||
-              fields.every((field) => positiveInteger(form.draft[field]) === defaults[field])
-            }
-            onClick={() => form.patch(asText(defaults))}
-          >
-            {words.restore}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={!stored || !valid || !form.dirty || busy}
-            onClick={() => void save()}
-          >
-            {S.common.save}
-          </Button>
-        </>
-      }
-    >
-      {fields.map((field) => (
-        <Input
-          key={field}
-          label={words[field]}
-          size="sm"
-          type="number"
-          inputMode="numeric"
-          required
-          min={1}
-          step={1}
-          disabled={!stored || busy}
-          value={form.draft[field]}
-          {...(stored && positiveInteger(form.draft[field]) === null
-            ? { error: words.invalid }
-            : {})}
-          onChange={(event) => form.patch({ [field]: event.target.value })}
-        />
-      ))}
-    </SettingsSection>
+          </AlertAction>
+        </Alert>
+      )}
+      <FieldGroup>
+        {fields.map((field) => {
+          const id = `resource-limit-${field}`;
+          const invalid = stored !== null && positiveInteger(form.draft[field]) === null;
+          return (
+            <Field key={field} data-invalid={invalid || undefined} className="max-w-sm">
+              <FieldLabel htmlFor={id}>{words[field]}</FieldLabel>
+              {/* The draft stays text, so a value the box cannot hold (0, 1.5, past the safe
+                  integers) is said under it rather than silently clamped. */}
+              <NumberInput
+                value={draftNumber(form.draft[field])}
+                onValueChange={(value) => form.patch({ [field]: value === null ? "" : String(value) })}
+                step={1}
+                disabled={!stored || busy}
+                required
+              >
+                <NumberInputGroup>
+                  <NumberInputDecrement />
+                  <NumberInputInput id={id} aria-invalid={invalid || undefined} />
+                  <NumberInputIncrement />
+                </NumberInputGroup>
+              </NumberInput>
+              {invalid && <FieldError>{words.invalid}</FieldError>}
+            </Field>
+          );
+        })}
+      </FieldGroup>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button
+          variant="outline"
+          disabled={
+            !stored ||
+            busy ||
+            fields.every((field) => positiveInteger(form.draft[field]) === defaults[field])
+          }
+          onClick={() => form.patch(asText(defaults))}
+        >
+          {words.restore}
+        </Button>
+        <Button disabled={!stored || !valid || !form.dirty || busy} onClick={() => void save()}>
+          {S.common.save}
+        </Button>
+      </div>
+    </div>
   );
 }

@@ -48,70 +48,73 @@
  * code (`useMachineReach`); the machine's own answers, and every write, are said as before.
  *
  * This file is the container: it lists, fetches, edits, uploads and guards. What the panel looks
- * like is the UI package's — the tree pane (`TreePane` over `FileTree`), the preview pane
- * (`PreviewPane`, with `WorkspaceFileEditor` in it while a file is edited), the draggable split
- * between them (`SplitPane`), the path strip (`Breadcrumbs`), the drop feedback (`DropOverlay`)
- * and the file menu's rows (`WorkspaceFileMenuRows`).
+ * like is drawn on the kit in files/ — the tree pane (`TreePane` over `FileTree`), the preview pane
+ * (`PreviewPane`, with `WorkspaceFileEditor` in it while a file is edited), the resizable split
+ * between them and the path strip (`FilesPanes`, `FilesToolbar`), the drop feedback
+ * (`DropOverlay`), the file menu's rows (`FileMenuItems`) and the dialogs (`ConfirmDialog`,
+ * `FormDialog`).
  */
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
   type ChangeEvent,
   type DragEvent as ReactDragEvent,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type MouseEvent as ReactMouseEvent,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 
 import {
-  Breadcrumbs,
   Button,
-  ConfirmModal,
-  CopiedStatus,
-  CoveredPane,
-  CopyCheckGlyph,
-  DropOverlay,
-  Dropdown,
-  GlyphIcon,
-  HiddenFileInput,
-  ICONS,
-  ICON_SIZE,
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Field,
+  FieldDescription,
+  FieldLabel,
   Input,
-  FilesPanes,
-  FilesToolbar,
-  PreviewPane,
-  ReaderFindBar,
-  ReaderTools,
+  Segmented,
+  SegmentedItem,
   Spinner,
   Tooltip,
-  TreePane,
+  TooltipContent,
+  TooltipTrigger,
+  useCopyToClipboard,
+} from "@prismshadow/penguin-kit";
+import {
+  CheckIcon,
+  CopyIcon,
+  DownloadIcon,
+  ExternalLinkIcon,
+  FolderOpenIcon,
+  PenLineIcon,
+  PlusIcon,
+  RefreshCwIcon,
+  UploadIcon,
+  WrapTextIcon,
+  XIcon,
+} from "lucide-react";
+// The content engines the kit has no counterpart for yet (worker-highlighted source by chunks,
+// the editor laid over it that keeps its place, the Markdown reader with outline and find), and
+// the app's toasts, which still render through the UI package's toaster.
+import {
   WorkspaceFileEditor,
-  WorkspaceFileMenuRows,
-  WorkspaceNewMenuRows,
-  filesActionClass,
-  filesToggleClass,
-  isContextMenuKey,
-  isLongPressPointer,
   languageForFileName,
-  noAutofill,
   readCodePlace,
   restoreCodePlace,
   toastError,
   toastInfo,
   toastSuccess,
-  useCopied,
-  useFilesLayout,
   useMarkdownReader,
-  useRowContextMenu,
   type CodePlace,
-  type FileMenuTarget,
-  type PreviewView,
-  type TreeToggle,
-  type WorkspaceFileMenuLabels,
 } from "@prismshadow/penguin-ui";
 import type { Components } from "react-markdown";
 
@@ -166,8 +169,6 @@ import {
   writeTreeWidth,
   fetchTextPreview,
   restoreSelection,
-  STAT_ICONS,
-  toneInk,
   setCloseGuard,
   toastApiError,
   failureNode,
@@ -188,6 +189,21 @@ import type {
 } from "@prismshadow/penguin-web/internal";
 
 import { WorkspaceTreeView } from "./workspace-tree-view";
+import { ConfirmDialog, FormDialog } from "./files/confirm-dialog";
+import { CoveredPane, DropOverlay } from "./files/covers";
+import { FileMenuItems, NewMenuItems, type FileMenuLabels, type FileMenuTarget } from "./files/file-menus";
+import {
+  FilesAction,
+  FilesMenuAction,
+  FilesPanes,
+  FilesPath,
+  FilesToggle,
+  FilesToolbar,
+  useFilesLayout,
+} from "./files/frame";
+import { PreviewPane, type PreviewView } from "./files/preview-pane";
+import { ReaderFindBar, ReaderTools } from "./files/reader-tools";
+import { TreePane } from "./files/tree-pane";
 
 /**
  * Above this, a Markdown file opens in the source view rather than rendered. Highlighting moved to
@@ -290,7 +306,12 @@ function hitRow(
   target: EventTarget | null,
 ): { kind: "dir" | "file"; path: string; el: HTMLElement } | null {
   if (!(target instanceof Element)) return null;
-  const row = target.closest<HTMLElement>("[data-tree-path]");
+  // The keyboard's menu gesture lands on the focused treeitem, whose row is its own label.
+  const row =
+    target.closest<HTMLElement>("[data-tree-path]") ??
+    (target.getAttribute("role") === "treeitem"
+      ? target.querySelector<HTMLElement>(":scope > [data-tree-path]")
+      : null);
   if (row === null) return null;
   const kind = row.dataset.treeKind;
   const path = row.dataset.treePath;
@@ -298,12 +319,12 @@ function hitRow(
 }
 
 /**
- * The tree's blank space under the rows, or null: a gesture inside the tree that lands on no
- * row. The search box sits above the tree, outside it, and so never counts.
+ * The tree's blank space under the rows, or null: a gesture inside the tree pane's scroller that
+ * lands on no row. The search box sits above the scroller, outside it, and so never counts.
  */
 function hitBlank(target: EventTarget | null): HTMLElement | null {
   if (!(target instanceof Element) || hitRow(target) !== null) return null;
-  return target.closest<HTMLElement>('[role="tree"]');
+  return target.closest<HTMLElement>("[data-tree-scroll]");
 }
 
 /**
@@ -315,9 +336,7 @@ function hitBlank(target: EventTarget | null): HTMLElement | null {
 function FileActionVersionNote({ target }: { target: FileActionTarget | null }) {
   if (target === null || target.kind === "dir" || target.version !== null) return null;
   return (
-    <p
-      className={`text-xs ${target.reading ? "text-gray-500 dark:text-gray-400" : toneInk.danger}`}
-    >
+    <p className={`text-xs ${target.reading ? "text-muted-foreground" : "text-destructive"}`}>
       {target.reading
         ? S.files.actionVersionReading
         : (target.failed ?? S.files.actionVersionFailed)}
@@ -412,15 +431,6 @@ function pickDroppedFiles(data: DataTransfer): { files: File[]; dirs: string[] }
   }
   return files.length + dirs.length > 0 ? { files, dirs } : { files: [...data.files], dirs };
 }
-
-/**
- * The panel's actions: the files browser's square (the UI package's frame), the size of the tree
- * toggle, drawn in the toolbar and over the preview alike so the panel's marks line up.
- */
-const iconActionClass = filesActionClass;
-
-/** The same square, as a toggle. */
-const iconToggleClass = filesToggleClass;
 
 export function WorkspaceBrowser({
   scope,
@@ -540,8 +550,6 @@ export function WorkspaceBrowser({
   const [searchRound, setSearchRound] = useState(0);
   /** Which search each in-flight answer belongs to; an older one must not overwrite a newer. */
   const searchSeq = useRef(0);
-  /** The directory last opened or closed, so the tree animates exactly that subtree once. */
-  const [toggled, setToggled] = useState<TreeToggle | null>(null);
   // -------------------------------------------------------------------- preview / editor
   const [preview, setPreview] = useState<Preview | null>(null);
   /** HTML / Markdown preview: rendered view (HTML via sandboxed iframe, Markdown via md-body) / source toggle. */
@@ -593,17 +601,16 @@ export function WorkspaceBrowser({
   /** Soft wrap, shared by the source view and the editor so Edit reflows nothing (see parseWrapLines). */
   const [wrapLines, setWrapLines] = useState(() => readWrapLines());
   /**
-   * The preview header's copy action. Driven by the hook rather than a plain CopyButton
-   * because the tooltip is a Tooltip panel here, not a `title`, and a trigger may carry only
-   * one of the two — the glyph swap and the live region are the ones CopyButton uses.
+   * The preview's copy action. Driven by the kit's hook rather than a plain CopyButton so it
+   * wears the panel's own action (tooltip and square) — the glyph swap and the live region are
+   * the ones CopyButton uses.
    */
-  const { copied, flash: flashCopy } = useCopied();
+  const { copied, copy: copyText } = useCopyToClipboard();
   const rootRef = useRef<HTMLDivElement | null>(null);
   // ----------------------------------------------------------------------- context menus
-  // One hook per surface, not per row: each carries a long-press timer, and the tree draws
-  // hundreds of rows — twice over while a closing subtree animates out. The row a gesture
-  // landed on is resolved from the event instead, and held here for as long as its menu is up.
-  const treeMenu = useRowContextMenu();
+  // One menu per surface, not per row: the tree draws hundreds of rows. The row a gesture landed
+  // on is resolved from the event instead, and held here for as long as its menu is up.
+  const [treeMenuOpen, setTreeMenuOpen] = useState(false);
   /** A row the menu was opened on, or the blank space under the rows ("blank": the root). */
   const [treeMenuTarget, setTreeMenuTarget] = useState<FileMenuTarget | "blank" | null>(null);
   /** The tree header's New menu. */
@@ -614,7 +621,7 @@ export function WorkspaceBrowser({
   );
   const [createName, setCreateName] = useState("");
   const [creating, setCreating] = useState(false);
-  const previewMenu = useRowContextMenu();
+  const [previewMenuOpen, setPreviewMenuOpen] = useState(false);
   /** The selection the preview's menu was opened over; null when there was none inside it. */
   const [menuSelection, setMenuSelection] = useState<PreviewSelection | null>(null);
   const previewBodyRef = useRef<HTMLDivElement | null>(null);
@@ -627,6 +634,10 @@ export function WorkspaceBrowser({
   /** The directory the menu's own picker uploads into (the toolbar's picker always means the current one). */
   const menuUploadDir = useRef("");
   const menuUploadRef = useRef<HTMLInputElement | null>(null);
+  /** The toolbar's picker, which always uploads into the current directory. */
+  const toolbarUploadRef = useRef<HTMLInputElement | null>(null);
+  const renameFieldId = useId();
+  const createFieldId = useId();
 
   // Mirrors for the async flows and stable callbacks below, which must read the latest
   // value without re-creating themselves on every change.
@@ -667,7 +678,6 @@ export function WorkspaceBrowser({
     setSelectedPath(null);
     setScrollTo(null);
     setQuery("");
-    setToggled(null);
     setPreview(null);
     setSourceError(null);
     setEditor(null);
@@ -683,8 +693,8 @@ export function WorkspaceBrowser({
     setSaving(false);
     // An open menu points at a path in the Session that just left; its actions would run
     // against this one.
-    treeMenu.close();
-    previewMenu.close();
+    setTreeMenuOpen(false);
+    setPreviewMenuOpen(false);
     setTreeMenuTarget(null);
     setMenuSelection(null);
     setNewMenuOpen(false);
@@ -695,7 +705,7 @@ export function WorkspaceBrowser({
   }
 
   // ------------------------------------------------------------------ measured layout
-  // The panel's own width decides the layout (the UI package's frame): a viewport breakpoint
+  // The panel's own width decides the layout (files/frame.tsx): a viewport breakpoint
   // cannot know how much of the window the dock was given. The tree pane's width is the dragged
   // one if it ever was, otherwise the computed default, and either way within the bounds this
   // panel width allows.
@@ -1298,10 +1308,6 @@ export function WorkspaceBrowser({
       setCurrentDir(dir);
       const open = !expandedRef.current.has(dir);
       setExpanded((s) => withExpanded(s, dir, open));
-      // The subtree this toggle moves is the one that animates. The serial makes toggling the
-      // same directory again a new event; the mark stands until the next toggle, since an
-      // opening directory's rows may arrive with the listing rather than in this commit.
-      setToggled((last) => ({ dir, open, serial: (last?.serial ?? 0) + 1 }));
       if (open && !listingsRef.current.has(dir)) void loadDir(dir);
     },
     [loadDir],
@@ -1746,61 +1752,27 @@ export function WorkspaceBrowser({
 
   /** Dismisses the row menu. Every action closes it first, so nothing runs under a panel still on screen. */
   const closeTreeMenu = (): void => {
-    treeMenu.close();
-    setTreeMenuTarget(null);
+    setTreeMenuOpen(false);
   };
 
   /**
-   * The tree's context menu, hung on the whole pane. A row opens the menu for its entry, and the
-   * blank space under the rows opens the New menu for the Workspace root. A gesture on the
-   * search box resolves no target, so nothing is suppressed and the browser's own menu stands,
-   * which is what the search box needs to be pasteable into.
+   * The tree's context menu (the kit's, on the scroller that holds the rows): a right-click, a
+   * press-and-hold, or Shift+F10 / the ContextMenu key on the focused row. A row opens the menu
+   * for its entry, and the blank space under the rows opens the New menu for the Workspace root.
+   * The target is read off the gesture that opens it; the search box sits outside the scroller,
+   * so the browser's own menu stands there, which is what it needs to be pasteable into.
    */
-  const treeMenuProps = {
-    onContextMenu: (e: ReactMouseEvent) => {
-      const row = hitRow(e.target);
-      const blank = row === null ? hitBlank(e.target) : null;
-      if (row === null && blank === null) return;
-      // Before the hook reads it: the anchor for a keyboard-synthesized contextmenu is the
-      // row's own box, and the hook measures whatever `rowRef` currently points at.
-      treeMenu.rowRef(row?.el ?? blank);
-      setTreeMenuTarget(row === null ? "blank" : { path: row.path, kind: row.kind });
-      treeMenu.rowProps.onContextMenu(e);
-    },
-    onKeyDown: (e: ReactKeyboardEvent) => {
-      if (!isContextMenuKey(e)) return;
-      // The roving tab stop is what has focus, so the event's own target is the row the
-      // keyboard means — no separate lookup of "the focused row" is needed.
-      const row = hitRow(e.target);
-      if (row === null) return;
-      e.preventDefault();
-      treeMenu.rowRef(row.el);
-      setTreeMenuTarget({ path: row.path, kind: row.kind });
-      const r = row.el.getBoundingClientRect();
-      treeMenu.openAt({ top: r.top, bottom: r.bottom, left: r.left, right: r.right });
-    },
-    onPointerDown: (e: ReactPointerEvent) => {
-      // Only a press-and-hold opens from here; a mouse arrives through onContextMenu instead,
-      // and running this for every click would re-render the panel on each one.
-      if (!isLongPressPointer(e.pointerType)) return;
-      const row = hitRow(e.target);
-      const blank = row === null ? hitBlank(e.target) : null;
-      if (row === null && blank === null) return;
-      treeMenu.rowRef(row?.el ?? blank);
-      setTreeMenuTarget(row === null ? "blank" : { path: row.path, kind: row.kind });
-      treeMenu.rowProps.onPointerDown(e);
-    },
-    onPointerMove: treeMenu.rowProps.onPointerMove,
-    onPointerUp: treeMenu.rowProps.onPointerUp,
-    onPointerCancel: treeMenu.rowProps.onPointerCancel,
-    // A touch screen replays the held press as a click once the finger lifts, and a tree row's
-    // click opens the file or the folder. Swallowed in the capture phase so the row never hears
-    // it — the rows themselves know nothing about this menu.
-    onClickCapture: (e: ReactMouseEvent) => {
-      if (!treeMenu.consumeLongPressClick()) return;
-      e.preventDefault();
-      e.stopPropagation();
-    },
+  const onTreeMenuOpenChange = (open: boolean, details: { event?: Event }): void => {
+    if (!open) {
+      setTreeMenuOpen(false);
+      return;
+    }
+    const target = details.event?.target ?? null;
+    const row = hitRow(target);
+    const blank = row === null ? hitBlank(target) : null;
+    if (row === null && blank === null) return;
+    setTreeMenuTarget(row === null ? "blank" : { path: row.path, kind: row.kind });
+    setTreeMenuOpen(true);
   };
 
   /**
@@ -1816,13 +1788,6 @@ export function WorkspaceBrowser({
   };
 
   /**
-   * The preview's context menu. Its target is always the file on screen, so the only thing to
-   * resolve is whether a selection sits inside the preview — read at the gesture, by every
-   * gesture that opens the menu, rather than when a row is clicked: focusing the menu can
-   * collapse the live selection under it, and a selection read at the previous gesture may
-   * since have been collapsed or belong to a file that is no longer open.
-   */
-  /**
    * Reads the selection the gesture landed on, and puts it back.
    *
    * Both halves are needed. Read, because focusing the menu can collapse the live selection,
@@ -1837,22 +1802,15 @@ export function WorkspaceBrowser({
     if (selection !== null) restoreSelection(selection.range);
   };
 
-  const openPreviewMenu = (e: ReactMouseEvent): void => {
-    captureMenuSelection();
-    previewMenu.rowProps.onContextMenu(e);
-  };
-
-  /** The keyboard's chord opens the same menu, so it re-reads the selection the same way. */
-  const previewMenuKeyDown = (e: ReactKeyboardEvent): void => {
-    if (isContextMenuKey(e)) captureMenuSelection();
-    previewMenu.rowProps.onKeyDown(e);
-  };
-
-  /** Same as the row menu's: the preview's own links must not fire on the click a hold replays. */
-  const previewMenuClickCapture = (e: ReactMouseEvent): void => {
-    if (!previewMenu.consumeLongPressClick()) return;
-    e.preventDefault();
-    e.stopPropagation();
+  /**
+   * The preview's context menu. Its target is always the file on screen, so the only thing to
+   * resolve is whether a selection sits inside the preview — read as the menu opens, by every
+   * gesture that opens it (the kit's keyboard path included), rather than earlier: a selection
+   * read at a previous gesture may since have been collapsed or belong to another file.
+   */
+  const onPreviewMenuOpenChange = (open: boolean): void => {
+    if (open) captureMenuSelection();
+    setPreviewMenuOpen(open);
   };
 
   const addSelectionToChat = (p: Preview, selection: PreviewSelection): void => {
@@ -1942,7 +1900,6 @@ export function WorkspaceBrowser({
   const crumbSegments =
     crumbTarget === "" ? [S.files.root] : [S.files.root, ...crumbTarget.split("/")];
   const crumbPath = crumbTarget === "" ? S.files.root : `${S.files.root}/${crumbTarget}`;
-  const crumbs = crumbSegments.map((label) => ({ label }));
   const showTree = narrow ? selectedPath === null : treeVisible;
   const treeAlone = narrow && showTree;
   const canEdit = preview !== null && editor === null && canEditPreview(preview);
@@ -1964,7 +1921,7 @@ export function WorkspaceBrowser({
     ? S.files.openInNewTab
     : `${S.files.openInNewTab}: ${S.files.previewNotIsolatedHint}`;
   const dirLabel = (dir: string): string => (dir === "" ? S.files.root : dir);
-  const fileMenuLabels: WorkspaceFileMenuLabels = {
+  const fileMenuLabels: FileMenuLabels = {
     copyPath: S.files.copyPath,
     addToChat: S.files.addToChat,
     addSelectionToChat: S.files.addSelectionToChat,
@@ -1980,191 +1937,119 @@ export function WorkspaceBrowser({
   // that a search failed, and that a search's answer has not arrived yet — an empty list there
   // would read as "nothing matches", the one answer that must not be guessed.
   const tree = (
-    <TreePane
-      {...treeMenuProps}
-      path={treeAlone ? <Breadcrumbs items={crumbs} title={crumbPath} /> : undefined}
-      search={{
-        value: query,
-        onChange: setQuery,
-        placeholder: S.files.searchPlaceholder,
-        clearLabel: S.files.searchClear,
-      }}
-      actions={
-        <>
-          {/* New: a text file or a folder, in the current directory — the one the breadcrumbs
-              name and uploads land in. */}
-          <Dropdown
-            open={newMenuOpen}
-            setOpen={setNewMenuOpen}
-            portal={{ direction: "down", align: "right" }}
-            className="shrink-0"
-            menuClass="w-max min-w-36"
-            button={
-              <button
-                type="button"
-                aria-label={S.files.newMenu}
-                data-tooltip={S.files.newMenu}
-                aria-haspopup="menu"
-                aria-expanded={newMenuOpen}
-                onClick={() => setNewMenuOpen(!newMenuOpen)}
-                className={iconActionClass}
+    <ContextMenu open={treeMenuOpen} onOpenChange={onTreeMenuOpenChange}>
+      <TreePane
+        path={treeAlone ? <FilesPath crumbs={crumbSegments} title={crumbPath} /> : undefined}
+        search={{
+          value: query,
+          onChange: setQuery,
+          placeholder: S.files.searchPlaceholder,
+        }}
+        actions={
+          <>
+            <FilesAction label={S.files.refresh} onClick={refreshAll}>
+              <RefreshCwIcon />
+            </FilesAction>
+            {/* One menu for what adds to the current directory — the one the path names and
+                uploads land in: a text file, a folder, or files from this device. While an
+                upload runs its count is the menu's name and the trigger turns to a spinner. */}
+            <DropdownMenu open={newMenuOpen} onOpenChange={setNewMenuOpen}>
+              <FilesMenuAction
+                label={uploading !== null ? uploadLabel : S.files.newMenu}
+                trigger={DropdownMenuTrigger}
               >
-                <GlyphIcon d={ICONS.plus} size={ICON_SIZE.iconButton} />
-              </button>
-            }
-          >
-            <WorkspaceNewMenuRows
+                {uploading !== null ? <Spinner /> : <PlusIcon />}
+              </FilesMenuAction>
+              <DropdownMenuContent align="end" className="w-max min-w-40">
+                <NewMenuItems
+                  Item={DropdownMenuItem}
+                  labels={fileMenuLabels}
+                  onNewFile={() => beginCreate("file", currentDirRef.current)}
+                  onNewFolder={() => beginCreate("dir", currentDirRef.current)}
+                />
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  disabled={uploading !== null}
+                  onSelect={() => toolbarUploadRef.current?.click()}
+                >
+                  <UploadIcon />
+                  {uploadLabel}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        }
+        error={rootError ?? (rootListing === undefined ? null : searchError)}
+        loading={rootError === null && rootListing === undefined}
+        pending={filter !== "" && searchResult === null ? S.files.searching : null}
+        note={
+          searchResult?.truncated === true ? S.files.searchTruncated(searchResult.hits.length) : null
+        }
+        wrapBody={(body) => (
+          <ContextMenuTrigger render={<div className="flex min-h-0 flex-1 flex-col" />}>
+            {body}
+          </ContextMenuTrigger>
+        )}
+      >
+        <WorkspaceTreeView
+          rows={rows}
+          selectedPath={selectedPath}
+          currentDir={currentDir}
+          loadingDirs={loadingDirs}
+          dropTargetDir={drag.active ? drag.targetDir : null}
+          scrollTo={scrollTo}
+          markedPath={
+            treeMenuOpen && treeMenuTarget !== null && treeMenuTarget !== "blank"
+              ? treeMenuTarget.path
+              : null
+          }
+          rootEmpty={rootListing !== undefined && rootListing.length === 0}
+          filtering={filter !== ""}
+          onToggleDir={filter === "" ? toggleDir : openDirFromSearch}
+          onOpenFile={openFile}
+        />
+      </TreePane>
+      {/* The row menu, or the New menu for the blank space under the rows, at the point the
+          gesture landed. */}
+      {treeMenuTarget !== null && (
+        <ContextMenuContent className="w-max min-w-36 max-w-[calc(100vw-2rem)]">
+          {treeMenuTarget === "blank" ? (
+            <NewMenuItems
+              Item={ContextMenuItem}
               labels={fileMenuLabels}
-              onNewFile={() => {
-                setNewMenuOpen(false);
-                beginCreate("file", currentDirRef.current);
-              }}
-              onNewFolder={() => {
-                setNewMenuOpen(false);
-                beginCreate("dir", currentDirRef.current);
-              }}
+              onNewFile={() => beginCreate("file", "")}
+              onNewFolder={() => beginCreate("dir", "")}
             />
-          </Dropdown>
-          <Tooltip label={S.files.refresh} placement="bottom" className="shrink-0">
-            <button
-              type="button"
-              aria-label={S.files.refresh}
-              onClick={refreshAll}
-              className={iconActionClass}
-            >
-              <GlyphIcon d={ICONS.refresh} size={ICON_SIZE.iconButton} />
-            </button>
-          </Tooltip>
-          {/* The picker's own input carries the name: a label with no text names nothing, and
-              the glyph inside it is aria-hidden. While an upload runs the count is all the
-              tooltip has left to say it with, so it goes there and the glyph becomes a
-              spinner. */}
-          <Tooltip label={uploadLabel} placement="bottom" className="shrink-0">
-            <label
-              className={`${iconActionClass} focus-within:ring-2 focus-within:ring-gray-400/30`}
-            >
-              <HiddenFileInput
-                multiple
-                onChange={onPick}
-                disabled={uploading !== null}
-                aria-label={uploadLabel}
-              />
-              {uploading !== null ? (
-                <Spinner size="sm" label={uploadLabel} />
-              ) : (
-                <GlyphIcon d={ICONS.upload} size={ICON_SIZE.iconButton} />
-              )}
-            </label>
-          </Tooltip>
-        </>
-      }
-      error={rootError ?? (rootListing === undefined ? null : searchError)}
-      loading={rootError === null && rootListing === undefined}
-      pending={filter !== "" && searchResult === null ? S.files.searching : null}
-      note={
-        searchResult?.truncated === true ? S.files.searchTruncated(searchResult.hits.length) : null
-      }
-      // The row menu, or the New menu for the blank space under the rows. The anchor is the point
-      // the gesture landed on rather than any element of the pane, and the panel is portaled (the
-      // same shape the sidebar's session row uses).
-      menu={
-        treeMenuTarget !== null && (
-          <Dropdown
-            open={treeMenu.open}
-            // The target is not cleared here: a dismiss is not always believed (a touch screen
-            // replays the held press as an outside click on the menu that gesture just opened),
-            // and unmounting the panel on a dismiss the hook refused would close it anyway. It
-            // is cleared where the menu really closes — an action, or the Session switching.
-            setOpen={treeMenu.setOpen}
-            portal={{ direction: "down", align: "left" }}
-            anchorRect={treeMenu.anchor}
-            anchorOwner={treeMenu.anchorOwner}
-            // A tree row carries no button of its own, so the Dropdown's default return target
-            // finds nothing: hand Escape back to the row itself.
-            returnFocus={treeMenu.anchorOwner}
-            className="contents"
-            menuClass="w-max min-w-36 max-w-[calc(100vw-2rem)]"
-            button={null}
-          >
-            {treeMenuTarget === "blank" ? (
-              <WorkspaceNewMenuRows
-                labels={fileMenuLabels}
-                onNewFile={() => {
-                  closeTreeMenu();
-                  beginCreate("file", "");
-                }}
-                onNewFolder={() => {
-                  closeTreeMenu();
-                  beginCreate("dir", "");
-                }}
-              />
-            ) : (
-              <WorkspaceFileMenuRows
-                target={treeMenuTarget}
-                labels={fileMenuLabels}
-                downloadHref={(path) => files.fileUrl(path, true)}
-                downloadName={baseName}
-                onCopyPath={(t) => {
-                  closeTreeMenu();
-                  copyPath(t);
-                }}
-                onAddToChat={
-                  onAddReference === undefined
-                    ? undefined
-                    : (t) => {
-                        closeTreeMenu();
-                        addToChat(t);
-                      }
-                }
-                onUploadInto={(dir) => {
-                  closeTreeMenu();
-                  uploadInto(dir);
-                }}
-                onNewFile={(dir) => {
-                  closeTreeMenu();
-                  beginCreate("file", dir);
-                }}
-                onNewFolder={(dir) => {
-                  closeTreeMenu();
-                  beginCreate("dir", dir);
-                }}
-                onRename={
-                  protectedPaths?.has(treeMenuTarget.path) === true
-                    ? undefined
-                    : (t) => {
-                        closeTreeMenu();
-                        beginFileAction(t.path, "rename", t.kind);
-                      }
-                }
-                onDelete={
-                  protectedPaths?.has(treeMenuTarget.path) === true
-                    ? undefined
-                    : (t) => {
-                        closeTreeMenu();
-                        beginFileAction(t.path, "delete");
-                      }
-                }
-                onClose={closeTreeMenu}
-              />
-            )}
-          </Dropdown>
-        )
-      }
-    >
-      <WorkspaceTreeView
-        rows={rows}
-        selectedPath={selectedPath}
-        currentDir={currentDir}
-        loadingDirs={loadingDirs}
-        dropTargetDir={drag.active ? drag.targetDir : null}
-        scrollTo={scrollTo}
-        rootEmpty={rootListing !== undefined && rootListing.length === 0}
-        filtering={filter !== ""}
-        toggled={filter === "" ? toggled : null}
-        onToggleDir={filter === "" ? toggleDir : openDirFromSearch}
-        onOpenFile={openFile}
-      />
-    </TreePane>
+          ) : (
+            <FileMenuItems
+              Item={ContextMenuItem}
+              target={treeMenuTarget}
+              labels={fileMenuLabels}
+              downloadHref={(path) => files.fileUrl(path, true)}
+              downloadName={baseName}
+              onCopyPath={copyPath}
+              onAddToChat={onAddReference === undefined ? undefined : addToChat}
+              onUploadInto={(dir) => {
+                closeTreeMenu();
+                uploadInto(dir);
+              }}
+              onNewFile={(dir) => beginCreate("file", dir)}
+              onNewFolder={(dir) => beginCreate("dir", dir)}
+              onRename={
+                protectedPaths?.has(treeMenuTarget.path) === true
+                  ? undefined
+                  : (t) => beginFileAction(t.path, "rename", t.kind)
+              }
+              onDelete={
+                protectedPaths?.has(treeMenuTarget.path) === true
+                  ? undefined
+                  : (t) => beginFileAction(t.path, "delete")
+              }
+            />
+          )}
+        </ContextMenuContent>
+      )}
+    </ContextMenu>
   );
 
   /**
@@ -2173,62 +2058,34 @@ export function WorkspaceBrowser({
    * file under the line the user was aiming at.
    */
   const wrapToggle = textShown && (
-    <Tooltip label={S.files.wrapLines} placement="bottom" className="shrink-0">
-      <button
-        type="button"
-        aria-pressed={wrapLines}
-        aria-label={S.files.wrapLines}
-        onClick={() => setWrap(!wrapLines)}
-        className={iconToggleClass(wrapLines)}
-      >
-        <GlyphIcon d={ICONS.wrapText} size={ICON_SIZE.iconButton} />
-      </button>
-    </Tooltip>
+    <FilesToggle label={S.files.wrapLines} pressed={wrapLines} onPressedChange={setWrap}>
+      <WrapTextIcon />
+    </FilesToggle>
   );
 
   const richToggle = preview !== null && (preview.kind === "html" || preview.kind === "md") && (
-    <div className="flex shrink-0 rounded-md bg-gray-100 p-px dark:bg-gray-800">
-      {(
-        [
-          ["rendered", S.files.htmlRendered],
-          ["source", S.files.htmlSource],
-        ] as const
-      ).map(([key, label]) => (
-        <button
-          key={key}
-          type="button"
-          aria-pressed={richView === key}
-          onClick={() => setRichView(key)}
-          className={`whitespace-nowrap rounded px-2 py-0.5 text-xs transition-colors duration-150 ${
-            richView === key
-              ? "bg-white font-medium text-gray-900 shadow-sm dark:bg-gray-600 dark:text-gray-100"
-              : "text-gray-500 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200"
-          }`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      size="sm"
+      aria-label={S.files.viewLabel}
+      value={richView}
+      onValueChange={(value) => setRichView(value === "source" ? "source" : "rendered")}
+      className="shrink-0"
+    >
+      <SegmentedItem value="rendered">{S.files.htmlRendered}</SegmentedItem>
+      <SegmentedItem value="source">{S.files.htmlSource}</SegmentedItem>
+    </Segmented>
   );
 
   /** Edit: floated over source text, in the header row over a rendered Markdown file. */
   const editButton = (
-    <Tooltip label={S.common.edit} placement="bottom" className="shrink-0">
-      <button
-        ref={editButtonRef}
-        type="button"
-        aria-label={S.common.edit}
-        onClick={() => void startEdit()}
-        className={iconActionClass}
-      >
-        <GlyphIcon d={ICONS.penLine} size={ICON_SIZE.iconButton} />
-      </button>
-    </Tooltip>
+    <FilesAction ref={editButtonRef} label={S.common.edit} onClick={() => void startEdit()}>
+      <PenLineIcon />
+    </FilesAction>
   );
 
   /**
    * Copy and Edit, floated over the top-right of the file rather than parked in the title row
-   * (PreviewPane draws the pill). Both act on the body underneath them — the text on screen —
+   * (PreviewPane draws the bar). Both act on the body underneath them — the text on screen —
    * while the row above names the file and carries what leaves it: the view toggle, wrap, the
    * external link and download.
    */
@@ -2237,26 +2094,21 @@ export function WorkspaceBrowser({
       (canEdit && !markdownRendered) ||
       (sourceShown && preview.content !== undefined)) && (
       <>
-        {/* Soft wrap is a property of the surface under the pill, and the editor lays its
+        {/* Soft wrap is a property of the surface under the bar, and the editor lays its
             textarea over that same surface — so it rides here in both modes, which is also
             the only place the editor can reach it from. */}
         {wrapToggle}
         {/* Copies the text that was read, which is all of the file unless the preview was cut off. */}
         {sourceShown && preview.content !== undefined && (
           <>
-            <Tooltip label={S.chat.copyCode} placement="bottom" className="shrink-0">
-              <button
-                type="button"
-                aria-label={S.chat.copyCode}
-                onClick={() => flashCopy(preview.content ?? "")}
-                className={iconActionClass}
-              >
-                <CopyCheckGlyph copied={copied} size={ICON_SIZE.iconButton} />
-              </button>
-            </Tooltip>
+            <FilesAction label={S.chat.copyCode} onClick={() => void copyText(preview.content ?? "")}>
+              {copied ? <CheckIcon /> : <CopyIcon />}
+            </FilesAction>
             {/* Sibling, not a child: the button's accessible name stays the label, and the
                 glyph swap is silent without this region. */}
-            <CopiedStatus copied={copied} />
+            <span role="status" className="sr-only">
+              {copied ? S.common.copied : ""}
+            </span>
           </>
         )}
         {canEdit && !markdownRendered && editButton}
@@ -2269,17 +2121,16 @@ export function WorkspaceBrowser({
             has, and the tooltip shows the same words so the two cannot disagree. The tint is
             a second carrier, never the only one. */}
         {/\.html?$/i.test(preview.name) && (
-          <Tooltip label={openInNewTabLabel} placement="bottom" className="shrink-0">
-            <a
-              href={files.previewUrl(preview.path)}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={openInNewTabLabel}
-              className={`${iconActionClass} ${previewIsolated ? "" : toneInk.attention}`}
-            >
-              <GlyphIcon d={ICONS.externalLink} size={ICON_SIZE.iconButton} />
-            </a>
-          </Tooltip>
+          <FilesAction
+            label={openInNewTabLabel}
+            className={previewIsolated ? undefined : "text-warning hover:text-warning"}
+            nativeButton={false}
+            render={
+              <a href={files.previewUrl(preview.path)} target="_blank" rel="noopener noreferrer" />
+            }
+          >
+            <ExternalLinkIcon />
+          </FilesAction>
         )}
       </>
     );
@@ -2387,7 +2238,8 @@ export function WorkspaceBrowser({
               src={files.previewUrl(p.path)}
               title={p.name}
               sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals allow-downloads"
-              className="h-full min-h-[60vh] w-full rounded-md border border-gray-200 bg-white dark:border-gray-800"
+              // kit-native: an HTML page is drawn on white, as a browser tab draws it
+              className="h-full min-h-[60vh] w-full rounded-md border bg-white"
             />
           ),
         };
@@ -2410,7 +2262,8 @@ export function WorkspaceBrowser({
             srcDoc={withStorageShim(html)}
             title={p.name}
             sandbox="allow-scripts"
-            className="h-full min-h-[60vh] w-full rounded-md border border-gray-200 bg-white dark:border-gray-800"
+            // kit-native: an HTML page is drawn on white, as a browser tab draws it
+            className="h-full min-h-[60vh] w-full rounded-md border bg-white"
           />
         ),
       };
@@ -2453,7 +2306,7 @@ export function WorkspaceBrowser({
    * What the path row offers for the file it names. A draft takes the row over: its two
    * decisions, and the state behind them, are the whole of what the row is for while one is
    * open, and a view toggle would be offering a view the draft is not in. Everything that
-   * acts on the text rather than on the file rides the floating pill over it instead.
+   * acts on the text rather than on the file rides the floating bar over it instead.
    */
   const fileRowActions =
     preview !== null &&
@@ -2461,78 +2314,50 @@ export function WorkspaceBrowser({
     (editor !== null && editor.path === preview.path ? (
       <>
         {editor.changedOnDisk === true && (
-          <span
-            className={`shrink-0 text-xs ${toneInk.attention}`}
-            data-tooltip={S.files.changedOnDiskHint}
-            data-tooltip-extra
-          >
-            {S.files.changedOnDisk}
-          </span>
+          <Tooltip>
+            <TooltipTrigger
+              render={<span tabIndex={0} className="shrink-0 text-xs text-warning" />}
+            >
+              {S.files.changedOnDisk}
+            </TooltipTrigger>
+            <TooltipContent className="max-w-xs">{S.files.changedOnDiskHint}</TooltipContent>
+          </Tooltip>
         )}
-        {dirty && (
-          <span className={`shrink-0 text-xs ${toneInk.attention}`}>{S.files.unsaved}</span>
-        )}
+        {dirty && <span className="shrink-0 text-xs text-warning">{S.files.unsaved}</span>}
         {/* Icon buttons, not text ones, so the row is the same height whether or not a draft
-            is open: a `Button size="sm"` stands 29px against these 27px, and the header would
-            grow by two pixels the moment Edit was pressed. The two are one icon family at one
-            size, a pair of answers: keep what was typed, or drop it. */}
-        <Tooltip label={S.files.discardChanges} placement="bottom" className="shrink-0">
-          <button
-            type="button"
-            aria-label={S.files.discardChanges}
-            onClick={leaveEditor}
-            disabled={saving}
-            className={`${iconActionClass} disabled:opacity-40`}
-          >
-            <GlyphIcon d={ICONS.cross} size={ICON_SIZE.iconButton} />
-          </button>
-        </Tooltip>
+            is open. The two are one icon family at one size, a pair of answers: keep what was
+            typed, or drop it. */}
+        <FilesAction label={S.files.discardChanges} onClick={leaveEditor} disabled={saving}>
+          <XIcon />
+        </FilesAction>
         {/* No shortcut in its hint: the save shortcut saves and stays, this one leaves. */}
-        <Tooltip
-          label={saving ? S.common.saving : S.files.saveAndClose}
-          placement="bottom"
-          className="shrink-0"
+        <FilesAction
+          label={S.files.saveAndClose}
+          hint={saving ? S.common.saving : S.files.saveAndClose}
+          onClick={() => requestSave(true)}
+          disabled={saving}
         >
-          <button
-            type="button"
-            aria-label={S.files.saveAndClose}
-            onClick={() => requestSave(true)}
-            disabled={saving}
-            className={`${iconActionClass} disabled:opacity-40`}
-          >
-            {saving ? (
-              <Spinner size="sm" label={S.common.saving} />
-            ) : (
-              <GlyphIcon d={STAT_ICONS.check} size={ICON_SIZE.iconButton} />
-            )}
-          </button>
-        </Tooltip>
+          {saving ? <Spinner /> : <CheckIcon />}
+        </FilesAction>
       </>
     ) : (
       <>
         {richToggle}
         {canEdit && markdownRendered && editButton}
-        <Tooltip label={S.files.download} placement="bottom" className="shrink-0">
-          <a
-            href={files.fileUrl(preview.path, true)}
-            download={preview.name}
-            aria-label={S.files.download}
-            className={iconActionClass}
-          >
-            <GlyphIcon d={ICONS.download} size={ICON_SIZE.iconButton} />
-          </a>
-        </Tooltip>
+        <FilesAction
+          label={S.files.download}
+          nativeButton={false}
+          render={<a href={files.fileUrl(preview.path, true)} download={preview.name} />}
+        >
+          <DownloadIcon />
+        </FilesAction>
         {isShellWindow && (
-          <Tooltip label={S.files.revealInFolder} placement="bottom" className="shrink-0">
-            <button
-              type="button"
-              aria-label={S.files.revealInFolder}
-              onClick={() => void revealInFolder(preview.path)}
-              className={iconActionClass}
-            >
-              <GlyphIcon d={ICONS.folderOpen} size={ICON_SIZE.iconButton} />
-            </button>
-          </Tooltip>
+          <FilesAction
+            label={S.files.revealInFolder}
+            onClick={() => void revealInFolder(preview.path)}
+          >
+            <FolderOpenIcon />
+          </FilesAction>
         )}
         {/* The Markdown reader's outline and find, at the row's end; nothing while no Markdown
             file is being read. */}
@@ -2550,7 +2375,7 @@ export function WorkspaceBrowser({
           title: S.files.selectFile,
           action:
             !treeVisible && !narrow ? (
-              <Button size="sm" onClick={() => setTree(true)}>
+              <Button variant="outline" size="sm" onClick={() => setTree(true)}>
                 {S.files.showTree}
               </Button>
             ) : undefined,
@@ -2561,125 +2386,90 @@ export function WorkspaceBrowser({
   const selection = menuSelection;
 
   const previewPane = (
-    <PreviewPane
-      view={previewView}
-      actions={previewFloatingActions}
-      reader={reader}
-      editor={
-        editing !== null && (
-          <WorkspaceFileEditor
-            path={editing.path}
-            value={editing.draft}
-            label={S.files.editorLabel(baseName(editing.path))}
-            wrap={wrapLines}
-            // The editor colours whatever it can hold: tokenizing runs on a worker, so a large
-            // file costs latency on the colours rather than a stalled editor, and a ceiling of
-            // its own would only refuse to colour a file for no gain. The bound left is the
-            // preview cap, which is all a load can put here.
-            highlight={editing.draft.length <= TEXT_PREVIEW_LIMIT}
-            initialScroll={editorOpening.current}
-            hostRef={editorHost}
-            onChange={updateDraft}
-            onSave={() => requestSave()}
-            // The editor.save binding (⌘S / Ctrl+S by default), read from the keymap at the
-            // keystroke so a rebinding in the settings takes effect without a remount.
-            isSaveKey={(event) => isShortcut(event, keymap(), "editor.save", currentPlatform())}
-          />
-        )
-      }
-      bodyRef={(el) => {
-        previewBodyRef.current = el;
-        // The same element is the menu's keyboard anchor and its scroll owner: a scroll of this
-        // box moves the point the panel hangs off.
-        previewMenu.rowRef(el);
-        // Back from the editor: the source view takes up where the editor was scrolled. Both
-        // lay out the same surface, so one offset is one line in either.
-        const at = bodyScrollOnReturn.current;
-        if (el !== null && at !== null) {
-          bodyScrollOnReturn.current = null;
-          restoreCodePlace(el, at);
-        }
-      }}
-      bodyProps={{
-        onContextMenu: openPreviewMenu,
-        onKeyDown: previewMenuKeyDown,
-        onPointerDown: (e) => {
-          // Only the press-and-hold path can open the menu from here, and only it is worth
-          // walking the rendered lines for: an ordinary click would pay that on every click.
-          if (isLongPressPointer(e.pointerType)) captureMenuSelection();
-          previewMenu.rowProps.onPointerDown(e);
-        },
-        onPointerMove: previewMenu.rowProps.onPointerMove,
-        onPointerUp: previewMenu.rowProps.onPointerUp,
-        onPointerCancel: previewMenu.rowProps.onPointerCancel,
-        onClickCapture: previewMenuClickCapture,
-      }}
-      // The same menu the file's own tree row offers, plus the selection entry while there is
-      // one. A right-click inside the HTML or PDF preview never arrives here — those are
-      // iframes, and nothing on this side of them can hear it — so the menu is what the
-      // surrounding preview chrome offers.
-      menu={
-        shown !== null && (
-          <Dropdown
-            open={previewMenu.open}
-            setOpen={previewMenu.setOpen}
-            portal={{ direction: "down", align: "left" }}
-            anchorRect={previewMenu.anchor}
-            anchorOwner={previewMenu.anchorOwner}
-            returnFocus={previewMenu.anchorOwner}
-            className="contents"
-            menuClass="w-max min-w-36 max-w-[calc(100vw-2rem)]"
-            button={null}
-          >
-            <WorkspaceFileMenuRows
-              target={{ path: shown.path, kind: "file" }}
-              labels={fileMenuLabels}
-              downloadHref={(path) => files.fileUrl(path, true)}
-              downloadName={baseName}
-              onCopyPath={(t) => {
-                previewMenu.close();
-                copyPath(t);
-              }}
-              onAddToChat={
-                onAddReference === undefined
-                  ? undefined
-                  : (t) => {
-                      previewMenu.close();
-                      addToChat(t);
-                    }
-              }
-              // Never reached: a preview is always a file, so the upload row is never drawn here.
-              onUploadInto={uploadInto}
-              onAddSelection={
-                selection === null || onAddReference === undefined
-                  ? undefined
-                  : () => {
-                      previewMenu.close();
-                      addSelectionToChat(shown, selection);
-                    }
-              }
-              onRename={
-                protectedPaths?.has(shown.path) === true
-                  ? undefined
-                  : (t) => {
-                      previewMenu.close();
-                      beginFileAction(t.path, "rename");
-                    }
-              }
-              onDelete={
-                protectedPaths?.has(shown.path) === true
-                  ? undefined
-                  : (t) => {
-                      previewMenu.close();
-                      beginFileAction(t.path, "delete");
-                    }
-              }
-              onClose={previewMenu.close}
+    <ContextMenu
+      open={previewMenuOpen}
+      onOpenChange={onPreviewMenuOpenChange}
+      disabled={shown === null}
+    >
+      <PreviewPane
+        view={previewView}
+        actions={previewFloatingActions}
+        reader={reader}
+        editor={
+          editing !== null && (
+            <WorkspaceFileEditor
+              path={editing.path}
+              value={editing.draft}
+              label={S.files.editorLabel(baseName(editing.path))}
+              wrap={wrapLines}
+              // The editor colours whatever it can hold: tokenizing runs on a worker, so a large
+              // file costs latency on the colours rather than a stalled editor, and a ceiling of
+              // its own would only refuse to colour a file for no gain. The bound left is the
+              // preview cap, which is all a load can put here.
+              highlight={editing.draft.length <= TEXT_PREVIEW_LIMIT}
+              initialScroll={editorOpening.current}
+              hostRef={editorHost}
+              onChange={updateDraft}
+              onSave={() => requestSave()}
+              // The editor.save binding (⌘S / Ctrl+S by default), read from the keymap at the
+              // keystroke so a rebinding in the settings takes effect without a remount.
+              isSaveKey={(event) => isShortcut(event, keymap(), "editor.save", currentPlatform())}
             />
-          </Dropdown>
-        )
-      }
-    />
+          )
+        }
+        bodyRef={(el) => {
+          previewBodyRef.current = el;
+          // Back from the editor: the source view takes up where the editor was scrolled. Both
+          // lay out the same surface, so one offset is one line in either.
+          const at = bodyScrollOnReturn.current;
+          if (el !== null && at !== null) {
+            bodyScrollOnReturn.current = null;
+            restoreCodePlace(el, at);
+          }
+        }}
+        // The same menu the file's own tree row offers, plus the selection entry while there is
+        // one. A right-click inside the HTML or PDF preview never arrives here — those are
+        // iframes, and nothing on this side of them can hear it — and the editor is never
+        // wrapped, so the browser's own menu pastes there.
+        wrapBody={(body) => (
+          <ContextMenuTrigger
+            render={<div className="flex min-h-0 min-w-0 flex-1 flex-col select-text" />}
+          >
+            {body}
+          </ContextMenuTrigger>
+        )}
+      />
+      {shown !== null && (
+        <ContextMenuContent className="w-max min-w-36 max-w-[calc(100vw-2rem)]">
+          <FileMenuItems
+            Item={ContextMenuItem}
+            target={{ path: shown.path, kind: "file" }}
+            labels={fileMenuLabels}
+            downloadHref={(path) => files.fileUrl(path, true)}
+            downloadName={baseName}
+            onCopyPath={copyPath}
+            onAddToChat={onAddReference === undefined ? undefined : addToChat}
+            // Never reached: a preview is always a file, so the upload row is never drawn here.
+            onUploadInto={uploadInto}
+            onAddSelection={
+              selection === null || onAddReference === undefined
+                ? undefined
+                : () => addSelectionToChat(shown, selection)
+            }
+            onRename={
+              protectedPaths?.has(shown.path) === true
+                ? undefined
+                : (t) => beginFileAction(t.path, "rename")
+            }
+            onDelete={
+              protectedPaths?.has(shown.path) === true
+                ? undefined
+                : (t) => beginFileAction(t.path, "delete")
+            }
+          />
+        </ContextMenuContent>
+      )}
+    </ContextMenu>
   );
 
   // The machine's cover while it is out of reach — unless a remote conversation's dock already
@@ -2700,13 +2490,13 @@ export function WorkspaceBrowser({
         onDragLeave={onDragLeave}
         onDrop={onDrop}
       >
-        {/* The panel's one header row (the UI package's frame): the way back or the tree toggle,
-          the path of whatever is open, read out and not navigable, and what that file offers.
-          It never wraps — the path strip absorbs all of the pressure while the actions keep
-          their width; an open find bar takes the path's place. What acts on source text (wrap,
-          copy) floats in the pill over it; a rendered Markdown file has nothing floating over
-          it — its Edit and its reader's outline and find buttons are in this row. The panel's
-          own actions (refresh, upload) sit in the tree pane's header beside its search box. */}
+        {/* The panel's one header row (files/frame.tsx): the way back or the tree toggle, the
+          path of whatever is open, read out and not navigable, and what that file offers. It
+          never wraps — the path absorbs all of the pressure while the actions keep their width;
+          an open find bar takes the path's place. What acts on source text (wrap, copy) floats
+          in the bar over it; a rendered Markdown file has nothing floating over it — its Edit
+          and its reader's outline and find buttons are in this row. The panel's own actions
+          (new, refresh, upload) sit in the tree pane's header beside its search box. */}
         {!treeAlone && (
           <FilesToolbar
             layout={layout}
@@ -2719,7 +2509,7 @@ export function WorkspaceBrowser({
               showTree: S.files.showTree,
               hideTree: S.files.hideTree,
             }}
-            crumbs={crumbs}
+            crumbs={crumbSegments}
             crumbTitle={crumbPath}
             find={reader.findShown && <ReaderFindBar reader={reader} className="flex-1" />}
           >
@@ -2727,7 +2517,7 @@ export function WorkspaceBrowser({
           </FilesToolbar>
         )}
 
-        {/* Wide, the tree and the handle beside it stay mounted and slide in and out of the panel's
+        {/* Wide, the tree and the preview share a resizable row and the tree folds away at the
           left edge; narrow, one column holds the tree or the preview. */}
         <FilesPanes
           layout={layout}
@@ -2742,18 +2532,21 @@ export function WorkspaceBrowser({
           {/* Drop feedback: a dashed frame over the panel and a label naming the directory the
             files will land in. Pure feedback — it keeps the hit test on the rows underneath,
             which is how a folder row can be the target. */}
-          {drag.active && (
-            <DropOverlay
-              variant="frame"
-              glyph={ICONS.paperclip}
-              title={S.files.dropToUpload(dirLabel(drag.targetDir))}
-            />
-          )}
+          {drag.active && <DropOverlay title={S.files.dropToUpload(dirLabel(drag.targetDir))} />}
         </FilesPanes>
 
-        {/* The menu's picker. Not the app's HiddenFileInput: that one stays Tab-focusable because
-          a <label> wraps and names it, and this one has no label — it is opened by a menu row
-          and must not sit in the tab order as an unnamed control. */}
+        {/* The pickers: the toolbar's (the current directory) and the menu's (the folder it was
+          opened on). Neither sits in the tab order: each is opened by a named button or a menu
+          row, and an unnamed control must not be a stop of its own. */}
+        <input
+          ref={toolbarUploadRef}
+          type="file"
+          multiple
+          tabIndex={-1}
+          aria-hidden
+          className="hidden"
+          onChange={onPick}
+        />
         <input
           ref={menuUploadRef}
           type="file"
@@ -2765,10 +2558,10 @@ export function WorkspaceBrowser({
         />
 
         {/* Upload-overwrite confirmation: same-name files in the target directory get replaced. */}
-        <ConfirmModal
+        <ConfirmDialog
           open={pendingUpload !== null}
           title={S.files.overwriteTitle}
-          tone="primary"
+          description={S.files.overwriteConfirm(pendingUpload?.clashes.length ?? 0)}
           confirmLabel={S.files.upload}
           cancelLabel={S.common.cancel}
           onClose={() => setPendingUpload(null)}
@@ -2777,56 +2570,48 @@ export function WorkspaceBrowser({
             setPendingUpload(null);
           }}
         >
-          <div className="space-y-2">
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              {S.files.overwriteConfirm(pendingUpload?.clashes.length ?? 0)}
-            </p>
-            <ul className="max-h-40 overflow-y-auto rounded-md border border-gray-200 px-3 py-1.5 dark:border-gray-800">
-              {(pendingUpload?.clashes ?? []).map((name) => (
-                <li
-                  key={name}
-                  className="truncate py-0.5 font-mono text-xs"
-                  data-tooltip={name}
-                  data-tooltip-content="code"
-                >
-                  {name}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </ConfirmModal>
+          <ul className="max-h-40 overflow-y-auto rounded-md border px-3 py-1.5">
+            {(pendingUpload?.clashes ?? []).map((name) => (
+              <li key={name} className="py-0.5 font-mono text-xs break-all">
+                {name}
+              </li>
+            ))}
+          </ul>
+        </ConfirmDialog>
 
         {/* Rename or move: one field holding the whole Workspace-relative path, so a rename and a
           move are one action rather than two that differ only in how much of the path changed.
           A folder moves whole, with everything under it. */}
-        <ConfirmModal
+        <FormDialog
           open={renameTarget !== null}
           title={S.files.renameTitle}
           confirmLabel={S.files.renameConfirm}
           cancelLabel={S.common.cancel}
           confirmDisabled={!actionReady(renameTarget) || renameDraft.trim() === ""}
           busy={fileActionBusy}
-          tone="primary"
           onClose={() => setRenameTarget(null)}
           onConfirm={() => void applyRename()}
         >
-          <Input
-            label={S.files.renameLabel}
-            size="sm"
-            value={renameDraft}
-            hint={S.files.renameHint}
-            autoFocus
-            {...noAutofill}
-            onChange={(e) => setRenameDraft(e.target.value)}
-          />
+          <Field>
+            <FieldLabel htmlFor={renameFieldId}>{S.files.renameLabel}</FieldLabel>
+            <Input
+              id={renameFieldId}
+              value={renameDraft}
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby={`${renameFieldId}-hint`}
+              onChange={(e) => setRenameDraft(e.target.value)}
+            />
+            <FieldDescription id={`${renameFieldId}-hint`}>{S.files.renameHint}</FieldDescription>
+          </Field>
           <FileActionVersionNote target={renameTarget} />
-        </ConfirmModal>
+        </FormDialog>
         {/* New text file or folder: a name under the directory it goes in. Enter creates, as the
           button does; a name the server finds taken leaves the dialog open on it. */}
-        <ConfirmModal
+        <FormDialog
           open={createTarget !== null}
           title={createTarget?.kind === "dir" ? S.files.newFolder : S.files.newTextFile}
-          tone="primary"
           confirmLabel={S.files.createConfirm}
           cancelLabel={S.common.cancel}
           confirmDisabled={newEntryName(createName) === ""}
@@ -2834,64 +2619,64 @@ export function WorkspaceBrowser({
           onClose={() => setCreateTarget(null)}
           onConfirm={() => void applyCreate()}
         >
-          <Input
-            label={createTarget?.kind === "dir" ? S.files.newFolderName : S.files.newFileName}
-            size="sm"
-            value={createName}
-            hint={S.files.createHint(dirLabel(createTarget?.dir ?? ""))}
-            autoFocus
-            {...noAutofill}
-            // Typing replaces the stem and keeps the extension (`untitled` of `untitled.txt`).
-            onFocus={(e) => {
-              const input = e.currentTarget;
-              if (input.value === DEFAULT_TEXT_FILE_NAME)
-                input.setSelectionRange(0, stemEnd(input.value));
-            }}
-            onChange={(e) => setCreateName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
-              e.preventDefault();
-              void applyCreate();
-            }}
-          />
-        </ConfirmModal>
-        <ConfirmModal
+          <Field>
+            <FieldLabel htmlFor={createFieldId}>
+              {createTarget?.kind === "dir" ? S.files.newFolderName : S.files.newFileName}
+            </FieldLabel>
+            <Input
+              id={createFieldId}
+              value={createName}
+              autoFocus
+              autoComplete="off"
+              spellCheck={false}
+              aria-describedby={`${createFieldId}-hint`}
+              // Typing replaces the stem and keeps the extension (`untitled` of `untitled.txt`).
+              onFocus={(e) => {
+                const input = e.currentTarget;
+                if (input.value === DEFAULT_TEXT_FILE_NAME)
+                  input.setSelectionRange(0, stemEnd(input.value));
+              }}
+              onChange={(e) => setCreateName(e.target.value)}
+            />
+            <FieldDescription id={`${createFieldId}-hint`}>
+              {S.files.createHint(dirLabel(createTarget?.dir ?? ""))}
+            </FieldDescription>
+          </Field>
+        </FormDialog>
+        <ConfirmDialog
           open={removeTarget !== null}
           title={S.files.deleteTitle}
+          description={S.files.deleteBody(removeTarget === null ? "" : baseName(removeTarget.path))}
           confirmLabel={S.common.delete}
           cancelLabel={S.common.cancel}
           confirmDisabled={removeTarget?.version == null}
           busy={fileActionBusy}
+          destructive
           onClose={() => setRemoveTarget(null)}
           onConfirm={() => void applyDelete()}
         >
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            {S.files.deleteBody(removeTarget === null ? "" : baseName(removeTarget.path))}
-          </p>
           <FileActionVersionNote target={removeTarget} />
-        </ConfirmModal>
+        </ConfirmDialog>
         {/* Write-precondition conflict: the file changed after the editor opened it, so the
           save was refused with nothing written. Cancel keeps the draft and the editor. */}
-        <ConfirmModal
+        <ConfirmDialog
           open={conflict !== null}
           title={S.files.conflictTitle}
-          tone="primary"
+          description={S.files.conflictBody(conflict?.name ?? "")}
           confirmLabel={S.files.overwriteAnyway}
           cancelLabel={S.common.cancel}
           onClose={() => setConflict(null)}
           onConfirm={() => void save({ overwrite: true })}
-        >
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            {S.files.conflictBody(conflict?.name ?? "")}
-          </p>
-        </ConfirmModal>
+        />
 
         {/* Unsaved-changes guard: leaving the edited file, closing the panel, cancelling. */}
-        <ConfirmModal
+        <ConfirmDialog
           open={discardPrompt !== null}
           title={S.files.discardTitle}
+          description={S.files.discardBody(editor !== null ? baseName(editor.path) : "")}
           confirmLabel={S.files.discard}
           cancelLabel={S.common.cancel}
+          destructive
           onClose={() => {
             discardPrompt?.resolve(false);
             setDiscardPrompt(null);
@@ -2900,11 +2685,7 @@ export function WorkspaceBrowser({
             discardPrompt?.resolve(true);
             setDiscardPrompt(null);
           }}
-        >
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            {S.files.discardBody(editor !== null ? baseName(editor.path) : "")}
-          </p>
-        </ConfirmModal>
+        />
       </div>
     </CoveredPane>
   );

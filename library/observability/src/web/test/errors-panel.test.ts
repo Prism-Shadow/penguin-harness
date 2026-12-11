@@ -104,9 +104,8 @@ describe("ErrorsPanel rows", () => {
     };
     const html = render({ items: [folded] });
     expect(html).toContain("×3");
-    expect(html).toContain(
-      `data-tooltip="${S.usage.errorsFirstAt(formatDateTime(folded.firstTs))}"`,
-    );
+    // The first time is read out beside the latest, and shown on hover.
+    expect(html).toContain(S.usage.errorsFirstAt(formatDateTime(folded.firstTs)));
     // The time shown is the latest one.
     expect(html).toContain(formatDateTime(folded.ts));
   });

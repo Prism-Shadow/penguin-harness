@@ -586,6 +586,8 @@ export const zh = {
     title: "终端",
     /** Starts another shell: the terminal panel's "+" and the standalone /terminal page's button. */
     newShell: "新建终端",
+    /** The terminal panel with no shell open yet, above its New terminal button. */
+    noShells: "还没有打开的终端",
     /** The terminal panel's name: its dock tab, its "+" menu row, picker row and launcher entry. */
     shellEntry: "命令行终端",
     /** The terminal panel's strip of shells, for assistive technology. */
@@ -4392,6 +4394,8 @@ export const zh = {
       filter: "筛选",
       showSidebar: "显示侧边栏",
       hideSidebar: "隐藏侧边栏",
+      /** The places sheet on a phone: its title. */
+      sidebar: "侧边栏",
       quickAccess: "常用",
       /** Windows only: the section listing the drives. */
       thisPc: "此电脑",
@@ -5942,6 +5946,8 @@ export const zh = {
     previewTruncated: "内容过大，预览已截断，请下载查看完整文件",
     htmlRendered: "预览",
     htmlSource: "源码",
+    /** The rendered / source switch's accessible name. */
+    viewLabel: "显示方式",
     backToList: "返回列表",
     /** The tree pane: its accessible name and the toolbar toggle's two states. */
     treeLabel: "文件树",
@@ -6113,11 +6119,11 @@ export const zh = {
     /** Spoken by an open round's placeholder while its messages are being read. */
     roundLoading: "正在读取本轮消息",
     zoom: "缩放",
-    zoomReset: "双击复位缩放",
+    zoomReset: "显示整轮",
     zoomOut: "缩小",
     zoomIn: "放大",
     linkHint:
-      "鼠标移到时间线段或消息行即可联动高亮，点击时间线段跳转到对应消息；图例可高亮同类；拖动下方滑块平移/缩放",
+      "鼠标移到时间线段或消息行即可联动高亮，点击时间线段跳转到对应消息；图例可高亮同类。用下方按钮缩放，左右滚动平移。",
     /** The Trace file picker's panel: its title, and how many files it lists. */
     filesTitle: "Trace 文件",
     fileCount: (n: number) => `${n} 个文件`,
@@ -6139,7 +6145,9 @@ export const zh = {
     roundCount: (n: number) => `${n} 轮`,
     /** The navigator's number box: its accessible name and its placeholder. */
     jumpToRound: "跳转到轮次",
-    jumpToRoundPlaceholder: "轮次",
+    jumpToRoundPlaceholder: "轮次编号或提问",
+    /** The navigator's list when nothing answers its field. */
+    noRoundMatch: "没有匹配的轮次",
     /** The panel a round's ring opens, and the name of the button standing in for a ring on a round with no context snapshot. */
     roundReadings: "本轮读数",
   },

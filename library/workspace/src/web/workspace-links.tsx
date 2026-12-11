@@ -9,9 +9,17 @@
  * tickets — renders without it and keeps a new tab for every link. The resolver is memoized on
  * its three inputs: a context change re-renders every link in the transcript, memoized message
  * bodies included, so the callbacks have to be stable.
+ *
+ * It reaches both Markdown renderers a conversation may draw with: the kit's `Markdown`, through
+ * a `MarkdownProvider` whose link adapter applies the behaviour, and — while a conversation still
+ * renders bodies with the UI package's prose — that prose's `ProseLinksProvider`.
  */
 import { useMemo, type ReactNode } from "react";
+import type { Components } from "react-markdown";
+import { MarkdownProvider } from "@prismshadow/penguin-kit";
 
+// p4: transitional — the UI package's prose reads its links from here until no conversation
+// renders with it.
 import { ProseLinksProvider, type ProseLinkResolver } from "@prismshadow/penguin-ui";
 
 import { replyLinkBehavior } from "@prismshadow/penguin-web/internal";
@@ -42,5 +50,23 @@ export function WorkspaceLinksProvider({
       }),
     [workspace, onOpenFile, navigate],
   );
-  return <ProseLinksProvider resolve={resolve}>{children}</ProseLinksProvider>;
+  // The kit's Markdown link, with the conversation's behaviour laid over its own new-tab rule.
+  const components = useMemo<Components>(
+    () => ({
+      a: ({ node: _node, href, children: label, ...props }) => {
+        const behavior = resolve?.(href) ?? {};
+        return (
+          <a href={href} {...props} {...behavior}>
+            {label}
+          </a>
+        );
+      },
+    }),
+    [resolve],
+  );
+  return (
+    <MarkdownProvider components={components}>
+      <ProseLinksProvider resolve={resolve}>{children}</ProseLinksProvider>
+    </MarkdownProvider>
+  );
 }

@@ -1,8 +1,7 @@
 /**
- * The terminal panel's body (「命令行终端」): the conversation's shells as a strip of tabs — the
- * shared panel strip the browser's pages use, so the dock's pills above and these tabs never
- * read as one strip — with a "+" for another shell and a × on each, and the shown shell's screen
- * below.
+ * The terminal panel's body (「命令行终端」): the conversation's shells as the kit's closable tabs
+ * (`Tabs` + `DockHeader` / `DockTabList` / `DockTab` / `DockActions`), a "+" for another shell
+ * among the actions, and the shown shell's screen below.
  *
  * The strip lists exactly the conversation's live shells as the server reports them, on its
  * machine (dock-terminal.ts `ownTerminals`): a shell opened for it on another device shows up
@@ -22,9 +21,25 @@
  * from: its absence from the list says nothing about the shells it holds.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Button, ConfirmModal, GlyphIcon, ICON_SIZE, PanelTabs } from "@prismshadow/penguin-ui";
-import type { PanelTabItem } from "@prismshadow/penguin-ui";
-import { S, NAV_ICONS, useShortcutLabel } from "@prismshadow/penguin-web/internal";
+import { PlusIcon, SquareTerminalIcon } from "lucide-react";
+import {
+  Button,
+  DockActions,
+  DockHeader,
+  DockTab,
+  DockTabList,
+  Empty,
+  EmptyContent,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  Spinner,
+  Tabs,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@prismshadow/penguin-kit";
+import { S, useShortcutLabel } from "@prismshadow/penguin-web/internal";
 import {
   createShell,
   dockVersion,
@@ -39,6 +54,7 @@ import {
 } from "@prismshadow/penguin-library-session/web";
 import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 import { useTerminalChrome } from "./terminal-appearance";
+import { KillShellDialog } from "./terminal-kill-dialog";
 import {
   displayTitle,
   killTerminal,
@@ -68,7 +84,6 @@ function shellLabel(info: TerminalInfo, ordinal: number): string {
  * reattach; xterm refits once the container has real size again).
  */
 function TerminalScreen({ id, active }: { id: string; active: boolean }) {
-  const chrome = useTerminalChrome();
   // Machine-readable connection state on the body root, for tests and tooling — the screen
   // itself is the visible status.
   const viewState = useSyncExternalStore(subscribeTerminalViewStates, () =>
@@ -95,7 +110,7 @@ function TerminalScreen({ id, active }: { id: string; active: boolean }) {
       data-testid="dock-terminal-body"
       data-terminal-id={id}
       data-status={viewState.status}
-      className={`flex min-h-0 flex-1 flex-col overflow-hidden px-2 py-1 ${chrome.surface}`}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background px-2 py-1 text-foreground"
     />
   );
 }
@@ -157,17 +172,10 @@ export function TerminalPanel({
   // A shell's × ends the shell itself (server-side) — an easy mis-click beside its tab, so it
   // confirms first.
   const [confirmKill, setConfirmKill] = useState<{ id: string; label: string } | null>(null);
-  const items: PanelTabItem[] = shells.map((info, index) => ({
+  const items = shells.map((info, index) => ({
     key: info.id,
     label: shellLabel(info, index + 1),
-    // In the tab's own ink, as the dock's tab strip draws its glyphs.
-    icon: (
-      <span aria-hidden className="shrink-0">
-        <GlyphIcon d={NAV_ICONS.terminal} size={ICON_SIZE.inlineGlyph} />
-      </span>
-    ),
     title: `${info.name} — ${info.cwd}`,
-    titleExtra: true,
   }));
   const askKill = (id: string): void => {
     const item = items.find((candidate) => candidate.key === id);
@@ -189,58 +197,100 @@ export function TerminalPanel({
     [active],
   );
 
+  const closeHint =
+    closeShortcut !== null ? `${S.terminal.killShell} (${closeShortcut})` : S.terminal.killShell;
+  const newShell = (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={S.terminal.newShell}
+            data-testid="terminal-new-tab"
+            onClick={() => void createShell(scope)}
+          />
+        }
+      >
+        <PlusIcon />
+      </TooltipTrigger>
+      <TooltipContent>{S.terminal.newShell}</TooltipContent>
+    </Tooltip>
+  );
+
   return (
-    <div data-testid="terminal-panel" className="flex h-full min-h-0 flex-col">
+    <Tabs
+      data-testid="terminal-panel"
+      value={shown}
+      onValueChange={(id: string) => selectTerminal(id, scope)}
+      className={`h-full min-h-0 bg-background text-foreground ${chrome.root.className}`}
+      style={chrome.root.style}
+    >
       {(items.length > 0 || (scope && checkedOwner === owner)) && (
-        <PanelTabs
-          tabs={items}
-          active={shown}
-          onSelect={(id) => selectTerminal(id, scope)}
-          onClose={askKill}
-          onNew={() => void createShell(scope)}
-          listLabel={S.terminal.tabsLabel}
-          newLabel={S.terminal.newShell}
-          closeLabel={S.terminal.killShell}
-          closeHint={
-            closeShortcut !== null
-              ? `${S.terminal.killShell} (${closeShortcut})`
-              : S.terminal.killShell
-          }
-          testIdPrefix="terminal"
-        />
+        <DockHeader>
+          <DockTabList aria-label={S.terminal.tabsLabel}>
+            {items.map((item) => (
+              <Tooltip key={item.key}>
+                {/* The tooltip says what the tab's name cannot: the shell and its folder. */}
+                <TooltipTrigger
+                  render={
+                    <DockTab
+                      value={item.key}
+                      data-testid="terminal-tab"
+                      data-tab-id={item.key}
+                      data-active={item.key === shown}
+                      onClose={() => askKill(item.key)}
+                      closeLabel={closeHint}
+                    />
+                  }
+                >
+                  <SquareTerminalIcon />
+                  <span className="min-w-0 truncate">{item.label}</span>
+                </TooltipTrigger>
+                <TooltipContent>{item.title}</TooltipContent>
+              </Tooltip>
+            ))}
+          </DockTabList>
+          <DockActions>{newShell}</DockActions>
+        </DockHeader>
       )}
       {shown !== null ? (
         <TerminalScreen key={shown} id={shown} active={active} />
       ) : sessionId && checkedOwner !== owner ? (
-        <span role="status" className="m-auto text-sm text-fg-muted">
-          {S.terminal.status.connecting}
-        </span>
+        <Empty className="flex-1">
+          <EmptyHeader>
+            <EmptyMedia>
+              <Spinner />
+            </EmptyMedia>
+            <EmptyTitle>{S.terminal.status.connecting}</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
       ) : scope ? null : (
-        <div className={`flex min-h-0 flex-1 items-center justify-center ${chrome.surface}`}>
-          <Button
-            size="sm"
-            data-testid="terminal-new-tab"
-            disabled={sessionId === null}
-            onClick={() => void createShell(scope)}
-          >
-            {S.terminal.newShell}
-          </Button>
-        </div>
+        <Empty className="flex-1">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <SquareTerminalIcon />
+            </EmptyMedia>
+            <EmptyTitle>{S.terminal.noShells}</EmptyTitle>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button
+              size="sm"
+              data-testid="terminal-new-tab"
+              disabled={sessionId === null}
+              onClick={() => void createShell(scope)}
+            >
+              <PlusIcon />
+              {S.terminal.newShell}
+            </Button>
+          </EmptyContent>
+        </Empty>
       )}
-      <ConfirmModal
-        open={confirmKill !== null}
-        title={S.dock.killConfirmTitle}
-        onClose={() => setConfirmKill(null)}
+      <KillShellDialog
+        shell={confirmKill?.label ?? null}
+        onCancel={() => setConfirmKill(null)}
         onConfirm={killConfirmed}
-        confirmLabel={S.terminal.killShell}
-        cancelLabel={S.common.cancel}
-      >
-        {confirmKill !== null && (
-          <p className="break-words text-sm text-gray-600 dark:text-gray-300">
-            {S.dock.killConfirmBody(confirmKill.label)}
-          </p>
-        )}
-      </ConfirmModal>
-    </div>
+      />
+    </Tabs>
   );
 }

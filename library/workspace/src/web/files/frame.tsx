@@ -1,0 +1,419 @@
+/**
+ * The Files panel's frame, on the kit: whatever a browser of files that reads and edits in place
+ * draws around its tree and its preview. Four pieces, each the caller's to place inside its own
+ * root (which carries its drop handlers and its dialogs):
+ *
+ * - `useFilesLayout` measures the root's own width — a dock may give the panel far less room than
+ *   the window — and decides whether the tree and the preview share the row, with the tree pane's
+ *   width within the bounds that width allows.
+ * - `FilesToolbar` is the one header row: the way back to the tree while one column shows the
+ *   preview, else the tree's show/hide toggle; the path of what is open, read out and not
+ *   navigable (the tree beside it is what navigates), folding its leading crumbs into a "…" so the
+ *   row never wraps; then whatever the open file offers. An open find bar takes the path's place;
+ *   in one column it takes a second line under the row instead, and the path stays. The toggle
+ *   keeps a static accessible name with its state on `aria-pressed` alone; the tooltip swaps.
+ * - `FilesPanes` lays the two out: wide, the tree and the preview share a kit `Resizable` group
+ *   whose divider sets the tree's width in px and whose tree panel collapses to nothing (still
+ *   mounted) while the tree is hidden; narrow, one column holds the tree or the preview. Anything
+ *   the caller draws over both (drop feedback) is its children.
+ * - `FilesAction` / `FilesToggle` are the icon controls every header of the panel uses: one size,
+ *   the name in `aria-label` and in the tooltip, as an icon-only control needs it twice.
+ *
+ * The caller keeps the state — whether the tree is shown, the width the divider was dragged to,
+ * and their persistence — and the words; the frame draws them.
+ */
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+  type Ref,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import {
+  BreadcrumbTrail,
+  Button,
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+  Toggle,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+  cn,
+} from "@prismshadow/penguin-kit";
+import { ChevronLeftIcon, PanelLeftIcon } from "lucide-react";
+import {
+  TREE_MIN_WIDTH,
+  clampTreeWidth,
+  defaultTreeWidth,
+  isNarrowLayout,
+  maxTreeWidth,
+} from "@prismshadow/penguin-web/internal";
+
+/** The width of `ref`, kept current by a ResizeObserver; 0 until the first measurement. */
+export function useMeasuredWidth(ref: RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el === null) return;
+    setWidth(el.getBoundingClientRect().width);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const next = entries[0]?.contentRect.width;
+      if (next !== undefined) setWidth(next);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref]);
+  return width;
+}
+
+/** How a files browser lays out at its measured width. */
+export interface FilesLayout {
+  /** The root's width in px; 0 until measured. */
+  width: number;
+  /** Too narrow for the tree beside the preview: one column holds one of them. */
+  narrow: boolean;
+  /** The tree pane's width on a wide frame: the dragged one, else the default, within bounds. */
+  treeWidth: number;
+  /** The widest the divider may take the tree at this width. */
+  maxTreeWidth: number;
+  /** A dragged width brought within this width's bounds. */
+  clamp: (px: number) => number;
+}
+
+/** Measures `ref` and lays a files browser out at its width, with the tree at `preferredTreeWidth` when it was ever dragged. */
+export function useFilesLayout(
+  ref: RefObject<HTMLElement | null>,
+  preferredTreeWidth: number | null,
+): FilesLayout {
+  const width = useMeasuredWidth(ref);
+  const treeWidth = clampTreeWidth(preferredTreeWidth ?? defaultTreeWidth(width), width);
+  return {
+    width,
+    narrow: isNarrowLayout(width),
+    treeWidth,
+    // Before the first measurement there is no ceiling yet (clampTreeWidth applies none), so the
+    // current width is the honest maximum for that frame.
+    maxTreeWidth: Math.max(maxTreeWidth(width), treeWidth),
+    clamp: (px) => clampTreeWidth(px, width),
+  };
+}
+
+/** An icon action of the panel: its name is its accessible name and its tooltip. */
+export function FilesAction({
+  label,
+  hint,
+  className,
+  render,
+  ...props
+}: Omit<ComponentProps<typeof Button>, "aria-label"> & {
+  label: string;
+  /** The tooltip, when it says more than the name (a shortcut). */
+  hint?: string;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={label}
+            className={cn("shrink-0 text-muted-foreground hover:text-foreground", className)}
+            render={render}
+            {...props}
+          />
+        }
+      />
+      <TooltipContent>{hint ?? label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * An icon action that opens a menu: `trigger` is the menu's trigger part (the kit's
+ * `DropdownMenuTrigger`), which renders the same icon button under the tooltip.
+ */
+export function FilesMenuAction({
+  label,
+  trigger: Trigger,
+  children,
+}: {
+  label: string;
+  trigger: ComponentType<{ render?: ReactElement; children?: ReactNode }>;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Trigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={label}
+                className="shrink-0 text-muted-foreground hover:text-foreground"
+              />
+            }
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** An icon toggle of the panel: pressed is a resting fill; the name stays, the tooltip may swap. */
+export function FilesToggle({
+  label,
+  hint,
+  pressed,
+  onPressedChange,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  pressed: boolean;
+  onPressedChange: (pressed: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Toggle
+            size="sm"
+            aria-label={label}
+            pressed={pressed}
+            onPressedChange={onPressedChange}
+            className="shrink-0"
+          />
+        }
+      >
+        {children}
+      </TooltipTrigger>
+      <TooltipContent>{hint ?? label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** The path of what is open, read out and not navigable; its leading crumbs fold into a "…". */
+export function FilesPath({
+  crumbs,
+  title,
+  className,
+}: {
+  crumbs: readonly string[];
+  /** The whole path, for the strip's accessible description. */
+  title?: string;
+  className?: string;
+}) {
+  return (
+    <BreadcrumbTrail
+      aria-label={title}
+      className={cn("min-w-0 flex-1", className)}
+      items={crumbs.map((label) => ({ label }))}
+    />
+  );
+}
+
+export interface FilesToolbarProps {
+  layout: FilesLayout;
+  /** One column showing the preview: the way back to the tree stands where the toggle would. */
+  previewShown: boolean;
+  onBack: () => void;
+  treeVisible: boolean;
+  onTreeVisibleChange: (visible: boolean) => void;
+  labels: {
+    /** The way back to the tree in one column. */
+    back: string;
+    /** The tree toggle's name, and its tooltip while the tree is hidden. */
+    showTree: string;
+    /** The toggle's tooltip while the tree is shown. */
+    hideTree: string;
+  };
+  /** The path of what is open, root first. */
+  crumbs: readonly string[];
+  /** The whole path. */
+  crumbTitle?: string;
+  /** After the path: what the open file offers. */
+  children?: ReactNode;
+  /** An open find bar: drawn in the path's place, or under the row in one column. */
+  find?: ReactNode;
+}
+
+export function FilesToolbar({
+  layout,
+  previewShown,
+  onBack,
+  treeVisible,
+  onTreeVisibleChange,
+  labels,
+  crumbs,
+  crumbTitle,
+  children,
+  find,
+}: FilesToolbarProps) {
+  const findOpen = find !== undefined && find !== null && find !== false;
+  return (
+    <div className="shrink-0 border-b">
+      <div className="flex min-h-10 flex-nowrap items-center gap-1 px-2 py-1">
+        {layout.narrow && previewShown && (
+          <FilesAction label={labels.back} onClick={onBack}>
+            <ChevronLeftIcon />
+          </FilesAction>
+        )}
+        {!layout.narrow && (
+          <FilesToggle
+            label={labels.showTree}
+            hint={treeVisible ? labels.hideTree : labels.showTree}
+            pressed={treeVisible}
+            onPressedChange={onTreeVisibleChange}
+          >
+            <PanelLeftIcon />
+          </FilesToggle>
+        )}
+        {findOpen && !layout.narrow ? (
+          <div className="flex min-w-0 flex-1">{find}</div>
+        ) : (
+          <FilesPath crumbs={crumbs} title={crumbTitle} className="px-1 text-sm" />
+        )}
+        {children}
+      </div>
+      {findOpen && layout.narrow && <div className="flex px-2 pb-1.5">{find}</div>}
+    </div>
+  );
+}
+
+export interface FilesPanesProps {
+  layout: FilesLayout;
+  /** One column: the tree is what it shows (no file is open). */
+  treeAlone: boolean;
+  treeVisible: boolean;
+  tree: ReactNode;
+  preview: ReactNode;
+  /** The divider's accessible name. */
+  dividerLabel: string;
+  /** A width during a drag or per arrow key, already within bounds. */
+  onTreeWidthChange: (px: number) => void;
+  /** The width to keep once a drag or a key is done with, already within bounds. */
+  onTreeWidthCommit?: (px: number) => void;
+  /** The tree was dragged shut past its narrowest width. */
+  onTreeCollapsed?: () => void;
+  /** Drawn over both panes: drop feedback. */
+  children?: ReactNode;
+}
+
+export function FilesPanes({
+  layout,
+  treeAlone,
+  treeVisible,
+  tree,
+  preview,
+  dividerLabel,
+  onTreeWidthChange,
+  onTreeWidthCommit,
+  onTreeCollapsed,
+  children,
+}: FilesPanesProps) {
+  return (
+    <div className="relative flex min-h-0 flex-1">
+      {layout.narrow ? (
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">{treeAlone ? tree : preview}</div>
+      ) : (
+        <TreeSplit
+          layout={layout}
+          treeVisible={treeVisible}
+          tree={tree}
+          preview={preview}
+          dividerLabel={dividerLabel}
+          onTreeWidthChange={onTreeWidthChange}
+          onTreeWidthCommit={onTreeWidthCommit}
+          onTreeCollapsed={onTreeCollapsed}
+        />
+      )}
+      {children}
+    </div>
+  );
+}
+
+/** The panel handle of the tree pane: collapse and expand it, and resize it. */
+type PanelHandle =
+  NonNullable<ComponentProps<typeof ResizablePanel>["panelRef"]> extends Ref<infer H>
+    ? NonNullable<H>
+    : never;
+
+function TreeSplit({
+  layout,
+  treeVisible,
+  tree,
+  preview,
+  dividerLabel,
+  onTreeWidthChange,
+  onTreeWidthCommit,
+  onTreeCollapsed,
+}: Omit<FilesPanesProps, "treeAlone" | "children">): ReactElement {
+  const panel = useRef<PanelHandle | null>(null);
+  /** The width last reported while the tree was open: what a release keeps. */
+  const lastWidth = useRef(layout.treeWidth);
+  // The toggle drives the panel: hidden collapses it to nothing (the tree stays mounted).
+  useEffect(() => {
+    const handle = panel.current;
+    if (handle === null) return;
+    if (!treeVisible && !handle.isCollapsed()) handle.collapse();
+    else if (treeVisible && handle.isCollapsed()) handle.expand();
+  }, [treeVisible]);
+  // A width the caller clamps afresh (the panel grew narrower) is put back on the panel.
+  useEffect(() => {
+    const handle = panel.current;
+    if (handle === null || !treeVisible || handle.isCollapsed()) return;
+    if (Math.abs(lastWidth.current - layout.treeWidth) > 1) handle.resize(layout.treeWidth);
+  }, [layout.treeWidth, treeVisible]);
+  return (
+    <ResizablePanelGroup
+      orientation="horizontal"
+      className="min-h-0 min-w-0 flex-1"
+      onLayoutChanged={() => {
+        if (treeVisible) onTreeWidthCommit?.(layout.clamp(lastWidth.current));
+      }}
+    >
+      <ResizablePanel
+        id="files-tree"
+        panelRef={panel}
+        defaultSize={treeVisible ? layout.treeWidth : 0}
+        minSize={TREE_MIN_WIDTH}
+        maxSize={layout.maxTreeWidth}
+        collapsible
+        collapsedSize={0}
+        onResize={(size) => {
+          const px = Math.round(size.inPixels);
+          if (px <= 0) {
+            if (treeVisible) onTreeCollapsed?.();
+            return;
+          }
+          lastWidth.current = px;
+          if (Math.abs(px - layout.treeWidth) > 1) onTreeWidthChange(layout.clamp(px));
+        }}
+        // Hidden, the tree stays mounted with what it holds, out of reach of focus and readers.
+        inert={!treeVisible}
+        aria-hidden={!treeVisible || undefined}
+        className="flex min-h-0 flex-col"
+      >
+        {tree}
+      </ResizablePanel>
+      <ResizableHandle withHandle aria-label={dividerLabel} className={treeVisible ? "" : "hidden"} />
+      <ResizablePanel id="files-preview" minSize={0} className="flex min-h-0 min-w-0 flex-col">
+        {preview}
+      </ResizablePanel>
+    </ResizablePanelGroup>
+  );
+}
