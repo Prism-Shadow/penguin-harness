@@ -3,7 +3,9 @@ import {
   subscribeTerminalPanelOffered,
   terminalPanelOffered,
 } from "@prismshadow/penguin-library-session/web";
+// p4: the dock's `glyph` is still path data (slice 3 owns the dock); `icon` is the kit's for it.
 import { ICONS } from "@prismshadow/penguin-ui";
+import { SquareTerminalIcon } from "lucide-react";
 
 import { terminalApiSupported, watchTerminals } from "./terminal-list";
 import { TerminalPanel } from "./terminal-panel";
@@ -20,6 +22,7 @@ export const mainPanelDefinition = {
   id: "terminal",
   label: () => S.terminal.shellEntry,
   glyph: ICONS.terminalWindow,
+  icon: SquareTerminalIcon,
   order: 15,
   defaultPosition: "bottom",
   shortcut: "terminal.toggle",

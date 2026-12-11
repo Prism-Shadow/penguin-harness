@@ -16,8 +16,17 @@
  *   arms it and the next character typed on the soft keyboard consumes it (the composition
  *   happens on the data path in terminal-view.tsx). Tapping again disarms.
  */
-import { GlyphIcon, ICONS, ICON_SIZE } from "@prismshadow/penguin-ui";
-import { useTerminalChrome } from "./terminal-appearance";
+import type { ReactNode } from "react";
+import { Button, Toggle } from "@prismshadow/penguin-kit";
+import {
+  ArrowDownIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ArrowUpIcon,
+  ClipboardPasteIcon,
+  KeyboardIcon,
+  KeyboardOffIcon,
+} from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import { arrowSequence, type ArrowKey, type TerminalModifiers } from "./terminal-keys";
 
@@ -33,7 +42,12 @@ export interface TerminalControl {
   blur(): void;
 }
 
-const ARROW_GLYPH: Record<ArrowKey, string> = { left: "←", up: "↑", down: "↓", right: "→" };
+const ARROW_ICON: Record<ArrowKey, ReactNode> = {
+  left: <ArrowLeftIcon />,
+  up: <ArrowUpIcon />,
+  down: <ArrowDownIcon />,
+  right: <ArrowRightIcon />,
+};
 
 export interface TerminalKeyBarProps {
   control: React.RefObject<TerminalControl | null>;
@@ -43,43 +57,62 @@ export interface TerminalKeyBarProps {
   focused: boolean;
 }
 
-export function TerminalKeyBar({ control, modifiers, onModifiers, focused }: TerminalKeyBarProps) {
-  const chrome = useTerminalChrome();
-  // The caps SHARE the width the way a keyboard row does, rather than each taking what its
-  // label needs: the whole set has to be on screen at once, because a cap that must be
-  // scrolled into view is one nobody finds. `min-w-8` is the floor a finger still hits, and
-  // it is what makes the row overflow (and scroll) on the narrowest phones instead of
-  // squeezing the caps down to slivers.
-  // Shape here, colour from the chrome — and the two tones REPLACE each other rather than
-  // stacking: this app has no class merger, so two border colours on one element resolve by
-  // stylesheet order, not by which was written last. The corner is the theme's.
-  const capShape =
-    "flex h-9 min-w-8 flex-1 basis-0 items-center justify-center rounded-sm border px-1 text-xs font-medium";
+/**
+ * The caps SHARE the width the way a keyboard row does, rather than each taking what its label
+ * needs: the whole set has to be on screen at once, because a cap that must be scrolled into view
+ * is one nobody finds. `min-w-8` is the floor a finger still hits, and it is what makes the row
+ * overflow (and scroll) on the narrowest phones instead of squeezing the caps down to slivers.
+ */
+const capShape = "min-w-8 flex-1 basis-0 px-1 text-xs";
 
+/** Keeps focus (and the soft keyboard) on the terminal — see the file header. */
+const keepFocus = (event: React.MouseEvent) => event.preventDefault();
+
+export function TerminalKeyBar({ control, modifiers, onModifiers, focused }: TerminalKeyBarProps) {
   const send = (data: KeySequence): void => control.current?.send(data);
 
   const cap = (props: {
     testId: string;
     label: string;
     onPress: () => void;
-    children: React.ReactNode;
-    /** Modifier caps only: their armed state, which also makes them toggle buttons. */
-    pressed?: boolean;
+    children: ReactNode;
   }) => (
-    <button
+    <Button
       key={props.testId}
       type="button"
+      variant="outline"
+      size="lg"
       data-testid={props.testId}
       aria-label={props.label}
-      data-tooltip={props.label}
-      {...(props.pressed !== undefined ? { "aria-pressed": props.pressed } : {})}
-      // Keeps focus (and the soft keyboard) on the terminal — see the file header.
-      onMouseDown={(event) => event.preventDefault()}
+      onMouseDown={keepFocus}
       onClick={props.onPress}
-      className={`${capShape} ${props.pressed === true ? chrome.keyCapArmed : chrome.keyCap}`}
+      className={capShape}
     >
       {props.children}
-    </button>
+    </Button>
+  );
+
+  /** A sticky modifier: a toggle, pressed while it waits for the character that consumes it. */
+  const modifier = (props: {
+    testId: string;
+    label: string;
+    pressed: boolean;
+    onPressedChange: (pressed: boolean) => void;
+    children: ReactNode;
+  }) => (
+    <Toggle
+      key={props.testId}
+      variant="outline"
+      size="lg"
+      data-testid={props.testId}
+      aria-label={props.label}
+      pressed={props.pressed}
+      onPressedChange={props.onPressedChange}
+      onMouseDown={keepFocus}
+      className={capShape}
+    >
+      {props.children}
+    </Toggle>
   );
 
   const arrow = (key: ArrowKey) =>
@@ -87,7 +120,7 @@ export function TerminalKeyBar({ control, modifiers, onModifiers, focused }: Ter
       testId: `terminal-key-${key}`,
       label: S.terminal.touchKeys[key],
       onPress: () => send((mode, armed) => arrowSequence(key, armed, mode)),
-      children: <span aria-hidden>{ARROW_GLYPH[key]}</span>,
+      children: ARROW_ICON[key],
     });
 
   return (
@@ -95,8 +128,7 @@ export function TerminalKeyBar({ control, modifiers, onModifiers, focused }: Ter
       role="toolbar"
       aria-label={S.terminal.touchKeys.label}
       data-testid="terminal-key-bar"
-      // A hairline between caps: the row's width is budgeted to the cap, so the gap stays thin.
-      className={`no-scrollbar flex shrink-0 items-center gap-px overflow-x-auto border-t pt-1 ${chrome.border}`}
+      className="no-scrollbar flex shrink-0 items-center gap-1 overflow-x-auto border-t pt-1"
     >
       {cap({
         testId: "terminal-key-esc",
@@ -110,11 +142,11 @@ export function TerminalKeyBar({ control, modifiers, onModifiers, focused }: Ter
         onPress: () => send("\t"),
         children: "Tab",
       })}
-      {cap({
+      {modifier({
         testId: "terminal-key-ctrl",
         label: S.terminal.touchKeys.ctrl,
         pressed: modifiers.ctrl,
-        onPress: () => onModifiers({ ...modifiers, ctrl: !modifiers.ctrl }),
+        onPressedChange: (ctrl) => onModifiers({ ...modifiers, ctrl }),
         children: "Ctrl",
       })}
       {arrow("left")}
@@ -133,27 +165,22 @@ export function TerminalKeyBar({ control, modifiers, onModifiers, focused }: Ter
         testId: "terminal-key-paste",
         label: S.terminal.touchKeys.paste,
         onPress: () => control.current?.paste(),
-        children: <GlyphIcon d={ICONS.clipboard} size={ICON_SIZE.rowLead} />,
+        children: <ClipboardPasteIcon />,
       })}
       {cap({
         testId: "terminal-key-keyboard",
         label: focused ? S.terminal.touchKeys.hideKeyboard : S.terminal.touchKeys.showKeyboard,
         onPress: () => (focused ? control.current?.blur() : control.current?.focus()),
-        children: (
-          <GlyphIcon
-            d={focused ? ICONS.keyboardChevronDown : ICONS.keyboardChevronUp}
-            size={ICON_SIZE.rowLead}
-          />
-        ),
+        children: focused ? <KeyboardOffIcon /> : <KeyboardIcon />,
       })}
       {/* Last on purpose, away from its sibling Ctrl: eleven caps are a hair wider than a
           phone, and this is the one to leave under the fold. Alt on a phone is Alt+. and
           word motion — worth a swipe, not worth a slot ahead of interrupting a command. */}
-      {cap({
+      {modifier({
         testId: "terminal-key-alt",
         label: S.terminal.touchKeys.alt,
         pressed: modifiers.alt,
-        onPress: () => onModifiers({ ...modifiers, alt: !modifiers.alt }),
+        onPressedChange: (alt) => onModifiers({ ...modifiers, alt }),
         children: "Alt",
       })}
     </div>
