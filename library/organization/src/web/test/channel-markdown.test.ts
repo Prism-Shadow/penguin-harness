@@ -35,7 +35,7 @@ describe("channel message Markdown", () => {
     const html = render("## Plan\n\n- one\n- two\n\n| a | b |\n| - | - |\n| 1 | 2 |");
     expect(html).toContain("<h2>Plan</h2>");
     expect(html).toContain("<li>one</li>");
-    expect(html).toContain("<table>");
+    expect(html).toContain("<table");
     expect(html).not.toContain("## Plan");
   });
 
@@ -61,7 +61,7 @@ describe("channel message Markdown", () => {
 describe("mentions inside a message body", () => {
   it("resolves an employee's name and keeps the raw token in the tooltip", () => {
     const html = render("@ceo 先看一下");
-    expect(html).toContain('data-tooltip="@ceo"');
+    expect(html).toContain('data-token="@ceo"');
     expect(html).toContain("@Ada CEO");
     // The title follows the name inside the chip, so the reader sees what the person does.
     expect(html).toContain("(Chief Executive)");
@@ -70,7 +70,7 @@ describe("mentions inside a message body", () => {
 
   it("marks a mention that addresses the reader", () => {
     const html = render("@user:alice 这条是给你的");
-    expect(html).toContain('data-tooltip="@user:alice"');
+    expect(html).toContain('data-token="@user:alice"');
     expect(html).toContain(zh.company.channels.mentionsYou);
   });
 
@@ -83,7 +83,8 @@ describe("mentions inside a message body", () => {
 
   it("leaves a message with no mention as one paragraph", () => {
     const html = render("just a note");
-    expect(html).toBe("<p>just a note</p>");
+    expect(html).toContain("<p>just a note</p>");
+    expect(html.match(/<p>/g)?.length).toBe(1);
   });
 });
 
@@ -97,7 +98,7 @@ describe("typed line breaks", () => {
 
   it("still separates paragraphs on a blank line", () => {
     const html = render("one\n\ntwo");
-    expect(html).toBe("<p>one</p>\n<p>two</p>");
+    expect(html).toContain("<p>one</p><p>two</p>");
   });
 });
 

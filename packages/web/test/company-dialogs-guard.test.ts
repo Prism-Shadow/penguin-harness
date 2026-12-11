@@ -286,7 +286,9 @@ describe("a channel's rename", () => {
     expect(button(en.common.save).disabled).toBe(true);
     await type(field(en.company.channels.nameField), "announcements");
     expect(button(en.common.save).disabled).toBe(false);
-    await pressEscape();
+    // The kit's dialog hears Esc where a key pressed inside it lands.
+    topDialog().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(promptOpen);
     expect(promptOpen()).toBe(true);
     await click(button(en.common.keepEditing));
     await click(button(en.common.save));

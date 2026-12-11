@@ -14,70 +14,100 @@
  * What that channel is stays in the header's "?", said once.
  */
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import type {
   OrgChannelDetail,
   OrgChannelMember,
 } from "@prismshadow/penguin-library-organization/types";
 import {
-  AvatarStack,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Avatar,
+  AvatarFallback,
   Button,
-  ConfirmModal,
-  Dropdown,
-  GlyphIcon,
-  Heading,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
-  InfoPopover,
-  Input,
-  Menu,
-  MenuItem,
-  UserAvatar,
-  menuPanelClass,
-  noAutofill,
-  toastSuccess,
-  usePortalPanel,
-  type AvatarStackItem,
-} from "@prismshadow/penguin-ui";
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Spinner,
+  toast,
+} from "@prismshadow/penguin-kit";
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  DoorOpenIcon,
+  EllipsisIcon,
+  LogOutIcon,
+  PencilIcon,
+  TextIcon,
+  UserPlusIcon,
+} from "lucide-react";
+import { avatarInitial } from "@prismshadow/penguin-ui";
 
 import { api, S, useProject, Truncated, toastApiError } from "@prismshadow/penguin-web/internal";
 
-import { EmployeeAvatar, FACE_PX, useEmployeeAvatarSrc } from "./employee-avatar";
+import { EmployeeAvatar, FACE_PX } from "./employee-avatar";
 import { ChannelTextDialog } from "./channel-dialogs";
-import { channelGlyph } from "./channel-sidebar";
+import { channelIcon, Hint, InfoHint } from "./shared";
 import { channelLabel, inviteCandidates, isAllHands, type InviteCandidate } from "./channel-list";
 
 import { parsePrincipal } from "./principals";
 
 /** Opening a desk session (the open door): the member popover's employee rows, and the org chart's node menu. */
-export const DESK_ICON = ICONS.doorOpen;
+export const DESK_ICON = DoorOpenIcon;
 
 /** Members shown as avatars before the count takes over. */
 const AVATAR_STACK = 3;
 
-const PANEL_WIDTH = 288;
-
-/** One member as an avatar: an employee's tile keyed by its agent id, a person's initial disc. */
-function memberAvatarItem(member: OrgChannelMember): AvatarStackItem {
-  const parsed = parsePrincipal(member.principal);
-  return parsed.kind === "agent"
-    ? { id: parsed.id, name: member.name }
-    : {
-        id: parsed.kind === "user" ? parsed.id : member.principal,
-        name: member.name,
-        kind: "user",
-      };
+/** A person's initial disc, the kit's Avatar with the initial as its fallback. */
+function PersonDisc({ id, name, size }: { id: string; name: string; size: number }) {
+  return (
+    <Avatar className="shrink-0" style={{ width: size, height: size }}>
+      <AvatarFallback className="bg-foreground text-[0.7em] font-semibold text-background">
+        {avatarInitial(name, id)}
+      </AvatarFallback>
+    </Avatar>
+  );
 }
 
 /** One member's avatar: an employee's tile, a person's initial disc. */
 function MemberAvatar({ member, size }: { member: OrgChannelMember; size: number }) {
-  const item = memberAvatarItem(member);
-  if (item.kind === "user") {
-    return <UserAvatar userId={item.id} displayName={item.name} size={size} />;
+  const parsed = parsePrincipal(member.principal);
+  if (parsed.kind === "agent") {
+    return <EmployeeAvatar id={parsed.id} size={size} className="shrink-0 rounded-md" />;
   }
-  return <EmployeeAvatar id={item.id} size={size} className="shrink-0 rounded-md" />;
+  return (
+    <PersonDisc
+      id={parsed.kind === "user" ? parsed.id : member.principal}
+      name={member.name}
+      size={size}
+    />
+  );
+}
+
+/** The first few members as overlapping avatars: an employee's face, a person's initial. */
+function MemberStack({ members }: { members: readonly OrgChannelMember[] }) {
+  return (
+    <span aria-hidden className="flex -space-x-1 *:ring-2 *:ring-background">
+      {members.slice(0, AVATAR_STACK).map((member) => (
+        <MemberAvatar key={member.principal} member={member} size={18} />
+      ))}
+    </span>
+  );
 }
 
 /** The member list: who is in the channel, with an employee's desk session one click away. */
@@ -93,84 +123,58 @@ function MemberPopover({
   openingDesk: string | null;
 }) {
   const [open, setOpen] = useState(false);
-  const pictureOf = useEmployeeAvatarSrc();
-  const { triggerRef, panelRef, position } = usePortalPanel({
-    open,
-    onClose: () => setOpen(false),
-    estimatedHeight: Math.min(320, members.length * 32 + 24),
-    panelWidth: PANEL_WIDTH,
-  });
   const label = `${S.company.channels.memberList} · ${S.company.channels.memberCount(members.length)}`;
   return (
-    <>
-      <button
-        ref={triggerRef}
-        type="button"
-        data-tooltip={label}
-        aria-label={label}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="flex shrink-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-xs text-gray-600 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-100"
+    <Popover open={open} onOpenChange={setOpen}>
+      <Hint label={label}>
+        <PopoverTrigger
+          render={
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={label}
+              className="shrink-0 gap-1.5 px-1.5 text-muted-foreground"
+            />
+          }
+        >
+          {/* The first few only: the count beside the stack already says how many there are. */}
+          <MemberStack members={members} />
+          <span className="text-xs tabular-nums">
+            {S.company.channels.memberCount(members.length)}
+          </span>
+        </PopoverTrigger>
+      </Hint>
+      <PopoverContent
+        align="end"
+        aria-label={S.company.channels.memberList}
+        className="max-h-[60vh] w-72 overflow-y-auto p-1"
       >
-        {/* The first few only: the count beside the stack already says how many there are. */}
-        <AvatarStack
-          items={members.slice(0, AVATAR_STACK).map((member) => {
-            const item = memberAvatarItem(member);
-            const src = item.kind === "user" ? undefined : pictureOf(item.id);
-            return src === undefined ? item : { ...item, src };
-          })}
-          size={ICON_SIZE.groupHeaderAvatar}
-        />
-        <span className="tabular-nums">{S.company.channels.memberCount(members.length)}</span>
-      </button>
-      {open &&
-        position &&
-        createPortal(
-          <div
-            ref={panelRef}
-            role="dialog"
-            aria-label={S.company.channels.memberList}
-            style={{
-              position: "fixed",
-              top: position.topPx,
-              bottom: position.bottomPx,
-              left: position.left,
-              width: PANEL_WIDTH,
-            }}
-            className={`${menuPanelClass} z-popover max-h-[60vh]`}
-          >
-            {members.length === 0 ? (
-              <p className="px-2.5 py-1.5 text-xs text-gray-400 dark:text-gray-500">
-                {S.company.channels.memberCount(0)}
-              </p>
-            ) : (
-              members.map((m) => (
-                <div
-                  key={m.principal}
-                  className={`flex items-center ${ICON_GAP.row} px-2.5 py-1.5 text-xs`}
+        {members.length === 0 ? (
+          <p className="px-2 py-1.5 text-xs text-muted-foreground">
+            {S.company.channels.memberCount(0)}
+          </p>
+        ) : (
+          members.map((m) => (
+            <div key={m.principal} className="flex items-center gap-2 px-2 py-1 text-sm">
+              <MemberAvatar member={m} size={FACE_PX.row} />
+              <Truncated text={m.name} className="min-w-0 flex-1" />
+              {m.kind === "agent" && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="shrink-0"
+                  disabled={openingDesk !== null}
+                  onClick={() => onOpenDesk(m.principal)}
                 >
-                  <MemberAvatar member={m} size={FACE_PX.row} />
-                  <Truncated text={m.name} className="min-w-0 flex-1" />
-                  {m.kind === "agent" && (
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className="shrink-0"
-                      disabled={openingDesk !== null}
-                      onClick={() => onOpenDesk(m.principal)}
-                      leading={<GlyphIcon d={DESK_ICON} size={ICON_SIZE.inlineGlyph} />}
-                    >
-                      {S.company.openDesk}
-                    </Button>
-                  )}
-                </div>
-              ))
-            )}
-          </div>,
-          document.body,
+                  {openingDesk === m.principal ? <Spinner /> : <DoorOpenIcon />}
+                  {S.company.openDesk}
+                </Button>
+              )}
+            </div>
+          ))
         )}
-    </>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -190,62 +194,58 @@ function InvitePicker({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <Dropdown
+    <Popover
       open={open}
-      setOpen={(v) => {
+      onOpenChange={(v) => {
         setOpen(v);
         if (!v) onQuery("");
       }}
-      portal={{ direction: "down", align: "right" }}
-      menuClass="w-72"
-      className="shrink-0"
-      button={
-        <Button size="sm" onClick={() => setOpen(!open)} disabled={busy}>
-          {S.company.channels.invite}
-        </Button>
-      }
     >
-      <div role="dialog" aria-label={S.company.channels.inviteTitle}>
-        <div className="px-2 pb-1 pt-1.5">
-          <Input
-            size="sm"
+      <PopoverTrigger
+        render={<Button variant="outline" size="sm" className="shrink-0" disabled={busy} />}
+      >
+        <UserPlusIcon />
+        {S.company.channels.invite}
+      </PopoverTrigger>
+      <PopoverContent align="end" aria-label={S.company.channels.inviteTitle} className="w-72 p-0">
+        {/* The candidates are filtered by inviteCandidates (names and ids, any script), so the
+            command list keeps its own filter off and only lends the keyboard. */}
+        <Command shouldFilter={false}>
+          <CommandInput
             value={query}
+            onValueChange={onQuery}
             aria-label={S.company.channels.inviteSearch}
             placeholder={S.company.channels.inviteSearch}
-            {...noAutofill}
-            onChange={(e) => onQuery(e.target.value)}
+            autoComplete="off"
+            data-1p-ignore
           />
-        </div>
-        <div className="max-h-64 overflow-y-auto">
-          {candidates.length === 0 ? (
-            <p className="px-2.5 py-1.5 text-xs text-gray-400 dark:text-gray-500">
-              {S.company.channels.inviteEmpty}
-            </p>
-          ) : (
-            candidates.map((c) => (
-              <MenuItem
+          <CommandList className="max-h-64">
+            <CommandEmpty>{S.company.channels.inviteEmpty}</CommandEmpty>
+            {candidates.map((c) => (
+              <CommandItem
                 key={c.principal}
-                density="sm"
+                value={c.principal}
                 disabled={busy}
                 onSelect={() => {
                   setOpen(false);
                   onQuery("");
                   onPick(c);
                 }}
-                glyph={
-                  <MemberAvatar
-                    member={{ principal: c.principal, name: c.name, kind: c.kind }}
-                    size={FACE_PX.row}
-                  />
-                }
-                label={c.name}
-                trailing={c.detail ?? (c.kind === "user" ? S.company.channels.members : "")}
-              />
-            ))
-          )}
-        </div>
-      </div>
-    </Dropdown>
+              >
+                <MemberAvatar
+                  member={{ principal: c.principal, name: c.name, kind: c.kind }}
+                  size={FACE_PX.row}
+                />
+                <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                <span className="shrink-0 text-xs text-muted-foreground">
+                  {c.detail ?? (c.kind === "user" ? S.company.channels.members : "")}
+                </span>
+              </CommandItem>
+            ))}
+          </CommandList>
+        </Command>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -293,7 +293,7 @@ export function ChannelHeader({
 
   if (detail === null) {
     return (
-      <div className="flex h-12 shrink-0 items-center border-b border-gray-200 px-3 md:px-4 dark:border-gray-800" />
+      <div className="flex h-12 shrink-0 items-center border-b border-border px-3 md:px-4" />
     );
   }
 
@@ -330,7 +330,7 @@ export function ChannelHeader({
       await api.addOrgChannelMember(projectId, orgId, detail.channelId, {
         principal: candidate.principal,
       });
-      toastSuccess(S.company.channels.invited(candidate.name));
+      toast.success(S.company.channels.invited(candidate.name));
       onChanged();
     } catch (e) {
       toastApiError(e);
@@ -344,7 +344,7 @@ export function ChannelHeader({
     try {
       await api.removeOrgChannelMember(projectId, orgId, detail.channelId, principal);
       setLeaveOpen(false);
-      toastSuccess(S.company.channels.left);
+      toast.success(S.company.channels.left);
       onChanged();
     } catch (e) {
       toastApiError(e);
@@ -358,7 +358,7 @@ export function ChannelHeader({
     try {
       await api.patchOrgChannel(projectId, orgId, detail.channelId, { archived });
       setArchiveOpen(false);
-      toastSuccess(archived ? S.company.channels.archived : S.company.channels.unarchived);
+      toast.success(archived ? S.company.channels.archived : S.company.channels.unarchived);
       onChanged();
     } catch (e) {
       toastApiError(e);
@@ -371,51 +371,45 @@ export function ChannelHeader({
     await api.patchOrgChannel(projectId, orgId, detail.channelId, body);
     setRenameOpen(false);
     setPurposeOpen(false);
-    toastSuccess(S.common.saved);
+    toast.success(S.common.saved);
     onChanged();
   };
 
+  const Glyph = channelIcon(detail.channelId);
   return (
     <>
-      <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-gray-200 px-3 py-1.5 md:px-4 dark:border-gray-800">
-        <div className="flex min-w-0 flex-1 items-baseline gap-x-3 gap-y-1">
+      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-3 py-1.5 md:px-4">
+        <div className="flex min-w-0 flex-1 items-center gap-x-3 gap-y-1">
           {/* The name is a direct child of the heading, with the "?" right after it — the
-              anchoring every other title in the app uses (OrgPage's own header included), and
-              what test/disclosure-anchor.test.ts reads. The page's one h1, set on the h4 rung:
-              a header row's title, not a page's display title. The row clips rather than wraps:
-              the server caps a channel name at 100 characters and the tooltip carries it whole. */}
-          <Heading
-            level={4}
-            as="h1"
-            data-tooltip={label}
-            className={`flex min-w-0 items-center overflow-hidden whitespace-nowrap ${ICON_GAP.row}`}
-          >
-            <span className="shrink-0 text-gray-400 dark:text-gray-500">
-              <GlyphIcon d={channelGlyph(detail.channelId)} size={FACE_PX.row} />
-            </span>
-            {label}
+              anchoring every other title in the app uses (OrgPage's own header included). The
+              page's one h1, at a header row's size rather than a page's display title. The row
+              clips rather than wraps: the server caps a channel name at 100 characters and the
+              hint carries it whole. */}
+          <h1 className="flex min-w-0 items-center gap-1.5 text-base font-semibold whitespace-nowrap">
+            <Glyph aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            <Hint label={label}>
+              <span className="min-w-0 truncate">{label}</span>
+            </Hint>
             {/* Two paragraphs, not one string per channel kind: what a hop is has to be
-                readable here as well as from a relay chip's tooltip, and only the first half
+                readable here as well as from a relay chip's hint, and only the first half
                 differs between the all-hands channel and an invited one. */}
-            <InfoPopover label={label}>
+            <InfoHint label={label}>
               <span className="block">
                 {allHands ? S.company.channels.allHandsInfo : S.company.channels.channelInfo}
               </span>
               <span className="mt-1.5 block">{S.company.channels.hopSummary}</span>
-            </InfoPopover>
-          </Heading>
+            </InfoHint>
+          </h1>
           {/* The purpose reads as a subtitle on the same line, so the header stays one row. */}
           {purpose !== null && (
-            <span
-              data-tooltip={purpose}
-              data-tooltip-content="text"
-              className="hidden min-w-0 flex-1 truncate text-xs text-gray-500 sm:block dark:text-gray-400"
-            >
-              {purpose}
-            </span>
+            <Hint label={purpose}>
+              <span className="hidden min-w-0 flex-1 truncate text-xs text-muted-foreground sm:block">
+                {purpose}
+              </span>
+            </Hint>
           )}
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           <MemberPopover
             members={detail.members}
             onOpenDesk={(principal) => void openDesk(principal)}
@@ -435,86 +429,62 @@ export function ChannelHeader({
             />
           )}
           {!allHands && detail.isMember && !detail.archived && (
-            <Button size="sm" disabled={busy} onClick={() => setLeaveOpen(true)}>
-              <span className={`flex items-center ${ICON_GAP.tight}`}>
-                <GlyphIcon d={ICONS.signOut} size={ICON_SIZE.inlineGlyph} />
-                {S.company.channels.leave}
-              </span>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => setLeaveOpen(true)}>
+              <LogOutIcon />
+              {S.company.channels.leave}
             </Button>
           )}
-          <Dropdown
-            open={menuOpen}
-            setOpen={setMenuOpen}
-            portal={{ direction: "down", align: "right" }}
-            menuClass="w-44"
-            className="shrink-0"
-            button={
-              <button
-                type="button"
-                data-tooltip={S.company.channels.channelMenu}
-                aria-label={`${S.company.channels.channelMenu}: ${label}`}
-                aria-haspopup="menu"
-                aria-expanded={menuOpen}
-                onClick={() => setMenuOpen(!menuOpen)}
-                className="flex h-7 w-7 items-center justify-center rounded text-gray-400 transition-colors duration-150 hover:bg-gray-100 hover:text-gray-700 dark:text-gray-500 dark:hover:bg-gray-800 dark:hover:text-gray-200"
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <Hint label={S.company.channels.channelMenu}>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`${S.company.channels.channelMenu}: ${label}`}
+                    className="text-muted-foreground"
+                  />
+                }
               >
-                <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.iconButton} filled />
-              </button>
-            }
-          >
-            <Menu density="sm">
+                <EllipsisIcon />
+              </DropdownMenuTrigger>
+            </Hint>
+            <DropdownMenuContent align="end" className="w-48">
               {!detail.archived && (
                 <>
-                  <MenuItem
-                    glyph={ICONS.pencil}
-                    label={S.company.channels.rename}
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      setRenameOpen(true);
-                    }}
-                  />
-                  <MenuItem
-                    glyph={ICONS.textLines}
-                    label={S.company.channels.editPurpose}
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      setPurposeOpen(true);
-                    }}
-                  />
+                  <DropdownMenuItem onSelect={() => setRenameOpen(true)}>
+                    <PencilIcon />
+                    {S.company.channels.rename}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => setPurposeOpen(true)}>
+                    <TextIcon />
+                    {S.company.channels.editPurpose}
+                  </DropdownMenuItem>
                 </>
               )}
               {/* Archiving is a people-only action, and the Web App's caller is always a
                   person — an employee reaches channels through the CLI. */}
               {!allHands &&
                 (detail.archived ? (
-                  <MenuItem
-                    glyph={ICONS.archiveRestore}
-                    label={S.company.channels.unarchive}
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      void setArchived(false);
-                    }}
-                  />
+                  <DropdownMenuItem onSelect={() => void setArchived(false)}>
+                    <ArchiveRestoreIcon />
+                    {S.company.channels.unarchive}
+                  </DropdownMenuItem>
                 ) : (
-                  <MenuItem
-                    glyph={ICONS.archive}
-                    label={S.company.channels.archive}
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      setArchiveOpen(true);
-                    }}
-                  />
+                  <DropdownMenuItem onSelect={() => setArchiveOpen(true)}>
+                    <ArchiveIcon />
+                    {S.company.channels.archive}
+                  </DropdownMenuItem>
                 ))}
-            </Menu>
-            {/* The all-hands channel simply has no archive row; one short line says why it is
-                missing. What that channel IS belongs to the header's "?", and repeating the
-                whole paragraph here made a menu out of an explanation. */}
-            {allHands && detail.archived === false && (
-              <p className="px-2.5 py-1.5 text-xs text-fg-subtle">
-                {S.company.channels.allHandsNoArchive}
-              </p>
-            )}
-          </Dropdown>
+              {/* The all-hands channel simply has no archive row; one short line says why it is
+                  missing. What that channel IS belongs to the header's "?". */}
+              {allHands && detail.archived === false && (
+                <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                  {S.company.channels.allHandsNoArchive}
+                </p>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
 
@@ -537,32 +507,66 @@ export function ChannelHeader({
         onClose={() => setPurposeOpen(false)}
         onSubmit={(value) => patchText({ purpose: value })}
       />
-      <ConfirmModal
+      <ConfirmAction
         open={leaveOpen}
         title={S.company.channels.leaveTitle}
-        confirmLabel={S.company.channels.leave}
-        cancelLabel={S.common.cancel}
+        body={S.company.channels.leaveConfirm(label)}
+        action={S.company.channels.leave}
         busy={busy}
-        onClose={() => (busy ? undefined : setLeaveOpen(false))}
+        onClose={() => setLeaveOpen(false)}
         onConfirm={() => void leave(me)}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.company.channels.leaveConfirm(label)}
-        </p>
-      </ConfirmModal>
-      <ConfirmModal
+      />
+      <ConfirmAction
         open={archiveOpen}
         title={S.company.channels.archiveTitle}
-        confirmLabel={S.company.channels.archive}
-        cancelLabel={S.common.cancel}
+        body={S.company.channels.archiveConfirm(label)}
+        action={S.company.channels.archive}
         busy={busy}
-        onClose={() => (busy ? undefined : setArchiveOpen(false))}
+        onClose={() => setArchiveOpen(false)}
         onConfirm={() => void setArchived(true)}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.company.channels.archiveConfirm(label)}
-        </p>
-      </ConfirmModal>
+      />
     </>
+  );
+}
+
+/** A question before leaving or archiving: the kit's AlertDialog, held open while the write runs. */
+function ConfirmAction({
+  open,
+  title,
+  body,
+  action,
+  busy,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean;
+  title: string;
+  body: string;
+  action: string;
+  busy: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !busy) onClose();
+      }}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogDescription>{body}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogAction variant="destructive" disabled={busy} onClick={onConfirm}>
+            {busy && <Spinner />}
+            {action}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

@@ -1,10 +1,14 @@
 /**
  * A channel's composer: a growing textarea (Enter sends, Shift+Enter breaks the line, an
- * IME's accepting Enter never sends), the send button, and the `@` autocomplete — a portaled
- * panel above the box (through Dropdown's portal, so no ancestor's overflow clips it) listing
+ * IME's accepting Enter never sends), the send button, and the `@` autocomplete — a listbox
+ * panel standing above the box, drawn as the kit's popover surface, listing
  * the channel's own members — employees with their titles, then people, then everyone —
  * ranked against what was typed (by id or by name), walked with the arrow keys and picked with
- * Enter or Tab. Escape dismisses the panel for that token until it changes.
+ * Enter or Tab. Escape, or leaving the box, dismisses the panel for that token until it changes.
+ *
+ * The panel is composed rather than the kit's Popover: the kit's overlays move focus into
+ * themselves, and here the focus must stay in the box while the walk is the box's own
+ * (aria-activedescendant).
  *
  * A pick writes the name the message will render (`@Ada Lovelace`), not the id the server
  * resolves: the draft tracks each picked mention as a range and the send converts it back
@@ -53,14 +57,8 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 
-import {
-  Button,
-  Dropdown,
-  ICON_GAP,
-  MenuLabel,
-  noAutofill,
-  WallpaperSurface,
-} from "@prismshadow/penguin-ui";
+import { Button, Spinner } from "@prismshadow/penguin-kit";
+import { SendHorizontalIcon } from "lucide-react";
 import { S, fitTextarea } from "@prismshadow/penguin-web/internal";
 
 import { PrincipalChip } from "./shared";
@@ -109,7 +107,7 @@ const MAX_BOX_PX = 160;
  * difference in padding, border, font or line height would wrap the two differently and slide
  * the tint off its name.
  */
-const BOX_METRICS = "rounded-md border px-3 py-[9px] text-sm leading-5";
+const BOX_METRICS = "rounded-lg border px-3 py-[9px] text-sm leading-5";
 
 /**
  * The native events React's onSelect reports for a selection a pointer made: it holds the event
@@ -299,6 +297,13 @@ export function ChannelComposer({
 
   const onKeyDown = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (panelOpen) {
+      // The panel's own Esc layer: it closes the panel and nothing behind it.
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setDismissed(tokenKey);
+        return;
+      }
       if (e.key === "ArrowDown") {
         e.preventDefault();
         setHighlight((h) => (h + 1) % suggestions.length);
@@ -358,22 +363,53 @@ export function ChannelComposer({
   );
 
   return (
-    <div className="shrink-0 border-t border-gray-200 pt-3 dark:border-gray-800">
-      <div className={`flex items-end ${ICON_GAP.menu}`}>
-        <Dropdown
-          className="min-w-0 flex-1"
-          open={panelOpen}
-          setOpen={(v) => {
-            if (!v) setDismissed(tokenKey);
-          }}
-          portal={{ direction: "up", align: "left" }}
-          menuClass="w-80"
-          focusOnOpen={false}
-          button={
-            <WallpaperSurface
-              variant="panel"
-              className="relative rounded-md bg-white dark:bg-gray-900"
-            >
+    <div className="shrink-0 border-t border-border pt-3">
+      <div className="flex items-end gap-2">
+        <div className="relative min-w-0 flex-1">
+            {panelOpen && (
+              <div
+                id={listId}
+                role="listbox"
+                aria-label={S.company.channels.mentionPanel}
+                className="pk-dropdown-menu-content absolute bottom-full left-0 z-50 mb-1 max-h-72 w-80 max-w-full overflow-y-auto"
+              >
+                {rows.map(({ c, i, head }) => (
+                  <div key={c.principal}>
+                    {head && (
+                      <div className="px-2 py-1.5 text-xs font-medium text-muted-foreground">
+                        {kindTitle(c.kind)}
+                      </div>
+                    )}
+                    {/* An option, not a menu item: the row must not take focus from the box
+                        (mouse-down is swallowed) and the walk is the box's own. */}
+                    <button
+                      type="button"
+                      role="option"
+                      id={`${listId}-${c.principal}`}
+                      aria-selected={i === highlight}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => setHighlight(i)}
+                      onClick={() => pick(c)}
+                      className={`flex w-full items-center justify-between gap-3 rounded-md px-2 py-1.5 text-left text-sm ${
+                        i === highlight ? "bg-accent text-accent-foreground" : ""
+                      }`}
+                    >
+                      <span className="min-w-0 truncate">
+                        <PrincipalChip principal={c.principal} names={names} />
+                      </span>
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {c.kind === "all"
+                          ? S.company.channels.mentionAllDesc
+                          : c.kind === "employee"
+                            ? (c.detail ?? "")
+                            : ""}
+                      </span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="relative rounded-lg bg-background">
               <div
                 ref={layerRef}
                 aria-hidden
@@ -384,7 +420,7 @@ export function ChannelComposer({
                     <span
                       key={i}
                       data-mention=""
-                      className="rounded-sm bg-gray-200 ring-2 ring-gray-200 dark:bg-gray-700 dark:ring-gray-700"
+                      className="rounded-sm bg-foreground/10 ring-2 ring-foreground/10"
                     >
                       {seg.text}
                     </span>
@@ -408,7 +444,11 @@ export function ChannelComposer({
                   panelOpen && active ? `${listId}-${active.principal}` : undefined
                 }
                 disabled={sending}
-                {...noAutofill}
+                autoComplete="off"
+                data-1p-ignore
+                onBlur={() => {
+                  if (panelOpen) setDismissed(tokenKey);
+                }}
                 onChange={(e) => {
                   const value = e.target.value;
                   // The end of the selection: an undo, a redo or a drop leaves what it inserted
@@ -469,53 +509,18 @@ export function ChannelComposer({
                 onDrop={(e) => expectClip("insertFromDrop", e.dataTransfer)}
                 onScroll={syncLayer}
                 onKeyDown={onKeyDown}
-                className={`relative block max-h-40 min-h-10 w-full resize-none border-gray-300 bg-transparent placeholder:text-gray-400 focus:border-gray-500 focus:outline-none focus:ring-2 focus:ring-gray-400/30 disabled:opacity-60 dark:border-gray-700 dark:placeholder:text-gray-500 ${BOX_METRICS}`}
+                className={`relative block max-h-40 min-h-10 w-full resize-none border-input bg-transparent placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/30 focus:outline-none disabled:opacity-60 dark:bg-input-fill/30 ${BOX_METRICS}`}
               />
-            </WallpaperSurface>
-          }
-        >
-          <div id={listId} role="listbox" aria-label={S.company.channels.mentionPanel}>
-            {rows.map(({ c, i, head }) => (
-              <div key={c.principal}>
-                {head && <MenuLabel>{kindTitle(c.kind)}</MenuLabel>}
-                {/* An option rather than a MenuItem: the row must not take focus from the box
-                    (mouse-down is swallowed) and the walk is the box's own. Its inset is the menu
-                    rows', so it lines up under the group's label. */}
-                <button
-                  type="button"
-                  role="option"
-                  id={`${listId}-${c.principal}`}
-                  aria-selected={i === highlight}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onMouseEnter={() => setHighlight(i)}
-                  onClick={() => pick(c)}
-                  className={`flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-xs transition-colors duration-150 ${
-                    i === highlight ? "bg-line-muted" : ""
-                  }`}
-                >
-                  <span className="min-w-0 truncate">
-                    <PrincipalChip principal={c.principal} names={names} />
-                  </span>
-                  <span className="shrink-0 text-xs text-fg-subtle">
-                    {c.kind === "all"
-                      ? S.company.channels.mentionAllDesc
-                      : c.kind === "employee"
-                        ? (c.detail ?? "")
-                        : ""}
-                  </span>
-                </button>
-              </div>
-            ))}
-          </div>
-        </Dropdown>
+            </div>
+        </div>
         {/* `items-end` on the row plus a fixed height here: the button stays welded to the
             box's bottom edge as the box grows for a multi-line draft. */}
         <Button
-          variant="primary"
           className="h-10 shrink-0"
           disabled={sending || text.trim() === ""}
           onClick={() => void send()}
         >
+          {sending ? <Spinner /> : <SendHorizontalIcon />}
           {S.company.channels.send}
         </Button>
       </div>

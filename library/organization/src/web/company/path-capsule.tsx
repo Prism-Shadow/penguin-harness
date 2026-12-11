@@ -5,9 +5,9 @@
  * Markdown (`PathMarkdown`) and in plain text (`PathText`). The stored text is never rewritten:
  * the capsule is only how it is drawn.
  *
- * The copy follows the app's one copy affordance (copy-button.tsx): optimistic write, the
- * feedback shown at the control as the glyph swapping to the check and the tooltip flipping to
- * "copied", and a live region beside it for screen readers.
+ * The copy follows the kit's copy affordance (CopyButton's useCopyToClipboard): the glyph swaps
+ * to the check and the hint flips to "copied" once the text has reached the clipboard, and a
+ * live region beside it says so to screen readers.
  *
  * In Markdown the pass works on the mdast the shared pipeline produced, so everything the
  * parser already decided holds: a path inside a fenced block or a link's label stays as it is,
@@ -22,17 +22,15 @@
 import { useMemo, type ReactNode } from "react";
 
 import type { Components, Options } from "react-markdown";
-import {
-  CopiedStatus,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Md,
-  MdExtensionsProvider,
-  useCopied,
-} from "@prismshadow/penguin-ui";
+import { Markdown, MarkdownProvider, useCopyToClipboard } from "@prismshadow/penguin-kit";
+import { CheckIcon, FileIcon, FolderIcon } from "lucide-react";
+// p4: the conversation bodies an organization's desk draws are still the UI package's Md (the
+// chat's slice moves them); its extension provider is what reaches them until then.
+import { MdExtensionsProvider } from "@prismshadow/penguin-ui";
 import type { MdExtensions } from "@prismshadow/penguin-ui";
-import { S, STAT_ICONS } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+
+import { Hint } from "./shared";
 
 import {
   codePath,
@@ -47,28 +45,26 @@ import { chatPath } from "./temp-session";
 
 /** One data path as a capsule, reading `label` when the writer named it. */
 export function PathCapsule({ path, label }: { path: string; label?: string }) {
-  const { copied, flash } = useCopied();
-  const glyph = copied ? STAT_ICONS.check : pathKind(path) === "file" ? ICONS.file : ICONS.folder;
+  const { copied, copy } = useCopyToClipboard();
+  const Glyph = copied ? CheckIcon : pathKind(path) === "file" ? FileIcon : FolderIcon;
   return (
     <>
-      <button
-        type="button"
-        data-tooltip={copied ? S.common.copied : S.company.pathCapsule.hint(path)}
-        data-tooltip-extra
-        aria-label={S.company.pathCapsule.copy(path)}
-        onClick={() => flash(path)}
-        // Baseline-aligned on the label, so the capsule sits on the sentence's line; the glyph
-        // centres itself instead of dragging the baseline down to its own bottom edge.
-        className="inline-flex max-w-full items-baseline gap-1 rounded bg-gray-100 px-1 text-gray-700 transition-colors duration-150 hover:bg-gray-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-400/40 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
-      >
-        <GlyphIcon
-          d={glyph}
-          size={ICON_SIZE.inlineGlyph}
-          className="self-center text-gray-500 dark:text-gray-400"
-        />
-        <span className="min-w-0 truncate">{label ?? pathLabel(path)}</span>
-      </button>
-      <CopiedStatus copied={copied} />
+      <Hint label={copied ? S.common.copied : S.company.pathCapsule.hint(path)}>
+        <button
+          type="button"
+          aria-label={S.company.pathCapsule.copy(path)}
+          onClick={() => void copy(path)}
+          // Baseline-aligned on the label, so the capsule sits on the sentence's line; the glyph
+          // centres itself instead of dragging the baseline down to its own bottom edge.
+          className="inline-flex max-w-full items-baseline gap-1 rounded-sm bg-muted px-1 text-foreground transition-colors duration-150 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+        >
+          <Glyph aria-hidden className="size-3 shrink-0 self-center text-muted-foreground" />
+          <span className="min-w-0 truncate">{label ?? pathLabel(path)}</span>
+        </button>
+      </Hint>
+      <span aria-live="polite" aria-atomic="true" className="sr-only">
+        {copied ? S.common.copied : ""}
+      </span>
     </>
   );
 }
@@ -240,7 +236,7 @@ function CapsuleNode({ children, ...props }: { children?: ReactNode; "data-label
 /** The element the pass produces, drawn as the capsule: for a surface that runs the pass itself. */
 export const PATH_COMPONENTS: Components = { [CAPSULE_TAG]: CapsuleNode };
 
-/** Markdown with its data paths drawn as capsules. The caller supplies the `md-body` container. */
+/** Markdown (the kit's) with its data paths drawn as capsules. */
 export function PathMarkdown({ text, scope }: { text: string; scope: PathScope }) {
   const { projectId } = scope;
   // A fresh plugin list is a new processor for react-markdown, so it is rebuilt only when the
@@ -249,7 +245,11 @@ export function PathMarkdown({ text, scope }: { text: string; scope: PathScope }
     () => [[remarkPathCapsules, { projectId }]],
     [projectId],
   );
-  return <Md text={text} extraPlugins={plugins} components={PATH_COMPONENTS} />;
+  return (
+    <Markdown size="sm" remarkPlugins={plugins} components={PATH_COMPONENTS}>
+      {text}
+    </Markdown>
+  );
 }
 
 /**
@@ -271,5 +271,11 @@ export function PathCapsulesProvider({
     }),
     [projectId],
   );
-  return <MdExtensionsProvider extensions={extensions}>{children}</MdExtensionsProvider>;
+  const plugins = extensions.plugins as NonNullable<Options["remarkPlugins"]>;
+  // Both renderers: the kit's Markdown below, and the UI package's Md the chat still draws.
+  return (
+    <MarkdownProvider remarkPlugins={plugins} components={PATH_COMPONENTS}>
+      <MdExtensionsProvider extensions={extensions}>{children}</MdExtensionsProvider>
+    </MarkdownProvider>
+  );
 }

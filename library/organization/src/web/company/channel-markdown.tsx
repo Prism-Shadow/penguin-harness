@@ -25,8 +25,10 @@
 import { createContext, useContext, useMemo, type ReactNode } from "react";
 
 import type { Components, Options } from "react-markdown";
-import { Md } from "@prismshadow/penguin-ui";
-import { S, toneSurface } from "@prismshadow/penguin-web/internal";
+import { Markdown } from "@prismshadow/penguin-kit";
+import { S } from "@prismshadow/penguin-web/internal";
+
+import { Hint } from "./shared";
 
 import { PATH_COMPONENTS, remarkPathCapsules } from "./path-capsule";
 import {
@@ -153,10 +155,9 @@ export function ChannelReaderProvider({
 
 /**
  * A mention as a chip: the resolved name after the `@` — and the employee's title after it, a
- * tone lighter, when there is one to say — with the raw token in the tooltip;
- * attention-toned when it addresses the reader. The ordinary chip sits one step deeper than
- * the app's usual grey fill, because the bubble it is printed on is that grey (the neutral
- * surface of the package's `ChannelBubble`) and a chip the colour of its background is not a chip.
+ * tone lighter, when there is one to say — with the raw token in the hint; warning-toned when it
+ * addresses the reader (it waits on them). The ordinary chip sits one step deeper than the
+ * bubble's muted fill it is printed on, since a chip the colour of its background is not a chip.
  */
 export function MentionChip({
   raw,
@@ -171,18 +172,21 @@ export function MentionChip({
 }) {
   const noted = note !== "" && note !== label;
   return (
-    <span
-      data-tooltip={raw}
-      className={`rounded px-1 ${
-        me
-          ? `font-semibold ${toneSurface.attention}`
-          : "bg-gray-200 font-medium text-gray-800 dark:bg-gray-700 dark:text-gray-100"
-      }`}
-    >
-      @{label}
-      {noted && <span className="font-normal opacity-70"> ({note})</span>}
-      {me && <span className="sr-only"> ({S.company.channels.mentionsYou})</span>}
-    </span>
+    <Hint label={raw}>
+      <span
+        // The raw token, as written: what the hint shows and what a test or a script reads.
+        data-token={raw}
+        className={`rounded-sm px-1 ${
+          me
+            ? "bg-warning/15 font-semibold text-foreground"
+            : "bg-foreground/10 font-medium text-foreground"
+        }`}
+      >
+        @{label}
+        {noted && <span className="font-normal text-muted-foreground"> ({note})</span>}
+        {me && <span className="sr-only"> ({S.company.channels.mentionsYou})</span>}
+      </span>
+    </Hint>
   );
 }
 
@@ -204,8 +208,8 @@ function MentionNode({ value }: { value?: string | number | readonly string[] })
 export const CHANNEL_COMPONENTS: Components = { ...PATH_COMPONENTS, [MENTION_TAG]: MentionNode };
 
 /**
- * A message body, in the Project `projectId` (whose data paths become capsules). The caller
- * supplies the `md-body md-compact` container it renders into.
+ * A message body, in the Project `projectId` (whose data paths become capsules), drawn by the
+ * kit's Markdown at the dense size.
  */
 export function ChannelMessageBody({ text, projectId }: { text: string; projectId: string }) {
   const reader = useContext(ReaderContext);
@@ -217,5 +221,9 @@ export function ChannelMessageBody({ text, projectId }: { text: string; projectI
     ],
     [projectId, reader.names],
   );
-  return <Md text={text} extraPlugins={plugins} components={CHANNEL_COMPONENTS} />;
+  return (
+    <Markdown size="sm" remarkPlugins={plugins} components={CHANNEL_COMPONENTS}>
+      {text}
+    </Markdown>
+  );
 }

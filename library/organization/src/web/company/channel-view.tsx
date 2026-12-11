@@ -16,11 +16,11 @@
  * older stays behind "earlier", which prepends one day file per click.
  *
  * The stream is drawn the way every chat client draws one, because a channel is read the way
- * every chat is: the UI package's ChannelRun and ChannelBubble draw a run and its messages —
- * somebody else's on the left under its avatar and name, the reader's own on the right in its
- * own tint, each bubble with its own time — and this view decides who is speaking, which side a
- * run stands on, and what hangs beside the name: the relay chip from the second hop on, the
- * whole @-chain rule in its tooltip.
+ * every chat is: a run is the kit's Message (avatar, name, then its Bubbles) and each message a
+ * Bubble — somebody else's on the left under its avatar and name in the muted fill, the reader's
+ * own on the right in the accent's tint with neither, each bubble with its own time — and this
+ * view decides who is speaking, which side a run stands on, and what hangs beside the name: the
+ * relay chip from the second hop on, the whole @-chain rule in its hint.
  *
  * A `system` line is one sentence, so it stays one muted line rather than a Markdown body: the
  * server writes it twice — as English text and as a structured notice — and the notice is what
@@ -47,30 +47,41 @@ import { useNavigate, useParams } from "react-router";
 import type { OrgChannelMessage } from "@prismshadow/penguin-server/api";
 import type { OrgChannelDetail } from "@prismshadow/penguin-library-organization/types";
 import {
+  Alert,
+  AlertAction,
+  AlertDescription,
+  Bubble,
+  BubbleContent,
   Button,
-  ChannelBubble,
-  ChannelRun,
-  EmptyState,
-  GlyphIcon,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
-  NoticeStrip,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+  Message,
+  MessageAvatar,
+  MessageContent,
+  MessageHeader,
   Skeleton,
-  toastSuccess,
-  type ChannelSender,
-  WallpaperSurface,
-} from "@prismshadow/penguin-ui";
+  Spinner,
+  toast,
+} from "@prismshadow/penguin-kit";
+import {
+  ArchiveIcon,
+  ArrowDownIcon,
+  CircleAlertIcon,
+  SquareKanbanIcon,
+  UserPlusIcon,
+  type LucideIcon,
+} from "lucide-react";
+import { avatarInitial } from "@prismshadow/penguin-ui";
 
 import {
   api,
   S,
   formatDateTime,
   useDocumentTitle,
-  toneDot,
-  toneInk,
   useAuth,
-  NAV_ICONS,
   orgKey,
   toastApiError,
   failureNode,
@@ -82,7 +93,7 @@ import { useCompany, useCompanyEvents } from "./company-state";
 
 import { EmployeeAvatar, FACE_PX } from "./employee-avatar";
 import { useOrg } from "./org-layout";
-import { principalLabel } from "./shared";
+import { Hint, principalLabel } from "./shared";
 
 import { ChannelComposer } from "./channel-composer";
 import { useChannelDraft } from "./channel-draft";
@@ -399,7 +410,7 @@ export function ChannelView() {
     setConfirmJoin(false);
     try {
       await api.addOrgChannelMember(projectId, orgId, channelId, { principal: myPrincipal });
-      toastSuccess(S.company.channels.joined);
+      toast.success(S.company.channels.joined);
       await loadDetail();
       void company.reloadChannels();
     } catch (e) {
@@ -464,11 +475,11 @@ export function ChannelView() {
     const { ticket, session, replyTo } = m.refs ?? {};
     if (ticket === undefined && session === undefined && replyTo === undefined) return null;
     return (
-      <span className={`mt-1 flex flex-wrap items-center ${ICON_GAP.row}`}>
+      <span className="mt-1 flex flex-wrap items-center gap-1.5">
         {ticket !== undefined && (
           <RefChip
             onClick={() => openTicket(ticket)}
-            icon={NAV_ICONS.orgTickets}
+            icon={SquareKanbanIcon}
             title={S.company.channels.openTicketRef}
           >
             {S.company.channels.ticketRef(ticket)}
@@ -501,12 +512,12 @@ export function ChannelView() {
             ? S.company.channels.yesterday
             : null;
       return (
-        <div key={`day-${item.date}`} className={`flex items-center ${ICON_GAP.menu} py-3`}>
-          <span className="h-px flex-1 bg-divider" />
-          <span className="text-xs font-medium text-fg-muted">
+        <div key={`day-${item.date}`} className="flex items-center gap-2 py-3">
+          <span className="h-px flex-1 bg-border" />
+          <span className="text-xs font-medium text-muted-foreground">
             {dayLabel !== null ? `${dayLabel} · ${item.date}` : item.date}
           </span>
-          <span className="h-px flex-1 bg-divider" />
+          <span className="h-px flex-1 bg-border" />
         </div>
       );
     }
@@ -514,15 +525,16 @@ export function ChannelView() {
       return (
         <div
           key={`unread-${i}`}
-          className={`flex items-center ${ICON_GAP.menu} py-2`}
+          className="flex items-center gap-2 py-2"
           role="separator"
           aria-label={S.company.channels.unreadDivider}
         >
-          <span className={`h-px flex-1 ${toneDot.attention}`} />
-          <span className={`text-xs font-medium ${toneInk.attention}`}>
+          {/* What waits on the reader: the warning hue on the words and the hairlines. */}
+          <span className="h-px flex-1 bg-warning/60" />
+          <span className="text-xs font-medium text-warning">
             {S.company.channels.unreadDivider}
           </span>
-          <span className={`h-px flex-1 ${toneDot.attention}`} />
+          <span className="h-px flex-1 bg-warning/60" />
         </div>
       );
     }
@@ -534,11 +546,7 @@ export function ChannelView() {
         m.notice === undefined ? null : noticeText(m.notice, names, S.company.channels.notices);
       return (
         <div key={m.id} id={m.id} className="my-2 flex justify-center">
-          <p
-            data-tooltip={formatDateTime(m.time)}
-            data-tooltip-extra
-            className="max-w-[85%] rounded-md border border-gray-200 bg-gray-50 px-3 py-1.5 text-center text-xs leading-relaxed text-gray-500 dark:border-gray-800 dark:bg-gray-900 dark:text-gray-400"
-          >
+          <p className="max-w-[85%] rounded-lg bg-muted/60 px-3 py-1.5 text-center text-xs leading-relaxed text-muted-foreground">
             <span className="sr-only">{S.company.channels.systemMessage} </span>
             {notice === null ? renderText(m) : notice}
             {/* A notice addressed to people keeps their chips: the sentence names the event,
@@ -554,7 +562,9 @@ export function ChannelView() {
                   />
                 </span>
               ))}
-            <span className="ml-2 text-gray-400 dark:text-gray-500">{clockTime(m.time)}</span>
+            <Hint label={formatDateTime(m.time)}>
+              <span className="ml-2 tabular-nums">{clockTime(m.time)}</span>
+            </Hint>
             {renderRefs(m)}
           </p>
         </div>
@@ -562,57 +572,59 @@ export function ChannelView() {
     }
     const first = item.messages[0]!;
     const p = parsePrincipal(item.sender);
-    // An employee's tile colour hashes its agent id, so a rename keeps the colour; every other
-    // sender is drawn as a person's initial tile.
-    const sender: ChannelSender = {
-      kind: p.kind === "agent" ? "agent" : "user",
-      id: p.kind === "agent" || p.kind === "user" ? p.id : item.sender,
-      name: principalLabel(item.sender, names),
-    };
+    const own = isOwnRun(item.sender, me);
+    const senderName = principalLabel(item.sender, names);
+    // An employee's face hashes its agent id, so a rename keeps the colour; every other sender
+    // is drawn as a person's initial tile.
+    const senderId = p.kind === "agent" || p.kind === "user" ? p.id : item.sender;
     return (
-      <ChannelRun
-        key={first.id}
-        sender={sender}
-        own={isOwnRun(item.sender, me)}
-        ownLabel={S.company.channels.you}
-        meta={
-          // The relay chip names what it is and carries the @-chain rule in its tooltip: "hop 3"
-          // alone tells a reader nothing about why a message arrived.
-          hopChipShown(item.hop) ? (
-            <span
-              data-tooltip={S.company.channels.hopInfo}
-              data-tooltip-extra
-              className="text-fg-muted"
-            >
-              {S.company.channels.hop(item.hop)}
-            </span>
-          ) : undefined
-        }
-        avatar={
-          p.kind === "agent" ? (
-            <EmployeeAvatar id={p.id} size={FACE_PX.message} className="shrink-0 rounded-lg" />
-          ) : undefined
-        }
-      >
-        {item.messages.map((m, i) => {
-          const shape = bubbleShape(item, i, me);
-          const at = formatDateTime(m.time);
-          return (
-            <ChannelBubble
-              key={m.id}
-              id={m.id}
-              own={shape.own}
-              last={shape.last}
-              time={clockTime(m.time)}
-              timeTooltip={at}
-              timeLabel={S.company.channels.sentAt(at)}
-              footer={renderRefs(m)}
-            >
-              <ChannelMessageBody text={m.text} projectId={projectId} />
-            </ChannelBubble>
-          );
-        })}
-      </ChannelRun>
+      <Message key={first.id} align={own ? "end" : "start"} className="py-1.5">
+        {!own && (
+          // Top-aligned beside the name: who is speaking is one mark, and an avatar tied to the
+          // run's last bubble would drift a screenful below its own name.
+          <MessageAvatar aria-hidden className="size-9 min-w-9 self-start rounded-lg">
+            {p.kind === "agent" ? (
+              <EmployeeAvatar id={p.id} size={FACE_PX.message} className="rounded-lg" />
+            ) : (
+              <span className="flex size-9 items-center justify-center rounded-lg bg-foreground text-sm font-semibold text-background">
+                {avatarInitial(senderName, senderId)}
+              </span>
+            )}
+          </MessageAvatar>
+        )}
+        <MessageContent className={`gap-1 ${own ? "items-end" : "items-start"}`}>
+          {own ? (
+            // A side and a tint are not something every reader can read.
+            <span className="sr-only">{S.company.channels.you}</span>
+          ) : (
+            <MessageHeader className="flex-wrap gap-x-2 px-1">
+              <span className="truncate font-semibold">{senderName}</span>
+              {/* The relay chip names what it is and carries the @-chain rule in its hint:
+                  "hop 3" alone tells a reader nothing about why a message arrived. */}
+              {hopChipShown(item.hop) && (
+                <Hint label={S.company.channels.hopInfo}>
+                  <span className="font-normal">{S.company.channels.hop(item.hop)}</span>
+                </Hint>
+              )}
+            </MessageHeader>
+          )}
+          {item.messages.map((m, i) => {
+            const shape = bubbleShape(item, i, me);
+            return (
+              <ChannelBubble
+                key={m.id}
+                id={m.id}
+                own={shape.own}
+                last={shape.last}
+                time={m.time}
+                footer={renderRefs(m)}
+              >
+                <ChannelMessageBody text={m.text} projectId={projectId} />
+              </ChannelBubble>
+            );
+          })}
+        </MessageContent>
+      </Message>
     );
   };
 
@@ -620,7 +632,8 @@ export function ChannelView() {
 
   return (
     <ChannelReaderProvider reader={reader}>
-      <WallpaperSurface className="flex h-full min-h-0 flex-col bg-white dark:bg-gray-950">
+      {/* No fill of its own: the shell's column paints the page, and goes clear over a wallpaper. */}
+      <div className="flex h-full min-h-0 flex-col">
         <ChannelHeader
           projectId={projectId}
           orgId={orgId}
@@ -634,15 +647,12 @@ export function ChannelView() {
           }}
         />
         {detailError !== null && detail === null && (
-          <NoticeStrip
-            banner
-            tone="danger"
-            as="p"
-            role="alert"
-            className="border-b px-4 py-1.5 text-xs"
-          >
-            {S.company.channels.channelLoadFailed} · {detailError}
-          </NoticeStrip>
+          <Alert variant="destructive" role="alert" className="rounded-none border-x-0 border-t-0">
+            <CircleAlertIcon />
+            <AlertDescription>
+              {S.company.channels.channelLoadFailed} · {detailError}
+            </AlertDescription>
+          </Alert>
         )}
         <div className="flex min-h-0 flex-1 flex-col px-3 pb-3 md:px-4 md:pb-4">
           <div className="relative mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col">
@@ -659,10 +669,16 @@ export function ChannelView() {
             >
               <div>
                 {days === null && error !== null ? (
-                  <EmptyState
-                    title={error}
-                    action={<Button onClick={() => void load()}>{S.common.retry}</Button>}
-                  />
+                  <Empty>
+                    <EmptyHeader>
+                      <EmptyTitle>{error}</EmptyTitle>
+                    </EmptyHeader>
+                    <EmptyContent>
+                      <Button variant="outline" onClick={() => void load()}>
+                        {S.common.retry}
+                      </Button>
+                    </EmptyContent>
+                  </Empty>
                 ) : days === null ? (
                   <StreamSkeleton />
                 ) : (
@@ -671,24 +687,28 @@ export function ChannelView() {
                       <div className="flex justify-center py-2">
                         <Button
                           size="sm"
+                          variant="outline"
                           disabled={loadingEarlier}
                           onClick={() => void loadEarlier()}
                         >
+                          {loadingEarlier && <Spinner />}
                           {loadingEarlier ? S.common.loading : S.company.channels.earlierDays}
                         </Button>
                       </div>
                     ) : (
                       messageCount(days) > 0 && (
-                        <p className="py-2 text-center text-xs text-fg-subtle">
+                        <p className="py-2 text-center text-xs text-muted-foreground">
                           {S.company.channels.noEarlier}
                         </p>
                       )
                     )}
                     {messageCount(days) === 0 ? (
-                      <EmptyState
-                        title={S.company.channels.empty}
-                        description={S.company.channels.emptyHint}
-                      />
+                      <Empty>
+                        <EmptyHeader>
+                          <EmptyTitle>{S.company.channels.empty}</EmptyTitle>
+                          <EmptyDescription>{S.company.channels.emptyHint}</EmptyDescription>
+                        </EmptyHeader>
+                      </Empty>
                     ) : (
                       stream.map(renderItem)
                     )}
@@ -697,15 +717,16 @@ export function ChannelView() {
               </div>
             </div>
             {showJump && (
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="sm"
                 aria-label={S.chat.jumpToLatest}
                 onClick={jumpToLatest}
-                className={`anim-pop absolute bottom-3 left-1/2 z-raised inline-flex -translate-x-1/2 items-center ${ICON_GAP.tight} rounded-[var(--ui-radius-pill)] border border-gray-300 bg-white py-1 pl-2.5 pr-2 text-xs text-gray-600 shadow-sm transition-colors duration-150 hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-100`}
+                className="absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full bg-background shadow-sm"
               >
                 {pendingNew > 0 ? S.company.channels.newMessages(pendingNew) : S.chat.jumpToLatest}
-                <GlyphIcon d={ICONS.arrowDown} size={ICON_SIZE.inlineGlyph} />
-              </button>
+                <ArrowDownIcon />
+              </Button>
             )}
           </div>
           <div className="mx-auto w-full max-w-5xl">
@@ -720,29 +741,21 @@ export function ChannelView() {
                 onSend={send}
               />
             ) : detail !== null && detail.archived ? (
-              <NoticeStrip
-                tone="neutral"
-                as="p"
-                className="mt-3 rounded-md border px-3 py-2 text-xs"
-                role="status"
-              >
-                {S.company.channels.archivedNotice}
-              </NoticeStrip>
+              <Alert role="status" className="mt-3">
+                <ArchiveIcon />
+                <AlertDescription>{S.company.channels.archivedNotice}</AlertDescription>
+              </Alert>
             ) : detail !== null ? (
-              <NoticeStrip
-                tone="attention"
-                className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-xs"
-              >
-                <span>{S.company.channels.notMemberNotice}</span>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={joining}
-                  onClick={() => setConfirmJoin(true)}
-                >
-                  {joining ? S.company.channels.joining : S.company.channels.join}
-                </Button>
-              </NoticeStrip>
+              <Alert variant="warning" className="mt-3">
+                <UserPlusIcon />
+                <AlertDescription>{S.company.channels.notMemberNotice}</AlertDescription>
+                <AlertAction>
+                  <Button size="sm" disabled={joining} onClick={() => setConfirmJoin(true)}>
+                    {joining && <Spinner />}
+                    {joining ? S.company.channels.joining : S.company.channels.join}
+                  </Button>
+                </AlertAction>
+              </Alert>
             ) : null}
           </div>
         </div>
@@ -752,51 +765,100 @@ export function ChannelView() {
           onClose={() => setConfirmJoin(false)}
           onConfirm={() => void join()}
         />
-      </WallpaperSurface>
+      </div>
     </ChannelReaderProvider>
   );
 }
 
 /**
- * A small bordered chip that opens what a message refers to. The message bubble itself is inert
- * — these chips are the only way out of it — so each says in its tooltip where it lands, which
+ * One message of a run: the kit's Bubble — the muted fill for somebody else's, the accent's tint
+ * for the reader's own (which side wrote it is an identity, not a judgement) — with the body, the
+ * chips for what it refers to, and its own time at the end, so every message in a long run is
+ * stamped and a touch reader sees it too. The last bubble of a run squares the corner nearest the
+ * run's tail.
+ */
+function ChannelBubble({
+  id,
+  own,
+  last,
+  time,
+  footer,
+  children,
+}: {
+  id: string;
+  own: boolean;
+  last: boolean;
+  /** The message's ISO time. */
+  time: string;
+  footer: ReactNode;
+  children: ReactNode;
+}) {
+  const at = formatDateTime(time);
+  const tail = last ? (own ? "rounded-br-sm" : "rounded-bl-sm") : "";
+  return (
+    <Bubble
+      id={id}
+      variant={own ? "tinted" : "muted"}
+      align={own ? "end" : "start"}
+      className="max-w-[88%] sm:max-w-[75%]"
+    >
+      <BubbleContent className={`rounded-2xl px-3 py-1.5 ${tail}`}>
+        <div className="min-w-0">{children}</div>
+        <div className="flex flex-wrap items-end justify-between gap-x-3">
+          <div className="min-w-0">{footer}</div>
+          <Hint label={at}>
+            <span className="ms-auto shrink-0 text-xs text-muted-foreground tabular-nums">
+              <span className="sr-only">{S.company.channels.sentAt(at)}</span>
+              <span aria-hidden>{clockTime(time)}</span>
+            </span>
+          </Hint>
+        </div>
+      </BubbleContent>
+    </Bubble>
+  );
+}
+
+/**
+ * A small outline chip that opens what a message refers to. The message bubble itself is inert
+ * — these chips are the only way out of it — so each says in its hint where it lands, which
  * the chip's own text alone ("工单 T-3", "回复") does not.
  */
 function RefChip({
   onClick,
-  icon,
+  icon: Icon,
   title,
   children,
 }: {
   onClick: () => void;
-  icon?: string;
-  /** Where the chip goes, as its tooltip reads it. */
+  icon?: LucideIcon;
+  /** Where the chip goes, as its hint reads it. */
   title: string;
   children: string;
 }) {
   return (
-    <button
-      type="button"
-      data-tooltip={title}
-      data-tooltip-extra
-      onClick={onClick}
-      className={`inline-flex items-center ${ICON_GAP.tight} rounded-[var(--ui-radius-pill)] border border-gray-200 bg-white px-2 py-0.5 text-xs text-gray-600 transition-colors duration-150 hover:border-gray-300 hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-100`}
-    >
-      {icon !== undefined && <GlyphIcon d={icon} size={ICON_SIZE.inlineGlyph} />}
-      {children}
-    </button>
+    <Hint label={title}>
+      <Button
+        variant="outline"
+        size="xs"
+        onClick={onClick}
+        className="h-6 rounded-full bg-background/60 px-2 font-normal"
+      >
+        {Icon !== undefined && <Icon />}
+        {children}
+      </Button>
+    </Hint>
   );
 }
 
 /** Three bubble-shaped bands while the first day loads, on the side each will land on. */
 function StreamSkeleton() {
   return (
-    <div className="space-y-4 py-2">
+    <div className="space-y-4 py-2" aria-busy="true">
       {[0, 1, 2].map((i) => {
         const own = i === 1;
         return (
-          <div key={i} className={`flex items-start ${ICON_GAP.card}`}>
-            {!own && <Skeleton className="h-7 w-7 shrink-0 rounded-md" />}
+          <div key={i} className="flex items-start gap-3">
+            {!own && <Skeleton className="size-9 shrink-0 rounded-lg" />}
             <div className={`flex flex-1 flex-col gap-1 ${own ? "items-end" : "items-start"}`}>
               {!own && <Skeleton className="h-3 w-24" />}
               <Skeleton className={`h-8 rounded-2xl ${own ? "w-1/2" : "w-3/5"}`} />
