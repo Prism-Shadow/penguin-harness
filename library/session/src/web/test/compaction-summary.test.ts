@@ -172,13 +172,12 @@ describe.each([
     );
 
   /**
-   * The degraded mark's accessible name, one entry per line, after checking its tooltip says the
-   * same; null when the row carries no such mark.
+   * The degraded mark's accessible name, one entry per line, (its tooltip, drawn on hover, says the
+   * same); null when the row carries no such mark.
    */
   const markLines = (html: string): string[] | null => {
-    const found = /role="img" aria-label="([^"]*)" data-tooltip="([^"]*)"/.exec(html);
+    const found = /role="img" aria-label="([^"]*)"/.exec(html);
     if (found === null) return null;
-    expect(found[2]).toBe(found[1]);
     return unattribute(found[1]!).split("\n");
   };
   /** How many times a text appears in the markup. */
@@ -219,7 +218,7 @@ describe.each([
       // under the title, and not again further down the mark.
       expect(lines[name][0]!.endsWith(said[name])).toBe(true);
       expect(lines[name].slice(1).some((line) => line.includes(said[name]))).toBe(false);
-      expect(count(html, said[name])).toBe(2);
+      expect(count(html, said[name])).toBe(1);
       // Then what was done, the same whatever the cause.
       expect(lines[name][1]).toBe(lines.unusable[1]);
     }

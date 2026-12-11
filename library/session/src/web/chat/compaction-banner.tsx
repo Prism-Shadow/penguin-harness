@@ -49,15 +49,9 @@
  * turn ends** and manual compaction both go into the Session total (the Trace page lists
  * compaction turns separately); see the task-stats module comments.
  */
-import {
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  ReportIssueAction,
-  ThinkingBlock,
-  toldReport,
-  type ActivityGroupRow,
-} from "@prismshadow/penguin-ui";
+import { Markdown, TraceIcon, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
+import { CircleCheckIcon } from "lucide-react";
+import { toldReport } from "@prismshadow/penguin-ui";
 
 import {
   S,
@@ -72,6 +66,8 @@ import type { StreamRenderContext } from "./message-stream";
 import { SessionStepGroup, type StepGroupHead } from "./step-group";
 import { SessionThinking } from "./thinking-block";
 import { SessionToolCall } from "./tool-call-card";
+import type { ActivityGroupRow } from "./body/activity-card";
+import { ActivityRow, DurationText, ReportAction, RunMark } from "./body/transcript-parts";
 
 /**
  * The compaction's steps as the run group's items: its thinking as one thinking item (keyed by
@@ -124,17 +120,36 @@ function compactionOutcomeRows(item: CompactionItem): ActivityGroupRow[] {
       summary: { kind: "event", label: S.chat.compactionResult, state },
       active: item.running,
       content: (
-        <ThinkingBlock
-          kind="event"
-          state={state}
-          stateLabel={item.running ? S.chat.workRunning : S.chat.workDone}
-          label={S.chat.compactionResult}
-          text={summary}
-          {...(item.summaryStartedAtMs !== undefined
-            ? { startedAtMs: item.summaryStartedAtMs }
-            : {})}
-          {...(item.summaryDurationMs !== undefined ? { durationMs: item.summaryDurationMs } : {})}
-        />
+        <ActivityRow
+          mark={
+            <RunMark
+              state={state}
+              label={item.running ? S.chat.workRunning : S.chat.workDone}
+            />
+          }
+          title={S.chat.compactionResult}
+          {...(item.running ? { status: "running" as const } : {})}
+          description={
+            <DurationText
+              duration={
+                item.running
+                  ? {
+                      live: true,
+                      ...(item.summaryStartedAtMs !== undefined
+                        ? { sinceMs: item.summaryStartedAtMs }
+                        : {}),
+                    }
+                  : item.summaryDurationMs !== undefined
+                    ? { live: false, ms: item.summaryDurationMs }
+                    : undefined
+              }
+            />
+          }
+        >
+          <Markdown size="sm" streaming={item.running} className="text-muted-foreground">
+            {summary}
+          </Markdown>
+        </ActivityRow>
       ),
     },
   ];
@@ -171,22 +186,28 @@ function compactionHead(item: CompactionItem): StepGroupHead {
           // The mark is the only place that says why, so a theme without status marks keeps it.
           attention: true,
           mark: (
-            <span
-              role="img"
-              aria-label={degradedHint}
-              data-tooltip={degradedHint}
-              // Prose: wraps at words, an unbroken token included, and keeps one line per part.
-              data-tooltip-content="text"
-              className="flex shrink-0 text-tone-attention-fg"
-            >
-              <GlyphIcon d={ICONS.checkCircle} size={ICON_SIZE.rowLead} />
-            </span>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <span
+                    role="img"
+                    aria-label={degradedHint}
+                    className="flex shrink-0 items-center text-warning"
+                  />
+                }
+              >
+                <TraceIcon>
+                  <CircleCheckIcon />
+                </TraceIcon>
+              </TooltipTrigger>
+              <TooltipContent className="max-w-sm whitespace-pre-line">{degradedHint}</TooltipContent>
+            </Tooltip>
           ),
         }
       : {}),
     ...(item.durationMs !== undefined ? { durationMs: item.durationMs } : {}),
     ...(!ok && item.status !== "aborted"
-      ? { actions: <ReportIssueAction report={compactionFailureReport(item)} /> }
+      ? { actions: <ReportAction report={compactionFailureReport(item)} /> }
       : {}),
   };
 }

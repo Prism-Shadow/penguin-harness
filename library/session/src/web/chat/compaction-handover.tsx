@@ -16,16 +16,12 @@
  * A path is one unbroken token, so the body wraps anywhere rather than scrolling sideways, and
  * every line stays plain, selectable text.
  */
-import {
-  DISCLOSURE_OUTPUT_CAP_CLASS,
-  DISCLOSURE_OUTPUT_CLASS,
-  DisclosureRow,
-  StatusIcon,
-} from "@prismshadow/penguin-ui";
+import { CodeBlock, CodeBlockContent } from "@prismshadow/penguin-kit";
 
 import { S, handoverNoteText } from "@prismshadow/penguin-web/internal";
 import type { CompactionHandover, CompactionItem } from "@prismshadow/penguin-web/internal";
 import { compactionDegradedText } from "./compaction-degraded-hint";
+import { ActivityRow, RunMark } from "./body/transcript-parts";
 
 /** What the section holds once opened: the reason, the Trace file, and the note. */
 export function CompactionHandoverBody({
@@ -36,17 +32,16 @@ export function CompactionHandoverBody({
   handover: CompactionHandover;
 }) {
   return (
-    <div className={`${DISCLOSURE_OUTPUT_CLASS} wrap-anywhere`}>
+    <div className="flex flex-col gap-1 text-xs wrap-anywhere">
       <p>{compactionDegradedText(item)}</p>
       {handover.tracePath !== undefined && (
         <p>{S.chat.compactionHandoverTrace(handover.tracePath)}</p>
       )}
-      {/* A `<pre>` takes `white-space: pre` from the user-agent sheet, not the block's wrap. */}
-      <pre
-        className={`${DISCLOSURE_OUTPUT_CAP_CLASS} mt-2 whitespace-pre-wrap border-t border-line-muted pt-2`}
-      >
-        {handoverNoteText(handover.text)}
-      </pre>
+      <CodeBlock size="sm" className="mt-1">
+        <CodeBlockContent wrap className="max-h-72">
+          {handoverNoteText(handover.text)}
+        </CodeBlockContent>
+      </CodeBlock>
     </div>
   );
 }
@@ -59,13 +54,11 @@ export function CompactionHandoverSection({
   handover: CompactionHandover;
 }) {
   return (
-    <DisclosureRow
-      sticky
-      activity={{ kind: "event", state: "done" }}
-      icon={<StatusIcon state="done" label={S.chat.workDone} />}
-      label={S.chat.compactionHandover}
+    <ActivityRow
+      mark={<RunMark state="done" label={S.chat.workDone} />}
+      title={S.chat.compactionHandover}
     >
       <CompactionHandoverBody item={item} handover={handover} />
-    </DisclosureRow>
+    </ActivityRow>
   );
 }
