@@ -342,12 +342,16 @@ function galleryApp(): Plugin {
       const prefix = `${server.config.base}app/`;
       server.middlewares.use((req, res, next) => {
         if (!req.url?.startsWith(prefix)) return next();
+        // A start that failed (a missing asset, a config error) is not kept: the next request tries again.
         app ??= createServer({
           configFile,
           base: prefix,
           appType: "mpa",
           logLevel: "warn",
           server: { middlewareMode: true, hmr: false },
+        }).catch((err: unknown) => {
+          app = undefined;
+          throw err;
         });
         const [pathname, query] = req.url.split("?");
         if (pathname === prefix) req.url = `${prefix}app.html${query ? `?${query}` : ""}`;
