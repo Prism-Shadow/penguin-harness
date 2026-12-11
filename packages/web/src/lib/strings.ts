@@ -7,9 +7,9 @@
  * language (module-level constants do not update on switch — keep reads inside components).
  * Keep domain terms capitalized in English — Workspace, Token, Task, Session, Project, Trace.
  * "agent" is a common noun: lowercase mid-sentence, capitalized only at the start of a
- * label/sentence or in a proper name (Agent State). zh names the SURFACE
- * 「智能体」 — the nav entry, the grouping option, the panel — and keeps "Agent" as-is
- * inside running prose, where it is the term of art rather than the thing being pointed at.
+ * label/sentence or in a proper name (Agent State). zh says "Agent" too, spaced from Chinese
+ * (docs/ui-rewrite/glossary.md, D1): the nav entry and the page title already do; the other
+ * surfaces' 「智能体」 move with their P4 slices.
  */
 import type { AccentChoice } from "@prismshadow/penguin-ui/boot";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
@@ -100,7 +100,7 @@ export const zh = {
   nav: {
     chat: "对话",
     newChat: "新建对话",
-    agents: "智能体",
+    agents: "Agent",
     plugins: "插件市场",
     usage: "成本中心",
     traces: "轨迹观测",
@@ -114,6 +114,8 @@ export const zh = {
     collapseSidebar: "收起侧栏",
     expandSidebar: "展开侧栏",
     /** The handle on the pinned sidebar's edge: its accessible name and tooltip. */
+    /** The pinned sidebar's fixed block and company mode's page rows, as a landmark. */
+    mainNav: "主导航",
     resizeSidebar: "调整侧栏宽度",
     /** The desktop window's title band: back and forward through the pages visited. */
     back: "后退",

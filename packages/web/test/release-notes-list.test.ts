@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
 import { renderToStaticMarkup } from "react-dom/server";
+import { FoldToggle } from "../src/components/account/fold-toggle";
 import { ReleaseNotesList } from "../src/components/account/release-notes-list";
 import type { ReleaseNote } from "../src/lib/release-notes";
 import { S, setActiveStrings, zh } from "../src/lib/strings";
@@ -77,13 +78,14 @@ describe("release notes in the App info dialog", () => {
 
   it("activating the fold opens it, and the open list shows the earlier versions", () => {
     const onToggle = vi.fn();
+    // The fold is the dialog's disclosure toggle (fold-toggle.tsx: aria-expanded, aria-controls).
     const fold = elements(ReleaseNotesList(props({ onToggle }))).find(
-      (el) => el.type === "button",
-    ) as ReactElement<{ onClick: () => void; "aria-expanded": boolean; "aria-controls": string }>;
+      (el) => el.type === FoldToggle,
+    ) as ReactElement<{ onToggle: () => void; expanded: boolean; panelId: string }>;
 
-    expect(fold.props["aria-expanded"]).toBe(false);
-    expect(fold.props["aria-controls"]).toBe("earlier-versions");
-    fold.props.onClick();
+    expect(fold.props.expanded).toBe(false);
+    expect(fold.props.panelId).toBe("earlier-versions");
+    fold.props.onToggle();
     expect(onToggle).toHaveBeenCalledTimes(1);
 
     const open = panel(render({ expanded: true }));
@@ -100,6 +102,8 @@ describe("release notes in the App info dialog", () => {
     expect(panel(folded)).toBe("");
 
     const open = panel(render({ currentVersion: "0.2.11", expanded: true })) ?? "";
-    expect(open).toMatch(new RegExp(`v0\\.2\\.11<span[^>]*>${S.appInfo.current}</span>`));
+    expect(open).toMatch(
+      new RegExp(`v0\\.2\\.11<span[^>]*>(<span[^>]*>)?${S.appInfo.current}</span>`),
+    );
   });
 });

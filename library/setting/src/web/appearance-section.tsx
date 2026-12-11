@@ -44,6 +44,7 @@ import {
   themeEntries,
   themeName,
   FONT_FOLLOWS_THEME,
+  THEME_PACKS_OFFERED,
   effectiveAccent,
 } from "@prismshadow/penguin-web/internal";
 import {
@@ -245,14 +246,16 @@ export function AppearanceSection() {
   return (
     <div className="space-y-6">
       <SettingsGroup>
-        <PrefRow label={S.settings.theme} info={S.settings.themeInfo} hint={failedHint}>
-          <ThemePicker
-            options={themeIdOptions}
-            segments={offered.every((entry) => entry.builtin)}
-            value={themeId}
-            onChange={setThemeId}
-          />
-        </PrefRow>
+        {THEME_PACKS_OFFERED && (
+          <PrefRow label={S.settings.theme} info={S.settings.themeInfo} hint={failedHint}>
+            <ThemePicker
+              options={themeIdOptions}
+              segments={offered.every((entry) => entry.builtin)}
+              value={themeId}
+              onChange={setThemeId}
+            />
+          </PrefRow>
+        )}
         <PrefRow label={S.settings.colorMode} info={S.settings.colorModeInfo}>
           <Segmented options={themeOptions} value={mode} onChange={setMode} />
         </PrefRow>
@@ -331,7 +334,7 @@ export function AppearanceSection() {
           />
         )}
       </SettingsGroup>
-      <ThemePacksSection />
+      {THEME_PACKS_OFFERED && <ThemePacksSection />}
     </div>
   );
 }

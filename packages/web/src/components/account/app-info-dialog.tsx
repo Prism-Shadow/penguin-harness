@@ -30,16 +30,20 @@ import { useId, useState, type ReactNode } from "react";
 
 import {
   Button,
-  Chevron,
-  ICON_GAP,
-  ICON_SIZE,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
   Link,
-  Modal,
-  PenguinLogo,
-  ProgressBar,
-  RuledSection,
+  Progress,
+  Section,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
   Spinner,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-kit";
+import { PenguinLogo } from "@prismshadow/penguin-ui";
+import { FoldToggle } from "./fold-toggle";
 import { PENGUIN_LOGO_URL } from "../../lib/brand-logo";
 import { S } from "../../lib/strings";
 import { stripAnsi } from "../../lib/strip-ansi";
@@ -68,20 +72,25 @@ export function AppInfoDialog() {
   useUpdateFlowOwner();
   const { mode, flow, modalOpen, currentVersion } = useUpdateFlow();
   return (
-    <Modal
+    <Dialog
       open={modalOpen}
-      title={S.appInfo.title}
-      onClose={closeAppInfo}
-      widthClass="sm:max-w-2xl"
+      onOpenChange={(open) => {
+        if (!open) closeAppInfo();
+      }}
     >
-      <AppInfoContent mode={mode} flow={flow} currentVersion={currentVersion} />
-    </Modal>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{S.appInfo.title}</DialogTitle>
+        </DialogHeader>
+        <AppInfoContent mode={mode} flow={flow} currentVersion={currentVersion} />
+      </DialogContent>
+    </Dialog>
   );
 }
 
 /**
  * The dialog's body while it is open: it reads the locale and the build date, and owns both folds.
- * The Modal mounts it on every opening, so both folds start closed each time.
+ * The dialog mounts it on every opening, so both folds start closed each time.
  */
 function AppInfoContent({
   mode,
@@ -145,10 +154,15 @@ export function AppInfoBody(props: AppInfoBodyProps) {
     <div className="space-y-6">
       <Identity currentVersion={currentVersion} buildDate={props.buildDate} locale={props.locale} />
       {mode !== "none" && (
-        <RuledSection level={3} title={S.update.title}>
-          <UpdateStatus mode={mode} flow={flow} />
-          <p className="mt-3 text-xs text-fg-muted">{S.update.unresponsiveHint}</p>
-        </RuledSection>
+        <Section>
+          <SectionHeader>
+            <SectionTitle render={<h3 />}>{S.update.title}</SectionTitle>
+          </SectionHeader>
+          <SectionContent>
+            <UpdateStatus mode={mode} flow={flow} />
+            <p className="mt-3 text-xs text-muted-foreground">{S.update.unresponsiveHint}</p>
+          </SectionContent>
+        </Section>
       )}
       <ReleaseNotesList
         currentVersion={currentVersion}
@@ -190,7 +204,7 @@ function Identity({
       <div className="min-w-0">
         <p className="text-lg font-semibold">{S.appName}</p>
         {currentVersion !== null && (
-          <p className="text-sm text-fg-muted">
+          <p className="text-sm text-muted-foreground">
             <VersionStamp version={currentVersion} buildDate={buildDate} locale={locale} />
           </p>
         )}
@@ -198,13 +212,13 @@ function Identity({
       {/* Each pair's wrapper dissolves into the two-column grid above the phone breakpoint. */}
       <dl className="col-span-2 space-y-2 text-sm sm:col-span-1 sm:col-start-2 sm:grid sm:grid-cols-[auto_minmax(0,1fr)] sm:gap-x-3 sm:gap-y-1 sm:space-y-0">
         <div className="sm:contents">
-          <dt className="text-fg-muted">{S.appInfo.homepage}</dt>
+          <dt className="text-muted-foreground">{S.appInfo.homepage}</dt>
           <dd className="min-w-0">
             <AddressLink href={HOMEPAGE_URL} />
           </dd>
         </div>
         <div className="sm:contents">
-          <dt className="text-fg-muted">{S.appInfo.repository}</dt>
+          <dt className="text-muted-foreground">{S.appInfo.repository}</dt>
           <dd className="min-w-0">
             <AddressLink href={REPOSITORY_URL} />
           </dd>
@@ -215,7 +229,7 @@ function Identity({
 }
 
 /**
- * A link out of the app that shows the address it opens, without the scheme. The shared `Link
+ * A link out of the app that shows the address it opens, without the scheme. The kit's `Link
  * external` draws it: a new tab isolated from this one, and the external-link glyph after the
  * text. Because that glyph is decorative, the accessible name also says the link opens in a new tab.
  */
@@ -231,7 +245,7 @@ function AddressLink({ href }: { href: string }) {
 function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode {
   switch (flow.kind) {
     case "unknown":
-      return <p className="text-sm text-fg-muted">{S.update.notChecked}</p>;
+      return <p className="text-sm text-muted-foreground">{S.update.notChecked}</p>;
     case "checking":
       return <Line spinner>{S.update.checkingBody}</Line>;
     case "disabled":
@@ -250,7 +264,7 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
           {flow.releaseUrl !== null && (
             <ReleasesLink href={flow.releaseUrl}>{S.update.releaseNotes}</ReleasesLink>
           )}
-          <p className="text-sm text-gray-600 dark:text-gray-400">
+          <p className="text-sm text-muted-foreground">
             {!flow.canInstall
               ? S.update.adminOnly
               : mode === "client"
@@ -263,12 +277,8 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
       return (
         <>
           <p className="text-sm font-medium">{S.update.downloading(flow.version)}</p>
-          <ProgressBar
-            size="md"
-            label={S.update.downloadProgress}
-            {...(flow.percent !== null ? { value: flow.percent } : { indeterminate: true })}
-          />
-          <p className="text-xs text-gray-500 dark:text-gray-400">
+          <Progress aria-label={S.update.downloadProgress} value={flow.percent} />
+          <p className="text-xs text-muted-foreground">
             {flow.percent !== null
               ? `${flow.percent}%`
               : flow.phase === "installing"
@@ -283,7 +293,7 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
       return (
         <>
           <p className={`text-sm font-medium ${toneInk.success}`}>{S.update.ready(flow.version)}</p>
-          <p className="text-sm text-gray-600 dark:text-gray-400">
+          <p className="text-sm text-muted-foreground">
             {mode === "client"
               ? flow.restart === "manual"
                 ? S.update.readyBodyManualClient
@@ -298,7 +308,7 @@ function Body({ mode, flow }: { mode: UpdateMode; flow: UpdateFlow }): ReactNode
       return (
         <Line spinner>
           {S.update.restarting}{" "}
-          <span className="text-gray-500 dark:text-gray-400">
+          <span className="text-muted-foreground">
             {mode === "client" ? S.update.restartingBodyClient : S.update.restartingBodyRelease}
           </span>
         </Line>
@@ -379,7 +389,7 @@ function isOneLine(flow: UpdateFlow): boolean {
 
 function nextStep(mode: UpdateMode, flow: UpdateFlow): ReactNode {
   const check = (
-    <Button size="sm" onClick={() => void checkForUpdates()}>
+    <Button size="sm" variant="outline" onClick={() => void checkForUpdates()}>
       {S.update.checkNow}
     </Button>
   );
@@ -394,7 +404,7 @@ function nextStep(mode: UpdateMode, flow: UpdateFlow): ReactNode {
     case "available":
       // A non-admin on a server reads the offer; the body says the update is an admin's.
       return flow.canInstall ? (
-        <Button size="sm" variant="primary" onClick={() => void downloadUpdate()}>
+        <Button size="sm" onClick={() => void downloadUpdate()}>
           {S.update.downloadAndInstall}
         </Button>
       ) : null;
@@ -402,7 +412,7 @@ function nextStep(mode: UpdateMode, flow: UpdateFlow): ReactNode {
       // A server's manual restart is the user's, in a terminal; the body says how. The shell can
       // always be asked again — a restart it did not make leaves the button for another try.
       return flow.restart === "auto" || mode === "client" ? (
-        <Button size="sm" variant="primary" onClick={() => void installUpdate()}>
+        <Button size="sm" onClick={() => void installUpdate()}>
           {S.update.restartNow}
         </Button>
       ) : null;
@@ -410,6 +420,7 @@ function nextStep(mode: UpdateMode, flow: UpdateFlow): ReactNode {
       return (
         <Button
           size="sm"
+          variant="outline"
           onClick={() => void (flow.retry === "check" ? checkForUpdates() : downloadUpdate())}
         >
           {S.update.retry}
@@ -445,29 +456,27 @@ function Credits({
   panelId: string;
 }) {
   return (
-    <RuledSection level={3} title={S.appInfo.credits}>
-      <p className="text-sm text-fg-muted">{S.appInfo.copyright}</p>
-      <button
-        type="button"
-        aria-expanded={expanded}
-        aria-controls={panelId}
-        onClick={onToggle}
-        className={`mt-3 flex items-center ${ICON_GAP.row} text-sm text-fg-muted transition-colors duration-150 hover:text-fg`}
-      >
-        <Chevron open={expanded} size={ICON_SIZE.chevron} />
-        {S.appInfo.licenses}
-      </button>
-      <div id={panelId} hidden={!expanded} className="mt-4">
-        {expanded && <CreditsList />}
-      </div>
-    </RuledSection>
+    <Section>
+      <SectionHeader>
+        <SectionTitle render={<h3 />}>{S.appInfo.credits}</SectionTitle>
+      </SectionHeader>
+      <SectionContent>
+        <p className="text-sm text-muted-foreground">{S.appInfo.copyright}</p>
+        <FoldToggle expanded={expanded} onToggle={onToggle} panelId={panelId} className="mt-3">
+          {S.appInfo.licenses}
+        </FoldToggle>
+        <div id={panelId} hidden={!expanded} className="mt-4">
+          {expanded && <CreditsList />}
+        </div>
+      </SectionContent>
+    </Section>
   );
 }
 
 function Line({ spinner, children }: { spinner?: boolean; children: ReactNode }) {
   return (
     <p className="flex items-center gap-2 text-sm">
-      {spinner && <Spinner size="md" label={S.common.loading} />}
+      {spinner && <Spinner aria-label={S.common.loading} />}
       <span>{children}</span>
     </p>
   );
@@ -486,7 +495,7 @@ function ReleasesLink({ href, children }: { href: string; children: ReactNode })
 /** The update command's output tail (may carry ANSI colour when the server env forces it). */
 function OutputTail({ text }: { text: string }) {
   return (
-    <pre className="max-h-56 overflow-auto rounded-md bg-gray-100 p-3 text-xs leading-relaxed whitespace-pre-wrap text-gray-700 dark:bg-gray-800 dark:text-gray-300">
+    <pre className="max-h-56 overflow-auto rounded-md bg-muted p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground">
       {stripAnsi(text)}
     </pre>
   );

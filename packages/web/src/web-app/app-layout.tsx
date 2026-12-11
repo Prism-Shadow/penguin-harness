@@ -1,24 +1,38 @@
 import { backgroundStyle, useBackground } from "../state/background";
 /**
- * The app's layout route: the UI package's `AppShell` bound to the app's state.
- * - >=md: the navigation column holds the pinned sidebar (Project / new chat / nav / Session list /
- *   user config), or the rail while it is folded, beside the page;
- * - <md: the phone's top bar (the drawer button + the product's name) above the page, and the
- *   sidebar in a drawer.
- * The shell's chrome uses solid fills and makes no stacking context (a frosted glass or a
- * transform would trap the menus it opens); the package's components say how.
- * In the desktop shell's window the page also draws the window's title band (window-chrome.tsx):
- * the sidebar toggle lives there, and the sidebar and the rail then carry no fold button of their
- * own.
+ * The app's layout route: the component kit's `AppShell` bound to the app's state.
+ * - >=md: the kit's `Sidebar` (collapsible to icons) holds the pinned sidebar (Project / new chat /
+ *   nav / Session list / user config), or the rail while it is folded, beside the page;
+ * - <md: the phone's top bar (the sidebar button + the product's name) above the page, and the
+ *   sidebar in the kit's sheet.
+ * In the desktop shell's window the page also draws the window's title band (window-chrome.tsx,
+ * the kit's `TitleBar`): the sidebar toggle lives there, and the sidebar and the rail then carry
+ * no fold button of their own.
  */
 import { useEffect, useState } from "react";
 import type { Location } from "react-router";
+import type { CSSProperties } from "react";
 import type { ReactNode } from "react";
 import { PageWorkspace } from "../lib/page-workspace";
 import { usePageWorkspace } from "../lib/page-workspace-context";
 import * as dock from "@prismshadow/penguin-library-session/web";
 import { PageArea } from "@prismshadow/penguin-library-workspace/web/page-workspace";
-import { AppShell, Drawer, MobileTopBar, Notice, UpdateDot } from "@prismshadow/penguin-ui";
+import {
+  AlertAction,
+  AlertBanner,
+  AlertDescription,
+  AppShell,
+  AppShellBody,
+  AppShellHeader,
+  Button,
+  Sidebar as KitSidebar,
+  SidebarInset,
+  SidebarProvider,
+  SidebarResizeHandle,
+  useSidebar,
+} from "@prismshadow/penguin-kit";
+import { PanelLeftOpenIcon } from "kubai-icons-react/line";
+import { TriangleAlertIcon, XIcon } from "lucide-react";
 import * as api from "../api/endpoints";
 import { nagsAboutInitialPassword } from "../lib/account-menu";
 import { useSidebarWidth } from "../lib/sidebar-width";
@@ -36,12 +50,17 @@ import { AppInfoDialog } from "../components/account/app-info-dialog";
 
 import { FindBar } from "../components/find/find-bar";
 import { windowBridge } from "../lib/window-bridge";
-import { TitleBand } from "./window-chrome";
+import { AppTitleBar } from "./window-chrome";
+import { UpdateDot } from "./sidebar/account-avatar";
+import { ControlIcon } from "./sidebar/nav-icon";
+
+/** The pinned sidebar's width until the reader drags its edge. */
+const DEFAULT_SIDEBAR_WIDTH = "20rem";
 
 /**
  * Whether the pinned sidebar (or its rail) is on screen: the shell's navigation column is
  * `hidden md:block`, and Tailwind's `md` is 768px at the browser's default font size — a media
- * query ignores the app's 18px root. Below it the drawer's own sidebar answers the commands while
+ * query ignores the app's root size. Below it the sheet's own sidebar answers the commands while
  * it is open.
  */
 function pinnedSidebarOnScreen(): boolean {
@@ -71,12 +90,10 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   // Desktop shell only: keeps the tray menu in the language this window is in.
   useTrayLocale();
   const layers = useWebAppLayers();
-  // The drawer holds the sidebar, so the drawer button is named after what the sidebar lists:
+  // The phone's sheet holds the sidebar, so its button is named after what the sidebar lists:
   // conversations in development mode, the current mode's own list in another; its badge
   // covers every one inside (the sidebar's `menu` anchor).
   const column = sidebar.useColumnState();
-  const drawerName = column.listName;
-  const [drawerOpen, setDrawerOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   // Initial-password banner dismissal: server-persisted per user (ui_prefs). null = prefs not
   // hydrated yet — the banner stays unrendered until the stored answer arrives, so an already
@@ -159,95 +176,183 @@ function ShellLayout({ renderRoute }: LayoutProps) {
   };
   // In the desktop window the band's toggle is the one fold button: the column offers none.
   const band = windowBridge() !== null;
+  const menuName = column.listName;
   return (
-    <AppShell
-      background={
-        background.image === null
-          ? undefined
-          : backgroundStyle(background.image, background.settings)
-      }
-      navCollapsed={collapsed}
-      navResize={{ ...sidebarWidth, label: S.nav.resizeSidebar }}
-      band={
-        band ? <TitleBand sidebarCollapsed={collapsed} onToggleSidebar={foldSidebar} /> : undefined
-      }
-      navHidden={fullScreen}
-      nav={
-        collapsed ? (
-          <sidebar.Rail {...(band ? {} : { onExpand: foldSidebar })} />
-        ) : (
-          <sidebar.Column
-            {...(band ? {} : { onCollapse: foldSidebar })}
-            initialSearchOpen={openSearchOnExpand}
-          />
-        )
-      }
-      overlays={
-        <>
-          {/* The App info dialog, opened from the account menu's App info row and the draft
-              page's version badge alike; mounted here so it outlives both. */}
-          <AppInfoDialog />
-          <ChangePasswordDialog
-            open={changePasswordOpen}
-            onClose={() => setChangePasswordOpen(false)}
-          />
-          {/* Mobile: the sidebar in a drawer, on the navigation column's own fill. */}
-          <Drawer
-            open={drawerOpen}
-            side="left"
-            title={S.appName}
-            onClose={() => setDrawerOpen(false)}
-          >
-            <div className="h-full bg-surface-muted">
-              <sidebar.Column onNavigate={() => setDrawerOpen(false)} />
-            </div>
-          </Drawer>
-          {/* The find bar (`find.open` / `find.all`): in the layout, so it serves every route
-              that mounts a [data-find-region] container, not only the chat page. */}
-          <FindBar />
-        </>
+    <SidebarProvider
+      open={!collapsed}
+      onOpenChange={(open) => {
+        if (open === collapsed) foldSidebar();
+      }}
+      // The app's keymap owns the toggle (`sidebar.toggle`), rebindable like every command.
+      keyboardShortcut={false}
+      // The width the reader dragged it to, else the app's own: wider than the kit's 16rem, so a
+      // conversation's title in the Session list keeps its words beside its marks and its age.
+      style={
+        {
+          "--sidebar-width":
+            sidebarWidth.width === null ? DEFAULT_SIDEBAR_WIDTH : `${sidebarWidth.width}px`,
+        } as CSSProperties
       }
     >
-      {/* The outermost menu on a phone: it carries a dot for EITHER trail, so its wording is
-          the combined one — naming one of two updates would point at the wrong trail. Both
-          trails continue inside the drawer's sidebar (the Agents entry, the user row's App info
-          entry). */}
-      {!fullScreen && (
-        <MobileTopBar
-          title={S.appName}
-          menuLabel={column.menuNote !== null ? `${drawerName} · ${column.menuNote}` : drawerName}
-          {...(column.menuNote !== null
-            ? { menuHint: column.menuNote, menuBadge: <UpdateDot /> }
-            : {})}
-          onMenu={() => setDrawerOpen(true)}
+      <AppShell
+        className="ui-shell"
+        {...(background.image === null ? {} : { "data-wallpaper": "" })}
+      >
+        {background.image !== null && (
+          <div
+            aria-hidden="true"
+            data-wallpaper-layer
+            className="pointer-events-none absolute inset-0"
+            style={backgroundStyle(background.image, background.settings)}
+          />
+        )}
+        {band && !fullScreen && (
+          <AppTitleBar sidebarCollapsed={collapsed} onToggleSidebar={foldSidebar} />
+        )}
+        <AppShellBody>
+          {!fullScreen && (
+            <KitSidebar collapsible="icon">
+              <SidebarColumn
+                collapsed={collapsed}
+                band={band}
+                onFold={foldSidebar}
+                initialSearchOpen={openSearchOnExpand}
+              />
+              {/* The rail has no edge to drag. A double click drops the kept width, so the
+                  column follows the app's own again. */}
+              {!collapsed && (
+                <SidebarResizeHandle
+                  min={200}
+                  max={480}
+                  onValueCommitted={sidebarWidth.onChange}
+                  onDoubleClick={(event) => {
+                    event.preventDefault();
+                    sidebarWidth.onChange(null);
+                  }}
+                />
+              )}
+            </KitSidebar>
+          )}
+          {/* Clear over a wallpaper, so the image shows behind the page (the UI package's
+              wallpaper rules, keyed on `.ui-shell[data-wallpaper]`, clear the surfaces inside). */}
+          <SidebarInset
+            render={<div />}
+            className={`min-h-0 overflow-hidden ${background.image === null ? "bg-background" : "bg-transparent"}`}
+          >
+            {/* The outermost menu on a phone: it carries a dot for EITHER trail, so its wording
+                is the combined one — naming one of two updates would point at the wrong trail.
+                Both trails continue inside the sheet's sidebar (the Agents entry, the user row's
+                App info entry). */}
+            {!fullScreen && (
+              <PhoneTopBar
+                label={column.menuNote !== null ? `${menuName} · ${column.menuNote}` : menuName}
+                dot={column.menuNote !== null}
+              />
+            )}
+
+            {/* Initial-password notice banner (seed/admin-set password): disappears once
+                passwordIsInitial clears after a successful change. Hidden in desktop mode — the
+                seed password there is random and never shown, so "change it" is meaningless
+                nagging. Permanently dismissible (per-user ui_prefs); only rendered once hydrated
+                prefs confirm it was never dismissed, so it does not flash-then-vanish on load. */}
+            {passwordBannerRelevant && passwordBannerDismissed === false && (
+              <AlertBanner variant="warning" data-banner>
+                <TriangleAlertIcon />
+                <AlertDescription className="flex flex-wrap items-center gap-x-3">
+                  {S.account.initialPasswordBanner}
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0"
+                    onClick={() => setChangePasswordOpen(true)}
+                  >
+                    {S.account.changeNow}
+                  </Button>
+                </AlertDescription>
+                <AlertAction>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={S.common.close}
+                    onClick={dismissPasswordBanner}
+                  >
+                    <XIcon />
+                  </Button>
+                </AlertAction>
+              </AlertBanner>
+            )}
+
+            <PageArea
+              renderRoute={renderRoute}
+              layers={layers.map(
+                ({ id, Component, area }) => area === "page" && <Component key={id} />,
+              )}
+            />
+          </SidebarInset>
+        </AppShellBody>
+        {/* The App info dialog, opened from the account menu's App info row and the draft
+            page's version badge alike; mounted here so it outlives both. */}
+        <AppInfoDialog />
+        <ChangePasswordDialog
+          open={changePasswordOpen}
+          onClose={() => setChangePasswordOpen(false)}
         />
-      )}
+        {/* The find bar (`find.open` / `find.all`): in the layout, so it serves every route that
+            mounts a [data-find-region] container, not only the chat page. */}
+        <FindBar />
+        {/* The layers modules contributed (WebAppModule.layers): overlays and headless runtimes,
+            mounted once here, outside every page, so navigating never remounts or re-parents
+            one — a terminal would reconnect, a built-in browser's webview would reload. */}
+        {layers.map(({ id, Component, area }) => area === "shell" && <Component key={id} />)}
+      </AppShell>
+    </SidebarProvider>
+  );
+}
 
-      {/* Initial-password notice banner (seed/admin-set password): disappears once passwordIsInitial clears after a successful change.
-          Hidden in desktop mode — the seed password there is random and never shown, so "change it" is meaningless nagging.
-          The shared notice's banner: the sentence and its "change it now" word centred, the
-          close cross at the far edge. Permanently dismissible (per-user ui_prefs); only rendered
-          once hydrated prefs confirm it was never dismissed, so it does not flash-then-vanish on
-          load. */}
-      {passwordBannerRelevant && passwordBannerDismissed === false && (
-        <Notice
-          variant="banner"
-          tone="attention"
-          action={{ label: S.account.changeNow, onClick: () => setChangePasswordOpen(true) }}
-          dismiss={{ ariaLabel: S.common.close, onClick: dismissPasswordBanner }}
-        >
-          {S.account.initialPasswordBanner}
-        </Notice>
-      )}
+/**
+ * What the kit's Sidebar holds: on a phone (its sheet) the pinned column, closing the sheet as a
+ * row is followed; from `md` up the pinned column, or the rail while folded.
+ */
+function SidebarColumn({
+  collapsed,
+  band,
+  onFold,
+  initialSearchOpen,
+}: {
+  collapsed: boolean;
+  band: boolean;
+  onFold: () => void;
+  initialSearchOpen: boolean;
+}) {
+  const { sidebar } = webAppDeps.useDeps();
+  const { isMobile, setOpenMobile } = useSidebar();
+  if (isMobile) return <sidebar.Column onNavigate={() => setOpenMobile(false)} />;
+  return collapsed ? (
+    <sidebar.Rail {...(band ? {} : { onExpand: onFold })} />
+  ) : (
+    <sidebar.Column
+      {...(band ? {} : { onCollapse: onFold })}
+      initialSearchOpen={initialSearchOpen}
+    />
+  );
+}
 
-      <PageArea
-        renderRoute={renderRoute}
-        layers={layers.map(({ id, Component, area }) => area === "page" && <Component key={id} />)}
-      />
-      {/* The layers modules contributed (WebAppModule.layers): overlays and headless runtimes,
-          mounted once here, outside every page, so navigating never remounts or re-parents
-          one — a terminal would reconnect, a built-in browser's webview would reload. */}
-      {layers.map(({ id, Component, area }) => area === "shell" && <Component key={id} />)}
-    </AppShell>
+/** The phone's top bar: the button that opens the sidebar's sheet, and the product's name. */
+function PhoneTopBar({ label, dot }: { label: string; dot: boolean }) {
+  const { setOpenMobile } = useSidebar();
+  return (
+    <AppShellHeader className="h-12 gap-2 border-b bg-background px-2 md:hidden">
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label={label}
+        className="relative"
+        onClick={() => setOpenMobile(true)}
+      >
+        <ControlIcon icon={PanelLeftOpenIcon} />
+        {dot && <UpdateDot className="absolute end-1.5 top-1.5" />}
+      </Button>
+      <span className="truncate text-sm font-semibold">{S.appName}</span>
+    </AppShellHeader>
   );
 }

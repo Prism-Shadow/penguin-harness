@@ -8,17 +8,32 @@
  * It is also where a rejected sign-in link lands: the server redirects a spent or invalid claim here
  * with `?claimFailed=`, and the page raises a dialog over the form saying how to get a working link.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import {
+  Alert,
+  AlertDescription,
   Button,
+  Card,
+  CardContent,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
   Input,
-  Modal,
-  Notice,
   PasswordInput,
-  PenguinLogo,
   Segmented,
-} from "@prismshadow/penguin-ui";
+  SegmentedItem,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { CircleAlertIcon } from "lucide-react";
+import { PenguinLogo } from "@prismshadow/penguin-ui";
 import { PENGUIN_LOGO_URL } from "../lib/brand-logo";
 import { S } from "../lib/strings";
 import { useDocumentTitle } from "../lib/use-document-title";
@@ -51,6 +66,8 @@ export function LoginPage() {
     {},
   );
   const [busy, setBusy] = useState(false);
+  const userField = useId();
+  const passwordField = useId();
   const clearErrors = () => setErrors((p) => (p.userId || p.password || p.form ? {} : p));
 
   // Read once from the landing address, which the effect below then strips: the dialog answers
@@ -100,93 +117,119 @@ export function LoginPage() {
     // relative + overflow-hidden: the circuit-trace background fills this page and clips lines that go out
     // of bounds; the form area uses relative positioning to sit above the background (otherwise the
     // absolutely positioned SVG would render in front of the static content).
-    <div className="relative flex min-h-full items-center justify-center overflow-hidden p-4 pt-[calc(var(--window-band-height,0px)+1rem)]">
+    <div className="relative flex min-h-full items-center justify-center overflow-hidden bg-background p-4 pt-[calc(var(--window-band-height,0px)+1rem)]">
       <LoginCircuit />
-      {/* Language / theme settings: compact segmented control in the top-right corner (stacks vertically on narrow screens to avoid competing with the form for width). */}
-      <div className="absolute right-4 top-[calc(var(--window-band-height,0px)+1rem)] flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-        <div aria-label={S.settings.language}>
-          <Segmented options={langOptions} value={lang} onChange={setLang} />
-        </div>
-        <div aria-label={S.settings.colorMode}>
-          <Segmented options={themeOptions} value={mode} onChange={setMode} />
-        </div>
+      {/* Language / theme settings: compact segmented controls in the top-right corner (stacked on
+          narrow screens so they do not compete with the form for width). */}
+      <div className="absolute end-4 top-[calc(var(--window-band-height,0px)+1rem)] flex flex-col items-end gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+        <Segmented
+          size="sm"
+          aria-label={S.settings.language}
+          value={lang}
+          onValueChange={(value) => setLang(value as LangPref)}
+        >
+          {langOptions.map((option) => (
+            <SegmentedItem key={option.value} value={option.value}>
+              {option.label}
+            </SegmentedItem>
+          ))}
+        </Segmented>
+        <Segmented
+          size="sm"
+          aria-label={S.settings.colorMode}
+          value={mode}
+          onValueChange={(value) => setMode(value as ThemeMode)}
+        >
+          {themeOptions.map((option) => (
+            <SegmentedItem key={option.value} value={option.value}>
+              {option.label}
+            </SegmentedItem>
+          ))}
+        </Segmented>
       </div>
       <div className="anim-rise relative w-full max-w-sm">
         {/* Brand penguin logo (part of the form area, not background graphics, so it doesn't clash with the trace animation) */}
         <PenguinLogo src={PENGUIN_LOGO_URL} className="mx-auto mb-3 h-16 w-16 rounded-2xl" />
-        <h1 className="mb-6 text-center text-3xl font-semibold tracking-tight">{S.appName}</h1>
+        <h1 className="mb-6 text-center text-2xl font-semibold tracking-tight">{S.appName}</h1>
 
-        <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-800 dark:bg-gray-900">
-          <form
-            className="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void submit();
-            }}
-          >
-            {/* The two fields ask for the base tier by name, the only place in the app that
-                does. This is a standalone page holding two controls and nothing else, so it is
-                deliberately roomier than the dense forms inside the app, where sm is the rung. */}
-            <Input
-              size="base"
-              label={S.common.username}
-              required
-              value={userId}
-              onChange={(e) => {
-                setUserId(e.target.value);
-                clearErrors();
+        <Card>
+          <CardContent>
+            <form
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                void submit();
               }}
-              error={errors.userId}
-              autoComplete="username"
-              autoFocus
-            />
-            <PasswordInput
-              size="base"
-              label={S.auth.password}
-              required
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                clearErrors();
-              }}
-              error={errors.password}
-              autoComplete="current-password"
-            />
-            {errors.form && <Notice tone="danger">{errors.form}</Notice>}
-            <Button
-              type="submit"
-              variant="primary"
-              className="w-full justify-center py-2.5 font-semibold"
-              disabled={busy}
             >
-              {S.auth.login}
-            </Button>
-          </form>
+              <FieldGroup>
+                <Field data-invalid={errors.userId !== undefined || undefined}>
+                  <FieldLabel htmlFor={userField}>{S.common.username}</FieldLabel>
+                  <Input
+                    id={userField}
+                    required
+                    value={userId}
+                    onChange={(e) => {
+                      setUserId(e.target.value);
+                      clearErrors();
+                    }}
+                    aria-invalid={errors.userId !== undefined || undefined}
+                    autoComplete="username"
+                    autoFocus
+                  />
+                  {errors.userId && <FieldError>{errors.userId}</FieldError>}
+                </Field>
+                <Field data-invalid={errors.password !== undefined || undefined}>
+                  <FieldLabel htmlFor={passwordField}>{S.auth.password}</FieldLabel>
+                  <PasswordInput
+                    id={passwordField}
+                    required
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      clearErrors();
+                    }}
+                    aria-invalid={errors.password !== undefined || undefined}
+                    autoComplete="current-password"
+                  />
+                  {errors.password && <FieldError>{errors.password}</FieldError>}
+                </Field>
+                {errors.form && (
+                  <Alert variant="destructive">
+                    <CircleAlertIcon />
+                    <AlertDescription>{errors.form}</AlertDescription>
+                  </Alert>
+                )}
+                <Button type="submit" size="lg" className="w-full" disabled={busy}>
+                  {busy && <Spinner />}
+                  {S.auth.login}
+                </Button>
+              </FieldGroup>
+            </form>
 
-          <p className="mt-4 text-center text-xs text-gray-400 dark:text-gray-500">
-            {S.auth.defaultAdminNote}
-          </p>
-          <p className="mt-1.5 text-center text-xs text-gray-400 dark:text-gray-500">
-            {S.auth.forgotAdminNote}
-          </p>
-        </div>
+            <p className="mt-4 text-center text-xs text-muted-foreground">
+              {S.auth.defaultAdminNote}
+            </p>
+            <p className="mt-1.5 text-center text-xs text-muted-foreground">
+              {S.auth.forgotAdminNote}
+            </p>
+          </CardContent>
+        </Card>
       </div>
       {/* Over the form, never instead of it: the link is one way in and the password form is the
           other, so the dialog explains and steps aside. */}
-      <Modal
-        open={noticeOpen}
-        title={S.auth.claimFailedTitle}
-        onClose={() => setNoticeOpen(false)}
-        footer={
-          <Button size="sm" variant="primary" onClick={() => setNoticeOpen(false)}>
-            {S.common.gotIt}
-          </Button>
-        }
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {claimFailure === "desktop" ? S.auth.claimFailedDesktop : S.auth.claimFailedServer}
-        </p>
-      </Modal>
+      <Dialog open={noticeOpen} onOpenChange={setNoticeOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{S.auth.claimFailedTitle}</DialogTitle>
+            <DialogDescription>
+              {claimFailure === "desktop" ? S.auth.claimFailedDesktop : S.auth.claimFailedServer}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button onClick={() => setNoticeOpen(false)}>{S.common.gotIt}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

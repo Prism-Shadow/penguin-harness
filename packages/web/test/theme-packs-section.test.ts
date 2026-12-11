@@ -32,7 +32,7 @@ import { en } from "../src/lib/strings-en";
 import { AuthProvider } from "../src/state/auth";
 import { BackgroundProvider } from "../src/state/background";
 import { LocaleProvider } from "../src/state/locale";
-import { ThemeProvider } from "../src/state/theme";
+import { THEME_PACKS_OFFERED, ThemeProvider } from "../src/state/theme";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import {
   button,
@@ -196,27 +196,32 @@ describe("the theme-pack group on the Appearance page", () => {
     document.head.innerHTML = "";
   });
 
-  it("offers built-in themes as segments, and every theme in a select once packs are offered", async () => {
-    const s = await openPage(MEMBER, [], () => h(AppearanceSection));
-    const themeSelect = () =>
-      document.querySelector<HTMLButtonElement>(
-        `button[aria-haspopup="listbox"][aria-label="${en.settings.theme}"]`,
-      );
-    expect(button("Frost").getAttribute("aria-pressed")).toBe("true");
-    expect(themeSelect()).toBeNull();
+  // The Appearance page offers no theme row while the app moves to the component kit (P4): a pack
+  // restyles the UI package only (state/theme.tsx, THEME_PACKS_OFFERED).
+  it.skipIf(!THEME_PACKS_OFFERED)(
+    "offers built-in themes as segments, and every theme in a select once packs are offered",
+    async () => {
+      const s = await openPage(MEMBER, [], () => h(AppearanceSection));
+      const themeSelect = () =>
+        document.querySelector<HTMLButtonElement>(
+          `button[aria-haspopup="listbox"][aria-label="${en.settings.theme}"]`,
+        );
+      expect(button("Frost").getAttribute("aria-pressed")).toBe("true");
+      expect(themeSelect()).toBeNull();
 
-    s.listed = [PAPER, INK];
-    await run(() => publishUserEvent({ type: "themes_changed" }));
-    await waitFor(() => themeSelect() !== null);
-    await click(themeSelect()!);
-    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-    expect(options.map((o) => o.textContent)).toEqual([...BUILTIN_NAMES, "Paper", "Ink"]);
-    await click(options.find((o) => o.textContent === "Paper")!);
-    expect(localStorage.getItem(THEME_STORAGE_KEYS.themeId)).toBe("paper");
-    expect(document.head.querySelector('link[data-theme-pack="paper"]')?.getAttribute("href")).toBe(
-      PAPER.href,
-    );
-  });
+      s.listed = [PAPER, INK];
+      await run(() => publishUserEvent({ type: "themes_changed" }));
+      await waitFor(() => themeSelect() !== null);
+      await click(themeSelect()!);
+      const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+      expect(options.map((o) => o.textContent)).toEqual([...BUILTIN_NAMES, "Paper", "Ink"]);
+      await click(options.find((o) => o.textContent === "Paper")!);
+      expect(localStorage.getItem(THEME_STORAGE_KEYS.themeId)).toBe("paper");
+      expect(
+        document.head.querySelector('link[data-theme-pack="paper"]')?.getAttribute("href"),
+      ).toBe(PAPER.href);
+    },
+  );
 
   it("shows a member every pack with Export, and no Remove and no import", async () => {
     await openPage(MEMBER);

@@ -2,7 +2,7 @@
  * What the app shows when the shell's tree cannot be drawn: a render error caught at its root
  * (app.tsx), or a module tree that failed to boot (main.tsx mounts `bootFailedRoot`). It leans
  * on nothing the broken tree provides — no router, no auth or Project context, no slot — only
- * the dictionary, the keymap and the UI package's plain controls, so it draws whatever broke.
+ * the dictionary, the keymap and the kit's plain controls, so it draws whatever broke.
  *
  * Its ways out: a reload; a reload in safe mode, which skips every server contribution (the
  * usual suspect once a plugin has added a page); and the harness history, to roll the harness
@@ -15,14 +15,9 @@
  */
 import { useState } from "react";
 import type { ComponentType } from "react";
-import {
-  Button,
-  ErrorReportDialog,
-  NoticeStrip,
-  TextAction,
-  exceptionReport,
-  type ErrorReport,
-} from "@prismshadow/penguin-ui";
+import { Alert, AlertDescription, Button } from "@prismshadow/penguin-kit";
+import { CircleAlertIcon } from "lucide-react";
+import { ErrorReportDialog, exceptionReport, type ErrorReport } from "@prismshadow/penguin-ui";
 import { useShortcutLabel } from "../lib/shortcuts/use-keymap";
 import { S } from "../lib/strings";
 import { HarnessHistoryOverlay } from "./harness-history-overlay";
@@ -49,35 +44,37 @@ export function RescuePanel({
   const [report, setReport] = useState<ErrorReport | null>(null);
   const palette = useShortcutLabel("palette.toggle");
   return (
-    <div className="flex h-dvh w-full items-center justify-center overflow-y-auto bg-white px-4 py-8 text-gray-900 dark:bg-gray-950 dark:text-gray-100">
+    <div className="flex h-dvh w-full items-center justify-center overflow-y-auto bg-background px-4 py-8 text-foreground">
       <section role="alert" aria-labelledby="rescue-title" className="w-full max-w-xl">
         <h1 id="rescue-title" className="text-lg font-semibold">
           {t.title}
         </h1>
-        <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">{t.desc}</p>
-        <NoticeStrip
-          tone="danger"
-          className="mt-4 rounded-md border px-3 py-2 font-mono text-xs break-words whitespace-pre-wrap"
-        >
-          {messageOf(error)}{" "}
-          <TextAction
-            tone="danger"
-            data-report-issue=""
-            onClick={() => setReport(exceptionReport(error, { what }))}
-          >
-            {S.report.action}
-          </TextAction>
-        </NoticeStrip>
-        {safe ? (
-          <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">{t.safeNote}</p>
-        ) : null}
+        <p className="mt-2 text-sm text-muted-foreground">{t.desc}</p>
+        <Alert variant="destructive" className="mt-4">
+          <CircleAlertIcon />
+          <AlertDescription className="font-mono text-xs break-words whitespace-pre-wrap">
+            <span>
+              {messageOf(error)}{" "}
+              <Button
+                variant="link"
+                size="xs"
+                data-report-issue=""
+                className="h-auto p-0 font-sans text-destructive"
+                onClick={() => setReport(exceptionReport(error, { what }))}
+              >
+                {S.report.action}
+              </Button>
+            </span>
+          </AlertDescription>
+        </Alert>
+        {safe ? <p className="mt-3 text-sm text-muted-foreground">{t.safeNote}</p> : null}
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button variant="primary" size="sm" onClick={() => location.reload()}>
+          <Button size="sm" onClick={() => location.reload()}>
             {t.reload}
           </Button>
           {safe ? null : (
             <Button
-              variant="secondary"
+              variant="outline"
               size="sm"
               onClick={() => {
                 setSafeMode(true);
@@ -92,11 +89,11 @@ export function RescuePanel({
               {t.reloadSafe}
             </Button>
           )}
-          <Button variant="secondary" size="sm" onClick={() => setHistoryOpen(true)}>
+          <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
             {S.commandPalette.harnessHistory}
           </Button>
         </div>
-        <p className="mt-4 text-xs text-gray-500 dark:text-gray-400">{t.paletteHint(palette)}</p>
+        <p className="mt-4 text-xs text-muted-foreground">{t.paletteHint(palette)}</p>
       </section>
       <HarnessHistoryOverlay open={historyOpen} onClose={() => setHistoryOpen(false)} />
       <ErrorReportDialog report={report} onClose={() => setReport(null)} />

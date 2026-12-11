@@ -3,7 +3,11 @@
  * Shared themes define the visual tone and optional shell wallpaper. The login page has its own
  * circuit-trace animation (.login-trace, see login-circuit.tsx). Dark mode uses the html.dark class.
  *
- * Theming comes from the shared UI package (@prismshadow/penguin-ui): `theme.css` declares the
+ * The component kit (packages/kit, P4) is the app's design language: its tokens, its base rules
+ * and its component styles, imported after the UI package's so its values win (see "Kit and UI
+ * package side by side" below for what keeps the screens still on the UI package readable).
+ *
+ * Theming of those screens comes from the shared UI package (@prismshadow/penguin-ui): `theme.css` declares the
  * `dark` variant, the cascade layers, the token → utility bridge and the base rules that read
  * tokens (body colours and fonts, focus ring, selection, scrollbars); each theme pack's
  * `themes/<id>/index.css` holds one theme's values, including the gray bridge the palette classes
@@ -22,6 +26,14 @@
 @import "@prismshadow/penguin-ui/themes/geek/index.css";
 @import "@prismshadow/penguin-ui/themes/doodle/index.css";
 @import "@prismshadow/penguin-ui/fonts.css";
+/* The component kit (P4): imported after the UI package, so where both name a theme variable
+   (`--color-accent`, `--color-surface`, `--color-overlay`, `--color-chart-1…5`, the font, radius
+   and shadow scales) the kit's wins, and kit components render as the kit draws them. The UI
+   package stays loaded while the screens still built on it are rewritten; the block "Kit and UI
+   package side by side" below keeps those screens readable. */
+@import "../../kit/src/styles/index.css";
+@import "../../kit/src/styles/fonts.css";
+@source "../../kit/src";
 
 /* Match @prismshadow/penguin-ui's frame contract when the app itself renders inside a Workbench iframe. */
 @layer base {
@@ -105,6 +117,41 @@
   .overflow-y-scroll {
     position: relative;
   }
+}
+
+/* ---------- Kit and UI package side by side (P4) ----------
+   The kit's tokens are the app's: body text, the type rungs and the faces are the kit's. What
+   follows keeps the screens still built on the UI package readable until they are rewritten:
+
+   - `text-xs` and `text-sm` are Tailwind's stock rungs, which the kit is drawn on (the UI
+     package's theme had them read its own rung tokens).
+   - The kit's `--accent` is a quiet hover fill; the UI package's `accent` is the theme's colour,
+     on its primary buttons, checked boxes, switches and markers. An element outside the kit (no
+     `data-slot`, no `pk-` class) whose classes name `accent` but not `accent-foreground` (the
+     kit's pairing) gets the UI package's accent back, for itself and what it holds. So rewritten
+     code writes shadcn's `hover:bg-accent hover:text-accent-foreground`, or puts the class on a
+     kit component.
+   - A font picked in Settings (`data-font-latin`) is the kit's Latin face too; "the theme's own"
+     leaves the kit's Geist. */
+@theme inline {
+  --text-xs: 0.75rem;
+  --text-xs--line-height: calc(1 / 0.75);
+  --text-sm: 0.875rem;
+  --text-sm--line-height: calc(1.25 / 0.875);
+}
+@layer base {
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+  }
+  :where([class*="accent"]:not([data-slot], [class*="pk-"], [class*="accent-foreground"])) {
+    --accent: var(--ui-accent);
+  }
+}
+/* Unlayered, as the kit's own `:root` faces are. */
+:root[data-font-latin] {
+  --font-sans-latin: var(--ui-font-sans);
 }
 
 /* The preview is an interior row of Appearance, so only the surrounding settings group's

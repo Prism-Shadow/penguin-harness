@@ -74,6 +74,14 @@ export type TerminalThemeMode = "light" | "dark" | "app";
 export type Currency = "USD" | "CNY";
 export { USD_TO_CNY } from "./theme-prefs";
 
+/**
+ * Whether Settings → Appearance offers the theme packs (Frost, Console, Primer, Doodle, and the
+ * packs an admin imported). Off while the app is rewritten on the component kit (P4): a pack
+ * restyles the UI package, not the kit, so picking one would change only the screens not yet
+ * rewritten. Packs restyling the kit come back with PRFC-0010. Mode, text size and fonts stay.
+ */
+export const THEME_PACKS_OFFERED = false;
+
 const MODE_KEY = THEME_STORAGE_KEYS.mode;
 const THEME_ID_KEY = THEME_STORAGE_KEYS.themeId;
 const TEXT_SIZE_KEY = THEME_STORAGE_KEYS.textSize;

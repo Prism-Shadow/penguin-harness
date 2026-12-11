@@ -27,6 +27,7 @@ import { en } from "../src/lib/strings-en";
 import { ThemeProvider } from "../src/state/theme";
 import { sidebarDeps, type SidebarDeps } from "../src/web-app/sidebar/deps";
 import { badgesOf, composeNotes } from "../src/web-app/sidebar/modes";
+import { SidebarProvider } from "@prismshadow/penguin-kit";
 import { CollapsedRail } from "../src/web-app/sidebar/rail";
 import { Sidebar } from "../src/web-app/sidebar/sidebar";
 import { agentServer, mountAgentApp, whereIs } from "./helpers/agent-app";
@@ -93,8 +94,8 @@ function shell(page: ReactElement): ReactElement {
       h(
         Owner,
         null,
-        h("aside", { "aria-label": "Sidebar" }, h(Column)),
-        h("aside", { "aria-label": "Rail" }, h(Rail)),
+        h(SidebarProvider, null, h("aside", { "aria-label": "Sidebar" }, h(Column))),
+        h(SidebarProvider, null, h("aside", { "aria-label": "Rail" }, h(Rail))),
         h("main", null, page),
       ),
     ),
@@ -107,7 +108,9 @@ const tile = (key: string) =>
   document.querySelector<HTMLButtonElement>(`li[data-app="${key}"] > button`)!;
 const folder = () => document.querySelector<HTMLButtonElement>('li[data-folder="tools"] > button')!;
 /** Whether a tile or an entry wears the update dot. */
-const dotted = (el: Element) => el.querySelector(".bg-mark-new") !== null;
+const dotted = (el: Element) => el.querySelector(".bg-mark-new, [data-update-dot]") !== null;
+/** What the sidebar's entry names: its label, then what waits behind its dot. */
+const entryName = (where: "Sidebar" | "Rail") => appCenterEntry(where)?.getAttribute("aria-label");
 
 beforeAll(() => setActiveStrings(en));
 afterAll(() => setActiveStrings(zh));
@@ -134,15 +137,13 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   const plugin = en.todo.pluginUpdates(1);
   const error = en.todo.unexpectedErrors(1);
   const both = en.todo.joined([plugin, error]);
-  await waitFor(() => appCenterEntry("Sidebar")?.dataset["tooltip"] === both, 60);
+  await waitFor(() => entryName("Sidebar") === `${en.appCenter.title} · ${both}`, 60);
 
   // The entry, in the column and on the rail: one dot, both trails named.
   expect(appCenterEntry("Sidebar").getAttribute("aria-label")).toBe(
     `${en.appCenter.title} · ${both}`,
   );
   expect(dotted(appCenterEntry("Sidebar").parentElement!)).toBe(true);
-  // The label is on screen, the sentence is not: the hint is marked to show over the label.
-  expect(appCenterEntry("Sidebar").hasAttribute("data-tooltip-extra")).toBe(true);
   expect(appCenterEntry("Rail").getAttribute("aria-label")).toBe(`${en.appCenter.title} · ${both}`);
 
   // Each tile its own trail; the folder the trails of the apps inside it.
@@ -169,7 +170,7 @@ it("carries the system apps' trails on the App Center's entry and their tiles, a
   expect(whereIs(router)).toBe("/usage");
   await waitFor(() => hasButton(en.todo.markRead), 40);
   await click(button(en.todo.markRead));
-  await waitFor(() => appCenterEntry("Sidebar").dataset["tooltip"] === plugin, 40);
+  await waitFor(() => entryName("Sidebar") === `${en.appCenter.title} · ${plugin}`, 40);
   expect(appCenterEntry("Rail").getAttribute("aria-label")).toBe(
     `${en.appCenter.title} · ${plugin}`,
   );

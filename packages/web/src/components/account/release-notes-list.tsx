@@ -11,7 +11,14 @@
  * Stateless: the dialog owns the fold and starts it closed on every opening, and a test reads
  * both states from static markup.
  */
-import { Chevron, ICON_GAP, ICON_SIZE, Pill, RuledSection } from "@prismshadow/penguin-ui";
+import {
+  Badge,
+  Section,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
+} from "@prismshadow/penguin-kit";
+import { FoldToggle } from "./fold-toggle";
 import { formatYearMonthDay } from "../../lib/format";
 import { noteLines, releaseNotesNewestFirst, type ReleaseNote } from "../../lib/release-notes";
 
@@ -47,26 +54,29 @@ export function ReleaseNotesList({
     />
   );
   return (
-    <RuledSection level={3} title={S.appInfo.releaseNotes} count={sorted.length}>
-      {newest !== undefined && <ol>{item(newest)}</ol>}
-      {earlier.length > 0 && (
-        <>
-          <button
-            type="button"
-            aria-expanded={expanded}
-            aria-controls={panelId}
-            onClick={onToggle}
-            className={`mt-4 flex items-center ${ICON_GAP.row} text-sm text-fg-muted transition-colors duration-150 hover:text-fg`}
-          >
-            <Chevron open={expanded} size={ICON_SIZE.chevron} />
-            {S.appInfo.earlierVersions(earlier.length)}
-          </button>
-          <ol id={panelId} hidden={!expanded} className="mt-3 divide-y divide-line-muted">
-            {expanded && earlier.map(item)}
-          </ol>
-        </>
-      )}
-    </RuledSection>
+    <Section>
+      <SectionHeader>
+        <SectionTitle render={<h3 />}>
+          {S.appInfo.releaseNotes}
+          <span className="ms-1.5 font-normal text-muted-foreground tabular-nums">
+            {sorted.length}
+          </span>
+        </SectionTitle>
+      </SectionHeader>
+      <SectionContent>
+        {newest !== undefined && <ol>{item(newest)}</ol>}
+        {earlier.length > 0 && (
+          <>
+            <FoldToggle expanded={expanded} onToggle={onToggle} panelId={panelId} className="mt-3">
+              {S.appInfo.earlierVersions(earlier.length)}
+            </FoldToggle>
+            <ol id={panelId} hidden={!expanded} className="mt-3 divide-y">
+              {expanded && earlier.map(item)}
+            </ol>
+          </>
+        )}
+      </SectionContent>
+    </Section>
   );
 }
 
@@ -83,15 +93,15 @@ function NoteItem({
   return (
     <li className="py-3 first:pt-0 last:pb-0">
       <div className="flex items-baseline justify-between gap-3">
-        <h4 className={`flex items-center ${ICON_GAP.row} text-sm font-medium`}>
+        <h4 className="flex items-center gap-2 text-sm font-medium">
           {`v${note.version}`}
-          {current && <Pill>{S.appInfo.current}</Pill>}
+          {current && <Badge variant="secondary">{S.appInfo.current}</Badge>}
         </h4>
-        <span className="shrink-0 text-xs text-fg-subtle">
+        <span className="shrink-0 text-xs text-muted-foreground">
           {formatYearMonthDay(note.date, locale)}
         </span>
       </div>
-      <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-fg-muted">
+      <ul className="mt-1.5 list-disc space-y-1 ps-5 text-sm text-muted-foreground">
         {noteLines(note, locale).map((line) => (
           <li key={line}>{line}</li>
         ))}

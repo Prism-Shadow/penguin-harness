@@ -727,7 +727,8 @@ describe("an employee's name and picture", () => {
       network.requests
         .filter((r) => r.method === "PUT" && r.path === `${ORG}/employees/writer/avatar`)
         .map((r) => r.body);
-    const openDialogs = () => document.querySelectorAll('[role="dialog"]').length;
+    const openDialogs = () =>
+      document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length;
 
     await click(restore());
     expect(openDialogs()).toBe(2);

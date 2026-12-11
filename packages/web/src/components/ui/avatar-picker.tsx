@@ -15,7 +15,18 @@
  */
 import { useState, type ChangeEvent } from "react";
 
-import { Button, ConfirmModal, HiddenFileInput, buttonClass } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Button,
+  buttonVariants,
+} from "@prismshadow/penguin-kit";
 import {
   avatarDataUrlFromImage,
   loadAvatarImage,
@@ -28,7 +39,7 @@ import { AvatarCropDialog } from "./avatar-crop-dialog";
 /** What the picker offers — the three formats the server stores, spelled the way `accept` wants. */
 const AVATAR_ACCEPT = "image/png,image/jpeg,image/webp";
 
-const CHANGE_CLASS = buttonClass("secondary", "sm");
+const CHANGE_CLASS = buttonVariants({ variant: "outline", size: "sm" });
 
 /**
  * A label has no disabled state: ignore pointer input while a write runs, including hover
@@ -90,15 +101,20 @@ export function AvatarPicker({ hasPicture, busy, run, save, onError }: AvatarPic
   return (
     <>
       {/* A label rather than a Button: the hidden file input has to be labelled for a click to
-          open the native picker. Same two records Button reads, at the form rung its neighbours
-          sit on. */}
-      <label className={`shrink-0 ${busy ? CHANGE_BUSY_CLASS : CHANGE_CLASS}`}>
-        <HiddenFileInput accept={AVATAR_ACCEPT} disabled={busy} onChange={onPickFile} />
+          open the native picker. Drawn as the kit's outline Button, its neighbours' look. */}
+      <label className={`shrink-0 cursor-pointer ${busy ? CHANGE_BUSY_CLASS : CHANGE_CLASS}`}>
+        <input
+          type="file"
+          className="sr-only"
+          accept={AVATAR_ACCEPT}
+          disabled={busy}
+          onChange={onPickFile}
+        />
         {S.profile.changeAvatar}
       </label>
       <Button
         size="sm"
-        variant="secondary"
+        variant="outline"
         className="shrink-0"
         aria-label={restoreLabel}
         disabled={busy || !hasPicture}
@@ -107,19 +123,25 @@ export function AvatarPicker({ hasPicture, busy, run, save, onError }: AvatarPic
         {S.profile.restoreDefault}
       </Button>
       <AvatarCropDialog image={cropping} busy={busy} onCancel={endCrop} onConfirm={onCropped} />
-      <ConfirmModal
-        open={confirming}
-        title={restoreLabel}
-        onClose={() => setConfirming(false)}
-        onConfirm={() => {
-          setConfirming(false);
-          restore();
-        }}
-        confirmLabel={S.profile.restoreDefault}
-        cancelLabel={S.common.cancel}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">{S.profile.avatarResetConfirm}</p>
-      </ConfirmModal>
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{restoreLabel}</AlertDialogTitle>
+            <AlertDialogDescription>{S.profile.avatarResetConfirm}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{S.common.cancel}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setConfirming(false);
+                restore();
+              }}
+            >
+              {S.profile.restoreDefault}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

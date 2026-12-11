@@ -1,6 +1,7 @@
 /**
  * Guard: the form-control size scale (the UI package's `sizeTextClass`, in
- * packages/ui/src/components/forms/input/input.tsx).
+ * packages/ui/src/components/forms/input/input.tsx). It judges the UI package's controls only: a
+ * file's controls imported from the component kit are sized by the kit (P4), and are skipped.
  *
  * - No control call site spells a font size in its own className (checked on known shapes too,
  *   so the check itself cannot go blind).
@@ -138,6 +139,7 @@ function findLooseFooterButtons(files: readonly JsxSource[] = tsxFiles()): strin
   for (const file of files) {
     if (!file.text.includes("footer") || !file.text.includes("Button")) continue;
     const source = parse(file);
+    if (kitNames(source).has("Button")) continue;
     const visit = (node: ts.Node): void => {
       if (ts.isJsxAttribute(node) && node.name.getText() === "footer" && node.initializer) {
         const walk = (inner: ts.Node): void => {
@@ -218,6 +220,7 @@ function findLooseDialogBodyButtons(): string[] {
   for (const file of tsxFiles()) {
     if (!isAppFile(file) || !DIALOG_BODY_MODULES.has(appKeyOf(file.id))) continue;
     const source = parse(file);
+    if (kitNames(source).has("Button")) continue;
     const visit = (node: ts.Node): void => {
       if (jsxTag(node) === "Button") {
         const attrs = (node as ts.JsxSelfClosingElement | ts.JsxOpeningElement).attributes
@@ -241,6 +244,27 @@ function findLooseDialogBodyButtons(): string[] {
   return loose.sort();
 }
 
+/**
+ * The names a file imports from the component kit (P4). The kit's controls size themselves by
+ * the kit's own rules (packages/kit, tested there): this guard holds the UI package's rung
+ * contract, so a kit `Button` or `Input` is not one of its call sites.
+ */
+function kitNames(source: ts.SourceFile): Set<string> {
+  const names = new Set<string>();
+  for (const statement of source.statements) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier) ||
+      statement.moduleSpecifier.text !== "@prismshadow/penguin-kit"
+    )
+      continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (bindings !== undefined && ts.isNamedImports(bindings))
+      for (const element of bindings.elements) names.add(element.name.text);
+  }
+  return names;
+}
+
 /** Control call sites whose own `className` spells a font size, as "relative/path:line — class". */
 function findSpelledSizes(files: readonly JsxSource[] = tsxFiles()): string[] {
   const strays: string[] = [];
@@ -252,9 +276,10 @@ function findSpelledSizes(files: readonly JsxSource[] = tsxFiles()): string[] {
     // Escapes can cook into a font-size utility, so keep them even without a raw match.
     if (!FONT_SIZE_CLASS.test(file.text) && !file.text.includes("\\")) continue;
     const source = parse(file);
+    const kit = kitNames(source);
     const visit = (node: ts.Node): void => {
       const tag = jsxTag(node);
-      if (tag !== null && CONTROLS.has(tag)) {
+      if (tag !== null && CONTROLS.has(tag) && !kit.has(tag)) {
         const attrs = (node as ts.JsxSelfClosingElement | ts.JsxOpeningElement).attributes
           .properties;
         for (const attr of attrs) {
@@ -290,6 +315,24 @@ describe("control font size", () => {
         "standalone page like login). A text-* class beside it either does nothing or freezes " +
         "the control against the user's font-size setting — see the UI package's forms/input/input.tsx.",
     ).toEqual([]);
+  });
+
+  it("leaves the kit's controls to the kit, and still judges the UI package's beside them", () => {
+    const file = (text: string) => [{ id: "k.tsx", path: "k.tsx", text }];
+    expect(
+      findSpelledSizes(
+        file(
+          'import { Input } from "@prismshadow/penguin-kit";\nconst x = <Input className="text-xs" />;',
+        ),
+      ),
+    ).toEqual([]);
+    expect(
+      findSpelledSizes(
+        file(
+          'import { Input } from "@prismshadow/penguin-kit";\nimport { Select } from "@prismshadow/penguin-ui";\nconst x = <><Input className="text-xs" /><Select className="text-xs" /></>;',
+        ),
+      ),
+    ).toEqual(["k.tsx:3 <Select> text-xs"]);
   });
 
   it("actually reads the control's own attribute — the check is exercised on known shapes", () => {

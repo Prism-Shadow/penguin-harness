@@ -21,6 +21,8 @@
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { createRequire } from "node:module";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
@@ -142,6 +144,39 @@ const serverModelCatalogAliases = [
   },
 ];
 
+/**
+ * The component kit and the two icon sets the rewritten UI draws with (P4), resolved once, from
+ * this package, for every file the app compiles: the library halves import them too, and they sit
+ * outside this package's dependency graph. The kit is no dependency of this package at all: it
+ * resolves to its TypeScript source (as the library faces do), so an edit to packages/kit reaches
+ * the app at once, and declaring it would make pnpm hand this package (and the gallery, this
+ * package) an injected copy instead of a link. Lucide and Kubai resolve to this package's own
+ * install, so the app and every library half share one copy of each, and no library package
+ * needs them in its own manifest. TypeScript resolves the same specifiers through the matching
+ * `paths` in tsconfig.json (the kit's through its emitted declarations, scripts/gen-kit-types.mjs);
+ * keep the two in step.
+ */
+const packageDir = (name: string): string =>
+  path.dirname(createRequire(import.meta.url).resolve(`${name}/package.json`));
+const kitAliases = [
+  {
+    find: /^@prismshadow\/penguin-kit$/,
+    replacement: fileURLToPath(new URL("../kit/src/index.ts", import.meta.url)),
+  },
+  {
+    find: /^lucide-react$/,
+    replacement: path.join(packageDir("lucide-react"), "dist/esm/lucide-react.mjs"),
+  },
+  {
+    find: /^kubai-icons-react$/,
+    replacement: path.join(packageDir("kubai-icons-react"), "dist/index.js"),
+  },
+  {
+    find: /^kubai-icons-react\/line$/,
+    replacement: path.join(packageDir("kubai-icons-react"), "dist/line/index.js"),
+  },
+];
+
 /** The alias table above, as vite's `resolve.alias` entries (shared with vitest.config.ts). */
 export const libraryWebAliases = [
   {
@@ -169,6 +204,7 @@ export const libraryWebAliases = [
     replacement: fileURLToPath(new URL(`./src/features/${feature}/index.ts`, import.meta.url)),
   })),
   ...serverModelCatalogAliases,
+  ...kitAliases,
 ];
 
 export default defineConfig({

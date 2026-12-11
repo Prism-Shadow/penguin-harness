@@ -9,15 +9,23 @@
  * anything typed asks before the typing is thrown away. The form is mounted only while the
  * dialog is open, so every opening starts empty.
  */
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import {
   Button,
-  Modal,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
   PasswordInput,
-  discardUnsaved,
-  useFormDraft,
-  useGuardedClose,
-} from "@prismshadow/penguin-ui";
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { discardUnsaved, useFormDraft, useGuardedClose } from "@prismshadow/penguin-ui";
 import * as api from "../../api/endpoints";
 import { ApiError } from "../../api/client";
 import { S } from "../../lib/strings";
@@ -84,62 +92,111 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal
+    <Dialog
       open
-      title={S.account.changePassword}
-      onClose={requestClose}
-      footer={
-        <>
-          <Button size="sm" onClick={requestClose} disabled={busy}>
-            {S.common.cancel}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            disabled={!form.dirty || !valid || busy}
-            onClick={() => void submit()}
-          >
-            {S.common.save}
-          </Button>
-        </>
-      }
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
     >
-      <div className="space-y-3">
-        {!noOldPassword && (
-          <PasswordInput
-            label={S.account.oldPassword}
-            required
-            size="sm"
-            value={oldPassword}
-            onChange={(e) => edit({ oldPassword: e.target.value })}
-            error={refused.old}
-            autoComplete="current-password"
-            info={S.account.oldPasswordHint}
-            infoLabel={S.account.oldPassword}
-            autoFocus
-          />
-        )}
-        <PasswordInput
-          label={S.account.newPassword}
-          required
-          size="sm"
-          value={newPassword}
-          onChange={(e) => edit({ newPassword: e.target.value })}
-          error={refused.new}
-          autoComplete="new-password"
-          hint={S.auth.passwordHint}
-          autoFocus={noOldPassword}
-        />
-        <PasswordInput
-          label={S.account.confirmPassword}
-          required
-          size="sm"
-          value={confirmPassword}
-          onChange={(e) => edit({ confirmPassword: e.target.value })}
-          error={mismatch ? S.account.passwordMismatch : undefined}
-          autoComplete="new-password"
-        />
-      </div>
-    </Modal>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{S.account.changePassword}</DialogTitle>
+        </DialogHeader>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          <FieldGroup className="gap-4">
+            {!noOldPassword && (
+              <PasswordField
+                label={S.account.oldPassword}
+                value={oldPassword}
+                onChange={(value) => edit({ oldPassword: value })}
+                error={refused.old}
+                description={S.account.oldPasswordHint}
+                autoComplete="current-password"
+                autoFocus
+              />
+            )}
+            <PasswordField
+              label={S.account.newPassword}
+              value={newPassword}
+              onChange={(value) => edit({ newPassword: value })}
+              error={refused.new}
+              description={S.auth.passwordHint}
+              autoComplete="new-password"
+              autoFocus={noOldPassword}
+            />
+            <PasswordField
+              label={S.account.confirmPassword}
+              value={confirmPassword}
+              onChange={(value) => edit({ confirmPassword: value })}
+              error={mismatch ? S.account.passwordMismatch : undefined}
+              autoComplete="new-password"
+            />
+          </FieldGroup>
+          {/* A submit button inside the form: Enter in a field saves, as Save does. */}
+          <DialogFooter className="mt-6">
+            <Button type="button" variant="outline" onClick={requestClose} disabled={busy}>
+              {S.common.cancel}
+            </Button>
+            <Button type="submit" disabled={!form.dirty || !valid || busy}>
+              {busy && <Spinner />}
+              {S.common.save}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * One password field: its label, the field, and under it what the server refused (or the
+ * mismatch) in place of its standing hint. The field is described by whichever shows, so a
+ * screen reader hears the refusal with the field.
+ */
+function PasswordField({
+  label,
+  value,
+  onChange,
+  error,
+  description,
+  autoComplete,
+  autoFocus,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  error: ReactNode | undefined;
+  description?: string;
+  autoComplete: string;
+  autoFocus?: boolean;
+}) {
+  const id = useId();
+  const under = `${id}-under`;
+  const invalid = error !== undefined && error !== null && error !== false;
+  return (
+    <Field data-invalid={invalid || undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <PasswordInput
+        id={id}
+        required
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-invalid={invalid || undefined}
+        {...(invalid || description !== undefined ? { "aria-describedby": under } : {})}
+        autoComplete={autoComplete}
+        autoFocus={autoFocus}
+      />
+      {invalid ? (
+        <FieldError id={under}>{error}</FieldError>
+      ) : (
+        description !== undefined && <FieldDescription id={under}>{description}</FieldDescription>
+      )}
+    </Field>
   );
 }

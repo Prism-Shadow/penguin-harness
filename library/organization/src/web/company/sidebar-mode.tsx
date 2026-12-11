@@ -1,7 +1,6 @@
 import { useOrgPages } from "./use-org-pages";
 import {
   useLocale,
-  glyphOf,
   S,
   COMPANY_NAV_KEYS,
   isOrgRoute,
@@ -77,7 +76,7 @@ function useCompanyMode(): ModeState {
             ? null
             : `/org/${encodeURIComponent(navOrg.projectId)}/${encodeURIComponent(navOrg.orgId)}/${page.path.replace(/^\/+/, "")}`,
         (page) => (locale === "zh" ? page.titleZh : page.title) ?? page.title ?? page.key,
-        (page) => glyphOf(page.icon ?? page.key),
+        (page) => page.icon ?? page.key,
       ),
     ],
   };
