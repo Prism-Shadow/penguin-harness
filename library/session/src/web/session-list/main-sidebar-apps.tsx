@@ -2,7 +2,8 @@
  * The sidebar Apps group lists the current Project’s open app pages in this window, as one more
  * collapsible sidebar group: the label folds it, and after it come search, the order (a radio
  * group in a `DropdownMenu`) and the way to manage apps. Each app is a `SidebarMenuItem`: its
- * tile and name open its page; the row's "more" (`SidebarMenuAction`) and its context menu carry
+ * tile and name open its page; full screen and close are one click away on the row's hover and
+ * focus (`SidebarMenuAction`s beside "more"), and "more" and the context menu carry all of
  * the window's actions — minimize or restore, separate, full screen, close, move up or down —
  * and, for an Agent workbench, what manages the workbench itself (reload, version history,
  * download, removal last), since the app's pane draws nothing above its content.
@@ -42,6 +43,7 @@ import {
   SidebarGroupContent,
   SidebarGroupLabel,
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuButton,
   SidebarMenuItem,
   Spinner,
@@ -67,6 +69,12 @@ import { TileIcon, useWorkbenchActions } from "@prismshadow/penguin-web/internal
 
 import { ListNote } from "./list-parts";
 import { useSidebarApps, type SidebarAppRow } from "./use-sidebar-apps";
+
+/** The menu entries the row also offers as hover buttons, left of "more", with their place. */
+const WINDOW_ACTIONS = [
+  { id: "fullscreen", offset: "right-13" },
+  { id: "close", offset: "right-7" },
+] as const;
 
 /** The app tile's size on a row: the sidebar's icon box. */
 const TILE_PX = 16;
@@ -378,9 +386,17 @@ function AppMenuRow({
   const building = row.build === "building";
   const failed = row.build === "failed";
   const name = S.sidebarApps.rowName(row.title, row.agentName, S.appCenter.running);
+  // The window's two everyday actions stay one click away, as they were on the row before; the
+  // menu holds them too, with the rest.
+  const quick = WINDOW_ACTIONS.flatMap(({ id, offset }) => {
+    const item = menu.find((entry) => entry.id === id);
+    return item ? [{ item, offset }] : [];
+  });
   const button = (
     <SidebarMenuButton
       isActive={active}
+      // Room for the quick actions and "more" (the kit's own padding fits one action).
+      className={quick.length > 0 ? "pr-19" : undefined}
       data-app-row={row.key}
       aria-current={active ? "page" : undefined}
       {...(name !== row.title ? { "aria-label": name } : {})}
@@ -436,6 +452,23 @@ function AppMenuRow({
         ) : (
           <ContextMenuTrigger render={button} />
         )}
+        {quick.map(({ item, offset }) => (
+          <Tooltip key={item.id}>
+            <TooltipTrigger
+              render={
+                <SidebarMenuAction
+                  showOnHover
+                  aria-label={item.label}
+                  className={offset}
+                  onClick={item.onSelect}
+                />
+              }
+            >
+              {item.icon}
+            </TooltipTrigger>
+            <TooltipContent>{item.label}</TooltipContent>
+          </Tooltip>
+        ))}
         <RowActionsMenu items={menu} />
       </SidebarMenuItem>
       <ContextMenuContent className="min-w-48">
