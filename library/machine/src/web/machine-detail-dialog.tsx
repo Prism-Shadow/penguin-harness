@@ -224,7 +224,7 @@ function MachineTile() {
  */
 const FACT_LABEL_WIDTH: Record<"zh" | "en", string> = {
   zh: "min-w-[6em]",
-  en: "min-w-[8.5em]",
+  en: "min-w-[8em]",
 };
 
 /** A list of facts: the label column a step closer to its values than the kit's default. */
