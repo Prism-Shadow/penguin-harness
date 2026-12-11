@@ -81,7 +81,14 @@ import {
   type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ComposerBanner, Notice } from "@prismshadow/penguin-ui";
+import {
+  Alert,
+  AlertAction,
+  AlertBanner,
+  AlertDescription,
+  Button,
+} from "@prismshadow/penguin-kit";
+import { TriangleAlertIcon } from "lucide-react";
 import type {
   AgentSummary,
   ApprovalMode,
@@ -984,15 +991,21 @@ export function DraftView({
     chatModels.length > 0 &&
     !models.defaultModel &&
     modelRef === null && (
-      <ComposerBanner
-        {...(currentProject?.role === "owner"
-          ? { action: { label: S.defaultModels.composerAction, onClick: requestDefaultModels } }
-          : {})}
-      >
-        {currentProject?.role === "owner"
-          ? S.defaultModels.composerNone
-          : S.defaultModels.composerNoneMember}
-      </ComposerBanner>
+      <AlertBanner variant="warning" data-slot="banner">
+        <TriangleAlertIcon />
+        <AlertDescription>
+          {currentProject?.role === "owner"
+            ? S.defaultModels.composerNone
+            : S.defaultModels.composerNoneMember}
+        </AlertDescription>
+        {currentProject?.role === "owner" && (
+          <AlertAction>
+            <Button type="button" size="xs" onClick={requestDefaultModels}>
+              {S.defaultModels.composerAction}
+            </Button>
+          </AlertAction>
+        )}
+      </AlertBanner>
     );
 
   // The composer and the ownership pills under it, which the dashboard sets between its brand
@@ -1000,13 +1013,15 @@ export function DraftView({
   const composer = (
     <>
       {models && chatModels.length === 0 && (
-        <Notice
-          tone="attention"
-          role="status"
-          action={{ label: S.project.goToModels, onClick: () => navigate("/models") }}
-        >
-          {S.project.noChatModels}
-        </Notice>
+        <Alert variant="warning" role="status" className="mb-2">
+          <TriangleAlertIcon />
+          <AlertDescription>{S.project.noChatModels}</AlertDescription>
+          <AlertAction>
+            <Button type="button" size="xs" variant="outline" onClick={() => navigate("/models")}>
+              {S.project.goToModels}
+            </Button>
+          </AlertAction>
+        </Alert>
       )}
       <ChatInput
         {...(uploads ? { draftUploads: uploads } : {})}

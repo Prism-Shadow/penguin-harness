@@ -15,7 +15,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 
 import { renderToStaticMarkup } from "react-dom/server";
-import { ICONS } from "@prismshadow/penguin-ui";
+import { DropdownMenu } from "@prismshadow/penguin-kit";
 import {
   LinkMenuRows,
   SelectionMenuRows,
@@ -35,13 +35,15 @@ import { en } from "../src/lib/strings-en";
 /** Toasts raised during a test (the real store would leave its dismiss timers running). */
 const toasts = vi.hoisted(() => [] as string[]);
 
-vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui")>();
+vi.mock("@prismshadow/penguin-kit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@prismshadow/penguin-kit")>();
   return {
     ...actual,
-    toastSuccess: (text: string) => {
-      toasts.push(text);
-    },
+    toast: Object.assign(actual.toast, {
+      success: (text: string) => {
+        toasts.push(text);
+      },
+    }),
   };
 });
 
@@ -71,7 +73,8 @@ const EXCERPT = "Run the migration first.\nThen restart the server so it picks u
 /** A selection as the stream captures it: the text as selected (a trailing newline included). */
 const SELECTION: CapturedSelection = { text: `${EXCERPT}\n`, range: {} as Range };
 
-type Row = ReactElement<{ onSelect: () => void; label: ReactNode }>;
+/** A row of the menu: a kit DropdownMenuItem, its icon then its words, and its press. */
+type Row = ReactElement<{ onClick: () => void; children: ReactNode }>;
 
 /** The rows as the component returns them, to reach their click handlers. */
 function rows(props: Parameters<typeof SelectionMenuRows>[0]): Row[] {
@@ -92,7 +95,18 @@ function linkRows(props: Parameters<typeof LinkMenuRows>[0]): Row[] {
 }
 
 /** A row's visible label (the Menu row's own prop; the glyph is a separate one). */
-const label = (row: Row) => row.props.label;
+/** The row's words: the one span among its children. */
+const label = (row: Row) =>
+  (
+    ([] as ReactNode[])
+      .concat(row.props.children)
+      .find((child) => isValidElement(child) && child.type === "span") as
+      | ReactElement<{ children: ReactNode }>
+      | undefined
+  )?.props.children;
+/** Renders rows inside a menu root, as the panel does: kit menu items need one. */
+const inMenu = (rows: ReactElement) =>
+  renderToStaticMarkup(createElement(DropdownMenu, { open: true }, rows));
 
 afterEach(() => {
   setActiveStrings(zh);
@@ -104,7 +118,7 @@ afterEach(() => {
 
 describe("SelectionMenuRows", () => {
   it("draws Copy, then Add to conversation", () => {
-    const html = renderToStaticMarkup(
+    const html = inMenu(
       createElement(SelectionMenuRows, {
         selection: SELECTION,
         onAddExcerpt: () => {},
@@ -122,14 +136,14 @@ describe("SelectionMenuRows", () => {
     const rows = linkRows({ href: HREF, rows: browserRows("chrome"), desktopShell: false, onDone });
     expect(rows.map(label)).not.toContain(B.linkMenu.openInBuiltinBrowser);
     const row = rows.find((r) => label(r) === B.linkMenu.openInChromeTab);
-    row!.props.onSelect();
+    row!.props.onClick();
     expect(openedInBrowser).toEqual([HREF]);
     expect(onDone).toHaveBeenCalledOnce();
   });
 
   it("follows the UI language", () => {
     setActiveStrings(en);
-    const html = renderToStaticMarkup(
+    const html = inMenu(
       createElement(SelectionMenuRows, {
         selection: SELECTION,
         onAddExcerpt: () => {},
@@ -156,7 +170,7 @@ describe("Add to conversation", () => {
     const add = rows({ selection: SELECTION, onAddExcerpt: control.addReference, onDone }).find(
       (row) => label(row) === S.files.addToChat,
     );
-    add!.props.onSelect();
+    add!.props.onClick();
 
     // One reference, carried into the message as a blockquote; the draft itself is never filled.
     expect(staged).toEqual([
@@ -170,16 +184,15 @@ describe("Add to conversation", () => {
     // Then the panel closes and the highlight is put back, with the same selection.
     expect(onDone).toHaveBeenCalledExactlyOnceWith(SELECTION);
 
-    // The chip the composer draws for it: the excerpt's start as its label, the whole excerpt
-    // as its tooltip, the quotation glyph — and no path, because an excerpt has none.
+    // The chip the composer draws for it: the excerpt's start as its label (the whole excerpt is
+    // the tooltip a hover mounts), the quotation mark, and no path, because an excerpt has none.
     const chip = renderToStaticMarkup(
       createElement(ReferenceChip, { reference: staged[0]!, onRemove: () => {} }),
     );
     const name = excerptLabel(EXCERPT);
     expect(name.endsWith("…")).toBe(true);
-    expect(chip).toContain(`data-tooltip="${EXCERPT}"`);
-    expect(chip).toContain(`>${name}</span>`);
-    expect(chip).toContain(`d="${ICONS.quote}"`);
+    expect(chip).toContain(`>${name}</`);
+    expect(chip).toContain("lucide-quote");
     expect(chip).toContain(`aria-label="${S.files.removeReference} ${name}"`);
   });
 });
@@ -191,7 +204,7 @@ describe("Copy", () => {
     const copy = rows({ selection: SELECTION, onAddExcerpt: () => {}, onDone }).find(
       (row) => label(row) === S.common.copy,
     );
-    copy!.props.onSelect();
+    copy!.props.onClick();
 
     expect(writeClipboard).toHaveBeenCalledExactlyOnceWith(SELECTION.text);
     expect(onDone).toHaveBeenCalledExactlyOnceWith(SELECTION);
@@ -204,7 +217,7 @@ describe("Copy", () => {
     const copy = rows({ selection: SELECTION, onAddExcerpt: () => {}, onDone }).find(
       (row) => label(row) === S.common.copy,
     );
-    copy!.props.onSelect();
+    copy!.props.onClick();
     await writeClipboard.mock.results[0]?.value;
     await Promise.resolve();
 
@@ -217,7 +230,7 @@ const HREF = "https://example.com/your-orders";
 
 describe("LinkMenuRows", () => {
   it("draws Open in built-in browser, Open in system browser, then Copy link address", () => {
-    const html = renderToStaticMarkup(
+    const html = inMenu(
       createElement(LinkMenuRows, {
         href: HREF,
         rows: browserRows("builtin"),
@@ -235,7 +248,7 @@ describe("LinkMenuRows", () => {
   });
 
   it("leaves the built-in browser out where it cannot run, and names a new tab in a browser", () => {
-    const html = renderToStaticMarkup(
+    const html = inMenu(
       createElement(LinkMenuRows, {
         href: HREF,
         rows: browserRows(null),
@@ -251,7 +264,7 @@ describe("LinkMenuRows", () => {
 
   it("follows the UI language", () => {
     setActiveStrings(en);
-    const html = renderToStaticMarkup(
+    const html = inMenu(
       createElement(LinkMenuRows, {
         href: HREF,
         rows: browserRows("builtin"),
@@ -272,7 +285,7 @@ describe("LinkMenuRows", () => {
       desktopShell: true,
       onDone,
     }).find((r) => label(r) === B.linkMenu.openInBuiltinBrowser);
-    row!.props.onSelect();
+    row!.props.onClick();
     expect(openedInBrowser).toEqual([HREF]);
     expect(onDone).toHaveBeenCalledOnce();
   });
@@ -284,7 +297,7 @@ describe("LinkMenuRows", () => {
     const row = linkRows({ href: HREF, rows: browserRows(null), desktopShell: true, onDone }).find(
       (r) => label(r) === S.chat.linkMenu.openExternal,
     );
-    row!.props.onSelect();
+    row!.props.onClick();
     expect(open).toHaveBeenCalledExactlyOnceWith(HREF, "_blank", "noopener,noreferrer");
     expect(openedInBrowser).toEqual([]);
     expect(onDone).toHaveBeenCalledOnce();
@@ -299,7 +312,7 @@ describe("LinkMenuRows", () => {
       desktopShell: true,
       onDone,
     }).find((r) => label(r) === S.chat.linkMenu.copyLink);
-    row!.props.onSelect();
+    row!.props.onClick();
     expect(writeClipboard).toHaveBeenCalledExactlyOnceWith(HREF);
     expect(onDone).toHaveBeenCalledOnce();
     await vi.waitFor(() => expect(toasts).toEqual([S.common.copied]));

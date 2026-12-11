@@ -26,6 +26,8 @@
  * (lib/selection-copy.ts holds that rule for both).
  */
 import {
+  useCallback,
+  useEffect,
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -35,25 +37,20 @@ import {
 } from "react";
 
 import {
-  Dropdown,
-  ICONS,
-  Menu,
-  MenuItem,
-  MenuSeparator,
-  contextMenuAnchor,
-  isContextMenuKey,
-  toastSuccess,
-  useRowContextMenu,
-  type AnchorRect,
-  type ContextMenuEventLike,
-} from "@prismshadow/penguin-ui";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  toast,
+} from "@prismshadow/penguin-kit";
+import { CopyIcon, ExternalLinkIcon, LinkIcon, MessageSquarePlusIcon } from "lucide-react";
 
 import type { LinkRow } from "@prismshadow/penguin-web-plugin";
 import {
   LINK_MENU_ITEMS,
   S,
   SELECTION_MENU_ITEMS,
-  STAT_ICONS,
   excerptReference,
   inEditable,
   isDesktopShellWindow,
@@ -69,6 +66,54 @@ import {
 import type { ComposerReference } from "@prismshadow/penguin-web/internal";
 
 import { useLinkActionRows } from "./link-actions";
+
+/** A viewport box a menu hangs from. */
+interface AnchorRect {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+/** The part of a context-menu gesture the anchoring rule reads. */
+interface ContextMenuEventLike {
+  button: number;
+  clientX: number;
+  clientY: number;
+}
+
+/**
+ * Where a context menu hangs: at the pointer for a secondary click, else (the keyboard's menu
+ * key, which reports no pointer) from the box the gesture is about.
+ */
+function contextMenuAnchor(e: ContextMenuEventLike, fallback: AnchorRect): AnchorRect {
+  const pointer = e.button === 2 && !(e.clientX === 0 && e.clientY === 0);
+  return pointer ? { top: e.clientY, bottom: e.clientY, left: e.clientX, right: e.clientX } : fallback;
+}
+
+/** The keyboard's ask for a context menu: the menu key, or Shift+F10. */
+function isContextMenuKey(e: { key: string; shiftKey: boolean }): boolean {
+  return e.key === "ContextMenu" || (e.shiftKey && e.key === "F10");
+}
+
+/** A contributed row's glyph: a 24×24 line path, as the plugin slot hands it over. */
+function PathGlyph({ d }: { d: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d={d} />
+    </svg>
+  );
+}
+
+const copied = () => toast.success(S.common.copied);
 
 /** The selection a gesture opened the menu on, captured before anything could collapse it. */
 export interface CapturedSelection {
@@ -104,27 +149,27 @@ export function SelectionMenuRows({
     <>
       {SELECTION_MENU_ITEMS.map((item) =>
         item === "copy" ? (
-          <MenuItem
+          <DropdownMenuItem
             key={item}
-            glyph={STAT_ICONS.copy}
-            label={S.common.copy}
-            onSelect={() => {
-              void writeSelectionCopy(selection.text).then(
-                (ok) => ok && toastSuccess(S.common.copied),
-              );
+            onClick={() => {
+              void writeSelectionCopy(selection.text).then((ok) => ok && copied());
               onDone(selection);
             }}
-          />
+          >
+            <CopyIcon />
+            <span>{S.common.copy}</span>
+          </DropdownMenuItem>
         ) : onAddExcerpt ? (
-          <MenuItem
+          <DropdownMenuItem
             key={item}
-            glyph={ICONS.messagePlus}
-            label={S.files.addToChat}
-            onSelect={() => {
+            onClick={() => {
               onAddExcerpt(excerptReference(selection.text));
               onDone(selection);
             }}
-          />
+          >
+            <MessageSquarePlusIcon />
+            <span>{S.files.addToChat}</span>
+          </DropdownMenuItem>
         ) : null,
       )}
     </>
@@ -160,34 +205,34 @@ export function LinkMenuRows({
     <>
       {[
         ...rows.map((row) => (
-          <MenuItem
-            key={row.label}
-            glyph={row.glyph}
-            label={row.label}
-            onSelect={run(row.onSelect)}
-          />
+          <DropdownMenuItem key={row.label} onClick={run(row.onSelect)}>
+            <PathGlyph d={row.glyph} />
+            <span>{row.label}</span>
+          </DropdownMenuItem>
         )),
         ...LINK_MENU_ITEMS.map((item) => {
           switch (item) {
             case "openExternal":
               return (
-                <MenuItem
+                <DropdownMenuItem
                   key={item}
-                  glyph={ICONS.externalLink}
-                  label={desktopShell ? S.chat.linkMenu.openExternal : S.chat.linkMenu.openInNewTab}
-                  onSelect={run(() => window.open(href, "_blank", "noopener,noreferrer"))}
-                />
+                  onClick={run(() => window.open(href, "_blank", "noopener,noreferrer"))}
+                >
+                  <ExternalLinkIcon />
+                  <span>{desktopShell ? S.chat.linkMenu.openExternal : S.chat.linkMenu.openInNewTab}</span>
+                </DropdownMenuItem>
               );
             case "copyLink":
               return (
-                <MenuItem
+                <DropdownMenuItem
                   key={item}
-                  glyph={ICONS.chainLink}
-                  label={S.chat.linkMenu.copyLink}
-                  onSelect={run(() => {
-                    void writeClipboard(href).then((ok) => ok && toastSuccess(S.common.copied));
+                  onClick={run(() => {
+                    void writeClipboard(href).then((ok) => ok && copied());
                   })}
-                />
+                >
+                  <LinkIcon />
+                  <span>{S.chat.linkMenu.copyLink}</span>
+                </DropdownMenuItem>
               );
           }
         }),
@@ -254,9 +299,26 @@ export interface StreamSelectionMenu {
 export function useStreamSelectionMenu(
   onAddExcerpt?: (reference: ComposerReference) => void,
 ): StreamSelectionMenu {
-  // The row hook's anchor state and dismissal, with the stream as its "row": its owner is what a
-  // scroll must move for the panel to close, and that is the stream's own scroll.
-  const menu = useRowContextMenu();
+  // The anchor the menu hangs from, and the stream it belongs to: a scroll of the stream moves
+  // the point the menu hangs off, so it closes the menu.
+  const host = useRef<HTMLElement | null>(null);
+  const [anchor, setAnchor] = useState<AnchorRect | null>(null);
+  const menu = {
+    open: anchor !== null,
+    anchorOwner: () => host.current,
+    openAt: setAnchor,
+    close: () => setAnchor(null),
+  };
+  useEffect(() => {
+    const el = host.current;
+    if (anchor === null || el === null) return;
+    const close = () => setAnchor(null);
+    el.addEventListener("scroll", close, { passive: true });
+    return () => el.removeEventListener("scroll", close);
+  }, [anchor]);
+  const hostRef = useCallback((el: HTMLElement | null) => {
+    host.current = el;
+  }, []);
   const [captured, setCaptured] = useState<CapturedMenu | null>(null);
   /**
    * The pointer that last pressed inside the stream. A `contextmenu` event is a PointerEvent in
@@ -351,35 +413,60 @@ export function useStreamSelectionMenu(
     if (selection !== null) restoreSelection(selection.range);
   };
 
+  // p4: kit gap — the kit's DropdownMenuContent takes no virtual anchor, so the menu hangs from
+  // an empty trigger laid at the anchor's box. Escape hands focus back to what held it in the
+  // stream when the menu opened.
   const panel = (
-    <Dropdown
+    <DropdownMenu
       open={menu.open && captured !== null}
-      setOpen={menu.setOpen}
-      portal={{ direction: "down", align: "left" }}
-      anchorRect={menu.anchor}
-      anchorOwner={menu.anchorOwner}
-      returnFocus={() => focusBefore.current}
-      className="contents"
-      menuClass="w-max min-w-36 max-w-[calc(100vw-2rem)]"
-      button={null}
+      onOpenChange={(open) => {
+        if (!open) menu.close();
+      }}
     >
-      {captured !== null && (
-        <Menu density="sm">
-          {captured.linkHref !== null && (
-            <StreamLinkRows href={captured.linkHref} onDone={() => done(captured.selection)} />
-          )}
-          {captured.linkHref !== null && captured.selection !== null && <MenuSeparator />}
-          {captured.selection !== null && (
-            <SelectionMenuRows
-              selection={captured.selection}
-              onAddExcerpt={onAddExcerpt}
-              onDone={done}
-            />
-          )}
-        </Menu>
-      )}
-    </Dropdown>
+      <DropdownMenuTrigger
+        nativeButton={false}
+        tabIndex={-1}
+        aria-hidden
+        render={
+          <span
+            className="pointer-events-none fixed"
+            style={
+              anchor === null
+                ? { display: "none" }
+                : {
+                    top: anchor.top,
+                    left: anchor.left,
+                    width: Math.max(0, anchor.right - anchor.left),
+                    height: Math.max(0, anchor.bottom - anchor.top),
+                  }
+            }
+          />
+        }
+      />
+      <DropdownMenuContent
+        className="min-w-36 max-w-[calc(100vw-2rem)]"
+        finalFocus={() => focusBefore.current ?? true}
+      >
+        {captured !== null && (
+          <>
+            {captured.linkHref !== null && (
+              <StreamLinkRows href={captured.linkHref} onDone={() => done(captured.selection)} />
+            )}
+            {captured.linkHref !== null && captured.selection !== null && (
+              <DropdownMenuSeparator />
+            )}
+            {captured.selection !== null && (
+              <SelectionMenuRows
+                selection={captured.selection}
+                onAddExcerpt={onAddExcerpt}
+                onDone={done}
+              />
+            )}
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 
-  return { open: menu.open && captured !== null, hostRef: menu.rowRef, hostProps, panel };
+  return { open: menu.open && captured !== null, hostRef, hostProps, panel };
 }

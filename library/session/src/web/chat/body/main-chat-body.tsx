@@ -1,5 +1,6 @@
 import { Activity, type ReactNode } from "react";
-import { WallpaperSurface, Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui";
+import { Button, Skeleton } from "@prismshadow/penguin-kit";
+import { MessageSquareIcon, MessagesSquareIcon, SearchXIcon } from "lucide-react";
 import { S } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
@@ -30,6 +31,7 @@ import { ChatDockProvider } from "../session/main-dock-context";
 import { PathCapsulesProvider } from "@prismshadow/penguin-web/internal-hub";
 import { ArchivedSessionStub } from "../archived-session-stub";
 import type { MainChatView } from "./main-chat-view";
+import { PaneState } from "./transcript-parts";
 
 /** The scroll-up backfill while the conversation's machine is out of reach. */
 const NO_LOAD = () => {};
@@ -194,11 +196,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           {showCopy && copy.length === 0 ? (
                             <OfflineHistoryNote copy={{ items: copy }} />
                           ) : emptyChat ? (
-                            <div className="flex h-full items-center justify-center px-4">
-                              <p className="text-lg font-medium text-gray-400 dark:text-gray-500">
-                                {S.chat.emptyGreeting}
-                              </p>
-                            </div>
+                            <PaneState icon={<MessageSquareIcon />} title={S.chat.emptyGreeting} />
                           ) : (
                             // An organization's conversation cites the organization's files
                             // by path; they read as capsules, as they do in its channels.
@@ -275,7 +273,10 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           }
                           className="shrink-0"
                         >
-                          <WallpaperSurface className="shrink-0 border-t border-gray-200 bg-canvas px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 md:pb-3 dark:border-gray-800">
+                          <div
+                            data-wallpaper-surface="canvas"
+                            className="shrink-0 border-t bg-background px-3 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:pb-3"
+                          >
                             <div className="mx-auto max-w-3xl">
                               {/* Goal banner docked above the composer: an in-flight goal's progress
                                 (restored on load while still active), or the terminal state reached
@@ -290,7 +291,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               {stream.goal && <GoalStatusBanner goal={stream.goal} />}
                               {input}
                             </div>
-                          </WallpaperSurface>
+                          </div>
                         </div>
                       </Activity>
                     </>
@@ -308,28 +309,25 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                   ) : !sessionsLoading && routeOutcome === "notFound" ? (
                     // A dead link: said in place, with the one way on that fits the mode —
                     // a new conversation, or back to the organization in company mode.
-                    <EmptyState
+                    <PaneState
+                      icon={<SearchXIcon />}
                       title={S.chat.sessionNotFound}
                       description={S.chat.sessionNotFoundHint}
-                      action={
-                        company.workMode === "company" ? (
-                          <Button onClick={() => navigate("/org")}>
-                            {S.company.backToOverview}
-                          </Button>
-                        ) : (
-                          <Button onClick={newChat}>{S.nav.newChat}</Button>
-                        )
-                      }
-                    />
+                    >
+                      {company.workMode === "company" ? (
+                        <Button onClick={() => navigate("/org")}>{S.company.backToOverview}</Button>
+                      ) : (
+                        <Button onClick={newChat}>{S.nav.newChat}</Button>
+                      )}
+                    </PaneState>
                   ) : sessionsLoading || routeSessionPending ? (
                     <div className="space-y-3 p-6">
                       <Skeleton className="h-5 w-1/2" />
                     </div>
                   ) : (
-                    <EmptyState
-                      title={S.chat.noSessions}
-                      action={<Button onClick={newChat}>{S.nav.newChat}</Button>}
-                    />
+                    <PaneState icon={<MessagesSquareIcon />} title={S.chat.noSessions}>
+                      <Button onClick={newChat}>{S.nav.newChat}</Button>
+                    </PaneState>
                   )}
                 </div>
               )}
