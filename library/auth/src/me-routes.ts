@@ -229,6 +229,8 @@ export interface UploadLimits {
    * Trace, where its size is paid again on every history page and every resume.
    */
   imageMaxMb: number;
+  /** Per-message image count. Fixed server-side, not admin-settable. */
+  imageMaxCount: number;
   /**
    * The range the two admin-settable limits may be set to. Carried here so the admin form states
    * the real bounds without compiling its own copy of them — the server is the only place that
@@ -308,6 +310,8 @@ export interface FixedUploadLimits {
   attachmentMaxCount: number;
   /** Per-image cap for images that ride the conversation inline. */
   imageMaxMb: number;
+  /** Per-message image count. */
+  imageMaxCount: number;
   /** The range the two admin-settable limits may be set to. */
   attachmentLimitMinMb: number;
   attachmentLimitMaxMb: number;
@@ -460,6 +464,7 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
         ...deps.serverSettingsRepo.getAttachmentLimitsMb(),
         attachmentMaxCount: deps.fixedUploadLimits.attachmentMaxCount,
         imageMaxMb: deps.fixedUploadLimits.imageMaxMb,
+        imageMaxCount: deps.fixedUploadLimits.imageMaxCount,
         attachmentLimitMinMb: deps.fixedUploadLimits.attachmentLimitMinMb,
         attachmentLimitMaxMb: deps.fixedUploadLimits.attachmentLimitMaxMb,
       },

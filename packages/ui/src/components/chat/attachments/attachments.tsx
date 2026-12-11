@@ -10,7 +10,9 @@
  *   or for an image smaller than the tile, the picture is fitted inside the tile on a neutral
  *   fill: shown whole at its own ratio, never stretched, never cropped, never enlarged past its
  *   pixels. A click opens it large. An image that fails to load keeps a square tile with the
- *   image glyph, the reason in its hint.
+ *   image glyph, the reason in its hint. The composer's staged strip asks for `fit="box"`
+ *   instead: every tile the same 4:3 box, the picture covering it (cropped), whole in the
+ *   lightbox — a strip of mixed photos and screenshots then reads as one even grid.
  * - `AttachmentFile` is a file tile at the small image height: the glyph of the file's kind, its
  *   name — one line that gives way first, whole on hover — and under it the extension and, when
  *   the caller knows it, the size.
@@ -24,6 +26,13 @@
  * can be taken back, sent it cannot. The button stays on screen — touch has no hover — and a long
  * name truncates before it is pushed out. On an image it sits in the corner on a disc of the ink
  * colour, which keeps it visible on any picture.
+ *
+ * A staged tile can also carry its `status` while the composer still works on it: `processing`
+ * (the spinner over the picture, or over a neutral tile until there is a picture),
+ * `uploading` (a ring filled to the share already sent) or `error` (an alert mark; the tile's
+ * click retries when the caller offers `onRetry`). The words are the status `label`, as the
+ * tile's hint and accessible name — the mark alone carries the state on screen. The tile's root
+ * says the state in `data-state` (`ready` without a status).
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
@@ -31,7 +40,64 @@ import { ICON_SIZE } from "../../../icon-scale";
 import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../../icons/icons";
 import { CloseIcon } from "../../icons/marks/marks";
+import { Spinner } from "../../icons/spinner/spinner";
 import { Lightbox } from "../../overlays/lightbox/lightbox";
+
+/** Where a staged attachment stands while the composer still works on it. */
+export interface AttachmentStatus {
+  state: "processing" | "uploading" | "error";
+  /** Share already uploaded, 0..1 (`uploading`). */
+  progress?: number;
+  /** What the state is, in words: the tile's hint and accessible name. */
+  label: string;
+  /** Offered on a failed upload: the tile's click retries it. */
+  onRetry?: () => void;
+}
+
+/** The ring an uploading tile wears: a faint track and an arc filled to the share sent. */
+function ProgressRing({ progress, label }: { progress: number; label: string }) {
+  const radius = 7;
+  const circumference = 2 * Math.PI * radius;
+  const share = Math.min(1, Math.max(0, progress));
+  return (
+    <svg
+      role="progressbar"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={Math.round(share * 100)}
+      width={16}
+      height={16}
+      viewBox="0 0 20 20"
+      fill="none"
+      className="block shrink-0 -rotate-90"
+    >
+      <circle cx="10" cy="10" r={radius} stroke="currentColor" strokeWidth="2" opacity="0.25" />
+      <circle
+        cx="10"
+        cy="10"
+        r={radius}
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeDasharray={`${circumference * share} ${circumference}`}
+      />
+    </svg>
+  );
+}
+
+/** The mark of a status, at the icon size the tiles use. */
+function StatusMark({ status }: { status: AttachmentStatus }) {
+  if (status.state === "processing") return <Spinner size="md" label={status.label} />;
+  if (status.state === "uploading") {
+    return <ProgressRing progress={status.progress ?? 0} label={status.label} />;
+  }
+  return (
+    <span role="img" aria-label={status.label} className="text-tone-danger-fg">
+      <GlyphIcon d={ICONS.alertCircle} size={ICON_SIZE.sectionMark} />
+    </span>
+  );
+}
 
 /** The row attachments sit in. */
 export function AttachmentList({
@@ -74,6 +140,16 @@ const IMAGE_MAX_WIDTH: Record<AttachmentImageSize, string> = {
 };
 const IMAGE_MIN_WIDTH: Record<AttachmentImageSize, string> = { sm: "min-w-10", md: "min-w-14" };
 
+/**
+ * One box for every tile of a `fit="box"` row (the composer's staged strip): the height of a
+ * ratio tile and a 4:3 width, the picture covering it, so a row of photos, screenshots and
+ * panoramas lines up as a grid of equal tiles and a tile never changes size as its state changes.
+ */
+const FIXED_BOX: Record<AttachmentImageSize, string> = {
+  sm: "h-14 w-[4.6875rem]",
+  md: "h-36 w-48",
+};
+
 /** The tile that stands in for an image that did not load: a square of the image's height. */
 const UNAVAILABLE_BOX: Record<AttachmentImageSize, string> = {
   sm: "size-14",
@@ -85,10 +161,21 @@ const IMAGE_REMOVE =
   "absolute right-1 top-1 flex size-5 items-center justify-center rounded-[var(--ui-radius-pill)] bg-fg/60 text-canvas transition-colors duration-150 hover:bg-fg/80";
 
 export interface AttachmentImageProps {
-  src: string;
+  /** The tile's picture; null while a staged image has none yet (a square neutral tile stands in). */
+  src: string | null;
+  /** The lightbox's picture when it differs from the tile's (a staged image's thumbnail vs. its copy). */
+  fullSrc?: string | null;
+  /** A staged image's state while the composer still works on it (see the file header). */
+  status?: AttachmentStatus;
   /** What the image is, for a screen reader and for the lightbox. */
   alt: string;
   size?: AttachmentImageSize;
+  /**
+   * `ratio` (default): the tile takes the picture's own ratio at a fixed height, whole, never
+   * cropped. `box`: every tile is the same box and the picture covers it (cropped to fit); the
+   * whole picture is in the lightbox.
+   */
+  fit?: "ratio" | "box";
   /** Fetch only as it nears the viewport: a transcript's images arrive by reference, one request each. */
   lazy?: boolean;
   /** The hint and the name of the tile that stands in for an image that did not load; `alt` when absent. */
@@ -102,8 +189,11 @@ export interface AttachmentImageProps {
 
 export function AttachmentImage({
   src,
+  fullSrc,
+  status,
   alt,
   size = "sm",
+  fit = "ratio",
   lazy = false,
   unavailableLabel,
   removeLabel,
@@ -114,23 +204,57 @@ export function AttachmentImage({
   // The source that failed, not a flag: a tile handed another image (a row whose earlier image
   // was removed) tries the new one.
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const failed = failedSrc === src;
+  const failed = src !== null && failedSrc === src;
+  const retry = status?.state === "error" ? status.onRetry : undefined;
+  const boxed = fit === "box";
+  const standIn = boxed ? FIXED_BOX[size] : UNAVAILABLE_BOX[size];
+  const overlay = status !== undefined && (
+    <span
+      className={`pointer-events-none absolute inset-0 flex items-center justify-center rounded-md ${
+        src !== null ? "bg-canvas/55" : ""
+      } text-fg`}
+    >
+      <StatusMark status={status} />
+    </span>
+  );
   return (
-    <div data-slot="attachment" className={`anim-pop relative shrink-0 ${IMAGE_MAX_WIDTH[size]}`}>
-      {failed ? (
+    <div
+      data-slot="attachment"
+      data-state={status?.state ?? "ready"}
+      data-fit={fit}
+      className={`anim-pop relative shrink-0 ${boxed ? "" : IMAGE_MAX_WIDTH[size]}`}
+    >
+      {src === null ? (
+        <span
+          {...(status ? { "data-tooltip": status.label } : {})}
+          className={`relative flex ${standIn} items-center justify-center rounded-md border border-line bg-surface-muted text-fg-subtle`}
+        >
+          {retry ? (
+            <button
+              type="button"
+              aria-label={status!.label}
+              onClick={retry}
+              className="absolute inset-0 cursor-pointer rounded-md"
+            />
+          ) : null}
+          {overlay}
+        </span>
+      ) : failed ? (
         <span
           role="img"
           aria-label={unavailableLabel ?? alt}
           {...(unavailableLabel !== undefined ? { "data-tooltip": unavailableLabel } : {})}
-          className={`flex ${UNAVAILABLE_BOX[size]} items-center justify-center rounded-md border border-line bg-surface-muted text-fg-subtle`}
+          className={`flex ${standIn} items-center justify-center rounded-md border border-line bg-surface-muted text-fg-subtle`}
         >
           <GlyphIcon d={ICONS.image} size={ICON_SIZE.sectionMark} />
         </span>
       ) : (
         <button
           type="button"
-          onClick={() => setOpen(true)}
-          className={`block ${IMAGE_HEIGHT[size]} max-w-full cursor-zoom-in overflow-hidden rounded-md border border-line bg-surface-muted`}
+          onClick={retry ?? (() => setOpen(true))}
+          aria-label={status?.label}
+          {...(status ? { "data-tooltip": status.label } : {})}
+          className={`relative block ${boxed ? FIXED_BOX[size] : `${IMAGE_HEIGHT[size]} max-w-full`} ${retry ? "cursor-pointer" : "cursor-zoom-in"} overflow-hidden rounded-md border border-line bg-surface-muted`}
         >
           <img
             src={src}
@@ -138,8 +262,13 @@ export function AttachmentImage({
             loading={lazy ? "lazy" : undefined}
             decoding="async"
             onError={() => setFailedSrc(src)}
-            className={`block h-full w-auto max-w-full object-scale-down ${IMAGE_MIN_WIDTH[size]}`}
+            className={
+              boxed
+                ? "block size-full object-cover"
+                : `block h-full w-auto max-w-full object-scale-down ${IMAGE_MIN_WIDTH[size]}`
+            }
           />
+          {overlay}
         </button>
       )}
       {removeLabel !== undefined && (
@@ -148,8 +277,8 @@ export function AttachmentImage({
         </button>
       )}
       <Lightbox
-        open={open && !failed}
-        src={src}
+        open={open && !failed && src !== null}
+        src={fullSrc ?? src ?? ""}
         alt={alt}
         onClose={() => setOpen(false)}
         {...(closeLabel !== undefined ? { closeLabel } : {})}
@@ -225,6 +354,8 @@ function extensionOf(name: string): string {
 export interface AttachmentFileProps {
   /** The file's name, shown whole on hover when it does not fit. */
   name: string;
+  /** A staged file's state while the composer still uploads it (see the file header). */
+  status?: AttachmentStatus;
   /** Its size, formatted by the caller (`1.2 MB`); absent when not known. */
   size?: string;
   /** The remove button's accessible name; without it the tile has no remove button. */
@@ -232,19 +363,40 @@ export interface AttachmentFileProps {
   onRemove?: () => void;
 }
 
-export function AttachmentFile({ name, size, removeLabel, onRemove }: AttachmentFileProps) {
+export function AttachmentFile({ name, size, status, removeLabel, onRemove }: AttachmentFileProps) {
   const ext = extensionOf(name);
   const facts = [ext.toUpperCase(), size ?? ""].filter((part) => part !== "").join(" · ");
+  const retry = status?.state === "error" ? status.onRetry : undefined;
   return (
     <div
       data-slot="attachment"
+      data-state={status?.state ?? "ready"}
       className={`anim-pop flex h-14 w-56 max-w-full shrink-0 items-center gap-2 rounded-md border border-line bg-surface pl-3 ${removeLabel !== undefined ? "pr-1" : "pr-3"}`}
     >
-      <GlyphIcon
-        d={KIND_GLYPH[KIND_OF_EXTENSION[ext] ?? "other"]}
-        size={ICON_SIZE.sectionMark}
-        className="shrink-0 text-fg-muted"
-      />
+      {status === undefined ? (
+        <GlyphIcon
+          d={KIND_GLYPH[KIND_OF_EXTENSION[ext] ?? "other"]}
+          size={ICON_SIZE.sectionMark}
+          className="shrink-0 text-fg-muted"
+        />
+      ) : retry ? (
+        <button
+          type="button"
+          aria-label={status.label}
+          data-tooltip={status.label}
+          onClick={retry}
+          className="flex shrink-0 cursor-pointer items-center justify-center"
+        >
+          <StatusMark status={status} />
+        </button>
+      ) : (
+        <span
+          data-tooltip={status.label}
+          className="flex shrink-0 items-center justify-center text-fg-muted"
+        >
+          <StatusMark status={status} />
+        </span>
+      )}
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-xs font-medium text-fg">{name}</span>
         {facts !== "" && <span className="truncate text-xs text-fg-subtle">{facts}</span>}

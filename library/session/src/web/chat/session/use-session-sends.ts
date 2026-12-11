@@ -9,6 +9,7 @@ import type {
   ModelRefDto,
   ModelsResponse,
   SessionInfo,
+  SteerRequest,
 } from "@prismshadow/penguin-server/api";
 import type { TaskInputPart } from "@prismshadow/penguin-library-plugin/types";
 import {
@@ -273,8 +274,8 @@ export function useSessionSends({
   const onSteer = useCallback(
     async (
       text: string,
-      images: string[] = [],
-      files: { fileName: string; dataUrl: string }[] = [],
+      images: SteerRequest["images"] = [],
+      files: SteerRequest["files"] = [],
     ): Promise<"queued" | "not_running" | "failed"> => {
       if (!selected) return "failed";
       try {

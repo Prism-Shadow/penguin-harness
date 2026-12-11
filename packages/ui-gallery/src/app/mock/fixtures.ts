@@ -2239,6 +2239,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
         attachmentTotalMb: 120,
         attachmentMaxCount: 20,
         imageMaxMb: 20,
+        imageMaxCount: 20,
         attachmentLimitMinMb: 1,
         attachmentLimitMaxMb: 200,
       },

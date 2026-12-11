@@ -140,6 +140,8 @@ export interface SessionsRouteDeps {
   drivers?: SessionDrivers;
   /** Users' unsent drafts, which go with the Session they were written for. */
   drafts: Pick<UserDraftsStore, "deleteBySession">;
+  /** The composer's staged uploads, which a task or steer input names by `uploadId` (routes/uploads.ts). */
+  uploads: UploadStaging;
 }
 import {
   assertAttachmentBudget,
@@ -149,6 +151,7 @@ import {
   removeAttachments,
 } from "@prismshadow/penguin-library-messaging/task-attachments";
 import type { TaskAttachment } from "@prismshadow/penguin-library-messaging/task-attachments";
+import { UploadStaging } from "@prismshadow/penguin-library-messaging/upload-staging";
 import {
   INLINE_IMAGE_MAX_BYTES,
   INLINE_IMAGE_MAX_MB,
@@ -185,6 +188,7 @@ import {
   workspaceFilesRoutes,
 } from "@prismshadow/penguin-library-workspace/workspace-files-routes";
 import { archivedSessionsRoutes } from "./archived-sessions.js";
+import { uploadsRoutes } from "./uploads.js";
 import { ArchivedSessionsService } from "@prismshadow/penguin-library-session/archived-sessions-service";
 import { PreviewTokens } from "./preview.js";
 import type { ModelOAuth } from "@prismshadow/penguin-library-model";
@@ -1186,6 +1190,15 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   app.post("/:sessionId/tasks", async (c) => {
     const row = resolveSession(c);
     const body = await readJson(c);
+    // Staged uploads (`{uploadId}` parts) become the inline parts they stand for before anything
+    // validates them, so every rule below reads one shape. The staged copies are deleted only
+    // once the input is accepted: a refused send keeps them for the composer's retry.
+    const staged = await deps.uploads.resolveTaskInput(
+      c.var.user.userId,
+      body.input,
+      toAttachmentLimits(deps.serverSettingsRepo.getAttachmentLimitsMb()),
+    );
+    body.input = staged.value;
     const goal = parseGoalField(body);
     const promptHooks = parsePromptHooks(body);
     // A goal's round 1 is the goal plugin's protocol; a switch's text behind it would contradict
@@ -1240,6 +1253,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         budget: goal.budget,
       });
       if (driver !== null && sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
+      await deps.uploads.consume(c.var.user.userId, staged.consumed);
       return c.json({ sessionId } satisfies TaskCreateResponse, 202);
     }
     const parsed = parseTaskInput(body, limits);
@@ -1284,6 +1298,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         if (steerIfBusy) deps.drivers?.note(row.sessionId, driver);
         if (sessionId !== row.sessionId) deps.drivers?.note(sessionId, driver);
       }
+      await deps.uploads.consume(c.var.user.userId, staged.consumed);
       return c.json(
         { sessionId, queued, ...(steered ? { steered } : {}) } satisfies TaskCreateResponse,
         202,
@@ -1304,7 +1319,13 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
   // task POST.
   app.post("/:sessionId/steer", async (c) => {
     const row = resolveSession(c);
-    const body = await readJson(c);
+    // `images` / `files` entries may name staged uploads, resolved as a task's input is.
+    const staged = await deps.uploads.resolveSteer(
+      c.var.user.userId,
+      await readJson(c),
+      toAttachmentLimits(deps.serverSettingsRepo.getAttachmentLimitsMb()),
+    );
+    const body = staged.value;
     const text = typeof body.text === "string" ? body.text.trim() : "";
     const images = parseSteerImages(body);
     const files = parseSteerFiles(
@@ -1341,6 +1362,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       await removeAttachments(written);
       throw err;
     }
+    await deps.uploads.consume(c.var.user.userId, staged.consumed);
     return c.body(null, 202);
   });
 
@@ -1928,6 +1950,12 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         auth: "user",
         order: 275,
       },
+      {
+        id: "session-api.uploads",
+        prefix: "/api/me/uploads",
+        auth: "user",
+        order: 276,
+      },
     ],
   },
 })
@@ -1985,6 +2013,7 @@ export class SessionApiRoutes {
   @Bind("session-api.workspace-files") workspaceFilesRoutes!: Hono<AppEnv>;
   @Bind("session-api.sessions") sessionsRoutes!: Hono<AppEnv>;
   @Bind("session-api.archived-sessions") archivedSessionsRoutes!: Hono<AppEnv>;
+  @Bind("session-api.uploads") uploadsRoutes!: Hono<AppEnv>;
   setup() {
     const manager = this.manager as SessionManager;
     const sessionService = this.sessionService as SessionService;
@@ -1993,6 +2022,7 @@ export class SessionApiRoutes {
     const projectConfigService = this.projectConfig;
     const sessionsRepo = this.sessionsRepo;
     const channels = this.channels as ChannelHub;
+    const uploads = new UploadStaging(path.join(this.config.root, "uploads"));
     const sessionsDeps = {
       agentConfigService,
       channels,
@@ -2014,6 +2044,7 @@ export class SessionApiRoutes {
       auth: this.auth,
       drivers: this.drivers,
       drafts: this.drafts,
+      uploads,
     };
     const modelOAuthDeps = {
       config: this.config,
@@ -2092,6 +2123,10 @@ export class SessionApiRoutes {
       fileReveal: this.fileReveal,
     });
     this.sessionsRoutes = sessionsRoutes(sessionsDeps);
+    this.uploadsRoutes = uploadsRoutes({
+      staging: uploads,
+      serverSettingsRepo: this.settings,
+    });
     const deletion = sessionDeletionDeps(sessionsDeps);
     const projectEvents = this.projectEvents;
     const machines = this.machines;
