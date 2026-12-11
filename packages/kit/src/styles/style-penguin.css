@@ -2527,6 +2527,11 @@
   /* chat & agent build-out */
 
   /* MARK: Prompt Input */
+  /* The composer measures itself, so its toolbar can fit a phone (below). */
+  .pk-prompt-input {
+    @apply @container/prompt-input;
+  }
+
   /* A soft filled surface, as AI Elements' composer: 18px radius, the field edge at 40% as its fill
      (shadcn's 50% leaves 12px muted text at 4.48:1; 40% gives 4.6:1), in dark at 50%, no visible edge (the 1px stays for the drag state) and no shadow. */
   .pk-prompt-input-group {
@@ -2581,6 +2586,20 @@
 
   .pk-prompt-input-footer .pk-context-trigger {
     @apply h-8 min-h-8 rounded-full px-2.5 text-sm;
+  }
+
+  /* On a narrow composer (a phone) the toolbar's selects and the context gauge show their icon
+     alone, so the submit button never leaves the row. Each trigger keeps its accessible name; a
+     select or model pill with no icon of its own (a bare value, nothing chosen yet) keeps its
+     words. */
+  .pk-prompt-input-footer .pk-context-trigger-percent,
+  .pk-prompt-input-footer .pk-prompt-input-select-trigger > svg ~ [data-slot=prompt-input-select-value],
+  .pk-prompt-input-footer .pk-model-selector-trigger:has(.pk-model-selector-logo) .pk-model-selector-name {
+    @apply @max-md/prompt-input:hidden;
+  }
+
+  .pk-prompt-input-footer :is(.pk-prompt-input-select-trigger, .pk-model-selector-trigger) {
+    @apply @max-md/prompt-input:px-2.5;
   }
 
   .pk-prompt-input-submit {

@@ -28,6 +28,9 @@ import {
   FloatingBall,
   FloatingBallTrigger,
   StatusDot,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
   type FloatingBallValue,
 } from "@prismshadow/penguin-kit";
 
@@ -96,6 +99,9 @@ function FloatingLauncher({
   // The menu opens from the ball's own click, which the kit's ball drops after a drag; the menu's
   // press-to-open on the trigger would open it under every drag.
   const [open, setOpen] = useState(false);
+  // The ball's name shows as a hint on hover and focus, but not over its own menu, nor while a
+  // press may be dragging the ball.
+  const [pressed, setPressed] = useState(false);
 
   const opens = shortcuts.filter((entry) => entry.key !== "hide");
   const hide = shortcuts.find((entry) => entry.key === "hide");
@@ -110,25 +116,38 @@ function FloatingLauncher({
             if (details.reason !== "trigger-press") setOpen(next);
           }}
         >
-          <DropdownMenuTrigger
-            render={
-              <FloatingBallTrigger
-                aria-label={label}
-                data-testid="dock-launcher-ball"
-                className="relative"
-                onClick={() => setOpen((was) => !was)}
-              />
-            }
-          >
-            <LayoutGridIcon />
-            {agentsPending && (
-              <StatusDot
-                status="warning"
-                aria-hidden
-                className="absolute top-1 right-1 size-2.5 ring-2 ring-background"
-              />
-            )}
-          </DropdownMenuTrigger>
+          <Tooltip disabled={open || pressed}>
+            <TooltipTrigger
+              render={
+                <DropdownMenuTrigger
+                  render={
+                    <FloatingBallTrigger
+                      aria-label={label}
+                      data-testid="dock-launcher-ball"
+                      className="relative"
+                      onClick={() => setOpen((was) => !was)}
+                      onPointerDown={() => {
+                        setPressed(true);
+                        window.addEventListener("pointerup", () => setPressed(false), {
+                          once: true,
+                        });
+                      }}
+                    />
+                  }
+                />
+              }
+            >
+              <LayoutGridIcon />
+              {agentsPending && (
+                <StatusDot
+                  status="warning"
+                  aria-hidden
+                  className="absolute top-1 right-1 size-2.5 ring-2 ring-background"
+                />
+              )}
+            </TooltipTrigger>
+            <TooltipContent side={ball.side === "right" ? "left" : "right"}>{label}</TooltipContent>
+          </Tooltip>
           <DropdownMenuContent
             data-testid="dock-launcher-fan"
             aria-label={S.dock.launcherPanels}

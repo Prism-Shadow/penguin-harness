@@ -2,7 +2,14 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeAll, describe, expect, it } from "vitest"
-import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "../src/components/command"
+import {
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "../src/components/command"
 
 // R5-api-001: CommandEmpty's children used to be copied, as React nodes, into the root's sr-only
 // status region. A button in the empty state ("Create …") then existed twice: a second, invisible
@@ -115,5 +122,35 @@ describe("Command scrolling", () => {
     } finally {
       Element.prototype.scrollIntoView = original
     }
+  })
+})
+
+// P4-parity-a-003: the sr-only title used to sit outside DialogContent, so every closed
+// CommandDialog left a phantom heading and description in the page for screen readers.
+describe("CommandDialog", () => {
+  function palette(open: boolean) {
+    return (
+      <CommandDialog open={open} title="Choose agent" description="Type to search">
+        <CommandInput />
+        <CommandList>
+          <CommandItem>First</CommandItem>
+        </CommandList>
+      </CommandDialog>
+    )
+  }
+
+  it("renders no heading while closed", () => {
+    render(palette(false))
+    expect(document.body.querySelector("h2")).toBeNull()
+    expect(document.body.textContent).not.toContain("Choose agent")
+  })
+
+  it("names the dialog by its title while open", () => {
+    render(palette(true))
+    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')!
+    expect(dialog).not.toBeNull()
+    const title = document.getElementById(dialog.getAttribute("aria-labelledby")!)
+    expect(title?.textContent).toBe("Choose agent")
+    expect(dialog.contains(title)).toBe(true)
   })
 })

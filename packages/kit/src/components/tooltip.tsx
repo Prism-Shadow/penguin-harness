@@ -21,8 +21,42 @@ function TooltipProvider({
   )
 }
 
-function Tooltip({ ...props }: TooltipPrimitive.Root.Props) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+const POPUP = '[role="menu"], [role="menubar"], [role="listbox"], [role="dialog"], [role="alertdialog"]'
+
+/**
+ * True when focus came back to the trigger from a popup that just closed (a menu dismissed with
+ * Escape or an item chosen from the keyboard), not from the person moving to it.
+ */
+function isReturnedFocus(event: Event | undefined) {
+  if (!(event instanceof FocusEvent)) return false
+  const trigger = event.target
+  if (!(trigger instanceof Element)) return false
+  const from = event.relatedTarget
+  // The popup can be gone before focus lands; a popup trigger focused from nowhere was returned to.
+  if (!(from instanceof Element)) return trigger.hasAttribute("aria-haspopup")
+  const popup = from.closest(POPUP)
+  return popup !== null && !popup.contains(trigger)
+}
+
+/**
+ * A tooltip does not open on focus handed back by a closing menu or dialog: it would repeat what
+ * the trigger just did, and take the next Escape (the one meant for the sheet or dialog around
+ * it) for itself.
+ */
+function Tooltip({ onOpenChange, ...props }: TooltipPrimitive.Root.Props) {
+  return (
+    <TooltipPrimitive.Root
+      data-slot="tooltip"
+      onOpenChange={(open, details) => {
+        if (open && details.reason === "trigger-focus" && isReturnedFocus(details.event)) {
+          details.cancel()
+          return
+        }
+        onOpenChange?.(open, details)
+      }}
+      {...props}
+    />
+  )
 }
 
 function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {

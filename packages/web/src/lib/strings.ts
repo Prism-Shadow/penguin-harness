@@ -4694,9 +4694,9 @@ export const zh = {
     outlineNoText: "（图片或附件）",
     /** Answer-preview placeholder while the latest turn is still running with no reply text yet. */
     outlineAnswering: "回答生成中…",
-    inputPlaceholder: "输入消息，Enter 发送，Shift+Enter 换行，可粘贴图片",
+    inputPlaceholder: "输入消息，或输入 / 使用命令。Enter 发送，Shift+Enter 换行，可粘贴图片",
     resizeDraft: "按 Alt+Shift+上方向键调低输入框，按 Alt+Shift+下方向键调高。",
-    inputPlaceholderShort: "输入消息…",
+    inputPlaceholderShort: "输入消息，/ 使用命令",
     /** Placeholder while a Task is running (mid-run steering): the message is delivered between turns with the next request. */
     steerPlaceholder: "给运行中的 Agent 留言，随下一轮对话送达",
     steerPlaceholderShort: "给运行中的 Agent 留言…",

@@ -220,10 +220,18 @@ function ModelSelectorInput({
   )
 }
 
-function ModelSelectorList({ className, ...props }: React.ComponentProps<typeof CommandList>) {
+function ModelSelectorList({
+  className,
+  label,
+  "aria-label": ariaLabel,
+  ...props
+}: React.ComponentProps<typeof CommandList>) {
+  const t = useKitStrings()
+  // Named for what it lists, never cmdk's default "Suggestions".
   return (
     <CommandList
       data-slot="model-selector-list"
+      label={label ?? ariaLabel ?? t.chooseModel}
       className={cn("pk-model-selector-list", className)}
       {...props}
     />

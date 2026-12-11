@@ -474,7 +474,9 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
           {stateLabel !== undefined && <span className="sr-only">{stateLabel}</span>}
           {subtitle && (
             <Hinted text={subtitle} full={subtitleFull}>
-              <ToolDescription data-slot="detail" className="min-w-0 truncate">
+              {/* The summary is what gives way on a narrow row (the kit's description does not
+                  shrink), so the elapsed time and the action beside it stay readable. */}
+              <ToolDescription data-slot="detail" className="min-w-0 shrink truncate">
                 {subtitle}
               </ToolDescription>
             </Hinted>

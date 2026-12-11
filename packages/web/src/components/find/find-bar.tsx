@@ -75,6 +75,9 @@ import {
   ItemActions,
   ItemContent,
   ItemDescription,
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
 } from "@prismshadow/penguin-kit";
 import { S } from "../../lib/strings";
 import { revealCollapsedIn } from "../../lib/find-expand";
@@ -93,7 +96,13 @@ import {
 
 import { stepMatchIndex } from "../../lib/find-text";
 import { onCommand } from "../../lib/shortcuts/dispatcher";
-import { CommandKbd } from "../ui/chord-kbd";
+import { ChordKbd, CommandKbd } from "../ui/chord-kbd";
+import type { Chord } from "../../lib/shortcuts/types";
+
+/** The fixed keys the query field answers to, shown beside the buttons that do the same. */
+const KEY_NEXT: Chord = { code: "Enter", mod: false, ctrl: false, alt: false, shift: false };
+const KEY_PREVIOUS: Chord = { ...KEY_NEXT, shift: true };
+const KEY_CLOSE: Chord = { ...KEY_NEXT, code: "Escape" };
 
 /** Attribute a container opts in with (lib/find-dom.ts); read off the focused element's ancestors. */
 const REGION_ATTR = "data-find-region";
@@ -525,9 +534,25 @@ export function FindBar() {
             <FindBarControls>
               <FindBarCount />
               <FindBarMatchCase aria-label={S.find.caseSensitive} />
-              <FindBarPrevious aria-label={S.find.prev} />
-              <FindBarNext aria-label={S.find.next} />
-              <FindBarClose aria-label={S.find.close} />
+              {/* Each step and close button names the key that does the same from the field. */}
+              <Tooltip>
+                <TooltipTrigger render={<FindBarPrevious aria-label={S.find.prev} />} />
+                <TooltipContent>
+                  {S.find.prev} <ChordKbd chord={KEY_PREVIOUS} />
+                </TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger render={<FindBarNext aria-label={S.find.next} />} />
+                <TooltipContent>
+                  {S.find.next} <ChordKbd chord={KEY_NEXT} />
+                </TooltipContent>
+              </Tooltip>
+              <Tooltip>
+                <TooltipTrigger render={<FindBarClose aria-label={S.find.close} />} />
+                <TooltipContent>
+                  {S.find.close} <ChordKbd chord={KEY_CLOSE} />
+                </TooltipContent>
+              </Tooltip>
             </FindBarControls>
           </KitFindBar>
         </div>
