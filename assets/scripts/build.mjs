@@ -4,8 +4,10 @@
  *
  *   node assets/scripts/build.mjs --font <path to Inter-SemiBold.ttf>
  *
- * The icon is packages/landing/public/penguin-logo.svg, copied byte for byte; the monochrome
- * icons keep its shapes and flatten every colour into one ink, with the white tile left out. The
+ * The icon is packages/landing/public/penguin-logo.svg, copied byte for byte, and every lockup
+ * embeds it with its colours unchanged. On light backgrounds the icon's white tile (#fefefe) is
+ * left out, so the background shows through; on dark backgrounds the tile stays, because the
+ * penguin's dark body needs it. Only the name's ink differs per background. The
  * lockup is laid out the way the public site's header lays out its brand link (see
  * packages/ui/src/components/site/site-header.tsx and .site-ui-brand in packages/ui/src/site.css):
  * a 28 px icon, an 8 px gap, then the name at 15 px, weight 600, letter-spacing -0.025em. Headless
@@ -37,8 +39,6 @@ const INK = {
   // (the site's near-black --site-ink read as plain black beside the icon).
   onLight: "#0b2963",
   onDark: "#f0f0f0", // --site-ink in the dark theme
-  dark: "#0b2963", // one-colour dark: the same navy as the name on light backgrounds
-  white: "#ffffff",
 };
 const ICON_PNG_HEIGHTS = [256, 512, 1024];
 const LOGO_PNG_WIDTHS = [600, 1200, 2400];
@@ -49,13 +49,9 @@ const PREVIEW_LIGHT = "#ffffff";
 const PREVIEW_DARK = "#141414";
 const PREVIEWS = [
   ["penguinharness-logo-on-light.svg", PREVIEW_LIGHT],
-  ["penguinharness-logo-mono-dark.svg", PREVIEW_LIGHT],
-  ["penguinharness-icon.svg", PREVIEW_LIGHT],
-  ["penguinharness-icon-mono-dark.svg", PREVIEW_LIGHT],
+  ["penguinharness-icon-on-light.svg", PREVIEW_LIGHT],
   ["penguinharness-logo-on-dark.svg", PREVIEW_DARK],
-  ["penguinharness-logo-mono-white.svg", PREVIEW_DARK],
   ["penguinharness-icon.svg", PREVIEW_DARK],
-  ["penguinharness-icon-mono-white.svg", PREVIEW_DARK],
 ];
 
 function parseArgs(argv) {
@@ -302,30 +298,26 @@ function readIcon() {
   const svg = readFileSync(ICON_SOURCE, "utf8").trim();
   const viewBox = /viewBox="([^"]+)"/.exec(svg)[1].split(/\s+/).map(Number);
   const inner = svg.replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
-  const clip = /<clipPath id="rounded">.*?<\/clipPath>/.exec(inner)[0];
-  const shapes = [...inner.matchAll(/<path fill="([^"]+)" d="([^"]+)"\/>/g)]
-    .filter(([, fill]) => fill.toLowerCase() !== "#fefefe")
-    .map(([, , d]) => `<path d="${d}"/>`);
-  return { svg, viewBox, inner, clip, shapes };
+  // The same icon without its white tile, every other shape and colour as shipped.
+  const tile = /<path fill="#fefefe" d="[^"]*"\/>/i;
+  if (!tile.test(svg)) throw new Error("penguin-logo.svg: white tile path not found");
+  return {
+    svg,
+    viewBox,
+    inner,
+    untiled: { svg: svg.replace(tile, ""), inner: inner.replace(tile, "") },
+  };
 }
 
 const XMLNS = 'xmlns="http://www.w3.org/2000/svg"';
 
-/** The icon's shapes in one ink, without the white tile: the same footprint as the colour icon. */
-function monoIconBody(icon, ink) {
-  return `<defs>${icon.clip}</defs><g clip-path="url(#rounded)" fill="${ink}">${icon.shapes.join("")}</g>`;
-}
-
-function monoIconSvg(icon, ink) {
-  return `<svg ${XMLNS} viewBox="${icon.viewBox.join(" ")}">${monoIconBody(icon, ink)}</svg>\n`;
-}
-
-function lockupSvg(icon, layout, { iconBody, ink, xlink }) {
+/** The lockup: the colour icon (`body` is its tiled or untiled markup), then the name in `ink`. */
+function lockupSvg(icon, layout, body, ink) {
   const [vx, vy, vw] = icon.viewBox;
   const k = layout.icon.size / vw;
   const place = `translate(${num(layout.icon.x)} ${num(layout.icon.y)}) scale(${k}) translate(${-vx} ${-vy})`;
-  const ns = xlink ? `${XMLNS} xmlns:xlink="http://www.w3.org/1999/xlink"` : XMLNS;
-  return `<svg ${ns} viewBox="0 0 ${num(layout.width)} ${num(layout.height)}"><g transform="${place}">${iconBody}</g><path fill="${ink}" d="${layout.wordmark}"/></svg>\n`;
+  const ns = `${XMLNS} xmlns:xlink="http://www.w3.org/1999/xlink"`;
+  return `<svg ${ns} viewBox="0 0 ${num(layout.width)} ${num(layout.height)}"><g transform="${place}">${body}</g><path fill="${ink}" d="${layout.wordmark}"/></svg>\n`;
 }
 
 // --- main ------------------------------------------------------------------------------------
@@ -369,26 +361,9 @@ async function main() {
 
     const files = {
       "penguinharness-icon.svg": `${icon.svg}\n`,
-      "penguinharness-icon-mono-dark.svg": monoIconSvg(icon, INK.dark),
-      "penguinharness-icon-mono-white.svg": monoIconSvg(icon, INK.white),
-      "penguinharness-logo-on-light.svg": lockupSvg(icon, layout, {
-        iconBody: icon.inner,
-        ink: INK.onLight,
-        xlink: true,
-      }),
-      "penguinharness-logo-on-dark.svg": lockupSvg(icon, layout, {
-        iconBody: icon.inner,
-        ink: INK.onDark,
-        xlink: true,
-      }),
-      "penguinharness-logo-mono-dark.svg": lockupSvg(icon, layout, {
-        iconBody: monoIconBody(icon, INK.dark),
-        ink: INK.dark,
-      }),
-      "penguinharness-logo-mono-white.svg": lockupSvg(icon, layout, {
-        iconBody: monoIconBody(icon, INK.white),
-        ink: INK.white,
-      }),
+      "penguinharness-icon-on-light.svg": `${icon.untiled.svg}\n`,
+      "penguinharness-logo-on-light.svg": lockupSvg(icon, layout, icon.untiled.inner, INK.onLight),
+      "penguinharness-logo-on-dark.svg": lockupSvg(icon, layout, icon.inner, INK.onDark),
     };
     mkdirSync(out, { recursive: true });
     for (const [file, svg] of Object.entries(files)) writeFileSync(join(out, file), svg);

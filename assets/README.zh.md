@@ -13,25 +13,21 @@ PenguinHarness 官方标志文件。组合标志与 [penguin.ooo](https://pengui
 | 预览 | 用途 | 文件 |
 | --- | --- | --- |
 | <img src="previews/light/penguinharness-logo-on-light.png" alt="浅色背景上的 PenguinHarness 标志" height="48" /> | 组合标志（默认） | [SVG](logo/penguinharness-logo-on-light.svg) · PNG 宽 [600](logo/penguinharness-logo-on-light-600w.png) / [1200](logo/penguinharness-logo-on-light-1200w.png) / [2400](logo/penguinharness-logo-on-light-2400w.png) px |
-| <img src="previews/light/penguinharness-logo-mono-dark.png" alt="PenguinHarness 标志，海军蓝" height="48" /> | 组合标志，单色 | [SVG](logo/penguinharness-logo-mono-dark.svg) · PNG 宽 [600](logo/penguinharness-logo-mono-dark-600w.png) / [1200](logo/penguinharness-logo-mono-dark-1200w.png) / [2400](logo/penguinharness-logo-mono-dark-2400w.png) px |
-| <img src="previews/light/penguinharness-icon.png" alt="浅色背景上的 PenguinHarness 图标" height="56" /> | 图标 | [SVG](logo/penguinharness-icon.svg) · PNG [256](logo/penguinharness-icon-256.png) / [512](logo/penguinharness-icon-512.png) / [1024](logo/penguinharness-icon-1024.png) px |
-| <img src="previews/light/penguinharness-icon-mono-dark.png" alt="PenguinHarness 图标，海军蓝" height="56" /> | 图标，单色 | [SVG](logo/penguinharness-icon-mono-dark.svg) · PNG [256](logo/penguinharness-icon-mono-dark-256.png) / [512](logo/penguinharness-icon-mono-dark-512.png) / [1024](logo/penguinharness-icon-mono-dark-1024.png) px |
+| <img src="previews/light/penguinharness-icon-on-light.png" alt="浅色背景上的 PenguinHarness 图标" height="56" /> | 图标，透明背景 | [SVG](logo/penguinharness-icon-on-light.svg) · PNG [256](logo/penguinharness-icon-on-light-256.png) / [512](logo/penguinharness-icon-on-light-512.png) / [1024](logo/penguinharness-icon-on-light-1024.png) px |
 
 ### 深色背景
 
 | 预览 | 用途 | 文件 |
 | --- | --- | --- |
 | <img src="previews/dark/penguinharness-logo-on-dark.png" alt="深色背景上的 PenguinHarness 标志" height="48" /> | 组合标志（默认） | [SVG](logo/penguinharness-logo-on-dark.svg) · PNG 宽 [600](logo/penguinharness-logo-on-dark-600w.png) / [1200](logo/penguinharness-logo-on-dark-1200w.png) / [2400](logo/penguinharness-logo-on-dark-2400w.png) px |
-| <img src="previews/dark/penguinharness-logo-mono-white.png" alt="PenguinHarness 标志，白色" height="48" /> | 组合标志，单色 | [SVG](logo/penguinharness-logo-mono-white.svg) · PNG 宽 [600](logo/penguinharness-logo-mono-white-600w.png) / [1200](logo/penguinharness-logo-mono-white-1200w.png) / [2400](logo/penguinharness-logo-mono-white-2400w.png) px |
-| <img src="previews/dark/penguinharness-icon.png" alt="深色背景上的 PenguinHarness 图标" height="56" /> | 图标（与浅色背景用同一文件） | [SVG](logo/penguinharness-icon.svg) · PNG [256](logo/penguinharness-icon-256.png) / [512](logo/penguinharness-icon-512.png) / [1024](logo/penguinharness-icon-1024.png) px |
-| <img src="previews/dark/penguinharness-icon-mono-white.png" alt="PenguinHarness 图标，白色" height="56" /> | 图标，单色 | [SVG](logo/penguinharness-icon-mono-white.svg) · PNG [256](logo/penguinharness-icon-mono-white-256.png) / [512](logo/penguinharness-icon-mono-white-512.png) / [1024](logo/penguinharness-icon-mono-white-1024.png) px |
+| <img src="previews/dark/penguinharness-icon.png" alt="深色背景上的 PenguinHarness 图标" height="56" /> | 图标，带白色底板（即应用图标） | [SVG](logo/penguinharness-icon.svg) · PNG [256](logo/penguinharness-icon-256.png) / [512](logo/penguinharness-icon-512.png) / [1024](logo/penguinharness-icon-1024.png) px |
 
-彩色图标自带白色圆角底板，因此深浅背景共用一个文件，与网站页头在浅色、深色主题下的做法相同。所有 PNG 均为透明背景，透明像素下存有边缘颜色，因此不按预乘 Alpha 缩放或导出的工具也不会出现深色毛边。
+浅色背景上的图标不带底板，直接透出背景；深色背景上的图标保留白色圆角底板，企鹅的深色身体需要它衬托，这个带底板的文件也就是应用图标。所有 PNG 均为透明背景，透明像素下存有边缘颜色，因此不按预乘 Alpha 缩放或导出的工具也不会出现深色毛边。
 
 ## 使用
 
 - 有空间放下名称时用**组合标志**；头像、应用图块、favicon 等方形或小尺寸位置用**图标**。
-- 默认用**彩色**版本；只有无法使用彩色时（单色印刷、压印、单色屏幕）才用**单色**版本。
+- **图标颜色永远不变。** 所有文件中企鹅与弧线都保持原有颜色；唯一的差别是白色底板（浅色背景版不带）和名称颜色（浅色背景用海军蓝，深色背景用近白色）。
 - 介质支持时一律用 **SVG**，否则用 PNG。SVG 中没有文字、不依赖字体：名称已转为轮廓路径。
 - **留白：** 组合标志或图标四周至少留出图标高度的四分之一。
 - **最小尺寸：** 组合标志在屏幕上不低于 20 px 高（约 107 px 宽），印刷不低于 5 mm 高；图标不低于 16 px。
@@ -40,18 +36,16 @@ PenguinHarness 官方标志文件。组合标志与 [penguin.ooo](https://pengui
 
 | 颜色 | 色值 | 位置 |
 | --- | --- | --- |
-| 企鹅海军蓝 | `#0b2963` | `logo-on-light` 中的名称、`mono-dark` 文件中的全部图形；即弧线渐变的深色节点 |
 | 企鹅蓝 | `#015dfc` | 弧线，及其渐变的终点色 |
 | 企鹅墨 | `#111b2a` → `#091423` | 企鹅身体（渐变） |
-| 底板 | `#fefefe` | 图标的圆角底板 |
+| 底板 | `#fefefe` | 图标的圆角底板，用于深色背景版与应用图标 |
 | 深色背景上的名称 | `#f0f0f0` | `logo-on-dark` 中的名称 |
-| 单色（浅） | `#ffffff` | `mono-white` 文件 |
 
 ## 应当与不应当
 
 - 应当原样使用文件，并等比例缩放。
-- 不应改动任何部分的颜色（尤其不要把名称改成黑色或灰色：浅色背景上名称为企鹅海军蓝）、拉伸或压扁、调整图标与名称的位置或大小比例、用其他字体重打名称，也不应添加阴影、描边、外发光等效果。
-- 不应把彩色标志放在杂乱的照片或会淹没名称的背景上；这种情况改用单色版本。
+- 不应改动图标颜色，也不应对图标着色、反色或压成单色；不要把名称改成黑色或灰色（浅色背景上名称为企鹅海军蓝）。不应拉伸或压扁、调整图标与名称的位置或大小比例、用其他字体重打名称，也不应添加阴影、描边、外发光等效果。
+- 不应把标志放在杂乱的照片或会淹没名称的背景上；应放在干净的区域，或只用图标。
 
 ## 字体
 
