@@ -476,10 +476,7 @@ export function ChannelView() {
     return (
       <span className={`mt-1 flex flex-wrap items-center ${ICON_GAP.row}`}>
         {ticket !== undefined && (
-          <RefChip
-            onClick={() => openTicket(ticket)}
-            icon={NAV_ICONS.orgTickets}
-          >
+          <RefChip onClick={() => openTicket(ticket)} icon={NAV_ICONS.orgTickets}>
             {S.company.channels.ticketRef(ticket)}
           </RefChip>
         )}
