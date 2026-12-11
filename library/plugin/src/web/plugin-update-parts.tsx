@@ -20,14 +20,14 @@ export function PluginUpdateParts({
   agents: ReadonlyArray<{ key: string; name: string; installs: AgentInstalls | undefined }>;
 }) {
   return (
-    <ul className="max-h-60 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
+    <ul className="max-h-60 divide-y divide-border overflow-y-auto rounded-md border border-border">
       {agents.map((agent) => (
         <li key={agent.key} className="px-3 py-1.5 text-xs">
           <span className="block truncate">{agent.name}</span>
           {changedParts(plugin, agent.installs).map((part) => (
             <span
               key={`${part.kind}:${part.name}`}
-              className="mt-0.5 flex items-center justify-between gap-3 text-gray-500 dark:text-gray-400"
+              className="mt-0.5 flex items-center justify-between gap-3 text-muted-foreground"
             >
               {part.kind === "hooks" ? (
                 <span className="min-w-0 truncate">{S.plugins.detailHooks}</span>

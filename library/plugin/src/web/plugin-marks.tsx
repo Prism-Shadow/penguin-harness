@@ -8,21 +8,26 @@
  * plugin's name, no description as the "no description" placeholder (in muted ink in the dialog),
  * and a homepage or repository a browser cannot safely open is no link at all.
  *
- * Status follows the house rule for status chrome, drawn by the UI package's `StatusMark`: the
- * glyph carries the tone, the word beside it stays muted ink (never red text), and the hover
- * sentence says what the status means for this plugin — the failure reason, the machines it runs
- * on, how many Agents are behind.
+ * Status follows the house rule for status chrome: the glyph carries the tone, the word beside it
+ * stays muted ink (never red text), and the hover sentence says what the status means for this
+ * plugin — the failure reason, the machines it runs on, how many Agents are behind. The kit's
+ * `Status` draws only a run's fixed glyphs, so a plugin's mark is composed here: a lucide glyph in
+ * its tone, the word, and the kit's `Tooltip` for the sentence.
  */
+import type { ComponentType, ReactNode, SVGProps } from "react";
 import {
-  Badge,
-  GlyphIcon,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
-  StatusMark,
-  type ToneName,
-} from "@prismshadow/penguin-ui";
-import type { ReactNode } from "react";
+  CircleAlertIcon,
+  CircleCheckIcon,
+  CircleStopIcon,
+  DownloadIcon,
+  HandIcon,
+  HourglassIcon,
+  RotateCwIcon,
+  ServerIcon,
+  UnplugIcon,
+  UsersIcon,
+} from "lucide-react";
+import { Badge, Tooltip, TooltipContent, TooltipTrigger } from "@prismshadow/penguin-kit";
 import type { IconRef } from "@prismshadow/penguin-library-plugin/types";
 import { S, localizedText } from "@prismshadow/penguin-web/internal";
 import type { PluginRow } from "./plugin-groups";
@@ -33,36 +38,85 @@ import type {
   PluginStatus,
 } from "./plugin-status";
 
+type Glyph = ComponentType<SVGProps<SVGSVGElement>>;
+type Tone = "success" | "warning" | "destructive";
+
+/** The glyph's ink for each tone; none recedes. */
+const INK: Record<Tone, string> = {
+  success: "text-success",
+  warning: "text-warning",
+  destructive: "text-destructive",
+};
+
 /** The glyph of each status: done, waiting, a fault, stopped, elsewhere, or not yet there. */
-const STATUS_GLYPH: Record<PluginStatus, string> = {
-  installed: ICONS.checkCircle,
-  update: ICONS.rotateCw,
-  awaiting: ICONS.hand,
-  restart: ICONS.hourglass,
-  failed: ICONS.alertCircle,
-  incompatible: ICONS.alertCircle,
-  stopped: ICONS.stopCircle,
-  "not-here": ICONS.server,
-  available: ICONS.download,
+const STATUS_GLYPH: Record<PluginStatus, Glyph> = {
+  installed: CircleCheckIcon,
+  update: RotateCwIcon,
+  awaiting: HandIcon,
+  restart: HourglassIcon,
+  failed: CircleAlertIcon,
+  incompatible: CircleAlertIcon,
+  stopped: CircleStopIcon,
+  "not-here": ServerIcon,
+  available: DownloadIcon,
 };
 
 /** What each status means, as a tone: settled well, unfinished, failed — or none, receding. */
-const STATUS_TONE: Record<PluginStatus, ToneName | undefined> = {
+const STATUS_TONE: Record<PluginStatus, Tone | undefined> = {
   installed: "success",
-  update: "attention",
-  awaiting: "attention",
-  restart: "attention",
-  failed: "danger",
-  incompatible: "attention",
+  update: "warning",
+  awaiting: "warning",
+  restart: "warning",
+  failed: "destructive",
+  incompatible: "warning",
   stopped: undefined,
   "not-here": undefined,
   available: undefined,
 };
 
 /**
- * A plugin's status as the UI package's mark: its glyph in its tone, its word, `hint` on hover.
- * `wordless` is the cover card's: the glyph alone, the word leading the hover sentence and
- * staying the accessible text (the card shares its facts line with its controls).
+ * A glyph, its word and the sentence on hover. `wordless` keeps the word for assistive technology
+ * alone, and the hover then names the mark before it means it.
+ */
+// p4: kit Status takes no custom glyph
+function GlyphMark({
+  glyph: Icon,
+  tone,
+  label,
+  hint,
+  wordless = false,
+  testId,
+}: {
+  glyph: Glyph;
+  tone: Tone | undefined;
+  label: string;
+  hint: string | undefined;
+  wordless?: boolean;
+  testId: string;
+}) {
+  const tooltip = wordless ? (hint === undefined ? label : `${label} · ${hint}`) : hint;
+  const mark = (
+    <span
+      data-testid={testId}
+      className="inline-flex shrink-0 items-center gap-1 [&>svg]:size-3.5 [&>svg]:shrink-0"
+    >
+      <Icon aria-hidden className={tone === undefined ? "text-muted-foreground" : INK[tone]} />
+      <span className={wordless ? "sr-only" : undefined}>{label}</span>
+    </span>
+  );
+  if (tooltip === undefined) return mark;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={mark} />
+      <TooltipContent>{tooltip}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * A plugin's status as a mark: its glyph in its tone, its word, `hint` on hover. `wordless` is
+ * the cover card's: the glyph alone, the word leading the hover sentence and staying the
+ * accessible text (the card shares its facts line with its controls).
  */
 export function PluginStatusMark({
   status,
@@ -73,15 +127,14 @@ export function PluginStatusMark({
   hint: string;
   wordless?: boolean;
 }) {
-  const tone = STATUS_TONE[status];
   return (
-    <StatusMark
+    <GlyphMark
       glyph={STATUS_GLYPH[status]}
-      {...(tone !== undefined ? { tone } : {})}
+      tone={STATUS_TONE[status]}
       label={S.plugins.status[status]}
       hint={hint}
       wordless={wordless}
-      data-testid="plugin-status"
+      testId="plugin-status"
     />
   );
 }
@@ -94,16 +147,21 @@ export function PluginStatusMark({
 export function PluginUsedByMark({ count }: { count: number }) {
   const sentence = S.plugins.usedByAgents(count);
   return (
-    <span
-      className={`inline-flex shrink-0 items-center ${ICON_GAP.tight} tabular-nums`}
-      data-tooltip={sentence}
-      data-tooltip-content="text"
-      data-testid="plugin-used-by"
-    >
-      <GlyphIcon d={ICONS.users} size={ICON_SIZE.inlineGlyph} />
-      <span aria-hidden>{count}</span>
-      <span className="sr-only">{sentence}</span>
-    </span>
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <span
+            className="inline-flex shrink-0 items-center gap-1 tabular-nums [&>svg]:size-3.5"
+            data-testid="plugin-used-by"
+          />
+        }
+      >
+        <UsersIcon aria-hidden />
+        <span aria-hidden>{count}</span>
+        <span className="sr-only">{sentence}</span>
+      </TooltipTrigger>
+      <TooltipContent>{sentence}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -155,13 +213,13 @@ export function statusHint(
  * is the lifted plug, apart from the server glyph that leads the detail's line and the Enable
  * action.
  */
-const MODULE_MARK: Record<AgentModuleMarkKind | "running", { glyph: string; tone?: ToneName }> = {
-  running: { glyph: ICONS.checkCircle, tone: "success" },
-  off: { glyph: ICONS.plugLifted },
-  awaiting: { glyph: ICONS.hand, tone: "attention" },
-  stopped: { glyph: ICONS.stopCircle },
-  failed: { glyph: ICONS.alertCircle, tone: "danger" },
-  restart: { glyph: ICONS.hourglass, tone: "attention" },
+const MODULE_MARK: Record<AgentModuleMarkKind | "running", { glyph: Glyph; tone?: Tone }> = {
+  running: { glyph: CircleCheckIcon, tone: "success" },
+  off: { glyph: UnplugIcon },
+  awaiting: { glyph: HandIcon, tone: "warning" },
+  stopped: { glyph: CircleStopIcon },
+  failed: { glyph: CircleAlertIcon, tone: "destructive" },
+  restart: { glyph: HourglassIcon, tone: "warning" },
 };
 
 /** What a server module's mark means, on hover: why it does not run, and what that leaves. */
@@ -183,7 +241,7 @@ function moduleHint(mark: AgentModuleMark | null, onMachine: boolean): string {
 }
 
 /**
- * A server module's state on an Agent's server, as the UI package's status mark. `words` picks
+ * A server module's state on an Agent's server, as a status mark. `words` picks
  * the wording: `row` names the module in its words (「服务端模块未启用」), for a row where it
  * stands beside the plugin's own status; `fact` gives the state alone, for the detail's line that
  * is already named after the module. `mark` null is a module that runs.
@@ -200,16 +258,16 @@ export function ModuleStatusMark({
   const kind = mark?.kind ?? "running";
   const { glyph, tone } = MODULE_MARK[kind];
   return (
-    <StatusMark
+    <GlyphMark
       glyph={glyph}
-      {...(tone !== undefined ? { tone } : {})}
+      tone={tone}
       label={
         words === "row" && kind !== "running"
           ? S.agentPlugins.module.mark[kind]
           : S.agentPlugins.module.state[kind]
       }
       hint={moduleHint(mark, onMachine)}
-      data-testid="module-status"
+      testId="module-status"
     />
   );
 }
@@ -224,10 +282,17 @@ export function PluginTag({
   title?: string;
   id?: string;
 }) {
-  return (
-    <Badge variant="soft" tooltip={title} {...(id !== undefined ? { id } : {})}>
+  const tag = (
+    <Badge variant="secondary" {...(id !== undefined ? { id } : {})}>
       {children}
     </Badge>
+  );
+  if (title === undefined) return tag;
+  return (
+    <Tooltip>
+      <TooltipTrigger render={tag} />
+      <TooltipContent>{title}</TooltipContent>
+    </Tooltip>
   );
 }
 

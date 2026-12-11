@@ -54,7 +54,7 @@ const GPU: FakeMachine = {
   library: [CHARTS],
 };
 
-const ACTION = '[data-plugin="charts"] .showcase-card-bar button:first-child';
+const ACTION = '[data-plugin="charts"] [data-slot="market-card-bar"] button:first-child';
 const INSTALL = en.skills.install;
 const ON_ONE = en.plugins.marketAgentInstalls(1);
 const action = () => document.querySelector<HTMLButtonElement>(ACTION);
