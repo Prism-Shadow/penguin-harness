@@ -309,9 +309,10 @@ reads each set's filled table, so one key covers both states.
 A first letter on a coloured shape is the fallback this product does not use (owner 2026-12-08).
 An app, plugin app or workbench with no artwork of its own wears the default app icon
 (`DEFAULT_APP_ART`, its line glyph `DEFAULT_APP_GLYPH`) in its surface's form — the App Center
-tile and the sidebar's disc on the white tile (`DEFAULT_APP_HUE`), the blank icon's template (a
-pale grey square, its guide circle and corner lines, a blue dot) — one round shape, so it never reads as
-the App Center's four tiles, even at 20px in grey — bare elsewhere; `AppTileIcon`, `AppFaviconIcon` and `AppGlyphIcon` draw it
+tile and the sidebar's disc on the white tile (`DEFAULT_APP_HUE`), an app's window (a blue
+frame, a white pane holding a pale sidebar and a yellow card; line glyph `ICONS.appLayout`) — a wide
+light pane, so it never reads as the App Center's four tiles or the terminal's dark screen, even at
+20px in grey — bare elsewhere; `AppTileIcon`, `AppFaviconIcon` and `AppGlyphIcon` draw it
 when `art` / `glyph` is left out. A person is `UserAvatar`'s person glyph disc, an Agent its mascot (`AgentAvatar`), a
 user-defined provider group the cube on its hashed tint (`ProviderLogo`), a website the glyph of
 what it is for. An uploaded picture, where one exists, stays. Where several of a kind stand side
