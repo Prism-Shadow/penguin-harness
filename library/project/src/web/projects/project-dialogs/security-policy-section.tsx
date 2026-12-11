@@ -1,25 +1,35 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import type { CommandPolicyDto } from "@prismshadow/penguin-server/api";
 import type {
   CommandPolicyActionDto,
   CommandPolicyRuleDto,
 } from "@prismshadow/penguin-library-machine/contract";
 import {
+  Alert,
+  AlertDescription,
   Button,
-  ConfirmModal,
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
   FieldLegend,
+  FieldSeparator,
+  FieldSet,
   Input,
-  PagedDialogFoot,
-  Pager,
   Segmented,
-  SettingRow,
-  Switch,
-  toastError,
-  toastSuccess,
-  useFormDraft,
-  useSaving,
-  Waiting,
-} from "@prismshadow/penguin-ui";
+  SegmentedItem,
+  Skeleton,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { toastError, toastSuccess, useFormDraft, useSaving } from "@prismshadow/penguin-ui";
+import {
+  ConfirmDialog,
+  SettingsSection,
+  SwitchField,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import {
   ApiError,
   S,
@@ -29,7 +39,13 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import * as api from "@prismshadow/penguin-web/internal";
 import { PROJECT_SETTINGS_SCOPE } from "./shared";
-import { RuleTable, pageCountOf, pageOf, type RejectedRule } from "./command-policy-table";
+import {
+  RulePager,
+  RuleTable,
+  pageCountOf,
+  pageOf,
+  type RejectedRule,
+} from "./command-policy-table";
 /**
  * The row a refused Save is about: the server answers a pattern it cannot compile with that
  * rule's place in the list it was sent, its name and the engine's reason. Null for any other
@@ -111,17 +127,19 @@ export function RuleEditor({
     });
   };
 
+  const ids = useId();
   return (
-    <div className="space-y-2 py-3">
-      {/* Name and pattern are both mandatory — Apply stays disabled without either — and the red
-          "*" is what says so; the description carries no mark because it is optional. The flex
-          sizing sits on the wrappers because a labelled Input renders its own <label> block
-          around the control, so the control itself is not the flex item. */}
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <div className="sm:w-40">
+    <FieldGroup className="gap-4 py-3">
+      {/* Name and pattern are both required — Apply stays disabled without either — and the
+          red "*" is what says so; the description is optional and carries no mark. */}
+      <div className="flex flex-col gap-4 sm:flex-row">
+        <Field className="sm:w-44">
+          <FieldLabel htmlFor={`${ids}-name`}>
+            {S.project.commandPolicyRuleName}
+            <RequiredMark />
+          </FieldLabel>
           <Input
-            size="sm"
-            label={S.project.commandPolicyRuleName}
+            id={`${ids}-name`}
             required
             value={name}
             maxLength={64}
@@ -131,16 +149,19 @@ export function RuleEditor({
             autoFocus
             onChange={(e) => form.patch({ name: e.target.value })}
           />
-        </div>
-        <div className="min-w-0 flex-1">
+        </Field>
+        <Field className="min-w-0 flex-1" data-invalid={err !== undefined || undefined}>
+          <FieldLabel htmlFor={`${ids}-pattern`}>
+            {S.project.commandPolicyRulePattern}
+            <RequiredMark />
+          </FieldLabel>
           <Input
-            size="sm"
+            id={`${ids}-pattern`}
             className="font-mono"
-            label={S.project.commandPolicyRulePattern}
             required
             value={pattern}
             maxLength={512}
-            {...(err !== undefined ? { error: err } : {})}
+            aria-invalid={err !== undefined || undefined}
             onChange={(e) => {
               form.patch({ pattern: e.target.value });
               if (err) setErr(undefined);
@@ -149,38 +170,54 @@ export function RuleEditor({
               if (e.key === "Enter") apply();
             }}
           />
-        </div>
+          {err !== undefined && <FieldError>{err}</FieldError>}
+        </Field>
       </div>
-      <Input
-        size="sm"
-        label={S.project.commandPolicyRuleDesc}
-        value={desc}
-        maxLength={300}
-        onChange={(e) => form.patch({ desc: e.target.value })}
-      />
-      {/* What a hit does: refuse it, or wait for a person whatever the approval mode. The
-          fieldset's legend names the two options as one question. */}
-      <fieldset className="min-w-0 sm:w-56">
-        <FieldLegend>{S.project.commandPolicyRuleAction}</FieldLegend>
-        <Segmented<CommandPolicyActionDto>
-          cols={2}
-          value={action}
-          onChange={(next) => form.patch({ action: next })}
-          options={[
-            { value: "deny", label: S.project.commandPolicyActionDeny },
-            { value: "ask", label: S.project.commandPolicyActionAsk },
-          ]}
+      <Field>
+        <FieldLabel htmlFor={`${ids}-desc`}>{S.project.commandPolicyRuleDesc}</FieldLabel>
+        <Input
+          id={`${ids}-desc`}
+          value={desc}
+          maxLength={300}
+          onChange={(e) => form.patch({ desc: e.target.value })}
         />
-      </fieldset>
+      </Field>
+      {/* What a hit does: refuse it, or wait for a person whatever the approval mode. */}
+      <Field>
+        <FieldLabel id={`${ids}-action`}>{S.project.commandPolicyRuleAction}</FieldLabel>
+        <Segmented
+          aria-labelledby={`${ids}-action`}
+          value={action}
+          onValueChange={(next) => form.patch({ action: next as CommandPolicyActionDto })}
+          className="w-full sm:w-64"
+        >
+          <SegmentedItem value="deny">{S.project.commandPolicyActionDeny}</SegmentedItem>
+          <SegmentedItem value="ask">{S.project.commandPolicyActionAsk}</SegmentedItem>
+        </Segmented>
+      </Field>
       <div className="flex justify-end gap-2">
         <Button size="sm" variant="ghost" onClick={onCancel}>
           {S.common.cancel}
         </Button>
-        <Button size="sm" disabled={!name.trim() || !pattern.trim()} onClick={apply}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!name.trim() || !pattern.trim()}
+          onClick={apply}
+        >
           {S.project.commandPolicyApplyRule}
         </Button>
       </div>
-    </div>
+    </FieldGroup>
+  );
+}
+
+/** The red "*" after a required field's label; the input's `required` is what is announced. */
+function RequiredMark() {
+  return (
+    <span aria-hidden="true" className="text-destructive">
+      *
+    </span>
   );
 }
 
@@ -289,157 +326,156 @@ export function SecurityPolicySection({
     }
   };
 
+  if (loadError !== null) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{loadError}</AlertDescription>
+      </Alert>
+    );
+  }
+  if (saved === null) {
+    return (
+      <div className="flex flex-col gap-3" aria-busy="true" aria-label={S.common.loading}>
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-10 w-2/3" />
+      </div>
+    );
+  }
+
   return (
-    <div>
-      {loadError !== null ? (
-        <p className="text-xs text-red-600 dark:text-red-400">{loadError}</p>
-      ) : saved === null ? (
-        <Waiting rows={4} />
-      ) : (
-        <>
-          <div className="divide-y divide-gray-100 dark:divide-gray-800/60">
-            <SettingRow
-              title={S.project.commandPolicyEnable}
-              description={S.project.commandPolicyEnableDesc}
-            >
-              {isOwner ? (
-                <Switch
-                  checked={enabled}
-                  aria-label={S.project.commandPolicyEnable}
-                  onChange={(next) => void policySwitch.set(next)}
-                  disabled={busy || policySwitch.busy}
-                />
-              ) : (
-                <span className="text-xs text-gray-400">
-                  {enabled ? S.project.commandPolicyOn : S.project.commandPolicyOff}
-                </span>
-              )}
-            </SettingRow>
-          </div>
-          {/* The list is inert while the master switch is off. `opacity` alone would leave
-              every control focusable, so each one below disables on `!enabled` as well. */}
-          <div className={enabled ? "" : "opacity-50"}>
-            <div className="flex items-center justify-between gap-2 border-t border-gray-100 py-1.5 dark:border-gray-800/60">
-              <p className="text-xs font-medium text-gray-500">
-                {S.project.commandPolicyRules} <span className="font-semibold">{rules.length}</span>
-              </p>
-              {isOwner && (
-                <div className="flex items-center gap-1">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy || !enabled || editing !== null || atDefaults}
-                    onClick={() => setConfirmRestore(true)}
-                  >
-                    {S.project.commandPolicyRestore}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={busy || !enabled || editing !== null}
-                    onClick={() => setEditing("new")}
-                  >
-                    {S.project.commandPolicyAddRule}
-                  </Button>
-                </div>
-              )}
+    <SettingsSection
+      {...(isOwner
+        ? {
+            actions: (
+              // Blocked while a rule editor is open, like every other control here: the editor
+              // is keyed by index, so a save that replaced the list underneath it would leave a
+              // stale draft that Apply then writes over the wrong rule.
+              <Button
+                size="sm"
+                disabled={busy || !form.dirty || editing !== null || policySwitch.busy}
+                onClick={() => void save()}
+              >
+                {busy && <Spinner />}
+                {S.common.save}
+              </Button>
+            ),
+          }
+        : {})}
+    >
+      {/* The master switch commits on its own, with the stored rules; the list below is a draft
+          that waits for Save. */}
+      <SwitchField
+        label={S.project.commandPolicyEnable}
+        description={S.project.commandPolicyEnableDesc}
+        checked={enabled}
+        onChange={(next) => void policySwitch.set(next)}
+        disabled={!isOwner || busy || policySwitch.busy}
+      />
+      <FieldSeparator />
+      {/* The list is inert while the master switch is off: every control below disables on
+          `!enabled`, and the list dims to say so. */}
+      <FieldSet className={enabled ? undefined : "opacity-60"}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <FieldLegend variant="label" className="mb-0">
+            {S.project.commandPolicyRules}{" "}
+            <span className="text-muted-foreground tabular-nums">{rules.length}</span>
+          </FieldLegend>
+          {isOwner && (
+            <div className="flex items-center gap-1">
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={busy || !enabled || editing !== null || atDefaults}
+                onClick={() => setConfirmRestore(true)}
+              >
+                {S.project.commandPolicyRestore}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy || !enabled || editing !== null}
+                onClick={() => setEditing("new")}
+              >
+                {S.project.commandPolicyAddRule}
+              </Button>
             </div>
-            {/* The add form opens above the table, right under the Add button that asked for
-                it, whichever page is showing; the rule it applies goes to the head of the list,
-                so the table turns to the first page to show it there. The rules are
-                order-independent — a deny match refuses wherever it sits, even past an ask
-                match, and list order only picks which rule name a decision reports — so the
-                head of the list is as good a home as the tail. */}
-            {editing === "new" && (
+          )}
+        </div>
+        {/* The add form opens above the list, right under the Add button, whichever page is
+            showing; the rule it applies goes to the head of the list, so the list turns to the
+            first page to show it there. The rules are order-independent — a deny match refuses
+            wherever it sits, even past an ask match, and list order only picks which rule name
+            a decision reports — so the head of the list is as good a home as the tail. */}
+        {editing === "new" && (
+          <RuleEditor
+            initial={null}
+            scope={PROJECT_SETTINGS_SCOPE}
+            onApply={(nr) => {
+              setRules([nr, ...rules]);
+              setPage(0);
+              setEditing(null);
+            }}
+            onCancel={() => setEditing(null)}
+          />
+        )}
+        {rules.length === 0 && editing !== "new" ? (
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyDescription>{S.project.commandPolicyEmpty}</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <RuleTable
+            rules={rules}
+            page={shownPage}
+            isOwner={isOwner}
+            locked={busy || !enabled}
+            editing={editing}
+            rejected={rejected}
+            editor={(i) => (
               <RuleEditor
-                initial={null}
+                initial={rules[i]!}
                 scope={PROJECT_SETTINGS_SCOPE}
                 onApply={(nr) => {
-                  setRules([nr, ...rules]);
-                  setPage(0);
+                  setRules(rules.map((x, j) => (j === i ? nr : x)));
                   setEditing(null);
                 }}
                 onCancel={() => setEditing(null)}
               />
             )}
-            {rules.length === 0 && editing !== "new" ? (
-              <p className="border-t border-line-muted py-3 text-xs text-fg-muted">
-                {S.project.commandPolicyEmpty}
-              </p>
-            ) : (
-              <RuleTable
-                rules={rules}
-                page={shownPage}
-                isOwner={isOwner}
-                locked={busy || !enabled}
-                editing={editing}
-                rejected={rejected}
-                editor={(i) => (
-                  <RuleEditor
-                    initial={rules[i]!}
-                    scope={PROJECT_SETTINGS_SCOPE}
-                    onApply={(nr) => {
-                      setRules(rules.map((x, j) => (j === i ? nr : x)));
-                      setEditing(null);
-                    }}
-                    onCancel={() => setEditing(null)}
-                  />
-                )}
-                onToggle={(i, v) =>
-                  setRules(rules.map((x, j) => (j === i ? { ...x, enabled: v } : x)))
-                }
-                onEdit={setEditing}
-                onDelete={(i) => {
-                  setRules(rules.filter((_, j) => j !== i));
-                  setPage(Math.min(shownPage, pageCountOf(rules.length - 1) - 1));
-                }}
-              />
-            )}
-          </div>
-          {/* Under the table, held to the dialog's bottom edge while the rows scroll beneath it,
-              so Save is in reach however many rules the page shows. The page steps rest while a
-              rule editor is open: the editor belongs to a row of the page it was opened on. */}
-          {(isOwner || pageCount > 1) && (
-            <PagedDialogFoot className="flex min-h-10 items-center justify-between gap-2">
-              {pageCount > 1 ? (
-                <Pager
-                  page={shownPage}
-                  pageCount={pageCount}
-                  onChange={setPage}
-                  disabled={editing !== null}
-                  className="-ml-1.5"
-                />
-              ) : (
-                <span />
-              )}
-              {isOwner && (
-                // Blocked while a rule editor is open, like every other control here: the
-                // editor is keyed by index, so a save that replaced the list underneath it
-                // would leave a stale draft that Apply then writes over the wrong rule.
-                <Button
-                  size="sm"
-                  disabled={busy || !form.dirty || editing !== null || policySwitch.busy}
-                  onClick={() => void save()}
-                >
-                  {S.common.save}
-                </Button>
-              )}
-            </PagedDialogFoot>
-          )}
-        </>
-      )}
-      <ConfirmModal
+            onToggle={(i, v) => setRules(rules.map((x, j) => (j === i ? { ...x, enabled: v } : x)))}
+            onEdit={setEditing}
+            onDelete={(i) => {
+              setRules(rules.filter((_, j) => j !== i));
+              setPage(Math.min(shownPage, pageCountOf(rules.length - 1) - 1));
+            }}
+          />
+        )}
+        {/* The page steps rest while a rule editor is open: the editor belongs to a row of the
+            page it was opened on. */}
+        {pageCount > 1 && (
+          <RulePager
+            page={shownPage}
+            pageCount={pageCount}
+            onChange={setPage}
+            disabled={editing !== null}
+          />
+        )}
+      </FieldSet>
+      <ConfirmDialog
         open={confirmRestore}
         title={S.project.commandPolicyRestore}
         onClose={() => setConfirmRestore(false)}
         onConfirm={restoreDefaults}
         confirmLabel={S.project.commandPolicyRestore}
         cancelLabel={S.common.cancel}
+        // The list it replaces is a draft until Save: a consequential step, not a lost one.
+        tone="default"
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.project.commandPolicyRestoreConfirm}
-        </p>
-      </ConfirmModal>
-    </div>
+        {S.project.commandPolicyRestoreConfirm}
+      </ConfirmDialog>
+    </SettingsSection>
   );
 }

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ICONS, PagedDialog, guardLeave, useGuardedClose } from "@prismshadow/penguin-ui";
+import { guardLeave, useGuardedClose } from "@prismshadow/penguin-ui";
+import { PagedDialog } from "@prismshadow/penguin-library-setting/web/settings-kit";
 import { S, useProject, useAuth } from "@prismshadow/penguin-web/internal";
 import { PROJECT_SETTINGS_SCOPE } from "./shared";
 import { GeneralSection } from "./general-section";
@@ -8,18 +9,26 @@ import { ChatDefaultsSection } from "./chat-defaults-section";
 import { MultimodalModelsSection } from "./multimodal-models-section";
 import { SecurityPolicySection } from "./security-policy-section";
 
-export const TAB_ICON_PATHS = {
-  general: ICONS.gear,
-  /** Two people: Project members are humans, so the Agent glyph does not stand in here. */
-  members: ICONS.users,
-  /** Three sliders set at different heights. */
-  defaults: ICONS.sliders,
-  /** The shield with a check: the policy that guards the Project. */
-  security: ICONS.shieldCheck,
-  multimodal: ICONS.chip,
+/**
+ * The dialog's pages, each with the rail drawing it shows: a page key the Settings kit draws in
+ * Kubai's colour style (two people for the members, sliders for the defaults, the shield with a
+ * check for the policy that guards the Project). Also the set of tabs a `?projectSettings=` link
+ * may name.
+ */
+export const SETTINGS_TABS = {
+  general: "general",
+  members: "members",
+  defaults: "defaults",
+  security: "security",
+  multimodal: "multimodal",
 } as const;
 
-export type SettingsTab = keyof typeof TAB_ICON_PATHS;
+export type SettingsTab = keyof typeof SETTINGS_TABS;
+
+/** Whether a search parameter names one of the dialog's tabs. */
+export function isSettingsTab(value: string): value is SettingsTab {
+  return Object.hasOwn(SETTINGS_TABS, value);
+}
 
 interface ProjectSettingsProps {
   onClose: () => void;
@@ -76,7 +85,7 @@ export function ProjectSettingsBody({
           items: tabs.map((t) => ({
             key: t.key,
             label: t.label,
-            icon: TAB_ICON_PATHS[t.key],
+            icon: SETTINGS_TABS[t.key],
             ...(t.info !== undefined ? { info: t.info } : {}),
           })),
         },

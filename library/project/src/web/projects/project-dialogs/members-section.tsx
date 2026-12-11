@@ -1,8 +1,35 @@
+/**
+ * Project settings, Members: who can open the Project, as the kit's item list (initial, user id,
+ * role badge, Remove), with the owner's add row above it. Adding writes at once; removing
+ * revokes access at once, so it asks first.
+ */
 import { useEffect, useState, type ReactNode } from "react";
 import type { MemberInfo } from "@prismshadow/penguin-server/api";
-import { Badge, Button, ConfirmModal, Input, Waiting } from "@prismshadow/penguin-ui";
+import {
+  Alert,
+  AlertDescription,
+  Avatar,
+  AvatarFallback,
+  Badge,
+  Button,
+  Field,
+  Input,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+  Skeleton,
+} from "@prismshadow/penguin-kit";
+import { avatarInitial } from "@prismshadow/penguin-ui";
+import {
+  ConfirmDialog,
+  SettingsSection,
+} from "@prismshadow/penguin-library-setting/web/settings-kit";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError, useAuth, failureNode } from "@prismshadow/penguin-web/internal";
+
 export function MembersSection({ projectId, isOwner }: { projectId: string; isOwner: boolean }) {
   const { user } = useAuth();
   const [members, setMembers] = useState<MemberInfo[] | null>(null);
@@ -52,67 +79,70 @@ export function MembersSection({ projectId, isOwner }: { projectId: string; isOw
     }
   };
 
-  if (loadError) return <p className="text-xs text-red-600 dark:text-red-400">{loadError}</p>;
-  if (members === null) return <Waiting rows={3} />;
-  return (
-    // Member permission table: username / role / actions; cells never wrap. Last row
-    // (owner only) = add member: small username input + add button (new members are
-    // always the member role).
-    <>
-      <div className="overflow-x-auto rounded-md border border-gray-200 dark:border-gray-800">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="border-b border-gray-100 bg-gray-50 text-left text-gray-500 dark:border-gray-800 dark:bg-gray-900/60 dark:text-gray-400">
-              <th className="whitespace-nowrap px-2.5 py-1.5 font-medium">{S.common.username}</th>
-              <th className="whitespace-nowrap px-2.5 py-1.5 font-medium">{S.common.role}</th>
-              <th className="w-20 whitespace-nowrap px-2.5 py-1.5 text-right font-medium">
-                {S.common.actions}
-              </th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-100 dark:divide-gray-800/60">
-            {members.map((m) => (
-              <tr key={m.userId}>
-                <td className="whitespace-nowrap px-2.5 py-1.5">{m.userId}</td>
-                <td className="whitespace-nowrap px-2.5 py-1.5">
-                  <Badge>{m.role}</Badge>
-                </td>
-                <td className="whitespace-nowrap px-2.5 py-1 text-right">
-                  {isOwner && m.role !== "owner" && m.userId !== user?.userId && (
-                    <Button size="sm" variant="ghost" onClick={() => setRemoving(m.userId)}>
-                      {S.project.removeMember}
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {isOwner && (
-              <tr>
-                <td className="px-2.5 py-1.5">
-                  <Input
-                    placeholder={S.common.username}
-                    size="sm"
-                    value={newMemberId}
-                    onChange={(e) => setNewMemberId(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") void addMember();
-                    }}
-                  />
-                </td>
-                <td className="whitespace-nowrap px-2.5 py-1.5">
-                  <Badge>member</Badge>
-                </td>
-                <td className="whitespace-nowrap px-2.5 py-1 text-right">
-                  <Button size="sm" disabled={!newMemberId.trim()} onClick={() => void addMember()}>
-                    {S.project.addMember}
-                  </Button>
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+  if (loadError) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{loadError}</AlertDescription>
+      </Alert>
+    );
+  }
+  if (members === null) {
+    return (
+      <div className="flex flex-col gap-2" aria-busy="true" aria-label={S.common.loading}>
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-12 w-2/3" />
       </div>
-      <ConfirmModal
+    );
+  }
+  return (
+    <SettingsSection>
+      {/* The owner adds by username; a new member always joins with the member role. */}
+      {isOwner && (
+        <Field orientation="horizontal">
+          <Input
+            aria-label={S.common.username}
+            placeholder={S.common.username}
+            value={newMemberId}
+            onChange={(e) => setNewMemberId(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void addMember();
+            }}
+          />
+          <Button
+            size="sm"
+            variant="outline"
+            className="shrink-0"
+            disabled={!newMemberId.trim()}
+            onClick={() => void addMember()}
+          >
+            {S.project.addMember}
+          </Button>
+        </Field>
+      )}
+      <ItemGroup aria-label={S.project.settingsTabMembers}>
+        {members.map((m) => (
+          <Item key={m.userId} variant="outline" size="sm">
+            <ItemMedia>
+              <Avatar size="sm">
+                <AvatarFallback>{avatarInitial(m.userId)}</AvatarFallback>
+              </Avatar>
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>{m.userId}</ItemTitle>
+            </ItemContent>
+            <ItemActions>
+              <Badge variant={m.role === "owner" ? "default" : "secondary"}>{m.role}</Badge>
+              {isOwner && m.role !== "owner" && m.userId !== user?.userId && (
+                <Button size="sm" variant="ghost" onClick={() => setRemoving(m.userId)}>
+                  {S.project.removeMember}
+                </Button>
+              )}
+            </ItemActions>
+          </Item>
+        ))}
+      </ItemGroup>
+      <ConfirmDialog
         open={removing !== null}
         title={S.project.removeMemberTitle}
         onClose={() => setRemoving(null)}
@@ -123,10 +153,8 @@ export function MembersSection({ projectId, isOwner }: { projectId: string; isOw
         confirmLabel={S.project.removeMember}
         cancelLabel={S.common.cancel}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {removing !== null ? S.project.removeMemberConfirm(removing) : ""}
-        </p>
-      </ConfirmModal>
-    </>
+        {removing !== null ? S.project.removeMemberConfirm(removing) : ""}
+      </ConfirmDialog>
+    </SettingsSection>
   );
 }
