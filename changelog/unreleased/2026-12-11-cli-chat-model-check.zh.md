@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** feat
 - **Scope:** `cli`
+- **PR:** [#2164](https://github.com/Prism-Shadow/penguin-harness/pull/2164)
 
 [English](2026-12-11-cli-chat-model-check.md)
 
