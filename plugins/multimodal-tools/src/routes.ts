@@ -18,7 +18,8 @@
  *   GET    /sessions/:sessionId/read-aloud/:name   that audio, streamed
  *
  * A body is JSON; a file in it is `{ data: <base64>, mimeType }`, counted against the host's body
- * cap. Image generation's `references` lists its reference images, each such a file or `{ url }`.
+ * cap. Image and video generation's `references` lists their reference images, each such a file
+ * or `{ url }`.
  * A refusal answers `{ error: { code, message } }`, as the host's own routes do.
  */
 import { Readable } from "node:stream";

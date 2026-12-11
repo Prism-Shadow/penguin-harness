@@ -18,7 +18,7 @@ const en = {
   count: "At most this many results",
   aspectRatio: "Aspect ratio: 1:1, 2:3, 3:2, 3:4, 4:3, 9:16, 16:9 or 21:9",
   imageResolution: "Resolution: 1K or 2K",
-  ref: "A local image to base the new one on (PNG, JPEG, GIF or WebP); repeatable, up to 8 references in all",
+  ref: "A local image to base the generated image or video on (PNG, JPEG, GIF or WebP); repeatable, up to 8 references in all",
   refUrl: "The http(s) URL of a reference image; repeat for more (sent after the --ref files)",
   videoResolution: "Resolution: 360p, 720p, 1080p or 4K",
   duration: "Length in whole seconds",

@@ -152,6 +152,7 @@ import { detectModelProtocol } from "./protocol-detect.js";
 import { testToolModel } from "@prismshadow/penguin-library-model/tool-model-test";
 import { migratePenguinGoRoutes } from "./project-config-migrations.js";
 import { migrateSeededPricesOnce } from "./seeded-price-migration.js";
+import { migrateImageInputFlagsOnce } from "./image-input-migration.js";
 import { platformStatesModalityPrices, withLocalModalityTables } from "./platform-price-guard.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { presetProjectConfig } from "./project-config-seed.js";
@@ -824,8 +825,9 @@ export class ProjectConfigService implements ProjectConfigStore {
   /** Optional for narrow service tests; OAuth refresh metadata lives in web.db, not TOML. */
   @Use() private readonly providerAuthTokens?: ModelProviderAuthTokens;
   /**
-   * The one-time migrations ledger, for the seeded-price migration migrateStoredConfigs runs
-   * (seeded-price-migration.ts). Optional for narrow service tests, which then run none.
+   * The one-time migrations ledger, for the migrations migrateStoredConfigs runs
+   * (seeded-price-migration.ts, image-input-migration.ts). Optional for narrow service tests,
+   * which then run none.
    */
   @Use() private readonly dataMigrations?: ProjectDataMigrations;
   private get root(): string {
@@ -904,32 +906,41 @@ export class ProjectConfigService implements ProjectConfigStore {
    * with them at the 0.3.0 release preparation
    * (changelog/0.2.17/2026-10-15-backward-compatibility.md).
    *
-   * Each file read is then given the seeded-price migration, once per Project as the ledger
-   * records it (seeded-price-migration.ts; kept until 1.0): an unparseable file is not, and is
-   * tried again at the next start, as is one whose write fails.
+   * Each file read is then given the ledger's one-time migrations, in order, each once per
+   * Project as the ledger records it (both kept until 1.0): the seeded prices
+   * (seeded-price-migration.ts), then the image-input flags (image-input-migration.ts). Each
+   * reads the file afresh, so it is handed what the one before it wrote, not the table from
+   * before that write; and each fails on its own. An unparseable file is given none, and is tried
+   * again at the next start, as is one whose write fails.
    */
   async migrateStoredConfigs(): Promise<void> {
+    const migrations = [
+      { log: "seeded-prices", what: "prices", run: migrateSeededPricesOnce },
+      { log: "image-input", what: "image-input flags", run: migrateImageInputFlagsOnce },
+    ];
     for (const { id } of await listProjectDirs(this.root)) {
-      let table: RawTable | null;
       try {
-        table = await this.readTable(id);
+        await this.readTable(id);
       } catch {
         // An unparseable file: the read that needs it reports it, with its own context.
         continue;
       }
       if (this.dataMigrations === undefined) continue;
-      try {
-        await migrateSeededPricesOnce({
-          ledger: this.dataMigrations,
-          projectId: id,
-          table,
-          write: (next) => this.writeRaw(id, next),
-          now: () => new Date().toISOString(),
-        });
-      } catch (err) {
-        console.error(
-          `[seeded-prices] ${id}: prices not migrated yet, the next start tries again: ${err instanceof Error ? err.message : String(err)}`,
-        );
+      for (const { log, what, run } of migrations) {
+        try {
+          await run({
+            ledger: this.dataMigrations,
+            projectId: id,
+            // Read again: the migration before this one may have rewritten the file.
+            table: await this.readTable(id),
+            write: (next) => this.writeRaw(id, next),
+            now: () => new Date().toISOString(),
+          });
+        } catch (err) {
+          console.error(
+            `[${log}] ${id}: ${what} not migrated yet, the next start tries again: ${err instanceof Error ? err.message : String(err)}`,
+          );
+        }
       }
     }
   }

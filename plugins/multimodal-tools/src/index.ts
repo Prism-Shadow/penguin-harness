@@ -222,11 +222,11 @@ async function sweepGone(root: string, sessions: SessionLookup): Promise<void> {
         id: "multimodal-tools.cli.t2v",
         key: "tools.t2v",
         summary: {
-          en: "Generate a video with the Project's video model",
-          zh: "用项目的视频模型生成视频",
+          en: "Generate a video with the Project's video model, optionally from reference images",
+          zh: "用项目的视频模型生成视频，可附参考图",
         },
         access: "member",
-        files: { write: "--out" },
+        files: { read: ["--ref"], write: "--out" },
       },
       {
         id: "multimodal-tools.cli.t2s",

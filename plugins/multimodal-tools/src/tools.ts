@@ -110,7 +110,11 @@ export class Tools {
     const client = op === "s2t" ? await this.routedClient(projectId, model) : undefined;
     const { messages, config } = operationRequest(op, input, client);
     if (input.references !== undefined && input.references.length > 0) {
-      requireReferenceInput(model, (await this.rowOf(projectId, model))?.vision);
+      requireReferenceInput(
+        model,
+        (await this.rowOf(projectId, model))?.vision,
+        op === "t2v" ? "t2v" : "t2i",
+      );
     }
     if (client === DEEPSEEK_TRANSCRIPTION_CLIENT && input.audio !== undefined) {
       requireDeepSeekAudio(input.audio);

@@ -152,7 +152,7 @@ function inputOf(
     default: {
       const count = numberOption(opts.count, "--count");
       const duration = numberOption(opts.duration, "--duration");
-      const references = op === "t2i" ? referencesOf(ctx, opts) : [];
+      const references = op === "t2i" || op === "t2v" ? referencesOf(ctx, opts) : [];
       return {
         ...(references.length > 0 ? { references } : {}),
         ...(words !== undefined ? { text: words } : {}),
@@ -244,6 +244,8 @@ function declareOperation(node: CommandNode, op: Operation, s: Strings): Command
         .option("--aspect-ratio <ratio>", s.aspectRatio)
         .option("--resolution <size>", s.videoResolution)
         .option("--duration <seconds>", s.duration)
+        .option("--ref <file>", s.ref, collect, [])
+        .option("--ref-url <url>", s.refUrl, collect, [])
         .option("--out <dir>", s.out);
       break;
     case "t2s":

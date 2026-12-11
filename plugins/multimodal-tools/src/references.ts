@@ -1,10 +1,11 @@
 /**
- * Reference images for image generation (`t2i`): the images a new one is based on.
+ * Reference images for image and video generation (`t2i`, `t2v`): the images a generated image or
+ * video is based on.
  *
  * They go in the same user message as the prompt, after it, a file as `inline_data.done` and a URL
  * as `image_url.done`; MMSP carries them to each provider's own field (OpenAI's `/images/edits`,
  * OpenRouter's `input_references`, TokenDance's `image`, the message's images on a Gemini content
- * model) and counts their Tokens as `prompt_tokens.image`.
+ * model, the newest message's images on Gemini Omni) and counts their Tokens as `prompt_tokens.image`.
  *
  * A file is checked by its bytes, whatever type it was sent as: PNG, JPEG, GIF or WebP, not empty,
  * at most MAX_ATTACHMENT_BYTES. A URL is an http(s) address without credentials, passed on as it
@@ -87,11 +88,17 @@ export function referenceItems(references: readonly Reference[] | undefined): Co
  * input (`vision = false`), the rule a chat follows to decide whether its model sees images; a row
  * with no mark takes them, and the provider decides.
  */
-export function requireReferenceInput(model: ModelRef, vision: boolean | undefined): void {
+export function requireReferenceInput(
+  model: ModelRef,
+  vision: boolean | undefined,
+  op: "t2i" | "t2v" = "t2i",
+): void {
   if (vision !== false) return;
+  const kind = op === "t2v" ? "video" : "image";
+  const article = op === "t2v" ? "a" : "an";
   throw new ToolError(
     409,
     "references_unsupported",
-    `The image model ${model.provider} / ${model.modelId} does not take reference images: its model settings mark it without image input. Generate without reference images, or ask the person to turn image input on for this model in the model settings (if the model does take images) or to bind an image model that does.`,
+    `The ${kind} model ${model.provider} / ${model.modelId} does not take reference images: its model settings mark it without image input. Generate without reference images, or ask the person to turn image input on for this model in the model settings (if the model does take images) or to bind ${article} ${kind} model that does.`,
   );
 }

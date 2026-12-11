@@ -63,7 +63,7 @@ export interface OperationInput {
   image?: Attachment;
   /** The recording to transcribe (s2t). */
   audio?: Attachment;
-  /** The images a generated image is based on (t2i), in order (references.ts). */
+  /** The images a generated image or video is based on (t2i, t2v), in order (references.ts). */
   references?: Reference[];
   /** At most this many search results. */
   count?: number;
@@ -182,8 +182,13 @@ export function operationRequest(
   client?: string | null,
 ): { messages: UniMessage[]; config: UniConfig } {
   const config: UniConfig = {};
-  if (op !== "t2i" && input.references !== undefined && input.references.length > 0) {
-    throw badInput("Reference images go with image generation (t2i) only.");
+  if (
+    op !== "t2i" &&
+    op !== "t2v" &&
+    input.references !== undefined &&
+    input.references.length > 0
+  ) {
+    throw badInput("Reference images go with image and video generation (t2i, t2v) only.");
   }
   let items: ContentItem[];
   switch (op) {
@@ -235,7 +240,10 @@ export function operationRequest(
       break;
     }
     case "t2v": {
-      items = [{ type: "text.done", text: text(input.text, "a video prompt") }];
+      items = [
+        { type: "text.done", text: text(input.text, "a video prompt") },
+        ...referenceItems(input.references),
+      ];
       const aspect_ratio = choice(input.aspectRatio, ASPECT_RATIOS, "aspect ratio");
       const resolution = choice(input.resolution, VIDEO_RESOLUTIONS, "video resolution");
       const duration = integer(input.duration, 1, 120, "duration in seconds");

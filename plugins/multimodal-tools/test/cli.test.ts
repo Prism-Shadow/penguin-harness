@@ -11,6 +11,8 @@
  *   by their bytes, then addresses as they are; a model whose row is marked without image input
  *   refuses them, and so does a file that is not a PNG, JPEG, GIF or WebP, a ninth image or an
  *   address that is not http(s), each before anything is sent.
+ * - Video generation takes reference images the same way, and a video model marked without image
+ *   input refuses them, naming itself as a video model.
  * - A tool with no model, a bad option, or `--detach` outside a Session is refused, and nothing
  *   reaches the model.
  * - A run with no Session stores nothing.
@@ -43,6 +45,7 @@ const IMAGE = { provider: "openai", modelId: "gpt-image-2.5-flare" };
 const SPEECH = { provider: "google", modelId: "gemini-3.8-flash-tts" };
 const ASR = { provider: "deepseek", modelId: "deepseek-asr" };
 const VISION = { provider: "google", modelId: "gemini-4-argon" };
+const VIDEO = { provider: "google", modelId: "gemini-omni-1.2-flash" };
 const agent = {
   userId: "u1",
   isAdmin: false,
@@ -61,6 +64,7 @@ async function setup(
   reply: Parameters<typeof scriptedModel>[0],
   bound: Record<string, typeof IMAGE> = {},
   imageVision?: boolean,
+  videoVision?: boolean,
 ) {
   const root = await tempRoot();
   roots.push(root);
@@ -74,6 +78,7 @@ async function setup(
         { ...SPEECH },
         { ...ASR },
         { ...VISION },
+        { ...VIDEO, ...(videoVision !== undefined ? { vision: videoVision } : {}) },
       ],
       VISION,
     ),
@@ -360,6 +365,56 @@ describe("penguin tools", () => {
     expect(local.exitCode).toBe(2);
     expect(local.stderr).toContain("must be an http:// or https:// address without credentials");
     expect(model.received).toEqual([]);
+  });
+
+  it("bases a video on reference images, and a video model marked without image input refuses them", async () => {
+    const video: Reply = answer(
+      [{ type: "inline_data.done", mime_type: "video/mp4", data: Buffer.from("mp4") }],
+      {
+        cached_tokens: bucket({}),
+        prompt_tokens: bucket({ text: 6, image: 1000 }),
+        thoughts_tokens: null,
+        response_tokens: bucket({}),
+      },
+    );
+    const { model, tools } = await setup(() => video, { t2v: VIDEO });
+    const run = await runCli(
+      tools,
+      [
+        "tools",
+        "t2v",
+        "this penguin waddling",
+        "--duration",
+        "4",
+        "--ref",
+        "penguin.png",
+        "--ref-url",
+        "https://example.org/beach.jpg",
+      ],
+      agent,
+      { "penguin.png": { name: "penguin.png", data: PNG } },
+    );
+    expect(run.exitCode, run.stderr).toBe(0);
+    expect(model.received[0]!.request.config).toEqual({ video_config: { duration: 4 } });
+    expect(model.received[0]!.request.messages[0]!.content_items).toEqual([
+      { type: "text.done", text: "this penguin waddling" },
+      { type: "inline_data.done", mime_type: "image/png", data: PNG },
+      { type: "image_url.done", image_url: "https://example.org/beach.jpg" },
+    ]);
+
+    const blind = await setup(() => video, { t2v: VIDEO }, undefined, false);
+    const refused = await runCli(
+      blind.tools,
+      ["tools", "t2v", "this penguin waddling", "--ref", "penguin.png"],
+      agent,
+      { "penguin.png": { name: "penguin.png", data: PNG } },
+    );
+    expect(refused.exitCode).toBe(1);
+    expect(refused.stderr).toContain(
+      "The video model google / gemini-omni-1.2-flash does not take reference images",
+    );
+    expect(refused.stderr).toContain("bind a video model that does");
+    expect(blind.model.received).toEqual([]);
   });
 
   it("refuses a tool with no model, a bad option and --detach outside a Session, sending nothing", async () => {
