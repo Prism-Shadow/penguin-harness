@@ -43,37 +43,84 @@
  * Agent has left every list; its files are removed in the background, on a progress card that
  * appears when that takes a while (agent-deletion-progress.ts).
  */
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Link, useLocation, useNavigate } from "react-router";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import type { AgentAuthor } from "@prismshadow/penguin-library-plugin/types";
 import {
-  AgentAvatar,
-  Pill,
+  Alert,
+  AlertAction,
+  AlertTitle,
+  Badge,
   Button,
-  Card,
-  CollapsibleSection,
-  ConfirmModal,
-  EmptyState,
-  GlyphIcon,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
-  Input,
-  NoticeStrip,
-  PageFrame,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemSeparator,
+  ItemTitle,
+  MetaLine,
+  MetaLineItem,
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
   PageHeader,
-  RuledSection,
+  PageHeaderActions,
+  PageHeaderContent,
+  PageHeaderTitle,
+  SearchInput,
+  Section,
+  SectionContent,
+  SectionHeader,
+  SectionTitle,
   Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
   Skeleton,
-  SkeletonCard,
-  Waiting,
-  Sparkline,
-  TodoNotice,
-  UpdatePill,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+  Spinner,
+  cn,
+  InfoPopover,
+} from "@prismshadow/penguin-kit";
+import {
+  AlarmClockIcon,
+  AnvilIcon,
+  BookOpenIcon,
+  BrainIcon,
+  Building2Icon,
+  ChartColumnIcon,
+  ClockIcon,
+  DownloadIcon,
+  EllipsisIcon,
+  FishingHookIcon,
+  KeyRoundIcon,
+  LayoutGridIcon,
+  MessagesSquareIcon,
+  PlugIcon,
+  PlusIcon,
+  PuzzleIcon,
+  RefreshCwIcon,
+  SettingsIcon,
+  Trash2Icon,
+  TriangleAlertIcon,
+  UnplugIcon,
+  UploadIcon,
+  WrenchIcon,
+  XIcon,
+  type LucideIcon,
+} from "lucide-react";
+import { toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,
@@ -94,13 +141,11 @@ import {
   useLocale,
   agentDisplayName,
   useProject,
-  STAT_ICONS,
   agentKey,
   agentSettingsPath,
   mixAgents,
   useMachineAgents,
   type PlacedAgent,
-  toneInk,
   employmentsOf,
   splitByEmployment,
   holdsSystemAgentId,
@@ -130,34 +175,8 @@ import { CreateAgentDialog, pluginPickItems } from "./create-agent-dialog";
 import { AgentExportDialog } from "./agent-export-dialog";
 import { AgentImportDialog } from "./agent-import-dialog";
 import type { PluginPickItem } from "./create-agent-dialog";
-/** Card button icons (24x24 line path, rendered via GlyphIcon). */
-const CARD_ICONS = {
-  /** New chat (plus sign) */
-  newChat: ICONS.plus,
-  /** Delete (trash can) */
-  trash: ICONS.trash,
-  /** Total session count (chat bubble) */
-  sessions: ICONS.bubbleLines,
-  /** Vault key count (key: bow + teeth) */
-  vaultKeys: ICONS.key,
-  /** Schedule count: the alarm clock every scheduled-task surface wears. */
-  schedules: ICONS.alarmClock,
-  /** Installed skill count: the open book every skill surface wears (skill-use's BOOK_ICON). */
-  skills: ICONS.bookOpen,
-  /** Usage (bar chart, same as sidebar "Usage Center") */
-  usage: ICONS.barChart,
-  /** Memory count: the brain every Memory surface wears; opens the settings tab. */
-  memory: ICONS.brain,
-} as const;
-
-/**
- * Stat entries that deep-link into a settings tab: same look as the plain stat spans
- * (no button chrome) plus a subtle hover text-color shift and pointer cursor.
- */
-const STAT_LINK_CLASS =
-  "inline-flex shrink-0 cursor-pointer items-center gap-1 tabular-nums " +
-  "transition-colors duration-150 hover:text-gray-800 dark:hover:text-gray-200";
-
+import { AgentMark, ConfirmDialog, IconAction, Loading, PageColumn, Tip } from "./kit-parts";
+import { FoldSection } from "./part-row";
 /**
  * The mark an Agent whose public API is on carries after its name: the plug the API wears
  * everywhere (the sidebar's Background rows included), with its meaning in the tooltip and for
@@ -166,10 +185,50 @@ const STAT_LINK_CLASS =
 export function AgentApiMark({ enabled }: { enabled: boolean }) {
   if (!enabled) return null;
   return (
-    <span data-tooltip={S.agent.apiOn} className="shrink-0 text-fg-subtle">
-      <GlyphIcon d={ICONS.plug} size={ICON_SIZE.inlineGlyph} />
-      <span className="sr-only">{S.agent.apiOn}</span>
-    </span>
+    <Tip label={S.agent.apiOn}>
+      <span className="inline-flex shrink-0 text-muted-foreground">
+        <PlugIcon aria-hidden className="size-3.5" />
+        <span className="sr-only">{S.agent.apiOn}</span>
+      </span>
+    </Tip>
+  );
+}
+
+/**
+ * The 30 days of a card's activity, GitHub Pulse style: the daily active Session counts against
+ * zero, a line over a faint fill in the success ink (an Agent in use is a healthy one).
+ */
+function ActivityLine({ values, label }: { values: readonly number[]; label: string }) {
+  const width = 100;
+  const height = 30;
+  const top = Math.max(1, ...values);
+  const step = values.length > 1 ? width / (values.length - 1) : width;
+  const points = (values.length > 0 ? values : [0, 0]).map(
+    (v, i) => [i * step, height - 1 - (v / top) * (height - 2)] as const,
+  );
+  const line = points.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const area = `0,${height} ${line} ${width},${height}`;
+  return (
+    <svg
+      role="img"
+      aria-label={label}
+      viewBox={`0 0 ${width} ${height}`}
+      width={width}
+      height={height}
+      preserveAspectRatio="none"
+      className="hidden shrink-0 overflow-visible text-success md:block"
+    >
+      <polygon points={area} className="fill-current opacity-10" />
+      <polyline
+        points={line}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.5}
+        strokeLinejoin="round"
+        strokeLinecap="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
   );
 }
 
@@ -182,28 +241,27 @@ export function AgentApiMark({ enabled }: { enabled: boolean }) {
 export function AgentCard({
   onOpen,
   dimmed = false,
-  framed = true,
   children,
 }: {
   /** Enters the Agent's settings page; null for one that cannot be reached right now. */
   onOpen: (() => void) | null;
   /** Greyed: a machine's Agent as last seen, while that machine cannot be asked or has not answered yet. */
   dimmed?: boolean;
-  /** False inside a group's section, which owns the frame: the card is then marked by its hover fill. */
-  framed?: boolean;
   children: ReactNode;
 }) {
   return (
-    <Card
-      padding="md"
-      framed={framed}
+    <Item
       data-agent-card=""
-      interactive={onOpen !== null}
-      className={`flex flex-wrap items-center gap-x-6 gap-y-2 ${dimmed ? "opacity-60" : ""}`}
+      data-dimmed={dimmed || undefined}
+      className={cn(
+        "flex-wrap rounded-none border-0 sm:flex-nowrap",
+        onOpen !== null && "cursor-pointer hover:bg-muted/50",
+        dimmed && "opacity-60",
+      )}
       {...(onOpen === null ? {} : { onClick: cardBodyClick(onOpen) })}
     >
       {children}
-    </Card>
+    </Item>
   );
 }
 
@@ -225,14 +283,18 @@ export function AgentNameLink({
   /** What following the link also does (make it the current Agent); null for plain text. */
   onFollow: (() => void) | null;
 }) {
-  // min-w-0: a flex child does not shrink below its content by default, and a long name must truncate.
-  const className = "min-w-0 break-words text-base font-bold [overflow-wrap:anywhere]";
-  if (onFollow === null) return <span className={className}>{name}</span>;
+  if (onFollow === null)
+    return (
+      <span data-agent-name="" className="min-w-0 truncate">
+        {name}
+      </span>
+    );
   return (
     <Link
       to={agentSettingsPath(agentId, machineId)}
       onClick={onFollow}
-      className={`${className} rounded-sm hover:underline`}
+      data-agent-name=""
+      className="min-w-0 truncate rounded-sm outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
     >
       {name}
     </Link>
@@ -538,7 +600,7 @@ export function AgentsPage() {
    * Agent — every control then acts on that machine, and while the machine cannot be reached the
    * card is greyed and inert, its controls disabled with the reason — and null for this server's.
    */
-  const renderCard = ({ agent: a, on }: PlacedAgent, framed = true) => {
+  const renderCard = ({ agent: a, on }: PlacedAgent) => {
     const builtin = isBuiltinAgent(a);
     // The system Agent holds no conversation and no data of its own to export: its card keeps
     // only its settings, and its words come from the dictionary.
@@ -561,289 +623,308 @@ export function AgentsPage() {
     const employments = employmentsOf(a);
     const employedTitle =
       employments.length === 0 ? null : S.agent.employedUndeletable(employments);
+    /**
+     * Why the controls are off, read out after their names. A description attribute rather than
+     * a sentence on the page: the card's text does not change when the machine answers.
+     */
+    const offProps = offReason !== null ? { "aria-description": offReason } : {};
+    const stats: ReadonlyArray<
+      readonly [
+        "tools" | "plugins" | "skills" | "hooks" | "workbenches" | "memory" | "vault" | "schedules",
+        LucideIcon,
+        number | string,
+        string,
+      ]
+    > = [
+      ["tools", WrenchIcon, a.toolCount, S.agent.toolCount(a.toolCount)],
+      [
+        "plugins",
+        PuzzleIcon,
+        pluginCount ?? "—",
+        pluginCount === undefined ? S.agent.pluginCountUnknown : S.plugins.pluginCount(pluginCount),
+      ],
+      ["skills", BookOpenIcon, a.skillCount, S.skills.skillCount(a.skillCount)],
+      ["hooks", FishingHookIcon, a.hookCount, S.hooks.hookCount(a.hookCount)],
+      [
+        "workbenches",
+        AnvilIcon,
+        a.workbenchCount ?? 0,
+        S.workbenches.count(a.workbenchCount ?? 0),
+      ],
+      ["memory", BrainIcon, a.memoryCount, S.agent.memoryCount(a.memoryCount)],
+      ["vault", KeyRoundIcon, a.vaultKeyCount, S.agent.vaultKeyCount(a.vaultKeyCount)],
+      ["schedules", AlarmClockIcon, a.scheduleCount, S.agent.scheduleCount(a.scheduleCount)],
+    ];
+    /** One count: a link to the settings tab that lists what it counts, or plain while off. */
+    const stat = (
+      key: string,
+      Icon: LucideIcon,
+      count: number | string,
+      label: string,
+      to: string,
+      onFollow: () => void,
+    ) => {
+      const body = (
+        <>
+          <Icon aria-hidden className="size-3.5" />
+          <span aria-hidden>{count}</span>
+          <span className="sr-only">{label}</span>
+        </>
+      );
+      return (
+        <Tip key={key} label={label}>
+          {reachable ? (
+            <Link
+              to={to}
+              aria-label={label}
+              onClick={onFollow}
+              className="inline-flex items-center gap-1 rounded-sm tabular-nums outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {body}
+            </Link>
+          ) : (
+            <span className="inline-flex items-center gap-1 tabular-nums">{body}</span>
+          )}
+        </Tip>
+      );
+    };
+    const follow = () => {
+      if (machineId === null) setCurrentAgentId(a.agentId);
+    };
+    const deletable = !builtin && reachable && employedTitle === null;
     return (
       <AgentCard
         key={agentKey(machineId, a.agentId)}
         onOpen={reachable ? () => openSettings(a.agentId, machineId) : null}
         dimmed={!reachable}
-        framed={framed}
       >
-        <div className="min-w-0 flex-[1_1_18rem]">
-          <div className="flex min-w-0 items-start gap-2">
-            <AgentAvatar
-              id={a.agentId}
-              size={18}
-              className="shrink-0 rounded"
-              src={avatarSrc(a.agentId, machineId)}
-            />
+        <ItemMedia>
+          <AgentMark
+            id={a.agentId}
+            name={agentDisplayName(a)}
+            src={avatarSrc(a.agentId, machineId)}
+          />
+        </ItemMedia>
+        <ItemContent className="min-w-[min(100%,16rem)] gap-1">
+          <ItemTitle className="gap-2">
             <AgentNameLink
               agentId={a.agentId}
               name={agentDisplayName(a)}
               machineId={machineId}
-              onFollow={
-                !reachable
-                  ? null
-                  : machineId === null
-                    ? () => setCurrentAgentId(a.agentId)
-                    : () => {}
-              }
+              onFollow={!reachable ? null : machineId === null ? follow : () => {}}
             />
-          </div>
-          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            {/* The machine the Agent lives on, written as a machine's Workspace group writes it;
-                its hint says what that means. A machine out of reach adds the lifted plug, its
-                reason in the hint; one whose list is still being read adds nothing. */}
-            {on !== null && (
-              <span
-                className="max-w-full truncate font-mono text-xs normal-case text-fg-subtle"
-                data-tooltip={S.agent.onMachineHint(on.machine.label)}
-                data-tooltip-extra
-              >
-                {S.chat.machineTag(on.machine.label)}
-              </span>
-            )}
-            {outOfReach && offReason !== null && (
-              <span
-                role="img"
-                aria-label={offReason}
-                data-tooltip={offReason}
-                data-tooltip-extra
-                className={`shrink-0 ${toneInk.attention}`}
-              >
-                <GlyphIcon d={ICONS.plugLifted} size={ICON_SIZE.inlineGlyph} />
-              </span>
-            )}
-            <AgentApiMark enabled={a.apiEnabled} />
-            <span
-              className="max-w-full truncate font-mono text-xs text-fg-subtle"
-              data-tooltip={a.agentId}
-            >
-              {a.agentId}
-            </span>
             {system ? (
-              <Pill tooltip={S.agent.systemTagHint}>{S.agent.systemTag}</Pill>
-            ) : (
-              <Pill>v{a.version}</Pill>
-            )}
-            {/* Kernel-outdated pill: the card the sidebar's Agents dot leads to, so it
-                        names the state in words rather than as another bare dot — a capsule in
-                        the version badge's own geometry, in the attention tint (behind is
-                        unfinished, not failed), opening the settings overview where the update
-                        action lives. Not on a card that cannot open it. */}
+              <Tip label={S.agent.systemTagHint}>
+                <Badge variant="secondary">{S.agent.systemTag}</Badge>
+              </Tip>
+            ) : null}
+            {/* Behind the defaults: the state in words, opening the overview where the update
+                action lives. Not on a card that cannot open it. */}
             {a.kernelOutdated && reachable && !system && (
-              <UpdatePill onClick={() => openSettingsTab(a.agentId, "overview", machineId)}>
+              <Badge
+                variant="info"
+                render={<Link to={agentSettingsPath(a.agentId, machineId, "overview")} onClick={follow} />}
+              >
                 {S.agent.kernelUpdateNeeded}
-              </UpdatePill>
+              </Badge>
             )}
-          </div>
-          {/* Description truncated to one line (an empty description still takes up a line, keeping card heights equal) */}
-          <p className="mt-1.5 min-h-4 truncate text-xs text-gray-500 dark:text-gray-400">
+          </ItemTitle>
+          <MetaLine className="font-mono text-xs">
+            <MetaLineItem>{a.agentId}</MetaLineItem>
+            {!system && <MetaLineItem>v{a.version}</MetaLineItem>}
+            {/* The machine the Agent lives on, as a machine's Workspace group writes it. A
+                machine out of reach adds the lifted plug, its reason in the hint and its name. */}
+            {on !== null && (
+              <MetaLineItem>
+                <Tip label={S.agent.onMachineHint(on.machine.label)}>
+                  <span>{S.chat.machineTag(on.machine.label)}</span>
+                </Tip>
+              </MetaLineItem>
+            )}
+            {(a.apiEnabled || (outOfReach && offReason !== null)) && (
+              <MetaLineItem className="gap-1.5">
+                <AgentApiMark enabled={a.apiEnabled} />
+                {outOfReach && offReason !== null && (
+                  <Tip label={offReason}>
+                    <span
+                      role="img"
+                      aria-label={offReason}
+                      className="inline-flex text-warning"
+                    >
+                      <UnplugIcon aria-hidden className="size-3.5" />
+                    </span>
+                  </Tip>
+                )}
+              </MetaLineItem>
+            )}
+          </MetaLine>
+          <ItemDescription className="line-clamp-1 min-h-5">
             {system ? S.agent.systemDescription : (a.description ?? "")}
-          </p>
-          {/* An employee's organizations, one line each: the building every company
-                      surface wears, then `<organization> · <title>`. */}
+          </ItemDescription>
+          {/* An employee's organizations, one line each: `<organization> · <title>`. */}
           {employments.map((e) => (
             <p
               key={e.orgId}
-              className={`mt-1.5 flex min-w-0 items-center ${ICON_GAP.row} text-xs text-gray-500 dark:text-gray-400`}
+              className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground"
             >
-              <GlyphIcon d={ICONS.building} size={ICON_SIZE.inlineGlyph} className="shrink-0" />
+              <Building2Icon aria-hidden className="size-3.5 shrink-0" />
               <span className="min-w-0 truncate">{S.agent.employmentLine(e.orgName, e.title)}</span>
             </p>
           ))}
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-fg-subtle">
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             {!system && (
-              <span
-                className="inline-flex shrink-0 items-center gap-1 tabular-nums"
-                data-tooltip={S.agent.sessionCount(a.sessionCount)}
-              >
-                <GlyphIcon d={CARD_ICONS.sessions} size={ICON_SIZE.inlineGlyph} />
-                {a.sessionCount}
-              </span>
+              <Tip label={S.agent.sessionCount(a.sessionCount)}>
+                <span className="inline-flex items-center gap-1 tabular-nums">
+                  <MessagesSquareIcon aria-hidden className="size-3.5" />
+                  <span aria-hidden>{a.sessionCount}</span>
+                  <span className="sr-only">{S.agent.sessionCount(a.sessionCount)}</span>
+                </span>
+              </Tip>
             )}
-            {(
-              [
-                ["tools", STAT_ICONS.toolCalls, a.toolCount, S.agent.toolCount(a.toolCount)],
-                [
-                  "plugins",
-                  ICONS.puzzle,
-                  pluginCount ?? "—",
-                  pluginCount === undefined
-                    ? S.agent.pluginCountUnknown
-                    : S.plugins.pluginCount(pluginCount),
-                ],
-                ["skills", CARD_ICONS.skills, a.skillCount, S.skills.skillCount(a.skillCount)],
-                ["hooks", ICONS.fishHook, a.hookCount, S.hooks.hookCount(a.hookCount)],
-                [
-                  "workbenches",
-                  ICONS.anvil,
-                  a.workbenchCount ?? 0,
-                  S.workbenches.count(a.workbenchCount ?? 0),
-                ],
-                ["memory", CARD_ICONS.memory, a.memoryCount, S.agent.memoryCount(a.memoryCount)],
-                [
-                  "vault",
-                  CARD_ICONS.vaultKeys,
-                  a.vaultKeyCount,
-                  S.agent.vaultKeyCount(a.vaultKeyCount),
-                ],
-                [
-                  "schedules",
-                  CARD_ICONS.schedules,
-                  a.scheduleCount,
-                  S.agent.scheduleCount(a.scheduleCount),
-                ],
-              ] as const
-            )
+            {stats
               .filter(([tab]) => !system || tab === "skills" || tab === "plugins")
-              .map(([tab, glyph, count, label]) => (
-                <button
-                  key={tab}
-                  type="button"
-                  className={STAT_LINK_CLASS}
-                  disabled={!reachable}
-                  data-tooltip={label}
-                  aria-label={label}
-                  onClick={() => openSettingsTab(a.agentId, tab, machineId)}
-                >
-                  <GlyphIcon d={glyph} size={ICON_SIZE.inlineGlyph} />
-                  {count}
-                </button>
-              ))}
-            {system ? (
-              <button
-                type="button"
-                className={STAT_LINK_CLASS}
-                aria-label={S.agent.systemAppCount(systemAppCount)}
-                data-tooltip={S.agent.systemAppCount(systemAppCount)}
-                onClick={() => openSettingsTab(a.agentId, "workbenches", machineId)}
-              >
-                <GlyphIcon d={ICONS.tiles} size={ICON_SIZE.inlineGlyph} />
-                {systemAppCount}
-              </button>
-            ) : (
-              <span
-                className="inline-flex shrink-0 items-center gap-1"
-                data-tooltip={`${S.agent.updatedAt} ${a.updatedAt ? formatDateTime(a.updatedAt) : "—"}`}
-                data-tooltip-extra={Boolean(a.updatedAt)}
-              >
-                <GlyphIcon d={STAT_ICONS.elapsed} size={ICON_SIZE.inlineGlyph} />
-                {a.updatedAt ? formatRelativeDays(a.updatedAt, locale) : "—"}
-              </span>
-            )}
+              .map(([tab, Icon, count, label]) =>
+                stat(tab, Icon, count, label, agentSettingsPath(a.agentId, machineId, tab), follow),
+              )}
+            {system
+              ? stat(
+                  "apps",
+                  LayoutGridIcon,
+                  systemAppCount,
+                  S.agent.systemAppCount(systemAppCount),
+                  agentSettingsPath(a.agentId, machineId, "workbenches"),
+                  follow,
+                )
+              : (
+                  <Tip
+                    label={`${S.agent.updatedAt} ${a.updatedAt ? formatDateTime(a.updatedAt) : "—"}`}
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      <ClockIcon aria-hidden className="size-3.5" />
+                      {a.updatedAt ? formatRelativeDays(a.updatedAt, locale) : "—"}
+                    </span>
+                  </Tip>
+                )}
           </div>
-        </div>
+        </ItemContent>
 
-        {/* Session activity sparkline, GitHub Pulse style: daily active Session counts
-                    against zero with a faint fill, in the success ink (an agent in use is a
-                    healthy one). Hidden on narrow screens first, giving the horizontal space back
-                    to content and buttons. */}
-        {/* None on the system Agent's card: it never holds a conversation, so the line would
-            only ever be flat, and out of step with the other cards' beside its shorter buttons. */}
+        {/* Session activity over the last days; none on the system Agent, which never holds a
+            conversation. Left out on a phone, giving the room to the text and the actions. */}
         {!system && (
-          <Sparkline
+          <ActivityLine
             values={a.sessionActivity}
             label={S.agent.activity(a.sessionActivity.length || 30)}
-            area
-            tone="success"
-            width={100}
-            height={30}
-            className="hidden shrink-0 md:block"
           />
         )}
 
-        {/* Button group to the right of the sparkline: "New Chat" shows text, the rest are square icon buttons (tooltip shows the full name) */}
-        <div className="flex max-w-full flex-wrap items-center gap-2">
+        <ItemActions className="max-sm:w-full max-sm:justify-end">
           {!system && (
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={!reachable}
-              {...(offReason !== null ? { title: offReason, "data-tooltip-extra": true } : {})}
-              onClick={() => newChat(a.agentId, machineId)}
-            >
-              <GlyphIcon d={CARD_ICONS.newChat} />
-              {S.chat.newSessionMenu}
-            </Button>
+            <Tip label={offReason} wrap={offReason !== null}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!reachable}
+                {...offProps}
+                onClick={() => newChat(a.agentId, machineId)}
+              >
+                <PlusIcon aria-hidden />
+                {S.chat.newSessionMenu}
+              </Button>
+            </Tip>
           )}
-          <Button
-            size="sm"
-            disabled={!reachable}
-            {...(offReason !== null ? { title: offReason, "data-tooltip-extra": true } : {})}
-            onClick={() => openSettings(a.agentId, machineId)}
-          >
-            <GlyphIcon d={ICONS.gear} />
-            {S.common.settings}
-          </Button>
-          {/* The usage center reads this server's records: a machine's Agent has none here. */}
-          {!system && (
-            <Button
-              size="icon"
-              title={machineId !== null ? S.agent.usageThisServerOnly : S.nav.usage}
-              aria-label={S.nav.usage}
-              disabled={machineId !== null}
-              onClick={() => navigate(`/usage?agentId=${encodeURIComponent(a.agentId)}`)}
-            >
-              <GlyphIcon
-                d={CARD_ICONS.usage}
-                size={15}
-                className="text-gray-600 dark:text-gray-300"
-              />
-            </Button>
-          )}
-          {!system && (
-            <Button
-              size="icon"
-              title={offReason ?? S.agent.exportAgent}
-              aria-label={S.agent.exportAgent}
-              disabled={!reachable}
-              onClick={() => setExporting({ agent: a, on })}
-            >
-              <GlyphIcon
-                d={ICONS.download}
-                size={ICON_SIZE.iconButton}
-                className="text-gray-600 dark:text-gray-300"
-              />
-            </Button>
-          )}
-          {/* Built-in Agents can't be deleted: shown as a non-button light gray
-                      placeholder (no border/background, no hover response, disabled cursor,
-                      explained via tooltip); the transparent border keeps the same box size as
-                      an icon button so column widths stay consistent across cards */}
-          {builtin ? (
-            <span
-              role="img"
-              data-tooltip={S.agent.builtinUndeletable}
-              aria-label={S.agent.builtinUndeletable}
-              className="inline-flex cursor-not-allowed items-center justify-center rounded-md border border-transparent p-1.5 text-gray-300 dark:text-gray-600"
-            >
-              <GlyphIcon d={CARD_ICONS.trash} size={15} />
-            </span>
-          ) : (
-            <Button
-              size="icon"
-              variant="danger"
-              title={offReason ?? employedTitle ?? S.agent.deleteAgent}
-              aria-label={S.agent.deleteAgent}
-              disabled={!reachable || employedTitle !== null}
-              onClick={() =>
-                setDeleting({
-                  agentId: a.agentId,
-                  name: agentDisplayName(a),
-                  machine:
-                    on === null
-                      ? null
-                      : { machineId: on.machine.machineId, label: on.machine.label },
-                })
-              }
-            >
-              <GlyphIcon d={CARD_ICONS.trash} size={15} />
-            </Button>
-          )}
-        </div>
+          {/* The Agent's other actions in one menu: its settings, usage, export and delete. */}
+          <DropdownMenu>
+            <Tip label={offReason ?? S.agent.actionsFor(agentDisplayName(a))} wrap={!reachable}>
+              <DropdownMenuTrigger
+                disabled={!reachable}
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={S.agent.actionsFor(agentDisplayName(a))}
+                    {...offProps}
+                  />
+                }
+              >
+                <EllipsisIcon aria-hidden />
+              </DropdownMenuTrigger>
+            </Tip>
+            <DropdownMenuContent align="end" className="min-w-48">
+              <DropdownMenuItem onClick={() => openSettings(a.agentId, machineId)}>
+                <SettingsIcon aria-hidden />
+                {S.common.settings}
+              </DropdownMenuItem>
+              {!system && (
+                <DropdownMenuItem
+                  disabled={machineId !== null}
+                  onClick={() => navigate(`/usage?agentId=${encodeURIComponent(a.agentId)}`)}
+                >
+                  <ChartColumnIcon aria-hidden />
+                  <span className="flex flex-col">
+                    {S.nav.usage}
+                    {machineId !== null && (
+                      <span className="text-xs text-muted-foreground">
+                        {S.agent.usageThisServerOnly}
+                      </span>
+                    )}
+                  </span>
+                </DropdownMenuItem>
+              )}
+              {!system && (
+                <DropdownMenuItem onClick={() => setExporting({ agent: a, on })}>
+                  <DownloadIcon aria-hidden />
+                  {S.agent.exportAgent}
+                </DropdownMenuItem>
+              )}
+              {(
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    disabled={!deletable}
+                    onClick={() =>
+                      setDeleting({
+                        agentId: a.agentId,
+                        name: agentDisplayName(a),
+                        machine:
+                          on === null
+                            ? null
+                            : { machineId: on.machine.machineId, label: on.machine.label },
+                      })
+                    }
+                  >
+                    <Trash2Icon aria-hidden />
+                    <span className="flex flex-col">
+                      {S.agent.deleteAgent}
+                      {/* Why it is off: a built-in Agent, or an employee who must leave first. */}
+                      {(builtin || employedTitle !== null) && (
+                        <span className="text-xs text-muted-foreground">
+                          {builtin ? S.agent.builtinUndeletable : employedTitle}
+                        </span>
+                      )}
+                    </span>
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </ItemActions>
       </AgentCard>
     );
   };
+
+  /** Agents as one list: rows parted by a rule, in a frame unless a section already draws one. */
+  const list = (rows: readonly PlacedAgent[], framed = true) =>
+    rows.length === 0 ? null : (
+      <ItemGroup className={cn(framed && "rounded-xl border", "overflow-hidden")}>
+        {rows.map((row, i) => (
+          <Fragment key={agentKey(row.on?.machine.machineId ?? null, row.agent.agentId)}>
+            {i > 0 && <ItemSeparator />}
+            {renderCard(row)}
+          </Fragment>
+        ))}
+      </ItemGroup>
+    );
 
   /**
    * Until the Project has an agent of its own, the list ends in the AI path's call to action: the
@@ -851,139 +932,168 @@ export function AgentsPage() {
    * filtered).
    */
   const firstAgentCall = !searching && agents.every(isBuiltinAgent) && (
-    <EmptyState
-      title={S.agent.firstAgentTitle}
-      description={S.agent.firstAgentDesc}
-      action={<AiCreateButtons size="sm" onAi={() => setAiOpen(true)} onManual={openCreate} />}
-    />
+    <Empty className="border border-dashed">
+      <EmptyHeader>
+        <EmptyTitle>{S.agent.firstAgentTitle}</EmptyTitle>
+        <EmptyDescription>{S.agent.firstAgentDesc}</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <AiCreateButtons size="sm" onAi={() => setAiOpen(true)} onManual={openCreate} />
+      </EmptyContent>
+    </Empty>
   );
 
   return (
-    <PageFrame>
-      {/* The title row and the notice under it share one header block, so the gap below it (to
-          the list) is the same whether or not the notice is showing — the models page's header
-          has the same shape. Search plus the create pair sit at the end of the title row: on a
-          narrow screen they wrap onto their own line and the box shrinks with it, fixed width
-          from sm up. Both controls take the form rung — CreateButtons defaults to it — so the
-          buttons read at the size of the box beside them. */}
-      <PageHeader
-        title={S.agent.listTitle}
-        actions={
-          <>
+    <PageColumn width="lg">
+      {/* The title row and the notices under it share one header block, so the gap below it (to
+          the list) is the same whether or not a notice is showing. Search, the grouping and the
+          create pair sit at the end of the title row: on a narrow screen they wrap onto their own
+          line and the box shrinks with it. */}
+      <div className="flex flex-col gap-3">
+        <PageHeader>
+          <PageHeaderContent>
+            <PageHeaderTitle>{S.agent.listTitle}</PageHeaderTitle>
+          </PageHeaderContent>
+          <PageHeaderActions className="gap-2">
             {/* The search box and the grouping select share a line on a phone, the box taking
                 what the select leaves; the Plugins page header has the same pair. */}
             <div className="flex min-w-0 basis-full items-center gap-2 sm:basis-auto">
-              <div className="min-w-0 flex-1 sm:w-56 sm:flex-none">
-                <Input
-                  size="sm"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder={S.agent.searchPlaceholder}
-                />
-              </div>
-              <div className="w-40 shrink-0">
-                <Select
-                  size="sm"
-                  aria-label={S.agent.groupByLabel}
-                  value={groupBy}
-                  onChange={(e) => chooseGroupBy(e.target.value as AgentGroupBy)}
-                >
+              <SearchInput
+                className="min-w-0 flex-1 sm:w-56 sm:flex-none"
+                value={query}
+                onValueChange={setQuery}
+                placeholder={S.agent.searchPlaceholder}
+                aria-label={S.agent.searchPlaceholder}
+              />
+              <Select
+                items={AGENT_GROUP_BYS.map((by) => ({ value: by, label: S.agent.groupBy[by] }))}
+                value={groupBy}
+                onValueChange={(next) => {
+                  if (next !== null) chooseGroupBy(next as AgentGroupBy);
+                }}
+              >
+                <SelectTrigger aria-label={S.agent.groupByLabel} className="w-40 shrink-0">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
                   {AGENT_GROUP_BYS.map((by) => (
-                    <option key={by} value={by}>
+                    <SelectItem key={by} value={by}>
                       {S.agent.groupBy[by]}
-                    </option>
+                    </SelectItem>
                   ))}
-                </Select>
-              </div>
+                </SelectContent>
+              </Select>
             </div>
-            <AiCreateButtons onAi={() => setAiOpen(true)} onManual={openCreate} />
-            <Button size="sm" onClick={() => setImportOpen(true)}>
-              <GlyphIcon d={ICONS.upload} />
+            <AiCreateButtons size="md" onAi={() => setAiOpen(true)} onManual={openCreate} />
+            <Button variant="outline" onClick={() => setImportOpen(true)}>
+              <UploadIcon aria-hidden />
               {S.agent.importAgent}
             </Button>
-          </>
-        }
-      >
-        {/* Last stop on the kernel trail, in the one shape all four dismissible trails use.
-            An Agent's kernel is never NEW — the Agent already exists and its config is simply
-            behind the defaults generation — so the line states the upgradable count alone
-            rather than padding it with a zero the page has no meaning for. The per-card capsule
-            below and the per-Agent update in settings are untouched. */}
+          </PageHeaderActions>
+        </PageHeader>
+        {/* An Agent's kernel is never NEW — the Agent exists and its config is behind the
+            defaults generation — so the line states the upgradable count alone. The per-card
+            capsule below and the per-Agent update in settings are untouched. */}
         {heldSystemId !== null && (
-          <NoticeStrip tone="attention" as="p" className="rounded-md border px-3 py-2 text-xs">
-            {S.agent.systemIdHeld(agentDisplayName(heldSystemId))}
-          </NoticeStrip>
+          <Alert variant="warning">
+            <TriangleAlertIcon aria-hidden />
+            <AlertTitle className="font-normal">
+              {S.agent.systemIdHeld(agentDisplayName(heldSystemId))}
+            </AlertTitle>
+          </Alert>
         )}
+        {/* An Agent's kernel is never NEW — the Agent exists and its config is behind the
+            defaults generation — so the line states the upgradable count alone. */}
         {kernelTodo && (
-          <TodoNotice
-            text={S.todo.changesUpgradable(noticeCounts(kernelTodo).updated)}
-            actionLabel={S.todo.updateNow}
-            busy={kernelRunning}
-            onAction={() => setKernelConfirmOpen(true)}
-            dismissLabel={S.todo.dismiss}
-            onDismiss={() => dismissTodo(projectId ?? null, "agents", kernelTodo.signature)}
-          />
+          <Alert variant="info">
+            <RefreshCwIcon aria-hidden />
+            <AlertTitle className="font-normal">
+              {S.todo.changesUpgradable(noticeCounts(kernelTodo).updated)}
+            </AlertTitle>
+            <AlertAction className="flex items-center gap-1">
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={kernelRunning}
+                onClick={() => setKernelConfirmOpen(true)}
+              >
+                {kernelRunning && <Spinner />}
+                {S.todo.updateNow}
+              </Button>
+              <IconAction
+                icon={XIcon}
+                label={S.todo.dismiss}
+                size="icon-sm"
+                disabled={kernelRunning}
+                onClick={() => dismissTodo(projectId ?? null, "agents", kernelTodo.signature)}
+              />
+            </AlertAction>
+          </Alert>
         )}
-      </PageHeader>
+      </div>
 
       {agentsLoading ? (
-        /* Same single-column row styling as the real list (space-y-3 + the card's p-4), with a
-           three-line info column plus sparkline/button-group placeholders, so no layout shift
-           occurs once the skeleton disappears */
-        <Waiting className="space-y-3">
+        /* The list's own shape while it is read: rows of an avatar and three lines. */
+        <Loading className="gap-0 overflow-hidden rounded-xl border">
           {Array.from({ length: 4 }, (_, i) => (
-            <SkeletonCard key={i} className="flex flex-wrap items-center gap-x-6 gap-y-2 p-4">
-              <div className="min-w-[14rem] flex-1">
-                <Skeleton className="h-[18px] w-40" />
-                <Skeleton className="mt-1.5 h-4 w-2/3" />
-                <Skeleton className="mt-1.5 h-4 w-48" />
+            <div key={i} className="flex items-center gap-4 border-b p-4 last:border-b-0">
+              <Skeleton className="size-8 shrink-0 rounded-full" />
+              <div className="flex min-w-0 flex-1 flex-col gap-2">
+                <Skeleton className="h-4 w-40" />
+                <Skeleton className="h-3 w-2/3" />
+                <Skeleton className="h-3 w-48" />
               </div>
-              <Skeleton className="hidden h-9 w-40 md:block" />
-              <Skeleton className="h-8 w-52" />
-            </SkeletonCard>
+              <Skeleton className="h-8 w-24" />
+            </div>
           ))}
-        </Waiting>
+        </Loading>
       ) : shownAgents.length === 0 ? (
-        <EmptyState title={query.trim() === "" ? S.common.none : S.agent.searchEmpty} />
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyTitle>{query.trim() === "" ? S.common.none : S.agent.searchEmpty}</EmptyTitle>
+          </EmptyHeader>
+        </Empty>
       ) : groupBy === "author" ? (
         /* One collapsible section per author, the Plugins page's grouping: a search opens every
            section it leaves, since a match folded away would read as a missing one. */
-        <div className="space-y-3">
-          {systemRows.map((row) => renderCard(row))}
+        <div className="flex flex-col gap-3">
+          {list(systemRows)}
           {authorGroups.map(({ author, items }) => (
-            <CollapsibleSection
+            <FoldSection
               key={author}
               title={S.agent.authorGroups[author]}
               meta={S.agent.agentCount(items.length)}
               open={searching || !folded.has(author)}
               onOpenChange={() => toggleFold(author)}
             >
-              <div className="space-y-2 p-2">{items.map((row) => renderCard(row, false))}</div>
-            </CollapsibleSection>
+              {list(items)}
+            </FoldSection>
           ))}
           {firstAgentCall}
         </div>
       ) : (
-        /* GitHub-repo-list-style single column: separate cards with row spacing; each row is
-           one horizontal band of "info | sparkline | button group", with the info column
-           compressed to two lines of text (name line + combined description/stats line) to
-           minimize row height. The organizations' employees follow in a ruled section of their
-           own, shown only when there is one to list. */
+        /* One list; the organizations' employees follow in a section of their own, shown only
+           when there is one to list. */
         <>
-          <div className="space-y-3">
-            {systemRows.map((row) => renderCard(row))}
-            {sections.agents.map((row) => renderCard(row))}
+          <div className="flex flex-col gap-3">
+            {list([...systemRows, ...sections.agents])}
             {firstAgentCall}
           </div>
           {sections.employees.length > 0 && (
-            <RuledSection
-              title={S.agent.employeesSection}
-              count={sections.employees.length}
-              info={S.agent.employeesSectionInfo}
-              className={sections.agents.length + systemRows.length > 0 ? "mt-8" : ""}
-            >
-              <div className="space-y-3">{sections.employees.map((row) => renderCard(row))}</div>
-            </RuledSection>
+            <Section>
+              <SectionHeader>
+                <SectionTitle>
+                  {S.agent.employeesSection}
+                  <span className="font-normal text-muted-foreground tabular-nums">
+                    {sections.employees.length}
+                  </span>
+                  <InfoPopover subject={S.agent.employeesSection}>
+                    {S.agent.employeesSectionInfo}
+                  </InfoPopover>
+                </SectionTitle>
+              </SectionHeader>
+              <SectionContent>{list(sections.employees)}</SectionContent>
+            </Section>
           )}
         </>
       )}
@@ -1036,42 +1146,37 @@ export function AgentsPage() {
         agents={agents}
       />
 
-      {/* Bulk kernel update confirmation. The body is the per-Agent confirm's own wording,
-          verbatim — a kernel update is a smart merge that advances the settings tabs the user
-          has not touched and leaves the customized ones whole — with the list naming every
-          Agent the batch would write to. Primary (overwrite) tone, like its per-Agent twin. */}
-      {kernelTodo && kernelConfirmOpen && (
-        <ConfirmModal
-          open
-          title={S.todo.agentsConfirmTitle(kernelTodo.count)}
-          tone="primary"
-          confirmLabel={S.agent.kernelUpdateAction}
-          cancelLabel={S.common.cancel}
-          busy={kernelRunning}
-          onClose={() => setKernelConfirmOpen(false)}
-          onConfirm={() => void runKernelUpdates(kernelTodo.items)}
-        >
-          <div className="space-y-3">
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              {S.agent.kernelUpdateConfirmBody}
-            </p>
-            <p className="text-xs text-gray-500 dark:text-gray-400">{S.todo.willTouch}</p>
-            <ul className="max-h-60 divide-y divide-gray-100 overflow-y-auto rounded-md border border-gray-200 dark:divide-gray-800 dark:border-gray-800">
-              {kernelTodo.items.map((id) => {
-                const agent = agents.find((a) => a.agentId === id);
-                return (
-                  <li key={id} className="px-3 py-1.5 text-xs">
-                    {agent ? agentDisplayName(agent) : id}
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        </ConfirmModal>
-      )}
+      {/* Bulk kernel update confirmation: the per-Agent confirm's own wording, with the list
+          naming every Agent the batch would write to. */}
+      <ConfirmDialog
+        open={kernelTodo !== undefined && kernelConfirmOpen}
+        title={S.todo.agentsConfirmTitle(kernelTodo?.count ?? 0)}
+        tone="primary"
+        icon={RefreshCwIcon}
+        confirmLabel={S.agent.kernelUpdateAction}
+        busy={kernelRunning}
+        onClose={() => setKernelConfirmOpen(false)}
+        onConfirm={() => {
+          if (kernelTodo) void runKernelUpdates(kernelTodo.items);
+        }}
+      >
+        <div className="flex flex-col gap-3">
+          <p>{S.agent.kernelUpdateConfirmBody}</p>
+          <p>{S.todo.willTouch}</p>
+          <ul className="max-h-60 divide-y overflow-y-auto rounded-lg border text-foreground">
+            {(kernelTodo?.items ?? []).map((id) => {
+              const agent = agents.find((a) => a.agentId === id);
+              return (
+                <li key={id} className="px-3 py-1.5 text-sm">
+                  {agent ? agentDisplayName(agent) : id}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </ConfirmDialog>
 
-      {/* Delete confirmation (shared ConfirmModal) */}
-      <ConfirmModal
+      <ConfirmDialog
         open={deleting !== null}
         title={S.agent.deleteAgent}
         busy={busy}
@@ -1081,19 +1186,16 @@ export function AgentsPage() {
         }}
         onConfirm={() => void doDelete()}
         confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
       >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
+        <p>
           {deleting === null
             ? ""
             : deleting.machine === null
               ? S.agent.deleteConfirm(deleting.name)
               : S.agent.deleteConfirmOnMachine(deleting.name, deleting.machine.label)}
         </p>
-        {deleteError && (
-          <p className="mt-2 text-xs text-red-600 dark:text-red-400">{deleteError}</p>
-        )}
-      </ConfirmModal>
-    </PageFrame>
+        {deleteError && <p className="mt-2 text-destructive">{deleteError}</p>}
+      </ConfirmDialog>
+    </PageColumn>
   );
 }

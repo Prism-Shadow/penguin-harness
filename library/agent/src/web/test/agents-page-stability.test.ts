@@ -21,6 +21,7 @@ import {
   PROJECT_ID,
   agentServer,
   mountAgentApp,
+  topDialog,
 } from "@prismshadow/penguin-web/test-helpers/agent-app";
 import type { AgentServer, FakeMachine } from "@prismshadow/penguin-web/test-helpers/agent-app";
 import {
@@ -31,6 +32,7 @@ import {
   waitFor,
   watchText,
 } from "@prismshadow/penguin-web/test-helpers/dom";
+import { pressDelete, reasonOf } from "@prismshadow/penguin-web/test-helpers/agent-card";
 
 const GPU: FakeMachine = {
   machineId: "gpu1",
@@ -42,11 +44,11 @@ const AGENTS_PATH = `/api/projects/${PROJECT_ID}/agents`;
 /** The cards on the page, top to bottom. */
 const cards = () => [...document.querySelectorAll<HTMLElement>("[data-agent-card]")];
 
+
 /** What a card is: its name, and the machine tag after it when it has one. */
 function describeCard(card: HTMLElement): string {
-  const title = card.querySelector("div > div")!;
-  const name = title.querySelector("a, span.font-bold, span.text-base")?.textContent ?? "";
-  const tag = [...title.querySelectorAll("span")].find((s) => s.textContent?.startsWith("[SSH:"));
+  const name = card.querySelector("[data-agent-name]")?.textContent ?? "";
+  const tag = [...card.querySelectorAll("span")].find((s) => s.textContent?.startsWith("[SSH:"));
   return tag === undefined ? name : `${name} ${tag.textContent}`;
 }
 
@@ -56,9 +58,9 @@ const ALL_CARDS = ["Helper", onGpu("default_agent"), onGpu("helper")];
 /** The card of `name` on gpu-box, if it is on the page. */
 const gpuCard = (name: string) => cards().find((c) => describeCard(c) === onGpu(name));
 
-/** The card's Settings button. */
+/** The card's New chat button: off, with the reason, while the card cannot act. */
 const settingsOf = (card: HTMLElement) =>
-  [...card.querySelectorAll("button")].find((b) => b.textContent === en.common.settings)!;
+  [...card.querySelectorAll("button")].find((b) => b.textContent === en.chat.newSessionMenu)!;
 
 /** Whether gpu-box's `helper` card can be acted on: its name is a link. */
 const gpuCardActs = () => gpuCard("helper")?.querySelector("a") != null;
@@ -104,8 +106,8 @@ describe("the Agents page while machines answer", () => {
     await openPage();
     await waitFor(() => cards().some((card) => describeCard(card) === "Support"));
     const support = cards().find((card) => describeCard(card) === "Support")!;
-    await click(support.querySelector(`button[aria-label="${en.agent.deleteAgent}"]`)!);
-    expect(document.querySelector('[role="dialog"]')?.textContent).toContain("Support");
+    await pressDelete(support);
+    expect(topDialog().textContent).toContain("Support");
     expect(server.requests().some((r) => r.method === "DELETE")).toBe(false);
     await click(button(en.common.delete));
     await waitFor(() =>
@@ -127,7 +129,7 @@ describe("the Agents page while machines answer", () => {
     expect(card.querySelector('span[role="img"]')).toBeNull();
     const settings = settingsOf(card);
     expect(settings.disabled).toBe(true);
-    expect(settings.getAttribute("data-tooltip") ?? settings.getAttribute("title")).toBe(
+    expect(reasonOf(settings)).toBe(
       en.agent.readingMachineAgents("gpu-box"),
     );
 
@@ -150,7 +152,7 @@ describe("the Agents page while machines answer", () => {
     const reread = server.holdNext(null, new RegExp(`^${AGENTS_PATH}$`));
 
     const helper = cards().find((c) => describeCard(c) === "Helper")!;
-    await click(helper.querySelector(`button[aria-label="${en.agent.deleteAgent}"]`)!);
+    await pressDelete(helper);
     await click(button(en.common.delete));
     await waitFor(() => localReads() === before + 1);
     expect(cards().map(describeCard)).toEqual(ALL_CARDS);

@@ -36,14 +36,24 @@ import {
   dialogs,
   hasButton,
   pickFile,
-  pressEscape,
   run,
+  settle,
   type,
   unmountAll,
   waitFor,
 } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const promptOpen = () => hasButton(en.common.discard);
+
+/** An Escape press as the kit's dialog hears it: at the focused element (it listens on the document). */
+async function pressEscape(): Promise<void> {
+  await run(() => {
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+  });
+  await settle();
+}
 
 type Router = Awaited<ReturnType<typeof mountAgentApp>>;
 

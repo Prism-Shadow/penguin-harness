@@ -19,7 +19,20 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { Button, ConfirmModal, GlyphIcon, ICONS, toastError } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+  Button,
+  Spinner,
+} from "@prismshadow/penguin-kit";
+import { SparklesIcon, WandSparklesIcon } from "lucide-react";
+import { toastError } from "@prismshadow/penguin-ui";
 import {
   apiErrorText,
   failureOf,
@@ -150,21 +163,29 @@ export function useWorkbenchRepair(): {
   };
   const modal =
     pending === null ? null : (
-      <ConfirmModal
+      <AlertDialog
         open
-        title={S.plugins.repairTitle(pending.name)}
-        tone="primary"
-        glyph={ICONS.wand}
-        confirmLabel={S.plugins.repairOpen}
-        cancelLabel={S.common.cancel}
-        busy={busy}
-        onClose={() => {
-          if (!busy) setPending(null);
+        onOpenChange={(open) => {
+          if (!open && !busy) setPending(null);
         }}
-        onConfirm={confirm}
       >
-        <p>{S.plugins.repairBody(pending.name)}</p>
-      </ConfirmModal>
+        <AlertDialogContent aria-label={S.plugins.repairTitle(pending.name)}>
+          <AlertDialogHeader>
+            <AlertDialogMedia>
+              <WandSparklesIcon aria-hidden />
+            </AlertDialogMedia>
+            <AlertDialogTitle>{S.plugins.repairTitle(pending.name)}</AlertDialogTitle>
+            <AlertDialogDescription>{S.plugins.repairBody(pending.name)}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>{S.common.cancel}</AlertDialogCancel>
+            <Button disabled={busy} onClick={confirm}>
+              {busy && <Spinner />}
+              {S.plugins.repairOpen}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     );
   return { repair: setPending, modal, busy };
 }
@@ -177,14 +198,14 @@ export function WorkbenchRepairButton({ target }: { target: FailedWorkbench }) {
     <>
       <Button
         size="sm"
-        variant="secondary"
+        variant="outline"
         // No draft to keep the prompt in until the Project is read: a moment, on a window opened
         // by its address.
-        disabled={currentProject === null}
-        loading={busy}
-        leading={<GlyphIcon d={ICONS.sparkles} />}
+        disabled={currentProject === null || busy}
+        aria-busy={busy || undefined}
         onClick={() => repair(target)}
       >
+        {busy ? <Spinner /> : <SparklesIcon aria-hidden />}
         {S.plugins.repair}
       </Button>
       {modal}
