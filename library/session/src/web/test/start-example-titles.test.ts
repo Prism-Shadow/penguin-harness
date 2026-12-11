@@ -77,3 +77,17 @@ it("keeps whole graphemes in a long saved title", () => {
   expect(shortPromptTitle("ABCDEFe\u0301👩‍👩‍👦 xyz", "zh")).toBe("ABCDEFe\u0301…");
   expect(shortPromptTitle("ABCDEF👩‍👩‍👦 xyz", "zh")).toBe("ABCDEF👩‍👩‍👦…");
 });
+
+it.each([
+  ["zh", zh, "<输入你的想法>", "<输入你的需求>"],
+  ["en", en, "<Enter your idea>", "<Enter your requirements>"],
+] as const)(
+  "puts the part the user fills in on a line of its own in the %s app prompts",
+  (_locale, strings, idea, requirements) => {
+    const lines = (text: string) => text.split("\n").map((line) => line.trim());
+    expect(lines(strings.chat.exampleTasks.buildApp.prompt)).toContain(idea);
+    expect(
+      lines(strings.chat.exampleTasks.optimizeApp.promptFor("Desk", "a1", "desk")),
+    ).toContain(requirements);
+  },
+);
